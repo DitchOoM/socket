@@ -19,7 +19,7 @@ import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.core.udp.Thrown
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
-import kotlinx.coroutines.runBlocking
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.withTimeout
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
@@ -54,7 +54,7 @@ class LoopThreadStartTests {
 
     @Test
     fun aConnectWhoseLoopThreadCannotStartFailsTypedAndTheNextConnectStartsALoop() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(LoopThreadStartTests::class) {
                 withCoreEchoServer { server ->
                     val starts = RefusesOnce()
@@ -79,7 +79,7 @@ class LoopThreadStartTests {
 
     @Test
     fun aServeWhoseLoopThreadCannotStartFailsTypedAndTheNextServeBinds() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(LoopThreadStartTests::class) {
                 val starts = RefusesOnce()
                 val refused =

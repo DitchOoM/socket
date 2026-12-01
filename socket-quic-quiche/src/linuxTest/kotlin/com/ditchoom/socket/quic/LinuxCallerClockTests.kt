@@ -5,6 +5,7 @@
 
 package com.ditchoom.socket.quic
 
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.nativeMemoryAccess
@@ -24,7 +25,6 @@ import kotlinx.cinterop.convert
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.rawValue
 import kotlinx.cinterop.toCPointer
-import kotlinx.coroutines.runBlocking
 import platform.posix.sockaddr
 import kotlin.random.Random
 import kotlin.test.Test
@@ -52,7 +52,7 @@ class LinuxCallerClockTests {
 
     @Test
     fun virtualTimeDrivesQuicheInternalClock() =
-        runBlocking {
+        recordedBlocking {
             val api = CinteropQuicheApi
             val codec = SocketAddressCodec(linuxSockAddrLayout)
             // Numeric literals → no DNS; no socket is opened, the sockaddrs only seed quiche's path state.

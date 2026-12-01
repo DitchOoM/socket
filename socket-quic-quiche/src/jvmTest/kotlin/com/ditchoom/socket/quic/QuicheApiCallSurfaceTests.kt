@@ -2,7 +2,7 @@ package com.ditchoom.socket.quic
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.nativeMemoryAccess
-import kotlinx.coroutines.test.runTest
+import com.ditchoom.socket.testkit.flight.recordedTest
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.nio.file.Files
@@ -47,7 +47,7 @@ class QuicheApiCallSurfaceTests {
 
     @Test
     fun everyReadbackAnswersWhatTheConnectionFixed() =
-        runTest {
+        recordedTest {
             val dir = Files.createTempDirectory("quiche-call-surface").toFile()
             val qlog = File(dir, "client.sqlog")
             val keylog = File(dir, "client.keys")

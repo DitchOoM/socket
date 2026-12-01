@@ -11,11 +11,11 @@ import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
 import com.ditchoom.socket.quic.core.udp.SendBatch
 import com.ditchoom.socket.quic.core.udp.SendBatchResult
 import com.ditchoom.socket.quic.network
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import java.net.DatagramSocket
 import java.net.InetAddress
@@ -40,7 +40,7 @@ class CoreConnectMemoryOwnerTests {
 
     @Test
     fun aConnectCancelledAfterItsConnectionStartedLeavesEachBufferToTheLoopWhichFreesItOnce() =
-        runBlocking {
+        recordedBlocking {
             // A peer that never answers: only the cancelled connect can end the connection.
             DatagramSocket(0, InetAddress.getLoopbackAddress()).use { silent ->
                 val factory = FreeCountingFactory(BufferFactory.network())

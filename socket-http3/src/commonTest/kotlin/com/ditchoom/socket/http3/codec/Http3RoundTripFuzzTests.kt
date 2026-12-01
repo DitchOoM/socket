@@ -12,10 +12,10 @@ import com.ditchoom.socket.http3.codec.Http3FuzzGenerators.assertFrameRoundTrips
 import com.ditchoom.socket.http3.codec.Http3FuzzGenerators.assertQpackRoundTrips
 import com.ditchoom.socket.http3.codec.Http3FuzzGenerators.frame
 import com.ditchoom.socket.http3.codec.Http3FuzzGenerators.headerFields
+import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runCurrent
-import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -63,7 +63,7 @@ class Http3RoundTripFuzzTests {
 
     @Test
     fun fuzz_qpackRoundTrip_staticOnly() =
-        runTest {
+        recordedTest {
             val pool = pool()
             val e = SeededEntropy(0x77_3020_0002)
             repeat(3000) {
@@ -73,7 +73,7 @@ class Http3RoundTripFuzzTests {
 
     @Test
     fun fuzz_qpackRoundTrip_dynamicTableChurn() =
-        runTest {
+        recordedTest {
             // Churn many sections through ONE large table so dynamic inserts + references actually happen
             // (a fresh pair per section would rarely build dynamic state). roundTrip already asserts the two
             // tables stay in lock step; here we additionally prove the dynamic machinery was reached at all.
@@ -92,7 +92,7 @@ class Http3RoundTripFuzzTests {
 
     @Test
     fun fuzz_qpackRoundTrip_smallTableEvictionChurn() =
-        runTest {
+        recordedTest {
             // One pair, many sections through a deliberately small (256-byte ⇒ 8-entry) table: forces
             // inserts, references, AND eviction of drained-then-acked entries. The monotonic insert count
             // climbing past the table's 8-entry ceiling is the proof that eviction (not just insertion)
@@ -116,7 +116,7 @@ class Http3RoundTripFuzzTests {
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun fuzz_qpackRoundTrip_blockedDecodeResumesOnInsert() =
-        runTest {
+        recordedTest {
             // The dynamic-BLOCKED regime the churn tests structurally never reach: a section that references
             // a just-inserted, not-yet-delivered entry. Decoding it BEFORE the insert arrives must suspend
             // on the Required Insert Count, then resume + decode equal once the insert is delivered. A fresh
@@ -142,7 +142,7 @@ class Http3RoundTripFuzzTests {
 
     @Test
     fun fuzz_headerFrameWrapped_endToEnd() =
-        runTest {
+        recordedTest {
             // The real request path: QPACK-encode a section, carry it in a HEADERS frame, push that
             // through the frame codec, then QPACK-decode the recovered section — both codecs composed.
             val pool = pool()

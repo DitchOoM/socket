@@ -4,11 +4,11 @@ import com.ditchoom.socket.ConnectPacing
 import com.ditchoom.socket.IpFamily
 import com.ditchoom.socket.ResolvedAddress
 import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -186,7 +186,7 @@ class QuicConnectRaceTests {
 
     @Test
     fun aBlackholedFirstCandidateCostsOneAttemptDelayNotAConnectTimeout() =
-        runTest {
+        recordedTest {
             val dark = v6(1)
             val live = v4(2)
             val (connection, engine) = race(dark to Answer.Silent, live to Answer.Completes(120.milliseconds))
@@ -207,7 +207,7 @@ class QuicConnectRaceTests {
 
     @Test
     fun aDarkIpv4CandidateCostsTheSameAsADarkIpv6One() =
-        runTest {
+        recordedTest {
             val dark = v4(1)
             val live = v6(2)
             val (connection, engine) = race(dark to Answer.Silent, live to Answer.Completes(120.milliseconds))
@@ -219,7 +219,7 @@ class QuicConnectRaceTests {
 
     @Test
     fun aFailingCandidateStartsTheNextAtOnceRatherThanAfterTheDelay() =
-        runTest {
+        recordedTest {
             val (connection, engine) =
                 race(v4(1) to Answer.Fails(40.milliseconds), v6(2) to Answer.Completes(120.milliseconds))
 
@@ -230,7 +230,7 @@ class QuicConnectRaceTests {
 
     @Test
     fun everyCandidateIsDialledForTheOnePeerIdentityAndNeverForItsAddress() =
-        runTest {
+        recordedTest {
             val (connection, engine) =
                 race(
                     v6(1) to Answer.Silent,
@@ -250,7 +250,7 @@ class QuicConnectRaceTests {
 
     @Test
     fun aCandidateThatCompletesAfterTheRaceIsDecidedIsClosedAndReportedAsLate() =
-        runTest {
+        recordedTest {
             val late = v6(1)
             val live = v4(2)
             val (connection, engine) =
@@ -268,7 +268,7 @@ class QuicConnectRaceTests {
 
     @Test
     fun aCandidateThePacerNeverReachedIsReportedAsNeverAttempted() =
-        runTest {
+        recordedTest {
             val fast = v6(1)
             val untouched = v4(2)
             val (connection, engine) = race(fast to Answer.Completes(120.milliseconds), untouched to Answer.Silent)
@@ -283,7 +283,7 @@ class QuicConnectRaceTests {
 
     @Test
     fun simultaneousPacingSendsEveryCandidatesFirstFlightAtOnce() =
-        runTest {
+        recordedTest {
             val (connection, engine) =
                 race(
                     v6(1) to Answer.Silent,
@@ -304,7 +304,7 @@ class QuicConnectRaceTests {
 
     @Test
     fun aRejectedCertificateEndsTheRaceInsteadOfBeingRetriedAtEveryAddress() =
-        runTest {
+        recordedTest {
             val engine =
                 ScriptedEngine(
                     this,
@@ -336,7 +336,7 @@ class QuicConnectRaceTests {
 
     @Test
     fun aConnectRefusedForItsOwnArgumentsEndsTheRaceAtTheFirstCandidate() =
-        runTest {
+        recordedTest {
             val engine =
                 ScriptedEngine(
                     this,
@@ -364,7 +364,7 @@ class QuicConnectRaceTests {
 
     @Test
     fun aSingleCandidateIsUnopposedRatherThanARaceWithNoLosers() =
-        runTest {
+        recordedTest {
             val only = v4(1)
             val engine = ScriptedEngine(this, mapOf(only to Answer.Completes(120.milliseconds)))
             val connection =
@@ -382,7 +382,7 @@ class QuicConnectRaceTests {
 
     @Test
     fun aRaceEveryCandidateLosesReportsTheLastFailure() =
-        runTest {
+        recordedTest {
             val engine =
                 ScriptedEngine(
                     this,
@@ -405,7 +405,7 @@ class QuicConnectRaceTests {
 
     @Test
     fun twoPeersRacingEachOthersCandidateSetsBothConnectWithoutLeavingAnythingOpen() =
-        runTest {
+        recordedTest {
             // Each peer publishes three candidates and only the third works — a global address its NAT
             // does not carry, a stale server-reflexive pair, and the one that answers.
             fun candidatesOf(n: Int) = listOf(v6(n), v4(n), v4(n + 10, port = 4433))

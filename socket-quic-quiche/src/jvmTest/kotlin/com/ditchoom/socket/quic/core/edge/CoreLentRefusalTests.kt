@@ -13,9 +13,9 @@ import com.ditchoom.socket.quic.QuicEndpoint
 import com.ditchoom.socket.quic.QuicRefusal
 import com.ditchoom.socket.quic.connectQuicOnCore
 import com.ditchoom.socket.quic.network
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.transport.NetworkKind
 import com.ditchoom.socket.udp.UdpSocket
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -31,7 +31,7 @@ import kotlin.time.TimeSource
 class CoreLentRefusalTests {
     @Test
     fun aLentConnectWithRefusedOptionsIsRefusedWithoutReachingTheLane() =
-        runBlocking {
+        recordedBlocking {
             val channel = UdpSocket.bind(LENT_LOOPBACK, 0, bufferFactory = BufferFactory.network())
             try {
                 // The desktop JVM pins no radio: the verdict refuses the pin.

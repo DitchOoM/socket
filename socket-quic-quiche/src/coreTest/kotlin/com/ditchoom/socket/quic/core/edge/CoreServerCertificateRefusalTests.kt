@@ -19,9 +19,9 @@ import com.ditchoom.socket.quic.ServerCertVerdict
 import com.ditchoom.socket.quic.ServerCertVerifier
 import com.ditchoom.socket.quic.ServerCertificateRefusal
 import com.ditchoom.socket.quic.connectQuicOnCore
-import com.ditchoom.socket.quic.core.testing.coreTest
 import com.ditchoom.socket.quic.core.testing.platformTlsConfig
 import com.ditchoom.socket.quic.serveQuicOnCore
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -35,7 +35,7 @@ import kotlin.time.Duration.Companion.seconds
 class CoreServerCertificateRefusalTests {
     @Test
     fun aWrongPinIsAnsweredAsTheHashMismatchItWas() =
-        coreTest("CoreServerCertificateRefusalTests.aWrongPinIsAnsweredAsTheHashMismatchItWas") {
+        recordedBlocking {
             val refusal = refusalOf(coreTestOptions.copy(serverCertificateHashes = listOf(zeroHash())))
             val pin = assertIs<ServerCertificateRefusal.Pin>(refusal)
             assertIs<CertificateHashPinningFailure.HashMismatch>(pin.failure, "the pin's own reason: ${pin.failure}")
@@ -44,7 +44,7 @@ class CoreServerCertificateRefusalTests {
 
     @Test
     fun aVerifiersRejectionIsAnsweredWithTheVerifiersReason() =
-        coreTest("CoreServerCertificateRefusalTests.aVerifiersRejectionIsAnsweredWithTheVerifiersReason") {
+        recordedBlocking {
             val rejecting =
                 coreTestOptions.copy(
                     serverCertVerifiers = listOf(ServerCertVerifier { ServerCertVerdict.Rejected("not our key") }),

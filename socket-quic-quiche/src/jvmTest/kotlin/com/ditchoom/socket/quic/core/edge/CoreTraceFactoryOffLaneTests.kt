@@ -4,10 +4,10 @@ import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.core.demux.withCoreEchoServer
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
 import com.ditchoom.socket.quic.trace.QuicTraceCapture
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.testkit.trace.TraceSink
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
-import kotlinx.coroutines.runBlocking
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.test.Test
@@ -21,7 +21,7 @@ import kotlin.time.Duration.Companion.seconds
 class CoreTraceFactoryOffLaneTests {
     @Test
     fun aBlockingTraceFactoryOnOneConnectDelaysNoOtherConnect() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(CoreTraceFactoryOffLaneTests::class) {
                 withCoreEchoServer { server ->
                     val entered = CountDownLatch(1)

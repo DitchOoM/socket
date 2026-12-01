@@ -15,7 +15,7 @@ import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.readEach
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
-import kotlinx.coroutines.runBlocking
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -56,7 +56,7 @@ class PublicFinWithDataTests {
 
     @Test
     fun aWriteAndFinishNeverSendsItsFinAlone() =
-        runBlocking {
+        recordedBlocking {
             withDescriptorsAbove127 {
                 skipOnMissingNativeLib(PublicFinWithDataTests::class) {
                     withCoreServer(onConnection = { core ->

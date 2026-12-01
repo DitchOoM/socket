@@ -17,13 +17,13 @@ import com.ditchoom.socket.quic.core.conn.MismatchResponse
 import com.ditchoom.socket.quic.core.demux.withCoreEchoServer
 import com.ditchoom.socket.quic.loadQuicheApi
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.testkit.trace.TraceEvent
 import com.ditchoom.socket.testkit.trace.TraceSink
 import com.ditchoom.socket.transport.NetworkId
 import com.ditchoom.socket.transport.NetworkKind
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicInteger
@@ -72,7 +72,7 @@ class CoreManyMovesTests {
 
     @Test
     fun fiftyMovesOnOneConnectionKeepTheServersRoutesAndTheClientsReceiveInfosBounded() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(CoreManyMovesTests::class) {
                 withCoreEchoServer { server ->
                     val monitor = FakeMonitor()

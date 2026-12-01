@@ -5,12 +5,12 @@ import com.ditchoom.socket.quic.connectionIdRandom
 import com.ditchoom.socket.quic.core.edge.connectCore
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.testing.testNetStack
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import jdk.jfr.Recording
 import jdk.jfr.consumer.RecordingFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.runBlocking
 import java.nio.file.Files
 import java.time.Duration
 import java.util.concurrent.atomic.AtomicInteger
@@ -36,7 +36,7 @@ class ServerIdDrawTests {
 
     @Test
     fun theServerLoopNeverWaitsOnAnotherThreadsIdDraw() =
-        runBlocking {
+        recordedBlocking {
             withCoreEchoServer { server ->
                 // Other threads draw ids as fast as they can, as a herd of connecting clients does.
                 val drawing = AtomicInteger(DRAWERS)

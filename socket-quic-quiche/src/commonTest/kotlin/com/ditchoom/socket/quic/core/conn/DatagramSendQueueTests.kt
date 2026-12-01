@@ -16,10 +16,10 @@ import com.ditchoom.socket.quic.core.testing.VirtualClock
 import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.core.time.Span
 import com.ditchoom.socket.quic.network
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.yield
 import kotlin.test.Test
@@ -195,7 +195,7 @@ class DatagramSendQueueTests {
 
     @Test
     fun waitersAreWokenInArrivalOrderAtTheLowWaterMarkNotForOneFreeSlot() =
-        runBlocking {
+        recordedBlocking {
             val sender = sender(depth = 8)
             repeat(8) { sender.offer(it) }
             val woken = ArrayList<Int>()
@@ -221,7 +221,7 @@ class DatagramSendQueueTests {
 
     @Test
     fun aCancelledWaiterTakesNoWakeFromTheOthers() =
-        runBlocking {
+        recordedBlocking {
             val sender = sender(depth = 4)
             repeat(4) { sender.offer(it) }
             val woken = ArrayList<Int>()
@@ -238,7 +238,7 @@ class DatagramSendQueueTests {
 
     @Test
     fun aWithdrawnWaiterIsNotAnsweredAndTheOthersAre() =
-        runBlocking {
+        recordedBlocking {
             val sender = sender(depth = 4)
             repeat(4) { sender.offer(it) }
             val woken = ArrayList<Int>()
@@ -256,7 +256,7 @@ class DatagramSendQueueTests {
 
     @Test
     fun afterTheEndTheQueueTakesNothingAndEveryWaiterGoesOn() =
-        runBlocking {
+        recordedBlocking {
             val sender = sender(depth = 2)
             repeat(2) { sender.offer(it) }
             val woken = ArrayList<Int>()
@@ -273,7 +273,7 @@ class DatagramSendQueueTests {
 
     @Test
     fun aWaiterWhenTheQueueIsAlreadyLowGoesOnAtOnce() =
-        runBlocking {
+        recordedBlocking {
             val sender = sender(depth = 8)
             repeat(4) { sender.offer(it) }
             val woken = ArrayList<Int>()
@@ -322,7 +322,7 @@ class DatagramSendQueueTests {
 
     @Test
     fun aFeedWhileQuicheIsFullStillWakesWaitersOnceTheQueueIsLow() =
-        runBlocking {
+        recordedBlocking {
             val sender = sender(depth = 8)
             repeat(8) { sender.offer(it) }
             quiche.room = 1
@@ -343,7 +343,7 @@ class DatagramSendQueueTests {
 
     @Test
     fun aFeedOfAClosedQueueWakesWaitersOnceItIsLow() =
-        runBlocking {
+        recordedBlocking {
             val sender = sender(depth = 8)
             repeat(8) { sender.offer(it) }
             val woken = ArrayList<Int>()

@@ -1,9 +1,9 @@
 package com.ditchoom.socket.quic
 
 import com.ditchoom.socket.quic.core.testing.platformTlsConfig
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -67,7 +67,7 @@ class QuicInteropEndpointPairTests {
         sizes: List<Int>,
         params: String = "",
     ): String =
-        runBlocking(Dispatchers.IO) {
+        recordedBlocking(Dispatchers.IO) {
             val root = Files.createTempDirectory("interop-pair").toFile()
             val www = root.resolve("www").apply { mkdirs() }
             val downloads = root.resolve("downloads")

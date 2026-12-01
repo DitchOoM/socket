@@ -32,6 +32,7 @@ import com.ditchoom.socket.quic.core.udp.SocketPin
 import com.ditchoom.socket.quic.core.udp.SocketTicket
 import com.ditchoom.socket.quic.loadQuicheApi
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.testkit.trace.TraceEvent
 import com.ditchoom.socket.testkit.trace.TraceSink
 import com.ditchoom.socket.transport.NetworkId
@@ -43,7 +44,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlin.random.Random
 import kotlin.test.Test
@@ -199,7 +199,7 @@ class CoreNetworkFeedTests {
 
     @Test
     fun theSameAddressOnANewNetworkReopensTheSocketOnTheSamePortAndTheConnectionEchoesAtOnce() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(CoreNetworkFeedTests::class) {
                 withEchoServer { port ->
                     val monitor = FakeMonitor()
@@ -244,7 +244,7 @@ class CoreNetworkFeedTests {
      */
     @Test
     fun aRouteFromAnotherAddressMovesTheSocketAndTheConnectionEchoesFromIt() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(CoreNetworkFeedTests::class) {
                 withEchoServer { port ->
                     val monitor = FakeMonitor()
@@ -288,7 +288,7 @@ class CoreNetworkFeedTests {
      */
     @Test
     fun aMoveWhosePathNeverAnswersClosesItsSocketAndKeepsEchoingOnTheOldOne() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(CoreNetworkFeedTests::class) {
                 withEchoServer { port ->
                     val monitor = FakeMonitor()
@@ -335,7 +335,7 @@ class CoreNetworkFeedTests {
      */
     @Test
     fun aRouteToAnAddressThatCannotBeBoundStaysOnTheOldSocket() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(CoreNetworkFeedTests::class) {
                 withEchoServer { port ->
                     val monitor = FakeMonitor()
@@ -369,7 +369,7 @@ class CoreNetworkFeedTests {
 
     @Test
     fun aClientThatDoesNotMoveOnItsOwnEndsAtOnceAsLocalAddressGoneWhenANewAddressTakesTheRoute() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(CoreNetworkFeedTests::class) {
                 withEchoServer { port ->
                     val monitor = FakeMonitor()
@@ -404,7 +404,7 @@ class CoreNetworkFeedTests {
      */
     @Test
     fun aMoveReportedBeforeTheFeedSubscribesIsFollowed() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(CoreNetworkFeedTests::class) {
                 withEchoServer { port ->
                     val monitor = LateSubscription()
@@ -426,7 +426,7 @@ class CoreNetworkFeedTests {
 
     @Test
     fun anOutageOfSeveralSecondsKeepsTheConnectionAndItEchoesOnceTheNetworkReturns() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(CoreNetworkFeedTests::class) {
                 withEchoServer { port ->
                     val monitor = FakeMonitor()

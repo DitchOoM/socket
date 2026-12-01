@@ -4,11 +4,11 @@ package com.ditchoom.socket.quic.core.sched
 
 import com.ditchoom.socket.quic.QuicSessionId
 import com.ditchoom.socket.quic.currentThreadId
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 import kotlin.concurrent.atomics.AtomicInt
@@ -27,7 +27,7 @@ import kotlin.time.TimeSource
 class HandlerPoolNativeTests {
     @Test
     fun aConnectionsHandlersRunOnPoolWorkersOneStepAtATimeAndThePoolStops() =
-        runBlocking {
+        recordedBlocking {
             val pool = HandlerPool(HandlerThreads.Own(HandlerPool.CLIENT_THREADS), "native-pool", ::testContained)
             val outbox = HandlerOutbox()
             val caller = currentThreadId()

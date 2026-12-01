@@ -6,8 +6,8 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.managed
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.cinterop.toKString
-import kotlinx.coroutines.runBlocking
 import platform.posix.getenv
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -20,7 +20,7 @@ import kotlin.test.assertFailsWith
 class PemFilesFailureNativeTests {
     @Test
     fun aWriteThatThrowsANonIoExceptionLeavesNoFile() =
-        runBlocking {
+        recordedBlocking {
             val before = pemFilesInTemp()
             assertFailsWith<UnreadableContent> {
                 withPosixPemFiles(text("certificate"), Unreadable(text("private key"))) { Unit }
@@ -30,7 +30,7 @@ class PemFilesFailureNativeTests {
 
     @Test
     fun contentWithoutNativeMemoryIsWritten() =
-        runBlocking {
+        recordedBlocking {
             val before = pemFilesInTemp()
             val written = withPosixPemFiles(text("certificate"), text("private key")) { tls -> NativeTestFiles.readText(tls.privKeyPath) }
             assertEquals("private key", written, "the key's file holds its content")

@@ -27,6 +27,7 @@ import com.ditchoom.socket.quic.trace.QlogDeclaration
 import com.ditchoom.socket.quic.trace.QlogTarget
 import com.ditchoom.socket.quic.trace.QuicConnectionCapture
 import com.ditchoom.socket.quic.trace.QuicTraceCapture
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.testkit.trace.TraceSink
 import com.ditchoom.socket.transport.NetworkId
 import kotlinx.coroutines.Dispatchers
@@ -35,7 +36,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.net.DatagramSocket
@@ -70,7 +70,7 @@ class CoreConnectSetupFailureTests {
 
     @Test
     fun aConnectQuicheRefusesFreesTheSockaddrsArgumentsSocketAndSeatOnce() =
-        runBlocking {
+        recordedBlocking {
             val rig = Rig()
             rig.api.failConnect = true
             rig.connectFailsTwice()
@@ -80,7 +80,7 @@ class CoreConnectSetupFailureTests {
 
     @Test
     fun aConnectFailingWhileItBuildsItsPartsFreesQuichesConnectionSockaddrsSocketAndSeatOnce() =
-        runBlocking {
+        recordedBlocking {
             val rig = Rig()
             rig.connectFailsTwice(wrapIo = { throw InjectedFailure() })
             assertEquals(2, rig.api.connFrees.get(), "each quiche connection is freed once")
@@ -89,7 +89,7 @@ class CoreConnectSetupFailureTests {
 
     @Test
     fun aConnectFailingWhileItComposesItsConnectionFreesTheInfosItMadeOnce() =
-        runBlocking {
+        recordedBlocking {
             val rig = Rig()
             rig.api.failAfterInfos = true
             rig.connectFailsTwice()
@@ -101,7 +101,7 @@ class CoreConnectSetupFailureTests {
 
     @Test
     fun aConnectFailingAfterItsPartsAreBuiltReleasesQuicheTheSockaddrsTheScopeTheSocketAndTheSeatOnce() =
-        runBlocking {
+        recordedBlocking {
             val rig = Rig()
             rig.api.failQlog = true
             rig.connectFailsTwice()

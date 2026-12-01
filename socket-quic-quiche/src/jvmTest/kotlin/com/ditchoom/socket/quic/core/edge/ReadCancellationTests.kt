@@ -16,6 +16,7 @@ import com.ditchoom.socket.quic.core.conn.Inside
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.stream.Nobody
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
@@ -24,7 +25,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import java.util.Collections
 import java.util.concurrent.CompletableFuture
@@ -184,7 +184,7 @@ class ReadCancellationTests {
     }
 
     private fun withTrackedClient(body: suspend (CoreClient, TrackingFactory) -> Unit) =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(ReadCancellationTests::class) {
                 withEchoServer { port ->
                     val factory = TrackingFactory(BufferFactory.deterministic())

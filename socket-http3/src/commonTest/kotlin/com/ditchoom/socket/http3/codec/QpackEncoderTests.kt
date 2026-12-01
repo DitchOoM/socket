@@ -4,12 +4,12 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
+import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
-import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.yield
 import kotlin.random.Random
 import kotlin.test.Test
@@ -98,7 +98,7 @@ class QpackEncoderTests {
 
     @Test
     fun staticOnlyRequestRoundTrips() =
-        runTest {
+        recordedTest {
             val p = wired()
             // All static-table hits / common pseudo-headers — no dynamic table needed.
             val fields =
@@ -113,7 +113,7 @@ class QpackEncoderTests {
 
     @Test
     fun repeatedCustomHeaderBecomesDynamicReferenceOnSecondRequest() =
-        runTest {
+        recordedTest {
             val p = wired()
             p.encoder.setCapacity(4096)
             val fields = listOf(QpackHeaderField(":method", "GET"), QpackHeaderField("x-custom", "repeated-value"))
@@ -153,7 +153,7 @@ class QpackEncoderTests {
      */
     @Test
     fun aSectionAckAndItsInsertionsIncrementAreNeverBothCounted() =
-        runTest {
+        recordedTest {
             val decoderStream = ArrayDeque<QpackDecoderInstruction>()
             val encoderStream = ArrayDeque<QpackEncoderInstruction>()
             val encoder = QpackEncoder(4096, peerMaxBlockedStreams = 4) { encoderStream.addLast(it) }
@@ -224,7 +224,7 @@ class QpackEncoderTests {
      */
     @Test
     fun theDecoderNeverAcknowledgesMoreInsertionsThanItMade_acrossInterleavings() =
-        runTest {
+        recordedTest {
             for (seed in 0 until interleavingSeeds) {
                 val rnd = Random(seed)
                 val yields = rnd.nextInt(0, 6)
@@ -276,7 +276,7 @@ class QpackEncoderTests {
 
     @Test
     fun manyDistinctHeadersRoundTripAndFillTableWithoutEviction() =
-        runTest {
+        recordedTest {
             val p = wired(maxCapacity = 200) // ~5 small entries before it's full
             p.encoder.setCapacity(200)
             for (i in 0 until 10) {
@@ -289,7 +289,7 @@ class QpackEncoderTests {
 
     @Test
     fun tableChurnsViaEvictionAndReReferencesPostEvictionEntry() =
-        runTest {
+        recordedTest {
             // capacity 72 holds exactly two 36-octet entries; a third forces eviction of the oldest.
             val p = wired(maxCapacity = 72)
             p.encoder.setCapacity(72)
@@ -317,7 +317,7 @@ class QpackEncoderTests {
 
     @Test
     fun inFlightSectionPreventsEvictionOfItsReferencedEntry() =
-        runTest {
+        recordedTest {
             val p = wired(maxCapacity = 72) // two 36-octet entries
             p.encoder.setCapacity(72)
             val a = QpackHeaderField("aa", "11")
@@ -351,7 +351,7 @@ class QpackEncoderTests {
 
     @Test
     fun streamCancellationReleasesPinnedEntryForEviction() =
-        runTest {
+        recordedTest {
             val p = wired(maxCapacity = 72)
             p.encoder.setCapacity(72)
             val a = QpackHeaderField("aa", "11")
@@ -381,7 +381,7 @@ class QpackEncoderTests {
 
     @Test
     fun blockingEncoderReferencesUnacknowledgedEntryOnFirstUse() =
-        runTest {
+        recordedTest {
             // With blocked-stream budget, a brand-new header is inserted AND referenced in the same
             // section — the section's Required Insert Count then exceeds what the decoder has, so the
             // decoder must block until the encoder-stream insert arrives. (Non-blocking would be literal.)
@@ -402,7 +402,7 @@ class QpackEncoderTests {
 
     @Test
     fun blockingEncoderReferencesExistingUnacknowledgedEntryWithoutDuplicating() =
-        runTest {
+        recordedTest {
             // An entry that is present but still unacknowledged is referenced directly (blocking) rather
             // than inserting a wasteful duplicate, as the non-blocking path would.
             val p = wired(maxBlockedStreams = 100)
@@ -423,7 +423,7 @@ class QpackEncoderTests {
 
     @Test
     fun blockedStreamBudgetFallsBackToLiteralWhenExhausted() =
-        runTest {
+        recordedTest {
             // Budget of 1: the first new-header stream becomes blocking; a second one, while the first is
             // still unacknowledged, exceeds the budget and must fall back to a non-blocking literal.
             val p = wired(maxBlockedStreams = 1)
@@ -451,7 +451,7 @@ class QpackEncoderTests {
 
     @Test
     fun drainingEntryIsRefreshedViaDuplicateUnderPressure() =
-        runTest {
+        recordedTest {
             // capacity 512 ⇒ draining reserve = 64 octets → only the single oldest 50-octet entry drains.
             val p = wired(maxCapacity = 512, maxBlockedStreams = 100)
             p.encoder.setCapacity(512)
@@ -477,7 +477,7 @@ class QpackEncoderTests {
 
     @Test
     fun drainingDuplicateSkippedWhenTableHasRoom() =
-        runTest {
+        recordedTest {
             // A near-empty table has no eviction pressure, so even a positionally-draining entry is
             // referenced directly — no wasteful Duplicate.
             val p = wired(maxCapacity = 4096, maxBlockedStreams = 100)
@@ -494,7 +494,7 @@ class QpackEncoderTests {
 
     @Test
     fun insertCountIncrementPastInsertsIsDecoderStreamError() =
-        runTest {
+        recordedTest {
             val encoder = QpackEncoder(4096) { }
             val e =
                 assertFailsWith<Http3StreamException> {
@@ -505,7 +505,7 @@ class QpackEncoderTests {
 
     @Test
     fun sectionAckWithNoOutstandingSectionIsDecoderStreamError() =
-        runTest {
+        recordedTest {
             val encoder = QpackEncoder(4096) { }
             val e =
                 assertFailsWith<Http3StreamException> {

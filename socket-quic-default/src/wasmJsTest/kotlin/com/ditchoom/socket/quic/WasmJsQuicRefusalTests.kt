@@ -2,7 +2,7 @@ package com.ditchoom.socket.quic
 
 import com.ditchoom.socket.IpFamily
 import com.ditchoom.socket.ResolvedAddress
-import kotlinx.coroutines.test.runTest
+import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -16,21 +16,21 @@ class WasmJsQuicRefusalTests {
 
     @Test
     fun aConnectIsRefusedAsAValue() =
-        runTest {
+        recordedTest {
             val refused = assertIs<QuicConnect.Refused>(connectQuic(local, options))
             assertEquals<QuicRefusal>(QuicRefusal.NoQuicOnThisPlatform, refused.refusal)
         }
 
     @Test
     fun aServeIsRefusedAsAValue() =
-        runTest {
+        recordedTest {
             val refused = assertIs<QuicServe.Refused>(serveQuic(tls, options))
             assertEquals<QuicRefusal>(QuicRefusal.NoQuicOnThisPlatform, refused.refusal)
         }
 
     @Test
     fun theLegacyEntryPointsRaiseTheRefusal() =
-        runTest {
+        recordedTest {
             val connect = assertFailsWith<QuicRefusedException> { withQuicConnection(local, options) { } }
             assertEquals<QuicRefusal>(QuicRefusal.NoQuicOnThisPlatform, connect.refusal)
             val serve = assertFailsWith<QuicRefusedException> { withQuicServer(tlsConfig = tls, quicOptions = options) { } }

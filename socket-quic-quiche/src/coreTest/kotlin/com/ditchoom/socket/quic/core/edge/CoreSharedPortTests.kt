@@ -21,12 +21,12 @@ import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.ScopedRead
 import com.ditchoom.socket.quic.StreamWrite
 import com.ditchoom.socket.quic.connectQuicOnCore
-import com.ditchoom.socket.quic.core.testing.coreTest
 import com.ditchoom.socket.quic.core.testing.platformTlsConfig
 import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.readEach
 import com.ditchoom.socket.quic.serveQuicOnCore
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.udp.MultiplexedDatagram
 import com.ditchoom.socket.udp.MultiplexedProtocol
 import com.ditchoom.socket.udp.MultiplexedUdpSocket
@@ -52,7 +52,7 @@ import kotlin.time.Duration.Companion.seconds
 class CoreSharedPortTests {
     @Test
     fun aClientAndAServerEachOnASharedPortEchoWhileStunRidesTheSamePorts() =
-        coreTest("CoreSharedPortTests.aClientAndAServerEachOnASharedPortEchoWhileStunRidesTheSamePorts") {
+        recordedBlocking {
             sharedPorts { server, client ->
                 val listener = serving(server)
                 val handlers = launch { listener.handleConnections { it.handleStreams(::sharedPortEcho) } }
@@ -70,7 +70,7 @@ class CoreSharedPortTests {
 
     @Test
     fun closingTheConnectionAndTheListenerLeavesBothSharedPortsServing() =
-        coreTest("CoreSharedPortTests.closingTheConnectionAndTheListenerLeavesBothSharedPortsServing") {
+        recordedBlocking {
             sharedPorts { server, client ->
                 val listener = serving(server)
                 val handlers = launch { listener.handleConnections { it.handleStreams(::sharedPortEcho) } }

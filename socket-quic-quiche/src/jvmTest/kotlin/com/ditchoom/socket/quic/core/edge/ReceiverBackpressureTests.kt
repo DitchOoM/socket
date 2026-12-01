@@ -12,10 +12,10 @@ import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.read
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.test.AfterTest
@@ -66,7 +66,7 @@ class ReceiverBackpressureTests {
 
     @Test
     fun aReceiverThatBlocksHoldsBackOnlyItsOwnStreamsPeer() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(ReceiverBackpressureTests::class) {
                 val slowDelivered = AtomicLong()
                 val slowCalls = AtomicLong()

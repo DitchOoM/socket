@@ -18,12 +18,12 @@ import com.ditchoom.socket.quic.StreamRoom
 import com.ditchoom.socket.quic.StreamSend
 import com.ditchoom.socket.quic.StreamWrite
 import com.ditchoom.socket.quic.core.loop.LoopSet
-import com.ditchoom.socket.quic.core.testing.coreTest
 import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.read
 import com.ditchoom.socket.quic.readEach
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.coroutineScope
@@ -55,7 +55,7 @@ class CoreReceiverTests {
 
     @Test
     fun aReceiverGetsEveryByteInOrderThenTheEnd() =
-        coreTest("CoreReceiverTests.aReceiverGetsEveryByteInOrderThenTheEnd") {
+        recordedBlocking {
             val echoed = CountingEcho()
             withCoreServer(onConnection = { core -> core.public().handleStreams(echoed::echo) }) { server ->
                 val client = connect(server.port)
@@ -71,7 +71,7 @@ class CoreReceiverTests {
 
     @Test
     fun aReceiverRepliesWithTrySendWithoutSuspending() =
-        coreTest("CoreReceiverTests.aReceiverRepliesWithTrySendWithoutSuspending") {
+        recordedBlocking {
             val refused = CompletableDeferred<StreamSend>()
             withCoreServer(onConnection = { core ->
                 core.public().handleStreams { incoming ->
@@ -112,7 +112,7 @@ class CoreReceiverTests {
 
     @Test
     fun aReplyLargerThanTheSendQueueIsTakenInPartsAndArrivesWhole() =
-        coreTest("CoreReceiverTests.aReplyLargerThanTheSendQueueIsTakenInPartsAndArrivesWhole") {
+        recordedBlocking {
             val partial = CompletableDeferred<Unit>()
             withCoreServer(onConnection = { core ->
                 core.public().handleStreams { incoming ->
@@ -184,7 +184,7 @@ class CoreReceiverTests {
     @OptIn(ExperimentalAtomicApi::class)
     @Test
     fun roomMadeDuringACallThatTookNothingOffersTheHeldBytesAgain() =
-        coreTest("CoreReceiverTests.roomMadeDuringACallThatTookNothingOffersTheHeldBytesAgain") {
+        recordedBlocking {
             val refused = CompletableDeferred<Unit>()
             val queued = AtomicLong(0L)
             val got = AtomicLong(0L)
@@ -260,7 +260,7 @@ class CoreReceiverTests {
 
     @Test
     fun aStreamHasOneReaderAReceiverOrReads() =
-        coreTest("CoreReceiverTests.aStreamHasOneReaderAReceiverOrReads") {
+        recordedBlocking {
             withCoreServer(onConnection = { core -> core.public().handleStreams(::echo) }) { server ->
                 val client = connect(server.port)
                 val (send, receive) = client.openStream().orFail()
@@ -276,7 +276,7 @@ class CoreReceiverTests {
 
     @Test
     fun aReceiverHearsTheConnectionsEnd() =
-        coreTest("CoreReceiverTests.aReceiverHearsTheConnectionsEnd") {
+        recordedBlocking {
             withCoreServer(onConnection = { core ->
                 val connection = core.public()
                 connection.handleStreams { connection.close(QuicCloseChoice.Immediate(QuicError.ApplicationError(CLOSE_CODE))) }
@@ -294,7 +294,7 @@ class CoreReceiverTests {
 
     @Test
     fun aSendThePeerStoppedEndsAsAValue() =
-        coreTest("CoreReceiverTests.aSendThePeerStoppedEndsAsAValue") {
+        recordedBlocking {
             withCoreServer(onConnection = { core ->
                 core.public().handleStreams { incoming ->
                     val stream = incoming as QuicStream

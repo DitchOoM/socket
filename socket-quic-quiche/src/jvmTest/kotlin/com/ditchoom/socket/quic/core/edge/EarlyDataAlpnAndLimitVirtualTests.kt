@@ -37,6 +37,7 @@ import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.testing.platformQuicheApi
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.read
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -104,7 +105,7 @@ class EarlyDataAlpnAndLimitVirtualTests {
                 Resolution.NoAddress(it)
             }
         val connect =
-            kotlinx.coroutines.runBlocking {
+            recordedBlocking {
                 connectQuicOnCore(
                     QuicPeer.Named("localhost", 9),
                     unlisted,
@@ -122,7 +123,7 @@ class EarlyDataAlpnAndLimitVirtualTests {
         val ticket = ticketFrom(options())
         val routesAsked = AtomicInteger()
         val refused =
-            kotlinx.coroutines.runBlocking {
+            recordedBlocking {
                 assertFailsWith<QuicRefusedException> {
                     coreConnect(
                         mismatch = MismatchResponse.Fail,

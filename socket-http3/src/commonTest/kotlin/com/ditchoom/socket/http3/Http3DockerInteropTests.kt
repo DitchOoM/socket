@@ -8,8 +8,8 @@ import com.ditchoom.socket.http3.codec.Http3Request
 import com.ditchoom.socket.http3.codec.QpackHeaderField
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.getOrElse
+import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
@@ -55,7 +55,7 @@ class Http3DockerInteropTests {
 
     @Test
     fun evictingEncoderRoundTripsAgainstAioquic_orSkips() =
-        runTest(timeout = 90.seconds) {
+        recordedTest(timeout = 90.seconds) {
             withContext(Dispatchers.Default) {
                 var connected = false
                 try {

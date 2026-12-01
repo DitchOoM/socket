@@ -84,6 +84,8 @@ kotlin {
                 implementation(kotlin("test"))
                 implementation(libs.kotlinx.coroutines.core)
                 implementation(libs.kotlinx.coroutines.test)
+                // recordedTest: a failing test writes and names its connections' flight recordings.
+                implementation(project(":socket-testkit"))
             }
         }
         // Shared jvm+android test source set so the TestHelpers expect-fun actuals

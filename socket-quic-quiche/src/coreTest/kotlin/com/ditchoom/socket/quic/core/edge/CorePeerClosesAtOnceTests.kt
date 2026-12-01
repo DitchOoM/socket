@@ -18,10 +18,10 @@ import com.ditchoom.socket.quic.ServerCertVerdict
 import com.ditchoom.socket.quic.ServerCertVerifier
 import com.ditchoom.socket.quic.ServerCertificateRefusal
 import com.ditchoom.socket.quic.core.loop.LoopSet
-import com.ditchoom.socket.quic.core.testing.coreTest
 import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.platformChainTrust
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
@@ -55,7 +55,7 @@ class CorePeerClosesAtOnceTests {
 
     @Test
     fun theConnectReturnsAndTheFirstOperationReportsThePeersClose() =
-        coreTest("CorePeerClosesAtOnceTests.theConnectReturnsAndTheFirstOperationReportsThePeersClose") {
+        recordedBlocking {
             mint().use { served ->
                 withMintedCoreServer(served, onConnection = { it.close(QuicError.ApplicationError(APP_CODE)) }) { port ->
                     val pinned = coreTestOptions.copy(serverCertificateHashes = listOf(served.hash))
@@ -73,7 +73,7 @@ class CorePeerClosesAtOnceTests {
 
     @Test
     fun aServerTheVerifierRefusesStillFailsTheConnectWhenItClosedAtOnce() =
-        coreTest("CorePeerClosesAtOnceTests.aServerTheVerifierRefusesStillFailsTheConnectWhenItClosedAtOnce") {
+        recordedBlocking {
             mint().use { served ->
                 val refusing = ServerCertVerifier { ServerCertVerdict.Rejected("not ours") }
                 withMintedCoreServer(served, onConnection = { it.close(QuicError.ApplicationError(APP_CODE)) }) { port ->
@@ -88,7 +88,7 @@ class CorePeerClosesAtOnceTests {
 
     @Test
     fun aServerPinnedToAnotherCertificateStillFailsTheConnectWhenItClosedAtOnce() =
-        coreTest("CorePeerClosesAtOnceTests.aServerPinnedToAnotherCertificateStillFailsTheConnectWhenItClosedAtOnce") {
+        recordedBlocking {
             mint().use { pinned ->
                 mint().use { served ->
                     withMintedCoreServer(served, onConnection = { it.close(QuicError.ApplicationError(APP_CODE)) }) { port ->
@@ -108,7 +108,7 @@ class CorePeerClosesAtOnceTests {
 
     @Test
     fun aVerifierStillCheckingWhenTheServersCloseArrivesDecidesTheConnect() =
-        coreTest("CorePeerClosesAtOnceTests.aVerifierStillCheckingWhenTheServersCloseArrivesDecidesTheConnect") {
+        recordedBlocking {
             mint().use { served ->
                 for (verdict in listOf<ServerCertVerdict>(ServerCertVerdict.Trusted, ServerCertVerdict.Rejected("not ours"))) {
                     val closed = CompletableDeferred<Unit>()
@@ -144,7 +144,7 @@ class CorePeerClosesAtOnceTests {
 
     @Test
     fun anEarlyDataBlockRunsOnlyAfterTheServerPassedItsCheck() =
-        coreTest("CorePeerClosesAtOnceTests.anEarlyDataBlockRunsOnlyAfterTheServerPassedItsCheck") {
+        recordedBlocking {
             mint().use { served ->
                 var ran = false
                 val streams = AtomicInt(0)
@@ -174,12 +174,12 @@ class CorePeerClosesAtOnceTests {
 
     @Test
     fun aServerThePlatformStoreRefusesAfterTheHandshakeFailsTheConnectWhenItClosedAtOnce() =
-        coreTest("CorePeerClosesAtOnceTests.aServerThePlatformStoreRefusesAfterTheHandshakeFailsTheConnectWhenItClosedAtOnce") {
+        recordedBlocking {
             val storeChecks = coreTestOptions.copy(verifyPeer = true)
             val store =
                 when (val trust = platformChainTrust(storeChecks)) {
                     // Only where the platform's store checks after the handshake (Apple's SecTrust on iOS, tvOS, watchOS).
-                    is PlatformChainTrust.InHandshake -> return@coreTest
+                    is PlatformChainTrust.InHandshake -> return@recordedBlocking
                     is PlatformChainTrust.AfterHandshake -> trust
                 }
             mint().use { served ->

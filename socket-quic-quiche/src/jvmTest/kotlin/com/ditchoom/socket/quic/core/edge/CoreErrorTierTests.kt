@@ -20,7 +20,7 @@ import kotlin.time.Duration.Companion.seconds
 class CoreErrorTierTests {
     @Test
     fun anErrorFromConnectionProcessingIsNotContained() =
-        withFailureRig("CoreErrorTierTests.anErrorFromConnectionProcessingIsNotContained") { rig ->
+        withFailureRig { rig ->
             val planted = PlantedError()
             val reported =
                 reportedOnTheLoop {
@@ -34,7 +34,6 @@ class CoreErrorTierTests {
     @Test
     fun anErrorInsideACallerEndsThatConnectionIsReportedAndTheCallerLeaves() =
         withFailureRig(
-            "CoreErrorTierTests.anErrorInsideACallerEndsThatConnectionIsReportedAndTheCallerLeaves",
             sends = listOf(SendRule.InPlace),
         ) { rig ->
             val planted = PlantedError()

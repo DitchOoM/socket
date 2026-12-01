@@ -12,7 +12,6 @@ import com.ditchoom.socket.quic.QuicheConn
 import com.ditchoom.socket.quic.QuicheRecvInfo
 import com.ditchoom.socket.quic.core.demux.withCoreEchoServer
 import com.ditchoom.socket.quic.core.loop.LoopSet
-import com.ditchoom.socket.quic.core.testing.coreTest
 import com.ditchoom.socket.quic.core.testing.nativeBytes
 import com.ditchoom.socket.quic.core.testing.platformQuicheApi
 import com.ditchoom.socket.quic.core.testing.testNetStack
@@ -21,6 +20,7 @@ import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
 import com.ditchoom.socket.quic.core.udp.SendBatch
 import com.ditchoom.socket.quic.core.udp.SendBatchResult
 import com.ditchoom.socket.quic.migrationPermission
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
 import kotlin.concurrent.atomics.AtomicReference
@@ -98,7 +98,7 @@ class CoreBackendBindingTests {
      */
     @Test
     fun aConnectionKeepsWorkingAfterPathMtuDiscoveryRaisesThePathMtu() =
-        coreTest("CoreBackendBindingTests.aConnectionKeepsWorkingAfterPathMtuDiscoveryRaisesThePathMtu") {
+        recordedBlocking {
             withCoreEchoServer { server ->
                 val client = connectCore(server.port, loops = loops, wrapIo = { SmallLink(it) })
                 try {
@@ -126,7 +126,7 @@ class CoreBackendBindingTests {
      */
     @Test
     fun thePeersTransportParametersAreReadAtTheOffsetsTheHeaderDeclares() =
-        coreTest("CoreBackendBindingTests.thePeersTransportParametersAreReadAtTheOffsetsTheHeaderDeclares") {
+        recordedBlocking {
             val options = coreTestOptions.copy(idleTimeout = 10.seconds, activeConnectionIdLimit = ACTIVE_ID_LIMIT)
             val taken = AtomicReference<PeerTransportParams>(PeerTransportParams.NotYetNegotiated)
             withCoreEchoServer(options = options) { server ->

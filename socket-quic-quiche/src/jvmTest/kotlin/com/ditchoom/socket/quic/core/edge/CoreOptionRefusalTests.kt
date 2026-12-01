@@ -24,9 +24,9 @@ import com.ditchoom.socket.quic.trace.QlogDirectory
 import com.ditchoom.socket.quic.trace.QlogTarget
 import com.ditchoom.socket.quic.trace.QuicConnectionCapture
 import com.ditchoom.socket.quic.trace.QuicTraceCapture
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.testkit.trace.TraceSink
 import com.ditchoom.socket.transport.NetworkKind
-import kotlinx.coroutines.runBlocking
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
@@ -94,7 +94,7 @@ class CoreOptionRefusalTests {
         )
 
     private fun refusedConnect(options: QuicOptions): QuicRefusal =
-        runBlocking {
+        recordedBlocking {
             var failure: QuicRefusal? = null
             skipOnMissingNativeLib(CoreOptionRefusalTests::class) {
                 failure = assertFailsWith<QuicRefusedException> { connectWith(options) }.refusal
@@ -127,7 +127,7 @@ class CoreOptionRefusalTests {
 
     @Test
     fun theTraceFactoryOfAConnectThatSucceedsNeverRunsOnTheCallingThread() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(CoreOptionRefusalTests::class) {
                 val caller = Thread.currentThread()
                 withCoreEchoServer { server ->
@@ -141,7 +141,7 @@ class CoreOptionRefusalTests {
 
     @Test
     fun aServePinnedToARadioIsRefusedBeforeItBinds() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(CoreOptionRefusalTests::class) {
                 val e =
                     assertFailsWith<QuicRefusedException> {
@@ -154,7 +154,7 @@ class CoreOptionRefusalTests {
 
     @Test
     fun aServeWithAStandbyLinkIsRefusedBecauseTheCoreHoldsNone() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(CoreOptionRefusalTests::class) {
                 val e =
                     assertFailsWith<QuicRefusedException> {
@@ -168,7 +168,7 @@ class CoreOptionRefusalTests {
 
     @Test
     fun anIdleServeMintsNoCapture() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(CoreOptionRefusalTests::class) {
                 serveWith(coreTestOptions.copy(trace = tracing())).close()
                 assertTrue(factoryThreads.isEmpty(), "a server asks the factory only as it accepts a connection")

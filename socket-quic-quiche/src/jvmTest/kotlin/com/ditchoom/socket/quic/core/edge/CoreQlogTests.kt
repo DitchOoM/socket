@@ -11,10 +11,10 @@ import com.ditchoom.socket.quic.trace.QlogDeclaration
 import com.ditchoom.socket.quic.trace.QlogTarget
 import com.ditchoom.socket.quic.trace.QuicConnectionCapture
 import com.ditchoom.socket.quic.trace.QuicTraceCapture
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.testkit.trace.TraceSink
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.job
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import java.io.File
 import java.nio.file.Files
@@ -31,7 +31,7 @@ import kotlin.time.Duration.Companion.seconds
 class CoreQlogTests {
     @Test
     fun aCoreClientAndItsCoreServerEachWriteAQlogAQlogParserAccepts() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(CoreQlogTests::class) {
                 val dir = Files.createTempDirectory("core-qlog").toFile()
                 val clientQlog = File(dir, "client.sqlog")

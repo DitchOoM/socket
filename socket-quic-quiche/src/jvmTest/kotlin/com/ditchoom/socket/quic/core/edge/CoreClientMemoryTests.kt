@@ -9,8 +9,8 @@ import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.read
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertTrue
@@ -30,7 +30,7 @@ class CoreClientMemoryTests {
 
     @Test
     fun anIdleClientConnectionHoldsUnderItsBudgetOfNativeMemory() =
-        runBlocking {
+        recordedBlocking {
             withCoreEchoServer { server ->
                 val factory = FreeCountingFactory(BufferFactory.network(), setOf(FreeCountingFactory.Site.Core))
                 val clients = ArrayList<CoreClient>()

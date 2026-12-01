@@ -1,6 +1,6 @@
 package com.ditchoom.socket.quic
 
-import kotlinx.coroutines.test.runTest
+import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -19,7 +19,7 @@ abstract class ActivePathProbesTestSuite {
 
     @Test
     fun theActivePathAndItsExpiriesReadAsQuicheHoldsThem() =
-        runTest {
+        recordedTest {
             val env = simEnv()
             val pair = QuichePairByHand.open(env)
             try {

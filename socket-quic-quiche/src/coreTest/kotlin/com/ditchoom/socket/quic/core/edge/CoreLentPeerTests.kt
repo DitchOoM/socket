@@ -9,11 +9,11 @@ import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.core.conn.MoveAsk
 import com.ditchoom.socket.quic.core.conn.MoveRefusal
 import com.ditchoom.socket.quic.core.loop.LoopSet
-import com.ditchoom.socket.quic.core.testing.coreTest
 import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.core.time.RttPrior
 import com.ditchoom.socket.quic.core.udp.LentDrop
 import com.ditchoom.socket.quic.network
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.transport.NetworkId
 import com.ditchoom.socket.udp.UdpSocket
 import com.ditchoom.socket.udp.demultiplex
@@ -29,7 +29,7 @@ import kotlin.test.assertTrue
 class CoreLentPeerTests {
     @Test
     fun aClientAndAServerOnDualStackWildcardChannelsEchoOverIpv4() =
-        coreTest("CoreLentPeerTests.aClientAndAServerOnDualStackWildcardChannelsEchoOverIpv4") {
+        recordedBlocking {
             // The wildcard bind of each platform: dual-stack `::` where the platform has it, so IPv4 arrives mapped.
             val server = UdpSocket.bind(bufferFactory = BufferFactory.network()).demultiplex(this)
             val client = UdpSocket.bind(bufferFactory = BufferFactory.network()).demultiplex(this)
@@ -51,7 +51,7 @@ class CoreLentPeerTests {
 
     @Test
     fun aStrangersDatagramIsDroppedAndCountedAndAMoveIsRefusedTyped() =
-        coreTest("CoreLentPeerTests.aStrangersDatagramIsDroppedAndCountedAndAMoveIsRefusedTyped") {
+        recordedBlocking {
             val (listener, handlers) = echoingOwnedListener()
             val shared = UdpSocket.bind(LENT_LOOPBACK, 0, bufferFactory = BufferFactory.network()).demultiplex(this)
             val stranger = UdpSocket.bind(LENT_LOOPBACK, 0, bufferFactory = BufferFactory.network())

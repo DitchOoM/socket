@@ -14,6 +14,7 @@ import com.ditchoom.socket.quic.quiche.quiche_config_new
 import com.ditchoom.socket.quic.quiche.quiche_config_set_application_protos
 import com.ditchoom.socket.quic.quiche.quiche_config_set_max_idle_timeout
 import com.ditchoom.socket.quic.quiche.quiche_connect
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.udp.SocketAddressCodec
 import com.ditchoom.socket.udp.UdpSocket
 import com.ditchoom.socket.udp.appleSockAddrLayout
@@ -24,7 +25,6 @@ import kotlinx.cinterop.convert
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.rawValue
 import kotlinx.cinterop.toCPointer
-import kotlinx.coroutines.runBlocking
 import platform.posix.sockaddr
 import kotlin.random.Random
 import kotlin.test.Test
@@ -52,7 +52,7 @@ class AppleCallerClockTests {
 
     @Test
     fun virtualTimeDrivesQuicheInternalClock() =
-        runBlocking {
+        recordedBlocking {
             val api = CinteropQuicheApi
             val codec = SocketAddressCodec(appleSockAddrLayout)
             // Numeric literals → no DNS; no socket is opened, the sockaddrs only seed quiche's path state.

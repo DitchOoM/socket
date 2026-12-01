@@ -16,7 +16,7 @@ import com.ditchoom.socket.http3.codec.QpackEncoderInstruction
 import com.ditchoom.socket.http3.codec.QpackEncoderInstructionCodec
 import com.ditchoom.socket.http3.codec.QpackHeaderField
 import com.ditchoom.socket.http3.codec.RecordingQpackDecoderStream
-import kotlinx.coroutines.runBlocking
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import java.io.IOException
 import java.net.URI
 import java.net.http.HttpClient
@@ -234,7 +234,7 @@ class QpackDifferentialInteropTests {
             println("SKIP QpackDifferentialInteropTests: qpack-diff oracle not reachable on $base (start qpack-diff/run-qpack-diff.sh)")
             return
         }
-        runBlocking {
+        recordedBlocking {
             val e = SeededEntropy(0x9AC0_0001)
             for (i in 0 until 600) {
                 val (capacity, blocked) = regimes[i % regimes.size]
@@ -249,7 +249,7 @@ class QpackDifferentialInteropTests {
             println("SKIP QpackDifferentialInteropTests: qpack-diff oracle not reachable on $base (start qpack-diff/run-qpack-diff.sh)")
             return
         }
-        runBlocking {
+        recordedBlocking {
             val e = SeededEntropy(0x9AC0_0002)
             for (i in 0 until 600) {
                 val (capacity, blocked) = regimes[i % regimes.size]

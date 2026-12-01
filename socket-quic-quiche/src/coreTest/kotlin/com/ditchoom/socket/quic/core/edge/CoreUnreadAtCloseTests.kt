@@ -8,10 +8,10 @@ import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicUnreadAtClose
 import com.ditchoom.socket.quic.ScopedReadResult
 import com.ditchoom.socket.quic.core.loop.LoopSet
-import com.ditchoom.socket.quic.core.testing.coreTest
 import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.read
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.awaitCancellation
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -35,7 +35,7 @@ class CoreUnreadAtCloseTests {
 
     @Test
     fun aPeerCloseEndsTheBlockWellUnderTheLinger() =
-        coreTest("CoreUnreadAtCloseTests.aPeerCloseEndsTheBlockWellUnderTheLinger") {
+        recordedBlocking {
             withCoreServer(onConnection = { connection -> connection.close(QuicError.NoError) }) { server ->
                 val client = connectCore(server.port, loops = loops)
                 val connection = client.connection
@@ -56,7 +56,7 @@ class CoreUnreadAtCloseTests {
 
     @Test
     fun aReplyInTheFlightOfThePeersCloseIsReadAndTheBlockStillEndsPromptly() =
-        coreTest("CoreUnreadAtCloseTests.aReplyInTheFlightOfThePeersCloseIsReadAndTheBlockStillEndsPromptly") {
+        recordedBlocking {
             withCoreServer(onConnection = { connection ->
                 val stream = connection.openStream()
                 stream.writeFully(

@@ -14,7 +14,7 @@ import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.core.time.Span
 import com.ditchoom.socket.quic.core.time.WakeSink
 import com.ditchoom.socket.quic.jvmMigrationSimEnv
-import kotlinx.coroutines.runBlocking
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import java.lang.management.ManagementFactory
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -71,7 +71,7 @@ class PathSilenceAllocationTests {
 
     @Test
     fun theBackendsReadOfTheActivePathAllocatesNothing() =
-        runBlocking {
+        recordedBlocking {
             val env = jvmMigrationSimEnv()
             val pair = QuichePairByHand.open(env)
             try {

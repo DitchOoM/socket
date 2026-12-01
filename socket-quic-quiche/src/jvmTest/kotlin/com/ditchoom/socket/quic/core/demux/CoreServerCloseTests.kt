@@ -13,12 +13,12 @@ import com.ditchoom.socket.quic.core.edge.openStream
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.loadQuicheApi
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Rule
 import java.net.InetSocketAddress
@@ -51,7 +51,7 @@ class CoreServerCloseTests {
 
     @Test
     fun closeDuringAFloodReturnsPromptlyEndsItsConnectionsAndStopsTheLoopThread() =
-        runBlocking {
+        recordedBlocking {
             withCoreEchoServer { server ->
                 val client = connectCore(server.port, loops = loops)
                 val payload = Random(1).nextBytes(2_000)
@@ -79,7 +79,7 @@ class CoreServerCloseTests {
 
     @Test
     fun closingAServerSendsConnectionCloseToItsClients() =
-        runBlocking {
+        recordedBlocking {
             withCoreEchoServer { server ->
                 val client = connectCore(server.port, loops = loops)
                 val payload = Random(2).nextBytes(100)
@@ -94,7 +94,7 @@ class CoreServerCloseTests {
 
     @Test
     fun closesThatRaceAllReturnOnceTheLoopHasStopped() =
-        runBlocking {
+        recordedBlocking {
             withCoreEchoServer { server ->
                 val client = connectCore(server.port, loops = loops)
                 val closes = (0 until 4).map { async(Dispatchers.IO) { withTimeout(5.seconds) { server.close() } } }
@@ -106,7 +106,7 @@ class CoreServerCloseTests {
 
     @Test
     fun aServerThatWasClosedAcceptsNoMoreConnections() =
-        runBlocking {
+        recordedBlocking {
             withCoreEchoServer { server ->
                 server.close()
                 val outcome = runCatching { withTimeout(2.seconds) { connectCore(server.port, loops = loops) } }
@@ -116,7 +116,7 @@ class CoreServerCloseTests {
 
     @Test
     fun oneConnectionsPlantedFailureEndsOnlyThatConnection() =
-        runBlocking {
+        recordedBlocking {
             val api = PlantingApi(loadQuicheApi())
             val accepted = ConcurrentLinkedQueue<CoreConnection>()
             withCoreEchoServer(api = api, onAccepted = accepted::add) { server ->

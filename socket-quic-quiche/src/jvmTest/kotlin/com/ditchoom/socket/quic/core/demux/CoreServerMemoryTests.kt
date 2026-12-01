@@ -9,8 +9,8 @@ import com.ditchoom.socket.quic.core.edge.CoreClient
 import com.ditchoom.socket.quic.core.edge.connectCore
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.testing.testNetStack
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -47,7 +47,7 @@ class CoreServerMemoryTests {
 
     @Test
     fun anEstablishedServerConnectionTakesAtMostOneKibibyteFromTheServersFactory() =
-        runBlocking {
+        recordedBlocking {
             val factory = CountingFactory()
             withCoreEchoServer(factory = factory) { server ->
                 val before = factory.madeBytes()

@@ -4,7 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.deterministic
-import kotlinx.coroutines.runBlocking
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -17,7 +17,7 @@ import kotlin.test.assertFailsWith
 class PemFilesFailureTests {
     @Test
     fun aWriteThatThrowsANonIoExceptionLeavesNoFile() =
-        runBlocking {
+        recordedBlocking {
             val before = pemFilesInTemp()
             assertFailsWith<UnreadableContent> {
                 JcaPeerCertificateBackend.withPemFiles(text("certificate"), Unreadable(text("private key"))) { Unit }

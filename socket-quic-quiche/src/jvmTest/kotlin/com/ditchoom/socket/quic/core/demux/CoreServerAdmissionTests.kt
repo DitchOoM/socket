@@ -13,11 +13,11 @@ import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
 import com.ditchoom.socket.quic.core.udp.ReceiveBatch
 import com.ditchoom.socket.quic.core.udp.ReceiveBatchResult
 import com.ditchoom.socket.quic.loadQuicheApi
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.random.Random
@@ -40,7 +40,7 @@ class CoreServerAdmissionTests {
 
     @Test
     fun aBurstOverTheBoundOfHandshakesPerPassIsHeldInTheBacklogForTheNextPassesAndNothingIsDropped() =
-        runBlocking {
+        recordedBlocking {
             val gate = GatedIo()
             val bound = 4
             withCoreEchoServer(
@@ -71,7 +71,7 @@ class CoreServerAdmissionTests {
 
     @Test
     fun establishedPeersThatSendAgainBuildNoRecvInfoAndOnlyAcceptedConnectionsBuildOne() =
-        runBlocking {
+        recordedBlocking {
             val api = CountingApi(loadQuicheApi())
             val waves = 64
             val wave = 64

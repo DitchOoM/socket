@@ -1,9 +1,9 @@
 package com.ditchoom.socket.quic
 
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -25,7 +25,7 @@ class ConnectionIdRandomTests {
         val workers = 16
         val drawsPerWorker = 50_000
         val drawn =
-            runBlocking {
+            recordedBlocking {
                 (0 until workers)
                     .map {
                         async(Dispatchers.Default) {

@@ -11,8 +11,8 @@ import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.http3.codec.Http3Frame
 import com.ditchoom.socket.http3.codec.Http3StreamType
 import com.ditchoom.socket.http3.codec.QpackEncoderInstruction
+import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -70,7 +70,7 @@ class Http3StreamWriterPartialWriteTests {
 
     @Test
     fun aDataFrameSurvivesASinkThatAcceptsPartialWrites() =
-        runTest {
+        recordedTest {
             val expected = encodedSizeOf(dataFrameOf(32_768))
             val sink = PartialAcceptSink(acceptPerWrite = 1_400)
 
@@ -88,7 +88,7 @@ class Http3StreamWriterPartialWriteTests {
     /** Consecutive frames must stay aligned: byte-for-byte identical to the unbroken encoding. */
     @Test
     fun consecutiveFramesStayAlignedWhenWritesArePartial() =
-        runTest {
+        recordedTest {
             val whole = PartialAcceptSink(acceptPerWrite = Int.MAX_VALUE)
             val partial = PartialAcceptSink(acceptPerWrite = 900)
             val sizes = listOf(9_000, 120, 4_500)
@@ -102,7 +102,7 @@ class Http3StreamWriterPartialWriteTests {
     /** The varint prefixes (stream types, push headers, WT prefixes) go through the same seam. */
     @Test
     fun varIntPrefixesAreWrittenInFullOneByteAtATime() =
-        runTest {
+        recordedTest {
             val whole = PartialAcceptSink(acceptPerWrite = Int.MAX_VALUE)
             val partial = PartialAcceptSink(acceptPerWrite = 1)
 
@@ -116,7 +116,7 @@ class Http3StreamWriterPartialWriteTests {
     /** QPACK instruction writes share the seam too, mutex and all. */
     @Test
     fun qpackEncoderInstructionsAreWrittenInFull() =
-        runTest {
+        recordedTest {
             val instruction = QpackEncoderInstruction.SetCapacity(4_096)
             val whole = PartialAcceptSink(acceptPerWrite = Int.MAX_VALUE)
             val partial = PartialAcceptSink(acceptPerWrite = 1)

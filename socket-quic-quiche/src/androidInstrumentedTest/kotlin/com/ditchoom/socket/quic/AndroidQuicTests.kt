@@ -2,8 +2,8 @@ package com.ditchoom.socket.quic
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -23,7 +23,7 @@ class AndroidQuicTests {
 
     @Test
     fun aConnectToAnUnreachableHostAnswersNotConnected() =
-        runBlocking(Dispatchers.IO) {
+        recordedBlocking(Dispatchers.IO) {
             val opts = QuicOptions(alpnProtocols = listOf("h3"))
             // A documentation address (RFC 5737) routes nowhere: the connect wires up the native lib, answers why it did
             // not connect as a value within its timeout, and never runs the block.

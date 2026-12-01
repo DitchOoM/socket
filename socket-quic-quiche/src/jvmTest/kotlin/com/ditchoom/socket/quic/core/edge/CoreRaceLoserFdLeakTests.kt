@@ -16,7 +16,7 @@ import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicPeer
 import com.ditchoom.socket.quic.SelectorDatagramRelay
 import com.ditchoom.socket.quic.connectQuicOnCore
-import com.ditchoom.socket.quic.core.testing.coreTest
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import java.nio.ByteBuffer
@@ -49,7 +49,7 @@ import kotlin.time.TimeSource
 class CoreRaceLoserFdLeakTests {
     @Test
     fun theLosingCandidateOfEveryRaceGivesItsSocketBack() =
-        coreTest("CoreRaceLoserFdLeakTests.theLosingCandidateOfEveryRaceGivesItsSocketBack") {
+        recordedBlocking {
             twoServersOneCertificate { _, ports ->
                 measuringRaces(ports, quiet) { outcome ->
                     assertNothingLeft(outcome, "a losing candidate")
@@ -64,7 +64,7 @@ class CoreRaceLoserFdLeakTests {
      */
     @Test
     fun aPinnedPeerLosingARaceAlsoGivesItsSocketBack() =
-        coreTest("CoreRaceLoserFdLeakTests.aPinnedPeerLosingARaceAlsoGivesItsSocketBack") {
+        recordedBlocking {
             twoServersOneCertificate { certificate, ports ->
                 val pinned = quiet.copy(serverCertificateHashes = listOf(certificate.hash))
                 measuringRaces(ports, pinned) { outcome ->

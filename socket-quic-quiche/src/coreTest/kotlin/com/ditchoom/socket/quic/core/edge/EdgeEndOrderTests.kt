@@ -17,10 +17,10 @@ import com.ditchoom.socket.quic.core.life.CloseOutcome
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.trace.TraceCapture
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
-import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -33,7 +33,7 @@ import kotlin.test.assertIs
 class EdgeEndOrderTests {
     @Test
     fun aParkedAcceptWokenByTheEndSeesTheEndAlreadyPublished() =
-        runBlocking {
+        recordedBlocking {
             val edge = EdgeState(BufferFactory.network().allocate(ALPN), TraceCapture.Off, TicketHome.NotKept, ChainHome.NotKept)
             val accept =
                 async(Dispatchers.Unconfined, CoroutineStart.UNDISPATCHED) {

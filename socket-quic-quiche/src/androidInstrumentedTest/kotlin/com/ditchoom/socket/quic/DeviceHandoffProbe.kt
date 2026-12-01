@@ -51,6 +51,7 @@ import com.ditchoom.socket.testkit.echo.EchoWrite
 import com.ditchoom.socket.testkit.echo.RunLiveness
 import com.ditchoom.socket.testkit.echo.SessionEnd
 import com.ditchoom.socket.testkit.echo.StreamReply
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.testkit.migration.PoolProbeHistory
 import com.ditchoom.socket.testkit.migration.PoolRecoveryVerdict
 import com.ditchoom.socket.testkit.migration.forConnection
@@ -79,7 +80,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import org.junit.AssumptionViolatedException
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -327,7 +327,7 @@ class DeviceHandoffProbe {
         // process is not an app; without it the process default would be the POLLING monitor and the
         // OS ladder would be recorded on a 5 s cadence instead of on the platform's own callbacks.
         NetworkMonitor.installAndroidApplicationContext(ctx)
-        val monitor = runBlocking { NetworkMonitor.shared() }
+        val monitor = recordedBlocking { NetworkMonitor.shared() }
         val osSource = AndroidOsNetworkSource(ctx)
         // The device's network changes and movement, which every lane's echo pace reads.
         val signals = DeviceSignals()
@@ -522,7 +522,7 @@ class DeviceHandoffProbe {
             probe.watch.walkOver()
         }
 
-        runBlocking(Dispatchers.IO) {
+        recordedBlocking(Dispatchers.IO) {
             // A heartbeat once a minute, whatever the connections are doing: the process's own memory
             // (the #538 walk died of a native leak nothing logged until the OOM), the battery, and the
             // transport the device is on. Over a multi-day run this is the trend line the echo lines

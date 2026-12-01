@@ -9,7 +9,7 @@ import com.ditchoom.socket.quic.QuichePairByHand
 import com.ditchoom.socket.quic.core.life.QuicheConnRef
 import com.ditchoom.socket.quic.jvmMigrationSimEnv
 import com.ditchoom.socket.quic.migrationSimOptions
-import kotlinx.coroutines.test.runTest
+import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -26,7 +26,7 @@ class OwnIdsPairTests {
      */
     @Test
     fun aLandingAtALimitOfTwoPushesTheLeftPathsIdOutAndThePeerRetiresIt() =
-        runTest {
+        recordedTest {
             val pair = opened(limit = 2L)
             val own = ownIds(pair)
             try {

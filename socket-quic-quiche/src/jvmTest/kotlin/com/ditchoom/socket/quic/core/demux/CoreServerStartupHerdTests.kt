@@ -40,8 +40,8 @@ import com.ditchoom.socket.quic.encodeAlpnList
 import com.ditchoom.socket.quic.generateScid
 import com.ditchoom.socket.quic.loadQuicheApi
 import com.ditchoom.socket.quic.toNativeSockAddr
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.async
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import org.junit.Rule
 import java.net.InetSocketAddress
@@ -112,7 +112,7 @@ class CoreServerStartupHerdTests {
             List<Client>,
             Long,
         ) -> Unit = { _, _, _, _ -> },
-    ) = runBlocking {
+    ) = recordedBlocking {
         val api = loadQuicheApi()
         val factory = BufferFactory.Default
         val network = MemoryNetwork(kernelBuffer)

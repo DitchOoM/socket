@@ -40,7 +40,7 @@ import kotlin.time.Duration.Companion.seconds
 class CoreFailureTierTests {
     @Test
     fun anOperationThatThrowsFailsItsCallerAndLeavesTheOtherStreamsWorking() =
-        withFailureRig("CoreFailureTierTests.anOperationThatThrowsFailsItsCallerAndLeavesTheOtherStreamsWorking") { rig ->
+        withFailureRig { rig ->
             val connection = rig.connection
             val broken = connection.openStream()
             val healthy = connection.openStream()
@@ -76,7 +76,7 @@ class CoreFailureTierTests {
 
     @Test
     fun aConnectionWorkThatThrowsEndsThatConnectionAndTheLoopKeepsRunning() =
-        withFailureRig("CoreFailureTierTests.aConnectionWorkThatThrowsEndsThatConnectionAndTheLoopKeepsRunning") { rig ->
+        withFailureRig { rig ->
             val stream = rig.connection.openStream()
             val planted = IllegalStateException("planted in connection work")
             val parkedRead = async { runCatching { stream.read(10.seconds) { } } }
@@ -101,7 +101,7 @@ class CoreFailureTierTests {
 
     @Test
     fun anOperationQueuedBehindTheWorkThatEndedTheConnectionFailsWithThatCause() =
-        withFailureRig("CoreFailureTierTests.anOperationQueuedBehindTheWorkThatEndedTheConnectionFailsWithThatCause") { rig ->
+        withFailureRig { rig ->
             val stream = rig.connection.openStream()
             val planted = IllegalStateException("planted in connection work")
             val hold = HoldThenThrow(planted)
@@ -120,7 +120,7 @@ class CoreFailureTierTests {
 
     @Test
     fun aLoopThatFailsEndsEveryConnectionWithTheLoopFailure() =
-        withFailureRig("CoreFailureTierTests.aLoopThatFailsEndsEveryConnectionWithTheLoopFailure") { rig ->
+        withFailureRig { rig ->
             val planted = IllegalStateException("planted in the loop")
             rig.loop.port.submit(ThrowingLoopWork(planted))
 
@@ -130,7 +130,7 @@ class CoreFailureTierTests {
 
     @Test
     fun anOperationStartedAfterTheConnectionEndedFailsInsteadOfWaiting() =
-        withFailureRig("CoreFailureTierTests.anOperationStartedAfterTheConnectionEndedFailsInsteadOfWaiting") { rig ->
+        withFailureRig { rig ->
             val stream = rig.connection.openStream()
             rig.loop.port.submit(ThrowingLoopWork(IllegalStateException("planted in the loop")))
             assertIs<ConnEnd.LoopFailed>(rig.ended())
@@ -142,7 +142,6 @@ class CoreFailureTierTests {
     @Test
     fun aConnectionWorkThatThrowsInsideACallerEndsThatConnectionAndTheCallerLeaves() =
         withFailureRig(
-            "CoreFailureTierTests.aConnectionWorkThatThrowsInsideACallerEndsThatConnectionAndTheCallerLeaves",
             sends = listOf(SendRule.InPlace),
         ) { rig ->
             val planted = IllegalStateException("planted in connection work, run by a caller")
@@ -160,7 +159,6 @@ class CoreFailureTierTests {
     @Test
     fun aFullSocketHandsTheCallersDatagramsToTheLoopWhichSendsThem() =
         withFailureRig(
-            "CoreFailureTierTests.aFullSocketHandsTheCallersDatagramsToTheLoopWhichSendsThem",
             sends = listOf(SendRule.InPlace),
         ) { rig ->
             val stream = rig.connection.openStream()

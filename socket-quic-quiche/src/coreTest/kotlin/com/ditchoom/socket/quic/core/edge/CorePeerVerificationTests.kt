@@ -14,11 +14,11 @@ import com.ditchoom.socket.quic.ServerCertVerdict
 import com.ditchoom.socket.quic.ServerCertVerifier
 import com.ditchoom.socket.quic.ServerCertificateRefusal
 import com.ditchoom.socket.quic.core.loop.LoopSet
-import com.ditchoom.socket.quic.core.testing.coreTest
 import com.ditchoom.socket.quic.core.testing.currentThreadName
 import com.ditchoom.socket.quic.core.testing.platformPeerCertificates
 import com.ditchoom.socket.quic.core.testing.platformQuicheApi
 import com.ditchoom.socket.quic.core.testing.testNetStack
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.withTimeout
@@ -45,7 +45,7 @@ class CorePeerVerificationTests {
 
     @Test
     fun aClientPinnedToAnotherCertificateFailsTypedAndSendsBadCertificate() =
-        coreTest("CorePeerVerificationTests.aClientPinnedToAnotherCertificateFailsTypedAndSendsBadCertificate") {
+        recordedBlocking {
             mint().use { pinned ->
                 mint().use { served ->
                     // What the server was told is read from its quiche, not from an offered connection: the client's close can
@@ -84,7 +84,7 @@ class CorePeerVerificationTests {
 
     @Test
     fun aClientPinnedToTheServedCertificateConnects() =
-        coreTest("CorePeerVerificationTests.aClientPinnedToTheServedCertificateConnects") {
+        recordedBlocking {
             mint().use { served ->
                 withMintedCoreServer(served, onConnection = { awaitCancellation() }) { port ->
                     val client =
@@ -97,7 +97,7 @@ class CorePeerVerificationTests {
 
     @Test
     fun aRejectingVerifierFailsTheConnectOffTheLoopThread() =
-        coreTest("CorePeerVerificationTests.aRejectingVerifierFailsTheConnectOffTheLoopThread") {
+        recordedBlocking {
             mint().use { served ->
                 var verifiedOn = ""
                 var leafMatched = false
@@ -127,7 +127,7 @@ class CorePeerVerificationTests {
 
     @Test
     fun aTrustingVerifierHandsOverTheConnection() =
-        coreTest("CorePeerVerificationTests.aTrustingVerifierHandsOverTheConnection") {
+        recordedBlocking {
             mint().use { served ->
                 var consulted = 0
                 val trusting =
@@ -146,7 +146,7 @@ class CorePeerVerificationTests {
 
     @Test
     fun requireBothRefusesASelfSignedCertificateEvenWhenItsHashMatches() =
-        coreTest("CorePeerVerificationTests.requireBothRefusesASelfSignedCertificateEvenWhenItsHashMatches") {
+        recordedBlocking {
             mint().use { served ->
                 withMintedCoreServer(served, onConnection = { awaitCancellation() }) { port ->
                     val requireBoth =

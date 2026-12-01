@@ -2,7 +2,6 @@ package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.core.demux.withCoreEchoServer
-import com.ditchoom.socket.quic.core.testing.coreTest
 import com.ditchoom.socket.quic.core.testing.filesByName
 import com.ditchoom.socket.quic.core.testing.scratchDirectory
 import com.ditchoom.socket.quic.listQlogFiles
@@ -14,6 +13,7 @@ import com.ditchoom.socket.quic.trace.QlogPressure
 import com.ditchoom.socket.quic.trace.QlogTarget
 import com.ditchoom.socket.quic.trace.QuicConnectionCapture
 import com.ditchoom.socket.quic.trace.QuicTraceCapture
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.testkit.trace.TraceSink
 import kotlinx.coroutines.job
 import kotlinx.coroutines.withTimeout
@@ -33,7 +33,7 @@ import kotlin.time.Duration.Companion.seconds
 class CoreQlogBudgetTests {
     @Test
     fun aConnectionWritingPastItsBudgetKeepsItsHeadAndItsLatestAndReportsEveryDrop() =
-        coreTest("CoreQlogBudgetTests.aConnectionWritingPastItsBudgetKeepsItsHeadAndItsLatestAndReportsEveryDrop") {
+        recordedBlocking {
             val dir = scratchDirectory("core-qlog-budget")
             val reported = AtomicReference(emptyList<QlogEvent>())
             val budget =

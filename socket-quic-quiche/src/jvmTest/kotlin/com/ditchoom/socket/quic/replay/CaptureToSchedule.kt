@@ -616,7 +616,7 @@ internal object CaptureToSchedule {
         return buildString {
             appendLine("    @Test")
             appendLine("    fun ${valName}DeliversWhatItWrote() =")
-            appendLine("        runTest {")
+            appendLine("        recordedTest {")
             appendLine("            wrapTestBody {")
             appendLine("                val beyond = Beyond.HealthyPath(oneWay = 15.milliseconds, runFor = 10.seconds)")
             appendLine("                val report = replayCapture(simEnv(), $valName, beyond)")

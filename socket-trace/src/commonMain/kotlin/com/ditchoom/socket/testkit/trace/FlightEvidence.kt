@@ -1,0 +1,121 @@
+@file:OptIn(ExperimentalAtomicApi::class)
+
+package com.ditchoom.socket.testkit.trace
+
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
+
+/** Which end of a connection a flight recording was made at. */
+enum class FlightSide { Client, Server }
+
+/** What [FlightEvidence] keeps: a connection's recording, or a loop's end. */
+sealed interface KeptRecord
+
+/** One connection's flight recording as it stood when the connection ended, and the name of how it ended. */
+class EndedFlight(
+    val side: FlightSide,
+    val events: List<TraceEvent>,
+    val end: String,
+) : KeptRecord
+
+/** Why an engine's event loop stopped. */
+sealed interface LoopStop {
+    /** Its owner closed it. */
+    data object Closed : LoopStop
+
+    /** A pass threw [failure], and every connection on the loop ended with it. */
+    class PassFailed(
+        val failure: Throwable,
+    ) : LoopStop
+
+    /** The platform refused its thread with [failure]: it never ran a pass. */
+    class ThreadRefused(
+        val failure: Throwable,
+    ) : LoopStop
+}
+
+/** The event loop named [name] stopped, for [end]. */
+class EndedLoop(
+    val name: String,
+    val end: LoopStop,
+) : KeptRecord
+
+/** The records kept so far, newest first. */
+internal sealed interface KeptFlights {
+    data object None : KeptFlights
+
+    class Then(
+        val record: KeptRecord,
+        val before: KeptFlights,
+    ) : KeptFlights
+}
+
+/** Whether connections that end hand their flight recording on. */
+sealed interface Evidence {
+    /** Nothing is kept: a connection's end costs this one read. */
+    data object Off : Evidence
+
+    /** Every connection that ends hands its recording on. */
+    class Keeping internal constructor(
+        internal val kept: KeptFlights,
+    ) : Evidence
+}
+
+/** What [FlightEvidence.keep] found. */
+sealed interface KeepStart {
+    /** Nothing was being kept: this caller started it and releases it. */
+    data object Started : KeepStart
+
+    /** Recordings were already being kept for another holder, which releases them. */
+    data object Joined : KeepStart
+}
+
+/**
+ * Where the flight recordings of ended connections, and the ends of stopped event loops, are kept while a test runs, so
+ * a failed test can write what every connection it touched saw and why any loop stopped. Off unless [keep] was called;
+ * a QUIC engine hands each ending connection's recording, and each stopped loop's end, to [add].
+ */
+object FlightEvidence {
+    private val state = AtomicReference<Evidence>(Evidence.Off)
+
+    fun current(): Evidence = state.load()
+
+    /** Starts keeping every connection's recording and every loop's end from now on, unless they are kept already. */
+    fun keep(): KeepStart =
+        if (state.compareAndSet(Evidence.Off, Evidence.Keeping(KeptFlights.None))) KeepStart.Started else KeepStart.Joined
+
+    /** What has been kept so far, oldest first, while keeping goes on. */
+    fun kept(): List<KeptRecord> = oldestFirst(state.load())
+
+    /** Stops keeping and returns what was kept, oldest first. */
+    fun release(): List<KeptRecord> = oldestFirst(state.exchange(Evidence.Off))
+
+    private fun oldestFirst(evidence: Evidence): List<KeptRecord> {
+        val kept = ArrayList<KeptRecord>()
+        var at =
+            when (evidence) {
+                is Evidence.Off -> KeptFlights.None
+                is Evidence.Keeping -> evidence.kept
+            }
+        while (true) {
+            when (at) {
+                is KeptFlights.None -> return kept.asReversed()
+                is KeptFlights.Then -> {
+                    kept += at.record
+                    at = at.before
+                }
+            }
+        }
+    }
+
+    /** Any thread: keeps [record] while keeping is on. */
+    fun add(record: KeptRecord) {
+        while (true) {
+            when (val seen = state.load()) {
+                is Evidence.Off -> return
+                is Evidence.Keeping ->
+                    if (state.compareAndSet(seen, Evidence.Keeping(KeptFlights.Then(record, seen.kept)))) return
+            }
+        }
+    }
+}

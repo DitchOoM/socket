@@ -10,9 +10,9 @@ import com.ditchoom.socket.quic.core.testing.allocationSamples
 import com.ditchoom.socket.quic.core.testing.loopGateOfThisStack
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainCoroutineDispatcher
-import kotlinx.coroutines.runBlocking
 import java.lang.management.ManagementFactory
 import java.time.Instant
 import java.util.concurrent.CompletableFuture
@@ -34,7 +34,7 @@ import kotlin.time.Duration.Companion.seconds
 class LoopRunOpsAllocationTests {
     @Test
     fun anEchoWhoseCallsTheLoopRunsAllocatesNothingOnTheLoop() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(LoopRunOpsAllocationTests::class) {
                 CoreQuicAllocationTests().withClosingEchoServer { port ->
                     val client = connectCore(port, factory = BufferFactory.network())

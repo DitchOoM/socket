@@ -20,12 +20,12 @@ import com.ditchoom.socket.quic.QuicServe
 import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.StreamWrite
 import com.ditchoom.socket.quic.connectQuicOnCore
-import com.ditchoom.socket.quic.core.testing.coreTest
 import com.ditchoom.socket.quic.core.testing.platformTlsConfig
 import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.readEach
 import com.ditchoom.socket.quic.serveQuicOnCore
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -46,7 +46,7 @@ import kotlin.time.Duration.Companion.seconds
 class CoreConnectionEndContractTests {
     @Test
     fun aServerHandlerWaitingOnItsStreamsReturnsWithTheClientsClose() =
-        coreTest("CoreConnectionEndContractTests.aServerHandlerWaitingOnItsStreamsReturnsWithTheClientsClose") {
+        recordedBlocking {
             val offered = CompletableDeferred<Unit>()
             val handled = CompletableDeferred<QuicConnectionEnd>()
             serving(options) { listener ->
@@ -72,7 +72,7 @@ class CoreConnectionEndContractTests {
 
     @Test
     fun aClientBlockWaitingOnTheConnectionReturnsWithTheServersClose() =
-        coreTest("CoreConnectionEndContractTests.aClientBlockWaitingOnTheConnectionReturnsWithTheServersClose") {
+        recordedBlocking {
             serving(options) { listener ->
                 // The handler returns at once: the server closes the connection gracefully.
                 val serving = launch { listener.handleConnections { } }
@@ -85,7 +85,7 @@ class CoreConnectionEndContractTests {
 
     @Test
     fun aBlockThatClosesItsOwnConnectionRunsToItsOwnReturn() =
-        coreTest("CoreConnectionEndContractTests.aBlockThatClosesItsOwnConnectionRunsToItsOwnReturn") {
+        recordedBlocking {
             serving(options) { listener ->
                 val serving = launch { listener.handleConnections { it.awaitEnd() } }
                 val connect =
@@ -107,7 +107,7 @@ class CoreConnectionEndContractTests {
 
     @Test
     fun bothEndsReturnWithTheIdleTimeout() =
-        coreTest("CoreConnectionEndContractTests.bothEndsReturnWithTheIdleTimeout") {
+        recordedBlocking {
             val idle = options.copy(idleTimeout = 1.seconds)
             val handled = CompletableDeferred<QuicConnectionEnd>()
             serving(idle) { listener ->
@@ -124,7 +124,7 @@ class CoreConnectionEndContractTests {
 
     @Test
     fun aBlockThatNeverReadsTheReplyReturnsWithTheServersClose() =
-        coreTest("CoreConnectionEndContractTests.aBlockThatNeverReadsTheReplyReturnsWithTheServersClose") {
+        recordedBlocking {
             // The client's idle timeout is far past the bound: only the server's close can end the wait in time.
             val patient = options.copy(idleTimeout = 60.seconds)
             serving(options) { listener ->

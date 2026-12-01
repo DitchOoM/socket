@@ -3,8 +3,8 @@ package com.ditchoom.socket.quic.core.edge
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.ScopedReadResult
 import com.ditchoom.socket.quic.core.loop.LoopSet
-import com.ditchoom.socket.quic.core.testing.coreTest
 import com.ditchoom.socket.quic.core.testing.testNetStack
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
@@ -36,7 +36,7 @@ class TypedCloseOrderTests {
      */
     @Test
     fun aReadParkedWhenTheStreamClosesFailsEvenIfThePeersFinArrivesBeforeTheCloseResumes() =
-        coreTest("TypedCloseOrderTests.aReadParkedWhenTheStreamClosesFailsEvenIfThePeersFinArrivesBeforeTheCloseResumes") {
+        recordedBlocking {
             val serverClosed = CompletableDeferred<Unit>()
             withCoreServer(onConnection = { connection ->
                 val stream = connection.acceptTypedStream(NoteCodec)

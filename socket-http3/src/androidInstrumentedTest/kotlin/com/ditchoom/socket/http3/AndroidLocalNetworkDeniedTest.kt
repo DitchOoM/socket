@@ -11,7 +11,7 @@ import com.ditchoom.socket.quic.QuicConnect
 import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.connectQuic
-import kotlinx.coroutines.runBlocking
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -39,7 +39,14 @@ class AndroidLocalNetworkDeniedTest {
 
         val (answer, took) =
             measureTimedValue {
-                runBlocking { connectQuic(neighbours.first(), 4433, QuicOptions(alpnProtocols = listOf("test")), timeout = 10.seconds) }
+                recordedBlocking {
+                    connectQuic(
+                        neighbours.first(),
+                        4433,
+                        QuicOptions(alpnProtocols = listOf("test")),
+                        timeout = 10.seconds,
+                    )
+                }
             }
 
         val denied = assertIs<QuicConnectionEnd.AccessDenied>(assertIs<QuicConnect.Failed>(answer).end)

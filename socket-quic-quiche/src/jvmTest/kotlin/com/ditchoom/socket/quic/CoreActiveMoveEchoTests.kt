@@ -1,12 +1,12 @@
 package com.ditchoom.socket.quic
 
 import com.ditchoom.socket.quic.core.testing.platformTlsConfig
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.testkit.skip.SkipGate
 import com.ditchoom.socket.testkit.skip.SkipReason
 import com.ditchoom.socket.testkit.skip.recordSkip
 import com.ditchoom.socket.udp.UdpSocket
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.runBlocking
 import org.junit.Assume.assumeTrue
 import java.net.InetSocketAddress
 import java.nio.channels.DatagramChannel
@@ -27,7 +27,7 @@ class CoreActiveMoveEchoTests {
 
     @Test
     fun aStreamEchoesAcrossAMoveToAFreshPort() =
-        runBlocking(Dispatchers.IO) {
+        recordedBlocking(Dispatchers.IO) {
             withEchoListener(LOOPBACK, platformTlsConfig(), options) { port ->
                 assertMovedAndEchoed(echoAcrossAMove(LOOPBACK, port, options, ::wildcardOf))
             }
@@ -35,8 +35,8 @@ class CoreActiveMoveEchoTests {
 
     @Test
     fun aStreamEchoesAcrossAMoveToALoopbackAlias() =
-        runBlocking(Dispatchers.IO) {
-            if (!aliasBindable()) return@runBlocking aliasMissing()
+        recordedBlocking(Dispatchers.IO) {
+            if (!aliasBindable()) return@recordedBlocking aliasMissing()
             val alias = UdpSocket.resolve(ALIAS, 0).toPathKey()
             withEchoListener(ANY, platformTlsConfig(), options) { port ->
                 assertMovedAndEchoed(echoAcrossAMove(LOOPBACK, port, options) { alias })

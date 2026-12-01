@@ -13,12 +13,12 @@ import com.ditchoom.socket.quic.QuicPeer
 import com.ditchoom.socket.quic.QuicReceiveStream
 import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.connectQuicOnCore
-import com.ditchoom.socket.quic.core.testing.coreTest
 import com.ditchoom.socket.quic.core.testing.platformTlsConfig
 import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.read
 import com.ditchoom.socket.quic.readEach
 import com.ditchoom.socket.quic.serveQuicOnCore
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.udp.UdpSocket
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -41,7 +41,7 @@ import kotlin.time.TimeSource
 class CoreConnectTimeoutTests {
     @Test
     fun aHandshakeTheConnectsTimeoutCutsShortIsAnsweredAsAHandshakeTimeout() =
-        coreTest("CoreConnectTimeoutTests.aHandshakeTheConnectsTimeoutCutsShortIsAnsweredAsAHandshakeTimeout") {
+        recordedBlocking {
             silentPeer { port ->
                 val started = TimeSource.Monotonic.markNow()
                 var ran = false
@@ -56,7 +56,7 @@ class CoreConnectTimeoutTests {
 
     @Test
     fun aConnectThatMayWaitLongerEndsAtTheHandshakePolicysBound() =
-        coreTest("CoreConnectTimeoutTests.aConnectThatMayWaitLongerEndsAtTheHandshakePolicysBound") {
+        recordedBlocking {
             silentPeer { port ->
                 val started = TimeSource.Monotonic.markNow()
                 val bounded = options.copy(handshakePolicy = HandshakePolicy.Bounded(TIMEOUT))
@@ -69,7 +69,7 @@ class CoreConnectTimeoutTests {
 
     @Test
     fun aTimeoutBeyondTheClocksRangeNeverEndsAHandshake() =
-        coreTest("CoreConnectTimeoutTests.aTimeoutBeyondTheClocksRangeNeverEndsAHandshake") {
+        recordedBlocking {
             silentPeer { port ->
                 val unbounded = options.copy(handshakePolicy = HandshakePolicy.UntilClosed, idleTimeout = 60.seconds)
                 for (beyond in listOf(Int.MAX_VALUE.days, Long.MAX_VALUE.nanoseconds)) {
@@ -82,7 +82,7 @@ class CoreConnectTimeoutTests {
 
     @Test
     fun aReadBoundBeyondTheClocksRangeWaitsForTheBytes() =
-        coreTest("CoreConnectTimeoutTests.aReadBoundBeyondTheClocksRangeWaitsForTheBytes") {
+        recordedBlocking {
             serveQuicOnCore(0, LOOPBACK, platformTlsConfig(), options) { listener ->
                 val serving =
                     launch {

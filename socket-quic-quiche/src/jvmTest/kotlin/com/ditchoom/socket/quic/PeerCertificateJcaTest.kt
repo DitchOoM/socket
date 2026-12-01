@@ -3,8 +3,8 @@
 package com.ditchoom.socket.quic
 
 import com.ditchoom.buffer.ReadBuffer
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.runTest
+import com.ditchoom.socket.testkit.flight.recordedBlocking
+import com.ditchoom.socket.testkit.flight.recordedTest
 import java.io.File
 import java.nio.file.FileSystems
 import java.nio.file.Files
@@ -39,7 +39,7 @@ class PeerCertificateJcaTest {
 
     @Test
     fun javaSecurityParsesVerifiesAndAgreesAcrossManyCertificates() =
-        runTest {
+        recordedTest {
             repeat(CERTIFICATES) { index ->
                 engine.mint().use { certificate ->
                     val bytes = certificate.der().bytes()
@@ -73,7 +73,7 @@ class PeerCertificateJcaTest {
 
     @Test
     fun pemKeyFileIsThePrivateHalfOfTheCertificateAndIsDeletedAfterTheBind() =
-        runTest {
+        recordedTest {
             engine.mint().use { certificate ->
                 val x509 =
                     CertificateFactory
@@ -114,7 +114,7 @@ class PeerCertificateJcaTest {
                         verifier.update(message)
                         assertTrue(verifier.verify(signer.sign()), "PEM key does not match the certificate")
                     }
-                runBlocking {
+                recordedBlocking {
                     assertFailsWith<BindInspected> {
                         certificate.withPemFiles { tls ->
                             inspecting(tls)

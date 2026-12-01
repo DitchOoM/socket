@@ -11,7 +11,7 @@ import com.ditchoom.socket.quic.core.testing.allocationSamples
 import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.core.testing.withDescriptorsAbove127
 import com.ditchoom.socket.quic.network
-import kotlinx.coroutines.runBlocking
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import org.junit.Rule
 import java.lang.management.ManagementFactory
 import kotlin.test.AfterTest
@@ -42,7 +42,7 @@ class CoreServerAllocationTests {
 
     @Test
     fun theServerLoopAllocatesLittlePerEcho() =
-        runBlocking {
+        recordedBlocking {
             withDescriptorsAbove127 {
                 withCoreEchoServer(factory = BufferFactory.network()) { server ->
                     val client = connectCore(server.port, loops = loops, factory = BufferFactory.network())

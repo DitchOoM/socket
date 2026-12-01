@@ -19,19 +19,18 @@ import com.ditchoom.socket.quic.QuicListener
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicPeer
 import com.ditchoom.socket.quic.QuicResumption
-import com.ditchoom.socket.quic.QuicRole
 import com.ditchoom.socket.quic.QuicServe
 import com.ditchoom.socket.quic.QuicSessionTicket
 import com.ditchoom.socket.quic.QuicSessionTicketState
 import com.ditchoom.socket.quic.connectQuicOnCore
 import com.ditchoom.socket.quic.core.loop.LoopSet
-import com.ditchoom.socket.quic.core.observe.Evidence
-import com.ditchoom.socket.quic.core.observe.FlightEvidence
-import com.ditchoom.socket.quic.core.observe.KeptFlights
-import com.ditchoom.socket.quic.core.testing.coreTest
+import com.ditchoom.socket.testkit.trace.EndedFlight
+import com.ditchoom.socket.testkit.trace.FlightEvidence
+import com.ditchoom.socket.testkit.trace.FlightSide
 import com.ditchoom.socket.quic.core.testing.platformTlsConfig
 import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.serveQuicOnCore
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
@@ -68,7 +67,7 @@ class CoreCandidateRaceTests {
 
     @Test
     fun aNamedPeerWhoseFirstAddressNeverAnswersCostsOneAttemptDelayRatherThanTheConnectBudget() =
-        coreTest("CoreCandidateRaceTests.aNamedPeerWhoseFirstAddressNeverAnswersCostsOneAttemptDelayRatherThanTheConnectBudget") {
+        recordedBlocking {
             serving(options) { listener ->
                 val asked = CompletableDeferred<String>()
                 val resolver =
@@ -103,7 +102,7 @@ class CoreCandidateRaceTests {
      */
     @Test
     fun anAbandonedCandidateEndsAsTheRaceIsDecided() =
-        coreTest("CoreCandidateRaceTests.anAbandonedCandidateEndsAsTheRaceIsDecided") {
+        recordedBlocking {
             serving(options) { listener ->
                 val peer =
                     QuicPeer.Candidates(
@@ -123,27 +122,11 @@ class CoreCandidateRaceTests {
         }
 
     /** Client connections that ended since the test began. */
-    private fun endedClients(): Int {
-        var kept =
-            when (val evidence = FlightEvidence.current()) {
-                is Evidence.Off -> KeptFlights.None
-                is Evidence.Keeping -> evidence.kept
-            }
-        var clients = 0
-        while (true) {
-            when (val at = kept) {
-                is KeptFlights.None -> return clients
-                is KeptFlights.Then -> {
-                    if (at.flight.role == QuicRole.Client) clients++
-                    kept = at.before
-                }
-            }
-        }
-    }
+    private fun endedClients(): Int = FlightEvidence.kept().count { it is EndedFlight && it.side == FlightSide.Client }
 
     @Test
     fun aSimultaneousRaceAgainstTwoLivePeersKeepsOneAndClosesTheOther() =
-        coreTest("CoreCandidateRaceTests.aSimultaneousRaceAgainstTwoLivePeersKeepsOneAndClosesTheOther") {
+        recordedBlocking {
             // Two servers, so both candidates answer: the only shape in which a race yields a second established
             // connection that has to be closed.
             serving(options) { first ->
@@ -179,7 +162,7 @@ class CoreCandidateRaceTests {
     @Test
     @OptIn(ExperimentalAtomicApi::class)
     fun anEarlyDataBlockRunsOncePerCandidateTheRaceReaches() =
-        coreTest("CoreCandidateRaceTests.anEarlyDataBlockRunsOncePerCandidateTheRaceReaches") {
+        recordedBlocking {
             val early = options.copy(enableEarlyData = true)
             serving(early) { listener ->
                 val job = launch { listener.hold() }

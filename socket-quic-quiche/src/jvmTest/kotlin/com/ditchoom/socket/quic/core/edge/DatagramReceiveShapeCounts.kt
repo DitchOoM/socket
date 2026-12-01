@@ -29,13 +29,13 @@ import com.ditchoom.socket.quic.core.udp.NativeBytes
 import com.ditchoom.socket.quic.core.udp.ReadAddress
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
@@ -105,7 +105,7 @@ class DatagramReceiveShapeCounts {
 
     @Test
     fun pingPongOf64ByteDatagrams() =
-        runBlocking {
+        recordedBlocking {
             withDescriptorsAbove127 {
                 skipOnMissingNativeLib(DatagramReceiveShapeCounts::class) {
                     withCoreServer(options = ON, onConnection = { echo(it.coreDatagrams) }) { server ->
@@ -142,7 +142,7 @@ class DatagramReceiveShapeCounts {
 
     @Test
     fun oneWayFloodOf1000ByteDatagrams() =
-        runBlocking {
+        recordedBlocking {
             withDescriptorsAbove127 {
                 skipOnMissingNativeLib(DatagramReceiveShapeCounts::class) {
                     val accepted = Channel<CoreConnection>(Channel.UNLIMITED)

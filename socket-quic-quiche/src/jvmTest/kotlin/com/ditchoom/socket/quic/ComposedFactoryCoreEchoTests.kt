@@ -16,7 +16,7 @@ import com.ditchoom.socket.quic.core.edge.coreTestOptions
 import com.ditchoom.socket.quic.core.edge.echoOver
 import com.ditchoom.socket.quic.core.edge.openStream
 import com.ditchoom.socket.quic.core.edge.withEchoServer
-import kotlinx.coroutines.runBlocking
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -30,7 +30,7 @@ import kotlin.time.Duration.Companion.seconds
 class ComposedFactoryCoreEchoTests {
     @Test
     fun aCallerComposedFactoryCarriesEchoesAndItsBuffersAreReused() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(ComposedFactoryCoreEchoTests::class) {
                 withEchoServer { port ->
                     val pool =

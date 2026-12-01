@@ -11,12 +11,12 @@ import com.ditchoom.socket.quic.QuicListener
 import com.ditchoom.socket.quic.QuicServe
 import com.ditchoom.socket.quic.QuicSessionStore
 import com.ditchoom.socket.quic.core.loop.LoopSet
-import com.ditchoom.socket.quic.core.testing.coreTest
 import com.ditchoom.socket.quic.core.testing.platformQuicheApi
 import com.ditchoom.socket.quic.core.testing.platformTlsConfig
 import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.serveQuicOnCore
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.udp.UdpSocket
 import com.ditchoom.socket.udp.demultiplex
 import kotlinx.coroutines.launch
@@ -32,7 +32,7 @@ import kotlin.time.Duration.Companion.seconds
 class CoreSharedPortLoopTests {
     @Test
     fun aLentClientReceivesOnALoopWhoseOwnedSocketHoldsItsReceiveBuffers() =
-        coreTest("CoreSharedPortLoopTests.aLentClientReceivesOnALoopWhoseOwnedSocketHoldsItsReceiveBuffers") {
+        recordedBlocking {
             val served = serveQuicOnCore(0, LOOPBACK, platformTlsConfig(), coreTestOptions)
             val listener = assertIs<QuicServe.Serving<QuicListener>>(served).value
             val handlers = launch { listener.handleConnections { it.handleStreams(::sharedPortEcho) } }

@@ -11,9 +11,9 @@ import com.ditchoom.socket.quic.QuicPeer
 import com.ditchoom.socket.quic.QuicServe
 import com.ditchoom.socket.quic.QuicWireConnectionId
 import com.ditchoom.socket.quic.connectQuicOnCore
-import com.ditchoom.socket.quic.core.testing.coreTest
 import com.ditchoom.socket.quic.core.testing.platformTlsConfig
 import com.ditchoom.socket.quic.serveQuicOnCore
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -30,7 +30,7 @@ import kotlin.time.Duration.Companion.seconds
 class CoreConnectionIdentityTests {
     @Test
     fun concurrentConnectionsHaveDistinctStableSessionIds() =
-        coreTest("CoreConnectionIdentityTests.concurrentConnectionsHaveDistinctStableSessionIds") {
+        recordedBlocking {
             val served =
                 serveQuicOnCore(0, LOOPBACK, platformTlsConfig(), options) { listener ->
                     val first = connect(listener.port)

@@ -1,6 +1,6 @@
 package com.ditchoom.socket.quic
 
-import kotlinx.coroutines.test.runTest
+import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -21,7 +21,7 @@ class ProbedIdRetiredByPeerTests {
      */
     @Test
     fun aProbedPathWhoseIdThePeerRetiredMigratesOnASpareAndNoIdIsLeftLinkedToNoPath() =
-        runTest {
+        recordedTest {
             val pair = QuichePairByHand.open(env)
             try {
                 pair.handshakeUpToTheClientsFinished(ONE_WAY)

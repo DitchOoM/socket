@@ -9,13 +9,13 @@ import com.ditchoom.socket.quic.QuicServe
 import com.ditchoom.socket.quic.QuicSessionTicketKeys
 import com.ditchoom.socket.quic.core.testing.platformTlsConfig
 import com.ditchoom.socket.quic.network
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.convert
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.usePinned
-import kotlinx.coroutines.runBlocking
 import platform.posix.F_OK
 import platform.posix.S_IFMT
 import platform.posix.S_IFREG
@@ -57,7 +57,7 @@ class CorePosixPemBindTests {
 
     @Test
     fun theFilesAreOwnerOnlyWhileTheBindReadsThemAndDeletedAfterIt() =
-        runBlocking {
+        recordedBlocking {
             val seen = ArrayList<String>()
             identity().onFiles { files ->
                 for (path in listOf(files.certChainPath, files.privKeyPath)) {
@@ -77,7 +77,7 @@ class CorePosixPemBindTests {
 
     @Test
     fun theEntryServesFromInMemoryPem() =
-        runBlocking {
+        recordedBlocking {
             val served = serveOnTheCore(0, "127.0.0.1", identity(), coreTestOptions, BufferFactory.network())
             val serving = assertIs<QuicServe.Serving<CoreListener>>(served)
             try {

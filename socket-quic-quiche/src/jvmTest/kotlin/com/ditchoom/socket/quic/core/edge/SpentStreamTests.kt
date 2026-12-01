@@ -15,7 +15,7 @@ import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.read
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
-import kotlinx.coroutines.runBlocking
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 import kotlin.test.Test
@@ -32,7 +32,7 @@ import kotlin.time.Duration.Companion.seconds
 class SpentStreamTests {
     @Test
     fun streamsFinishedBothWaysLeaveTheTableAndAReadAfterTheEndStillAnswersIt() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(SpentStreamTests::class) {
                 CoreQuicAllocationTests().withClosingEchoServer { port ->
                     val client = connectCore(port, factory = BufferFactory.network())
@@ -63,7 +63,7 @@ class SpentStreamTests {
      */
     @Test
     fun publicStreamsWrittenAndFinishedThenReadToTheirEndLeaveTheTable() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(SpentStreamTests::class) {
                 CoreQuicAllocationTests().withClosingEchoServer { port ->
                     val client = connectCore(port, factory = BufferFactory.network())

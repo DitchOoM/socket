@@ -17,10 +17,10 @@ import com.ditchoom.socket.quic.QuicServe
 import com.ditchoom.socket.quic.QuicSocketDrops
 import com.ditchoom.socket.quic.QuicStatsRead
 import com.ditchoom.socket.quic.connectQuicOnCore
-import com.ditchoom.socket.quic.core.testing.coreTest
 import com.ditchoom.socket.quic.core.testing.platformTlsConfig
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.serveQuicOnCore
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.udp.UdpSocket
 import com.ditchoom.socket.udp.demultiplex
 import kotlinx.coroutines.launch
@@ -36,7 +36,7 @@ import kotlin.test.assertIs
 class CoreLentReleaseTests {
     @Test
     fun aConnectRightAfterTheCloseOfTheLastOneOnTheSameChannelSucceeds() =
-        coreTest("CoreLentReleaseTests.aConnectRightAfterTheCloseOfTheLastOneOnTheSameChannelSucceeds") {
+        recordedBlocking {
             val (listener, handlers) = echoingOwnedListener()
             val shared = UdpSocket.bind(LENT_LOOPBACK, 0, bufferFactory = BufferFactory.network()).demultiplex(this)
             try {
@@ -55,7 +55,7 @@ class CoreLentReleaseTests {
 
     @Test
     fun aServeRightAfterTheCloseOfTheLastListenerOnTheSameChannelSucceeds() =
-        coreTest("CoreLentReleaseTests.aServeRightAfterTheCloseOfTheLastListenerOnTheSameChannelSucceeds") {
+        recordedBlocking {
             val shared = UdpSocket.bind(LENT_LOOPBACK, 0, bufferFactory = BufferFactory.network()).demultiplex(this)
             // The listener's last sends, its CONNECTION_CLOSEs, never return: its pump lets go only at its drain bound.
             val hanging = AtomicInt(0)

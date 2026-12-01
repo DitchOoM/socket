@@ -2,10 +2,10 @@ package com.ditchoom.socket.quic
 
 import com.ditchoom.socket.quic.trace.OffLoopTraceSink
 import com.ditchoom.socket.quic.trace.TraceDeliveryQueue
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.testkit.trace.TraceEvent
 import com.ditchoom.socket.testkit.trace.TraceSink
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.runBlocking
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -26,7 +26,7 @@ class OffLoopTraceSinkTests {
 
     @Test
     fun eventsReachTheSinkInOrderOnAnotherThreadAndFlushWaitsForThem() =
-        runBlocking {
+        recordedBlocking {
             val seen = Collections.synchronizedList(mutableListOf<String>())
             val threads = Collections.synchronizedSet(mutableSetOf<Thread>())
             val sink =
@@ -46,7 +46,7 @@ class OffLoopTraceSinkTests {
 
     @Test
     fun aSinkThatFallsBehindLosesTheOldestIsToldHowManyAndNeverBlocksTheRecorder() =
-        runBlocking {
+        recordedBlocking {
             val release = CountDownLatch(1)
             val entered = CountDownLatch(1)
             val seen = Collections.synchronizedList(mutableListOf<TraceEvent>())
@@ -82,7 +82,7 @@ class OffLoopTraceSinkTests {
 
     @Test
     fun twoCapturesSharingOneSinkInterleaveInTheOrderTheyRecorded() =
-        runBlocking {
+        recordedBlocking {
             val seen = Collections.synchronizedList(mutableListOf<String>())
             val shared = TraceSink { e -> seen.add((e as TraceEvent.Error).message) }
             val queue = TraceDeliveryQueue(Dispatchers.IO)
@@ -96,7 +96,7 @@ class OffLoopTraceSinkTests {
 
     @Test
     fun aSinkThatThrowsLosesOnlyThatEvent() =
-        runBlocking {
+        recordedBlocking {
             val seen = Collections.synchronizedList(mutableListOf<String>())
             val sink =
                 OffLoopTraceSink(
@@ -114,7 +114,7 @@ class OffLoopTraceSinkTests {
 
     @Test
     fun flushGivesUpOnAStuckSinkWithinItsBound() =
-        runBlocking {
+        recordedBlocking {
             val release = CountDownLatch(1)
             val sink = OffLoopTraceSink(TraceSink { release.await() }, TraceDeliveryQueue(Dispatchers.IO))
             sink.emit(event(0))

@@ -13,10 +13,10 @@ import com.ditchoom.socket.quic.core.life.CloseChoice
 import com.ditchoom.socket.quic.core.life.CloseOutcome
 import com.ditchoom.socket.quic.core.life.DrainUntil
 import com.ditchoom.socket.quic.core.loop.LoopSet
-import com.ditchoom.socket.quic.core.testing.coreTest
 import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.read
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -46,7 +46,7 @@ class CoreClosePointTests {
 
     @Test
     fun writersOnOtherThreadsStopAtTheClosePointAndThePeerGetsExactlyWhatWasAccepted() =
-        coreTest("CoreClosePointTests.writersOnOtherThreadsStopAtTheClosePointAndThePeerGetsExactlyWhatWasAccepted") {
+        recordedBlocking {
             val received = AtomicLong(0L)
             val reading = AtomicInt(WRITERS)
             // The server reads nothing until the close is asked: each stream's flow window fills, so every writer is

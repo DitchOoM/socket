@@ -4,10 +4,10 @@ import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.testkit.fault.FaultSchedule
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.testsuite.harness.NetworkHarnessScope
 import com.ditchoom.socket.testsuite.harness.withNetworkHarness
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -105,7 +105,7 @@ class QuicImpairedHarnessTests {
 
     @Test
     fun aCleanRelayRoundTripsAStream() {
-        runBlocking(Dispatchers.IO) {
+        recordedBlocking(Dispatchers.IO) {
             withNetworkHarness {
                 // The control: the relay itself must not break QUIC. Without it a red impaired case
                 // could be the relay rather than the loss.
@@ -130,7 +130,7 @@ class QuicImpairedHarnessTests {
 
     @Test
     fun aStreamSurvivesLossOnTheClientToServerLeg() {
-        runBlocking(Dispatchers.IO) {
+        recordedBlocking(Dispatchers.IO) {
             withNetworkHarness {
                 impairedQuic(clientToServer = FaultSchedule { dropEvery(n = 3) }) { endpoint ->
                     assertEquals(
@@ -152,7 +152,7 @@ class QuicImpairedHarnessTests {
 
     @Test
     fun aStreamSurvivesLossOnBothLegs() {
-        runBlocking(Dispatchers.IO) {
+        recordedBlocking(Dispatchers.IO) {
             withNetworkHarness {
                 impairedQuic(
                     clientToServer = FaultSchedule { dropEvery(n = 4) },

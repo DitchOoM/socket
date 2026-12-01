@@ -2,7 +2,7 @@ package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.core.demux.withCoreEchoServer
-import com.ditchoom.socket.quic.core.testing.coreTest
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.async
 import kotlinx.coroutines.withTimeout
 import kotlin.random.Random
@@ -18,7 +18,7 @@ import kotlin.test.assertContentEquals
 class CoreRouteMoveTests {
     @Test
     fun aStreamEchoedAcrossARouteDrivenMoveComesBackWhole() =
-        coreTest("CoreRouteMoveTests.aStreamEchoedAcrossARouteDrivenMoveComesBackWhole") {
+        recordedBlocking {
             withCoreEchoServer { server ->
                 val mover = RouteMover()
                 val client = connectMoving(mover, server.port)

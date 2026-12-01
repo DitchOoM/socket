@@ -20,8 +20,8 @@ import com.ditchoom.socket.quic.QuicServe
 import com.ditchoom.socket.quic.ServerCertVerdict
 import com.ditchoom.socket.quic.ServerCertVerifier
 import com.ditchoom.socket.quic.connectQuicOnCore
-import com.ditchoom.socket.quic.core.testing.coreTest
 import com.ditchoom.socket.quic.serveQuicOnCore
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -43,7 +43,7 @@ import kotlin.time.Duration.Companion.seconds
 class CoreServerClosesAfterHandshakeTests {
     @Test
     fun theConnectReturnsTheConnectionAndItsHandshakeFactsOutliveTheServersClose() =
-        coreTest("CoreServerClosesAfterHandshakeTests.theConnectReturnsTheConnectionAndItsHandshakeFactsOutliveTheServersClose") {
+        recordedBlocking {
             mint().use { served ->
                 closingAtOnce(served) { listener, _ ->
                     val pinned = options.copy(serverCertificateHashes = listOf(served.hash))
@@ -64,7 +64,7 @@ class CoreServerClosesAfterHandshakeTests {
 
     @Test
     fun aCheckStillRunningWhenTheServersCloseLandsReadsTheWholeChain() =
-        coreTest("CoreServerClosesAfterHandshakeTests.aCheckStillRunningWhenTheServersCloseLandsReadsTheWholeChain") {
+        recordedBlocking {
             mint().use { served ->
                 closingAtOnce(served) { listener, returned ->
                     var read = ByteArray(0)

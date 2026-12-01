@@ -30,9 +30,9 @@ import com.ditchoom.socket.quic.core.udp.Pinning
 import com.ditchoom.socket.quic.core.udp.SocketPin
 import com.ditchoom.socket.quic.core.udp.Thrown
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.transport.NetworkId
 import com.ditchoom.socket.transport.NetworkKind
-import kotlinx.coroutines.runBlocking
 import java.io.IOException
 import kotlin.random.Random
 import kotlin.test.AfterTest
@@ -64,7 +64,7 @@ class CorePinnedRadioTests {
     @AfterTest
     fun closeLoops() = jdkLoops.close()
 
-    private fun quiche(test: suspend () -> Unit) = runBlocking { skipOnMissingNativeLib(CorePinnedRadioTests::class) { test() } }
+    private fun quiche(test: suspend () -> Unit) = recordedBlocking { skipOnMissingNativeLib(CorePinnedRadioTests::class) { test() } }
 
     /** On the native stack a desktop `qnet` pins no network handle: the pinned connect fails typed, the request let go. */
     @Test
@@ -183,7 +183,7 @@ class CorePinnedRadioTests {
     /** The desktop JVM pins no radio: it says so, and a pinned connect is refused typed before a socket opens. */
     @Test
     fun theDesktopJvmPinsNoRadioAndRefusesAPinnedConnectTyped() =
-        runBlocking {
+        recordedBlocking {
             assertSame(RadioSource.None, radioSourceOfThisRuntime)
             for (radio in listOf(NetworkKind.Wifi, NetworkKind.Cellular)) {
                 val connect =

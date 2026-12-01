@@ -3,8 +3,8 @@ package com.ditchoom.socket.quic
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlin.test.Test
 import kotlin.test.assertTrue
@@ -50,7 +50,7 @@ class QuicPublicEndpointInteropTests {
 
     @Test
     fun connectsToPublicQuicEndpoints_orSkips() =
-        runTest(timeout = 60.seconds) {
+        recordedTest(timeout = 60.seconds) {
             withContext(Dispatchers.Default) {
                 var connected = 0
                 for ((host, port) in endpoints) {

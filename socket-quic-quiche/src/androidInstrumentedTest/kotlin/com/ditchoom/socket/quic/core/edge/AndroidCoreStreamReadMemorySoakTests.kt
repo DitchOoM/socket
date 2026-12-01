@@ -16,7 +16,7 @@ import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.read
-import kotlinx.coroutines.runBlocking
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Test
@@ -46,7 +46,7 @@ class AndroidCoreStreamReadMemorySoakTests {
 
     @Test
     fun theNativeHeapIsFlatAcrossThousandsOfScopedStreamReads() =
-        runBlocking {
+        recordedBlocking {
             withTimeout(SOAK_BUDGET) {
                 withCoreEchoServer(options = options) { server ->
                     val client = connectCore(server.port, loops = loops, options = options)

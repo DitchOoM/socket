@@ -4,7 +4,7 @@ import android.os.Looper
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.ditchoom.socket.quic.QuicError
-import kotlinx.coroutines.runBlocking
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import org.junit.Test
 import org.junit.runner.RunWith
 import kotlin.random.Random
@@ -19,7 +19,7 @@ import kotlin.test.assertTrue
 class CoreMainLooperPlacementTests {
     @Test
     fun aCallerOnTheMainLooperThroughAnotherDispatcherSendsNothingInPlace() =
-        runBlocking {
+        recordedBlocking {
             withEchoServer { port ->
                 val recorder = arrayOfNulls<RecordingIo>(1)
                 val client = connectCore(port) { RecordingIo(it).also { io -> recorder[0] = io } }
@@ -29,7 +29,7 @@ class CoreMainLooperPlacementTests {
                 val main = Looper.getMainLooper().thread.name
                 val echoed = ArrayList<ByteArray>(ECHOES)
                 InstrumentationRegistry.getInstrumentation().runOnMainSync {
-                    runBlocking { repeat(ECHOES) { echoed.add(echoOver(stream, payload)) } }
+                    recordedBlocking { repeat(ECHOES) { echoed.add(echoOver(stream, payload)) } }
                 }
                 echoed.forEachIndexed { i, got -> assertContentEquals(payload, got, "echo $i") }
                 val sends = io.sendsByThread()

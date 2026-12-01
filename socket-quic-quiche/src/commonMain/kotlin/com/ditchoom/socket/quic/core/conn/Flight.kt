@@ -4,14 +4,15 @@ import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.QuicRole
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.observe.Confined
-import com.ditchoom.socket.quic.core.observe.EndedFlight
-import com.ditchoom.socket.quic.core.observe.Evidence
-import com.ditchoom.socket.quic.core.observe.FlightEvidence
 import com.ditchoom.socket.quic.core.observe.FlightKind
 import com.ditchoom.socket.quic.core.observe.FlightRing
 import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.core.udp.NativeBytes
 import com.ditchoom.socket.quic.trace.TraceCapture
+import com.ditchoom.socket.testkit.trace.EndedFlight
+import com.ditchoom.socket.testkit.trace.Evidence
+import com.ditchoom.socket.testkit.trace.FlightEvidence
+import com.ditchoom.socket.testkit.trace.FlightSide
 import com.ditchoom.socket.testkit.trace.TraceEvent
 import com.ditchoom.socket.testkit.trace.TracePath
 import com.ditchoom.socket.testkit.trace.TraceSink
@@ -43,7 +44,6 @@ internal class ConnFlight(
 ) {
     private val ring = FlightRing(size.records)
     private val path = TracePath(peer.family, peer.port, peer.hi, peer.lo)
-    private val peerKey = peer
     private val peerId = ring.bindAddress(peer.family, peer.port, peer.hi, peer.lo)
     private val toTrace: TraceSink =
         when (capture) {
@@ -116,7 +116,12 @@ internal class ConnFlight(
         is Evidence.Keeping -> {
             val events = ArrayList<TraceEvent>()
             write(0L, TraceSink { events += it })
-            FlightEvidence.add(EndedFlight(role, peerKey, events, end::class.simpleName.orEmpty()))
+            val side =
+                when (role) {
+                    QuicRole.Client -> FlightSide.Client
+                    QuicRole.Server -> FlightSide.Server
+                }
+            FlightEvidence.add(EndedFlight(side, events, end::class.simpleName.orEmpty()))
         }
     }
 

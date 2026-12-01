@@ -4,8 +4,8 @@ import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.use
 import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.testkit.flight.recordedTest
 import com.ditchoom.socket.transport.MemoryTransport
-import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.seconds
@@ -23,7 +23,7 @@ class ResourceLeakTests {
 
     @Test
     fun stream_writeAndRead_usePattern_noLeaks() =
-        runTest {
+        recordedTest {
             val factory = TrackingBufferFactory()
             val (clientSide, serverSide) = MemoryTransport.createPair(TransportConfig(bufferFactory = factory))
             val stream = QuicByteStream(QuicStreamId(0), clientSide)
@@ -48,7 +48,7 @@ class ResourceLeakTests {
 
     @Test
     fun stream_multipleWritesThenClose_noLeaks() =
-        runTest {
+        recordedTest {
             val factory = TrackingBufferFactory()
             val (clientSide, serverSide) = MemoryTransport.createPair(TransportConfig(bufferFactory = factory))
             val stream = QuicByteStream(QuicStreamId(0), clientSide)
@@ -76,7 +76,7 @@ class ResourceLeakTests {
 
     @Test
     fun stream_closeWithoutReading_writeBufferFreed() =
-        runTest {
+        recordedTest {
             val factory = TrackingBufferFactory()
             val (clientSide, serverSide) = MemoryTransport.createPair(TransportConfig(bufferFactory = factory))
             val stream = QuicByteStream(QuicStreamId(0), clientSide)
@@ -99,7 +99,7 @@ class ResourceLeakTests {
 
     @Test
     fun connection_openAndCloseStream_noLeaks() =
-        runTest {
+        recordedTest {
             val factory = TrackingBufferFactory()
             val conn = MockQuicConnection()
             val stream = conn.openStream()
@@ -124,7 +124,7 @@ class ResourceLeakTests {
 
     @Test
     fun connection_multipleStreams_allClosed_noLeaks() =
-        runTest {
+        recordedTest {
             val conn = MockQuicConnection()
             val factory = TrackingBufferFactory()
 
@@ -140,7 +140,7 @@ class ResourceLeakTests {
 
     @Test
     fun connection_closeForcefully_streamsStillCloseable() =
-        runTest {
+        recordedTest {
             val conn = MockQuicConnection()
             val stream = conn.openStream()
 

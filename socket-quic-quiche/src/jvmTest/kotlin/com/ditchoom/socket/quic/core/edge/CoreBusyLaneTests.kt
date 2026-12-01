@@ -19,11 +19,11 @@ import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.testing.platformQuicheApi
 import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.network
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import java.net.DatagramSocket
@@ -52,7 +52,7 @@ class CoreBusyLaneTests {
 
     @Test
     fun aConnectWaitingOnABlockedLaneEndsAtItsTimeout() =
-        runBlocking {
+        recordedBlocking {
             withLaneHeld {
                 val started = TimeSource.Monotonic.markNow()
                 val connect = withTimeout(HANG_GUARD) { connectQuicOnCore(peer(UNUSED_PORT), coreTestOptions, TransportConfig(), TIMEOUT) }
@@ -64,7 +64,7 @@ class CoreBusyLaneTests {
 
     @Test
     fun aCoreConnectWaitingOnABlockedLaneEndsAtItsDeadline() =
-        runBlocking {
+        recordedBlocking {
             withLaneHeld {
                 val started = TimeSource.Monotonic.markNow()
                 val ended =
@@ -79,7 +79,7 @@ class CoreBusyLaneTests {
 
     @Test
     fun aCallerCancelledWhileTheLaneIsBlockedReturnsAtOnce() =
-        runBlocking {
+        recordedBlocking {
             withLaneHeld {
                 // Undispatched: by the time launch returns, the connect waits for the lane.
                 val connect =
@@ -95,7 +95,7 @@ class CoreBusyLaneTests {
 
     @Test
     fun aSetupStillRunningWhenItsCallerLeftIsReleasedWholeByTheLane() =
-        runBlocking {
+        recordedBlocking {
             DatagramSocket(0, InetAddress.getLoopbackAddress()).use { silent ->
                 val factory = FreeCountingFactory(BufferFactory.network())
                 // The connect's own route probe blocks the lane past its deadline.
