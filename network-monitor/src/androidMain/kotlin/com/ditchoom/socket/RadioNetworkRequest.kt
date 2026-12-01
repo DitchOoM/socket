@@ -58,8 +58,10 @@ class RadioNetworkRequest internal constructor(
         } catch (e: SecurityException) {
             _state.update { RadioNetworkState.Refused(RadioRequestRefusal.MissingPermission(e)) }
         } catch (e: RuntimeException) {
-            // `ConnectivityManager.TooManyRequestsException`: the app already holds its 100 network callbacks.
-            _state.update { RadioNetworkState.Refused(RadioRequestRefusal.TooManyRequests(e)) }
+            when (val failure = registerFailureOf(e)) {
+                is RegisterFailure.TooManyRequests -> _state.update { RadioNetworkState.Refused(RadioRequestRefusal.TooManyRequests(e)) }
+                is RegisterFailure.Other -> throw failure.thrown
+            }
         }
     }
 
@@ -140,3 +142,23 @@ private val NetworkKind.Radio.androidTransport: Int
             NetworkKind.Wifi -> AndroidNetworkCapabilities.TRANSPORT_WIFI
             NetworkKind.Cellular -> AndroidNetworkCapabilities.TRANSPORT_CELLULAR
         }
+
+/** What a `requestNetwork` that threw something other than a [SecurityException] means. */
+internal sealed interface RegisterFailure {
+    /** The app already holds as many network requests as Android allows. */
+    data object TooManyRequests : RegisterFailure
+
+    /** Anything else: rethrown unchanged. */
+    class Other(
+        val thrown: RuntimeException,
+    ) : RegisterFailure
+}
+
+/** The hidden API's class: `ConnectivityManager.TooManyRequestsException` is not public, so it is matched by name. */
+internal const val TOO_MANY_REQUESTS_CLASS = "android.net.ConnectivityManager\$TooManyRequestsException"
+
+/** [thrown], whose class is named [className], as a registration failure. */
+internal fun registerFailureOf(
+    thrown: RuntimeException,
+    className: String = thrown.javaClass.name,
+): RegisterFailure = if (className == TOO_MANY_REQUESTS_CLASS) RegisterFailure.TooManyRequests else RegisterFailure.Other(thrown)
