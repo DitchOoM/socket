@@ -11,10 +11,12 @@ internal enum class EarlyHeld { Yes, No }
 private enum class EarlyMemory { Unmade, Made, Refused }
 
 /**
- * The long-header datagrams (a client's 0-RTT) that came with an Initial still held for admission, kept apart from the
- * Initials' backlog so they never take an Initial's room: only one whose destination id is a held Initial's, at most
- * [PER_INITIAL] per Initial and [SLOTS] in all. Each goes to the connection its Initial started once it is admitted;
- * what is left once the backlog empties is dropped. A sub-part of [Admission]; loop thread only.
+ * The 0-RTT datagrams that came with an Initial still held for admission, kept apart from the Initials' backlog so they
+ * never take an Initial's room: only one whose destination id is a held Initial's, at most [PER_INITIAL] per Initial
+ * and [SLOTS] in all. A full hold makes room for an Initial holding fewer by dropping the newest datagram of the
+ * Initial holding the most, so a few Initials cannot keep every slot: each Initial waiting is sure of a fair share.
+ * Each datagram goes to the connection its Initial started once it is admitted; an Initial refused, or one no longer
+ * waited for, lets go of its datagrams at once. A sub-part of [Admission]; loop thread only.
  */
 @LoopOnly
 internal class EarlyHold(
@@ -23,9 +25,11 @@ internal class EarlyHold(
     private var memory = EarlyMemory.Unmade
     private var slots: Array<NativeBytes> = emptyArray()
 
-    // The ids of the held Initials the hold waits for, newest last, and how many datagrams each has held.
+    // The ids of the held Initials the hold waits for, newest last; for each, how many datagrams it holds and how many
+    // copies of that Initial the backlog holds.
     private val expected = CidRows(EXPECTED)
     private val perInitial = IntArray(EXPECTED)
+    private val copies = IntArray(EXPECTED)
 
     // The held datagrams, in arrival order: each one's id, length and sender.
     private val held = CidRows(SLOTS)
@@ -34,10 +38,16 @@ internal class EarlyHold(
     private var taking = EarlyHeld.No
     private var takenAt = 0
 
-    /** An Initial whose destination id is [cid] was held for admission: its 0-RTT may wait with it. */
+    /** A copy of the Initial whose destination id is [cid] was held for admission: its 0-RTT may wait with it. */
     fun expect(cid: CidRead) {
-        if (expected.size == EXPECTED) dropExpected(0)
+        val row = expected.rowOf(cid)
+        if (row < expected.size) {
+            copies[row]++
+            return
+        }
+        if (expected.size == EXPECTED) dropInitial(0)
         perInitial[expected.size] = 0
+        copies[expected.size] = 1
         expected.add(cid)
     }
 
@@ -48,12 +58,15 @@ internal class EarlyHold(
         length: Int,
         from: PathKey,
     ): EarlyHeld {
-        if (!expected.has(cid) || held.size == SLOTS || length > InitialBacklog.SLOT_BYTES) return EarlyHeld.No
         val initial = expected.rowOf(cid)
-        if (perInitial[initial] == PER_INITIAL) return EarlyHeld.No
+        if (initial == expected.size || length > InitialBacklog.SLOT_BYTES || perInitial[initial] == PER_INITIAL) return EarlyHeld.No
         when (made()) {
             EarlyMemory.Made -> Unit
             EarlyMemory.Unmade, EarlyMemory.Refused -> return EarlyHeld.No
+        }
+        when (roomFor(initial)) {
+            EarlyHeld.Yes -> Unit
+            EarlyHeld.No -> return EarlyHeld.No
         }
         slots[held.size].copyFrom(datagram, 0, 0, length)
         lengths[held.size] = length
@@ -65,20 +78,17 @@ internal class EarlyHold(
 
     /**
      * Takes the oldest datagram held for the Initial whose id is [cid], which [taken], [takenLength] and [takenFrom] read
-     * until the next call; [EarlyHeld.No] once none is left, when the Initial is no longer waited for.
+     * until the next call; [EarlyHeld.No] once none is left.
      */
     fun take(cid: CidRead): EarlyHeld {
         when (taking) {
             EarlyHeld.Yes -> removeHeld(takenAt)
             EarlyHeld.No -> Unit
         }
-        if (held.has(cid)) {
-            takenAt = held.rowOf(cid)
-            taking = EarlyHeld.Yes
-            return EarlyHeld.Yes
-        }
-        if (expected.has(cid)) dropExpected(expected.rowOf(cid))
-        return EarlyHeld.No
+        if (!held.has(cid)) return EarlyHeld.No
+        takenAt = held.rowOf(cid)
+        taking = EarlyHeld.Yes
+        return EarlyHeld.Yes
     }
 
     fun taken(): NativeBytes = slots[takenAt]
@@ -86,6 +96,17 @@ internal class EarlyHold(
     fun takenLength(): Int = lengths[takenAt]
 
     fun takenFrom(): PathKey = froms[takenAt]
+
+    /**
+     * A copy of the Initial whose id is [cid] left the backlog, admitted or refused: once no copy is left the Initial is
+     * no longer waited for, and what it still holds is dropped. Answers how many datagrams were dropped.
+     */
+    fun settle(cid: CidRead): Int {
+        val row = expected.rowOf(cid)
+        if (row == expected.size) return 0
+        copies[row]--
+        return if (copies[row] == 0) dropInitial(row) else 0
+    }
 
     /** The backlog emptied: nothing held is waited for any more. Answers how many datagrams were dropped. */
     fun clear(): Int {
@@ -113,12 +134,45 @@ internal class EarlyHold(
         return memory
     }
 
-    private fun dropExpected(at: Int) {
-        expected.removeAt(at)
-        for (i in at until expected.size) perInitial[i] = perInitial[i + 1]
+    /**
+     * Room for one more datagram of the Initial at row [initial]: a free slot, or the slot of the newest datagram of the
+     * Initial holding the most, when that one holds at least two more than [initial], so two Initials never trade a slot
+     * back and forth.
+     */
+    private fun roomFor(initial: Int): EarlyHeld {
+        if (held.size < SLOTS) return EarlyHeld.Yes
+        var most = 0
+        for (row in 1 until expected.size) if (perInitial[row] > perInitial[most]) most = row
+        if (perInitial[most] < perInitial[initial] + 2) return EarlyHeld.No
+        removeHeld(held.lastRowOf(expected, most))
+        return EarlyHeld.Yes
     }
 
+    /** Drops the Initial at [row] and every datagram it holds; answers how many datagrams. */
+    private fun dropInitial(row: Int): Int {
+        var dropped = 0
+        for (at in held.size - 1 downTo 0) {
+            if (held.sameAt(at, expected, row)) {
+                removeHeld(at)
+                dropped++
+            }
+        }
+        dropExpected(row)
+        return dropped
+    }
+
+    private fun dropExpected(at: Int) {
+        expected.removeAt(at)
+        for (i in at until expected.size) {
+            perInitial[i] = perInitial[i + 1]
+            copies[i] = copies[i + 1]
+        }
+    }
+
+    /** Removes the datagram at [at], counted off the Initial it waits with. */
     private fun removeHeld(at: Int) {
+        val initial = expected.rowOfRow(held, at)
+        if (initial < expected.size) perInitial[initial]--
         for (i in at until held.size - 1) {
             slots[i].copyFrom(slots[i + 1], 0, 0, lengths[i + 1])
             lengths[i] = lengths[i + 1]
@@ -136,7 +190,7 @@ internal class EarlyHold(
         /** Datagrams held in all. */
         const val SLOTS = 32
 
-        /** Held Initials waited for at once; past that the oldest one's datagrams are no longer taken. */
+        /** Held Initials waited for at once; past that the oldest one and its datagrams are dropped. */
         const val EXPECTED = 16
 
         /** The memory one hold takes, once. */
@@ -172,6 +226,33 @@ private class CidRows(
         while (i < size && !(lengths[i] == cid.length && c0[i] == cid.c0 && c1[i] == cid.c1 && c2[i] == cid.c2)) i++
         return i
     }
+
+    /** The first row holding the id [other] holds at [row], or [size] when none does. */
+    fun rowOfRow(
+        other: CidRows,
+        row: Int,
+    ): Int {
+        var i = 0
+        while (i < size && !sameAt(i, other, row)) i++
+        return i
+    }
+
+    /** The last row holding the id [other] holds at [row]; one does. */
+    fun lastRowOf(
+        other: CidRows,
+        row: Int,
+    ): Int {
+        var i = size - 1
+        while (i > 0 && !sameAt(i, other, row)) i--
+        return i
+    }
+
+    /** Whether row [at] holds the id [other] holds at [row]. */
+    fun sameAt(
+        at: Int,
+        other: CidRows,
+        row: Int,
+    ): Boolean = lengths[at] == other.lengths[row] && c0[at] == other.c0[row] && c1[at] == other.c1[row] && c2[at] == other.c2[row]
 
     fun removeAt(at: Int) {
         for (i in at until size - 1) {

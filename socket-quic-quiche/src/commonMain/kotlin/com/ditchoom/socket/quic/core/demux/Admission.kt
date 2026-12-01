@@ -100,7 +100,7 @@ internal class Admission(
         }
     }
 
-    /** Holds a long-header datagram for no connection with the held Initial its id names; drops it as unknown otherwise. */
+    /** Holds 0-RTT for no connection with the held Initial its id names; drops it as unknown otherwise. */
     fun holdEarly(
         cid: CidRead,
         datagram: NativeBytes,
@@ -110,6 +110,9 @@ internal class Admission(
         EarlyHeld.Yes -> Unit
         EarlyHeld.No -> counts.unknownDropped()
     }
+
+    /** A held Initial whose id is [cid] left the backlog: the 0-RTT it held and nothing took is dropped. */
+    fun settled(cid: CidRead) = repeat(early.settle(cid)) { counts.unknownDropped() }
 
     fun chunkBegins() {
         chunkEnd = minOf(bounds.perPass, startedThisPass + CHUNK)
