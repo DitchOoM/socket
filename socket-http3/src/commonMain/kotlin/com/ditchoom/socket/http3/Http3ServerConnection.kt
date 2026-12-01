@@ -120,12 +120,27 @@ class Http3ServerConnection internal constructor(
     @Volatile
     private var connectionError: Http3StreamException? = null
 
-    /** Runs the HTTP/3 server role over its connection, and returns how the connection ended once it has. */
+    /**
+     * Runs the HTTP/3 server role over its connection, and returns how the connection ended once it has. A connection
+     * that ends before the server's own streams are open (a client that closed right after its handshake) ends the
+     * role as any end does.
+     */
     suspend fun serve(): QuicConnectionEnd {
-        writeControlStreamHeader(link.openUniStream())
-        if (qpackCapacity > 0) {
-            qpackEncoderStream = link.openUniStream().also { writeStreamType(it, Http3StreamType.QPACK_ENCODER) }
-            qpackDecoderStream = link.openUniStream().also { writeStreamType(it, Http3StreamType.QPACK_DECODER) }
+        try {
+            writeControlStreamHeader(link.openUniStream())
+            if (qpackCapacity > 0) {
+                qpackEncoderStream = link.openUniStream().also { writeStreamType(it, Http3StreamType.QPACK_ENCODER) }
+                qpackDecoderStream = link.openUniStream().also { writeStreamType(it, Http3StreamType.QPACK_DECODER) }
+            }
+        } catch (e: Http3TransportException) {
+            when (e.failure) {
+                is Http3TransportFailure.ConnectionEnded -> return e.failure.end
+                is Http3TransportFailure.PeerStopped,
+                is Http3TransportFailure.ReadDeadlinePassed,
+                is Http3TransportFailure.WriteDeadlinePassed,
+                Http3TransportFailure.OpenDeadlinePassed,
+                -> throw e
+            }
         }
         return link.handleStreams { stream -> serveStream(stream) }
     }
