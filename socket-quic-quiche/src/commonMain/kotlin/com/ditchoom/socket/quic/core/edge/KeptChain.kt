@@ -51,12 +51,37 @@ internal class KeptChain {
     }
 
     /**
-     * The certificate at [position], with quiche's snprintf contract. A chain that is not kept whole (none delivered,
-     * none presented, cut short, or let go) raises the rejection a check of it would come to, so no check passes
-     * without the certificates it reads.
+     * The certificate at [position], with quiche's snprintf contract. The leaf, which a pin reads, is read alone: 0 when
+     * none was presented or kept, its length alone when it is over the limit. A chain that is not kept whole (none
+     * delivered, none presented, cut short, or let go) raises, for any certificate in it, the rejection a check of it
+     * would come to, so no chain check passes without the certificates it reads.
      */
     fun copy(
         position: PeerCertPosition,
+        der: PlatformBuffer,
+        capacity: Int,
+    ): Int =
+        when (position) {
+            is PeerCertPosition.Leaf -> leaf(der, capacity)
+            is PeerCertPosition.InChain -> inChain(position, der, capacity)
+        }
+
+    private fun leaf(
+        der: PlatformBuffer,
+        capacity: Int,
+    ): Int =
+        when (val now = hold.load()) {
+            is ChainHold.Kept ->
+                when (val chain = now.chain) {
+                    is PeerChain.Copied -> chain.copy(PeerCertPosition.Leaf, der, capacity)
+                    is PeerChain.Incomplete -> chain.copyLeaf(der, capacity)
+                    is PeerChain.NotCopied -> 0
+                }
+            is ChainHold.Waiting, is ChainHold.LetGo -> 0
+        }
+
+    private fun inChain(
+        position: PeerCertPosition.InChain,
         der: PlatformBuffer,
         capacity: Int,
     ): Int =

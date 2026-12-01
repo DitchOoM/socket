@@ -57,6 +57,12 @@ internal sealed interface EdgeEnd {
     ) : EdgeEnd
 }
 
+/**
+ * When a server hands a connection to its handler: once its client's 0-RTT is accepted, or only once the handshake
+ * completed, for a server that verifies its clients, so the facts the handler is given carry the verified leaf.
+ */
+internal enum class Handover { AtEarlyData, AtEstablished }
+
 /** A stream the peer opened, and whether it arrived before the handshake completed. */
 internal class PeerStream(
     val id: Long,
@@ -74,11 +80,15 @@ internal class EdgeState(
     private val alpn: PlatformBuffer,
     private val capture: TraceCapture,
     /** Where a client's ticket is kept for its next connection to the same server. */
-    private val tickets: TicketHome,
+    private val home: TicketHome,
     /** Where a client's server certificates are kept for its check. */
     private val chain: ChainHome,
     /** What the connection sees of its network, read once as it ends. */
     private val sight: NetworkSight = NetworkSight.Unobserved,
+    /** A server's: when its handler is handed the connection. */
+    private val handover: Handover = Handover.AtEstablished,
+    /** A client's: whether its tickets wait for its check of the server. */
+    ticketWait: TicketWait = TicketWait.None,
 ) : ConnSink {
     private val endCell = AtomicReference<EdgeEnd>(EdgeEnd.Open)
     val state = MutableStateFlow<QuicConnectionState>(QuicConnectionState.Handshaking)
@@ -96,8 +106,11 @@ internal class EdgeState(
     /** A server's: when the handler of this connection starts. */
     val start = MutableStateFlow<HandlerStart>(HandlerStart.NotYet)
 
-    /** A client's: the session ticket its server issued. */
+    /** A client's: the session ticket its server issued, once the server passed its check. */
     val ticket = MutableStateFlow<QuicSessionTicketState>(QuicSessionTicketState.NotIssued)
+
+    /** A client's: where its tickets wait for the check of its server. */
+    private val tickets = TicketGate(ticketWait, ::kept)
 
     /**
      * What the connection still holds for its readers once it closed: the streams the end held something for, and those
@@ -127,9 +140,14 @@ internal class EdgeState(
 
     override fun earlyData(report: EarlyReport) {
         val alpn = alpnOf(report.alpnLength)
-        handshake.value = HandshakeRecord.Settled(alpn, report.resumption, LeafCert.NotPresented)
         earlyData.value = EarlyDataAcceptance.Accepted(alpn, report.resumption)
-        start.value = HandlerStart.Now
+        when (handover) {
+            Handover.AtEarlyData -> {
+                handshake.value = HandshakeRecord.Settled(alpn, report.resumption, LeafCert.NotPresented)
+                start.value = HandlerStart.Now
+            }
+            Handover.AtEstablished -> Unit
+        }
     }
 
     override fun incoming(
@@ -140,8 +158,9 @@ internal class EdgeState(
     }
 
     /**
-     * Kept with the protocol the handshake negotiated, which is what an offer of it will speak; kept for the next
-     * connection before it is published, so a caller that sees it can reconnect with it kept.
+     * Read with the protocol the handshake negotiated, which is what an offer of it will speak, and kept once the server
+     * passed its check ([serverPassed]); kept for the next connection before it is published, so a caller that sees it
+     * can reconnect with it kept.
      */
     override fun ticket(
         bytes: NativeBytes,
@@ -158,8 +177,17 @@ internal class EdgeState(
         val serialized = bytes.owner
         serialized.position(0)
         serialized.setLimit(length)
-        val issued = QuicSessionTicket.restore(serialized, protocol)
-        tickets.keep(issued)
+        tickets.issued(QuicSessionTicket.restore(serialized, protocol))
+    }
+
+    /** A client's: its server passed its check, so its tickets are kept and published. */
+    fun serverPassed() = tickets.passed()
+
+    /** A client's: its server was refused, so no ticket of it is kept. */
+    fun serverRefused() = tickets.refused()
+
+    private fun kept(issued: QuicSessionTicket) {
+        home.keep(issued)
         ticket.value = QuicSessionTicketState.Issued(issued)
     }
 

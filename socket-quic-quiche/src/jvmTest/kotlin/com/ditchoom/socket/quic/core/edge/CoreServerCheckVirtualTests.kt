@@ -207,7 +207,11 @@ class CoreServerCheckVirtualTests {
         return checkNotNull(issued)
     }
 
-    private suspend fun ticketOf(pair: VirtualPair): QuicSessionTicket {
+    /** The pair's first ticket, kept once the client's check of its server passed, as a connect's is. */
+    private suspend fun CoroutineScope.ticketOf(pair: VirtualPair): QuicSessionTicket {
+        val connect = connectOf(pair.client, options(TRUSTED))
+        pair.runUntil { connect.done() }
+        assertEquals(RETURNED, connect.outcome)
         pair.runUntil { pair.client.connection.sessionTicket.value is QuicSessionTicketState.Issued }
         return assertIs<QuicSessionTicketState.Issued>(pair.client.connection.sessionTicket.value).ticket
     }

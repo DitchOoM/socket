@@ -19,7 +19,7 @@ import kotlin.test.assertTrue
 /**
  * The copy of the peer's chain a completed handshake takes is whole or says why not: a chain longer than a client
  * reads and a certificate larger than it reads are told apart from a chain quiche handed over short, and whatever ends
- * the copy, nothing it allocated stays held unless the whole chain was copied.
+ * the copy, nothing it allocated stays held but the leaf of a chain not copied whole, which its holder frees.
  */
 class PeerChainTests {
     private val factory = FreeCountingFactory(BufferFactory.deterministic(), setOf(FreeCountingFactory.Site.Core))
@@ -27,8 +27,12 @@ class PeerChainTests {
     @Test
     fun aChainOfOneCertificateMoreThanAClientReadsIsTooLong() {
         val chain = copyOf(StubQuicheApi().apply { peerCertChainLens = List(MAX_CHAIN_LENGTH + 1) { CERT } })
-        assertIs<ChainGap.TooLong>(assertIs<PeerChain.Incomplete>(chain).gap)
-        assertEquals(0L, factory.heldBytes(), "what was copied before the chain proved too long was freed")
+        val incomplete = assertIs<PeerChain.Incomplete>(chain)
+        assertIs<ChainGap.TooLong>(incomplete.gap)
+        assertIs<LeafPart.Copied>(incomplete.leaf, "the leaf is kept for a pin to read")
+        assertEquals(CERT.toLong(), factory.heldBytes(), "what was copied before the chain proved too long, but the leaf, was freed")
+        chain.free()
+        assertEquals(0L, factory.heldBytes())
     }
 
     @Test
@@ -42,8 +46,10 @@ class PeerChainTests {
     @Test
     fun aLeafLargerThanAClientReadsKeepsItsLength() {
         val chain = copyOf(StubQuicheApi().apply { peerCertChainLens = listOf(MAX_CERT_CAPACITY + 1) })
-        val gap = assertIs<ChainGap.TooLarge>(assertIs<PeerChain.Incomplete>(chain).gap)
+        val incomplete = assertIs<PeerChain.Incomplete>(chain)
+        val gap = assertIs<ChainGap.TooLarge>(incomplete.gap)
         assertEquals(MAX_CERT_CAPACITY + 1, gap.length)
+        assertEquals(MAX_CERT_CAPACITY + 1, assertIs<LeafPart.TooLarge>(incomplete.leaf).length)
     }
 
     @Test
@@ -58,8 +64,11 @@ class PeerChainTests {
                     bufLen: Int,
                 ): Int = if (index == 1 && bufLen > 0) CERT - 1 else stub.connPeerCertChainAt(conn, index, buf, bufLen)
             }
-        assertIs<ChainGap.Unreadable>(assertIs<PeerChain.Incomplete>(copyOf(short)).gap)
-        assertEquals(0L, factory.heldBytes(), "the leaf copied before the short read was freed")
+        val chain = copyOf(short)
+        assertIs<ChainGap.Unreadable>(assertIs<PeerChain.Incomplete>(chain).gap)
+        assertEquals(CERT.toLong(), factory.heldBytes(), "only the leaf copied before the short read is held")
+        chain.free()
+        assertEquals(0L, factory.heldBytes(), "freeing the chain frees its leaf")
     }
 
     @Test

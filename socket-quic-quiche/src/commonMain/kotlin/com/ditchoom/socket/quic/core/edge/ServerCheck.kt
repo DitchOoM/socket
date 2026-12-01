@@ -46,7 +46,10 @@ internal class ServerCheck(
         }
     }
 
-    /** Refuses a server that fails the check with the alert its failure calls for; lets its held output go otherwise. */
+    /**
+     * Refuses a server that fails the check with the alert its failure calls for; lets its held output go otherwise, and
+     * its session tickets, which no refused server's are.
+     */
     suspend fun verify(
         serverName: String,
         options: QuicOptions,
@@ -66,6 +69,7 @@ internal class ServerCheck(
                 is CheckClose.Abandoned -> connection.closeNow(QuicError.NoError)
             }
         }
+        connection.edge.serverPassed()
         conn.submit(ServerChecked(), CallerPlace.HandToLoop)
     }
 
@@ -87,6 +91,7 @@ internal class ServerCheck(
      * the check's verdict, even where the server's own close ended the connection first.
      */
     private suspend fun endRefused(refusal: ServerCertificateRefusal): Nothing {
+        connection.edge.serverRefused()
         conn.submit(ServerCheckRefused(refusal), CallerPlace.HandToLoop)
         connection.edge.closed.await()
         raise(Raised.ConnEnded(ConnEnd.ServerCertificateRefused(refusal)), QuicCloseCircumstance.HandshakeFailed)

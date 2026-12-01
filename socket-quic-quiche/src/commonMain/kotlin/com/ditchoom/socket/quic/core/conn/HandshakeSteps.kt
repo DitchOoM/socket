@@ -126,6 +126,7 @@ private fun ConnParts.report(
     val report = handshake.report(now, paths.read(), outcome())
     sink.established(report)
     handshake.reported(report.facts)
+    slots.datagrams.opened(now)
     takeTicket()
 }
 
