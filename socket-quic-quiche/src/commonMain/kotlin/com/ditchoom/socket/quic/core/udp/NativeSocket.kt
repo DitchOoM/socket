@@ -61,19 +61,21 @@ internal fun NativePair.family(): Int =
         is NativePair.Two -> family
     }
 
-/** A descriptor opened beside the carrying one: its ticket, cell, local address, family and options. */
+/** A descriptor opened beside the carrying one: its ticket, cell, local address, family, options and network. */
 internal class SecondDescriptor(
     val ticket: SocketTicket,
     val cell: DescriptorCell,
     val local: PathKey,
     val family: Int,
     val options: AppliedOptions,
+    val network: NativeNetwork,
 ) : ReceiveOn
 
 /**
  * A UDP socket `qnet` opened: non-blocking, close-on-exec, its buffers asked of the kernel and read back, bound and,
- * for a client, connected. [spec] is the native block the socket was opened from; [reopen] opens it again from the same
- * block on the same local address and port. A client's move opens a second descriptor beside it ([openBeside]), which
+ * for a client, connected. [spec] is the native block the socket was opened from, and holds the carrying socket's local
+ * address and network between calls; [reopen] opens it again from the same block on the same local address, port and
+ * network. A client's move opens a second descriptor beside it ([openBeside]), which
  * [promote] makes the carrying one or [closeSecond] closes: never more than two. Its batching is probed once, at open
  * ([SocketOpening]), and [gro] says how `UDP_GRO` went the last time a descriptor was opened.
  */
@@ -133,26 +135,32 @@ internal class NativeSocket internal constructor(
     }
 
     /**
-     * Loop thread: opens a socket on [bind]'s address and a port of its own, to the same peer, beside this one, and
-     * names it [ticket]; a second one still open is closed first. The carrying descriptor and the local address this
-     * socket reports are unchanged until [promote].
+     * Loop thread: opens a socket on [bind]'s address and a port of its own, on [network], to the same peer, beside this
+     * one, and names it [ticket]; a second one still open is closed first. The carrying descriptor and the local address
+     * and network this socket reports are unchanged until [promote]. A pin `qnet` cannot make is [Beside.Unpinnable], one
+     * the platform refused [Beside.Refused]; neither leaves a descriptor open.
      */
     fun openBeside(
         bind: PathKey,
         ticket: SocketTicket,
+        network: NativeNetwork,
     ): Beside {
         closeSecond()
         val carrying = pair.load()
         val carryingLocal = local
+        val carryingNetwork = spec.longAt(SpecLayout.NET)
         putRecord(spec, SpecLayout.BIND, PathKey(bind.family, 0, bind.hi, bind.lo))
+        putNetwork(spec, network)
         val fd = shim.udpOpenSocket(spec.address)
+        spec.putLong(SpecLayout.NET, carryingNetwork)
         if (fd < 0) {
             putRecord(spec, SpecLayout.LOCAL, carryingLocal)
-            return Beside.Refused(Thrown(NativeSocketRefusal(SocketRefusal.of(-fd))))
+            val refusal = SocketRefusal.of(-fd)
+            return if (refusal == SocketRefusal.EUnpinnable) Beside.Unpinnable else Beside.Refused(Thrown(NativeSocketRefusal(refusal)))
         }
         val family = spec.intAt(SpecLayout.BIND)
         val applied = applyOptions(shim, fd, family, request)
-        val second = SecondDescriptor(ticket, DescriptorCell(fd), recordAt(spec, SpecLayout.LOCAL), family, applied)
+        val second = SecondDescriptor(ticket, DescriptorCell(fd), recordAt(spec, SpecLayout.LOCAL), family, applied, network)
         putRecord(spec, SpecLayout.LOCAL, carryingLocal)
         pair.store(NativePair.Two(carrying.carrying(), carrying.family(), carrying.cell(), second))
         return Beside.Opened(second.local)
@@ -171,6 +179,7 @@ internal class NativeSocket internal constructor(
             }
         val second = two.second
         putRecord(spec, SpecLayout.LOCAL, second.local)
+        putNetwork(spec, second.network)
         options.store(second.options)
         pair.store(NativePair.One(second.ticket, second.family, second.cell))
         two.cell.close { fd -> shim.close(fd) }
@@ -186,8 +195,11 @@ internal class NativeSocket internal constructor(
         val old = two.second
         val carryingLocal = local
         old.cell.close { fd -> shim.close(fd) }
+        val carryingNetwork = spec.longAt(SpecLayout.NET)
         putRecord(spec, SpecLayout.BIND, old.local)
+        putNetwork(spec, old.network)
         val fd = shim.udpOpenSocket(spec.address)
+        spec.putLong(SpecLayout.NET, carryingNetwork)
         putRecord(spec, SpecLayout.LOCAL, carryingLocal)
         if (fd < 0) {
             pair.store(NativePair.One(two.carrying, two.family, two.cell))
@@ -199,7 +211,7 @@ internal class NativeSocket internal constructor(
                 two.carrying,
                 two.family,
                 two.cell,
-                SecondDescriptor(old.ticket, DescriptorCell(fd), old.local, old.family, applied),
+                SecondDescriptor(old.ticket, DescriptorCell(fd), old.local, old.family, applied, old.network),
             ),
         )
         return Reopened.SameEndpoint

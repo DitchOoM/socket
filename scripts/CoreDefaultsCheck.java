@@ -391,6 +391,9 @@ public class CoreDefaultsCheck {
         // A client's network feed acts on its connection through this, so a test can drive the feed alone.
         SEAMS.put("FeedTarget", "edge");
         SEAMS.put("Pooled", "pool");
+        // A platform's standby link (Android's cellular standby), and the feed's clock, which a test drives on virtual time.
+        SEAMS.put("StandbyHold", "edge");
+        SEAMS.put("FeedTimer", "edge");
     }
 
     /** Value classes that live outside core (QuicheHandles.kt, StreamRecvStep.kt, DeadlineQueue.kt). */
@@ -401,7 +404,7 @@ public class CoreDefaultsCheck {
     static final Set<String> EXTERNAL_ENUM_ENTRIES = Set.of("Client", "Server", "Ethernet", "Wifi", "Cellular", "Satellite", "Unknown",
         // SocketRefusal (NetShim.kt): qnet's errno codes.
         "EAgain", "EMsgSize", "ENetUnreach", "EHostUnreach", "EConnRefused", "ENoBufs", "EAcces", "EBadF", "EIo",
-        "EAddrInUse", "EAddrNotAvail", "EAfNoSupport", "ENoMem", "EInval", "ENoProtoOpt", "ENoSys", "EPerm", "EPipe", "Unmapped",
+        "EAddrInUse", "EAddrNotAvail", "EAfNoSupport", "ENoMem", "EInval", "ENoProtoOpt", "ENoSys", "EPerm", "EPipe", "EUnpinnable", "EPinRefused", "Unmapped",
         // UdpBatching (:socket-quic).
         "Newest", "PublicCallsOnly", "WithoutSegments", "OneDatagramPerCall",
         // LowestOwnId, OwnIdRoom (OwnIdFacts.kt): quiche's own-id facts.

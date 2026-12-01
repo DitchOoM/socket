@@ -10,6 +10,7 @@ import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.core.time.Span
 import com.ditchoom.socket.quic.core.time.WakeSink
 import com.ditchoom.socket.quic.core.time.since
+import com.ditchoom.socket.quic.core.udp.SocketPin
 
 /** Whether a connection's handshake lets it move (RFC 9000 §9): only once it is confirmed. */
 internal enum class MoveGate { Shut, Open }
@@ -50,6 +51,23 @@ internal enum class Rebound {
 /** Whether the open move is one a rebind asked for, and so the rebind's to give up. */
 private enum class Owner { Monitor, Rebind }
 
+/** Whether a rebind goes toward a standby link the ladder did not owe a rung toward, or as the ladder stands. */
+private enum class Toward {
+    NewStandby,
+    AsBefore,
+    ;
+
+    /** When its rung falls due: at [now] for a new standby link, else when the ladder says ([due]). */
+    fun due(
+        due: Nanos,
+        now: Nanos,
+    ): Nanos =
+        when (this) {
+            NewStandby -> now
+            AsBefore -> due
+        }
+}
+
 /** Whether a move was open at the last look, so its end is told to the edge once. */
 private enum class Busy { No, Yes }
 
@@ -86,17 +104,36 @@ internal class Rebinds(
             ladder = rest(ladder)
             return Rebound.Stale
         }
+        val toward = towardOf(wanted, ladder)
         val owed =
             when (val was = ladder) {
                 is Ladder.Fresh -> Ladder.Owed(wanted, now, FIRST_WAIT)
-                is Ladder.Rested -> Ladder.Owed(wanted, later(was.due, now), decayed(was.gap, now.since(was.due)))
-                is Ladder.Owed -> Ladder.Owed(wanted, was.due, was.gap)
+                is Ladder.Rested -> Ladder.Owed(wanted, toward.due(later(was.due, now), now), decayed(was.gap, now.since(was.due)))
+                is Ladder.Owed -> Ladder.Owed(wanted, toward.due(was.due, now), was.gap)
             }
         ladder = owed
-        if (inFlight() == Busy.Yes) return Rebound.Served
+        when (toward) {
+            // A standby link newly asked for replaces a move toward the default route still open; a landing still waits.
+            Toward.NewStandby -> if (moving() == Moving.Landing) return Rebound.Served
+            Toward.AsBefore -> if (inFlight() == Busy.Yes) return Rebound.Served
+        }
         if (now < owed.due) return Rebound.Held
         return fire(now, owed, owed.wanted, gate)
     }
+
+    /** Whether [wanted] is a standby link the [ladder] did not owe a rung toward: news, asked at once. */
+    private fun towardOf(
+        wanted: MoveWanted,
+        ladder: Ladder,
+    ): Toward =
+        when (wanted.pin) {
+            is SocketPin.Default -> Toward.AsBefore
+            is SocketPin.Network ->
+                when (ladder) {
+                    is Ladder.Fresh, is Ladder.Rested -> Toward.NewStandby
+                    is Ladder.Owed -> if (wanted.pin.sameAs(ladder.wanted.pin)) Toward.AsBefore else Toward.NewStandby
+                }
+        }
 
     /**
      * Each serve at [now]: the path answering rests the ladder, and gives up a rebind's move that is still open, as the
@@ -141,6 +178,20 @@ internal class Rebinds(
 
     /** The loop answered an open with its second socket, followed or declined, or refused it. */
     fun answered() = settle()
+
+    /**
+     * The standby link was let go: a rung owed toward it is owed no more, and the next silence asks the default route.
+     */
+    fun unpinned() {
+        when (val was = ladder) {
+            is Ladder.Fresh, is Ladder.Rested -> Unit
+            is Ladder.Owed ->
+                when (was.wanted.pin) {
+                    is SocketPin.Default -> Unit
+                    is SocketPin.Network -> ladder = rest(was)
+                }
+        }
+    }
 
     /** The connection is closing: nothing more is owed, asked or woken for. */
     fun stop() {
@@ -209,7 +260,7 @@ internal class Rebinds(
             }
         }
         if (gate == MoveGate.Shut || q.api.connAvailableDcids(q.handle) == 0L) return deferred(now, owed)
-        ladder = Ladder.Owed(owed.wanted, now + owed.gap.nanos, Span(minOf(owed.gap.nanos * 2, LONGEST_WAIT.nanos)))
+        ladder = Ladder.Owed(owed.wanted.afterRung(), now + owed.gap.nanos, Span(minOf(owed.gap.nanos * 2, LONGEST_WAIT.nanos)))
         hold.moveNow(wanted)
         owner = Owner.Rebind
         return Rebound.Asked

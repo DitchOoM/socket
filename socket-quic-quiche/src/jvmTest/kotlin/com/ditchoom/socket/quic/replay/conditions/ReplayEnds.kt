@@ -37,6 +37,7 @@ import com.ditchoom.socket.quic.core.edge.JdkSocket
 import com.ditchoom.socket.quic.core.edge.LoopDriver
 import com.ditchoom.socket.quic.core.edge.SocketBound
 import com.ditchoom.socket.quic.core.edge.StackSocket
+import com.ditchoom.socket.quic.core.edge.StandbySource
 import com.ditchoom.socket.quic.core.edge.TEST_FLIGHT
 import com.ditchoom.socket.quic.core.edge.addressOf
 import com.ditchoom.socket.quic.core.edge.clientHandshakeRule
@@ -153,6 +154,7 @@ internal fun replayClient(
     seed: Long,
     link: LinkClass,
     openedOn: NetworkId = NetworkId.Unidentified,
+    standby: StandbySource = StandbySource.None,
 ): ReplayClient {
     val memory = EdgeMemory(factory)
     val limits = BatchLimits(maxDatagrams = BATCH, maxDatagramSize = DATAGRAM)
@@ -255,6 +257,7 @@ internal fun replayClient(
             // The scripted monitor's network changes, and the replay migrates: the path's silence is judged.
             silence = Silence.On,
             openedOn = openedOn,
+            standby = standby,
         )
     val parts = ClientParts(wiring, peer, localAddress)
     val connection =

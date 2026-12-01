@@ -26,6 +26,7 @@ class SpecLayoutTests {
         assertEquals(define("GRANTED_RCV"), SpecLayout.GRANTED_RCV)
         assertEquals(define("GRANTED_SND"), SpecLayout.GRANTED_SND)
         assertEquals(define("LOCAL"), SpecLayout.LOCAL)
+        assertEquals(define("NET"), SpecLayout.NET)
         assertEquals(define("BYTES"), SpecLayout.BYTES)
     }
 

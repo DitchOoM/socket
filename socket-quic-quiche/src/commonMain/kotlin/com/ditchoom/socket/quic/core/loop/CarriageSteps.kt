@@ -201,12 +201,13 @@ private fun Carriage.One.open(
     seats: Loop,
     endpoint: Endpoint,
 ): Step.Kept<Carriage> {
-    val opening = Carriage.Opening(carrying, Held(ask.ticket, ask.network), ask.prior)
-    return when (val opened = io.openBeside(ask.bind, ask.ticket)) {
+    val opening = Carriage.Opening(carrying, Held(ask.ticket, ask.network, ask.pin), ask.prior)
+    return when (val opened = io.openBeside(ask.bind, ask.ticket, ask.pin)) {
         is Beside.Opened -> seat(opening, opened.local, io, poller, seats, endpoint)
         is Beside.Arriving -> Step.Moves(opening, MoveFact.None)
         is Beside.Refused -> Step.Moves(this, MoveFact.Refused(ask.ticket, MoveRefusal.Unopened))
         is Beside.Unsupported -> Step.Moves(this, MoveFact.Refused(ask.ticket, MoveRefusal.NoSecond))
+        is Beside.Unpinnable -> Step.Moves(this, MoveFact.Refused(ask.ticket, MoveRefusal.Unpinnable))
     }
 }
 
@@ -272,4 +273,5 @@ private fun Carriage.Opening.made(
         is Beside.Arriving -> Step.Same
         is Beside.Refused -> Step.Moves(Carriage.One(carrying), MoveFact.Refused(beside.ticket, MoveRefusal.Unopened))
         is Beside.Unsupported -> Step.Moves(Carriage.One(carrying), MoveFact.Refused(beside.ticket, MoveRefusal.NoSecond))
+        is Beside.Unpinnable -> Step.Moves(Carriage.One(carrying), MoveFact.Refused(beside.ticket, MoveRefusal.Unpinnable))
     }

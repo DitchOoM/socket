@@ -8,7 +8,7 @@ import kotlin.time.Duration
  * with the reason instead of running without it.
  */
 sealed interface QuicRefusal {
-    /** [StandbyLink.KeepCellularReady]: no standby link is held; use [StandbyLink.OnDemand]. */
+    /** [StandbyLink.KeepCellularReady]: no standby link can be held here; use [StandbyLink.OnDemand]. */
     data object StandbyLinkNotHeld : QuicRefusal
 
     /**

@@ -19,6 +19,7 @@ import com.ditchoom.socket.quic.core.conn.MoveRefusal
 import com.ditchoom.socket.quic.core.conn.MoveWantedWork
 import com.ditchoom.socket.quic.core.conn.RebindWork
 import com.ditchoom.socket.quic.core.conn.SlotRules
+import com.ditchoom.socket.quic.core.conn.UnpinnedWork
 import com.ditchoom.socket.quic.core.conn.buildConn
 import com.ditchoom.socket.quic.core.conn.earlyPlanOf
 import com.ditchoom.socket.quic.core.conn.nameQlog
@@ -34,6 +35,8 @@ import com.ditchoom.socket.quic.core.loop.promote
 import com.ditchoom.socket.quic.core.loop.rehome
 import com.ditchoom.socket.quic.core.observe.ConnCounts
 import com.ditchoom.socket.quic.core.path.MoveWanted
+import com.ditchoom.socket.quic.core.path.Need
+import com.ditchoom.socket.quic.core.path.NextRung
 import com.ditchoom.socket.quic.core.path.PathNewsCell
 import com.ditchoom.socket.quic.core.path.SilenceRule
 import com.ditchoom.socket.quic.core.path.SocketAsk
@@ -46,6 +49,7 @@ import com.ditchoom.socket.quic.core.time.RttPrior
 import com.ditchoom.socket.quic.core.udp.MAX_CACHED_TARGETS
 import com.ditchoom.socket.quic.core.udp.PeerKeys
 import com.ditchoom.socket.quic.core.udp.SockAddr
+import com.ditchoom.socket.quic.core.udp.SocketPin
 import com.ditchoom.socket.quic.core.udp.SocketTicket
 import com.ditchoom.socket.quic.trace.TraceCapture
 import com.ditchoom.socket.transport.NetworkId
@@ -101,11 +105,17 @@ internal class ClientParts(
     /** Which socket carries the connection, as the loop publishes it; the connect's socket until the loop says otherwise. */
     val carried = CarriedCell(news.wake, Carried(SocketTicket.FIRST, w.socket.local(), w.openedOn))
 
+    /**
+     * The standby link the caller last asked the connection to keep, which its network feed takes up; shut where none
+     * can be held ([standbyDoorOf]).
+     */
+    val standby: StandbyDoor = standbyDoorOf(w, ownership, news.wake)
+
     /** What the connection asks of its sockets, each loop work on [endpoint]. */
     private val ask: (SocketAsk) -> Unit = { asked ->
         when (asked) {
             is SocketAsk.OpenBeside ->
-                loop.move(endpoint, asked.ticket, asked.wanted.bind, asked.wanted.prior, asked.wanted.network)
+                loop.move(endpoint, asked.ticket, asked.wanted.bind, asked.wanted.prior, asked.wanted.network, asked.wanted.pin)
             is SocketAsk.Promote -> loop.promote(endpoint, asked.ticket)
             is SocketAsk.CloseSecond -> loop.closeSecond(endpoint, asked.ticket)
         }
@@ -188,6 +198,7 @@ internal class ClientParts(
             HandlerSeat(w.running.handlers.pool(::poolContained), loop.handlers, identity.session),
             w.options.abortCodes,
             w.socket.hold(),
+            standby,
         )
 
     private val route = Route.Fixed(conn, SharedBatch(w.running.out), carried)
@@ -233,22 +244,29 @@ internal class ClientParts(
         prior: RttPrior,
         network: NetworkId,
         named: NetworkId = network,
+        need: Need = Need.Required,
     ): MoveAsk =
         when (ownership) {
-            is SocketOwnership.Owned -> MoveAsk.Asked.also { conn.submit(MoveWantedWork(MoveWanted(bind, prior, network, named))) }
+            is SocketOwnership.Owned ->
+                MoveAsk.Asked.also { conn.submit(MoveWantedWork(MoveWanted(bind, prior, network, named, need = need))) }
             is SocketOwnership.Lent -> LENT_REFUSED
         }
 
+    /** Any thread, after [start]: the standby link was let go, so a move onto it not yet carrying is given up. */
+    fun unpinned() = conn.submit(UnpinnedWork())
+
     /**
      * Any thread, after [start]: the path was read silent, so a second socket is wanted on a fresh port of [bind]'s
-     * address, on [network]; the connection opens it only if the path is still silent and no move is open, and
-     * migrates as [migrate].
+     * address, on [network], pinned as [pin] says; the connection opens it only if the path is still silent and no move
+     * is open, and migrates as [migrate].
      */
     fun rebind(
         bind: PathKey,
         prior: RttPrior,
         network: NetworkId,
-    ) = conn.submit(RebindWork(MoveWanted(bind, prior, network)))
+        pin: SocketPin = SocketPin.Default,
+        next: NextRung = NextRung.Same,
+    ) = conn.submit(RebindWork(MoveWanted(bind, prior, network, network, pin, next = next)))
 
     private companion object {
         val LENT_REFUSED = MoveAsk.Refused(MoveRefusal.SocketLent)

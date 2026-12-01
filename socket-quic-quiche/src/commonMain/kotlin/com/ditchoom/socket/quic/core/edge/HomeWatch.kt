@@ -13,6 +13,7 @@ import com.ditchoom.socket.quic.core.conn.Carried
 import com.ditchoom.socket.quic.core.observe.CallerSide
 import com.ditchoom.socket.quic.core.path.Silence
 import com.ditchoom.socket.quic.core.time.Span
+import com.ditchoom.socket.quic.core.udp.SocketPin
 import com.ditchoom.socket.quic.hostLiteral
 import com.ditchoom.socket.transport.NetworkId
 
@@ -87,7 +88,8 @@ private enum class Told { Usable, Gone, Moved }
  *
  * Android tags a socket with the network it was connected on, so a socket of a network that went away carries nothing
  * even when the next network hands back the same address: the carrying address on another network is
- * [HomeStep.Rehome], and the loop reopens the socket only if it is not on that network already. A route from another
+ * [HomeStep.Rehome], and the loop reopens the socket only if it is not on that network already; a socket pinned to the
+ * standby link is on its network whatever the route says, and is never reopened. A route from another
  * address is [HomeStep.Migrate] under [OnMove.Migrate], asked with each reading that finds it so: the connection lets a
  * move already under way toward it serve it. A path gone silent is [HomeStep.Rebind] ([silent]), however the monitor
  * stands.
@@ -105,13 +107,16 @@ internal class HomeWatch(
         id: NetworkId,
         source: RouteSource,
         carried: Carried,
-    ): HomeStep =
-        when (source) {
+    ): HomeStep {
+        // A socket pinned to the network named is on it, whatever address the route leaves from.
+        if (carried.pin is SocketPin.Network && id == carried.network) return bound(id, carried)
+        return when (source) {
             is RouteSource.Resolved ->
                 if (sameAddress(source.host, carried.local.hostLiteral())) bound(id, carried) else moved()
             is RouteSource.PlatformAssigned -> bound(id, carried)
             is RouteSource.Unresolved -> tell(Told.Gone)
         }
+    }
 
     /** The connection's path went silent while the route to the peer leaves from [source]: a fresh port there. */
     fun silent(source: RouteSource): HomeStep {
@@ -137,7 +142,8 @@ internal class HomeWatch(
         carried: Carried,
     ): HomeStep {
         if (told == Told.Moved) return HomeStep.Stay
-        if (id == carried.network) return tell(Told.Usable)
+        // A pinned socket is never reopened: it stays on its network until a move takes the connection off it.
+        if (id == carried.network || carried.pin is SocketPin.Network) return tell(Told.Usable)
         // The loop tells the connection it can send, reopened or not.
         told = Told.Usable
         return HomeStep.Rehome

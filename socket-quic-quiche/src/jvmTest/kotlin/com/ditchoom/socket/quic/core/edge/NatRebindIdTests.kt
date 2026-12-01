@@ -1,0 +1,71 @@
+package com.ditchoom.socket.quic.core.edge
+
+import com.ditchoom.socket.quic.QuicheApi
+import com.ditchoom.socket.quic.QuicheConn
+import com.ditchoom.socket.quic.QuicheRecvInfo
+import com.ditchoom.socket.quic.StandbyLink
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * A NAT that rebinds the client's address, the client unaware: the server follows the new address before it has
+ * validated it (RFC 9000 §9.3), and once it validates, the path it left gives the client's connection id back.
+ */
+class NatRebindIdTests {
+    @Test
+    fun aPeerRebindingAgainAndAgainLeavesNoConnectionIdOnThePathsItLeft() {
+        val server = ServerConn()
+        VirtualPair.with(STANDBY_OPTIONS.copy(standbyLink = StandbyLink.OnDemand), serverApi = { server.over(it) }) { pair ->
+            val run = StandbyRun(pair, ScriptedStandby())
+            val echo = run.echoing(this)
+            try {
+                pair.runFor(5.seconds)
+
+                // The client's ids the server holds spare, and those the client may still issue: none stuck on a path.
+                fun free(): Long = server.spareIds() + pair.clientScidsLeft()
+                val before = free()
+                repeat(REBINDS) { n ->
+                    pair.natSees = { key -> key.copy(lo = REBOUND_HOST + n) }
+                    pair.runFor(5.seconds)
+                    assertIs<EdgeEnd.Open>(pair.client.connection.end(), "rebind $n ended the connection")
+                }
+                assertEquals(before, free(), "the paths the server left still hold the client's ids")
+            } finally {
+                echo.cancel()
+            }
+        }
+    }
+
+    private companion object {
+        /** Past the client's connection id limit: every one held by a path left behind would be gone well before. */
+        const val REBINDS = 8
+
+        /** 127.0.0.10, and the hosts after it. */
+        const val REBOUND_HOST = 0x7F00000AL
+    }
+}
+
+/** The server's quiche connection, read for its count of the client's spare ids. */
+internal class ServerConn {
+    @Volatile private var conn: QuicheConn? = null
+    private lateinit var api: QuicheApi
+
+    fun spareIds(): Long = conn?.let { api.connAvailableDcids(it) } ?: -1L
+
+    fun over(inner: QuicheApi): QuicheApi {
+        api = inner
+        return object : QuicheApi by inner {
+            override fun connRecv(
+                conn: QuicheConn,
+                buf: Long,
+                bufLen: Int,
+                info: QuicheRecvInfo,
+            ): Int {
+                this@ServerConn.conn = conn
+                return inner.connRecv(conn, buf, bufLen, info)
+            }
+        }
+    }
+}

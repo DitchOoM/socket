@@ -50,7 +50,7 @@ internal sealed interface Seat {
                 }
             if (held === was.carryingNow() || !route.runs()) return
             val local = if (was is Carriage.Two && was.beside === held) was.at else carried.read().local
-            carried.carries(held.ticket, local, held.network)
+            carried.carries(held.ticket, local, held.network, held.pin)
         }
     }
 

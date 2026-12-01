@@ -16,6 +16,8 @@ import com.ditchoom.socket.quic.QuicIncomingStream
 import com.ditchoom.socket.quic.QuicSendStream
 import com.ditchoom.socket.quic.QuicStatsRead
 import com.ditchoom.socket.quic.QuicStream
+import com.ditchoom.socket.quic.StandbyLink
+import com.ditchoom.socket.quic.StandbyLinkChange
 import com.ditchoom.socket.quic.StreamOpen
 import com.ditchoom.socket.quic.core.conn.Arrival
 import com.ditchoom.socket.quic.core.life.CloseChoice
@@ -75,6 +77,8 @@ internal class CoreQuicConnection(
             }
         }
     }
+
+    override fun changeStandbyLink(link: StandbyLink): StandbyLinkChange = core.changeStandbyLink(link)
 
     override fun life(): QuicConnectionLife =
         when (val end = core.end()) {

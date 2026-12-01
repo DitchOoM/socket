@@ -34,6 +34,11 @@
     -->
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
     <!--
+      CHANGE_NETWORK_STATE lets AndroidStandbyLinkTests ask for the cellular network beside Wi-Fi
+      (ConnectivityManager.requestNetwork), as an app holding a standby link must. A normal permission.
+    -->
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
+    <!--
       largeHeap: Android allocates a direct ByteBuffer as a non-movable array on the Java heap, so the
       core's per-connection datagram storage (about 200 KB each) counts against it. The 1024-connection
       echo needs more than the default 192 MB.

@@ -39,11 +39,14 @@ internal sealed interface OptionVerdict {
  * Every option with a closed set of values is decided by an exhaustive `when`, so a value added to one cannot compile
  * until it is decided here: honoured, or refused with the [QuicRefusal] of that value.
  */
-internal fun verdictOn(options: QuicOptions): OptionVerdict =
+internal fun verdictOn(
+    options: QuicOptions,
+    standby: StandbySource = standbySourceOfThisRuntime,
+): OptionVerdict =
     firstRefused(
         migrationVerdict(options.migration),
         streamOpenVerdict(options.streamOpenPolicy),
-        standbyVerdict(options.standbyLink),
+        standbyVerdict(options.standbyLink, options.migration, standby),
         transportVerdict(options),
     )
 
@@ -65,11 +68,33 @@ private fun streamOpenVerdict(policy: StreamOpenPolicy): OptionVerdict =
         is StreamOpenPolicy.UntilClosed, is StreamOpenPolicy.Bounded -> OptionVerdict.Honoured
     }
 
-/** The core holds no standby link on any platform. */
-private fun standbyVerdict(link: StandbyLink): OptionVerdict =
+/**
+ * A standby link is held only by a connection that moves on its own ([MigrationPolicy.Automatic]), where the runtime has
+ * one to hold ([StandbySource.Holdable]) and the platform has not refused it; a change asked later answers the same.
+ */
+private fun standbyVerdict(
+    link: StandbyLink,
+    migration: MigrationPolicy,
+    standby: StandbySource,
+): OptionVerdict =
     when (link) {
         is StandbyLink.OnDemand -> OptionVerdict.Honoured
-        is StandbyLink.KeepCellularReady -> refused(QuicRefusal.StandbyLinkNotHeld)
+        is StandbyLink.KeepCellularReady ->
+            when (migration) {
+                is MigrationPolicy.Forbidden, is MigrationPolicy.Manual, is MigrationPolicy.Pinned ->
+                    refused(
+                        QuicRefusal.StandbyLinkNotHeld,
+                    )
+                is MigrationPolicy.Automatic ->
+                    when (standby) {
+                        is StandbySource.None -> refused(QuicRefusal.StandbyLinkNotHeld)
+                        is StandbySource.Holdable ->
+                            when (val standing = standby.standing()) {
+                                is Standing.Grantable -> OptionVerdict.Honoured
+                                is Standing.Refused -> refused(standing.refusal)
+                            }
+                    }
+            }
     }
 
 /** The options whose every value the core honours, each decided on its own so that a new value is decided too. */

@@ -47,12 +47,14 @@ internal interface DatagramBatchIo {
 
     /**
      * Loop thread: opens one beside the carrying socket, bound to [bind]'s address on a port of its own and connected
-     * to the same peer, and names it [ticket]; a second one still open is closed first, so there are never three. The
-     * carrying socket is untouched: the peer sees a new path, and the old one carries until the second is promoted.
+     * to the same peer, pinned as [pin] says, and names it [ticket]; a second one still open is closed first, so there
+     * are never three. The carrying socket is untouched: the peer sees a new path, and the old one carries until the
+     * second is promoted.
      */
     fun openBeside(
         bind: PathKey,
         ticket: SocketTicket,
+        pin: SocketPin,
     ): Beside = Beside.Unsupported
 
     /**
@@ -94,6 +96,9 @@ internal sealed interface Beside {
 
     /** This kind of socket follows the device's paths by itself: no second one is opened. */
     data object Unsupported : Beside
+
+    /** This kind of socket cannot be pinned to a network: none is opened, and the carrying one is unchanged. */
+    data object Unpinnable : Beside
 }
 
 /** What a [DatagramBatchIo.reopen] did. */

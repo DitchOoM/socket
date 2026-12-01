@@ -37,18 +37,78 @@ class SecondSocketIoTests {
     @Test
     fun aSecondChannelOpenedWhileOneIsOpenClosesTheEarlierOne() {
         val io = jdkClient(server().localAddress as InetSocketAddress)
-        assertIs<Beside.Opened>(io.openBeside(LOOPBACK_ANY, SocketTicket(1)))
+        assertIs<Beside.Opened>(io.openBeside(LOOPBACK_ANY, SocketTicket(1), SocketPin.Default))
         val earlier = io.secondChannel
-        assertIs<Beside.Opened>(io.openBeside(LOOPBACK_ANY, SocketTicket(2)))
+        assertIs<Beside.Opened>(io.openBeside(LOOPBACK_ANY, SocketTicket(2), SocketPin.Default))
         assertTrue(!earlier.isOpen, "the earlier second channel was closed")
         assertTrue(io.secondChannel !== earlier && io.secondChannel.isOpen)
+        io.close()
+    }
+
+    /** A JDK channel is pinned before it binds; one the platform refuses to pin is closed and the move refused. */
+    @Test
+    fun aJdkSecondChannelIsPinnedBeforeItBindsAndARefusedPinLeavesNoChannel() {
+        val io = jdkClient(server().localAddress as InetSocketAddress)
+        val pinned = ArrayList<DatagramChannel>()
+        val pin = SocketPin.Network(CELLULAR, PinHandle.Channel { channel -> Pinning.Pinned.also { pinned += channel } })
+        assertIs<Beside.Opened>(io.openBeside(LOOPBACK_ANY, SocketTicket(1), pin))
+        assertTrue(pinned.single() === io.secondChannel, "the second channel was not the one pinned")
+        val refusing =
+            SocketPin.Network(
+                CELLULAR,
+                PinHandle.Channel { channel ->
+                    Pinning.Refused(Thrown(java.io.IOException("refused"))).also {
+                        pinned +=
+                            channel
+                    }
+                },
+            )
+        assertIs<Beside.Refused>(io.openBeside(LOOPBACK_ANY, SocketTicket(2), refusing))
+        assertTrue(!pinned.last().isOpen, "the channel whose pin was refused was left open")
+        io.close()
+    }
+
+    /** A JDK channel takes a channel pin only: a network handle, `qnet`'s form, is refused typed and leaves no channel. */
+    @Test
+    fun aJdkSecondChannelPinnedByANetworkHandleIsUnpinnableAndLeavesNoChannel() {
+        val io = jdkClient(server().localAddress as InetSocketAddress)
+        assertIs<Beside.Opened>(io.openBeside(LOOPBACK_ANY, SocketTicket(1), SocketPin.Default))
+        val carrying = io.secondChannel
+        val pin = SocketPin.Network(CELLULAR, PinHandle.NetworkHandle(NETWORK_HANDLE))
+        assertIs<Beside.Unpinnable>(io.openBeside(LOOPBACK_ANY, SocketTicket(2), pin))
+        assertTrue(!carrying.isOpen, "the earlier second channel was closed before the refused one was made")
+        io.close()
+    }
+
+    /** `qnet` pins a network handle only: a JDK channel pin is refused typed before any descriptor is opened. */
+    @Test
+    fun aNativeSecondSocketPinnedByAChannelPinIsUnpinnable() {
+        val io = nativeClient(server().localAddress as InetSocketAddress)
+        val pin = SocketPin.Network(CELLULAR, PinHandle.Channel { throw AssertionError("a native socket was handed to a JDK pin") })
+        assertIs<Beside.Unpinnable>(io.openBeside(LOOPBACK_ANY, SocketTicket(1), pin))
+        assertEquals(io.descriptor(), io.secondDescriptor(), "a descriptor was opened for a pin that cannot be made")
+        io.close()
+    }
+
+    /**
+     * Desktop `qnet` pins no socket to a network: the spec's network handle is refused typed by the library itself, no
+     * descriptor is left open, and the carrying socket's own network (the default route) is what it reopens on.
+     */
+    @Test
+    fun aDesktopNativeSocketPinnedByANetworkHandleIsUnpinnableAndTheCarryingSocketReopensUnpinned() {
+        val io = nativeClient(server().localAddress as InetSocketAddress)
+        val pin = SocketPin.Network(CELLULAR, PinHandle.NetworkHandle(NETWORK_HANDLE))
+        assertIs<Beside.Unpinnable>(io.openBeside(LOOPBACK_ANY, SocketTicket(1), pin))
+        assertEquals(io.descriptor(), io.secondDescriptor(), "a descriptor was opened for a pin that cannot be made")
+        assertIs<Reopened.SameEndpoint>(io.reopen(), "the carrying socket reopened on the refused pin's network")
+        assertIs<Beside.Opened>(io.openBeside(LOOPBACK_ANY, SocketTicket(2), SocketPin.Default))
         io.close()
     }
 
     @Test
     fun aJdkCloseClosesTheSecondChannelToo() {
         val io = jdkClient(server().localAddress as InetSocketAddress)
-        assertIs<Beside.Opened>(io.openBeside(LOOPBACK_ANY, SocketTicket(1)))
+        assertIs<Beside.Opened>(io.openBeside(LOOPBACK_ANY, SocketTicket(1), SocketPin.Default))
         val second = io.secondChannel
         io.close()
         assertTrue(!second.isOpen, "the second channel was closed with the io")
@@ -57,8 +117,8 @@ class SecondSocketIoTests {
     @Test
     fun aSecondDescriptorOpenedWhileOneIsOpenClosesTheEarlierOne() {
         val io = nativeClient(server().localAddress as InetSocketAddress)
-        val earlier = assertIs<Beside.Opened>(io.openBeside(LOOPBACK_ANY, SocketTicket(1))).local
-        val later = assertIs<Beside.Opened>(io.openBeside(LOOPBACK_ANY, SocketTicket(2))).local
+        val earlier = assertIs<Beside.Opened>(io.openBeside(LOOPBACK_ANY, SocketTicket(1), SocketPin.Default)).local
+        val later = assertIs<Beside.Opened>(io.openBeside(LOOPBACK_ANY, SocketTicket(2), SocketPin.Default)).local
         // The earlier socket's port says whether it was closed: a descriptor number can be reused by any thread in the
         // process at once, a port held by an open socket refuses another bind. The later socket may itself get the port.
         if (later.port != earlier.port) {
@@ -70,7 +130,7 @@ class SecondSocketIoTests {
     @Test
     fun aNativeCloseClosesTheSecondDescriptorToo() {
         val io = nativeClient(server().localAddress as InetSocketAddress)
-        val second = assertIs<Beside.Opened>(io.openBeside(LOOPBACK_ANY, SocketTicket(1))).local
+        val second = assertIs<Beside.Opened>(io.openBeside(LOOPBACK_ANY, SocketTicket(1), SocketPin.Default)).local
         io.close()
         // The port says the socket was closed with the io; its descriptor number may already be another socket's.
         DatagramChannel.open().use { probe -> probe.bind(InetSocketAddress("127.0.0.1", second.port)) }
@@ -87,7 +147,7 @@ class SecondSocketIoTests {
         var misrouted = 0
         repeat(ROUNDS) { round ->
             val io = nativeClient(peer)
-            val opened = assertIs<Beside.Opened>(io.openBeside(LOOPBACK_ANY, SocketTicket(1)))
+            val opened = assertIs<Beside.Opened>(io.openBeside(LOOPBACK_ANY, SocketTicket(1), SocketPin.Default))
             val sending = AtomicBoolean(true)
             val sent = AtomicInteger(0)
             val batch = SendBatch(native(DATAGRAM), BatchLimits(1, DATAGRAM))
@@ -169,5 +229,12 @@ class SecondSocketIoTests {
         const val ROUNDS = 400
         const val WARM_SENDS = 20
         val LOOPBACK_ANY = PathKey(family = 4, port = 0, hi = 0L, lo = 0x7F000001L)
+
+        /** Any nonzero handle: desktop `qnet` refuses every one. */
+        const val NETWORK_HANDLE = 0x1_0000_0064L
     }
 }
+
+private val CELLULAR =
+    com.ditchoom.socket.transport.NetworkId
+        .Link(com.ditchoom.socket.transport.NetworkKind.Cellular, 2L)

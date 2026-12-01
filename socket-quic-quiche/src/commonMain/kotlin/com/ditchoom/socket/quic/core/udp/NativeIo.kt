@@ -54,10 +54,20 @@ internal class NativeIo(
 
     override fun reopen(): Reopened = socket.reopen()
 
+    /** qnet pins the socket to a network handle before it binds and connects it; a handle of another form is [Beside.Unpinnable]. */
     override fun openBeside(
         bind: PathKey,
         ticket: SocketTicket,
-    ): Beside = socket.openBeside(bind, ticket)
+        pin: SocketPin,
+    ): Beside =
+        when (pin) {
+            is SocketPin.Default -> socket.openBeside(bind, ticket, NativeNetwork.Default)
+            is SocketPin.Network ->
+                when (val native = pin.handle.nativePin()) {
+                    is NativePin.Pins -> socket.openBeside(bind, ticket, native.network)
+                    is NativePin.Unpinnable -> Beside.Unpinnable
+                }
+        }
 
     override fun reopenSecond(): Reopened = socket.reopenSecond()
 

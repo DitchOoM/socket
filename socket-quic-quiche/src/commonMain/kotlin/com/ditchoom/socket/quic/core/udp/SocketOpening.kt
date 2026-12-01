@@ -37,6 +37,7 @@ internal object SocketOpening {
         }
         spec.putInt(SpecLayout.RCVBUF, receiveBytes)
         spec.putInt(SpecLayout.SNDBUF, sendBytes)
+        putNetwork(spec, NativeNetwork.Default)
         val fd = shim.udpOpenSocket(spec.address)
         if (fd < 0) return NativeOpened.Refused(SocketRefusal.of(-fd))
         val applied = applyOptions(shim, fd, spec.intAt(SpecLayout.BIND), request)

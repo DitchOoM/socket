@@ -6,6 +6,7 @@ import com.ditchoom.socket.quic.core.demux.withCoreEchoServer
 import com.ditchoom.socket.quic.core.udp.Beside
 import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
 import com.ditchoom.socket.quic.core.udp.SocketClosed
+import com.ditchoom.socket.quic.core.udp.SocketPin
 import com.ditchoom.socket.quic.core.udp.SocketTicket
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
 import kotlinx.coroutines.delay
@@ -38,12 +39,13 @@ class CoreMoveOpenPendingTests {
         override fun openBeside(
             bind: PathKey,
             ticket: SocketTicket,
+            pin: SocketPin,
         ): Beside =
             if (hold) {
                 pending++
                 Beside.Arriving
             } else {
-                real.openBeside(bind, ticket)
+                real.openBeside(bind, ticket, pin)
             }
 
         override fun settleBeside(): Beside = if (hold) Beside.Arriving else real.settleBeside()

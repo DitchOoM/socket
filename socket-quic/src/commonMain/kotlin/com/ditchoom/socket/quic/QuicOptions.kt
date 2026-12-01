@@ -458,9 +458,10 @@ data class QuicOptions(
     val resumption: QuicResumption = QuicResumption.None,
     /**
      * **Client-side, under [MigrationPolicy.Automatic]**: whether a second link is kept attached for a
-     * dead path to move onto. Defaults to [StandbyLink.OnDemand]; the core refuses [StandbyLink.KeepCellularReady] with
-     * [QuicRefusal.StandbyLinkNotHeld]. Ignored
-     * for the server role and under every other [MigrationPolicy], none of which migrates on its own.
+     * dead path to move onto. Defaults to [StandbyLink.OnDemand]; [QuicConnection.changeStandbyLink] changes it while
+     * the connection runs. A connect asking for [StandbyLink.KeepCellularReady] is refused with
+     * [QuicRefusal.StandbyLinkNotHeld] where no standby link can be held (every platform but Android with a socket that
+     * can be pinned) and under every [MigrationPolicy] but [MigrationPolicy.Automatic]. Ignored for the server role.
      */
     val standbyLink: StandbyLink = StandbyLink.OnDemand,
     /**

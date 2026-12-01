@@ -22,6 +22,8 @@ import com.ditchoom.socket.quic.QuicSessionTicketState
 import com.ditchoom.socket.quic.QuicStatsRead
 import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.QuicUnreadAtClose
+import com.ditchoom.socket.quic.StandbyLink
+import com.ditchoom.socket.quic.StandbyLinkChange
 import com.ditchoom.socket.quic.core.conn.CallerPlace
 import com.ditchoom.socket.quic.core.conn.Conn
 import com.ditchoom.socket.quic.core.conn.ConnWork
@@ -69,6 +71,8 @@ internal class CoreConnection(
     internal val codes: QuicAbortCodes,
     /** Whose socket the connection rides: a close waits until a lent one is free again. */
     internal val hold: ChannelHold = ChannelHold.Owned,
+    /** Whether its standby link can be changed while it runs. */
+    private val standby: StandbyDoor = StandbyDoor.Shut,
 ) : CoroutineScope by scope {
     val state: StateFlow<QuicConnectionState> = edge.state
     val unreadAtClose: StateFlow<QuicUnreadAtClose> = edge.unread
@@ -97,6 +101,13 @@ internal class CoreConnection(
 
     /** How the connection stands: open, or ended and how. */
     fun end(): EdgeEnd = edge.end()
+
+    /** Any thread, never blocking: asks the network feed for [link]; after the end nothing changes. */
+    fun changeStandbyLink(link: StandbyLink): StandbyLinkChange =
+        when (end()) {
+            is EdgeEnd.Ended -> StandbyLinkChange.Ended
+            is EdgeEnd.Open -> standby.change(link)
+        }
 
     /**
      * Suspends until the handshake completes, and returns once it did, whatever ended the connection since: what comes

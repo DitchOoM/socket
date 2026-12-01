@@ -607,18 +607,40 @@ static void dont_fragment(void) {
     }
 }
 
+/* A spec naming a network is refused typed where no socket can be pinned to one (every platform this test runs on but
+ * Android), and no descriptor is left open; 0 is the default route. */
+static void spec_network(void) {
+    uint8_t spec[QN_SPEC_BYTES];
+    int64_t network = 0x100000064LL;
+    memset(spec, 0, QN_SPEC_BYTES);
+    put_record(spec + QN_SPEC_BIND, 4, 0, 0, 0x7f000001);
+    memcpy(spec + QN_SPEC_NET, &network, 8);
+    int probe = dup(0);
+    int32_t fd = qn_udp_open_socket((int64_t)(uintptr_t)spec);
+    CHECK(fd == -QN_EUNPINNABLE, "a pinned spec opened %d, not -QN_EUNPINNABLE", fd);
+    int after = dup(0);
+    CHECK(after == probe + 1, "a refused pin left a descriptor open (%d after %d)", after, probe);
+    close(after);
+    close(probe);
+    network = 0;
+    memcpy(spec + QN_SPEC_NET, &network, 8);
+    fd = qn_udp_open_socket((int64_t)(uintptr_t)spec);
+    CHECK(fd >= 0, "the default route refused %d", fd);
+    if (fd >= 0) qn_close(fd);
+}
+
 /* The offsets this file and every binding read the spec block by are the ones the library was built with. */
 static void spec_layout(void) {
     uint32_t h = QN_SPEC_BYTES;
     const int32_t fields[] = {QN_SPEC_BIND,   QN_SPEC_PEER,   QN_SPEC_RCVBUF, QN_SPEC_SNDBUF, QN_SPEC_GRANTED_RCV,
-                              QN_SPEC_GRANTED_SND, QN_SPEC_LOCAL, QN_SEND_RECORD, QN_SEND_SOURCE, QN_RECV_RECORD,
-                              QN_RECV_DEST};
+                              QN_SPEC_GRANTED_SND, QN_SPEC_LOCAL, QN_SPEC_NET,   QN_SEND_RECORD, QN_SEND_SOURCE,
+                              QN_RECV_RECORD, QN_RECV_DEST};
     for (size_t i = 0; i < sizeof fields / sizeof fields[0]; i++) h = h * 31u + (uint32_t)fields[i];
     CHECK(qn_spec_layout() == (int32_t)h, "spec layout %d, the offsets fold to %d", qn_spec_layout(), (int32_t)h);
     /* every field sits inside the block, in order, without overlap */
     CHECK(QN_SPEC_PEER == QN_SPEC_BIND + 24 && QN_SPEC_RCVBUF == QN_SPEC_PEER + 24 && QN_SPEC_SNDBUF == QN_SPEC_RCVBUF + 4 &&
               QN_SPEC_GRANTED_RCV == QN_SPEC_SNDBUF + 4 && QN_SPEC_GRANTED_SND == QN_SPEC_GRANTED_RCV + 4 &&
-              QN_SPEC_LOCAL == QN_SPEC_GRANTED_SND + 4 && QN_SPEC_BYTES == QN_SPEC_LOCAL + 24,
+              QN_SPEC_LOCAL == QN_SPEC_GRANTED_SND + 4 && QN_SPEC_NET == QN_SPEC_LOCAL + 24 && QN_SPEC_BYTES == QN_SPEC_NET + 8,
           "spec fields overlap or leave a gap");
     CHECK(QN_SEND_SOURCE == 8 + 24 && QN_SEND_RECORD == QN_SEND_SOURCE + 24 && QN_RECV_DEST == 16 + 24 &&
               QN_RECV_RECORD == QN_RECV_DEST + 24,
@@ -714,6 +736,7 @@ static void errno_codes(void) {
 int main(void) {
     errno_codes();
     spec_layout();
+    spec_network();
     send_base = calloc(SLOTS, STRIDE);
     for (int i = 0; i < 64; i++) recv_bufs[i] = calloc(1, 2048);
     gro_split();

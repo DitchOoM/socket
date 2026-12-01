@@ -106,12 +106,13 @@ internal class ChannelCell(
 
     /**
      * Loop thread: opens a channel bound to [bind] on a port of its own, connected to the same peer, with the same buffer
-     * sizes, beside the carrying one, and names it [ticket]; a second one still open is closed first. The carrying channel
-     * is untouched.
+     * sizes, pinned as [pin] says, beside the carrying one, and names it [ticket]; a second one still open is closed
+     * first. The carrying channel is untouched.
      */
     fun openBeside(
         bind: InetSocketAddress,
         ticket: SocketTicket,
+        pin: SocketPin,
     ): Beside {
         closeSecond()
         val was = current.load()
@@ -126,6 +127,17 @@ internal class ChannelCell(
             fresh.forbidFragmentation()
             fresh.setOption(StandardSocketOptions.SO_RCVBUF, old.getOption(StandardSocketOptions.SO_RCVBUF))
             fresh.setOption(StandardSocketOptions.SO_SNDBUF, old.getOption(StandardSocketOptions.SO_SNDBUF))
+            when (val pinned = pinned(fresh, pin)) {
+                is Pinning.Pinned -> Unit
+                is Pinning.Refused -> {
+                    fresh.close()
+                    return Beside.Refused(pinned.thrown)
+                }
+                is Pinning.Unpinnable -> {
+                    fresh.close()
+                    return Beside.Unpinnable
+                }
+            }
             fresh.bind(bind)
             val peer = old.remoteAddress
             if (peer is InetSocketAddress) fresh.connect(peer)
@@ -228,3 +240,17 @@ private fun reopened(old: DatagramChannel): Opened {
         Opened.Refused(Thrown(refused))
     }
 }
+
+/** [channel] pinned as [pin] says, before it binds: the default route needs nothing, and a network handle is `qnet`'s. */
+private fun pinned(
+    channel: DatagramChannel,
+    pin: SocketPin,
+): Pinning =
+    when (pin) {
+        is SocketPin.Default -> Pinning.Pinned
+        is SocketPin.Network ->
+            when (val handle = pin.handle) {
+                is PinHandle.Channel -> handle.pin(channel)
+                is PinHandle.NetworkHandle -> Pinning.Unpinnable
+            }
+    }

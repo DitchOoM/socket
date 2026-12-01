@@ -5,6 +5,11 @@ import com.ditchoom.socket.NumericAddress
 import com.ditchoom.socket.ParsedAddress
 import com.ditchoom.socket.quic.RouteProbeFailure
 import com.ditchoom.socket.quic.RouteSource
+import com.ditchoom.socket.quic.core.conn.Carried
+import com.ditchoom.socket.quic.core.udp.PinHandle
+import com.ditchoom.socket.quic.core.udp.Pinning
+import com.ditchoom.socket.quic.core.udp.SocketPin
+import com.ditchoom.socket.quic.core.udp.SocketTicket
 import com.ditchoom.socket.transport.NetworkId
 import com.ditchoom.socket.transport.NetworkKind
 import kotlin.test.Test
@@ -150,6 +155,20 @@ class HomeWatchSilenceTests {
         assertEquals(HomeStep.Migrate, watch.up(cellular, fromCellular, onWifi))
         assertEquals(HomeStep.Migrate, watch.up(cellular, fromCellular, onWifi))
         assertEquals(HomeStep.Migrate, watch.up(NetworkId.Link(NetworkKind.Cellular, 9L), fromCellular, onWifi), "never a reopen")
+    }
+
+    /**
+     * A socket pinned to the standby link is on it whatever address the route leaves from: the platform naming that link
+     * is no handoff, and a reading of another network on the pinned socket's own address never reopens it.
+     */
+    @Test
+    fun aSocketPinnedToTheStandbyLinkIsOnItWhateverTheAddressesSay() {
+        val watch = HomeWatch(OnMove.Migrate)
+        val pin = SocketPin.Network(cellular, PinHandle.Channel { Pinning.Pinned })
+        val onStandby = Carried(SocketTicket(2), carried(cellularAddress, cellular).local, cellular, pin)
+        assertEquals(HomeStep.Stay, watch.up(cellular, fromWifi, onStandby), "the standby link named was read as a move")
+        assertEquals(HomeStep.Stay, watch.up(ethernet, fromCellular, onStandby), "a pinned socket was reopened")
+        assertEquals(HomeStep.Migrate, watch.up(wifi, fromWifi, onStandby), "the default route named is the way back")
     }
 
     /** One address spelled two ways is one address. */

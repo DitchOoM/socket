@@ -6,6 +6,7 @@ import com.ditchoom.socket.quic.core.conn.MoveTo
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.observe.SingleOwner
 import com.ditchoom.socket.quic.core.time.RttPrior
+import com.ditchoom.socket.quic.core.udp.SocketPin
 import com.ditchoom.socket.quic.core.udp.SocketTicket
 import com.ditchoom.socket.transport.NetworkId
 
@@ -16,11 +17,13 @@ internal sealed interface Carrying {
 
 /**
  * A socket the loop holds, named [ticket], on [network]: the one its connect opened on, or the one the ask that made it
- * named; [NetworkId.Unidentified] until a rehome names one.
+ * named; [NetworkId.Unidentified] until a rehome names one. [pin] is how it was opened: on the default route, or pinned
+ * to a network, which a rehome never reopens.
  */
 internal class Held(
     val ticket: SocketTicket,
     val network: NetworkId,
+    val pin: SocketPin = SocketPin.Default,
 ) : Carrying
 
 /**
@@ -128,13 +131,14 @@ internal sealed interface ClientEvent : CarriageEvent
 internal sealed interface MoveEvent : ClientEvent {
     /**
      * The connection asks for socket [ticket] on [bind]'s address, on [network], whose round trip is assumed to be
-     * [prior].
+     * [prior], pinned as [pin] says.
      */
     class OpenBeside(
         val ticket: SocketTicket,
         val bind: PathKey,
         val prior: RttPrior,
         val network: NetworkId,
+        val pin: SocketPin = SocketPin.Default,
     ) : MoveEvent
 
     /** The connection asks that second socket [ticket] carry from now on. */

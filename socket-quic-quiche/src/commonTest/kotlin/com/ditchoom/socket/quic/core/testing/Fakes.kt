@@ -28,6 +28,7 @@ import com.ditchoom.socket.quic.core.udp.Reopened
 import com.ditchoom.socket.quic.core.udp.SendBatch
 import com.ditchoom.socket.quic.core.udp.SendBatchResult
 import com.ditchoom.socket.quic.core.udp.SocketClosed
+import com.ditchoom.socket.quic.core.udp.SocketPin
 import com.ditchoom.socket.quic.core.udp.SocketProbe
 import com.ditchoom.socket.quic.core.udp.SocketTicket
 import com.ditchoom.socket.quic.network
@@ -132,6 +133,7 @@ internal class FakeIo : DatagramBatchIo {
     override fun openBeside(
         bind: PathKey,
         ticket: SocketTicket,
+        pin: SocketPin,
     ): Beside {
         movedTo += bind
         openedAs += ticket

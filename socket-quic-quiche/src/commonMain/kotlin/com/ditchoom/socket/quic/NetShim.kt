@@ -105,7 +105,11 @@ internal interface NetShim {
 /** How this process reaches `qnet`. */
 internal enum class NetBinding { Ffm, Jni, Cinterop }
 
-/** What a `qnet` call refused, by the code `qnet` maps every platform's errno to. */
+/**
+ * What a `qnet` call refused, by the code `qnet` maps every platform's errno to. [EUnpinnable]: a socket was asked to be
+ * pinned to a network and this platform pins none; [EPinRefused]: the platform refused the pin (the network is gone, or
+ * not this app's).
+ */
 internal enum class SocketRefusal(
     val code: Int,
 ) {
@@ -127,6 +131,8 @@ internal enum class SocketRefusal(
     ENoSys(16),
     EPerm(17),
     EPipe(18),
+    EUnpinnable(19),
+    EPinRefused(20),
     Unmapped(99),
     ;
 

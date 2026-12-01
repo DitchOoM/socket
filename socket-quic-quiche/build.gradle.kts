@@ -297,6 +297,10 @@ fun downloadQuicheSource(
     // path table and refuse every new 4-tuple for the rest of the connection. Idempotent, fails loudly on
     // drift. See the KDoc.
     patchQuicheServerReleasesAbandonedPaths(sourceDir)
+    // Let a server retire the connection id of a validated path its peer left without a probe (a NAT rebinding), once
+    // the path it moved to validates. Applied after patchQuicheServerReleasesAbandonedPaths, whose function it extends.
+    // Idempotent, fails loudly on drift. See the KDoc.
+    patchQuicheServerReleasesLeftPaths(sourceDir)
     // Make a packet whose DCID quiche has already retired a DROP instead of a fatal InvalidState, so a
     // reordered in-flight packet from a path the peer just migrated away from cannot kill a healthy
     // connection (#437 residue). Idempotent, fails loudly on drift OR on an upstream fix. See the KDoc.
@@ -4943,6 +4947,110 @@ fun patchQuicheServerReleasesAbandonedPaths(sourceDir: File) {
         """.trimMargin(),
     )
     logger.lifecycle("Patched quiche source: a server retires the connection id of a path its peer abandoned")
+}
+
+/**
+ * Make a server retire the connection ID of a validated path its peer has left, once the path it moved to validates.
+ *
+ * A peer whose address changes without a probe — a NAT rebinding, the client unaware — sends its next packet from a
+ * new 4-tuple, and the server moves onto that path before validating it (RFC 9000 §9.3). [patchQuicheRetireDcidNoRelink]
+ * retires the old path's ID only on a move onto a VALIDATED path, since an unvalidated one may fail and fall back to the
+ * old path. Nothing retires it once the new path validates: the old path stays validated, not active, and holding one of
+ * the peer's IDs for the rest of the connection. Each rebinding spends one, and after `active_conn_id_limit - 1` of
+ * them the server has none spare, so the peer can no longer probe a path: its moves fail.
+ *
+ * The edits, server-only:
+ *  - `Path::socket_left_by_peer`: not the designated-active path, validated, no challenge left to answer, and either
+ *    the peer retired the ID it reached us with there, or it now reaches the active path with that same ID — a peer's
+ *    probe of a new path uses a fresh ID (RFC 9000 §9.5), so a path sharing the active path's ID is one it left.
+ *  - `socket_release_abandoned_paths` (from [patchQuicheServerReleasesAbandonedPaths]) also retires the destination ID
+ *    of every such path, but only while the active path is validated: until then the old path is the fallback.
+ * The refill loop already skips a validated path that is not active, so the retirement sticks.
+ *
+ * Reproduced by `NatRebindIdTests.aPeerRebindingAgainAndAgainLeavesNoConnectionIdOnThePathsItLeft`. Applied after
+ * [patchQuicheServerReleasesAbandonedPaths], whose function it extends. Marker-guarded and loud: a re-run returns, a
+ * moved anchor throws.
+ */
+fun patchQuicheServerReleasesLeftPaths(sourceDir: File) {
+    val marker = "socket-server-releases-left-paths"
+    val libRs = sourceDir.resolve("quiche/src/lib.rs")
+    val pathRs = sourceDir.resolve("quiche/src/path.rs")
+    if (!libRs.exists() || !pathRs.exists()) return
+    if (pathRs.readText().contains(marker)) return
+
+    fun replaceOnce(
+        file: File,
+        anchor: String,
+        replacement: String,
+    ) {
+        val text = file.readText()
+        if (text.split(anchor).size != 2) {
+            throw GradleException(
+                "$marker: `${anchor.trim().lines().first()}` not found exactly once in ${file.name} — a quiche bump or " +
+                    "a change to patchQuicheServerReleasesAbandonedPaths moved it. Re-fit " +
+                    "patchQuicheServerReleasesLeftPaths, or delete it if quiche now retires the ID of a path its peer " +
+                    "left. Either way keep NatRebindIdTests.aPeerRebindingAgainAndAgainLeavesNoConnectionIdOnThePathsItLeft.",
+            )
+        }
+        file.writeText(text.replace(anchor, replacement))
+    }
+
+    replaceOnce(
+        pathRs,
+        "    /// Returns whether the path is unused.\n",
+        """
+        |    // $marker: a validated path the peer has left — not the designated-active
+        |    // path, no challenge left to answer, and the peer either retired the ID
+        |    // it reached us with here or now reaches the active path with it.
+        |    pub fn socket_left_by_peer(&self, active_scid_seq: Option<u64>) -> bool {
+        |        !self.active &&
+        |            self.validated() &&
+        |            self.received_challenges.is_empty() &&
+        |            (self.active_scid_seq.is_none() ||
+        |                self.active_scid_seq == active_scid_seq)
+        |    }
+        |
+        |    /// Returns whether the path is unused.
+        |
+        """.trimMargin(),
+    )
+    replaceOnce(
+        libRs,
+        "        let abandoned: Vec<u64> = self\n" +
+            "            .paths\n" +
+            "            .iter()\n" +
+            "            .filter(|(_, p)| p.socket_abandoned_by_peer())\n" +
+            "            .filter_map(|(_, p)| p.active_dcid_seq)\n" +
+            "            .collect();\n",
+        """
+        |        let mut abandoned: Vec<u64> = self
+        |            .paths
+        |            .iter()
+        |            .filter(|(_, p)| p.socket_abandoned_by_peer())
+        |            .filter_map(|(_, p)| p.active_dcid_seq)
+        |            .collect();
+        |
+        |        // $marker: once the active path validates, the paths the
+        |        // peer left are no fallback; their IDs go back to the peer.
+        |        let active = self
+        |            .paths
+        |            .iter()
+        |            .find(|(_, p)| p.socket_designated_active())
+        |            .filter(|(_, p)| p.validated())
+        |            .map(|(_, p)| (p.active_scid_seq, p.active_dcid_seq));
+        |        if let Some((active_scid, active_dcid)) = active {
+        |            abandoned.extend(
+        |                self.paths
+        |                    .iter()
+        |                    .filter(|(_, p)| p.socket_left_by_peer(active_scid))
+        |                    .filter_map(|(_, p)| p.active_dcid_seq)
+        |                    .filter(|seq| Some(*seq) != active_dcid),
+        |            );
+        |        }
+        |
+        """.trimMargin(),
+    )
+    logger.lifecycle("Patched quiche source: a server retires the connection id of a validated path its peer left")
 }
 
 /**

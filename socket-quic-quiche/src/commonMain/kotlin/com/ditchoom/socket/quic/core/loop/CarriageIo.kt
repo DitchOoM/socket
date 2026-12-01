@@ -15,6 +15,7 @@ import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
 import com.ditchoom.socket.quic.core.udp.ReceiveBatch
 import com.ditchoom.socket.quic.core.udp.ReceiveBatchResult
 import com.ditchoom.socket.quic.core.udp.Reopened
+import com.ditchoom.socket.quic.core.udp.SocketPin
 import com.ditchoom.socket.quic.core.udp.SocketTicket
 import com.ditchoom.socket.quic.core.udp.UdpError
 import com.ditchoom.socket.quic.core.udp.closedQuietly
@@ -123,11 +124,12 @@ internal class CarriageIo(
         counts.received(taken)
     }
 
-    /** Opens second socket [ticket] on [bind]'s address beside the carrying one. */
+    /** Opens second socket [ticket] on [bind]'s address beside the carrying one, pinned as [pin] says. */
     fun openBeside(
         bind: PathKey,
         ticket: SocketTicket,
-    ): Beside = io.openBeside(bind, ticket)
+        pin: SocketPin,
+    ): Beside = io.openBeside(bind, ticket, pin)
 
     /** Whether the second socket being made is ready. */
     fun settleBeside(): Beside = io.settleBeside()

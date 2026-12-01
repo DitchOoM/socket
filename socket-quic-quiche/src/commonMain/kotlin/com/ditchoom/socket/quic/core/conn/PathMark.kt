@@ -17,6 +17,15 @@ internal enum class PathMark {
 
     /** A move was refused because the socket's io opens no second socket. */
     NoSecond,
+
+    /** A move was refused because it asked for a socket pinned to a network, and the socket's io pins none. */
+    Unpinnable,
+
+    /** An optional move (a way back off the standby link) was let pass: no spare id in hand, or behind a landing. */
+    Skipped,
+
+    /** The standby link was let go: no move onto it is owed or kept unfinished. */
+    Unpinned,
     SecondLost,
 
     /** Quiche gave up validating the probed path or closed it: it is probed again later, or the move is given up. */
