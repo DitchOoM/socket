@@ -919,7 +919,7 @@ class Http3Connection private constructor(
      * Record a fatal connection-level protocol violation (RFC 9114 §8) and close the connection.
      * Completes [connectionError] / [awaitConnectionError], unblocks any [peerSettings] awaiter with
      * the cause, and sends a CONNECTION_CLOSE carrying [Http3StreamException.errorCode] as the
-     * application error code ([QuicScope.closeWithError]). Idempotent — only the first error is kept;
+     * application error code ([QuicLink.closeWithError]). Idempotent — only the first error is kept;
      * a close that fails because the connection is already gone is ignored (the error is recorded
      * regardless).
      */

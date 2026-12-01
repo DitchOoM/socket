@@ -53,7 +53,7 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * In-process HTTP/3 **loopback** suite: a real [withHttp3Connection] client talking to a minimal
  * HTTP/3 server ([Http3LoopbackServer]) we hand-roll from the same codecs, both ends over a real
- * [withQuicServer] / [withQuicConnection] QUIC connection on `localhost`. This is the deterministic
+ * [serveQuic] / [connectQuic] QUIC connection on `localhost`. This is the deterministic
  * end-to-end exercise the scripted [Http3ConnectionTests] (FakeQuicScope) and the gated
  * [Http3PublicEndpointInteropTests] (real internet) can't be: it proves request → HEADERS/DATA →
  * half-close → response HEADERS/DATA → FIN over genuine QUIC streams, with no network dependency.
@@ -67,19 +67,19 @@ import kotlin.time.Duration.Companion.seconds
  * server, so it gets no subclass and runs nothing here.
  *
  * Lifecycle follows `QuicServerTestSuite`'s proven shape: the server accept loop runs in a launched
- * `serverJob`; and `finally { serverJob.cancel() }` plus `withQuicServer`'s block-boundary teardown
+ * `serverJob`; and `finally { serverJob.cancel() }` plus `serveQuic`'s block-boundary teardown
  * closes everything. The client always reads the full response body (and `close()`s the response)
  * before the block exits, so the response is fully delivered before teardown.
  *
  * **No settle delay before dialing** (issue #305). Every test here used to open with a `delay(100)`
- * "let the accept loop start" beat. It waited for nothing: `withQuicServer` (and `withHttp3Server`,
+ * "let the accept loop start" beat. It waited for nothing: `serveQuic` (and `withHttp3Server`,
  * which wraps it and launches its accept job before running the block) has already **bound** by the
  * time the block runs, and every accepted connection queues in `ServerConnectionRegistry.acceptedDrivers`
  * — a `Channel.UNLIMITED` fed by the receive loop from the moment of bind. A client therefore cannot
  * arrive "too early" for the accept loop; the handler simply starts later, and `Http3LoopbackServer.serve`
  * cannot open its control stream *before* a client connects in any case, because it only runs on an
  * already-accepted connection. The bind is the only raceable event, and it is not raced here — nothing
- * in this suite puts `withQuicServer` inside a `launch` (see `QuicServerTestSuite`'s shared-port test
+ * in this suite puts `serveQuic` inside a `launch` (see `QuicServerTestSuite`'s shared-port test
  * for the one shape that does, and the `CompletableDeferred` signal it uses instead of a guess).
  *
  * The delays that remain are the ones that are NOT stand-ins for an observable condition — see
@@ -232,7 +232,7 @@ abstract class Http3LoopbackTestSuite {
      * A raw QUIC server on [port] (both families) whose [LoopbackQuicServer.connections] hands every connection to
      * a handler, while [block] runs; the listener closes when [block] ends.
      */
-    private suspend fun <R> withQuicServer(
+    private suspend fun <R> withLoopbackQuicServer(
         port: Int,
         tlsConfig: QuicTlsConfig,
         quicOptions: QuicOptions,
@@ -256,7 +256,7 @@ abstract class Http3LoopbackTestSuite {
                         )
                     }
 
-                withQuicServer(port = 0, tlsConfig = testTlsConfig(), quicOptions = serverQuicOptions) {
+                withLoopbackQuicServer(port = 0, tlsConfig = testTlsConfig(), quicOptions = serverQuicOptions) {
                     val serverJob = launch { connections { server.serve(this) } }
                     try {
                         val result =
@@ -337,7 +337,7 @@ abstract class Http3LoopbackTestSuite {
                         Http3LoopbackServer.Response(status = 201, body = "echo:${request.body}")
                     }
 
-                withQuicServer(port = 0, tlsConfig = testTlsConfig(), quicOptions = serverQuicOptions) {
+                withLoopbackQuicServer(port = 0, tlsConfig = testTlsConfig(), quicOptions = serverQuicOptions) {
                     val serverJob = launch { connections { server.serve(this) } }
                     try {
                         val (status, text) =
@@ -391,7 +391,7 @@ abstract class Http3LoopbackTestSuite {
                         Http3LoopbackServer.Response(status = 200, body = "unreachable", dataBeforeHeaders = true)
                     }
 
-                withQuicServer(port = 0, tlsConfig = testTlsConfig(), quicOptions = serverQuicOptions) {
+                withLoopbackQuicServer(port = 0, tlsConfig = testTlsConfig(), quicOptions = serverQuicOptions) {
                     val serverJob = launch { connections { server.serve(this) } }
                     try {
                         diagnostics.mark("server up; dialing")
@@ -427,7 +427,7 @@ abstract class Http3LoopbackTestSuite {
      * The mirror of #529's server arm. The first request trips H3_FRAME_UNEXPECTED (DATA before
      * HEADERS) and aborts the connection; the second must fail with the same typed
      * [Http3StreamException] the connection recorded — RED on `main`, where it surfaced as a
-     * `QuicCloseException` from the stream open, or as `NoError` once the peer's close had landed.
+     * the connection's end from the stream open, or as `NoError` once the peer's close had landed.
      */
     @Test
     fun requestAfterTheClientAbortedTheConnection_failsWithTheRecordedViolation() =
@@ -437,7 +437,7 @@ abstract class Http3LoopbackTestSuite {
                     Http3LoopbackServer(connectionOptions, diagnostics = diagnostics) {
                         Http3LoopbackServer.Response(status = 200, body = "unreachable", dataBeforeHeaders = true)
                     }
-                withQuicServer(port = 0, tlsConfig = testTlsConfig(), quicOptions = serverQuicOptions) {
+                withLoopbackQuicServer(port = 0, tlsConfig = testTlsConfig(), quicOptions = serverQuicOptions) {
                     val serverJob = launch { connections { server.serve(this) } }
                     try {
                         diagnostics.mark("server up; dialing")
@@ -504,7 +504,7 @@ abstract class Http3LoopbackTestSuite {
                         )
                     }
 
-                withQuicServer(port = 0, tlsConfig = testTlsConfig(), quicOptions = serverQuicOptions) {
+                withLoopbackQuicServer(port = 0, tlsConfig = testTlsConfig(), quicOptions = serverQuicOptions) {
                     val serverJob = launch { connections { server.serve(this) } }
                     try {
                         val code =
@@ -562,7 +562,7 @@ abstract class Http3LoopbackTestSuite {
                         }
                     }
 
-                withQuicServer(port = 0, tlsConfig = testTlsConfig(), quicOptions = serverQuicOptions) {
+                withLoopbackQuicServer(port = 0, tlsConfig = testTlsConfig(), quicOptions = serverQuicOptions) {
                     val serverJob = launch { connections { server.serve(this) } }
                     try {
                         val (badCode, secondStatus, secondBody) =
@@ -618,7 +618,7 @@ abstract class Http3LoopbackTestSuite {
                         )
                     }
 
-                withQuicServer(port = 0, tlsConfig = testTlsConfig(), quicOptions = serverQuicOptions) {
+                withLoopbackQuicServer(port = 0, tlsConfig = testTlsConfig(), quicOptions = serverQuicOptions) {
                     val serverJob = launch { connections { server.serve(this) } }
                     try {
                         withHttp3Connection(
@@ -697,7 +697,7 @@ abstract class Http3LoopbackTestSuite {
                         },
                     ) { Http3LoopbackServer.Response(status = 200, body = "<html>") }
 
-                withQuicServer(port = 0, tlsConfig = testTlsConfig(), quicOptions = serverQuicOptions) {
+                withLoopbackQuicServer(port = 0, tlsConfig = testTlsConfig(), quicOptions = serverQuicOptions) {
                     val serverJob = launch { connections { server.serve(this) } }
                     try {
                         val result =
@@ -896,7 +896,7 @@ abstract class Http3LoopbackTestSuite {
                         },
                     ) { Http3LoopbackServer.Response(status = 200, body = "ok") }
 
-                withQuicServer(port = 0, tlsConfig = testTlsConfig(), quicOptions = serverQuicOptions) {
+                withLoopbackQuicServer(port = 0, tlsConfig = testTlsConfig(), quicOptions = serverQuicOptions) {
                     val serverJob = launch { connections { server.serve(this) } }
                     try {
                         val pushCount =
@@ -1096,7 +1096,7 @@ abstract class Http3LoopbackTestSuite {
                         diagnostics = diagnostics,
                     ) { Http3LoopbackServer.Response(status = 200, body = "ok") }
 
-                withQuicServer(port = 0, tlsConfig = testTlsConfig(), quicOptions = serverQuicOptions) {
+                withLoopbackQuicServer(port = 0, tlsConfig = testTlsConfig(), quicOptions = serverQuicOptions) {
                     val serverJob = launch { connections { server.serve(this) } }
                     try {
                         val settings =
@@ -1264,7 +1264,7 @@ abstract class Http3LoopbackTestSuite {
                         // forHttp3Server() applies what the production wrapper does.
                     ).forHttp3Server()
 
-                withQuicServer(port = 0, tlsConfig = testTlsConfig(), quicOptions = serverOptions) {
+                withLoopbackQuicServer(port = 0, tlsConfig = testTlsConfig(), quicOptions = serverOptions) {
                     val serverJob =
                         launch {
                             connections {
@@ -1379,7 +1379,7 @@ private data class PushResult(
  *
  * On ANY failure it emits [Http3LoopbackDiagnostics.report] before rethrowing, so the failure carries
  * the step it reached and both ends' QUIC traces instead of a bare
- * `QuicCloseException: connection closed`. On host platforms that lands in the test XML's
+ * a bare connection close. On host platforms that lands in the test XML's
  * `system-out`; on Android [Http3LoopbackTestSuite.emitDiagnostics] routes it to logcat instead.
  */
 private fun Http3LoopbackTestSuite.runHttp3LoopbackTest(

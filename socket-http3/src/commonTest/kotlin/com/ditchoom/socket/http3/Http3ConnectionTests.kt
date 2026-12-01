@@ -1108,7 +1108,7 @@ class Http3ConnectionTests {
      * **The connection closing under the encoder's capacity instruction ends encoder setup, not the
      * connection's scope.** Once the peer's SETTINGS allow a dynamic table, the client writes a Set
      * Dynamic Table Capacity on its QPACK encoder stream. A connection closed right after SETTINGS
-     * arrived makes that write throw the connection's [QuicCloseException]; escaping the launched setup
+     * arrived makes that write meet the connection's end; escaping the launched setup
      * coroutine fails the connection's scope, so a caller that simply closed its connection gets the
      * close thrown back at it.
      */
@@ -1154,7 +1154,7 @@ class Http3ConnectionTests {
         runTest {
             // RFC 9204 §4.4.3: a peer encoder insert drives our decoder to emit an Insert Count Increment
             // on our decoder stream. Here that decoder-stream write lands as the connection tears down, so
-            // the driver throws QuicCloseException. The ack/ICI is moot once the connection is gone, so
+            // the write meets the connection's end. The ack/ICI is moot once the connection is gone, so
             // writeDecoderInstruction must swallow it — it must NOT escape route() and cancel the router
             // (the productionServerRole_dynamicQpackRoundTrip CI flake). The peer encoder stream first sets
             // a non-zero table capacity, then inserts an entry that triggers the increment.
@@ -1180,7 +1180,7 @@ class Http3ConnectionTests {
                 )
 
             // The whole connection lifecycle runs inside this scope; it joins the router (incoming is finite)
-            // before returning, so a QuicCloseException escaping route() would surface here as a test failure.
+            // before returning, so the connection's end escaping route() would surface here as a test failure.
             val connection =
                 coroutineScope {
                     val scope =
