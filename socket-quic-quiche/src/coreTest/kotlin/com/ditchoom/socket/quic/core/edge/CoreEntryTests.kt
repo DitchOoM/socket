@@ -10,6 +10,7 @@ import com.ditchoom.socket.quic.DatagramOptions
 import com.ditchoom.socket.quic.DatagramSend
 import com.ditchoom.socket.quic.FlowControl
 import com.ditchoom.socket.quic.IncomingStreams
+import com.ditchoom.socket.quic.MigrationPolicy
 import com.ditchoom.socket.quic.QuicAbortCodes
 import com.ditchoom.socket.quic.QuicAccept
 import com.ditchoom.socket.quic.QuicAppErrorCode
@@ -124,7 +125,8 @@ class CoreEntryTests {
     @Test
     fun anOptionTheCoreCannotHonourIsRefusedAsAValueBeforeAnythingOpens() =
         coreTest("CoreEntryTests.anOptionTheCoreCannotHonourIsRefusedAsAValueBeforeAnythingOpens") {
-            val held = clientOptions.copy(standbyLink = StandbyLink.KeepCellularReady)
+            // Refused on every runtime: a standby link is held only by a connection that moves on its own.
+            val held = clientOptions.copy(standbyLink = StandbyLink.KeepCellularReady, migration = MigrationPolicy.Forbidden)
             var ran = 0
             val connect = connectQuicOnCore(QuicPeer.Candidates(listOf(local(1)), "localhost"), held, TransportConfig(), WAIT) { ran++ }
             assertEquals<QuicRefusal>(QuicRefusal.StandbyLinkNotHeld, assertIs<QuicConnect.Refused>(connect).refusal)
