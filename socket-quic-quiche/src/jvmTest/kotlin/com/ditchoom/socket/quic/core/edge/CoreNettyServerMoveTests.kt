@@ -56,6 +56,29 @@ class CoreNettyServerMoveTests {
         }
 
     /**
+     * More moves than the client's own `active_connection_id_limit`, against a server that allows eight ids: each path the
+     * client left holds one of the client's ids at the server until the client pushes it out (RFC 9000 §5.1.2).
+     */
+    @Test
+    fun theClientKeepsMovingPastItsConnectionIdLimitAgainstANettyServer() =
+        netty(ROOMY_ID_LIMIT) { server ->
+            val mover = RouteMover()
+            val client = connectMoving(mover, server.port, CLIENT_OPTIONS, api = loadQuicheApi(), factory = BufferFactory.Default)
+            assertContentEquals(WARM, echoOver(client.connection.openStream(), WARM))
+            for (move in 1..MOVES_PAST_THE_LIMIT) {
+                val before = server.peers()
+                mover.move()
+                client.awaitMigrations(move)
+                val payload = Random(move).nextBytes(ECHO_BYTES)
+                assertContentEquals(payload, echoOver(client.connection.openStream(), payload), "the echo after move $move")
+                eventually({ "Netty never followed move $move: peers ${server.peers()}, before $before" }) {
+                    server.peers().size == 1 && server.peers() != before
+                }
+            }
+            client.connection.close(QuicError.NoError)
+        }
+
+    /**
      * Against a server with room for two paths (Netty's default `active_connection_id_limit`), the first move lands, and a
      * second the server cannot admit leaves the connection on the path it has, echoing.
      */
@@ -100,6 +123,8 @@ class CoreNettyServerMoveTests {
         const val ALPN = "test"
         const val NETTY_DEFAULT_ID_LIMIT = 2L
         const val CLIENT_ID_LIMIT = 4L
+        const val ROOMY_ID_LIMIT = 8L
+        const val MOVES_PAST_THE_LIMIT = 6
         const val ECHO_BYTES = 1_000
         const val AFTER_MOVE_BYTES = 64 * 1024
         val WARM = Random(0).nextBytes(500)
