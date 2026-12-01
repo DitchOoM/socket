@@ -567,6 +567,33 @@ check_conn "data of ours in flight before our close is not the peer's move" "$fx
 # Run 44712666803 (#991): every copy of our request to s2n-quic and every acknowledgement it sent back were lost.
 check_conn "our request to s2n-quic lost on all five PTO copies (run 44712666803)" "$tmp/fx-our-client-s2n-request-lost.json" "$probed" '' Matched Matched
 check_conn "the same connection with our request held back a doubling" "$tmp/fx-our-client-s2n-request-lost.json" "$probed" 'c["late_probes"] = 1' NotMatched Matched
+# Run 46684214820, our client against kwik, rebind-port: the core paces a probe's packets (RFC 9002 §7.7), so at a
+# long smoothed RTT the Handshake and 1-RTT packets answering one expiry leave about 3 ms apart. They are one burst.
+paced_probe() { # <ms between the probe's packets>
+  python3 - "$extract" "$1" <<'PY'
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("evidence", sys.argv[1])
+ev = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(ev)
+gap = float(sys.argv[2])
+def sent(t, space, pn, frames): return {"time": t, "name": "quic:packet_sent", "data": {"header": {"packet_type": space, "packet_number": pn}, "frames": frames}}
+crypto = [{"frame_type": "crypto", "offset": 0, "length": 36}]
+stream = [{"frame_type": "stream", "stream_id": 0, "offset": 0, "length": 20, "fin": True}]
+records = [
+    sent(100.0, "initial", 0, [{"frame_type": "crypto", "offset": 0, "length": 250}]),
+    {"time": 200.0, "name": "quic:packet_received", "data": {"header": {"packet_type": "initial", "packet_number": 0}, "frames": [{"frame_type": "ack", "acked_ranges": [[0, 0]]}]}},
+    sent(201.0, "handshake", 2, crypto),
+    sent(201.5, "1RTT", 4, stream),
+    {"time": 1200.0, "name": "quic:recovery_metrics_updated", "data": {"pto_count": 1}},
+    sent(1200.5, "handshake", 5, crypto),
+    sent(1200.5 + gap, "handshake", 6, crypto),
+    sent(1200.5 + 2 * gap, "1RTT", 7, stream),
+]
+print(ev.probe_facts(records, "client")[0])
+PY
+}
+expect "a probe paced 3 ms apart carries every space" "$(paced_probe 3)" "0"
+expect "two sends 20 ms apart are two bursts, the first without the 1-RTT data" "$(paced_probe 20)" "1"
 # Run 44695470583's nginx connection ran 61 s (4 MB of captures); its extracted evidence is the fixture.
 check_conn "nginx's ServerHello in 6 of 400 probes, all corrupted, then its NO_ERROR close (run 44695470583)" "$fx/our-client-nginx.evidence.json" '{"kind":"peer-packets-lost-while-we-probed-on-time","ended_by":"peer-closed"}' 'assert c["late_probes"] == 0 and c["wire"]["peer_packets_unread"] == 0' Matched Matched
 check_conn "kwik never sending HANDSHAKE_DONE nor its lost answer while we re-sent our Finished on time (run 44690803861)" "$tmp/fx-our-client-kwik.json" "$probed" 'assert c["late_probes"] == 0, c["late_probes"]' Matched Matched
@@ -745,7 +772,7 @@ check_kind "no unanswered challenge is not the signature" "$unchallenged" our-cl
 check_kind "a request of ours left unfinished is not the signature" "$unchallenged" our-client "$(sed 's/"our_streams_unfinished": 0/"our_streams_unfinished": 1/' "$closed")" NotMatched
 stalled='{"kind":"peer-move-never-reached-us","ended_by":"our-idle-timeout","idle_s":30}'
 check_kind "a flight lost to the rebinding, then 30 s of silence" "$stalled" our-client "$(cat "$rebind/stalled-after-rebind.evidence.json")" Matched
-expect "kwik rebind-port allows only the challenge kwik sends after our close" "$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["our-client"]["kwik"]["rebind-port"]["flaky"]["signature"]; print(s["kind"])' "$here/../../../test-harness/quic-interop/expectations.json")" "peer-challenge-never-reached-our-open-connection"
+expect "kwik rebind-port allows the challenge after our close and a rebinding inside its handshake, not our silence" "$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["our-client"]["kwik"]["rebind-port"]["flaky"]["signature"]; print(sorted(x["kind"] for x in s["signatures"]))' "$here/../../../test-harness/quic-interop/expectations.json")" "['peer-challenge-never-reached-our-open-connection', 'peer-packets-lost-while-we-probed-on-time']"
 
 # The extractor counts the challenges that reached our connection and the responses it sent, and the runner's
 # verdict on a challenge that got no response.

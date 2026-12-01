@@ -291,8 +291,9 @@ LONG_SPACE = {0: "initial", 1: "0RTT", 2: "handshake"}
 WIRE_SLACK_MS = 5.0
 # How long after a datagram reached our side our endpoint may take to log reading it.
 READ_LAG_MS = 250.0
-# A burst of probes: our ack-eliciting packets sent this close together answer one timer expiry.
-BURST_MS = 2.0
+# A burst of probes: our ack-eliciting packets sent this close together answer one timer expiry. The core paces a
+# probe's packets (RFC 9002 §7.7), a few ms apart when the smoothed RTT is long, so the window is the expiry's own.
+BURST_MS = 10.0
 # A burst this soon after our qlog shows the PTO count rise is that expiry's probe.
 EXPIRY_TO_PROBE_MS = 10.0
 # A probe is late when it waits longer than its PTO times this, plus PTO_SLACK_MS (max_ack_delay, timer slack).
