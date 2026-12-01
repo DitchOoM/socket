@@ -34,8 +34,7 @@ import kotlin.time.Duration.Companion.seconds
 class CoreNettyServerMoveTests {
     /**
      * A stream opened before the move carries on byte-exact after it, and Netty follows the client to its new address.
-     * The move is made with nothing of the stream in flight: what the server sent on the path the client left, it does
-     * not resend once that socket is gone.
+     * The move is made with nothing of the stream in flight.
      */
     @Test
     fun aStreamOpenedBeforeAMoveStaysByteExactAfterItAgainstANettyServer() =
@@ -60,7 +59,10 @@ class CoreNettyServerMoveTests {
             client.connection.close(QuicError.NoError)
         }
 
-    /** A stream with its bytes in flight when the client moves comes back byte-exact, and Netty follows the client. */
+    /**
+     * A stream with its bytes in flight when the client moves comes back byte-exact, and Netty follows the client: stock
+     * quiche never resends what it sent toward the socket the client left, so the client reads that socket for a drain.
+     */
     @Test
     fun aStreamStaysByteExactAcrossAMoveAgainstANettyServer() = movesMidStream(Duration.ZERO)
 

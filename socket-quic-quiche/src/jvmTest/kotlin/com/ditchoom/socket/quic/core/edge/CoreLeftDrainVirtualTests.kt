@@ -49,9 +49,9 @@ class CoreLeftDrainVirtualTests {
             assertEquals(DOWNLOAD, reading.got, "every byte of the download arrived")
             assertTrue(reading.exact, "the download arrived in order")
             assertTrue(pair.promotedAt > 0, "the move landed")
-            assertTrue(pair.leftReads > 0, "nothing the server sent toward the left socket was read there")
             val lost = serverLost(pair, serverSide)
             assertEquals(0L, lost, "the server declared packets lost: they died with the left socket")
+            assertTrue(pair.leftReads > 0, "nothing the server sent toward the left socket was read there")
             assertEquals(0, pair.leftTagged, "the connection addressed datagrams to the left socket")
         }
 
