@@ -18,8 +18,9 @@ internal sealed interface EarlySource {
 /**
  * Whether a connection's 0-RTT flight is leaving, which its pacer lets go unpaced: what a client's 0-RTT block wrote
  * leaves as fast as the congestion window lets, so it travels as 0-RTT and is not paced past the handshake's completion
- * into 1-RTT. quiche says while it is sending early data; once it says not, the flight is over and quiche is not asked
- * again. Inside the connection only.
+ * into 1-RTT. Pacing is a SHOULD (RFC 9002 section 7.7), and the congestion window still bounds the burst; a server's
+ * datagrams are always paced. quiche says while it is sending early data; once it says not, the flight is over and
+ * quiche is not asked again. Inside the connection only.
  */
 @Confined
 internal class EarlyFlight(

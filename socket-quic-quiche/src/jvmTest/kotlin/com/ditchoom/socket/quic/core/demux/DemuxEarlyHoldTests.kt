@@ -21,7 +21,11 @@ class DemuxEarlyHoldTests {
         repeat(SPRAY) { rig.io.arrive(zeroRtt(random.nextBytes(8), size = 30), peer(100 + it)) }
         repeat(BACKLOG - 1) { rig.io.arrive(initial(random.nextBytes(8)), peer(2 + it)) }
         rig.pass(0)
-        assertEquals(BACKLOG.toLong(), rig.counts.accepted, "every real Initial was admitted: ${rig.counts.droppedBacklog} dropped as backlog-full")
+        assertEquals(
+            BACKLOG.toLong(),
+            rig.counts.accepted,
+            "every real Initial was admitted: ${rig.counts.droppedBacklog} dropped as backlog-full",
+        )
         assertEquals(0L, rig.counts.droppedBacklog)
     }
 
