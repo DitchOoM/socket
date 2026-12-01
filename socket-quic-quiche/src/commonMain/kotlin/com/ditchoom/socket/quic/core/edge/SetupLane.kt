@@ -28,6 +28,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -228,6 +229,11 @@ internal class OnSetupLane private constructor() : SetupLaneProof() {
                         }
                 }
             }
+        }
+
+        /** Suspends until every block [within] handed to the lane so far has ended, with what it released. */
+        suspend fun handedEnded() {
+            for (block in handed.coroutineContext.job.children.toList()) block.join()
         }
 
         /** Whether the caller's wait in [within] ended, or the caller was cancelled in it. */

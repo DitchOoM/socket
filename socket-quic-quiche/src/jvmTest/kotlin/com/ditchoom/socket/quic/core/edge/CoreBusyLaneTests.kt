@@ -117,7 +117,7 @@ class CoreBusyLaneTests {
                 probe.countDown()
                 assertIs<QuicConnectionEnd.HandshakeTimedOut>(ended.end)
                 assertTrue(took < TIMEOUT + SLACK, "the connect ended within its $TIMEOUT while its own setup blocked: it took $took")
-                val unfreed = factory.unfreedAfter(HANG_GUARD)
+                val unfreed = withTimeout(HANG_GUARD) { factory.unfreedOnceTheLaneEnded() }
                 assertEquals(emptyList(), unfreed.map { it.toString() }, "edge buffers of the abandoned setup never freed")
                 assertEquals(emptyList(), factory.notFreedOnce().map { it.toString() }, "edge buffers not freed exactly once")
             }

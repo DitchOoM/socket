@@ -9,7 +9,6 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
 /**
@@ -99,7 +98,10 @@ internal class FreeCountingFactory(
     ): PlatformBuffer = inner.wrap(array, byteOrder)
 
     /** The edge buffers not freed once every setup handed to the lane has ended, its release included. */
-    suspend fun unfreedOnceTheLaneEnded(): List<CountedBuffer> = unfreedAfter(LANE_SETTLE)
+    suspend fun unfreedOnceTheLaneEnded(): List<CountedBuffer> {
+        OnSetupLane.handedEnded()
+        return edge.filter { it.frees.get() == 0 }
+    }
 
     /** Waits up to [bound] for every edge buffer to have been freed; returns those still not freed. */
     suspend fun unfreedAfter(bound: Duration): List<CountedBuffer> {
@@ -200,8 +202,6 @@ private fun StackTraceElement.frame(): String = "${className.substringAfterLast(
 /** The frames of [stack] in the core, but the factory's own, innermost first. */
 private fun coreFrames(stack: Array<StackTraceElement>): List<String> =
     stack.filter { it.className.startsWith(CORE) && !it.className.startsWith(TEST_FACTORY) }.map { it.frame() }
-
-private val LANE_SETTLE = 20.seconds
 
 private const val CORE = "com.ditchoom.socket.quic.core."
 private const val TEST_FACTORY = "com.ditchoom.socket.quic.core.edge.FreeCountingFactory"
