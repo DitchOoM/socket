@@ -2,12 +2,10 @@ package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.socket.quic.QuicAccept
 import com.ditchoom.socket.quic.QuicConnection
-import com.ditchoom.socket.quic.QuicConnectionState
 import com.ditchoom.socket.quic.QuicListener
 import com.ditchoom.socket.quic.core.conn.HandshakeFate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** A [CoreServer] as the public [QuicListener]: each accepted connection in its public shape. */
@@ -22,7 +20,10 @@ internal class CoreListener(
             is Offered.NeverEstablished, is Offered.Closed -> QuicAccept.Closed
         }
 
-    /** The next connection whose handshake completed, or [Offered.Closed] once the server stopped. */
+    /**
+     * The next connection the server offered (its handshake completed, or its client's 0-RTT was accepted), or
+     * [Offered.Closed] once the server stopped.
+     */
     private suspend fun next(): Offered {
         while (true) {
             val next = server.next()
@@ -60,15 +61,16 @@ private sealed interface Offered {
     data object Closed : Offered
 }
 
-/** This connection in its public shape once its handshake completed, the connection ended since or not. */
-private suspend fun CoreConnection.offered(): Offered {
-    state.first { it is QuicConnectionState.Established || it is QuicConnectionState.Closed }
-    return when (val end = end()) {
-        is EdgeEnd.Open -> Offered.Ready(public())
+/**
+ * This connection in its public shape, as the server offered it: once its handshake completed or its client's 0-RTT
+ * was accepted. One that ended since without completing its handshake is never handed out.
+ */
+private suspend fun CoreConnection.offered(): Offered =
+    when (val end = end()) {
+        is EdgeEnd.Open -> Offered.Ready(settledPublic())
         is EdgeEnd.Ended ->
             when (end.handshake) {
-                is HandshakeFate.Completed -> Offered.Ready(public())
+                is HandshakeFate.Completed -> Offered.Ready(settledPublic())
                 is HandshakeFate.NotCompleted -> Offered.NeverEstablished
             }
     }
-}
