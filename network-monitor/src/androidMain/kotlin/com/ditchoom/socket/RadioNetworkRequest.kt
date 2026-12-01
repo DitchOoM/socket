@@ -57,6 +57,9 @@ class RadioNetworkRequest internal constructor(
             manager.requestNetwork(request, callback)
         } catch (e: SecurityException) {
             _state.update { RadioNetworkState.Refused(RadioRequestRefusal.MissingPermission(e)) }
+        } catch (e: RuntimeException) {
+            // `ConnectivityManager.TooManyRequestsException`: the app already holds its 100 network callbacks.
+            _state.update { RadioNetworkState.Refused(RadioRequestRefusal.TooManyRequests(e)) }
         }
     }
 
@@ -116,6 +119,11 @@ sealed interface RadioRequestRefusal {
 
     /** No application `Context` was captured, so there is no `ConnectivityManager` to ask. */
     data object NoApplicationContext : RadioRequestRefusal
+
+    /** `requestNetwork` threw [cause]: the app already holds as many network requests as Android allows (100). */
+    data class TooManyRequests(
+        val cause: RuntimeException,
+    ) : RadioRequestRefusal
 }
 
 /** A request for a network on [transport] (`NetworkCapabilities.TRANSPORT_*`) that reaches the internet. */

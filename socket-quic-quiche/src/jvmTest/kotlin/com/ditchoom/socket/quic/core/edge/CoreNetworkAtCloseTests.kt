@@ -10,7 +10,11 @@ import com.ditchoom.socket.quic.QuicCloseChoice
 import com.ditchoom.socket.quic.QuicConnectionLife
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicOptions
+import com.ditchoom.socket.quic.core.conn.NetworkChange
+import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.time.LoopClock
+import com.ditchoom.socket.quic.core.udp.PinHandle
+import com.ditchoom.socket.quic.core.udp.SocketPin
 import com.ditchoom.socket.quic.sim.SimNetworkMonitor
 import com.ditchoom.socket.transport.NetworkId
 import com.ditchoom.socket.transport.NetworkKind
@@ -146,6 +150,30 @@ class CoreNetworkAtCloseTests {
             pair.hold(End.Client)
             pair.runUntil(within = 2.minutes) { pair.client.connection.end() is EdgeEnd.Ended }
             assertFrozen(pair, handshakeMonitor, NetworkState.Routable(wifi, InternetAccess.Unobserved))
+            watching.cancel()
+        }
+    }
+
+    /** A pinned connection whose radio is lost ends at once as the network lost, on virtual time, its radio offline. */
+    @Test
+    fun aLostPinnedRadioEndsTheConnectionAtOnceAsNetworkLost() {
+        val states = MutableStateFlow(RadioNow.Attached)
+        val pin = FirstPin.Radio(NetworkKind.Wifi, SocketPin.Network(wifi, PinHandle.NetworkHandle(1L)), states)
+        lateinit var sight: NetworkSight
+        VirtualPair.with(options, sight = { clock -> sightOf(pin, NetworkMonitor.AlwaysAvailable, clock).also { sight = it } }) { pair ->
+            val watching = Job(coroutineContext[Job])
+            CoroutineScope(coroutineContext + watching).watchRadio(pin, sight, coroutineContext + watching) {
+                pair.client.connection.network(NetworkChange.PinnedLost)
+            }
+            settle()
+            pair.runFor(2.seconds)
+            states.value = RadioNow.Lost
+            settle()
+            pair.runUntil(within = 1.seconds) { pair.client.connection.end() is EdgeEnd.Ended }
+            val ended = assertIs<EdgeEnd.Ended>(pair.client.connection.end())
+            assertSame(ConnEnd.NetworkLost, ended.end, "a lost radio ends the connection at once, well before its 30 s idle timeout")
+            val atEnd = assertIs<NetworkAtClose.Observed>(ended.network)
+            assertEquals(NetworkState.Offline, atEnd.observation.state)
             watching.cancel()
         }
     }

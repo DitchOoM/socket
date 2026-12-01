@@ -1,9 +1,5 @@
 package com.ditchoom.socket.quic.core.edge
 
-import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.quic.MigrationPolicy
 import com.ditchoom.socket.quic.PathKey
@@ -21,8 +17,6 @@ import com.ditchoom.socket.quic.QuicheConfig
 import com.ditchoom.socket.quic.SimQuicConfigCalls
 import com.ditchoom.socket.quic.StubQuicheApi
 import com.ditchoom.socket.quic.applyQuicOptions
-import com.ditchoom.socket.quic.core.conn.AccessGuard
-import com.ditchoom.socket.quic.core.conn.MismatchResponse
 import com.ditchoom.socket.quic.core.conn.MoveAsk
 import com.ditchoom.socket.quic.core.conn.MoveRefusal
 import com.ditchoom.socket.quic.core.demux.withCoreEchoServer
@@ -35,7 +29,6 @@ import com.ditchoom.socket.quic.core.udp.PinHandle
 import com.ditchoom.socket.quic.core.udp.Pinning
 import com.ditchoom.socket.quic.core.udp.SocketPin
 import com.ditchoom.socket.quic.core.udp.Thrown
-import com.ditchoom.socket.quic.loadQuicheApi
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
 import com.ditchoom.socket.transport.NetworkId
 import com.ditchoom.socket.transport.NetworkKind
@@ -58,59 +51,12 @@ import kotlin.time.Duration.Companion.seconds
  * with one whose pin is a JDK channel pin, as `Network.bindSocket` is.
  */
 class CorePinnedRadioTests {
-    /** A radio source that records what it was asked, pins each channel through [pinning], and counts its releases. */
-    private class FakeRadios(
-        private val pinning: (java.nio.channels.DatagramChannel) -> Pinning = { Pinning.Pinned },
-        private val answer: (NetworkKind.Radio, SocketPin.Network) -> RadioTaken = { _, pin -> RadioTaken.Attached(pin) {} },
-    ) {
-        val asked = ArrayList<NetworkKind.Radio>()
-
-        /** Whether each channel pinned was still unbound, in order. */
-        val pinnedUnbound = ArrayList<Boolean>()
-        var releases = 0
-
-        val source =
-            RadioSource.Pinnable(setOf(NetworkKind.Wifi, NetworkKind.Cellular)) { radio, _ ->
-                asked += radio
-                val pin =
-                    SocketPin.Network(
-                        NetworkId.Link(radio, HANDLE),
-                        PinHandle.Channel { channel ->
-                            pinnedUnbound += channel.localAddress == null
-                            pinning(channel)
-                        },
-                    )
-                when (val taken = answer(radio, pin)) {
-                    is RadioTaken.Attached -> RadioTaken.Attached(taken.pin) { releases++ }
-                    is RadioTaken.Unavailable -> taken
-                }
-            }
-    }
-
     private suspend fun connect(
         port: Int,
         options: QuicOptions,
         radios: RadioSource,
         loops: LoopSet = jdkLoops,
-    ): CoreClient =
-        onIo {
-            coreConnect(
-                loops = loops,
-                mismatch = MismatchResponse.Fail,
-                host = LOOPBACK,
-                port = port,
-                serverName = "localhost",
-                options = options,
-                factory = BufferFactory.Default,
-                api = loadQuicheApi(),
-                timeout = WAIT,
-                readPolicy = ReadPolicy.Bounded(WAIT),
-                writePolicy = WritePolicy.Bounded(WAIT),
-                flight = TEST_FLIGHT,
-                access = AccessGuard.Unguarded,
-                radios = radios,
-            )
-        }
+    ): CoreClient = pinnedConnect(port, options, radios, loops)
 
     /** The JDK stack's loops, whose sockets a channel pin pins, as Android's JDK stack pins with `Network.bindSocket`. */
     private val jdkLoops = LoopSet(1, stack = jdkStackOfThisRuntime())
@@ -131,24 +77,24 @@ class CorePinnedRadioTests {
             }
             val nativeLoops = LoopSet(1, stack = native)
             try {
-                var releases = 0
                 val handles =
-                    RadioSource.Pinnable(setOf(NetworkKind.Wifi)) { radio, _ ->
-                        RadioTaken.Attached(
+                    FakeRadios(answer = { radio, _, radios ->
+                        RadioAnswer.Attached(
                             SocketPin.Network(NetworkId.Link(radio, HANDLE), PinHandle.NetworkHandle(HANDLE)),
-                        ) { releases++ }
-                    }
+                            radios.states,
+                        )
+                    })
                 val failure =
                     assertFailsWith<PinnedRadioUnavailableException> {
                         connect(
                             UNUSED_PORT,
                             coreTestOptions.copy(migration = MigrationPolicy.Pinned(NetworkKind.Wifi)),
-                            handles,
+                            handles.source,
                             nativeLoops,
                         )
                     }
                 assertIs<PinnedRadioUnavailable.NoPath>(failure.reason)
-                assertEquals(1, releases)
+                assertEquals(1, handles.releases)
             } finally {
                 nativeLoops.close()
             }
@@ -208,13 +154,14 @@ class CorePinnedRadioTests {
     @Test
     fun aRadioWithNoPathFailsTheConnectTypedAndLetsTheRequestGo() =
         quiche {
-            val unattached = FakeRadios(answer = { _, _ -> RadioTaken.Unavailable(PinnedRadioUnavailable.NotAttached(WAIT)) })
+            val unattached = FakeRadios(answer = { _, _, _ -> RadioAnswer.Unavailable(PinnedRadioUnavailable.NotAttached(WAIT)) })
             val absent =
                 assertFailsWith<PinnedRadioUnavailableException> {
                     connect(UNUSED_PORT, coreTestOptions.copy(migration = MigrationPolicy.Pinned(NetworkKind.Cellular)), unattached.source)
                 }
             assertEquals(NetworkKind.Cellular, absent.radio)
             assertEquals(PinnedRadioUnavailable.NotAttached(WAIT), absent.reason)
+            assertEquals(1, unattached.releases, "an unanswered request is let go with the failed connect")
 
             val gone = IOException("network gone")
             val refused = FakeRadios(pinning = { Pinning.Refused(Thrown(gone)) })
@@ -251,7 +198,7 @@ class CorePinnedRadioTests {
     /** A radio the runtime cannot pin, and a connection on a lent channel, are refused typed by the verdict. */
     @Test
     fun theVerdictRefusesARadioTheRuntimeCannotPinAndALentChannel() {
-        val wifiOnly = RadioSource.Pinnable(setOf(NetworkKind.Wifi)) { _, _ -> throw AssertionError("a verdict asks no radio") }
+        val wifiOnly = RadioSource.Pinnable(setOf(NetworkKind.Wifi)) { throw AssertionError("a verdict asks no radio") }
         val pinned = { radio: NetworkKind.Radio -> QuicOptions(alpnProtocols = listOf("test"), migration = MigrationPolicy.Pinned(radio)) }
         assertSame(OptionVerdict.Honoured, verdictOn(pinned(NetworkKind.Wifi), radios = wifiOnly))
         assertEquals(

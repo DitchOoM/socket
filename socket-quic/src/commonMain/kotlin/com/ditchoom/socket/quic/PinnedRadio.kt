@@ -21,8 +21,9 @@ sealed interface PinnedRadioUnavailable {
 
     /**
      * The platform refused to request the radio's network; [cause] is its exception. Android, when the
-     * merged manifest lacks `android.permission.CHANGE_NETWORK_STATE`; Apple, when the user turned the
-     * radio's data off for this app.
+     * merged manifest lacks `android.permission.CHANGE_NETWORK_STATE`, or the app already holds the 100
+     * network requests Android allows it; Apple's 4.x engine, when the user turned the radio's data off
+     * for this app (the core ends that connect as [QuicConnectionEnd.AccessDenied], naming the access).
      */
     data class NotPermitted(
         val cause: Throwable,

@@ -39,8 +39,10 @@ internal suspend fun connectOnTheCore(
     transport: TransportConfig,
     timeout: Duration,
     factory: BufferFactory,
+    radios: RadioSource = radioSourceOfThisRuntime,
+    loops: LoopSet = LoopSet.shared,
 ): QuicConnect<CoreQuicConnection> {
-    when (val verdict = verdictOn(options)) {
+    when (val verdict = verdictOn(options, radios = radios)) {
         is OptionVerdict.Refused -> return QuicConnect.Refused(verdict.refusal)
         is OptionVerdict.Honoured -> Unit
     }
@@ -49,7 +51,7 @@ internal suspend fun connectOnTheCore(
         peer.raceCandidates(
             transport,
             close = { late: CoreQuicConnection -> late.close(QuicCloseChoice.Immediate()) },
-            attempt = { endpoint -> connectOne(endpoint, peer.serverName, options, api, timeout, factory) },
+            attempt = { endpoint -> connectOne(endpoint, peer.serverName, options, api, timeout, factory, radios, loops) },
         )
     return QuicConnect.Connected(raced.connection, raced.candidateRace)
 }
@@ -62,9 +64,13 @@ private suspend fun connectOne(
     api: QuicheApi,
     timeout: Duration,
     factory: BufferFactory,
+    radios: RadioSource,
+    loops: LoopSet,
 ): CoreQuicConnection {
     val client =
         coreConnect(
+            loops = loops,
+            radios = radios,
             host = endpoint.address.ip,
             port = endpoint.port,
             serverName = serverName,

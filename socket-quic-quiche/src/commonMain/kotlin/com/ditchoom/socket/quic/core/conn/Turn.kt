@@ -153,6 +153,7 @@ internal class Turn(
             NetworkStep.Nudge -> c.networkUsable(now)
             NetworkStep.Wait -> Unit
             NetworkStep.End -> finish(now, ConnEnd.LocalAddressGone)
+            NetworkStep.Lost -> finish(now, ConnEnd.NetworkLost)
         }
     }
 

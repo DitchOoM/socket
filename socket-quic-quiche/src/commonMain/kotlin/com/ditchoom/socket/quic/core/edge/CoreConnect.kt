@@ -26,6 +26,7 @@ import com.ditchoom.socket.quic.core.conn.AccessGuard
 import com.ditchoom.socket.quic.core.conn.ClientTokens
 import com.ditchoom.socket.quic.core.conn.FlightSize
 import com.ditchoom.socket.quic.core.conn.MismatchResponse
+import com.ditchoom.socket.quic.core.conn.NetworkChange
 import com.ditchoom.socket.quic.core.conn.accessGuardOfThisPlatform
 import com.ditchoom.socket.quic.core.conn.sendsAccess
 import com.ditchoom.socket.quic.core.life.QuicheConnRef
@@ -183,7 +184,7 @@ private suspend fun OnSetupLane.connectOnLane(
     moved(opened)
     val local = socket.local()
     val monitor = resolveNetworkMonitor(options.networkMonitor)
-    val sight = sightOf(monitor, running.loop.clock)
+    val sight = sightOf(pin, monitor, running.loop.clock)
     val openedOn = pin.networkOr(monitor.state.value.networkId)
     val handshake = clientHandshakeRule(options, linkClassOf(openedOn))
     val peerSockAddr = codec.encodeToNative(peer, factory)
@@ -268,14 +269,16 @@ private suspend fun OnSetupLane.connectOnLane(
     // Placing the endpoint hands the memory to the loop, whose release of the connection frees it, whatever happens next.
     moved(ClientSetup.Started(started))
     built.start()
-    scope.watchForEnd(monitor, sight)
-    // A pinned connection stays on its radio's network whatever the default route does: no feed moves it.
+    // A pinned connection stays on its radio's network whatever the default route does: no feed moves it, and the loss of
+    // that network ends it.
     when (pin) {
-        is FirstPin.Default ->
+        is FirstPin.Default -> {
+            scope.watchForEnd(monitor, sight)
             ride.followsNetwork {
                 scope.feedNetwork(monitor, ClientFeed(connection, built), { routeSource(route) }, onMoveOf(options.migration))
             }
-        is FirstPin.Radio -> Unit
+        }
+        is FirstPin.Radio -> scope.watchRadio(pin, sight) { connection.network(NetworkChange.PinnedLost) }
     }
     return started
 }

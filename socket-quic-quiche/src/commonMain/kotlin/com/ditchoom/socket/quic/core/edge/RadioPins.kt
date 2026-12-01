@@ -13,43 +13,18 @@ import com.ditchoom.socket.quic.core.udp.SocketPin
 import com.ditchoom.socket.quic.core.udp.nativePin
 import com.ditchoom.socket.transport.NetworkId
 import com.ditchoom.socket.transport.NetworkKind
+import kotlinx.coroutines.flow.Flow
 import kotlin.time.Duration
-
-/** Where a connection pinned to a radio gets that radio's network on this runtime. */
-internal sealed interface RadioSource {
-    /** No socket can be pinned to a radio here: [MigrationPolicy.Pinned] is refused typed. */
-    data object None : RadioSource
-
-    /** A socket can be pinned to each of [radios]; [take] waits up to its bound for one's network and holds it until released. */
-    class Pinnable(
-        val radios: Set<NetworkKind.Radio>,
-        val take: suspend (NetworkKind.Radio, Duration) -> RadioTaken,
-    ) : RadioSource
-}
-
-/** What asking for a radio's network answered. */
-internal sealed interface RadioTaken {
-    /** The radio's network, which [pin] pins a socket to, held until [release] runs (once). */
-    class Attached(
-        val pin: SocketPin.Network,
-        val release: () -> Unit,
-    ) : RadioTaken
-
-    class Unavailable(
-        val reason: PinnedRadioUnavailable,
-    ) : RadioTaken
-}
-
-/** Android requests either radio's network; Apple requires either interface type; a desktop JVM and Linux pin none. */
-internal expect val radioSourceOfThisRuntime: RadioSource
 
 /** How a client's first socket opens: on the default route, or pinned to [radio]'s network. */
 internal sealed interface FirstPin {
     data object Default : FirstPin
 
+    /** Pinned to [radio]'s network, which [pin] names; [states] says each time it is still attached or lost. */
     class Radio(
         val radio: NetworkKind.Radio,
         val pin: SocketPin.Network,
+        val states: Flow<RadioNow>,
     ) : FirstPin
 }
 
@@ -102,9 +77,10 @@ private fun notPinnable(
 ) = OptionVerdict.Refused(QuicRefusal.RadioNotPinnable(radio, reason))
 
 /**
- * The first socket's pin under [policy]: none, or the network of the pinned radio, taken from [source] within [bound] and
- * released with [memory]. A radio with no network raises [Raised.RadioUnavailable]. [verdictOn] refused every radio
- * [source] cannot pin, so one that is not pinnable here is not asked.
+ * The first socket's pin under [policy]: none, or the network of the pinned radio, asked of [source] and waited for up to
+ * [bound]. The request is handed to [memory] before the wait, so a connect cancelled while it waits lets it go with the
+ * rest of its setup, and a failed or ended one with its memory. A radio with no network raises [Raised.RadioUnavailable].
+ * [verdictOn] refused every radio [source] cannot pin, so one that is not pinnable here is not asked.
  */
 internal suspend fun firstPinOf(
     policy: MigrationPolicy,
@@ -117,12 +93,15 @@ internal suspend fun firstPinOf(
         is MigrationPolicy.Pinned ->
             when (source) {
                 is RadioSource.None -> FirstPin.Default
-                is RadioSource.Pinnable ->
-                    when (val taken = source.take(policy.radio, bound)) {
-                        is RadioTaken.Attached -> FirstPin.Radio(policy.radio, taken.pin).also { memory.alsoReleases(taken.release) }
-                        is RadioTaken.Unavailable ->
-                            raise(Raised.RadioUnavailable(policy.radio, taken.reason), QuicCloseCircumstance.HandshakeFailed)
+                is RadioSource.Pinnable -> {
+                    val request = source.open(policy.radio)
+                    memory.alsoReleases(request.release)
+                    when (val answer = request.answer(bound)) {
+                        is RadioAnswer.Attached -> FirstPin.Radio(policy.radio, answer.pin, answer.states)
+                        is RadioAnswer.Unavailable ->
+                            raise(Raised.RadioUnavailable(policy.radio, answer.reason), QuicCloseCircumstance.HandshakeFailed)
                     }
+                }
             }
     }
 
@@ -141,16 +120,30 @@ internal fun FirstPin.nativeNetwork(): NativeNetwork =
             }
     }
 
-/** A native first socket [refusal] refused: under a pin, a pin the platform refused is the radio offering no path. */
+/**
+ * A native first socket [refusal] refused: under a pin, a pin the platform refused, or no route to the peer from the
+ * radio's network (its address family, say), is the radio offering no path.
+ */
 internal fun FirstPin.nativeRefused(refusal: NativeSocketRefusal): Raised =
     when (this) {
         is FirstPin.Default -> Raised.SocketRefused(refusal)
         is FirstPin.Radio ->
-            if (refusal.refusal == SocketRefusal.EPinRefused || refusal.refusal == SocketRefusal.EUnpinnable) {
-                noPath(refusal)
-            } else {
-                Raised.SocketRefused(refusal)
+            when (refusal.refusal) {
+                SocketRefusal.EPinRefused, SocketRefusal.EUnpinnable, SocketRefusal.ENetUnreach, SocketRefusal.EHostUnreach ->
+                    noPath(refusal)
+                SocketRefusal.EAgain, SocketRefusal.EMsgSize, SocketRefusal.EConnRefused, SocketRefusal.ENoBufs, SocketRefusal.EAcces,
+                SocketRefusal.EBadF, SocketRefusal.EIo, SocketRefusal.EAddrInUse, SocketRefusal.EAddrNotAvail, SocketRefusal.EAfNoSupport,
+                SocketRefusal.ENoMem, SocketRefusal.EInval, SocketRefusal.ENoProtoOpt, SocketRefusal.ENoSys, SocketRefusal.EPerm,
+                SocketRefusal.EPipe, SocketRefusal.Unmapped,
+                -> Raised.SocketRefused(refusal)
             }
+    }
+
+/** A JDK first socket whose bind or connect [failed]: under a pin, the radio offering no path to the peer. */
+internal fun FirstPin.jdkOpenFailed(failed: Exception): Raised =
+    when (this) {
+        is FirstPin.Default -> Raised.Thrown(failed)
+        is FirstPin.Radio -> noPath(failed)
     }
 
 /** A pin the platform refused on the first socket, for [cause]: the radio offers no path. */

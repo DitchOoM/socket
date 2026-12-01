@@ -100,6 +100,6 @@ class OptionVerdictTests {
     private companion object {
         /** A runtime that pins either radio; a verdict asks it for none. */
         val PINS_EVERY_RADIO =
-            RadioSource.Pinnable(setOf(NetworkKind.Wifi, NetworkKind.Cellular)) { _, _ -> throw AssertionError("a verdict asks no radio") }
+            RadioSource.Pinnable(setOf(NetworkKind.Wifi, NetworkKind.Cellular)) { throw AssertionError("a verdict asks no radio") }
     }
 }

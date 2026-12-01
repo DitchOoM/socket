@@ -8,6 +8,7 @@ import com.ditchoom.socket.quic.SocketRefusal
 import com.ditchoom.socket.quic.core.loop.LoopIo
 import com.ditchoom.socket.quic.core.ready.SocketRef
 import com.ditchoom.socket.quic.core.ready.SocketRefs
+import com.ditchoom.socket.quic.core.udp.ChannelConnect
 import com.ditchoom.socket.quic.core.udp.DontFragment
 import com.ditchoom.socket.quic.core.udp.JdkBacked
 import com.ditchoom.socket.quic.core.udp.JdkBytes
@@ -19,6 +20,7 @@ import com.ditchoom.socket.quic.core.udp.SendView
 import com.ditchoom.socket.quic.core.udp.SocketBuffers
 import com.ditchoom.socket.quic.core.udp.SocketPeer
 import com.ditchoom.socket.quic.core.udp.applyTo
+import com.ditchoom.socket.quic.core.udp.connectChannel
 import com.ditchoom.socket.quic.core.udp.forbidFragmentation
 import com.ditchoom.socket.quic.core.udp.pinned
 import com.ditchoom.socket.quic.core.udp.toPathKey
@@ -51,7 +53,11 @@ internal actual fun openJdkSocket(
         pinFirst(channel, pin)
         channel.bind(bind.toInetSocketAddress() ?: unresolved())
         when (peer) {
-            is SocketPeer.Connected -> channel.connect(peer.peer.toInetSocketAddress() ?: unresolved())
+            is SocketPeer.Connected ->
+                when (val connected = connectChannel(channel, peer.peer.toInetSocketAddress() ?: unresolved())) {
+                    is ChannelConnect.Connected -> Unit
+                    is ChannelConnect.Refused -> raise(pin.jdkOpenFailed(connected.thrown), QuicCloseCircumstance.HandshakeFailed)
+                }
             is SocketPeer.Unconnected -> Unit
         }
         channel.configureBlocking(false)

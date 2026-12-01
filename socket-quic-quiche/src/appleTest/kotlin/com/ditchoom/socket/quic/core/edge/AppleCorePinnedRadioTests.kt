@@ -48,7 +48,7 @@ class AppleCorePinnedRadioTests {
             val source = assertIs<RadioSource.Pinnable>(radioSourceOfThisRuntime)
             assertEquals(setOf<NetworkKind.Radio>(NetworkKind.Wifi, NetworkKind.Cellular), source.radios)
             for ((radio, required) in listOf(NetworkKind.Wifi to NwInterface.Wifi, NetworkKind.Cellular to NwInterface.Cellular)) {
-                val taken = assertIs<RadioTaken.Attached>(source.take(radio, 1.seconds))
+                val taken = assertIs<RadioAnswer.Attached>(source.open(radio).answer(1.seconds))
                 assertEquals(NetworkId.KindOnly(radio), taken.pin.id)
                 assertSame(required, taken.pin.nwInterface())
             }
