@@ -10,15 +10,16 @@ import kotlin.test.assertFailsWith
 /** socket-http3 refuses WebTransport in this release; the native provider raises that refusal as its neutral failure. */
 class Http3WebTransportRefusalTest {
     @Test
-    fun theNativeProviderRaisesHttp3sRefusalAsNotEnabledLocally() {
-        assertEquals(
-            WebTransportFailure.NotEnabledLocally,
-            WebTransportConnect.Refused(WebTransportRefusal.NotInThisRelease).toNeutralFailure(),
-        )
-        val raised =
-            assertFailsWith<WebTransportException> {
-                recordedBlocking { webTransportSupport().connect("https://localhost:4433/wt", WebTransportOptions()) }
-            }
-        assertEquals(WebTransportFailure.NotEnabledLocally, raised.failure)
-    }
+    fun theNativeProviderRaisesHttp3sRefusalAsNotEnabledLocally() =
+        recordedBlocking {
+            assertEquals(
+                WebTransportFailure.NotEnabledLocally,
+                WebTransportConnect.Refused(WebTransportRefusal.NotInThisRelease).toNeutralFailure(),
+            )
+            val raised =
+                assertFailsWith<WebTransportException> {
+                    webTransportSupport().connect("https://localhost:4433/wt", WebTransportOptions())
+                }
+            assertEquals(WebTransportFailure.NotEnabledLocally, raised.failure)
+        }
 }
