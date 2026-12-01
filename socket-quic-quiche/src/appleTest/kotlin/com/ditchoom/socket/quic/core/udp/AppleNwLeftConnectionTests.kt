@@ -7,6 +7,7 @@ import com.ditchoom.socket.quic.ApplePosixUdp
 import com.ditchoom.socket.quic.NwTeardown
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.SendTarget
+import com.ditchoom.socket.quic.core.edge.FirstPin
 import com.ditchoom.socket.quic.core.edge.NwConnector
 import com.ditchoom.socket.quic.core.edge.connect
 import com.ditchoom.socket.quic.core.pool.FixedPool
@@ -43,7 +44,7 @@ class AppleNwLeftConnectionTests {
                 }
             try {
                 ApplePosixUdp.setReceiveTimeout(peer, RECEIVE_WAIT_MILLIS)
-                val socket = NwConnector().connect("127.0.0.1", ApplePosixUdp.boundPortOf(peer))
+                val socket = NwConnector().connect("127.0.0.1", ApplePosixUdp.boundPortOf(peer), FirstPin.Default)
                 val first = socket.socket.connection
                 val io = with(socket.socket) { NwIo(connection, life, this.peer, host, port, {}) }
                 io.start()
