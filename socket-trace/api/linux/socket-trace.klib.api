@@ -819,6 +819,7 @@ final object com.ditchoom.socket.testkit.trace/FlightEvidence { // com.ditchoom.
     final fun add(com.ditchoom.socket.testkit.trace/KeptRecord) // com.ditchoom.socket.testkit.trace/FlightEvidence.add|add(com.ditchoom.socket.testkit.trace.KeptRecord){}[0]
     final fun current(): com.ditchoom.socket.testkit.trace/Evidence // com.ditchoom.socket.testkit.trace/FlightEvidence.current|current(){}[0]
     final fun keep(): com.ditchoom.socket.testkit.trace/KeepStart // com.ditchoom.socket.testkit.trace/FlightEvidence.keep|keep(){}[0]
+    final fun kept(): kotlin.collections/List<com.ditchoom.socket.testkit.trace/KeptRecord> // com.ditchoom.socket.testkit.trace/FlightEvidence.kept|kept(){}[0]
     final fun release(): kotlin.collections/List<com.ditchoom.socket.testkit.trace/KeptRecord> // com.ditchoom.socket.testkit.trace/FlightEvidence.release|release(){}[0]
 }
 

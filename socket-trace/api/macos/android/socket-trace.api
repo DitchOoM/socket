@@ -256,6 +256,7 @@ public final class com/ditchoom/socket/testkit/trace/FlightEvidence {
 	public final fun add (Lcom/ditchoom/socket/testkit/trace/KeptRecord;)V
 	public final fun current ()Lcom/ditchoom/socket/testkit/trace/Evidence;
 	public final fun keep ()Lcom/ditchoom/socket/testkit/trace/KeepStart;
+	public final fun kept ()Ljava/util/List;
 	public final fun release ()Ljava/util/List;
 }
 
