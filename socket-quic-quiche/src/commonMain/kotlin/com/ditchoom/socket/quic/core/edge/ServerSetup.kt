@@ -18,6 +18,7 @@ import com.ditchoom.socket.quic.core.demux.Admission
 import com.ditchoom.socket.quic.core.demux.ChunkMade
 import com.ditchoom.socket.quic.core.demux.Demux
 import com.ditchoom.socket.quic.core.demux.DemuxScratch
+import com.ditchoom.socket.quic.core.demux.EarlyHold
 import com.ditchoom.socket.quic.core.demux.InitialBacklog
 import com.ditchoom.socket.quic.core.demux.ServerConfig
 import com.ditchoom.socket.quic.core.demux.ServerParts
@@ -125,7 +126,7 @@ internal class ServerSetup(
                 CallerSend(i, SendBatch(memory.native(callerLimits.maxDatagrams * MAX_DATAGRAM), callerLimits, lane = i + 1))
             }
         val receiveBuffers = List(limits.maxDatagrams) { ReceiveBuffer(it, memory.native(MAX_DATAGRAM)) }
-        val backlog = InitialBacklog(config.admission.backlog) { backlogChunk() }
+        val backlog = InitialBacklog(config.admission.backlog) { chunkOf(InitialBacklog.CHUNK_BYTES) }
         val scratch =
             DemuxScratch(
                 memory.native(DemuxScratch.FIELDS_BYTES),
@@ -246,7 +247,7 @@ internal class ServerSetup(
                 local,
                 localKey,
             )
-        val admission = Admission(api, config.admission, backlog, parts, edge.hooks, hold, ids, counts)
+        val admission = Admission(api, config.admission, backlog, EarlyHold { chunkOf(EarlyHold.BYTES) }, parts, edge.hooks, hold, ids, counts)
         val demux = Demux(admission, Stateless(api, tokens, ids, localKey, counts), scratch, loop.port, clock, counts, parts.rules.close)
         val stopped = CompletableDeferred<Unit>()
         val finished =
@@ -276,8 +277,8 @@ internal class ServerSetup(
     }
 
     /** A chunk of the Initial backlog: at setup, then on the loop thread, which owns [memory] from its start. */
-    private fun backlogChunk(): ChunkMade =
-        when (val made = memory.more(InitialBacklog.CHUNK_BYTES)) {
+    private fun chunkOf(bytes: Int): ChunkMade =
+        when (val made = memory.more(bytes)) {
             is Addressed.Native -> ChunkMade.Made(made.bytes)
             is Addressed.NotAddressable -> ChunkMade.Refused
         }

@@ -164,9 +164,12 @@ internal class Demux(
     ) {
         when (header.read(datagram, length)) {
             Wire.Short -> deliver(datagram, length, from, at) { counts.unknownDropped() }
-            // A long-header datagram for no connection waits behind the Initials held for admission: the 0-RTT a client
-            // sent with its Initial reaches the connection that Initial starts. One no admitted Initial claims is dropped.
-            Wire.OtherV1 -> deliver(datagram, length, from, at) { heldOrDropped(datagram, length, from, to) }
+            // A long-header datagram for no connection waits with the held Initial whose id it names ([EarlyHold]): the
+            // 0-RTT a client sent with its Initial reaches the connection that Initial starts. Any other is dropped.
+            Wire.OtherV1 ->
+                deliver(datagram, length, from, at) {
+                    if (mode == Mode.Receiving) admission.holdEarly(header.cid, datagram, length, from) else counts.unknownDropped()
+                }
             Wire.InitialV1 ->
                 when (val route = table.find(header.cid)) {
                     is Route<ServerPeer> -> deliverTo(route.owner, datagram, length, from, at)
@@ -192,13 +195,6 @@ internal class Demux(
         is Route<ServerPeer> -> deliverTo(route.owner, datagram, length, from, at)
         is RouteLink.End -> unrouted()
     }
-
-    private fun heldOrDropped(
-        datagram: NativeBytes,
-        length: Int,
-        from: PathKey,
-        to: ArrivedOn,
-    ) = if (mode == Mode.Receiving && admission.backlog.size > 0) admission.hold(datagram, length, from, to) else counts.unknownDropped()
 
     private fun deliverTo(
         peer: ServerPeer,
@@ -241,7 +237,7 @@ internal class Demux(
         at: Nanos,
     ) {
         when (mode) {
-            Mode.Receiving -> return admission.hold(datagram, length, from, to)
+            Mode.Receiving -> return admission.hold(header.cid, datagram, length, from, to)
             Mode.Admitting -> Unit
         }
         val accepted =
@@ -260,6 +256,8 @@ internal class Demux(
         peer.listedAt(peers.size)
         peers.add(peer)
         peer.conn.received(datagram, length, from, at, SocketTicket.FIRST)
+        val early = admission.early
+        while (early.take(header.cid) == EarlyHeld.Yes) deliverTo(peer, early.taken(), early.takenLength(), early.takenFrom(), at)
     }
 
     /** [peer] ended: its routes go, and its memory is released once nobody is inside it. */

@@ -212,6 +212,7 @@ internal class ServerRig(
             api,
             bounds,
             InitialBacklog(backlog) { ChunkMade.Made(nativeBytes(InitialBacklog.CHUNK_BYTES)) },
+            EarlyHold { ChunkMade.Made(nativeBytes(EarlyHold.BYTES)) },
             parts,
             hooks,
             MemoryHold(Runnable { }),
