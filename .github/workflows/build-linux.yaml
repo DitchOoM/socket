@@ -1083,6 +1083,7 @@ jobs:
             :network-monitor:netnsJvmProbeClasspath \
             :socket-quic:jvmTest :socket-quic:testDebugUnitTest :socket-quic:jsNodeTest :socket-quic:wasmJsNodeTest :socket-quic:linuxX64Test \
             :socket-quic-quiche:jvmProcessResources :socket-quic-quiche:lincheckTest \
+            :socket-quic-quiche:testDebugUnitTest --tests 'com.ditchoom.socket.quic.core.edge.StubAndroidJarTests' \
             :socket-quic-default:jvmTest \
             :socket-quic:ktlintCheck :socket-quic-quiche:ktlintCheck :socket-quic-default:ktlintCheck \
             :socket-trace:jvmTest :socket-trace:testDebugUnitTest :socket-trace:jsNodeTest :socket-trace:wasmJsNodeTest :socket-trace:linuxX64Test :socket-trace:ktlintCheck \
