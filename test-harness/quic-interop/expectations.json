@@ -234,19 +234,9 @@
       "rebind-addr": "pass",
       "rebind-port": {
         "flaky": {
-          "why": "peer and simulator, by where the rebinding falls (run 45430954348, one failure in seven runs): the transfer ends at a rebinding, our client closes with NO_ERROR from the new port, and kwik answers that CONNECTION_CLOSE with a PATH_CHALLENGE (its qlog: close received at 10384 ms, challenge sent at 10385 ms) that no closed connection answers, which the runner fails; RFC 9000 §10.2.2 lets a draining endpoint send nothing; or (ours) the rebinding drops the 15 datagrams in flight to us just after our client acked, and our client, with a request outstanding and nothing of its own in flight, stays silent, so kwik never learns our new port and retransmits only to the old one, which the simulator drops as an unknown binding, until our idle timeout; the client's silence probe (PathLiveness, ported in X5) removes this branch",
+          "why": "peer and simulator, by where the rebinding falls (run 45430954348, one failure in seven runs): the transfer ends at a rebinding, our client closes with NO_ERROR from the new port, and kwik answers that CONNECTION_CLOSE with a PATH_CHALLENGE (its qlog: close received at 10384 ms, challenge sent at 10385 ms) that no closed connection answers, which the runner fails; RFC 9000 §10.2.2 lets a draining endpoint send nothing",
           "signature": {
-            "kind": "any-of",
-            "signatures": [
-              {
-                "kind": "peer-challenge-never-reached-our-open-connection"
-              },
-              {
-                "kind": "peer-move-never-reached-us",
-                "idle_s": 30,
-                "ended_by": "our-idle-timeout"
-              }
-            ]
+            "kind": "peer-challenge-never-reached-our-open-connection"
           }
         }
       },
@@ -268,7 +258,16 @@
       "keyupdate": "unsupported",
       "longrtt": "pass",
       "multiplexing": "pass",
-      "rebind-addr": "pass",
+      "rebind-addr": {
+        "flaky": {
+          "why": "peer and simulator: at the address rebind lsquic sends one PATH_CHALLENGE to the new address and keeps sending to the old one, which the simulator drops as an unknown binding; the simulator's full 25-packet queue drops that challenge in front of lsquic's in-flight data, lsquic never repeats it, so it answers our client's on-time probes from the new address only at the old one until our idle timeout (run 46669779684, attempt 1 and retry: one 44-byte datagram to the new address in the server-side capture, none in the client-side one; repeat 2, whose challenge was delivered 63 ms later, passed)",
+          "signature": {
+            "kind": "peer-packets-lost-while-we-probed-on-time",
+            "ended_by": "our-idle-timeout",
+            "idle_s": 30
+          }
+        }
+      },
       "rebind-port": "pass",
       "resumption": "pass",
       "retry": "pass",
@@ -817,9 +816,7 @@
       "transfer": "pass"
     },
     "nginx": {
-      "active-migration": {
-        "known-failure": "unclassified: move 1 fails path validation in both runs (nginx limit 2)"
-      },
+      "active-migration": "pass",
       "transfer": "pass"
     },
     "ngtcp2": {
@@ -890,9 +887,7 @@
       "handshakecorruption": "unsupported",
       "handshakeloss": "unsupported",
       "ipv6": "unsupported",
-      "keyupdate": {
-        "flaky": "unproven: not yet measured. The peer client starts key updates against our server; the cell is non-gating until a run records its result and a failure signature"
-      },
+      "keyupdate": "unsupported",
       "longrtt": "unsupported",
       "multiplexing": "unsupported",
       "rebind-addr": "unsupported",
@@ -1004,9 +999,7 @@
         }
       },
       "ipv6": "pass",
-      "keyupdate": {
-        "flaky": "unproven: not yet measured. The peer client starts key updates against our server; the cell is non-gating until a run records its result and a failure signature"
-      },
+      "keyupdate": "unsupported",
       "longrtt": "pass",
       "multiplexing": "pass",
       "rebind-addr": "pass",
@@ -1070,9 +1063,7 @@
         }
       },
       "ipv6": "pass",
-      "keyupdate": {
-        "flaky": "unproven: not yet measured. The peer client starts key updates against our server; the cell is non-gating until a run records its result and a failure signature"
-      },
+      "keyupdate": "unsupported",
       "longrtt": "pass",
       "multiplexing": "pass",
       "rebind-addr": {
@@ -1254,9 +1245,7 @@
         }
       },
       "ipv6": "pass",
-      "keyupdate": {
-        "flaky": "unproven: not yet measured. The peer client starts key updates against our server; the cell is non-gating until a run records its result and a failure signature"
-      },
+      "keyupdate": "unsupported",
       "longrtt": "pass",
       "multiplexing": "pass",
       "rebind-addr": "pass",
@@ -1405,9 +1394,7 @@
         }
       },
       "ipv6": "pass",
-      "keyupdate": {
-        "flaky": "unproven: not yet measured. The peer client starts key updates against our server; the cell is non-gating until a run records its result and a failure signature"
-      },
+      "keyupdate": "unsupported",
       "longrtt": "pass",
       "multiplexing": "pass",
       "rebind-addr": "pass",

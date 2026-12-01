@@ -745,7 +745,7 @@ check_kind "no unanswered challenge is not the signature" "$unchallenged" our-cl
 check_kind "a request of ours left unfinished is not the signature" "$unchallenged" our-client "$(sed 's/"our_streams_unfinished": 0/"our_streams_unfinished": 1/' "$closed")" NotMatched
 stalled='{"kind":"peer-move-never-reached-us","ended_by":"our-idle-timeout","idle_s":30}'
 check_kind "a flight lost to the rebinding, then 30 s of silence" "$stalled" our-client "$(cat "$rebind/stalled-after-rebind.evidence.json")" Matched
-expect "kwik rebind-port expects both of its failures" "$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["our-client"]["kwik"]["rebind-port"]["flaky"]["signature"]; print(sorted(x["kind"] for x in s["signatures"]))' "$here/../../../test-harness/quic-interop/expectations.json")" "['peer-challenge-never-reached-our-open-connection', 'peer-move-never-reached-us']"
+expect "kwik rebind-port allows only the challenge kwik sends after our close" "$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["our-client"]["kwik"]["rebind-port"]["flaky"]["signature"]; print(s["kind"])' "$here/../../../test-harness/quic-interop/expectations.json")" "peer-challenge-never-reached-our-open-connection"
 
 # The extractor counts the challenges that reached our connection and the responses it sent, and the runner's
 # verdict on a challenge that got no response.
