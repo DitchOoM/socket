@@ -21,13 +21,8 @@ import kotlin.time.Duration.Companion.nanoseconds
  * how long its state had held.
  */
 internal sealed interface NetworkSight {
-    /** The network at this moment, as the end freezes it. */
-    fun atEnd(): NetworkAtClose
-
     /** No monitor watches this connection: a server's, or one on a monitor that never changes. */
-    data object Unobserved : NetworkSight {
-        override fun atEnd(): NetworkAtClose = NetworkAtClose.NotObserved
-    }
+    data object Unobserved : NetworkSight
 
     /**
      * The monitor's last observation, written by the one collector [watchForEnd] starts; until it emits, the state the
@@ -48,12 +43,19 @@ internal sealed interface NetworkSight {
             last.store(Sight(observation, since))
         }
 
-        override fun atEnd(): NetworkAtClose {
+        fun now(): NetworkAtClose {
             val now = last.load()
             return NetworkAtClose.Observed(now.observation, (clock.now() - now.since).nanoseconds)
         }
     }
 }
+
+/** The network at this moment, as the end freezes it. */
+internal fun NetworkSight.atEnd(): NetworkAtClose =
+    when (this) {
+        is NetworkSight.Unobserved -> NetworkAtClose.NotObserved
+        is NetworkSight.Watched -> now()
+    }
 
 /** One observation and when its state began. */
 private class Sight(

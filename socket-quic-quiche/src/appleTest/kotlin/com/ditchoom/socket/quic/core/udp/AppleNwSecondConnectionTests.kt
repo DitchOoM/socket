@@ -9,6 +9,7 @@ import com.ditchoom.socket.quic.NwCreated
 import com.ditchoom.socket.quic.NwTeardown
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.SendTarget
+import com.ditchoom.socket.quic.core.edge.FirstPin
 import com.ditchoom.socket.quic.core.edge.NwConnector
 import com.ditchoom.socket.quic.core.edge.connect
 import com.ditchoom.socket.quic.core.edge.nwSocketIo
@@ -46,7 +47,7 @@ class AppleNwSecondConnectionTests {
             try {
                 ApplePosixUdp.setReceiveTimeout(receiver, RECEIVE_WAIT_MILLIS)
                 val port = ApplePosixUdp.boundPortOf(receiver)
-                val io = nwSocketIo(NwConnector().connect("127.0.0.1", port)) {}.io
+                val io = nwSocketIo(NwConnector().connect("127.0.0.1", port, FirstPin.Default)) {}.io
                 val second = SocketTicket.FIRST.next()
                 assertIs<Beside.Arriving>(io.openBeside(ANY, second, SocketPin.Default))
                 withTimeout(5.seconds) {
@@ -91,7 +92,7 @@ class AppleNwSecondConnectionTests {
             val storage = assertIs<Addressed.Native>(NativeBytes.of(BufferFactory.network().allocate(4 * SIZE))).bytes
             try {
                 ApplePosixUdp.setReceiveTimeout(receiver, RECEIVE_WAIT_MILLIS)
-                val io = nwSocketIo(NwConnector().connect("127.0.0.1", ApplePosixUdp.boundPortOf(receiver))) {}.io
+                val io = nwSocketIo(NwConnector().connect("127.0.0.1", ApplePosixUdp.boundPortOf(receiver), FirstPin.Default)) {}.io
                 val second = SocketTicket.FIRST.next()
                 io.openBeside(ANY, second, SocketPin.Default)
                 withTimeout(5.seconds) { while (io.settleBeside() !is Beside.Opened) delay(5) }
@@ -119,7 +120,7 @@ class AppleNwSecondConnectionTests {
             val storage = assertIs<Addressed.Native>(NativeBytes.of(BufferFactory.network().allocate(4 * SIZE))).bytes
             try {
                 ApplePosixUdp.setReceiveTimeout(receiver, RECEIVE_WAIT_MILLIS)
-                val io = nwSocketIo(NwConnector().connect("127.0.0.1", ApplePosixUdp.boundPortOf(receiver))) {}.io
+                val io = nwSocketIo(NwConnector().connect("127.0.0.1", ApplePosixUdp.boundPortOf(receiver), FirstPin.Default)) {}.io
                 val pin = SocketPin.Network(NetworkId.Link(NetworkKind.Cellular, 1L), PinHandle.CellularInterface)
                 assertIs<Beside.Arriving>(io.openBeside(ANY, SocketTicket.FIRST.next(), pin))
                 val settled =
@@ -155,7 +156,7 @@ class AppleNwSecondConnectionTests {
             if (Platform.osFamily != OsFamily.MACOSX) return@runBlocking
             val receiver = ApplePosixUdp.openBoundLoopbackSocket()
             try {
-                val socket = NwConnector().connect("127.0.0.1", ApplePosixUdp.boundPortOf(receiver))
+                val socket = NwConnector().connect("127.0.0.1", ApplePosixUdp.boundPortOf(receiver), FirstPin.Default)
                 val made = ArrayList<NwConnection>()
                 val io =
                     with(socket.socket) {
