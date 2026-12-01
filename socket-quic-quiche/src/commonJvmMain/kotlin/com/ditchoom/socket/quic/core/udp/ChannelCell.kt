@@ -133,6 +133,10 @@ internal class ChannelCell(
                     fresh.close()
                     return Beside.Refused(pinned.thrown)
                 }
+                is Pinning.Unpinnable -> {
+                    fresh.close()
+                    return Beside.Unpinnable
+                }
             }
             fresh.bind(bind)
             val peer = old.remoteAddress
@@ -237,12 +241,16 @@ private fun reopened(old: DatagramChannel): Opened {
     }
 }
 
-/** [channel] pinned as [pin] says, before it binds: the default route needs nothing. */
+/** [channel] pinned as [pin] says, before it binds: the default route needs nothing, and a network handle is `qnet`'s. */
 private fun pinned(
     channel: DatagramChannel,
     pin: SocketPin,
 ): Pinning =
     when (pin) {
         is SocketPin.Default -> Pinning.Pinned
-        is SocketPin.Network -> pin.handle.pin(channel)
+        is SocketPin.Network ->
+            when (val handle = pin.handle) {
+                is PinHandle.Channel -> handle.pin(channel)
+                is PinHandle.NetworkHandle -> Pinning.Unpinnable
+            }
     }

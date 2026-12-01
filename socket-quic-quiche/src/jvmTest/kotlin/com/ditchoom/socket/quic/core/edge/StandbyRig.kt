@@ -65,7 +65,7 @@ internal class ScriptedStandby(
     }
 
     fun attach(network: NetworkId = STANDBY_CELLULAR) {
-        state.value = StandbyNow.Attached(SocketPin.Network(network, PinHandle { Pinning.Pinned }))
+        state.value = StandbyNow.Attached(SocketPin.Network(network, PinHandle.Channel { Pinning.Pinned }))
     }
 }
 

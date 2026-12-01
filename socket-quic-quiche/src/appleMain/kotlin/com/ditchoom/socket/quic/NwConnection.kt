@@ -7,6 +7,7 @@ import com.ditchoom.socket.udp.nw.nw_udp_cancel
 import com.ditchoom.socket.udp.nw.nw_udp_copy_local_sockaddr
 import com.ditchoom.socket.udp.nw.nw_udp_copy_remote_sockaddr
 import com.ditchoom.socket.udp.nw.nw_udp_create_dont_fragment
+import com.ditchoom.socket.udp.nw.nw_udp_create_dont_fragment_requiring
 import com.ditchoom.socket.udp.nw.nw_udp_receive
 import com.ditchoom.socket.udp.nw.nw_udp_send
 import com.ditchoom.socket.udp.nw.nw_udp_set_state_handler
@@ -117,21 +118,46 @@ internal class NwConnection private constructor(
     }
 
     companion object {
-        /** A connection to [host]:[port] whose datagrams carry DF (RFC 9000 §14), not started; [NwCreated.Refused] when Network.framework would not make one. */
+        /**
+         * A connection to [host]:[port] whose datagrams carry DF (RFC 9000 §14), on [over], not started;
+         * [NwCreated.Refused] when Network.framework would not make one.
+         */
         fun create(
             host: String,
             port: Int,
+            over: NwInterface = NwInterface.Any,
         ): NwCreated =
-            when (val conn = nw_udp_create_dont_fragment(host, port.toString())) {
+            when (
+                val conn =
+                    when (over) {
+                        is NwInterface.Any -> nw_udp_create_dont_fragment(host, port.toString())
+                        is NwInterface.Cellular -> nw_udp_create_dont_fragment_requiring(host, port.toString(), NW_INTERFACE_CELLULAR)
+                    }
+            ) {
                 null -> NwCreated.Refused
                 else -> NwCreated.Created(NwConnection(conn))
             }
+
+        /** `nw_interface_type_cellular`. */
+        private const val NW_INTERFACE_CELLULAR = 2
 
         private const val SOCKADDR_STORAGE = 128
         private const val AF_INET6_DARWIN = 30
         private const val V4_AT = 4
         private const val V6_AT = 8
     }
+}
+
+/** Which interfaces a [NwConnection] may use. */
+internal sealed interface NwInterface {
+    /** Whichever path leads to the peer. */
+    data object Any : NwInterface
+
+    /**
+     * Only a cellular interface (`nw_parameters_set_required_interface_type`): with none, Network.framework parks the
+     * connection waiting on an unsatisfied path, which [com.ditchoom.socket.quic.core.udp.NwLife] reads as refused.
+     */
+    data object Cellular : NwInterface
 }
 
 /** What [NwConnection.create] answered. */

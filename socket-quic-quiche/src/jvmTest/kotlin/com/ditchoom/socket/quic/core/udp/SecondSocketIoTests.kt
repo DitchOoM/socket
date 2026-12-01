@@ -50,13 +50,13 @@ class SecondSocketIoTests {
     fun aJdkSecondChannelIsPinnedBeforeItBindsAndARefusedPinLeavesNoChannel() {
         val io = jdkClient(server().localAddress as InetSocketAddress)
         val pinned = ArrayList<DatagramChannel>()
-        val pin = SocketPin.Network(CELLULAR, PinHandle { channel -> Pinning.Pinned.also { pinned += channel } })
+        val pin = SocketPin.Network(CELLULAR, PinHandle.Channel { channel -> Pinning.Pinned.also { pinned += channel } })
         assertIs<Beside.Opened>(io.openBeside(LOOPBACK_ANY, SocketTicket(1), pin))
         assertTrue(pinned.single() === io.secondChannel, "the second channel was not the one pinned")
         val refusing =
             SocketPin.Network(
                 CELLULAR,
-                PinHandle { channel ->
+                PinHandle.Channel { channel ->
                     Pinning.Refused(Thrown(java.io.IOException("refused"))).also {
                         pinned +=
                             channel
@@ -68,13 +68,40 @@ class SecondSocketIoTests {
         io.close()
     }
 
-    /** qnet opens and connects a socket in one call: a pinned second socket is refused typed and nothing is opened. */
+    /** A JDK channel takes a channel pin only: a network handle, `qnet`'s form, is refused typed and leaves no channel. */
     @Test
-    fun aNativeSecondSocketPinnedToANetworkIsRefusedTyped() {
+    fun aJdkSecondChannelPinnedByANetworkHandleIsUnpinnableAndLeavesNoChannel() {
+        val io = jdkClient(server().localAddress as InetSocketAddress)
+        assertIs<Beside.Opened>(io.openBeside(LOOPBACK_ANY, SocketTicket(1), SocketPin.Default))
+        val carrying = io.secondChannel
+        val pin = SocketPin.Network(CELLULAR, PinHandle.NetworkHandle(NETWORK_HANDLE))
+        assertIs<Beside.Unpinnable>(io.openBeside(LOOPBACK_ANY, SocketTicket(2), pin))
+        assertTrue(!carrying.isOpen, "the earlier second channel was closed before the refused one was made")
+        io.close()
+    }
+
+    /** `qnet` pins a network handle only: a JDK channel pin is refused typed before any descriptor is opened. */
+    @Test
+    fun aNativeSecondSocketPinnedByAChannelPinIsUnpinnable() {
         val io = nativeClient(server().localAddress as InetSocketAddress)
-        val pin = SocketPin.Network(CELLULAR, PinHandle { throw AssertionError("a native socket was handed to a JDK pin") })
+        val pin = SocketPin.Network(CELLULAR, PinHandle.Channel { throw AssertionError("a native socket was handed to a JDK pin") })
         assertIs<Beside.Unpinnable>(io.openBeside(LOOPBACK_ANY, SocketTicket(1), pin))
         assertEquals(io.descriptor(), io.secondDescriptor(), "a descriptor was opened for a pin that cannot be made")
+        io.close()
+    }
+
+    /**
+     * Desktop `qnet` pins no socket to a network: the spec's network handle is refused typed by the library itself, no
+     * descriptor is left open, and the carrying socket's own network (the default route) is what it reopens on.
+     */
+    @Test
+    fun aDesktopNativeSocketPinnedByANetworkHandleIsUnpinnableAndTheCarryingSocketReopensUnpinned() {
+        val io = nativeClient(server().localAddress as InetSocketAddress)
+        val pin = SocketPin.Network(CELLULAR, PinHandle.NetworkHandle(NETWORK_HANDLE))
+        assertIs<Beside.Unpinnable>(io.openBeside(LOOPBACK_ANY, SocketTicket(1), pin))
+        assertEquals(io.descriptor(), io.secondDescriptor(), "a descriptor was opened for a pin that cannot be made")
+        assertIs<Reopened.SameEndpoint>(io.reopen(), "the carrying socket reopened on the refused pin's network")
+        assertIs<Beside.Opened>(io.openBeside(LOOPBACK_ANY, SocketTicket(2), SocketPin.Default))
         io.close()
     }
 
@@ -202,6 +229,9 @@ class SecondSocketIoTests {
         const val ROUNDS = 400
         const val WARM_SENDS = 20
         val LOOPBACK_ANY = PathKey(family = 4, port = 0, hi = 0L, lo = 0x7F000001L)
+
+        /** Any nonzero handle: desktop `qnet` refuses every one. */
+        const val NETWORK_HANDLE = 0x1_0000_0064L
     }
 }
 
