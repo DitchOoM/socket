@@ -969,6 +969,40 @@ sealed interface com.ditchoom.socket.testkit.fault/UnitSelector { // com.ditchoo
     }
 }
 
+sealed interface com.ditchoom.socket.testkit.flight/EvidenceWritten { // com.ditchoom.socket.testkit.flight/EvidenceWritten|null[0]
+    abstract val note // com.ditchoom.socket.testkit.flight/EvidenceWritten.note|{}note[0]
+        abstract fun <get-note>(): kotlin/String // com.ditchoom.socket.testkit.flight/EvidenceWritten.note.<get-note>|<get-note>(){}[0]
+
+    final class Files : com.ditchoom.socket.testkit.flight/EvidenceWritten { // com.ditchoom.socket.testkit.flight/EvidenceWritten.Files|null[0]
+        constructor <init>(kotlin.collections/List<kotlin/String>, kotlin.collections/List<kotlin/String>) // com.ditchoom.socket.testkit.flight/EvidenceWritten.Files.<init>|<init>(kotlin.collections.List<kotlin.String>;kotlin.collections.List<kotlin.String>){}[0]
+
+        final val holds // com.ditchoom.socket.testkit.flight/EvidenceWritten.Files.holds|{}holds[0]
+            final fun <get-holds>(): kotlin.collections/List<kotlin/String> // com.ditchoom.socket.testkit.flight/EvidenceWritten.Files.holds.<get-holds>|<get-holds>(){}[0]
+        final val note // com.ditchoom.socket.testkit.flight/EvidenceWritten.Files.note|{}note[0]
+            final fun <get-note>(): kotlin/String // com.ditchoom.socket.testkit.flight/EvidenceWritten.Files.note.<get-note>|<get-note>(){}[0]
+        final val paths // com.ditchoom.socket.testkit.flight/EvidenceWritten.Files.paths|{}paths[0]
+            final fun <get-paths>(): kotlin.collections/List<kotlin/String> // com.ditchoom.socket.testkit.flight/EvidenceWritten.Files.paths.<get-paths>|<get-paths>(){}[0]
+    }
+
+    final class Unwritable : com.ditchoom.socket.testkit.flight/EvidenceWritten { // com.ditchoom.socket.testkit.flight/EvidenceWritten.Unwritable|null[0]
+        constructor <init>(kotlin/String) // com.ditchoom.socket.testkit.flight/EvidenceWritten.Unwritable.<init>|<init>(kotlin.String){}[0]
+
+        final val directory // com.ditchoom.socket.testkit.flight/EvidenceWritten.Unwritable.directory|{}directory[0]
+            final fun <get-directory>(): kotlin/String // com.ditchoom.socket.testkit.flight/EvidenceWritten.Unwritable.directory.<get-directory>|<get-directory>(){}[0]
+        final val note // com.ditchoom.socket.testkit.flight/EvidenceWritten.Unwritable.note|{}note[0]
+            final fun <get-note>(): kotlin/String // com.ditchoom.socket.testkit.flight/EvidenceWritten.Unwritable.note.<get-note>|<get-note>(){}[0]
+    }
+
+    final object NoConnections : com.ditchoom.socket.testkit.flight/EvidenceWritten { // com.ditchoom.socket.testkit.flight/EvidenceWritten.NoConnections|null[0]
+        final val note // com.ditchoom.socket.testkit.flight/EvidenceWritten.NoConnections.note|{}note[0]
+            final fun <get-note>(): kotlin/String // com.ditchoom.socket.testkit.flight/EvidenceWritten.NoConnections.note.<get-note>|<get-note>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.testkit.flight/EvidenceWritten.NoConnections.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.testkit.flight/EvidenceWritten.NoConnections.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.testkit.flight/EvidenceWritten.NoConnections.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.socket.testkit.migration/ConnectionVerdict { // com.ditchoom.socket.testkit.migration/ConnectionVerdict|null[0]
     abstract val line // com.ditchoom.socket.testkit.migration/ConnectionVerdict.line|{}line[0]
         abstract fun <get-line>(): kotlin/String // com.ditchoom.socket.testkit.migration/ConnectionVerdict.line.<get-line>|<get-line>(){}[0]
@@ -1890,6 +1924,33 @@ final class com.ditchoom.socket.testkit.fault/ScheduledFault { // com.ditchoom.s
     final fun toString(): kotlin/String // com.ditchoom.socket.testkit.fault/ScheduledFault.toString|toString(){}[0]
 }
 
+final class com.ditchoom.socket.testkit.flight/RecordedFailure : kotlin/AssertionError { // com.ditchoom.socket.testkit.flight/RecordedFailure|null[0]
+    constructor <init>(kotlin/Throwable, com.ditchoom.socket.testkit.flight/EvidenceWritten) // com.ditchoom.socket.testkit.flight/RecordedFailure.<init>|<init>(kotlin.Throwable;com.ditchoom.socket.testkit.flight.EvidenceWritten){}[0]
+
+    final val evidence // com.ditchoom.socket.testkit.flight/RecordedFailure.evidence|{}evidence[0]
+        final fun <get-evidence>(): com.ditchoom.socket.testkit.flight/EvidenceWritten // com.ditchoom.socket.testkit.flight/RecordedFailure.evidence.<get-evidence>|<get-evidence>(){}[0]
+}
+
+final class com.ditchoom.socket.testkit.flight/TestName { // com.ditchoom.socket.testkit.flight/TestName|null[0]
+    constructor <init>(kotlin/String, kotlin/String) // com.ditchoom.socket.testkit.flight/TestName.<init>|<init>(kotlin.String;kotlin.String){}[0]
+
+    final val method // com.ditchoom.socket.testkit.flight/TestName.method|{}method[0]
+        final fun <get-method>(): kotlin/String // com.ditchoom.socket.testkit.flight/TestName.method.<get-method>|<get-method>(){}[0]
+    final val testClass // com.ditchoom.socket.testkit.flight/TestName.testClass|{}testClass[0]
+        final fun <get-testClass>(): kotlin/String // com.ditchoom.socket.testkit.flight/TestName.testClass.<get-testClass>|<get-testClass>(){}[0]
+}
+
+final class com.ditchoom.socket.testkit.flight/TraceFile { // com.ditchoom.socket.testkit.flight/TraceFile|null[0]
+    constructor <init>(kotlin/String, kotlin/String, kotlin.collections/List<com.ditchoom.socket.testkit.trace/TraceEvent>) // com.ditchoom.socket.testkit.flight/TraceFile.<init>|<init>(kotlin.String;kotlin.String;kotlin.collections.List<com.ditchoom.socket.testkit.trace.TraceEvent>){}[0]
+
+    final val events // com.ditchoom.socket.testkit.flight/TraceFile.events|{}events[0]
+        final fun <get-events>(): kotlin.collections/List<com.ditchoom.socket.testkit.trace/TraceEvent> // com.ditchoom.socket.testkit.flight/TraceFile.events.<get-events>|<get-events>(){}[0]
+    final val holds // com.ditchoom.socket.testkit.flight/TraceFile.holds|{}holds[0]
+        final fun <get-holds>(): kotlin/String // com.ditchoom.socket.testkit.flight/TraceFile.holds.<get-holds>|<get-holds>(){}[0]
+    final val label // com.ditchoom.socket.testkit.flight/TraceFile.label|{}label[0]
+        final fun <get-label>(): kotlin/String // com.ditchoom.socket.testkit.flight/TraceFile.label.<get-label>|<get-label>(){}[0]
+}
+
 final class com.ditchoom.socket.testkit.migration/PoolProbeHistory { // com.ditchoom.socket.testkit.migration/PoolProbeHistory|null[0]
     constructor <init>(kotlin/Int = ..., kotlin/Int = ..., kotlin/Int = ..., kotlin/Int = ..., kotlin/Int = ..., kotlin/Int = ...) // com.ditchoom.socket.testkit.migration/PoolProbeHistory.<init>|<init>(kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Int){}[0]
 
@@ -2304,6 +2365,13 @@ final object com.ditchoom.socket.testkit.fault/FaultScheduleCodec { // com.ditch
     final fun encode(com.ditchoom.socket.testkit.fault/FaultSchedule): kotlin/String // com.ditchoom.socket.testkit.fault/FaultScheduleCodec.encode|encode(com.ditchoom.socket.testkit.fault.FaultSchedule){}[0]
 }
 
+final object com.ditchoom.socket.testkit.flight/TestFlights { // com.ditchoom.socket.testkit.flight/TestFlights|null[0]
+    final fun begin(): com.ditchoom.socket.testkit.trace/KeepStart // com.ditchoom.socket.testkit.flight/TestFlights.begin|begin(){}[0]
+    final fun failed(com.ditchoom.socket.testkit.flight/TestName): com.ditchoom.socket.testkit.flight/EvidenceWritten // com.ditchoom.socket.testkit.flight/TestFlights.failed|failed(com.ditchoom.socket.testkit.flight.TestName){}[0]
+    final fun passed() // com.ditchoom.socket.testkit.flight/TestFlights.passed|passed(){}[0]
+    final fun writeTraces(com.ditchoom.socket.testkit.flight/TestName, kotlin.collections/List<com.ditchoom.socket.testkit.flight/TraceFile>): com.ditchoom.socket.testkit.flight/EvidenceWritten // com.ditchoom.socket.testkit.flight/TestFlights.writeTraces|writeTraces(com.ditchoom.socket.testkit.flight.TestName;kotlin.collections.List<com.ditchoom.socket.testkit.flight.TraceFile>){}[0]
+}
+
 final object com.ditchoom.socket.testkit.osnet/OsNetworkFixtures { // com.ditchoom.socket.testkit.osnet/OsNetworkFixtures|null[0]
     final val airplaneMode // com.ditchoom.socket.testkit.osnet/OsNetworkFixtures.airplaneMode|{}airplaneMode[0]
         final fun <get-airplaneMode>(): com.ditchoom.socket.testkit.osnet/OsNetworkFacts // com.ditchoom.socket.testkit.osnet/OsNetworkFixtures.airplaneMode.<get-airplaneMode>|<get-airplaneMode>(){}[0]
@@ -2382,4 +2450,19 @@ final const val com.ditchoom.socket.testkit.fixtures/TESTCERTS_DIR_ENV // com.di
     final fun <get-TESTCERTS_DIR_ENV>(): kotlin/String // com.ditchoom.socket.testkit.fixtures/TESTCERTS_DIR_ENV.<get-TESTCERTS_DIR_ENV>|<get-TESTCERTS_DIR_ENV>(){}[0]
 
 // Targets: [apple]
+final fun <#A: kotlin/Any?> com.ditchoom.socket.testkit.flight/recordedBlocking(kotlin.coroutines/CoroutineContext = ..., kotlin.coroutines/SuspendFunction1<kotlinx.coroutines/CoroutineScope, #A>): #A // com.ditchoom.socket.testkit.flight/recordedBlocking|recordedBlocking(kotlin.coroutines.CoroutineContext;kotlin.coroutines.SuspendFunction1<kotlinx.coroutines.CoroutineScope,0:0>){0§<kotlin.Any?>}[0]
+
+// Targets: [apple]
 final fun com.ditchoom.socket.testkit.fixtures/locateTestCerts(kotlin/String): com.ditchoom.socket.testkit.fixtures/TestCerts // com.ditchoom.socket.testkit.fixtures/locateTestCerts|locateTestCerts(kotlin.String){}[0]
+
+// Targets: [apple]
+final fun com.ditchoom.socket.testkit.flight/recordedTest(kotlin.coroutines/CoroutineContext = ..., kotlin.coroutines/SuspendFunction1<kotlinx.coroutines.test/TestScope, kotlin/Unit>) // com.ditchoom.socket.testkit.flight/recordedTest|recordedTest(kotlin.coroutines.CoroutineContext;kotlin.coroutines.SuspendFunction1<kotlinx.coroutines.test.TestScope,kotlin.Unit>){}[0]
+
+// Targets: [apple]
+final fun com.ditchoom.socket.testkit.flight/recordedTest(kotlin.coroutines/CoroutineContext = ..., kotlin.time/Duration, kotlin.coroutines/SuspendFunction1<kotlinx.coroutines.test/TestScope, kotlin/Unit>) // com.ditchoom.socket.testkit.flight/recordedTest|recordedTest(kotlin.coroutines.CoroutineContext;kotlin.time.Duration;kotlin.coroutines.SuspendFunction1<kotlinx.coroutines.test.TestScope,kotlin.Unit>){}[0]
+
+// Targets: [js, wasmJs]
+final fun com.ditchoom.socket.testkit.flight/recordedTest(kotlin.coroutines/CoroutineContext = ..., kotlin.coroutines/SuspendFunction1<kotlinx.coroutines.test/TestScope, kotlin/Unit>): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.socket.testkit.flight/recordedTest|recordedTest(kotlin.coroutines.CoroutineContext;kotlin.coroutines.SuspendFunction1<kotlinx.coroutines.test.TestScope,kotlin.Unit>){}[0]
+
+// Targets: [js, wasmJs]
+final fun com.ditchoom.socket.testkit.flight/recordedTest(kotlin.coroutines/CoroutineContext = ..., kotlin.time/Duration, kotlin.coroutines/SuspendFunction1<kotlinx.coroutines.test/TestScope, kotlin/Unit>): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.socket.testkit.flight/recordedTest|recordedTest(kotlin.coroutines.CoroutineContext;kotlin.time.Duration;kotlin.coroutines.SuspendFunction1<kotlinx.coroutines.test.TestScope,kotlin.Unit>){}[0]

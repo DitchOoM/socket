@@ -1134,6 +1134,69 @@ public final class com/ditchoom/socket/testkit/fault/UnitSelector$Range : com/di
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract interface class com/ditchoom/socket/testkit/flight/EvidenceWritten {
+	public abstract fun getNote ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/flight/EvidenceWritten$Files : com/ditchoom/socket/testkit/flight/EvidenceWritten {
+	public fun <init> (Ljava/util/List;Ljava/util/List;)V
+	public final fun getHolds ()Ljava/util/List;
+	public fun getNote ()Ljava/lang/String;
+	public final fun getPaths ()Ljava/util/List;
+}
+
+public final class com/ditchoom/socket/testkit/flight/EvidenceWritten$NoConnections : com/ditchoom/socket/testkit/flight/EvidenceWritten {
+	public static final field INSTANCE Lcom/ditchoom/socket/testkit/flight/EvidenceWritten$NoConnections;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getNote ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/flight/EvidenceWritten$Unwritable : com/ditchoom/socket/testkit/flight/EvidenceWritten {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun getDirectory ()Ljava/lang/String;
+	public fun getNote ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/flight/RecordedBlockingKt {
+	public static final fun recordedBlocking (Lkotlin/coroutines/CoroutineContext;Lkotlin/jvm/functions/Function2;)Ljava/lang/Object;
+	public static synthetic fun recordedBlocking$default (Lkotlin/coroutines/CoroutineContext;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/socket/testkit/flight/RecordedFailure : java/lang/AssertionError {
+	public fun <init> (Ljava/lang/Throwable;Lcom/ditchoom/socket/testkit/flight/EvidenceWritten;)V
+	public final fun getEvidence ()Lcom/ditchoom/socket/testkit/flight/EvidenceWritten;
+}
+
+public final class com/ditchoom/socket/testkit/flight/TestFlights {
+	public static final field INSTANCE Lcom/ditchoom/socket/testkit/flight/TestFlights;
+	public final fun begin ()Lcom/ditchoom/socket/testkit/trace/KeepStart;
+	public final fun failed (Lcom/ditchoom/socket/testkit/flight/TestName;)Lcom/ditchoom/socket/testkit/flight/EvidenceWritten;
+	public final fun passed ()V
+	public final fun writeTraces (Lcom/ditchoom/socket/testkit/flight/TestName;Ljava/util/List;)Lcom/ditchoom/socket/testkit/flight/EvidenceWritten;
+}
+
+public final class com/ditchoom/socket/testkit/flight/TestFlightsKt {
+	public static final fun recordedTest (Lkotlin/coroutines/CoroutineContext;Lkotlin/jvm/functions/Function2;)V
+	public static synthetic fun recordedTest$default (Lkotlin/coroutines/CoroutineContext;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)V
+	public static final fun recordedTest-8Mi8wO0 (Lkotlin/coroutines/CoroutineContext;JLkotlin/jvm/functions/Function2;)V
+	public static synthetic fun recordedTest-8Mi8wO0$default (Lkotlin/coroutines/CoroutineContext;JLkotlin/jvm/functions/Function2;ILjava/lang/Object;)V
+}
+
+public final class com/ditchoom/socket/testkit/flight/TestName {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public final fun getMethod ()Ljava/lang/String;
+	public final fun getTestClass ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/flight/TraceFile {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/List;)V
+	public final fun getEvents ()Ljava/util/List;
+	public final fun getHolds ()Ljava/lang/String;
+	public final fun getLabel ()Ljava/lang/String;
+}
+
 public abstract interface class com/ditchoom/socket/testkit/migration/ConnectionVerdict {
 	public abstract fun getLine ()Ljava/lang/String;
 	public abstract fun getPool ()Lcom/ditchoom/socket/testkit/migration/PoolRecoveryVerdict;

@@ -1,0 +1,125 @@
+package com.ditchoom.socket.testkit.flight
+
+import com.ditchoom.socket.testkit.trace.EndedFlight
+import com.ditchoom.socket.testkit.trace.FlightEvidence
+import com.ditchoom.socket.testkit.trace.FlightSide
+import com.ditchoom.socket.testkit.trace.TraceEvent
+import org.junit.AssumptionViolatedException
+import java.io.File
+import java.nio.file.Files
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
+
+/** A recorded body: kept while it runs, written and named only when the outermost one fails. */
+class TestFlightsTests {
+    private val directory = Files.createTempDirectory("flights").toFile()
+    private val before = System.getProperty("core.flight.dir")
+
+    @BeforeTest
+    fun into() {
+        System.setProperty("core.flight.dir", directory.path)
+    }
+
+    @AfterTest
+    fun back() {
+        if (before == null) System.clearProperty("core.flight.dir") else System.setProperty("core.flight.dir", before)
+        directory.deleteRecursively()
+    }
+
+    private fun ended(
+        side: FlightSide,
+        state: String,
+    ) = FlightEvidence.add(EndedFlight(side, listOf(TraceEvent.State(5.milliseconds, state, null)), "Closed"))
+
+    @Test
+    fun aFailedBodyWritesEachEndedConnectionAndItsFailureNamesTheFiles() {
+        val planted = IllegalStateException("planted")
+        val failure =
+            assertFailsWith<RecordedFailure> {
+                recordedBlocking {
+                    ended(FlightSide.Client, "client-closed")
+                    ended(FlightSide.Server, "server-closed")
+                    throw planted
+                }
+            }
+        assertSame(planted, failure.cause)
+        val files = assertIs<EvidenceWritten.Files>(failure.evidence)
+        assertEquals(
+            listOf(
+                "${directory.path}/TestFlightsTests/aFailedBodyWritesEachEndedConnectionAndItsFailureNamesTheFiles.client-0.trace",
+                "${directory.path}/TestFlightsTests/aFailedBodyWritesEachEndedConnectionAndItsFailureNamesTheFiles.server-1.trace",
+            ),
+            files.paths,
+        )
+        for (path in files.paths) assertTrue(path in failure.message.orEmpty(), "the failure names $path")
+        assertTrue(File(files.paths[0]).readText().contains("client-closed"))
+        assertTrue(File(files.paths[1]).readText().contains("server-closed"))
+    }
+
+    @Test
+    fun aPassingBodyWritesNothingAndKeepsNothing() {
+        recordedBlocking { ended(FlightSide.Client, "closed") }
+        assertEquals(emptyList(), directory.listFiles()?.toList().orEmpty())
+        assertEquals(emptyList(), FlightEvidence.release())
+    }
+
+    @Test
+    fun aFailureWithNoEndedConnectionSaysSo() {
+        val failure = assertFailsWith<RecordedFailure> { recordedBlocking { throw IllegalStateException("planted") } }
+        assertSame(EvidenceWritten.NoConnections, failure.evidence)
+    }
+
+    @Test
+    fun aNestedBodysFailurePassesThroughUnchangedToTheOutermost() {
+        val failure =
+            assertFailsWith<RecordedFailure> {
+                recordedBlocking {
+                    ended(FlightSide.Client, "closed")
+                    assertFailsWith<IllegalStateException> { recordedBlocking { throw IllegalStateException("inner") } }
+                    throw IllegalStateException("outer")
+                }
+            }
+        assertEquals(1, assertIs<EvidenceWritten.Files>(failure.evidence).paths.size)
+    }
+
+    @Test
+    fun aSkippedBodyIsNotAFailure() {
+        assertFailsWith<AssumptionViolatedException> {
+            recordedBlocking {
+                ended(FlightSide.Client, "closed")
+                throw AssumptionViolatedException("skipped")
+            }
+        }
+        assertEquals(emptyList(), directory.listFiles()?.toList().orEmpty())
+    }
+
+    @Test
+    fun aRunnersKeepingIsWrittenByTheBodyThatFailsInsideIt() {
+        TestFlights.begin()
+        ended(FlightSide.Server, "before the body")
+        val failure = assertFailsWith<RecordedFailure> { recordedBlocking { throw IllegalStateException("planted") } }
+        assertEquals(1, assertIs<EvidenceWritten.Files>(failure.evidence).paths.size)
+        assertSame(EvidenceWritten.NoConnections, TestFlights.failed(TestName("TestFlightsTests", "runner")))
+    }
+
+    @Test
+    fun aRecordedTestFailureNamesItsFiles() {
+        val failure =
+            assertFailsWith<RecordedFailure> {
+                recordedTest {
+                    ended(FlightSide.Client, "closed")
+                    throw IllegalStateException("planted")
+                }
+            }
+        val path = assertIs<EvidenceWritten.Files>(failure.evidence).paths.single()
+        assertEquals("${directory.path}/TestFlightsTests/aRecordedTestFailureNamesItsFiles.client-0.trace", path)
+        assertTrue(File(path).isFile)
+    }
+}
