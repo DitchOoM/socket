@@ -457,7 +457,7 @@ class RebindLadderTests {
             cellular,
             SocketPin.Network(
                 cellular,
-                PinHandle {
+                PinHandle.Channel {
                     Pinning.Pinned
                 },
             ),

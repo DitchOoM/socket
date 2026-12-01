@@ -112,10 +112,11 @@ internal class VirtualPair private constructor(
     private var order = 0L
     private val waiting = mapOf(End.Client to ArrayDeque<Arrived>(), End.Server to ArrayDeque())
 
-    /** A datagram that reached an end: from the client's port [port] at the server, to it at the client. */
+    /** A datagram that reached an end: from the client's port [port] at the server, to it at the client; sent from [from]. */
     private class Arrived(
         val bytes: ByteArray,
         val port: Int,
+        val from: PathKey,
     )
 
     /** Every datagram either end sent, in order, the lost ones included. */
@@ -144,7 +145,7 @@ internal class VirtualPair private constructor(
         for (datagram in held.getValue(end)) {
             when (val port = deliveredTo(datagram)) {
                 null -> Unit
-                else -> waiting.getValue(datagram.to).addLast(Arrived(datagram.bytes, port))
+                else -> waiting.getValue(datagram.to).addLast(Arrived(datagram.bytes, port, datagram.source))
             }
         }
         held.getValue(end).clear()
@@ -154,7 +155,8 @@ internal class VirtualPair private constructor(
     fun release(end: End) {
         holding -= end
         val arrives = clock.at.value + oneWay.inWholeNanoseconds
-        for (datagram in held.getValue(end)) inFlight.add(InFlight(arrives, order++, datagram.to, datagram.bytes, datagram.port))
+        val sent = held.getValue(end)
+        for (datagram in sent) inFlight.add(InFlight(arrives, order++, datagram.to, datagram.bytes, datagram.port, datagram.source))
         held.getValue(end).clear()
     }
 
@@ -236,6 +238,9 @@ internal class VirtualPair private constructor(
 
     /** Whether the client's sockets pinned to a network carry nothing either, as a standby link that answers nothing. */
     var pinnedDark = false
+
+    /** The address the server sees a client socket's datagrams come from: a NAT that rebinds changes it. */
+    var natSees: (PathKey) -> PathKey = { it }
 
     /** How many passes the pair's loops made, both ends: a bound on a long run's work. */
     var passes = 0L
@@ -329,7 +334,7 @@ internal class VirtualPair private constructor(
                 val datagram = inFlight.poll()
                 when (val port = deliveredTo(datagram)) {
                     null -> Unit
-                    else -> waiting.getValue(datagram.to).addLast(Arrived(datagram.bytes, port))
+                    else -> waiting.getValue(datagram.to).addLast(Arrived(datagram.bytes, port, datagram.source))
                 }
             }
             val now = clock.at
@@ -366,6 +371,8 @@ internal class VirtualPair private constructor(
         val bytes: ByteArray,
         /** The client port it is addressed to, or, toward the server, the client port it was sent from. */
         val port: Int,
+        /** The address of the socket that sent it, whichever socket carries the connection when it arrives. */
+        val source: PathKey,
     )
 
     /** The link loses every datagram [end] sent that has not arrived yet; returns how many. */
@@ -394,18 +401,24 @@ internal class VirtualPair private constructor(
                     continue
                 }
                 val to = if (end == End.Client) End.Server else End.Client
-                val port =
+                val source =
                     if (end == End.Client) {
-                        // The client port it leaves from: the socket its ticket names, or none.
+                        // The client socket it leaves from: the one its ticket names, or none.
                         val ticket = batch.socketOf(n)
                         when {
-                            ticket == carrying -> clientKey.port
-                            ticket == second?.ticket -> second!!.key.port
+                            ticket == carrying -> natSees(clientKey)
+                            ticket == second?.ticket -> natSees(second!!.key)
                             else -> {
                                 strayDatagrams++
                                 continue
                             }
                         }
+                    } else {
+                        serverKey
+                    }
+                val port =
+                    if (end == End.Client) {
+                        source.port
                     } else {
                         when (val target = batch.targetOf(n)) {
                             is SendTarget.ServerReply -> target.to.port
@@ -414,7 +427,7 @@ internal class VirtualPair private constructor(
                     }
                 val pinned = port in pinnedPorts
                 if (port in deadClientPorts || (defaultDark && !pinned) || (pinnedDark && pinned)) continue
-                val datagram = InFlight(clock.at.value + oneWay.inWholeNanoseconds, order++, to, bytes, port)
+                val datagram = InFlight(clock.at.value + oneWay.inWholeNanoseconds, order++, to, bytes, port, source)
                 if (end in holding) held.getValue(end).add(datagram) else inFlight.add(datagram)
             }
             return SendBatchResult.AllTaken
@@ -477,7 +490,7 @@ internal class VirtualPair private constructor(
                 val view = (buffer.bytes.owner.unwrapFully() as BaseJvmBuffer).byteBuffer
                 (view as Buffer).clear()
                 view.put(bytes)
-                val from = if (end == End.Client) serverKey else clientKey.copy(port = arrived.port)
+                val from = if (end == End.Client) serverKey else arrived.from
                 into.received(buffer, bytes.size, from, ArrivedOn.Unreported)
                 got++
             }

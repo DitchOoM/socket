@@ -24,7 +24,7 @@ class ReturnScheduleTests {
         }
     private val wifiUp = NetworkState.Routable(STANDBY_WIFI, InternetAccess.Observed.Confirmed)
     private val onStandby =
-        Carried(SocketTicket(2), ANY_V4, STANDBY_CELLULAR, SocketPin.Network(STANDBY_CELLULAR, PinHandle { Pinning.Pinned }))
+        Carried(SocketTicket(2), ANY_V4, STANDBY_CELLULAR, SocketPin.Network(STANDBY_CELLULAR, PinHandle.Channel { Pinning.Pinned }))
     private val onDefault = Carried(SocketTicket(3), ANY_V4, STANDBY_WIFI)
 
     /** A wake set by a state that no longer stands asks nothing and changes nothing. */
