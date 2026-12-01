@@ -981,6 +981,32 @@ class Http3ConnectionTests {
         }
 
     /**
+     * A pushed response the application never took gives its buffers back once the connection ends: its stream
+     * processor and the bytes it held return to the connection's pool.
+     */
+    @Test
+    fun anUntakenPushedResponseReleasesItsBuffersWhenTheConnectionEnds() =
+        runTest {
+            val pushed =
+                RecordingByteStream(
+                    listOf(
+                        dataChunk(listOf(Http3StreamType.PUSH.toInt(), 0x00) + okResponseBytes()),
+                        dataChunk(frameBytes(Http3Frame.Data(asciiBuffer("css")))),
+                    ),
+                    StreamEnding.ConnectionGone(),
+                )
+            val connection =
+                FakeQuicConnection(
+                    ClientStreams().outgoing(),
+                    incoming = listOf(peerStream(11, pushed), peerControlStream(clientSettings())),
+                )
+            val config = TransportConfig()
+            val link = QuicLink(connection, config)
+            coroutineScope { Http3Connection.bootstrap(this, link, config, maxPushId = 8).peerSettings() }
+            assertEquals(0, link.pool.outstanding(), "buffers still out once the connection ended with an untaken push")
+        }
+
+    /**
      * A push whose stream the server finished before the connection ended stays readable: the bytes the connection
      * still holds are the pushed response's, and its close is the application's. The push stream's handler, woken by
      * the connection's end, must not stop the stream under the response.
