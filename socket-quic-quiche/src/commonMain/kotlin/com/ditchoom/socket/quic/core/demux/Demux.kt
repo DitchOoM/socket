@@ -85,6 +85,7 @@ internal class Demux(
         val at = clock.now()
         while (admission.mayTakeMore()) {
             routeOne(backlog.oldest(), backlog.oldestLength(), backlog.oldestFrom(), backlog.oldestTo(), out, at)
+            admission.settled(header.cid) // The header still reads the Initial just routed.
             backlog.dropOldest()
         }
         mode = Mode.Receiving
@@ -164,12 +165,13 @@ internal class Demux(
     ) {
         when (header.read(datagram, length)) {
             Wire.Short -> deliver(datagram, length, from, at) { counts.unknownDropped() }
-            // A long-header datagram for no connection waits with the held Initial whose id it names ([EarlyHold]): the
-            // 0-RTT a client sent with its Initial reaches the connection that Initial starts. Any other is dropped.
-            Wire.OtherV1 ->
+            // 0-RTT for no connection waits with the held Initial whose id it names ([EarlyHold]): the 0-RTT a client sent
+            // with its Initial reaches the connection that Initial starts. Any other long header for no connection is dropped.
+            Wire.ZeroRttV1 ->
                 deliver(datagram, length, from, at) {
                     if (mode == Mode.Receiving) admission.holdEarly(header.cid, datagram, length, from) else counts.unknownDropped()
                 }
+            Wire.OtherV1 -> deliver(datagram, length, from, at) { counts.unknownDropped() }
             Wire.InitialV1 ->
                 when (val route = table.find(header.cid)) {
                     is Route<ServerPeer> -> deliverTo(route.owner, datagram, length, from, at)

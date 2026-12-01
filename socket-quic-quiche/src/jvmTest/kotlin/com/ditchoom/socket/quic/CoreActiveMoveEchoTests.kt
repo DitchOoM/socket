@@ -1,6 +1,9 @@
 package com.ditchoom.socket.quic
 
 import com.ditchoom.socket.quic.core.testing.platformTlsConfig
+import com.ditchoom.socket.testkit.skip.SkipGate
+import com.ditchoom.socket.testkit.skip.SkipReason
+import com.ditchoom.socket.testkit.skip.recordSkip
 import com.ditchoom.socket.udp.UdpSocket
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -10,6 +13,7 @@ import java.nio.channels.DatagramChannel
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -32,7 +36,7 @@ class CoreActiveMoveEchoTests {
     @Test
     fun aStreamEchoesAcrossAMoveToALoopbackAlias() =
         runBlocking(Dispatchers.IO) {
-            assumeTrue("the loopback alias $ALIAS is not bindable here", aliasBindable())
+            if (!aliasBindable()) return@runBlocking aliasMissing()
             val alias = UdpSocket.resolve(ALIAS, 0).toPathKey()
             withEchoListener(ANY, platformTlsConfig(), options) { port ->
                 assertMovedAndEchoed(echoAcrossAMove(LOOPBACK, port, options) { alias })
@@ -43,6 +47,23 @@ class CoreActiveMoveEchoTests {
         assertEquals("before", echo.before)
         assertIs<MoveOutcome.Moved>(echo.outcome, echo.outcome.describe())
         assertEquals("after", echo.after, "the stream did not round-trip after the move")
+    }
+
+    /**
+     * Records the skip of a host without the alias. A lane that provisions it (`QUIC_LOOPBACK_ALIAS_PROVISIONED=1`) or
+     * requires the migration tests to run (`QUIC_MIGRATION_REQUIRE_RUN=1`) fails instead, naming the switch.
+     */
+    private fun aliasMissing() {
+        recordSkip(
+            CoreActiveMoveEchoTests::class,
+            SkipReason.HostBehaviourDiffers("the loopback alias $ALIAS is not bindable on this host"),
+            SkipGate.HostCannotProvideIt("a bindable $ALIAS loopback alias"),
+        )
+        val promised = listOf(ALIAS_PROVISIONED, MIGRATION_REQUIRE_RUN).filter { System.getenv(it) == "1" }
+        if (promised.isNotEmpty()) {
+            fail("$ALIAS is not bindable, but ${promised.joinToString { "$it=1" }} says this lane provides it: its alias step is broken")
+        }
+        assumeTrue("the loopback alias $ALIAS is not bindable here", false)
     }
 
     private fun aliasBindable(): Boolean =
@@ -57,5 +78,7 @@ class CoreActiveMoveEchoTests {
         const val LOOPBACK = "127.0.0.1"
         const val ALIAS = "127.0.0.2"
         const val ANY = "0.0.0.0"
+        const val ALIAS_PROVISIONED = "QUIC_LOOPBACK_ALIAS_PROVISIONED"
+        const val MIGRATION_REQUIRE_RUN = "QUIC_MIGRATION_REQUIRE_RUN"
     }
 }

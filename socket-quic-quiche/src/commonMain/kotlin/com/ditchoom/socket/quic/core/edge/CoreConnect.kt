@@ -39,7 +39,7 @@ import com.ditchoom.socket.quic.keyLogDirectory
 import com.ditchoom.socket.quic.nameTrafficSecretsLog
 import com.ditchoom.socket.quic.resolveNetworkMonitor
 import com.ditchoom.socket.quic.toPathKey
-import com.ditchoom.socket.quic.traceRecorderFor
+import com.ditchoom.socket.quic.trace.TraceCapture
 import com.ditchoom.socket.quic.wireClientConnectivityTap
 import com.ditchoom.socket.udp.SocketAddressCodec
 import com.ditchoom.socket.udp.UdpSocket
@@ -83,13 +83,21 @@ internal suspend fun coreConnect(
     ride.pinVerdict(options.migration).orRefuse()
     val peerHost = peerHostFor(host)
     val sized = ride.optionsFor(options.sizedBy(datagramSize))
+    val capture =
+        when (val made = traceCaptureWithin(sized, deadline)) {
+            is Kept.Got -> made.value
+            is Kept.Late -> raise(Raised.ConnEnded(deadline.passedBeforeAnySend()), QuicCloseCircumstance.HandshakeFailed)
+        }
     // The wait for the lane is the connect's too: a deadline that passes while the lane is busy ends the connect, and the
-    // lane releases a setup that finishes after it.
-    val started =
+    // lane releases a setup that finishes after it. The lane never starts the connection, so such a connect sent nothing.
+    val radioWait = RadioWait()
+    val ready =
         when (
             val answer =
-                OnSetupLane.within(deadline.remaining(), StartedClient::abandon) {
+                OnSetupLane.within(deadline.remaining(), UnstartedClient::release) {
                     connectOnLane(
+                        capture,
+                        radioWait,
                         host,
                         peerHost,
                         port,
@@ -115,10 +123,12 @@ internal suspend fun coreConnect(
                 }
         ) {
             is LaneAnswer.Done -> answer.value
-            is LaneAnswer.Late -> raise(Raised.ConnEnded(deadline.passedBeforeAnySend()), QuicCloseCircumstance.HandshakeFailed)
+            is LaneAnswer.Late -> raise(radioWait.lateEnd(deadline), QuicCloseCircumstance.HandshakeFailed)
         }
+    val started = ready.client
     var setup: ClientSetup = ClientSetup.Started(started)
     try {
+        ready.start()
         return started.established(serverName, sized, deadline.budget()).also { setup = ClientSetup.Established }
     } finally {
         setup.endFailed()
@@ -127,9 +137,11 @@ internal suspend fun coreConnect(
 
 /**
  * Everything [coreConnect] does that opens a socket, a file or a native library, on the [setupLane]: what it made is
- * released here if a step fails or it is cancelled, and is the started client's once it returns.
+ * released here if a step fails or it is cancelled, and is the unstarted client's once it returns.
  */
 private suspend fun OnSetupLane.connectOnLane(
+    capture: TraceCapture,
+    radioWait: RadioWait,
     host: String,
     peerHost: String,
     port: Int,
@@ -151,12 +163,10 @@ private suspend fun OnSetupLane.connectOnLane(
     mismatch: MismatchResponse,
     access: AccessGuard,
     radios: RadioSource,
-): StartedClient {
+): UnstartedClient {
     val memory = EdgeMemory(factory)
     var setup: ClientSetup = ClientSetup.Unstarted(memory)
     try {
-        // The application's trace factory runs here, on the setup lane and not on the caller's thread, and before anything opens.
-        val capture = traceRecorderFor(options)
         val keyLogDirectory = keyLogDirectory()
         val peer = UdpSocket.resolve(peerHost, port)
         val peerKey = peer.toPathKey()
@@ -176,7 +186,7 @@ private suspend fun OnSetupLane.connectOnLane(
             }
         val seated = ClientSetup.Seated(memory, running.loop)
         setup = seated
-        val pin = firstPinOf(options.migration, radios, memory)
+        val pin = firstPinOf(options.migration, radios, memory, radioWait)
         val ask = FirstSocketAsk(host, port, peer, peerKey, route, routeSource, deadline)
         val socket = openClientSocket(ride, ask, pin, running, memory, buffers, batching, access, factory)
         val opened = ClientSetup.Opened(seated, socket)
@@ -266,31 +276,22 @@ private suspend fun OnSetupLane.connectOnLane(
                 offer,
                 ServerCheck(connection, built.conn, built.chain),
             )
-        // Placing the endpoint hands the memory to the loop, whose release of the connection frees it, whatever happens next.
-        setup = ClientSetup.Started(started)
-        built.start()
-        // A pinned connection stays on its radio's network whatever the default route does: no feed moves it, and the loss of
-        // that network ends it.
-        when (pin) {
-            is FirstPin.Default -> {
-                scope.watchForEnd(monitor, sight)
-                ride.followsNetwork {
-                    scope.feedNetwork(monitor, ClientFeed(connection, built), { routeSource(route) }, onMoveOf(options.migration))
-                }
-            }
-            is FirstPin.Radio -> scope.watchRadio(pin, sight) { connection.network(NetworkChange.PinnedLost) }
-        }
-        // The connection is started and holds all of it: the hand delivers it to the caller, or ends it if the caller left.
+        // The connection holds all of it, unstarted: the hand delivers it to the caller, who starts it, or releases it here
+        // if the caller left. A pinned connection stays on its radio's network whatever the default route does: no feed
+        // moves it, and the loss of that network ends it.
         setup = ClientSetup.Established
-        return started
+        return UnstartedClient(started, built) {
+            when (pin) {
+                is FirstPin.Default -> {
+                    scope.watchForEnd(monitor, sight)
+                    ride.followsNetwork {
+                        scope.feedNetwork(monitor, ClientFeed(connection, built), { routeSource(route) }, onMoveOf(options.migration))
+                    }
+                }
+                is FirstPin.Radio -> scope.watchRadio(pin, sight) { connection.network(NetworkChange.PinnedLost) }
+            }
+        }
     } finally {
         setup.endFailed()
     }
 }
-
-/** The most datagrams one batch of a client socket carries. */
-internal const val CLIENT_BATCH = 64
-internal const val MAX_DATAGRAM = 1500
-
-/** A client connection's flight recording unless the connect asks for another size: enough for a walk's handshakes. */
-internal val CLIENT_FLIGHT = FlightSize(records = 2048)

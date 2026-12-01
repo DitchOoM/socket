@@ -50,20 +50,7 @@ internal actual suspend fun NwConnector.connect(
                 raise(Raised.NetworkRefused(NetworkRefusal(NetworkErrorDomain.Unreported, 0)), QuicCloseCircumstance.HandshakeFailed)
         }
     val life = NwLife()
-    val verdict =
-        suspendCancellableCoroutine { waiting ->
-            connection.start { change ->
-                when (val settled = life.changed(change)) {
-                    is NwSettled.First -> waiting.resume(settled.verdict)
-                    is NwSettled.Not -> Unit
-                }
-            }
-            waiting.invokeOnCancellation {
-                life.cancelled()
-                connection.cancel()
-            }
-        }
-    return when (verdict) {
+    return when (val verdict = connection.verdict(life)) {
         is NwVerdict.Ready -> {
             val wildcard = PathKey(4, 0, 0L, 0L)
             val peer = connection.remote(wildcard)
@@ -79,6 +66,24 @@ internal actual suspend fun NwConnector.connect(
         }
     }
 }
+
+/**
+ * Starts this connection and suspends until Network.framework says it is ready or refuses it, as [life] records. A
+ * caller's cancellation cancels the connection.
+ */
+internal suspend fun NwConnection.verdict(life: NwLife): NwVerdict =
+    suspendCancellableCoroutine { waiting ->
+        start { change ->
+            when (val settled = life.changed(change)) {
+                is NwSettled.First -> waiting.resume(settled.verdict)
+                is NwSettled.Not -> Unit
+            }
+        }
+        waiting.invokeOnCancellation {
+            life.cancelled()
+            cancel()
+        }
+    }
 
 /** A connection Network.framework refused for [refusal]: under a pin, the radio offering no path. */
 private fun FirstPin.nwRefused(refusal: NetworkRefusal): Raised =

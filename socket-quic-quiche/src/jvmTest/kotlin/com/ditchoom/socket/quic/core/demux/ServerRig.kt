@@ -143,6 +143,8 @@ internal class ServerRig(
     val tokens: Tokens = Tokens.None,
     /** Lanes for threads other than the loop: with none, no caller ever enters a connection. */
     lanes: Int = 0,
+    /** Peers whose address the server cannot encode: an Initial from one is refused at admission. */
+    unencodable: Set<PathKey> = emptySet(),
 ) {
     val clock = VirtualClock()
     val io = BoundedIo(kernelBuffer)
@@ -187,7 +189,7 @@ internal class ServerRig(
         )
     private val hooks =
         ServerHooks(
-            encode = { Encoding.Encoded(sockAddr()) },
+            encode = { if (it in unencodable) Encoding.Unencodable else Encoding.Encoded(sockAddr()) },
             open = { peer, build ->
                 accepted += peer
                 val sink = RecordingSink()

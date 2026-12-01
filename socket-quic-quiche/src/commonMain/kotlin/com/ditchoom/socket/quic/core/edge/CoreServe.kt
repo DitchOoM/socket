@@ -32,7 +32,7 @@ import com.ditchoom.socket.quic.core.udp.SocketBuffers
 import com.ditchoom.socket.quic.core.udp.SocketReport
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.channels.ChannelResult
+import kotlinx.coroutines.channels.onSuccess
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.consumeAsFlow
 import kotlinx.coroutines.withContext
@@ -77,8 +77,12 @@ internal class CoreServer(
      */
     suspend fun accept(): CoreConnection = accepted.receive()
 
-    /** The next established connection, or the channel's closed result once the server stopped. */
-    suspend fun next(): ChannelResult<CoreConnection> = accepted.receiveCatching()
+    /** The next connection the server offered, or [ServerNext.Stopped] once the server stopped. */
+    suspend fun next(): ServerNext {
+        var next: ServerNext = ServerNext.Stopped
+        accepted.receiveCatching().onSuccess { next = ServerNext.Offered(it) }
+        return next
+    }
 
     fun connections(): Flow<CoreConnection> = accepted.consumeAsFlow()
 
@@ -234,3 +238,13 @@ internal const val SERVER_THREAD = "quic-core-server"
 
 /** The prefix of the names of a server's handler threads; the thread's number follows. */
 internal const val SERVER_HANDLER_THREAD = "quic-core-server-handler"
+
+/** What a server's next offer is. */
+internal sealed interface ServerNext {
+    class Offered(
+        val connection: CoreConnection,
+    ) : ServerNext
+
+    /** The server stopped: nothing more is offered. */
+    data object Stopped : ServerNext
+}

@@ -1,0 +1,34 @@
+package com.ditchoom.socket.quic.core.edge
+
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import java.util.Collections
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * What a bounded open returns is never dropped: the caller's cancellation as the open returns releases it. A ready
+ * Network.framework connection is opened this way.
+ */
+class KeptWithinTests {
+    @Test
+    fun whatIsOpenedAsItsCallerIsCancelledIsReleased() =
+        runBlocking {
+            val released = Collections.synchronizedList(ArrayList<String>())
+            launch {
+                keptWithin(10.seconds, { released += it }) {
+                    // The caller is cancelled after the open finished and before what it opened reached the caller.
+                    currentCoroutineContext().job.cancel()
+                    OPENED
+                }
+            }.join()
+            assertEquals(listOf(OPENED), released.toList())
+        }
+
+    private companion object {
+        const val OPENED = "opened"
+    }
+}
