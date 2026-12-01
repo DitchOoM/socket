@@ -356,7 +356,8 @@ jobs:
           # a gate". It goes on when #81 lands and the inventory reads zero, and not before.
           # Booted, not standalone: the shard boots an iPhone simulator and the tests spawn into it,
           # so the network daemons the WebTransport and QUIC-harness suites need are reachable.
-          # requireAllTests stays off until this shard's skip inventory reads zero.
+          # requireAllTests stays off until this shard's skip inventory reads zero: "" on every shard
+          # below, written out so the switch is visible and defined where SOCKET_REQUIRE_ALL_TESTS reads it.
           #
           # The iOS simulator suite is TWO shards that together run exactly what one task did,
           # `iosSimulatorArm64Test` over every module. The quiche module (about 7 of the ~11 minutes of
@@ -365,6 +366,7 @@ jobs:
           # editing this matrix. Measured (run 43900949614): one shard took 45 minutes, 27 of them
           # compiling and linking ten test binaries one after another, and was the run's critical path.
           - name: "iOS simulator (quiche)"
+            requireAllTests: ""
             tasks: ":socket-quic-quiche:iosSimulatorArm64Test"
             ring: "sample"
             linkFirst: ":socket-quic-quiche:linkDebugTestIosSimulatorArm64"
@@ -373,6 +375,7 @@ jobs:
             prCache: "ios-sim-quiche"
             prCacheSave: "1"
           - name: "iOS simulator"
+            requireAllTests: ""
             tasks: "iosSimulatorArm64Test -x :socket-quic-quiche:iosSimulatorArm64Test"
             ring: "sample"
             linkFirst: "linkDebugTestIosSimulatorArm64 -x :socket-quic-quiche:linkDebugTestIosSimulatorArm64"
@@ -386,24 +389,29 @@ jobs:
           # Neither has a quiche target (→ UnsupportedQuicEngine), so their QUIC suites skip
           # cleanly and what remains is mostly compile time, which parallelises well.
           - name: "tvOS simulator"
+            requireAllTests: ""
             tasks: "tvosSimulatorArm64Test"
             prCache: "ios-sim"
           - name: "watchOS simulator"
+            requireAllTests: ""
             tasks: "watchosSimulatorArm64Test"
             prCache: "ios-sim"
           # ktlint gets its OWN lane. It is ~400s
           # of work in its own right (measured: the ILP32 lane went 414s -> 813s the moment ktlint
           # landed on it). It depends on no native artifact and no test, so it parallelises freely.
           - name: "ktlint"
+            requireAllTests: ""
             tasks: "ktlintCheck"
           # Binary-compatibility gate: compares every published module's public ABI against the
           # committed api/macos/ dumps (JVM, Android, JS, Wasm and every Apple klib). Linux klibs are
           # not declared on macOS; build-linux.yaml's abi-linux job checks them against api/linux/.
           - name: "ABI (binary compatibility)"
+            requireAllTests: ""
             tasks: "checkKotlinAbi"
           # Compile (can't run — no device) the test sources for the Apple *device* targets that
           # nothing else covers. Cheap: compile only, no link, no run.
           - name: "device-target compile (ILP32 guard)"
+            requireAllTests: ""
             tasks: "compileTestKotlinWatchosDeviceArm64 compileTestKotlinTvosArm64 compileTestKotlinIosArm64"
             prCache: "ios-sim"
     steps:
