@@ -25,7 +25,8 @@ import java.util.stream.Stream;
  * Text rules on comment- and string-stripped Kotlin: no locks, no Boolean property, no nullable type, no message
  * exceptions, `throw` only in the edge, no ByteArray without the boundary suppression, no thread started from an
  * initializer, `suspend` only in the edge and resolver, no throwing `withTimeout` (a core deadline is a
- * `withTimeoutOrNull` mapped to a sealed answer), and no buffer factory of the core's own: buffers come
+ * `withTimeoutOrNull` mapped to a sealed answer), the native stack and library loaded only behind the setup lane's
+ * proof, and no buffer factory of the core's own: buffers come
  * from the factory the caller injected. Finding no file at all is a failure: a scan that matched
  * nothing must not look like a clean one.
  *
@@ -168,6 +169,31 @@ public class CoreDefaultsCheck {
             }
         }
         findings.addAll(literalExceptions(name, raw, all));
+        findings.addAll(laneOnlyLoads(name, raw, code));
+        return findings;
+    }
+
+    static final Pattern RUNTIME_LOAD = Pattern.compile("\\b(loadNetShim|loadQuicheApi|CinteropNetShim|CinteropQuicheApi)\\b(?!\\s*[:\\w])");
+    static final Pattern LANE_RECEIVER = Pattern.compile("\\b(SetupLaneProof|OnSetupLane)\\.\\w+\\s*[(:]");
+    static final Pattern LANE_PROOF_MADE = Pattern.compile(":\\s*SetupLaneProof\\s*\\(|\\bSetupLaneProof\\s*\\(\\s*\\)");
+
+    /**
+     * lane-only-load: what loads the process's native stack or quiche library is reached only from a declaration whose
+     * receiver is the setup lane's proof (the declaration on the line or the two before it), and only the lane's own
+     * class makes that proof, so no caller's thread, a main thread among them, can load either.
+     */
+    static List<Finding> laneOnlyLoads(String name, String[] raw, String[] code) {
+        List<Finding> findings = new ArrayList<>();
+        boolean laneFile = name.endsWith("SetupLane.kt");
+        for (int i = 0; i < code.length; i++) {
+            if (code[i].strip().startsWith("import ")) continue;
+            if (RUNTIME_LOAD.matcher(code[i]).find()) {
+                boolean onLane = false;
+                for (int k = Math.max(0, i - 2); k <= i; k++) onLane |= LANE_RECEIVER.matcher(code[k]).find();
+                if (!onLane) findings.add(new Finding(name, i + 1, "lane-only-load", raw[i]));
+            }
+            if (!laneFile && LANE_PROOF_MADE.matcher(code[i]).find()) findings.add(new Finding(name, i + 1, "lane-only-load", raw[i]));
+        }
         return findings;
     }
 
@@ -385,6 +411,7 @@ public class CoreDefaultsCheck {
         SEAMS.put("LoopClock", "time");
         SEAMS.put("DatagramBatchIo", "udp");
         SEAMS.put("Poller", "ready");
+        SEAMS.put("SetupLaneProof", "ready");
         SEAMS.put("InboxItem", "sched");
         SEAMS.put("LoopWork", "sched");
         SEAMS.put("ConnWork", "conn");
@@ -1283,7 +1310,8 @@ public class CoreDefaultsCheck {
         Map.entry("byte-array", "fun f(b: ByteArray) = Unit"),
         Map.entry("message-exception-literal", "fun f() = IllegalStateException(\"stream closed\")"),
         Map.entry("own-buffer-factory", "val b = BufferFactory.Default.allocate(1500)"),
-        Map.entry("throwing-timeout", "fun f(d: Duration) = scope.launch { withTimeout(d) { g() } }"));
+        Map.entry("throwing-timeout", "fun f(d: Duration) = scope.launch { withTimeout(d) { g() } }"),
+        Map.entry("lane-only-load", "val stack = NetStack.Native(loadNetShim(), MILLISECOND)"));
 
     static void selfTest() {
         int failures = 0;
@@ -1349,6 +1377,20 @@ public class CoreDefaultsCheck {
         List<Finding> edgeTimeout = check("edge.kt", "edge", "import kotlinx.coroutines.withTimeout\nsuspend fun g() = withTimeout(d) { h() }\n");
         if (edgeTimeout.stream().filter(f -> f.rule().equals("throwing-timeout")).count() != 2) {
             System.err.println("SELFTEST: a throwing timeout in the edge, its import and its call, was not caught twice: " + edgeTimeout);
+            failures++;
+        }
+        List<Finding> laneLoads = check("CoreQuicheApi.jvm.kt", "edge", String.join("\n",
+            "internal actual fun OnSetupLane.loadCoreQuicheApi(): QuicheApi = loadQuicheApi()",
+            "internal actual fun SetupLaneProof.loadNetStack(): NetStack =",
+            "    if (isWindows()) jdk() else NetStack.Native(loadNetShim(), MILLISECOND)",
+            ""));
+        if (laneLoads.stream().anyMatch(f -> f.rule().equals("lane-only-load"))) {
+            System.err.println("SELFTEST: loads behind the lane's proof were flagged: " + laneLoads);
+            failures++;
+        }
+        List<Finding> madeProof = check("Elsewhere.kt", "edge", "internal class Fake : SetupLaneProof()\n");
+        if (madeProof.stream().noneMatch(f -> f.rule().equals("lane-only-load"))) {
+            System.err.println("SELFTEST: a proof made outside the lane was not caught: " + madeProof);
             failures++;
         }
         List<Finding> answeredTimeout = check("edge.kt", "edge", "suspend fun g() = withTimeoutOrNull(d) { h() } ?: Answer.Late\n");
