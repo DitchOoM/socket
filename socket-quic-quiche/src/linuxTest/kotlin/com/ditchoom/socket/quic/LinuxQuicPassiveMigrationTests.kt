@@ -43,7 +43,7 @@ import kotlin.concurrent.AtomicInt
 
 /**
  * Kotlin/Native (linuxX64) passive NAT-rebind migration test — the K/N member of the shared
- * [QuicPassiveMigrationTestSuite], sibling of the active-migration `LinuxQuicMigrationLoopbackTests`.
+ * [QuicPassiveMigrationTestSuite]; the core's route-driven move runs on Linux as CoreRouteMoveTests.
  *
  * Provides the linuxX64 cert resolution and a [RebindingProxy] built on the repo's io_uring UDP
  * primitives. Native compiles quiche via cinterop, so there is no `UnsatisfiedLinkError` skip path

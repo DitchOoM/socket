@@ -9,9 +9,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import kotlin.test.assertEquals
 import kotlin.test.assertIs
-import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -93,44 +91,6 @@ class AndroidQuicConnectivityTests {
                 val response = stream.read(5.seconds) { it.remaining() }
                 assertIs<ScopedReadResult.Data<Int>>(response)
 
-                stream.close()
-            }
-        }
-
-    private suspend fun QuicByteStream.echoOnce(payload: String): String {
-        val out = BufferFactory.Default.allocate(payload.length)
-        out.writeString(payload, Charset.UTF8)
-        out.resetForRead()
-        write(out, 5.seconds)
-        // Scoped read (#538): decode inside the block, buffer released on the way out — read
-        // transfers ownership and no collector will reclaim what a pool never gets back.
-        val resp = read(5.seconds) { it.readString(it.remaining(), Charset.UTF8) }
-        return if (resp is ScopedReadResult.Data) resp.value else "no_data"
-    }
-
-    /**
-     * Active connection migration (RFC 9000 §9) on the Android/JNI runtime — the real-device
-     * counterpart of the JVM/K-N loopback tests, and the first test that actually calls
-     * [QuicScope.migrate] on Android (the [AndroidQuicMigrationTests] suite only does passive
-     * resilience). [migrate] rebinds a fresh local 4-tuple (new ephemeral source port) to the
-     * same docker quic-echo server, exercising the JNI `connNewScid`, client path-routing decode,
-     * and `connMigrate`. The echo server has server-side path routing (PR #63) so it validates
-     * the new path; we assert migration succeeds and the stream still round-trips.
-     */
-    @Test
-    fun streamSurvivesActiveMigration() =
-        runBlocking(Dispatchers.IO) {
-            withQuicConnection(server.host, server.port, testQuicOptions, timeout = 10.seconds) {
-                val stream = openStream()
-                assertEquals("before", stream.echoOnce("before"))
-
-                val result = migrate(MigrationTarget.FreshLocalEndpoint)
-                assertIs<MigrationResult.Succeeded>(result)
-                // FreshLocalEndpoint names no host and no port, so the reported endpoint can only have
-                // come from the socket the platform actually bound.
-                assertTrue(result.localEndpoint.port in 1..65535, "got ${result.localEndpoint}")
-
-                assertEquals("after", stream.echoOnce("after"), "stream did not round-trip after migration")
                 stream.close()
             }
         }

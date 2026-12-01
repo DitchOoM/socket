@@ -5,7 +5,7 @@ import java.io.File
 
 /**
  * Shared support for the in-process Android QUIC server-role tests
- * ([AndroidQuicLoopbackTests], [AndroidQuicPassiveMigrationTests]).
+ * ([AndroidQuicPassiveMigrationTests]).
  *
  * quiche loads the TLS cert chain + private key from a **filesystem path**
  * ([QuicTlsConfig.certChainPath] / [QuicTlsConfig.privKeyPath]) — it can't read a

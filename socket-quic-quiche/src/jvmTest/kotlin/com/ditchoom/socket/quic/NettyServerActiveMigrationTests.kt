@@ -39,6 +39,10 @@ import kotlin.time.Duration.Companion.seconds
  *
  * The migration is the public [QuicScope.migrate] to a fresh local port, a new path by its 4-tuple: the
  * client probes it, the server answers the challenge, and the client moves.
+ *
+ * The core client's moves against Netty are CoreNettyServerMoveTests. These three stay with the 4.x client: the core
+ * client loses the server's packets in flight on the path it left (it closes that socket, and stock quiche never
+ * resends them), and has no push-out of the left path's source id, so it moves only three times against Netty.
  */
 class NettyServerActiveMigrationTests {
     @Test
@@ -87,50 +91,6 @@ class NettyServerActiveMigrationTests {
                                     }
                                     assertEquals("m${index + 1}", stream.echo("m${index + 1}"), "the stream after migration ${index + 1}")
                                 }
-                                stream.close()
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-    /**
-     * Against a quiche server that advertises an `active_connection_id_limit` of 2 (Netty's default), a
-     * client can move to a new 4-tuple once per connection, whatever it does. The server holds two paths
-     * (quiche `lib.rs` `PathMap::new` takes the local limit as its capacity) and admits a third only by
-     * evicting an unused one (`path.rs` `make_room_for_new_path`: unused = not active and no destination
-     * id). The left path never becomes unused: the only way a client retires the id it holds is Retire
-     * Prior To, which arrives with a new id in the same NEW_CONNECTION_ID, and quiche links that new id
-     * to the left path when it retires the old one (`lib.rs`, the `NewConnectionId` frame: inserted first
-     * by `ids.new_dcid`, then `lowest_available_dcid_seq` relinked to every retired path). So the server
-     * drops the second probe. The client knows the server's limit from the handshake and has seen no sign
-     * that it frees left paths, so it must answer the second move at once with NoSpareConnectionId, send
-     * no probe the server would drop, and keep the connection.
-     */
-    @Test
-    fun aSecondMoveAgainstAServerWithRoomForTwoPathsIsRefusedAtOnceAndTheConnectionLives() =
-        runQuicTest(timeout = 60.seconds) {
-            skipOnMissingNativeLib(NettyServerActiveMigrationTests::class) {
-                val timeline = ClientTimeline()
-                timeline.explaining {
-                    NettyQuicEchoServer(certificate("cert.crt"), certificate("cert.key"), ALPN, NETTY_DEFAULT_ID_LIMIT).use { server ->
-                        withQuicConnection("127.0.0.1", server.port, timeline.options, timeout = CONNECTION_BUDGET.scaled()) {
-                            timeline.watch((this as QuicheBackedConnection).quicheDriver)
-                            timeline.whileConnected {
-                                val stream = openStream()
-                                assertEquals("m0", stream.echo("m0"))
-                                assertIs<MigrationResult.Succeeded>(migrateOnceAConnectionIdIsSpare(), "the first move")
-                                assertEquals("m1", stream.echo("m1"))
-
-                                val second = withTimeout(SECOND_MOVE_BUDGET.scaled()) { migrate() }
-                                assertEquals(
-                                    MigrationResult.Unmoved.Failed.NoSpareConnectionId,
-                                    second,
-                                    "a second move the server cannot admit",
-                                )
-                                assertIs<QuicPathState.Migrated>(pathState.value, "the path the first move landed on")
-                                assertEquals("m2", stream.echo("m2"), "the connection on the path it kept")
                                 stream.close()
                             }
                         }
@@ -474,9 +434,6 @@ class NettyServerActiveMigrationTests {
         val STALL_BUDGET = 20.seconds
         val SERVER_SEES_BUDGET = 10.seconds
         val RETIRE_BUDGET = 15.seconds
-
-        /** An answer that needs no probe: well under one path validation (three PTOs, at least 1 s). */
-        val SECOND_MOVE_BUDGET = 500.milliseconds
 
         val clientOptions =
             QuicOptions(

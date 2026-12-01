@@ -7,7 +7,7 @@ import java.io.File
 /**
  * Android (quiche JNI) run of the shared [QuicServerTestSuite] — the Android counterpart of
  * [JvmQuicServerTestSuite] / [LinuxQuicServerTests] / [AppleQuicServerTests]. Until now Android
- * hand-reimplemented a handful of the server-suite tests in [AndroidQuicLoopbackTests] (issue #72);
+ * hand-reimplemented a handful of the server-suite tests (issue #72);
  * extending the shared suite instead brings Android to **full parity** (all 12 server tests) and
  * removes the divergence risk of maintaining a parallel copy.
  *
