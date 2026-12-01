@@ -128,6 +128,8 @@ def connection_facts(path, side):
         "peer_resets": [],
         "path_challenges_rx": 0,
         "path_responses_tx": 0,
+        "path_challenges_tx": 0,
+        "path_responses_rx": 0,
     }
     remainder = peer_bidi_remainder(side)
     first_rx, first_tx, fin_sent, copies = {}, {}, set(), {}
@@ -178,6 +180,8 @@ def connection_facts(path, side):
                     facts.setdefault("handshake_done_rx_ms", at)
                 elif frame.get("frame_type") == "path_challenge":
                     facts["path_challenges_rx"] += 1
+                elif frame.get("frame_type") == "path_response":
+                    facts["path_responses_rx"] += 1
                 elif frame.get("frame_type") == "ack" and space == "1RTT" and "first_stream_ack_ms" not in facts:
                     if any(acked(frame.get("acked_ranges") or [], n) for n in stream_packets):
                         facts["first_stream_ack_ms"] = at
@@ -213,6 +217,8 @@ def connection_facts(path, side):
                     facts.setdefault("handshake_done_sent_ms", at)
                 if frame.get("frame_type") == "path_response":
                     facts["path_responses_tx"] += 1
+                if frame.get("frame_type") == "path_challenge":
+                    facts["path_challenges_tx"] += 1
                 if frame.get("frame_type") == "stream":
                     stream_id = int(frame.get("stream_id", 0))
                     first_tx.setdefault(stream_id, at)
