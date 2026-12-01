@@ -16,10 +16,16 @@ import com.ditchoom.socket.quic.core.ready.NetStack
 import com.ditchoom.socket.quic.core.ready.SetupLaneProof
 import com.ditchoom.socket.quic.core.ready.loadNetStack
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineName
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.CoroutineContext
+import kotlin.time.Duration
 
 /**
  * Where every core connect's and serve's setup runs: opening sockets, reading trust anchors, loading the native library
@@ -133,8 +139,49 @@ internal class OnSetupLane private constructor() : SetupLaneProof() {
     companion object {
         private val lane = OnSetupLane()
 
-        /** Runs [block] on the setup lane. */
+        /** Where the blocks [within] hands over run: under no caller's job, so a caller leaves without waiting for its block. */
+        private val handed = CoroutineScope(setupLane + SupervisorJob() + CoroutineName("quic-core/setup"))
+
+        /** Runs [block] on the setup lane; a caller cancelled meanwhile returns once the lane has taken [block] and ended it. */
         suspend fun <T> run(block: suspend OnSetupLane.() -> T): T = withContext(setupLane) { lane.block() }
+
+        /**
+         * Runs [block] on the setup lane and waits for it until [bound] passes or the caller is cancelled, whichever is
+         * first, without waiting for the lane to take it: a lane held by a blocking step delays neither. What [block]
+         * returns after its caller left is [release]d on the lane; a block that fails releases what it made itself, and
+         * its failure reaches a caller still waiting.
+         */
+        suspend fun <T> within(
+            bound: Duration,
+            release: (T) -> Unit,
+            block: suspend OnSetupLane.() -> T,
+        ): LaneAnswer<T> {
+            val hand = LaneHand(release)
+            val task = handed.async { lane.block().also(hand::land) }
+            var waited = Waited.Cancelled
+            try {
+                withTimeoutOrNull(bound) { task.join() }
+                waited = Waited.Ended
+                return when (val closed = hand.close()) {
+                    is HandState.Landed -> LaneAnswer.Done(closed.value)
+                    // Nothing landed: the block failed, whose failure await raises, or it still runs and keeps what it makes.
+                    is HandState.Left ->
+                        if (task.isCompleted && task.isCancelled) LaneAnswer.Done(task.await()) else LaneAnswer.Late.also { task.cancel() }
+                }
+            } finally {
+                when (waited) {
+                    Waited.Ended -> Unit
+                    Waited.Cancelled ->
+                        when (val closed = hand.close()) {
+                            is HandState.Landed -> release(closed.value)
+                            is HandState.Left -> task.cancel()
+                        }
+                }
+            }
+        }
+
+        /** Whether the caller's wait in [within] ended, or the caller was cancelled in it. */
+        private enum class Waited { Ended, Cancelled }
 
         /** The client configs kept: one per distinct plan in use, and the bound on what a process holds. */
         const val CONFIGS_KEPT = 16

@@ -57,8 +57,10 @@ internal suspend fun connectOnTheCore(
         }
     // Nothing of the runtime loads before the options were honoured; the lane's wait is the connect's too.
     val api =
-        withTimeoutOrNull(deadline.remaining()) { OnSetupLane.run { quicheApi } }
-            ?: return QuicConnect.Failed(publicEndOf(deadline.passedBeforeAnySend()))
+        when (val loaded = quicheApiWithin(deadline)) {
+            is LaneAnswer.Done -> loaded.value
+            is LaneAnswer.Late -> return QuicConnect.Failed(publicEndOf(deadline.passedBeforeAnySend()))
+        }
     val raced =
         QuicPeer.Candidates(candidates, peer.serverName).raceCandidates(
             transport,
@@ -127,8 +129,10 @@ internal suspend fun connectOverLent(
     var handed = Handed.No
     try {
         val api =
-            withTimeoutOrNull(deadline.remaining()) { OnSetupLane.run { quicheApi } }
-                ?: return QuicConnect.Failed(publicEndOf(deadline.passedBeforeAnySend()))
+            when (val loaded = quicheApiWithin(deadline)) {
+                is LaneAnswer.Done -> loaded.value
+                is LaneAnswer.Late -> return QuicConnect.Failed(publicEndOf(deadline.passedBeforeAnySend()))
+            }
         val client =
             coreConnect(
                 host = peer.address.ip,
@@ -184,6 +188,10 @@ internal suspend fun serveOverLent(
         if (handed == Handed.No) lent.claim.entryFailed()
     }
 }
+
+/** The quiche binding, loaded on the lane within what is left of [deadline]; it holds nothing to release. */
+private suspend fun quicheApiWithin(deadline: ConnectDeadline): LaneAnswer<QuicheApi> =
+    OnSetupLane.within(deadline.remaining(), release = {}) { quicheApi }
 
 /** Whether a connected attempt reached its caller. */
 private enum class Handed { No, Yes }
