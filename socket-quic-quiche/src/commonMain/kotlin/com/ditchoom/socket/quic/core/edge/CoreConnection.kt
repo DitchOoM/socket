@@ -126,7 +126,7 @@ internal class CoreConnection(
     }
 
     /** This connection's streams in the core's own shapes: a send half, a receive half, or both. */
-    internal val halves = StreamHalves(this, edge, readPolicy, writePolicy)
+    internal val halves = ConnectionHalves(this, edge, readPolicy, writePolicy)
 
     /** Opens the next bidirectional stream as one carrying values of [T] framed by [codec]. */
     internal suspend fun <T : Any> openTypedStream(

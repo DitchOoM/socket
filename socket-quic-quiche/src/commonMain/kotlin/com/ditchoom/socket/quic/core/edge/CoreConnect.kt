@@ -20,7 +20,6 @@ import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.RouteSource
 import com.ditchoom.socket.quic.UdpBatching
 import com.ditchoom.socket.quic.UdpSocketChannelFactory
-import com.ditchoom.socket.quic.clientAlpnOffer
 import com.ditchoom.socket.quic.core.conn.AccessGuard
 import com.ditchoom.socket.quic.core.conn.ClientTokens
 import com.ditchoom.socket.quic.core.conn.FlightSize
@@ -82,8 +81,6 @@ internal suspend fun coreConnect(
     // Before the setup lane, a socket or a file: a connect whose option values cannot be honoured opens nothing.
     verdictOn(options, radios = radios).orRefuse()
     ride.pinVerdict(options.migration).orRefuse()
-    // A session whose protocol the options do not list fails here too, before a route is asked for.
-    clientAlpnOffer(options)
     val peerHost = peerHostFor(host)
     val sized = ride.optionsFor(options.sizedBy(datagramSize))
     // The wait for the lane is the connect's too: a deadline that passes while the lane is busy ends the connect, and the

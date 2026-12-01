@@ -22,7 +22,8 @@ import kotlin.time.Duration
 
 /*
  * A white-box test reads and writes a core connection's streams through the core's own halves. These calls wrap those
- * halves as a [ByteStream] so a test can drive a stream with the byte-stream verbs.
+ * halves as a [ByteStream] so a test can drive a stream with the byte-stream verbs; production hands out the core's
+ * 5.0 stream shapes only.
  */
 
 /** Opens the next bidirectional stream, as both of its halves behind a [QuicByteStream]. */
@@ -51,9 +52,11 @@ internal suspend fun CoreConnection.handleStreams(
     handler: suspend (QuicByteStream) -> Unit,
 ): StreamsHandled = handleStreams(resetCode, ::byteStream, handler)
 
-internal fun CoreConnection.byteStream(stream: BidiStream): QuicByteStream = halves.public(stream)
+internal fun CoreConnection.byteStream(stream: BidiStream): QuicByteStream =
+    QuicByteStream(stream.id, CoreStream(stream), QuicStreamOrigin.Confirmed)
 
-internal fun CoreConnection.byteStream(send: SendHalf): QuicByteStream = halves.public(send)
+internal fun CoreConnection.byteStream(send: SendHalf): QuicByteStream =
+    QuicByteStream(send.id, CoreSendOnlyStream(send, readPolicy), QuicStreamOrigin.Confirmed)
 
 /** A stream that arrived in 0-RTT is read only once the handshake completes, unless it is marked replay-safe. */
 internal fun CoreConnection.byteStream(incoming: IncomingStream): QuicByteStream =
@@ -68,6 +71,72 @@ private fun CoreConnection.originOf(arrival: Arrival): QuicStreamOrigin =
         Arrival.Confirmed -> QuicStreamOrigin.Confirmed
         Arrival.Early -> QuicStreamOrigin.Early(::established)
     }
+
+/** A bidirectional stream of a [CoreConnection] as the public [ByteStream] contract sees it: both of its halves. */
+internal class CoreStream(
+    private val stream: BidiStream,
+) : ByteStream,
+    HalfCloseable,
+    Resettable {
+    override val readPolicy: ReadPolicy get() = stream.receive.readPolicy
+    override val writePolicy: WritePolicy get() = stream.send.writePolicy
+
+    /** Open until the caller closes or resets it; our FIN alone leaves it open for reads. */
+    override val isOpen: Boolean get() = stream.receive.isOpen()
+
+    override suspend fun read(deadline: Duration): ReadResult = stream.receive.read(deadline)
+
+    override suspend fun write(
+        buffer: ReadBuffer,
+        deadline: Duration,
+    ): BytesWritten = stream.send.write(buffer, deadline)
+
+    override suspend fun shutdownSend() = stream.send.finish()
+
+    override suspend fun close() {
+        try {
+            stream.send.finish()
+        } finally {
+            stream.receive.close()
+        }
+    }
+
+    /** Resets both directions with [errorCode]: STOP_SENDING for the peer's, RESET_STREAM for ours; once only. */
+    override suspend fun reset(errorCode: Long) {
+        val code = QuicAppErrorCode(errorCode)
+        when (stream.receive.stop(code)) {
+            Stopping.Now -> stream.send.reset(code)
+            Stopping.Already -> Unit
+        }
+    }
+}
+
+/**
+ * A send-only stream as the public [ByteStream] contract sees it, which has a read: a read is refused as a direction the
+ * stream does not have. The core's own [SendHalf] has no read.
+ */
+internal class CoreSendOnlyStream(
+    private val send: SendHalf,
+    override val readPolicy: ReadPolicy,
+) : ByteStream,
+    HalfCloseable,
+    Resettable {
+    override val writePolicy: WritePolicy get() = send.writePolicy
+    override val isOpen: Boolean get() = send.isOpen()
+
+    override suspend fun read(deadline: Duration): ReadResult = absent(send.id, QuicStreamSide.Read)
+
+    override suspend fun write(
+        buffer: ReadBuffer,
+        deadline: Duration,
+    ): BytesWritten = send.write(buffer, deadline)
+
+    override suspend fun shutdownSend() = send.finish()
+
+    override suspend fun close() = send.finish()
+
+    override suspend fun reset(errorCode: Long) = send.reset(QuicAppErrorCode(errorCode))
+}
 
 /** A stream the peer opened to send only, whose write is refused as a direction it does not have. */
 private class ReceiveOnlyByteStream(

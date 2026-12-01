@@ -10,11 +10,8 @@ import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.flow.AddressedDatagramChannel
-import com.ditchoom.buffer.flow.ByteStream
 import com.ditchoom.buffer.flow.DatagramReadResult
 import com.ditchoom.buffer.flow.ExperimentalDatagramApi
-import com.ditchoom.buffer.flow.ReadResult
-import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.http3.codec.Http3ReplaySafety
 import com.ditchoom.socket.http3.codec.QpackFieldSectionCodec
 import com.ditchoom.socket.http3.codec.QpackHeaderField
@@ -30,6 +27,7 @@ import com.ditchoom.socket.quic.QuicSessionStore
 import com.ditchoom.socket.quic.QuicSessionTicket
 import com.ditchoom.socket.quic.QuicSessionTicketState
 import com.ditchoom.socket.quic.QuicTlsConfig
+import com.ditchoom.socket.quic.StreamWrite
 import com.ditchoom.socket.quic.connectQuic
 import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.network
@@ -202,9 +200,9 @@ class JvmHttp3EarlyDataTest {
         port: Int,
         ticket: QuicSessionTicket,
         requests: List<Request>,
-        onStreams: suspend (List<ByteStream>) -> R,
+        onStreams: suspend (List<QuicReceiveStream>) -> R,
     ): R {
-        val early = CompletableDeferred<List<ByteStream>>()
+        val early = CompletableDeferred<List<QuicReceiveStream>>()
         val options =
             clientOptions.forHttp3Client().copy(
                 sessionStore = QuicSessionStore.NotKept,
@@ -212,7 +210,9 @@ class JvmHttp3EarlyDataTest {
                     QuicResumption.ResumeWithEarlyData(ticket) {
                         early.complete(
                             requests.map { request ->
-                                openStream().also { it.writeFullyAndShutdownSend(requestBytes(request)) }
+                                val (send, receive) = openStream().getOrElse { throw AssertionError("no stream for $request: $it") }
+                                assertEquals<StreamWrite>(StreamWrite.Written, send.writeAndFinish(requestBytes(request)), "$request")
+                                receive
                             },
                         )
                     },
@@ -266,23 +266,6 @@ class JvmHttp3EarlyDataTest {
     }
 
     /** Read [stream] to its end and return the `:status` of the response HEADERS frame it starts with. */
-    private suspend fun readStatus(stream: ByteStream): Int {
-        val bytes = mutableListOf<Byte>()
-        while (true) {
-            when (val r = stream.read(STEP)) {
-                is ReadResult.Data ->
-                    try {
-                        while (r.buffer.remaining() > 0) bytes += r.buffer.readByte()
-                    } finally {
-                        r.buffer.freeIfNeeded()
-                    }
-                ReadResult.End, ReadResult.Reset -> break
-            }
-        }
-        return statusOf(bytes)
-    }
-
-    /** [readStatus] of a 5.0 receive stream. */
     private suspend fun readStatus(stream: QuicReceiveStream): Int {
         val bytes = mutableListOf<Byte>()
         stream.readEach { chunk -> while (chunk.remaining() > 0) bytes += chunk.readByte() }

@@ -12,6 +12,7 @@ import com.ditchoom.socket.quic.MigrationPolicy
 import com.ditchoom.socket.quic.QuicByteStream
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicOptions
+import com.ditchoom.socket.quic.QuicReceiveStream
 import com.ditchoom.socket.quic.QuicResumption
 import com.ditchoom.socket.quic.QuicSessionTicket
 import com.ditchoom.socket.quic.QuicSessionTicketState
@@ -85,7 +86,7 @@ class CoreListenerEarlyOfferTests {
                         earlyReconnect(listener.port, ticket) { stream ->
                             // Bounded below the idle timeout: a listener that waits for the held handshake never
                             // starts the handler, and the read would only end with the connection.
-                            val reply = withTimeout(OFFER_BOUND) { stream.readToEnd() }
+                            val reply = withTimeout(OFFER_BOUND) { stream.readText(STEP) }
                             assertTrue(hold.holding, "the reply arrived while the client's Finished was held")
                             withTimeout(STEP) { hold.awaitFirstDrop() }
                             hold.release()
@@ -129,16 +130,16 @@ class CoreListenerEarlyOfferTests {
     private suspend fun <R> earlyReconnect(
         port: Int,
         ticket: QuicSessionTicket,
-        onStream: suspend (QuicByteStream) -> R,
+        onStream: suspend (QuicReceiveStream) -> R,
     ): R {
-        val early = CompletableDeferred<QuicByteStream>()
+        val early = CompletableDeferred<QuicReceiveStream>()
         val options =
             clientOptions.copy(
                 resumption =
                     QuicResumption.ResumeWithEarlyData(ticket) {
-                        val stream = openStream()
-                        stream.writeFullyAndShutdownSend(text(EARLY_PAYLOAD), STEP)
-                        early.complete(stream)
+                        val (send, receive) = openStream().orFail()
+                        send.sendAndFinish(text(EARLY_PAYLOAD), STEP)
+                        early.complete(receive)
                     },
             )
         val client = connectCore(port, loops = loops, options = options)

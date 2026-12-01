@@ -139,7 +139,7 @@ class QuicConnectRaceTests {
                 is Answer.Completes -> delay(answer.after)
                 is Answer.CompletesRegardless -> withContext(NonCancellable) { delay(answer.after) }
                 Answer.RefusesTheArguments ->
-                    throw EarlyDataProtocolNotOfferedException("resume-proto", quicOptions.alpnProtocols)
+                    throw QuicRefusedException(QuicRefusal.EarlyDataProtocolNotOffered("resume-proto", quicOptions.alpnProtocols))
                 is Answer.RejectsTheCertificate -> {
                     delay(answer.after)
                     // unknown_ca (48), exactly as quiche reports a TLS alert through a CRYPTO_ERROR.
@@ -342,7 +342,7 @@ class QuicConnectRaceTests {
                     this,
                     mapOf(v6(1) to Answer.RefusesTheArguments, v4(2) to Answer.Completes(10.milliseconds)),
                 )
-            assertFailsWith<EarlyDataProtocolNotOfferedException> {
+            assertFailsWith<QuicRefusedException> {
                 engine.connectRacing(
                     QuicClientBinding.OwnSocket,
                     QuicPeer.Candidates(listOf(v6(1), v4(2)), "peer.example"),

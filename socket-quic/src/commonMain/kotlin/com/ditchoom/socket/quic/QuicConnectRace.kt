@@ -55,9 +55,9 @@ suspend fun <C> QuicPeer.raceCandidates(
  *
  * The other kind of failure no candidate can improve on is a rejected *argument*: every attempt is
  * built from the one [QuicOptions] the caller passed, so a connect it does not permit is refused
- * identically at every endpoint. [EarlyDataProtocolNotOfferedException] is that case — it is raised
- * before an attempt opens a socket, so retrying it would open none either, just report the same
- * programming error once per candidate. [QuicRefusedException] is another.
+ * identically at every endpoint. [QuicRefusedException] is that case — it is raised before an attempt
+ * opens a socket, so retrying it would open none either, just report the same programming error once
+ * per candidate.
  *
  * A pinned radio the platform never produced ([PinnedRadioUnavailableException] for anything but
  * [PinnedRadioUnavailable.NoPath]) is the same radio at every endpoint, so it is fatal too; a path the
@@ -66,7 +66,6 @@ suspend fun <C> QuicPeer.raceCandidates(
 fun quicConnectVerdict(error: Throwable): AttemptVerdict =
     when {
         error is QuicCloseException && error.quicError.isAboutThePeersIdentity() -> AttemptVerdict.Fatal
-        error is EarlyDataProtocolNotOfferedException -> AttemptVerdict.Fatal
         error is QuicRefusedException -> AttemptVerdict.Fatal
         error is PinnedRadioUnavailableException -> error.reason.verdict()
         else -> AttemptVerdict.of(error)

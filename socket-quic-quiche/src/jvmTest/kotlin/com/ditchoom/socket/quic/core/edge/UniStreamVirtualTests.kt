@@ -209,9 +209,7 @@ class UniStreamVirtualTests {
         VirtualPair.with(early.copy(incomingStreams = IncomingStreams.Accept(unidirectional = QuicStreamLimit(0u))), tls = tls) { pair ->
             val resumption =
                 QuicResumption.ResumeWithEarlyData(ticket) {
-                    val stream = openUniStream()
-                    stream.writeFully(bytes(PAYLOAD), 1.hours)
-                    stream.shutdownSend()
+                    openSendStream().orFail().sendAndFinish(bytes(PAYLOAD), 1.hours)
                 }
             val client = pair.reconnect(early.copy(resumption = resumption))
             launch { runCatching { client.connection.runEarlyData(resumption, client.offer) { client.connection.established() } } }
@@ -237,9 +235,7 @@ class UniStreamVirtualTests {
         VirtualPair.with(early, tls = tls) { pair ->
             val resumption =
                 QuicResumption.ResumeWithEarlyData(ticket) {
-                    val stream = openUniStream()
-                    stream.writeFully(bytes(PAYLOAD), 1.hours)
-                    stream.shutdownSend()
+                    openSendStream().orFail().sendAndFinish(bytes(PAYLOAD), 1.hours)
                 }
             val client = pair.reconnect(early.copy(resumption = resumption))
             launch { client.connection.runEarlyData(resumption, client.offer) { client.connection.established() } }
