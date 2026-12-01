@@ -424,6 +424,9 @@ fun downloadQuicheSource(
     patchQuicheNewScidChecksCapacityFirst(sourceDir)
     // What a client's push-out of its own ids is decided on, read from quiche. Idempotent, fails loudly on drift.
     patchQuicheOwnIdsFfi(sourceDir)
+    // A path sends its first PMTU probe once it has sent twenty probes' worth of bytes, and until then recovery counts
+    // the 1200-byte datagrams it sends. Idempotent, fails loudly on drift. See the KDoc.
+    patchQuichePmtudWaitsForBulk(sourceDir)
 
     // Name the patch set this tree now carries. The tree outlives the run (CI caches it with a
     // prefix fallback), so a reader that compiles it outside these tasks checks this stamp rather
@@ -4106,6 +4109,131 @@ fun patchQuicheOwnIdsFfi(sourceDir: File) {
         ffiRs.appendText("\n" + export + "\n")
     }
     logger.lifecycle("Patched quiche source: quiche_conn_socket_own_ids FFI export")
+}
+
+/**
+ * A path with PMTU discovery sends its first probe once it has sent twenty times its largest probe size (27000 bytes
+ * at 1350), rather than as soon as the handshake is confirmed; until then quiche sizes that path's datagrams, its
+ * congestion window and its DATAGRAM-frame room by the 1200 bytes it sends.
+ *
+ * **Why.** Upstream probes every connection at confirmation: 1350 bytes of padding a short exchange never earns back,
+ * and on a server the first 1-RTT datagram, ahead of HANDSHAKE_DONE and the session ticket. The quic-interop-runner's
+ * `zerortt` allows a client 5000 bytes of 1-RTT payload over two connections; two probes alone are 2688 of them.
+ * Its second connection sends 15.9 kB in all, so the threshold stands well clear of it, and by construction a probe is
+ * at most a twentieth of what its path has sent. The count is the path's own `sent_bytes`, so it covers streams,
+ * DATAGRAM frames and acknowledgements alike, and a path migrated to earns its probe again.
+ *
+ * Three edits. pmtud.rs: `Pmtud` holds `released`, which `should_probe` requires and `release_after` sets from the
+ * path's sent bytes. lib.rs `send_on_path`: each send offers the path's count, and while probing waits sets recovery's
+ * datagram size to the current PMTU. Upstream sets it to the probe size from handshake completion, which only suits a
+ * probe about to leave: held there, the window would count datagrams larger than the path sends and
+ * `dgram_max_writable_len` would promise room no packet has.
+ *
+ * What is unchanged: a probe is still padding, the datagram size still grows only when a probe is acknowledged, and a
+ * lost probe is still retried and searched below as upstream does.
+ *
+ * Regression guards: `QuichePatchPmtudTests`. Idempotent and loud on drift.
+ */
+fun patchQuichePmtudWaitsForBulk(sourceDir: File) {
+    val marker = "socket-pmtud-waits-for-bulk"
+    val pmtudRs = sourceDir.resolve("quiche/src/pmtud.rs")
+    val libRs = sourceDir.resolve("quiche/src/lib.rs")
+    if (!pmtudRs.exists() || !libRs.exists()) return
+    val pmtudText = pmtudRs.readText()
+    val libText = libRs.readText()
+    if (pmtudText.contains(marker) && libText.contains(marker)) return
+
+    fun String.patched(
+        file: String,
+        anchor: String,
+        replacement: String,
+    ): String {
+        if (split(anchor).size != 2) {
+            throw GradleException(
+                "$marker: `${anchor.trim().lineSequence().first()}` not found exactly once in quiche/src/$file — a quiche " +
+                    "bump moved it, or upstream now defers its PMTU probes. Re-fit or DELETE patchQuichePmtudWaitsForBulk; " +
+                    "KEEP QuichePatchPmtudTests.",
+            )
+        }
+        return replace(anchor, replacement)
+    }
+
+    val threshold = "const MIN_PLPMTU: usize = crate::MIN_CLIENT_INITIAL_LEN;\n"
+    val field = "    max_probes: u8,\n}\n"
+    val gate = "        !self.in_flight &&\n            self.pmtu.is_none() &&\n"
+    val methods = "    /// Sets the PMTUD probe size.\n"
+    pmtudRs.writeText(
+        pmtudText
+            .patched(
+                "pmtud.rs",
+                threshold,
+                threshold +
+                    """
+                    |
+                    |/// $marker: a path probes once it has sent this many times its largest
+                    |/// probe size, so a probe is at most a twentieth of what the path sent.
+                    |const PROBE_AFTER_PROBES: u64 = 20;
+                    """.trimMargin() + "\n",
+            ).patched(
+                "pmtud.rs",
+                field,
+                """
+                |    max_probes: u8,
+                |
+                |    /// $marker: whether the path has sent enough for probing to start.
+                |    released: bool,
+                |}
+                """.trimMargin() + "\n",
+            ).patched(
+                "pmtud.rs",
+                gate,
+                "        self.released &&\n            !self.in_flight &&\n            self.pmtu.is_none() &&\n",
+            ).patched(
+                "pmtud.rs",
+                methods,
+                """
+                |    /// $marker: probing starts once the path has sent `sent_bytes`.
+                |    pub fn release_after(&mut self, sent_bytes: u64) {
+                |        if sent_bytes >=
+                |            PROBE_AFTER_PROBES * self.maximum_supported_mtu as u64
+                |        {
+                |            self.released = true;
+                |        }
+                |    }
+                |
+                |    /// $marker: whether probing has started.
+                |    pub fn is_released(&self) -> bool {
+                |        self.released
+                |    }
+                |
+                """.trimMargin() + "\n" + methods,
+            ),
+    )
+    val send =
+        "        // Increase the maximum datagram size for a PMTUD probe.\n" +
+            "        if let Some(pmtud) = send_path.pmtud.as_mut() {\n"
+    libRs.writeText(
+        libText.patched(
+            "lib.rs",
+            send,
+            send +
+                """
+                |            // $marker: probing starts once the path has sent bulk; until
+                |            // then recovery counts the datagrams the path sends.
+                |            pmtud.release_after(send_path.sent_bytes);
+                |            if !pmtud.is_released() &&
+                |                send_path.recovery.max_datagram_size() !=
+                |                    pmtud.get_current_mtu()
+                |            {
+                |                send_path
+                |                    .recovery
+                |                    .pmtud_update_max_datagram_size(pmtud.get_current_mtu());
+                |            }
+                |
+                """.trimMargin() + "\n",
+        ),
+    )
+    logger.lifecycle("Patched quiche source: a path's PMTU probes wait until it has sent bulk")
 }
 
 /**

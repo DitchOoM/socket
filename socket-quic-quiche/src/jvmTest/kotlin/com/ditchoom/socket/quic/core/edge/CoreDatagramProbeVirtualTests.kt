@@ -39,8 +39,8 @@ class CoreDatagramProbeVirtualTests {
             pair.runUntil { got[1] == REPLY }
             pair.runFor(5.seconds)
             assertEquals(REQUEST, got[0])
-            assertEquals(emptyList(), pair.sentBy(End.Client).map { it.bytes.size }.filter { it > SMALLEST }, "the client's datagrams over 1200")
-            assertEquals(emptyList(), pair.sentBy(End.Server).map { it.bytes.size }.filter { it > SMALLEST }, "the server's datagrams over 1200")
+            assertEquals(emptyList(), pair.over1200(End.Client), "the client's datagrams over 1200")
+            assertEquals(emptyList(), pair.over1200(End.Server), "the server's datagrams over 1200")
         }
 
     @Test
@@ -50,7 +50,7 @@ class CoreDatagramProbeVirtualTests {
             val got = IntArray(1)
             launch {
                 val stream = serverSide.acceptStream()
-                while (stream.read(1.hours) { got[0] += it.remaining() } is ScopedReadResult.Data<*>) Unit
+                while (got[0] < BULK && stream.read(1.hours) { got[0] += it.remaining() } is ScopedReadResult.Data<*>) Unit
             }
             launch {
                 pair.client.connection
@@ -66,8 +66,10 @@ class CoreDatagramProbeVirtualTests {
             assertTrue(before >= PROBE_AFTER, "the probe left after $before bytes, under $PROBE_AFTER")
             val grown = sizes.drop(first + 1).count { it == CONFIGURED }
             assertTrue(grown >= 50, "$grown datagrams of the configured size followed the probe")
-            assertEquals(emptyList(), pair.sentBy(End.Server).map { it.bytes.size }.filter { it > SMALLEST }, "the server's datagrams over 1200")
+            assertEquals(emptyList(), pair.over1200(End.Server), "the server's datagrams over 1200")
         }
+
+    private fun VirtualPair.over1200(end: End): List<Int> = sentBy(end).map { it.bytes.size }.filter { it > SMALLEST }
 
     private fun bytes(size: Int) =
         BufferFactory.Default.allocate(size).apply {
