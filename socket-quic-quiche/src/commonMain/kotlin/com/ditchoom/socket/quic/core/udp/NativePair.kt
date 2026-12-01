@@ -69,8 +69,7 @@ internal class SecondDescriptor(
 ) : ReceiveOn
 
 /** The network [spec] holds, as `qnet` reads it: 0 is the default route. */
-internal fun networkAt(spec: NativeBytes): NativeNetwork =
-    when (val handle = spec.longAt(SpecLayout.NET)) {
-        0L -> NativeNetwork.Default
-        else -> NativeNetwork.Pinned(handle)
-    }
+internal fun networkAt(spec: NativeBytes): NativeNetwork {
+    val handle = spec.longAt(SpecLayout.NET)
+    return if (handle == 0L) NativeNetwork.Default else NativeNetwork.Pinned(handle)
+}
