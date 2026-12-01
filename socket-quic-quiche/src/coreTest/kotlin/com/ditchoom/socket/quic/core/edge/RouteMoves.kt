@@ -12,6 +12,7 @@ import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicSessionStore
 import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.RouteSource
+import com.ditchoom.socket.quic.core.conn.FlightSize
 import com.ditchoom.socket.quic.core.conn.MismatchResponse
 import com.ditchoom.socket.quic.core.testing.platformQuicheApi
 import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
@@ -80,6 +81,7 @@ internal suspend fun connectMoving(
     api: QuicheApi = platformQuicheApi(),
     factory: BufferFactory = BufferFactory.network(),
     wrapIo: (DatagramBatchIo) -> DatagramBatchIo = { it },
+    flight: FlightSize = MOVE_FLIGHT,
 ): CoreClient =
     coreConnect(
         mismatch = MismatchResponse.Fail,
@@ -94,8 +96,14 @@ internal suspend fun connectMoving(
         writePolicy = WritePolicy.Bounded(MOVE_WAIT),
         wrapIo = wrapIo,
         routeSource = { mover.routeSource() },
-        flight = TEST_FLIGHT,
+        flight = flight,
     )
+
+/**
+ * A moving client's flight ring: [pathMarks] reads the marks from it, so it holds every record of a move made with a
+ * stream's bytes in flight. A 256 KiB echo writes about 460 records, which push a move's marks out of [TEST_FLIGHT].
+ */
+internal val MOVE_FLIGHT = FlightSize(records = 4096)
 
 /** The path marks of the client's flight recording, in order. */
 internal suspend fun CoreClient.pathMarks(): List<String> {
