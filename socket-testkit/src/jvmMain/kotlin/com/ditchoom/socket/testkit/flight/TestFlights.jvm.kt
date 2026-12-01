@@ -16,3 +16,14 @@ internal actual fun writeTextFile(
 internal actual fun isTestAbort(failure: Throwable): Boolean = jvmIsTestAbort(failure)
 
 internal actual fun testNameOf(site: Throwable): SiteName = jvmTestNameOf(site)
+
+internal actual fun appendText(
+    path: String,
+    text: String,
+): Boolean = jvmAppendText(path, text)
+
+internal actual fun repoRelative(path: String): String = jvmRepoRelative(path)
+
+internal actual fun flightLane(): String = jvmFlightLane()
+
+internal actual fun platformTracesSince(epochMillis: Long): List<String> = jvmPlatformTracesSince(epochMillis)

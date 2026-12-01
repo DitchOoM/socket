@@ -1397,35 +1397,30 @@ allprojects {
 //
 // A failed recorded test (socket-testkit's recordedTest / recordedBlocking) writes the flight recording of each
 // connection it touched under its module's build/core-flight, which every CI lane uploads on failure
-// (`**/build/core-flight/`). A JVM or Android host test reads the directory from `core.flight.dir`, a host
-// Kotlin/Native test from `CORE_FLIGHT_DIR`, and a simulator test from the same variable passed as SIMCTL_CHILD_.
+// (`**/build/core-flight/`), and appends a line naming them to build/core-flight/manifest.jsonl. The test process is
+// told the directory, the repository root (the manifest's paths are relative to it) and its lane (`$GITHUB_JOB:<task>`):
+// a JVM or Android host test through system properties, a host Kotlin/Native test through the environment, and a
+// simulator test through the same variables passed as SIMCTL_CHILD_.
+val flightJob = providers.environmentVariable("GITHUB_JOB").orElse("local")
 allprojects {
-    tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
-        systemProperty(
-            "core.flight.dir",
-            layout.buildDirectory
-                .dir("core-flight")
-                .get()
-                .asFile.path,
+    fun flightSettings(task: Task) =
+        mapOf(
+            "dir" to
+                layout.buildDirectory
+                    .dir("core-flight")
+                    .get()
+                    .asFile.path,
+            "root" to rootDir.path,
+            "lane" to "${flightJob.get()}:${task.path}",
         )
+    tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+        for ((key, value) in flightSettings(this)) systemProperty("core.flight.$key", value)
     }
     tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeTest>().configureEach {
-        environment(
-            "CORE_FLIGHT_DIR",
-            layout.buildDirectory
-                .dir("core-flight")
-                .get()
-                .asFile.path,
-        )
+        for ((key, value) in flightSettings(this)) environment("CORE_FLIGHT_${key.uppercase()}", value)
     }
     tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeSimulatorTest>().configureEach {
-        environment(
-            "SIMCTL_CHILD_CORE_FLIGHT_DIR",
-            layout.buildDirectory
-                .dir("core-flight")
-                .get()
-                .asFile.path,
-        )
+        for ((key, value) in flightSettings(this)) environment("SIMCTL_CHILD_CORE_FLIGHT_${key.uppercase()}", value)
     }
 }
 

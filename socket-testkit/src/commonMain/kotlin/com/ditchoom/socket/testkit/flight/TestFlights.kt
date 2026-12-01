@@ -3,6 +3,7 @@
 package com.ditchoom.socket.testkit.flight
 
 import com.ditchoom.socket.testkit.trace.EndedFlight
+import com.ditchoom.socket.testkit.trace.Evidence
 import com.ditchoom.socket.testkit.trace.FlightEvidence
 import com.ditchoom.socket.testkit.trace.FlightSide
 import com.ditchoom.socket.testkit.trace.KeepStart
@@ -11,12 +12,15 @@ import kotlinx.coroutines.test.TestResult
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.concurrent.atomics.decrementAndFetch
 import kotlin.concurrent.atomics.fetchAndIncrement
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
+import kotlin.time.Clock
 import kotlin.time.Duration
+import kotlin.time.ExperimentalTime
 
 /** The test a failure's recordings are filed under: a directory per [testClass], a file prefix per [method]. */
 class TestName(
@@ -62,6 +66,12 @@ sealed interface EvidenceWritten {
     }
 }
 
+/** The manifest every failed test appends its line to, beside the recordings. */
+private const val MANIFEST = "manifest.jsonl"
+
+/** What a platform trace file holds, in a failure message. */
+private const val PLATFORM_TRACE = "platform trace"
+
 /** How many files a failure message names; a test that ended more connections lists the rest by directory. */
 private const val NAMED_FILES = 8
 
@@ -88,20 +98,72 @@ internal sealed interface Entry {
 object TestFlights {
     private val open = AtomicInt(0)
     private val unnamed = AtomicInt(0)
+    private val begunAt = AtomicLong(0L)
 
     /** A test runner's hook: starts keeping for the test about to run. */
-    fun begin(): KeepStart = FlightEvidence.keep()
+    fun begin(): KeepStart = FlightEvidence.keep().also { begunAt.store(epochMillis()) }
 
     /** A test runner's hook: the test passed or was skipped, and what was kept is dropped. */
     fun passed() {
         FlightEvidence.release()
     }
 
-    /** A test runner's hook: [test] failed; writes what was kept under [flightDirectory] and says where. */
+    /**
+     * A test runner's hook: [test] failed. Writes what was kept under [flightDirectory], adds the platform traces the
+     * test left (qlog files, the TLS key log), appends the test's line to the manifest, and says where everything is.
+     */
     fun failed(test: TestName): EvidenceWritten {
+        // Nothing kept: the test's recorded body already wrote its evidence and its manifest line.
+        if (FlightEvidence.current() is Evidence.Off) return EvidenceWritten.NoConnections
         val ended = FlightEvidence.release()
-        if (ended.isEmpty()) return EvidenceWritten.NoConnections
-        return writeTraces(test, ended.mapIndexed { n, flight -> TraceFile(nameOf(flight, n), flight.end, flight.events) })
+        val platform = platformTracesSince(begunAt.load())
+        val written =
+            if (ended.isEmpty()) {
+                EvidenceWritten.NoConnections
+            } else {
+                writeTraces(test, ended.mapIndexed { n, flight -> TraceFile(nameOf(flight, n), flight.end, flight.events) })
+            }
+        val evidence =
+            when (written) {
+                is EvidenceWritten.Files -> EvidenceWritten.Files(written.paths + platform, written.holds + platform.map { PLATFORM_TRACE })
+                is EvidenceWritten.NoConnections ->
+                    if (platform.isEmpty()) written else EvidenceWritten.Files(platform, platform.map { PLATFORM_TRACE })
+                is EvidenceWritten.Unwritable -> written
+            }
+        manifest(test, evidence)
+        return evidence
+    }
+
+    /**
+     * Appends one line to `manifest.jsonl` under [flightDirectory]: `{"test":"Class.method","lane":…,"files":[…]}`, the
+     * files relative to the repository root. One line per failed test, appended in one write, so concurrent writers never
+     * interleave.
+     */
+    private fun manifest(
+        test: TestName,
+        evidence: EvidenceWritten,
+    ) {
+        val files =
+            when (evidence) {
+                is EvidenceWritten.Files -> evidence.paths.map(::repoRelative)
+                is EvidenceWritten.NoConnections, is EvidenceWritten.Unwritable -> emptyList()
+            }
+        val line =
+            "{\"test\":${json("${test.testClass}.${test.method}")},\"lane\":${json(flightLane())}," +
+                "\"files\":[${files.joinToString(",") { json(it) }}]}\n"
+        if (makeDirectories(flightDirectory())) appendText(flightDirectory() + "/" + MANIFEST, line)
+    }
+
+    private fun json(text: String): String {
+        val out = StringBuilder("\"")
+        for (c in text) {
+            when {
+                c == '"' || c == '\\' -> out.append('\\').append(c)
+                c < ' ' -> out.append("\\u").append(c.code.toString(16).padStart(4, '0'))
+                else -> out.append(c)
+            }
+        }
+        return out.append('"').toString()
     }
 
     /** Writes each of [traces] as `<method>.<label>.trace` in [test]'s directory under [flightDirectory] and says where. */
@@ -136,7 +198,14 @@ object TestFlights {
         }
     }
 
-    internal fun enter(): Entry = if (open.fetchAndIncrement() == 0) Entry.Outermost(FlightEvidence.keep()) else Entry.Nested
+    internal fun enter(): Entry =
+        if (open.fetchAndIncrement() == 0) {
+            val start = FlightEvidence.keep()
+            if (start == KeepStart.Started) begunAt.store(epochMillis())
+            Entry.Outermost(start)
+        } else {
+            Entry.Nested
+        }
 
     internal fun exit(entry: Entry) {
         open.decrementAndFetch()
@@ -221,6 +290,21 @@ internal expect fun writeTextFile(
     text: String,
 ): Boolean
 
+/** Appends [text] to [path] in one write; false when it could not be written. */
+internal expect fun appendText(
+    path: String,
+    text: String,
+): Boolean
+
+/** [path] relative to the repository root (`core.flight.root` / `CORE_FLIGHT_ROOT`, else the working directory). */
+internal expect fun repoRelative(path: String): String
+
+/** The CI lane and test task this process runs for (`core.flight.lane` / `CORE_FLIGHT_LANE`, else `GITHUB_JOB`). */
+internal expect fun flightLane(): String
+
+/** The qlog files and TLS key log this process wrote since [epochMillis]: the per-connection traces a lane switched on. */
+internal expect fun platformTracesSince(epochMillis: Long): List<String>
+
 /** Whether [failure] is the test framework's skip (an assumption that did not hold), which is not a failure. */
 internal expect fun isTestAbort(failure: Throwable): Boolean
 
@@ -249,3 +333,6 @@ internal fun outermostTestFrame(frames: List<Pair<String, String>>): SiteName {
 
 private val TEST_CLASS = listOf("Test", "Tests", "Suite")
 private val FRAMEWORK = listOf("kotlin.", "kotlinx.", "java.", "jdk.", "sun.", "org.junit.", "junit.", "org.gradle.", "androidx.test.")
+
+@OptIn(ExperimentalTime::class)
+private fun epochMillis(): Long = Clock.System.now().toEpochMilliseconds()

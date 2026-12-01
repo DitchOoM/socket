@@ -11,6 +11,17 @@ internal actual fun writeTextFile(
     text: String,
 ): Boolean = false
 
+internal actual fun appendText(
+    path: String,
+    text: String,
+): Boolean = false
+
+internal actual fun repoRelative(path: String): String = path
+
+internal actual fun flightLane(): String = "local"
+
+internal actual fun platformTracesSince(epochMillis: Long): List<String> = emptyList()
+
 internal actual fun isTestAbort(failure: Throwable): Boolean = false
 
 internal actual fun testNameOf(site: Throwable): SiteName = SiteName.Unread

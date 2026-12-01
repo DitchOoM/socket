@@ -20,16 +20,19 @@ import kotlin.time.Duration.Companion.milliseconds
 /** A recorded body: kept while it runs, written and named only when the outermost one fails. */
 class TestFlightsTests {
     private val directory = Files.createTempDirectory("flights").toFile()
-    private val before = System.getProperty("core.flight.dir")
+    private val settings = listOf("core.flight.dir", "core.flight.root", "core.flight.lane", "quic.qlog.dir")
+    private val before = settings.associateWith { System.getProperty(it) }
 
     @BeforeTest
     fun into() {
         System.setProperty("core.flight.dir", directory.path)
+        System.setProperty("core.flight.root", directory.path)
+        System.setProperty("core.flight.lane", "a-job:a-module:jvmTest")
     }
 
     @AfterTest
     fun back() {
-        if (before == null) System.clearProperty("core.flight.dir") else System.setProperty("core.flight.dir", before)
+        for ((key, value) in before) if (value == null) System.clearProperty(key) else System.setProperty(key, value)
         directory.deleteRecursively()
     }
 
@@ -107,6 +110,7 @@ class TestFlightsTests {
         val failure = assertFailsWith<RecordedFailure> { recordedBlocking { throw IllegalStateException("planted") } }
         assertEquals(1, assertIs<EvidenceWritten.Files>(failure.evidence).paths.size)
         assertSame(EvidenceWritten.NoConnections, TestFlights.failed(TestName("TestFlightsTests", "runner")))
+        assertEquals(1, File(directory, "manifest.jsonl").readLines().size, "the runner adds no second line")
     }
 
     @Test
@@ -121,5 +125,29 @@ class TestFlightsTests {
         val path = assertIs<EvidenceWritten.Files>(failure.evidence).paths.single()
         assertEquals("${directory.path}/TestFlightsTests/aRecordedTestFailureNamesItsFiles.client-0.trace", path)
         assertTrue(File(path).isFile)
+    }
+
+    @Test
+    fun aFailedTestAppendsItsLaneAndFilesToTheManifestIncludingTheQlogItWrote() {
+        val qlog = File(directory, "qlog").apply { mkdirs() }
+        System.setProperty("quic.qlog.dir", qlog.path)
+        assertFailsWith<RecordedFailure> {
+            recordedBlocking {
+                File(qlog, "quiche-client-1.sqlog").writeText("{}")
+                ended(FlightSide.Client, "closed")
+                throw IllegalStateException("planted")
+            }
+        }
+        System.clearProperty("quic.qlog.dir")
+        assertFailsWith<RecordedFailure> { recordedBlocking { throw IllegalStateException("no connection") } }
+        val method = "aFailedTestAppendsItsLaneAndFilesToTheManifestIncludingTheQlogItWrote"
+        assertEquals(
+            listOf(
+                "{\"test\":\"TestFlightsTests.$method\",\"lane\":\"a-job:a-module:jvmTest\"," +
+                    "\"files\":[\"TestFlightsTests/$method.client-0.trace\",\"qlog/quiche-client-1.sqlog\"]}",
+                "{\"test\":\"TestFlightsTests.$method\",\"lane\":\"a-job:a-module:jvmTest\",\"files\":[]}",
+            ),
+            File(directory, "manifest.jsonl").readLines(),
+        )
     }
 }

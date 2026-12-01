@@ -40,6 +40,31 @@ internal actual fun writeTextFile(
         is FlightSink.Logcat -> logLines(path, text)
     }
 
+internal actual fun appendText(
+    path: String,
+    text: String,
+): Boolean =
+    when (sink) {
+        is FlightSink.Files -> jvmAppendText(path, text)
+        is FlightSink.Logcat -> logLines(path, text)
+    }
+
+/** On a device the logged paths are already where the logcat rebuilds them, under the repository root's core-flight/. */
+internal actual fun repoRelative(path: String): String =
+    when (sink) {
+        is FlightSink.Files -> jvmRepoRelative(path)
+        is FlightSink.Logcat -> path
+    }
+
+internal actual fun flightLane(): String = jvmFlightLane()
+
+/** A device's qlog and key log files stay on the device, out of reach of the run's artifacts. */
+internal actual fun platformTracesSince(epochMillis: Long): List<String> =
+    when (sink) {
+        is FlightSink.Files -> jvmPlatformTracesSince(epochMillis)
+        is FlightSink.Logcat -> emptyList()
+    }
+
 internal actual fun isTestAbort(failure: Throwable): Boolean = jvmIsTestAbort(failure)
 
 internal actual fun testNameOf(site: Throwable): SiteName = jvmTestNameOf(site)

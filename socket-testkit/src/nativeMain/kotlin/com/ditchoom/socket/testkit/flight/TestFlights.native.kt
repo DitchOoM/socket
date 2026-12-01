@@ -3,8 +3,17 @@
 package com.ditchoom.socket.testkit.flight
 
 import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.addressOf
+import kotlinx.cinterop.convert
+import kotlinx.cinterop.pointed
 import kotlinx.cinterop.toKString
+import kotlinx.cinterop.usePinned
 import platform.posix.EEXIST
+import platform.posix.O_APPEND
+import platform.posix.O_CREAT
+import platform.posix.O_WRONLY
+import platform.posix.close
+import platform.posix.closedir
 import platform.posix.errno
 import platform.posix.fclose
 import platform.posix.fopen
@@ -12,6 +21,10 @@ import platform.posix.fputs
 import platform.posix.getcwd
 import platform.posix.getenv
 import platform.posix.mkdir
+import platform.posix.open
+import platform.posix.opendir
+import platform.posix.readdir
+import platform.posix.write
 import kotlin.experimental.ExperimentalNativeApi
 
 /** `CORE_FLIGHT_DIR`, else `build/core-flight` under the working directory. */
@@ -36,6 +49,47 @@ internal actual fun writeTextFile(
     val ok = fputs(text, file) >= 0
     return fclose(file) == 0 && ok
 }
+
+internal actual fun appendText(
+    path: String,
+    text: String,
+): Boolean {
+    val fd = open(path, O_WRONLY or O_APPEND or O_CREAT, 0b110_100_100)
+    if (fd < 0) return false
+    val wrote = text.encodeToByteArray().usePinned { write(fd, it.addressOf(0), it.get().size.convert()) }
+    return close(fd) == 0 && wrote.toLong() == text.encodeToByteArray().size.toLong()
+}
+
+private fun setting(name: String): String = getenv(name)?.toKString().orEmpty()
+
+internal actual fun repoRelative(path: String): String {
+    val root = setting("CORE_FLIGHT_ROOT").ifEmpty { getcwd(null, 0u)?.toKString().orEmpty() }
+    return path.removePrefix("$root/")
+}
+
+internal actual fun flightLane(): String = setting("CORE_FLIGHT_LANE").ifEmpty { setting("GITHUB_JOB") }.ifEmpty { "local" }
+
+internal actual fun platformTracesSince(epochMillis: Long): List<String> {
+    val written = ArrayList<String>()
+    val qlog = setting("QUIC_QLOG_DIR")
+    val dir = if (qlog.isEmpty()) null else opendir(qlog)
+    if (dir != null) {
+        while (true) {
+            val entry = readdir(dir) ?: break
+            val name = entry.pointed.d_name.toKString()
+            if (name.startsWith(".")) continue
+            val path = "$qlog/$name"
+            if (modifiedMillis(path) >= epochMillis) written += path
+        }
+        closedir(dir)
+    }
+    val keyLog = setting("SSLKEYLOGFILE")
+    if (keyLog.isNotEmpty() && modifiedMillis(keyLog) >= epochMillis) written += keyLog
+    return written.sorted()
+}
+
+/** When the file at [path] was last written, in epoch milliseconds; -1 when there is no such file. */
+internal expect fun modifiedMillis(path: String): Long
 
 /** Kotlin/Native's test runner has no skip exception: a skipped test returns. */
 internal actual fun isTestAbort(failure: Throwable): Boolean = false
