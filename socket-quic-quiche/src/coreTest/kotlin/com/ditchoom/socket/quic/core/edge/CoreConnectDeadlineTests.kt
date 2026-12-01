@@ -1,6 +1,8 @@
 package com.ditchoom.socket.quic.core.edge
 
+import com.ditchoom.socket.HostResolver
 import com.ditchoom.socket.IpFamily
+import com.ditchoom.socket.NameResolution
 import com.ditchoom.socket.ResolvedAddress
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.quic.QuicConnect
@@ -21,12 +23,14 @@ import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 /**
- * A server check that outlasts what was left of the connect's timeout ends the connect as
- * [QuicConnectionEnd.HandshakeTimedOut], never as an end the core does not report. (A peer that never answers is
- * `CoreConnectTimeoutTests`.)
+ * The connect's timeout bounds the whole connect: a name that never resolves, and a server check that outlasts what was
+ * left of it, end the connect as [QuicConnectionEnd.HandshakeTimedOut] — never as an exception, and never as an end the
+ * core does not report. (A peer that never answers is `CoreConnectTimeoutTests`.)
  */
 class CoreConnectDeadlineTests {
     @Test
@@ -47,11 +51,28 @@ class CoreConnectDeadlineTests {
             }
         }
 
+    @Test
+    fun aNameThatNeverResolvesEndsTheConnectAtItsTimeout() =
+        coreTest("CoreConnectDeadlineTests.aNameThatNeverResolvesEndsTheConnectAtItsTimeout") {
+            // A resolver that never answers: the connect's timeout bounds the whole connect, its name resolution included.
+            val silent = TransportConfig(nameResolution = NameResolution.Via(HostResolver { awaitCancellation() }))
+            val started = TimeSource.Monotonic.markNow()
+            val connect =
+                withTimeout(HANG_GUARD) { connectQuicOnCore(QuicPeer.Named("never.invalid", 443), coreTestOptions, silent, TIMEOUT) }
+            val took = started.elapsedNow()
+            val timedOut = assertIs<QuicConnectionEnd.HandshakeTimedOut>(assertIs<QuicConnect.Failed>(connect).end)
+            assertEquals(QuicHandshakeReached.NothingReceived, timedOut.progress.reached, "nothing was ever sent")
+            assertTrue(took < TIMEOUT + SLACK, "the connect ended within its $TIMEOUT: it took $took")
+        }
+
     private fun peerAt(port: Int) = QuicPeer.Candidates(listOf(QuicEndpoint(ResolvedAddress(LOOPBACK, IpFamily.V4), port)), "localhost")
 
     private companion object {
         const val LOOPBACK = "127.0.0.1"
         val TIMEOUT = 2.seconds
         val HANG_GUARD = 20.seconds
+
+        /** Scheduling slack past the timeout for the answer to come back. */
+        val SLACK = 2.seconds
     }
 }
