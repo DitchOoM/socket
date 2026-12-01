@@ -59,7 +59,7 @@ internal class NioEcho(
             poller = SelectorPoller(jdkStackOfThisRuntime().scan),
             clock = MonotonicClock,
             receive = ReceiveBatch(FixedPool(limits.maxDatagrams) { receiveBuffers[it] }, limits),
-            freeOnStop = Runnable { },
+            freeOnStop = { },
         )
     private val io = NioOneByOne(server, listOf(SendView(send.storage, jdk(send.storage))), receiveBuffers.map { jdk(it.bytes) })
     private val socket = SendPort(io, loop.port, CallerLanes.None, RecordingWork(), loop.counts, loop.callerCounts)

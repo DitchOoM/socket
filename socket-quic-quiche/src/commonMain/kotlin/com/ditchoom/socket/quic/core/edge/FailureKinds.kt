@@ -11,6 +11,7 @@ import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.QuicStreamSide
 import com.ditchoom.socket.quic.RouteProbeFailure
 import com.ditchoom.socket.quic.core.life.ConnEnd
+import com.ditchoom.socket.quic.core.observe.LoopEnd
 import com.ditchoom.socket.quic.core.udp.SpecLayoutMismatch
 import com.ditchoom.socket.transport.NetworkKind
 import kotlin.time.Duration
@@ -89,8 +90,10 @@ internal sealed interface Raised : OpFailure {
         val reason: RouteProbeFailure,
     ) : Raised
 
-    /** The connect was given a set of loops that has been closed. */
-    data object LoopsClosed : Raised
+    /** The connect met a loop, or a set of loops, that had stopped, for [end]. */
+    class LoopsClosed(
+        val end: LoopEnd,
+    ) : Raised
 
     /** A second call asked to handle a connection's streams while a first still does. */
     data object StreamsHandled : Raised

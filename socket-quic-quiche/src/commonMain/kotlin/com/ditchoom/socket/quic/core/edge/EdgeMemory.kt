@@ -16,11 +16,11 @@ internal class EdgeMemory(
     private val factory: BufferFactory,
 ) {
     private val owned = ArrayList<NativeBytes>()
-    private val claims = ArrayList<MemoryHold.Claim>()
+    private val claims = ArrayList<MemoryHold<*>.Claim>()
     private val releases = ArrayList<() -> Unit>()
 
     /** Releases [claim], taken by the caller, with the rest of this memory. */
-    fun releasing(claim: MemoryHold.Claim) {
+    fun releasing(claim: MemoryHold<*>.Claim) {
         claims.add(claim)
     }
 

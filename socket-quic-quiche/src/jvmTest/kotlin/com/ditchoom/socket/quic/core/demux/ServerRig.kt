@@ -14,6 +14,7 @@ import com.ditchoom.socket.quic.core.loop.Endpoint
 import com.ditchoom.socket.quic.core.loop.OwnBatch
 import com.ditchoom.socket.quic.core.loop.Readiness
 import com.ditchoom.socket.quic.core.loop.Route
+import com.ditchoom.socket.quic.core.observe.LoopEnd
 import com.ditchoom.socket.quic.core.observe.ServerCounts
 import com.ditchoom.socket.quic.core.pool.FixedPool
 import com.ditchoom.socket.quic.core.pool.MemoryHold
@@ -217,7 +218,7 @@ internal class ServerRig(
             EarlyHold { ChunkMade.Made(nativeBytes(EarlyHold.BYTES)) },
             parts,
             hooks,
-            MemoryHold(Runnable { }),
+            MemoryHold<LoopEnd>(Runnable { }),
             kotlin.random.Random(1),
             counts,
         )

@@ -9,6 +9,7 @@ import com.ditchoom.socket.quic.core.conn.FlightArena
 import com.ditchoom.socket.quic.core.conn.LoopMemory
 import com.ditchoom.socket.quic.core.conn.SessionScratch
 import com.ditchoom.socket.quic.core.observe.LoopCounts
+import com.ditchoom.socket.quic.core.observe.LoopEnd
 import com.ditchoom.socket.quic.core.observe.Published
 import com.ditchoom.socket.quic.core.pool.FixedPool
 import com.ditchoom.socket.quic.core.pool.MemoryHold
@@ -104,12 +105,12 @@ internal class LoopSet(
                     slot.running.loop.life
                         .load()
                 ) {
-                    LoopLife.Alive -> {
+                    is LoopLife.Alive -> {
                         slot.running.loop.connections
                             .increment()
                         Placement.Placed(slot.running)
                     }
-                    LoopLife.Stopped -> {
+                    is LoopLife.Stopped -> {
                         slots.compareAndSetAt(best, slot, Slot.Unstarted)
                         place(factory, api)
                     }
@@ -185,7 +186,7 @@ internal class LoopSet(
         // The receive buffers are the loop's alone, freed when it stops; the rest is shared with its connections.
         val sharedBytes = memory.all().filter { bytes -> bytes !== sendBytes && receiveBytes.none { it === bytes } }
         val hold =
-            MemoryHold(
+            MemoryHold<LoopEnd>(
                 Runnable {
                     sharedBytes.forEach { it.free() }
                     out.free()
@@ -201,9 +202,9 @@ internal class LoopSet(
                 clock = clock,
                 receive = ReceiveBatch(FixedPool(limits.maxDatagrams) { buffers[it] }, limits),
                 freeOnStop =
-                    Runnable {
+                    { end ->
                         receiveBytes.forEach { it.free() }
-                        hold.founding.release()
+                        hold.founding.release(end)
                     },
                 time = QuicheTime.of(api, clock),
             )
@@ -239,7 +240,7 @@ internal class LoopSet(
     private fun begin(
         loop: Loop,
         name: String,
-    ): LoopStart = starter(loop, name).also { if (it is LoopStart.Refused) loop.stopHere() }
+    ): LoopStart = starter(loop, name).also { if (it is LoopStart.Refused) loop.stopHere(LoopEnd.ThreadRefused(it.thrown.throwable)) }
 
     companion object {
         /** The prefix of every client loop thread's name; the loop's own number follows. */

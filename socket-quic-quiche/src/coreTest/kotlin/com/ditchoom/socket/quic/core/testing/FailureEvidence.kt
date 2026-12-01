@@ -2,13 +2,18 @@ package com.ditchoom.socket.quic.core.testing
 
 import com.ditchoom.socket.quic.QuicRole
 import com.ditchoom.socket.quic.core.observe.EndedFlight
+import com.ditchoom.socket.quic.core.observe.EndedLoop
 import com.ditchoom.socket.quic.core.observe.FlightEvidence
+import com.ditchoom.socket.quic.core.observe.LoopEnd
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.runBlocking
 
 /** What a failed test's evidence came to. */
 internal sealed interface EvidenceWritten {
-    /** The recordings of [count] connections are in [directory], one trace file each, named for the test; [ends] says how each ended. */
+    /**
+     * The recordings of [count] connections are in [directory], one trace file each, named for the test, beside one file
+     * per loop that stopped; [ends] says how each connection and each loop ended.
+     */
     class Files(
         val directory: String,
         val test: String,
@@ -16,7 +21,7 @@ internal sealed interface EvidenceWritten {
         val ends: String,
     ) : EvidenceWritten
 
-    /** The test touched no connection that ended. */
+    /** The test touched no connection that ended, and no loop stopped. */
     data object NoConnections : EvidenceWritten
 
     /** [directory] could not be written. */
@@ -40,8 +45,10 @@ internal object FailureEvidence {
 
     /** The test [test] (`Class.method`) failed: writes what was kept under [flightDirectory] and says where. */
     fun failed(test: String): EvidenceWritten {
-        val ended = FlightEvidence.release()
-        if (ended.isEmpty()) return EvidenceWritten.NoConnections
+        val kept = FlightEvidence.release()
+        if (kept.isEmpty()) return EvidenceWritten.NoConnections
+        val ended = kept.filterIsInstance<EndedFlight>()
+        val loops = kept.filterIsInstance<EndedLoop>()
         val directory = flightDirectory() + "/" + test.substringBeforeLast('.')
         val method = test.substringAfterLast('.')
         if (!makeDirectories(directory)) return EvidenceWritten.Unwritable(directory)
@@ -49,8 +56,17 @@ internal object FailureEvidence {
             ended.withIndex().count { (n, flight) ->
                 writeTextFile("$directory/$method.${nameOf(flight, n)}.trace", linesOf(flight))
             }
-        val ends = ended.withIndex().joinToString { (n, flight) -> "${nameOf(flight, n)} ended ${flight.end}" }
-        return if (written == ended.size) EvidenceWritten.Files(directory, method, written, ends) else EvidenceWritten.Unwritable(directory)
+        val loopsWritten = loops.count { writeTextFile("$directory/$method.${it.name}.loop", whyOf(it.end)) }
+        val ends =
+            (
+                ended.withIndex().map { (n, flight) -> "${nameOf(flight, n)} ended ${flight.end}" } +
+                    loops.map { "${it.name} ${nameOf(it.end)}" }
+            ).joinToString()
+        return if (written == ended.size && loopsWritten == loops.size) {
+            EvidenceWritten.Files(directory, method, written, ends)
+        } else {
+            EvidenceWritten.Unwritable(directory)
+        }
     }
 
     /** The message a failed test carries: names where its recordings went. */
@@ -73,6 +89,21 @@ internal object FailureEvidence {
         QuicRole.Client -> "client-$n"
         QuicRole.Server -> "server-$n"
     }
+
+    private fun nameOf(end: LoopEnd): String =
+        when (end) {
+            is LoopEnd.Closed -> "closed"
+            is LoopEnd.PassFailed -> "stopped: a pass threw ${end.failure}"
+            is LoopEnd.ThreadRefused -> "stopped: its thread was refused, ${end.failure}"
+        }
+
+    /** A stopped loop's file: why it stopped, with the stack of what it threw. */
+    private fun whyOf(end: LoopEnd): String =
+        when (end) {
+            is LoopEnd.Closed -> "closed\n"
+            is LoopEnd.PassFailed -> "pass failed\n" + end.failure.stackTraceToString()
+            is LoopEnd.ThreadRefused -> "thread refused\n" + end.failure.stackTraceToString()
+        }
 
     private fun linesOf(flight: EndedFlight): String {
         val text = StringBuilder()

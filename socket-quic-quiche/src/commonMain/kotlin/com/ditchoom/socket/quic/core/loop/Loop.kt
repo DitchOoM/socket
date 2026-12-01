@@ -1,12 +1,12 @@
 package com.ditchoom.socket.quic.core.loop
 
 import com.ditchoom.socket.quic.NextDue
-import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.life.Tier
 import com.ditchoom.socket.quic.core.life.Tiers
 import com.ditchoom.socket.quic.core.observe.CallerCounts
 import com.ditchoom.socket.quic.core.observe.Counter
 import com.ditchoom.socket.quic.core.observe.LoopCounts
+import com.ditchoom.socket.quic.core.observe.LoopEnd
 import com.ditchoom.socket.quic.core.observe.LoopOnly
 import com.ditchoom.socket.quic.core.observe.TraceSection
 import com.ditchoom.socket.quic.core.observe.traced
@@ -53,8 +53,8 @@ internal class Loop(
     /** The loop's time, which its connections read too. */
     val clock: LoopClock,
     private val receive: ReceiveBatch,
-    /** What the loop frees when it stops: its receive memory. */
-    private val freeOnStop: Runnable,
+    /** What the loop frees when it stops: its receive memory, and its founding share of what its connections hold. */
+    private val freeOnStop: (LoopEnd) -> Unit,
     val time: QuicheTime = QuicheTime.Own,
 ) {
     val counts = LoopCounts()
@@ -99,7 +99,7 @@ internal class Loop(
                         counts.timedWait(began.value - ended.value)
                     }
                     is Run.Closing -> {
-                        val stopped = stop(ConnEnd.LoopStopped)
+                        val stopped = stop(LoopEnd.Closed)
                         now.then.run()
                         return contained(stopped)
                     }
@@ -108,7 +108,7 @@ internal class Loop(
             }
         } catch (failure: Throwable) {
             // Only a stop that never began runs here: one that began, failed or not, is not run again.
-            when (val stopped = stop(ConnEnd.LoopFailed(Thrown(failure)))) {
+            when (val stopped = stop(LoopEnd.PassFailed(failure))) {
                 is StopOutcome.Failed -> failure.addSuppressed(stopped.first)
                 is StopOutcome.Clean, is StopOutcome.AlreadyStopped -> Unit
             }
@@ -117,10 +117,10 @@ internal class Loop(
     }
 
     /**
-     * The thread that drives the loop, or any thread before one has: stops it now, with no further pass. What it holds
-     * is released once by this stop; a loop that stopped already releases nothing.
+     * The thread that drives the loop, or any thread before one has: stops it now for [end], with no further pass. What
+     * it holds is released once by this stop; a loop that stopped already releases nothing.
      */
-    fun stopHere() = contained(stop(ConnEnd.LoopStopped))
+    fun stopHere(end: LoopEnd) = contained(stop(end))
 
     private fun contained(stopped: StopOutcome) =
         when (stopped) {
@@ -270,10 +270,11 @@ internal class Loop(
      * it moves to [Run.Stopped] before it releases anything, and takes each endpoint off its slot before ending it, so
      * a step that throws is not repeated and the steps after it still run.
      */
-    private fun stop(end: ConnEnd): StopOutcome {
+    private fun stop(loopEnd: LoopEnd): StopOutcome {
         if (run is Run.Stopped) return StopOutcome.AlreadyStopped
         run = Run.Stopped
-        life.stopped()
+        life.stopped(name, loopEnd)
+        val end = loopEnd.connEnd()
         // A pass that threw left its resumed lanes unclaimed; what the stop resumes is queued as from any thread.
         var outcome: StopOutcome = StopOutcome.Clean.then { handlers.end() }
         for (i in slots.indices) {
@@ -288,7 +289,7 @@ internal class Loop(
         outcome = outcome.then { poller.close() }
         outcome = outcome.then { port.stop(end) }
         outcome = outcome.then { receive.disarm() }
-        return outcome.then { freeOnStop.run() }
+        return outcome.then { freeOnStop(loopEnd) }
     }
 
     private companion object {

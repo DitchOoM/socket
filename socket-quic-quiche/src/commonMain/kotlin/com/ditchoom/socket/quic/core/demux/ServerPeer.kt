@@ -180,7 +180,7 @@ internal class ServerPeer(
     peerAddress: EncodedSockAddr,
     local: ConnLocal,
     opened: Opened,
-    claim: MemoryHold.Claim,
+    claim: MemoryHold<*>.Claim,
 ) {
     var scidRoute: RouteLink<ServerPeer> = RouteLink.End
         private set

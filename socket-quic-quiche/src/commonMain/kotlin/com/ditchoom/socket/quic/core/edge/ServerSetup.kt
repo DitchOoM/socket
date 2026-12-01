@@ -36,6 +36,7 @@ import com.ditchoom.socket.quic.core.loop.Route
 import com.ditchoom.socket.quic.core.loop.SocketDiedNotice
 import com.ditchoom.socket.quic.core.loop.jdkViewsOf
 import com.ditchoom.socket.quic.core.loop.waitsOf
+import com.ditchoom.socket.quic.core.observe.LoopEnd
 import com.ditchoom.socket.quic.core.observe.ServerCounts
 import com.ditchoom.socket.quic.core.pool.FixedPool
 import com.ditchoom.socket.quic.core.pool.MemoryHold
@@ -190,7 +191,7 @@ internal class ServerSetup(
         val ids = newConnectionIdRandom()
         val tokens = Tokens.of(config, factory, ids)
         val hold =
-            MemoryHold(
+            MemoryHold<LoopEnd>(
                 Runnable {
                     when (tokens) {
                         is Tokens.None -> Unit
@@ -210,7 +211,7 @@ internal class ServerSetup(
                 poller = poller,
                 clock = clock,
                 receive = ReceiveBatch(FixedPool(limits.maxDatagrams) { receiveBuffers[it] }, limits),
-                freeOnStop = Runnable { hold.founding.release() },
+                freeOnStop = { end -> hold.founding.release(end) },
                 time = QuicheTime.of(api, clock),
             )
         moved(SetupOwner.Built(loop, socketIo.io))
