@@ -3858,6 +3858,9 @@ fun patchQuicheBuildRsForBoringCrate(sourceDir: File) {
  *
  * Only one call site (`recv_single`), so the widened disposition cannot leak into another path.
  *
+ * Reproduced by `QuichePatchRetiredIdDropTests.aPacketBearingARetiredIdFromAnAddressTheServerDoesNotHoldIsDroppedAndBothEndsStayOpen`
+ * (red with this patch and [patchQuicheRetiredScidStillReceivedOnAHeldPath], which rewrites the same lookup, left out).
+ *
  * Idempotent and loud in both directions (the [patchQuicheForCallerClock] discipline).
  */
 fun patchQuicheRetiredCidRecvIsDrop(sourceDir: File) {

@@ -41,9 +41,8 @@ internal sealed interface ProbeAnswer {
  * sandbox, a `getsockname` that fails — which cannot be provoked on a real socket on demand, and a
  * decision no test can drive is how #482 lived unnoticed under a green suite.
  *
- * Shared by [RouteSourceResolutionTests] (migration paths, #523) and [PrimaryPathSourceAddressTests]
- * (the primary path, #519): both ask [UdpSocketChannelFactory] the same question, so they observe it
- * through the same instrument.
+ * Used by [RouteSourceResolutionTests] (migration paths, #523), which asks [UdpSocketChannelFactory]
+ * the route's question through it.
  */
 internal class ScriptedConnectedUdpOpener(
     private val peerPort: Int,
