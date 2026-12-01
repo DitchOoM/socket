@@ -65,7 +65,7 @@ abstract class QuicMalformedPacketTestSuite {
                                         send.writeText("alive")
                                         receive.readText(BOUNDED_READ).fold({ it }, { "no_data:$it" })
                                     }.orFail()
-                            if (alive != "alive") retryConnection()
+                            if (alive != "alive") retryConnection(alive)
                             confirmLive()
                         }
                     } finally {

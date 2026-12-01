@@ -66,7 +66,7 @@ abstract class QuicIdleTimeoutTestSuite {
                             val (send, receive) = connection.openStream().orFail()
                             // Warmup round-trip proves the connection isn't wedged; the idle-out assertion can only
                             // surface after confirmLive() and is never retried.
-                            if (echoOnce(send, receive, "warmup") != "warmup") retryConnection()
+                            echoOnce(send, receive, "warmup").let { if (it != "warmup") retryConnection(it) }
                             confirmLive()
                             // Connection proven live — now go idle; the server never sends FIN.
                             val noData =
@@ -102,7 +102,7 @@ abstract class QuicIdleTimeoutTestSuite {
     fun activityKeepsConnectionAlivePastIdleTimeout() =
         runQuicTest(timeout = 50.seconds) {
             wrapTestBody {
-                val opts = options(KEEPALIVE_IDLE).copy(keepAliveInterval = KEEPALIVE_INTERVAL)
+                val opts = options(KEEPALIVE_IDLE).copy(keepAliveInterval = KEEPALIVE_INTERVAL, persistentStreams = true)
                 assertSurvivesIdle(opts, KEEPALIVE_IDLE, KEEPALIVE_IDLE_WAIT, "keepalive connection never came up live")
             }
         }
@@ -116,7 +116,11 @@ abstract class QuicIdleTimeoutTestSuite {
     fun keepAliveSurvivesManyIdleTimeoutWindows() =
         runQuicTest(timeout = 40.seconds) {
             wrapTestBody {
-                val opts = options(MANY_WINDOWS_IDLE_TIMEOUT).copy(keepAliveInterval = MANY_WINDOWS_KEEPALIVE_INTERVAL)
+                val opts =
+                    options(MANY_WINDOWS_IDLE_TIMEOUT).copy(
+                        keepAliveInterval = MANY_WINDOWS_KEEPALIVE_INTERVAL,
+                        persistentStreams = true,
+                    )
                 assertSurvivesIdle(
                     opts,
                     MANY_WINDOWS_IDLE_TIMEOUT,
@@ -131,6 +135,10 @@ abstract class QuicIdleTimeoutTestSuite {
      * more round trip. A connection that died during the wait is retried fresh: a broken keepalive idle-closes on every
      * attempt and still fails, while an intermittent loopback flap clears on a fresh connection. A wrong echo is
      * corruption and fails unretried.
+     *
+     * [opts] sets [QuicOptions.persistentStreams], so the server's echo read waits on the connection alone: with the
+     * default policy it ends at the fixed 15 s stream deadline, which a scaled [wait] passes, and the server's stream
+     * is gone before the final round trip.
      */
     private suspend fun assertSurvivesIdle(
         opts: QuicOptions,
@@ -148,12 +156,12 @@ abstract class QuicIdleTimeoutTestSuite {
                 reason = reason,
             ) { connection, confirmLive ->
                 val (send, receive) = connection.openStream().orFail()
-                if (echoOnce(send, receive, "warmup") != "warmup") retryConnection()
+                echoOnce(send, receive, "warmup").let { if (it != "warmup") retryConnection(it) }
                 confirmLive()
                 // Connection proven live — go completely idle for longer than the idle timeout.
                 delay(wait)
                 val echo = echoOnce(send, receive, "still-alive")
-                if (echo.startsWith(NO_ECHO)) retryConnection()
+                if (echo.startsWith(NO_ECHO)) retryConnection(echo)
                 assertEquals(
                     "still-alive",
                     echo,

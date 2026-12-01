@@ -124,14 +124,16 @@ internal inline fun <T> withDiffDebug(
         throw t
     }
 
-/** Internal marker thrown by [retryConnection] to abandon a drain-storm-wedged connection for a fresh one. */
-private class RetryConnectionException : Exception()
+/** Internal marker thrown by [retryConnection] to abandon a drain-storm-wedged connection for a fresh one, saying [why]. */
+private class RetryConnectionException(
+    why: String,
+) : Exception(why)
 
 /**
  * Abandon the current connection inside a [withLiveQuicConnection] session and retry a FRESH one — call it
- * when a liveness probe (a warmup round-trip) shows the connection came up but won't pass bytes.
+ * when a liveness probe (a warmup round-trip) shows the connection came up but won't pass bytes; [why] is what the probe saw.
  */
-internal fun retryConnection(): Nothing = throw RetryConnectionException()
+internal fun retryConnection(why: String): Nothing = throw RetryConnectionException(why)
 
 /**
  * Establishes a QUIC connection that is PROVEN live, retrying a FRESH connection up to [attempts] times when

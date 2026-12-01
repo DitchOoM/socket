@@ -92,7 +92,7 @@ abstract class QuicDatagramTestSuite {
                                     resender.cancel()
                                 }
                             }
-                            if (!echoed.isCompleted) retryConnection()
+                            if (!echoed.isCompleted) retryConnection("no datagram echoed")
                             confirmLive()
                             roundTripped = echoed.getCompleted()
                         }
