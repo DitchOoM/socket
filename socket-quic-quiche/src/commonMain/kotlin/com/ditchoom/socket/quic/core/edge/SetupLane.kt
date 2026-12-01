@@ -15,6 +15,8 @@ import com.ditchoom.socket.quic.core.observe.Confined
 import com.ditchoom.socket.quic.core.ready.NetStack
 import com.ditchoom.socket.quic.core.ready.SetupLaneProof
 import com.ditchoom.socket.quic.core.ready.loadNetStack
+import com.ditchoom.socket.quic.trace.TraceCapture
+import com.ditchoom.socket.quic.traceRecorderFor
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
@@ -36,6 +38,26 @@ private val laneDispatcher: CoroutineDispatcher = Dispatchers.IO.limitedParallel
 
 /** The context of the setup lane: one thread at a time, whatever runs on it. */
 internal val setupLane: CoroutineContext = laneDispatcher
+
+/** Where a connect's application code runs before its setup: neither on the caller's thread nor on the setup lane. */
+private val applicationCode = CoroutineScope(Dispatchers.IO + SupervisorJob() + CoroutineName("quic-core/application"))
+
+/**
+ * The trace capture [options] ask for, within what is left of [deadline]. The application's trace factory runs on an IO
+ * worker of its own, never on the caller's thread, which may be a main thread, nor on the setup lane, so a factory that
+ * blocks delays its own connect alone. A factory that throws fails its connect.
+ */
+internal suspend fun traceCaptureWithin(
+    options: QuicOptions,
+    deadline: ConnectDeadline,
+): Kept<TraceCapture> =
+    when (options.trace) {
+        null -> Kept.Got(TraceCapture.Off)
+        else -> {
+            val made = applicationCode.async { traceRecorderFor(options) }
+            keptWithin(deadline.remaining(), release = {}) { made.await() }.also { made.cancel() }
+        }
+    }
 
 /**
  * Code on the setup lane, and the only way to the quiche client configs connects share. Its one instance is handed to
@@ -116,11 +138,15 @@ internal class OnSetupLane private constructor() : SetupLaneProof() {
         use: (SharedConfig) -> T,
     ): T {
         val key = ConfigKey(api, clientConfigPlan(options, handshake))
-        val config = configs.remove(key) ?: SharedConfig(buildClientConfig(api, options, handshake, factory))
+        val config = configs.getOrPut(key) { SharedConfig(buildClientConfig(api, options, handshake, factory)) }
+        // The plan just used goes last, so the first is the least recently used.
+        configs.remove(key)
         configs[key] = config
         while (configs.size > CONFIGS_KEPT) {
             val oldest = configs.keys.first()
-            configs.remove(oldest)?.let { oldest.api.configFree(it.config) }
+            val dropped = configs.getValue(oldest)
+            configs.remove(oldest)
+            oldest.api.configFree(dropped.config)
         }
         return use(config)
     }
@@ -157,16 +183,17 @@ internal class OnSetupLane private constructor() : SetupLaneProof() {
             block: suspend OnSetupLane.() -> T,
         ): LaneAnswer<T> {
             val hand = LaneHand(release)
-            val task = handed.async { lane.block().also(hand::land) }
+            val task = handed.async { hand.handOver { lane.block() } }
             var waited = Waited.Cancelled
             try {
                 withTimeoutOrNull(bound) { task.join() }
                 waited = Waited.Ended
                 return when (val closed = hand.close()) {
                     is HandState.Landed -> LaneAnswer.Done(closed.value)
-                    // Nothing landed: the block failed, whose failure await raises, or it still runs and keeps what it makes.
-                    is HandState.Left ->
-                        if (task.isCompleted && task.isCancelled) LaneAnswer.Done(task.await()) else LaneAnswer.Late.also { task.cancel() }
+                    // The block failed: awaiting it raises its failure here.
+                    is HandState.Failed -> LaneAnswer.Done(task.await())
+                    // The block still runs, and keeps what it makes.
+                    is HandState.Left -> LaneAnswer.Late.also { task.cancel() }
                 }
             } finally {
                 when (waited) {
@@ -174,7 +201,7 @@ internal class OnSetupLane private constructor() : SetupLaneProof() {
                     Waited.Cancelled ->
                         when (val closed = hand.close()) {
                             is HandState.Landed -> release(closed.value)
-                            is HandState.Left -> task.cancel()
+                            is HandState.Left, is HandState.Failed -> task.cancel()
                         }
                 }
             }
@@ -188,7 +215,29 @@ internal class OnSetupLane private constructor() : SetupLaneProof() {
     }
 }
 
-/** A client connection set up and started on the [setupLane]; its handshake is still to complete. */
+/**
+ * A client connection set up on the [setupLane] and not yet started: nothing has been sent. Its caller [start]s it, off
+ * the lane; one whose caller left is [release]d where the lane hands it over.
+ */
+internal class UnstartedClient(
+    val client: StartedClient,
+    private val parts: ClientParts,
+    private val watch: () -> Unit,
+) {
+    /** Places the connection on its loop, which sends its first flight, and starts what follows its network. */
+    fun start() {
+        parts.start()
+        watch()
+    }
+
+    /** Ends a connection that was never started: the server's chain is let go, and the parts are freed here. */
+    fun release() {
+        client.letGo()
+        parts.releaseUnstarted()
+    }
+}
+
+/** A client connection set up on the [setupLane]; its handshake is still to complete once it is started. */
 internal class StartedClient(
     val client: CoreClient,
     private val offer: Offer,
@@ -213,4 +262,7 @@ internal class StartedClient(
         check.letGo()
         client.connection.closeNow(QuicError.NoError)
     }
+
+    /** Lets go of the server's chain of a connection never started. */
+    fun letGo() = check.letGo()
 }

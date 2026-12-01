@@ -28,12 +28,31 @@ internal class LaneHand<T>(
 ) {
     private val state = AtomicReference<HandState<T>>(HandState.Waiting)
 
-    /** On the lane: hands [value] to the caller, or releases it when the caller already left. */
-    fun land(value: T) {
+    /** On the lane: runs [block] and hands what it returns to the caller, or tells the caller it failed. */
+    suspend fun handOver(block: suspend () -> T): T {
+        var ended = BlockEnd.Threw
+        try {
+            return block().also {
+                ended = BlockEnd.Returned
+                land(it)
+            }
+        } finally {
+            when (ended) {
+                BlockEnd.Returned -> Unit
+                BlockEnd.Threw -> state.compareAndSet(HandState.Waiting, HandState.Failed)
+            }
+        }
+    }
+
+    /** Hands [value] to the caller, or releases it when the caller already left. */
+    private fun land(value: T) {
         if (!state.compareAndSet(HandState.Waiting, HandState.Landed(value))) release(value)
     }
 
-    /** On the caller, once it stops waiting: the result if one landed, else [HandState.Left], and the lane keeps it. */
+    /**
+     * On the caller, once it stops waiting: the result if one landed, [HandState.Failed] if the block threw, else
+     * [HandState.Left], and the lane keeps what the block makes.
+     */
     fun close(): HandState.Closed<T> {
         while (true) {
             when (val now = state.load()) {
@@ -56,6 +75,12 @@ internal sealed interface HandState<out T> {
         val value: T,
     ) : Closed<T>
 
+    /** The block threw before the caller left: its failure is the caller's, and it released what it made. */
+    data object Failed : Closed<Nothing>
+
     /** The caller left before a result landed: one that lands later is released where it lands. */
     data object Left : Closed<Nothing>
 }
+
+/** How a lane block ended. */
+private enum class BlockEnd { Returned, Threw }

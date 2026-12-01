@@ -19,21 +19,23 @@ internal class CoreListener(
 
     override suspend fun accept(): QuicAccept =
         when (val next = next()) {
-            is Offered.Ready -> QuicAccept.Accepted(next.connection)
-            is Offered.NeverEstablished, is Offered.Closed -> QuicAccept.Closed
+            is Listened.Ready -> QuicAccept.Accepted(next.connection)
+            is Listened.Closed -> QuicAccept.Closed
         }
 
     /**
      * The next connection the server offered (its handshake completed, or its client's 0-RTT was accepted), or
-     * [Offered.Closed] once the server stopped.
+     * [Listened.Closed] once the server stopped.
      */
-    private suspend fun next(): Offered {
+    private suspend fun next(): Listened {
         while (true) {
-            val next = server.next()
-            if (next.isClosed) return Offered.Closed
-            when (val offered = next.getOrThrow().offered()) {
-                is Offered.Ready, is Offered.Closed -> return offered
-                is Offered.NeverEstablished -> Unit
+            when (val next = server.next()) {
+                is ServerNext.Stopped -> return Listened.Closed
+                is ServerNext.Offered ->
+                    when (val offered = next.connection.offered()) {
+                        is Offered.Ready -> return Listened.Ready(offered.connection)
+                        is Offered.NeverEstablished -> Unit
+                    }
             }
         }
     }
@@ -46,8 +48,8 @@ internal class CoreListener(
         supervisorScope {
             while (true) {
                 when (val accepted = next()) {
-                    is Offered.Closed, is Offered.NeverEstablished -> break
-                    is Offered.Ready -> launch(Dispatchers.Default) { handled(accepted.connection, handler) }
+                    is Listened.Closed -> break
+                    is Listened.Ready -> launch(Dispatchers.Default) { handled(accepted.connection, handler) }
                 }
             }
         }
@@ -82,9 +84,16 @@ private sealed interface Offered {
 
     /** Offered at its client's 0-RTT, it ended before its handshake completed. */
     data object NeverEstablished : Offered
+}
+
+/** What the listener's next wait came to. */
+private sealed interface Listened {
+    class Ready(
+        val connection: CoreQuicConnection,
+    ) : Listened
 
     /** The server stopped: nothing more is offered. */
-    data object Closed : Offered
+    data object Closed : Listened
 }
 
 /**

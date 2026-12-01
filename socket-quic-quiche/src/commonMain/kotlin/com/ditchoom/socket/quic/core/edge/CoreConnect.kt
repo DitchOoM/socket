@@ -40,7 +40,6 @@ import com.ditchoom.socket.quic.nameTrafficSecretsLog
 import com.ditchoom.socket.quic.resolveNetworkMonitor
 import com.ditchoom.socket.quic.toPathKey
 import com.ditchoom.socket.quic.trace.TraceCapture
-import com.ditchoom.socket.quic.traceRecorderFor
 import com.ditchoom.socket.quic.wireClientConnectivityTap
 import com.ditchoom.socket.udp.SocketAddressCodec
 import com.ditchoom.socket.udp.UdpSocket
@@ -84,15 +83,17 @@ internal suspend fun coreConnect(
     ride.pinVerdict(options.migration).orRefuse()
     val peerHost = peerHostFor(host)
     val sized = ride.optionsFor(options.sizedBy(datagramSize))
-    // The application's trace factory runs here, on the caller's context: a factory that blocks delays this connect alone,
-    // not the setup lane every connect shares.
-    val capture = traceRecorderFor(sized)
+    val capture =
+        when (val made = traceCaptureWithin(sized, deadline)) {
+            is Kept.Got -> made.value
+            is Kept.Late -> raise(Raised.ConnEnded(deadline.passedBeforeAnySend()), QuicCloseCircumstance.HandshakeFailed)
+        }
     // The wait for the lane is the connect's too: a deadline that passes while the lane is busy ends the connect, and the
-    // lane releases a setup that finishes after it.
-    val started =
+    // lane releases a setup that finishes after it. The lane never starts the connection, so such a connect sent nothing.
+    val ready =
         when (
             val answer =
-                OnSetupLane.within(deadline.remaining(), StartedClient::abandon) {
+                OnSetupLane.within(deadline.remaining(), UnstartedClient::release) {
                     connectOnLane(
                         capture,
                         host,
@@ -122,8 +123,10 @@ internal suspend fun coreConnect(
             is LaneAnswer.Done -> answer.value
             is LaneAnswer.Late -> raise(Raised.ConnEnded(deadline.passedBeforeAnySend()), QuicCloseCircumstance.HandshakeFailed)
         }
+    val started = ready.client
     var setup: ClientSetup = ClientSetup.Started(started)
     try {
+        ready.start()
         return started.established(serverName, sized, deadline.budget()).also { setup = ClientSetup.Established }
     } finally {
         setup.endFailed()
@@ -132,7 +135,7 @@ internal suspend fun coreConnect(
 
 /**
  * Everything [coreConnect] does that opens a socket, a file or a native library, on the [setupLane]: what it made is
- * released here if a step fails or it is cancelled, and is the started client's once it returns.
+ * released here if a step fails or it is cancelled, and is the unstarted client's once it returns.
  */
 private suspend fun OnSetupLane.connectOnLane(
     capture: TraceCapture,
@@ -157,7 +160,7 @@ private suspend fun OnSetupLane.connectOnLane(
     mismatch: MismatchResponse,
     access: AccessGuard,
     radios: RadioSource,
-): StartedClient {
+): UnstartedClient {
     val memory = EdgeMemory(factory)
     var setup: ClientSetup = ClientSetup.Unstarted(memory)
     try {
@@ -270,23 +273,21 @@ private suspend fun OnSetupLane.connectOnLane(
                 offer,
                 ServerCheck(connection, built.conn, built.chain),
             )
-        // Placing the endpoint hands the memory to the loop, whose release of the connection frees it, whatever happens next.
-        setup = ClientSetup.Started(started)
-        built.start()
-        // A pinned connection stays on its radio's network whatever the default route does: no feed moves it, and the loss of
-        // that network ends it.
-        when (pin) {
-            is FirstPin.Default -> {
-                scope.watchForEnd(monitor, sight)
-                ride.followsNetwork {
-                    scope.feedNetwork(monitor, ClientFeed(connection, built), { routeSource(route) }, onMoveOf(options.migration))
-                }
-            }
-            is FirstPin.Radio -> scope.watchRadio(pin, sight) { connection.network(NetworkChange.PinnedLost) }
-        }
-        // The connection is started and holds all of it: the hand delivers it to the caller, or ends it if the caller left.
+        // The connection holds all of it, unstarted: the hand delivers it to the caller, who starts it, or releases it here
+        // if the caller left. A pinned connection stays on its radio's network whatever the default route does: no feed
+        // moves it, and the loss of that network ends it.
         setup = ClientSetup.Established
-        return started
+        return UnstartedClient(started, built) {
+            when (pin) {
+                is FirstPin.Default -> {
+                    scope.watchForEnd(monitor, sight)
+                    ride.followsNetwork {
+                        scope.feedNetwork(monitor, ClientFeed(connection, built), { routeSource(route) }, onMoveOf(options.migration))
+                    }
+                }
+                is FirstPin.Radio -> scope.watchRadio(pin, sight) { connection.network(NetworkChange.PinnedLost) }
+            }
+        }
     } finally {
         setup.endFailed()
     }
