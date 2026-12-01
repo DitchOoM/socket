@@ -112,10 +112,10 @@ class CoreEarlyFlightTests {
         const val LOOPBACK = "127.0.0.1"
 
         /**
-         * Requests of a stream each, as the interop runner's zerortt writes them, as many as a first flight's congestion
-         * window carries: ten datagrams of 1200 bytes, a few 0-RTT packets each.
+         * Requests of a stream each, as many and as long as the interop runner's zerortt writes them: with the Initial
+         * beside them, more than ten datagrams of 1200 bytes and less than the twelve a first flight's window carries.
          */
-        const val STREAMS = 30
+        const val STREAMS = 39
         const val REQUEST = 300
         val WAIT = 10.seconds
         val options =
