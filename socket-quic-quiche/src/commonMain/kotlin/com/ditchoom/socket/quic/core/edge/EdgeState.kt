@@ -80,7 +80,7 @@ internal class EdgeState(
     private val alpn: PlatformBuffer,
     private val capture: TraceCapture,
     /** Where a client's ticket is kept for its next connection to the same server. */
-    private val tickets: TicketHome,
+    private val home: TicketHome,
     /** Where a client's server certificates are kept for its check. */
     private val chain: ChainHome,
     /** What the connection sees of its network, read once as it ends. */
@@ -104,8 +104,11 @@ internal class EdgeState(
     /** A server's: when the handler of this connection starts. */
     val start = MutableStateFlow<HandlerStart>(HandlerStart.NotYet)
 
-    /** A client's: the session ticket its server issued. */
+    /** A client's: the session ticket its server issued, once the server passed its check. */
     val ticket = MutableStateFlow<QuicSessionTicketState>(QuicSessionTicketState.NotIssued)
+
+    /** A client's: where its tickets wait for the check of its server. */
+    private val tickets = TicketGate(::kept)
 
     /**
      * What the connection still holds for its readers once it closed: the streams the end held something for, and those
@@ -153,8 +156,9 @@ internal class EdgeState(
     }
 
     /**
-     * Kept with the protocol the handshake negotiated, which is what an offer of it will speak; kept for the next
-     * connection before it is published, so a caller that sees it can reconnect with it kept.
+     * Read with the protocol the handshake negotiated, which is what an offer of it will speak, and kept once the server
+     * passed its check ([serverPassed]); kept for the next connection before it is published, so a caller that sees it
+     * can reconnect with it kept.
      */
     override fun ticket(
         bytes: NativeBytes,
@@ -171,8 +175,14 @@ internal class EdgeState(
         val serialized = bytes.owner
         serialized.position(0)
         serialized.setLimit(length)
-        val issued = QuicSessionTicket.restore(serialized, protocol)
-        tickets.keep(issued)
+        tickets.issued(QuicSessionTicket.restore(serialized, protocol))
+    }
+
+    /** A client's: its server passed its check, so its tickets are kept and published. */
+    fun serverPassed() = tickets.passed()
+
+    private fun kept(issued: QuicSessionTicket) {
+        home.keep(issued)
         ticket.value = QuicSessionTicketState.Issued(issued)
     }
 
@@ -194,6 +204,7 @@ internal class EdgeState(
         handshake: HandshakeFate,
     ) {
         val ended = EdgeEnd.Ended(end, held, outcome, handshake, sight.atEnd())
+        tickets.refused()
         when (handshake) {
             is HandshakeFate.Completed -> settled(handshake.facts)
             is HandshakeFate.NotCompleted -> Unit
