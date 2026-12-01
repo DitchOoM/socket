@@ -421,9 +421,6 @@ class DeviceHandoffProbe {
                                 val session = connect.established(at = now())
 
                                 val stream = connection.openStream().getOrElse { error("no stream was opened: $it") }
-                                // The core's identity holds the id the connection began on; it is not re-read from quiche, so
-                                // this stays the same until the core publishes the id in use (see WIRE-CID-ROTATED below).
-                                var lastWire = connection.identity.wire
                                 probe.watch.connected()
                                 val pace = EchoPace.Adaptive(signals, fast = echoIntervalMs.milliseconds)
 
@@ -459,15 +456,9 @@ class DeviceHandoffProbe {
                                             closedBy = ::connectionClosedBy,
                                         ) { event ->
                                             when (event) {
-                                                // A wire CID that rotates while the session id holds is exactly what a
-                                                // successful migration looks like.
-                                                is EchoLoopEvent.Round ->
-                                                    if (connection.identity.wire != lastWire) {
-                                                        laneEmit(
-                                                            "WIRE-CID-ROTATED session=${connection.identity.session} wire=${connection.identity.wire}",
-                                                        )
-                                                        lastWire = connection.identity.wire
-                                                    }
+                                                // A move shows as its PATH Migrated mark: the identity's wire id is the one the
+                                                // connection began on.
+                                                is EchoLoopEvent.Round -> Unit
                                                 is EchoLoopEvent.Read -> status.onRead(lane, event.read)
                                                 is EchoLoopEvent.IntegrityBroken -> status.onBroken(lane, event.atByte)
                                                 is EchoLoopEvent.Progress -> probe.watch.progressed(event.exchanges)

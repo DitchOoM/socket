@@ -505,8 +505,6 @@ object IosHandoffProbe {
                             val session = connect.established(at = now())
 
                             val stream = connection.openStream().getOrElse { error("no stream was opened: $it") }
-                            // The core's identity holds the id the connection began on; it is not re-read from quiche.
-                            var lastWire = connection.identity.wire
                             probe.watch.connected()
                             val pace = EchoPace.Adaptive(signals, fast = echoIntervalMs.milliseconds)
 
@@ -538,10 +536,6 @@ object IosHandoffProbe {
                                     ) { event ->
                                         when (event) {
                                             is EchoLoopEvent.Round -> {
-                                                if (connection.identity.wire != lastWire) {
-                                                    emit("WIRE-CID-ROTATED session=${connection.identity.session} wire=${connection.identity.wire}")
-                                                    lastWire = connection.identity.wire
-                                                }
                                                 // Periodic residency heartbeat: locUpdates==0 after the screen locks
                                                 // means the walk is being recorded by a process iOS has stopped
                                                 // scheduling, and every gap in the log below is an artefact rather
