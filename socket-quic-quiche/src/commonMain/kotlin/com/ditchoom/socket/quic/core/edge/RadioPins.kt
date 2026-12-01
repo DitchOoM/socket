@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalAtomicApi::class)
+
 package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.socket.quic.MigrationPolicy
@@ -7,6 +9,7 @@ import com.ditchoom.socket.quic.PinnedRadioUnavailable
 import com.ditchoom.socket.quic.QuicCloseCircumstance
 import com.ditchoom.socket.quic.QuicRefusal
 import com.ditchoom.socket.quic.SocketRefusal
+import com.ditchoom.socket.quic.core.observe.Published
 import com.ditchoom.socket.quic.core.udp.NativeNetwork
 import com.ditchoom.socket.quic.core.udp.NativePin
 import com.ditchoom.socket.quic.core.udp.SocketPin
@@ -14,7 +17,10 @@ import com.ditchoom.socket.quic.core.udp.nativePin
 import com.ditchoom.socket.transport.NetworkId
 import com.ditchoom.socket.transport.NetworkKind
 import kotlinx.coroutines.flow.Flow
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.time.Duration
+import kotlin.time.TimeSource
 
 /** How a client's first socket opens: on the default route, or pinned to [radio]'s network. */
 internal sealed interface FirstPin {
@@ -78,8 +84,8 @@ private fun notPinnable(
 
 /**
  * The first socket's pin under [policy]: none, or the network of the pinned radio, asked of [source]. The wait for the
- * answer keeps no timer of its own: the connect's one deadline ends it, so a radio still unanswered when the deadline
- * passes ends the connect as a handshake past its deadline, every time. The request is handed to [memory] before the
+ * answer keeps no timer of its own: the connect's one deadline ends it, and [wait] says it was waiting, so a radio still
+ * unanswered when the deadline passes ends the connect as not attached, every time. The request is handed to [memory] before the
  * wait, so a connect cancelled or past its deadline while it waits lets it go with the rest of its setup, and a failed or
  * ended one with its memory. A radio the platform answers as unavailable raises [Raised.RadioUnavailable]. [verdictOn]
  * refused every radio [source] cannot pin, so one that is not pinnable here is not asked.
@@ -88,6 +94,7 @@ internal suspend fun firstPinOf(
     policy: MigrationPolicy,
     source: RadioSource,
     memory: EdgeMemory,
+    wait: RadioWait,
 ): FirstPin =
     when (policy) {
         is MigrationPolicy.Forbidden, is MigrationPolicy.Manual, is MigrationPolicy.Automatic -> FirstPin.Default
@@ -97,7 +104,10 @@ internal suspend fun firstPinOf(
                 is RadioSource.Pinnable -> {
                     val request = source.open(policy.radio)
                     memory.alsoReleases(request.release)
-                    when (val answer = request.answer(Duration.INFINITE)) {
+                    wait.began(policy.radio)
+                    val answer = request.answer(Duration.INFINITE)
+                    wait.answered()
+                    when (answer) {
                         is RadioAnswer.Attached -> FirstPin.Radio(policy.radio, answer.pin, answer.states)
                         is RadioAnswer.Unavailable ->
                             raise(Raised.RadioUnavailable(policy.radio, answer.reason), QuicCloseCircumstance.HandshakeFailed)
@@ -149,3 +159,35 @@ internal fun FirstPin.jdkOpenFailed(failed: Exception): Raised =
 
 /** A pin the platform refused on the first socket, for [cause]: the radio offers no path. */
 internal fun FirstPin.Radio.noPath(cause: Throwable): Raised = Raised.RadioUnavailable(radio, PinnedRadioUnavailable.NoPath(cause))
+
+/**
+ * Whether a connect's setup waits for its pinned radio's network: what the connect reads when its deadline passes while
+ * the setup lane still holds it. Written on the lane, read by the connect.
+ */
+@Published
+internal class RadioWait {
+    private val state = AtomicReference<RadioWaiting>(RadioWaiting.No)
+
+    /** The setup waits for [radio]'s network from now. */
+    fun began(radio: NetworkKind.Radio) = state.store(RadioWaiting.Since(radio, TimeSource.Monotonic.markNow()))
+
+    /** The radio answered. */
+    fun answered() = state.store(RadioWaiting.No)
+
+    /** The end of a connect whose deadline passed before its setup was done: its radio not attached, if it waited for one. */
+    fun lateEnd(deadline: ConnectDeadline): Raised =
+        when (val now = state.load()) {
+            is RadioWaiting.No -> Raised.ConnEnded(deadline.passedBeforeAnySend())
+            is RadioWaiting.Since -> Raised.RadioUnavailable(now.radio, PinnedRadioUnavailable.NotAttached(now.at.elapsedNow()))
+        }
+}
+
+/** Whether a setup waits for a radio, and since when. */
+private sealed interface RadioWaiting {
+    data object No : RadioWaiting
+
+    class Since(
+        val radio: NetworkKind.Radio,
+        val at: TimeSource.Monotonic.ValueTimeMark,
+    ) : RadioWaiting
+}

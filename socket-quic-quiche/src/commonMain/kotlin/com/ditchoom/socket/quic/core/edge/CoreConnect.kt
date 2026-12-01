@@ -90,12 +90,14 @@ internal suspend fun coreConnect(
         }
     // The wait for the lane is the connect's too: a deadline that passes while the lane is busy ends the connect, and the
     // lane releases a setup that finishes after it. The lane never starts the connection, so such a connect sent nothing.
+    val radioWait = RadioWait()
     val ready =
         when (
             val answer =
                 OnSetupLane.within(deadline.remaining(), UnstartedClient::release) {
                     connectOnLane(
                         capture,
+                        radioWait,
                         host,
                         peerHost,
                         port,
@@ -121,7 +123,7 @@ internal suspend fun coreConnect(
                 }
         ) {
             is LaneAnswer.Done -> answer.value
-            is LaneAnswer.Late -> raise(Raised.ConnEnded(deadline.passedBeforeAnySend()), QuicCloseCircumstance.HandshakeFailed)
+            is LaneAnswer.Late -> raise(radioWait.lateEnd(deadline), QuicCloseCircumstance.HandshakeFailed)
         }
     val started = ready.client
     var setup: ClientSetup = ClientSetup.Started(started)
@@ -139,6 +141,7 @@ internal suspend fun coreConnect(
  */
 private suspend fun OnSetupLane.connectOnLane(
     capture: TraceCapture,
+    radioWait: RadioWait,
     host: String,
     peerHost: String,
     port: Int,
@@ -183,7 +186,7 @@ private suspend fun OnSetupLane.connectOnLane(
             }
         val seated = ClientSetup.Seated(memory, running.loop)
         setup = seated
-        val pin = firstPinOf(options.migration, radios, memory)
+        val pin = firstPinOf(options.migration, radios, memory, radioWait)
         val ask = FirstSocketAsk(host, port, peer, peerKey, route, routeSource, deadline)
         val socket = openClientSocket(ride, ask, pin, running, memory, buffers, batching, access, factory)
         val opened = ClientSetup.Opened(seated, socket)
@@ -292,10 +295,3 @@ private suspend fun OnSetupLane.connectOnLane(
         setup.endFailed()
     }
 }
-
-/** The most datagrams one batch of a client socket carries. */
-internal const val CLIENT_BATCH = 64
-internal const val MAX_DATAGRAM = 1500
-
-/** A client connection's flight recording unless the connect asks for another size: enough for a walk's handshakes. */
-internal val CLIENT_FLIGHT = FlightSize(records = 2048)
