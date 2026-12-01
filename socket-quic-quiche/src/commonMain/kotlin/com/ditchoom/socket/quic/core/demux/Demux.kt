@@ -85,8 +85,7 @@ internal class Demux(
         val at = clock.now()
         while (admission.mayTakeMore()) {
             routeOne(backlog.oldest(), backlog.oldestLength(), backlog.oldestFrom(), backlog.oldestTo(), out, at)
-            // The header still reads the Initial just routed: admitted or refused, it no longer waits.
-            admission.settled(header.cid)
+            admission.settled(header.cid) // The header still reads the Initial just routed.
             backlog.dropOldest()
         }
         mode = Mode.Receiving
