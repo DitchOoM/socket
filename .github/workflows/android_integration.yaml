@@ -653,6 +653,16 @@ jobs:
           pkill -SIGKILL -f crashpad_handler || true
           adb emu kill || true
 
+      # Last step, after the artifact uploads, so the summary can link what they stored.
+      - name: Test summary
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/test-summary
+        with:
+          title: "Android emulator API ${{ matrix.api-level }}"
+          artifact: android-test-reports-${{ matrix.api-level }}
+          status: ${{ job.status }}
+          skip-inventory: "false"
+
   # Jetpack Microbenchmarks (benchmarks/android-micro) in a release-like build: the test APK minified by
   # R8 full mode, once with AGP's default rules, once with only the libraries' consumer rules (proving
   # socket-quic-quiche's consumer-rules.pro keeps the by-name JNI binding working on its own), and once
