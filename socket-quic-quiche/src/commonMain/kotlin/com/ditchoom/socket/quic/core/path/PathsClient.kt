@@ -111,9 +111,8 @@ internal class ClientPaths(
     ): Want = hold.want(now, wanted, gate, move.settledOn(wanted))
 
     /**
-     * The loop's second socket [ticket] leaves from [local], assumed [prior]: its path is probed, or, with the peer
-     * forbidding migration, the socket is declined. A socket the connection no longer awaits changes nothing. No socket
-     * is asked before the handshake is confirmed ([MoveHold.want]).
+     * The loop's second socket [ticket] leaves from [local], assumed [prior]: its path is probed, or, the peer forbidding
+     * migration, declined; none is asked before confirmation ([MoveHold.want]). A stale socket changes nothing.
      */
     fun move(
         now: Nanos,
@@ -148,9 +147,8 @@ internal class ClientPaths(
     }
 
     /**
-     * Each serve with the connection in [life] and the handshake's [gate] as it stands: a move held until the handshake
-     * is confirmed is asked once it is, and one waiting for a spare id goes once one came ([holdTurn]); a move's path is
-     * validated ([MoveValidation]) until the close point, after which nothing is asked, probed or migrated.
+     * Each serve with the connection in [life]: a move held goes once [gate] opens or a spare id came ([holdTurn]), and a
+     * move's path is validated ([MoveValidation]) until the close point, after which nothing is asked, probed or migrated.
      */
     fun step(
         now: Nanos,
@@ -254,8 +252,29 @@ internal class ClientPaths(
         events.free()
     }
 
-    /** Whether a move open now, or held, already goes where [wanted] says ([Move.serves]). */
-    fun serves(wanted: MoveWanted): Served = move.serves(hold.held, wanted)
+    /**
+     * Whether a move open now already goes where [wanted] says, toward its address on its network: the move held, else
+     * the one unfinished or landing. With no move open, a want for the address the connection carries on is served, on
+     * whatever network it names: a network change there is the edge's to rehome.
+     */
+    fun serves(wanted: MoveWanted): Served {
+        val open =
+            when (val held = hold.held) {
+                is HeldMove.Unconfirmed -> held.wanted
+                is HeldMove.Waiting -> held.wanted
+                is HeldMove.None ->
+                    when (val now = move) {
+                        is Move.Settled ->
+                            return now.on.local.key
+                                .carries(wanted)
+                        is Move.Asked -> now.toward
+                        is Move.Probing -> now.toward
+                        is Move.Stranded -> now.toward
+                        is Move.Landing -> now.toward
+                    }
+            }
+        return open.serves(wanted)
+    }
 
     /**
      * The standby link was let go: a move toward it that is still unfinished is given up, its second socket closed, and
@@ -267,13 +286,20 @@ internal class ClientPaths(
         hold.unpinned()
         when (val now = move) {
             is Move.Unfinished ->
-                when (now.towardOf().pin) {
+                when (towardOf(now).pin) {
                     is SocketPin.Network -> move = Move.Settled(costs.abandon(now))
                     is SocketPin.Default -> Unit
                 }
             is Move.Settled, is Move.Landing -> Unit
         }
     }
+
+    private fun towardOf(unfinished: Move.Unfinished): MoveWanted =
+        when (unfinished) {
+            is Move.Asked -> unfinished.toward
+            is Move.Probing -> unfinished.toward
+            is Move.Stranded -> unfinished.toward
+        }
 
     /**
      * Asks the loop at [now] for the socket a move where [wanted] says leaves from, the connection carrying on [from]

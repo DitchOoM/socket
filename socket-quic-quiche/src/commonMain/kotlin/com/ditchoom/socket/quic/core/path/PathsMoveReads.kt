@@ -110,42 +110,11 @@ private fun HeldMove.idleEnd(): ConnEnd =
         is HeldMove.Waiting -> ConnEnd.NoUsablePath
     }
 
-/**
- * Whether a move open now already goes where [wanted] says, toward its address on its network: the want [held], else
- * the move unfinished or landing. With no move open, a want for the address the connection carries on is served, on
- * whatever network it names: a network change there is the edge's to rehome.
- */
-internal fun Move.serves(
-    held: HeldMove,
-    wanted: MoveWanted,
-): Served {
-    val open =
-        when (held) {
-            is HeldMove.Unconfirmed -> held.wanted
-            is HeldMove.Waiting -> held.wanted
-            is HeldMove.None ->
-                when (this) {
-                    is Move.Settled -> return settledOn(wanted)
-                    is Move.Unfinished -> towardOf()
-                    is Move.Landing -> toward
-                }
-        }
-    return open.serves(wanted)
-}
-
 /** Whether the connection is settled on a socket that already serves [wanted]: on its address, whatever the port. */
 internal fun Move.settledOn(wanted: MoveWanted): Served =
     when (this) {
         is Move.Settled -> on.local.key.carries(wanted)
         is Move.Unfinished, is Move.Landing -> Served.Not
-    }
-
-/** Where an unfinished move goes. */
-internal fun Move.Unfinished.towardOf(): MoveWanted =
-    when (this) {
-        is Move.Asked -> toward
-        is Move.Probing -> toward
-        is Move.Stranded -> toward
     }
 
 /** Whether a move is open for the rebind ladder: from its ask until quiche migrated, while one [held] waits, or landing. */
