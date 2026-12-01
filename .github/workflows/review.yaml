@@ -771,6 +771,15 @@ jobs:
           mode: collect
           artifact-name: jfr-ring-windows-jvm
 
+      # Last step, after the artifact uploads, so the summary can link what they stored.
+      - name: Test summary
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/test-summary
+        with:
+          title: "Windows JVM Tests${{ matrix.jfr == 'true' && ' (JFR ring)' || '' }}${{ matrix.launcher == '25' && ' (JDK 25)' || '' }}"
+          artifact: windows-jvm-test-results${{ matrix.jfr == 'true' && '-jfr' || '' }}${{ matrix.launcher == '25' && '-jdk25' || '' }}
+          status: ${{ job.status }}
+
   # The trend of every gated count and allocation (coreAllocationTest's PerfGates records), merged into one
   # `perf-gates` artifact per run and compared with the median of the last 10 successful runs on the integration
   # branch: a PR into an `integrate/*` branch against that branch's own runs, any other PR against its own earlier

@@ -61,6 +61,8 @@ runner "$tmp/ok/our-server__gone.json" handshake:succeeded
 out="$(python3 "$script" judge "$tmp/exp.json" "$tmp/ok")"
 expect_rc "as expected passes" $? 0
 expect "as expected says zero failing" "$out" "0 failing the gate"
+expect "heading carries the verdict" "$out" "## ✅ QUIC interop gate — all cells as expected"
+expect "matrix: pass, known failure, unsupported" "$out" "| peer | ✅ | ⏭️ | ✅ | ⚠️ |"
 
 # A regression, and the retry list names it.
 mkdir "$tmp/reg"
@@ -70,6 +72,8 @@ out="$(python3 "$script" retry "$tmp/exp.json" our-client peer "$tmp/reg/our-cli
 expect "retry lists only the expected pass that failed" "$out" "transfer"
 out="$(python3 "$script" judge "$tmp/exp.json" "$tmp/reg")"
 expect_rc "a regression fails" $? 1
+expect "regression heading" "$out" "## ❌ QUIC interop gate — 1 failing"
+expect "matrix marks the regression" "$out" "| peer | ✅ | ⏭️ | ❌ | ⚠️ |"
 expect "a regression is named" "$out" "| REGRESSION | our-client | peer | transfer | failed | pass |"
 
 # The retry passed: accepted and reported.

@@ -569,6 +569,16 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
+      # Last step, after the artifact uploads, so the summary can link what they stored.
+      - name: Test summary
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/test-summary
+        with:
+          title: "K/N ${{ matrix.shard.name }}"
+          artifact: test-reports-apple-kn-${{ strategy.job-index }}
+          status: ${{ job.status }}
+          skip-inventory: "false"
+
   # ── Stage 2b: JVM quiche suites (JNI and FFM backends, plus FFM on a JDK 25 launcher) ───────
   # :socket-quic-quiche on the JVM — the only place FFM-on-macOS and the IS_BSD sockaddr decode run.
   # The two backends were sequential steps in one job purely because they shared it; they are
@@ -772,6 +782,16 @@ jobs:
           path: socket-quic-quiche/build/perf-gates/
           retention-days: 30
           if-no-files-found: ignore
+
+      # Last step, after the artifact uploads, so the summary can link what they stored.
+      - name: Test summary
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/test-summary
+        with:
+          title: "JVM quiche (${{ matrix.backend.name }})"
+          artifact: test-reports-apple-jvm-${{ matrix.backend.slug }}
+          status: ${{ job.status }}
+          skip-inventory: "false"
 
   # ── Stage 2c: link the macosArm64 test binaries for the integration job ──────────────────────
   link:

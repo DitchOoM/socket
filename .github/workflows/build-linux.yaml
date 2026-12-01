@@ -1304,6 +1304,16 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
+      # Last step, after the artifact uploads, so the summary can link what they stored.
+      - name: Test summary
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/test-summary
+        with:
+          title: "Linux / JVM / JS / Android"
+          artifact: test-reports-linux
+          status: ${{ job.status }}
+          skip-inventory: "false"
+
   # ── Stage 2a': binary-compatibility gate for the Linux host's target set ─────────────────────
   # The Linux twin of build-apple.yaml's "ABI (binary compatibility)" lane. A klib ABI dump records
   # the exact target set it was taken from, and this host declares linuxX64 + linuxArm64 (arm64 is
@@ -1812,6 +1822,16 @@ jobs:
           retention-days: 30
           if-no-files-found: ignore
 
+      # Last step, after the artifact uploads, so the summary can link what they stored.
+      - name: Test summary
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/test-summary
+        with:
+          title: "QUIC quiche JVM (${{ matrix.leg.name }})"
+          artifact: test-reports-linux-quiche-jvm-${{ strategy.job-index }}
+          status: ${{ job.status }}
+          skip-inventory: "false"
+
   # ── Stage 2b'': every other module's JVM suite, on a JDK 21 launcher ─────────────────────────────
   # checks-tests runs these jvmTest tasks on JDK 25, the JDK a consumer of the multi-release jar is most
   # likely on. This job keeps the JDK 21 launcher covered (quiche-jvm's JDK 17 leg covers the JNI base),
@@ -1940,6 +1960,16 @@ jobs:
             **/replay_pid*.log
           retention-days: 90
           if-no-files-found: ignore
+
+      # Last step, after the artifact uploads, so the summary can link what they stored.
+      - name: Test summary
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/test-summary
+        with:
+          title: "JVM tests (JDK 21)"
+          artifact: test-reports-linux-jvm-jdk21
+          status: ${{ job.status }}
+          skip-inventory: "false"
 
   # ── Stage 2b': real Chrome judges our WebTransport server ─────────────────────────────────────
   # The only test in which a browser, not our own client, decides whether the quiche server, its
@@ -2808,6 +2838,15 @@ jobs:
             socket-quic-quiche/libs/quiche/linux-x64/lib/libquiche_jni.so
           retention-days: 7
           if-no-files-found: ignore
+
+      # Last step, after the artifact uploads, so the summary can link what they stored.
+      - name: Test summary
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/test-summary
+        with:
+          title: "QUIC malloc-check (Linux x64)"
+          artifact: test-reports-malloc-check
+          status: ${{ job.status }}
 
   # JVM Jazzer fuzz lanes — ONE matrix leg per target so every fuzzer runs on its own
   # concurrent runner (the http3 trio used to share a single leg and ran sequentially):
