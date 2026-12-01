@@ -32,7 +32,12 @@ import com.ditchoom.socket.testkit.trace.TraceSink as NeutralTraceSink
  * replayable server traces (this is what makes deterministic *server* replay possible). Return a
  * fresh capture per call, exactly as for the client; a factory that hands back one shared sink (the
  * single-[com.ditchoom.socket.testkit.trace.TraceSink] convenience) instead interleaves every
- * accepted connection onto it — aggregate diagnostics, not per-connection replay.
+ * accepted connection onto it — aggregate diagnostics, not per-connection replay. On the core server the factory runs
+ * off the server's loop while the accepted connection is already being served, so a factory that blocks or throws delays
+ * no connection. The sink it returns receives that connection's events from the first: up to 1,024 are held until the
+ * factory returns, and past that the oldest are dropped and declared with one overflow `TraceEvent.Drop`. A factory that
+ * throws leaves its connection untraced. The qlog and traffic-secrets targets it names are not opened for an accepted
+ * connection, since quiche opens both before the connection's first datagram; the environment's directories still apply.
  *
  * @property captureFor mints the [QuicConnectionCapture] for a captured connection. Called once per
  *   connection — the client `connect`, or each accepted connection on a server `bind` — so return a

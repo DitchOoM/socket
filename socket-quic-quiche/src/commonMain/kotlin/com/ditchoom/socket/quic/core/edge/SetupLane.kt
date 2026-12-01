@@ -15,7 +15,10 @@ import com.ditchoom.socket.quic.core.observe.Confined
 import com.ditchoom.socket.quic.core.ready.NetStack
 import com.ditchoom.socket.quic.core.ready.SetupLaneProof
 import com.ditchoom.socket.quic.core.ready.loadNetStack
+import com.ditchoom.socket.quic.trace.LateTraceSink
+import com.ditchoom.socket.quic.trace.OffLoopTraceSink
 import com.ditchoom.socket.quic.trace.QuicTraceCapture
+import com.ditchoom.socket.quic.trace.QuicTraceRecorder
 import com.ditchoom.socket.quic.trace.TraceCapture
 import com.ditchoom.socket.quic.traceRecorderFor
 import kotlinx.coroutines.CoroutineDispatcher
@@ -25,6 +28,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.CoroutineContext
@@ -57,6 +61,30 @@ internal suspend fun traceCaptureWithin(
         is QuicTraceCapture -> {
             val made = applicationCode.async { traceRecorderFor(options) }
             keptWithin(deadline.remaining(), release = {}) { made.await() }.also { made.cancel() }
+        }
+    }
+
+/**
+ * The trace capture of a connection a server accepts, made on the server's loop without running application code there.
+ * Its recorder starts at once, onto a [LateTraceSink]; the trace factory runs on an IO worker of its own, and its sink is
+ * bound once it returns, receiving the connection's events from the first. A factory that blocks delays only when its
+ * events reach its sink, and one that throws leaves its connection untraced; neither delays a connection. A server's
+ * capture names no qlog and no key log of the factory's, since quiche opens both before the connection's first datagram,
+ * which the loop does not hold for the factory; the environment's directories still name them.
+ */
+internal fun acceptedTraceCapture(options: QuicOptions): TraceCapture =
+    when (val trace = options.trace) {
+        null -> TraceCapture.Off
+        is QuicTraceCapture -> {
+            val late = LateTraceSink()
+            applicationCode.launch {
+                try {
+                    late.bind(trace.captureFor().sink)
+                } catch (_: Throwable) {
+                    late.refuse()
+                }
+            }
+            TraceCapture.On(QuicTraceRecorder(OffLoopTraceSink(late)))
         }
     }
 

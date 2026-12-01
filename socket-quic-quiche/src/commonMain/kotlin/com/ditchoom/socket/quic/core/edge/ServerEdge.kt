@@ -23,7 +23,6 @@ import com.ditchoom.socket.quic.core.observe.ServerCounts
 import com.ditchoom.socket.quic.encodeToNative
 import com.ditchoom.socket.quic.keyLogDirectory
 import com.ditchoom.socket.quic.toSocketAddress
-import com.ditchoom.socket.quic.traceRecorderFor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -35,7 +34,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
- * The caller-facing side of the connections a server accepts: each gets its own trace capture, the same
+ * The caller-facing side of the connections a server accepts: each gets its own trace capture, whose factory runs off the
+ * loop ([acceptedTraceCapture]), the same
  * [CoreConnection] a client uses, and is offered on [accepted] once its handshake completes or its client's 0-RTT is
  * accepted. Runs on the server's loop; nothing here blocks.
  */
@@ -64,7 +64,7 @@ internal class ServerEdge(
         peer: AcceptedPeer,
         build: ConnBuild,
     ): Opened {
-        val capture = traceRecorderFor(options)
+        val capture = acceptedTraceCapture(options)
         val id = hex(peer.scid0) + hex(peer.scid1)
         build.nameTrafficSecretsLog(capture, keyLogDirectory, QuicSessionId(id))
         val edge = EdgeState(build.alpn, capture, TicketHome.NotKept, ChainHome.NotKept)
