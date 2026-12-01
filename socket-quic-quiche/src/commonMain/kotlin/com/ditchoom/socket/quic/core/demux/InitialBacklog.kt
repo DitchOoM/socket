@@ -71,7 +71,7 @@ private enum class Emptied { Yes, No }
 private enum class Tail { Room, Full }
 
 /**
- * The Initials waiting for an admission chunk, oldest first, in chunks of [SLOTS_PER_CHUNK] slots: holding one copies it
+ * The Initials waiting for an admission chunk, and the long-header datagrams for no connection held behind them, oldest first, in chunks of [SLOTS_PER_CHUNK] slots: holding one copies it
  * into the next free slot. The backlog starts with one chunk and takes another from [chunks] only while Initials wait
  * past the ones it has, up to [capacity] slots; a chunk emptied is kept for the next wave, so the backlog holds the
  * chunks of its largest wave and a wave no larger allocates nothing. A sub-part of [Admission]; loop thread only.
