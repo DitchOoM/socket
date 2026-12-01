@@ -1613,6 +1613,18 @@ public abstract interface class com/ditchoom/socket/testkit/walk/ConnectFailure 
 	public abstract fun getLabel ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/socket/testkit/walk/ConnectFailure$NotConnected : com/ditchoom/socket/testkit/walk/ConnectFailure {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Lcom/ditchoom/socket/testkit/walk/ConnectFailure$NotConnected;
+	public static synthetic fun copy$default (Lcom/ditchoom/socket/testkit/walk/ConnectFailure$NotConnected;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/socket/testkit/walk/ConnectFailure$NotConnected;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEnd ()Ljava/lang/String;
+	public fun getLabel ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/socket/testkit/walk/ConnectFailure$Threw : com/ditchoom/socket/testkit/walk/ConnectFailure {
 	public fun <init> (Ljava/lang/String;)V
 	public final fun component1 ()Ljava/lang/String;
