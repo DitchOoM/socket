@@ -25,6 +25,7 @@ import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.locks.LockSupport
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.startCoroutine
@@ -291,7 +292,9 @@ private suspend fun roundTrip(
 
 /**
  * Runs a caller's tasks on one thread of its own, taking them from a bounded array queue so a hand-off allocates no
- * queue node. The queue holds the few tasks one sequential caller has in flight.
+ * queue node. The queue holds the few tasks one sequential caller has in flight. An idle thread parks by
+ * [LockSupport], which allocates nothing: a blocking take would make a condition node on the caller's thread every time
+ * it waited, and the gates would count the dispatcher's wait as the caller's.
  */
 internal class ArrayQueueDispatcher(
     name: String,
@@ -301,17 +304,18 @@ internal class ArrayQueueDispatcher(
     /** Tasks dispatched and not yet taken, counted beside the queue so a probe reads it without taking the queue's lock. */
     private val queued = AtomicInteger()
 
-    /** The one thread the tasks run on. */
+    /** The one thread the tasks run on, until it is interrupted. */
     val thread =
         Thread({
-            try {
-                while (true) {
-                    val task = queue.take()
+            val me = Thread.currentThread()
+            while (!me.isInterrupted) {
+                val task = queue.poll()
+                if (task == null) {
+                    LockSupport.park(this)
+                } else {
                     queued.decrementAndGet()
                     task.run()
                 }
-            } catch (_: InterruptedException) {
-                // closed
             }
         }, name).apply { isDaemon = true }
 
@@ -328,6 +332,7 @@ internal class ArrayQueueDispatcher(
     ) {
         queued.incrementAndGet()
         queue.put(block)
+        LockSupport.unpark(thread)
     }
 
     fun close() = thread.interrupt()

@@ -40,17 +40,22 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * The public datagram receive under a one-way flood of 1000-byte datagrams over loopback, read at full speed by
- * [receiveEach] on a thread of its own, sent by [DatagramFloodChild] in a JVM of its own: what each delivered datagram costs the reader in bytes allocated and in
- * resumes, and the drops of quiche's receive queue, by where the reader stood when they were counted.
+ * [receiveEach] on a thread of its own, sent by [DatagramFloodChild] in a JVM of its own: what each batch the reader is
+ * lent costs it in bytes allocated, its resumes per datagram, and the drops of quiche's receive queue, by where the
+ * reader stood when they were counted.
+ *
+ * A batch's bytes are bounded, not a datagram's: a receive allocates per batch, and how many datagrams a batch holds is
+ * the host's scheduling (12 to 44 measured, the fewest while other builds loaded the host), so bytes per datagram are
+ * that cost over a number the receive does not choose.
  */
 class DatagramBatchReceiveCountsTests {
     @Test
-    fun aFullSpeedReaderAllocatesUnder16BytesAndResumesUnderOncePer4Datagrams() =
+    fun aFullSpeedReaderAllocatesUnder192BytesABatchAndResumesUnderOncePer4Datagrams() =
         flooded(Reader.Each) { flood ->
             report(Reader.Each, flood)
             assertTrue(
-                flood.bytesPer() <= MAX_BYTES_PER_DATAGRAM,
-                "reader bytes per datagram: ${flood.bytesPer()}; the bound is $MAX_BYTES_PER_DATAGRAM",
+                flood.bytesPerBatch() <= MAX_EACH_BYTES_PER_BATCH,
+                "reader bytes per batch: ${flood.bytesPerBatch()}; the bound is $MAX_EACH_BYTES_PER_BATCH",
             )
             assertTrue(
                 flood.resumesPer() <= MAX_RESUMES_PER_DATAGRAM,
@@ -101,19 +106,24 @@ class DatagramBatchReceiveCountsTests {
                 "GC $gcCount collections, $gcMillis ms; " +
                 "longest gap's $stall"
 
+        /** What the reader allocated for each batch it was lent. */
+        fun bytesPerBatch() = callerBytes.toDouble() / pressure.lends
+
+        fun datagramsPerBatch() = delivered.toDouble() / pressure.lends
+
         fun bytesPer() = callerBytes.toDouble() / delivered
 
         fun resumesPer() = resumes.toDouble() / delivered
     }
 
-    /** Floods a reader, then runs [check] on what it cost. */
+    /** Each receive takes one batch, and pays for its own frame and result besides what [receiveEach] pays per batch. */
     @Test
-    fun aReaderOfOneBatchAtATimeAllocatesUnder16BytesAndResumesUnderOncePer4Datagrams() =
+    fun aReaderOfOneBatchAtATimeAllocatesUnder320BytesABatchAndResumesUnderOncePer4Datagrams() =
         flooded(Reader.Once) { flood ->
             report(Reader.Once, flood)
             assertTrue(
-                flood.bytesPer() <= MAX_BYTES_PER_DATAGRAM,
-                "reader bytes per datagram: ${flood.bytesPer()}; the bound is $MAX_BYTES_PER_DATAGRAM",
+                flood.bytesPerBatch() <= MAX_ONCE_BYTES_PER_BATCH,
+                "reader bytes per batch: ${flood.bytesPerBatch()}; the bound is $MAX_ONCE_BYTES_PER_BATCH",
             )
             assertTrue(
                 flood.resumesPer() <= MAX_RESUMES_PER_DATAGRAM,
@@ -128,8 +138,16 @@ class DatagramBatchReceiveCountsTests {
         reader: Reader,
         flood: Flood,
     ) = println(
-        "[dgram batch] %s | caller %.2f B/op | resumes %.4f/op | drops %d of %d"
-            .format(reader, flood.bytesPer(), flood.resumesPer(), flood.dropped, flood.received),
+        "[dgram batch] %s | caller %.1f B/batch | %.1f datagrams/batch | caller %.2f B/op | resumes %.4f/op | drops %d of %d"
+            .format(
+                reader,
+                flood.bytesPerBatch(),
+                flood.datagramsPerBatch(),
+                flood.bytesPer(),
+                flood.resumesPer(),
+                flood.dropped,
+                flood.received,
+            ),
     )
 
     private suspend fun read(
@@ -156,6 +174,7 @@ class DatagramBatchReceiveCountsTests {
             }
         }
 
+    /** Floods a reader, then runs [check] on what it cost. */
     private fun flooded(
         reader: Reader,
         check: (Flood) -> Unit,
@@ -301,12 +320,18 @@ class DatagramBatchReceiveCountsTests {
         val NO_PRESSURE = Pressure(0, 0, 0L, 0L, 0L, 0L)
 
         /**
-         * D5.8's batched shape measured 8.5 B; the receive measures 4.7 to 5.6 B by [QuicDatagrams.receiveEach] and 8.8 to
-         * 10.9 B a batch at a time, JNI and FFM alike. The bound is 8.5 B and nearly as much again.
+         * [QuicDatagrams.receiveEach] measures 120 B a batch, quiet and loaded alike: its op, answer word, job watch and
+         * waiting phase. The bound is one 72 B object more.
          */
-        const val MAX_BYTES_PER_DATAGRAM = 16.0
+        const val MAX_EACH_BYTES_PER_BATCH = 192.0
 
-        /** D5.8's batched shape measured one resume per 16 to 20 datagrams; the receive measures one per 26 to 33. */
+        /**
+         * A receive a batch at a time measures 256 B a batch, quiet and loaded alike: [MAX_EACH_BYTES_PER_BATCH]'s objects,
+         * the receive's frame and its result. The bound is one 64 B object more.
+         */
+        const val MAX_ONCE_BYTES_PER_BATCH = 320.0
+
+        /** D5.8's batched shape measured one resume per 16 to 20 datagrams; the receive measures one per 12 to 44. */
         const val MAX_RESUMES_PER_DATAGRAM = 0.25
     }
 }
