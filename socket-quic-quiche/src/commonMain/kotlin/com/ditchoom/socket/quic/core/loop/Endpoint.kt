@@ -81,14 +81,23 @@ internal class Endpoint(
             Via.Carrying -> sockets.receiveCarrying(seat.carriage(), route, socket, batch, counts, clock, budget)
             Via.Probing ->
                 when (val now = seat.carriage()) {
-                    is Carriage.Two ->
-                        when (sockets.readBeside(now.beside.ticket, route, batch, counts, clock)) {
-                            BesideRead.Read -> Unit
-                            BesideRead.Closed -> step(BesideEvent.BesideLost(now.beside.ticket), poller, seats)
-                        }
+                    is Carriage.Two -> readBeside(now.beside.ticket, batch, counts, clock, poller, seats)
+                    is Carriage.Draining -> readBeside(now.left.ticket, batch, counts, clock, poller, seats)
                     is Carriage.Single, is Carriage.Opening -> Unit
                 }
         }
+    }
+
+    private fun readBeside(
+        ticket: SocketTicket,
+        batch: ReceiveBatch,
+        counts: LoopCounts,
+        clock: LoopClock,
+        poller: Poller,
+        seats: Loop,
+    ) = when (sockets.readBeside(ticket, route, batch, counts, clock)) {
+        BesideRead.Read -> Unit
+        BesideRead.Closed -> step(BesideEvent.BesideLost(ticket), poller, seats)
     }
 
     /**
@@ -120,6 +129,11 @@ internal class Endpoint(
             if (collected != Collected.MoreWaiting || send.pending > 0) break
         }
         out.served()
+        when (val now = seat.carriage()) {
+            // Past the close point nothing the left socket holds matters: its drain ends.
+            is Carriage.Draining -> if (!route.runs()) step(BesideEvent.DrainOver(now.left.ticket), poller, seats)
+            is Carriage.Single, is Carriage.Opening, is Carriage.Two -> Unit
+        }
         noticeSocket(poller, seats)
         if (route.ended() && (!out.holds() || carries() != Carries.Live) && !socket.hasWaiting()) {
             when (carries()) {
@@ -161,27 +175,6 @@ internal class Endpoint(
         if (route.runs()) step(SocketEvent.Rehome(ticket, network), poller, seats)
     }
 
-    /** A client's connection wants the second socket [ask] names. */
-    fun move(
-        poller: Poller,
-        seats: Loop,
-        ask: MoveEvent.OpenBeside,
-    ) = step(ask, poller, seats)
-
-    /** The second socket [ticket] names carries from now on, polled as this endpoint's token, and the connection is told. */
-    fun promote(
-        poller: Poller,
-        seats: Loop,
-        ticket: SocketTicket,
-    ) = step(MoveEvent.Promote(ticket), poller, seats)
-
-    /** The second socket [ticket] names is closed, open or still being made. */
-    fun closeSecond(
-        poller: Poller,
-        seats: Loop,
-        ticket: SocketTicket,
-    ) = step(MoveEvent.CloseSecond(ticket), poller, seats)
-
     /** The io threw on the socket [via] names: a carrying socket's connection ends with it, a second's move. */
     fun ioThrew(
         thrown: Thrown,
@@ -194,6 +187,7 @@ internal class Endpoint(
             when (val now = seat.carriage()) {
                 is Carriage.Opening -> step(BesideEvent.BesideLost(now.beside.ticket), poller, seats)
                 is Carriage.Two -> step(BesideEvent.BesideLost(now.beside.ticket), poller, seats)
+                is Carriage.Draining -> step(BesideEvent.BesideLost(now.left.ticket), poller, seats)
                 is Carriage.Single -> Unit
             }
     }
@@ -239,9 +233,10 @@ internal class Endpoint(
 
     /**
      * The one place the seat changes: [event]'s step is taken, and what it says is told or ends the connection. A
-     * server's seat has no second socket and takes no move: a client's event leaves it as it is.
+     * server's seat has no second socket and takes no move: a client's event leaves it as it is. The asks of
+     * EndpointAsks.kt come through here too.
      */
-    private fun step(
+    internal fun step(
         event: CarriageEvent,
         poller: Poller,
         seats: Loop,

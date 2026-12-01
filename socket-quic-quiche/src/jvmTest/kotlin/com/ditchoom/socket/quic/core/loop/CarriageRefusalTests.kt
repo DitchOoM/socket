@@ -45,7 +45,7 @@ class CarriageRefusalTests {
                                 ask.wanted.prior,
                                 ask.wanted.network,
                             )
-                        is SocketAsk.Promote -> rig.loop.promote(rig.endpoint, ask.ticket)
+                        is SocketAsk.Promote -> rig.loop.promote(rig.endpoint, ask.ticket, ask.drain)
                         is SocketAsk.CloseSecond -> rig.loop.closeSecond(rig.endpoint, ask.ticket)
                     }
                 },

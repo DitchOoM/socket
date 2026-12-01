@@ -4,6 +4,7 @@ import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.testing.ConnRig
 import com.ditchoom.socket.quic.core.testing.FakeIo
+import com.ditchoom.socket.quic.core.testing.TEST_DRAIN
 import com.ditchoom.socket.quic.core.testing.TEST_NETWORK
 import com.ditchoom.socket.quic.core.time.RttPrior
 import com.ditchoom.socket.quic.core.udp.Beside
@@ -25,7 +26,7 @@ import kotlin.test.assertTrue
  * - only the carrying socket's end ends the connection.
  */
 class CarriageTableTests {
-    private enum class State { One, Opening, Two, Lent, Dead, Left }
+    private enum class State { One, Opening, Two, Draining, Lent, Dead, Left }
 
     private enum class Event(
         val repeatable: Repeat,
@@ -39,6 +40,7 @@ class CarriageTableTests {
         RehomeBesideRefused(Repeat.Replaces),
         RehomeCarryingRefused(Repeat.Replaces),
         BesideLost(Repeat.NoMore),
+        DrainOver(Repeat.NoMore),
         CarryingDies(Repeat.NoMore),
         Leave(Repeat.NoMore),
     }
@@ -80,6 +82,13 @@ class CarriageTableTests {
                         rig.endpoint.ioThrew(Thrown(IOException("carrying socket gone")), Via.Carrying, rig.loop.poller, rig.loop)
                     }
                 }
+                State.Draining -> {
+                    io.besideAnswer = Beside.Opened(LOCAL)
+                    rig.loop.move(rig.endpoint, ASKED, BIND, RttPrior.CONFIGURED, TEST_NETWORK)
+                    passes(1)
+                    rig.loop.promote(rig.endpoint, ASKED, TEST_DRAIN)
+                    passes(1)
+                }
                 State.Left -> {
                     rig.conn.endWithLoop(ConnEnd.Released)
                     passes(SETTLE)
@@ -93,8 +102,8 @@ class CarriageTableTests {
         ) {
             when (event) {
                 Event.OpenBeside -> rig.loop.move(rig.endpoint, ASKED.next(), BIND, RttPrior.CONFIGURED, TEST_NETWORK)
-                Event.Promote -> rig.loop.promote(rig.endpoint, ASKED)
-                Event.PromoteStale -> rig.loop.promote(rig.endpoint, STALE)
+                Event.Promote -> rig.loop.promote(rig.endpoint, ASKED, TEST_DRAIN)
+                Event.PromoteStale -> rig.loop.promote(rig.endpoint, STALE, TEST_DRAIN)
                 Event.CloseSecond -> rig.loop.closeSecond(rig.endpoint, ASKED)
                 Event.CloseStale -> rig.loop.closeSecond(rig.endpoint, STALE)
                 Event.Rehome -> rig.rehome()
@@ -110,6 +119,7 @@ class CarriageTableTests {
                     io.secondReceiveAnswer = ReceiveBatchResult.Failed(UdpError.SocketClosed)
                     rig.endpoint.readable(Via.Probing)
                 }
+                Event.DrainOver -> rig.endpoint.drainOver(rig.loop.poller, rig.loop, SocketTicket.FIRST)
                 Event.CarryingDies ->
                     rig.endpoint.ioThrew(
                         Thrown(IOException("carrying socket gone")),
@@ -189,7 +199,7 @@ class CarriageTableTests {
     @Test
     fun onlyTheCarryingSocketsEndEndsTheConnection() {
         val ending = setOf(Event.CarryingDies, Event.RehomeCarryingRefused, Event.Leave)
-        for (state in listOf(State.One, State.Opening, State.Two, State.Lent)) {
+        for (state in listOf(State.One, State.Opening, State.Two, State.Draining, State.Lent)) {
             for (event in Event.entries.filter { it !in ending }) {
                 val cell = Cell(state).apply { hand(event) }
                 assertEquals(emptyList(), cell.rig.sink.ended, "$state then $event ended the connection: ${cell.seen()}")
@@ -202,6 +212,8 @@ class CarriageTableTests {
     fun aCarryingSocketsEndClosesTheSecondAtOnce() {
         for ((state, event) in listOf(
             State.Two to Event.CarryingDies,
+            State.Draining to Event.CarryingDies,
+            State.Draining to Event.RehomeCarryingRefused,
             State.Opening to Event.CarryingDies,
             State.Opening to Event.RehomeCarryingRefused,
         )) {
@@ -209,6 +221,17 @@ class CarriageTableTests {
             cell.hand(event, passes = 1)
             assertEquals(1, cell.io.secondsClosed, "$state then $event: the second socket was not closed in that pass: ${cell.seen()}")
         }
+    }
+
+    /** A drain ends only on its own left socket's ticket, and closes that socket once; a promotion keeps it open. */
+    @Test
+    fun aDrainEndsOnlyOnItsOwnTicketAndClosesTheLeftSocketOnce() {
+        val promoted = Cell(State.Draining)
+        assertEquals(0, promoted.io.secondsClosed, "the left socket was closed at the promotion: ${promoted.seen()}")
+        val stale = Cell(State.Draining).apply { rig.endpoint.drainOver(rig.loop.poller, rig.loop, STALE) }.also { it.passes(SETTLE) }
+        assertEquals(0, stale.io.secondsClosed, "a stale drain's end closed the left socket: ${stale.seen()}")
+        val over = Cell(State.Draining).apply { hand(Event.DrainOver) }
+        assertEquals(1, over.io.secondsClosed, "the drain's end did not close the left socket: ${over.seen()}")
     }
 
     @Test

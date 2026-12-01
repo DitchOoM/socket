@@ -118,6 +118,7 @@ private fun Carriage.socketOn(
                 }
                 is SocketEvent.Placed -> Step.Same
             }
+        is Carriage.Draining -> drainingOn(event, io, poller, seats, endpoint)
     }
 
 /** The carrying socket, polled as [token], leaves the poller for good; the io's close closes every socket it holds. */
@@ -167,13 +168,7 @@ private fun Carriage.moveOn(
                     io.dropBeside(poller, seats, token)
                     Carriage.One(carrying).open(event, io, poller, seats, endpoint)
                 }
-                is MoveEvent.Promote ->
-                    if (event.ticket == beside.ticket) {
-                        io.promote(poller, seats, endpoint.token, token)
-                        Step.Moves(Carriage.One(beside), MoveFact.Promoted(beside.ticket))
-                    } else {
-                        Step.Same
-                    }
+                is MoveEvent.Promote -> if (event.ticket == beside.ticket) landed(event.drain, io, poller, seats, endpoint) else Step.Same
                 is MoveEvent.CloseSecond ->
                     if (event.ticket == beside.ticket) {
                         io.dropBeside(poller, seats, token)
@@ -182,6 +177,7 @@ private fun Carriage.moveOn(
                         Step.Same
                     }
             }
+        is Carriage.Draining -> drainingOn(event, io, poller, seats, endpoint)
         is Carriage.Lent ->
             when (event) {
                 is MoveEvent.OpenBeside -> Step.Moves(this, MoveFact.Refused(event.ticket, MoveRefusal.SocketLent))
@@ -194,7 +190,7 @@ private fun Carriage.moveOn(
  * A second socket is opened on the address [ask] names beside the carrying one, held on the network the ask named, or
  * the move is refused, typed.
  */
-private fun Carriage.One.open(
+internal fun Carriage.One.open(
     ask: MoveEvent.OpenBeside,
     io: CarriageIo,
     poller: Poller,
@@ -246,6 +242,7 @@ private fun Carriage.besideOn(
                     } else {
                         Step.Same
                     }
+                is BesideEvent.DrainOver -> Step.Same
             }
         is Carriage.Two ->
             when (event) {
@@ -256,8 +253,9 @@ private fun Carriage.besideOn(
                     } else {
                         Step.Same
                     }
-                is BesideEvent.Made -> Step.Same
+                is BesideEvent.Made, is BesideEvent.DrainOver -> Step.Same
             }
+        is Carriage.Draining -> drainingOn(event, io, poller, seats)
         is Carriage.Single -> Step.Same
     }
 

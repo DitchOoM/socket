@@ -49,8 +49,8 @@ internal class MoveLandings(
     private val silence: PathSilence,
 ) {
     /**
-     * The loop promoted [landing]'s socket and closed the old one: what the old path had in flight is resent from the
-     * new one, and the old path's id is retired.
+     * The loop promoted [landing]'s socket, and reads the old one for a bounded drain: what the old path had in flight
+     * is resent from the new one, the old path's id is retired, and its endpoint is kept for what still arrives there.
      */
     fun promoted(landing: Move.Landing): Move.Settled {
         peer.requeue(landing.from.local)

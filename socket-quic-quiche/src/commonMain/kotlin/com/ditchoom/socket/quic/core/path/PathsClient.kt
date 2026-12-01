@@ -73,17 +73,16 @@ internal class ClientPaths(
             }
         }
 
-    /** What quiche is told of a datagram on socket [on] at [now] ([Move.readOn]); on the carrying socket the path answered. */
+    /** What quiche is told of a datagram on socket [on] at [now] ([Move.readOn], [MoveCosts.leftOr]); on the carrying one the path answered. */
     fun recvFrom(
         on: SocketTicket,
         now: Nanos,
     ): RecvFrom {
         ears.arrived()
         if (move.readOn(on) == ReadOn.Second) return move.second().info
-        if (move.carrying().socket == on) {
-            state.heard()
-            silence.answered(now)
-        }
+        if (move.carrying().socket != on) return costs.leftOr(on, move.carrying()).info
+        state.heard()
+        silence.answered(now)
         return move.carrying().info
     }
 

@@ -5,6 +5,7 @@ import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.sched.LoopPort
 import com.ditchoom.socket.quic.core.sched.LoopWork
 import com.ditchoom.socket.quic.core.time.RttPrior
+import com.ditchoom.socket.quic.core.time.Span
 import com.ditchoom.socket.quic.core.udp.SocketPin
 import com.ditchoom.socket.quic.core.udp.SocketTicket
 import com.ditchoom.socket.transport.NetworkId
@@ -59,11 +60,12 @@ internal fun Loop.move(
     pin: SocketPin = SocketPin.Default,
 ) = port.submit(MoveWork(this, endpoint, ticket, bind, prior, network, pin))
 
-/** Any thread: [endpoint]'s second socket [ticket] names carries from now on (see [Endpoint.promote]). */
+/** Any thread: [endpoint]'s second socket [ticket] names carries from now on, the left one read for [drain] (see [Endpoint.promote]). */
 internal fun Loop.promote(
     endpoint: Endpoint,
     ticket: SocketTicket,
-) = port.submit(PromoteWork(this, endpoint, ticket))
+    drain: Span,
+) = port.submit(PromoteWork(this, endpoint, ticket, drain))
 
 /** Any thread: [endpoint]'s second socket [ticket] names is closed (see [Endpoint.closeSecond]). */
 internal fun Loop.closeSecond(
@@ -91,8 +93,9 @@ internal class PromoteWork(
     private val loop: Loop,
     private val endpoint: Endpoint,
     private val ticket: SocketTicket,
+    private val drain: Span,
 ) : LoopWork() {
-    override fun run(port: LoopPort) = endpoint.promote(loop.poller, loop, ticket)
+    override fun run(port: LoopPort) = endpoint.promote(loop.poller, loop, ticket, drain)
 
     override fun gone(end: ConnEnd) = Unit
 }

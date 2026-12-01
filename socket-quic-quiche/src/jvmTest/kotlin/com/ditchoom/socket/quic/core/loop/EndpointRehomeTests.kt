@@ -8,6 +8,7 @@ import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.life.Life
 import com.ditchoom.socket.quic.core.testing.ConnRig
 import com.ditchoom.socket.quic.core.testing.FakeIo
+import com.ditchoom.socket.quic.core.testing.TEST_DRAIN
 import com.ditchoom.socket.quic.core.testing.TEST_NETWORK
 import com.ditchoom.socket.quic.core.time.RttPrior
 import com.ditchoom.socket.quic.core.udp.Beside
@@ -103,7 +104,7 @@ class EndpointRehomeTests {
         rig.pass(2 * ms)
         assertIs<Life.Closing>(rig.conn.life(), "precondition: the connection is closing")
 
-        rig.loop.promote(rig.endpoint, second)
+        rig.loop.promote(rig.endpoint, second, TEST_DRAIN)
         rig.pass(3 * ms)
 
         assertEquals(SocketTicket.FIRST, rig.carried.read().ticket, "a promotion past the close point was published")

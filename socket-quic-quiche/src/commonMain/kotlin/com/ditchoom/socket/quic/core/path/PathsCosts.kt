@@ -6,6 +6,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.socket.quic.QuicheRecvInfo
 import com.ditchoom.socket.quic.core.life.QuicheConnRef
 import com.ditchoom.socket.quic.core.observe.Confined
+import com.ditchoom.socket.quic.core.time.Span
 import com.ditchoom.socket.quic.core.udp.SocketTicket
 import kotlin.random.Random
 
@@ -50,8 +51,11 @@ internal class MoveCosts(
         wanted: MoveWanted,
     ) = ask(SocketAsk.OpenBeside(ticket, wanted))
 
-    /** Asks the loop to carry on the second socket [ticket] from now on, closing the old one. */
-    fun promote(ticket: SocketTicket) = ask(SocketAsk.Promote(ticket))
+    /** Asks the loop to carry on the second socket [ticket] from now on, reading the old one for [drain]. */
+    fun promote(
+        ticket: SocketTicket,
+        drain: Span,
+    ) = ask(SocketAsk.Promote(ticket, drain))
 
     /** Asks the loop to close the second socket [ticket], open or still being made. */
     fun close(ticket: SocketTicket) = ask(SocketAsk.CloseSecond(ticket))
@@ -83,6 +87,16 @@ internal class MoveCosts(
                     }
                     dropSecond(unfinished.at, unfinished.id)
                 }
+        }
+
+    /** The endpoint kept when [on] is its socket, as the one a landing left while the loop drains it; else [otherwise]. */
+    fun leftOr(
+        on: SocketTicket,
+        otherwise: LocalAddr,
+    ): LocalAddr =
+        when (val kept = previous) {
+            is Previous.Held -> if (kept.local.socket == on) kept.local else otherwise
+            is Previous.None -> otherwise
         }
 
     /** [local] is left behind: it is kept as the previous endpoint, and the one kept before it is freed. */

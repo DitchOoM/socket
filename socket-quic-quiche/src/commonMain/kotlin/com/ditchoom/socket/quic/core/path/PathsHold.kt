@@ -8,6 +8,7 @@ import com.ditchoom.socket.quic.core.observe.Confined
 import com.ditchoom.socket.quic.core.observe.SingleOwner
 import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.core.time.RttPrior
+import com.ditchoom.socket.quic.core.time.Span
 import com.ditchoom.socket.quic.core.time.WakeSink
 import com.ditchoom.socket.quic.core.udp.SocketPin
 import com.ditchoom.socket.quic.core.udp.SocketTicket
@@ -138,9 +139,13 @@ internal sealed interface SocketAsk {
         val wanted: MoveWanted,
     ) : SocketAsk
 
-    /** The second socket [ticket] names carries from now on, and the old one is closed. */
+    /**
+     * The second socket [ticket] names carries from now on, and the old one is read, never written, for [drain]: what the
+     * peer had in flight to it still arrives.
+     */
     class Promote(
         val ticket: SocketTicket,
+        val drain: Span,
     ) : SocketAsk
 
     /** The second socket [ticket] names is closed. */

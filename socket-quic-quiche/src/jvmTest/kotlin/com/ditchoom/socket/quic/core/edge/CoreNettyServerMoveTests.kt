@@ -17,7 +17,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.net.InetSocketAddress
 import kotlin.random.Random
-import kotlin.test.Ignore
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -62,12 +61,10 @@ class CoreNettyServerMoveTests {
         }
 
     /** A stream with its bytes in flight when the client moves comes back byte-exact, and Netty follows the client. */
-    @Ignore // PENDING the left socket's bounded receive-only drain: red until then (Netty's in-flight data dies with the socket).
     @Test
     fun aStreamStaysByteExactAcrossAMoveAgainstANettyServer() = movesMidStream(Duration.ZERO)
 
     /** The same with 15 ms each way: a packet sent on the old path is still in flight when the client moves. */
-    @Ignore // PENDING the left socket's bounded receive-only drain: red until then (Netty's in-flight data dies with the socket).
     @Test
     fun aStreamStaysByteExactAcrossAMoveAgainstANettyServerOnAPathWithARoundTripTime() = movesMidStream(15.milliseconds)
 

@@ -21,63 +21,11 @@ internal sealed interface Receiving {
 }
 
 /**
- * A client's sockets as senders read them, in one reading: the carrying one's ticket, family and cell, and the second
- * beside it while a move is open. A promotion publishes the second's cell as the carrying one with its ticket, so no
- * sender can pair one socket's ticket with the other's descriptor.
- */
-internal sealed interface NativePair {
-    /** [family] is 4 or 6: the carrying socket's, which an IPv4 target on an IPv6 socket is mapped into. */
-    class One(
-        val carrying: SocketTicket,
-        val family: Int,
-        val cell: DescriptorCell,
-    ) : NativePair
-
-    class Two(
-        val carrying: SocketTicket,
-        val family: Int,
-        val cell: DescriptorCell,
-        val second: SecondDescriptor,
-    ) : NativePair
-}
-
-/** The carrying socket's cell. */
-internal fun NativePair.cell(): DescriptorCell =
-    when (this) {
-        is NativePair.One -> cell
-        is NativePair.Two -> cell
-    }
-
-/** The carrying socket's ticket. */
-internal fun NativePair.carrying(): SocketTicket =
-    when (this) {
-        is NativePair.One -> carrying
-        is NativePair.Two -> carrying
-    }
-
-/** The carrying socket's family. */
-internal fun NativePair.family(): Int =
-    when (this) {
-        is NativePair.One -> family
-        is NativePair.Two -> family
-    }
-
-/** A descriptor opened beside the carrying one: its ticket, cell, local address, family, options and network. */
-internal class SecondDescriptor(
-    val ticket: SocketTicket,
-    val cell: DescriptorCell,
-    val local: PathKey,
-    val family: Int,
-    val options: AppliedOptions,
-    val network: NativeNetwork,
-) : ReceiveOn
-
-/**
  * A UDP socket `qnet` opened: non-blocking, close-on-exec, its buffers asked of the kernel and read back, bound and,
  * for a client, connected. [spec] is the native block the socket was opened from, and holds the carrying socket's local
  * address and network between calls; [reopen] opens it again from the same block on the same local address, port and
- * network. A client's move opens a second descriptor beside it ([openBeside]), which
- * [promote] makes the carrying one or [closeSecond] closes: never more than two. Its batching is probed once, at open
+ * network. A client's move opens a second descriptor beside it ([openBeside]), which [promote] makes the carrying one,
+ * leaving the old one read only until [closeSecond], or [closeSecond] closes: never more than two. Its batching is probed once, at open
  * ([SocketOpening]), and [gro] says how `UDP_GRO` went the last time a descriptor was opened.
  */
 @Published
@@ -169,21 +117,23 @@ internal class NativeSocket internal constructor(
 
     /**
      * Loop thread: the second descriptor carries from now on, its cell and ticket published in one store, and the old
-     * one is closed once no sender is inside a call on it. A sender that read the old pairing finds the old cell
-     * closed: a replacement, which drops its datagrams ([NativeSend]).
+     * one is left: read through a cell of its own until [closeSecond]. Its old cell is shut, the descriptor kept open,
+     * once no sender is inside a call on it: a sender that read the old pairing finds it closed, a replacement, which
+     * drops its datagrams ([NativeSend]), so nothing is sent from the left descriptor.
      */
     fun promote() {
         val two =
             when (val now = pair.load()) {
                 is NativePair.Two -> now
-                is NativePair.One -> return
+                is NativePair.One, is NativePair.Draining -> return
             }
         val second = two.second
+        val left = SecondDescriptor(two.carrying, DescriptorCell(two.cell.descriptor()), local, two.family, options.load(), networkAt(spec))
         putRecord(spec, SpecLayout.LOCAL, second.local)
         putNetwork(spec, second.network)
         options.store(second.options)
-        pair.store(NativePair.One(second.ticket, second.family, second.cell))
-        two.cell.close { fd -> shim.close(fd) }
+        pair.store(NativePair.Draining(second.ticket, second.family, second.cell, left))
+        two.cell.close { }
     }
 
     /** Loop thread: [reopen] for the second descriptor, on its own address and port; one that cannot be is closed. */
@@ -191,7 +141,7 @@ internal class NativeSocket internal constructor(
         val two =
             when (val now = pair.load()) {
                 is NativePair.Two -> now
-                is NativePair.One -> return Reopened.SameEndpoint
+                is NativePair.One, is NativePair.Draining -> return Reopened.SameEndpoint
             }
         val old = two.second
         val carryingLocal = local
@@ -218,24 +168,27 @@ internal class NativeSocket internal constructor(
         return Reopened.SameEndpoint
     }
 
-    /** Loop thread: closes the second descriptor, once no sender is inside a call on it. */
+    /** Loop thread: closes the second descriptor, open or left, once no sender is inside a call on it. */
     fun closeSecond() {
-        when (val now = pair.load()) {
-            is NativePair.Two -> {
-                pair.store(NativePair.One(now.carrying, now.family, now.cell))
-                now.second.cell.close { fd -> shim.close(fd) }
+        val now = pair.load()
+        val second =
+            when (now) {
+                is NativePair.Two -> now.second
+                is NativePair.Draining -> now.left
+                is NativePair.One -> return
             }
-            is NativePair.One -> Unit
-        }
+        pair.store(NativePair.One(now.carrying(), now.family(), now.cell()))
+        second.cell.close { fd -> shim.close(fd) }
     }
 
-    /** Any thread: the carrying socket's ticket and family, and the second descriptor while one is open. */
+    /** Any thread: the carrying socket's ticket and family, and the second descriptor while one is open or left. */
     fun pair(): NativePair = pair.load()
 
-    /** The second descriptor, for the poller, once one is open; the carrying one otherwise. */
+    /** The second descriptor, for the poller, once one is open or left; the carrying one otherwise. */
     fun secondDescriptor(): Int =
         when (val now = pair.load()) {
             is NativePair.Two -> now.second.cell.descriptor()
+            is NativePair.Draining -> now.left.cell.descriptor()
             is NativePair.One -> now.cell.descriptor()
         }
 

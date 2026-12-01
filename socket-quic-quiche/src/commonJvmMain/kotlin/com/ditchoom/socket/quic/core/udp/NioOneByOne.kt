@@ -100,7 +100,8 @@ internal class NioOneByOne(
                         // The probe's socket refused it, or was closed under the send: the datagram is lost, as on a link.
                     }
                 }
-            is SecondChannel.None -> Unit
+            // A left channel is read, never written.
+            is SecondChannel.Left, is SecondChannel.None -> Unit
         }
     }
 
@@ -109,6 +110,7 @@ internal class NioOneByOne(
     override fun receiveSecond(into: ReceiveBatch): ReceiveBatchResult =
         when (val second = cell.second()) {
             is SecondChannel.Open -> receiveFrom(second.channel, into, Refusal.ReadAsNothing)
+            is SecondChannel.Left -> receiveFrom(second.channel, into, Refusal.ReadAsNothing)
             is SecondChannel.None -> ReceiveBatchResult.Nothing
         }
 
