@@ -328,13 +328,6 @@ sealed interface com.ditchoom.socket.quic/DriverTime { // com.ditchoom.socket.qu
 }
 
 sealed interface com.ditchoom.socket.quic/FirstFlight { // com.ditchoom.socket.quic/FirstFlight|null[0]
-    final class HeldForEarlyData : com.ditchoom.socket.quic/FirstFlight { // com.ditchoom.socket.quic/FirstFlight.HeldForEarlyData|null[0]
-        constructor <init>(kotlinx.coroutines/CompletableDeferred<kotlin/Unit>) // com.ditchoom.socket.quic/FirstFlight.HeldForEarlyData.<init>|<init>(kotlinx.coroutines.CompletableDeferred<kotlin.Unit>){}[0]
-
-        final val released // com.ditchoom.socket.quic/FirstFlight.HeldForEarlyData.released|{}released[0]
-            final fun <get-released>(): kotlinx.coroutines/CompletableDeferred<kotlin/Unit> // com.ditchoom.socket.quic/FirstFlight.HeldForEarlyData.released.<get-released>|<get-released>(){}[0]
-    }
-
     final object Immediate : com.ditchoom.socket.quic/FirstFlight { // com.ditchoom.socket.quic/FirstFlight.Immediate|null[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/FirstFlight.Immediate.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/FirstFlight.Immediate.hashCode|hashCode(){}[0]

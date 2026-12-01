@@ -190,8 +190,8 @@ abstract interface com.ditchoom.socket.quic/QuicEarlyDataScope { // com.ditchoom
     abstract val bufferFactory // com.ditchoom.socket.quic/QuicEarlyDataScope.bufferFactory|{}bufferFactory[0]
         abstract fun <get-bufferFactory>(): com.ditchoom.buffer/BufferFactory // com.ditchoom.socket.quic/QuicEarlyDataScope.bufferFactory.<get-bufferFactory>|<get-bufferFactory>(){}[0]
 
-    abstract suspend fun openStream(): com.ditchoom.socket.quic/QuicByteStream // com.ditchoom.socket.quic/QuicEarlyDataScope.openStream|openStream(){}[0]
-    abstract suspend fun openUniStream(): com.ditchoom.socket.quic/QuicByteStream // com.ditchoom.socket.quic/QuicEarlyDataScope.openUniStream|openUniStream(){}[0]
+    abstract suspend fun openSendStream(): com.ditchoom.socket.quic/StreamOpen<com.ditchoom.socket.quic/QuicSendStream> // com.ditchoom.socket.quic/QuicEarlyDataScope.openSendStream|openSendStream(){}[0]
+    abstract suspend fun openStream(): com.ditchoom.socket.quic/StreamOpen<com.ditchoom.socket.quic/QuicStream> // com.ditchoom.socket.quic/QuicEarlyDataScope.openStream|openStream(){}[0]
 }
 
 abstract interface com.ditchoom.socket.quic/QuicListener { // com.ditchoom.socket.quic/QuicListener|null[0]
@@ -2046,6 +2046,19 @@ sealed interface com.ditchoom.socket.quic/QuicConnectionEnd { // com.ditchoom.so
         final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuicConnectionEnd.ReasonOnly.toString|toString(){}[0]
     }
 
+    final class ServerCertificateRefused : com.ditchoom.socket.quic/QuicConnectionEnd { // com.ditchoom.socket.quic/QuicConnectionEnd.ServerCertificateRefused|null[0]
+        constructor <init>(com.ditchoom.socket.quic/ServerCertificateRefusal) // com.ditchoom.socket.quic/QuicConnectionEnd.ServerCertificateRefused.<init>|<init>(com.ditchoom.socket.quic.ServerCertificateRefusal){}[0]
+
+        final val refusal // com.ditchoom.socket.quic/QuicConnectionEnd.ServerCertificateRefused.refusal|{}refusal[0]
+            final fun <get-refusal>(): com.ditchoom.socket.quic/ServerCertificateRefusal // com.ditchoom.socket.quic/QuicConnectionEnd.ServerCertificateRefused.refusal.<get-refusal>|<get-refusal>(){}[0]
+
+        final fun component1(): com.ditchoom.socket.quic/ServerCertificateRefusal // com.ditchoom.socket.quic/QuicConnectionEnd.ServerCertificateRefused.component1|component1(){}[0]
+        final fun copy(com.ditchoom.socket.quic/ServerCertificateRefusal = ...): com.ditchoom.socket.quic/QuicConnectionEnd.ServerCertificateRefused // com.ditchoom.socket.quic/QuicConnectionEnd.ServerCertificateRefused.copy|copy(com.ditchoom.socket.quic.ServerCertificateRefusal){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/QuicConnectionEnd.ServerCertificateRefused.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/QuicConnectionEnd.ServerCertificateRefused.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuicConnectionEnd.ServerCertificateRefused.toString|toString(){}[0]
+    }
+
     final class SocketFailed : com.ditchoom.socket.quic/QuicConnectionEnd { // com.ditchoom.socket.quic/QuicConnectionEnd.SocketFailed|null[0]
         constructor <init>(com.ditchoom.socket.quic/QuicSocketFault) // com.ditchoom.socket.quic/QuicConnectionEnd.SocketFailed.<init>|<init>(com.ditchoom.socket.quic.QuicSocketFault){}[0]
 
@@ -2879,6 +2892,22 @@ sealed interface com.ditchoom.socket.quic/QuicRefusal { // com.ditchoom.socket.q
         final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuicRefusal.DatagramSendQueueTooShort.toString|toString(){}[0]
     }
 
+    final class EarlyDataProtocolNotOffered : com.ditchoom.socket.quic/QuicRefusal { // com.ditchoom.socket.quic/QuicRefusal.EarlyDataProtocolNotOffered|null[0]
+        constructor <init>(kotlin/String, kotlin.collections/List<kotlin/String>) // com.ditchoom.socket.quic/QuicRefusal.EarlyDataProtocolNotOffered.<init>|<init>(kotlin.String;kotlin.collections.List<kotlin.String>){}[0]
+
+        final val offered // com.ditchoom.socket.quic/QuicRefusal.EarlyDataProtocolNotOffered.offered|{}offered[0]
+            final fun <get-offered>(): kotlin.collections/List<kotlin/String> // com.ditchoom.socket.quic/QuicRefusal.EarlyDataProtocolNotOffered.offered.<get-offered>|<get-offered>(){}[0]
+        final val sessionProtocol // com.ditchoom.socket.quic/QuicRefusal.EarlyDataProtocolNotOffered.sessionProtocol|{}sessionProtocol[0]
+            final fun <get-sessionProtocol>(): kotlin/String // com.ditchoom.socket.quic/QuicRefusal.EarlyDataProtocolNotOffered.sessionProtocol.<get-sessionProtocol>|<get-sessionProtocol>(){}[0]
+
+        final fun component1(): kotlin/String // com.ditchoom.socket.quic/QuicRefusal.EarlyDataProtocolNotOffered.component1|component1(){}[0]
+        final fun component2(): kotlin.collections/List<kotlin/String> // com.ditchoom.socket.quic/QuicRefusal.EarlyDataProtocolNotOffered.component2|component2(){}[0]
+        final fun copy(kotlin/String = ..., kotlin.collections/List<kotlin/String> = ...): com.ditchoom.socket.quic/QuicRefusal.EarlyDataProtocolNotOffered // com.ditchoom.socket.quic/QuicRefusal.EarlyDataProtocolNotOffered.copy|copy(kotlin.String;kotlin.collections.List<kotlin.String>){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/QuicRefusal.EarlyDataProtocolNotOffered.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/QuicRefusal.EarlyDataProtocolNotOffered.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuicRefusal.EarlyDataProtocolNotOffered.toString|toString(){}[0]
+    }
+
     final class RadioNotPinnable : com.ditchoom.socket.quic/QuicRefusal { // com.ditchoom.socket.quic/QuicRefusal.RadioNotPinnable|null[0]
         constructor <init>(com.ditchoom.socket.transport/NetworkKind.Radio, com.ditchoom.socket.quic/PinnedRadioRefusal) // com.ditchoom.socket.quic/QuicRefusal.RadioNotPinnable.<init>|<init>(com.ditchoom.socket.transport.NetworkKind.Radio;com.ditchoom.socket.quic.PinnedRadioRefusal){}[0]
 
@@ -3434,6 +3463,34 @@ sealed interface com.ditchoom.socket.quic/ServerCertificateConstraintSupport { /
     }
 }
 
+sealed interface com.ditchoom.socket.quic/ServerCertificateRefusal { // com.ditchoom.socket.quic/ServerCertificateRefusal|null[0]
+    final class Chain : com.ditchoom.socket.quic/ServerCertificateRefusal { // com.ditchoom.socket.quic/ServerCertificateRefusal.Chain|null[0]
+        constructor <init>(com.ditchoom.socket/ServerCertificateRejection) // com.ditchoom.socket.quic/ServerCertificateRefusal.Chain.<init>|<init>(com.ditchoom.socket.ServerCertificateRejection){}[0]
+
+        final val rejection // com.ditchoom.socket.quic/ServerCertificateRefusal.Chain.rejection|{}rejection[0]
+            final fun <get-rejection>(): com.ditchoom.socket/ServerCertificateRejection // com.ditchoom.socket.quic/ServerCertificateRefusal.Chain.rejection.<get-rejection>|<get-rejection>(){}[0]
+
+        final fun component1(): com.ditchoom.socket/ServerCertificateRejection // com.ditchoom.socket.quic/ServerCertificateRefusal.Chain.component1|component1(){}[0]
+        final fun copy(com.ditchoom.socket/ServerCertificateRejection = ...): com.ditchoom.socket.quic/ServerCertificateRefusal.Chain // com.ditchoom.socket.quic/ServerCertificateRefusal.Chain.copy|copy(com.ditchoom.socket.ServerCertificateRejection){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/ServerCertificateRefusal.Chain.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/ServerCertificateRefusal.Chain.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.quic/ServerCertificateRefusal.Chain.toString|toString(){}[0]
+    }
+
+    final class Pin : com.ditchoom.socket.quic/ServerCertificateRefusal { // com.ditchoom.socket.quic/ServerCertificateRefusal.Pin|null[0]
+        constructor <init>(com.ditchoom.socket/CertificateHashPinningFailure) // com.ditchoom.socket.quic/ServerCertificateRefusal.Pin.<init>|<init>(com.ditchoom.socket.CertificateHashPinningFailure){}[0]
+
+        final val failure // com.ditchoom.socket.quic/ServerCertificateRefusal.Pin.failure|{}failure[0]
+            final fun <get-failure>(): com.ditchoom.socket/CertificateHashPinningFailure // com.ditchoom.socket.quic/ServerCertificateRefusal.Pin.failure.<get-failure>|<get-failure>(){}[0]
+
+        final fun component1(): com.ditchoom.socket/CertificateHashPinningFailure // com.ditchoom.socket.quic/ServerCertificateRefusal.Pin.component1|component1(){}[0]
+        final fun copy(com.ditchoom.socket/CertificateHashPinningFailure = ...): com.ditchoom.socket.quic/ServerCertificateRefusal.Pin // com.ditchoom.socket.quic/ServerCertificateRefusal.Pin.copy|copy(com.ditchoom.socket.CertificateHashPinningFailure){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/ServerCertificateRefusal.Pin.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/ServerCertificateRefusal.Pin.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.quic/ServerCertificateRefusal.Pin.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.socket.quic/StandbyLink { // com.ditchoom.socket.quic/StandbyLink|null[0]
     final object KeepCellularReady : com.ditchoom.socket.quic/StandbyLink { // com.ditchoom.socket.quic/StandbyLink.KeepCellularReady|null[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/StandbyLink.KeepCellularReady.equals|equals(kotlin.Any?){}[0]
@@ -3841,15 +3898,6 @@ final class com.ditchoom.socket.quic/DatagramOptions { // com.ditchoom.socket.qu
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/DatagramOptions.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/DatagramOptions.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.socket.quic/DatagramOptions.toString|toString(){}[0]
-}
-
-final class com.ditchoom.socket.quic/EarlyDataProtocolNotOfferedException : kotlin/IllegalArgumentException { // com.ditchoom.socket.quic/EarlyDataProtocolNotOfferedException|null[0]
-    constructor <init>(kotlin/String, kotlin.collections/List<kotlin/String>) // com.ditchoom.socket.quic/EarlyDataProtocolNotOfferedException.<init>|<init>(kotlin.String;kotlin.collections.List<kotlin.String>){}[0]
-
-    final val offered // com.ditchoom.socket.quic/EarlyDataProtocolNotOfferedException.offered|{}offered[0]
-        final fun <get-offered>(): kotlin.collections/List<kotlin/String> // com.ditchoom.socket.quic/EarlyDataProtocolNotOfferedException.offered.<get-offered>|<get-offered>(){}[0]
-    final val sessionProtocol // com.ditchoom.socket.quic/EarlyDataProtocolNotOfferedException.sessionProtocol|{}sessionProtocol[0]
-        final fun <get-sessionProtocol>(): kotlin/String // com.ditchoom.socket.quic/EarlyDataProtocolNotOfferedException.sessionProtocol.<get-sessionProtocol>|<get-sessionProtocol>(){}[0]
 }
 
 final class com.ditchoom.socket.quic/EngineCapabilities { // com.ditchoom.socket.quic/EngineCapabilities|null[0]
@@ -4720,6 +4768,8 @@ final val com.ditchoom.socket.quic/closeReason // com.ditchoom.socket.quic/close
     final fun (com.ditchoom.socket.quic/QuicConnectionEnd).<get-closeReason>(): com.ditchoom.socket.quic/QuicCloseReason // com.ditchoom.socket.quic/closeReason.<get-closeReason>|<get-closeReason>@com.ditchoom.socket.quic.QuicConnectionEnd(){}[0]
 final val com.ditchoom.socket.quic/serverCertificateConstraintSupport // com.ditchoom.socket.quic/serverCertificateConstraintSupport|{}serverCertificateConstraintSupport[0]
     final fun <get-serverCertificateConstraintSupport>(): com.ditchoom.socket.quic/ServerCertificateConstraintSupport // com.ditchoom.socket.quic/serverCertificateConstraintSupport.<get-serverCertificateConstraintSupport>|<get-serverCertificateConstraintSupport>(){}[0]
+final val com.ditchoom.socket.quic/tlsAlert // com.ditchoom.socket.quic/tlsAlert|@com.ditchoom.socket.quic.ServerCertificateRefusal{}tlsAlert[0]
+    final fun (com.ditchoom.socket.quic/ServerCertificateRefusal).<get-tlsAlert>(): kotlin/Int // com.ditchoom.socket.quic/tlsAlert.<get-tlsAlert>|<get-tlsAlert>@com.ditchoom.socket.quic.ServerCertificateRefusal(){}[0]
 
 final fun (com.ditchoom.buffer/BufferFactory).com.ditchoom.socket.quic/requireNativeMemory(): com.ditchoom.buffer/BufferFactory // com.ditchoom.socket.quic/requireNativeMemory|requireNativeMemory@com.ditchoom.buffer.BufferFactory(){}[0]
 final fun (com.ditchoom.buffer/BufferFactory.Companion).com.ditchoom.socket.quic/network(): com.ditchoom.buffer/BufferFactory // com.ditchoom.socket.quic/network|network@com.ditchoom.buffer.BufferFactory.Companion(){}[0]
