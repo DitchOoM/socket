@@ -157,9 +157,13 @@ class NetworkControlServer(
             is NetCtrlCommand.UnblockUdp -> unblockUdp()
             is NetCtrlCommand.QueryUdpDrops -> udpDrops()
             is NetCtrlCommand.AddLatency ->
-                onEgressInterface { dev ->
-                    applying("tc qdisc add dev $dev root netem delay ${command.ms}ms")
-                        .alsoTrackingOnSuccess("tc qdisc del dev $dev root")
+                when (val support = netem) {
+                    is NetemSupport.Absent -> NetCtrlResponse.Error(support.why)
+                    NetemSupport.Present ->
+                        onEgressInterface { dev ->
+                            applying("tc qdisc add dev $dev root netem delay ${command.ms}ms")
+                                .alsoTrackingOnSuccess("tc qdisc del dev $dev root")
+                        }
                 }
             is NetCtrlCommand.RemoveLatency ->
                 onEgressInterface { dev ->
@@ -194,6 +198,20 @@ class NetworkControlServer(
                 NetCtrlResponse.Ok()
             }
             is NetCtrlCommand.QueryImpairment -> impairmentCapability
+            is NetCtrlCommand.QueryLatencyImpairment -> latencyCapability()
+        }
+
+    /** The device's `netem` qdisc, decided once: read from its kernel config and its `tc`, never by applying it. */
+    private val netem: NetemSupport by lazy { netemSupportOf(shell.run(KERNEL_NETEM_QUERY), shell.run(TC_NETEM_QUERY)) }
+
+    private fun latencyCapability(): NetCtrlResponse =
+        when (val root = impairmentCapability) {
+            is NetCtrlResponse.ImpairmentAvailable ->
+                when (val support = netem) {
+                    NetemSupport.Present -> root
+                    is NetemSupport.Absent -> NetCtrlResponse.ImpairmentUnavailable(support.why)
+                }
+            else -> root
         }
 
     /**
@@ -492,7 +510,49 @@ class NetworkControlServer(
                 .firstOrNull { it.size > 2 && it[2] == "DROP" }
                 ?.first()
                 ?.toLongOrNull()
+
+        /** The kernel's own build switch for the `netem` qdisc; no line when the image has no `/proc/config.gz`. */
+        internal const val KERNEL_NETEM_QUERY = "zcat /proc/config.gz | grep -E '^(# )?CONFIG_NET_SCH_NETEM[= ]'"
+
+        /** `tc`'s netem usage, parsed and never sent to the kernel: an image whose `tc` lacks netem says so here. */
+        internal const val TC_NETEM_QUERY = "tc qdisc add dev lo root netem help"
+
+        private const val KERNEL_WITHOUT_NETEM = "# CONFIG_NET_SCH_NETEM is not set"
+        private const val TC_WITHOUT_NETEM = "does not support qdisc 'netem'"
+
+        /**
+         * [NetemSupport.Absent] when the kernel config says it was built without netem or `tc` says it has none (the
+         * API 28 image says both), else [NetemSupport.Present]: a config that cannot be read is no evidence either way.
+         */
+        internal fun netemSupportOf(
+            kernelConfig: ShellOutcome,
+            tcHelp: ShellOutcome,
+        ): NetemSupport =
+            when {
+                KERNEL_WITHOUT_NETEM in kernelConfig.text ->
+                    NetemSupport.Absent("the device kernel has no netem qdisc: /proc/config.gz says `$KERNEL_WITHOUT_NETEM`")
+                TC_WITHOUT_NETEM in tcHelp.text ->
+                    NetemSupport.Absent("the device's tc has no netem qdisc: `${tcHelp.text.lineSequence().first()}`")
+                else -> NetemSupport.Present
+            }
+
+        private val ShellOutcome.text: String
+            get() =
+                when (this) {
+                    is ShellOutcome.Ran -> output
+                    is ShellOutcome.Failed -> output
+                }
     }
+}
+
+/** Whether a device can delay its packets with the `netem` qdisc. */
+internal sealed interface NetemSupport {
+    data object Present : NetemSupport
+
+    /** [why] names the device's own evidence. */
+    data class Absent(
+        val why: String,
+    ) : NetemSupport
 }
 
 fun main(args: Array<String>) {

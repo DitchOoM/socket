@@ -133,24 +133,26 @@ class AndroidQuicMigrationTests {
     }
 
     /**
-     * [NetworkControl.addLatency], or a counted skip when the device's kernel has no `netem` qdisc. The
-     * API 24 emulator image ships without it (`Android does not support qdisc 'netem'`), which is a
-     * property of that system image, not of the code under test, and no lane setting can add it, the same
-     * shape as the unrooted-device skip in [checkPrerequisites]. Matched narrowly: any other control
-     * failure still fails the test.
+     * A counted skip when the host answers that this device cannot delay its packets: the API 28 image's kernel and
+     * `tc` have no `netem` qdisc, a property of that image that no lane setting can add. Asked before any `tc`
+     * command runs, so a missing qdisc is never a failed impairment.
      */
-    private fun addLatencyOrSkip(ms: Int) {
-        try {
-            control.addLatency(ms)
-        } catch (e: RuntimeException) {
-            val message = e.message.orEmpty()
-            if (!message.contains("does not support qdisc 'netem'")) throw e
-            recordSkip(
-                AndroidQuicMigrationTests::class,
-                SkipReason.HostBehaviourDiffers(message),
-                SkipGate.HostCannotProvideIt("a device kernel with the netem qdisc for latency impairment"),
-            )
-            assumeTrue(message, false)
+    private fun skipUnlessLatencyCanBeAdded() {
+        when (val capability = control.queryLatencyImpairment()) {
+            is NetCtrlResponse.ImpairmentAvailable -> Unit
+            is NetCtrlResponse.ImpairmentUnavailable -> {
+                recordSkip(
+                    AndroidQuicMigrationTests::class,
+                    SkipReason.HostBehaviourDiffers(capability.why),
+                    SkipGate.HostCannotProvideIt("a device kernel and tc with the netem qdisc for latency impairment"),
+                )
+                assumeTrue(capability.why, false)
+            }
+            else ->
+                fail(
+                    "the control server answered QueryLatencyImpairment with $capability — it can only be " +
+                        "ImpairmentAvailable or ImpairmentUnavailable, so this is a host/device version skew",
+                )
         }
     }
 
@@ -241,9 +243,8 @@ class AndroidQuicMigrationTests {
     @Test
     fun connectionWithHighLatency() =
         runBlocking(Dispatchers.IO) {
-            // Probed before connecting, so a missing capability skips outside the connection's block.
-            addLatencyOrSkip(500)
-            control.removeLatency()
+            // Asked before connecting, so a missing capability skips outside the connection's block.
+            skipUnlessLatencyCanBeAdded()
             withServerConnection { connection ->
                 control.addLatency(500)
                 delay(1.seconds)

@@ -8909,7 +8909,28 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+
+    // The Android unit-test JVM has android.jar's stubs, not a device; with default values they answer null, 0 or
+    // nothing, the way :socket-testsuite runs them. StubAndroidJarTests also loads the SDK's own android.jar, whose
+    // stubs throw "Stub!", so the production code is held to both kinds of stub.
+    testOptions {
+        unitTests {
+            isReturnDefaultValues = true
+        }
+    }
 }
+
+// The SDK's android.jar, for StubAndroidJarTests' second kind of stub.
+val androidStubJar =
+    androidComponents.sdkComponents.bootClasspath.map { jars ->
+        jars.map { it.asFile }.first { it.name == "android.jar" }.absolutePath
+    }
+tasks
+    .withType<Test>()
+    .matching { it.name.matches(Regex("test\\w*UnitTest")) }
+    .configureEach {
+        jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-Dsocket.androidStubJar=${androidStubJar.get()}") })
+    }
 
 // Add Java 21 compilation output to test classpath so FFM tests can reference the bindings
 kotlin
