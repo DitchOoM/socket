@@ -180,6 +180,14 @@ internal class Inside(
     /** A client's server passed its check after the handshake: output held for it leaves. */
     fun serverChecked() = c.serverChecked()
 
+    /** A client's check of its server outlasted the handshake's deadline: the connection ends as a handshake past it. */
+    fun serverCheckOverdue() {
+        val now = clock.now()
+        val overdue = ConnEnd.HandshakeTimedOut(c.handshake.progress(now, c.slots.paths.read()))
+        c.closeHandshake(overdue, now)
+        end(overdue)
+    }
+
     /** The connection's statistics, read now. */
     fun stats(): QuicStatsRead =
         c.slots.paths

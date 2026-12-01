@@ -125,6 +125,12 @@ internal class CoreConnection(
         }
     }
 
+    /** Ends a client whose check of its server outlasted the handshake's deadline, as a handshake past it, and raises that end. */
+    suspend fun endOverdue(): Nothing {
+        conn.submit(ServerCheckOverdue(), CallerPlace.HandToLoop)
+        raise(Raised.ConnEnded(edge.closed.await().end), QuicCloseCircumstance.HandshakeFailed)
+    }
+
     /** This connection's streams in the core's own shapes: a send half, a receive half, or both. */
     internal val halves = StreamHalves(this, edge, readPolicy, writePolicy)
 

@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic.core.edge
 
+import com.ditchoom.socket.quic.CheckClose
 import com.ditchoom.socket.quic.HandshakeBudget
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicResumption
@@ -10,8 +11,6 @@ import com.ditchoom.socket.quic.core.conn.Inside
 import com.ditchoom.socket.quic.core.conn.Offer
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.verifyServerAfterHandshake
-import kotlinx.coroutines.withTimeout
-import kotlin.time.Duration
 
 /**
  * A client's check of its server once the handshake completed (see [verifyServerAfterHandshake]): against the chain the
@@ -32,12 +31,12 @@ internal class ServerCheck(
         offer: Offer,
         serverName: String,
         options: QuicOptions,
-        timeout: Duration,
         budget: HandshakeBudget,
     ) {
         try {
             connection.runEarlyData(resumption, offer) {
-                withTimeout(timeout) { connection.established() }
+                // The connect's timeout is the handshake's deadline, which the connection's loop holds and ends it at.
+                connection.established()
                 verify(serverName, options, budget)
             }
         } finally {
@@ -58,13 +57,24 @@ internal class ServerCheck(
             connection.bufferFactory,
             budget,
             chain::copy,
-            connection::closeNow,
-        )
+        ) { close ->
+            when (close) {
+                is CheckClose.Refused -> connection.closeNow(close.error)
+                is CheckClose.Overdue -> connection.endOverdue()
+            }
+        }
         conn.submit(ServerChecked(), CallerPlace.HandToLoop)
     }
 
     /** The server's chain is freed, now or when it arrives. */
     fun letGo() = chain.letGo()
+}
+
+/** The client's check of its server outlasted the handshake's deadline: the connection ends as a handshake past it. */
+internal class ServerCheckOverdue : ConnWork() {
+    override fun run(inside: Inside) = inside.serverCheckOverdue()
+
+    override fun gone(end: ConnEnd) = Unit
 }
 
 /** The server passed its check: the output held for it leaves. */

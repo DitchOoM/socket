@@ -90,7 +90,7 @@ internal suspend fun coreConnect(
     val began = TimeSource.Monotonic.markNow()
     val peerHost = peerHostFor(host)
     val unstarted = ClientSetup.Unstarted(EdgeMemory(factory))
-    val sized = ride.optionsFor(options.sizedBy(datagramSize))
+    val sized = ride.optionsFor(options.sizedBy(datagramSize)).handshakeWithin(timeout)
     // Read once the lane is left: a caller cancelled meanwhile never sees the started client, but must end it.
     var setup: ClientSetup = unstarted
     try {
@@ -122,7 +122,7 @@ internal suspend fun coreConnect(
                     moved = { setup = it },
                 )
             }
-        val client = started.established(serverName, sized, timeout, HandshakeBudget(timeout, began))
+        val client = started.established(serverName, sized, HandshakeBudget(timeout, began))
         return client.also { setup = ClientSetup.Established }
     } finally {
         setup.endFailed()

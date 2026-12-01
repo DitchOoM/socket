@@ -39,7 +39,7 @@ internal fun CoroutineScope.connectOf(
         connect.outcome =
             try {
                 val budget = HandshakeBudget(10.seconds, TimeSource.Monotonic.markNow())
-                client.check().connected(options.resumption, client.offer, "localhost", options, 10.seconds, budget)
+                client.check().connected(options.resumption, client.offer, "localhost", options, budget)
                 RETURNED
             } catch (failed: QuicCloseException) {
                 "$FAILED ${failed.closeReason} ${failed.circumstance}"
