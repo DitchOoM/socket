@@ -1,9 +1,13 @@
 package com.ditchoom.socket.quic.core.edge
 
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.managed
 import com.ditchoom.socket.quic.MigrationPolicy
 import com.ditchoom.socket.quic.PinnedRadioRefusal
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicRefusal
+import com.ditchoom.socket.quic.QuicResumption
+import com.ditchoom.socket.quic.QuicSessionTicket
 import com.ditchoom.socket.quic.StandbyLink
 import com.ditchoom.socket.quic.StreamOpenPolicy
 import com.ditchoom.socket.quic.trace.QlogDeclaration
@@ -49,6 +53,25 @@ class OptionVerdictTests {
                 is MigrationPolicy.Pinned -> {
                     assertEquals(QuicRefusal.RadioNotPinnable(policy.radio, PinnedRadioRefusal.EngineCannotPin), refusalOf(unpinnable))
                     assertHonoured(pinnable)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun everyResumptionIsDecidedAndEarlyDataIsRefusedForASessionProtocolTheOptionsDoNotList() {
+        val ticket = QuicSessionTicket.restore(BufferFactory.managed().allocate(1).also { it.resetForRead() }, "session")
+        for (resumption in listOf(QuicResumption.None, QuicResumption.Resume(ticket), QuicResumption.ResumeWithEarlyData(ticket) { })) {
+            val listed = verdictOn(base.copy(alpnProtocols = listOf("other", "session"), resumption = resumption), StandbySource.None)
+            val unlisted = verdictOn(base.copy(alpnProtocols = listOf("other"), resumption = resumption), StandbySource.None)
+            when (resumption) {
+                is QuicResumption.None, is QuicResumption.Resume -> {
+                    assertHonoured(listed)
+                    assertHonoured(unlisted)
+                }
+                is QuicResumption.ResumeWithEarlyData -> {
+                    assertHonoured(listed)
+                    assertEquals(QuicRefusal.EarlyDataProtocolNotOffered("session", listOf("other")), refusalOf(unlisted))
                 }
             }
         }

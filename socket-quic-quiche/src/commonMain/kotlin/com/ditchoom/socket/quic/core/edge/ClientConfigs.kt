@@ -5,10 +5,10 @@ import com.ditchoom.buffer.use
 import com.ditchoom.socket.quic.ApiQuicConfigCalls
 import com.ditchoom.socket.quic.QuicConfigCalls
 import com.ditchoom.socket.quic.QuicOptions
+import com.ditchoom.socket.quic.QuicResumption
 import com.ditchoom.socket.quic.QuicRole
 import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.QuicheConfig
-import com.ditchoom.socket.quic.clientAlpnOffer
 import com.ditchoom.socket.quic.core.conn.HandshakeRule
 import com.ditchoom.socket.quic.encodeAlpnList
 import com.ditchoom.socket.quic.loadTrustAnchors
@@ -71,7 +71,7 @@ internal fun clientConfigPlan(
 ): ClientConfigPlan {
     val recording = RecordedCalls()
     applyClientOptions(options.forQuiche(QuicRole.Client), recording)
-    return ClientConfigPlan(recording.calls(), clientAlpnOffer(options), options.trustedCaCertificatesPem, handshake.priorNanos())
+    return ClientConfigPlan(recording.calls(), offeredAlpn(options), options.trustedCaCertificatesPem, handshake.priorNanos())
 }
 
 /** A new client config from [options] and [handshake]; freed again if a step fails. */
@@ -83,7 +83,7 @@ internal fun buildClientConfig(
 ): QuicheConfig {
     val config = api.configNew(QUIC_V1)
     return runCatching {
-        encodeAlpnList(clientAlpnOffer(options), factory).use { api.configSetApplicationProtos(config, addressOf(it), it.remaining()) }
+        encodeAlpnList(offeredAlpn(options), factory).use { api.configSetApplicationProtos(config, addressOf(it), it.remaining()) }
         applyClientOptions(options.forQuiche(QuicRole.Client), ApiQuicConfigCalls(api, config))
         handshake.applyTo(api, config)
         loadTrustAnchors(api, config, options, factory)
@@ -165,3 +165,13 @@ private class RecordedCalls : QuicConfigCalls {
 }
 
 private const val QUIC_V1 = 1
+
+/**
+ * The application protocols a client offers: its ticket's alone when it sends 0-RTT, so early bytes are read under the
+ * protocol they were written for ([verdictOn] refused a connect whose options do not list it), and its options' otherwise.
+ */
+internal fun offeredAlpn(options: QuicOptions): List<String> =
+    when (val resumption = options.resumption) {
+        is QuicResumption.None, is QuicResumption.Resume -> options.alpnProtocols
+        is QuicResumption.ResumeWithEarlyData -> listOf(resumption.ticket.protocol)
+    }
