@@ -26,6 +26,7 @@ import com.ditchoom.socket.quic.connectQuicOnCore
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.testing.coreTest
 import com.ditchoom.socket.quic.core.testing.platformTlsConfig
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.serveQuicOnCore
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
@@ -54,7 +55,7 @@ import kotlin.time.TimeSource
  * `CoreEntryTests.aDeadFirstCandidateCostsOneAttemptAndTheLiveOneWins`.
  */
 class CoreCandidateRaceTests {
-    private val loops = LoopSet(1)
+    private val loops = LoopSet(1, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()

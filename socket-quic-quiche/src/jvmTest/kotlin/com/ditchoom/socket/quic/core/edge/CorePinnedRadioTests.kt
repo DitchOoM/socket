@@ -23,7 +23,7 @@ import com.ditchoom.socket.quic.core.demux.withCoreEchoServer
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.ready.NetStack
 import com.ditchoom.socket.quic.core.ready.jdkStackOfThisRuntime
-import com.ditchoom.socket.quic.core.ready.netStackOfThisRuntime
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.core.time.RttPrior
 import com.ditchoom.socket.quic.core.udp.PinHandle
 import com.ditchoom.socket.quic.core.udp.Pinning
@@ -70,7 +70,7 @@ class CorePinnedRadioTests {
     @Test
     fun aNetworkHandleTheDesktopQnetCannotPinFailsTheConnectTyped() =
         quiche {
-            val native = netStackOfThisRuntime
+            val native = testNetStack
             if (native !is NetStack.Native) {
                 println("SKIPPED-VACUOUS: this run's stack is the JDK's")
                 return@quiche

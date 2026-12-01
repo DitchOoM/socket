@@ -21,6 +21,7 @@ import com.ditchoom.socket.quic.core.stream.Waiter
 import com.ditchoom.socket.quic.core.stream.WriteEnd
 import com.ditchoom.socket.quic.core.stream.code
 import com.ditchoom.socket.quic.core.stream.sender
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.core.testing.withDescriptorsAbove127
 import com.ditchoom.socket.quic.core.udp.NativeBytes
 import com.ditchoom.socket.quic.core.udp.ReadAddress
@@ -58,7 +59,7 @@ import kotlin.time.Duration.Companion.seconds
  * spent. Reported, not gated.
  */
 class WriteCopyAllocationTests {
-    private val loops = LoopSet(1)
+    private val loops = LoopSet(1, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()

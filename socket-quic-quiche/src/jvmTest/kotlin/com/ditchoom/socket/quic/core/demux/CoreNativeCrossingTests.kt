@@ -27,6 +27,7 @@ import com.ditchoom.socket.quic.core.edge.withCoreServer
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.testing.CrossingCount
 import com.ditchoom.socket.quic.core.testing.platformQuicheApi
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.core.testing.withDescriptorsAbove127
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.transport.NetworkId
@@ -63,7 +64,7 @@ class CoreNativeCrossingTests {
     @get:Rule
     val noLeak: org.junit.rules.TestRule = NoServerLoopLeft()
 
-    private val loops = LoopSet(2)
+    private val loops = LoopSet(2, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()

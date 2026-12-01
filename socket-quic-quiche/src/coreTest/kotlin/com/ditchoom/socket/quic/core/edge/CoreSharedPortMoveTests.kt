@@ -17,6 +17,7 @@ import com.ditchoom.socket.quic.core.path.MoveWanted
 import com.ditchoom.socket.quic.core.testing.coreTest
 import com.ditchoom.socket.quic.core.testing.platformQuicheApi
 import com.ditchoom.socket.quic.core.testing.platformTlsConfig
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.core.time.RttPrior
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.serveQuicOnCore
@@ -46,7 +47,7 @@ class CoreSharedPortMoveTests {
             val listener = assertIs<QuicServe.Serving<QuicListener>>(served).value
             val handlers = launch { listener.handleConnections { it.handleStreams(::sharedPortEcho) } }
             val shared = UdpSocket.bind(LOOPBACK, 0, bufferFactory = BufferFactory.network()).demultiplex(this)
-            val loops = LoopSet(1)
+            val loops = LoopSet(1, stack = testNetStack)
             try {
                 val client =
                     coreConnect(

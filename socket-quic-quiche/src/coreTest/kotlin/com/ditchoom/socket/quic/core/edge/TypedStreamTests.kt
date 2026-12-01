@@ -10,6 +10,7 @@ import com.ditchoom.socket.quic.ScopedReadResult
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.path.IdIssuer
 import com.ditchoom.socket.quic.core.testing.coreTest
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.network
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
@@ -27,7 +28,7 @@ import kotlin.time.Duration.Companion.seconds
 
 /** Typed streams over a core client and a core server on a real loopback socket, on every platform. */
 class TypedStreamTests {
-    private val loops = LoopSet(2)
+    private val loops = LoopSet(2, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()

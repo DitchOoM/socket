@@ -10,6 +10,7 @@ import com.ditchoom.socket.quic.core.conn.MoveAsk
 import com.ditchoom.socket.quic.core.conn.MoveRefusal
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.testing.coreTest
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.core.time.RttPrior
 import com.ditchoom.socket.quic.core.udp.LentDrop
 import com.ditchoom.socket.quic.network
@@ -33,7 +34,7 @@ class CoreLentPeerTests {
             val server = UdpSocket.bind(bufferFactory = BufferFactory.network()).demultiplex(this)
             val client = UdpSocket.bind(bufferFactory = BufferFactory.network()).demultiplex(this)
             val (listener, handlers) = echoingListener(server.quic)
-            val loops = LoopSet(1)
+            val loops = LoopSet(1, stack = testNetStack)
             try {
                 val lent = lentClient(client.quic, server.localAddress.port, loops)
                 assertSharedPortEchoes(lent.connection.public(), 0)
@@ -54,7 +55,7 @@ class CoreLentPeerTests {
             val (listener, handlers) = echoingOwnedListener()
             val shared = UdpSocket.bind(LENT_LOOPBACK, 0, bufferFactory = BufferFactory.network()).demultiplex(this)
             val stranger = UdpSocket.bind(LENT_LOOPBACK, 0, bufferFactory = BufferFactory.network())
-            val loops = LoopSet(1)
+            val loops = LoopSet(1, stack = testNetStack)
             try {
                 val lent = lentClient(shared.quic, listener.port, loops)
                 stranger.send(

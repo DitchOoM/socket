@@ -13,6 +13,7 @@ import com.ditchoom.socket.quic.QuicEndpoint
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.testing.coreTest
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.udp.UdpSocket
 import com.ditchoom.socket.udp.demultiplex
@@ -39,7 +40,7 @@ class CoreLentSetupFailureTests {
         coreTest("CoreLentSetupFailureTests.aLentConnectWhoseSlotsCannotBeMadeFailsAloneAndLeavesItsChannelFree") {
             val (listener, handlers) = echoingOwnedListener()
             val shared = UdpSocket.bind(LENT_LOOPBACK, 0, bufferFactory = BufferFactory.network()).demultiplex(this)
-            val loops = LoopSet(1)
+            val loops = LoopSet(1, stack = testNetStack)
             try {
                 // Both on one loop: the owned connection started it, so only the lent io's slots need the failing memory.
                 val owned = connectCore(listener.port, loops = loops)

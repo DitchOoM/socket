@@ -5,8 +5,8 @@ import com.ditchoom.socket.quic.core.conn.FlightSize
 import com.ditchoom.socket.quic.core.edge.ConnectDeadline
 import com.ditchoom.socket.quic.core.edge.CoreClient
 import com.ditchoom.socket.quic.core.edge.EdgeEnd
+import com.ditchoom.socket.quic.core.edge.OnSetupLane
 import com.ditchoom.socket.quic.core.edge.coreConnect
-import com.ditchoom.socket.quic.core.edge.coreQuicheApi
 import com.ditchoom.socket.quic.core.path.Need
 import com.ditchoom.socket.quic.core.time.RttPrior
 import com.ditchoom.socket.quic.core.udp.SocketTicket
@@ -36,7 +36,7 @@ internal suspend fun connectCoreClient(
         serverName = serverName,
         options = options,
         factory = BufferFactory.network(),
-        api = coreQuicheApi,
+        api = OnSetupLane.run { quicheApi },
         deadline = ConnectDeadline.after(timeout),
         readPolicy = resolveStreamReadPolicy(options),
         writePolicy = resolveStreamWritePolicy(options),

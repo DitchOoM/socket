@@ -16,11 +16,11 @@ import com.ditchoom.socket.quic.QuicSessionStore
 import com.ditchoom.socket.quic.core.conn.MismatchResponse
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.ready.NetStack
-import com.ditchoom.socket.quic.core.ready.netStackOfThisRuntime
 import com.ditchoom.socket.quic.core.testing.ALLOCATION_SAMPLE
 import com.ditchoom.socket.quic.core.testing.PerfGates
 import com.ditchoom.socket.quic.core.testing.allocationSamples
 import com.ditchoom.socket.quic.core.testing.platformQuicheApi
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.core.testing.withDescriptorsAbove127
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
@@ -64,7 +64,7 @@ class CoreLentChannelAllocationTests {
                             // The demultiplexer reads on the default dispatcher: this test's own thread blocks while it measures.
                             val demux = CoroutineScope(coroutineContext + Dispatchers.Default)
                             val shared = UdpSocket.bind(LOOPBACK, 0, bufferFactory = BufferFactory.network()).demultiplex(demux)
-                            val loops = LoopSet(1)
+                            val loops = LoopSet(1, stack = testNetStack)
                             try {
                                 val client =
                                     coreConnect(
@@ -104,7 +104,7 @@ class CoreLentChannelAllocationTests {
             "[core lent-channel allocation] loop %.1f B/echo, lent io and channel %.1f B/echo; their sites:\n%s".format(loop, io, ioSites),
         )
         val loopGate =
-            when (netStackOfThisRuntime) {
+            when (testNetStack) {
                 is NetStack.Native -> LOOP_GATE
                 is NetStack.Jdk -> JDK_LOOP_GATE
             }

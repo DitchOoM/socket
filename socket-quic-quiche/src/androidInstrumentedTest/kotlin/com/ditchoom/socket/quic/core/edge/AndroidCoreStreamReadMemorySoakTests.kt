@@ -13,6 +13,7 @@ import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.ScopedReadResult
 import com.ditchoom.socket.quic.core.demux.withCoreEchoServer
 import com.ditchoom.socket.quic.core.loop.LoopSet
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.read
 import kotlinx.coroutines.runBlocking
@@ -35,7 +36,7 @@ import kotlin.time.Duration.Companion.seconds
  */
 @RunWith(AndroidJUnit4::class)
 class AndroidCoreStreamReadMemorySoakTests {
-    private val loops = LoopSet(1)
+    private val loops = LoopSet(1, stack = testNetStack)
 
     private val options =
         QuicOptions(alpnProtocols = listOf("test"), verifyPeer = false, idleTimeout = 5.minutes)

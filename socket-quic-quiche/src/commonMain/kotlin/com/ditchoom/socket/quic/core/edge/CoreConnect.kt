@@ -29,7 +29,7 @@ import com.ditchoom.socket.quic.core.conn.NetworkChange
 import com.ditchoom.socket.quic.core.conn.accessGuardOfThisPlatform
 import com.ditchoom.socket.quic.core.conn.sendsAccess
 import com.ditchoom.socket.quic.core.life.QuicheConnRef
-import com.ditchoom.socket.quic.core.loop.LoopSet
+import com.ditchoom.socket.quic.core.loop.Loops
 import com.ditchoom.socket.quic.core.loop.Placement
 import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
 import com.ditchoom.socket.quic.core.udp.SocketBuffers
@@ -68,7 +68,7 @@ internal suspend fun coreConnect(
     readPolicy: ReadPolicy,
     writePolicy: WritePolicy,
     wrapIo: (DatagramBatchIo) -> DatagramBatchIo = { it },
-    loops: LoopSet = LoopSet.shared,
+    loops: Loops = Loops.Shared,
     buffers: SocketBuffers = SocketBuffers.Default,
     flight: FlightSize = CLIENT_FLIGHT,
     routeSource: suspend (UdpSocketChannelFactory) -> RouteSource = { it.routeSourceAddress() },
@@ -143,7 +143,7 @@ private suspend fun OnSetupLane.connectOnLane(
     readPolicy: ReadPolicy,
     writePolicy: WritePolicy,
     wrapIo: (DatagramBatchIo) -> DatagramBatchIo,
-    loops: LoopSet,
+    loops: Loops,
     buffers: SocketBuffers,
     flight: FlightSize,
     routeSource: suspend (UdpSocketChannelFactory) -> RouteSource,
@@ -164,7 +164,7 @@ private suspend fun OnSetupLane.connectOnLane(
     val codec = SocketAddressCodec(hostSockAddrLayout)
     val route = UdpSocketChannelFactory(peer, codec, factory, factory, MAX_DATAGRAM, LocalEndpointSupport.Bindable)
     val running =
-        when (val placed = loops.place(factory, api)) {
+        when (val placed = loopsFor(loops).place(factory, api)) {
             is Placement.Placed -> placed.running
             is Placement.SetClosed -> raise(Raised.LoopsClosed, QuicCloseCircumstance.HandshakeFailed)
             is Placement.NotJdkMemory -> raise(Raised.FactoryNotNative(factory.allocate(1)), QuicCloseCircumstance.HandshakeFailed)

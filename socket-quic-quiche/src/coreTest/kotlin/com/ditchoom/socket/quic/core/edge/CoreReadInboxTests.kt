@@ -15,6 +15,7 @@ import com.ditchoom.socket.quic.StreamReceive
 import com.ditchoom.socket.quic.StreamWrite
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.testing.coreTest
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.read
@@ -42,7 +43,7 @@ import kotlin.time.Duration.Companion.seconds
  * one is out, and a read that hands the stream to a receiver part way, each losing no byte, on every platform.
  */
 class CoreReadInboxTests {
-    private val loops = LoopSet(1)
+    private val loops = LoopSet(1, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()

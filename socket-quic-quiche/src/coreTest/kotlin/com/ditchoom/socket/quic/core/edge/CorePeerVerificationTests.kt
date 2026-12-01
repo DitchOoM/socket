@@ -18,6 +18,7 @@ import com.ditchoom.socket.quic.core.testing.coreTest
 import com.ditchoom.socket.quic.core.testing.currentThreadName
 import com.ditchoom.socket.quic.core.testing.platformPeerCertificates
 import com.ditchoom.socket.quic.core.testing.platformQuicheApi
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.withTimeout
@@ -37,7 +38,7 @@ import kotlin.time.Duration.Companion.seconds
  * raises and a CONNECTION_CLOSE carrying the TLS alert; a verifier never runs on the loop thread.
  */
 class CorePeerVerificationTests {
-    private val loops = LoopSet(1)
+    private val loops = LoopSet(1, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()

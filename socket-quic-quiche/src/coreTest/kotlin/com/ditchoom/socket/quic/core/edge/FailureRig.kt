@@ -23,6 +23,7 @@ import com.ditchoom.socket.quic.core.stream.WriteEnd
 import com.ditchoom.socket.quic.core.testing.coreTest
 import com.ditchoom.socket.quic.core.testing.currentThreadName
 import com.ditchoom.socket.quic.core.testing.runOnANewThread
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
 import com.ditchoom.socket.quic.core.udp.NativeBytes
 import com.ditchoom.socket.quic.core.udp.ReadAddress
@@ -78,7 +79,7 @@ internal class FailureRig(
             port: Int,
             sends: SendRule,
         ): FailureRig {
-            val loops = LoopSet(1, sends = sends)
+            val loops = LoopSet(1, sends = sends, stack = testNetStack)
             val wrapped = ArrayList<RefusingIo>(1)
             val client = connectCore(port, loops = loops) { RefusingIo(it).also { io -> wrapped.add(io) } }
             return FailureRig(client.connection, client.conn, client.loop, wrapped[0], loops)

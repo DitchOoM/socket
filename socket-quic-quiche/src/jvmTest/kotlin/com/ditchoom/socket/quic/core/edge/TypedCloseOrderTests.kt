@@ -4,6 +4,7 @@ import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.ScopedReadResult
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.testing.coreTest
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
@@ -20,7 +21,7 @@ import kotlin.time.Duration.Companion.seconds
 
 /** Where a typed stream's close falls against the peer's answer to its FIN. */
 class TypedCloseOrderTests {
-    private val loops = LoopSet(2)
+    private val loops = LoopSet(2, stack = testNetStack)
     private val closer = Executors.newSingleThreadExecutor()
 
     @AfterTest

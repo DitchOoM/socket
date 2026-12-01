@@ -14,6 +14,7 @@ import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.testing.coreTest
 import com.ditchoom.socket.quic.core.testing.platformQuicheApi
 import com.ditchoom.socket.quic.core.testing.platformTlsConfig
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.serveQuicOnCore
 import com.ditchoom.socket.udp.UdpSocket
@@ -35,7 +36,7 @@ class CoreSharedPortLoopTests {
             val served = serveQuicOnCore(0, LOOPBACK, platformTlsConfig(), coreTestOptions)
             val listener = assertIs<QuicServe.Serving<QuicListener>>(served).value
             val handlers = launch { listener.handleConnections { it.handleStreams(::sharedPortEcho) } }
-            val loops = LoopSet(1)
+            val loops = LoopSet(1, stack = testNetStack)
             val shared = UdpSocket.bind(LOOPBACK, 0, bufferFactory = BufferFactory.network()).demultiplex(this)
             try {
                 // An owned socket first: its reads arm the loop's receive buffers.

@@ -18,9 +18,9 @@ import com.ditchoom.socket.quic.QuicheSendInfo
 import com.ditchoom.socket.quic.core.conn.MismatchResponse
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.ready.NetStack
-import com.ditchoom.socket.quic.core.ready.netStackOfThisRuntime
 import com.ditchoom.socket.quic.core.testing.assumeNativeStack
 import com.ditchoom.socket.quic.core.testing.platformQuicheApi
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.trace.QlogDeclaration
@@ -124,7 +124,7 @@ class CoreConnectSetupFailureTests {
 
         init {
             assumeNativeStack()
-            val native = netStackOfThisRuntime as NetStack.Native
+            val native = testNetStack as NetStack.Native
             shim = native.shim
             val counting =
                 object : NetShim by shim {

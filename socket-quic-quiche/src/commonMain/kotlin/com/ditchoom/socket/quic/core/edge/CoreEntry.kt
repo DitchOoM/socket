@@ -17,18 +17,16 @@ import com.ditchoom.socket.quic.QuicRefusal
 import com.ditchoom.socket.quic.QuicServe
 import com.ditchoom.socket.quic.QuicTlsConfig
 import com.ditchoom.socket.quic.QuicheApi
-import com.ditchoom.socket.quic.core.loop.LoopSet
-import com.ditchoom.socket.quic.core.ready.netStackOfThisRuntime
+import com.ditchoom.socket.quic.core.loop.Loops
 import com.ditchoom.socket.quic.raceCandidates
 import com.ditchoom.socket.quic.resolveStreamReadPolicy
 import com.ditchoom.socket.quic.resolveStreamWritePolicy
 import com.ditchoom.socket.quic.toPathKey
 import com.ditchoom.socket.udp.UdpSocket
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** The quiche binding of this platform, loaded where the setup lane runs it. */
-internal expect val coreQuicheApi: QuicheApi
+/** Loads the quiche binding of this platform, on the setup lane; the lane loads it once and keeps it. */
+internal expect fun OnSetupLane.loadCoreQuicheApi(): QuicheApi
 
 /**
  * Connects to [peer] on the core, racing its candidates; a connect whose options cannot be honoured is refused before
@@ -43,7 +41,7 @@ internal suspend fun connectOnTheCore(
     deadline: ConnectDeadline,
     factory: BufferFactory,
     radios: RadioSource = radioSourceOfThisRuntime,
-    loops: LoopSet = LoopSet.shared,
+    loops: Loops = Loops.Shared,
 ): QuicConnect<CoreQuicConnection> {
     when (val verdict = verdictOn(options, radios = radios)) {
         is OptionVerdict.Refused -> return QuicConnect.Refused(verdict.refusal)
@@ -57,7 +55,10 @@ internal suspend fun connectOnTheCore(
                 } ?: return QuicConnect.Failed(publicEndOf(deadline.passedBeforeAnySend()))
             is QuicPeer.Candidates -> peer.endpoints
         }
-    val api = withContext(setupLane) { coreQuicheApi }
+    // Nothing of the runtime loads before the options were honoured; the lane's wait is the connect's too.
+    val api =
+        withTimeoutOrNull(deadline.remaining()) { OnSetupLane.run { quicheApi } }
+            ?: return QuicConnect.Failed(publicEndOf(deadline.passedBeforeAnySend()))
     val raced =
         QuicPeer.Candidates(candidates, peer.serverName).raceCandidates(
             transport,
@@ -76,7 +77,7 @@ private suspend fun connectOne(
     deadline: ConnectDeadline,
     factory: BufferFactory,
     radios: RadioSource,
-    loops: LoopSet,
+    loops: Loops,
 ): CoreQuicConnection {
     val client =
         coreConnect(
@@ -116,7 +117,7 @@ internal suspend fun connectOverLent(
     options: QuicOptions,
     deadline: ConnectDeadline,
     factory: BufferFactory,
-    loops: LoopSet = LoopSet.shared,
+    loops: Loops = Loops.Shared,
 ): QuicConnect<CoreQuicConnection> {
     val lent =
         when (val claimed = LentChannels.claim(channel)) {
@@ -125,7 +126,9 @@ internal suspend fun connectOverLent(
         }
     var handed = Handed.No
     try {
-        val api = withContext(setupLane) { coreQuicheApi }
+        val api =
+            withTimeoutOrNull(deadline.remaining()) { OnSetupLane.run { quicheApi } }
+                ?: return QuicConnect.Failed(publicEndOf(deadline.passedBeforeAnySend()))
         val client =
             coreConnect(
                 host = peer.address.ip,
@@ -164,7 +167,7 @@ internal suspend fun serveOverLent(
         }
     var handed = Handed.No
     try {
-        val (api, stack) = withContext(setupLane) { coreQuicheApi to netStackOfThisRuntime }
+        val (api, stack) = OnSetupLane.run { quicheApi to netStack }
         val server =
             coreServeLent(
                 lent,
@@ -181,9 +184,6 @@ internal suspend fun serveOverLent(
         if (handed == Handed.No) lent.claim.entryFailed()
     }
 }
-
-/** The client loops every connect shares, made on the setup lane: the first making loads the native stack. */
-internal suspend fun sharedLoops(): LoopSet = withContext(setupLane) { LoopSet.shared }
 
 /** Whether a connected attempt reached its caller. */
 private enum class Handed { No, Yes }
@@ -203,9 +203,7 @@ internal suspend fun serveOnTheCore(
     }
     // The native library and the stack load on the lane, the first time any serve or connect asks for them.
     val (api, bind, stack) =
-        withContext(setupLane) {
-            Triple(coreQuicheApi, UdpSocket.resolve(host, port).toPathKey(), netStackOfThisRuntime)
-        }
+        OnSetupLane.run { Triple(quicheApi, UdpSocket.resolve(host, port).toPathKey(), netStack) }
     val server =
         coreServe(
             bind = bind,

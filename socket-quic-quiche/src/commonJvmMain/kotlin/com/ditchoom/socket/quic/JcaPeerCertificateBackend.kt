@@ -3,7 +3,8 @@ package com.ditchoom.socket.quic
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.toNativeData
-import com.ditchoom.socket.quic.core.edge.setupLane
+import com.ditchoom.socket.quic.core.edge.OnSetupLane
+import com.ditchoom.socket.quic.core.ready.SetupLaneProof
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -48,14 +49,14 @@ internal object JcaPeerCertificateBackend : PeerCertificateBackend {
         val written = WrittenPemFiles()
         try {
             val tls =
-                withContext(setupLane) {
-                    val certificate = written.write("ditchoom-peer-cert", certificatePem)
-                    val key = written.write("ditchoom-peer-key", privateKeyPem)
+                OnSetupLane.run {
+                    val certificate = written.write(this, "ditchoom-peer-cert", certificatePem)
+                    val key = written.write(this, "ditchoom-peer-key", privateKeyPem)
                     QuicTlsConfig(certChainPath = certificate.absolutePath, privKeyPath = key.absolutePath)
                 }
             return block(tls)
         } finally {
-            withContext(NonCancellable + setupLane) { written.removeAll() }
+            withContext(NonCancellable) { OnSetupLane.run { written.removeAll(this) } }
         }
     }
 
@@ -64,14 +65,15 @@ internal object JcaPeerCertificateBackend : PeerCertificateBackend {
         private val files = ArrayList<File>(2)
 
         fun write(
+            lane: SetupLaneProof,
             prefix: String,
             content: ReadBuffer,
-        ): File = writeOwnerOnly(prefix, content).also { files += it }
+        ): File = lane.writeOwnerOnly(prefix, content).also { files += it }
 
-        fun removeAll() = files.forEach(::removePemFile)
+        fun removeAll(lane: SetupLaneProof) = files.forEach { lane.removePemFile(it) }
     }
 
-    private fun writeOwnerOnly(
+    private fun SetupLaneProof.writeOwnerOnly(
         prefix: String,
         content: ReadBuffer,
     ): File {
@@ -98,12 +100,12 @@ internal object JcaPeerCertificateBackend : PeerCertificateBackend {
  * Deletes [file] now or, when the platform refuses (Windows keeps a file another process holds open, a
  * virus scanner say), when the JVM exits: the key must never outlive the process.
  */
-private fun removePemFile(file: File) {
+private fun SetupLaneProof.removePemFile(file: File) {
     if (!file.delete() && file.exists()) file.deleteOnExit()
 }
 
 /** An empty file only the current user can read or write, created that way (never widened, then narrowed). */
-internal expect fun createOwnerOnlyTempFile(prefix: String): File
+internal expect fun SetupLaneProof.createOwnerOnlyTempFile(prefix: String): File
 
 /** JCA keys cannot be wiped; [close] drops nothing and the pair is released when unreachable. */
 private class JcaP256KeyPair(

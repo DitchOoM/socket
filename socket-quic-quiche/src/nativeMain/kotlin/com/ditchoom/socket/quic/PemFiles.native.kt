@@ -4,7 +4,8 @@ package com.ditchoom.socket.quic
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.nativeMemoryAccess
-import com.ditchoom.socket.quic.core.edge.setupLane
+import com.ditchoom.socket.quic.core.edge.OnSetupLane
+import com.ditchoom.socket.quic.core.ready.SetupLaneProof
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.allocArray
 import kotlinx.cinterop.convert
@@ -38,14 +39,14 @@ internal suspend fun <R> withPosixPemFiles(
     val written = WrittenPemFiles()
     try {
         val tls =
-            withContext(setupLane) {
-                val certificate = written.write("ditchoom-peer-cert", certificatePem)
-                val key = written.write("ditchoom-peer-key", privateKeyPem)
+            OnSetupLane.run {
+                val certificate = written.write(this, "ditchoom-peer-cert", certificatePem)
+                val key = written.write(this, "ditchoom-peer-key", privateKeyPem)
                 QuicTlsConfig(certChainPath = certificate, privKeyPath = key)
             }
         return block(tls)
     } finally {
-        withContext(NonCancellable + setupLane) { written.removeAll() }
+        withContext(NonCancellable) { OnSetupLane.run { written.removeAll(this) } }
     }
 }
 
@@ -54,14 +55,20 @@ private class WrittenPemFiles {
     private val paths = ArrayList<String>(2)
 
     fun write(
+        lane: SetupLaneProof,
         prefix: String,
         content: ReadBuffer,
-    ): String = writeOwnerOnlyTempFile(prefix, content).also { paths += it }
+    ): String = lane.writeOwnerOnlyTempFile(prefix, content).also { paths += it }
 
-    fun removeAll() = paths.forEach { unlink(it) }
+    fun removeAll(lane: SetupLaneProof) = paths.forEach { lane.removeTempFile(it) }
 }
 
-private fun writeOwnerOnlyTempFile(
+/** Unlinks [path]; only the setup lane touches the PEM files. */
+private fun SetupLaneProof.removeTempFile(path: String) {
+    unlink(path)
+}
+
+private fun SetupLaneProof.writeOwnerOnlyTempFile(
     prefix: String,
     content: ReadBuffer,
 ): String =

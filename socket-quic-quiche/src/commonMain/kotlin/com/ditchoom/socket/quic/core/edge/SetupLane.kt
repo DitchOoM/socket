@@ -8,6 +8,13 @@ import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.QuicheConfig
 import com.ditchoom.socket.quic.core.conn.HandshakeRule
 import com.ditchoom.socket.quic.core.conn.Offer
+import com.ditchoom.socket.quic.core.loop.DEFAULT_CLIENT_LOOPS
+import com.ditchoom.socket.quic.core.loop.LoopSet
+import com.ditchoom.socket.quic.core.loop.Loops
+import com.ditchoom.socket.quic.core.observe.Confined
+import com.ditchoom.socket.quic.core.ready.NetStack
+import com.ditchoom.socket.quic.core.ready.SetupLaneProof
+import com.ditchoom.socket.quic.core.ready.loadNetStack
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
@@ -34,9 +41,65 @@ internal val setupLane: CoroutineContext = laneDispatcher
  * config but a reference on its TLS context, which quiche takes at connect; the config is freed once [CONFIGS_KEPT]
  * newer plans have been used, whatever connections it made are still open.
  */
-internal class OnSetupLane private constructor() {
+@Confined
+internal class OnSetupLane private constructor() : SetupLaneProof() {
     /** The configs kept, least recently used first. */
     private val configs = LinkedHashMap<ConfigKey, SharedConfig>()
+
+    /** What the lane has loaded of the process's runtime, read and written only on the lane. */
+    private var loaded: Loaded = Loaded.NotYet
+
+    /** Whether the lane has loaded the quiche binding, read and written only on the lane. */
+    private var api: ApiLoad = ApiLoad.NotYet
+
+    /** The process's stack: made on the first ask, which loads its native shim, and kept. */
+    val netStack: NetStack
+        get() = runtime().stack
+
+    /** The process's quiche binding: loaded on the first ask, and kept. */
+    val quicheApi: QuicheApi
+        get() =
+            when (val now = api) {
+                is ApiLoad.Loaded -> now.api
+                is ApiLoad.NotYet -> loadCoreQuicheApi().also { api = ApiLoad.Loaded(it) }
+            }
+
+    /** The set [loops] names: a caller's own, or the process's shared one, made on the first ask and kept. */
+    fun loopsFor(loops: Loops): LoopSet =
+        when (loops) {
+            is Loops.Shared -> runtime().shared
+            is LoopSet -> loops
+        }
+
+    /** The stack and the shared loops, made on the first ask. */
+    private fun runtime(): Loaded.Runtime =
+        when (val now = loaded) {
+            is Loaded.Runtime -> now
+            is Loaded.NotYet -> {
+                val stack = loadNetStack()
+                Loaded.Runtime(stack, LoopSet(DEFAULT_CLIENT_LOOPS, stack = stack)).also { loaded = it }
+            }
+        }
+
+    /** What of the process's runtime the lane has loaded. */
+    private sealed interface Loaded {
+        data object NotYet : Loaded
+
+        /** The stack and the shared loops on it. */
+        class Runtime(
+            val stack: NetStack,
+            val shared: LoopSet,
+        ) : Loaded
+    }
+
+    /** Whether the lane has loaded the quiche binding. */
+    private sealed interface ApiLoad {
+        data object NotYet : ApiLoad
+
+        class Loaded(
+            val api: QuicheApi,
+        ) : ApiLoad
+    }
 
     /** Runs [use] with the client config of [options] and [handshake] on [api], built on the first use of its plan. */
     fun <T> withClientConfig(

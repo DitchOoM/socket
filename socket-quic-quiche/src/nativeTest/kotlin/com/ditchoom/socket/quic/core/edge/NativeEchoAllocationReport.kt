@@ -8,6 +8,7 @@ import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.ScopedReadResult
 import com.ditchoom.socket.quic.core.demux.withCoreEchoServer
 import com.ditchoom.socket.quic.core.loop.LoopSet
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.read
 import kotlinx.coroutines.runBlocking
@@ -26,7 +27,7 @@ class NativeEchoAllocationReport {
     @Test
     fun oneKibEchoesAllocate() =
         runBlocking {
-            val loops = LoopSet(1)
+            val loops = LoopSet(1, stack = testNetStack)
             withCoreEchoServer { server ->
                 val client = connectCore(server.port, loops = loops)
                 val stream = client.connection.openStream()

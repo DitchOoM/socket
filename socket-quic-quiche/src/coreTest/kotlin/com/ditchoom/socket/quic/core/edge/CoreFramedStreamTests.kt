@@ -8,6 +8,7 @@ import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.ScopedReadResult
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.testing.coreTest
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.network
 import kotlinx.coroutines.CompletableDeferred
 import kotlin.test.AfterTest
@@ -23,7 +24,7 @@ import kotlin.time.Duration.Companion.seconds
  * receive-only peer reads to the end and decodes.
  */
 class CoreFramedStreamTests {
-    private val loops = LoopSet(1)
+    private val loops = LoopSet(1, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()

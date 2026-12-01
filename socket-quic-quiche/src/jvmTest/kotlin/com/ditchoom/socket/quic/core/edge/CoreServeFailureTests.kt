@@ -12,8 +12,8 @@ import com.ditchoom.socket.quic.core.conn.MismatchResponse
 import com.ditchoom.socket.quic.core.demux.AddressValidation
 import com.ditchoom.socket.quic.core.demux.ServerConfig
 import com.ditchoom.socket.quic.core.ready.NetStack
-import com.ditchoom.socket.quic.core.ready.netStackOfThisRuntime
 import com.ditchoom.socket.quic.core.testing.assumeNativeStack
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.core.time.LoopClock
 import com.ditchoom.socket.quic.core.time.MonotonicClock
 import com.ditchoom.socket.quic.core.time.Nanos
@@ -99,7 +99,7 @@ class CoreServeFailureTests {
 
         init {
             assumeNativeStack()
-            shim = (netStackOfThisRuntime as NetStack.Native).shim
+            shim = (testNetStack as NetStack.Native).shim
         }
 
         private val countingShim =
@@ -155,7 +155,7 @@ class CoreServeFailureTests {
                 // Address validation gives the server its token keys, which its memory hold frees with the rest.
                 config = ServerConfig(addressValidation = AddressValidation.Retry()),
                 driver = LoopDriver.Caller,
-                stack = NetStack.Native(countingShim, (netStackOfThisRuntime as NetStack.Native).waits),
+                stack = NetStack.Native(countingShim, (testNetStack as NetStack.Native).waits),
             )
         }
 

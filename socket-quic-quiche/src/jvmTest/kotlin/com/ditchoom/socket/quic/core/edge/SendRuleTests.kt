@@ -14,6 +14,7 @@ import com.ditchoom.socket.quic.core.sched.sendRuleOf
 import com.ditchoom.socket.quic.core.sched.sendRuleOfThisRuntime
 import com.ditchoom.socket.quic.core.sched.size
 import com.ditchoom.socket.quic.core.testing.nativeBytes
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.core.udp.BatchLimits
 import com.ditchoom.socket.quic.core.udp.SendBatch
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
@@ -114,7 +115,7 @@ class SendRuleTests {
         streams: Int,
         bytes: Int,
     ): Run {
-        val loops = LoopSet(1, sends = rule)
+        val loops = LoopSet(1, sends = rule, stack = testNetStack)
         val serverIo = arrayOfNulls<RecordingIo>(1)
         try {
             var run: Run? = null

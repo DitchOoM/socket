@@ -15,6 +15,7 @@ import com.ditchoom.socket.quic.core.edge.echoOver
 import com.ditchoom.socket.quic.core.edge.openStream
 import com.ditchoom.socket.quic.core.testing.platformQuicheApi
 import com.ditchoom.socket.quic.core.testing.platformTlsConfig
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.core.udp.Thrown
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
@@ -57,7 +58,7 @@ class LoopThreadStartTests {
             skipOnMissingNativeLib(LoopThreadStartTests::class) {
                 withCoreEchoServer { server ->
                     val starts = RefusesOnce()
-                    val loops = LoopSet(1, starter = starts::start)
+                    val loops = LoopSet(1, starter = starts::start, stack = testNetStack)
                     try {
                         val refused =
                             withTimeout(WITHIN) { assertFailsWith<CoreLoopThreadRefused> { connectCore(server.port, loops = loops) } }
@@ -94,6 +95,7 @@ class LoopThreadStartTests {
                                 readPolicy = ReadPolicy.Bounded(10.seconds),
                                 writePolicy = WritePolicy.Bounded(10.seconds),
                                 starter = starts::start,
+                                stack = testNetStack,
                             )
                         }
                     }
@@ -110,6 +112,7 @@ class LoopThreadStartTests {
                         readPolicy = ReadPolicy.Bounded(10.seconds),
                         writePolicy = WritePolicy.Bounded(10.seconds),
                         starter = starts::start,
+                        stack = testNetStack,
                     )
                 assertTrue(served.port > 0, "the second serve bound a port")
                 withTimeout(WITHIN) { served.close() }

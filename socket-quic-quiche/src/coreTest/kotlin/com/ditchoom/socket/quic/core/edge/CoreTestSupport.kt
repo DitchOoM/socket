@@ -20,7 +20,7 @@ import com.ditchoom.socket.quic.ServerCertificateRefusal
 import com.ditchoom.socket.quic.core.conn.ClientTokens
 import com.ditchoom.socket.quic.core.conn.FlightSize
 import com.ditchoom.socket.quic.core.conn.MismatchResponse
-import com.ditchoom.socket.quic.core.loop.LoopSet
+import com.ditchoom.socket.quic.core.loop.Loops
 import com.ditchoom.socket.quic.core.testing.platformQuicheApi
 import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
 import com.ditchoom.socket.quic.network
@@ -55,7 +55,7 @@ internal const val LOOP_THREAD = "quic-core-client"
 internal suspend fun connectCore(
     port: Int,
     host: String = "127.0.0.1",
-    loops: LoopSet = LoopSet.shared,
+    loops: Loops = Loops.Shared,
     factory: BufferFactory = BufferFactory.network(),
     api: com.ditchoom.socket.quic.QuicheApi = platformQuicheApi(),
     options: QuicOptions = coreTestOptions,

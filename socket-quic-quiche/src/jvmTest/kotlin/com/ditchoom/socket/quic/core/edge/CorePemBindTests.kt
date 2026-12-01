@@ -12,6 +12,7 @@ import com.ditchoom.socket.quic.core.conn.MismatchResponse
 import com.ditchoom.socket.quic.core.demux.loopbackV4
 import com.ditchoom.socket.quic.core.testing.platformQuicheApi
 import com.ditchoom.socket.quic.core.testing.platformTlsConfig
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.network
 import kotlinx.coroutines.runBlocking
 import java.io.File
@@ -69,6 +70,7 @@ class CorePemBindTests {
                         api = platformQuicheApi(),
                         readPolicy = ReadPolicy.Bounded(10.seconds),
                         writePolicy = WritePolicy.Bounded(10.seconds),
+                        stack = testNetStack,
                     )
                 }
             try {

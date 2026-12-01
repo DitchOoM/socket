@@ -6,6 +6,7 @@ import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.ScopedReadResult
 import com.ditchoom.socket.quic.core.demux.withCoreEchoServer
 import com.ditchoom.socket.quic.core.loop.LoopSet
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.read
 import kotlinx.coroutines.delay
@@ -22,7 +23,7 @@ import kotlin.time.Duration.Companion.seconds
  * Android a direct buffer lives on the Java heap, so this decides how many connections a process holds.
  */
 class CoreClientMemoryTests {
-    private val loops = LoopSet(LOOPS)
+    private val loops = LoopSet(LOOPS, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()

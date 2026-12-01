@@ -10,7 +10,7 @@ import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.socket.quic.QuicListener
 import com.ditchoom.socket.quic.QuicServe
 import com.ditchoom.socket.quic.QuicSessionStore
-import com.ditchoom.socket.quic.core.loop.LoopSet
+import com.ditchoom.socket.quic.core.loop.Loops
 import com.ditchoom.socket.quic.core.testing.platformQuicheApi
 import com.ditchoom.socket.quic.core.testing.platformTlsConfig
 import com.ditchoom.socket.quic.core.udp.IoDrops
@@ -29,7 +29,7 @@ internal val LENT_WAIT = 10.seconds
 internal suspend fun lentClient(
     channel: AddressedDatagramChannel,
     port: Int,
-    loops: LoopSet = LoopSet.shared,
+    loops: Loops = Loops.Shared,
     host: String = LENT_LOOPBACK,
 ): CoreClient =
     coreConnect(

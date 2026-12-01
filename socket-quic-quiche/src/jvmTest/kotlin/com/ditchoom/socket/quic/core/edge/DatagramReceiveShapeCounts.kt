@@ -23,6 +23,7 @@ import com.ditchoom.socket.quic.core.conn.Receipt
 import com.ditchoom.socket.quic.core.demux.SERVER_LOOP_THREAD
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.loop.LoopSet
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.core.testing.withDescriptorsAbove127
 import com.ditchoom.socket.quic.core.udp.NativeBytes
 import com.ditchoom.socket.quic.core.udp.ReadAddress
@@ -61,7 +62,7 @@ import kotlin.time.Duration.Companion.seconds
  * caller's dispatcher dispatches (each one a continuation resumed by the loop), and the UDP packets per datagram.
  */
 class DatagramReceiveShapeCounts {
-    private val loops = LoopSet(1)
+    private val loops = LoopSet(1, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()

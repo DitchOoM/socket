@@ -11,8 +11,8 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.quic.DatagramOptions
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.core.ready.NetStack
-import com.ditchoom.socket.quic.core.ready.netStackOfThisRuntime
 import com.ditchoom.socket.quic.core.testing.PerfGates
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.core.testing.withDescriptorsAbove127
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
@@ -52,7 +52,7 @@ class CoreDatagramAllocationTests {
                         client.connection.close(QuicError.NoError)
                         dispatcher.close()
                         val loopGate =
-                            when (netStackOfThisRuntime) {
+                            when (testNetStack) {
                                 is NetStack.Native -> LOOP_GATE
                                 is NetStack.Jdk -> JDK_LOOP_GATE
                             }

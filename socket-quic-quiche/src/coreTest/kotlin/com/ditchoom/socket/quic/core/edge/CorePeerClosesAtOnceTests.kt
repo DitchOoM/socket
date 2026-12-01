@@ -20,6 +20,7 @@ import com.ditchoom.socket.quic.ServerCertVerifier
 import com.ditchoom.socket.quic.ServerCertificateRefusal
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.testing.coreTest
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.platformChainTrust
 import kotlinx.coroutines.CompletableDeferred
@@ -48,7 +49,7 @@ import kotlin.time.TimeSource
  * and an early-data block runs only after the check passed.
  */
 class CorePeerClosesAtOnceTests {
-    private val loops = LoopSet(1)
+    private val loops = LoopSet(1, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()

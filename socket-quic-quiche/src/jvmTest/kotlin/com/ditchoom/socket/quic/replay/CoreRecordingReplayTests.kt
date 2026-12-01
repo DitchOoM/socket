@@ -30,6 +30,7 @@ import com.ditchoom.socket.quic.core.edge.echoOver
 import com.ditchoom.socket.quic.core.edge.openStream
 import com.ditchoom.socket.quic.core.testing.flightDirectory
 import com.ditchoom.socket.quic.core.testing.makeDirectories
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.core.testing.writeTextFile
 import com.ditchoom.socket.quic.core.udp.Addressed
 import com.ditchoom.socket.quic.core.udp.BatchLimits
@@ -313,6 +314,7 @@ class CoreRecordingReplayTests {
                 config = ServerConfig(flight = BIG, flightArenaBytes = 1 shl 20),
                 // The replay's modelled ends do not probe: a recording made with probes leaves the capture.
                 datagramSize = DatagramSize.Configured,
+                stack = testNetStack,
             )
         val echo =
             CoroutineScope(Dispatchers.IO).launch {

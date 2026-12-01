@@ -8,6 +8,7 @@ import com.ditchoom.socket.quic.core.conn.Inside
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.sched.SendRule
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
 import kotlinx.coroutines.runBlocking
 import java.lang.management.ManagementFactory
@@ -24,7 +25,7 @@ import kotlin.test.assertTrue
  */
 class CallerInPlaceAllocationTests {
     /** Loops whose sockets lend callers lanes, whatever this host's own rule. */
-    private val loops = LoopSet(1, sends = SendRule.InPlace)
+    private val loops = LoopSet(1, sends = SendRule.InPlace, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()

@@ -68,6 +68,7 @@ import com.ditchoom.socket.quic.core.sched.PoolSlot
 import com.ditchoom.socket.quic.core.sched.SendRule
 import com.ditchoom.socket.quic.core.testing.FakePoller
 import com.ditchoom.socket.quic.core.testing.VirtualClock
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.core.time.LoopClock
 import com.ditchoom.socket.quic.core.time.WaitResolution
 import com.ditchoom.socket.quic.core.udp.BatchLimits
@@ -141,6 +142,7 @@ internal suspend fun replayServer(
         datagramSize = DatagramSize.Configured,
         // Callers send in place on every host, as on the replay's client and its one lane: a replay runs the same anywhere.
         sends = SendRule.InPlace,
+        stack = testNetStack,
     )
 
 /**

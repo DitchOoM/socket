@@ -7,30 +7,22 @@ import com.ditchoom.socket.CellularStandbyState
 import com.ditchoom.socket.canRouteOffLink
 import com.ditchoom.socket.networkId
 import com.ditchoom.socket.quic.QuicRefusal
-import com.ditchoom.socket.quic.core.ready.NetStack
-import com.ditchoom.socket.quic.core.ready.netStackOfThisRuntime
 import com.ditchoom.socket.quic.core.udp.PinHandle
 import com.ditchoom.socket.quic.core.udp.SocketPin
 import com.ditchoom.socket.quic.core.udp.handleOf
-import com.ditchoom.socket.quic.core.udp.pinTo
 import com.ditchoom.socket.transport.NetworkId
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
 /**
  * Android holds cellular data attached through the process's one [CellularStandby] (a `ConnectivityManager.requestNetwork`
- * for cellular + `INTERNET`) on either stack: the JDK stack pins a channel to the network it attaches with
- * `Network.bindSocket`, the native stack pins a `qnet` socket to its `Network.getNetworkHandle` with
+ * for cellular + `INTERNET`) and pins a `qnet` socket, Android's stack, to its `Network.getNetworkHandle` with
  * `android_setsocknetwork` (API 23; this module's floor is 28). A request the platform refused is answered typed.
  */
 internal actual val standbySourceOfThisRuntime: StandbySource =
     StandbySource.Holdable(standing = { standingOf(CellularStandby.processDefault().state.value) }) {
-        val pinOf: (Network) -> PinHandle =
-            when (netStackOfThisRuntime) {
-                is NetStack.Jdk -> ::pinTo
-                is NetStack.Native -> ::handleOf
-            }
-        CellularHold(CellularStandby.processDefault().hold(), pinOf)
+        // Android's stack is the native one, `qnet`, on every device.
+        CellularHold(CellularStandby.processDefault().hold(), ::handleOf)
     }
 
 /** Refused while the process's cellular request stands refused: a missing permission, or no application `Context`. */
