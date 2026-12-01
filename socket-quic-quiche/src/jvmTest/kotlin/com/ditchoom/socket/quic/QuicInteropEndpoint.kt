@@ -1,17 +1,15 @@
 package com.ditchoom.socket.quic
 
 import com.ditchoom.buffer.Charset
-import com.ditchoom.buffer.flow.ReadResult
-import com.ditchoom.buffer.flow.writeFully
+import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.quic.trace.QlogDeclaration
 import com.ditchoom.socket.quic.trace.QuicConnectionCapture
 import com.ditchoom.socket.quic.trace.QuicTraceCapture
 import com.ditchoom.socket.testkit.trace.TraceSink
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
@@ -142,17 +140,18 @@ private fun runServer(
     val options = traces.serverOptions(interopBaseOptions(streams).copy(enableEarlyData = test == "zerortt" || test == "resumption"))
     val tls = QuicTlsConfig(certChainPath = certs.resolve("cert.pem").path, privKeyPath = certs.resolve("priv.key").path)
     warmUp(test, interopBaseOptions(streams).copy(enableEarlyData = test == "zerortt" || test == "resumption"), tls, www)
-    runBlocking(Dispatchers.IO) {
+    return runBlocking(Dispatchers.IO) {
         val serving =
-            launch {
-                withQuicServer(port = port, tlsConfig = tls, quicOptions = options) {
-                    println("READY port=${this.port} test=$test streams=$streams")
-                    System.out.flush()
-                    connections {
-                        coroutineScope {
-                            streams().collect { stream -> launch { serveRequest(stream, www) } }
-                        }
+            async {
+                val served =
+                    serveQuicOnCore(port, DUAL_STACK, tls, options) { listener ->
+                        println("READY port=${listener.port} test=$test streams=$streams")
+                        System.out.flush()
+                        listener.handleConnections { connection -> serveInteropConnection(connection, www) }
                     }
+                when (served) {
+                    is QuicServe.Serving -> 0
+                    is QuicServe.NotServing -> 1.also { System.err.println("not serving: $served") }
                 }
             }
         // The runner stops the server with SIGTERM. Ending the server, not just the process, lets every
@@ -164,9 +163,8 @@ private fun runServer(
                 recorder.dump()
             },
         )
-        serving.join()
+        serving.await()
     }
-    return 0
 }
 
 /**
@@ -206,20 +204,13 @@ private fun warmUp(
         val outcome =
             runBlocking(Dispatchers.IO) {
                 withTimeoutOrNull(WARMUP_BUDGET) {
-                    withQuicServer(port = 0, tlsConfig = tls, quicOptions = traced) {
-                        val serving =
-                            launch {
-                                connections {
-                                    coroutineScope {
-                                        streams().collect { stream -> launch { serveRequest(stream, served) } }
-                                    }
-                                }
-                            }
+                    serveQuicOnCore(0, LOOPBACK, tls, traced) { listener ->
+                        val serving = launch { listener.handleConnections { connection -> serveInteropConnection(connection, served) } }
                         val warmTest = if (test in setOf("resumption", "zerortt")) test else "handshake"
                         val env =
                             mapOf(
                                 "TESTCASE" to warmTest,
-                                "REQUESTS" to "https://127.0.0.1:${this.port}/warm.txt https://127.0.0.1:${this.port}/warm.txt",
+                                "REQUESTS" to "https://127.0.0.1:${listener.port}/warm.txt https://127.0.0.1:${listener.port}/warm.txt",
                                 "DOWNLOADS" to scratch.resolve("downloads").path,
                             )
                         val code = runInteropClient(WarmupHost(env))
@@ -228,7 +219,13 @@ private fun warmUp(
                     }
                 }
             }
-        println("WARMUP ${if (outcome == 0) "done" else "incomplete ($outcome)"} in ${started.elapsedNow()}")
+        val code =
+            when (outcome) {
+                is QuicServe.Serving -> outcome.value
+                is QuicServe.NotServing -> "not serving: $outcome"
+                null -> "out of time"
+            }
+        println("WARMUP ${if (code == 0) "done" else "incomplete ($code)"} in ${started.elapsedNow()}")
     } catch (e: Exception) {
         System.err.println("warm-up failed, serving cold: $e")
     } finally {
@@ -266,78 +263,98 @@ private val WARMUP_BUDGET = 4.seconds
 /** Inside the runner's ten-second stop timeout. */
 private val SHUTDOWN_BUDGET = 5.seconds
 
-/** Read `GET /path\r\n` to the request's FIN, then send the file and FIN. */
-private suspend fun QuicScope.serveRequest(
-    stream: QuicByteStream,
+/** Every stream of [connection] the peer opens is a request, served by [serveRequest]; until the connection ends. */
+internal suspend fun serveInteropConnection(
+    connection: QuicConnection,
     www: File,
 ) {
-    try {
-        // hq-interop GETs are replay-safe: serving a file twice changes nothing, so a request that
-        // arrived as 0-RTT is answered at once rather than after the handshake is confirmed.
-        stream.markReplaySafe()
-        val request = StringBuilder()
-        while (true) {
-            when (val r = stream.read()) {
-                is ReadResult.Data ->
-                    try {
-                        request.append(r.buffer.readString(r.buffer.remaining(), Charset.UTF8))
-                    } finally {
-                        r.buffer.freeIfNeeded()
-                    }
-                ReadResult.End, ReadResult.Reset -> break
-            }
-            if (request.contains('\n')) break
+    connection.handleStreams { incoming ->
+        when (incoming) {
+            is QuicStream -> serveRequest(connection, incoming, www)
+            // hq-interop sends nothing on a unidirectional stream; one is read to its end and dropped.
+            is QuicReceiveStream -> incoming.readEach { }
         }
-        val path =
-            request
-                .lineSequence()
-                .first()
-                .trim()
-                .removePrefix("GET")
-                .trim()
-                .trimStart('/')
-        // Ties a request the peer reports giving up on, which it names by path, to the connection that served it.
-        println("REQUEST session=${identity.session.hex} path=/$path")
-        val file = www.resolve(path).canonicalFile
-        if (!file.path.startsWith(www.canonicalPath) || !file.isFile) {
-            stream.reset(0x10C) // H3_REQUEST_REJECTED's value; hq-interop has no status line to send
-            return
-        }
-        sendFile(stream, file)
-    } catch (e: Exception) {
-        System.err.println("request failed: $e")
-        if (e !is CancellationException) printDriverState("FAILURE")
-    } finally {
-        stream.close()
     }
 }
 
-/** Send [file] and FIN the stream, the FIN riding the last chunk so a small file is one packet. */
-private suspend fun QuicScope.sendFile(
-    stream: QuicByteStream,
-    file: File,
+/** Read `GET /path\r\n` to the request's FIN, then send the file and FIN. */
+private suspend fun serveRequest(
+    connection: QuicConnection,
+    stream: QuicStream,
+    www: File,
 ) {
+    val (send, receive) = stream
+    // hq-interop GETs are replay-safe: serving a file twice changes nothing, so a request that
+    // arrived as 0-RTT is answered at once rather than after the handshake is confirmed.
+    receive.markReplaySafe()
+    val request = StringBuilder()
+    while (!request.contains('\n')) {
+        val read = receive.read { bytes -> request.append(bytes.readString(bytes.remaining(), Charset.UTF8)) }
+        if (read.fold({ false }, { true })) break
+    }
+    val path =
+        request
+            .lineSequence()
+            .first()
+            .trim()
+            .removePrefix("GET")
+            .trim()
+            .trimStart('/')
+    // Ties a request the peer reports giving up on, which it names by path, to the connection that served it.
+    println("REQUEST session=${connection.identity.session.hex} path=/$path")
+    val file = www.resolve(path).canonicalFile
+    if (!file.path.startsWith(www.canonicalPath) || !file.isFile) {
+        send.reset(QuicAppErrorCode(H3_REQUEST_REJECTED)) // hq-interop has no status line to send
+        return
+    }
+    when (val sent = sendFile(connection, send, file)) {
+        StreamWrite.Written -> Unit
+        is StreamWrite.NotWritten -> {
+            System.err.println("request /$path failed: $sent")
+            printConnectionState("FAILURE", connection)
+        }
+    }
+}
+
+/** H3_REQUEST_REJECTED's value. */
+private const val H3_REQUEST_REJECTED = 0x10CL
+
+/**
+ * Send [file] and FIN the stream, the FIN riding the last chunk so a small file is one packet. A write waits as long
+ * as the connection lives: its idle timeout, not a per-write bound, decides when the peer has gone.
+ */
+private suspend fun sendFile(
+    connection: QuicConnection,
+    send: QuicSendStream,
+    file: File,
+): StreamWrite {
     val chunk = 64 * 1024
-    val buf = bufferFactory.allocate(chunk)
+    val buf = connection.bufferFactory.allocate(chunk)
     try {
         var left = file.length()
-        if (left == 0L) return stream.shutdownSend()
+        if (left == 0L) return send.finish()
         file.inputStream().use { input ->
             val bytes = ByteArray(chunk)
             while (left > 0) {
                 val n = input.read(bytes)
-                if (n <= 0) error("${file.path} ended $left bytes early")
+                if (n <= 0) throw IOException("${file.path} ended $left bytes early")
                 left -= n
                 buf.resetForWrite()
                 buf.writeBytes(bytes, 0, n)
                 buf.resetForRead()
-                if (left > 0) stream.writeFully(buf, 60.seconds) else stream.writeFullyAndShutdownSend(buf, 60.seconds)
+                val written = if (left > 0) send.write(buf, WritePolicy.UntilClosed) else send.writeAndFinish(buf, WritePolicy.UntilClosed)
+                if (written !is StreamWrite.Written) return written
             }
         }
+        return StreamWrite.Written
     } finally {
         buf.freeIfNeeded()
     }
 }
+
+/** The dual-stack wildcard: the runner's `ipv6` test reaches the server over IPv6, every other over IPv4. */
+private const val DUAL_STACK = "::"
+private const val LOOPBACK = "127.0.0.1"
 
 // ---- client -------------------------------------------------------------------------------------
 

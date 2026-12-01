@@ -5,38 +5,34 @@ package com.ditchoom.socket.quic
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.flow.ReadResult
+import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.HostResolver
 import com.ditchoom.socket.Resolution
-import com.ditchoom.socket.quic.IncomingStreams
-import com.ditchoom.socket.quic.QuicStreamLimit
+import com.ditchoom.socket.TransportConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.filterIsInstance
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeout
 import kotlin.concurrent.atomics.AtomicLong
-import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
-import kotlin.time.TimeSource
 
 /**
  * The client half of the [quic-interop-runner](https://github.com/quic-interop/quic-interop-runner)
  * endpoint, shared by the JVM endpoint (`QuicInteropEndpoint`) and the Kotlin/Native one
- * (`AppleQuicInteropClient`), so the runner's matrix and the native lanes drive the same client.
+ * (`NativeQuicInteropClient`), so the runner's matrix and the native lanes drive the same client. It connects
+ * with `connectQuic` on the core ([connectQuicOnCore]) and opens one stream per request in its block form.
  *
  * The contract, read through [InteropHost.env]: `TESTCASE` names the test, `REQUESTS` the URLs
  * (space separated), `DOWNLOADS` the directory each response is written to, and `CLIENT_PARAMS` with
- * `migrate=active` turns `transfer` into [ClientMode.ActiveMigration]. The protocol is `hq-interop`: a
- * request is `GET /<path>\r\n` on a fresh bidirectional stream, sent with FIN; the response is the file.
+ * `migrate=active` turns `transfer` into the migrating transfer ([downloadAllMigrating]). The protocol is
+ * `hq-interop`: a request is `GET /<path>\r\n` on a fresh bidirectional stream, sent with FIN; the response is
+ * the file.
  */
 internal const val HQ = "hq-interop"
 
@@ -44,10 +40,10 @@ internal const val HQ = "hq-interop"
 internal const val UNSUPPORTED = 127
 
 /**
- * withQuicConnection's timeout bounds the handshake AND the block. The runner's own limit is what should
- * stop a slow test (a 10 MB transfer at 10 Mbit/s under loss outlives the 15 s default), so this is generous.
+ * How long a connect may take. The runner's own limit is what should stop a slow test (a handshake under 30% loss
+ * retries for seconds), so this is generous; a dead peer is ended by the idle timeout.
  */
-internal val BLOCK_TIMEOUT = 5.minutes
+internal val CONNECT_TIMEOUT = 5.minutes
 
 /**
  * The `TESTCASE` names the client implements, as the runner hands them to the endpoint: `longrtt`
@@ -74,7 +70,7 @@ internal interface InteropHost {
 }
 
 /**
- * One connection's deterministic-replay trace (`QuicOptions.trace`), which also turns on the driver's
+ * One connection's deterministic-replay trace (`QuicOptions.trace`), which also turns on the connection's
  * flight recorder: [keep] when the connection failed, [discard] when it did what it was asked.
  */
 internal interface InteropConnectionCapture {
@@ -143,6 +139,9 @@ internal fun interopBaseOptions(streams: InteropStreamLimit = InteropStreamLimit
                 initialMaxStreamDataBidiRemote = 16L * 1024 * 1024,
             ),
         incomingStreams = IncomingStreams.Accept(bidirectional = QuicStreamLimit(streams.initialMaxStreamsBidi.toUInt())),
+        // Every connection makes its own handshake: a ticket another test's connection left behind would turn a
+        // `handshake` or `multiconnect` into a resumption. `resumption` and `zerortt` hand their ticket over themselves.
+        sessionStore = QuicSessionStore.NotKept,
     )
 
 /** The bidirectional stream limit this endpoint advertises; the server's comes from `SERVER_PARAMS`. */
@@ -165,32 +164,12 @@ internal enum class InteropStreamLimit(
 }
 
 /** What the client does beyond what `TESTCASE` asks, from `CLIENT_PARAMS`. */
-private sealed interface ClientMode {
-    data object Plain : ClientMode
+private enum class ClientMode {
+    Plain,
 
-    /**
-     * `transfer` with [MOVES] client-initiated migrations (RFC 9000 §9), one every [MOVE_EVERY_BYTES]
-     * received, each onto a fresh local port while the responses are still arriving. Every move's typed
-     * result is printed as a `MIGRATION` line and the connection's totals as one `MIGRATION-SUMMARY` line,
-     * so a peer that refuses or limits migration reads differently from a transfer that broke: the first is
-     * a result, the second a failed download.
-     */
-    data object ActiveMigration : ClientMode
+    /** `migrate=active`: `transfer` while the connection moves ([downloadAllMigrating]). */
+    ActiveMigration,
 }
-
-private const val MOVES = 6
-private const val MOVE_EVERY_BYTES = 1_500_000L
-
-/**
- * How long one move may take, retries included. Path validation gives up after three probe timeouts
- * (RFC 9000 §8.2.4), well under this, so a move that outlasts it is hung: it is reported with the driver's
- * state and the moves stop, while the download carries on.
- */
-private val MOVE_BUDGET = 20.seconds
-
-/** A [MigrationResult.Unmoved.Failed.NoSpareConnectionId] can clear once the peer issues an id; tries per move. */
-private const val SPARE_ID_ATTEMPTS = 5
-private val SPARE_ID_WAIT = 100.milliseconds
 
 /** Runs the client for `TESTCASE` and answers the endpoint's exit code. */
 internal suspend fun runInteropClient(host: InteropHost): Int {
@@ -208,30 +187,18 @@ internal suspend fun runInteropClient(host: InteropHost): Int {
     }
     val downloads = Downloads(host, host.env("DOWNLOADS").ifEmpty { "/downloads" })
     val mode = if (host.env("CLIENT_PARAMS").split(' ').contains("migrate=active")) ClientMode.ActiveMigration else ClientMode.Plain
-    val options =
-        interopBaseOptions().copy(
-            migration =
-                when (mode) {
-                    ClientMode.Plain -> MigrationPolicy.Forbidden
-                    ClientMode.ActiveMigration -> MigrationPolicy.Manual
-                },
-        )
+    val options = interopBaseOptions().copy(migration = MigrationPolicy.Forbidden)
     return try {
         val peer = singleCandidate(urls.first())
         when (test) {
             // Two connections: the first fetches one file and keeps the ticket, the second resumes.
             "resumption", "zerortt" -> {
-                val ticket =
-                    host.connection(peer, options) {
-                        download(urls.first(), downloads, ReceivedBytes())
-                        withTimeout(10.seconds) {
-                            sessionTicket.filterIsInstance<QuicSessionTicketState.Issued>().first().ticket
-                        }
-                    }
+                val ticket = host.firstTicket(peer, options, urls.first(), downloads)
                 val rest = urls.drop(1)
                 if (test == "resumption") {
                     host.connection(peer, options.copy(resumption = QuicResumption.Resume(ticket))) {
-                        downloadAll(rest, downloads, ReceivedBytes())
+                        println("resumption=${it.handshake.resumption}")
+                        it.downloadAll(rest, downloads, ReceivedBytes())
                     }
                 } else {
                     host.zeroRtt(peer, options, ticket, rest, downloads)
@@ -240,14 +207,18 @@ internal suspend fun runInteropClient(host: InteropHost): Int {
             // A new connection per file: the handshake is what the loss/corruption is aimed at.
             "multiconnect" ->
                 urls.forEach { url ->
-                    host.connection(peer, options) { download(url, downloads, ReceivedBytes()) }
+                    host.connection(peer, options) { it.download(url, downloads, ReceivedBytes()) }
                 }
             else ->
-                host.connection(peer, options) {
-                    when (mode) {
-                        ClientMode.Plain -> downloadAll(urls, downloads, ReceivedBytes())
-                        ClientMode.ActiveMigration -> downloadAllMigrating(urls, downloads, host)
-                    }
+                when (mode) {
+                    ClientMode.Plain -> host.connection(peer, options) { it.downloadAll(urls, downloads, ReceivedBytes()) }
+                    ClientMode.ActiveMigration ->
+                        host.downloadAllMigrating(
+                            peer,
+                            options.copy(migration = MigrationPolicy.Manual),
+                            urls,
+                            downloads,
+                        )
                 }
         }
         0
@@ -259,7 +230,7 @@ internal suspend fun runInteropClient(host: InteropHost): Int {
 }
 
 /** Where responses are written: `DOWNLOADS/<path>`. */
-private class Downloads(
+internal class Downloads(
     private val host: InteropHost,
     private val directory: String,
 ) {
@@ -270,7 +241,7 @@ private class Downloads(
  * One candidate, so the 0-RTT block below runs exactly once: a raced connect runs it once per attempt
  * (see [QuicResumption.ResumeWithEarlyData]), and the streams it hands out must be the winner's.
  */
-private suspend fun singleCandidate(url: InteropUrl): QuicPeer {
+private suspend fun singleCandidate(url: InteropUrl): QuicPeer.Candidates {
     val address =
         when (val resolution = HostResolver.platform().resolve(url.host)) {
             is Resolution.Resolved -> resolution.candidates.first()
@@ -281,23 +252,23 @@ private suspend fun singleCandidate(url: InteropUrl): QuicPeer {
 }
 
 /**
- * One connection running [block]. A failure inside the block prints the driver's snapshot and flight
- * recording; any failure, the handshake's included, keeps the connection's replay trace.
+ * One connection running [block] in `connectQuic`'s block form. A connection that never connected, or a block that
+ * failed, prints the connection's statistics and keeps its replay trace.
  */
 private suspend fun <T> InteropHost.connection(
     peer: QuicPeer,
     options: QuicOptions,
-    block: suspend QuicScope.() -> T,
+    block: suspend (QuicConnection) -> T,
 ): T {
     val capture = connectionCapture()
-    val result =
+    val connect =
         try {
-            withQuicConnection(peer, capture.options(options), timeout = BLOCK_TIMEOUT) {
+            connectQuicOnCore(peer, capture.options(options), TransportConfig(), CONNECT_TIMEOUT) { connection ->
                 try {
-                    block()
+                    block(connection)
                 } catch (failure: Exception) {
                     if (failure !is CancellationException) {
-                        printDriverState("FAILURE")
+                        printConnectionState("FAILURE", connection)
                         flushOutput()
                     }
                     throw failure
@@ -307,8 +278,46 @@ private suspend fun <T> InteropHost.connection(
             capture.keep()
             throw failure
         }
-    capture.discard()
-    return result
+    return when (connect) {
+        is QuicConnect.Connected -> connect.value.also { capture.discard() }
+        is QuicConnect.NotConnected -> {
+            capture.keep()
+            throw IllegalStateException("not connected: $connect")
+        }
+    }
+}
+
+/** A session cache that hands the first ticket a server issues to [issued]. */
+private class FirstTicket : QuicSessionCache {
+    val issued = CompletableDeferred<QuicSessionTicket>()
+
+    override fun take(server: QuicSessionKey): QuicSessionTicketState = QuicSessionTicketState.NotIssued
+
+    override fun keep(
+        server: QuicSessionKey,
+        ticket: QuicSessionTicket,
+    ) {
+        issued.complete(ticket)
+    }
+
+    override fun restore(
+        server: QuicSessionKey,
+        ticket: QuicSessionTicket,
+    ) = Unit
+}
+
+/** The first connection of `resumption` and `zerortt`: it fetches [url] and answers the ticket the server issued. */
+private suspend fun InteropHost.firstTicket(
+    peer: QuicPeer,
+    options: QuicOptions,
+    url: InteropUrl,
+    downloads: Downloads,
+): QuicSessionTicket {
+    val cache = FirstTicket()
+    return connection(peer, options.copy(sessionStore = QuicSessionStore.Supplied(cache))) {
+        it.download(url, downloads, ReceivedBytes())
+        withTimeout(10.seconds) { cache.issued.await() }
+    }
 }
 
 /** Every request is written in the first flight as 0-RTT; the responses are read once connected. */
@@ -325,22 +334,39 @@ private suspend fun InteropHost.zeroRtt(
             val opened =
                 urls.map { url ->
                     val stream = openStream()
-                    writeRequest(stream, url, bufferFactory)
+                    val request = requestOf(url, bufferFactory)
+                    try {
+                        stream.writeFullyAndShutdownSend(request, 30.seconds)
+                    } finally {
+                        request.freeIfNeeded()
+                    }
                     url to stream
                 }
             early.complete(opened)
         }
-    connection(peer, options.copy(resumption = offer)) {
+    connection(peer, options.copy(resumption = offer)) { connection ->
         val opened = withTimeout(30.seconds) { early.await() }
-        println("resumption=$resumption")
+        println("resumption=${connection.handshake.resumption}")
         coroutineScope {
-            opened.map { (url, stream) -> async { receive(stream, url, downloads, ReceivedBytes()) } }.awaitAll()
+            opened.map { (url, stream) -> async { receiveEarly(stream, url, downloads) } }.awaitAll()
         }
     }
 }
 
+/** A request's bytes in native memory from [factory], ready to send. */
+private fun requestOf(
+    url: InteropUrl,
+    factory: BufferFactory,
+) = factory.allocate(url.path.length + REQUEST_FRAME).apply {
+    writeString("GET ${url.path}\r\n", Charset.UTF8)
+    resetForRead()
+}
+
+/** `GET ` and `\r\n` around the path. */
+private const val REQUEST_FRAME = 6
+
 /** Bytes of response bodies received so far, across every stream of one connection. */
-private class ReceivedBytes {
+internal class ReceivedBytes {
     private val total = AtomicLong(0L)
 
     fun add(count: Int) {
@@ -350,133 +376,16 @@ private class ReceivedBytes {
     fun total(): Long = total.load()
 }
 
-/** What one move came to: the typed answer of its last attempt, or no answer within [MOVE_BUDGET]. */
-private sealed interface MoveOutcome {
-    class Answered(
-        val result: MigrationResult,
-        val attempts: Int,
-    ) : MoveOutcome
-
-    data object Hung : MoveOutcome
-}
-
-/** One move of [ClientMode.ActiveMigration]: which, after how many bytes, what it came to and how long it took. */
-private class Move(
-    val number: Int,
-    val afterBytes: Long,
-    val outcome: MoveOutcome,
-    val tookMillis: Long,
+/** The connection's statistics and whether it is open, each line prefixed with [tag]. */
+internal suspend fun printConnectionState(
+    tag: String,
+    connection: QuicConnection,
 ) {
-    val succeeded: Boolean get() = outcome is MoveOutcome.Answered && outcome.result is MigrationResult.Succeeded
+    println("$tag life ${connection.life()}")
+    println("$tag stats ${connection.stats()}")
 }
 
-private fun MoveOutcome.describe(): String =
-    when (this) {
-        MoveOutcome.Hung -> "Hung (no answer within $MOVE_BUDGET)"
-        is MoveOutcome.Answered ->
-            when (result) {
-                is MigrationResult.Succeeded -> "Succeeded port=${result.localEndpoint.port} attempts=$attempts"
-                is MigrationResult.Unmoved -> "$result attempts=$attempts"
-            }
-    }
-
-/** One move, retrying a [MigrationResult.Unmoved.Failed.NoSpareConnectionId] while the peer may still issue an id. */
-private suspend fun QuicScope.moveOnce(): MoveOutcome =
-    try {
-        withTimeout(MOVE_BUDGET) {
-            var attempts = 1
-            var result = migrate()
-            while (result is MigrationResult.Unmoved.Failed.NoSpareConnectionId && attempts < SPARE_ID_ATTEMPTS) {
-                delay(SPARE_ID_WAIT)
-                attempts++
-                result = migrate()
-            }
-            MoveOutcome.Answered(result, attempts)
-        }
-    } catch (hung: TimeoutCancellationException) {
-        MoveOutcome.Hung
-    }
-
-/**
- * [downloadAll] while moving the connection [MOVES] times, one move each time another [MOVE_EVERY_BYTES]
- * have arrived, so every move happens with response data in flight. Moves stop once the downloads finish.
- */
-private suspend fun QuicScope.downloadAllMigrating(
-    urls: List<InteropUrl>,
-    downloads: Downloads,
-    host: InteropHost,
-) {
-    val received = ReceivedBytes()
-    val moves = mutableListOf<Move>()
-    coroutineScope {
-        val transfer = async { downloadAll(urls, downloads, received) }
-        for (number in 1..MOVES) {
-            val threshold = number * MOVE_EVERY_BYTES
-            while (received.total() < threshold && !transfer.isCompleted) delay(5.milliseconds)
-            if (transfer.isCompleted) break
-            val started = TimeSource.Monotonic.markNow()
-            val afterBytes = received.total()
-            val move = Move(number, afterBytes, moveOnce(), started.elapsedNow().inWholeMilliseconds)
-            moves += move
-            println(
-                "MIGRATION move=${move.number} afterBytes=${move.afterBytes} result=${move.outcome.describe()} " +
-                    "tookMs=${move.tookMillis}",
-            )
-            if (move.outcome is MoveOutcome.Hung) {
-                printDriverState("MIGRATION-HUNG")
-                host.flushOutput()
-                break
-            }
-            // The first move that does not succeed says why: the spare ids, the learned peer path room and
-            // every path, as the driver and quiche see them.
-            if (!move.succeeded && moves.count { !it.succeeded } == 1) printDriverState("MIGRATION-UNMOVED")
-            host.flushOutput()
-        }
-        transfer.await()
-    }
-    val driver = (this as QuicheBackedConnection).quicheDriver
-    val limit =
-        when (val params = driver.peerTransportParams()) {
-            PeerTransportParams.NotYetNegotiated -> "not negotiated"
-            is PeerTransportParams.Negotiated -> params.activeConnIdLimit.toString()
-        }
-    val paths =
-        when (val snapshot = driver.stallSnapshot()) {
-            is Inspected.Read -> {
-                val (left, held) = snapshot.value.paths.partition { it.use == PathUse.Left }
-                "${held.map { it.key.port }} leftPortsRead=${left.map { it.key.port }}"
-            }
-            Inspected.ConnectionGone -> "connection gone"
-        }
-    val succeeded = moves.count { it.succeeded }
-    val leadingSuccesses = moves.takeWhile { it.succeeded }.size
-    val firstUnmoved =
-        moves
-            .filter { !it.succeeded }
-            .take(1)
-            .joinToString { "move ${it.number}: ${it.outcome.describe()}" }
-            .ifEmpty { "none" }
-    println(
-        "MIGRATION-SUMMARY attempted=${moves.size} succeeded=$succeeded consecutive=$leadingSuccesses " +
-            "firstUnmoved=$firstUnmoved " +
-            "peerActiveConnIdLimit=$limit pathPortsHeld=$paths bytes=${received.total()}",
-    )
-    host.flushOutput()
-}
-
-/** The driver's snapshot and flight recording, each line prefixed with [tag]. */
-internal suspend fun QuicScope.printDriverState(tag: String) {
-    val driver = (this as QuicheBackedConnection).quicheDriver
-    println("$tag snapshot ${driver.stallSnapshot()}")
-    val recording =
-        when (val r = driver.flightRecording()) {
-            FlightRecording.Off -> "flight recorder off"
-            is FlightRecording.Recorded -> r.render()
-        }
-    recording.lineSequence().forEach { println("$tag $it") }
-}
-
-private suspend fun QuicScope.downloadAll(
+internal suspend fun QuicConnection.downloadAll(
     urls: List<InteropUrl>,
     downloads: Downloads,
     received: ReceivedBytes,
@@ -489,40 +398,62 @@ private suspend fun QuicScope.downloadAll(
     }
 }
 
-private suspend fun QuicScope.download(
+/**
+ * One request on a stream of its own. At the peer's stream limit the open waits for its MAX_STREAMS
+ * ([QuicOptions.streamOpenPolicy] defaults to UntilClosed): the multiplexing test asks for far more files than a peer
+ * allows streams at once (msquic grants 100), and credit for a finished stream returns only once the peer has seen it
+ * finish.
+ */
+private suspend fun QuicConnection.download(
     url: InteropUrl,
     downloads: Downloads,
     received: ReceivedBytes,
 ) {
-    // At the peer's stream limit this waits for its MAX_STREAMS (QuicOptions.streamOpenPolicy defaults
-    // to UntilClosed): the multiplexing test asks for far more files than a peer allows streams at once
-    // (msquic grants 100), and credit for a finished stream returns only once the peer has seen it finish.
-    val stream = openStream()
-    writeRequest(stream, url, bufferFactory)
-    receive(stream, url, downloads, received)
-}
-
-private suspend fun writeRequest(
-    stream: QuicByteStream,
-    url: InteropUrl,
-    factory: BufferFactory,
-) {
-    val request = "GET ${url.path}\r\n"
-    val buf = factory.allocate(request.length)
-    try {
-        buf.writeString(request, Charset.UTF8)
-        buf.resetForRead()
-        stream.writeFullyAndShutdownSend(buf, 30.seconds)
-    } finally {
-        buf.freeIfNeeded()
-    }
+    openStream { (send, receive) ->
+        val request = requestOf(url, bufferFactory)
+        val written =
+            try {
+                send.writeAndFinish(request, WritePolicy.UntilClosed)
+            } finally {
+                request.freeIfNeeded()
+            }
+        when (written) {
+            StreamWrite.Written -> Unit
+            is StreamWrite.NotWritten -> throw IllegalStateException("the request for ${url.path} was not sent: $written")
+        }
+        receive(receive, url, downloads, received)
+    }.getOrElse { throw IllegalStateException("no stream for ${url.path}: $it") }
 }
 
 private suspend fun receive(
-    stream: QuicByteStream,
+    stream: QuicReceiveStream,
     url: InteropUrl,
     downloads: Downloads,
     received: ReceivedBytes,
+) {
+    val out = downloads.create(url)
+    val end =
+        try {
+            stream.readEach { bytes ->
+                val count = bytes.remaining()
+                out.write(bytes.readByteArray(count))
+                received.add(count)
+            }
+        } finally {
+            out.close()
+        }
+    when (end) {
+        ScopedRead.End.PeerFinished -> Unit
+        is ScopedRead.End.PeerReset, is ScopedRead.End.ConnectionEnded, ScopedRead.DeadlinePassed, is ScopedRead.Broken ->
+            throw IllegalStateException("the response for ${url.path} ended $end")
+    }
+}
+
+/** A response on a stream the 0-RTT block opened, read to its end. */
+private suspend fun receiveEarly(
+    stream: QuicByteStream,
+    url: InteropUrl,
+    downloads: Downloads,
 ) {
     try {
         val out = downloads.create(url)
@@ -531,9 +462,7 @@ private suspend fun receive(
                 when (val r = stream.read()) {
                     is ReadResult.Data ->
                         try {
-                            val count = r.buffer.remaining()
-                            out.write(r.buffer.readByteArray(count))
-                            received.add(count)
+                            out.write(r.buffer.readByteArray(r.buffer.remaining()))
                         } finally {
                             r.buffer.freeIfNeeded()
                         }
