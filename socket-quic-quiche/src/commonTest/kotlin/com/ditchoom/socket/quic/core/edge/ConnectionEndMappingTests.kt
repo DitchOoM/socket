@@ -1,6 +1,7 @@
 package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.socket.NetworkAccess
+import com.ditchoom.socket.ServerCertificateRejection
 import com.ditchoom.socket.quic.LinkClass
 import com.ditchoom.socket.quic.QuicAccessDenial
 import com.ditchoom.socket.quic.QuicAccessRemedy
@@ -15,6 +16,7 @@ import com.ditchoom.socket.quic.QuicHandshakeReached
 import com.ditchoom.socket.quic.QuicRttSample
 import com.ditchoom.socket.quic.QuicSendRefusal
 import com.ditchoom.socket.quic.QuicSocketFault
+import com.ditchoom.socket.quic.ServerCertificateRefusal
 import com.ditchoom.socket.quic.closeReason
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.life.HandshakeProgress
@@ -65,6 +67,7 @@ class ConnectionEndMappingTests {
             ConnEnd.HandshakeSendRefused(progress, SendRefusal.PermissionDenied),
             ConnEnd.AccessDenied(QuicAccessDenial.AndroidPermissionNotHeld),
             ConnEnd.EarlyDataRejected(QuicEarlyDataRejection.DeclinedByPeer, QuicEarlyDataChange.UnidirectionalStreams(4, 1, 2)),
+            ConnEnd.ServerCertificateRefused(ServerCertificateRefusal.Chain(ServerCertificateRejection.RejectedByVerifier("not our key"))),
         )
 
     /** Exhaustive without `else`: a new [ConnEnd] does not compile until it is numbered here and sampled above. */
@@ -89,6 +92,7 @@ class ConnectionEndMappingTests {
             is ConnEnd.HandshakeSendRefused -> 16
             is ConnEnd.AccessDenied -> 17
             is ConnEnd.EarlyDataRejected -> 18
+            is ConnEnd.ServerCertificateRefused -> 19
         }
 
     /** The public variant each end must map to, numbered as [variant] numbers ends. */
@@ -113,6 +117,7 @@ class ConnectionEndMappingTests {
             is QuicConnectionEnd.HandshakeSendRefused -> 16
             is QuicConnectionEnd.AccessDenied -> 17
             is QuicConnectionEnd.EarlyDataRejected -> 18
+            is QuicConnectionEnd.ServerCertificateRefused -> 19
             is QuicConnectionEnd.ReasonOnly -> -1
         }
 
