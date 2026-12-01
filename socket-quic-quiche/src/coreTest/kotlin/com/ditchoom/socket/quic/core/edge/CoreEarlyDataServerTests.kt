@@ -16,6 +16,7 @@ import com.ditchoom.socket.quic.QuicConnectionState
 import com.ditchoom.socket.quic.QuicEarlyDataOutcome
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicOptions
+import com.ditchoom.socket.quic.QuicReceiveStream
 import com.ditchoom.socket.quic.QuicResumption
 import com.ditchoom.socket.quic.QuicResumptionOutcome
 import com.ditchoom.socket.quic.QuicSessionTicket
@@ -337,16 +338,16 @@ class CoreEarlyDataServerTests {
     private suspend fun <R> earlyReconnect(
         port: Int,
         ticket: QuicSessionTicket,
-        onStream: suspend (QuicByteStream) -> R,
+        onStream: suspend (QuicReceiveStream) -> R,
     ): R {
-        val early = CompletableDeferred<QuicByteStream>()
+        val early = CompletableDeferred<QuicReceiveStream>()
         val options =
             clientOptions.copy(
                 resumption =
                     QuicResumption.ResumeWithEarlyData(ticket) {
-                        val stream = openStream()
-                        stream.writeFullyAndShutdownSend(text(EARLY_PAYLOAD), STREAM_DEADLINE)
-                        early.complete(stream)
+                        val (send, receive) = openStream().orFail()
+                        send.sendAndFinish(text(EARLY_PAYLOAD), STREAM_DEADLINE)
+                        early.complete(receive)
                     },
             )
         val client = connectCore(port, loops = loops, options = options)
@@ -367,6 +368,8 @@ class CoreEarlyDataServerTests {
         shutdownSend()
         return readToEnd()
     }
+
+    private suspend fun QuicReceiveStream.readToEnd(): String = readText(STREAM_DEADLINE)
 
     private suspend fun QuicByteStream.readToEnd(): String {
         val sb = StringBuilder()

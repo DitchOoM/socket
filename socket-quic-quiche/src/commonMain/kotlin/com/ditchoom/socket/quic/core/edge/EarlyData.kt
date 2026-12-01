@@ -1,11 +1,13 @@
 package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.socket.quic.QuicByteStream
 import com.ditchoom.socket.quic.QuicCloseCircumstance
 import com.ditchoom.socket.quic.QuicEarlyDataScope
 import com.ditchoom.socket.quic.QuicResumption
+import com.ditchoom.socket.quic.QuicSendStream
 import com.ditchoom.socket.quic.QuicSessionTicket
+import com.ditchoom.socket.quic.QuicStream
+import com.ditchoom.socket.quic.StreamOpen
 import com.ditchoom.socket.quic.core.conn.FirstFlight
 import com.ditchoom.socket.quic.core.conn.Offer
 import com.ditchoom.socket.quic.core.conn.offerSession
@@ -83,15 +85,20 @@ internal suspend fun CoreConnection.runEarlyData(
     }
 }
 
-/** The part of a core connection a [QuicResumption.ResumeWithEarlyData] block sees: its two ways to open a stream. */
+/**
+ * The part of a core connection a [QuicResumption.ResumeWithEarlyData] block sees: its two ways to open a stream, which
+ * open and answer as the public connection's do.
+ */
 private class CoreEarlyDataScope(
     private val connection: CoreConnection,
 ) : QuicEarlyDataScope {
+    private val streams = PublicStreams(connection, connection.codes)
+
     override val bufferFactory: BufferFactory get() = connection.bufferFactory
 
-    override suspend fun openStream(): QuicByteStream = connection.halves.let { it.public(it.openBidirectional()) }
+    override suspend fun openStream(): StreamOpen<QuicStream> = streams.openBoth(connection)
 
-    override suspend fun openUniStream(): QuicByteStream = connection.halves.let { it.public(it.openSendOnly()) }
+    override suspend fun openSendStream(): StreamOpen<QuicSendStream> = streams.openSending(connection)
 }
 
 private fun flightOf(offer: Offer): FirstFlight =

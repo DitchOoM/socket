@@ -17,17 +17,24 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.http3.codec.Http3ReplaySafety
 import com.ditchoom.socket.http3.codec.QpackFieldSectionCodec
 import com.ditchoom.socket.http3.codec.QpackHeaderField
+import com.ditchoom.socket.quic.IncomingStreams
 import com.ditchoom.socket.quic.MigrationPolicy
 import com.ditchoom.socket.quic.QuicByteStream
 import com.ditchoom.socket.quic.QuicEarlyDataOutcome
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicPortBinding
+import com.ditchoom.socket.quic.QuicReceiveStream
 import com.ditchoom.socket.quic.QuicResumption
 import com.ditchoom.socket.quic.QuicResumptionOutcome
 import com.ditchoom.socket.quic.QuicSessionTicket
 import com.ditchoom.socket.quic.QuicSessionTicketState
 import com.ditchoom.socket.quic.QuicTlsConfig
+import com.ditchoom.socket.quic.ScopedRead
+import com.ditchoom.socket.quic.StreamWrite
+import com.ditchoom.socket.quic.connectQuic
+import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.network
+import com.ditchoom.socket.quic.readEach
 import com.ditchoom.socket.quic.withQuicConnection
 import com.ditchoom.socket.quic.withQuicServer
 import com.ditchoom.socket.udp.UdpSocket
@@ -176,29 +183,39 @@ class JvmHttp3EarlyDataTest {
             assertIs<QuicSessionTicketState.Issued>(issued).ticket
         }
 
-    /** Resume with [ticket], writing each of [requests] on its own stream as 0-RTT. */
+    /** Resume with [ticket] on `connectQuic`, writing each of [requests] on its own stream as 0-RTT. */
     private suspend fun <R> earlyRequests(
         port: Int,
         ticket: QuicSessionTicket,
         requests: List<Request>,
-        onStreams: suspend (List<QuicByteStream>) -> R,
+        onStreams: suspend (List<QuicReceiveStream>) -> R,
     ): R {
-        val early = CompletableDeferred<List<QuicByteStream>>()
+        val early = CompletableDeferred<List<QuicReceiveStream>>()
         val options =
             clientOptions.forHttp3().copy(
+                // An HTTP/3 server opens its control and QPACK streams to the client (RFC 9114 §6.2).
+                incomingStreams = IncomingStreams.Accept(),
                 resumption =
                     QuicResumption.ResumeWithEarlyData(ticket) {
                         early.complete(
                             requests.map { request ->
-                                openStream().also { it.writeFullyAndShutdownSend(requestBytes(request)) }
+                                val (send, receive) = openStream().getOrElse { throw AssertionError("no stream for $request: $it") }
+                                assertEquals<StreamWrite>(StreamWrite.Written, send.writeAndFinish(requestBytes(request)), "$request")
+                                receive
                             },
                         )
                     },
             )
-        return withQuicConnection("127.0.0.1", port, options, timeout = STEP) {
-            assertEquals(QuicResumptionOutcome.Resumed(QuicEarlyDataOutcome.Accepted), resumption, "0-RTT must be accepted")
-            onStreams(withTimeout(STEP) { early.await() })
-        }
+        val connect =
+            connectQuic("127.0.0.1", port, options, timeout = STEP) { connection ->
+                assertEquals(
+                    QuicResumptionOutcome.Resumed(QuicEarlyDataOutcome.Accepted),
+                    connection.handshake.resumption,
+                    "0-RTT must be accepted",
+                )
+                onStreams(withTimeout(STEP) { early.await() })
+            }
+        return connect.getOrElse { throw AssertionError("the 0-RTT connect did not complete: $it") }
     }
 
     /** A request HEADERS frame, static QPACK only. */
@@ -234,6 +251,19 @@ class JvmHttp3EarlyDataTest {
                 ReadResult.End, ReadResult.Reset -> break
             }
         }
+        return statusOf(bytes)
+    }
+
+    /** [readStatus] of a response read on a 5.0 stream, to its end. */
+    private suspend fun readStatus(stream: QuicReceiveStream): Int {
+        val bytes = mutableListOf<Byte>()
+        val end = stream.readEach { chunk -> while (chunk.remaining() > 0) bytes += chunk.readByte() }
+        assertEquals<ScopedRead.NoData>(ScopedRead.End.PeerFinished, end, "the response ended after ${bytes.size} bytes")
+        return statusOf(bytes)
+    }
+
+    /** The `:status` of the response HEADERS frame [bytes] start with. */
+    private fun statusOf(bytes: List<Byte>): Int {
         var at = 0
 
         fun varInt(): Long {

@@ -3,7 +3,6 @@
 package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.socket.ServerCertificateRejection
 import com.ditchoom.socket.quic.PeerCertificate
 import com.ditchoom.socket.quic.PlatformChainTrust
@@ -158,7 +157,7 @@ class CorePeerClosesAtOnceTests {
                         resumption =
                             QuicResumption.ResumeWithEarlyData(unusable) {
                                 ran = true
-                                openStream().writeFully(BufferFactory.network().allocate(4).also { it.resetForRead() }, 10.seconds)
+                                openStream().orFail().send.write(BufferFactory.network().allocate(4).also { it.resetForRead() })
                             },
                     )
                 withMintedCoreServer(served, onConnection = {

@@ -268,10 +268,7 @@ internal suspend fun buildLinuxQuicConnection(
             // The driver's cleanup now frees the sockaddr encodings on any exit; a failure from here
             // on owes the channel and the scope, and must not free them a second time.
             progress = ConnectProgress.DriverStarted(udpChannel)
-            val resumption =
-                runEarlyData(quicOptions.resumption, sessionOffer, ConnectionEarlyDataScope(quicConn)) {
-                    quicConn.awaitEstablished(timeout)
-                }
+            val resumption = quicConn.awaitEstablished(timeout)
             // Connection owns teardown via onRelease now — hand ownership over before the pin check so
             // the failure `finally` releases nothing; a pin mismatch tears down via quicConn.close().
             progress = ConnectProgress.ConnectionOwnsTeardown

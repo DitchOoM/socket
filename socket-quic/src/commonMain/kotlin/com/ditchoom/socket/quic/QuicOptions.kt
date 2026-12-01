@@ -446,9 +446,9 @@ data class QuicOptions(
     val trace: QuicTraceCapture? = null,
     /**
      * **Client-side**: the session this connection offers — [QuicResumption.None] for none of the
-     * app's own (the run-to-completion core then offers one [sessionStore] kept), or a ticket an earlier connection received ([QuicScope.sessionTicket]), resumed with
-     * ([QuicResumption.ResumeWithEarlyData]) or without ([QuicResumption.Resume]) 0-RTT data. The
-     * handshake's answer is [QuicScope.resumption].
+     * app's own (the connection then offers one [sessionStore] kept), or a ticket an earlier connection received,
+     * resumed with ([QuicResumption.ResumeWithEarlyData]) or without ([QuicResumption.Resume]) 0-RTT data. The
+     * handshake's answer is [QuicHandshakeFacts.resumption].
      *
      * Every attempt of a connect offers it, and a raced connect makes several — so a
      * [QuicResumption.ResumeWithEarlyData] block runs once per attempt. See its documentation.
