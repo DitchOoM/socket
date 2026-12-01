@@ -5,8 +5,7 @@ import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.socket.quic.MigrationPolicy
 import com.ditchoom.socket.quic.PinnedRadioUnavailable
-import com.ditchoom.socket.quic.QuicCloseException
-import com.ditchoom.socket.quic.QuicConnectionEnd
+import com.ditchoom.socket.quic.PinnedRadioUnavailableException
 import com.ditchoom.socket.quic.core.conn.AccessGuard
 import com.ditchoom.socket.quic.core.conn.MismatchResponse
 import com.ditchoom.socket.quic.core.loop.LoopSet
@@ -29,8 +28,8 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * A pinned connect whose radio never answers ends at the connect's one deadline as
- * [QuicConnectionEnd.HandshakeTimedOut], every time: the radio's wait keeps no timer of its own that could race it.
+ * A pinned connect whose radio never answers ends at the connect's one deadline as its radio not attached, every time:
+ * the radio's wait keeps no timer of its own that could race it.
  */
 class CorePinnedRadioDeadlineTests {
     private val loops = LoopSet(1, stack = testNetStack)
@@ -55,8 +54,9 @@ class CorePinnedRadioDeadlineTests {
                             release = {},
                         )
                     }
-                val ended = assertFailsWith<QuicCloseException>("round $round") { withTimeout(HANG_GUARD) { connect(silent) } }
-                assertIs<QuicConnectionEnd.HandshakeTimedOut>(ended.end, "round $round")
+                val ended = assertFailsWith<PinnedRadioUnavailableException>("round $round") { withTimeout(HANG_GUARD) { connect(silent) } }
+                assertEquals(NetworkKind.Cellular, ended.radio, "round $round")
+                assertIs<PinnedRadioUnavailable.NotAttached>(ended.reason, "round $round")
                 assertEquals(listOf(Duration.INFINITE), bounds.toList(), "round $round: the radio's wait has no bound of its own")
             }
         }
