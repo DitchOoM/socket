@@ -143,7 +143,7 @@ private fun composed(
                     is PacingRule.Unpaced -> Pacing.Unpaced
                     is PacingRule.ByQuiche ->
                         when (turnClock.base()) {
-                            is ClockBase.Libquiche -> Pacing.ByQuiche(Pacer(r, turnClock.firstVerdict()))
+                            is ClockBase.Libquiche -> Pacing.ByQuiche(Pacer(r, turnClock.firstVerdict(), earlyFlightOf(side, q)))
                             is ClockBase.Own -> Pacing.Unpaced
                         }
                 },
@@ -260,4 +260,14 @@ private fun ConnSide.role(): QuicRole =
     when (this) {
         is ConnSide.Client -> QuicRole.Client
         is ConnSide.Server -> QuicRole.Server
+    }
+
+/** A client's 0-RTT flight leaves unpaced; a server's datagrams are all paced. */
+private fun earlyFlightOf(
+    side: ConnSide,
+    q: QuicheConnRef,
+): EarlyFlight =
+    when (side) {
+        is ConnSide.Client -> EarlyFlight(EarlySource.Quiche(q))
+        is ConnSide.Server -> EarlyFlight(EarlySource.None)
     }

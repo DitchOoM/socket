@@ -1,11 +1,9 @@
-@file:OptIn(ExperimentalDatagramApi::class)
-
 package com.ditchoom.socket.quic
 
-import com.ditchoom.buffer.flow.ExperimentalDatagramApi
 import com.ditchoom.socket.testkit.walk.BuildRevision
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import kotlin.system.exitProcess
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -40,8 +38,7 @@ fun main(args: Array<String>) {
     // 0 = let the OS assign a free port. "The port is taken" is not a network condition worth
     // modelling — it is an artifact of choosing a constant, and a pinned port wedges the next run
     // whenever a previous server outlives it. The bound port is read back below and printed, so the
-    // caller discovers it rather than assuming it. Defaults to 0 for the same reason the shared test
-    // suites bind `withQuicServer(port = 0, …)`: never identify a socket by a bare constant.
+    // caller discovers it rather than assuming it. Never identify a socket by a bare constant.
     val requestedPort = if (args.size == 3) args[2].toInt() else 0
     val quicOptions =
         QuicOptions(
@@ -58,16 +55,22 @@ fun main(args: Array<String>) {
     println(startLine(requestedPort))
     System.out.flush()
 
-    runBlocking(Dispatchers.IO) {
-        withQuicServer(port = requestedPort, tlsConfig = tlsConfig, quicOptions = quicOptions) {
-            // `port` here is the scope's *bound* port, not what we asked for — with requestedPort = 0
-            // the OS picks, and this is the only place the choice becomes knowable. The caller parses
-            // it off this line, so the two sides never share a hardcoded constant.
-            println("READY port=$port")
-            System.out.flush()
-
-            // Accept connections — each runs in its own coroutine scope
-            connections { echoConnection(quicOptions) }
+    val served =
+        runBlocking(Dispatchers.IO) {
+            serveQuicOnCore(requestedPort, "::", tlsConfig, quicOptions) { listener ->
+                // The listener's *bound* port, not what was asked for: with requestedPort = 0 the OS picks, and this is
+                // the only place the choice becomes knowable. The caller parses it off this line, so the two sides
+                // never share a hardcoded constant.
+                println("READY port=${listener.port}")
+                System.out.flush()
+                listener.handleConnections(::echoConnection)
+            }
+        }
+    when (served) {
+        is QuicServe.Serving -> Unit
+        is QuicServe.NotServing -> {
+            System.err.println("not serving: $served")
+            exitProcess(1)
         }
     }
 }

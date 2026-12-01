@@ -3,7 +3,6 @@ package com.ditchoom.socket.quic.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.use
 import com.ditchoom.socket.quic.ApiQuicConfigCalls
-import com.ditchoom.socket.quic.HandshakePolicy
 import com.ditchoom.socket.quic.QuicConfigCalls
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicRole
@@ -13,7 +12,6 @@ import com.ditchoom.socket.quic.clientAlpnOffer
 import com.ditchoom.socket.quic.core.conn.HandshakeRule
 import com.ditchoom.socket.quic.encodeAlpnList
 import com.ditchoom.socket.quic.loadTrustAnchors
-import kotlin.time.Duration
 
 /** A quiche config call a client config is built with, by its name. */
 internal enum class ConfigCallName {
@@ -167,13 +165,3 @@ private class RecordedCalls : QuicConfigCalls {
 }
 
 private const val QUIC_V1 = 1
-
-/**
- * [this] with its handshake bound by [timeout] too: the connect's timeout is the handshake's deadline, held by the
- * connection's loop, which ends a handshake past it as [com.ditchoom.socket.quic.QuicConnectionEnd.HandshakeTimedOut].
- */
-internal fun QuicOptions.handshakeWithin(timeout: Duration): QuicOptions =
-    when (val policy = handshakePolicy) {
-        is HandshakePolicy.Bounded -> if (policy.bound <= timeout) this else copy(handshakePolicy = HandshakePolicy.Bounded(timeout))
-        is HandshakePolicy.UntilClosed -> if (timeout.isInfinite()) this else copy(handshakePolicy = HandshakePolicy.Bounded(timeout))
-    }

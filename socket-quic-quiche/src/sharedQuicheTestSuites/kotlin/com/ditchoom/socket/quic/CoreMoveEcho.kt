@@ -1,0 +1,86 @@
+package com.ditchoom.socket.quic
+
+import com.ditchoom.buffer.Charset
+import com.ditchoom.socket.quic.core.edge.CoreClient
+import com.ditchoom.socket.quic.core.edge.public
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
+import kotlin.time.Duration.Companion.seconds
+
+/** What one stream echoed before a move of its connection, what the move came to, and what the stream echoed after. */
+internal class MoveEcho(
+    val before: String,
+    val outcome: MoveOutcome,
+    val after: String,
+)
+
+/**
+ * Connects to the echo server at [host]:[port], echoes `before` on a stream, moves the connection toward the address
+ * [bind] names for it ([moveOnce]), and echoes `after` on the same stream: an active migration (RFC 9000 §9) the stream
+ * outlives.
+ */
+internal suspend fun echoAcrossAMove(
+    host: String,
+    port: Int,
+    options: QuicOptions,
+    bind: (CoreClient) -> PathKey,
+): MoveEcho {
+    val client = connectCoreClient(host, port, "localhost", options, CONNECT)
+    return client.connection.public().asBlock { connection ->
+        connection
+            .openStream { (send, receive) ->
+                val before = echoOnce(connection, send, receive, "before")
+                val outcome = moveOnce(client, bind(client))
+                MoveEcho(before, outcome, echoOnce(connection, send, receive, "after"))
+            }.getOrElse { throw AssertionError("no stream: $it") }
+    }
+}
+
+/** An echo server ([echoConnection]) on [host] for [block], which is handed its port. */
+internal suspend fun <R> withEchoListener(
+    host: String,
+    tls: QuicTlsConfig,
+    options: QuicOptions,
+    block: suspend (Int) -> R,
+): R =
+    serveQuicOnCore(0, host, tls, options) { listener ->
+        coroutineScope {
+            val serving = launch { listener.handleConnections(::echoConnection) }
+            try {
+                block(listener.port)
+            } finally {
+                serving.cancel()
+            }
+        }
+    }.getOrElse { throw AssertionError("not serving: $it") }
+
+/** Writes [text] and reads until as many bytes came back; answers what came back. */
+private suspend fun echoOnce(
+    connection: QuicConnection,
+    send: QuicSendStream,
+    receive: QuicReceiveStream,
+    text: String,
+): String {
+    val out = connection.bufferFactory.allocate(text.length)
+    try {
+        out.writeString(text, Charset.UTF8)
+        out.resetForRead()
+        val written = send.write(out)
+        if (written != StreamWrite.Written) throw AssertionError("'$text' was not written: $written")
+    } finally {
+        out.freeNativeMemory()
+    }
+    val echoed = StringBuilder()
+    withTimeout(ECHO) {
+        while (echoed.length < text.length) {
+            receive
+                .read { echoed.append(it.readString(it.remaining(), Charset.UTF8)) }
+                .getOrElse { throw AssertionError("the echo of '$text' ended $it after '$echoed'") }
+        }
+    }
+    return echoed.toString()
+}
+
+private val CONNECT = 10.seconds
+private val ECHO = 5.seconds

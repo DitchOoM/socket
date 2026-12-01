@@ -1,18 +1,18 @@
 package com.ditchoom.socket.quic
 
+import com.ditchoom.socket.TransportConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlin.test.Test
-import kotlin.test.assertTrue
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.seconds
 
 /**
  * End-to-end integration tests against real QUIC servers.
  *
- * Tests gracefully skip on platforms where the native lib isn't available.
- * Uses scope-based [withQuicConnection] — if the block runs, the connection
- * is established.
+ * A connect answers its outcome as a value: the block runs only once the connection is established.
  */
 class QuicIntegrationTests {
     private val quicOptions = QuicOptions(alpnProtocols = listOf("h3"))
@@ -21,13 +21,12 @@ class QuicIntegrationTests {
     fun connectionTimeout_onUnreachableHost() =
         runTest(timeout = 30.seconds) {
             withContext(Dispatchers.Default) {
-                try {
-                    withQuicConnection("192.0.2.1", 443, quicOptions, timeout = 2.seconds) {
-                        assertTrue(false, "Expected timeout or connection error")
-                    }
-                } catch (_: Throwable) {
-                    // Expected: timeout or no native lib available — both fine.
-                }
+                // A documentation address (RFC 5737) routes nowhere: the connect answers why it did not connect, as a value,
+                // within its timeout, and the block never runs.
+                var ran = false
+                val connect = connectQuicOnCore(QuicPeer.Named("192.0.2.1", 443), quicOptions, TransportConfig(), 2.seconds) { ran = true }
+                assertIs<QuicConnect.NotConnected>(connect, "a connect to an unreachable host connected: $connect")
+                assertFalse(ran, "the block ran for an unreachable host")
             }
         }
 }

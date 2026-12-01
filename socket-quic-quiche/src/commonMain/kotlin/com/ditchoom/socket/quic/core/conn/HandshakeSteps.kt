@@ -46,11 +46,11 @@ internal fun ConnParts.handshakeStep(
         HandshakeStep.JustEstablished -> {
             paths.established()
             checkOnCompletion()
-            established(now)
+            established(now, TicketTaken.AtReport)
             HandshakeServe.Open
         }
         HandshakeStep.Established -> {
-            established(now)
+            established(now, TicketTaken.Now)
             HandshakeServe.Open
         }
         HandshakeStep.DeadlinePassed -> HandshakeServe.DeadlinePassed
@@ -126,6 +126,7 @@ private fun ConnParts.report(
     val report = handshake.report(now, paths.read(), outcome())
     sink.established(report)
     handshake.reported(report.facts)
+    takeTicket()
 }
 
 /** Whether a handshake that completed in the serve that ends its connection is reported before the end. */
@@ -264,10 +265,24 @@ private fun ConnParts.early() =
             }
     }
 
-private fun ConnParts.established(now: Nanos) {
+/** When a client takes its server's ticket: in the serve that completed the handshake, once its completion is reported. */
+private enum class TicketTaken { Now, AtReport }
+
+private fun ConnParts.established(
+    now: Nanos,
+    ticket: TicketTaken,
+) {
     wakeStreams(Arrival.Confirmed)
     slots.datagrams.wake(now)
     slots.keepAlive.step(now)
+    when (ticket) {
+        TicketTaken.Now -> takeTicket()
+        TicketTaken.AtReport -> Unit
+    }
+}
+
+/** A client's first session ticket, and its server's first NEW_TOKEN token, go up once quiche holds them. */
+private fun ConnParts.takeTicket() =
     when (val r = slots.resumption) {
         is Resumption.Server -> Unit
         is Resumption.Client -> {
@@ -275,7 +290,6 @@ private fun ConnParts.established(now: Nanos) {
             r.session.takeToken()
         }
     }
-}
 
 private fun ConnParts.outcome(): QuicResumptionOutcome =
     when (val r = slots.resumption) {

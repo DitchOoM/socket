@@ -160,7 +160,7 @@ internal sealed interface HarnessEndpointResolution {
  * ## Why not just pin a port
  * A fixed port is a machine-wide singleton. A server that outlives its run holds it, and the next run
  * fails with "address in use" — a failure mode that exists only because a constant was chosen. It also
- * forbids two suites running at once. The shared test suites already bind `withQuicServer(port = 0, …)`
+ * forbids two suites running at once. The shared test suites already serve on port 0
  * for the same reason; this brings the Android harness in line.
  *
  * ## Why not just pin a host either

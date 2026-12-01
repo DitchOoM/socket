@@ -35,7 +35,6 @@ internal class ServerCheck(
     ) {
         try {
             connection.runEarlyData(resumption, offer) {
-                // The connect's timeout is the handshake's deadline, which the connection's loop holds and ends it at.
                 connection.established()
                 verify(serverName, options, budget)
             }

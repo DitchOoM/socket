@@ -19,22 +19,29 @@ import com.ditchoom.socket.quic.core.conn.HandshakeRule
 import com.ditchoom.socket.quic.core.conn.KeepAliveRule
 import com.ditchoom.socket.quic.core.conn.Overflow
 import com.ditchoom.socket.quic.core.conn.PtoRule
+import com.ditchoom.socket.quic.core.conn.nearer
 import com.ditchoom.socket.quic.core.conn.quicheHandOff
 import com.ditchoom.socket.quic.core.life.CloseChoice
 import com.ditchoom.socket.quic.core.life.DrainUntil
 import com.ditchoom.socket.quic.core.time.Span
 import com.ditchoom.socket.transport.NetworkId
 import com.ditchoom.socket.transport.NetworkKind
+import kotlin.time.Duration
 
-/** The handshake rule of a client whose default network's first hop is [observed]. */
+/**
+ * The handshake rule of a client whose default network's first hop is [observed]. Its bound is the nearer of the
+ * handshake policy's and the connect's [timeout], which bounds each candidate's handshake: the connection ends as a
+ * handshake timeout at whichever passes first.
+ */
 internal fun clientHandshakeRule(
     options: QuicOptions,
     observed: LinkClass,
-): HandshakeRule = handshakeRule(options, observed, HandshakeRule.priorOf(observed))
+    timeout: Duration,
+): HandshakeRule = handshakeRule(options, observed, HandshakeRule.priorOf(observed), HandshakeBound.of(timeout))
 
 /** The handshake rule of a server: it cannot know a client's link, so its prior is RFC 9002's unless one is known. */
 internal fun serverHandshakeRule(options: QuicOptions): HandshakeRule =
-    handshakeRule(options, LinkClass.Unknown, HandshakeRule.RFC9002_PRIOR_NANOS)
+    handshakeRule(options, LinkClass.Unknown, HandshakeRule.RFC9002_PRIOR_NANOS, HandshakeBound.UntilClosed)
 
 /**
  * What a close with NO_ERROR asks for, from [QuicOptions.closeLinger]: waiting for acknowledgement is limited to
@@ -132,12 +139,13 @@ private fun handshakeRule(
     options: QuicOptions,
     observed: LinkClass,
     observedPriorNanos: Long,
+    connect: HandshakeBound,
 ): HandshakeRule {
     val bound =
         when (val policy = options.handshakePolicy) {
-            is HandshakePolicy.Bounded -> HandshakeBound.Bounded(policy.bound.inWholeNanoseconds)
+            is HandshakePolicy.Bounded -> HandshakeBound.of(policy.bound)
             is HandshakePolicy.UntilClosed -> HandshakeBound.UntilClosed
-        }
+        }.nearer(connect)
     return when (val pacing = options.handshakePacing) {
         is HandshakePacing.Rfc9002 -> HandshakeRule(PtoRule.Rfc9002, bound, observed)
         is HandshakePacing.Adaptive -> {
