@@ -81,14 +81,7 @@ internal sealed interface PeerChain {
                     is PeerCertPosition.InChain -> position.index
                 }
             if (index !in certificates.indices) return 0
-            val view = certificates[index].slice()
-            val length = view.remaining()
-            if (length <= capacity) {
-                der.position(0)
-                der.write(view)
-                der.position(0)
-            }
-            return length
+            return copyCertificate(certificates[index], der, capacity)
         }
 
         /** The certificates' count: none means the peer presented no chain. */
@@ -102,23 +95,69 @@ internal sealed interface PeerChain {
         fun leaf(): LeafCert = copiedLeaf(certificates[0])
     }
 
-    /** The chain could not be copied whole, as [gap] says; nothing of it is kept. */
+    /** The chain could not be copied whole, as [gap] says; of it only its [leaf] is kept, for a pin to read. */
     class Incomplete(
         val gap: ChainGap,
-    ) : PeerChain
+        val leaf: LeafPart,
+    ) : PeerChain {
+        /** Copies the leaf into [der] at 0 when it fits in [capacity]; its length either way, or 0 when none was read. */
+        fun copyLeaf(
+            der: PlatformBuffer,
+            capacity: Int,
+        ): Int =
+            when (leaf) {
+                is LeafPart.Copied -> copyCertificate(leaf.certificate, der, capacity)
+                is LeafPart.TooLarge -> leaf.length
+                is LeafPart.Absent -> 0
+            }
+    }
+}
+
+/** The leaf of a chain not copied whole: copied, over [MAX_CERT_CAPACITY] at [TooLarge.length] bytes, or not read. */
+internal sealed interface LeafPart {
+    class Copied(
+        val certificate: PlatformBuffer,
+    ) : LeafPart
+
+    class TooLarge(
+        val length: Int,
+    ) : LeafPart
+
+    data object Absent : LeafPart
+}
+
+/** Copies [certificate] into [der] at 0 when it fits in [capacity]; its length either way (quiche's snprintf contract). */
+private fun copyCertificate(
+    certificate: PlatformBuffer,
+    der: PlatformBuffer,
+    capacity: Int,
+): Int {
+    val view = certificate.slice()
+    val length = view.remaining()
+    if (length <= capacity) {
+        der.position(0)
+        der.write(view)
+        der.position(0)
+    }
+    return length
 }
 
 /** Frees what [this] chain holds. */
 internal fun PeerChain.free() =
     when (this) {
         is PeerChain.Copied -> release()
-        is PeerChain.NotCopied, is PeerChain.Incomplete -> Unit
+        is PeerChain.Incomplete ->
+            when (val leaf = leaf) {
+                is LeafPart.Copied -> leaf.certificate.freeNativeMemory()
+                is LeafPart.TooLarge, is LeafPart.Absent -> Unit
+            }
+        is PeerChain.NotCopied -> Unit
     }
 
 /**
  * Inside, once, at completion, as [source] says. Each certificate's length is asked with no room at [probe], which quiche
  * then never writes; one past [MAX_CHAIN_LENGTH] is asked for, so a longer chain is seen as such. What was copied is
- * freed unless the whole chain was, whatever ends the copy.
+ * freed unless the whole chain was, whatever ends the copy, but for the leaf a chain not copied whole keeps.
  */
 internal fun peerChainOf(
     source: ChainSource,
@@ -129,7 +168,7 @@ internal fun peerChainOf(
         is ChainSource.NotAsked -> PeerChain.NotCopied
         is ChainSource.Copied -> {
             val kept = ArrayList<PlatformBuffer>()
-            var chain: PeerChain = PeerChain.Incomplete(ChainGap.Unreadable)
+            var chain: PeerChain = PeerChain.Incomplete(ChainGap.Unreadable, LeafPart.Absent)
             try {
                 chain = copyInto(kept, q, probe, source.factory)
                 chain
@@ -148,8 +187,11 @@ private fun copyInto(
     for (index in 0..MAX_CHAIN_LENGTH) {
         val length = q.api.connPeerCertChainAt(q.handle, index, probe.address, 0)
         if (length <= 0) break
-        if (index == MAX_CHAIN_LENGTH) return PeerChain.Incomplete(ChainGap.TooLong)
-        if (length > MAX_CERT_CAPACITY) return PeerChain.Incomplete(ChainGap.TooLarge(length))
+        if (index == MAX_CHAIN_LENGTH) return PeerChain.Incomplete(ChainGap.TooLong, leafOf(kept))
+        if (length > MAX_CERT_CAPACITY) {
+            val leaf = if (index == 0) LeafPart.TooLarge(length) else leafOf(kept)
+            return PeerChain.Incomplete(ChainGap.TooLarge(length), leaf)
+        }
         val certificate = factory.allocate(length)
         kept += certificate
         val read =
@@ -157,12 +199,15 @@ private fun copyInto(
                 is ReadAddress.NotAddressable -> 0
                 is ReadAddress.At -> q.api.connPeerCertChainAt(q.handle, index, at.address, length)
             }
-        if (read != length) return PeerChain.Incomplete(ChainGap.Unreadable)
+        if (read != length) return PeerChain.Incomplete(ChainGap.Unreadable, if (index == 0) LeafPart.Absent else leafOf(kept))
         certificate.position(0)
         certificate.setLimit(length)
     }
     return PeerChain.Copied(kept.toList())
 }
+
+/** The leaf, the first of [kept], taken out of it: the incomplete chain keeps it, and the copy frees the rest. */
+private fun leafOf(kept: MutableList<PlatformBuffer>): LeafPart = LeafPart.Copied(kept.removeAt(0))
 
 /**
  * Inside, once, at completion: a copy of the peer's leaf certificate, from [chain] when it was copied and from

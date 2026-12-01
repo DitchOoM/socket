@@ -8,6 +8,7 @@ import com.ditchoom.socket.quic.MAX_CERT_CAPACITY
 import com.ditchoom.socket.quic.MAX_CHAIN_LENGTH
 import com.ditchoom.socket.quic.PeerCertPosition
 import com.ditchoom.socket.quic.core.conn.ChainGap
+import com.ditchoom.socket.quic.core.conn.LeafPart
 import com.ditchoom.socket.quic.core.conn.PeerChain
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -15,7 +16,8 @@ import kotlin.test.assertFailsWith
 
 /**
  * A client's kept chain is read only while kept whole, freed exactly once whichever of its arrival and its letting go
- * comes first, and every way of not being kept whole reads as the rejection a check of it comes to.
+ * comes first, and every way of not being kept whole reads, for a certificate of the chain, as the rejection a check of
+ * it comes to.
  */
 class KeptChainTests {
     private val factory = FreeCountingFactory(BufferFactory.deterministic(), setOf(FreeCountingFactory.Site.Core))
@@ -24,7 +26,7 @@ class KeptChainTests {
     fun aKeptChainIsReadAndFreedOnceWhenLetGo() {
         val kept = KeptChain()
         kept.keep(PeerChain.Copied(listOf(certificate(LEAF))))
-        assertEquals(LEAF, kept.copy(PeerCertPosition.Leaf, BufferFactory.deterministic().allocate(LEAF), LEAF))
+        assertEquals(LEAF, kept.copy(PeerCertPosition.InChain(0), BufferFactory.deterministic().allocate(LEAF), LEAF))
         kept.letGo()
         kept.letGo()
         assertEquals(listOf(1), factory.edgeBuffers().map { it.frees.get() }, "freed once, however often let go")
@@ -54,20 +56,23 @@ class KeptChainTests {
         assertEquals(ServerCertificateRejection.NoPeerCertificate, rejectionOf(kept(PeerChain.NotCopied)), "none copied")
         assertEquals<ServerCertificateRejection>(
             ServerCertificateRejection.ChainTooLong(MAX_CHAIN_LENGTH),
-            rejectionOf(kept(PeerChain.Incomplete(ChainGap.TooLong))),
+            rejectionOf(kept(PeerChain.Incomplete(ChainGap.TooLong, LeafPart.Absent))),
         )
         assertEquals<ServerCertificateRejection>(
             ServerCertificateRejection.CertificateTooLarge(MAX_CERT_CAPACITY + 1, MAX_CERT_CAPACITY),
-            rejectionOf(kept(PeerChain.Incomplete(ChainGap.TooLarge(MAX_CERT_CAPACITY + 1)))),
+            rejectionOf(kept(PeerChain.Incomplete(ChainGap.TooLarge(MAX_CERT_CAPACITY + 1), LeafPart.Absent))),
         )
-        assertEquals(ServerCertificateRejection.NoPeerCertificate, rejectionOf(kept(PeerChain.Incomplete(ChainGap.Unreadable))))
+        assertEquals(
+            ServerCertificateRejection.NoPeerCertificate,
+            rejectionOf(kept(PeerChain.Incomplete(ChainGap.Unreadable, LeafPart.Absent))),
+        )
     }
 
     private fun kept(chain: PeerChain) = KeptChain().also { it.keep(chain) }
 
     private fun rejectionOf(kept: KeptChain): ServerCertificateRejection =
         assertFailsWith<ServerCertificateRejectedException> {
-            kept.copy(PeerCertPosition.Leaf, BufferFactory.deterministic().allocate(LEAF), LEAF)
+            kept.copy(PeerCertPosition.InChain(0), BufferFactory.deterministic().allocate(LEAF), LEAF)
         }.rejection
 
     /** A certificate of [size] bytes, from a core frame of the counting factory, so its frees are counted. */
