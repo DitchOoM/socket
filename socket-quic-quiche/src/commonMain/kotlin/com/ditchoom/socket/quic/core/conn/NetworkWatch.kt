@@ -16,6 +16,9 @@ internal enum class NetworkChange {
 
     /** A usable network without the local address the connection's socket is bound to, which it does not follow. */
     Moved,
+
+    /** The network the connection's socket is pinned to is gone: the socket carries nothing more, and nothing moves it. */
+    PinnedLost,
 }
 
 /** What a connection does about a change. */
@@ -28,6 +31,9 @@ internal enum class NetworkStep {
 
     /** The connection cannot go on from its socket: it ends now. */
     End,
+
+    /** The network its pinned socket is on is gone: it ends now, as [ConnEnd.NetworkLost]. */
+    Lost,
 }
 
 /** Whether the network monitor last reported a usable network. */
@@ -54,6 +60,10 @@ internal class NetworkWatch {
                 NetworkStep.Wait
             }
             NetworkChange.Moved -> NetworkStep.End
+            NetworkChange.PinnedLost -> {
+                watch = Watch.Unusable
+                NetworkStep.Lost
+            }
         }
 
     /** The socket moved to a new local address: there is a usable network. */

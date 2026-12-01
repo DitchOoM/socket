@@ -204,7 +204,7 @@ private suspend fun coreServe(
     starter: (Loop, String) -> LoopStart = ::startLoop,
 ): CoreServer {
     // Before the setup lane, a socket or a file: a serve whose option values cannot be honoured opens nothing.
-    verdictOn(options).orRefuse()
+    verdictOn(options, radios = RadioSource.None).orRefuse()
     return withContext(setupLane) {
         ServerSetup(
             port,

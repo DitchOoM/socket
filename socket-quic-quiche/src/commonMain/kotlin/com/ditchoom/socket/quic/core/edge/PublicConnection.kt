@@ -83,7 +83,7 @@ internal class CoreQuicConnection(
     override fun life(): QuicConnectionLife =
         when (val end = core.end()) {
             is EdgeEnd.Open -> QuicConnectionLife.Open
-            is EdgeEnd.Ended -> QuicConnectionLife.Ended(publicEndOf(end.end))
+            is EdgeEnd.Ended -> QuicConnectionLife.Ended(publicEndOf(end.end), end.network)
         }
 
     /** The end, once a lent channel the connection rode is free again: the next connect on it succeeds at once. */
@@ -187,7 +187,7 @@ private fun notOpened(answer: OpenAnswer.Failed): StreamOpen.NotOpened =
         is Raised.WriteRefused, is Raised.ReadRefused, is Raised.Thrown, is Raised.Typed, is Raised.StreamClosed, is Raised.ReadInProgress,
         is Raised.NoSuchDirection, is Raised.NotNative, is Raised.FactoryNotNative, is Raised.RouteUnresolved,
         is Raised.LoopsClosed, is Raised.StreamsHandled, is Raised.SocketRefused, is Raised.SpecLayoutRefused,
-        is Raised.NetworkRefused, is Raised.AccessDenied, is Raised.ChainRefused,
+        is Raised.NetworkRefused, is Raised.RadioUnavailable, is Raised.AccessDenied, is Raised.ChainRefused,
         -> raise(failure, answer.during)
     }
 

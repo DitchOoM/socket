@@ -17,6 +17,7 @@ import com.ditchoom.socket.quic.core.observe.traced
 import com.ditchoom.socket.quic.core.sched.RefusalNews
 import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.core.udp.ReceiveBatch
+import com.ditchoom.socket.quic.core.udp.SocketPin
 import com.ditchoom.socket.quic.core.udp.SocketTicket
 
 /** Which of an endpoint's sockets a poller slot reports: the carrying one, or the second one opened beside it. */
@@ -58,6 +59,13 @@ internal sealed interface Route {
         val out: OwnBatch,
     ) : Route
 }
+
+/** How the first socket is pinned: as a client's connect opened it, which its cell first reads; a server's on the default route. */
+internal fun Route.firstPin(): SocketPin =
+    when (this) {
+        is Route.Fixed -> carried.read().pin
+        is Route.Demux -> SocketPin.Default
+    }
 
 /** Whether the connection, or the server, this route carries has ended. */
 internal fun Route.ended(): Boolean =

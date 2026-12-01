@@ -18,6 +18,7 @@ internal object SocketOpening {
         ceiling: UdpBatching,
         maxDatagrams: Int,
         gro: GroRequest,
+        network: NativeNetwork = NativeNetwork.Default,
     ): NativeOpened {
         val reported = shim.specLayout()
         if (reported != SpecLayout.FINGERPRINT) {
@@ -37,7 +38,7 @@ internal object SocketOpening {
         }
         spec.putInt(SpecLayout.RCVBUF, receiveBytes)
         spec.putInt(SpecLayout.SNDBUF, sendBytes)
-        putNetwork(spec, NativeNetwork.Default)
+        putNetwork(spec, network)
         val fd = shim.udpOpenSocket(spec.address)
         if (fd < 0) return NativeOpened.Refused(SocketRefusal.of(-fd))
         val applied = applyOptions(shim, fd, spec.intAt(SpecLayout.BIND), request)

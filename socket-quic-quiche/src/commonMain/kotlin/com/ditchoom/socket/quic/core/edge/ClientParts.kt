@@ -97,13 +97,13 @@ internal class ClientParts(
 
     /** The server's certificates the handshake copies for the connect's check. */
     val chain = KeptChain()
-    private val edge = EdgeState(alpn.owner, capture, w.tickets, ChainHome.Kept(chain))
+    private val edge = EdgeState(alpn.owner, capture, w.tickets, ChainHome.Kept(chain), w.sight)
 
     /** What the connection's silence watch says of its path, and which socket carries it: both wake its network feed. */
     val news = PathNewsCell()
 
     /** Which socket carries the connection, as the loop publishes it; the connect's socket until the loop says otherwise. */
-    val carried = CarriedCell(news.wake, Carried(SocketTicket.FIRST, w.socket.local(), w.openedOn))
+    val carried = CarriedCell(news.wake, Carried(SocketTicket.FIRST, w.socket.local(), w.openedOn, w.pin))
 
     /**
      * The standby link the caller last asked the connection to keep, which its network feed takes up; shut where none
@@ -236,8 +236,8 @@ internal class ClientParts(
     /**
      * Any thread, after [start]: a second socket opens on [bind]'s address, on [network], assumed to have a round trip
      * of [prior], once the connection can probe the path from there; the connection migrates to it once the path
-     * validates, the old socket carrying until then. A connection on a lent socket is refused here, at once: no socket
-     * can replace the caller's.
+     * validates, the old socket carrying until then. A connection on a lent socket, or pinned to its radio's network, is
+     * refused here, at once: no socket can replace the caller's, and a pinned one never leaves its network.
      */
     fun migrate(
         bind: PathKey,
@@ -246,10 +246,14 @@ internal class ClientParts(
         named: NetworkId = network,
         need: Need = Need.Required,
     ): MoveAsk =
-        when (ownership) {
-            is SocketOwnership.Owned ->
-                MoveAsk.Asked.also { conn.submit(MoveWantedWork(MoveWanted(bind, prior, network, named, need = need))) }
-            is SocketOwnership.Lent -> LENT_REFUSED
+        when (w.pin) {
+            is SocketPin.Network -> PINNED_REFUSED
+            is SocketPin.Default ->
+                when (ownership) {
+                    is SocketOwnership.Owned ->
+                        MoveAsk.Asked.also { conn.submit(MoveWantedWork(MoveWanted(bind, prior, network, named, need = need))) }
+                    is SocketOwnership.Lent -> LENT_REFUSED
+                }
         }
 
     /** Any thread, after [start]: the standby link was let go, so a move onto it not yet carrying is given up. */
@@ -270,6 +274,7 @@ internal class ClientParts(
 
     private companion object {
         val LENT_REFUSED = MoveAsk.Refused(MoveRefusal.SocketLent)
+        val PINNED_REFUSED = MoveAsk.Refused(MoveRefusal.Pinned)
 
         const val MAX_ALPN = 255
     }

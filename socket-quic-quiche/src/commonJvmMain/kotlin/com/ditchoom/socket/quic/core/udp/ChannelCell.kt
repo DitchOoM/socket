@@ -242,7 +242,7 @@ private fun reopened(old: DatagramChannel): Opened {
 }
 
 /** [channel] pinned as [pin] says, before it binds: the default route needs nothing, and a network handle is `qnet`'s. */
-private fun pinned(
+internal fun pinned(
     channel: DatagramChannel,
     pin: SocketPin,
 ): Pinning =

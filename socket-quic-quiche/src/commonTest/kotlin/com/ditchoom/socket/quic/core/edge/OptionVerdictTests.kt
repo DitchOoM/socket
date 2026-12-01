@@ -39,11 +39,16 @@ class OptionVerdictTests {
             MigrationPolicy.Automatic,
             MigrationPolicy.Pinned(NetworkKind.Cellular),
         )) {
-            val verdict = verdictOn(base.copy(migration = policy), StandbySource.None)
+            val unpinnable = verdictOn(base.copy(migration = policy), StandbySource.None, RadioSource.None)
+            val pinnable = verdictOn(base.copy(migration = policy), StandbySource.None, PINS_EVERY_RADIO)
             when (policy) {
-                MigrationPolicy.Forbidden, MigrationPolicy.Manual, MigrationPolicy.Automatic -> assertHonoured(verdict)
+                MigrationPolicy.Forbidden, MigrationPolicy.Manual, MigrationPolicy.Automatic -> {
+                    assertHonoured(unpinnable)
+                    assertHonoured(pinnable)
+                }
                 is MigrationPolicy.Pinned -> {
-                    assertEquals(QuicRefusal.RadioNotPinnable(policy.radio, PinnedRadioRefusal.EngineCannotPin), refusalOf(verdict))
+                    assertEquals(QuicRefusal.RadioNotPinnable(policy.radio, PinnedRadioRefusal.EngineCannotPin), refusalOf(unpinnable))
+                    assertHonoured(pinnable)
                 }
             }
         }
@@ -90,5 +95,11 @@ class OptionVerdictTests {
                 QuicTraceCapture(captureFor = { throw AssertionError("a declaration is judged without the factory") }, qlog = declaration)
             assertHonoured(verdictOn(base.copy(trace = trace), StandbySource.None))
         }
+    }
+
+    private companion object {
+        /** A runtime that pins either radio; a verdict asks it for none. */
+        val PINS_EVERY_RADIO =
+            RadioSource.Pinnable(setOf(NetworkKind.Wifi, NetworkKind.Cellular)) { throw AssertionError("a verdict asks no radio") }
     }
 }

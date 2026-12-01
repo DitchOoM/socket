@@ -52,7 +52,7 @@ internal class Endpoint(
         seats: Loop,
     ) {
         this.token = token
-        step(SocketEvent.Placed(ownership, firstNetwork()), poller, seats)
+        step(SocketEvent.Placed(ownership, firstNetwork(), route.firstPin()), poller, seats)
         io.placed()
     }
 

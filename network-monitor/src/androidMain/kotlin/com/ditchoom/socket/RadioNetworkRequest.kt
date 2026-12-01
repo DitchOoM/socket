@@ -57,6 +57,11 @@ class RadioNetworkRequest internal constructor(
             manager.requestNetwork(request, callback)
         } catch (e: SecurityException) {
             _state.update { RadioNetworkState.Refused(RadioRequestRefusal.MissingPermission(e)) }
+        } catch (e: RuntimeException) {
+            when (val failure = registerFailureOf(e)) {
+                is RegisterFailure.TooManyRequests -> _state.update { RadioNetworkState.Refused(RadioRequestRefusal.TooManyRequests(e)) }
+                is RegisterFailure.Other -> throw failure.thrown
+            }
         }
     }
 
@@ -116,6 +121,11 @@ sealed interface RadioRequestRefusal {
 
     /** No application `Context` was captured, so there is no `ConnectivityManager` to ask. */
     data object NoApplicationContext : RadioRequestRefusal
+
+    /** `requestNetwork` threw [cause]: the app already holds as many network requests as Android allows (100). */
+    data class TooManyRequests(
+        val cause: RuntimeException,
+    ) : RadioRequestRefusal
 }
 
 /** A request for a network on [transport] (`NetworkCapabilities.TRANSPORT_*`) that reaches the internet. */
@@ -132,3 +142,23 @@ private val NetworkKind.Radio.androidTransport: Int
             NetworkKind.Wifi -> AndroidNetworkCapabilities.TRANSPORT_WIFI
             NetworkKind.Cellular -> AndroidNetworkCapabilities.TRANSPORT_CELLULAR
         }
+
+/** What a `requestNetwork` that threw something other than a [SecurityException] means. */
+internal sealed interface RegisterFailure {
+    /** The app already holds as many network requests as Android allows. */
+    data object TooManyRequests : RegisterFailure
+
+    /** Anything else: rethrown unchanged. */
+    class Other(
+        val thrown: RuntimeException,
+    ) : RegisterFailure
+}
+
+/** The hidden API's class: `ConnectivityManager.TooManyRequestsException` is not public, so it is matched by name. */
+internal const val TOO_MANY_REQUESTS_CLASS = "android.net.ConnectivityManager\$TooManyRequestsException"
+
+/** [thrown], whose class is named [className], as a registration failure. */
+internal fun registerFailureOf(
+    thrown: RuntimeException,
+    className: String = thrown.javaClass.name,
+): RegisterFailure = if (className == TOO_MANY_REQUESTS_CLASS) RegisterFailure.TooManyRequests else RegisterFailure.Other(thrown)

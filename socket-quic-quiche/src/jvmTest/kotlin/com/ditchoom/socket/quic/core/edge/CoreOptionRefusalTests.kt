@@ -104,7 +104,7 @@ class CoreOptionRefusalTests {
     private val traced get() = coreTestOptions.copy(trace = tracing())
 
     @Test
-    fun aConnectPinnedToARadioIsRefusedBecauseTheCoreCannotPinASocket() {
+    fun aConnectPinnedToARadioIsRefusedOnTheDesktopJvmWhichPinsNoRadio() {
         val refusal = refusedConnect(traced.copy(migration = MigrationPolicy.Pinned(NetworkKind.Cellular)))
         assertEquals(QuicRefusal.RadioNotPinnable(NetworkKind.Cellular, PinnedRadioRefusal.EngineCannotPin), refusal)
         assertTrue(factoryThreads.isEmpty(), "a refused connect never asks the application's trace factory")

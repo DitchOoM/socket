@@ -100,10 +100,11 @@ internal sealed interface CarriageEvent
 
 /** What happens to the carrying socket itself: the only events a server's endpoint takes. */
 internal sealed interface SocketEvent : CarriageEvent {
-    /** The endpoint joined its loop, carrying on its first socket, owned or lent as [first] says, on [network]. */
+    /** The endpoint joined its loop, carrying on its first socket, owned or lent as [first] says, on [network], pinned as [pin] says. */
     class Placed(
         val first: SocketOwnership,
         val network: NetworkId,
+        val pin: SocketPin,
     ) : SocketEvent
 
     /**

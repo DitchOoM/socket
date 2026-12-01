@@ -167,9 +167,10 @@ internal fun openStackSocket(
     buffers: SocketBuffers,
     ceiling: UdpBatching,
     maxDatagrams: Int,
+    pin: FirstPin = FirstPin.Default,
 ): StackSocket =
     when (io) {
-        is LoopIo.Jdk -> openJdkSocket(io, bind, peer, buffers)
+        is LoopIo.Jdk -> openJdkSocket(io, bind, peer, buffers, pin)
         is LoopIo.Native ->
             when (
                 val opened =
@@ -183,6 +184,7 @@ internal fun openStackSocket(
                         ceiling,
                         maxDatagrams,
                         GroRequest.of(ceiling),
+                        pin.nativeNetwork(),
                     )
             ) {
                 is NativeOpened.Opened -> {
@@ -194,7 +196,10 @@ internal fun openStackSocket(
                     )
                 }
                 is NativeOpened.Refused ->
-                    raise(Raised.SocketRefused(NativeSocketRefusal(opened.refusal)), QuicCloseCircumstance.HandshakeFailed)
+                    raise(
+                        pin.nativeRefused(NativeSocketRefusal(opened.refusal)),
+                        QuicCloseCircumstance.HandshakeFailed,
+                    )
                 is NativeOpened.LayoutMismatch ->
                     raise(Raised.SpecLayoutRefused(opened.mismatch), QuicCloseCircumstance.HandshakeFailed)
             }
@@ -219,12 +224,13 @@ internal expect class JdkSocket
 /** Closes a JDK channel no io was made over. */
 internal expect fun closeJdkSocket(socket: JdkSocket)
 
-/** Opens a JDK channel for a loop on the JDK stack. */
+/** Opens a JDK channel for a loop on the JDK stack, pinned as [pin] says before it binds. */
 internal expect fun openJdkSocket(
     io: LoopIo.Jdk,
     bind: PathKey,
     peer: SocketPeer,
     buffers: SocketBuffers,
+    pin: FirstPin,
 ): StackSocket.Jdk
 
 internal expect fun jdkSocketIo(

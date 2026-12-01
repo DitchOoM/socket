@@ -9,6 +9,7 @@ import com.ditchoom.socket.quic.core.ready.Poller
 import com.ditchoom.socket.quic.core.udp.Beside
 import com.ditchoom.socket.quic.core.udp.Reopened
 import com.ditchoom.socket.quic.core.udp.SocketFault
+import com.ditchoom.socket.quic.core.udp.SocketPin
 import com.ditchoom.socket.quic.core.udp.SocketTicket
 import com.ditchoom.socket.transport.NetworkId
 
@@ -46,7 +47,7 @@ internal fun Carriage.Single.held(
                 is SocketEvent.Placed ->
                     Step.Moves(
                         when (event.first) {
-                            is SocketOwnership.Owned -> placedOn(event.network)
+                            is SocketOwnership.Owned -> placedOn(event.network, event.pin)
                             is SocketOwnership.Lent -> Carriage.Lent
                         },
                         MoveFact.None,
@@ -81,9 +82,15 @@ internal fun Carriage.Single.held(
         is Carriage.Left -> Step.Same
     }
 
-/** An owned first socket placed on [network]; one on no named network is the shared [ONE_FIRST]. */
-private fun placedOn(network: NetworkId): Carriage.One =
-    if (network == NetworkId.Unidentified) ONE_FIRST else Carriage.One(Held(SocketTicket.FIRST, network))
+/** An owned first socket placed on [network], pinned as [pin] says; one on no named network and no pin is the shared [ONE_FIRST]. */
+private fun placedOn(
+    network: NetworkId,
+    pin: SocketPin,
+): Carriage.One =
+    when (pin) {
+        is SocketPin.Network -> Carriage.One(Held(SocketTicket.FIRST, network, pin))
+        is SocketPin.Default -> if (network == NetworkId.Unidentified) ONE_FIRST else Carriage.One(Held(SocketTicket.FIRST, network))
+    }
 
 private fun Carriage.socketOn(
     event: SocketEvent,

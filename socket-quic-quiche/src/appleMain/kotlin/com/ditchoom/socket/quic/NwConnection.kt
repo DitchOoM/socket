@@ -142,6 +142,7 @@ internal class NwConnection private constructor(
                     when (over) {
                         is NwInterface.AnyPath -> nw_udp_create_dont_fragment(host, port.toString())
                         is NwInterface.Cellular -> nw_udp_create_dont_fragment_requiring(host, port.toString(), NW_INTERFACE_CELLULAR)
+                        is NwInterface.Wifi -> nw_udp_create_dont_fragment_requiring(host, port.toString(), NW_INTERFACE_WIFI)
                     }
             ) {
                 null -> NwCreated.Refused
@@ -150,6 +151,9 @@ internal class NwConnection private constructor(
 
         /** `nw_connection_state_cancelled`. */
         private const val NW_CANCELLED = 5
+
+        /** `nw_interface_type_wifi`. */
+        private const val NW_INTERFACE_WIFI = 1
 
         /** `nw_interface_type_cellular`. */
         private const val NW_INTERFACE_CELLULAR = 2
@@ -171,6 +175,9 @@ internal sealed interface NwInterface {
      * connection waiting on an unsatisfied path, which [com.ditchoom.socket.quic.core.udp.NwLife] reads as refused.
      */
     data object Cellular : NwInterface
+
+    /** Only a Wi-Fi interface, as [Cellular] requires a cellular one. */
+    data object Wifi : NwInterface
 }
 
 /** Whether a [NwConnection] was cancelled, as Network.framework reported it: its last state, after which it holds nothing. */

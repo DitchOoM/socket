@@ -3,6 +3,7 @@ package com.ditchoom.socket.quic.core.udp
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.socket.quic.ApplePosixUdp
 import com.ditchoom.socket.quic.SendTarget
+import com.ditchoom.socket.quic.core.edge.FirstPin
 import com.ditchoom.socket.quic.core.edge.NwConnector
 import com.ditchoom.socket.quic.core.edge.connect
 import com.ditchoom.socket.quic.core.edge.nwSocketIo
@@ -39,7 +40,7 @@ class AppleNwCloseDeliversSendsTests {
         port: Int,
         receiver: Int,
     ): Int {
-        val io = nwSocketIo(NwConnector().connect("127.0.0.1", port)) {}.io
+        val io = nwSocketIo(NwConnector().connect("127.0.0.1", port, FirstPin.Default)) {}.io
         val storage = assertIs<Addressed.Native>(NativeBytes.of(BufferFactory.network().allocate(DATAGRAMS * SIZE))).bytes
         try {
             val batch = SendBatch(storage, BatchLimits(DATAGRAMS, SIZE))

@@ -2110,10 +2110,12 @@ sealed interface com.ditchoom.socket.quic/QuicConnectionEnd { // com.ditchoom.so
 
 sealed interface com.ditchoom.socket.quic/QuicConnectionLife { // com.ditchoom.socket.quic/QuicConnectionLife|null[0]
     final class Ended : com.ditchoom.socket.quic/QuicConnectionLife { // com.ditchoom.socket.quic/QuicConnectionLife.Ended|null[0]
-        constructor <init>(com.ditchoom.socket.quic/QuicConnectionEnd) // com.ditchoom.socket.quic/QuicConnectionLife.Ended.<init>|<init>(com.ditchoom.socket.quic.QuicConnectionEnd){}[0]
+        constructor <init>(com.ditchoom.socket.quic/QuicConnectionEnd, com.ditchoom.socket.quic/NetworkAtClose) // com.ditchoom.socket.quic/QuicConnectionLife.Ended.<init>|<init>(com.ditchoom.socket.quic.QuicConnectionEnd;com.ditchoom.socket.quic.NetworkAtClose){}[0]
 
         final val end // com.ditchoom.socket.quic/QuicConnectionLife.Ended.end|{}end[0]
             final fun <get-end>(): com.ditchoom.socket.quic/QuicConnectionEnd // com.ditchoom.socket.quic/QuicConnectionLife.Ended.end.<get-end>|<get-end>(){}[0]
+        final val network // com.ditchoom.socket.quic/QuicConnectionLife.Ended.network|{}network[0]
+            final fun <get-network>(): com.ditchoom.socket.quic/NetworkAtClose // com.ditchoom.socket.quic/QuicConnectionLife.Ended.network.<get-network>|<get-network>(){}[0]
     }
 
     final object Open : com.ditchoom.socket.quic/QuicConnectionLife { // com.ditchoom.socket.quic/QuicConnectionLife.Open|null[0]

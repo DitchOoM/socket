@@ -1743,8 +1743,9 @@ public abstract interface class com/ditchoom/socket/quic/QuicConnectionLife {
 }
 
 public final class com/ditchoom/socket/quic/QuicConnectionLife$Ended : com/ditchoom/socket/quic/QuicConnectionLife {
-	public fun <init> (Lcom/ditchoom/socket/quic/QuicConnectionEnd;)V
+	public fun <init> (Lcom/ditchoom/socket/quic/QuicConnectionEnd;Lcom/ditchoom/socket/quic/NetworkAtClose;)V
 	public final fun getEnd ()Lcom/ditchoom/socket/quic/QuicConnectionEnd;
+	public final fun getNetwork ()Lcom/ditchoom/socket/quic/NetworkAtClose;
 }
 
 public final class com/ditchoom/socket/quic/QuicConnectionLife$Open : com/ditchoom/socket/quic/QuicConnectionLife {

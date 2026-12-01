@@ -21,6 +21,7 @@ import com.ditchoom.socket.quic.core.path.Silence
 import com.ditchoom.socket.quic.core.time.LoopClock
 import com.ditchoom.socket.quic.core.time.MonotonicClock
 import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
+import com.ditchoom.socket.quic.core.udp.SocketPin
 import com.ditchoom.socket.quic.trace.TraceCapture
 import com.ditchoom.socket.quic.traceRecorderFor
 import com.ditchoom.socket.transport.NetworkId
@@ -73,4 +74,8 @@ internal class ClientWiring(
     val openedOn: NetworkId = NetworkId.Unidentified,
     /** Where the connection's standby link comes from, while it is asked to keep one. */
     val standby: StandbySource = StandbySource.None,
+    /** How the connect's socket is pinned: to a radio's network under a pinned policy, else to none. */
+    val pin: SocketPin = SocketPin.Default,
+    /** What the connection sees of its network, frozen as it ends. */
+    val sight: NetworkSight = NetworkSight.Unobserved,
 )
