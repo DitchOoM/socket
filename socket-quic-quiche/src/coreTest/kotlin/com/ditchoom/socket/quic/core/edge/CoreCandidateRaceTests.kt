@@ -19,20 +19,26 @@ import com.ditchoom.socket.quic.QuicListener
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicPeer
 import com.ditchoom.socket.quic.QuicResumption
+import com.ditchoom.socket.quic.QuicRole
 import com.ditchoom.socket.quic.QuicServe
 import com.ditchoom.socket.quic.QuicSessionTicket
 import com.ditchoom.socket.quic.QuicSessionTicketState
 import com.ditchoom.socket.quic.connectQuicOnCore
 import com.ditchoom.socket.quic.core.loop.LoopSet
+import com.ditchoom.socket.quic.core.observe.Evidence
+import com.ditchoom.socket.quic.core.observe.FlightEvidence
+import com.ditchoom.socket.quic.core.observe.KeptFlights
 import com.ditchoom.socket.quic.core.testing.coreTest
 import com.ditchoom.socket.quic.core.testing.platformTlsConfig
 import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.serveQuicOnCore
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.concurrent.atomics.incrementAndFetch
@@ -90,6 +96,47 @@ class CoreCandidateRaceTests {
                 connected.value.close(QuicCloseChoice.Immediate())
             }
         }
+
+    /**
+     * A candidate still handshaking when another wins is abandoned at once: its connection ends as the race is decided,
+     * not on its own handshake timeout, so it sends nothing more and holds no socket.
+     */
+    @Test
+    fun anAbandonedCandidateEndsAsTheRaceIsDecided() =
+        coreTest("CoreCandidateRaceTests.anAbandonedCandidateEndsAsTheRaceIsDecided") {
+            serving(options) { listener ->
+                val peer =
+                    QuicPeer.Candidates(
+                        listOf(QuicEndpoint(v4(BLACKHOLE), listener.port), QuicEndpoint(v4(LOOPBACK), listener.port)),
+                        "localhost",
+                    )
+                val connected = assertIs<QuicConnect.Connected<QuicConnection>>(connectQuicOnCore(peer, options, TransportConfig(), 30.seconds))
+                val race = assertIs<QuicCandidateRace.Raced>(connected.race, "two candidates were offered, so this was a race")
+                assertIs<QuicCandidateLoss.Abandoned>(race.lost.single(), "the blackhole was still handshaking when loopback won")
+                val ended = withTimeoutOrNull(ABANDON_BOUND) { while (endedClients() == 0) delay(10) }
+                assertTrue(ended != null, "the abandoned candidate's connection was still open $ABANDON_BOUND after the race")
+                connected.value.close(QuicCloseChoice.Immediate())
+            }
+        }
+
+    /** Client connections that ended since the test began. */
+    private fun endedClients(): Int {
+        var kept =
+            when (val evidence = FlightEvidence.current()) {
+                is Evidence.Off -> KeptFlights.None
+                is Evidence.Keeping -> evidence.kept
+            }
+        var clients = 0
+        while (true) {
+            when (val at = kept) {
+                is KeptFlights.None -> return clients
+                is KeptFlights.Then -> {
+                    if (at.flight.role == QuicRole.Client) clients++
+                    kept = at.before
+                }
+            }
+        }
+    }
 
     @Test
     fun aSimultaneousRaceAgainstTwoLivePeersKeepsOneAndClosesTheOther() =
@@ -197,6 +244,9 @@ class CoreCandidateRaceTests {
         /** RFC 5737 documentation address: nothing routes it, so a candidate there never answers. */
         const val BLACKHOLE = "192.0.2.1"
         const val NAME = "candidate-race.invalid"
+
+        /** Far below the loser's handshake timeout, far above a close on a loaded host. */
+        val ABANDON_BOUND = 3.seconds
 
         val options =
             QuicOptions(
