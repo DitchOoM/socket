@@ -4,9 +4,10 @@ import com.ditchoom.socket.quic.QuicAccept
 import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicListener
 import com.ditchoom.socket.quic.core.conn.HandshakeFate
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.supervisorScope
 
 /** A [CoreServer] as the public [QuicListener]: each accepted connection in its public shape. */
 internal class CoreListener(
@@ -35,15 +36,33 @@ internal class CoreListener(
         }
     }
 
+    /**
+     * Each handler runs on its own: one that throws has its connection closed at once by its block, and the listener
+     * and the other connections go on. An `Error` still reaches the thread's uncaught handler, as the process tier says.
+     */
     override suspend fun handleConnections(handler: suspend (QuicConnection) -> Unit) =
-        coroutineScope {
+        supervisorScope {
             while (true) {
                 when (val accepted = next()) {
                     is Offered.Closed, is Offered.NeverEstablished -> break
-                    is Offered.Ready -> launch(Dispatchers.Default) { accepted.connection.asBlock(handler) }
+                    is Offered.Ready -> launch(Dispatchers.Default) { handled(accepted.connection, handler) }
                 }
             }
         }
+
+    /** Runs [handler] as [connection]'s block; its exception has closed that connection, and goes no further. */
+    private suspend fun handled(
+        connection: CoreQuicConnection,
+        handler: suspend (QuicConnection) -> Unit,
+    ) {
+        try {
+            connection.asBlock(handler)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failed: Exception) {
+            // The block closed its connection at once; the failure is that connection's alone.
+        }
+    }
 
     override suspend fun close() = server.close()
 }
