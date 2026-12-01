@@ -24,7 +24,8 @@ import java.util.stream.Stream;
  *
  * Text rules on comment- and string-stripped Kotlin: no locks, no Boolean property, no nullable type, no message
  * exceptions, `throw` only in the edge, no ByteArray without the boundary suppression, no thread started from an
- * initializer, `suspend` only in the edge and resolver, and no buffer factory of the core's own: buffers come
+ * initializer, `suspend` only in the edge and resolver, no throwing `withTimeout` (a core deadline is a
+ * `withTimeoutOrNull` mapped to a sealed answer), and no buffer factory of the core's own: buffers come
  * from the factory the caller injected. Finding no file at all is a failure: a scan that matched
  * nothing must not look like a clean one.
  *
@@ -61,6 +62,9 @@ public class CoreDefaultsCheck {
         new Rule("own-buffer-factory", Pattern.compile(
             "\\bBufferFactory\\.(Default\\b|managed\\(|shared\\(|deterministic\\(|network\\(|wrapNativeAddress\\()"
                 + "|\\bPlatformBuffer\\.(allocate|wrap)"), List.of()),
+        // A throwing timeout raises TimeoutCancellationException, a cancellation the caller did not ask for, out of the
+        // core: every core deadline is a withTimeoutOrNull whose null the code maps to a sealed answer.
+        new Rule("throwing-timeout", Pattern.compile("\\bwithTimeout\\b(?!OrNull)"), List.of()),
         new Rule("thread-in-initializer", Pattern.compile(
             "^\\s*(private\\s+|internal\\s+|protected\\s+)?(val|var)\\s+\\w+[^=]*=.*(\\bthread\\s*[({]|\\.start\\(\\))"),
             List.of()));
@@ -1278,7 +1282,8 @@ public class CoreDefaultsCheck {
         Map.entry("thread-in-initializer", "class A { init { worker.start() } }"),
         Map.entry("byte-array", "fun f(b: ByteArray) = Unit"),
         Map.entry("message-exception-literal", "fun f() = IllegalStateException(\"stream closed\")"),
-        Map.entry("own-buffer-factory", "val b = BufferFactory.Default.allocate(1500)"));
+        Map.entry("own-buffer-factory", "val b = BufferFactory.Default.allocate(1500)"),
+        Map.entry("throwing-timeout", "fun f(d: Duration) = scope.launch { withTimeout(d) { g() } }"));
 
     static void selfTest() {
         int failures = 0;
@@ -1339,6 +1344,16 @@ public class CoreDefaultsCheck {
         List<Finding> cleanFindings = check("clean.kt", "loop", clean);
         if (!cleanFindings.isEmpty()) {
             System.err.println("SELFTEST: clean code was flagged: " + cleanFindings);
+            failures++;
+        }
+        List<Finding> edgeTimeout = check("edge.kt", "edge", "import kotlinx.coroutines.withTimeout\nsuspend fun g() = withTimeout(d) { h() }\n");
+        if (edgeTimeout.stream().filter(f -> f.rule().equals("throwing-timeout")).count() != 2) {
+            System.err.println("SELFTEST: a throwing timeout in the edge, its import and its call, was not caught twice: " + edgeTimeout);
+            failures++;
+        }
+        List<Finding> answeredTimeout = check("edge.kt", "edge", "suspend fun g() = withTimeoutOrNull(d) { h() } ?: Answer.Late\n");
+        if (!answeredTimeout.isEmpty()) {
+            System.err.println("SELFTEST: a withTimeoutOrNull mapped to an answer was flagged: " + answeredTimeout);
             failures++;
         }
         List<Finding> edgeThrow = check("edge.kt", "edge", "fun f(): Nothing = throw CancellationException()\nsuspend fun g() = Unit\n");
