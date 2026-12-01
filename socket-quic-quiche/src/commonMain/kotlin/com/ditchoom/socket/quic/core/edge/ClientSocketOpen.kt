@@ -18,6 +18,7 @@ import com.ditchoom.socket.quic.core.udp.SocketPeer
 import com.ditchoom.socket.quic.toPathKey
 import com.ditchoom.socket.udp.UdpSocket
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration
 
 /** Where a client's first socket goes: the peer, the route to it, and what bounds the open. */
 internal class FirstSocketAsk(
@@ -57,9 +58,33 @@ internal suspend fun openClientSocket(
             openStackSocket(running.io, memory, bind, SocketPeer.Connected(ask.peerKey), buffers, batching, CLIENT_BATCH, pin)
         }
         is ClientRide.NetworkFramework ->
-            withTimeoutOrNull(ask.deadline.remaining()) { ride.connector.connect(ask.host, ask.port, pin) }
-                ?: raise(Raised.ConnEnded(ask.deadline.passedBeforeAnySend()), QuicCloseCircumstance.HandshakeFailed)
+            when (val opened = keptWithin(ask.deadline.remaining(), StackSocket::close) { ride.connector.connect(ask.host, ask.port, pin) }) {
+                is Kept.Got -> opened.value
+                is Kept.Late -> raise(Raised.ConnEnded(ask.deadline.passedBeforeAnySend()), QuicCloseCircumstance.HandshakeFailed)
+            }
         is ClientRide.Lent -> ride.socketTo(ask.peer, ask.peerKey, factory)
+    }
+
+/** What a bounded open came to. */
+internal sealed interface Kept<out T> {
+    /** [value] is the caller's. */
+    class Got<T>(
+        val value: T,
+    ) : Kept<T>
+
+    /** The bound passed before anything was opened. */
+    data object Late : Kept<Nothing>
+}
+
+/** Runs [open] for at most [bound]; what it opens after its caller left is [release]d. */
+internal suspend fun <T : Any> keptWithin(
+    bound: Duration,
+    release: (T) -> Unit,
+    open: suspend () -> T,
+): Kept<T> =
+    when (val opened = withTimeoutOrNull(bound) { open() }) {
+        null -> Kept.Late
+        else -> Kept.Got(opened)
     }
 
 /** The address the route to the peer leaves from, or the wildcard where the platform picks it. */
