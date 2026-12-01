@@ -739,6 +739,17 @@ public final class com/ditchoom/socket/RadioRequestRefusal$NoApplicationContext 
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/socket/RadioRequestRefusal$TooManyRequests : com/ditchoom/socket/RadioRequestRefusal {
+	public fun <init> (Ljava/lang/RuntimeException;)V
+	public final fun component1 ()Ljava/lang/RuntimeException;
+	public final fun copy (Ljava/lang/RuntimeException;)Lcom/ditchoom/socket/RadioRequestRefusal$TooManyRequests;
+	public static synthetic fun copy$default (Lcom/ditchoom/socket/RadioRequestRefusal$TooManyRequests;Ljava/lang/RuntimeException;ILjava/lang/Object;)Lcom/ditchoom/socket/RadioRequestRefusal$TooManyRequests;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCause ()Ljava/lang/RuntimeException;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class com/ditchoom/socket/ReachResolution {
 }
 
