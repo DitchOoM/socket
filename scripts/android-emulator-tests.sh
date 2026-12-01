@@ -87,6 +87,16 @@ fi
 source "$(dirname "${BASH_SOURCE[0]}")/android-adb-root.sh"
 adb_root_settled "$API_LEVEL" 60
 
+# Bluetooth off before the logcat below starts, so no airplane-mode test ends the Bluetooth stack's process
+# (see the file). A Bluetooth left on is an error here, and its process's death is then reported below too.
+# shellcheck source=scripts/android-bluetooth-off.sh
+source "$(dirname "${BASH_SOURCE[0]}")/android-bluetooth-off.sh"
+if BLUETOOTH_OFF=$(bluetooth_off_settled "$API_LEVEL" 30); then
+  echo "$BLUETOOTH_OFF"
+else
+  echo "::error title=Bluetooth not off (API ${API_LEVEL})::$(gh_escape "$BLUETOOTH_OFF")"
+fi
+
 # Logcat is the diagnostics transport on Android. An instrumented test runs in the app process,
 # so its stdout goes to logcat and NEVER reaches the Gradle-side test XML — which is why the
 # API-35 AndroidHttp3LoopbackTest failure in run 31027926910 left a bare
