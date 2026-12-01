@@ -756,7 +756,7 @@ class QuichePatchHandshakeTests {
      */
     @Test
     fun aClientThatClosesWhileAHandshakeProbeIsOwedSendsItsCloseAndStops() =
-        runTest {
+        recordedTest {
             val pair = QuichePairByHand.open(env)
             try {
                 pair.handshakeUpToTheClientsFinished()
