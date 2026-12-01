@@ -13,6 +13,7 @@ import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.set
 import kotlinx.cinterop.toCPointer
 import kotlinx.cinterop.toKString
+import kotlinx.cinterop.toLong
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import platform.posix.EINTR
@@ -34,8 +35,8 @@ internal suspend fun <R> withPosixPemFiles(
     block: suspend (QuicTlsConfig) -> R,
 ): R {
     // The files are written and removed on the setup lane, never on the caller's thread, which may be a main thread.
-    // Each file is recorded as the lane writes it, where the lane removes it: a caller cancelled while the lane writes,
-    // whose resume is discarded, still removes every file that was made.
+    // Each file is recorded as the lane creates it, where the lane removes it: a write that fails, or a caller cancelled
+    // while the lane writes, whose resume is discarded, still removes every file that was made.
     val written = WrittenPemFiles()
     try {
         val tls =
@@ -50,7 +51,7 @@ internal suspend fun <R> withPosixPemFiles(
     }
 }
 
-/** The PEM files one call wrote, touched only on the setup lane. */
+/** The PEM files one call made, touched only on the setup lane: each is recorded as `mkstemp` makes it, before any write. */
 private class WrittenPemFiles {
     private val paths = ArrayList<String>(2)
 
@@ -58,20 +59,27 @@ private class WrittenPemFiles {
         lane: SetupLaneProof,
         prefix: String,
         content: ReadBuffer,
-    ): String = lane.writeOwnerOnlyTempFile(prefix, content).also { paths += it }
+    ): String {
+        val made = lane.createOwnerOnlyTempFile(prefix).also { paths += it.path }
+        lane.writeAndClose(made, content)
+        return made.path
+    }
 
     fun removeAll(lane: SetupLaneProof) = paths.forEach { lane.removeTempFile(it) }
 }
+
+/** A file `mkstemp` made at [path], open as [fd]. */
+private class MadeFile(
+    val fd: Int,
+    val path: String,
+)
 
 /** Unlinks [path]; only the setup lane touches the PEM files. */
 private fun SetupLaneProof.removeTempFile(path: String) {
     unlink(path)
 }
 
-private fun SetupLaneProof.writeOwnerOnlyTempFile(
-    prefix: String,
-    content: ReadBuffer,
-): String =
+private fun SetupLaneProof.createOwnerOnlyTempFile(prefix: String): MadeFile =
     memScoped {
         val dir = getenv("TMPDIR")?.toKString()?.trimEnd('/')?.takeIf { it.isNotEmpty() } ?: "/tmp"
         val template = "$dir/$prefix-XXXXXX"
@@ -80,30 +88,53 @@ private fun SetupLaneProof.writeOwnerOnlyTempFile(
         path[template.length] = 0
         val fd = mkstemp(path)
         if (fd < 0) throw PeerCertificateException(PeerCertificateFailure.PemFilesFailed("mkstemp($template) errno=$errno"))
-        val created = path.toKString()
-        val failedErrno =
-            try {
-                writeFully(fd, content)
-            } finally {
-                close(fd)
-            }
-        if (failedErrno != 0) {
-            unlink(created)
-            throw PeerCertificateException(PeerCertificateFailure.PemFilesFailed("write($created) errno=$failedErrno"))
-        }
-        created
+        MadeFile(fd, path.toKString())
     }
 
-/** Write all of [content]'s remaining bytes to [fd] from its native memory; 0 on success, else the errno. */
+/** Writes [content] into [made] and closes it; a write that fails, however, leaves the file to the call's removal. */
+private fun SetupLaneProof.writeAndClose(
+    made: MadeFile,
+    content: ReadBuffer,
+) {
+    val failedErrno =
+        try {
+            writeFully(made.fd, content)
+        } finally {
+            close(made.fd)
+        }
+    if (failedErrno != 0) throw PeerCertificateException(PeerCertificateFailure.PemFilesFailed("write(${made.path}) errno=$failedErrno"))
+}
+
+/**
+ * Writes all of [content]'s remaining bytes to [fd]: from its native memory where it has one, else from a native copy;
+ * 0 on success, else the errno.
+ */
 private fun writeFully(
     fd: Int,
     content: ReadBuffer,
 ): Int {
-    val start = content.nativeMemoryAccess!!.nativeAddress + content.position()
+    val start = content.position()
     val total = content.remaining()
+    return when (val native = content.nativeMemoryAccess) {
+        null ->
+            memScoped {
+                val copy = allocArray<ByteVar>(total)
+                for (i in 0 until total) copy[i] = content[start + i]
+                writeAll(fd, copy.toLong(), total)
+            }
+        else -> writeAll(fd, native.nativeAddress + start, total)
+    }
+}
+
+/** Writes the [total] bytes at [address] to [fd]; 0 on success, else the errno. */
+private fun writeAll(
+    fd: Int,
+    address: Long,
+    total: Int,
+): Int {
     var offset = 0
     while (offset < total) {
-        val written = write(fd, (start + offset).toCPointer<ByteVar>(), (total - offset).convert())
+        val written = write(fd, (address + offset).toCPointer<ByteVar>(), (total - offset).convert())
         if (written < 0) {
             if (errno == EINTR) continue
             return errno

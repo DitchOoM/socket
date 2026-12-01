@@ -44,8 +44,8 @@ internal object JcaPeerCertificateBackend : PeerCertificateBackend {
         block: suspend (QuicTlsConfig) -> R,
     ): R {
         // The files are written and removed on the setup lane, never on the caller's thread, which may be a main thread.
-        // Each file is recorded as the lane writes it, where the lane removes it: a caller cancelled while the lane
-        // writes, whose resume is discarded, still removes every file that was made.
+        // Each file is recorded as the lane creates it, where the lane removes it: a write that fails, or a caller cancelled
+        // while the lane writes, whose resume is discarded, still removes every file that was made.
         val written = WrittenPemFiles()
         try {
             val tls =
@@ -60,7 +60,7 @@ internal object JcaPeerCertificateBackend : PeerCertificateBackend {
         }
     }
 
-    /** The PEM files one call wrote, touched only on the setup lane. */
+    /** The PEM files one call made, touched only on the setup lane: each is recorded as it is created, before any write. */
     private class WrittenPemFiles {
         private val files = ArrayList<File>(2)
 
@@ -68,29 +68,33 @@ internal object JcaPeerCertificateBackend : PeerCertificateBackend {
             lane: SetupLaneProof,
             prefix: String,
             content: ReadBuffer,
-        ): File = lane.writeOwnerOnly(prefix, content).also { files += it }
+        ): File {
+            val file = lane.createPemFile(prefix).also { files += it }
+            lane.writeInto(file, content)
+            return file
+        }
 
         fun removeAll(lane: SetupLaneProof) = files.forEach { lane.removePemFile(it) }
     }
 
-    private fun SetupLaneProof.writeOwnerOnly(
-        prefix: String,
+    private fun SetupLaneProof.createPemFile(prefix: String): File =
+        try {
+            createOwnerOnlyTempFile(prefix)
+        } catch (e: IOException) {
+            throw PeerCertificateException(PeerCertificateFailure.PemFilesFailed(e.toString()), e)
+        }
+
+    /** Writes [content] into [file]; a write that fails, however, leaves [file] to the call's removal. */
+    private fun SetupLaneProof.writeInto(
+        file: File,
         content: ReadBuffer,
-    ): File {
-        val file =
-            try {
-                createOwnerOnlyTempFile(prefix)
-            } catch (e: IOException) {
-                throw PeerCertificateException(PeerCertificateFailure.PemFilesFailed(e.toString()), e)
-            }
+    ) {
         try {
             FileOutputStream(file).use { out ->
                 val bytes = content.toNativeData().byteBuffer
                 while (bytes.hasRemaining()) out.channel.write(bytes)
             }
-            return file
         } catch (e: IOException) {
-            file.delete()
             throw PeerCertificateException(PeerCertificateFailure.PemFilesFailed(e.toString()), e)
         }
     }
