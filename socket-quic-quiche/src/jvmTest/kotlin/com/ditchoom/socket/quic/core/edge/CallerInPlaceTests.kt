@@ -15,9 +15,9 @@ import com.ditchoom.socket.quic.core.sched.SendRule
 import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.read
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import java.io.ByteArrayOutputStream
@@ -42,7 +42,7 @@ class CallerInPlaceTests {
 
     @Test
     fun callersOnDefaultSendInPlaceAndRarelyWakeTheLoop() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(CallerInPlaceTests::class) {
                 withEchoServer { port ->
                     val recorder = arrayOfNulls<RecordingIo>(1)
@@ -75,7 +75,7 @@ class CallerInPlaceTests {
 
     @Test
     fun aDatagramThatArrivesWhileACallerIsInsideIsCopiedAndRunNotDropped() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(CallerInPlaceTests::class) {
                 val serverMayWrite = kotlinx.coroutines.CompletableDeferred<Unit>()
                 val payload = Random(5).nextBytes(8_000)

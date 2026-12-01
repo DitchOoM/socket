@@ -15,10 +15,10 @@ import com.ditchoom.socket.quic.trace.QlogPressure
 import com.ditchoom.socket.quic.trace.QlogTarget
 import com.ditchoom.socket.quic.trace.QuicConnectionCapture
 import com.ditchoom.socket.quic.trace.QuicTraceCapture
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.testkit.trace.TraceSink
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.job
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import java.io.File
 import java.net.InetSocketAddress
@@ -76,7 +76,7 @@ class CoreQlogBudgetDoorTests {
 
     @Test
     fun aReconnectStormKeepsItsConnectionLimitAndTheConnectionThatCarriedTraffic() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(CoreQlogBudgetDoorTests::class) {
                 val dir = freshDirectory("core-qlog-budget-storm")
                 val events = ConcurrentLinkedQueue<QlogEvent>()
@@ -137,7 +137,7 @@ class CoreQlogBudgetDoorTests {
 
     @Test
     fun theEnvironmentDoorKeepsItsBudgetAndItsLossesInTheDirectoryItWrites() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(CoreQlogBudgetDoorTests::class) {
                 val dir = freshDirectory("core-qlog-budget-env")
                 // An earlier server process's record, which this one must count rather than ignore.

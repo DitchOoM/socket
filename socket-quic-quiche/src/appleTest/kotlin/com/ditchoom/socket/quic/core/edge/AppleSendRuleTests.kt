@@ -6,10 +6,10 @@ import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.sched.SendRule
 import com.ditchoom.socket.quic.core.sched.sendRuleOfThisRuntime
 import com.ditchoom.socket.quic.core.testing.testNetStack
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlin.random.Random
 import kotlin.test.AfterTest
@@ -27,7 +27,7 @@ class AppleSendRuleTests {
 
     @Test
     fun everySendOnAppleLeavesFromTheLoop() =
-        runBlocking {
+        recordedBlocking {
             assertIs<SendRule.ByLoop>(sendRuleOfThisRuntime)
             withCoreEchoServer { server ->
                 val client = connectCore(server.port, loops = loops)

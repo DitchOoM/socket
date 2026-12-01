@@ -12,12 +12,12 @@ import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.core.demux.withCoreEchoServer
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
 import com.ditchoom.socket.quic.trace.QuicTraceCapture
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.testkit.trace.TraceEvent
 import com.ditchoom.socket.transport.NetworkId
 import com.ditchoom.socket.transport.NetworkKind
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import java.util.Collections
 import kotlin.test.Test
@@ -39,7 +39,7 @@ class CoreConnectivityTraceTests {
 
     @Test
     fun theMonitorsStateReachesAClientsTraceBesideItsDatagrams() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(CoreConnectivityTraceTests::class) {
                 withCoreEchoServer { server ->
                     val lines = Collections.synchronizedList(mutableListOf<String>())

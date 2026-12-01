@@ -1,7 +1,7 @@
 package com.ditchoom.socket.quic
 
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.DisposableHandle
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlin.test.Test
 import kotlin.test.assertTrue
@@ -14,7 +14,7 @@ import kotlin.time.Duration.Companion.seconds
 class NativeSchedulerPlacedBoundTests {
     @Test
     fun completedBoundsPlacedOnACallersSchedulerLeaveTheSharedQueueUntouched() =
-        runBlocking {
+        recordedBlocking {
             val queue = NativeDeadlineTimer.Shared.queue
             val before = queue.size
             withContext(StreamDeadlineScheduling(StreamDeadlineScheduler { _, _ -> DisposableHandle { } })) {

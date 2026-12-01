@@ -7,9 +7,9 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.ScopedReadResult
 import com.ditchoom.socket.quic.core.loop.LoopSet
-import com.ditchoom.socket.quic.core.testing.coreTest
 import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.network
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CompletableDeferred
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -31,7 +31,7 @@ class CoreFramedStreamTests {
 
     @Test
     fun aBidirectionalFramedStreamCarriesARequestAndItsReply() =
-        coreTest("CoreFramedStreamTests.aBidirectionalFramedStreamCarriesARequestAndItsReply") {
+        recordedBlocking {
             withCoreServer(onConnection = { connection ->
                 val stream = connection.acceptTypedStream(NoteCodec)
                 val request = assertIs<ScopedReadResult.Data<Note>>(stream.receive()).value
@@ -51,7 +51,7 @@ class CoreFramedStreamTests {
 
     @Test
     fun aUnidirectionalStreamCarriesFramedValuesAndItsFinToTheReceivingPeer() =
-        coreTest("CoreFramedStreamTests.aUnidirectionalStreamCarriesFramedValuesAndItsFinToTheReceivingPeer") {
+        recordedBlocking {
             val received = CompletableDeferred<List<Note>>()
             withCoreServer(onConnection = { connection ->
                 val receive = assertIs<IncomingStream.ReceiveOnly>(connection.halves.accept()).receive

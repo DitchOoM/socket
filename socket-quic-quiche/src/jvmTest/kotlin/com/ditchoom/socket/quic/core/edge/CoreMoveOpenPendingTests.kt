@@ -9,8 +9,8 @@ import com.ditchoom.socket.quic.core.udp.SocketClosed
 import com.ditchoom.socket.quic.core.udp.SocketPin
 import com.ditchoom.socket.quic.core.udp.SocketTicket
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.random.Random
 import kotlin.test.Test
@@ -104,7 +104,7 @@ class CoreMoveOpenPendingTests {
         assertEquals(1, io.pending, "the move asked for a socket")
     }
 
-    private fun quiche(test: suspend () -> Unit) = runBlocking { skipOnMissingNativeLib(CoreMoveOpenPendingTests::class) { test() } }
+    private fun quiche(test: suspend () -> Unit) = recordedBlocking { skipOnMissingNativeLib(CoreMoveOpenPendingTests::class) { test() } }
 
     private companion object {
         const val ECHOES_WHILE_PENDING = 10

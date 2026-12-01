@@ -6,9 +6,9 @@ import com.ditchoom.socket.quic.QuicConnectionState
 import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.QuicheSendInfo
 import com.ditchoom.socket.quic.core.loop.LoopSet
-import com.ditchoom.socket.quic.core.testing.coreTest
 import com.ditchoom.socket.quic.core.testing.platformQuicheApi
 import com.ditchoom.socket.quic.core.testing.testNetStack
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeout
@@ -30,7 +30,7 @@ class CoreLocalFailureTests {
 
     @Test
     fun aServerWhoseFirstDatagramFailsThePacingClockJudgementTellsTheClient() =
-        coreTest("CoreLocalFailureTests.aServerWhoseFirstDatagramFailsThePacingClockJudgementTellsTheClient") {
+        recordedBlocking {
             withCoreServer(api = OtherClock(platformQuicheApi()), onConnection = { awaitCancellation() }) { server ->
                 // The server's handshake flight leaves before its close, so the connect may complete just before the end.
                 val reason =

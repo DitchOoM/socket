@@ -2,7 +2,7 @@ package com.ditchoom.socket.webtransport
 
 import com.ditchoom.socket.http3.WebTransportConnect
 import com.ditchoom.socket.http3.WebTransportRefusal
-import kotlinx.coroutines.runBlocking
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -17,7 +17,7 @@ class Http3WebTransportRefusalTest {
         )
         val raised =
             assertFailsWith<WebTransportException> {
-                runBlocking { webTransportSupport().connect("https://localhost:4433/wt", WebTransportOptions()) }
+                recordedBlocking { webTransportSupport().connect("https://localhost:4433/wt", WebTransportOptions()) }
             }
         assertEquals(WebTransportFailure.NotEnabledLocally, raised.failure)
     }

@@ -7,7 +7,7 @@ import com.ditchoom.socket.http3.codec.InsertCountDelta
 import com.ditchoom.socket.http3.codec.QpackDecoder
 import com.ditchoom.socket.http3.codec.QpackDecoderInstruction
 import com.ditchoom.socket.http3.codec.QpackDecoderStream
-import kotlinx.coroutines.test.runTest
+import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -27,7 +27,7 @@ class QpackDecoderStreamTests {
 
     @Test
     fun anAcknowledgmentImplicitlyCoversItsInsertionsSoNoIncrementFollows() =
-        runTest {
+        recordedTest {
             val stream = RecordingQpackDecoderStream()
 
             // The section required all three insertions, so acknowledging it tells the peer's encoder
@@ -41,7 +41,7 @@ class QpackDecoderStreamTests {
 
     @Test
     fun anIncrementCoversOnlyWhatNoAcknowledgmentAlreadyDid() =
-        runTest {
+        recordedTest {
             val stream = RecordingQpackDecoderStream()
 
             stream.reportInsertsUpTo(InsertCount(2)) // nothing acked yet → the full 2
@@ -61,7 +61,7 @@ class QpackDecoderStreamTests {
 
     @Test
     fun anAcknowledgmentForAnEarlierSectionNeverWindsTheCountBack() =
-        runTest {
+        recordedTest {
             val stream = RecordingQpackDecoderStream()
 
             stream.acknowledgeSection(streamId, InsertCount(5))
@@ -82,7 +82,7 @@ class QpackDecoderStreamTests {
 
     @Test
     fun aFailedWriteLeavesTheCountWhereItWas() =
-        runTest {
+        recordedTest {
             var failNext = true
             val written = mutableListOf<QpackDecoderInstruction>()
             val stream =
@@ -108,7 +108,7 @@ class QpackDecoderStreamTests {
 
     @Test
     fun aReportBehindTheAcknowledgedCountWritesNothingRatherThanThrowing() =
-        runTest {
+        recordedTest {
             val stream = RecordingQpackDecoderStream()
             stream.acknowledgeSection(streamId, InsertCount(7))
 
@@ -124,7 +124,7 @@ class QpackDecoderStreamTests {
 
     @Test
     fun aWriteThatReportsItSentNothingLeavesTheCountWhereItWas() =
-        runTest {
+        recordedTest {
             // The failure mode a `Unit` return could not express: a write that neither wrote nor threw.
             // Both implementations have one — the client reports the connection's end as not sent, the server
             // returns early before its stream is open. Advancing the count for either leaves the peer's
@@ -151,7 +151,7 @@ class QpackDecoderStreamTests {
 
     @Test
     fun anAcknowledgmentThatWasNotSentDoesNotCountAsCoveringItsInsertions() =
-        runTest {
+        recordedTest {
             val written = mutableListOf<QpackDecoderInstruction>()
             var sendNothing = true
             val stream =
@@ -176,7 +176,7 @@ class QpackDecoderStreamTests {
 
     @Test
     fun aWriteThatReEntersTheStreamFailsInsteadOfDeadlocking() =
-        runTest {
+        recordedTest {
             // The lock is held across `write`, which a subclass supplies, so a re-entrant one would wait
             // on itself forever. Naming the coroutine as the mutex owner turns that into an immediate
             // IllegalStateException. Nothing re-enters today; this is what keeps that true loudly.
@@ -194,7 +194,7 @@ class QpackDecoderStreamTests {
 
     @Test
     fun aStreamCancellationCarriesNoCountAndDisturbsNone() =
-        runTest {
+        recordedTest {
             val stream = RecordingQpackDecoderStream()
 
             stream.reportInsertsUpTo(InsertCount(4))

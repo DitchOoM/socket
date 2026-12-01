@@ -1393,6 +1393,42 @@ allprojects {
     }
 }
 
+// ─── Flight recordings of failed QUIC tests ───────────────────────────────────────────────
+//
+// A failed recorded test (socket-testkit's recordedTest / recordedBlocking) writes the flight recording of each
+// connection it touched under its module's build/core-flight, which every CI lane uploads on failure
+// (`**/build/core-flight/`). A JVM or Android host test reads the directory from `core.flight.dir`, a host
+// Kotlin/Native test from `CORE_FLIGHT_DIR`, and a simulator test from the same variable passed as SIMCTL_CHILD_.
+allprojects {
+    tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+        systemProperty(
+            "core.flight.dir",
+            layout.buildDirectory
+                .dir("core-flight")
+                .get()
+                .asFile.path,
+        )
+    }
+    tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeTest>().configureEach {
+        environment(
+            "CORE_FLIGHT_DIR",
+            layout.buildDirectory
+                .dir("core-flight")
+                .get()
+                .asFile.path,
+        )
+    }
+    tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeSimulatorTest>().configureEach {
+        environment(
+            "SIMCTL_CHILD_CORE_FLIGHT_DIR",
+            layout.buildDirectory
+                .dir("core-flight")
+                .get()
+                .asFile.path,
+        )
+    }
+}
+
 // Pin JVM tests to a single sequential fork. The JVM test surface uses
 // process-wide mutable globals (`useAsyncChannels`, `useNioBlocking` in
 // `commonJvmMain/Socket.kt`) that the Simple{Nio,NioNonBlocking,Async}-

@@ -21,11 +21,11 @@ import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.read
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
@@ -49,7 +49,7 @@ class StreamHandlersTests {
 
     @Test
     fun handlersRunOnThePoolAndTheCallReturnsTheEndOnceTheConnectionEnds() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(StreamHandlersTests::class) {
                 for (rule in rules) {
                     val threads = ConcurrentHashMap.newKeySet<String>()
@@ -78,7 +78,7 @@ class StreamHandlersTests {
 
     @Test
     fun aSecondCallForTheSameConnectionIsRefusedAsMisuse() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(StreamHandlersTests::class) {
                 val second = CompletableDeferred<StreamsHandled>()
                 withCoreServer(onConnection = { connection ->
@@ -94,7 +94,7 @@ class StreamHandlersTests {
 
     @Test
     fun aHandlerThatThrowsResetsOnlyItsStreamAndIsReported() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(StreamHandlersTests::class) {
                 for (rule in rules) {
                     val seen = CopyOnWriteArrayList<HandlerObservation>()
@@ -131,7 +131,7 @@ class StreamHandlersTests {
 
     @Test
     fun anAcceptorThatResumesWhereItIsResumedNeverRunsOnTheServerLoop() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(StreamHandlersTests::class) {
                 val server =
                     coreServe(
@@ -164,7 +164,7 @@ class StreamHandlersTests {
 
     @Test
     fun aCallerThatResumesWhereItIsResumedIsNeverResumedOnTheLoopAfterHandleStreams() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(StreamHandlersTests::class) {
                 val server = plainServer()
                 try {
@@ -189,7 +189,7 @@ class StreamHandlersTests {
 
     @Test
     fun aHandlerThatThrowsAnErrorResetsOnlyItsStreamIsReportedAndTheConnectionGoesOn() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(StreamHandlersTests::class) {
                 val seen = CopyOnWriteArrayList<HandlerObservation>()
                 val uncaught = CopyOnWriteArrayList<Throwable>()
@@ -225,7 +225,7 @@ class StreamHandlersTests {
 
     @Test
     fun aConnectionWhoseHandshakeFailsStartsNoHandlerThread() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(StreamHandlersTests::class) {
                 val server = plainServer()
                 try {

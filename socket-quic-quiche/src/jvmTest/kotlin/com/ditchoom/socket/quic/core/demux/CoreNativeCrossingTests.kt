@@ -30,6 +30,7 @@ import com.ditchoom.socket.quic.core.testing.platformQuicheApi
 import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.core.testing.withDescriptorsAbove127
 import com.ditchoom.socket.quic.network
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.transport.NetworkId
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -38,7 +39,6 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Rule
 import java.util.concurrent.atomic.AtomicLong
@@ -81,7 +81,7 @@ class CoreNativeCrossingTests {
      */
     @Test
     fun aClientsTimerFiringReadsItsActivePathOnce() =
-        runBlocking {
+        recordedBlocking {
             val count = CrossingCount(platformQuicheApi())
             withCoreEchoServer(factory = BufferFactory.network()) { server ->
                 val client =
@@ -122,7 +122,7 @@ class CoreNativeCrossingTests {
      */
     @Test
     fun datagramsReadInBatchesCrossIntoQuicheOncePerDatagram() =
-        runBlocking {
+        recordedBlocking {
             withDescriptorsAbove127 {
                 val count = CrossingCount(platformQuicheApi())
                 val options = coreTestOptions.copy(datagrams = DatagramOptions())
@@ -205,7 +205,7 @@ class CoreNativeCrossingTests {
     private fun measure(
         connections: Int,
         measured: Int,
-    ) = runBlocking {
+    ) = recordedBlocking {
         withDescriptorsAbove127 {
             val count = CrossingCount(platformQuicheApi())
             withCoreEchoServer(api = count.api, factory = BufferFactory.network()) { server ->

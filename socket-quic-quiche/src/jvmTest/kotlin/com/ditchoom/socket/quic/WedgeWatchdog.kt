@@ -1,7 +1,7 @@
 package com.ditchoom.socket.quic
 
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.runBlocking
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.TimeUnit
@@ -23,7 +23,7 @@ internal fun <T> failIfWedged(
     label: String,
     context: CoroutineContext = EmptyCoroutineContext,
     body: suspend CoroutineScope.() -> T,
-): T = failIfStuck(budget, label) { runBlocking(context, body) }
+): T = failIfStuck(budget, label) { recordedBlocking(context, body) }
 
 /**
  * Runs [body] on a daemon thread of its own and fails if it has neither returned nor thrown within

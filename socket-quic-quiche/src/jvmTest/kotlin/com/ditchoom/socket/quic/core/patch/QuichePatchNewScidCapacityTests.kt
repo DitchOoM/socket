@@ -5,7 +5,7 @@ import com.ditchoom.socket.quic.OwnIdRoom
 import com.ditchoom.socket.quic.QuichePairByHand
 import com.ditchoom.socket.quic.jvmMigrationSimEnv
 import com.ditchoom.socket.quic.migrationSimOptions
-import kotlinx.coroutines.test.runTest
+import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -20,7 +20,7 @@ class QuichePatchNewScidCapacityTests {
     /** Refused at capacity, the id leaves the lowest id Retire Prior To asks for next where it was. */
     @Test
     fun anIdRefusedAtCapacityRaisesNoRetirePriorTo() =
-        runTest {
+        recordedTest {
             val pair = full()
             try {
                 assertEquals(1L, lowest(pair), "the push asked for id 0")
@@ -38,7 +38,7 @@ class QuichePatchNewScidCapacityTests {
      */
     @Test
     fun twoIdsRefusedAtCapacityLeaveBothEndsOpenOnceThePeerRetires() =
-        runTest {
+        recordedTest {
             val pair = full()
             try {
                 repeat(2) { assertTrue(pair.newScid(pair.client, retireIfNeeded = true) < 0) }

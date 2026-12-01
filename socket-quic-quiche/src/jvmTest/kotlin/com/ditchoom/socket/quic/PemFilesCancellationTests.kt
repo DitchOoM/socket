@@ -4,13 +4,13 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.deterministic
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import java.io.File
 import kotlin.coroutines.CoroutineContext
@@ -26,7 +26,7 @@ import kotlin.time.Duration.Companion.seconds
 class PemFilesCancellationTests {
     @Test
     fun aCallerCancelledWhileItsFilesAreWrittenLeavesNoFileBehind() =
-        runBlocking {
+        recordedBlocking {
             val before = pemFilesInTemp()
             // The caller's own dispatcher, run by hand here: the lane writes the file and hands the resume back to it, and
             // the cancel lands between the two, which is the order a prompt cancellation of a real caller can take.

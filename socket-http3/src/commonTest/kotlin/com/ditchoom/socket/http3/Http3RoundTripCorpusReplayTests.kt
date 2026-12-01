@@ -1,7 +1,7 @@
 package com.ditchoom.socket.http3
 
 import com.ditchoom.socket.http3.codec.Http3FuzzGenerators
-import kotlinx.coroutines.test.runTest
+import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlin.test.Test
 
 /**
@@ -35,7 +35,7 @@ class Http3RoundTripCorpusReplayTests {
 
     @Test
     fun replayCorpus_everyEntryRoundTripsOnEveryPlatform() =
-        runTest {
+        recordedTest {
             for ((name, bytes) in seedCorpus) {
                 try {
                     Http3FuzzGenerators.replay(bytes)

@@ -5,11 +5,11 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.testkit.flight.recordedTest
 import com.ditchoom.socket.transport.MemoryTransport
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runCurrent
-import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -43,7 +43,7 @@ class QuicStreamOriginTests {
 
     @Test
     fun aConfirmedStreamReadsAtOnceAndMarkingItReplaySafeChangesNothing() =
-        runTest {
+        recordedTest {
             val (stream, _) = stream { QuicStreamOrigin.Confirmed }
             stream.markReplaySafe()
             assertIs<ReadResult.Data>(stream.read(5.seconds).also { it.release() })
@@ -52,7 +52,7 @@ class QuicStreamOriginTests {
 
     @Test
     fun anEarlyStreamsReadWaitsForConfirmation() =
-        runTest {
+        recordedTest {
             val (stream, confirmation) = stream(::early)
             val read = async { stream.read(5.seconds) }
             runCurrent()
@@ -63,7 +63,7 @@ class QuicStreamOriginTests {
 
     @Test
     fun markingAWaitingReadReplaySafeReleasesIt() =
-        runTest {
+        recordedTest {
             val (stream, _) = stream(::early)
             val read = async { stream.read(5.seconds) }
             runCurrent()
@@ -74,7 +74,7 @@ class QuicStreamOriginTests {
 
     @Test
     fun aHandshakeThatFailsFailsTheWaitingReadWithTheClose() =
-        runTest {
+        recordedTest {
             val close = QuicCloseException(QuicCloseReason.Unspecified, "handshake failed")
             val (stream, _) = stream { QuicStreamOrigin.Early { throw close } }
             val thrown = assertFailsWith<QuicCloseException> { stream.read(5.seconds) }
@@ -83,7 +83,7 @@ class QuicStreamOriginTests {
 
     @Test
     fun aStreamMarkedBeforeReadingNeverWaits() =
-        runTest {
+        recordedTest {
             val (stream, confirmation) = stream(::early)
             stream.markReplaySafe()
             assertIs<ReadResult.Data>(stream.read(5.seconds).also { it.release() })

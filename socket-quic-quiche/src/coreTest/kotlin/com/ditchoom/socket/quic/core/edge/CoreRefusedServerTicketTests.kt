@@ -18,9 +18,9 @@ import com.ditchoom.socket.quic.ServerCertVerdict
 import com.ditchoom.socket.quic.ServerCertVerifier
 import com.ditchoom.socket.quic.ServerCertificateRefusal
 import com.ditchoom.socket.quic.connectQuicOnCore
-import com.ditchoom.socket.quic.core.testing.coreTest
 import com.ditchoom.socket.quic.core.testing.platformTlsConfig
 import com.ditchoom.socket.quic.serveQuicOnCore
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -41,7 +41,7 @@ import kotlin.time.Duration.Companion.seconds
 class CoreRefusedServerTicketTests {
     @Test
     fun aTicketFromAServerTheCheckRefusedIsNeverKept() =
-        coreTest("CoreRefusedServerTicketTests.aTicketFromAServerTheCheckRefusedIsNeverKept") {
+        recordedBlocking {
             val cache = RecordingCache()
             val connect = connectWith(cache, ServerCertVerdict.Rejected("not our server"))
             val failed = assertIs<QuicConnect.Failed>(connect, "a refused server does not connect")
@@ -51,7 +51,7 @@ class CoreRefusedServerTicketTests {
 
     @Test
     fun aTicketThatArrivedWhileTheCheckRanIsKeptOnceTheServerPassed() =
-        coreTest("CoreRefusedServerTicketTests.aTicketThatArrivedWhileTheCheckRanIsKeptOnceTheServerPassed") {
+        recordedBlocking {
             val cache = RecordingCache()
             assertIs<QuicConnect.Connected<Unit>>(connectWith(cache, ServerCertVerdict.Trusted))
             withTimeout(WAIT) { cache.kept.receive() }

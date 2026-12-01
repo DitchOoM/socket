@@ -22,13 +22,13 @@ import com.ditchoom.socket.quic.ScopedReadResult
 import com.ditchoom.socket.quic.core.conn.MismatchResponse
 import com.ditchoom.socket.quic.core.demux.loopbackV4
 import com.ditchoom.socket.quic.core.loop.LoopSet
-import com.ditchoom.socket.quic.core.testing.coreTest
 import com.ditchoom.socket.quic.core.testing.platformQuicheApi
 import com.ditchoom.socket.quic.core.testing.platformTlsConfig
 import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.read
 import com.ditchoom.socket.quic.readEach
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.first
@@ -59,7 +59,7 @@ class CoreListenerEarlyOfferTests {
 
     @Test
     fun handleConnectionsHandsOverAnEarlyConnectionBeforeItsHandshakeCompletes() =
-        coreTest("CoreListenerEarlyOfferTests.handleConnectionsHandsOverAnEarlyConnectionBeforeItsHandshakeCompletes") {
+        recordedBlocking {
             withTimeout(60.seconds) {
                 val hold = HandshakeHoldApi(platformQuicheApi())
                 val listener = CoreListener(heldServer(hold))

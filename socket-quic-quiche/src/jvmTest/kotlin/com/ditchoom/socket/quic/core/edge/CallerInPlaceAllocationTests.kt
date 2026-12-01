@@ -10,7 +10,7 @@ import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.sched.SendRule
 import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
-import kotlinx.coroutines.runBlocking
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import java.lang.management.ManagementFactory
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
@@ -32,7 +32,7 @@ class CallerInPlaceAllocationTests {
 
     @Test
     fun enteringServingAndLeavingAConnectionAllocatesNothingOnTheCallersThread() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(CallerInPlaceAllocationTests::class) {
                 withEchoServer { port ->
                     val client = connectCore(port, loops = loops)

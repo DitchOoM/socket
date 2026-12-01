@@ -7,9 +7,9 @@ import com.ditchoom.buffer.withSizeLimit
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.core.demux.withCoreEchoServer
 import com.ditchoom.socket.quic.core.loop.LoopSet
-import com.ditchoom.socket.quic.core.testing.coreTest
 import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.network
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlin.random.Random
@@ -31,7 +31,7 @@ class CoreComposedFactoryTests {
 
     @Test
     fun aCountedNetworkFactoryCarriesEchoesAndCloses() =
-        coreTest("CoreComposedFactoryTests.aCountedNetworkFactoryCarriesEchoesAndCloses") {
+        recordedBlocking {
             val counted = BufferFactory.network().counting()
             echoRounds(counted)
             assertAllocatedFrom(counted)
@@ -39,7 +39,7 @@ class CoreComposedFactoryTests {
 
     @Test
     fun aSizeLimitedCountedNetworkFactoryCarriesEchoesAndCloses() =
-        coreTest("CoreComposedFactoryTests.aSizeLimitedCountedNetworkFactoryCarriesEchoesAndCloses") {
+        recordedBlocking {
             val counted = BufferFactory.network().withSizeLimit(SIZE_LIMIT).counting()
             echoRounds(counted)
             assertAllocatedFrom(counted)
@@ -47,7 +47,7 @@ class CoreComposedFactoryTests {
 
     @Test
     fun eightConcurrentStreamsEachEchoTheirOwnBytes() =
-        coreTest("CoreComposedFactoryTests.eightConcurrentStreamsEachEchoTheirOwnBytes") {
+        recordedBlocking {
             withCoreEchoServer { server ->
                 val client = connectCore(server.port, loops = loops)
                 val payloads = List(8) { Random(it).nextBytes(64 * 1024) }

@@ -19,7 +19,7 @@ import com.ditchoom.socket.quic.core.edge.openStream
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.testing.platformQuicheApi
 import com.ditchoom.socket.quic.core.testing.testNetStack
-import kotlinx.coroutines.runBlocking
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlin.random.Random
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -51,7 +51,7 @@ class CoreNewTokenTests {
 
     @Test
     fun aReturningClientPresentsItsTokenAndSkipsTheRetryRoundTrip() =
-        runBlocking {
+        recordedBlocking {
             val config = ServerConfig(addressValidation = AddressValidation.Retry(), futureTokens = FutureTokens.Issued())
             withCoreEchoServer(config) { server ->
                 connectAndEcho(server.port)
@@ -68,7 +68,7 @@ class CoreNewTokenTests {
 
     @Test
     fun aTokenProvesTheAddressOnAServerThatDoesNotRetry() =
-        runBlocking {
+        recordedBlocking {
             withCoreEchoServer(ServerConfig(futureTokens = FutureTokens.Issued())) { server ->
                 connectAndEcho(server.port)
                 connectAndEcho(server.port)
@@ -79,7 +79,7 @@ class CoreNewTokenTests {
 
     @Test
     fun anExpiredTokenFallsBackToRetryAndTheConnectionCompletes() =
-        runBlocking {
+        recordedBlocking {
             val config =
                 ServerConfig(addressValidation = AddressValidation.Retry(), futureTokens = FutureTokens.Issued(lifetime = 1.nanoseconds))
             withCoreEchoServer(config) { server ->
@@ -94,7 +94,7 @@ class CoreNewTokenTests {
 
     @Test
     fun aTokenFromARestartedServerFallsBackToRetryAndTheConnectionCompletes() =
-        runBlocking {
+        recordedBlocking {
             var port = 0
             withCoreEchoServer(ServerConfig(futureTokens = FutureTokens.Issued())) { server ->
                 port = server.port
@@ -111,7 +111,7 @@ class CoreNewTokenTests {
 
     @Test
     fun aClientKeepsAndSendsNoTokenUnlessAsked() =
-        runBlocking {
+        recordedBlocking {
             val config = ServerConfig(addressValidation = AddressValidation.Retry(), futureTokens = FutureTokens.Issued())
             withCoreEchoServer(config) { server ->
                 connectAndEcho(server.port, ClientTokens.NotKept)
@@ -125,7 +125,7 @@ class CoreNewTokenTests {
 
     @Test
     fun aServerIssuesNoTokenUnlessAsked() =
-        runBlocking {
+        recordedBlocking {
             withCoreEchoServer(ServerConfig(addressValidation = AddressValidation.Retry())) { server ->
                 connectAndEcho(server.port)
                 connectAndEcho(server.port)
@@ -138,7 +138,7 @@ class CoreNewTokenTests {
 
     @Test
     fun aTokenAConnectNeverSentGoesBackAndTheNextConnectProvesItsAddress() =
-        runBlocking {
+        recordedBlocking {
             withCoreEchoServer(ServerConfig(futureTokens = FutureTokens.Issued())) { server ->
                 connectAndEcho(server.port)
                 val failed =
@@ -159,7 +159,7 @@ class CoreNewTokenTests {
 
     @Test
     fun aTokenThatWasSentIsNeverSentAgain() =
-        runBlocking {
+        recordedBlocking {
             var port = 0
             withCoreEchoServer(ServerConfig(futureTokens = FutureTokens.Issued())) { server ->
                 port = server.port

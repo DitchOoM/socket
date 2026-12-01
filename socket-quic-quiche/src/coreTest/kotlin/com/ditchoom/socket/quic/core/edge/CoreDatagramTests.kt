@@ -17,9 +17,9 @@ import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicStatsRead
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.sched.SendRule
-import com.ditchoom.socket.quic.core.testing.coreTest
 import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.network
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
@@ -54,7 +54,7 @@ class CoreDatagramTests {
 
     @Test
     fun aConnectionWithDatagramsOnClosesCleanlyWithNoneSent() =
-        coreTest("CoreDatagramTests.aConnectionWithDatagramsOnClosesCleanlyWithNoneSent") {
+        recordedBlocking {
             withCoreServer(options = on, onConnection = { delay(HOLD) }) { server ->
                 val client = connectCore(server.port, loops = loops, options = on)
                 assertTrue(client.connection.datagramChannel().maxWritableSize > 0)
@@ -64,7 +64,7 @@ class CoreDatagramTests {
 
     @Test
     fun datagramsEchoInBothDirectionsByteExact() =
-        coreTest("CoreDatagramTests.datagramsEchoInBothDirectionsByteExact") {
+        recordedBlocking {
             withCoreServer(options = on, onConnection = { connection ->
                 val channel = connection.datagramChannel()
                 send(channel, payloadOf(SERVER_FIRST, 0))
@@ -90,7 +90,7 @@ class CoreDatagramTests {
 
     @Test
     fun aDatagramLargerThanThePathCarriesIsRefusedWithWhatFits() =
-        coreTest("CoreDatagramTests.aDatagramLargerThanThePathCarriesIsRefusedWithWhatFits") {
+        recordedBlocking {
             withCoreServer(options = on, onConnection = { echo(it.datagramChannel()) }) { server ->
                 val client = connectCore(server.port, loops = loops, options = on)
                 try {
@@ -112,7 +112,7 @@ class CoreDatagramTests {
 
     @Test
     fun aPeerThatDoesNotAdvertiseDatagramsIsATypedNotNegotiated() =
-        coreTest("CoreDatagramTests.aPeerThatDoesNotAdvertiseDatagramsIsATypedNotNegotiated") {
+        recordedBlocking {
             withCoreServer(onConnection = { delay(HOLD) }) { server ->
                 val client = connectCore(server.port, loops = loops, options = on)
                 try {
@@ -129,7 +129,7 @@ class CoreDatagramTests {
 
     @Test
     fun aConnectionWithDatagramsOffRefusesBothDirectionsAsNotNegotiated() =
-        coreTest("CoreDatagramTests.aConnectionWithDatagramsOffRefusesBothDirectionsAsNotNegotiated") {
+        recordedBlocking {
             withCoreServer(options = on, onConnection = { delay(HOLD) }) { server ->
                 val client = connectCore(server.port, loops = loops)
                 try {
@@ -146,7 +146,7 @@ class CoreDatagramTests {
 
     @Test
     fun aReceiverThatStopsReadingKeepsTheNewestDatagramsAndCountsTheRest() =
-        coreTest("CoreDatagramTests.aReceiverThatStopsReadingKeepsTheNewestDatagramsAndCountsTheRest") {
+        recordedBlocking {
             val small = on.copy(datagrams = DatagramOptions(recvQueueLen = QUEUE, sendQueueLen = SENT))
             withCoreServer(options = small, onConnection = { connection ->
                 val channel = connection.datagramChannel()
@@ -185,7 +185,7 @@ class CoreDatagramTests {
 
     @Test
     fun aServerHandlerSendingWhileItsLoopIsBusyHasTheWholeSendQueue() =
-        coreTest("CoreDatagramTests.aServerHandlerSendingWhileItsLoopIsBusyHasTheWholeSendQueue") {
+        recordedBlocking {
             val small = on.copy(datagrams = DatagramOptions(sendQueueLen = SENT))
             val stall = AtomicReference<Stall>(Stall.Off)
             val go = CompletableDeferred<Unit>()
@@ -229,7 +229,7 @@ class CoreDatagramTests {
 
     @Test
     fun aReceiveParkedWhenTheConnectionClosesEndsWithClosedAndNoLeak() =
-        coreTest("CoreDatagramTests.aReceiveParkedWhenTheConnectionClosesEndsWithClosedAndNoLeak") {
+        recordedBlocking {
             withCoreServer(options = on, onConnection = { delay(HOLD) }) { server ->
                 val client = connectCore(server.port, loops = loops, options = on)
                 val channel = client.connection.datagramChannel()

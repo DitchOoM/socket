@@ -15,12 +15,12 @@ import com.ditchoom.socket.quic.QuicRefusal
 import com.ditchoom.socket.quic.QuicServe
 import com.ditchoom.socket.quic.connectQuicOnCore
 import com.ditchoom.socket.quic.core.loop.LoopSet
-import com.ditchoom.socket.quic.core.testing.coreTest
 import com.ditchoom.socket.quic.core.testing.platformTlsConfig
 import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.serveQuicOnCore
 import com.ditchoom.socket.quic.toPathKey
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.udp.UdpSocket
 import com.ditchoom.socket.udp.demultiplex
 import kotlinx.coroutines.withTimeout
@@ -36,7 +36,7 @@ import kotlin.test.assertTrue
 class CoreLentClaimTests {
     @Test
     fun aSecondConnectOrServeOnAHeldChannelIsRefusedTypedUntilTheFirstHasLetGo() =
-        coreTest("CoreLentClaimTests.aSecondConnectOrServeOnAHeldChannelIsRefusedTypedUntilTheFirstHasLetGo") {
+        recordedBlocking {
             val shared = UdpSocket.bind(LENT_LOOPBACK, 0, bufferFactory = BufferFactory.network()).demultiplex(this)
             try {
                 val (listener, handlers) = echoingListener(shared.quic)
@@ -62,7 +62,7 @@ class CoreLentClaimTests {
 
     @Test
     fun anIoThatNeverReachedItsLoopNeitherReadsTheChannelNorKeepsIt() =
-        coreTest("CoreLentClaimTests.anIoThatNeverReachedItsLoopNeitherReadsTheChannelNorKeepsIt") {
+        recordedBlocking {
             val shared = UdpSocket.bind(LENT_LOOPBACK, 0, bufferFactory = BufferFactory.network()).demultiplex(this)
             val sender = UdpSocket.bind(LENT_LOOPBACK, 0, bufferFactory = BufferFactory.network())
             val loops = LoopSet(1, stack = testNetStack)

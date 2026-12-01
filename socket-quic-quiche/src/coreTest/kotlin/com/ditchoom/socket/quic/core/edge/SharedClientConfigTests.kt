@@ -7,7 +7,7 @@ import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.QuicheConfig
 import com.ditchoom.socket.quic.core.demux.withCoreEchoServer
 import com.ditchoom.socket.quic.core.testing.platformQuicheApi
-import kotlinx.coroutines.runBlocking
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.fetchAndIncrement
@@ -24,7 +24,7 @@ import kotlin.time.Duration.Companion.seconds
 class SharedClientConfigTests {
     @Test
     fun connectsWithTheSameOptionsBuildOneConfig() =
-        runBlocking {
+        recordedBlocking {
             val api = ConfigCountingApi(platformQuicheApi())
             withCoreEchoServer { server ->
                 repeat(CONNECTS) { connectCore(server.port, api = api).connection.close(QuicError.NoError) }
@@ -34,7 +34,7 @@ class SharedClientConfigTests {
 
     @Test
     fun connectsThatDifferInAConfigInputBuildTheirOwn() =
-        runBlocking {
+        recordedBlocking {
             val api = ConfigCountingApi(platformQuicheApi())
             withCoreEchoServer { server ->
                 repeat(2) {
@@ -49,7 +49,7 @@ class SharedClientConfigTests {
 
     @Test
     fun aConnectionOutlivesTheConfigItWasMadeFrom() =
-        runBlocking {
+        recordedBlocking {
             val api = ConfigCountingApi(platformQuicheApi())
             withCoreEchoServer { server ->
                 val first = connectCore(server.port, api = api)

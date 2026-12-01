@@ -3,7 +3,6 @@ package com.ditchoom.socket.quic.core.edge
 import com.ditchoom.socket.quic.NssKeyLog
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.core.demux.withCoreEchoServer
-import com.ditchoom.socket.quic.core.testing.coreTest
 import com.ditchoom.socket.quic.core.testing.filesByName
 import com.ditchoom.socket.quic.core.testing.scratchDirectory
 import com.ditchoom.socket.quic.trace.QlogDeclaration
@@ -11,6 +10,7 @@ import com.ditchoom.socket.quic.trace.QlogTarget
 import com.ditchoom.socket.quic.trace.QuicConnectionCapture
 import com.ditchoom.socket.quic.trace.QuicTraceCapture
 import com.ditchoom.socket.quic.trace.TrafficSecretsLog
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.testkit.trace.TraceEvent
 import com.ditchoom.socket.testkit.trace.TraceSink
 import kotlinx.coroutines.CompletableDeferred
@@ -70,7 +70,7 @@ class CoreKeyLogTests {
 
     @Test
     fun aNamedTrafficSecretsLogHoldsTheConnectionsTlsSecretsInNssFormat() =
-        coreTest("CoreKeyLogTests.aNamedTrafficSecretsLogHoldsTheConnectionsTlsSecretsInNssFormat") {
+        recordedBlocking {
             val dir = scratchDirectory("core-keylog")
             val sink = Recording()
             assertEquals(PAYLOAD, echoOnce(QuicConnectionCapture(sink, trafficSecrets = TrafficSecretsLog.File("$dir/conn-0001.keys"))))
@@ -83,7 +83,7 @@ class CoreKeyLogTests {
 
     @Test
     fun noTrafficSecretsAreWrittenUnlessAFileIsNamed() =
-        coreTest("CoreKeyLogTests.noTrafficSecretsAreWrittenUnlessAFileIsNamed") {
+        recordedBlocking {
             val dir = scratchDirectory("core-keylog")
             val capture = QuicConnectionCapture(Recording(), qlog = QlogTarget.File("$dir/conn-0001.sqlog"))
             assertEquals(TrafficSecretsLog.Off, capture.trafficSecrets)
@@ -95,7 +95,7 @@ class CoreKeyLogTests {
 
     @Test
     fun aKeyLogThatCannotBeOpenedIsReportedInTheTraceAndTheConnectionCarriesOn() =
-        coreTest("CoreKeyLogTests.aKeyLogThatCannotBeOpenedIsReportedInTheTraceAndTheConnectionCarriesOn") {
+        recordedBlocking {
             val path = "${scratchDirectory("core-keylog")}/no-such-directory/conn-0001.keys"
             val sink = Recording()
             val reply = echoOnce(QuicConnectionCapture(sink, trafficSecrets = TrafficSecretsLog.File(path)))

@@ -15,11 +15,11 @@ import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.read
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import java.lang.management.ManagementFactory
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.test.AfterTest
@@ -79,7 +79,7 @@ class HandlerAllocationTests {
      */
     @Test
     fun whatTheLoopAllocatesInThePoolPerOfferedConnectionIsReported() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(HandlerAllocationTests::class) {
                 // The helper takes every accepted connection, so the test waits on its offer, not on a second accept. Each
                 // client closes only once its connection was offered: a close that reached the server with the client's
@@ -125,7 +125,7 @@ class HandlerAllocationTests {
 
     @Test
     fun theLoopAllocatesNothingToResumeAHandlerPerEcho() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(HandlerAllocationTests::class) {
                 withCoreServer(onConnection = { connection ->
                     connection.handleStreams { stream ->
@@ -186,7 +186,7 @@ class HandlerAllocationTests {
         poolGate: Int,
         loopGate: Int = LOOP_STREAM_GATE,
         onConnection: suspend CoroutineScope.(CoreConnection, AtomicLong) -> Unit,
-    ) = runBlocking {
+    ) = recordedBlocking {
         skipOnMissingNativeLib(HandlerAllocationTests::class) {
             val handled = AtomicLong()
             withCoreServer(onConnection = { connection -> onConnection(connection, handled) }) { server ->

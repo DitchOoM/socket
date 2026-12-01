@@ -1,9 +1,9 @@
 package com.ditchoom.socket.quic
 
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.job
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import kotlin.test.Test
@@ -25,7 +25,7 @@ import kotlin.time.TimeSource
 class RunUntilClosedReturnRaceTests {
     @Test
     fun aBlockThatReturnsAsTheConnectionsLingerEndsStillReturnsItsValue() =
-        runBlocking(Dispatchers.Default) {
+        recordedBlocking(Dispatchers.Default) {
             val connection = MockQuicConnection()
             connection.closeByPeerHolding(QuicUnreadAtClose.Unread(setOf(QuicStreamId(0))))
             val returned =

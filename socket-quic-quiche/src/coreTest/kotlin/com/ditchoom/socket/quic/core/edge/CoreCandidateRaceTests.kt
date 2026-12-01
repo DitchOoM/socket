@@ -24,10 +24,10 @@ import com.ditchoom.socket.quic.QuicSessionTicket
 import com.ditchoom.socket.quic.QuicSessionTicketState
 import com.ditchoom.socket.quic.connectQuicOnCore
 import com.ditchoom.socket.quic.core.loop.LoopSet
-import com.ditchoom.socket.quic.core.testing.coreTest
 import com.ditchoom.socket.quic.core.testing.platformTlsConfig
 import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.serveQuicOnCore
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.first
@@ -62,7 +62,7 @@ class CoreCandidateRaceTests {
 
     @Test
     fun aNamedPeerWhoseFirstAddressNeverAnswersCostsOneAttemptDelayRatherThanTheConnectBudget() =
-        coreTest("CoreCandidateRaceTests.aNamedPeerWhoseFirstAddressNeverAnswersCostsOneAttemptDelayRatherThanTheConnectBudget") {
+        recordedBlocking {
             serving(options) { listener ->
                 val asked = CompletableDeferred<String>()
                 val resolver =
@@ -93,7 +93,7 @@ class CoreCandidateRaceTests {
 
     @Test
     fun aSimultaneousRaceAgainstTwoLivePeersKeepsOneAndClosesTheOther() =
-        coreTest("CoreCandidateRaceTests.aSimultaneousRaceAgainstTwoLivePeersKeepsOneAndClosesTheOther") {
+        recordedBlocking {
             // Two servers, so both candidates answer: the only shape in which a race yields a second established
             // connection that has to be closed.
             serving(options) { first ->
@@ -129,7 +129,7 @@ class CoreCandidateRaceTests {
     @Test
     @OptIn(ExperimentalAtomicApi::class)
     fun anEarlyDataBlockRunsOncePerCandidateTheRaceReaches() =
-        coreTest("CoreCandidateRaceTests.anEarlyDataBlockRunsOncePerCandidateTheRaceReaches") {
+        recordedBlocking {
             val early = options.copy(enableEarlyData = true)
             serving(early) { listener ->
                 val job = launch { listener.hold() }

@@ -5,9 +5,9 @@ import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.core.loop.LoopSet
-import com.ditchoom.socket.quic.core.testing.coreTest
 import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.network
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.awaitCancellation
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -28,7 +28,7 @@ class CoreUniStreamTests {
 
     @Test
     fun eachSideSendsOnASendOnlyStreamThatThePeerReceivesAsReceiveOnly() =
-        coreTest("CoreUniStreamTests.eachSideSendsOnASendOnlyStreamThatThePeerReceivesAsReceiveOnly") {
+        recordedBlocking {
             withCoreServer(onConnection = { connection ->
                 val request = assertIs<IncomingStream.ReceiveOnly>(connection.halves.accept()).receive
                 val got = readToEnd(request)

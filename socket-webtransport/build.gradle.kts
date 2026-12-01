@@ -148,6 +148,8 @@ kotlin {
             implementation(kotlin("test"))
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.kotlinx.coroutines.test)
+            // recordedTest: a failing test writes and names its connections' flight recordings.
+            implementation(project(":socket-testkit"))
         }
 
         // --- The split (see the module comment above) ---

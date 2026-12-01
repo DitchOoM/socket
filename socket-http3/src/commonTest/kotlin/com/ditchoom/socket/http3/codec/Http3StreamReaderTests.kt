@@ -13,7 +13,7 @@ import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.buffer.stream.StreamProcessor
-import kotlinx.coroutines.test.runTest
+import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -88,7 +88,7 @@ class Http3StreamReaderTests {
 
     @Test
     fun nextFrame_returnsSettings_thenNullAtEnd() =
-        runTest {
+        recordedTest {
             val r = reader(ScriptedByteStream(listOf(dataChunk(frameBytes(settings())), ReadResult.End)))
             assertEquals(settings(), r.nextFrame())
             assertNull(r.nextFrame())
@@ -96,7 +96,7 @@ class Http3StreamReaderTests {
 
     @Test
     fun nextFrame_readsMultipleFramesInOneChunk() =
-        runTest {
+        recordedTest {
             val bytes = frameBytes(settings()) + frameBytes(dataFrame(0x41, 0x42, 0x43))
             val r = reader(ScriptedByteStream(listOf(dataChunk(bytes))))
             assertEquals(settings(), r.nextFrame())
@@ -108,7 +108,7 @@ class Http3StreamReaderTests {
 
     @Test
     fun nextFrame_reassemblesFrameSplitAcrossReads() =
-        runTest {
+        recordedTest {
             // Settings frame delivered one byte at a time — header and payload straddle reads.
             val bytes = frameBytes(settings())
             val r = reader(ScriptedByteStream(bytes.map { dataChunk(listOf(it)) } + ReadResult.End))
@@ -118,7 +118,7 @@ class Http3StreamReaderTests {
 
     @Test
     fun nextFrame_headerAndPayloadInSeparateReads() =
-        runTest {
+        recordedTest {
             // Split exactly between the 2-byte header (type+len) and the 3-byte payload.
             val bytes = frameBytes(dataFrame(0x78, 0x79, 0x7A))
             val r = reader(ScriptedByteStream(listOf(dataChunk(bytes.take(2)), dataChunk(bytes.drop(2)), ReadResult.End)))
@@ -132,7 +132,7 @@ class Http3StreamReaderTests {
 
     @Test
     fun nextFrame_truncatedHeaderAtEnd_throws() =
-        runTest {
+        recordedTest {
             // A lone type byte (no length varint) then FIN.
             val r = reader(ScriptedByteStream(listOf(dataChunk(listOf(0x04)), ReadResult.End)))
             assertFailsWith<Http3StreamException> { r.nextFrame() }
@@ -140,7 +140,7 @@ class Http3StreamReaderTests {
 
     @Test
     fun nextFrame_truncatedPayloadAtEnd_throws() =
-        runTest {
+        recordedTest {
             // SETTINGS header promises N payload bytes; deliver the header plus one short byte.
             val bytes = frameBytes(settings())
             val r = reader(ScriptedByteStream(listOf(dataChunk(bytes.dropLast(1)), ReadResult.End)))
@@ -149,14 +149,14 @@ class Http3StreamReaderTests {
 
     @Test
     fun nextFrame_reset_throws() =
-        runTest {
+        recordedTest {
             val r = reader(ScriptedByteStream(listOf(dataChunk(frameBytes(settings()).take(1)), ReadResult.Reset)))
             assertFailsWith<Http3StreamException> { r.nextFrame() }
         }
 
     @Test
     fun nextFrame_drainsBufferedFramesAfterEnd_beforeReportingTruncation() =
-        runTest {
+        recordedTest {
             // One whole frame followed by a truncated one in the same buffer, then FIN: the whole
             // frame must come out first, and only the leftover partial frame is the error.
             val bytes = frameBytes(settings()) + frameBytes(settings()).dropLast(1)
@@ -167,7 +167,7 @@ class Http3StreamReaderTests {
 
     @Test
     fun nextFrame_emptyStream_returnsNull() =
-        runTest {
+        recordedTest {
             assertNull(reader(ScriptedByteStream(listOf(ReadResult.End))).nextFrame())
         }
 
@@ -175,7 +175,7 @@ class Http3StreamReaderTests {
 
     @Test
     fun nextVarInt_thenFrames_onOneReader() =
-        runTest {
+        recordedTest {
             // A control stream: type prefix 0x00, then a SETTINGS frame — both off one reader.
             val bytes = listOf(Http3StreamType.CONTROL.toInt()) + frameBytes(settings())
             val r = reader(ScriptedByteStream(listOf(dataChunk(bytes), ReadResult.End)))
@@ -186,7 +186,7 @@ class Http3StreamReaderTests {
 
     @Test
     fun nextVarInt_reassemblesMultiByteVarintAcrossReads() =
-        runTest {
+        recordedTest {
             // 0x4040 = two-byte varint for 64; delivered one byte at a time.
             val r = reader(ScriptedByteStream(listOf(dataChunk(listOf(0x40)), dataChunk(listOf(0x40)), ReadResult.End)))
             assertEquals(64L, r.nextVarInt())
@@ -194,7 +194,7 @@ class Http3StreamReaderTests {
 
     @Test
     fun nextVarInt_streamEndsBeforeComplete_throws() =
-        runTest {
+        recordedTest {
             // First byte of a two-byte varint then FIN.
             val r = reader(ScriptedByteStream(listOf(dataChunk(listOf(0x40)), ReadResult.End)))
             assertFailsWith<Http3StreamException> { r.nextVarInt() }
@@ -218,7 +218,7 @@ class Http3StreamReaderTests {
 
     @Test
     fun recycling_exactFitPooledChunk_returnsToPoolOnNextCall() =
-        runTest {
+        recordedTest {
             val pool = pool()
             // One chunk carrying exactly one DATA frame: the processor hands the chunk itself
             // to the reader (zero-copy transfer), so only the reader can return it to the pool.
@@ -238,7 +238,7 @@ class Http3StreamReaderTests {
 
     @Test
     fun recycling_mergedCopyFromSplitFrame_returnsToPoolOnNextCall() =
-        runTest {
+        recordedTest {
             val pool = pool()
             // The frame straddles two chunks, so the processor merges into a pool-acquired copy.
             val bytes = frameBytes(dataFrame(0x61, 0x62, 0x63))
@@ -255,7 +255,7 @@ class Http3StreamReaderTests {
 
     @Test
     fun recycling_valueFrame_recyclesWireBytesImmediately() =
-        runTest {
+        recordedTest {
             val pool = pool()
             // SETTINGS decodes into owned values — nothing borrows the wire bytes, so the
             // exact-fit chunk goes back to the pool before the next call.
@@ -268,7 +268,7 @@ class Http3StreamReaderTests {
 
     @Test
     fun recycling_release_recyclesRetainedFrame() =
-        runTest {
+        recordedTest {
             val pool = pool()
             val chunk = pooledChunk(pool, frameBytes(dataFrame(0x7F)))
             val r = Http3StreamReader(ScriptedByteStream(listOf(chunk, ReadResult.End)), StreamProcessor.create(pool, ByteOrder.BIG_ENDIAN))
@@ -282,7 +282,7 @@ class Http3StreamReaderTests {
 
     @Test
     fun recycling_emptyPayload_doesNotFreeSharedEmptyBuffer() =
-        runTest {
+        recordedTest {
             // Two zero-length DATA frames: both payloads are the shared EMPTY_BUFFER singleton,
             // which must survive the first frame's recycle untouched.
             val bytes = frameBytes(dataFrame()) + frameBytes(dataFrame())

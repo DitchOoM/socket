@@ -14,12 +14,12 @@ import com.ditchoom.socket.quic.ScopedRead
 import com.ditchoom.socket.quic.StreamReceive
 import com.ditchoom.socket.quic.StreamWrite
 import com.ditchoom.socket.quic.core.loop.LoopSet
-import com.ditchoom.socket.quic.core.testing.coreTest
 import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.read
 import com.ditchoom.socket.quic.readEach
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
@@ -63,7 +63,7 @@ class CoreReadInboxTests {
 
     @Test
     fun aReadWhoseDeadlinePassesLosesNothingOfWhatComesAfter() =
-        coreTest("CoreReadInboxTests.aReadWhoseDeadlinePassesLosesNothingOfWhatComesAfter") {
+        recordedBlocking {
             val cue = Channel<Unit>(Channel.UNLIMITED)
             withCoreServer(onConnection = { core -> core.public().handleStreams { echoOnCue(it, cue) } }) { server ->
                 val client = connect(server.port)
@@ -83,7 +83,7 @@ class CoreReadInboxTests {
 
     @Test
     fun aCancelledReadLosesNoBytes() =
-        coreTest("CoreReadInboxTests.aCancelledReadLosesNoBytes") {
+        recordedBlocking {
             val cue = Channel<Unit>(Channel.UNLIMITED)
             withCoreServer(onConnection = { core -> core.public().handleStreams { echoOnCue(it, cue) } }) { server ->
                 val client = connect(server.port)
@@ -106,7 +106,7 @@ class CoreReadInboxTests {
 
     @Test
     fun aSecondReadWhileOneIsOutIsRefusedAndTheFirstGetsTheBytes() =
-        coreTest("CoreReadInboxTests.aSecondReadWhileOneIsOutIsRefusedAndTheFirstGetsTheBytes") {
+        recordedBlocking {
             val cue = Channel<Unit>(Channel.UNLIMITED)
             withCoreServer(onConnection = { core -> core.public().handleStreams { echoOnCue(it, cue) } }) { server ->
                 val client = connect(server.port)
@@ -125,7 +125,7 @@ class CoreReadInboxTests {
 
     @Test
     fun aStreamReadThenHandedToAReceiverLosesNoBytes() =
-        coreTest("CoreReadInboxTests.aStreamReadThenHandedToAReceiverLosesNoBytes") {
+        recordedBlocking {
             withCoreServer(onConnection = { core ->
                 core.public().handleStreams { incoming ->
                     val stream = incoming as QuicStream
@@ -150,7 +150,7 @@ class CoreReadInboxTests {
 
     @Test
     fun readsAfterTheEndAnswerTheEndAgain() =
-        coreTest("CoreReadInboxTests.readsAfterTheEndAnswerTheEndAgain") {
+        recordedBlocking {
             withCoreServer(onConnection = { core ->
                 core.public().handleStreams { incoming ->
                     val stream = incoming as QuicStream

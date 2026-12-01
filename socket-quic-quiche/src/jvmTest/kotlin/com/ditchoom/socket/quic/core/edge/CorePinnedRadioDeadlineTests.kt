@@ -12,10 +12,10 @@ import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.testing.platformQuicheApi
 import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.network
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.transport.NetworkKind
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import java.util.concurrent.CopyOnWriteArrayList
@@ -39,7 +39,7 @@ class CorePinnedRadioDeadlineTests {
 
     @Test
     fun aRadioThatNeverAnswersEndsTheConnectAtItsDeadlineEveryTime() =
-        runBlocking {
+        recordedBlocking {
             repeat(ROUNDS) { round ->
                 val bounds = CopyOnWriteArrayList<Duration>()
                 // As Android's request does: unanswered, it answers NotAttached once the bound it was given passes.

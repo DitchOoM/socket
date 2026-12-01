@@ -19,7 +19,7 @@ import com.ditchoom.socket.http3.codec.Http3StreamReader
 import com.ditchoom.socket.http3.codec.QpackDecoder
 import com.ditchoom.socket.http3.codec.QpackInstructionReader
 import com.ditchoom.socket.http3.codec.RecordingQpackDecoderStream
-import kotlinx.coroutines.runBlocking
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -109,7 +109,7 @@ object Http3CodecFuzzer {
                 writeBytes(data, 0, len)
                 resetForRead()
             }
-        runBlocking {
+        recordedBlocking {
             tolerate {
                 val reader = Http3StreamReader(OneShotByteStream(fresh(source)), StreamProcessor.create(pool(), ByteOrder.BIG_ENDIAN))
                 while (reader.nextFrame() != null) Unit

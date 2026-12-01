@@ -12,12 +12,12 @@ import com.ditchoom.socket.quic.QuicServe
 import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.StreamWrite
 import com.ditchoom.socket.quic.connectQuicOnCore
-import com.ditchoom.socket.quic.core.testing.coreTest
 import com.ditchoom.socket.quic.core.testing.platformTlsConfig
 import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.readEach
 import com.ditchoom.socket.quic.serveQuicOnCore
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
@@ -42,7 +42,7 @@ class CoreListenerHandlerIsolationTests {
 
     @Test
     fun aHandlerThatThrowsEndsOnlyItsOwnConnection() =
-        coreTest("CoreListenerHandlerIsolationTests.aHandlerThatThrowsEndsOnlyItsOwnConnection") {
+        recordedBlocking {
             withTimeout(60.seconds) {
                 val listener = assertIs<QuicServe.Serving<*>>(serveQuicOnCore(0, LOOPBACK, platformTlsConfig(), options)).value
                 listener as com.ditchoom.socket.quic.QuicListener

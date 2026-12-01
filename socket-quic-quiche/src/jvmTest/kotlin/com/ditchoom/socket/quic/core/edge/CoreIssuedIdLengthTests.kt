@@ -5,7 +5,7 @@ import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.SelectorDatagramRelay
 import com.ditchoom.socket.quic.core.demux.withCoreEchoServer
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
-import kotlinx.coroutines.runBlocking
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import java.nio.ByteBuffer
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
@@ -30,7 +30,7 @@ class CoreIssuedIdLengthTests {
 
     @Test
     fun bothEndsIssueSixteenByteIdsAndTheServerRoutesByThemAcrossARebind() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(CoreIssuedIdLengthTests::class) {
                 withCoreEchoServer { server ->
                     val rebound = AtomicBoolean(false)

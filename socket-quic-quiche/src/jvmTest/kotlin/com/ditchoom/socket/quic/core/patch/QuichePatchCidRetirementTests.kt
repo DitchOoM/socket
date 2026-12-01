@@ -7,7 +7,7 @@ import com.ditchoom.socket.quic.QUICHE_ERR_DONE
 import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.QuichePairByHand
 import com.ditchoom.socket.quic.jvmMigrationSimEnv
-import kotlinx.coroutines.test.runTest
+import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -40,7 +40,7 @@ class QuichePatchCidRetirementTests {
      */
     @Test
     fun theClientKeepsSendingAfterThePeerRetiresIdsItHadQueuedToAdvertiseAgain() =
-        runTest {
+        recordedTest {
             val pair = QuichePairByHand.open(env)
             try {
                 val stream = QuicStreamId(0)
@@ -116,7 +116,7 @@ class QuichePatchCidRetirementTests {
      */
     @Test
     fun theClientKeepsSendingWhenAPacketAdvertisingIdsThePeerAlreadyRetiredIsSentAgain() =
-        runTest {
+        recordedTest {
             val pair = QuichePairByHand.open(env)
             try {
                 val stream = QuicStreamId(0)
@@ -183,7 +183,7 @@ class QuichePatchCidRetirementTests {
      */
     @Test
     fun theClientKeepsSendingWhenThePeerRetiresIdsQueuedBehindAFullCongestionWindow() =
-        runTest {
+        recordedTest {
             val pair = QuichePairByHand.open(env)
             try {
                 val stream = QuicStreamId(0)
@@ -283,7 +283,7 @@ class QuichePatchCidRetirementTests {
      */
     @Test
     fun aRepeatedRetirementOfAnIdTheClientAlreadyRetiredLeavesItOpen() =
-        runTest {
+        recordedTest {
             val pair = QuichePairByHand.open(env)
             try {
                 val stream = QuicStreamId(0)
@@ -378,7 +378,7 @@ class QuichePatchCidRetirementTests {
     private enum class RetirementOvertakes { No, Yes }
 
     private fun leftPathPacketsAreReceived(overtakes: RetirementOvertakes) =
-        runTest {
+        recordedTest {
             val pair = QuichePairByHand.open(env)
             try {
                 val leftPath = 0

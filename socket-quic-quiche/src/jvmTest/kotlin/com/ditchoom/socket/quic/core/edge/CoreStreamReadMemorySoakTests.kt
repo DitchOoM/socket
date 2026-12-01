@@ -18,7 +18,7 @@ import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.read
 import com.ditchoom.socket.quic.sampleFootprint
 import com.ditchoom.socket.quic.settleAndCollect
-import kotlinx.coroutines.runBlocking
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.withTimeout
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -56,7 +56,7 @@ class CoreStreamReadMemorySoakTests {
 
     @Test
     fun theNativeFootprintIsFlatAcrossThousandsOfScopedStreamReads() =
-        runBlocking {
+        recordedBlocking {
             val reads = System.getenv("QUIC_MEMORY_SOAK_READS")?.toIntOrNull() ?: MEASURED_READS
             val meter = NativeFootprintMeter.forThisProcess()
             val tier = DefaultBufferTier.resolve()

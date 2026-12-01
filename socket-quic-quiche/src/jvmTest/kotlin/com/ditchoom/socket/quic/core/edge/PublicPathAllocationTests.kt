@@ -24,8 +24,8 @@ import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.read
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.runBlocking
 import java.lang.management.ManagementFactory
 import java.time.Instant
 import java.util.concurrent.CompletableFuture
@@ -162,7 +162,7 @@ class PublicPathAllocationTests {
                 .value
         if (tlab == "true") return "rerun with -PallocTestJvmArgs=-XX:-UseTLAB for every object this echo allocates"
         val out = StringBuilder()
-        runBlocking {
+        recordedBlocking {
             CoreQuicAllocationTests().withClosingEchoServer { port ->
                 val client = connectCore(port, factory = BufferFactory.network())
                 val dispatcher = CountingDispatcher(CALLER_THREAD)
@@ -306,7 +306,7 @@ class PublicPathAllocationTests {
         path: Path,
         loopGate: Int,
         callerGate: Int,
-    ) = runBlocking {
+    ) = recordedBlocking {
         withDescriptorsAbove127 {
             skipOnMissingNativeLib(PublicPathAllocationTests::class) {
                 CoreQuicAllocationTests().withClosingEchoServer { port ->
@@ -414,7 +414,7 @@ class PublicPathAllocationTests {
     }
 
     private fun measured(body: suspend (Int) -> Unit) =
-        runBlocking {
+        recordedBlocking {
             withDescriptorsAbove127 {
                 skipOnMissingNativeLib(PublicPathAllocationTests::class) {
                     withCoreServer(onConnection = { serveRawStreams(it) }) { server -> body(server.port) }

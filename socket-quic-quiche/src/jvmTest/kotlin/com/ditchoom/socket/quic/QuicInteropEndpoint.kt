@@ -6,12 +6,12 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.quic.trace.QlogDeclaration
 import com.ditchoom.socket.quic.trace.QuicConnectionCapture
 import com.ditchoom.socket.quic.trace.QuicTraceCapture
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.testkit.trace.TraceSink
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.BufferedWriter
 import java.io.File
@@ -140,7 +140,7 @@ private fun runServer(
     val options = traces.serverOptions(interopBaseOptions(streams).copy(enableEarlyData = test == "zerortt" || test == "resumption"))
     val tls = QuicTlsConfig(certChainPath = certs.resolve("cert.pem").path, privKeyPath = certs.resolve("priv.key").path)
     warmUp(test, interopBaseOptions(streams).copy(enableEarlyData = test == "zerortt" || test == "resumption"), tls, www)
-    return runBlocking(Dispatchers.IO) {
+    return recordedBlocking(Dispatchers.IO) {
         val serving =
             async {
                 val served =
@@ -158,7 +158,7 @@ private fun runServer(
         // connection free its quiche state, which is when quiche writes out the rest of its qlog.
         Runtime.getRuntime().addShutdownHook(
             Thread {
-                runBlocking { withTimeoutOrNull(SHUTDOWN_BUDGET) { serving.cancelAndJoin() } }
+                recordedBlocking { withTimeoutOrNull(SHUTDOWN_BUDGET) { serving.cancelAndJoin() } }
                 traces.flushServerTraces()
                 recorder.dump()
             },
@@ -202,7 +202,7 @@ private fun warmUp(
     try {
         val traced = TraceDirectory.At(artifacts).serverOptions(options)
         val outcome =
-            runBlocking(Dispatchers.IO) {
+            recordedBlocking(Dispatchers.IO) {
                 withTimeoutOrNull(WARMUP_BUDGET) {
                     serveQuicOnCore(0, LOOPBACK, tls, traced) { listener ->
                         val serving = launch { listener.handleConnections { connection -> serveInteropConnection(connection, served) } }
@@ -486,7 +486,7 @@ private fun runClient(): Int {
     // be validated on the new path.
     loadQuicheApi()
     awaitNetwork(System.getenv("WAIT_FOR").orEmpty())
-    return runBlocking(Dispatchers.IO) { runInteropClient(JvmInteropHost) }
+    return recordedBlocking(Dispatchers.IO) { runInteropClient(JvmInteropHost) }
 }
 
 /** Polls `host:port` until it accepts a TCP connection: the simulator is up. Returns at once without one. */

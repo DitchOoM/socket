@@ -1,6 +1,6 @@
 package com.ditchoom.socket.quic
 
-import kotlinx.coroutines.test.runTest
+import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlin.test.fail
@@ -20,7 +20,7 @@ import kotlin.test.fail
 class MissingNativeSkipTests {
     @Test
     fun aMissingNativeAbortsRatherThanPassing() =
-        runTest {
+        recordedTest {
             val thrown =
                 try {
                     skipOnMissingNativeLib(
@@ -45,7 +45,7 @@ class MissingNativeSkipTests {
 
     @Test
     fun theBlockRunsAndItsResultIsNotSwallowedWhenTheNativeIsPresent() =
-        runTest {
+        recordedTest {
             var ran = false
 
             skipOnMissingNativeLib(MissingNativeSkipTests::class) { ran = true }
@@ -55,7 +55,7 @@ class MissingNativeSkipTests {
 
     @Test
     fun anUnrelatedFailurePropagatesInsteadOfBecomingASkip() =
-        runTest {
+        recordedTest {
             // Only UnsatisfiedLinkError means "no native". Widening the catch would convert real
             // assertion failures into skips, which is the same green-by-vacancy bug wearing a
             // different hat.

@@ -9,10 +9,10 @@ import com.ditchoom.socket.quic.core.observe.LoopCounts
 import com.ditchoom.socket.quic.core.testing.LoopScheduling
 import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.core.udp.buffers
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import java.net.InetSocketAddress
 import java.net.StandardProtocolFamily
@@ -39,7 +39,7 @@ class CoreServerEchoTests {
     fun aThousandAndTwentyFourConcurrentConnectionsEchoOnOneServerLoop() = concurrentEchoes(1_024)
 
     private fun concurrentEchoes(connections: Int) =
-        runBlocking {
+        recordedBlocking {
             withCoreEchoServer(ServerConfig(admission = AdmissionBounds(perPass = 256, inProgress = 2_048))) { server ->
                 val connectedAfter = ConcurrentLinkedQueue<Long>()
                 val scheduled = LoopScheduling.snapshot()
@@ -104,7 +104,7 @@ class CoreServerEchoTests {
 
     @Test
     fun aWildcardServerAnswersIPv4AndIPv6Clients() =
-        runBlocking {
+        recordedBlocking {
             withCoreEchoServer(bind = wildcardV4()) { server ->
                 val hosts = listOf("127.0.0.1") + if (hasIPv6Loopback()) listOf("::1") else emptyList()
                 for (host in hosts) {

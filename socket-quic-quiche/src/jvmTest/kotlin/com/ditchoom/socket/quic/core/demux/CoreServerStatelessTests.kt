@@ -9,8 +9,8 @@ import com.ditchoom.socket.quic.core.edge.echoOver
 import com.ditchoom.socket.quic.core.edge.openStream
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.testing.testNetStack
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import java.net.InetSocketAddress
 import java.nio.ByteBuffer
@@ -38,7 +38,7 @@ class CoreServerStatelessTests {
 
     @Test
     fun anInitialOfAnUnsupportedVersionGetsAVersionNegotiationListingQuichesVersionsAndNoConnection() =
-        runBlocking {
+        recordedBlocking {
             withCoreEchoServer { server ->
                 val dcid = Random(1).nextBytes(16)
                 val scid = Random(2).nextBytes(8)
@@ -61,7 +61,7 @@ class CoreServerStatelessTests {
 
     @Test
     fun aRuntInitialOfAnUnsupportedVersionIsDroppedUnanswered() =
-        runBlocking {
+        recordedBlocking {
             withCoreEchoServer { server ->
                 val runt = initial(version = 0x1a2a3a4a, dcid = Random(1).nextBytes(8), scid = Random(2).nextBytes(8), size = 600)
                 DatagramChannel.open().use { socket ->
@@ -75,7 +75,7 @@ class CoreServerStatelessTests {
 
     @Test
     fun aClientCompletesTheHandshakeThroughRetry() =
-        runBlocking {
+        recordedBlocking {
             withCoreEchoServer(ServerConfig(addressValidation = AddressValidation.Retry())) { server ->
                 val client = connectCore(server.port, loops = loops)
                 try {
@@ -91,7 +91,7 @@ class CoreServerStatelessTests {
 
     @Test
     fun anInitialWithAForgedRetryTokenIsDroppedAndCreatesNoConnection() =
-        runBlocking {
+        recordedBlocking {
             withCoreEchoServer(ServerConfig(addressValidation = AddressValidation.Retry())) { server ->
                 // A Retry token says so in its first byte; one that fails its check is dropped (RFC 9000 §8.1.2).
                 val token = Random(3).nextBytes(45).also { it[0] = 0x52 }
@@ -108,7 +108,7 @@ class CoreServerStatelessTests {
 
     @Test
     fun anInitialWithATokenThatIsNotARetryTokenIsAnsweredWithRetryAsIfItHadNone() =
-        runBlocking {
+        recordedBlocking {
             withCoreEchoServer(ServerConfig(addressValidation = AddressValidation.Retry())) { server ->
                 // RFC 9000 §8.1.3: an unusable NEW_TOKEN token (another server's, a lost key's) must not cost the connection.
                 val token = Random(3).nextBytes(45).also { it[0] = 0x4E }

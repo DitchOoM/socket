@@ -28,10 +28,7 @@ import com.ditchoom.socket.quic.core.edge.coreTestOptions
 import com.ditchoom.socket.quic.core.edge.coreTlsConfig
 import com.ditchoom.socket.quic.core.edge.echoOver
 import com.ditchoom.socket.quic.core.edge.openStream
-import com.ditchoom.socket.quic.core.testing.flightDirectory
-import com.ditchoom.socket.quic.core.testing.makeDirectories
 import com.ditchoom.socket.quic.core.testing.testNetStack
-import com.ditchoom.socket.quic.core.testing.writeTextFile
 import com.ditchoom.socket.quic.core.udp.Addressed
 import com.ditchoom.socket.quic.core.udp.BatchLimits
 import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
@@ -47,6 +44,10 @@ import com.ditchoom.socket.quic.loadQuicheApi
 import com.ditchoom.socket.quic.read
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
 import com.ditchoom.socket.quic.trace.QuicTraceCapture
+import com.ditchoom.socket.testkit.flight.TestFlights
+import com.ditchoom.socket.testkit.flight.TestName
+import com.ditchoom.socket.testkit.flight.TraceFile
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.testkit.trace.TraceEvent
 import com.ditchoom.socket.testkit.trace.TracePath
 import com.ditchoom.socket.testkit.trace.TraceSink
@@ -54,7 +55,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import java.net.InetSocketAddress
 import java.util.concurrent.CopyOnWriteArrayList
@@ -195,7 +195,7 @@ class CoreRecordingReplayTests {
     private fun replayTest(
         test: String,
         body: suspend () -> Unit,
-    ) = runBlocking {
+    ) = recordedBlocking {
         skipOnMissingNativeLib(CoreRecordingReplayTests::class) {
             try {
                 body()
@@ -206,15 +206,12 @@ class CoreRecordingReplayTests {
     }
 
     /** Writes [recordings] for [test]; says where they went, or that they could not be written. */
-    private fun writeRecordings(test: String): String {
-        val directory = flightDirectory() + "/" + CoreRecordingReplayTests::class.simpleName
-        if (!makeDirectories(directory)) return "recordings: could not write under $directory"
-        val client = writeTextFile("$directory/$test.client.trace", linesOf(recordings.client))
-        val server = writeTextFile("$directory/$test.server.trace", linesOf(recordings.server))
-        return if (client && server) "recordings: $directory/$test.*.trace" else "recordings: could not write under $directory"
-    }
-
-    private fun linesOf(recording: List<TraceEvent>): String = recording.joinToString(separator = "\n", postfix = "\n")
+    private fun writeRecordings(test: String): String =
+        TestFlights
+            .writeTraces(
+                TestName(CoreRecordingReplayTests::class.simpleName.orEmpty(), test),
+                listOf(TraceFile("client", "replay client", recordings.client), TraceFile("server", "replay server", recordings.server)),
+            ).note
 
     /** A datagram the link counted: its [ordinal], the [nanos] it was counted at, the [thread] that handed it, and its payload. */
     private class Handed(

@@ -10,10 +10,10 @@ import com.ditchoom.socket.quic.QuicDatagramBatch
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicStatsRead
 import com.ditchoom.socket.quic.core.loop.LoopSet
-import com.ditchoom.socket.quic.core.testing.coreTest
 import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.forEach
 import com.ditchoom.socket.quic.network
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
@@ -44,7 +44,7 @@ class CoreDatagramBatchTests {
 
     @Test
     fun oneReceiveTakesEveryDatagramTheConnectionHoldsInOrder() =
-        coreTest("CoreDatagramBatchTests.oneReceiveTakesEveryDatagramTheConnectionHoldsInOrder") {
+        recordedBlocking {
             withAccepted { client, server ->
                 repeat(HELD) { sent(client, payloadOf(it)) }
                 awaitReceived(server, HELD.toLong())
@@ -57,7 +57,7 @@ class CoreDatagramBatchTests {
 
     @Test
     fun aBatchIsReadableOnlyInsideItsBlock() =
-        coreTest("CoreDatagramBatchTests.aBatchIsReadableOnlyInsideItsBlock") {
+        recordedBlocking {
             withAccepted { client, server ->
                 sent(client, payloadOf(0))
                 val received = withTimeout(WAIT) { server.coreDatagrams.receive { batch -> batch } }
@@ -69,7 +69,7 @@ class CoreDatagramBatchTests {
 
     @Test
     fun aSecondReceiveWhileOneIsParkedIsReceiverBusy() =
-        coreTest("CoreDatagramBatchTests.aSecondReceiveWhileOneIsParkedIsReceiverBusy") {
+        recordedBlocking {
             withAccepted { client, server ->
                 val parked = async(start = CoroutineStart.UNDISPATCHED) { server.coreDatagrams.receive { it.size } }
                 assertEquals(DatagramReceive.NotReceived.ReceiverBusy, server.coreDatagrams.receive { it.size })
@@ -80,7 +80,7 @@ class CoreDatagramBatchTests {
 
     @Test
     fun aCancelledParkedReceiveTakesNothingAndTheNextOneGetsTheDatagram() =
-        coreTest("CoreDatagramBatchTests.aCancelledParkedReceiveTakesNothingAndTheNextOneGetsTheDatagram") {
+        recordedBlocking {
             withAccepted { client, server ->
                 val parked = async { server.coreDatagrams.receive { it.size } }
                 delay(SETTLE)
@@ -93,7 +93,7 @@ class CoreDatagramBatchTests {
 
     @Test
     fun receiveEachDeliversEveryDatagramThenWhyNoneWillCome() =
-        coreTest("CoreDatagramBatchTests.receiveEachDeliversEveryDatagramThenWhyNoneWillCome") {
+        recordedBlocking {
             withAccepted { client, server ->
                 val seen = ArrayList<ByteArray>()
                 val reading = async { server.coreDatagrams.receiveEach { seen += it.readByteArray(it.remaining()) } }
@@ -112,7 +112,7 @@ class CoreDatagramBatchTests {
 
     @Test
     fun aConnectionWithDatagramsOffAnswersNotNegotiated() =
-        coreTest("CoreDatagramBatchTests.aConnectionWithDatagramsOffAnswersNotNegotiated") {
+        recordedBlocking {
             withCoreServer(options = on, onConnection = { delay(HOLD) }) { server ->
                 val client = connectCore(server.port, loops = loops)
                 assertEquals(DatagramReceive.NotReceived.Unavailable.NotNegotiated, client.connection.coreDatagrams.receive { it.size })

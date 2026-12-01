@@ -29,7 +29,7 @@ import com.ditchoom.socket.http3.codec.QpackHeaderField
 import com.ditchoom.socket.http3.codec.QpackInstructionReader
 import com.ditchoom.socket.http3.codec.RecordingQpackDecoderStream
 import com.ditchoom.socket.http3.codec.rejectIfReservedHttp2Frame
-import kotlinx.coroutines.test.runTest
+import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -152,7 +152,7 @@ class Http3ConformanceCorpusTests {
 
     @Test
     fun frame_trailingBytesPastFields_isFrameError() =
-        runTest {
+        recordedTest {
             // GOAWAY (type 0x07) Length=2 but its body is a single varint id (0x00); the extra byte
             // past the identified field is a malformed frame ⇒ H3_FRAME_ERROR (strict decode §7.1).
             val r = frameReaderOf(0x07, 0x02, 0x00, 0x00)
@@ -171,7 +171,7 @@ class Http3ConformanceCorpusTests {
 
     @Test
     fun frame_greaseType_decodesToUnknown_andIsIgnored() =
-        runTest {
+        recordedTest {
             // GREASE frame type 0x21 (= 0x1f*0+0x21) with a 1-byte payload: decodes to Unknown and a
             // consumer ignores it (RFC 9114 §9) — rejectIfReservedHttp2Frame() is a no-op for it.
             assertTrue(Http3FrameType.isReserved(0x21), "0x21 is a GREASE frame type")
@@ -220,7 +220,7 @@ class Http3ConformanceCorpusTests {
 
     @Test
     fun qpack_malformedFieldSections_areDecompressionFailed() =
-        runTest {
+        recordedTest {
             for (case in malformedSections) {
                 val decoder = QpackDecoder(maxCapacity = 4096, RecordingQpackDecoderStream()) // RIC=0 sections produce no output
                 val e =
@@ -233,7 +233,7 @@ class Http3ConformanceCorpusTests {
 
     @Test
     fun qpack_validStaticSection_decodes() =
-        runTest {
+        recordedTest {
             // Positive control: RIC=0,Base=0 then an Indexed Field Line, static index 17 = (:method, GET).
             val decoder = QpackDecoder(maxCapacity = 4096, RecordingQpackDecoderStream())
             val fields = decoder.decodeSection(bufferOf(0x00, 0x00, 0xD1), streamId = Http3StreamId(0L), scratchPool = null)
@@ -246,7 +246,7 @@ class Http3ConformanceCorpusTests {
 
     @Test
     fun qpack_encoderStreamReset_isClosedCriticalStream() =
-        runTest {
+        recordedTest {
             // A peer reset of a QPACK encoder stream (a critical stream) is fatal (§4.2).
             val reader =
                 QpackInstructionReader.encoder(
@@ -259,7 +259,7 @@ class Http3ConformanceCorpusTests {
 
     @Test
     fun qpack_encoderStreamTruncatedInstruction_isEncoderStreamError() =
-        runTest {
+        recordedTest {
             // An encoder-stream Insert With Literal Name (opcode 0x60|H|len) declaring a 5-byte name but
             // ending mid-name at FIN: the instruction never completes ⇒ QPACK_ENCODER_STREAM_ERROR.
             val reader =
@@ -273,7 +273,7 @@ class Http3ConformanceCorpusTests {
 
     @Test
     fun qpack_decoderStreamTruncatedInstruction_isDecoderStreamError() =
-        runTest {
+        recordedTest {
             // A decoder-stream Insert Count Increment (opcode 0x00, prefix 6) with an over-long varint
             // continuation that never terminates before FIN ⇒ QPACK_DECODER_STREAM_ERROR.
             val reader =
@@ -292,7 +292,7 @@ class Http3ConformanceCorpusTests {
 
     @Test
     fun frame_lengthAboveIntMax_viaReader_isFrameError() =
-        runTest {
+        recordedTest {
             // The reader path for an over-Int.MAX frame Length: peekFrameSize reads the 8-byte length
             // varint (0x80000000) and rejects it before decode. Must surface as H3_FRAME_ERROR, not a
             // raw DecodeException leaking out of the peek. (Fuzz seed 0x7730100001, streamReader#0.)
@@ -303,7 +303,7 @@ class Http3ConformanceCorpusTests {
 
     @Test
     fun frame_totalSizeIntOverflow_viaReader_isFrameError() =
-        runTest {
+        recordedTest {
             // DATA frame with Length 0x7ffffff8 (just under Int.MAX, so Http3LengthCodec accepts it) — but
             // type+length+body overflows the reader's Int byte count to negative. Must be H3_FRAME_ERROR,
             // not an untyped readBuffer(negative) fault. (Jazzer http3CodecFuzz finding, 1054 execs.)
@@ -314,7 +314,7 @@ class Http3ConformanceCorpusTests {
 
     @Test
     fun qpack_encoderInstructionLengthOverflow_isEncoderStreamError() =
-        runTest {
+        recordedTest {
             // Insert With Literal Name (0x40 | H=0 | name-len prefix 0x1f) followed by a continuation run
             // that overflows the name length past Int — the peekLength under-read once leaked a raw
             // BufferUnderflowException. Must be QPACK_ENCODER_STREAM_ERROR. (Fuzz seed 0x7730100003.)

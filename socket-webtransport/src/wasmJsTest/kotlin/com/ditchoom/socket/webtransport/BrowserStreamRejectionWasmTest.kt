@@ -5,9 +5,9 @@ package com.ditchoom.socket.webtransport
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.toReadBuffer
+import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.TestResult
-import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlin.js.ExperimentalWasmJsInterop
 import kotlin.js.JsAny
@@ -67,7 +67,7 @@ class BrowserStreamRejectionWasmTest {
     private suspend fun readRejectedWith(reason: JsAny): ReadResult = BrowserReceiveStream(rejectingReader(reason)).read()
 }
 
-private fun onEventLoop(block: suspend () -> Unit): TestResult = runTest { withContext(Dispatchers.Default) { block() } }
+private fun onEventLoop(block: suspend () -> Unit): TestResult = recordedTest { withContext(Dispatchers.Default) { block() } }
 
 private fun rejectingWriter(reason: JsAny): WritableStreamDefaultWriterJs =
     js(

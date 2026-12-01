@@ -9,7 +9,7 @@ import com.ditchoom.socket.androidLocalNetworkAccess
 import com.ditchoom.socket.quic.QuicAccessDenial
 import com.ditchoom.socket.quic.QuicCloseException
 import com.ditchoom.socket.quic.QuicConnectionEnd
-import kotlinx.coroutines.runBlocking
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -43,7 +43,7 @@ class CoreLocalNetworkDeniedTests {
 
         val (failure, took) =
             measureTimedValue {
-                assertFailsWith<QuicCloseException> { runBlocking { connectCore(PORT, host = neighbours.first()) } }
+                assertFailsWith<QuicCloseException> { recordedBlocking { connectCore(PORT, host = neighbours.first()) } }
             }
 
         val end = assertIs<QuicConnectionEnd.AccessDenied>(failure.end)

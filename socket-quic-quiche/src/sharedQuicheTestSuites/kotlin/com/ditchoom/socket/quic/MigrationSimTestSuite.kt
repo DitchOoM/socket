@@ -7,6 +7,7 @@ import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.networkId
 import com.ditchoom.socket.quic.sim.SimNetworkMonitor
+import com.ditchoom.socket.testkit.flight.recordedTest
 import com.ditchoom.socket.transport.NetworkId
 import com.ditchoom.socket.transport.NetworkKind
 import kotlinx.coroutines.CompletableDeferred
@@ -15,7 +16,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.currentTime
-import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -277,7 +277,7 @@ abstract class MigrationSimTestSuite {
      */
     @Test
     fun aPathThatGoesDarkUnderAWritingApplicationIsDeclaredSilentWithinThePatience() =
-        runTest {
+        recordedTest {
             val scheduler = testScheduler
 
             class Arm(
@@ -413,7 +413,7 @@ abstract class MigrationSimTestSuite {
      */
     @Test
     fun aBlipTheLengthOfThe385ExcursionCostsNoMigration() =
-        runTest {
+        recordedTest {
             val scheduler = testScheduler
             wrapTestBody {
                 for (latency in BLIP_LATENCIES) {
@@ -541,7 +541,7 @@ abstract class MigrationSimTestSuite {
      */
     @Test
     fun aLossyPathIsNotASilentOne() =
-        runTest {
+        recordedTest {
             wrapTestBody {
                 for (loss in LOSSY_RATES) {
                     val monitor = SimNetworkMonitor.on(WIFI)
@@ -754,7 +754,7 @@ abstract class MigrationSimTestSuite {
      */
     @Test
     fun separateBlipsDoNotAccumulateIntoAMigration() =
-        runTest {
+        recordedTest {
             wrapTestBody {
                 val run = blipRoundsUnder(SILENT_PATH_THRESHOLD)
                 run.attemptsPerRound.forEachIndexed { round, attempts ->
@@ -840,7 +840,7 @@ abstract class MigrationSimTestSuite {
     fun separateBlipsDoNotAccumulateOneExpiryBelowTheShippedThreshold() = assertBlipMarginHolds(SILENT_PATH_EXPIRY_THRESHOLD - 1)
 
     private fun assertBlipMarginHolds(expiries: Long) =
-        runTest {
+        recordedTest {
             wrapTestBody {
                 val run = blipRoundsUnder(SilenceThreshold(expiries, SILENT_PATH_MINIMUM_SILENCE))
                 assertEquals(

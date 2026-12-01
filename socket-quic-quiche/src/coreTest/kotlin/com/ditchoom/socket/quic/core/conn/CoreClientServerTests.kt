@@ -19,10 +19,10 @@ import com.ditchoom.socket.quic.core.edge.coreTestOptions
 import com.ditchoom.socket.quic.core.edge.openStream
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.loop.LoopSet
-import com.ditchoom.socket.quic.core.testing.coreTest
 import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.read
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
@@ -49,7 +49,7 @@ class CoreClientServerTests {
 
     @Test
     fun aCoreClientEchoesOneMebibyteThroughACoreServerAndClosesItsConnection() =
-        coreTest("CoreClientServerTests.aCoreClientEchoesOneMebibyteThroughACoreServerAndClosesItsConnection") {
+        recordedBlocking {
             withCoreEchoServer { server ->
                 val client = connectCore(server.port, loops = loops)
                 val payload = Random(7).nextBytes(PAYLOAD)
@@ -77,7 +77,7 @@ class CoreClientServerTests {
 
     @Test
     fun aSecondConnectToTheSameServerResumesWithNoTicketFromTheCaller() =
-        coreTest("CoreClientServerTests.aSecondConnectToTheSameServerResumesWithNoTicketFromTheCaller") {
+        recordedBlocking {
             withCoreEchoServer { server ->
                 val options = coreTestOptions.copy(sessionStore = QuicSessionStore.InMemory(QuicSessionMemory()))
                 val first = connectCore(server.port, loops = loops, options = options)

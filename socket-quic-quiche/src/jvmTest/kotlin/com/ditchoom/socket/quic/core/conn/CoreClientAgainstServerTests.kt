@@ -20,11 +20,11 @@ import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.loadQuicheApi
 import com.ditchoom.socket.quic.read
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import kotlin.random.Random
@@ -49,7 +49,7 @@ class CoreClientAgainstServerTests {
 
     @Test
     fun aCoreClientEchoesOneMebibyteByteExactAndClosesItsConnection() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(CoreClientAgainstServerTests::class) {
                 withCoreStreamServer(
                     options = serverOptions,

@@ -8,12 +8,12 @@ import com.ditchoom.socket.quic.QuicLocalEndpoint
 import com.ditchoom.socket.quic.RouteSource
 import com.ditchoom.socket.quic.hostSockAddrLayout
 import com.ditchoom.socket.quic.network
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.testkit.skip.SkipGate
 import com.ditchoom.socket.testkit.skip.SkipReason
 import com.ditchoom.socket.testkit.skip.recordSkip
 import com.ditchoom.socket.udp.SocketAddressCodec
 import com.ditchoom.socket.udp.UdpSocket
-import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -55,7 +55,7 @@ class CoreLocalEndpointSupportTests {
     ) {
         when (clientRideOfThisPlatform) {
             // No platform rides a lent channel by default: a caller lends one per connect.
-            is ClientRide.OwnSocket, is ClientRide.Lent -> runBlocking { body() }
+            is ClientRide.OwnSocket, is ClientRide.Lent -> recordedBlocking { body() }
             is ClientRide.NetworkFramework ->
                 recordSkip(
                     "CoreLocalEndpointSupportTests.$site",
@@ -67,7 +67,7 @@ class CoreLocalEndpointSupportTests {
 
     @Test
     fun theRouteProbeNamesTheAddressALoopbackPeerIsReachedFrom() =
-        runBlocking<Unit> {
+        recordedBlocking<Unit> {
             assertEquals(RouteSource.Resolved("127.0.0.1"), factoryFor(PEER_PORT).routeSourceAddress())
         }
 

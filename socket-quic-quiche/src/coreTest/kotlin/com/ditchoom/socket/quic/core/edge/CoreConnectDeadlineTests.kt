@@ -14,9 +14,9 @@ import com.ditchoom.socket.quic.QuicPeer
 import com.ditchoom.socket.quic.QuicServe
 import com.ditchoom.socket.quic.ServerCertVerifier
 import com.ditchoom.socket.quic.connectQuicOnCore
-import com.ditchoom.socket.quic.core.testing.coreTest
 import com.ditchoom.socket.quic.core.testing.platformTlsConfig
 import com.ditchoom.socket.quic.serveQuicOnCore
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
@@ -35,7 +35,7 @@ import kotlin.time.TimeSource
 class CoreConnectDeadlineTests {
     @Test
     fun aServerCheckThatOutlastsTheTimeoutEndsAsAHandshakePastItsDeadline() =
-        coreTest("CoreConnectDeadlineTests.aServerCheckThatOutlastsTheTimeoutEndsAsAHandshakePastItsDeadline") {
+        recordedBlocking {
             val served = serveQuicOnCore(0, LOOPBACK, platformTlsConfig(), coreTestOptions)
             val listener = assertIs<QuicServe.Serving<QuicListener>>(served).value
             // The server holds each connection, so nothing but the client's own check can end it.
@@ -53,7 +53,7 @@ class CoreConnectDeadlineTests {
 
     @Test
     fun aNameThatNeverResolvesEndsTheConnectAtItsTimeout() =
-        coreTest("CoreConnectDeadlineTests.aNameThatNeverResolvesEndsTheConnectAtItsTimeout") {
+        recordedBlocking {
             // A resolver that never answers: the connect's timeout bounds the whole connect, its name resolution included.
             val silent = TransportConfig(nameResolution = NameResolution.Via(HostResolver { awaitCancellation() }))
             val started = TimeSource.Monotonic.markNow()

@@ -7,7 +7,7 @@ import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.QuichePairByHand
 import com.ditchoom.socket.quic.jvmMigrationSimEnv
-import kotlinx.coroutines.test.runTest
+import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -41,7 +41,7 @@ class QuichePatchEvictedPathTests {
      */
     @Test
     fun streamDataInFlightOnAnEvictedPathIsStillDelivered() =
-        runTest {
+        recordedTest {
             val pair = QuichePairByHand.open(env)
             try {
                 val oldPath = 0
@@ -139,7 +139,7 @@ class QuichePatchEvictedPathTests {
      */
     @Test
     fun lateChallengesFromAbandonedProbesLeaveTheServerRoomForANewPath() =
-        runTest {
+        recordedTest {
             val pair = QuichePairByHand.open(env)
             try {
                 val active = 0

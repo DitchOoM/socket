@@ -5,8 +5,8 @@ import com.ditchoom.socket.quic.core.edge.connectCore
 import com.ditchoom.socket.quic.core.edge.echoOver
 import com.ditchoom.socket.quic.core.edge.openStream
 import com.ditchoom.socket.quic.core.loop.LoopSet
-import com.ditchoom.socket.quic.core.testing.coreTest
 import com.ditchoom.socket.quic.core.testing.testNetStack
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.async
@@ -27,7 +27,7 @@ class CoreEchoTests {
 
     @Test
     fun aKibAndAMibEchoByteExact() =
-        coreTest("CoreEchoTests.aKibAndAMibEchoByteExact") {
+        recordedBlocking {
             withCoreEchoServer { server ->
                 val client = connectCore(server.port, loops = loops)
                 try {
@@ -44,7 +44,7 @@ class CoreEchoTests {
 
     @Test
     fun aThousandStreamsPerRequestEachEchoTheirOwnBytes() =
-        coreTest("CoreEchoTests.aThousandStreamsPerRequestEachEchoTheirOwnBytes") {
+        recordedBlocking {
             withCoreEchoServer { server ->
                 val client = connectCore(server.port, loops = loops)
                 try {
@@ -62,7 +62,7 @@ class CoreEchoTests {
 
     @Test
     fun sixtyFourConcurrentConnectionsEchoOnOneServerLoop() =
-        coreTest("CoreEchoTests.sixtyFourConcurrentConnectionsEchoOnOneServerLoop") {
+        recordedBlocking {
             withCoreEchoServer(ServerConfig(admission = AdmissionBounds(perPass = 256, inProgress = 2_048))) { server ->
                 val echoed =
                     (0 until CONNECTIONS)

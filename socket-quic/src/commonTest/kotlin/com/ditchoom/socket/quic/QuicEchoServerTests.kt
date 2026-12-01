@@ -7,7 +7,7 @@ import com.ditchoom.buffer.flow.BytesWritten
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.use
-import kotlinx.coroutines.test.runTest
+import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlin.test.Test
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
@@ -43,7 +43,7 @@ class QuicEchoServerTests {
 
     @Test
     fun quicEcho_singleStream() =
-        runTest {
+        recordedTest {
             val factory = TrackingBufferFactory()
             val conn = MockQuicConnection()
             val stream = conn.openStream()
@@ -73,7 +73,7 @@ class QuicEchoServerTests {
 
     @Test
     fun quicEcho_multipleMessages() =
-        runTest {
+        recordedTest {
             val factory = TrackingBufferFactory()
             val conn = MockQuicConnection()
             val stream = conn.openStream()
@@ -108,7 +108,7 @@ class QuicEchoServerTests {
 
     @Test
     fun quicEcho_multipleStreams() =
-        runTest {
+        recordedTest {
             val factory = BufferFactory.Default
             val conn = MockQuicConnection()
 
@@ -138,7 +138,7 @@ class QuicEchoServerTests {
 
     @Test
     fun quicTransport_worksWithCodecConnection() =
-        runTest {
+        recordedTest {
             val conn = MockQuicConnection()
             val stream = conn.openStream()
             val peerStream = conn.peerStreams[stream.streamId]!!

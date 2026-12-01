@@ -26,10 +26,10 @@ import com.ditchoom.socket.quic.core.udp.SendBatchResult
 import com.ditchoom.socket.quic.core.udp.UdpError
 import com.ditchoom.socket.quic.loadQuicheApi
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.udp.ERRNO_NOT_SURFACED
 import com.ditchoom.socket.udp.UdpConnectError
 import com.ditchoom.socket.udp.UdpConnectException
-import kotlinx.coroutines.runBlocking
 import java.net.NoRouteToHostException
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -94,7 +94,7 @@ class CoreAccessDeniedTests {
         error("the connect cannot complete when nothing is sent")
     }
 
-    private fun quiche(test: suspend () -> Unit) = runBlocking { skipOnMissingNativeLib(CoreAccessDeniedTests::class) { test() } }
+    private fun quiche(test: suspend () -> Unit) = recordedBlocking { skipOnMissingNativeLib(CoreAccessDeniedTests::class) { test() } }
 
     @Test
     fun androidWithThePermissionWithheldFailsAtOnceNamingThePermission() =

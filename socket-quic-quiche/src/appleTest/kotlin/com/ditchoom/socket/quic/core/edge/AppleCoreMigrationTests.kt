@@ -12,11 +12,11 @@ import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.RouteSource
 import com.ditchoom.socket.quic.core.demux.withCoreEchoServer
 import com.ditchoom.socket.quic.core.loop.LoopSet
-import com.ditchoom.socket.quic.core.testing.coreTest
 import com.ditchoom.socket.quic.core.testing.platformQuicheApi
 import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.core.udp.Granted
 import com.ditchoom.socket.quic.network
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.testkit.trace.TraceEvent
 import com.ditchoom.socket.testkit.trace.TraceSink
 import com.ditchoom.socket.transport.NetworkId
@@ -55,7 +55,7 @@ class AppleCoreMigrationTests {
     fun eachOfThreeSuccessiveRoutesSwapsInANewConnectionAndEveryEchoIsAnswered() = migrates(listOf("0.0.0.0", "127.0.0.2", "0.0.0.0"))
 
     private fun migrates(routes: List<String>) =
-        coreTest("AppleCoreMigrationTests.migrates$routes") {
+        recordedBlocking {
             withCoreEchoServer { server ->
                 val monitor = FakeMonitor()
                 var source: RouteSource = RouteSource.Resolved("127.0.0.1")

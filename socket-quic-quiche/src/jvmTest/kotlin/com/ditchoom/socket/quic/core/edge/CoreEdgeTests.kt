@@ -21,6 +21,7 @@ import com.ditchoom.socket.quic.core.demux.withCoreStreamServer
 import com.ditchoom.socket.quic.loadQuicheApi
 import com.ditchoom.socket.quic.read
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
@@ -28,7 +29,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import kotlin.random.Random
@@ -115,7 +115,7 @@ class CoreEdgeTests {
 
     @Test
     fun aHandshakeTheClientRejectsRaisesTheHandshakeFailedCircumstanceWithTheCloseReason() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(CoreEdgeTests::class) {
                 withCoreStreamServer(options = options, onStream = {}) { server ->
                     val failure =
@@ -163,7 +163,7 @@ class CoreEdgeTests {
         serverHolds: Boolean = false,
         closeAtEnd: Boolean = true,
         body: suspend kotlinx.coroutines.CoroutineScope.(CoreConnection) -> Unit,
-    ) = runBlocking {
+    ) = recordedBlocking {
         skipOnMissingNativeLib(CoreEdgeTests::class) {
             val release = CompletableDeferred<Unit>()
             val serve: suspend (QuicByteStream) -> Unit = { stream ->

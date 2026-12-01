@@ -8,7 +8,7 @@ import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.QuichePairByHand
 import com.ditchoom.socket.quic.jvmMigrationSimEnv
 import com.ditchoom.socket.quic.migrationSimOptions
-import kotlinx.coroutines.test.runTest
+import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -26,11 +26,11 @@ class QuichePatchOrphanPathLossTests {
 
     /** CUBIC: quiche's `congestion` recovery. */
     @Test
-    fun dataSentOnTheLeftPathIsResentOnceANewPathPacketIsAcknowledgedUnderCubic() = runTest { stage(CongestionControl.Cubic()) }
+    fun dataSentOnTheLeftPathIsResentOnceANewPathPacketIsAcknowledgedUnderCubic() = recordedTest { stage(CongestionControl.Cubic()) }
 
     /** BBR2: quiche's `gcongestion` recovery. */
     @Test
-    fun dataSentOnTheLeftPathIsResentOnceANewPathPacketIsAcknowledgedUnderBbr2() = runTest { stage(CongestionControl.Bbr2) }
+    fun dataSentOnTheLeftPathIsResentOnceANewPathPacketIsAcknowledgedUnderBbr2() = recordedTest { stage(CongestionControl.Bbr2) }
 
     /**
      * Stream data sent once on the path the client then leaves, and never delivered, is resent once the server

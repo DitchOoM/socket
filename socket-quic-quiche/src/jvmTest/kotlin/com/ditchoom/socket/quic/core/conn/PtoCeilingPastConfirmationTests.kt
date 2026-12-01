@@ -15,7 +15,7 @@ import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.core.udp.SockAddr
 import com.ditchoom.socket.quic.jvmMigrationSimEnv
 import com.ditchoom.socket.quic.network
-import kotlinx.coroutines.test.runTest
+import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -159,11 +159,11 @@ class PtoCeilingPastConfirmationTests {
 
     @Test
     fun aRequestLostAfterConfirmationIsResentWithinTheFirstCeilingOnAnUnknownLink() =
-        runTest { resentWithinTheFirstCeiling(LinkClass.Unknown) }
+        recordedTest { resentWithinTheFirstCeiling(LinkClass.Unknown) }
 
     /** Wi-Fi's handshake sat through four expiries, which grew its ceiling past quiche's own PTO. */
     @Test
-    fun aRequestLostAfterConfirmationIsResentWithinTheFirstCeilingOnWifi() = runTest { resentWithinTheFirstCeiling(LinkClass.Wifi) }
+    fun aRequestLostAfterConfirmationIsResentWithinTheFirstCeilingOnWifi() = recordedTest { resentWithinTheFirstCeiling(LinkClass.Wifi) }
 
     /**
      * The server acknowledging a request is the first RTT sample in the application space: quiche releases the ceiling,
@@ -171,7 +171,7 @@ class PtoCeilingPastConfirmationTests {
      */
     @Test
     fun theFirstApplicationSampleReleasesTheCeiling() =
-        runTest {
+        recordedTest {
             val client = confirmedAfterAnInflatedSample()
             try {
                 val pair = client.pair
@@ -194,7 +194,7 @@ class PtoCeilingPastConfirmationTests {
      */
     @Test
     fun aHeldAcknowledgementStillReleasesTheCeiling() =
-        runTest {
+        recordedTest {
             val client = confirmedAfterAnInflatedSample()
             try {
                 val pair = client.pair

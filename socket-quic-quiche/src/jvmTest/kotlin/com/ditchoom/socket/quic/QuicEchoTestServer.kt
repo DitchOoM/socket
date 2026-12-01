@@ -1,8 +1,8 @@
 package com.ditchoom.socket.quic
 
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.testkit.walk.BuildRevision
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.runBlocking
 import kotlin.system.exitProcess
 import kotlin.time.Duration.Companion.seconds
 
@@ -56,7 +56,7 @@ fun main(args: Array<String>) {
     System.out.flush()
 
     val served =
-        runBlocking(Dispatchers.IO) {
+        recordedBlocking(Dispatchers.IO) {
             serveQuicOnCore(requestedPort, "::", tlsConfig, quicOptions) { listener ->
                 // The listener's *bound* port, not what was asked for: with requestedPort = 0 the OS picks, and this is
                 // the only place the choice becomes knowable. The caller parses it off this line, so the two sides

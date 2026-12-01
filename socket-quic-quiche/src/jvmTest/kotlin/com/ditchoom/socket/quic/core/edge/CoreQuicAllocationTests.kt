@@ -15,10 +15,10 @@ import com.ditchoom.socket.quic.core.testing.withDescriptorsAbove127
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.read
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.runBlocking
 import java.lang.management.ManagementFactory
 import java.time.Instant
 import java.util.concurrent.ArrayBlockingQueue
@@ -111,7 +111,7 @@ class CoreQuicAllocationTests {
         shape: Shape,
         loopGate: Int,
         callerGate: Int,
-    ) = runBlocking {
+    ) = recordedBlocking {
         withDescriptorsAbove127 {
             skipOnMissingNativeLib(CoreQuicAllocationTests::class) {
                 withClosingEchoServer { port ->

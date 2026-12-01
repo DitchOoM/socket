@@ -21,8 +21,8 @@ import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.read
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import java.lang.management.ManagementFactory
 import java.util.concurrent.CompletableFuture
@@ -177,7 +177,7 @@ class ReceiverAllocationTests {
     // ---- harness ----------------------------------------------------------------------------------------------------
 
     private fun measured(body: suspend (Int) -> Unit) =
-        runBlocking {
+        recordedBlocking {
             withDescriptorsAbove127 {
                 skipOnMissingNativeLib(ReceiverAllocationTests::class) {
                     withCoreServer(onConnection = { serveRawStreams(it) }) { server -> body(server.port) }

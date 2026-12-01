@@ -9,7 +9,7 @@ import com.ditchoom.socket.quic.core.edge.DatagramSize
 import com.ditchoom.socket.quic.core.edge.sizedBy
 import com.ditchoom.socket.quic.jvmMigrationSimEnv
 import com.ditchoom.socket.quic.migrationSimOptions
-import kotlinx.coroutines.test.runTest
+import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -34,7 +34,7 @@ class QuichePatchPmtudTests {
      */
     @Test
     fun aPathThatSentLittleSendsNoProbe() =
-        runTest {
+        recordedTest {
             for (recovery in recoveries) {
                 staged(probed(recovery)) { pair, wire ->
                     wire.untilIdle()
@@ -59,7 +59,7 @@ class QuichePatchPmtudTests {
      */
     @Test
     fun theServersFirstDatagramAfterTheFinishedConfirmsTheClient() =
-        runTest {
+        recordedTest {
             for (recovery in recoveries) {
                 staged(probed(recovery)) { pair, _ ->
                     pair.handshakeUpToTheClientsFinished(ONE_WAY)
@@ -82,7 +82,7 @@ class QuichePatchPmtudTests {
      */
     @Test
     fun aBulkSenderProbesOnceItHasSentTwentyProbesWorthAndGrowsWhenTheProbeIsAcknowledged() =
-        runTest {
+        recordedTest {
             for (recovery in recoveries) {
                 staged(probed(recovery)) { pair, wire ->
                     wire.untilIdle()
@@ -107,7 +107,7 @@ class QuichePatchPmtudTests {
      */
     @Test
     fun aProbeThePathLosesNeverGrowsTheDatagrams() =
-        runTest {
+        recordedTest {
             for (recovery in recoveries) {
                 staged(probed(recovery), carries = { it <= SMALLEST }) { pair, wire ->
                     wire.untilIdle()
@@ -127,7 +127,7 @@ class QuichePatchPmtudTests {
      */
     @Test
     fun aProbedEndpointsFirstWindowIsTwelveDatagramsOf1200() =
-        runTest {
+        recordedTest {
             for (recovery in recoveries) {
                 staged(migrationSimOptions().copy(congestionControl = recovery).sizedBy(DatagramSize.Probed)) { pair, _ ->
                     val hello = pair.sends(pair.client)
@@ -146,7 +146,7 @@ class QuichePatchPmtudTests {
      */
     @Test
     fun aDatagramFrameOfTheWritableLengthIsCarriedWhileProbingWaits() =
-        runTest {
+        recordedTest {
             for (recovery in recoveries) {
                 staged(probed(recovery).copy(datagrams = DatagramOptions())) { pair, wire ->
                     wire.untilIdle()

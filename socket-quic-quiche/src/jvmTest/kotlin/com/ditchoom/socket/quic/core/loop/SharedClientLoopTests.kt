@@ -24,13 +24,13 @@ import com.ditchoom.socket.quic.core.udp.ReceiveBatch
 import com.ditchoom.socket.quic.core.udp.ReceiveBatchResult
 import com.ditchoom.socket.quic.loadQuicheApi
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import java.util.concurrent.atomic.AtomicIntegerArray
@@ -50,7 +50,7 @@ class SharedClientLoopTests {
     /** Against the core's own server: a 4.x server in this process would be what the 64,000 echoes measure. */
     @Test
     fun sixtyFourConnectionsOnTwoLoopsEachEchoAThousandTimesByteExact() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(SharedClientLoopTests::class) {
                 withCoreEchoServer { server ->
                     val port = server.port
@@ -125,7 +125,7 @@ class SharedClientLoopTests {
 
     @Test
     fun aSocketThatFailsEndsItsConnectionAndTheOthersOnTheLoopKeepEchoing() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(SharedClientLoopTests::class) {
                 withEchoServer { port ->
                     val loops = LoopSet(1, stack = testNetStack)
@@ -157,7 +157,7 @@ class SharedClientLoopTests {
 
     @Test
     fun aClosedSocketEndsItsConnectionWithATypedFailureAndTheOthersKeepEchoing() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(SharedClientLoopTests::class) {
                 withEchoServer { port ->
                     val loops = LoopSet(1, stack = testNetStack)
@@ -201,7 +201,7 @@ class SharedClientLoopTests {
 
     @Test
     fun aLoopThatFailsEndsItsConnectionsOnlyAndTheOtherLoopKeepsEchoingAndIsReplaced() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(SharedClientLoopTests::class) {
                 withEchoServer { port ->
                     val loops = LoopSet(2, stack = testNetStack)
@@ -265,7 +265,7 @@ class SharedClientLoopTests {
 
     @Test
     fun aConnectionThatEndsLeavesItsLoopAndIsNotPlacedAgainstIt() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(SharedClientLoopTests::class) {
                 withEchoServer { port ->
                     val loops = LoopSet(2, stack = testNetStack)

@@ -42,13 +42,13 @@ import com.ditchoom.socket.quic.replay.conditions.LOCALHOST
 import com.ditchoom.socket.quic.replay.conditions.ReplayClient
 import com.ditchoom.socket.quic.replay.conditions.replayClient
 import com.ditchoom.socket.quic.replay.conditions.replayServer
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.transport.NetworkId
 import com.ditchoom.socket.transport.NetworkKind
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import java.net.InetSocketAddress
@@ -656,7 +656,7 @@ internal class VirtualPair private constructor(
             serverApi: (QuicheApi) -> QuicheApi = { it },
             sight: (LoopClock) -> NetworkSight = { NetworkSight.Unobserved },
             body: suspend CoroutineScope.(VirtualPair) -> Unit,
-        ) = runBlocking {
+        ) = recordedBlocking {
             val api = loadQuicheApi()
             val pair = VirtualPair(oneWay, api, delivery)
             api.setThreadVirtualTimeNanos(ORIGIN)
@@ -688,7 +688,7 @@ internal class VirtualPair private constructor(
                     )
                 pair.clientKey = pair.client.local
                 pair.client.parts.start()
-                if (start == PairStart.Started) return@runBlocking body(pair)
+                if (start == PairStart.Started) return@recordedBlocking body(pair)
                 pair.runUntil {
                     pair.client.connection.end() is EdgeEnd.Open &&
                         pair.client.connection.state.value

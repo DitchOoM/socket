@@ -1,9 +1,9 @@
 package com.ditchoom.socket.quic
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.udp.UdpSocket
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -48,7 +48,7 @@ class AndroidQuicLoopbackTests {
      */
     @Test
     fun streamSurvivesActiveMigrationToLoopbackAlias() =
-        runBlocking(Dispatchers.IO) {
+        recordedBlocking(Dispatchers.IO) {
             assumeLoopbackAliasBindable()
             skipOnMissingNativeLib(AndroidQuicLoopbackTests::class) {
                 withTimeout(20.seconds) {

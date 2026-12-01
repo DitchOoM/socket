@@ -8,10 +8,10 @@ import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
 import com.ditchoom.socket.quic.core.udp.SendBatch
 import com.ditchoom.socket.quic.core.udp.SendBatchResult
 import com.ditchoom.socket.quic.core.udp.UdpError
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.runBlocking
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.random.Random
@@ -64,7 +64,7 @@ class SharedLoopBatchTests {
 
     @Test
     fun aSocketThatRefusesKeepsItsDatagramsOutOfTheBatchItsLoopSharesWithTheNextConnection() =
-        runBlocking {
+        recordedBlocking {
             withCoreEchoServer { server ->
                 val refusing = ArrayList<Refusing>()
                 val clients =

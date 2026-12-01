@@ -1,6 +1,6 @@
 package com.ditchoom.socket.quic.core.edge
 
-import kotlinx.coroutines.runBlocking
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.thread
 import kotlin.test.Test
@@ -16,7 +16,7 @@ import kotlin.time.Duration.Companion.seconds
 class CountAwaitedTests {
     @Test
     fun aCountReachedWellWithinTheBoundIsReachedHoweverFastTheWaiterLoops() =
-        runBlocking {
+        recordedBlocking {
             val count = AtomicLong()
             val late =
                 thread {
@@ -31,7 +31,7 @@ class CountAwaitedTests {
 
     @Test
     fun aCountNeverReachedIsReportedOnceTheBoundPassed() =
-        runBlocking {
+        recordedBlocking {
             val awaited = awaitCount(AtomicLong(), 1, 200.milliseconds)
             assertIs<CountAwaited.NotReached>(awaited)
             assertTrue(awaited.waited >= 200.milliseconds, "it gave up after ${awaited.waited}, before its bound")

@@ -3,9 +3,9 @@ package com.ditchoom.socket.http3.codec
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -41,7 +41,7 @@ class QpackDecoderTests {
 
     @Test
     fun appliesInsertsAndDecodesDynamicIndexedRelativeToBase() =
-        runTest {
+        recordedTest {
             val d = decoder()
             d.applyEncoderInstruction(QpackEncoderInstruction.SetCapacity(4096))
             d.applyEncoderInstruction(QpackEncoderInstruction.InsertWithLiteralName("x-a", "1")) // abs 0
@@ -63,7 +63,7 @@ class QpackDecoderTests {
 
     @Test
     fun decodesPostBaseReferences() =
-        runTest {
+        recordedTest {
             val d = decoder()
             d.applyEncoderInstruction(QpackEncoderInstruction.SetCapacity(4096))
             d.applyEncoderInstruction(QpackEncoderInstruction.InsertWithLiteralName("x-a", "1")) // abs 0
@@ -83,7 +83,7 @@ class QpackDecoderTests {
 
     @Test
     fun insertWithNameRefUsesStaticAndDynamicNames() =
-        runTest {
+        recordedTest {
             val d = decoder()
             d.applyEncoderInstruction(QpackEncoderInstruction.SetCapacity(4096))
             // Static index 0 is ":authority"; reuse its name with a literal value.
@@ -100,7 +100,7 @@ class QpackDecoderTests {
 
     @Test
     fun staticOnlySectionDecodesWithoutAck() =
-        runTest {
+        recordedTest {
             val d = decoder()
             // RIC=0, Base=0, a single static indexed line (index 1 = ":path" "/").
             val buf =
@@ -114,7 +114,7 @@ class QpackDecoderTests {
 
     @Test
     fun blockedSectionWaitsForInserts() =
-        runTest {
+        recordedTest {
             val d = decoder()
             d.applyEncoderInstruction(QpackEncoderInstruction.SetCapacity(4096))
 
@@ -130,7 +130,7 @@ class QpackDecoderTests {
 
     @Test
     fun danglingDynamicReferenceFails() =
-        runTest {
+        recordedTest {
             val d = decoder()
             d.applyEncoderInstruction(QpackEncoderInstruction.SetCapacity(4096))
             d.applyEncoderInstruction(QpackEncoderInstruction.InsertWithLiteralName("x-a", "1")) // abs 0
@@ -144,7 +144,7 @@ class QpackDecoderTests {
 
     @Test
     fun setCapacityAboveMaxIsEncoderStreamError() =
-        runTest {
+        recordedTest {
             val d = decoder(maxCapacity = 1024)
             val e =
                 assertFailsWith<Http3StreamException> {

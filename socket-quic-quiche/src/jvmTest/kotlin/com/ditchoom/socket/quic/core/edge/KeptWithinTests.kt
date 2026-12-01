@@ -1,9 +1,9 @@
 package com.ditchoom.socket.quic.core.edge
 
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import java.util.Collections
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -16,7 +16,7 @@ import kotlin.time.Duration.Companion.seconds
 class KeptWithinTests {
     @Test
     fun whatIsOpenedAsItsCallerIsCancelledIsReleased() =
-        runBlocking {
+        recordedBlocking {
             val released = Collections.synchronizedList(ArrayList<String>())
             launch {
                 keptWithin(10.seconds, { released += it }) {

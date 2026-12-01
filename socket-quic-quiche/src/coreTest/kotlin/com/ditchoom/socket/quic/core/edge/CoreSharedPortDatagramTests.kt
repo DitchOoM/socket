@@ -12,9 +12,9 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.quic.DatagramOptions
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicSessionStore
-import com.ditchoom.socket.quic.core.testing.coreTest
 import com.ditchoom.socket.quic.core.testing.platformQuicheApi
 import com.ditchoom.socket.quic.network
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.udp.UdpSocket
 import com.ditchoom.socket.udp.demultiplex
 import kotlinx.coroutines.withTimeout
@@ -27,7 +27,7 @@ import kotlin.time.Duration.Companion.seconds
 class CoreSharedPortDatagramTests {
     @Test
     fun datagramsEchoOverALentChannel() =
-        coreTest("CoreSharedPortDatagramTests.datagramsEchoOverALentChannel") {
+        recordedBlocking {
             val on = coreTestOptions.copy(datagrams = DatagramOptions(), sessionStore = QuicSessionStore.NotKept)
             withCoreServer(options = on, onConnection = { echoAll(it.datagramChannel()) }) { server ->
                 val shared = UdpSocket.bind(LOOPBACK, 0, bufferFactory = BufferFactory.network()).demultiplex(this)

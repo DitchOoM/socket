@@ -13,7 +13,7 @@ import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.http3.codec.QpackFieldSectionCodec
-import kotlinx.coroutines.test.runTest
+import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -85,7 +85,7 @@ class Http3ServerResponseSendTests {
 
     @Test
     fun aResponseWithoutABodyIsOneWriteThatAlsoEndsTheStream() =
-        runTest {
+        recordedTest {
             val stream = RecordingStream()
             val response = response(stream)
 
@@ -98,7 +98,7 @@ class Http3ServerResponseSendTests {
 
     @Test
     fun aResponseWithABodyEndsTheStreamWithItsDataFrame() =
-        runTest {
+        recordedTest {
             val stream = RecordingStream()
             val response = response(stream)
             val body = BufferFactory.Default.allocate(5)
@@ -116,7 +116,7 @@ class Http3ServerResponseSendTests {
 
     @Test
     fun aStreamedResponseStillEndsWithAFinOfItsOwn() =
-        runTest {
+        recordedTest {
             val stream = RecordingStream()
             val response = response(stream)
 

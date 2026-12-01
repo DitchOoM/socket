@@ -17,7 +17,7 @@ import com.ditchoom.socket.quic.core.udp.SendBatch
 import com.ditchoom.socket.quic.core.udp.SendBatchResult
 import com.ditchoom.socket.quic.loadQuicheApi
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
-import kotlinx.coroutines.runBlocking
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.random.Random
@@ -69,7 +69,7 @@ class CoreDatagramSizeTests {
 
     @Test
     fun aProbedClientEchoesOverALinkOf1280BytesAndAConfiguredOneDoesNot() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(CoreDatagramSizeTests::class) {
                 assertTrue(echoesOverTheSmallLink(DatagramSize.Probed), "starting at 1200, the connection fits the link")
                 assertFalse(echoesOverTheSmallLink(DatagramSize.Configured), "the 1350-byte datagrams never cross it")

@@ -15,7 +15,7 @@ import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.core.testing.withDescriptorsAbove127
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
-import kotlinx.coroutines.runBlocking
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import java.lang.management.ManagementFactory
 import java.time.Instant
 import kotlin.test.AfterTest
@@ -94,7 +94,7 @@ class CoreDatagramFlowTests {
     private fun flow(
         api: com.ditchoom.socket.quic.QuicheApi,
         measure: suspend (CoreClient, CoreDatagramChannel, PlatformBuffer) -> Unit,
-    ) = runBlocking {
+    ) = recordedBlocking {
         withDescriptorsAbove127 {
             skipOnMissingNativeLib(CoreDatagramFlowTests::class) {
                 val options = coreTestOptions.copy(datagrams = DatagramOptions(sendQueueLen = DEPTH))

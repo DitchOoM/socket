@@ -26,6 +26,7 @@ import com.ditchoom.socket.quic.core.udp.toPathKey
 import com.ditchoom.socket.quic.loadQuicheApi
 import com.ditchoom.socket.quic.loadQuicheRandomPin
 import com.ditchoom.socket.quic.read
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.testkit.trace.TraceEvent
 import com.ditchoom.socket.testkit.trace.TraceSink
 import kotlinx.coroutines.CompletableDeferred
@@ -34,7 +35,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import java.net.InetSocketAddress
@@ -84,7 +84,7 @@ internal class ConditionReplay(
     private var told: PathNews = PathNews.Answering
 
     fun run(): Replayed =
-        runBlocking {
+        recordedBlocking {
             val api = loadQuicheApi()
             val pin = loadQuicheRandomPin()
             api.setThreadVirtualTimeNanos(ORIGIN)

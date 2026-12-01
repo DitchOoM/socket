@@ -9,12 +9,12 @@ import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.quic.netctrl.NetCtrlResponse
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.testkit.skip.SkipGate
 import com.ditchoom.socket.testkit.skip.SkipReason
 import com.ditchoom.socket.testkit.skip.recordSkip
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.fail
 import org.junit.Assume.assumeTrue
@@ -183,7 +183,7 @@ class AndroidQuicMigrationTests {
 
     @Test
     fun connectionSurvivesTemporaryNetworkLoss() =
-        runBlocking(Dispatchers.IO) {
+        recordedBlocking(Dispatchers.IO) {
             // Keep-alive PINGs are what the block drops here; the connection must outlive them.
             withServerConnection(testQuicOptions.copy(keepAliveInterval = 500.milliseconds)) { connection ->
                 withStream(connection) { stream ->
@@ -199,7 +199,7 @@ class AndroidQuicMigrationTests {
 
     @Test
     fun connectionTimesOutOnProlongedLoss() =
-        runBlocking(Dispatchers.IO) {
+        recordedBlocking(Dispatchers.IO) {
             // Keep-alive would hold an unimpaired connection open indefinitely, so an idle-out is the block's doing. A
             // connection that moves on its own would answer the silent path with a fresh port first; the idle timeout is
             // what this test holds, so it does not move.
@@ -223,7 +223,7 @@ class AndroidQuicMigrationTests {
 
     @Test
     fun dataFlowResumesAfterNetworkRecovery() =
-        runBlocking(Dispatchers.IO) {
+        recordedBlocking(Dispatchers.IO) {
             withServerConnection { connection ->
                 withStream(connection) { stream ->
                     stream.assertEchoes("part1")
@@ -240,7 +240,7 @@ class AndroidQuicMigrationTests {
 
     @Test
     fun connectionWithHighLatency() =
-        runBlocking(Dispatchers.IO) {
+        recordedBlocking(Dispatchers.IO) {
             // Probed before connecting, so a missing capability skips outside the connection's block.
             addLatencyOrSkip(500)
             control.removeLatency()
@@ -261,7 +261,7 @@ class AndroidQuicMigrationTests {
      */
     @Test
     fun airplaneModeToggle() =
-        runBlocking(Dispatchers.IO) {
+        recordedBlocking(Dispatchers.IO) {
             DeviceNetworkWatch(InstrumentationRegistry.getInstrumentation().targetContext, server).use { device ->
                 try {
                     // The outage may end the connection; the block runs on to its return either way.

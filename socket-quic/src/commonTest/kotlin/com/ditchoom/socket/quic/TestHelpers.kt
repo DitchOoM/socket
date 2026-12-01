@@ -1,9 +1,9 @@
 package com.ditchoom.socket.quic
 
+import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.TestResult
-import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
@@ -11,21 +11,9 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * QUIC test runner with a 15-second wall-clock timeout.
- *
- * Replaces the pre-v2 `kotlinx.coroutines.runBlocking` wrapper, which
- * doesn't exist on Kotlin/JS (or WasmJs) — the test class is in
- * `commonTest` and is supposed to run on every target to assert
- * common-API behavioral parity, but the old `runBlocking` fell over at
- * compile time on JS/WasmJs.
- *
- * Uses [runTest] so the result type is [TestResult] — a typealias for
- * `Unit` on JVM / K/N and `Promise<Unit>` on JS / WasmJs, giving the
- * test framework the right shape on every platform. The body runs on
- * `Dispatchers.Default` (via `withContext`) so real I/O and real
- * timing work — the reactive-driver tests rely on cooperative yield
- * and actual channel pumping and don't want virtual-time
- * fast-forwarding to skip over `withTimeout` budgets.
+ * A QUIC test body on `Dispatchers.Default` with real time, bounded by [timeout] scaled by [testTimeScale]. It runs
+ * inside [recordedTest], so a failure writes the flight recording of every connection the test touched and names the
+ * files.
  */
 fun runQuicTest(
     timeout: Duration = 15.seconds,
@@ -40,7 +28,7 @@ fun runQuicTest(
     // passive-migration test, which does connect + echo + a NAT rebind + a
     // recovery round-trip) pass a larger [timeout]. The +15s margin is itself
     // scaled so teardown on a slow runner can't trip runTest before our backstop.
-    return runTest(timeout = deadline + 15.seconds.scaled) {
+    return recordedTest(timeout = deadline + 15.seconds.scaled) {
         withContext(Dispatchers.Default) {
             withTimeout(deadline) { block() }
         }

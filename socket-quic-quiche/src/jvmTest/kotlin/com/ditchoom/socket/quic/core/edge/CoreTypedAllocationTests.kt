@@ -20,9 +20,9 @@ import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.core.testing.withDescriptorsAbove127
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.runBlocking
 import java.lang.management.ManagementFactory
 import java.time.Instant
 import java.util.concurrent.ArrayBlockingQueue
@@ -105,7 +105,7 @@ class CoreTypedAllocationTests {
         batch: Int,
         callerGate: Int,
         sends: SendRule,
-    ) = runBlocking {
+    ) = recordedBlocking {
         withDescriptorsAbove127 {
             skipOnMissingNativeLib(CoreTypedAllocationTests::class) {
                 withCoreServer(sends = sends, onConnection = { connection ->

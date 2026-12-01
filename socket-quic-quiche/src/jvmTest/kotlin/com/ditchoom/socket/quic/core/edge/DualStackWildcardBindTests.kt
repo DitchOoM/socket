@@ -6,7 +6,7 @@ import com.ditchoom.socket.quic.QuicSocketFault
 import com.ditchoom.socket.quic.core.testing.platformTlsConfig
 import com.ditchoom.socket.quic.serveQuicOnCore
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
-import kotlinx.coroutines.runBlocking
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import java.net.InetSocketAddress
 import java.net.StandardProtocolFamily
 import java.nio.channels.DatagramChannel
@@ -22,7 +22,7 @@ import kotlin.time.Duration.Companion.seconds
 class DualStackWildcardBindTests {
     @Test
     fun aServeOnThePortOfAnIpv4WildcardHolderIsRefusedNotDeaf(): Unit =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(DualStackWildcardBindTests::class) {
                 DatagramChannel.open(StandardProtocolFamily.INET).use { holder ->
                     holder.bind(InetSocketAddress("0.0.0.0", 0))

@@ -4,8 +4,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.runBlocking
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -59,7 +59,12 @@ class AndroidQuicConnectivityTests {
         server = harness.endpoint
         // A connect answers an unanswered harness as a value; a native that will not load raises, and is an error here,
         // not a skip: this lane packages the .so into the test APK.
-        when (val probe = runBlocking(Dispatchers.IO) { connectQuicOnCore(peer(), testQuicOptions, TransportConfig(), 5.seconds) { } }) {
+        when (
+            val probe =
+                recordedBlocking(
+                    Dispatchers.IO,
+                ) { connectQuicOnCore(peer(), testQuicOptions, TransportConfig(), 5.seconds) { } }
+        ) {
             is QuicConnect.Connected -> Unit
             is QuicConnect.NotConnected -> harness.skipUnanswered(AndroidQuicConnectivityTests::class, NotAnswered(probe))
         }
@@ -69,14 +74,14 @@ class AndroidQuicConnectivityTests {
 
     @Test
     fun connectToLocalServer() =
-        runBlocking(Dispatchers.IO) {
+        recordedBlocking(Dispatchers.IO) {
             val connect = connectQuicOnCore(peer(), testQuicOptions, TransportConfig(), 10.seconds) { it.handshake.negotiatedAlpn }
             assertEquals("test", assertIs<QuicConnect.Connected<String>>(connect, "$connect").value)
         }
 
     @Test
     fun echoOverQuic() =
-        runBlocking(Dispatchers.IO) {
+        recordedBlocking(Dispatchers.IO) {
             val connect =
                 connectQuicOnCore(peer(), testQuicOptions, TransportConfig(), 10.seconds) { connection ->
                     connection
@@ -106,7 +111,7 @@ class AndroidQuicConnectivityTests {
      */
     @Test
     fun streamSurvivesActiveMigration() =
-        runBlocking(Dispatchers.IO) {
+        recordedBlocking(Dispatchers.IO) {
             val echo = echoAcrossAMove(server.host, server.port, testQuicOptions, ::wildcardOf)
             assertEquals("before", echo.before)
             assertIs<MoveOutcome.Moved>(echo.outcome, echo.outcome.describe())

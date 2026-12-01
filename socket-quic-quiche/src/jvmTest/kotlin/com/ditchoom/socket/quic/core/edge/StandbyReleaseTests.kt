@@ -11,8 +11,8 @@ import com.ditchoom.socket.quic.core.path.PathNewsCell
 import com.ditchoom.socket.quic.core.time.RttPrior
 import com.ditchoom.socket.quic.core.udp.SocketPin
 import com.ditchoom.socket.quic.core.udp.SocketTicket
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.transport.NetworkId
-import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -24,7 +24,7 @@ import kotlin.test.assertEquals
 class StandbyReleaseTests {
     @Test
     fun aLetGoIsNotReleasedBeforeTheLoopTookItNorWhileAPinnedSocketLands() =
-        runBlocking {
+        recordedBlocking {
             val standby = ScriptedStandby().apply { attach() }
             val target = Target(StandbyDoor.Open(StandbyAsks(news.wake, StandbyLink.KeepCellularReady), standby.source))
             val watch = StandbyWatch(target.standby, FeedTimer.Monotonic)
@@ -51,7 +51,7 @@ class StandbyReleaseTests {
 
     @Test
     fun aLetGoWithNothingPinnedIsReleasedOnceTheLoopTookIt() =
-        runBlocking {
+        recordedBlocking {
             val standby = ScriptedStandby().apply { attach() }
             val target = Target(StandbyDoor.Open(StandbyAsks(news.wake, StandbyLink.KeepCellularReady), standby.source))
             val watch = StandbyWatch(target.standby, FeedTimer.Monotonic)

@@ -33,12 +33,12 @@ import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.readEach
 import com.ditchoom.socket.quic.serveQuic
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.udp.UdpSocket
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.junit.Assume.assumeTrue
@@ -134,7 +134,7 @@ class JvmHttp3EarlyDataTest {
     private fun earlyDataTest(
         replaySafety: Http3ReplaySafety,
         body: suspend (Int, QuicSessionTicket, HandshakeDropChannel, Channel<Handled>) -> Unit,
-    ) = runBlocking {
+    ) = recordedBlocking {
         withTimeout(60.seconds) {
             val socket =
                 try {

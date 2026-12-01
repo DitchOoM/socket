@@ -12,11 +12,11 @@ import com.ditchoom.socket.quic.core.edge.NwConnector
 import com.ditchoom.socket.quic.core.edge.connect
 import com.ditchoom.socket.quic.core.pool.FixedPool
 import com.ditchoom.socket.quic.network
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.memScoped
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import platform.posix.close
 import platform.posix.sockaddr_in
@@ -33,7 +33,7 @@ import kotlin.time.Duration.Companion.seconds
 class AppleNwLeftConnectionTests {
     @Test
     fun theLeftConnectionIsReadSendsNothingAndIsCancelledWithTheSecond() =
-        runBlocking<Unit> {
+        recordedBlocking<Unit> {
             val peer = ApplePosixUdp.openBoundLoopbackSocket()
             val owned = ArrayList<NativeBytes>()
 

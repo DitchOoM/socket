@@ -4,13 +4,13 @@ import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.core.demux.withCoreEchoServer
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.testing.testNetStack
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.udp.UdpSocket
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.yield
 import kotlin.random.Random
@@ -52,7 +52,7 @@ class CoreCancelledHandshakeUnwindTests {
 
     @Test
     fun aConnectToAPeerThatNeverAnswersUnwindsWhenCancelledAtAnyInstant() =
-        runBlocking {
+        recordedBlocking {
             val silent = UdpSocket.bind("127.0.0.1", 0)
             try {
                 val random = Random(7)
@@ -68,7 +68,7 @@ class CoreCancelledHandshakeUnwindTests {
 
     @Test
     fun aConnectToAServerCancelledAtAnyInstantUnwindsAndTheServerServesTheNext() =
-        runBlocking {
+        recordedBlocking {
             withCoreEchoServer { server ->
                 val random = Random(11)
                 val hung =

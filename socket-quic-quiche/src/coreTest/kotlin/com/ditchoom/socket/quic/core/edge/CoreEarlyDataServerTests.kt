@@ -28,13 +28,13 @@ import com.ditchoom.socket.quic.ScopedReadResult
 import com.ditchoom.socket.quic.core.conn.MismatchResponse
 import com.ditchoom.socket.quic.core.demux.loopbackV4
 import com.ditchoom.socket.quic.core.loop.LoopSet
-import com.ditchoom.socket.quic.core.testing.coreTest
 import com.ditchoom.socket.quic.core.testing.platformQuicheApi
 import com.ditchoom.socket.quic.core.testing.platformTlsConfig
 import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.read
 import com.ditchoom.socket.quic.readEach
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -90,7 +90,7 @@ class CoreEarlyDataServerTests {
 
     @Test
     fun aHandlerThatMarksAnEarlyStreamReplaySafeAnswersItBeforeTheHandshakeCompletes() =
-        coreTest("CoreEarlyDataServerTests.aHandlerThatMarksAnEarlyStreamReplaySafeAnswersItBeforeTheHandshakeCompletes") {
+        recordedBlocking {
             withTimeout(60.seconds) {
                 withHeldServer { server, hold ->
                     val seen = Channel<Seen>(Channel.UNLIMITED)
@@ -139,7 +139,7 @@ class CoreEarlyDataServerTests {
 
     @Test
     fun aListenerHandlerAnswersAReplaySafeEarlyStreamBeforeTheHandshakeCompletes() =
-        coreTest("CoreEarlyDataServerTests.aListenerHandlerAnswersAReplaySafeEarlyStreamBeforeTheHandshakeCompletes") {
+        recordedBlocking {
             withTimeout(60.seconds) {
                 withHeldServer { server, hold ->
                     val origins = Channel<QuicStreamOrigin>(Channel.UNLIMITED)
@@ -189,7 +189,7 @@ class CoreEarlyDataServerTests {
 
     @Test
     fun aHandlerThatDoesNotOptInReadsNoEarlyByteBeforeTheHandshakeIsConfirmed() =
-        coreTest("CoreEarlyDataServerTests.aHandlerThatDoesNotOptInReadsNoEarlyByteBeforeTheHandshakeIsConfirmed") {
+        recordedBlocking {
             withTimeout(60.seconds) {
                 withHeldServer { server, hold ->
                     val seen = Channel<Seen>(Channel.UNLIMITED)
@@ -241,7 +241,7 @@ class CoreEarlyDataServerTests {
 
     @Test
     fun aHandshakeThatFailsAfterTheHandlerStartedClosesItTypedAndTheServerServesTheNext() =
-        coreTest("CoreEarlyDataServerTests.aHandshakeThatFailsAfterTheHandlerStartedClosesItTypedAndTheServerServesTheNext") {
+        recordedBlocking {
             withTimeout(60.seconds) {
                 withHeldServer(serverOptions.copy(idleTimeout = SHORT_IDLE)) { server, hold ->
                     val outcomes = Channel<HandlerOutcome>(Channel.UNLIMITED)

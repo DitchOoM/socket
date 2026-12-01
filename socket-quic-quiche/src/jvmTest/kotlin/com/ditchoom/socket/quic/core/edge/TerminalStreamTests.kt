@@ -18,8 +18,8 @@ import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.read
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.runBlocking
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 import kotlin.test.Test
@@ -137,7 +137,7 @@ class TerminalStreamTests {
     private fun withServer(
         handle: suspend (QuicByteStream) -> Unit,
         body: suspend CoroutineScope.(CoreClient) -> Unit,
-    ) = runBlocking {
+    ) = recordedBlocking {
         skipOnMissingNativeLib(TerminalStreamTests::class) {
             withCoreStreamServer(onStream = { stream -> runCatching { handle(stream) } }) { server ->
                 val client = connectCore(server.port, factory = BufferFactory.network())
