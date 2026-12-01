@@ -122,7 +122,7 @@ internal suspend fun coreConnect(
                     moved = { setup = it },
                 )
             }
-        val client = started.established(serverName, sized, timeout, HandshakeBudget(timeout, began))
+        val client = started.established(serverName, sized, HandshakeBudget(timeout, began))
         return client.also { setup = ClientSetup.Established }
     } finally {
         setup.endFailed()
@@ -186,7 +186,7 @@ private suspend fun OnSetupLane.connectOnLane(
     val monitor = resolveNetworkMonitor(options.networkMonitor)
     val sight = sightOf(pin, monitor, running.loop.clock)
     val openedOn = pin.networkOr(monitor.state.value.networkId)
-    val handshake = clientHandshakeRule(options, linkClassOf(openedOn))
+    val handshake = clientHandshakeRule(options, linkClassOf(openedOn), timeout)
     val peerSockAddr = codec.encodeToNative(peer, factory)
     moved(ClientSetup.PeerEncoded(opened, peerSockAddr))
     val localSockAddr = local.encodeToNative(factory)

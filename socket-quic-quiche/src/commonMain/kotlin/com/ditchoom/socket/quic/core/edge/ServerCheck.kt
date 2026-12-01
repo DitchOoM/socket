@@ -10,8 +10,6 @@ import com.ditchoom.socket.quic.core.conn.Inside
 import com.ditchoom.socket.quic.core.conn.Offer
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.verifyServerAfterHandshake
-import kotlinx.coroutines.withTimeout
-import kotlin.time.Duration
 
 /**
  * A client's check of its server once the handshake completed (see [verifyServerAfterHandshake]): against the chain the
@@ -32,12 +30,11 @@ internal class ServerCheck(
         offer: Offer,
         serverName: String,
         options: QuicOptions,
-        timeout: Duration,
         budget: HandshakeBudget,
     ) {
         try {
             connection.runEarlyData(resumption, offer) {
-                withTimeout(timeout) { connection.established() }
+                connection.established()
                 verify(serverName, options, budget)
             }
         } finally {

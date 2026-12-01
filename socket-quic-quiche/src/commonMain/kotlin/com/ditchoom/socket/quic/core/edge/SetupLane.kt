@@ -13,7 +13,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.CoroutineContext
-import kotlin.time.Duration
 
 /**
  * Where every core connect's and serve's setup runs: opening sockets, reading trust anchors, loading the native library
@@ -93,10 +92,9 @@ internal class StartedClient(
     suspend fun established(
         serverName: String,
         options: QuicOptions,
-        timeout: Duration,
         budget: HandshakeBudget,
     ): CoreClient {
-        check.connected(options.resumption, offer, serverName, options, timeout, budget)
+        check.connected(options.resumption, offer, serverName, options, budget)
         return client
     }
 
