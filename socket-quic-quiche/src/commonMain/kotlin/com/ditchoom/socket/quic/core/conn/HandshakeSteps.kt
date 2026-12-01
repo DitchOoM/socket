@@ -259,7 +259,7 @@ private fun ConnParts.early() =
             when (r.session.step()) {
                 EarlyStep.None -> Unit
                 EarlyStep.JustAccepted -> {
-                    sink.earlyData(EarlyReport(handshake.alpn(), r.session.outcome()))
+                    sink.earlyData(EarlyReport(handshake.alpn(), r.session.outcome(), handshake.earlyLeaf()))
                     wakeStreams(Arrival.Early)
                 }
                 EarlyStep.Accepted -> wakeStreams(Arrival.Early)

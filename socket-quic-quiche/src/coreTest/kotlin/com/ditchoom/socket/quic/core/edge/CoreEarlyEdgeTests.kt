@@ -6,6 +6,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.buffer.use
 import com.ditchoom.socket.quic.DatagramOptions
 import com.ditchoom.socket.quic.DatagramReceive
 import com.ditchoom.socket.quic.HandshakeHold
@@ -23,7 +24,9 @@ import com.ditchoom.socket.quic.QuicSessionTicket
 import com.ditchoom.socket.quic.QuicSessionTicketState
 import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.QuicStreamReceiver
+import com.ditchoom.socket.quic.QuicTlsConfig
 import com.ditchoom.socket.quic.QuicheApi
+import com.ditchoom.socket.quic.QuicheConfig
 import com.ditchoom.socket.quic.QuicheConn
 import com.ditchoom.socket.quic.QuicheSendInfo
 import com.ditchoom.socket.quic.ScopedRead
@@ -64,8 +67,8 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * What a server's handler is given before its client's handshake completes. Each test resumes with 0-RTT while
  * [HandshakeHoldApi] drops the client's Handshake packets at the server, so the server's handshake stays incomplete for
- * as long as the test holds it: datagrams that travelled as 0-RTT wait for it, a server that verifies its clients hands a
- * connection over only once it completed, and an early stream of a handshake that never completed is never handed out.
+ * as long as the test holds it: datagrams that travelled as 0-RTT wait for it, a server hands a connection over at 0-RTT
+ * with the leaf its client presented, and an early stream of a handshake that never completed is never handed out.
  */
 class CoreEarlyEdgeTests {
     private val loops = LoopSet(1, stack = testNetStack)
@@ -156,51 +159,58 @@ class CoreEarlyEdgeTests {
         }
 
     @Test
-    fun aServerThatVerifiesItsClientsHandsAConnectionOverOnlyOnceItsHandshakeCompleted() =
-        coreTest("CoreEarlyEdgeTests.aServerThatVerifiesItsClientsHandsAConnectionOverOnlyOnceItsHandshakeCompleted") {
+    fun aServerThatVerifiesItsClientsHandsAResumedConnectionOverAt0RttWithTheLeafItsClientPresented() =
+        coreTest("CoreEarlyEdgeTests.aServerThatVerifiesItsClientsHandsAResumedConnectionOverAt0RttWithTheLeafItsClientPresented") {
             withTimeout(60.seconds) {
-                withHeldServer(serverOptions.copy(verifyPeer = true)) { server, hold ->
-                    val started = Channel<Pair<QuicConnectionState, QuicPeerLeaf>>(Channel.UNLIMITED)
-                    val serving =
-                        serve(server) {
-                            started.send(state.value to settledPublic().handshake.peerLeaf)
-                            awaitCancellation()
+                mint().use { certificate ->
+                    certificate.withPemFiles { clientTls ->
+                        val trusting = { api: QuicheApi -> TrustingApi(api, clientTls.certChainPath) }
+                        withHeldServer(serverOptions.copy(verifyPeer = true), trusting) { server, hold ->
+                            val started = Channel<Pair<QuicConnectionState, QuicPeerLeaf>>(Channel.UNLIMITED)
+                            val serving =
+                                serve(server) {
+                                    started.send(state.value to settledPublic().handshake.peerLeaf)
+                                    awaitCancellation()
+                                }
+                            try {
+                                val presenting = PresentingApi(platformQuicheApi(), clientTls)
+                                val ticket = firstConnection(server.port, presenting)
+                                val (fullState, fullLeaf) = withTimeout(STEP) { started.receive() }
+                                assertIs<QuicConnectionState.Established>(fullState)
+                                val full = assertIs<QuicPeerLeaf.Presented>(fullLeaf, "a full handshake reads the client's leaf")
+                                assertEquals(certificate.hash, full.sha256)
+                                hold.holdHandshakes()
+                                val client = earlyConnect(server.port, ticket, presenting) { openEarlyStream() }
+                                try {
+                                    assertEquals(
+                                        QuicResumptionOutcome.Resumed(QuicEarlyDataOutcome.Accepted),
+                                        client.connection.resumption,
+                                        "0-RTT must be accepted",
+                                    )
+                                    val (state, leaf) = withTimeout(STEP) { started.receive() }
+                                    assertEquals(QuicConnectionState.Handshaking, state, "handed over at 0-RTT")
+                                    assertTrue(hold.holding)
+                                    val early = assertIs<QuicPeerLeaf.Presented>(leaf, "the resumed session carries the client's leaf")
+                                    assertEquals(full.sha256, early.sha256, "the same leaf as the full handshake read")
+                                    hold.release()
+                                } finally {
+                                    client.connection.close(QuicError.NoError)
+                                }
+                            } finally {
+                                serving.cancel()
+                            }
                         }
-                    try {
-                        val ticket = firstConnection(server.port)
-                        withTimeout(STEP) { started.receive() }
-                        hold.holdHandshakes()
-                        val client = earlyConnect(server.port, ticket, platformQuicheApi()) { openEarlyStream() }
-                        try {
-                            assertEquals(
-                                QuicResumptionOutcome.Resumed(QuicEarlyDataOutcome.Accepted),
-                                client.connection.resumption,
-                                "0-RTT must be accepted",
-                            )
-                            withTimeout(STEP) { hold.awaitFirstDrop() }
-                            assertNull(
-                                withTimeoutOrNull(HELD) { started.receive() },
-                                "handed over at 0-RTT, before the handshake completed",
-                            )
-                            hold.release()
-                            val (state, leaf) = withTimeout(STEP) { started.receive() }
-                            assertIs<QuicConnectionState.Established>(state, "handed over once the handshake completed")
-                            assertIs<QuicPeerLeaf.NotPresented>(leaf, "the client presented no certificate")
-                        } finally {
-                            client.connection.close(QuicError.NoError)
-                        }
-                    } finally {
-                        serving.cancel()
                     }
                 }
             }
         }
 
     @Test
-    fun aServerThatDoesNotVerifyItsClientsHandsAConnectionOverAt0RttWithNoLeaf() =
-        coreTest("CoreEarlyEdgeTests.aServerThatDoesNotVerifyItsClientsHandsAConnectionOverAt0RttWithNoLeaf") {
+    fun aServerWithDefaultOptionsHandsAConnectionOverAt0RttWhenItsClientPresentsNoCertificate() =
+        coreTest("CoreEarlyEdgeTests.aServerWithDefaultOptionsHandsAConnectionOverAt0RttWhenItsClientPresentsNoCertificate") {
             withTimeout(60.seconds) {
-                withHeldServer(serverOptions) { server, hold ->
+                val defaults = QuicOptions(alpnProtocols = listOf(PROTOCOL), enableEarlyData = true)
+                withHeldServer(defaults) { server, hold ->
                     val started = Channel<Pair<QuicConnectionState, QuicPeerLeaf>>(Channel.UNLIMITED)
                     val serving =
                         serve(server) {
@@ -216,7 +226,7 @@ class CoreEarlyEdgeTests {
                             val (state, leaf) = withTimeout(STEP) { started.receive() }
                             assertEquals(QuicConnectionState.Handshaking, state, "handed over at 0-RTT")
                             assertTrue(hold.holding)
-                            assertIs<QuicPeerLeaf.NotPresented>(leaf, "a server that does not verify its clients reads no leaf")
+                            assertIs<QuicPeerLeaf.NotPresented>(leaf, "the client presented no certificate")
                             hold.release()
                         } finally {
                             client.connection.close(QuicError.NoError)
@@ -291,9 +301,10 @@ class CoreEarlyEdgeTests {
     /** A core server whose quiche drops inbound Handshake datagrams while [HandshakeHold.holding]. */
     private suspend fun withHeldServer(
         options: QuicOptions,
+        wrap: (QuicheApi) -> QuicheApi = { it },
         block: suspend CoroutineScope.(CoreServer, HandshakeHold) -> Unit,
     ) {
-        val api = HandshakeHoldApi(platformQuicheApi())
+        val api = HandshakeHoldApi(wrap(platformQuicheApi()))
         val server =
             coreServe(
                 mismatch = MismatchResponse.Fail,
@@ -333,8 +344,11 @@ class CoreEarlyEdgeTests {
             }
         }
 
-    private suspend fun firstConnection(port: Int): QuicSessionTicket {
-        val client = connectCore(port, loops = loops, options = clientOptions)
+    private suspend fun firstConnection(
+        port: Int,
+        api: QuicheApi = platformQuicheApi(),
+    ): QuicSessionTicket {
+        val client = connectCore(port, loops = loops, api = api, options = clientOptions)
         try {
             val issued = withTimeout(STEP) { client.connection.sessionTicket.first { it is QuicSessionTicketState.Issued } }
             return assertIs<QuicSessionTicketState.Issued>(issued).ticket
@@ -387,6 +401,35 @@ class CoreEarlyEdgeTests {
         val SHORT_IDLE: Duration = 2.seconds
     }
 }
+
+/** A client's quiche that presents the certificate of [tls]: every config it makes loads its chain and key. */
+internal class PresentingApi(
+    private val inner: QuicheApi,
+    private val tls: QuicTlsConfig,
+) : QuicheApi by inner {
+    override fun configNew(version: Int): QuicheConfig =
+        inner.configNew(version).also { config ->
+            assertEquals(0, withPath(tls.certChainPath) { inner.configLoadCertChainFromPemFile(config, it) }, "the client's chain loads")
+            assertEquals(0, withPath(tls.privKeyPath) { inner.configLoadPrivKeyFromPemFile(config, it) }, "the client's key loads")
+        }
+}
+
+/** A server's quiche that verifies its clients against the certificate at [anchor]: every config it makes trusts it. */
+internal class TrustingApi(
+    private val inner: QuicheApi,
+    private val anchor: String,
+) : QuicheApi by inner {
+    override fun configNew(version: Int): QuicheConfig =
+        inner.configNew(version).also { config ->
+            assertEquals(0, withPath(anchor) { inner.configLoadVerifyLocationsFromFile(config, it) }, "the client's certificate is trusted")
+        }
+}
+
+/** Runs [load] with [path] as a C string in native memory. */
+private fun withPath(
+    path: String,
+    load: (Long) -> Int,
+): Int = nullTerminated(path, BufferFactory.network()).use { load(addressOf(it)) }
 
 /**
  * A client's quiche that queues one datagram of [payload] as soon as it holds 0-RTT keys, from inside the loop's own

@@ -2,6 +2,7 @@ package com.ditchoom.socket.quic.core.conn
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
+import com.ditchoom.socket.quic.LeafCert
 import com.ditchoom.socket.quic.PtoCeiling
 import com.ditchoom.socket.quic.QuicResumptionOutcome
 import com.ditchoom.socket.quic.core.life.HandshakeProgress
@@ -194,6 +195,9 @@ internal class Handshake(
             pace = paceOf(sample, probes, took),
         )
     }
+
+    /** At a server's accepted 0-RTT: a copy of the client's leaf, which the resumed session carries, read as [report] reads it. */
+    fun earlyLeaf(): LeafCert = peerLeafOf(PeerChain.NotCopied, q, alpn, factory)
 
     /** The negotiated ALPN as text: quiche's once the server's EncryptedExtensions were read. */
     fun negotiated(): String = alpnText()

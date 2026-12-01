@@ -404,8 +404,8 @@ data class QuicOptions(
      * unless the handler marks it [replay-safe][QuicByteStream.markReplaySafe]. A datagram the client sends
      * as 0-RTT reaches no receive until the handshake completed, and none of a handshake that never does.
      * The handler itself starts once 0-RTT is accepted, so work it does before reading can run for a
-     * replayed handshake too; a server that verifies its clients' certificates ([verifyPeer]) starts it
-     * only once the handshake completed.
+     * replayed handshake too. It starts with the client's certificate the resumed session carries, the
+     * one [verifyPeer] checked when the session's ticket was issued.
      *
      * Ignored for the client role, which asks for 0-RTT per connection through [resumption].
      */

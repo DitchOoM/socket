@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic.core.conn
 
+import com.ditchoom.socket.quic.LeafCert
 import com.ditchoom.socket.quic.LinkClass
 import com.ditchoom.socket.quic.QuicResumptionOutcome
 import com.ditchoom.socket.quic.QuicStreamId
@@ -23,10 +24,14 @@ internal class ConnectReport(
     val pace: ConnectPace,
 )
 
-/** A server accepted the client's 0-RTT before its handshake completed, which had settled the ALPN and the resumption. */
+/**
+ * A server accepted the client's 0-RTT before its handshake completed, which had settled the ALPN, the resumption, and
+ * the client's [leaf], which the resumed session carries.
+ */
 internal class EarlyReport(
     val alpnLength: Int,
     val resumption: QuicResumptionOutcome,
+    val leaf: LeafCert,
 )
 
 /** Whether a stream the peer opened arrived before the handshake completed, so what it carries can be a 0-RTT replay. */
