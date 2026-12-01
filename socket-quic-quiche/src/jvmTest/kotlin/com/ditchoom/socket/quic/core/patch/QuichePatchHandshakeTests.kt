@@ -741,7 +741,58 @@ class QuichePatchHandshakeTests {
                 pair.close()
             }
         }
+
+    /**
+     * A client that closes with an application error while a Handshake PTO probe is still owed sends its close in a
+     * 1-RTT packet and then stops, instead of answering every `send` with another Handshake packet.
+     *
+     * A closing endpoint sends only its CONNECTION_CLOSE (RFC 9000 §10.2.1), so the probe is never sent: the
+     * Handshake packets a closing connection writes carry only an ACK, which is not ack-eliciting and so never pays
+     * the probe off. Chosen for the probe, the Handshake space was picked for every packet, each in a datagram of its
+     * own, and the 1-RTT close never left: the client wrote Handshake ACKs as fast as it was asked until its idle
+     * timeout, and the server, which had discarded its Handshake keys, ended on its own idle timer.
+     *
+     * Red against a quiche built without `patchQuicheClosingSendsNoProbes`.
+     */
+    @Test
+    fun aClientThatClosesWhileAHandshakeProbeIsOwedSendsItsCloseAndStops() =
+        runTest {
+            val pair = QuichePairByHand.open(env)
+            try {
+                pair.handshakeUpToTheClientsFinished()
+                // The Finished is lost, the Handshake PTO falls due, and the application closes before its probe is written.
+                assertTrue(pair.sends(pair.client).any { "Handshake" in it.packetTypes }, "the client sends its Finished")
+                pair.elapse(pair.nextTimer(pair.client)!!, firing = listOf(pair.client))
+                assertFalse(pair.confirmed(pair.client), "the client has not seen HANDSHAKE_DONE, so it is not confirmed")
+                assertEquals(0, pair.closeWith(pair.client, QuicError.ApplicationError(APPLICATION_CLOSE_CODE)))
+
+                val written = ArrayList<QuichePairByHand.Datagram>()
+                while (written.size < CLOSING_SEND_BOUND) {
+                    when (val one = pair.sendOne(pair.client)) {
+                        is QuichePairByHand.Written.Nothing -> break
+                        is QuichePairByHand.Written.One -> written += one.datagram
+                    }
+                }
+                assertTrue(
+                    written.size < CLOSING_SEND_BOUND,
+                    "a closing client writes its close and stops; it was still writing after $CLOSING_SEND_BOUND " +
+                        "datagrams: ${written.take(SHOWN_DATAGRAMS).map { it.packetTypes }}",
+                )
+                assertTrue(
+                    written.any { "1-RTT" in it.packetTypes },
+                    "the application close rides a 1-RTT packet; the client wrote ${written.map { it.packetTypes }}",
+                )
+            } finally {
+                pair.close()
+            }
+        }
 }
+
+private const val APPLICATION_CLOSE_CODE = 0x7L
+
+private const val CLOSING_SEND_BOUND = 16
+
+private const val SHOWN_DATAGRAMS = 4
 
 private val CLIENT_PTO_CEILING = 10.seconds
 

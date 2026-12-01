@@ -868,7 +868,7 @@ project(":socket-quic-quiche") {
         }
     }
     // The core's allocation gates measure the production path: they run in their own JVM without the CI-only
-    // recv_info lifecycle guard (QUIC_RECVINFO_GUARD), whose map lookup boxes a Long per received datagram.
+    // recv_info lifecycle guard (QUIC_RECVINFO_GUARD), a diagnostic wrapper on the receive path.
     tasks.register<Test>("coreAllocationTest") {
         description = "Runs the core allocation gates on the production QuicheApi, without diagnostic wrappers"
         group = "verification"
@@ -979,14 +979,15 @@ project(":socket-quic-quiche") {
             providers.gradleProperty("allocTestJvmArgs").orNull?.let { extra -> jvmArgs(extra.split(" ")) }
             filter { includeTestsMatching("com.ditchoom.socket.quic.core.*AllocationTests") }
         }
-        // jvmTest's own conditions, recv_info guard included; the allocation gates among the names stay in coreAllocationTest.
+        // jvmTest's own conditions but the recv_info guard, a diagnostic wrapper whose own work would be timed with the core's;
+        // the allocation gates among the names stay in coreAllocationTest.
         tasks.named<Test>("timingSensitiveTest") {
             testClassesDirs = jvmTestTask.testClassesDirs
             classpath = files(Callable { jvmTestTask.classpath })
             javaLauncher.set(jvmTestTask.javaLauncher)
             jvmArgumentProviders.add(CommandLineArgumentProvider { jvmTestTask.jvmArgs.orEmpty() })
-            systemProperties(jvmTestTask.systemProperties)
-            doFirst { environment(jvmTestTask.environment) }
+            systemProperties(jvmTestTask.systemProperties - "quic.recvInfoGuard")
+            doFirst { environment(jvmTestTask.environment - "QUIC_RECVINFO_GUARD") }
             filter {
                 timingSensitive.forEach(::includeTestsMatching)
                 excludeTestsMatching("com.ditchoom.socket.quic.core.*AllocationTests")
