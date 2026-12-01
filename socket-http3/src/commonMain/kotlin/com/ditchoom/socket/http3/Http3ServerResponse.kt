@@ -7,7 +7,6 @@ import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.http3.codec.Http3Frame
 import com.ditchoom.socket.http3.codec.Http3ServerRequest
 import com.ditchoom.socket.http3.codec.QpackHeaderField
-import com.ditchoom.socket.quic.QuicByteStream
 
 /**
  * The response side of a server [Http3ServerExchange] (RFC 9114 §4.1). Write a response either in one
@@ -16,7 +15,7 @@ import com.ditchoom.socket.quic.QuicByteStream
  * send side when the request handler returns. If the handler sends nothing, a minimal `500` is emitted.
  */
 class Http3ServerResponse internal constructor(
-    private val stream: QuicByteStream,
+    private val stream: H3Stream,
     private val pool: BufferPool,
     private val config: TransportConfig,
     // Encodes a field section through the server's QPACK (dynamic when capacity > 0, else static).

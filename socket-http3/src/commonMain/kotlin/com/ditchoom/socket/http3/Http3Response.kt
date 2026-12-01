@@ -13,7 +13,6 @@ import com.ditchoom.socket.http3.codec.Http3Violation
 import com.ditchoom.socket.http3.codec.QpackHeaderField
 import com.ditchoom.socket.http3.codec.rejectIfReservedHttp2Frame
 import com.ditchoom.socket.http3.codec.wireType
-import com.ditchoom.socket.quic.QuicByteStream
 import kotlinx.coroutines.CompletableDeferred
 import kotlin.time.Duration
 
@@ -32,7 +31,7 @@ import kotlin.time.Duration
 class Http3Response internal constructor(
     val status: Int,
     val headers: List<QpackHeaderField>,
-    private val stream: QuicByteStream,
+    private val stream: H3Stream,
     private val reader: Http3StreamReader,
     private val pool: BufferPool,
     private val readTimeout: Duration,
