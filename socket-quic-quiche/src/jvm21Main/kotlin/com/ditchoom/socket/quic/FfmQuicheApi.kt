@@ -984,6 +984,8 @@ class FfmQuicheApi private constructor(
 
     override fun connActiveScids(conn: QuicheConn): Int = (PathCalls.hConnActiveScids.invokeExact(conn.handle) as Long).toInt()
 
+    override fun connOwnIds(conn: QuicheConn): OwnIdFacts = OwnIdFacts(PathCalls.hConnOwnIds.invokeExact(conn.handle) as Long)
+
     override fun connReadSourceIds(
         conn: QuicheConn,
         out: Long,

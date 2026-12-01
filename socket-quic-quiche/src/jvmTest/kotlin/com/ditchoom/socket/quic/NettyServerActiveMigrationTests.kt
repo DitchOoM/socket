@@ -40,9 +40,9 @@ import kotlin.time.Duration.Companion.seconds
  * The migration is the public [QuicScope.migrate] to a fresh local port, a new path by its 4-tuple: the
  * client probes it, the server answers the challenge, and the client moves.
  *
- * The core client's moves against Netty are CoreNettyServerMoveTests. These three stay with the 4.x client: the core
- * client loses the server's packets in flight on the path it left (it closes that socket, and stock quiche never
- * resends them), and has no push-out of the left path's source id, so it moves only three times against Netty.
+ * The core client's moves against Netty are CoreNettyServerMoveTests. These two stay with the 4.x client until the core
+ * client stops losing the server's packets in flight on the path it left (it closes that socket, and stock quiche never
+ * resends them); their core ports are ignored until then.
  */
 class NettyServerActiveMigrationTests {
     @Test
@@ -52,52 +52,6 @@ class NettyServerActiveMigrationTests {
     @Test
     fun aStreamStaysByteExactAcrossAMigrationAgainstANettyServerOnAPathWithARoundTripTime() =
         migratesMidTransfer(Link.Delayed(PATH_ONE_WAY_DELAY))
-
-    /**
-     * Each migration uses up a connection id the server issued and leaves a path behind. More migrations
-     * than the client's `active_connection_id_limit` succeed only if the client retires each path it
-     * left and the server issues new connection ids in exchange, and only if the client pushes the left
-     * path's source id out: quiche keeps it linked to that path until the peer retires it.
-     *
-     * The server advertises [ROOMY_SERVER_ID_LIMIT], not Netty's default of 2. At 2, quiche on the server
-     * holds two paths and frees the one the client left only once its destination id is gone, but retiring
-     * that id links the client's replacement to the same old path, so the server drops the next probe and
-     * a client can move once per connection whatever it does.
-     */
-    @Test
-    fun theClientKeepsMigratingPastItsConnectionIdLimitAgainstANettyServer() =
-        runQuicTest(timeout = 120.seconds) {
-            skipOnMissingNativeLib(NettyServerActiveMigrationTests::class) {
-                val timeline = ClientTimeline()
-                timeline.explaining {
-                    NettyQuicEchoServer(certificate("cert.crt"), certificate("cert.key"), ALPN, ROOMY_SERVER_ID_LIMIT).use { server ->
-                        withQuicConnection("127.0.0.1", server.port, timeline.options, timeout = CONNECTION_BUDGET.scaled()) {
-                            timeline.watch((this as QuicheBackedConnection).quicheDriver)
-                            timeline.whileConnected {
-                                val stream = openStream()
-                                assertEquals("m0", stream.echo("m0"))
-                                repeat(MIGRATIONS_PAST_THE_LIMIT) { index ->
-                                    val result = migrateOnceAConnectionIdIsSpare()
-                                    val moved =
-                                        assertIs<MigrationResult.Succeeded>(
-                                            result,
-                                            "migration ${index + 1}: $result, Netty saw ${server.describe()}",
-                                        )
-                                    eventually(
-                                        SERVER_SEES_BUDGET,
-                                        { "Netty never named ${moved.localEndpoint.port} as the peer: ${server.describe()}" },
-                                    ) {
-                                        server.peers() == listOf(NettyQuicEchoServer.NettyPeer.At(moved.localEndpoint.port))
-                                    }
-                                    assertEquals("m${index + 1}", stream.echo("m${index + 1}"), "the stream after migration ${index + 1}")
-                                }
-                                stream.close()
-                            }
-                        }
-                    }
-                }
-            }
-        }
 
     private fun migratesMidTransfer(link: Link) =
         runQuicTest(timeout = 90.seconds) {
@@ -198,16 +152,6 @@ class NettyServerActiveMigrationTests {
         return snapshot.value.paths
             .filter { it.use != PathUse.Left }
             .map { it.key.port }
-    }
-
-    /** A migration needs a connection id the server has issued and the client has not used; the server issues one per id retired. */
-    private suspend fun QuicScope.migrateOnceAConnectionIdIsSpare(): MigrationResult {
-        repeat(SPARE_ID_ATTEMPTS) {
-            val result = migrate()
-            if (result !is MigrationResult.Unmoved.Failed.NoSpareConnectionId) return result
-            delay(SPARE_ID_WAIT)
-        }
-        return migrate()
     }
 
     private suspend fun QuicByteStream.send(chunk: Int) {
@@ -416,15 +360,11 @@ class NettyServerActiveMigrationTests {
         const val MIGRATE_AT_CHUNK = 8
         const val CONNECTION_ID_LIMIT = 4L
         const val NETTY_DEFAULT_ID_LIMIT = 2L
-        const val ROOMY_SERVER_ID_LIMIT = 8L
-        const val MIGRATIONS_PAST_THE_LIMIT = 6
-        const val SPARE_ID_ATTEMPTS = 40
         const val KEPT_EVENTS = 400
         const val KEPT_QLOG_LINES = 300
         val LOOP_ANSWER_BUDGET = 2.seconds
 
         val PATH_ONE_WAY_DELAY = 15.milliseconds
-        val SPARE_ID_WAIT = 50.milliseconds
         val POLL = 10.milliseconds
 
         /** Bounds the whole connection, block included: withQuicConnection's timeout is not only the connect. */

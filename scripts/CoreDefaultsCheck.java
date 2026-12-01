@@ -403,7 +403,9 @@ public class CoreDefaultsCheck {
         "EAgain", "EMsgSize", "ENetUnreach", "EHostUnreach", "EConnRefused", "ENoBufs", "EAcces", "EBadF", "EIo",
         "EAddrInUse", "EAddrNotAvail", "EAfNoSupport", "ENoMem", "EInval", "ENoProtoOpt", "ENoSys", "EPerm", "EPipe", "Unmapped",
         // UdpBatching (:socket-quic).
-        "Newest", "PublicCallsOnly", "WithoutSegments", "OneDatagramPerCall");
+        "Newest", "PublicCallsOnly", "WithoutSegments", "OneDatagramPerCall",
+        // LowestOwnId, OwnIdRoom (OwnIdFacts.kt): quiche's own-id facts.
+        "Carrying", "NotCarrying", "Open", "Full");
 
     /** `when` over an open platform type (Throwable, IOException) may keep its `else`. */
     static final List<String> OPEN_WHEN_FILES = List.of("udp/*Errors.kt", "edge/Failures.kt", "life/Tiers.kt");

@@ -17,26 +17,29 @@ import kotlin.random.Random
 @Confined
 internal class MoveCosts(
     private val q: QuicheConnRef,
-    private val ids: IdIssuer,
-    private val random: Random,
+    ids: IdIssuer,
+    random: Random,
     factory: BufferFactory,
     private val free: (QuicheRecvInfo, Made) -> Unit,
     private val ask: (SocketAsk) -> Unit,
 ) {
     private var previous: Previous = Previous.None
-    private val retiredIds = RetiredReader(factory)
+    private val own = OwnIds(q, ids, random, factory)
 
     /** The ticket of the last socket asked of the loop; the connect's socket is [SocketTicket.FIRST]. */
     private var lastTicket = SocketTicket.FIRST
 
     /** The connection is established: the peer is given the spare ids a move needs. */
-    fun established(): Issued = ids.issueAll(q, random)
+    fun established(): Issued = own.established()
 
-    /** Hands the peer the ids the paths of moves to come use, one each, after reading out of quiche those it retired. */
-    fun topUp() {
-        retiredIds.read(q)
-        ids.issueAll(q, random)
-    }
+    /** Hands the peer the ids the paths of moves to come use, pushing one out when [turn] allows ([OwnIds.topUp]). */
+    fun topUp(turn: PushTurn) = own.topUp(turn)
+
+    /** The connection settled on a new path ([OwnIds.landed]). */
+    fun landed() = own.landed()
+
+    /** What the last push-out came to, once ([OwnIds.took]). */
+    fun pushed(): Push = own.took()
 
     /** The ticket the next socket asked of the loop is named by. */
     fun nextTicket(): SocketTicket = lastTicket.next().also { lastTicket = it }
@@ -67,8 +70,19 @@ internal class MoveCosts(
     fun abandon(unfinished: Move.Unfinished): Linked =
         when (unfinished) {
             is Move.Asked -> unfinished.from.also { close(unfinished.ticket) }
-            is Move.Probing -> unfinished.from.also { dropSecond(unfinished.to.local, LinkedId.Seq(unfinished.to.dcidSeq)) }
-            is Move.Stranded -> unfinished.from.also { dropSecond(unfinished.at, unfinished.id) }
+            is Move.Probing ->
+                unfinished.from.also {
+                    own.abandoned()
+                    dropSecond(unfinished.to.local, LinkedId.Seq(unfinished.to.dcidSeq))
+                }
+            is Move.Stranded ->
+                unfinished.from.also {
+                    when (unfinished.why) {
+                        Unprobed.ValidationFailed -> own.abandoned()
+                        Unprobed.NoSpareId, Unprobed.MigrationRefused -> Unit
+                    }
+                    dropSecond(unfinished.at, unfinished.id)
+                }
         }
 
     /** [local] is left behind: it is kept as the previous endpoint, and the one kept before it is freed. */
@@ -80,7 +94,6 @@ internal class MoveCosts(
     /** Hands [each] the endpoint kept, for its release, and frees the ids' own memory. */
     fun release(each: (LocalAddr) -> Unit) {
         previous.held(each)
-        ids.free()
-        retiredIds.free()
+        own.free()
     }
 }

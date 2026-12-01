@@ -99,6 +99,9 @@ internal class ClientPaths(
     /** The connection is established: the peer is given the spare ids a move needs. */
     fun established(): Issued = costs.established()
 
+    /** What the last push-out of the client's own ids came to, once ([OwnIds.took]). */
+    fun pushed(): Push = costs.pushed()
+
     /**
      * The loop's second socket [ticket] leaves from [local], assumed [prior]: its path is probed, or, with [gate] shut or
      * the peer forbidding migration, the socket is declined. A socket the connection no longer awaits changes nothing.
@@ -119,7 +122,7 @@ internal class ClientPaths(
             is PeerMigrationPermission.Permitted -> if (gate == MoveGate.Shut) return decline(asked)
             is PeerMigrationPermission.Forbidden, is PeerMigrationPermission.NotYetNegotiated -> return decline(asked)
         }
-        costs.topUp()
+        costs.topUp(PushTurn.Allowed)
         val hearing = ears.judge(now)
         val at = peer.endpointAt(local, prior, ticket, factory)
         val from = asked.from

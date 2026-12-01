@@ -77,7 +77,7 @@ internal class MoveValidation(
             state.stands(Move.Settled(costs.abandon(stranded)))
             return PathStep.Abandoned
         }
-        costs.topUp()
+        costs.topUp(PushTurn.Held)
         val hearing = ears.judge(now)
         return when (stranded.why) {
             Unprobed.MigrationRefused -> migrate(now, stranded.from, stranded.at, LinkedId.None, stranded.retry.failed, stranded.toward)

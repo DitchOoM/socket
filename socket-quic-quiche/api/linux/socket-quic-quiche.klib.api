@@ -10,6 +10,29 @@ open annotation class com.ditchoom.socket.quic/InternalQuicApi : kotlin/Annotati
     constructor <init>() // com.ditchoom.socket.quic/InternalQuicApi.<init>|<init>(){}[0]
 }
 
+final enum class com.ditchoom.socket.quic/LowestOwnId : kotlin/Enum<com.ditchoom.socket.quic/LowestOwnId> { // com.ditchoom.socket.quic/LowestOwnId|null[0]
+    enum entry Carrying // com.ditchoom.socket.quic/LowestOwnId.Carrying|null[0]
+    enum entry NotCarrying // com.ditchoom.socket.quic/LowestOwnId.NotCarrying|null[0]
+    enum entry Unknown // com.ditchoom.socket.quic/LowestOwnId.Unknown|null[0]
+
+    final val entries // com.ditchoom.socket.quic/LowestOwnId.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.socket.quic/LowestOwnId> // com.ditchoom.socket.quic/LowestOwnId.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.socket.quic/LowestOwnId // com.ditchoom.socket.quic/LowestOwnId.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.socket.quic/LowestOwnId> // com.ditchoom.socket.quic/LowestOwnId.values|values#static(){}[0]
+}
+
+final enum class com.ditchoom.socket.quic/OwnIdRoom : kotlin/Enum<com.ditchoom.socket.quic/OwnIdRoom> { // com.ditchoom.socket.quic/OwnIdRoom|null[0]
+    enum entry Full // com.ditchoom.socket.quic/OwnIdRoom.Full|null[0]
+    enum entry Open // com.ditchoom.socket.quic/OwnIdRoom.Open|null[0]
+
+    final val entries // com.ditchoom.socket.quic/OwnIdRoom.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.socket.quic/OwnIdRoom> // com.ditchoom.socket.quic/OwnIdRoom.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.socket.quic/OwnIdRoom // com.ditchoom.socket.quic/OwnIdRoom.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.socket.quic/OwnIdRoom> // com.ditchoom.socket.quic/OwnIdRoom.values|values#static(){}[0]
+}
+
 final enum class com.ditchoom.socket.quic/QuichePathEventType : kotlin/Enum<com.ditchoom.socket.quic/QuichePathEventType> { // com.ditchoom.socket.quic/QuichePathEventType|null[0]
     enum entry Closed // com.ditchoom.socket.quic/QuichePathEventType.Closed|null[0]
     enum entry FailedValidation // com.ditchoom.socket.quic/QuichePathEventType.FailedValidation|null[0]
@@ -157,6 +180,7 @@ abstract interface com.ditchoom.socket.quic/QuicheApi { // com.ditchoom.socket.q
     open fun connDgramRecvStep(com.ditchoom.socket.quic/QuicheConn, kotlin/Long, kotlin/Int): com.ditchoom.socket.quic/StreamRecvStep // com.ditchoom.socket.quic/QuicheApi.connDgramRecvStep|connDgramRecvStep(com.ditchoom.socket.quic.QuicheConn;kotlin.Long;kotlin.Int){}[0]
     open fun connDrainRetiredScids(com.ditchoom.socket.quic/QuicheConn, kotlin/Long, kotlin/Int): kotlin/Int // com.ditchoom.socket.quic/QuicheApi.connDrainRetiredScids|connDrainRetiredScids(com.ditchoom.socket.quic.QuicheConn;kotlin.Long;kotlin.Int){}[0]
     open fun connLocalError(com.ditchoom.socket.quic/QuicheConn): com.ditchoom.socket.quic/QuicError? // com.ditchoom.socket.quic/QuicheApi.connLocalError|connLocalError(com.ditchoom.socket.quic.QuicheConn){}[0]
+    open fun connOwnIds(com.ditchoom.socket.quic/QuicheConn): com.ditchoom.socket.quic/OwnIdFacts // com.ditchoom.socket.quic/QuicheApi.connOwnIds|connOwnIds(com.ditchoom.socket.quic.QuicheConn){}[0]
     open fun connPathStats(com.ditchoom.socket.quic/QuicheConn, kotlin/Long): com.ditchoom.socket.quic/QuicPathStats? // com.ditchoom.socket.quic/QuicheApi.connPathStats|connPathStats(com.ditchoom.socket.quic.QuicheConn;kotlin.Long){}[0]
     open fun connPeerError(com.ditchoom.socket.quic/QuicheConn): com.ditchoom.socket.quic/QuicError? // com.ditchoom.socket.quic/QuicheApi.connPeerError|connPeerError(com.ditchoom.socket.quic.QuicheConn){}[0]
     open fun connReadSourceIds(com.ditchoom.socket.quic/QuicheConn, kotlin/Long, kotlin/Int): kotlin/Int // com.ditchoom.socket.quic/QuicheApi.connReadSourceIds|connReadSourceIds(com.ditchoom.socket.quic.QuicheConn;kotlin.Long;kotlin.Int){}[0]
@@ -1379,6 +1403,28 @@ final value class com.ditchoom.socket.quic/NextStream { // com.ditchoom.socket.q
             final fun <get-End>(): com.ditchoom.socket.quic/NextStream // com.ditchoom.socket.quic/NextStream.Companion.End.<get-End>|<get-End>(){}[0]
 
         final fun of(com.ditchoom.socket.quic/QuicStreamId): com.ditchoom.socket.quic/NextStream // com.ditchoom.socket.quic/NextStream.Companion.of|of(com.ditchoom.socket.quic.QuicStreamId){}[0]
+    }
+}
+
+final value class com.ditchoom.socket.quic/OwnIdFacts { // com.ditchoom.socket.quic/OwnIdFacts|null[0]
+    constructor <init>(kotlin/Long) // com.ditchoom.socket.quic/OwnIdFacts.<init>|<init>(kotlin.Long){}[0]
+
+    final val bits // com.ditchoom.socket.quic/OwnIdFacts.bits|{}bits[0]
+        final fun <get-bits>(): kotlin/Long // com.ditchoom.socket.quic/OwnIdFacts.bits.<get-bits>|<get-bits>(){}[0]
+    final val lowest // com.ditchoom.socket.quic/OwnIdFacts.lowest|{}lowest[0]
+        final fun <get-lowest>(): com.ditchoom.socket.quic/LowestOwnId // com.ditchoom.socket.quic/OwnIdFacts.lowest.<get-lowest>|<get-lowest>(){}[0]
+    final val room // com.ditchoom.socket.quic/OwnIdFacts.room|{}room[0]
+        final fun <get-room>(): com.ditchoom.socket.quic/OwnIdRoom // com.ditchoom.socket.quic/OwnIdFacts.room.<get-room>|<get-room>(){}[0]
+    final val spares // com.ditchoom.socket.quic/OwnIdFacts.spares|{}spares[0]
+        final fun <get-spares>(): kotlin/Int // com.ditchoom.socket.quic/OwnIdFacts.spares.<get-spares>|<get-spares>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/OwnIdFacts.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/OwnIdFacts.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.socket.quic/OwnIdFacts.toString|toString(){}[0]
+
+    final object Companion { // com.ditchoom.socket.quic/OwnIdFacts.Companion|null[0]
+        final val UNKNOWN // com.ditchoom.socket.quic/OwnIdFacts.Companion.UNKNOWN|{}UNKNOWN[0]
+            final fun <get-UNKNOWN>(): com.ditchoom.socket.quic/OwnIdFacts // com.ditchoom.socket.quic/OwnIdFacts.Companion.UNKNOWN.<get-UNKNOWN>|<get-UNKNOWN>(){}[0]
     }
 }
 

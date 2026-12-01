@@ -173,6 +173,7 @@ private val OURS =
         "quiche_conn_stream_data_unacknowledged",
         "quiche_conn_peer_cert_chain_at",
         "quiche_conn_is_handshake_confirmed",
+        "quiche_conn_socket_own_ids",
         "quiche_conn_probe_now",
         "quiche_conn_requeue_path",
         "quiche_conn_probe_path_with",

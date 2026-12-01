@@ -420,6 +420,15 @@ internal class QuichePairByHand private constructor(
      * Retire Prior To past [conn]'s oldest id still in use, which the peer must retire (RFC 9000 §5.1.2).
      */
     fun issueCid(conn: QuicheConn) {
+        val rc = newScid(conn, retireIfNeeded = true)
+        check(rc >= 0) { "quiche_conn_new_scid answered $rc" }
+    }
+
+    /** [conn] hands quiche one more connection ID with [retireIfNeeded], answering quiche's return code. */
+    fun newScid(
+        conn: QuicheConn,
+        retireIfNeeded: Boolean,
+    ): Int {
         val scid = generateScid(bufferFactory, cidRandom)
         val token = bufferFactory.allocate(STATELESS_RESET_TOKEN_LEN)
         repeat(STATELESS_RESET_TOKEN_LEN) { token.writeByte(cidRandom.nextInt(256).toByte()) }
@@ -431,14 +440,20 @@ internal class QuichePairByHand private constructor(
                     scid.nativeMemoryAccess!!.nativeAddress.toLong(),
                     QUIC_ISSUED_CONN_ID_LEN,
                     token.nativeMemoryAccess!!.nativeAddress.toLong(),
-                    true,
+                    retireIfNeeded,
                     seqOut.nativeMemoryAccess!!.nativeAddress.toLong(),
                 )
             }
         scid.freeNativeMemory()
         token.freeNativeMemory()
-        check(rc >= 0) { "quiche_conn_new_scid answered $rc" }
+        return rc
     }
+
+    /** What quiche reports of [conn]'s own source ids ([QuicheApi.connOwnIds]). */
+    fun ownIds(conn: QuicheConn): OwnIdFacts = at(lead(conn)) { api.connOwnIds(conn) }
+
+    /** How many source ids [conn] holds ([QuicheApi.connActiveScids]). */
+    fun activeScids(conn: QuicheConn): Int = at(lead(conn)) { api.connActiveScids(conn) }
 
     /** The client probes the path from its [endpoint] to the server. */
     fun probe(endpoint: Int): ProbeOutcome =

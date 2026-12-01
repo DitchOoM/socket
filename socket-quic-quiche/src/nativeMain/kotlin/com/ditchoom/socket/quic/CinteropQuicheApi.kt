@@ -95,6 +95,7 @@ import com.ditchoom.socket.quic.quiche.quiche_conn_set_peer_address_validated
 import com.ditchoom.socket.quic.quiche.quiche_conn_set_qlog_path
 import com.ditchoom.socket.quic.quiche.quiche_conn_set_session
 import com.ditchoom.socket.quic.quiche.quiche_conn_set_token
+import com.ditchoom.socket.quic.quiche.quiche_conn_socket_own_ids
 import com.ditchoom.socket.quic.quiche.quiche_conn_source_id
 import com.ditchoom.socket.quic.quiche.quiche_conn_source_ids
 import com.ditchoom.socket.quic.quiche.quiche_conn_stats
@@ -1143,6 +1144,8 @@ internal object CinteropQuicheApi : QuicheApi, QuicheRandomPin, QuicheClockPin {
     }
 
     override fun connActiveScids(conn: QuicheConn): Int = quiche_conn_active_scids(conn.handle.toCPointer()!!).toInt()
+
+    override fun connOwnIds(conn: QuicheConn): OwnIdFacts = OwnIdFacts(quiche_conn_socket_own_ids(conn.handle.toCPointer()!!).toLong())
 
     override fun connReadSourceIds(
         conn: QuicheConn,

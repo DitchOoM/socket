@@ -133,7 +133,7 @@ internal class Inside(
         }
 
     /** The client's loop promoted the second socket [ticket] names: the connection settles on it. */
-    fun promoted(ticket: SocketTicket) = c.promoted(ticket)
+    fun promoted(ticket: SocketTicket) = c.promoted(clock.now(), ticket)
 
     /** The client's loop opened a second socket, which leaves from [to]. */
     fun moved(to: MoveTo) {

@@ -503,6 +503,11 @@ internal class GuardedQuicheApi(
         return delegate.connActiveScids(conn)
     }
 
+    override fun connOwnIds(conn: QuicheConn): OwnIdFacts {
+        guard.assertOnLoop(LoopSite.Quiche)
+        return delegate.connOwnIds(conn)
+    }
+
     override fun connReadSourceIds(
         conn: QuicheConn,
         out: Long,
