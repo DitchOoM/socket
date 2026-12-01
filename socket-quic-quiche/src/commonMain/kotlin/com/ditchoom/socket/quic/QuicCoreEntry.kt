@@ -12,6 +12,7 @@ import com.ditchoom.socket.quic.core.edge.connectOverLent
 import com.ditchoom.socket.quic.core.edge.serveOnTheCore
 import com.ditchoom.socket.quic.core.edge.serveOverLent
 import com.ditchoom.socket.quic.core.edge.setupLane
+import com.ditchoom.socket.quic.core.edge.sharedLoops
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 import kotlin.time.Duration
@@ -130,7 +131,10 @@ private suspend fun connected(
     options: QuicOptions,
     transport: TransportConfig,
     timeout: Duration,
-): QuicConnect<CoreQuicConnection> = answered { connectOnTheCore(peer, options, transport, timeout, BufferFactory.network()) }
+): QuicConnect<CoreQuicConnection> =
+    answered {
+        connectOnTheCore(peer, options, transport, timeout, BufferFactory.network(), loops = sharedLoops())
+    }
 
 /**
  * `connectQuic` over [channel] on the core: a channel the caller bound and keeps, such as the QUIC branch of a port it
@@ -146,7 +150,10 @@ suspend fun connectQuicOnCore(
     serverName: String,
     options: QuicOptions,
     timeout: Duration,
-): QuicConnect<QuicConnection> = answered { connectOverLent(channel, peer, serverName, options, timeout, BufferFactory.network()) }
+): QuicConnect<QuicConnection> =
+    answered {
+        connectOverLent(channel, peer, serverName, options, timeout, BufferFactory.network(), sharedLoops())
+    }
 
 /**
  * `serveQuic` over [channel] on the core: the listener reads and writes a channel the caller bound and keeps, runs with

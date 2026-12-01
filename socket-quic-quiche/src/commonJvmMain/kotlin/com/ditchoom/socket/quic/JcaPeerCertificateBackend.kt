@@ -3,6 +3,9 @@ package com.ditchoom.socket.quic
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.toNativeData
+import com.ditchoom.socket.quic.core.edge.setupLane
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -39,16 +42,17 @@ internal object JcaPeerCertificateBackend : PeerCertificateBackend {
         privateKeyPem: ReadBuffer,
         block: suspend (QuicTlsConfig) -> R,
     ): R {
-        val certificate = writeOwnerOnly("ditchoom-peer-cert", certificatePem)
+        // The files are written and removed on the setup lane, never on the caller's thread, which may be a main thread.
+        val certificate = withContext(setupLane) { writeOwnerOnly("ditchoom-peer-cert", certificatePem) }
         try {
-            val key = writeOwnerOnly("ditchoom-peer-key", privateKeyPem)
+            val key = withContext(setupLane) { writeOwnerOnly("ditchoom-peer-key", privateKeyPem) }
             try {
                 return block(QuicTlsConfig(certChainPath = certificate.absolutePath, privKeyPath = key.absolutePath))
             } finally {
-                removePemFile(key)
+                withContext(NonCancellable + setupLane) { removePemFile(key) }
             }
         } finally {
-            removePemFile(certificate)
+            withContext(NonCancellable + setupLane) { removePemFile(certificate) }
         }
     }
 

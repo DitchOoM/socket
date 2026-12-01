@@ -4,6 +4,7 @@ package com.ditchoom.socket.quic
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.nativeMemoryAccess
+import com.ditchoom.socket.quic.core.edge.setupLane
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.allocArray
 import kotlinx.cinterop.convert
@@ -11,6 +12,8 @@ import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.set
 import kotlinx.cinterop.toCPointer
 import kotlinx.cinterop.toKString
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import platform.posix.EINTR
 import platform.posix.close
 import platform.posix.errno
@@ -29,16 +32,17 @@ internal suspend fun <R> withPosixPemFiles(
     privateKeyPem: ReadBuffer,
     block: suspend (QuicTlsConfig) -> R,
 ): R {
-    val certificate = writeOwnerOnlyTempFile("ditchoom-peer-cert", certificatePem)
+    // The files are written and removed on the setup lane, never on the caller's thread, which may be a main thread.
+    val certificate = withContext(setupLane) { writeOwnerOnlyTempFile("ditchoom-peer-cert", certificatePem) }
     try {
-        val key = writeOwnerOnlyTempFile("ditchoom-peer-key", privateKeyPem)
+        val key = withContext(setupLane) { writeOwnerOnlyTempFile("ditchoom-peer-key", privateKeyPem) }
         try {
             return block(QuicTlsConfig(certChainPath = certificate, privKeyPath = key))
         } finally {
-            unlink(key)
+            withContext(NonCancellable + setupLane) { unlink(key) }
         }
     } finally {
-        unlink(certificate)
+        withContext(NonCancellable + setupLane) { unlink(certificate) }
     }
 }
 

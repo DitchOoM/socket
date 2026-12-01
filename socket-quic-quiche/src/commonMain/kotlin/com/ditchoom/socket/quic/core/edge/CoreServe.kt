@@ -181,7 +181,9 @@ internal suspend fun coreServeLent(
     writePolicy: WritePolicy,
     config: ServerConfig = ServerConfig(),
     wrapIo: (DatagramBatchIo) -> DatagramBatchIo = { it },
-): CoreServer = coreServe(ServerPort.Lent(channel), tls, options.onLentChannel(), factory, api, readPolicy, writePolicy, config, wrapIo)
+    stack: NetStack = netStackOfThisRuntime,
+): CoreServer =
+    coreServe(ServerPort.Lent(channel), tls, options.onLentChannel(), factory, api, readPolicy, writePolicy, config, wrapIo, stack = stack)
 
 private suspend fun coreServe(
     port: ServerPort,

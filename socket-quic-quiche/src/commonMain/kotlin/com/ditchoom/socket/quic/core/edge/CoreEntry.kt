@@ -17,6 +17,7 @@ import com.ditchoom.socket.quic.QuicServe
 import com.ditchoom.socket.quic.QuicTlsConfig
 import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.core.loop.LoopSet
+import com.ditchoom.socket.quic.core.ready.netStackOfThisRuntime
 import com.ditchoom.socket.quic.raceCandidates
 import com.ditchoom.socket.quic.resolveStreamReadPolicy
 import com.ditchoom.socket.quic.resolveStreamWritePolicy
@@ -153,13 +154,26 @@ internal suspend fun serveOverLent(
         }
     var handed = Handed.No
     try {
-        val api = withContext(setupLane) { coreQuicheApi }
-        val server = coreServeLent(lent, tls, options, factory, api, resolveStreamReadPolicy(options), resolveStreamWritePolicy(options))
+        val (api, stack) = withContext(setupLane) { coreQuicheApi to netStackOfThisRuntime }
+        val server =
+            coreServeLent(
+                lent,
+                tls,
+                options,
+                factory,
+                api,
+                resolveStreamReadPolicy(options),
+                resolveStreamWritePolicy(options),
+                stack = stack,
+            )
         return QuicServe.Serving(CoreListener(server)).also { handed = Handed.Yes }
     } finally {
         if (handed == Handed.No) lent.claim.entryFailed()
     }
 }
+
+/** The client loops every connect shares, made on the setup lane: the first making loads the native stack. */
+internal suspend fun sharedLoops(): LoopSet = withContext(setupLane) { LoopSet.shared }
 
 /** Whether a connected attempt reached its caller. */
 private enum class Handed { No, Yes }
@@ -177,7 +191,11 @@ internal suspend fun serveOnTheCore(
         is OptionVerdict.Refused -> return QuicServe.Refused(verdict.refusal)
         is OptionVerdict.Honoured -> Unit
     }
-    val (api, bind) = withContext(setupLane) { coreQuicheApi to UdpSocket.resolve(host, port).toPathKey() }
+    // The native library and the stack load on the lane, the first time any serve or connect asks for them.
+    val (api, bind, stack) =
+        withContext(setupLane) {
+            Triple(coreQuicheApi, UdpSocket.resolve(host, port).toPathKey(), netStackOfThisRuntime)
+        }
     val server =
         coreServe(
             bind = bind,
@@ -187,6 +205,7 @@ internal suspend fun serveOnTheCore(
             api = api,
             readPolicy = resolveStreamReadPolicy(options),
             writePolicy = resolveStreamWritePolicy(options),
+            stack = stack,
         )
     return QuicServe.Serving(CoreListener(server))
 }
