@@ -535,7 +535,7 @@ if [ "$NETWORK_READY" = "1" ]; then
         RAN_NONE*) RAN_NOTHING="${RAN_NOTHING}${module} (tests=${outcome#RAN_NONE })"$'\n' ;;
       esac
     done < <(git ls-files -- 'src/androidInstrumentedTest/*' '*/src/androidInstrumentedTest/*' |
-      sed -E 's#src/androidInstrumentedTest/.*##; s#/$##; s#^$#.#' | sort -u)
+      modules_with_instrumented_tests)
     # A module that was never started, or started and reported nothing, fails the lane even when
     # Gradle exited 0.
     if [ -n "$RAN_NOTHING" ] || [ -n "$NOT_STARTED" ]; then
