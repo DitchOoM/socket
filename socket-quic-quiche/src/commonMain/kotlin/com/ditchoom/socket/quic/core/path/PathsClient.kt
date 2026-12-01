@@ -73,7 +73,7 @@ internal class ClientPaths(
             }
         }
 
-    /** What quiche is told of a datagram on socket [on] at [now] ([Move.readOn], [MoveCosts.leftOr]); on the carrying one the path answered. */
+    /** What quiche is told of a datagram on socket [on] at [now]: [Move.readOn], then [MoveCosts.leftOr]. */
     fun recvFrom(
         on: SocketTicket,
         now: Nanos,

@@ -2,11 +2,21 @@ package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.socket.quic.NettyQuicEchoServer
 import com.ditchoom.socket.quic.PathDelayRelay
+import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicOptions
+import com.ditchoom.socket.quic.ScopedReadResult
+import com.ditchoom.socket.quic.core.udp.Beside
+import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
+import com.ditchoom.socket.quic.core.udp.ReceiveBatch
+import com.ditchoom.socket.quic.core.udp.ReceiveBatchResult
+import com.ditchoom.socket.quic.core.udp.SocketPin
+import com.ditchoom.socket.quic.core.udp.SocketTicket
 import com.ditchoom.socket.quic.loadQuicheApi
+import com.ditchoom.socket.quic.read
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
 import io.netty.handler.codec.quic.QuicPathEvent
 import kotlinx.coroutines.async
@@ -16,6 +26,8 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.net.InetSocketAddress
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -60,15 +72,52 @@ class CoreNettyServerMoveTests {
         }
 
     /**
-     * A stream with its bytes in flight when the client moves comes back byte-exact, and Netty follows the client: stock
-     * quiche never resends what it sent toward the socket the client left, so the client reads that socket for a drain.
+     * The no-delay control: a stream being echoed on loopback when the client moves comes back byte-exact and Netty
+     * follows the client. Little of it is in flight toward the left socket on loopback, so the drain may go unused.
      */
     @Test
-    fun aStreamStaysByteExactAcrossAMoveAgainstANettyServer() = movesMidStream(Duration.ZERO)
+    fun aStreamBeingEchoedOnLoopbackStaysByteExactAcrossAMoveAgainstANettyServer() = movesMidStream(Duration.ZERO, Drain.MayGoUnused)
 
-    /** The same with 15 ms each way: a packet sent on the old path is still in flight when the client moves. */
+    /**
+     * With 15 ms each way and the move made once [MOVE_AFTER] bytes of a [MID_STREAM_BYTES] echo came back, Netty has
+     * packets in flight toward the socket the client leaves, and stock quiche never resends them: the client reads that
+     * socket for a drain, and quiche takes what arrives there on the path it left. The stream comes back byte-exact.
+     */
     @Test
-    fun aStreamStaysByteExactAcrossAMoveAgainstANettyServerOnAPathWithARoundTripTime() = movesMidStream(15.milliseconds)
+    fun aStreamStaysByteExactAcrossAMoveAgainstANettyServerOnAPathWithARoundTripTime() = movesMidStream(15.milliseconds, Drain.Used)
+
+    /** Whether a mid-stream move must have read anything on the left socket's path. */
+    private enum class Drain { Used, MayGoUnused }
+
+    /** The client's io, counting the datagrams read on its second socket once a promotion left the old one there. */
+    private class LeftReads(
+        private val inner: DatagramBatchIo,
+    ) : DatagramBatchIo by inner {
+        private val promoted = AtomicBoolean(false)
+        val reads = AtomicInteger(0)
+
+        override fun promote() {
+            inner.promote()
+            promoted.set(true)
+        }
+
+        override fun receiveSecond(into: ReceiveBatch): ReceiveBatchResult =
+            inner.receiveSecond(into).also { got ->
+                when (got) {
+                    is ReceiveBatchResult.Got, is ReceiveBatchResult.GotWithBacklog -> if (promoted.get()) reads.addAndGet(into.count)
+                    is ReceiveBatchResult.Nothing, is ReceiveBatchResult.Failed -> Unit
+                }
+            }
+
+        override fun openBeside(
+            bind: PathKey,
+            ticket: SocketTicket,
+            pin: SocketPin,
+        ): Beside {
+            promoted.set(false)
+            return inner.openBeside(bind, ticket, pin)
+        }
+    }
 
     /**
      * More moves than the client's own `active_connection_id_limit`, against a server that allows eight ids: quiche hands the
@@ -149,35 +198,66 @@ class CoreNettyServerMoveTests {
         return client
     }
 
-    private fun movesMidStream(oneWay: Duration) =
-        netty(NETTY_DEFAULT_ID_LIMIT) { server ->
-            val relay = if (oneWay > Duration.ZERO) PathDelayRelay(InetSocketAddress("127.0.0.1", server.port), oneWay) else null
-            try {
-                val mover = RouteMover()
-                val port = relay?.port ?: server.port
-                val client = connectMoving(mover, port, CLIENT_OPTIONS, api = loadQuicheApi(), factory = BufferFactory.Default)
-                assertContentEquals(WARM, echoOver(client.connection.openStream(), WARM))
-                val before = server.peers()
+    private fun movesMidStream(
+        oneWay: Duration,
+        drain: Drain,
+    ) = netty(NETTY_DEFAULT_ID_LIMIT) { server ->
+        val relay = if (oneWay > Duration.ZERO) PathDelayRelay(InetSocketAddress("127.0.0.1", server.port), oneWay) else null
+        try {
+            val mover = RouteMover()
+            val port = relay?.port ?: server.port
+            var left: LeftReads? = null
+            val client =
+                connectMoving(mover, port, CLIENT_OPTIONS, api = loadQuicheApi(), factory = BufferFactory.Default, wrapIo = { io ->
+                    LeftReads(io).also { left = it }
+                })
+            assertContentEquals(WARM, echoOver(client.connection.openStream(), WARM))
+            val before = server.peers()
 
-                val payload = Random(1).nextBytes(AFTER_MOVE_BYTES)
-                val stream = client.connection.openStream()
-                val echo = async { echoOver(stream, payload) }
-                mover.move()
-                client.awaitMigrations(1)
-                assertContentEquals(payload, withTimeout(MOVE_WAIT) { echo.await() }, "every byte written came back, in order")
-
-                eventually({ "Netty never reported the move: ${server.pathEvents()}" }) {
-                    server.pathEvents().any { it is QuicPathEvent.PeerMigrated }
+            val payload = Random(1).nextBytes(MID_STREAM_BYTES)
+            val stream = client.connection.openStream()
+            val received = ReceivedBytes(payload.size)
+            val reader =
+                async {
+                    while (received.size < payload.size) {
+                        if (stream.read(MOVE_WAIT) { received.add(it) } !is ScopedReadResult.Data<*>) break
+                    }
                 }
-                eventually({ "Netty never moved the connection off $before: peers ${server.peers()}" }) {
-                    server.peers().size == 1 && server.peers() != before
+            val writer =
+                async {
+                    stream.writeFully(
+                        BufferFactory.Default.allocate(payload.size).apply {
+                            writeBytes(payload)
+                            resetForRead()
+                        },
+                        MOVE_WAIT,
+                    )
                 }
-                assertContentEquals(WARM, echoOver(client.connection.openStream(), WARM), "a stream on the new path")
-                client.connection.close(QuicError.NoError)
-            } finally {
-                relay?.close()
+            withTimeout(MOVE_WAIT) { while (received.size < MOVE_AFTER) delay(1.milliseconds) }
+            mover.move()
+            client.awaitMigrations(1)
+            withTimeout(MOVE_WAIT) {
+                writer.await()
+                reader.await()
             }
+            assertContentEquals(payload, received.toByteArray(), "every byte written came back, in order")
+            when (drain) {
+                Drain.Used -> assertTrue(assertNotNull(left).reads.get() > 0, "nothing was read on the left socket after the landing")
+                Drain.MayGoUnused -> Unit
+            }
+
+            eventually({ "Netty never reported the move: ${server.pathEvents()}" }) {
+                server.pathEvents().any { it is QuicPathEvent.PeerMigrated }
+            }
+            eventually({ "Netty never moved the connection off $before: peers ${server.peers()}" }) {
+                server.peers().size == 1 && server.peers() != before
+            }
+            assertContentEquals(WARM, echoOver(client.connection.openStream(), WARM), "a stream on the new path")
+            client.connection.close(QuicError.NoError)
+        } finally {
+            relay?.close()
         }
+    }
 
     private fun netty(
         idLimit: Long,
@@ -208,6 +288,8 @@ class CoreNettyServerMoveTests {
         const val MOVES_PAST_THE_LIMIT = 6
         const val ECHO_BYTES = 1_000
         const val AFTER_MOVE_BYTES = 64 * 1024
+        const val MID_STREAM_BYTES = 1024 * 1024
+        const val MOVE_AFTER = 64 * 1024
         val WARM = Random(0).nextBytes(500)
         val POLL = 10.milliseconds
 

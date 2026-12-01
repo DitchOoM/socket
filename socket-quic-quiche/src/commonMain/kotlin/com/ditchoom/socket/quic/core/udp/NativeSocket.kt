@@ -25,8 +25,8 @@ internal sealed interface Receiving {
  * for a client, connected. [spec] is the native block the socket was opened from, and holds the carrying socket's local
  * address and network between calls; [reopen] opens it again from the same block on the same local address, port and
  * network. A client's move opens a second descriptor beside it ([openBeside]), which [promote] makes the carrying one,
- * leaving the old one read only until [closeSecond], or [closeSecond] closes: never more than two. Its batching is probed once, at open
- * ([SocketOpening]), and [gro] says how `UDP_GRO` went the last time a descriptor was opened.
+ * leaving the old one read only, or [closeSecond] closes, as it closes a left one: never more than two. Its batching
+ * is probed once, at open ([SocketOpening]), and [gro] says how `UDP_GRO` went the last time a descriptor was opened.
  */
 @Published
 internal class NativeSocket internal constructor(
@@ -128,7 +128,8 @@ internal class NativeSocket internal constructor(
                 is NativePair.One, is NativePair.Draining -> return
             }
         val second = two.second
-        val left = SecondDescriptor(two.carrying, DescriptorCell(two.cell.descriptor()), local, two.family, options.load(), networkAt(spec))
+        val shared = DescriptorCell(two.cell.descriptor())
+        val left = SecondDescriptor(two.carrying, shared, local, two.family, options.load(), networkAt(spec))
         putRecord(spec, SpecLayout.LOCAL, second.local)
         putNetwork(spec, second.network)
         options.store(second.options)

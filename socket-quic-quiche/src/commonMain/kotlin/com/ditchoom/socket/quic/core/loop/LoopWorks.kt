@@ -60,7 +60,7 @@ internal fun Loop.move(
     pin: SocketPin = SocketPin.Default,
 ) = port.submit(MoveWork(this, endpoint, ticket, bind, prior, network, pin))
 
-/** Any thread: [endpoint]'s second socket [ticket] names carries from now on, the left one read for [drain] (see [Endpoint.promote]). */
+/** Any thread: [endpoint]'s second socket [ticket] names carries from now on, the left one read for [drain]. */
 internal fun Loop.promote(
     endpoint: Endpoint,
     ticket: SocketTicket,
@@ -83,7 +83,7 @@ internal class MoveWork(
     private val network: NetworkId,
     private val pin: SocketPin,
 ) : LoopWork() {
-    override fun run(port: LoopPort) = endpoint.move(loop.poller, loop, MoveEvent.OpenBeside(ticket, bind, prior, network, pin))
+    override fun run(port: LoopPort) = endpoint.ask(MoveEvent.OpenBeside(ticket, bind, prior, network, pin), loop.poller, loop)
 
     override fun gone(end: ConnEnd) = Unit
 }
@@ -106,7 +106,7 @@ internal class CloseSecondWork(
     private val endpoint: Endpoint,
     private val ticket: SocketTicket,
 ) : LoopWork() {
-    override fun run(port: LoopPort) = endpoint.closeSecond(loop.poller, loop, ticket)
+    override fun run(port: LoopPort) = endpoint.ask(MoveEvent.CloseSecond(ticket), loop.poller, loop)
 
     override fun gone(end: ConnEnd) = Unit
 }

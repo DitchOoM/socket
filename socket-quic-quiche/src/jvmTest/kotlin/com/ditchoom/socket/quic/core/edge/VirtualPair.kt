@@ -242,6 +242,20 @@ internal class VirtualPair private constructor(
     var promotedAt = -1L
         private set
 
+    /** Packets the client's quiche counted on its paths that are not active, read at the last promotion. */
+    var idleRecvAtPromotion = -1L
+        private set
+
+    /** Packets the client's quiche counted on its paths that are not active: after a landing, the left one's. */
+    fun clientIdlePathsRecv(): Long {
+        var recv = 0L
+        for (index in 0L until MOST_PATHS) {
+            val stats = api.connPathStats(clientConn, index) ?: continue
+            if (!stats.active) recv += stats.recv
+        }
+        return recv
+    }
+
     /** The port of the socket a landed move left, while the client holds it. */
     fun leftPort(): Int? = left?.key?.port
 
@@ -574,6 +588,7 @@ internal class VirtualPair private constructor(
             val now = second ?: return
             left = Second(clientKey, carrying)
             promotedAt = now()
+            idleRecvAtPromotion = clientIdlePathsRecv()
             clientKey = now.key
             carrying = now.ticket
             second = null
@@ -622,6 +637,7 @@ internal class VirtualPair private constructor(
     companion object {
         private const val ORIGIN = 1_000_000_000L
         private const val ANY_PORT = -1
+        private const val MOST_PATHS = 16L
         private const val MIN_STEP = 1_000L
         private const val ROUNDS = 4
         private const val YIELDS = 4

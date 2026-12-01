@@ -15,6 +15,7 @@ import com.ditchoom.socket.quic.core.sched.Shutdown
 import com.ditchoom.socket.quic.core.sched.SocketHealth
 import com.ditchoom.socket.quic.core.time.LoopClock
 import com.ditchoom.socket.quic.core.time.Nanos
+import com.ditchoom.socket.quic.core.time.Span
 import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
 import com.ditchoom.socket.quic.core.udp.ReceiveBatch
 import com.ditchoom.socket.quic.core.udp.SocketFault
@@ -52,7 +53,7 @@ internal class Endpoint(
         seats: Loop,
     ) {
         this.token = token
-        step(SocketEvent.Placed(ownership, firstNetwork()), poller, seats)
+        step(SocketEvent.Placed(ownership, route.firstNetwork()), poller, seats)
         io.placed()
     }
 
@@ -175,6 +176,24 @@ internal class Endpoint(
         if (route.runs()) step(SocketEvent.Rehome(ticket, network), poller, seats)
     }
 
+    /** A client's connection asks [event] of its sockets, or a drain's bound passed; a ticket nothing holds is a no-op. */
+    fun ask(
+        event: Asked,
+        poller: Poller,
+        seats: Loop,
+    ) = step(event, poller, seats)
+
+    /**
+     * The second socket [ticket] names carries from now on and the connection is told; the one it leaves is read for
+     * [drain], or, past the close point, when nothing it holds matters, closed at once.
+     */
+    fun promote(
+        poller: Poller,
+        seats: Loop,
+        ticket: SocketTicket,
+        drain: Span,
+    ) = step(MoveEvent.Promote(ticket, if (route.runs()) LeftRead.For(drain) else LeftRead.None), poller, seats)
+
     /** The io threw on the socket [via] names: a carrying socket's connection ends with it, a second's move. */
     fun ioThrew(
         thrown: Thrown,
@@ -233,10 +252,9 @@ internal class Endpoint(
 
     /**
      * The one place the seat changes: [event]'s step is taken, and what it says is told or ends the connection. A
-     * server's seat has no second socket and takes no move: a client's event leaves it as it is. The asks of
-     * EndpointAsks.kt come through here too.
+     * server's seat has no second socket and takes no move: a client's event leaves it as it is.
      */
-    internal fun step(
+    private fun step(
         event: CarriageEvent,
         poller: Poller,
         seats: Loop,
@@ -269,13 +287,6 @@ internal class Endpoint(
     }
 
     private fun endConn(end: ConnEnd) = route.endWith(end)
-
-    /** The network a client's first socket opened on, as its connect published it; a server's names none. */
-    private fun firstNetwork(): NetworkId =
-        when (route) {
-            is Route.Fixed -> route.carried.read().network
-            is Route.Demux -> NetworkId.Unidentified
-        }
 
     private fun carries(): Carries = seat.carriage().carries()
 

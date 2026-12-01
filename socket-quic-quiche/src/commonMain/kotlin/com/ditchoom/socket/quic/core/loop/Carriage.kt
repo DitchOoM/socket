@@ -143,6 +143,18 @@ internal sealed interface SocketEvent : CarriageEvent {
 /** What only a client's endpoint takes: its connection's asks, and what happens to a second socket. */
 internal sealed interface ClientEvent : CarriageEvent
 
+/** What [Endpoint.ask] hands on as it is: every client event but a promotion, whose drain the endpoint decides. */
+internal sealed interface Asked : ClientEvent
+
+/** How long a promotion reads the socket it leaves: [For] a span, or not at all ([None]) past the close point. */
+internal sealed interface LeftRead {
+    data object None : LeftRead
+
+    class For(
+        val span: Span,
+    ) : LeftRead
+}
+
 /** What a client's connection asks of its sockets. */
 internal sealed interface MoveEvent : ClientEvent {
     /**
@@ -155,18 +167,20 @@ internal sealed interface MoveEvent : ClientEvent {
         val prior: RttPrior,
         val network: NetworkId,
         val pin: SocketPin = SocketPin.Default,
-    ) : MoveEvent
+    ) : MoveEvent,
+        Asked
 
-    /** The connection asks that second socket [ticket] carry from now on, the one it leaves read for [drain]. */
+    /** The connection asks that second socket [ticket] carry from now on, the one it leaves read as [left] says. */
     class Promote(
         val ticket: SocketTicket,
-        val drain: Span,
+        val left: LeftRead,
     ) : MoveEvent
 
     /** The connection gave up the move to second socket [ticket]. */
     class CloseSecond(
         val ticket: SocketTicket,
-    ) : MoveEvent
+    ) : MoveEvent,
+        Asked
 }
 
 /** What happens to a second socket: never the connection's end. */
@@ -182,7 +196,8 @@ internal sealed interface BesideEvent : ClientEvent {
     /** The drain of left socket [ticket] is over: its bound passed, or the connection reached its close point. */
     class DrainOver(
         val ticket: SocketTicket,
-    ) : BesideEvent
+    ) : BesideEvent,
+        Asked
 }
 
 /** What a step did: the next state, of kind [C], with at most one thing to tell the connection. */

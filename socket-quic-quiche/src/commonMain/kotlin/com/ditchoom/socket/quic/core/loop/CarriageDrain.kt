@@ -2,7 +2,6 @@ package com.ditchoom.socket.quic.core.loop
 
 import com.ditchoom.socket.quic.core.observe.LoopOnly
 import com.ditchoom.socket.quic.core.ready.Poller
-import com.ditchoom.socket.quic.core.time.Span
 import com.ditchoom.socket.quic.core.udp.SocketTicket
 import kotlinx.coroutines.Runnable
 
@@ -11,19 +10,27 @@ import kotlinx.coroutines.Runnable
 
 /**
  * The second socket carries from now on, polled as the endpoint's token; the one it leaves keeps this move's slot,
- * [Carriage.Two.token], and is read until [drain] from now passes.
+ * [Carriage.Two.token], and is read for the span [left] gives, or closed at once when it gives none.
  */
 @LoopOnly
 internal fun Carriage.Two.landed(
-    drain: Span,
+    left: LeftRead,
     io: CarriageIo,
     poller: Poller,
     seats: Loop,
     endpoint: Endpoint,
 ): Step.Kept<Carriage> {
     io.promote(poller, endpoint.token, token)
-    val bound = seats.port.arm(seats.clock.now() + drain.nanos, DrainBound(seats, endpoint, carrying.ticket))
-    return Step.Moves(Carriage.Draining(beside, carrying, token, bound), MoveFact.Promoted(beside.ticket))
+    return when (left) {
+        is LeftRead.For -> {
+            val bound = seats.port.arm(seats.clock.now() + left.span.nanos, DrainBound(seats, endpoint, carrying.ticket))
+            Step.Moves(Carriage.Draining(beside, carrying, token, bound), MoveFact.Promoted(beside.ticket))
+        }
+        is LeftRead.None -> {
+            io.dropBeside(poller, seats, token)
+            Step.Moves(Carriage.One(beside), MoveFact.Promoted(beside.ticket))
+        }
+    }
 }
 
 /** Fires on the loop when a drain's bound passes: the left socket [ticket] names is closed, if it still drains. */
@@ -32,7 +39,7 @@ private class DrainBound(
     private val endpoint: Endpoint,
     private val ticket: SocketTicket,
 ) : Runnable {
-    override fun run() = endpoint.drainOver(loop.poller, loop, ticket)
+    override fun run() = endpoint.ask(BesideEvent.DrainOver(ticket), loop.poller, loop)
 }
 
 /**
@@ -98,6 +105,7 @@ internal fun Carriage.Draining.drainingOn(
     }
 
 /** The left socket is closed, its slot given back, and its bound disarmed. */
+@LoopOnly
 internal fun Carriage.Draining.drained(
     io: CarriageIo,
     poller: Poller,

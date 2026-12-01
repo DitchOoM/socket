@@ -168,7 +168,7 @@ private fun Carriage.moveOn(
                     io.dropBeside(poller, seats, token)
                     Carriage.One(carrying).open(event, io, poller, seats, endpoint)
                 }
-                is MoveEvent.Promote -> if (event.ticket == beside.ticket) landed(event.drain, io, poller, seats, endpoint) else Step.Same
+                is MoveEvent.Promote -> if (event.ticket == beside.ticket) landed(event.left, io, poller, seats, endpoint) else Step.Same
                 is MoveEvent.CloseSecond ->
                     if (event.ticket == beside.ticket) {
                         io.dropBeside(poller, seats, token)

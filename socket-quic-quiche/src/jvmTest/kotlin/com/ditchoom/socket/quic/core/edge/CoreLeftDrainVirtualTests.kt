@@ -52,6 +52,10 @@ class CoreLeftDrainVirtualTests {
             val lost = serverLost(pair, serverSide)
             assertEquals(0L, lost, "the server declared packets lost: they died with the left socket")
             assertTrue(pair.leftReads > 0, "nothing the server sent toward the left socket was read there")
+            assertTrue(
+                pair.clientIdlePathsRecv() > pair.idleRecvAtPromotion,
+                "quiche counted none of the left socket's datagrams on the path it left: ${pair.idleRecvAtPromotion} at the landing",
+            )
             assertEquals(0, pair.leftTagged, "the connection addressed datagrams to the left socket")
         }
 

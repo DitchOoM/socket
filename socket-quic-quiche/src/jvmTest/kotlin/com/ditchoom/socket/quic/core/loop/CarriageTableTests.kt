@@ -119,7 +119,7 @@ class CarriageTableTests {
                     io.secondReceiveAnswer = ReceiveBatchResult.Failed(UdpError.SocketClosed)
                     rig.endpoint.readable(Via.Probing)
                 }
-                Event.DrainOver -> rig.endpoint.drainOver(rig.loop.poller, rig.loop, SocketTicket.FIRST)
+                Event.DrainOver -> rig.endpoint.ask(BesideEvent.DrainOver(SocketTicket.FIRST), rig.loop.poller, rig.loop)
                 Event.CarryingDies ->
                     rig.endpoint.ioThrew(
                         Thrown(IOException("carrying socket gone")),
@@ -228,10 +228,36 @@ class CarriageTableTests {
     fun aDrainEndsOnlyOnItsOwnTicketAndClosesTheLeftSocketOnce() {
         val promoted = Cell(State.Draining)
         assertEquals(0, promoted.io.secondsClosed, "the left socket was closed at the promotion: ${promoted.seen()}")
-        val stale = Cell(State.Draining).apply { rig.endpoint.drainOver(rig.loop.poller, rig.loop, STALE) }.also { it.passes(SETTLE) }
+        val stale =
+            Cell(State.Draining)
+                .apply {
+                    rig.endpoint.ask(BesideEvent.DrainOver(STALE), rig.loop.poller, rig.loop)
+                }.also { it.passes(SETTLE) }
         assertEquals(0, stale.io.secondsClosed, "a stale drain's end closed the left socket: ${stale.seen()}")
         val over = Cell(State.Draining).apply { hand(Event.DrainOver) }
         assertEquals(1, over.io.secondsClosed, "the drain's end did not close the left socket: ${over.seen()}")
+    }
+
+    /**
+     * A promotion handled past the close point starts no drain: no bound is armed and the left socket is closed in that
+     * step, nothing it holds mattering now.
+     */
+    @Test
+    fun aPromotionPastTheClosePointClosesTheLeftSocketAtOnce() {
+        val cell = Cell(State.Two)
+        cell.rig.conn.endWithLoop(ConnEnd.Released)
+        val armed =
+            cell.rig.loop.port
+                .deadlinesMade()
+        cell.rig.endpoint.promote(cell.rig.loop.poller, cell.rig.loop, ASKED, TEST_DRAIN)
+        assertEquals(1, cell.io.promotes, "the promotion was not taken: ${cell.seen()}")
+        assertEquals(
+            armed,
+            cell.rig.loop.port
+                .deadlinesMade(),
+            "a drain's bound was armed past the close point",
+        )
+        assertEquals(1, cell.io.secondsClosed, "the left socket outlived a promotion past the close point: ${cell.seen()}")
     }
 
     @Test

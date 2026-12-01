@@ -59,8 +59,8 @@ private sealed interface NwSecond {
  * The [DatagramBatchIo] of a client's Network.framework connection, held as a [NwWire]. A UDP connection never
  * re-homes on a path change: it fails within seconds. A move is therefore a second connection to the peer, made on
  * whatever path leads there now, beside the first; the loop is woken when it is ready and takes it on its next read.
- * The first keeps carrying until the loop promotes the second, and is read, never written, until the loop closes it; a second closed instead
- * is cancelled and the first carries on. Nothing waits for Network.framework.
+ * The first keeps carrying until the loop promotes the second, and is then read, never written, until the loop closes
+ * it; a second closed instead is cancelled and the first carries on. Nothing waits for Network.framework.
  */
 @Queue
 internal class NwIo(
@@ -195,8 +195,8 @@ internal class NwIo(
         }
 
     /**
-     * The second connection carries from now on; the first is left, read until [closeSecond] retires it. A send that read
-     * the carried connection before the swap may still complete on the first, as it would have a moment earlier.
+     * The second connection carries from now on; the first is left, read until [closeSecond] retires it. A send that
+     * read the carried connection before the swap may still complete on the first, as it would have a moment earlier.
      */
     override fun promote() {
         val open =
