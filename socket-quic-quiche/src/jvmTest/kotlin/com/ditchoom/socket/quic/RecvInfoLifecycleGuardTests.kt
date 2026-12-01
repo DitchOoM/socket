@@ -16,14 +16,12 @@ class RecvInfoLifecycleGuardTests {
     fun checkingAUseOfALiveRecvInfoAllocatesNothing() {
         val handles = LongArray(HANDLES) { FIRST_HANDLE + 2L * it }
         handles.forEach(RecvInfoLifecycleGuard::onNew)
-        // Not warmed: a compiler that removes a box proves nothing of the interpreter and C1 code a short run executes.
-        val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
-        val id = Thread.currentThread().id
-        threads.getThreadAllocatedBytes(id)
-        val before = threads.getThreadAllocatedBytes(id)
-        repeat(MEASURED_ROUNDS) { for (handle in handles) RecvInfoLifecycleGuard.onUse(handle) }
-        val allocated = threads.getThreadAllocatedBytes(id) - before
-        assertEquals(0L, allocated, "checking ${MEASURED_ROUNDS * HANDLES} uses allocated $allocated bytes")
+        // One pass of the measured code loads and links what it touches (a fixed 944 B measured); both stay short of the
+        // compiler that would remove a box, which would prove nothing of the interpreted code a short run executes.
+        allocatedBy { repeat(MEASURED_ROUNDS) { for (handle in handles) RecvInfoLifecycleGuard.onUse(handle) } }
+        val nothing = allocatedBy { }
+        val checked = allocatedBy { repeat(MEASURED_ROUNDS) { for (handle in handles) RecvInfoLifecycleGuard.onUse(handle) } }
+        assertEquals(nothing, checked, "checking ${MEASURED_ROUNDS * HANDLES} uses allocated $checked bytes, measuring nothing $nothing")
     }
 
     @Test
@@ -31,7 +29,7 @@ class RecvInfoLifecycleGuardTests {
         val handle = FIRST_HANDLE + 2L * HANDLES + 1_000L
         RecvInfoLifecycleGuard.onNew(handle)
         RecvInfoLifecycleGuard.onFree(handle)
-        assertFailsWith<RuntimeException> { RecvInfoLifecycleGuard.onUse(handle) }
+        assertEquals(Violation.UseAfterFree, assertFailsWith<RecvInfoLifecycleViolation> { RecvInfoLifecycleGuard.onUse(handle) }.violation)
     }
 
     @Test
@@ -39,7 +37,7 @@ class RecvInfoLifecycleGuardTests {
         val handle = FIRST_HANDLE + 2L * HANDLES + 2_000L
         RecvInfoLifecycleGuard.onNew(handle)
         RecvInfoLifecycleGuard.onFree(handle)
-        assertFailsWith<RuntimeException> { RecvInfoLifecycleGuard.onFree(handle) }
+        assertEquals(Violation.DoubleFree, assertFailsWith<RecvInfoLifecycleViolation> { RecvInfoLifecycleGuard.onFree(handle) }.violation)
     }
 
     @Test
@@ -49,6 +47,15 @@ class RecvInfoLifecycleGuardTests {
         RecvInfoLifecycleGuard.onFree(handle)
         RecvInfoLifecycleGuard.onNew(handle)
         RecvInfoLifecycleGuard.onUse(handle)
+    }
+
+    /** The bytes this thread allocated while running [block]. */
+    private inline fun allocatedBy(block: () -> Unit): Long {
+        val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
+        val id = Thread.currentThread().id
+        val before = threads.getThreadAllocatedBytes(id)
+        block()
+        return threads.getThreadAllocatedBytes(id) - before
     }
 
     private companion object {
