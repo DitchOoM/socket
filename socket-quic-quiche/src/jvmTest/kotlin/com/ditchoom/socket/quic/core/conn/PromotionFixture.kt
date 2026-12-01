@@ -1,6 +1,5 @@
 package com.ditchoom.socket.quic.core.conn
 
-import com.ditchoom.socket.quic.MigrateOutcome
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuichePathEventType
@@ -9,7 +8,6 @@ import com.ditchoom.socket.quic.core.conn.PromotionIds.MOST_PASSES
 import com.ditchoom.socket.quic.core.conn.PromotionIds.OTHER
 import com.ditchoom.socket.quic.core.conn.PromotionIds.SPARE_IDS
 import com.ditchoom.socket.quic.core.conn.PromotionIds.START
-import com.ditchoom.socket.quic.core.conn.PromotionIds.TURNS
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.path.MoveWanted
 import com.ditchoom.socket.quic.core.path.SocketAsk
@@ -21,10 +19,7 @@ import com.ditchoom.socket.quic.core.udp.SendBatch
 import com.ditchoom.socket.quic.core.udp.SendBatchResult
 import com.ditchoom.socket.quic.core.udp.SocketTicket
 import java.lang.management.ManagementFactory
-import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertSame
-import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 

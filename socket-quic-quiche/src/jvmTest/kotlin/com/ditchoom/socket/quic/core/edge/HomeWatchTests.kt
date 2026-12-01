@@ -96,6 +96,16 @@ class HomeWatchTests {
         assertEquals(HomeStep.Stay, watch.up(before, RouteSource.Resolved("192.0.2.10"), carried("192.0.2.10", before, ticket = 3)))
     }
 
+    /** Two spellings of one address are one address: a dual-stack socket reports IPv4 as IPv4-mapped IPv6. */
+    @Test
+    fun anIpv4MappedRouteSourceIsTheIpv4AddressTheSocketCarriesOn() {
+        val cellular = NetworkId.Link(NetworkKind.Cellular, 1L)
+        val watch = HomeWatch(OnMove.Migrate)
+        val onCellular = carried("198.51.100.7", cellular)
+        assertEquals(HomeStep.Stay, watch.up(cellular, RouteSource.Resolved("::ffff:198.51.100.7"), onCellular), "the same address")
+        assertEquals(HomeStep.Migrate, watch.up(cellular, RouteSource.Resolved("::ffff:198.51.100.8"), onCellular), "another address")
+    }
+
     @Test
     fun onlyAnAutomaticPolicyMoves() {
         assertEquals(OnMove.Migrate, onMoveOf(MigrationPolicy.Automatic))

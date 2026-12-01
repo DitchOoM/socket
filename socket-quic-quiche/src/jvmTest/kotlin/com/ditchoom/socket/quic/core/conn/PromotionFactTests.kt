@@ -1,9 +1,6 @@
 package com.ditchoom.socket.quic.core.conn
 
 import com.ditchoom.socket.quic.MigrateOutcome
-import com.ditchoom.socket.quic.PathKey
-import com.ditchoom.socket.quic.QuicError
-import com.ditchoom.socket.quic.QuichePathEventType
 import com.ditchoom.socket.quic.StubQuicheApi
 import com.ditchoom.socket.quic.core.conn.PromotionIds.CONNECT_SOCKADDR
 import com.ditchoom.socket.quic.core.conn.PromotionIds.DATAGRAM
@@ -19,19 +16,12 @@ import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.path.MoveWanted
 import com.ditchoom.socket.quic.core.path.SocketAsk
 import com.ditchoom.socket.quic.core.testing.ConnRig
-import com.ditchoom.socket.quic.core.testing.FakeIo
 import com.ditchoom.socket.quic.core.time.RttPrior
-import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
-import com.ditchoom.socket.quic.core.udp.SendBatch
-import com.ditchoom.socket.quic.core.udp.SendBatchResult
 import com.ditchoom.socket.quic.core.udp.SocketTicket
-import java.lang.management.ManagementFactory
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.seconds
 
 /**
  * Once quiche migrated to a validated path the connection asks the loop to promote the new socket, and believes the
@@ -183,5 +173,4 @@ class PromotionFactTests {
         held.work(PromotedWork(heldTicket))
         assertEquals(2, held.opens(), "the held move was asked once the landing settled: ${held.asks}")
     }
-
 }
