@@ -58,7 +58,9 @@ class LaneHandLincheckTest {
         val returned: Int,
         val byLane: Int,
         val byCaller: Int,
-    ) : IllegalStateException("$returned returned buffer(s) freed ${byLane + byCaller} times: $byLane by the lane's release, $byCaller by the caller")
+    ) : IllegalStateException(
+            "$returned returned buffer(s) freed ${byLane + byCaller} times: $byLane by the lane's release, $byCaller by the caller",
+        )
 
     @Test
     fun theBlocksResultIsFreedOnceWhicheverSideWins() {
