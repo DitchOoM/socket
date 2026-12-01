@@ -3,6 +3,7 @@ package com.ditchoom.socket.quic.core.loop
 import com.ditchoom.socket.quic.core.conn.CarriedCell
 import com.ditchoom.socket.quic.core.observe.LoopOnly
 import com.ditchoom.socket.quic.core.ready.Poller
+import com.ditchoom.socket.quic.core.udp.SocketPin
 
 /**
  * Where an endpoint keeps which of its sockets carries: the loop's one record of it. Its kind is fixed by the route: a
@@ -38,7 +39,10 @@ internal sealed interface Seat {
             return step
         }
 
-        /** Publishes the socket [now] carries on unless [was] carried on it: a promoted one at its own address. */
+        /**
+         * Publishes the socket [now] carries on, and how its second is pinned, unless [was] carried on it with its second
+         * pinned alike: a promoted one at its own address.
+         */
         private fun publish(
             was: Carriage,
             now: Carriage,
@@ -48,9 +52,10 @@ internal sealed interface Seat {
                     is Carrying.None -> return
                     is Held -> on
                 }
-            if (held === was.carryingNow() || !route.runs()) return
+            val beside = now.besidePin()
+            if ((held === was.carryingNow() && beside === was.besidePin()) || !route.runs()) return
             val local = if (was is Carriage.Two && was.beside === held) was.at else carried.read().local
-            carried.carries(held.ticket, local, held.network, held.pin)
+            carried.carries(held.ticket, local, held.network, held.pin, beside)
         }
     }
 
@@ -75,6 +80,15 @@ internal fun Seat.carriage(): Carriage =
     when (this) {
         is Seat.OfClient -> carriage
         is Seat.OfServer -> held
+    }
+
+/** How the second socket a carriage makes or holds is pinned: on the default route when it has none. */
+private fun Carriage.besidePin(): SocketPin =
+    when (this) {
+        is Carriage.Opening -> beside.pin
+        is Carriage.Two -> beside.pin
+        is Carriage.Unplaced, is Carriage.One, is Carriage.Lent, is Carriage.Dead, is Carriage.Unpolled, is Carriage.Left ->
+            SocketPin.Default
     }
 
 /** The state a step leaves: its next one, or [now] when nothing changed. */

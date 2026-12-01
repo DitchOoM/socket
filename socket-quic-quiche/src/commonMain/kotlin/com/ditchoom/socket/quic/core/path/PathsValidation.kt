@@ -38,8 +38,8 @@ internal class MoveState(
 }
 
 /**
- * The validation of a client's move, read from quiche's path events each serve: a fresh PATH_CHALLENGE each time its
- * [Cadence] falls due, abandoned at its end; a move that found no path is probed again when its [Retry] falls due; once
+ * The validation of a client's move, read from quiche's path events each serve: an ask the loop never answers given up
+ * at its bound; a fresh PATH_CHALLENGE each time its [Cadence] falls due, abandoned at its end; a move that found no path is probed again when its [Retry] falls due; once
  * the path validates quiche migrates to it, and the loop is asked to promote its socket ([Move.Landing]). Inside the
  * connection only.
  */
@@ -57,8 +57,19 @@ internal class MoveValidation(
         when (val moving = state.move) {
             is Move.Probing -> follow(now, moving)
             is Move.Stranded -> reprobe(now, moving)
-            is Move.Settled, is Move.Asked, is Move.Landing -> PathStep.Steady
+            is Move.Asked -> unanswered(now, moving)
+            is Move.Settled, is Move.Landing -> PathStep.Steady
         }
+
+    /** An ask the loop has not answered by its [Move.Asked.abandonAt] is given up, its socket closed ([MoveCosts.abandon]). */
+    private fun unanswered(
+        now: Nanos,
+        asked: Move.Asked,
+    ): PathStep {
+        if (now.value < asked.abandonAt.value) return PathStep.Steady
+        state.stands(Move.Settled(costs.abandon(asked)))
+        return PathStep.Abandoned
+    }
 
     /**
      * A stranded endpoint is tried again once its [Retry] falls due: one that never had an id is probed with a fresh one,

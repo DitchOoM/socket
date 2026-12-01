@@ -11,6 +11,7 @@ import com.ditchoom.socket.quic.core.life.ConnLife
 import com.ditchoom.socket.quic.core.life.Life
 import com.ditchoom.socket.quic.core.life.SpareId
 import com.ditchoom.socket.quic.core.path.MoveWanted
+import com.ditchoom.socket.quic.core.path.Need
 import com.ditchoom.socket.quic.core.path.Rebind
 import com.ditchoom.socket.quic.core.path.SecondHeld
 import com.ditchoom.socket.quic.core.path.SecondLoss
@@ -71,7 +72,8 @@ internal class Inside(
     /**
      * The client's socket is wanted on [wanted]'s address: it moves once the path from there can be probed. A closing
      * connection asks for no socket: quiche holds the close on the one it has. A want an open move already serves
-     * asks nothing: asking again would throw that move away.
+     * asks nothing: asking again would throw that move away. Only a required want renews the silence ladder: an
+     * optional one, the way back from a standby link, leaves the rung it owes.
      */
     fun moveWanted(wanted: MoveWanted) {
         when (life.view()) {
@@ -82,7 +84,10 @@ internal class Inside(
             Served.Already -> return
             Served.Not -> Unit
         }
-        c.renewRebinds(clock.now(), Rebind.To(wanted))
+        when (wanted.need) {
+            Need.Required -> c.renewRebinds(clock.now(), Rebind.To(wanted))
+            Need.Optional -> Unit
+        }
         when (c.want(clock.now(), wanted)) {
             Want.Moving, Want.Waiting, Want.Skipped -> Unit
             Want.NoUsablePath -> end(ConnEnd.NoUsablePath)

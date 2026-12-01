@@ -4,6 +4,9 @@ package com.ditchoom.socket.quic.core.udp
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.socket.quic.ApplePosixUdp
+import com.ditchoom.socket.quic.NwConnection
+import com.ditchoom.socket.quic.NwCreated
+import com.ditchoom.socket.quic.NwTeardown
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.SendTarget
 import com.ditchoom.socket.quic.core.edge.NwConnector
@@ -138,6 +141,36 @@ class AppleNwSecondConnectionTests {
                 io.close()
             } finally {
                 storage.free()
+                close(receiver)
+            }
+        }
+
+    /**
+     * A refused second connection is cancelled, not left waiting: one required to use a cellular interface where there
+     * is none (a Mac) waits on an unsatisfied path for ever, and would open a cellular flow once one came.
+     */
+    @Test
+    fun aRefusedSecondConnectionIsCancelled() =
+        runBlocking<Unit> {
+            if (Platform.osFamily != OsFamily.MACOSX) return@runBlocking
+            val receiver = ApplePosixUdp.openBoundLoopbackSocket()
+            try {
+                val socket = NwConnector().connect("127.0.0.1", ApplePosixUdp.boundPortOf(receiver))
+                val made = ArrayList<NwConnection>()
+                val io =
+                    with(socket.socket) {
+                        NwIo(connection, life, peer, host, port, {}) { over ->
+                            NwConnection.create(host, port, over).also { if (it is NwCreated.Created) made += it.connection }
+                        }
+                    }
+                io.start()
+                val pin = SocketPin.Network(NetworkId.Link(NetworkKind.Cellular, 1L), PinHandle.CellularInterface)
+                io.openBeside(ANY, SocketTicket.FIRST.next(), pin)
+                withTimeout(10.seconds) { while (io.settleBeside() is Beside.Arriving) delay(5) }
+                val second = made.single()
+                withTimeout(5.seconds) { while (second.teardown() !is NwTeardown.Cancelled) delay(5) }
+                io.close()
+            } finally {
                 close(receiver)
             }
         }

@@ -137,4 +137,5 @@ internal object PromotionIds {
     const val INVALID_STATE = -6
     val OTHER = PathKey(4, 0, 0L, 0x7F000002L)
     val ELSEWHERE = PathKey(4, 0, 0L, 0x7F000003L)
+    val THIRD = PathKey(4, 0, 0L, 0x7F000004L)
 }

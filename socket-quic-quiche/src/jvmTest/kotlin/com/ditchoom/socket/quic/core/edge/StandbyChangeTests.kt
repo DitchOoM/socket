@@ -131,10 +131,10 @@ class StandbyChangeTests {
         standbyRun { run ->
             val target = CountingTarget(ClientFeed(run.pair.client.connection, run.pair.client.parts))
             val watch = StandbyWatch(target.standby, run.pair.feedTimer)
-            watch.take(this, target, run.carried) { }
+            watch.take(this, target) { }
             run.pair.client.connection
                 .changeStandbyLink(StandbyLink.OnDemand)
-            repeat(3) { watch.take(this, target, run.carried) { } }
+            repeat(3) { watch.take(this, target) { } }
             assertEquals(1, target.unpins, "the same ask was taken again")
             watch.release()
         }

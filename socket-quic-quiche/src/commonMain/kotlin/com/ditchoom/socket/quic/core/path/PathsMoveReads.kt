@@ -87,17 +87,27 @@ internal fun Move.address(): PeerAddress =
     }
 
 /**
- * How an idle timeout reads: with no usable path while a second socket's path is probed or stranded, or while a move
- * [held] waits for a spare id that never came; else as the idle timeout it is.
+ * How an idle timeout reads: with no usable path while a required move's second socket's path is probed or stranded,
+ * or while a move [held] waits for a spare id that never came; else as the idle timeout it is.
  */
 internal fun Move.idleEnd(held: HeldMove): ConnEnd =
     when (this) {
-        is Move.Probing, is Move.Stranded -> ConnEnd.NoUsablePath
-        is Move.Settled, is Move.Asked, is Move.Landing ->
-            when (held) {
-                is HeldMove.None -> ConnEnd.IdleTimeout
-                is HeldMove.Waiting -> ConnEnd.NoUsablePath
-            }
+        is Move.Probing -> toward.need.idleEnd(held)
+        is Move.Stranded -> toward.need.idleEnd(held)
+        is Move.Settled, is Move.Asked, is Move.Landing -> held.idleEnd()
+    }
+
+/** An idle end while a move of this need is probed: an optional move's leaves the carrying path's end standing. */
+private fun Need.idleEnd(held: HeldMove): ConnEnd =
+    when (this) {
+        Need.Required -> ConnEnd.NoUsablePath
+        Need.Optional -> held.idleEnd()
+    }
+
+private fun HeldMove.idleEnd(): ConnEnd =
+    when (this) {
+        is HeldMove.None -> ConnEnd.IdleTimeout
+        is HeldMove.Waiting -> ConnEnd.NoUsablePath
     }
 
 /** Whether a move is open for the rebind ladder: from its ask until quiche migrated, while one [held] waits, or landing. */
@@ -137,7 +147,7 @@ internal fun Move.outgoing(
     return if (second !== carrying && q.addressIs(from, second.key)) second.out else Outgoing.Dropped
 }
 
-/** Offers the time the next challenge, abandonment or probe of this move falls due; nothing when settled or landing. */
+/** Offers the time the next challenge, abandonment or probe of this move, or an ask's end, falls due; nothing when settled or landing. */
 internal fun Move.offerWake(sink: WakeSink) =
     when (this) {
         is Move.Stranded -> sink.offer(retry.due)
@@ -145,5 +155,6 @@ internal fun Move.offerWake(sink: WakeSink) =
             sink.offer(cadence.challengeDue)
             sink.offer(cadence.abandonAt)
         }
-        is Move.Settled, is Move.Asked, is Move.Landing -> Unit
+        is Move.Asked -> sink.offer(abandonAt)
+        is Move.Settled, is Move.Landing -> Unit
     }

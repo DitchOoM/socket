@@ -116,7 +116,7 @@ internal fun ConnParts.want(
         }
     val want =
         when (handshake.confirmation()) {
-            Confirmation.Pending -> client.hold.moveNow(wanted)
+            Confirmation.Pending -> client.hold.moveNow(now, wanted)
             Confirmation.Confirmed -> client.hold.want(now, wanted)
         }
     when (want) {

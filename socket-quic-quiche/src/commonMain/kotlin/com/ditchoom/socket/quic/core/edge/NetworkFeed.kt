@@ -156,9 +156,9 @@ internal fun CoroutineScope.feedNetwork(
             }
         val poke: () -> Unit = { target.news.wake.poke() }
         try {
-            standby.take(this, target, target.carried.read(), poke)
+            standby.take(this, target, poke)
             merge(readings.map(FeedInput::Reading), woken, standby.returns.dues().map(FeedInput::Due)).collect { input ->
-                standby.take(this, target, target.carried.read(), poke)
+                standby.take(this, target, poke)
                 when (input) {
                     is FeedInput.Reading -> {
                         val was = judged.state

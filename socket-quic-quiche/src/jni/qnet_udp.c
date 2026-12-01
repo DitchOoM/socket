@@ -17,7 +17,11 @@ static int64_t qn_spec_long(int64_t spec, int offset) {
 /* android_setsocknetwork(net_handle_t, int): 0, or -1 with errno set. */
 typedef int (*qn_pin_fn)(uint64_t network, int fd);
 
-#if defined(__ANDROID__)
+#if defined(QN_SELFTEST)
+/* The selftest's own pin, which it sets: a refused pin is proved below every binding, on any host. */
+static qn_pin_fn qn_selftest_pin;
+static qn_pin_fn qn_pin_call(void) { return qn_selftest_pin; }
+#elif defined(__ANDROID__)
 /* android_setsocknetwork, looked up once in libandroid (API 23+) rather than linked, so the library loads on any API:
  * 0 = not looked up yet, 1 = absent, else its address. Two first callers find the same answer. */
 static uintptr_t qn_pin_at;
@@ -208,8 +212,9 @@ QN_EXPORT int32_t qn_udp_open_socket(int64_t spec) {
     if (fd < 0) return -qn_code(errno);
     /* Pinned before it binds or connects: the network's routing table chooses its source address and route. */
     if (pin != NULL && pin((uint64_t)network, fd) != 0) {
+        int32_t cause = qn_code(errno);
         close(fd);
-        return -QN_EPINREFUSED;
+        return -(QN_EPINREFUSED | cause << QN_CAUSE_SHIFT);
     }
     int e = 0;
     if (fcntl(fd, F_SETFD, FD_CLOEXEC) < 0 || fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK) < 0) goto failed;

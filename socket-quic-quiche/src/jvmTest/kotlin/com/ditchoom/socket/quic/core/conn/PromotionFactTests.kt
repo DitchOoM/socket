@@ -11,9 +11,11 @@ import com.ditchoom.socket.quic.core.conn.PromotionIds.ORIGINAL_ID
 import com.ditchoom.socket.quic.core.conn.PromotionIds.OTHER
 import com.ditchoom.socket.quic.core.conn.PromotionIds.OTHER_ID
 import com.ditchoom.socket.quic.core.conn.PromotionIds.PAST_DARK
+import com.ditchoom.socket.quic.core.conn.PromotionIds.THIRD
 import com.ditchoom.socket.quic.core.conn.PromotionIds.TURNS
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.path.MoveWanted
+import com.ditchoom.socket.quic.core.path.Need
 import com.ditchoom.socket.quic.core.path.SocketAsk
 import com.ditchoom.socket.quic.core.testing.ConnRig
 import com.ditchoom.socket.quic.core.time.RttPrior
@@ -103,6 +105,44 @@ class PromotionFactTests {
         f.work(PromotedWork(ticket))
         assertEquals(2, f.opens(), "the move wanted while landing was asked once the landing settled: ${f.asks}")
         assertEquals(1, f.stub.requeuePathCount, "the landing settled before the next move was asked")
+    }
+
+    /**
+     * An optional want while landing, a required one already held behind it, asks nothing and leaves the required one
+     * held: once the landing settles the required want is asked.
+     */
+    @Test
+    fun anOptionalWantWhileLandingLeavesTheRequiredOneHeld() {
+        val f = PromotionFixture()
+        val ticket = f.migrate()
+        f.work(MoveWantedWork(MoveWanted(ELSEWHERE, RttPrior.CONFIGURED)))
+        f.work(MoveWantedWork(MoveWanted(THIRD, RttPrior.CONFIGURED, need = Need.Optional)))
+        f.work(PromotedWork(ticket))
+        val opened = f.asks.filterIsInstance<SocketAsk.OpenBeside>().map { it.wanted.bind }
+        assertEquals(listOf(OTHER, ELSEWHERE), opened, "an optional want while landing displaced the required one held behind it")
+    }
+
+    /** An idle timeout while an optional move's path is probed is the idle timeout it is: the carrying path still stood. */
+    @Test
+    fun anIdleTimeoutWhileAnOptionalMoveIsProbedIsAnIdleTimeout() {
+        val f = PromotionFixture()
+        f.work(MoveWantedWork(MoveWanted(OTHER, RttPrior.CONFIGURED, need = Need.Optional)))
+        val ticket =
+            f.asks
+                .filterIsInstance<SocketAsk.OpenBeside>()
+                .single()
+                .ticket
+        f.work(MovedWork(MoveTo(OTHER, RttPrior.CONFIGURED, ticket)))
+        assertEquals(1, f.stub.probedSockAddrs.size, "precondition: the optional move's path is probed")
+        f.stub.timedOut = true
+        f.stub.closed = true
+        f.work(TakeATurn())
+        assertSame(
+            ConnEnd.IdleTimeout,
+            f.rig.sink.ended
+                .single(),
+            "an idle timeout while an optional move probed read as no usable path",
+        )
     }
 
     /** quiche migrates back on another id than the old path held: that id is retired too, so none is left linked to no path. */

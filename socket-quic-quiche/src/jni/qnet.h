@@ -40,6 +40,8 @@
 #define QN_EPIPE 18
 #define QN_EUNPINNABLE 19 /* QN_SPEC_NET names a network, and this platform pins no socket to one */
 #define QN_EPINREFUSED 20 /* the platform refused to pin the socket to QN_SPEC_NET's network */
+/* QN_EPINREFUSED carries the platform's own reason, as its QN_E* code shifted left by this. */
+#define QN_CAUSE_SHIFT 8
 #define QN_OTHER 99
 
 /* qn_poller_wait modes. */
@@ -139,7 +141,8 @@ QN_EXPORT void qn_poller_close(int64_t poller);
 /* QN_SPEC_LAYOUT as this library was built, for the caller to compare with its own copy. */
 QN_EXPORT int32_t qn_spec_layout(void);
 /* The descriptor of a non-blocking, close-on-exec UDP socket opened from the spec block, or a negated QN_E* code
- * (QN_EUNPINNABLE and QN_EPINREFUSED for a QN_SPEC_NET pin that cannot be or was not made: no socket is left open). */
+ * (QN_EUNPINNABLE and QN_EPINREFUSED, with its cause, for a QN_SPEC_NET pin that cannot be or was not made: no socket
+ * is left open). */
 QN_EXPORT int32_t qn_udp_open_socket(int64_t spec);
 /* What the socket can batch, asked of the kernel without changing it: QN_CAP_* bits, and the GSO segment ceiling
  * shifted by QN_CAP_SEGMENTS_SHIFT. */

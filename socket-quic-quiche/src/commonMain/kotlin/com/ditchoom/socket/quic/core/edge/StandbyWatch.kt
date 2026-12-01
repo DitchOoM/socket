@@ -23,10 +23,14 @@ private sealed interface Holding {
         val watcher: Job,
     ) : Holding
 
-    /** Let go by the caller while a socket pinned to it still carries: released once the default route carries. */
+    /**
+     * Let go by the caller: released once the connection took its [unpins]th let-go and no socket pinned to it is left,
+     * carrying or beside the carrying one.
+     */
     class Leaving(
         val hold: StandbyHold,
         val watcher: Job,
+        val unpins: Long,
     ) : Holding
 }
 
@@ -58,8 +62,8 @@ internal sealed interface Onto {
 
 /**
  * A client's standby link as its network feed holds it: the claim on the platform's link, taken while the caller asks
- * for [StandbyLink.KeepCellularReady] and released once, on [StandbyLink.OnDemand] once no socket pinned to it carries,
- * or at the feed's end; which move each silence asked, by silence and standby link ([Latch]); and the way back
+ * for [StandbyLink.KeepCellularReady] and released once, after [StandbyLink.OnDemand] once the connection took the
+ * let-go and no socket pinned to it is left ([settle]), or at the feed's end; which move each silence asked, by silence and standby link ([Latch]); and the way back
  * ([returns]). Each ask of [door] is taken once, by its ticket. The feed's coroutine only.
  */
 @CallerSide
@@ -72,17 +76,19 @@ internal class StandbyWatch(
     /** The ticket of the last ask taken; asks are numbered from 1, so none was taken at 0. */
     private var applied = 0L
     private var latch: Latch = Latch.None
+
+    /** How many let-gos were handed to the connection ([unpin]). */
+    private var unpins = 0L
     val returns = ReturnSchedule(timer)
 
     /**
      * Takes the caller's last ask, if not taken yet: a hold is claimed for [StandbyLink.KeepCellularReady] on a
-     * connection still open, its changes waking the feed through [wake]; [StandbyLink.OnDemand] lets it go, at once
-     * unless a socket pinned to it carries ([carried]), and has [target] give up a move onto it not yet carrying.
+     * connection still open, its changes waking the feed through [wake]; [StandbyLink.OnDemand] has [target] give up a
+     * move onto it not yet carrying, and lets it go once [settle] finds that taken.
      */
     fun take(
         scope: CoroutineScope,
         target: FeedTarget,
-        carried: Carried,
         wake: () -> Unit,
     ) {
         val open =
@@ -108,13 +114,13 @@ internal class StandbyWatch(
                         }
                 }
             is StandbyLink.OnDemand -> {
-                when (val h = holding) {
-                    is Holding.NotHeld, is Holding.Leaving -> Unit
-                    is Holding.Held -> holding = Holding.Leaving(h.hold, h.watcher)
-                }
-                settle(carried)
                 latch = Latch.None
-                target.unpinned()
+                unpin(target)
+                when (val h = holding) {
+                    is Holding.NotHeld -> Unit
+                    is Holding.Held -> holding = Holding.Leaving(h.hold, h.watcher, unpins)
+                    is Holding.Leaving -> holding = Holding.Leaving(h.hold, h.watcher, unpins)
+                }
             }
         }
     }
@@ -136,7 +142,7 @@ internal class StandbyWatch(
             is Latch.Standby ->
                 if (attached !is StandbyNow.Attached || attached.pin.id != l.id) {
                     latch = Latch.None
-                    target.unpinned()
+                    unpin(target)
                 }
         }
         if (told.news !is PathNews.Silent) return Onto.Nothing
@@ -178,15 +184,30 @@ internal class StandbyWatch(
             is Holding.Held -> h.hold.now()
         }
 
-    /** A hold the caller let go is released once no socket pinned to it carries ([carried]). */
+    /** Has [target] give up every move onto the standby link not yet carrying, counted so [settle] knows it was taken. */
+    private fun unpin(target: FeedTarget) {
+        unpins++
+        target.unpinned()
+    }
+
+    /**
+     * A hold the caller let go is released once [carried] says the connection took that let-go and no socket pinned to
+     * it is left: neither the carrying one nor a second, such as a move quiche migrated that the loop has yet to promote.
+     */
     fun settle(carried: Carried) {
-        when (val h = holding) {
-            is Holding.NotHeld, is Holding.Held -> Unit
-            is Holding.Leaving ->
-                when (carried.pin) {
-                    is SocketPin.Network -> Unit
-                    is SocketPin.Default -> release()
-                }
+        val leaving =
+            when (val h = holding) {
+                is Holding.NotHeld, is Holding.Held -> return
+                is Holding.Leaving -> h
+            }
+        if (carried.unpins < leaving.unpins) return
+        when (carried.pin) {
+            is SocketPin.Network -> return
+            is SocketPin.Default -> Unit
+        }
+        when (carried.beside) {
+            is SocketPin.Network -> Unit
+            is SocketPin.Default -> release()
         }
     }
 
