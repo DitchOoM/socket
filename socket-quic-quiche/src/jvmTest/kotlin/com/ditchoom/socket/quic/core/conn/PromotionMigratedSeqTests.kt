@@ -29,6 +29,26 @@ class PromotionMigratedSeqTests {
         assertEquals(emptyList(), f.rig.sink.ended, "the move ended the connection")
     }
 
+    /** The path validates after the application closed: the close stands, and nothing is migrated, asked or promoted. */
+    @Test
+    fun aPathValidatedAfterACloseIsNotMigratedTo() {
+        val f = PromotionFixture()
+        f.work(MoveWantedWork(MoveWanted(OTHER, RttPrior.CONFIGURED)))
+        val ticket =
+            f.asks
+                .filterIsInstance<SocketAsk.OpenBeside>()
+                .single()
+                .ticket
+        f.work(MovedWork(MoveTo(OTHER, RttPrior.CONFIGURED, ticket)))
+        val asked = f.asks.size
+        f.close()
+        f.events.addLast(QuichePathEventType.Validated)
+        f.runFor(PAST_DARK)
+        assertEquals(0, f.migrations, "a closing connection was migrated")
+        assertEquals(1, f.stub.probedSockAddrs.size, "a closing connection probed again")
+        assertEquals(asked, f.asks.size, "a closing connection asked the loop: ${f.asks.drop(asked)}")
+    }
+
     /** quiche migrates on the id the probe linked: nothing is retired until the loop promotes. */
     @Test
     fun aMigrationOnTheProbesIdRetiresNothing() {
