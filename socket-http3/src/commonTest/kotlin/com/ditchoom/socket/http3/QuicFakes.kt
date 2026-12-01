@@ -233,7 +233,10 @@ internal class FakeQuicConnection(
 
     override fun life(): QuicConnectionLife = QuicConnectionLife.Open
 
-    override suspend fun awaitEnd(): QuicConnectionEnd = ENDED
+    /** Completed once [incoming] has run out: the connection's end, while its handlers may still be running. */
+    private val ended = CompletableDeferred<QuicConnectionEnd>()
+
+    override suspend fun awaitEnd(): QuicConnectionEnd = ended.await()
 
     override suspend fun openStream(): StreamOpen<QuicStream> =
         if (bidi.isEmpty()) {
@@ -253,7 +256,10 @@ internal class FakeQuicConnection(
         throw UnsupportedOperationException("HTTP/3 opens plain streams")
 
     override suspend fun handleStreams(handler: suspend (QuicIncomingStream) -> Unit): QuicConnectionEnd {
-        coroutineScope { incoming.collect { stream -> launch { handler(stream) } } }
+        coroutineScope {
+            incoming.collect { stream -> launch { handler(stream) } }
+            ended.complete(ENDED)
+        }
         return ENDED
     }
 

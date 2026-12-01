@@ -954,6 +954,32 @@ class Http3ConnectionTests {
             }
         }
 
+    /**
+     * A pushed response the application never reads does not outlive the connection. Its push stream's handler parks
+     * until the response is closed; nothing cancels a stream handler on 5.0, so a handler that waited for the close
+     * alone would keep the router, and the connection's block, from ever ending.
+     */
+    @Test
+    fun anUnreadPushedResponseDoesNotOutliveTheConnection() =
+        runTest {
+            val pushed =
+                RecordingByteStream(
+                    listOf(dataChunk(listOf(Http3StreamType.PUSH.toInt(), 0x00) + okResponseBytes())),
+                    StreamEnding.ConnectionGone(),
+                )
+            withTimeout(10.seconds) {
+                coroutineScope {
+                    val scope =
+                        FakeQuicConnection(
+                            ClientStreams().outgoing(),
+                            incoming = listOf(peerStream(11, pushed), peerControlStream(clientSettings())),
+                        )
+                    bootstrapClient(this, scope, TransportConfig(), maxPushId = 8).peerSettings()
+                    // The scope returns once the router has: the connection's streams ran out, so it has ended.
+                }
+            }
+        }
+
     @Test
     fun pushStreamWhenPushDisabled_abortsConnectionWithIdError() =
         runTest {
