@@ -180,7 +180,7 @@ private suspend fun OnSetupLane.connectOnLane(
             }
         val seated = ClientSetup.Seated(memory, running.loop)
         setup = seated
-        val pin = firstPinOf(options.migration, radios, deadline.remaining(), memory)
+        val pin = firstPinOf(options.migration, radios, memory)
         val ask = FirstSocketAsk(host, port, peer, peerKey, route, routeSource, deadline)
         val socket = openClientSocket(ride, ask, pin, running, memory, buffers, batching, access, factory)
         val opened = ClientSetup.Opened(seated, socket)
