@@ -49,6 +49,9 @@ internal enum class PathMark {
     /** The client's socket was wanted on another address and waits where it is for a spare id from the peer. */
     Held,
 
+    /** The client's socket was wanted on another address before the handshake was confirmed: asked once it is. */
+    Unconfirmed,
+
     /** The active path stopped answering ([com.ditchoom.socket.quic.core.path.PathNews.Silent]), or answered again. */
     Silent,
     Answering,
