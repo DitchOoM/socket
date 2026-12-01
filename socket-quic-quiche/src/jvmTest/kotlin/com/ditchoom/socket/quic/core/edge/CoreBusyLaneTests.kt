@@ -67,7 +67,10 @@ class CoreBusyLaneTests {
         runBlocking {
             withLaneHeld {
                 val started = TimeSource.Monotonic.markNow()
-                val ended = assertFailsWith<QuicCloseException> { withTimeout(HANG_GUARD) { connect(UNUSED_PORT, BufferFactory.network()) } }
+                val ended =
+                    assertFailsWith<QuicCloseException> {
+                        withTimeout(HANG_GUARD) { connect(UNUSED_PORT, BufferFactory.network()) }
+                    }
                 val took = started.elapsedNow()
                 assertIs<QuicConnectionEnd.HandshakeTimedOut>(ended.end)
                 assertTrue(took < TIMEOUT + SLACK, "the core connect ended within its $TIMEOUT while the lane was blocked: it took $took")

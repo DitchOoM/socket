@@ -46,7 +46,6 @@ import com.ditchoom.socket.udp.SocketAddressCodec
 import com.ditchoom.socket.udp.UdpSocket
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Connects to [host]:[port] (an address literal) on the run-to-completion core and returns once the handshake
@@ -260,7 +259,8 @@ private suspend fun OnSetupLane.connectOnLane(
                 )
             }
         setup = ClientSetup.Built(built)
-        val connection = built.connection(factory, peer, QuicConnectionIdentity(QuicSessionId(scidHex), QuicWireConnectionId.Known(scidHex)))
+        val identity = QuicConnectionIdentity(QuicSessionId(scidHex), QuicWireConnectionId.Known(scidHex))
+        val connection = built.connection(factory, peer, identity)
         wireClientConnectivityTap(options, built.capture, connection, monitor)
         api.nameTrafficSecretsLog(handle, built.capture, QuicRole.Client, keyLogDirectory) { QuicSessionId(scidHex) }
         val started =
