@@ -4,11 +4,13 @@ package com.ditchoom.socket.quic
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
+import com.ditchoom.socket.CertificateHashPinningFailure
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
@@ -19,7 +21,7 @@ import kotlin.time.Duration.Companion.seconds
  * quiche-backend verifier end-to-end against a real loopback server: handshake (with `verify_peer` off under the
  * default [CertificateHashVerification.HashOnly]), then the post-handshake `quiche_conn_peer_cert` read → SHA-256 →
  * compare → (once matched) the W3C constraint check (validity ≤ 14 days, currently valid, ECDSA P-256). A refused
- * server is [QuicConnect.Failed] with the `bad_certificate` alert the client closes it with.
+ * server is [QuicConnect.Failed] with [QuicConnectionEnd.ServerCertificateRefused] naming the pin's own reason.
  *
  * Same 3-tier shape as the other suites: this commonMain abstract drives the tests against the build's
  * generated fixture matrix; per-platform subclasses resolve a fixture's TLS config + the expected pin
@@ -108,7 +110,7 @@ abstract class QuicCertificateHashPinningTestSuite {
 
     /**
      * Pinning a non-matching hash refuses the server: the connect answers [QuicConnect.Failed] with the
-     * `bad_certificate` alert, and the caller's block never runs.
+     * [QuicConnectionEnd.ServerCertificateRefused] with the HashMismatch it was, and the caller's block never runs.
      */
     @Test
     fun rejectsWrongLeafHash() =
@@ -118,7 +120,14 @@ abstract class QuicCertificateHashPinningTestSuite {
                 withListener(fixtureTlsConfig("pinned"), opts) { listener ->
                     val serving = launch { listener.handleConnections { } }
                     try {
-                        assertRefused("a wrong pin", listener.port, opts.copy(serverCertificateHashes = listOf(wrongHash())))
+                        assertRefused("a wrong pin", listener.port, opts.copy(serverCertificateHashes = listOf(wrongHash()))) { failure ->
+                            val mismatch =
+                                assertIs<CertificateHashPinningFailure.HashMismatch>(failure, "expected HashMismatch, got: $failure")
+                            assertTrue(
+                                mismatch.computedLeafHash.startsWith("sha-256:"),
+                                "expected an algorithm-prefixed computed hash, got: ${mismatch.computedLeafHash}",
+                            )
+                        }
                     } finally {
                         serving.cancel()
                     }
@@ -178,7 +187,12 @@ abstract class QuicCertificateHashPinningTestSuite {
                                     "$memberName: expired $cert",
                                     listener.port,
                                     opts.copy(serverCertificateHashes = listOf(cert.hash)),
-                                )
+                                ) {
+                                    assertIs<CertificateHashPinningFailure.NotTemporallyValid>(
+                                        it,
+                                        "expected NotTemporallyValid for $cert, got: $it",
+                                    )
+                                }
                             } finally {
                                 serving.cancel()
                             }
@@ -188,22 +202,28 @@ abstract class QuicCertificateHashPinningTestSuite {
             }
         }
 
-    /** Connects to [port] with [pinned] and asserts the server was refused with `bad_certificate`, the block never run. */
+    /**
+     * Connects to [port] with [pinned] and asserts the server was refused for the pin's own reason, which [expected] checks,
+     * with the block never run.
+     */
     private suspend fun assertRefused(
         case: String,
         port: Int,
         pinned: QuicOptions,
+        expected: (CertificateHashPinningFailure) -> Unit,
     ) {
         var blockRan = false
         val connect = connectQuic("127.0.0.1", port, pinned, timeout = 10.seconds.scaled) { blockRan = true }
         val failed = assertIs<QuicConnect.Failed>(connect, "$case must refuse the server")
-        assertEquals<QuicConnectionEnd>(
-            QuicConnectionEnd.ByLocal(QuicError.CryptoError(TLS_BAD_CERTIFICATE)),
-            failed.end,
-            "$case: a refused pin closes with the bad_certificate alert",
-        )
+        val refused = assertIs<QuicConnectionEnd.ServerCertificateRefused>(failed.end, "$case: the end says why the server was refused")
+        expected(assertIs<ServerCertificateRefusal.Pin>(refused.refusal, "$case: refused by its pin").failure)
+        assertEquals(QuicError.CryptoError(42), refused.closeReasonError(), "$case: the server is told with bad_certificate")
         assertEquals(false, blockRan, "$case: a refused server is never handed to the caller")
     }
+
+    /** The error the refused server's CONNECTION_CLOSE carries. */
+    private fun QuicConnectionEnd.ServerCertificateRefused.closeReasonError(): QuicError =
+        assertIs<QuicCloseReason.ByLocal>(closeReason).error
 
     private fun generatedPeerCertificates(): PeerCertificateSupport.Available =
         when (val support = peerCertificates) {
@@ -226,57 +246,68 @@ abstract class QuicCertificateHashPinningTestSuite {
 
     /** A pinned leaf whose hash matches but whose validity window is in the past (NotTemporallyValid). */
     @Test
-    fun rejectsExpiredLeaf() = runConstraintRejectTest("pinned-expired")
+    fun rejectsExpiredLeaf() =
+        runConstraintRejectTest("pinned-expired") {
+            assertIs<CertificateHashPinningFailure.NotTemporallyValid>(it, "expected NotTemporallyValid, got: $it")
+        }
 
     /** A pinned leaf whose validity period exceeds 14 days (ValidityPeriodTooLong). */
     @Test
-    fun rejectsOverlyLongValidityLeaf() = runConstraintRejectTest("pinned-toolong")
+    fun rejectsOverlyLongValidityLeaf() =
+        runConstraintRejectTest("pinned-toolong") {
+            assertIs<CertificateHashPinningFailure.ValidityPeriodTooLong>(it, "expected ValidityPeriodTooLong, got: $it")
+        }
 
     /** A pinned leaf with a non-ECDSA-P-256 (RSA) key (UnsupportedPublicKey). */
     @Test
-    fun rejectsNonP256KeyLeaf() = runConstraintRejectTest("pinned-rsa")
+    fun rejectsNonP256KeyLeaf() =
+        runConstraintRejectTest("pinned-rsa") {
+            assertIs<CertificateHashPinningFailure.UnsupportedPublicKey>(it, "expected UnsupportedPublicKey, got: $it")
+        }
 
     /**
      * Drive a constraint-violation fixture end-to-end: the server presents [fixture] and the client pins that leaf's real
-     * hash, so the hash matches and the W3C constraint check is the only thing that can refuse it. Which constraint a
-     * fixture breaks is pinned per branch by `ServerCertificatePinConstraintsTests`.
+     * hash, so the hash matches and the W3C constraint check is the only thing that can refuse it; [expected] checks the
+     * constraint the end names.
      *
      * A platform not enforcing the constraints **fails** here, loudly, with the concrete member and the capability value:
      * `kotlin.test` has no common skip, so an early return would read as a pass, and a silently disarmed security test is
      * how a platform once advertised `Enforced` while nothing enforced it.
      */
-    private fun runConstraintRejectTest(fixture: String) =
-        runQuicTest {
-            wrapTestBody {
-                if (!enforcesW3cConstraints()) {
-                    fail(
-                        "[QUIC-PIN-CONSTRAINTS] DISARMED '$fixture' in $memberName: " +
-                            "enforcesW3cConstraints() returned false " +
-                            "(serverCertificateConstraintSupport=$serverCertificateConstraintSupport). " +
-                            "Every member of this suite runs on a backend that must enforce the W3C constraints, so this " +
-                            "is a capability regression, not a skip. A backend that genuinely cannot enforce them must be " +
-                            "removed from this suite deliberately — which is a reviewable change — rather than silently " +
-                            "disarming these three security tests.",
-                    )
-                }
-                println(
-                    "[QUIC-PIN-CONSTRAINTS] running '$fixture' in $memberName: " +
-                        "serverCertificateConstraintSupport=$serverCertificateConstraintSupport",
+    private fun runConstraintRejectTest(
+        fixture: String,
+        expected: (CertificateHashPinningFailure) -> Unit,
+    ) = runQuicTest {
+        wrapTestBody {
+            if (!enforcesW3cConstraints()) {
+                fail(
+                    "[QUIC-PIN-CONSTRAINTS] DISARMED '$fixture' in $memberName: " +
+                        "enforcesW3cConstraints() returned false " +
+                        "(serverCertificateConstraintSupport=$serverCertificateConstraintSupport). " +
+                        "Every member of this suite runs on a backend that must enforce the W3C constraints, so this " +
+                        "is a capability regression, not a skip. A backend that genuinely cannot enforce them must be " +
+                        "removed from this suite deliberately — which is a reviewable change — rather than silently " +
+                        "disarming these three security tests.",
                 )
-                val opts = options()
-                withListener(fixtureTlsConfig(fixture), opts) { listener ->
-                    val serving = launch { listener.handleConnections { } }
-                    try {
-                        assertRefused(fixture, listener.port, opts.copy(serverCertificateHashes = listOf(fixtureLeafHash(fixture))))
-                    } finally {
-                        serving.cancel()
-                    }
+            }
+            println(
+                "[QUIC-PIN-CONSTRAINTS] running '$fixture' in $memberName: " +
+                    "serverCertificateConstraintSupport=$serverCertificateConstraintSupport",
+            )
+            val opts = options()
+            withListener(fixtureTlsConfig(fixture), opts) { listener ->
+                val serving = launch { listener.handleConnections { } }
+                try {
+                    assertRefused(
+                        fixture,
+                        listener.port,
+                        opts.copy(serverCertificateHashes = listOf(fixtureLeafHash(fixture))),
+                        expected,
+                    )
+                } finally {
+                    serving.cancel()
                 }
             }
         }
-
-    private companion object {
-        /** TLS `bad_certificate` (RFC 8446 §6.2). */
-        const val TLS_BAD_CERTIFICATE = 42
     }
 }

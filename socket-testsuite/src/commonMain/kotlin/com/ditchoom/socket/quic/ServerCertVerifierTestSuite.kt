@@ -7,6 +7,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.socket.IpFamily
 import com.ditchoom.socket.ResolvedAddress
+import com.ditchoom.socket.ServerCertificateRejection
 import com.ditchoom.socket.TransportConfig
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
@@ -25,8 +26,8 @@ import kotlin.time.Duration.Companion.seconds
  * [QuicOptions.serverCertVerifiers], against a real server on every quiche backend:
  *
  *  - the verifier is handed the server's **whole** chain, leaf first, as the server sent it;
- *  - a rejection fails the connect — [QuicConnect.Failed] with the `bad_certificate` alert the server is closed with —
- *    **before** the caller's block runs;
+ *  - a rejection fails the connect — [QuicConnect.Failed] with [QuicConnectionEnd.ServerCertificateRefused] carrying
+ *    the verifier's own reason — **before** the caller's block runs;
  *  - it is **additive**: a chain the platform's own validation refuses never reaches the verifier, so a verifier that
  *    answers Trusted cannot widen what is trusted.
  *
@@ -128,9 +129,11 @@ abstract class ServerCertVerifierTestSuite {
                         val connect = connectQuic("127.0.0.1", listener.port, rejecting, timeout = 10.seconds.scaled) { blockRan = true }
                         val failed = assertIs<QuicConnect.Failed>(connect, "a rejected server does not connect")
                         assertEquals<QuicConnectionEnd>(
-                            QuicConnectionEnd.ByLocal(QuicError.CryptoError(TLS_BAD_CERTIFICATE)),
+                            QuicConnectionEnd.ServerCertificateRefused(
+                                ServerCertificateRefusal.Chain(ServerCertificateRejection.RejectedByVerifier("not our key")),
+                            ),
                             failed.end,
-                            "a verifier's rejection closes the connection with the bad_certificate alert",
+                            "a verifier's rejection is answered with the verifier's own reason",
                         )
                         assertEquals(1, consulted, "the verifier was asked once")
                         assertFalse(blockRan, "a rejected server is never handed to the caller")
@@ -207,9 +210,4 @@ abstract class ServerCertVerifierTestSuite {
                 }
             }
         }
-
-    private companion object {
-        /** TLS `bad_certificate` (RFC 8446 §6.2). */
-        const val TLS_BAD_CERTIFICATE = 42
-    }
 }
