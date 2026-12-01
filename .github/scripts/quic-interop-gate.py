@@ -171,6 +171,30 @@ class MigrationPeerRetiredUnasked:
         return NotMatched()
 
 
+class MigrationPeerNeverAnsweredPathChallenge:
+    """Our client's first move was never carried (the typed result Hung) on a connection that stayed open, the peer
+    closing nothing, while we sent at least min_challenges PATH_CHALLENGEs on the new path and not one
+    PATH_RESPONSE came back: the peer, which kept sending on the old path, left every probe unanswered."""
+
+    kind = "migration-peer-never-answered-path-challenge"
+
+    def __init__(self, fields):
+        if set(fields) != {"min_challenges"}:
+            raise ExpectationError(f"{self.kind} takes exactly min_challenges, got {sorted(fields)}")
+        self.min_challenges = positive_int(self.kind, {"min_challenges": fields["min_challenges"]}, "min_challenges")
+
+    def match(self, test_evidence, peer_role):
+        hung = [m for m in test_evidence.get("migrations", []) if m.get("first_unmoved") == "Hung"]
+        for c in test_evidence.get("connections", []):
+            unanswered = c.get("path_challenges_tx", 0) >= self.min_challenges and c.get("path_responses_rx", 0) == 0
+            if hung and unanswered and not c["peer_closes"]:
+                return Matched(
+                    f"{c['qlog']}: {c['path_challenges_tx']} PATH_CHALLENGEs of ours, no PATH_RESPONSE; "
+                    f"the first move was Hung ({hung[0]['succeeded']} of {hung[0]['attempted']} moves)"
+                )
+        return NotMatched()
+
+
 NOT_ESTABLISHED = "Failed to establish connection"
 SMALLEST_SERVER_HELLO = 90
 MIN_INITIAL_DATAGRAM = 1200
@@ -895,6 +919,7 @@ SIGNATURES = {
         MigrationRefusedPeerForbids,
         MigrationOutOfIdsPeerRetiredNothing,
         MigrationPeerRetiredUnasked,
+        MigrationPeerNeverAnsweredPathChallenge,
         FrameEncodingErrorFromZeroLengthCidPeer,
         PeerSilentUntilOurTimeout,
         PeerNeverResentServerHello,

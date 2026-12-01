@@ -12,10 +12,12 @@ import com.ditchoom.socket.quic.core.conn.Datagrams
 import com.ditchoom.socket.quic.core.conn.Inside
 import com.ditchoom.socket.quic.core.conn.LEND_WINDOW
 import com.ditchoom.socket.quic.core.life.ConnEnd
+import com.ditchoom.socket.quic.core.testing.ALLOCATION_SAMPLE
 import com.ditchoom.socket.quic.core.testing.Explanation
 import com.ditchoom.socket.quic.core.testing.PerfGates
 import com.ditchoom.socket.quic.core.testing.ProcessCpuSampler
 import com.ditchoom.socket.quic.core.testing.StallProbe
+import com.ditchoom.socket.quic.core.testing.allocationSamples
 import com.ditchoom.socket.quic.core.testing.withDescriptorsAbove127
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
 import kotlinx.coroutines.CompletableDeferred
@@ -26,6 +28,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import java.lang.management.ManagementFactory
+import java.nio.file.Files
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
@@ -51,11 +54,12 @@ import kotlin.time.Duration.Companion.seconds
 class DatagramBatchReceiveCountsTests {
     @Test
     fun aFullSpeedReaderAllocatesUnder192BytesABatchAndResumesUnderOncePer4Datagrams() =
-        flooded(Reader.Each) { flood ->
+        flooded(Reader.Each, Sites.Sampled) { flood ->
             report(Reader.Each, flood)
             assertTrue(
                 flood.bytesPerBatch() <= MAX_EACH_BYTES_PER_BATCH,
-                "reader bytes per batch: ${flood.bytesPerBatch()}; the bound is $MAX_EACH_BYTES_PER_BATCH",
+                "reader bytes per batch: ${flood.bytesPerBatch()}; the bound is $MAX_EACH_BYTES_PER_BATCH; " +
+                    "the reader's sampled allocations by site:\n${flood.readerSites}",
             )
             assertTrue(
                 flood.resumesPer() <= MAX_RESUMES_PER_DATAGRAM,
@@ -70,7 +74,7 @@ class DatagramBatchReceiveCountsTests {
      */
     @Test
     fun aFullSpeedReaderLosesNoDatagramWhileParkedAndItsDropsAreTrended() =
-        flooded(Reader.Each) { flood ->
+        flooded(Reader.Each, Sites.NotSampled) { flood ->
             val processes = if (flood.dropped == 0L) "" else "\nprocesses after the flood:\n${ProcessCpuSampler.topNow()}"
             println("[dgram drop] drops ${flood.dropped} of ${flood.received}; ${flood.evidence()}$processes")
             val owner = DatagramBatchReceiveCountsTests::class.java
@@ -97,6 +101,7 @@ class DatagramBatchReceiveCountsTests {
         val gcCount: Long,
         val gcMillis: Long,
         val stall: Explanation,
+        val readerSites: String,
     ) {
         /** What a dropping run's failure says: how long the reader waited at most, and how hard the queue was pressed. */
         fun evidence() =
@@ -119,11 +124,12 @@ class DatagramBatchReceiveCountsTests {
     /** Each receive takes one batch, and pays for its own frame and result besides what [receiveEach] pays per batch. */
     @Test
     fun aReaderOfOneBatchAtATimeAllocatesUnder320BytesABatchAndResumesUnderOncePer4Datagrams() =
-        flooded(Reader.Once) { flood ->
+        flooded(Reader.Once, Sites.Sampled) { flood ->
             report(Reader.Once, flood)
             assertTrue(
                 flood.bytesPerBatch() <= MAX_ONCE_BYTES_PER_BATCH,
-                "reader bytes per batch: ${flood.bytesPerBatch()}; the bound is $MAX_ONCE_BYTES_PER_BATCH",
+                "reader bytes per batch: ${flood.bytesPerBatch()}; the bound is $MAX_ONCE_BYTES_PER_BATCH; " +
+                    "the reader's sampled allocations by site:\n${flood.readerSites}",
             )
             assertTrue(
                 flood.resumesPer() <= MAX_RESUMES_PER_DATAGRAM,
@@ -133,6 +139,56 @@ class DatagramBatchReceiveCountsTests {
 
     /** How the flood is read: [QuicDatagrams.receiveEach], or [QuicDatagrams.receive] called again after each batch. */
     private enum class Reader { Each, Once }
+
+    /** Whether a flood samples the reader's allocations, for a failed bound to name by site; sampling costs the reader time. */
+    private enum class Sites { Sampled, NotSampled }
+
+    /** The reader's allocations by site over a flood: the sampled bytes of each allocating site, the heaviest first. */
+    private sealed interface SiteSampling {
+        fun stop(): String
+
+        data object Off : SiteSampling {
+            override fun stop() = "  not sampled"
+        }
+
+        class On : SiteSampling {
+            private val recording =
+                jdk.jfr.Recording().apply {
+                    enable(ALLOCATION_SAMPLE).with("throttle", "off").withStackTrace()
+                    start()
+                }
+
+            override fun stop(): String {
+                recording.stop()
+                val dump = Files.createTempFile("dgram-batch", ".jfr")
+                recording.dump(dump)
+                recording.close()
+                val sites = HashMap<String, Long>()
+                allocationSamples(dump) { it == READER_THREAD }.forEach { e ->
+                    val frames =
+                        e.stackTrace
+                            ?.frames
+                            .orEmpty()
+                            .take(5)
+                            .joinToString(" < ") { "${it.method.type.name.substringAfterLast('.')}.${it.method.name}" }
+                    sites.merge("${e.getClass("objectClass").name} @ $frames", e.getLong("weight"), Long::plus)
+                }
+                Files.delete(dump)
+                return sites.entries
+                    .sortedByDescending { it.value }
+                    .take(12)
+                    .joinToString("\n") { "  ${it.value} B ${it.key}" }
+            }
+        }
+
+        companion object {
+            fun start(sites: Sites): SiteSampling =
+                when (sites) {
+                    Sites.Sampled -> On()
+                    Sites.NotSampled -> Off
+                }
+        }
+    }
 
     private fun report(
         reader: Reader,
@@ -177,6 +233,7 @@ class DatagramBatchReceiveCountsTests {
     /** Floods a reader, then runs [check] on what it cost. */
     private fun flooded(
         reader: Reader,
+        sites: Sites,
         check: (Flood) -> Unit,
     ): Unit =
         runBlocking {
@@ -189,7 +246,7 @@ class DatagramBatchReceiveCountsTests {
                             sender.await(DatagramFloodChild.READY)
                             val core = withTimeout(10.seconds) { accepted.receive() }
                             val receiving = core.public()
-                            val readerThread = ResumeCountingDispatcher("dgram-batch-reader")
+                            val readerThread = ResumeCountingDispatcher(READER_THREAD)
                             val delivered = AtomicLong()
                             val ended = CompletableFuture<Result<DatagramReceive.NotReceived>>()
                             suspend { read(reader, receiving.datagrams, delivered) }
@@ -207,8 +264,10 @@ class DatagramBatchReceiveCountsTests {
                             readerThread.resetGap()
                             // The reader's dispatcher queue: resumes the loop handed the reader that it has not yet run.
                             val probe = StallProbe.start(readerThread.thread, StallProbe.Queue.Depth { readerThread.depth })
+                            val sampling = SiteSampling.start(sites)
                             sender.flood(FLOOD_MS)
                             settle(delivered)
+                            val readerSites = sampling.stop()
                             val recording = probe.stop()
                             val after = statsOf(core)
                             val pressureTo = pressureOf(core)
@@ -236,6 +295,7 @@ class DatagramBatchReceiveCountsTests {
                                         readerThread.longestGapEnd.get().let { end ->
                                             recording.explain(end - readerThread.longestGap.get(), end)
                                         },
+                                    readerSites = readerSites,
                                 )
                             // Closing the child's stdin closes its connection, which ends the reader.
                             sender.close()
@@ -316,6 +376,7 @@ class DatagramBatchReceiveCountsTests {
         val ON = DatagramFloodChild.OPTIONS
         const val WARM_UP_MS = 500L
         const val FLOOD_MS = 2_500L
+        const val READER_THREAD = "dgram-batch-reader"
 
         val NO_PRESSURE = Pressure(0, 0, 0L, 0L, 0L, 0L)
 

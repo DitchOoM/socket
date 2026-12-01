@@ -174,8 +174,9 @@ class CoreEarlyEdgeTests {
                                 }
                             try {
                                 val presenting = PresentingApi(platformQuicheApi(), clientTls)
-                                val ticket = firstConnection(server.port, presenting)
-                                val (fullState, fullLeaf) = withTimeout(STEP) { started.receive() }
+                                // The client stays open until its server's handler saw it, so the handler reads it Established.
+                                val (ticket, handedOver) = openedUntil(server.port, presenting) { withTimeout(STEP) { started.receive() } }
+                                val (fullState, fullLeaf) = handedOver
                                 assertIs<QuicConnectionState.Established>(fullState)
                                 val full = assertIs<QuicPeerLeaf.Presented>(fullLeaf, "a full handshake reads the client's leaf")
                                 assertEquals(certificate.hash, full.sha256)
@@ -347,11 +348,18 @@ class CoreEarlyEdgeTests {
     private suspend fun firstConnection(
         port: Int,
         api: QuicheApi = platformQuicheApi(),
-    ): QuicSessionTicket {
+    ): QuicSessionTicket = openedUntil(port, api) { }.first
+
+    /** A full handshake through [api] that takes its server's ticket and answers [whileOpen]'s value, run before the client closes. */
+    private suspend fun <T> openedUntil(
+        port: Int,
+        api: QuicheApi,
+        whileOpen: suspend () -> T,
+    ): Pair<QuicSessionTicket, T> {
         val client = connectCore(port, loops = loops, api = api, options = clientOptions)
         try {
             val issued = withTimeout(STEP) { client.connection.sessionTicket.first { it is QuicSessionTicketState.Issued } }
-            return assertIs<QuicSessionTicketState.Issued>(issued).ticket
+            return assertIs<QuicSessionTicketState.Issued>(issued).ticket to whileOpen()
         } finally {
             client.connection.close(QuicError.NoError)
         }

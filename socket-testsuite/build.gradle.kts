@@ -134,6 +134,14 @@ android {
         minSdk = 28
     }
     namespace = "com.ditchoom.socket.quic.testsuite"
+    // The Android unit-test JVM has android.jar's stubs, not a device: every framework method throws "not mocked"
+    // unless it answers its default. The core's loop opens a system-trace section each pass (android.os.Trace), and
+    // a pass that throws stops the loop, so every QUIC connect here would end as CoreLoopsClosed.
+    testOptions {
+        unitTests {
+            isReturnDefaultValues = true
+        }
+    }
 }
 
 // NetworkHarnessTests' quicEcho scenario stands up a real quiche client, which on JDK 21+ loads

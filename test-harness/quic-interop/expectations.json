@@ -838,7 +838,15 @@
       "transfer": "pass"
     },
     "nginx": {
-      "active-migration": "pass",
+      "active-migration": {
+        "flaky": {
+          "why": "peer: nginx answers none of our PATH_CHALLENGEs on a new path until its download is nearly sent. Five 1200-byte probes (1.6, 2.6, 3.6, 5.7 and 8.1 s, each with a connection id nginx issued, each in the server-side capture) get no PATH_RESPONSE and no datagram to the new port, then the move is Hung while nginx keeps sending to the old path. When its first answer comes (8.15 s in run 46669779684, which moved four of four) it comes at the same connection age whether the move began at 1.4 s or 7.5 s (the 4.x client, run 46598672679), so it is nginx's, not the move's; one of four core runs passed (46669779684 passed; 46667112271, 46655435595 and 46735687126 are the same Hung), and the 4.x client's move 1 failed in both its runs",
+          "signature": {
+            "kind": "migration-peer-never-answered-path-challenge",
+            "min_challenges": 3
+          }
+        }
+      },
       "transfer": "pass"
     },
     "ngtcp2": {
@@ -1435,10 +1443,18 @@
       "handshake": "pass",
       "handshakecorruption": {
         "flaky": {
-          "why": "peer: the xquic client waits about 10 s on each stream-close and draining timer, so 50 connections outlast the runner's 300 s while our server answers each request in milliseconds (run 43553738743)",
+          "why": "peer: the xquic client waits about 10 s on each stream-close and draining timer, so 50 connections outlast the runner's 300 s while our server answers each request in milliseconds (run 43553738743); or the simulator corrupts every one of our answer's data-carrying copies (four of four 1055 and 1200-byte packets, sent 1, 2, 4 and 8 s after the request, the RFC 9002 PTOs of a connection that never got an RTT sample), the client sends nothing while it waits, idles out 30 s after its last receipt and exits 0 with that download empty, while our server answered on every connection (run 46735687126; the other 49 connections of that run, 282 s in all, finished)",
           "signature": {
-            "kind": "runner-time-limit-while-we-answered",
-            "answer_ms": 5000
+            "kind": "any-of",
+            "signatures": [
+              {
+                "kind": "runner-time-limit-while-we-answered",
+                "answer_ms": 5000
+              },
+              {
+                "kind": "peer-left-a-download-empty"
+              }
+            ]
           }
         }
       },

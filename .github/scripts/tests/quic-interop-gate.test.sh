@@ -372,6 +372,17 @@ check_kind "a connection that answered is not the signature" "$lostpeer" our-ser
 empty='{"kind":"peer-left-a-download-empty"}'
 check_kind "an empty download while we answered every connection" "$empty" our-server "{\"connections\":[$(hconn a),$(hconn b)],\"exits\":{\"client\":0},\"runner\":{\"empty_downloads\":1}}" Matched
 check_kind "an unanswered connection is not the signature" "$empty" our-server "{\"connections\":[$(hconn a),$(hconn b | sed 's/"fin_sent_streams":1/"fin_sent_streams":0/')],\"exits\":{\"client\":0},\"runner\":{\"empty_downloads\":1}}" NotMatched
+# Run 46735687126, our client's active migration against nginx: five 1200-byte PATH_CHALLENGEs over 6.5 s, no
+# PATH_RESPONSE, the first move Hung while nginx went on sending to the old path.
+nopath='{"kind":"migration-peer-never-answered-path-challenge","min_challenges":3}'
+hung='"migrations":[{"attempted":1,"succeeded":0,"first_unmoved":"Hung"}]'
+check_kind "probes nginx never answered, the move Hung" "$nopath" our-client-migrating "{\"connections\":[$(hconn a '"peer_closes":[],"path_challenges_tx":5,"path_responses_rx":0')],$hung}" Matched
+check_kind "a PATH_RESPONSE that came back is not the signature" "$nopath" our-client-migrating "{\"connections\":[$(hconn a '"peer_closes":[],"path_challenges_tx":5,"path_responses_rx":1')],$hung}" NotMatched
+check_kind "fewer probes than the minimum is not the signature" "$nopath" our-client-migrating "{\"connections\":[$(hconn a '"peer_closes":[],"path_challenges_tx":2,"path_responses_rx":0')],$hung}" NotMatched
+check_kind "a move refused rather than hung is not the signature" "$nopath" our-client-migrating "{\"connections\":[$(hconn a '"peer_closes":[],"path_challenges_tx":5,"path_responses_rx":0')],\"migrations\":[{\"attempted\":1,\"succeeded\":0,\"first_unmoved\":\"PathNotValidated\"}]}" NotMatched
+check_kind "a peer that closed is not the signature" "$nopath" our-client-migrating "{\"connections\":[$(hconn a '"peer_closes":[{"space":"transport","code":0}],"path_challenges_tx":5,"path_responses_rx":0')],$hung}" NotMatched
+expect "nginx active-migration expects the unanswered-challenge signature" "$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["our-client-migrating"]["nginx"]["active-migration"]["flaky"]["signature"]; print(s["kind"])' "$here/../../../test-harness/quic-interop/expectations.json")" "migration-peer-never-answered-path-challenge"
+expect "xquic handshakecorruption expects the empty-download signature as well" "$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["our-server"]["xquic"]["handshakecorruption"]["flaky"]["signature"]; print(sorted(x["kind"] for x in s["signatures"]))' "$here/../../../test-harness/quic-interop/expectations.json")" "['peer-left-a-download-empty', 'runner-time-limit-while-we-answered']"
 # Run 44402991044, our-server-raised-streams against the stock quiche client: 1999 requests opened, 1992 answered, the
 # other 7 began as short STREAM frames (3 bytes, no FIN: the client's send said Done) and were never finished; the
 # client logged "completed 1992/1999 requests" after its idle timeout and exited 254.
