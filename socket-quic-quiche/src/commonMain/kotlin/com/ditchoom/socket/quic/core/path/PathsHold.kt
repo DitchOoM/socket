@@ -161,7 +161,7 @@ internal enum class Opening { Asked, AfterLanding }
 internal class MoveHold(
     private val q: QuicheConnRef,
     private val ears: PeerHearing,
-    private val open: (MoveWanted) -> Opening,
+    private val open: (Nanos, MoveWanted) -> Opening,
 ) {
     var held: HeldMove = HeldMove.None
         private set
@@ -177,9 +177,9 @@ internal class MoveHold(
     ): Want {
         when (q.api.connPeerMigrationPermission(q.handle)) {
             is PeerMigrationPermission.Permitted -> Unit
-            is PeerMigrationPermission.Forbidden, is PeerMigrationPermission.NotYetNegotiated -> return moveNow(wanted)
+            is PeerMigrationPermission.Forbidden, is PeerMigrationPermission.NotYetNegotiated -> return moveNow(now, wanted)
         }
-        if (q.api.connAvailableDcids(q.handle) > 0L) return moveNow(wanted)
+        if (q.api.connAvailableDcids(q.handle) > 0L) return moveNow(now, wanted)
         when (wanted.need) {
             Need.Optional -> return Want.Skipped
             Need.Required -> Unit
@@ -209,12 +209,19 @@ internal class MoveHold(
     }
 
     /**
-     * The socket moves where [wanted] says now, in place of any that waited; while a landing stands it waits as for a
-     * spare id, and moves at the first [step] after the landing ended.
+     * The socket moves where [wanted] says now; a required want in place of any that waited, and while a landing stands
+     * it waits as for a spare id, and moves at the first [step] after the landing ended. An optional want leaves a
+     * waiting one waiting, and behind a landing is skipped.
      */
-    fun moveNow(wanted: MoveWanted): Want {
-        held = HeldMove.None
-        return when (open(wanted)) {
+    fun moveNow(
+        now: Nanos,
+        wanted: MoveWanted,
+    ): Want {
+        when (wanted.need) {
+            Need.Required -> held = HeldMove.None
+            Need.Optional -> Unit
+        }
+        return when (open(now, wanted)) {
             Opening.Asked -> Want.Moving
             Opening.AfterLanding ->
                 when (wanted.need) {
@@ -235,7 +242,7 @@ internal class MoveHold(
                 is HeldMove.Waiting -> h
             }
         if (q.api.connAvailableDcids(q.handle) > 0L) {
-            moveNow(waiting.wanted.unnamed())
+            moveNow(now, waiting.wanted.unnamed())
             return PathStep.Steady
         }
         return when (ears.observe(now)) {

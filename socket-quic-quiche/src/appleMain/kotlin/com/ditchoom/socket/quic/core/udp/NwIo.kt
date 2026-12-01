@@ -36,7 +36,9 @@ private sealed interface NwSecond {
         val ticket: SocketTicket,
     ) : NwSecond
 
+    /** Refused as [refusal]: [wire] is still made, and cancelled when the loop takes the refusal or the move ends. */
     class Failed(
+        val wire: NwWire,
         val refusal: NetworkRefusal,
     ) : NwSecond
 
@@ -65,6 +67,8 @@ internal class NwIo(
     private val port: Int,
     /** Any thread: the loop has news to read. */
     private val wake: () -> Unit,
+    /** How a second connection to the peer is made, over the interfaces given. */
+    private val create: (NwInterface) -> NwCreated = { over -> NwConnection.create(host, port, over) },
 ) : DatagramBatchIo {
     private val carried = AtomicReference(Carried(NwWire(connection, life, wake), SocketTicket.FIRST))
     private val second = AtomicReference<NwSecond>(NwSecond.None)
@@ -130,7 +134,7 @@ internal class NwIo(
         pin: SocketPin,
     ): Beside =
         when (pin) {
-            is SocketPin.Default -> openOver(ticket, NwInterface.Any)
+            is SocketPin.Default -> openOver(ticket, NwInterface.AnyPath)
             is SocketPin.Network ->
                 when (pin.handle) {
                     is PinHandle.CellularInterface -> openOver(ticket, NwInterface.Cellular)
@@ -141,7 +145,7 @@ internal class NwIo(
         ticket: SocketTicket,
         over: NwInterface,
     ): Beside =
-        when (val created = NwConnection.create(host, port, over)) {
+        when (val created = create(over)) {
             is NwCreated.Refused -> Beside.Refused(Thrown(NetworkRefusal(NetworkErrorDomain.Unreported, 0)))
             is NwCreated.Created -> {
                 val candidate = NwWire(created.connection, NwLife(), wake)
@@ -152,7 +156,7 @@ internal class NwIo(
                         is NwSettled.First ->
                             when (val verdict = settled.verdict) {
                                 is NwVerdict.Ready -> second.compareAndSet(starting, NwSecond.Ready(candidate, ticket))
-                                is NwVerdict.Refused -> second.compareAndSet(starting, NwSecond.Failed(verdict.refusal))
+                                is NwVerdict.Refused -> second.compareAndSet(starting, NwSecond.Failed(candidate, verdict.refusal))
                             }
                         is NwSettled.Not -> Unit
                     }
@@ -167,8 +171,9 @@ internal class NwIo(
             is NwSecond.None, is NwSecond.Starting -> Beside.Arriving
             // Taken already: the loop asks only while it waits for one, so this answer never reaches it.
             is NwSecond.Open -> Beside.Arriving
+            // A refused connection is still made, and would wait for a path for ever: it is cancelled with the refusal.
             is NwSecond.Failed -> {
-                second.compareAndSet(seen, NwSecond.None)
+                if (second.compareAndSet(seen, NwSecond.None)) seen.wire.retire()
                 Beside.Refused(Thrown(seen.refusal))
             }
             is NwSecond.Ready -> {
@@ -206,7 +211,8 @@ internal class NwIo(
             is NwSecond.Starting -> was.wire.retire()
             is NwSecond.Ready -> was.wire.retire()
             is NwSecond.Open -> was.wire.retire()
-            is NwSecond.None, is NwSecond.Failed -> Unit
+            is NwSecond.Failed -> was.wire.retire()
+            is NwSecond.None -> Unit
         }
     }
 }

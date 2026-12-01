@@ -207,10 +207,11 @@ class CoreSecondSocketVirtualTests {
 
     /**
      * A silent path's rebind asks for a socket that is still being made when the ladder's next rungs fall due: the move
-     * is open from the ask on, so no rung asks for another socket, which would cancel the one being made.
+     * is open from the ask on, so no rung asks for another socket, which would cancel the one being made, until a path
+     * validation's abandonment bound gives up an open that never settles and the ladder asks again.
      */
     @Test
-    fun aRungDueWhileTheSecondSocketIsBeingMadeAsksNothing() =
+    fun aRungDueWhileTheSecondSocketIsBeingMadeAsksNothingUntilTheOpensBound() =
         VirtualPair.with(options) { pair ->
             pair.accept()
             pair.opensStayInTheMaking = true
@@ -219,9 +220,11 @@ class CoreSecondSocketVirtualTests {
             val news = pair.client.parts.news
             pair.runUntil(within = 20.seconds) { news.read() == PathNews.Silent }
             pair.client.parts.rebind(ANY, RttPrior.CONFIGURED, MOVE_NETWORK)
-            // Rungs fall due 250 ms, 500 ms, 1 s, 2 s and 4 s after the ask.
-            pair.runFor(10.seconds)
+            // Rungs fall due 250 ms, 500 ms, 1 s and 2 s after the ask, inside the open's bound of three new-path PTOs.
+            pair.runFor(2.seconds)
             assertEquals(1, pair.opensAsked, "a rung asked for another socket while the first was being made")
+            pair.runFor(10.seconds)
+            assertTrue(pair.opensAsked > 1, "an open that never settled held the ladder for ever")
             assertIs<EdgeEnd.Open>(pair.client.connection.end())
         }
 

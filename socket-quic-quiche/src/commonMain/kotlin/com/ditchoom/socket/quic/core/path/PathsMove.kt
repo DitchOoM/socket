@@ -129,6 +129,12 @@ internal fun QuicheConnRef.cadenceFrom(now: Nanos): Cadence {
     return Cadence.of(now, now + ABANDON_PTOS * maxOf(activePto, newPto), newRtt)
 }
 
+/**
+ * When an ask for a second socket the loop has not answered by then is given up: the abandonment bound of a validation
+ * starting at [now] ([cadenceFrom]) on a path with no RTT sample, so a socket waiting on a path for ever holds no move.
+ */
+internal fun QuicheConnRef.openAbandonAt(now: Nanos): Nanos = now + ABANDON_PTOS * maxOf(activeBasePto(), NEW_PATH_PTO_NANOS)
+
 /** The base PTO of the path the connection is active on, or kInitialRtt's when quiche reports none. */
 internal fun QuicheConnRef.activeBasePto(): Long {
     var index = 0L

@@ -1,6 +1,7 @@
 package com.ditchoom.socket.quic.core.udp
 
 import com.ditchoom.socket.quic.SocketRefusal
+import com.ditchoom.socket.quic.nativeRefusalOf
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -33,6 +34,11 @@ class PinHandleTests {
                 ?: throw AssertionError("qnet.h has no QN_$name")
         assertEquals(SocketRefusal.EUnpinnable, SocketRefusal.of(code("EUNPINNABLE")))
         assertEquals(SocketRefusal.EPinRefused, SocketRefusal.of(code("EPINREFUSED")))
+        assertEquals(SocketRefusal.CAUSE_SHIFT, code("CAUSE_SHIFT"))
+        val refused = nativeRefusalOf(code("EPINREFUSED") or (code("EPERM") shl code("CAUSE_SHIFT")))
+        assertEquals(SocketRefusal.EPinRefused, refused.refusal)
+        assertEquals(SocketRefusal.EPerm, refused.reason, "a refused pin lost the platform's reason")
+        assertEquals(SocketRefusal.EAgain, nativeRefusalOf(code("EAGAIN")).reason)
     }
 
     private companion object {

@@ -4,6 +4,7 @@
  * Every mode the kernel offers is driven: a batch refused part way reports exactly how many datagrams went, a
  * segmented batch arrives as its datagrams with their own lengths and bytes, and the poller wakes and reports.
  */
+#define QN_SELFTEST 1
 #include "../qnet.c"
 
 #include <ifaddrs.h>
@@ -609,19 +610,36 @@ static void dont_fragment(void) {
 
 /* A spec naming a network is refused typed where no socket can be pinned to one (every platform this test runs on but
  * Android), and no descriptor is left open; 0 is the default route. */
+/* A pin that refuses as android_setsocknetwork does: -1, with errno set. */
+static int refusing_pin(uint64_t network, int fd) {
+    (void)network;
+    (void)fd;
+    errno = EPERM;
+    return -1;
+}
+
+/* How many descriptors this process has open, below the first 4096. */
+static int open_descriptors(void) {
+    int open = 0;
+    for (int fd = 0; fd < 4096; fd++) open += fcntl(fd, F_GETFD) != -1;
+    return open;
+}
+
 static void spec_network(void) {
     uint8_t spec[QN_SPEC_BYTES];
     int64_t network = 0x100000064LL;
     memset(spec, 0, QN_SPEC_BYTES);
     put_record(spec + QN_SPEC_BIND, 4, 0, 0, 0x7f000001);
     memcpy(spec + QN_SPEC_NET, &network, 8);
-    int probe = dup(0);
+    int before = open_descriptors();
     int32_t fd = qn_udp_open_socket((int64_t)(uintptr_t)spec);
     CHECK(fd == -QN_EUNPINNABLE, "a pinned spec opened %d, not -QN_EUNPINNABLE", fd);
-    int after = dup(0);
-    CHECK(after == probe + 1, "a refused pin left a descriptor open (%d after %d)", after, probe);
-    close(after);
-    close(probe);
+    CHECK(open_descriptors() == before, "an unpinnable spec left a descriptor open (%d, %d before)", open_descriptors(), before);
+    qn_selftest_pin = refusing_pin;
+    fd = qn_udp_open_socket((int64_t)(uintptr_t)spec);
+    qn_selftest_pin = NULL;
+    CHECK(fd == -(QN_EPINREFUSED | QN_EPERM << QN_CAUSE_SHIFT), "a refused pin answered %d, not -QN_EPINREFUSED carrying QN_EPERM", fd);
+    CHECK(open_descriptors() == before, "a refused pin left its socket open (%d, %d before)", open_descriptors(), before);
     network = 0;
     memcpy(spec + QN_SPEC_NET, &network, 8);
     fd = qn_udp_open_socket((int64_t)(uintptr_t)spec);

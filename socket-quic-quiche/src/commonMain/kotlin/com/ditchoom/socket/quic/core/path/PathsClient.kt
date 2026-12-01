@@ -55,12 +55,12 @@ internal class ClientPaths(
      * up: the move waits until the loop promoted or lost its socket.
      */
     val hold =
-        MoveHold(q, ears) { wanted ->
+        MoveHold(q, ears) { at, wanted ->
             when (val now = move) {
                 is Move.Landing -> Opening.AfterLanding
-                is Move.Settled -> ask(now.on, wanted)
+                is Move.Settled -> ask(at, now.on, wanted)
                 // Before the new socket's open is asked, so no promotion of the old probe can follow it to the loop.
-                is Move.Unfinished -> ask(costs.abandon(now), wanted)
+                is Move.Unfinished -> ask(at, costs.abandon(now), wanted)
             }
         }
 
@@ -281,13 +281,17 @@ internal class ClientPaths(
             is Move.Stranded -> unfinished.toward
         }
 
-    /** Asks the loop for the socket a move where [wanted] says leaves from, the connection carrying on [from] until then. */
+    /**
+     * Asks the loop at [now] for the socket a move where [wanted] says leaves from, the connection carrying on [from]
+     * until then; an ask the loop has not answered by a validation's abandonment bound is given up ([openAbandonAt]).
+     */
     private fun ask(
+        now: Nanos,
         from: Linked,
         wanted: MoveWanted,
     ): Opening {
         val ticket = costs.nextTicket()
-        move = Move.Asked(from, ticket, wanted).also { rebinds.opening() }
+        move = Move.Asked(from, ticket, wanted, q.openAbandonAt(now)).also { rebinds.opening() }
         costs.open(ticket, wanted)
         return Opening.Asked
     }

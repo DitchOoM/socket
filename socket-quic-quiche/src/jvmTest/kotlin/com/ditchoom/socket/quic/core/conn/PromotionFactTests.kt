@@ -7,6 +7,7 @@ import com.ditchoom.socket.quic.QuichePathEventType
 import com.ditchoom.socket.quic.StubQuicheApi
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.path.MoveWanted
+import com.ditchoom.socket.quic.core.path.Need
 import com.ditchoom.socket.quic.core.path.SocketAsk
 import com.ditchoom.socket.quic.core.testing.ConnRig
 import com.ditchoom.socket.quic.core.testing.FakeIo
@@ -103,6 +104,44 @@ class PromotionFactTests {
         f.work(PromotedWork(ticket))
         assertEquals(2, f.opens(), "the move wanted while landing was asked once the landing settled: ${f.asks}")
         assertEquals(1, f.stub.requeuePathCount, "the landing settled before the next move was asked")
+    }
+
+    /**
+     * An optional want while landing, a required one already held behind it, asks nothing and leaves the required one
+     * held: once the landing settles the required want is asked.
+     */
+    @Test
+    fun anOptionalWantWhileLandingLeavesTheRequiredOneHeld() {
+        val f = Fixture()
+        val ticket = f.migrate()
+        f.work(MoveWantedWork(MoveWanted(ELSEWHERE, RttPrior.CONFIGURED)))
+        f.work(MoveWantedWork(MoveWanted(THIRD, RttPrior.CONFIGURED, need = Need.Optional)))
+        f.work(PromotedWork(ticket))
+        val opened = f.asks.filterIsInstance<SocketAsk.OpenBeside>().map { it.wanted.bind }
+        assertEquals(listOf(OTHER, ELSEWHERE), opened, "an optional want while landing displaced the required one held behind it")
+    }
+
+    /** An idle timeout while an optional move's path is probed is the idle timeout it is: the carrying path still stood. */
+    @Test
+    fun anIdleTimeoutWhileAnOptionalMoveIsProbedIsAnIdleTimeout() {
+        val f = Fixture()
+        f.work(MoveWantedWork(MoveWanted(OTHER, RttPrior.CONFIGURED, need = Need.Optional)))
+        val ticket =
+            f.asks
+                .filterIsInstance<SocketAsk.OpenBeside>()
+                .single()
+                .ticket
+        f.work(MovedWork(MoveTo(OTHER, RttPrior.CONFIGURED, ticket)))
+        assertEquals(1, f.stub.probedSockAddrs.size, "precondition: the optional move's path is probed")
+        f.stub.timedOut = true
+        f.stub.closed = true
+        f.work(TakeATurn())
+        assertSame(
+            ConnEnd.IdleTimeout,
+            f.rig.sink.ended
+                .single(),
+            "an idle timeout while an optional move probed read as no usable path",
+        )
     }
 
     /** quiche migrates back on another id than the old path held: that id is retired too, so none is left linked to no path. */
@@ -288,5 +327,6 @@ class PromotionFactTests {
         const val INVALID_STATE = -6
         val OTHER = PathKey(4, 0, 0L, 0x7F000002L)
         val ELSEWHERE = PathKey(4, 0, 0L, 0x7F000003L)
+        val THIRD = PathKey(4, 0, 0L, 0x7F000004L)
     }
 }

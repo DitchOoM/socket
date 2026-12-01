@@ -41,9 +41,14 @@ internal class RebindWork(
     override fun gone(end: ConnEnd) = Unit
 }
 
-/** Inside: the client let its standby link go ([Inside.unpinned]). */
-internal class UnpinnedWork : ConnWork() {
-    override fun run(inside: Inside) = inside.unpinned()
+/** Inside: the client let its standby link go ([Inside.unpinned]), and [carried] says it was taken. */
+internal class UnpinnedWork(
+    private val carried: CarriedCell,
+) : ConnWork() {
+    override fun run(inside: Inside) {
+        inside.unpinned()
+        carried.unpinned()
+    }
 
     override fun gone(end: ConnEnd) = Unit
 }

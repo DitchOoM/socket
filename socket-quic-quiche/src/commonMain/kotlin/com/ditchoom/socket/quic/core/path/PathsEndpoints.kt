@@ -6,6 +6,7 @@ import com.ditchoom.socket.quic.QuicheRecvInfo
 import com.ditchoom.socket.quic.SendTarget
 import com.ditchoom.socket.quic.core.life.QuicheConnRef
 import com.ditchoom.socket.quic.core.observe.SingleOwner
+import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.core.time.RttPrior
 import com.ditchoom.socket.quic.core.udp.SocketTicket
 import com.ditchoom.socket.quic.decodePathKey
@@ -79,12 +80,13 @@ internal sealed interface Move {
 
     /**
      * A second socket was asked of the loop as [ticket], and the loop has not answered: the one path still leaves from
-     * [from], and only an answer naming [ticket] moves on from here.
+     * [from], and only an answer naming [ticket] moves on from here, or [abandonAt] passing, which gives the ask up.
      */
     class Asked(
         val from: Linked,
         val ticket: SocketTicket,
         val toward: MoveWanted,
+        val abandonAt: Nanos,
     ) : Unfinished
 
     /**

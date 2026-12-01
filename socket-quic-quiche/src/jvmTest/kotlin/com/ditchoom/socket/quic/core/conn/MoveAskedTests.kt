@@ -12,6 +12,7 @@ import com.ditchoom.socket.quic.core.path.MoveWanted
 import com.ditchoom.socket.quic.core.path.SocketAsk
 import com.ditchoom.socket.quic.core.testing.ConnRig
 import com.ditchoom.socket.quic.core.testing.stubClientPaths
+import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.core.time.RttPrior
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -60,7 +61,7 @@ class MoveAskedTests {
     fun aMoveAskedLeavesThePathCalm() {
         val paths = stubClientPaths(QuicheConnRef(StubQuicheApi(), QuicheConn(1L)))
         val client = (paths as Paths.Client).paths
-        client.hold.moveNow(MoveWanted(OTHER, RttPrior.CONFIGURED))
+        client.hold.moveNow(Nanos(0L), MoveWanted(OTHER, RttPrior.CONFIGURED))
         assertEquals(PathCalm.Settled, paths.calm(), "an ask the loop had not answered turned the ACK hold off")
         assertEquals(PeerAddress.Validated, paths.address())
     }

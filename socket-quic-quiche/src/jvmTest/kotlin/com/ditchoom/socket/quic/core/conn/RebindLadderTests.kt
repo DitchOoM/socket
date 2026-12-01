@@ -10,6 +10,7 @@ import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.life.QuicheConnRef
 import com.ditchoom.socket.quic.core.loop.Via
 import com.ditchoom.socket.quic.core.path.MoveWanted
+import com.ditchoom.socket.quic.core.path.Need
 import com.ditchoom.socket.quic.core.path.NextRung
 import com.ditchoom.socket.quic.core.path.PathNews
 import com.ditchoom.socket.quic.core.path.PathNewsCell
@@ -193,19 +194,54 @@ class RebindLadderTests {
     }
 
     /**
-     * An open the loop has not answered holds the ladder: a slow second socket (an NWConnection still being made, or
-     * one waiting for a path) is not cancelled by the next rung, however long the path stays silent.
+     * An open the loop has not answered holds the ladder, a slow second socket (an NWConnection still being made) not
+     * cancelled by the next rung, until a path validation's abandonment bound: an open that never settles (one waiting
+     * on a path for ever) is then given up, its socket closed, and the ladder asks again.
      */
     @Test
-    fun anOpenTheLoopHasNotAnsweredHoldsTheLadder() {
+    fun anOpenTheLoopNeverAnswersIsGivenUpAtTheValidationBound() {
         val f = Fixture(Opens.Unanswered)
         f.goSilent()
         f.rebind()
-        f.runFor(2.minutes)
+        val asked = f.lastAsked()
+        f.runFor(2.seconds)
         assertEquals(1, f.opens(), "a rung asked again over an open the loop had not answered: ${f.openTimes()}")
-        f.refuse()
-        f.runFor(300.milliseconds)
-        assertEquals(2, f.opens(), "the loop refused the open and the ladder never asked again")
+        f.runFor(2.minutes)
+        assertTrue(
+            f.asks.any { it is SocketAsk.CloseSecond && it.ticket == asked },
+            "an open the loop never answered was never given up: ${f.asks}",
+        )
+        assertTrue(f.opens() > 1, "the ladder never asked again after the open was given up: ${f.openTimes()}")
+    }
+
+    /**
+     * An optional want, the way back from a standby link, leaves the silence ladder's owed rung alone: it is neither
+     * made optional nor started again at its first wait.
+     */
+    @Test
+    fun anOptionalWantLeavesTheLaddersRungAsItWas() {
+        val f = Fixture(Opens.Refused)
+        f.goSilent()
+        f.rebind()
+        f.runFor(20.seconds)
+        val before = f.opens()
+        f.work(MoveWantedWork(MoveWanted(OTHER, RttPrior.CONFIGURED, need = Need.Optional)))
+        assertEquals(before + 1, f.opens(), "precondition: the optional want asked its socket")
+        f.runFor(2.seconds)
+        assertEquals(before + 1, f.opens(), "an optional want started the ladder again at its first wait: ${f.openTimes()}")
+        f.runFor(2.minutes)
+        val rungs =
+            f.asks
+                .filterIsInstance<SocketAsk.OpenBeside>()
+                .drop(before + 1)
+                .map { it.wanted }
+        assertTrue(rungs.isNotEmpty(), "the ladder stopped asking")
+        assertTrue(
+            rungs.all {
+                it.need == Need.Required && it.bind == PORT_ZERO
+            },
+            "an optional want rewrote the ladder's rung: ${rungs.map { it.need to it.bind }}",
+        )
     }
 
     /**
@@ -457,7 +493,7 @@ class RebindLadderTests {
             cellular,
             SocketPin.Network(
                 cellular,
-                PinHandle {
+                PinHandle.Channel {
                     Pinning.Pinned
                 },
             ),

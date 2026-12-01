@@ -137,17 +137,34 @@ internal enum class SocketRefusal(
     ;
 
     companion object {
+        /** The refusal [code] names, whatever cause it carries above [CAUSE_SHIFT]. */
         fun of(code: Int): SocketRefusal {
+            val named = code and CODE_MASK
             val all = entries
-            for (i in all.indices) if (all[i].code == code) return all[i]
+            for (i in all.indices) if (all[i].code == named) return all[i]
             return Unmapped
         }
+
+        /** `QN_CAUSE_SHIFT`: a refused pin's code carries the platform's own reason above it. */
+        const val CAUSE_SHIFT = 8
+        private const val CODE_MASK = (1 shl CAUSE_SHIFT) - 1
     }
 }
 
-/** A `qnet` refusal as a throwable: what a socket call that cannot be retried, or a failed open, reports. */
+/**
+ * A `qnet` refusal as a throwable: what a socket call that cannot be retried, or a failed open, reports. [reason] is the
+ * platform's own reason a refused pin carries, else the refusal itself.
+ */
 internal class NativeSocketRefusal(
     val refusal: SocketRefusal,
+    val reason: SocketRefusal = refusal,
 ) : Exception() {
-    override val message: String get() = refusal.name
+    override val message: String get() = if (reason == refusal) refusal.name else "${refusal.name} (${reason.name})"
+}
+
+/** The refusal a negated `qnet` [code] names, with the cause it carries. */
+internal fun nativeRefusalOf(code: Int): NativeSocketRefusal {
+    val refusal = SocketRefusal.of(code)
+    val cause = code ushr SocketRefusal.CAUSE_SHIFT
+    return NativeSocketRefusal(refusal, if (cause == 0) refusal else SocketRefusal.of(cause))
 }

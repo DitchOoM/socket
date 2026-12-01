@@ -8,6 +8,7 @@ import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.SocketRefusal
 import com.ditchoom.socket.quic.UdpBatching
 import com.ditchoom.socket.quic.core.observe.Published
+import com.ditchoom.socket.quic.nativeRefusalOf
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
@@ -155,8 +156,8 @@ internal class NativeSocket internal constructor(
         spec.putLong(SpecLayout.NET, carryingNetwork)
         if (fd < 0) {
             putRecord(spec, SpecLayout.LOCAL, carryingLocal)
-            val refusal = SocketRefusal.of(-fd)
-            return if (refusal == SocketRefusal.EUnpinnable) Beside.Unpinnable else Beside.Refused(Thrown(NativeSocketRefusal(refusal)))
+            val refused = nativeRefusalOf(-fd)
+            return if (refused.refusal == SocketRefusal.EUnpinnable) Beside.Unpinnable else Beside.Refused(Thrown(refused))
         }
         val family = spec.intAt(SpecLayout.BIND)
         val applied = applyOptions(shim, fd, family, request)

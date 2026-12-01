@@ -253,7 +253,7 @@ internal class ClientParts(
         }
 
     /** Any thread, after [start]: the standby link was let go, so a move onto it not yet carrying is given up. */
-    fun unpinned() = conn.submit(UnpinnedWork())
+    fun unpinned() = conn.submit(UnpinnedWork(carried))
 
     /**
      * Any thread, after [start]: the path was read silent, so a second socket is wanted on a fresh port of [bind]'s

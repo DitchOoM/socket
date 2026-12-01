@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalForeignApi::class)
+@file:OptIn(ExperimentalForeignApi::class, ExperimentalAtomicApi::class)
 
 package com.ditchoom.socket.quic
 
@@ -23,6 +23,8 @@ import platform.Foundation.NSData
 import platform.Network.nw_connection_batch
 import platform.Network.nw_connection_t
 import platform.posix.memcpy
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /** One state change of a Network.framework connection, as its state handler reports it. */
 internal class NwChange(
@@ -45,9 +47,17 @@ internal class NwChange(
 internal class NwConnection private constructor(
     private val conn: nw_connection_t,
 ) {
+    private val teardown = AtomicReference<NwTeardown>(NwTeardown.Running)
+
+    /** Whether Network.framework reported the connection cancelled, as its state handler last said. */
+    fun teardown(): NwTeardown = teardown.load()
+
     /** Starts it; [changed] is told every state change. */
     fun start(changed: (NwChange) -> Unit) {
-        nw_udp_set_state_handler(conn) { state, domain, code, _, path, reason, _ -> changed(NwChange(state, domain, code, path, reason)) }
+        nw_udp_set_state_handler(conn) { state, domain, code, _, path, reason, _ ->
+            if (state == NW_CANCELLED) teardown.store(NwTeardown.Cancelled)
+            changed(NwChange(state, domain, code, path, reason))
+        }
         nw_udp_start(conn)
     }
 
@@ -125,18 +135,21 @@ internal class NwConnection private constructor(
         fun create(
             host: String,
             port: Int,
-            over: NwInterface = NwInterface.Any,
+            over: NwInterface = NwInterface.AnyPath,
         ): NwCreated =
             when (
                 val conn =
                     when (over) {
-                        is NwInterface.Any -> nw_udp_create_dont_fragment(host, port.toString())
+                        is NwInterface.AnyPath -> nw_udp_create_dont_fragment(host, port.toString())
                         is NwInterface.Cellular -> nw_udp_create_dont_fragment_requiring(host, port.toString(), NW_INTERFACE_CELLULAR)
                     }
             ) {
                 null -> NwCreated.Refused
                 else -> NwCreated.Created(NwConnection(conn))
             }
+
+        /** `nw_connection_state_cancelled`. */
+        private const val NW_CANCELLED = 5
 
         /** `nw_interface_type_cellular`. */
         private const val NW_INTERFACE_CELLULAR = 2
@@ -151,13 +164,20 @@ internal class NwConnection private constructor(
 /** Which interfaces a [NwConnection] may use. */
 internal sealed interface NwInterface {
     /** Whichever path leads to the peer. */
-    data object Any : NwInterface
+    data object AnyPath : NwInterface
 
     /**
      * Only a cellular interface (`nw_parameters_set_required_interface_type`): with none, Network.framework parks the
      * connection waiting on an unsatisfied path, which [com.ditchoom.socket.quic.core.udp.NwLife] reads as refused.
      */
     data object Cellular : NwInterface
+}
+
+/** Whether a [NwConnection] was cancelled, as Network.framework reported it: its last state, after which it holds nothing. */
+internal sealed interface NwTeardown {
+    data object Running : NwTeardown
+
+    data object Cancelled : NwTeardown
 }
 
 /** What [NwConnection.create] answered. */
