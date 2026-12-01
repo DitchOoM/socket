@@ -29,6 +29,14 @@ internal enum class PathMark {
     /** The path being validated was asked for a fresh PATH_CHALLENGE. */
     Challenged,
 
+    /**
+     * The client pushed one of its own ids out to the peer (RFC 9000 §5.1.2); or owed one and held it, quiche holding as
+     * many of its ids as it can; or owed one and quiche refused it.
+     */
+    PushedOut,
+    PushAtCapacity,
+    PushRefused,
+
     /** The client's socket was wanted on another address and waits where it is for a spare id from the peer. */
     Held,
 

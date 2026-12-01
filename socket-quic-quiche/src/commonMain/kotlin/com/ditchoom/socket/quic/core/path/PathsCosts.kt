@@ -32,14 +32,14 @@ internal class MoveCosts(
     /** The connection is established: the peer is given the spare ids a move needs. */
     fun established(): Issued = own.established()
 
-    /** Hands the peer the ids the paths of moves to come use ([OwnIds.topUp]). */
-    fun topUp() = own.topUp()
+    /** Hands the peer the ids the paths of moves to come use, pushing one out when [turn] allows ([OwnIds.topUp]). */
+    fun topUp(turn: PushTurn) = own.topUp(turn)
 
-    /** The peer answered a move's probe on a new path ([OwnIds.validated]). */
-    fun validated() = own.validated()
-
-    /** The connection settled on the path validated last ([OwnIds.landed]). */
+    /** The connection settled on a new path ([OwnIds.landed]). */
     fun landed() = own.landed()
+
+    /** What the last push-out came to, once ([OwnIds.took]). */
+    fun pushed(): Push = own.took()
 
     /** The ticket the next socket asked of the loop is named by. */
     fun nextTicket(): SocketTicket = lastTicket.next().also { lastTicket = it }
@@ -70,8 +70,19 @@ internal class MoveCosts(
     fun abandon(unfinished: Move.Unfinished): Linked =
         when (unfinished) {
             is Move.Asked -> unfinished.from.also { close(unfinished.ticket) }
-            is Move.Probing -> unfinished.from.also { dropSecond(unfinished.to.local, LinkedId.Seq(unfinished.to.dcidSeq)) }
-            is Move.Stranded -> unfinished.from.also { dropSecond(unfinished.at, unfinished.id) }
+            is Move.Probing ->
+                unfinished.from.also {
+                    own.abandoned()
+                    dropSecond(unfinished.to.local, LinkedId.Seq(unfinished.to.dcidSeq))
+                }
+            is Move.Stranded ->
+                unfinished.from.also {
+                    when (unfinished.why) {
+                        Unprobed.ValidationFailed -> own.abandoned()
+                        Unprobed.NoSpareId, Unprobed.MigrationRefused -> Unit
+                    }
+                    dropSecond(unfinished.at, unfinished.id)
+                }
         }
 
     /** [local] is left behind: it is kept as the previous endpoint, and the one kept before it is freed. */

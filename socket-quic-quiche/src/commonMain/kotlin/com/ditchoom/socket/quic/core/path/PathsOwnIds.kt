@@ -3,22 +3,41 @@
 package com.ditchoom.socket.quic.core.path
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.socket.quic.PeerTransportParams
+import com.ditchoom.socket.quic.LowestOwnId
+import com.ditchoom.socket.quic.OwnIdRoom
 import com.ditchoom.socket.quic.core.life.QuicheConnRef
 import com.ditchoom.socket.quic.core.life.SpareId
 import com.ditchoom.socket.quic.core.observe.Confined
 import kotlin.random.Random
 
+/** What the last push-out of a client's own ids came to, for the flight recording. */
+internal enum class Push {
+    /** Nothing was owed, or nothing could be asked without asking for the carrying path's id. */
+    None,
+
+    /** One id went out, with Retire Prior To past the lowest id a left path holds once at the peer's limit. */
+    Pushed,
+
+    /** One was owed, but quiche holds as many of our ids as it can until the peer retires what it was asked for. */
+    AtCapacity,
+
+    /** One was owed, and quiche refused the id. */
+    Refused,
+}
+
+/** Whether a top-up may push an id out: not while a probe is open, whose path may hold the lowest id. */
+internal enum class PushTurn { Allowed, Held }
+
 /**
- * A client's own source connection ids as quiche holds them, by sequence number, with the Retire Prior To quiche has
- * sent, kept as quiche's `cid.rs` keeps them; the handshake id is sequence 0. The peer takes the ids in the order they
- * were issued, one for each path it answers on: [taken] is the sequence the newest of those uses, [carrying] the one
- * the path the connection carries on uses. Every id below [taken] other than [carrying] belongs to a path the client
- * left, which the peer holds until it retires it.
+ * A client's own source connection ids. quiche issues none itself, so the peer is handed the spares it has room for;
+ * and once the peer holds none no path uses (RFC 9000 §5.1.1), one more is issued with retire_if_needed: below the
+ * peer's `active_connection_id_limit` it is a spare, at it quiche raises Retire Prior To past the lowest id, a left
+ * path's (§5.1.2). Every fact is read from quiche ([com.ditchoom.socket.quic.QuicheApi.connOwnIds]); never pushed are
+ * the carrying path's id, an id while a probe is open, or one past quiche's capacity.
  *
- * At the peer's `active_connection_id_limit` with no id of ours unused at the peer, a fresh id is issued with Retire
- * Prior To past the lowest such id (RFC 9000 §5.1.1, §5.1.2): without it a peer that keeps the paths a client left has
- * no id for the next one. Never past the id the carrying path or an open probe uses. Inside the connection only.
+ * A probe the client abandoned may have had its id taken by the peer without an answer ever arriving here: each such
+ * probe counts one id the peer may hold that quiche still shows unused, until a push makes up for it. Inside the
+ * connection only.
  */
 @Confined
 internal class OwnIds(
@@ -28,41 +47,32 @@ internal class OwnIds(
     factory: BufferFactory,
 ) {
     private val retired = RetiredReader(factory)
-    private var seqs = LongArray(INITIAL)
-    private var c0s = LongArray(INITIAL)
-    private var c1s = LongArray(INITIAL)
-
-    /** Live ids, ascending; starts with the handshake id, whose bytes are not kept. */
-    private var count = 1
-    private var retirePriorTo = 0L
-    private var taken = HANDSHAKE
-    private var carrying = HANDSHAKE
+    private var unseen = 0
+    private var last = Push.None
 
     /** The connection is established: the peer is given the spare ids a move needs. */
     fun established(): Issued = spares()
 
-    /** Reads out of quiche the ids the peer retired, hands it the spares it has room for, then pushes a left path's id out. */
-    fun topUp() {
-        for (id in retired.read(q)) retire(id.c0, id.c1)
+    /** Drains the ids the peer retired out of quiche, hands it the spares it has room for, and pushes one out when [turn] allows. */
+    fun topUp(turn: PushTurn) {
+        retired.read(q)
         spares()
-        pushOut()
-    }
-
-    /** The peer answered a probe of a new path: it did so on the lowest id of ours above the last it took. */
-    fun validated() {
-        for (i in 0 until count) {
-            if (seqs[i] > taken) {
-                taken = seqs[i]
-                return
-            }
+        when (turn) {
+            PushTurn.Allowed -> last = pushOut()
+            PushTurn.Held -> Unit
         }
     }
 
-    /** The connection settled on the path validated last; the one it left keeps its id at the peer until pushed out. */
-    fun landed() {
-        carrying = taken
-        topUp()
+    /** The connection settled on a new path; the one it left keeps its id at the peer until pushed out. */
+    fun landed() = topUp(PushTurn.Allowed)
+
+    /** A probe was given up unanswered: the peer may hold the id it opened that path on. */
+    fun abandoned() {
+        unseen++
     }
+
+    /** What the last push came to, once: [Push.None] after it is read. */
+    fun took(): Push = last.also { last = Push.None }
 
     fun free() {
         retired.free()
@@ -80,85 +90,23 @@ internal class OwnIds(
         return Issued(issued)
     }
 
-    /**
-     * With no id of ours unused at the peer and a left path's id not yet asked for, quiche takes one more: below the
-     * peer's limit it is a spare, at it quiche raises Retire Prior To past the lowest id not yet asked for, which is then
-     * the left path's.
-     */
-    private fun pushOut() {
-        if (count == 0 || seqs[count - 1] > taken) return
-        val lowest = lowestUsable()
-        if (lowest >= taken || lowest == carrying) return
-        issue(AtLimit.PushOut)
-    }
-
-    private fun issue(atLimit: AtLimit): Taken {
-        val id = SpareId(random.nextLong(), random.nextLong(), random.nextLong(), random.nextLong())
-        val atPeerLimit = count.toLong() >= peerLimit()
-        val result = issuer.issue(q, id, atLimit)
-        when (result) {
-            is Taken.Seq -> {
-                if (atPeerLimit) retirePriorTo = lowestUsable() + 1
-                add(result.seq, id.c0, id.c1)
-            }
-            is Taken.Refused -> Unit
+    private fun pushOut(): Push {
+        val facts = q.api.connOwnIds(q.handle)
+        if (facts.spares > unseen) return Push.None
+        when (facts.lowest) {
+            LowestOwnId.Unknown, LowestOwnId.Carrying -> return Push.None
+            LowestOwnId.NotCarrying -> Unit
         }
-        return result
-    }
-
-    /** The limit quiche holds our ids to: the peer's, never below two (quiche's floor, and its limit until it is known). */
-    private fun peerLimit(): Long =
-        when (val params = q.api.connPeerTransportParams(q.handle)) {
-            is PeerTransportParams.NotYetNegotiated -> MIN_LIMIT
-            is PeerTransportParams.Negotiated -> maxOf(params.activeConnIdLimit, MIN_LIMIT)
+        return when (facts.room) {
+            OwnIdRoom.Full -> Push.AtCapacity
+            OwnIdRoom.Open ->
+                when (issue(AtLimit.PushOut)) {
+                    is Taken.Seq -> Push.Pushed.also { if (unseen > 0) unseen-- }
+                    is Taken.Refused -> Push.Refused
+                }
         }
-
-    private fun add(
-        seq: Long,
-        c0: Long,
-        c1: Long,
-    ) {
-        if (count == seqs.size) {
-            seqs = seqs.copyOf(count * 2)
-            c0s = c0s.copyOf(count * 2)
-            c1s = c1s.copyOf(count * 2)
-        }
-        seqs[count] = seq
-        c0s[count] = c0
-        c1s[count] = c1
-        count++
     }
 
-    /**
-     * The peer retired the id of [c0] and [c1]; an id never issued here is the handshake id, which leads while it lives.
-     * quiche's own move of Retire Prior To (`retire_scid`) leaves [lowestUsable] as it was.
-     */
-    private fun retire(
-        c0: Long,
-        c1: Long,
-    ) {
-        for (i in 0 until count) {
-            if (seqs[i] != HANDSHAKE && c0s[i] == c0 && c1s[i] == c1) return removeAt(i)
-        }
-        if (count > 0 && seqs[0] == HANDSHAKE) removeAt(0)
-    }
-
-    private fun removeAt(index: Int) {
-        seqs.copyInto(seqs, index, index + 1, count)
-        c0s.copyInto(c0s, index, index + 1, count)
-        c1s.copyInto(c1s, index, index + 1, count)
-        count--
-    }
-
-    /** The lowest sequence at or above Retire Prior To; Retire Prior To itself when none is. */
-    private fun lowestUsable(): Long {
-        for (i in 0 until count) if (seqs[i] >= retirePriorTo) return seqs[i]
-        return retirePriorTo
-    }
-
-    private companion object {
-        const val INITIAL = 8
-        const val HANDSHAKE = 0L
-        const val MIN_LIMIT = 2L
-    }
+    private fun issue(atLimit: AtLimit): Taken =
+        issuer.issue(q, SpareId(random.nextLong(), random.nextLong(), random.nextLong(), random.nextLong()), atLimit)
 }

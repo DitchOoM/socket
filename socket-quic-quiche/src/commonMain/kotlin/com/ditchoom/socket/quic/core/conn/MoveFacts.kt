@@ -3,6 +3,7 @@ package com.ditchoom.socket.quic.core.conn
 import com.ditchoom.socket.quic.core.path.MoveAnswer
 import com.ditchoom.socket.quic.core.path.MoveWanted
 import com.ditchoom.socket.quic.core.path.Promoted
+import com.ditchoom.socket.quic.core.path.Push
 import com.ditchoom.socket.quic.core.path.SecondLoss
 import com.ditchoom.socket.quic.core.path.Served
 import com.ditchoom.socket.quic.core.path.Want
@@ -35,6 +36,7 @@ internal fun ConnParts.follow(
     network.moved()
     slots.ack.mustWrite()
     flight.path(now, mark)
+    pushMark(now, client.pushed())
     return answer
 }
 
@@ -59,15 +61,31 @@ internal fun ConnParts.secondLost(
     }
 
 /** Inside: the loop promoted the socket [ticket] names; a landing on it settles, and the old path's flight is resent at once. */
-internal fun ConnParts.promoted(ticket: SocketTicket) =
-    when (val paths = slots.paths) {
-        is Paths.Client ->
-            when (paths.paths.promoted(ticket)) {
-                Promoted.Settled -> resendNow()
-                Promoted.Stale -> Unit
+internal fun ConnParts.promoted(
+    now: Nanos,
+    ticket: SocketTicket,
+) = when (val paths = slots.paths) {
+    is Paths.Client ->
+        when (paths.paths.promoted(ticket)) {
+            Promoted.Settled -> {
+                resendNow()
+                pushMark(now, paths.paths.pushed())
             }
-        is Paths.Server -> Unit
-    }
+            Promoted.Stale -> Unit
+        }
+    is Paths.Server -> Unit
+}
+
+/** The flight recording names what a push-out of the client's own ids came to; nothing when none was owed. */
+private fun ConnParts.pushMark(
+    now: Nanos,
+    push: Push,
+) = when (push) {
+    Push.None -> Unit
+    Push.Pushed -> flight.path(now, PathMark.PushedOut)
+    Push.AtCapacity -> flight.path(now, PathMark.PushAtCapacity)
+    Push.Refused -> flight.path(now, PathMark.PushRefused)
+}
 
 /** quiche writes now what it requeued: the probes it owes leave in this turn, not at its next timer. */
 private fun ConnParts.resendNow() {

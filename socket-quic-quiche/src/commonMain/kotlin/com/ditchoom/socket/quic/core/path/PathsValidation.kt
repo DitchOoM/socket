@@ -70,7 +70,6 @@ internal class MoveValidation(
         stranded: Move.Stranded,
     ): PathStep {
         if (stranded.why == Unprobed.ValidationFailed && events.verdict(stranded.at.key) == PathVerdict.Validated) {
-            costs.validated()
             return migrate(now, stranded.from, stranded.at, stranded.id, stranded.retry.failed, stranded.toward)
         }
         if (now.value < stranded.retry.due.value) return PathStep.Steady
@@ -78,7 +77,7 @@ internal class MoveValidation(
             state.stands(Move.Settled(costs.abandon(stranded)))
             return PathStep.Abandoned
         }
-        costs.topUp()
+        costs.topUp(PushTurn.Held)
         val hearing = ears.judge(now)
         return when (stranded.why) {
             Unprobed.MigrationRefused -> migrate(now, stranded.from, stranded.at, LinkedId.None, stranded.retry.failed, stranded.toward)
@@ -104,10 +103,8 @@ internal class MoveValidation(
         probing: Move.Probing,
     ): PathStep =
         when (events.verdict(probing.to.local.key)) {
-            PathVerdict.Validated -> {
-                costs.validated()
+            PathVerdict.Validated ->
                 migrate(now, probing.from, probing.to.local, LinkedId.Seq(probing.to.dcidSeq), probing.failed, probing.toward)
-            }
             PathVerdict.Failed -> giveUp(now, probing)
             PathVerdict.Undecided -> tend(now, probing)
             PathVerdict.Unreadable -> PathStep.Steady

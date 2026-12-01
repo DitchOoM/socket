@@ -6,6 +6,7 @@ import com.ditchoom.socket.quic.RETIRED_SCID_SLOT_BYTES
 import com.ditchoom.socket.quic.core.life.QuicheConnRef
 import com.ditchoom.socket.quic.core.life.RetiredId
 import com.ditchoom.socket.quic.core.life.SpareId
+import com.ditchoom.socket.quic.core.observe.Confined
 import com.ditchoom.socket.quic.core.udp.Addressed
 import com.ditchoom.socket.quic.core.udp.NativeBytes
 import kotlin.jvm.JvmInline
@@ -105,20 +106,27 @@ internal class IdIssuer(
  * Reads the ids the peer retired out of quiche, which drops them as it reads: the native slots they are written into
  * are the connection's own, made when the first id is retired and freed with the connection.
  */
+@Confined
 internal class RetiredReader(
     private val factory: BufferFactory,
 ) {
     private val scratch = ArrayList<NativeBytes>(1)
+    private var slots = 0
 
-    /** The ids of [QUIC_ISSUED_CONN_ID_LEN] bytes the peer retired since the last read, at most [SLOTS] of them. */
+    /**
+     * Every id the peer retired since the last read, however many quiche holds: the slots grow to the count quiche
+     * reports before it drains them all. Each is [QUIC_ISSUED_CONN_ID_LEN] bytes, as every id a connection here hands
+     * quiche is (the handshake id included); a slot of another length is no id of ours and is passed over.
+     */
     fun read(q: QuicheConnRef): List<RetiredId> {
-        if (q.api.connRetiredScids(q.handle) == 0) return emptyList()
+        val count = q.api.connRetiredScids(q.handle)
+        if (count == 0) return emptyList()
         val bytes =
-            when (val held = held()) {
+            when (val held = held(maxOf(count, SLOTS))) {
                 is Addressed.Native -> held.bytes
                 is Addressed.NotAddressable -> return emptyList()
             }
-        val yielded = minOf(q.api.connDrainRetiredScids(q.handle, bytes.address, SLOTS), SLOTS)
+        val yielded = minOf(q.api.connDrainRetiredScids(q.handle, bytes.address, slots), slots)
         val ids = ArrayList<RetiredId>(yielded)
         for (slot in 0 until yielded) {
             val at = slot * RETIRED_SCID_SLOT_BYTES
@@ -130,13 +138,19 @@ internal class RetiredReader(
     fun free() {
         for (bytes in scratch) bytes.free()
         scratch.clear()
+        slots = 0
     }
 
-    private fun held(): Addressed {
-        if (scratch.isNotEmpty()) return Addressed.Native(scratch[0])
-        val made = NativeBytes.of(factory.allocate(SLOTS * RETIRED_SCID_SLOT_BYTES))
+    /** Scratch of at least [wanted] slots: the one held, or a larger one in its place. */
+    private fun held(wanted: Int): Addressed {
+        if (scratch.isNotEmpty() && slots >= wanted) return Addressed.Native(scratch[0])
+        free()
+        val made = NativeBytes.of(factory.allocate(wanted * RETIRED_SCID_SLOT_BYTES))
         when (made) {
-            is Addressed.Native -> scratch.add(made.bytes)
+            is Addressed.Native -> {
+                scratch.add(made.bytes)
+                slots = wanted
+            }
             is Addressed.NotAddressable -> Unit
         }
         return made
