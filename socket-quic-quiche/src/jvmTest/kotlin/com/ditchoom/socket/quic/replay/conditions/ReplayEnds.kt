@@ -68,6 +68,7 @@ import com.ditchoom.socket.quic.core.sched.PoolSlot
 import com.ditchoom.socket.quic.core.sched.SendRule
 import com.ditchoom.socket.quic.core.testing.FakePoller
 import com.ditchoom.socket.quic.core.testing.VirtualClock
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.core.time.LoopClock
 import com.ditchoom.socket.quic.core.time.WaitResolution
 import com.ditchoom.socket.quic.core.udp.BatchLimits
@@ -88,6 +89,7 @@ import kotlinx.coroutines.SupervisorJob
 import java.net.InetSocketAddress
 import java.nio.channels.DatagramChannel
 import kotlin.random.Random
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 
 /** The replayed client: the parts a connect builds, on a loop the replay drives on its virtual clock. */
@@ -140,6 +142,7 @@ internal suspend fun replayServer(
         datagramSize = DatagramSize.Configured,
         // Callers send in place on every host, as on the replay's client and its one lane: a replay runs the same anywhere.
         sends = SendRule.InPlace,
+        stack = testNetStack,
     )
 
 /**
@@ -179,7 +182,7 @@ internal fun replayClient(
     val config = api.configNew(QUIC_V1)
     encodeAlpnList(clientAlpnOffer(options), factory).let { api.configSetApplicationProtos(config, addressOf(it), it.remaining()) }
     applyQuicOptions(options, ApiQuicConfigCalls(api, config), QuicRole.Client)
-    val handshake = clientHandshakeRule(options, link)
+    val handshake = clientHandshakeRule(options, link, Duration.INFINITE)
     handshake.applyTo(api, config)
     val peer = encoded(peerInet, factory)
     val localAddress = encoded(local, factory)

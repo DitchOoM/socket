@@ -9,6 +9,7 @@ import com.ditchoom.socket.quic.StreamSendStep
 import com.ditchoom.socket.quic.StreamWrite
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.testing.platformQuicheApi
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.core.testing.withDescriptorsAbove127
 import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.network
@@ -28,7 +29,7 @@ import kotlin.test.fail
  * Counted on the client's quiche calls over many small requests: no stream's FIN is offered without bytes.
  */
 class PublicFinWithDataTests {
-    private val loops = LoopSet(1)
+    private val loops = LoopSet(1, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()

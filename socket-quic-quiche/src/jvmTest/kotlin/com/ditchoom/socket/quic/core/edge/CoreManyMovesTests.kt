@@ -92,7 +92,7 @@ class CoreManyMovesTests {
                                     ),
                                 factory = BufferFactory.Default,
                                 api = api,
-                                timeout = 10.seconds,
+                                deadline = ConnectDeadline.after(10.seconds),
                                 readPolicy = ReadPolicy.Bounded(30.seconds),
                                 writePolicy = WritePolicy.Bounded(30.seconds),
                                 routeSource = { source },

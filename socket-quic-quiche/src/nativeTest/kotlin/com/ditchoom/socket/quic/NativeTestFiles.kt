@@ -48,7 +48,8 @@ internal object NativeTestFiles {
         return names
     }
 
-    private fun readText(path: String): String =
+    /** The text of the file at [path]. */
+    fun readText(path: String): String =
         memScoped {
             val file = fopen(path, "r") ?: throw AssertionError("cannot open $path")
             try {

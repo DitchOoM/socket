@@ -24,6 +24,7 @@ import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.testing.coreTest
 import com.ditchoom.socket.quic.core.testing.platformQuicheApi
 import com.ditchoom.socket.quic.core.testing.platformTlsConfig
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.read
 import com.ditchoom.socket.quic.readEach
@@ -47,7 +48,7 @@ import kotlin.time.Duration.Companion.seconds
  * after it.
  */
 class CoreListenerEarlyOfferTests {
-    private val loops = LoopSet(1)
+    private val loops = LoopSet(1, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -109,6 +110,7 @@ class CoreListenerEarlyOfferTests {
             options = clientOptions.copy(enableEarlyData = true),
             factory = BufferFactory.network(),
             api = hold,
+            stack = testNetStack,
             readPolicy = ReadPolicy.Bounded(STEP),
             writePolicy = WritePolicy.Bounded(STEP),
         )

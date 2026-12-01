@@ -20,7 +20,6 @@ import com.ditchoom.socket.quic.core.loop.startLoop
 import com.ditchoom.socket.quic.core.observe.Published
 import com.ditchoom.socket.quic.core.observe.ServerCounts
 import com.ditchoom.socket.quic.core.ready.NetStack
-import com.ditchoom.socket.quic.core.ready.netStackOfThisRuntime
 import com.ditchoom.socket.quic.core.sched.HandlerPool
 import com.ditchoom.socket.quic.core.sched.LoopPort
 import com.ditchoom.socket.quic.core.sched.LoopWork
@@ -139,7 +138,7 @@ internal suspend fun coreServe(
     buffers: SocketBuffers = SocketBuffers.Default,
     clock: LoopClock = MonotonicClock,
     driver: LoopDriver = LoopDriver.OwnThread,
-    stack: NetStack = netStackOfThisRuntime,
+    stack: NetStack,
     batching: UdpBatching = options.udpBatching,
     datagramSize: DatagramSize = DatagramSize.Probed,
     mismatch: MismatchResponse = MismatchResponse.Unpaced,
@@ -181,7 +180,9 @@ internal suspend fun coreServeLent(
     writePolicy: WritePolicy,
     config: ServerConfig = ServerConfig(),
     wrapIo: (DatagramBatchIo) -> DatagramBatchIo = { it },
-): CoreServer = coreServe(ServerPort.Lent(channel), tls, options.onLentChannel(), factory, api, readPolicy, writePolicy, config, wrapIo)
+    stack: NetStack,
+): CoreServer =
+    coreServe(ServerPort.Lent(channel), tls, options.onLentChannel(), factory, api, readPolicy, writePolicy, config, wrapIo, stack = stack)
 
 private suspend fun coreServe(
     port: ServerPort,
@@ -196,7 +197,7 @@ private suspend fun coreServe(
     buffers: SocketBuffers = SocketBuffers.Default,
     clock: LoopClock = MonotonicClock,
     driver: LoopDriver = LoopDriver.OwnThread,
-    stack: NetStack = netStackOfThisRuntime,
+    stack: NetStack,
     batching: UdpBatching = options.udpBatching,
     datagramSize: DatagramSize = DatagramSize.Probed,
     mismatch: MismatchResponse = MismatchResponse.Unpaced,

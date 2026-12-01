@@ -5,12 +5,9 @@ import com.ditchoom.socket.RadioNetworkRequest
 import com.ditchoom.socket.RadioNetworkState
 import com.ditchoom.socket.RadioRequestRefusal
 import com.ditchoom.socket.quic.PinnedRadioUnavailable
-import com.ditchoom.socket.quic.core.ready.NetStack
-import com.ditchoom.socket.quic.core.ready.netStackOfThisRuntime
 import com.ditchoom.socket.quic.core.udp.PinHandle
 import com.ditchoom.socket.quic.core.udp.SocketPin
 import com.ditchoom.socket.quic.core.udp.handleOf
-import com.ditchoom.socket.quic.core.udp.pinTo
 import com.ditchoom.socket.transport.NetworkId
 import com.ditchoom.socket.transport.NetworkKind
 import kotlinx.coroutines.CoroutineName
@@ -29,8 +26,8 @@ import kotlin.time.Duration
 
 /**
  * Android requests either radio's network (`ConnectivityManager.requestNetwork` for `TRANSPORT_WIFI` or
- * `TRANSPORT_CELLULAR` + `INTERNET`) as the request is opened, and pins the socket to the network it produces: the JDK
- * stack with `Network.bindSocket`, the native stack with `android_setsocknetwork` on its handle. One not answered within
+ * `TRANSPORT_CELLULAR` + `INTERNET`) as the request is opened, and pins the socket to the network it produces with
+ * `android_setsocknetwork` on its handle (Android's stack is `qnet`). One not answered within
  * the bound, or refused, is the radio's typed unavailability; a network lost or replaced after it attached is
  * [RadioNow.Lost]. Letting the request go unregisters its callback on the setup lane, never on the caller's thread.
  */
@@ -104,12 +101,8 @@ private fun statesOf(
             }
         }.distinctUntilChanged()
 
-/** [network] in the form this runtime's stack pins a socket with. */
-internal fun pinOf(network: Network): PinHandle =
-    when (netStackOfThisRuntime) {
-        is NetStack.Jdk -> pinTo(network)
-        is NetStack.Native -> handleOf(network)
-    }
+/** [network] in the form Android's stack pins a socket with: its stack is the native one, `qnet`, on every device. */
+internal fun pinOf(network: Network): PinHandle = handleOf(network)
 
 private fun unavailableOf(reason: RadioRequestRefusal): PinnedRadioUnavailable =
     when (reason) {

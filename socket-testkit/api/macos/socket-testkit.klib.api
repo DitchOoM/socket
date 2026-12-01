@@ -1431,6 +1431,21 @@ sealed interface com.ditchoom.socket.testkit.walk/ConnectFailure { // com.ditcho
     abstract val label // com.ditchoom.socket.testkit.walk/ConnectFailure.label|{}label[0]
         abstract fun <get-label>(): kotlin/String // com.ditchoom.socket.testkit.walk/ConnectFailure.label.<get-label>|<get-label>(){}[0]
 
+    final class NotConnected : com.ditchoom.socket.testkit.walk/ConnectFailure { // com.ditchoom.socket.testkit.walk/ConnectFailure.NotConnected|null[0]
+        constructor <init>(kotlin/String) // com.ditchoom.socket.testkit.walk/ConnectFailure.NotConnected.<init>|<init>(kotlin.String){}[0]
+
+        final val end // com.ditchoom.socket.testkit.walk/ConnectFailure.NotConnected.end|{}end[0]
+            final fun <get-end>(): kotlin/String // com.ditchoom.socket.testkit.walk/ConnectFailure.NotConnected.end.<get-end>|<get-end>(){}[0]
+        final val label // com.ditchoom.socket.testkit.walk/ConnectFailure.NotConnected.label|{}label[0]
+            final fun <get-label>(): kotlin/String // com.ditchoom.socket.testkit.walk/ConnectFailure.NotConnected.label.<get-label>|<get-label>(){}[0]
+
+        final fun component1(): kotlin/String // com.ditchoom.socket.testkit.walk/ConnectFailure.NotConnected.component1|component1(){}[0]
+        final fun copy(kotlin/String = ...): com.ditchoom.socket.testkit.walk/ConnectFailure.NotConnected // com.ditchoom.socket.testkit.walk/ConnectFailure.NotConnected.copy|copy(kotlin.String){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.testkit.walk/ConnectFailure.NotConnected.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.testkit.walk/ConnectFailure.NotConnected.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.testkit.walk/ConnectFailure.NotConnected.toString|toString(){}[0]
+    }
+
     final class Threw : com.ditchoom.socket.testkit.walk/ConnectFailure { // com.ditchoom.socket.testkit.walk/ConnectFailure.Threw|null[0]
         constructor <init>(kotlin/String) // com.ditchoom.socket.testkit.walk/ConnectFailure.Threw.<init>|<init>(kotlin.String){}[0]
 

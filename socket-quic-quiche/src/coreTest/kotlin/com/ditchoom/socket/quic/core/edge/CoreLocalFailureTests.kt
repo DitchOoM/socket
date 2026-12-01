@@ -8,6 +8,7 @@ import com.ditchoom.socket.quic.QuicheSendInfo
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.testing.coreTest
 import com.ditchoom.socket.quic.core.testing.platformQuicheApi
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeout
@@ -22,7 +23,7 @@ import kotlin.time.Duration.Companion.seconds
  * platform: the client's connect fails with the server's close, INTERNAL_ERROR, not with its own handshake bound.
  */
 class CoreLocalFailureTests {
-    private val loops = LoopSet(1)
+    private val loops = LoopSet(1, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()

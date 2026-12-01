@@ -1,5 +1,7 @@
 package com.ditchoom.socket.quic.core.edge
 
+import com.ditchoom.socket.quic.QuicCloseException
+import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.core.demux.withCoreEchoServer
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
@@ -14,7 +16,6 @@ import com.ditchoom.socket.quic.trace.QlogTarget
 import com.ditchoom.socket.quic.trace.QuicConnectionCapture
 import com.ditchoom.socket.quic.trace.QuicTraceCapture
 import com.ditchoom.socket.testkit.trace.TraceSink
-import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
@@ -26,6 +27,7 @@ import java.nio.file.Files
 import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
@@ -96,8 +98,9 @@ class CoreQlogBudgetDoorTests {
                     for (name in attempts) {
                         try {
                             connectCore(port, options = coreTestOptions.copy(trace = captureInto(directory, name)), timeout = 1.seconds)
-                        } catch (_: TimeoutCancellationException) {
-                            // The attempt never established: the storm this test is about.
+                        } catch (timedOut: QuicCloseException) {
+                            // The attempt never established, ended at its timeout: the storm this test is about.
+                            assertIs<QuicConnectionEnd.HandshakeTimedOut>(timedOut.end)
                         }
                     }
                 }

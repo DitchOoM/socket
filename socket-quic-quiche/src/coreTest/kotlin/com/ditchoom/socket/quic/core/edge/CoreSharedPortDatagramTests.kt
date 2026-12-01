@@ -40,7 +40,7 @@ class CoreSharedPortDatagramTests {
                             options = on,
                             factory = BufferFactory.network(),
                             api = platformQuicheApi(),
-                            timeout = WAIT,
+                            deadline = ConnectDeadline.after(WAIT),
                             readPolicy = ReadPolicy.Bounded(WAIT),
                             writePolicy = WritePolicy.Bounded(WAIT),
                             flight = TEST_FLIGHT,

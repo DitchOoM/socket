@@ -12,8 +12,10 @@ import kotlin.time.Duration.Companion.seconds
  * the end of the last attempt. No outcome is an exception; only a cancellation raises. Suspends, never blocks a
  * thread, and is safe from a main thread.
  *
- * The connection is the caller's to [close][QuicConnection.close]. [timeout] bounds each candidate's handshake. The
- * peer may open streams as [QuicOptions.incomingStreams] says: none by default on a client.
+ * The connection is the caller's to [close][QuicConnection.close]. [timeout] bounds the whole connect: resolving the
+ * name, its setup and every candidate's handshake; past it the connect answers [QuicConnect.Failed] with
+ * [QuicConnectionEnd.HandshakeTimedOut]. The peer may open streams as [QuicOptions.incomingStreams] says: none by
+ * default on a client.
  */
 suspend fun connectQuic(
     host: String,

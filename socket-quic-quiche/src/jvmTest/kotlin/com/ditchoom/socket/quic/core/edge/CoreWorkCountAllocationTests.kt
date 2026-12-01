@@ -27,6 +27,7 @@ import com.ditchoom.socket.quic.core.testing.CountingFactory
 import com.ditchoom.socket.quic.core.testing.CountingIo
 import com.ditchoom.socket.quic.core.testing.PerfGates
 import com.ditchoom.socket.quic.core.testing.SeamCount
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.core.testing.withDescriptorsAbove127
 import com.ditchoom.socket.quic.core.time.MonotonicClock
 import com.ditchoom.socket.quic.read
@@ -189,7 +190,7 @@ class CoreWorkCountAllocationTests {
         body: suspend CoroutineScope.(CoreClient, Seams) -> Unit,
     ) {
         val seams = Seams()
-        val loops = LoopSet(1, clock = seams.clock, sends = rule)
+        val loops = LoopSet(1, clock = seams.clock, sends = rule, stack = testNetStack)
         try {
             val client =
                 connectCore(

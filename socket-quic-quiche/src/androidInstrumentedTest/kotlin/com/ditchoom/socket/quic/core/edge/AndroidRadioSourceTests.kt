@@ -10,7 +10,7 @@ import com.ditchoom.socket.RadioRequestRefusal
 import com.ditchoom.socket.installAndroidApplicationContext
 import com.ditchoom.socket.quic.PinnedRadioUnavailable
 import com.ditchoom.socket.quic.core.ready.NetStack
-import com.ditchoom.socket.quic.core.ready.netStackOfThisRuntime
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.core.udp.PinHandle
 import com.ditchoom.socket.transport.NetworkId
 import com.ditchoom.socket.transport.NetworkKind
@@ -85,7 +85,7 @@ class AndroidRadioSourceTests {
             val attached = assertIs<RadioAnswer.Attached>(request.answer(WAIT), "an emulator's Wi-Fi attaches")
             val network = assertIs<RadioNetworkState.Attached>(platform.state.value).network
             assertEquals(NetworkId.Link(NetworkKind.Wifi, network.networkHandle), attached.pin.id)
-            when (netStackOfThisRuntime) {
+            when (testNetStack) {
                 is NetStack.Jdk -> assertIs<PinHandle.Channel>(attached.pin.handle)
                 is NetStack.Native -> assertEquals(network.networkHandle, assertIs<PinHandle.NetworkHandle>(attached.pin.handle).handle)
             }

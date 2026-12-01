@@ -3,8 +3,7 @@ package com.ditchoom.socket.quic
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.deterministic
-import com.ditchoom.buffer.flow.ReadResult
-import com.ditchoom.buffer.flow.writeFully
+import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.freeIfNeeded
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -15,33 +14,23 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
 /**
- * Shared **large-payload / flow-control** integration suite (issue #87 suite 3; unblocked by the #91
- * fix). Transfers MB-scale data — single-stream and across multiple interleaved streams — through a
- * stream flow-control window deliberately set **smaller than the payload**, so the transfer can only
- * complete by cycling `MAX_STREAM_DATA`. Asserts every byte arrives intact and in order.
+ * Shared **large-payload / flow-control** integration suite. Transfers MB-scale data — single-stream and across
+ * multiple interleaved streams — through a stream flow-control window deliberately set **smaller than the payload**,
+ * so the transfer can only complete by cycling `MAX_STREAM_DATA`. Asserts every byte arrives intact and in order, and
+ * that a stream whose last chunk and FIN arrive together still completes.
  *
- * This is the end-to-end exercise of two driver fixes that this work produced:
- *  - the `QUICHE_ERR_DONE` write back-pressure fix (#92) — a write larger than the window no longer
- *    throws; [writeAll] retries on a 0-accept;
- *  - the #91 FIN-coalescing fix — when the last data chunk and the FIN arrive together, the server's
- *    read no longer wedges, so a bulk stream (single or one of several concurrent) reliably completes.
+ * **Shape.** A one-directional bulk transfer: the client writes the pattern and finishes each stream. The server reads
+ * each stream to its FIN, verifying every byte equals `offset % 251` — a position-aware check that catches corruption,
+ * reordering, and truncation — and reports `(count, ok)`.
  *
- * Same 3-tier shape as the other suites: commonTest abstract + per-platform [testTlsConfig]; Android has
- * a self-contained parallel copy (`AndroidQuicLargePayloadTests`).
- *
- * **Shape.** A one-directional bulk transfer: the client writes the pattern and FINs (`stream.close()`
- * is a full close, and reading MB-scale back on the same stream would deadlock on the windows). The
- * server reads each stream to FIN, verifying every byte equals `offset % 251` — a position-aware check
- * that catches corruption, reordering, and truncation — and reports `(count, ok)`.
- *
- * **Determinism.** Fixed payload sizes / stream counts and an exact per-byte check; the connection
- * window is generous so only the per-stream window cycles (a tight shared connection window across the
- * interleaved streams turns the write retry into a load-sensitive livelock — see the suite-3 history).
+ * **Determinism.** Fixed payload sizes / stream counts and an exact per-byte check; the connection window is generous
+ * so only the per-stream window cycles.
  */
 abstract class QuicLargePayloadTestSuite {
     abstract fun testTlsConfig(): QuicTlsConfig
@@ -65,21 +54,18 @@ abstract class QuicLargePayloadTestSuite {
         )
 
     /**
-     * Which write path a transfer exercises. An enum rather than a flag so the `when` below stays
-     * exhaustive and neither option is the silent default.
+     * Which write path a transfer exercises. An enum rather than a flag so the `when` below stays exhaustive and neither
+     * option is the silent default.
      */
     protected enum class WritePath {
         /**
-         * This suite's own resume loop. An *independent control*: it proves the transport carries the
-         * bytes across a window boundary without depending on the production helper being correct.
+         * This suite's own loop over [QuicSendStream.trySend] and [StreamSend.NotSent.WindowFull.awaitRoom]: an
+         * *independent control* that the transport carries the bytes across a window boundary without depending on the
+         * production write being correct.
          */
         Manual,
 
-        /**
-         * Production `ByteSink.writeFully` — the loop `CodecConnection.send` and every HTTP/3 write use.
-         * Against a real quiche stream this is the only place its count-based resume meets the sink it
-         * was written for: one that reports what flow-control credit allowed and leaves the cursor alone.
-         */
+        /** [QuicSendStream.write], the production suspending write, which must resume across every window cycle itself. */
         Production,
     }
 
@@ -90,18 +76,10 @@ abstract class QuicLargePayloadTestSuite {
         }
 
     /**
-     * The same MB-scale transfer as [largePayloadTransfersIntactOnOneStream], driven through the
-     * **production** `ByteSink.writeFully` instead of this suite's hand-rolled loop.
-     *
-     * Every other partial-write test in the repo writes to a *fake* bounded-accept sink. This is the one
-     * that meets the real thing: a quiche stream whose window ([STREAM_WINDOW]) is deliberately smaller
-     * than the payload ([SINGLE_PAYLOAD]), so `stream_send` accepts only what credit allows and the
-     * transfer can only finish by resuming across `MAX_STREAM_DATA` cycles. It is also the only test
-     * covering `writeFully` against a sink that does **not** advance the cursor — quiche hands the
-     * buffer's native address to the library and leaves the position untouched, which is exactly the
-     * case the count-based resume exists for and the one a cursor-based loop would get wrong.
-     *
-     * A single `write` here would deliver [STREAM_WINDOW] bytes and report success.
+     * The same MB-scale transfer as [largePayloadTransfersIntactOnOneStream], driven through the **production**
+     * [QuicSendStream.write] instead of this suite's own loop. The stream's window ([STREAM_WINDOW]) is smaller than the
+     * payload ([SINGLE_PAYLOAD]), so the write can only return once it resumed across `MAX_STREAM_DATA` cycles; a write
+     * that answered after one window would leave the server [STREAM_WINDOW] bytes short.
      */
     @Test
     fun largePayloadTransfersIntactThroughProductionWriteFully() =
@@ -170,31 +148,29 @@ abstract class QuicLargePayloadTestSuite {
         val progress = TransferProgress()
 
         withDiffDebug("largePayload streams=$streamCount perStreamBytes=$perStreamBytes path=$writePath", { progress.describe() }) {
-            withQuicServer(port = 0, tlsConfig = testTlsConfig(), quicOptions = options) {
-                val serverJob =
+            withListener(testTlsConfig(), options) { listener ->
+                val serving =
                     launch {
-                        connections {
-                            streams().collect { stream ->
-                                launch {
-                                    results.send(stream.verifyPattern(progress))
-                                    stream.close()
-                                }
-                            }
+                        listener.handleConnections { connection ->
+                            connection.handleStreams { incoming -> results.send(receiveOf(incoming).verifyPattern(progress)) }
                         }
                     }
-
                 try {
                     progress.enter(TransferPhase.Connecting)
-                    withQuicConnection("127.0.0.1", port, options, timeout = 15.seconds) {
+                    withConnection("127.0.0.1", listener.port, options, timeout = 15.seconds) { connection ->
                         progress.enter(TransferPhase.Writing)
-                        (0 until streamCount)
-                            .map {
-                                async {
-                                    val stream = openStream()
-                                    stream.writeAllPattern(perStreamBytes, writePath, progress)
-                                    stream.close() // FIN
-                                }
-                            }.awaitAll()
+                        coroutineScope {
+                            (0 until streamCount)
+                                .map {
+                                    async {
+                                        connection
+                                            .openSendStream { send ->
+                                                send.writeAllPattern(perStreamBytes, writePath, progress)
+                                                assertIs<StreamWrite.Written>(send.finish(), "the stream's FIN")
+                                            }.orFail()
+                                    }
+                                }.awaitAll()
+                        }
 
                         progress.enter(TransferPhase.AwaitingServerVerdict)
                         repeat(streamCount) {
@@ -208,7 +184,7 @@ abstract class QuicLargePayloadTestSuite {
                         }
                     }
                 } finally {
-                    serverJob.cancel()
+                    serving.cancel()
                 }
             }
             progress.enter(TransferPhase.Verified)
@@ -217,59 +193,64 @@ abstract class QuicLargePayloadTestSuite {
 
     // ---- helpers -----------------------------------------------------------------------------------
 
-    /** Server side: read to FIN, verifying every byte equals `offset % 251`. Returns (bytesReceived, allMatched). */
-    private suspend fun QuicByteStream.verifyPattern(progress: TransferProgress): Pair<Long, Boolean> {
+    /**
+     * Server side: read to the peer's end, verifying every byte equals `offset % 251`. Returns (bytesReceived,
+     * allMatched); a stream that ended any way but the peer's FIN is not matched.
+     */
+    private suspend fun QuicReceiveStream.verifyPattern(progress: TransferProgress): Pair<Long, Boolean> {
         var offset = 0L
         var ok = true
-        while (true) {
-            val r = read(15.seconds)
-            if (r is ReadResult.Data) {
-                val bytes = r.buffer.readByteArray(r.buffer.remaining())
-                r.buffer.freeIfNeeded()
-                for (b in bytes) {
-                    if (b != ((offset % 251).toByte())) ok = false
+        val end =
+            readEach { chunk ->
+                val bytes = chunk.remaining()
+                repeat(bytes) {
+                    if (chunk.readByte() != ((offset % 251).toByte())) ok = false
                     offset++
                 }
-                progress.serverVerified(bytes.size)
-            } else {
-                break // End (FIN) or Reset
+                progress.serverVerified(bytes)
             }
-        }
-        return offset to ok
+        return offset to (ok && end == ScopedRead.End.PeerFinished)
     }
 
-    private suspend fun QuicByteStream.writeAllPattern(
+    private suspend fun QuicSendStream.writeAllPattern(
         total: Int,
         writePath: WritePath,
         progress: TransferProgress,
     ) {
-        val pattern = ByteArray(total) { (it % 251).toByte() }
         val buf = BufferFactory.deterministic().allocate(total)
-        buf.writeBytes(pattern)
+        repeat(total) { buf.writeByte((it % 251).toByte()) }
         buf.resetForRead()
         try {
             when (writePath) {
-                WritePath.Manual -> writeAll(buf, progress)
-                WritePath.Production -> writeFully(buf, 15.seconds)
+                WritePath.Manual -> sendAll(buf, progress)
+                WritePath.Production -> {
+                    assertIs<StreamWrite.Written>(write(buf, WritePolicy.Bounded(15.seconds)))
+                    progress.clientWrote(total)
+                }
             }
         } finally {
-            buf.freeNativeMemory()
+            buf.freeIfNeeded()
         }
     }
 
     /**
-     * Write the whole buffer, advancing by the accepted count. No delay-poll on back-pressure: a full
-     * flow-control window makes `write` park reactively on the stream's writable-signal and resume when
-     * the peer's `MAX_STREAM_DATA` reopens it, so each call returns only once it has made progress.
+     * Queues the whole buffer with [QuicSendStream.trySend], which moves the buffer past what it took; when the send
+     * queue is full, waits for room — no delay-poll: the wait resumes when the peer's `MAX_STREAM_DATA` reopens it.
      */
-    private suspend fun QuicByteStream.writeAll(
+    private suspend fun QuicSendStream.sendAll(
         buf: PlatformBuffer,
         progress: TransferProgress,
     ) {
         while (buf.remaining() > 0) {
-            val n = write(buf, 15.seconds).count
-            buf.position(buf.position() + n)
-            progress.clientWrote(n)
+            val before = buf.remaining()
+            val sent = trySend(buf)
+            progress.clientWrote(before - buf.remaining())
+            when (sent) {
+                StreamSend.Sent -> Unit
+                is StreamSend.NotSent.WindowFull ->
+                    assertEquals<StreamRoom>(StreamRoom.Room, sent.awaitRoom(WritePolicy.Bounded(15.seconds)), "room in the send queue")
+                is StreamSend.NotSent.Over -> throw AssertionError("the stream ended with ${buf.remaining()} bytes unsent: $sent")
+            }
         }
     }
 

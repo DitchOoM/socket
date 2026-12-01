@@ -6,6 +6,7 @@ import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.socket.quic.core.conn.MismatchResponse
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.testing.platformQuicheApi
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
 import com.ditchoom.socket.quic.core.udp.SendBatch
 import com.ditchoom.socket.quic.core.udp.SendBatchResult
@@ -32,7 +33,7 @@ import kotlin.time.Duration.Companion.seconds
  * buffer is freed twice, nor while the loop still sends from it.
  */
 class CoreConnectMemoryOwnerTests {
-    private val loops = LoopSet(1)
+    private val loops = LoopSet(1, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -55,7 +56,7 @@ class CoreConnectMemoryOwnerTests {
                             options = coreTestOptions,
                             factory = factory,
                             api = platformQuicheApi(),
-                            timeout = 60.seconds,
+                            deadline = ConnectDeadline.after(60.seconds),
                             readPolicy = ReadPolicy.Bounded(10.seconds),
                             writePolicy = WritePolicy.Bounded(10.seconds),
                             wrapIo = { io -> FirstSendHeld(io, loopThread, cancelled) },

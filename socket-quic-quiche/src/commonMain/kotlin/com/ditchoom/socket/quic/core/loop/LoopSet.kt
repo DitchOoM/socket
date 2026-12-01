@@ -16,7 +16,6 @@ import com.ditchoom.socket.quic.core.ready.NativePoller
 import com.ditchoom.socket.quic.core.ready.NetStack
 import com.ditchoom.socket.quic.core.ready.PollerOpened
 import com.ditchoom.socket.quic.core.ready.jdkPoller
-import com.ditchoom.socket.quic.core.ready.netStackOfThisRuntime
 import com.ditchoom.socket.quic.core.sched.CallerSend
 import com.ditchoom.socket.quic.core.sched.HandlerPool
 import com.ditchoom.socket.quic.core.sched.HandlerThreads
@@ -62,15 +61,15 @@ internal class LoopSet(
     private val clock: LoopClock = MonotonicClock,
     /** The flight payload arena each loop's connections share. */
     private val flightArenaBytes: Int = LoopMemory.ARENA_BYTES,
-    /** The stack every loop of this set and every socket on them use. */
-    val stack: NetStack = netStackOfThisRuntime,
+    /** The stack every loop of this set and every socket on them use: the setup lane's, which only the lane makes. */
+    val stack: NetStack,
     /** Which threads send on this set's sockets. */
     private val sends: SendRule = sendRuleOfThisRuntime,
     /** A handler step that holds a thread of the set's pool longer than this is reported, and only reported. */
     handlerStallBound: Duration = HandlerPool.DEFAULT_STALL_BOUND,
     /** Starts a loop's thread. */
     private val starter: (Loop, String) -> LoopStart = ::startLoop,
-) {
+) : Loops {
     private val slots = AtomicArray(Array<Slot>(size) { Slot.Unstarted })
 
     /** The threads that run handlers of this set's connections, started by the first; stopped with the set. */
@@ -243,9 +242,6 @@ internal class LoopSet(
     ): LoopStart = starter(loop, name).also { if (it is LoopStart.Refused) loop.stopHere() }
 
     companion object {
-        /** The loops every client connection shares unless it is given a set of its own. */
-        val shared = LoopSet(DEFAULT_CLIENT_LOOPS)
-
         /** The prefix of every client loop thread's name; the loop's own number follows. */
         const val THREAD_PREFIX = "quic-core-client"
 
@@ -261,7 +257,7 @@ internal fun waitsOf(stack: NetStack): WaitResolution =
         is NetStack.Native -> stack.waits
     }
 
-/** The number of loops [LoopSet.shared] spreads connections over. */
+/** The number of loops the shared set, [Loops.Shared], spreads connections over. */
 internal const val DEFAULT_CLIENT_LOOPS = 2
 
 private const val RECEIVE_BATCH = 64

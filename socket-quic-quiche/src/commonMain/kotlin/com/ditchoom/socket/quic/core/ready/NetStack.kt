@@ -29,8 +29,11 @@ internal sealed interface NetStack {
 /** A JDK to run NIO on: made only by the JVM. */
 internal expect class JdkRuntime
 
-/** The stack of this process, chosen once: a stack that cannot open a socket fails that connect, it never switches. */
-internal expect val netStackOfThisRuntime: NetStack
+/**
+ * Makes the stack of this process, on the setup lane: the first make loads its native shim. The lane makes it once and
+ * keeps it; a stack that cannot open a socket fails that connect, it never switches.
+ */
+internal expect fun SetupLaneProof.loadNetStack(): NetStack
 
 /** The JDK stack's poller: NIO's selector. */
 internal expect fun jdkPoller(stack: NetStack.Jdk): Poller

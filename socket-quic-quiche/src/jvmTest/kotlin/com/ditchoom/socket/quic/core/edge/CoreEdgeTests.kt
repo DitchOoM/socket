@@ -129,7 +129,7 @@ class CoreEdgeTests {
                                     options = options.copy(verifyPeer = true),
                                     factory = BufferFactory.Default,
                                     api = loadQuicheApi(),
-                                    timeout = 10.seconds,
+                                    deadline = ConnectDeadline.after(10.seconds),
                                     readPolicy = ReadPolicy.Bounded(10.seconds),
                                     writePolicy = WritePolicy.Bounded(10.seconds),
                                 )
@@ -181,7 +181,7 @@ class CoreEdgeTests {
                             options = options,
                             factory = BufferFactory.Default,
                             api = loadQuicheApi(),
-                            timeout = 10.seconds,
+                            deadline = ConnectDeadline.after(10.seconds),
                             readPolicy = ReadPolicy.Bounded(10.seconds),
                             writePolicy = WritePolicy.Bounded(10.seconds),
                         ).connection

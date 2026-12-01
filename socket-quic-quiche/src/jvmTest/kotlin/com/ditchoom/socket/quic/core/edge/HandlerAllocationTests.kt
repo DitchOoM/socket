@@ -11,6 +11,7 @@ import com.ditchoom.socket.quic.core.demux.SERVER_LOOP_THREAD
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.testing.allocationSamples
 import com.ditchoom.socket.quic.core.testing.loopGateOfThisStack
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.read
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
@@ -41,7 +42,7 @@ import kotlin.time.Duration.Companion.seconds
  * The other gates read the threads' exact allocation counters, which vary by under 1 %; each sits a little over its measurement.
  */
 class HandlerAllocationTests {
-    private val loops = LoopSet(1)
+    private val loops = LoopSet(1, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()

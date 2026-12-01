@@ -1703,6 +1703,17 @@ public final class com/ditchoom/socket/quic/QuicConnectionEnd$Released : com/dit
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/socket/quic/QuicConnectionEnd$ServerCertificateRefused : com/ditchoom/socket/quic/QuicConnectionEnd {
+	public fun <init> (Lcom/ditchoom/socket/quic/ServerCertificateRefusal;)V
+	public final fun component1 ()Lcom/ditchoom/socket/quic/ServerCertificateRefusal;
+	public final fun copy (Lcom/ditchoom/socket/quic/ServerCertificateRefusal;)Lcom/ditchoom/socket/quic/QuicConnectionEnd$ServerCertificateRefused;
+	public static synthetic fun copy$default (Lcom/ditchoom/socket/quic/QuicConnectionEnd$ServerCertificateRefused;Lcom/ditchoom/socket/quic/ServerCertificateRefusal;ILjava/lang/Object;)Lcom/ditchoom/socket/quic/QuicConnectionEnd$ServerCertificateRefused;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getRefusal ()Lcom/ditchoom/socket/quic/ServerCertificateRefusal;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/socket/quic/QuicConnectionEnd$ServerClosed : com/ditchoom/socket/quic/QuicConnectionEnd {
 	public static final field INSTANCE Lcom/ditchoom/socket/quic/QuicConnectionEnd$ServerClosed;
 	public fun equals (Ljava/lang/Object;)Z
@@ -3648,6 +3659,35 @@ public final class com/ditchoom/socket/quic/ServerCertificateConstraintSupport$N
 
 public final class com/ditchoom/socket/quic/ServerCertificateConstraintSupport_jvmKt {
 	public static final fun getServerCertificateConstraintSupport ()Lcom/ditchoom/socket/quic/ServerCertificateConstraintSupport;
+}
+
+public abstract interface class com/ditchoom/socket/quic/ServerCertificateRefusal {
+}
+
+public final class com/ditchoom/socket/quic/ServerCertificateRefusal$Chain : com/ditchoom/socket/quic/ServerCertificateRefusal {
+	public fun <init> (Lcom/ditchoom/socket/ServerCertificateRejection;)V
+	public final fun component1 ()Lcom/ditchoom/socket/ServerCertificateRejection;
+	public final fun copy (Lcom/ditchoom/socket/ServerCertificateRejection;)Lcom/ditchoom/socket/quic/ServerCertificateRefusal$Chain;
+	public static synthetic fun copy$default (Lcom/ditchoom/socket/quic/ServerCertificateRefusal$Chain;Lcom/ditchoom/socket/ServerCertificateRejection;ILjava/lang/Object;)Lcom/ditchoom/socket/quic/ServerCertificateRefusal$Chain;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getRejection ()Lcom/ditchoom/socket/ServerCertificateRejection;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/quic/ServerCertificateRefusal$Pin : com/ditchoom/socket/quic/ServerCertificateRefusal {
+	public fun <init> (Lcom/ditchoom/socket/CertificateHashPinningFailure;)V
+	public final fun component1 ()Lcom/ditchoom/socket/CertificateHashPinningFailure;
+	public final fun copy (Lcom/ditchoom/socket/CertificateHashPinningFailure;)Lcom/ditchoom/socket/quic/ServerCertificateRefusal$Pin;
+	public static synthetic fun copy$default (Lcom/ditchoom/socket/quic/ServerCertificateRefusal$Pin;Lcom/ditchoom/socket/CertificateHashPinningFailure;ILjava/lang/Object;)Lcom/ditchoom/socket/quic/ServerCertificateRefusal$Pin;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFailure ()Lcom/ditchoom/socket/CertificateHashPinningFailure;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/quic/ServerCertificateRefusalKt {
+	public static final fun getTlsAlert (Lcom/ditchoom/socket/quic/ServerCertificateRefusal;)I
 }
 
 public abstract interface class com/ditchoom/socket/quic/StandbyLink {

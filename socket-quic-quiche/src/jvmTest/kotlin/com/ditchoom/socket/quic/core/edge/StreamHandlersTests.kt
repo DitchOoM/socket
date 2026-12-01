@@ -17,6 +17,7 @@ import com.ditchoom.socket.quic.core.sched.PoolLife
 import com.ditchoom.socket.quic.core.sched.SendRule
 import com.ditchoom.socket.quic.core.testing.platformQuicheApi
 import com.ditchoom.socket.quic.core.testing.platformTlsConfig
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.read
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
@@ -39,7 +40,7 @@ import kotlin.time.Duration.Companion.seconds
 
 /** Stream handlers on a server's pool, end to end over loopback, under both send rules. */
 class StreamHandlersTests {
-    private val loops = LoopSet(1)
+    private val loops = LoopSet(1, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -142,6 +143,7 @@ class StreamHandlersTests {
                         api = platformQuicheApi(),
                         readPolicy = ReadPolicy.Bounded(10.seconds),
                         writePolicy = WritePolicy.Bounded(10.seconds),
+                        stack = testNetStack,
                     )
                 try {
                     val acceptedOn = CompletableDeferred<String>()
@@ -258,6 +260,7 @@ class StreamHandlersTests {
             api = platformQuicheApi(),
             readPolicy = ReadPolicy.Bounded(10.seconds),
             writePolicy = WritePolicy.Bounded(10.seconds),
+            stack = testNetStack,
         )
 
     private suspend fun echo(stream: QuicByteStream) {

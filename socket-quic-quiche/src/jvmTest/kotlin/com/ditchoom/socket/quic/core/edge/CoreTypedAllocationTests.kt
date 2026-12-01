@@ -16,6 +16,7 @@ import com.ditchoom.socket.quic.core.sched.SendRule
 import com.ditchoom.socket.quic.core.sched.sendRuleOfThisRuntime
 import com.ditchoom.socket.quic.core.testing.allocationSamples
 import com.ditchoom.socket.quic.core.testing.loopGateOfThisStack
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.core.testing.withDescriptorsAbove127
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
@@ -117,7 +118,7 @@ class CoreTypedAllocationTests {
                     }
                     stream.close()
                 }) { server ->
-                    val loops = LoopSet(1, sends = sends)
+                    val loops = LoopSet(1, sends = sends, stack = testNetStack)
                     val client = connectCore(server.port, loops = loops, factory = BufferFactory.network())
                     val dispatcher = TypedCallerDispatcher(CALLER_THREAD)
                     val done = CompletableFuture<kotlin.Result<Report>>()

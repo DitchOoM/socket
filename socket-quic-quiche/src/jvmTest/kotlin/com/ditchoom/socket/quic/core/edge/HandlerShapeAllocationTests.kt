@@ -27,6 +27,7 @@ import com.ditchoom.socket.quic.core.sched.HandlerSite
 import com.ditchoom.socket.quic.core.stream.Retry
 import com.ditchoom.socket.quic.core.stream.StreamTable
 import com.ditchoom.socket.quic.core.stream.Waiter
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.core.testing.withDescriptorsAbove127
 import com.ditchoom.socket.quic.core.udp.NativeBytes
 import com.ditchoom.socket.quic.core.udp.ReadAddress
@@ -73,7 +74,7 @@ import kotlin.time.Duration.Companion.seconds
  * the handler's context; its bytes from the first, without one.
  */
 class HandlerShapeAllocationTests {
-    private val loops = LoopSet(1)
+    private val loops = LoopSet(1, stack = testNetStack)
     private val rows = ArrayList<String>()
 
     @AfterTest

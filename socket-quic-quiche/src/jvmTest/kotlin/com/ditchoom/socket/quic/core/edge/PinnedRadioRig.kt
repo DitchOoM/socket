@@ -87,7 +87,7 @@ internal suspend fun pinnedConnect(
             options = options,
             factory = BufferFactory.Default,
             api = loadQuicheApi(),
-            timeout = RIG_WAIT,
+            deadline = ConnectDeadline.after(RIG_WAIT),
             readPolicy = ReadPolicy.Bounded(RIG_WAIT),
             writePolicy = WritePolicy.Bounded(RIG_WAIT),
             flight = TEST_FLIGHT,

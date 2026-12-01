@@ -101,7 +101,7 @@ class EarlyDataAlpnAndLimitVirtualTests {
                             ),
                         factory = BufferFactory.network(),
                         api = platformQuicheApi(),
-                        timeout = 2.seconds,
+                        deadline = ConnectDeadline.after(2.seconds),
                         readPolicy = ReadPolicy.Bounded(2.seconds),
                         writePolicy = WritePolicy.Bounded(2.seconds),
                         routeSource = {

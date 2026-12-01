@@ -27,6 +27,7 @@ import com.ditchoom.socket.quic.core.edge.withCoreServer
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.testing.CrossingCount
 import com.ditchoom.socket.quic.core.testing.platformQuicheApi
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.core.testing.withDescriptorsAbove127
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.transport.NetworkId
@@ -63,7 +64,7 @@ class CoreNativeCrossingTests {
     @get:Rule
     val noLeak: org.junit.rules.TestRule = NoServerLoopLeft()
 
-    private val loops = LoopSet(2)
+    private val loops = LoopSet(2, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -297,6 +298,9 @@ class CoreNativeCrossingTests {
         private const val SEND_STEPS_PER_ECHO = 2L
         private const val CAPACITY_CALLS_PER_ECHO = 2L
 
+        /** The client and the server: each test's one connection, both ends. */
+        private const val CONNECTIONS = 2L
+
         fun broken(
             c: Map<String, Long>,
             echoes: Int,
@@ -330,6 +334,9 @@ class CoreNativeCrossingTests {
                     Law.atMost("connOnTimeout", n("connOnTimeout"), turns, slack),
                     // One per quiche timer firing on a client that judges its path's silence; a server reads none.
                     Law.atMost("connActivePathProbes", n("connActivePathProbes"), n("connOnTimeout"), slack),
+                    // Whether a client still sends 0-RTT: asked by its pacer until quiche says not, then never again; once
+                    // per connection, at its first held datagram.
+                    Law.atMost("connIsInEarlyData", n("connIsInEarlyData"), CONNECTIONS, slack),
                     // How a connection ended: asked once, after quiche answered closed.
                     Law.atMost("connIsTimedOut", n("connIsTimedOut"), n("connIsClosed"), slack),
                     // A connection is freed once, after its end was read, with its send info and one receive info per path it made.

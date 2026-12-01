@@ -23,7 +23,7 @@ import kotlin.time.Duration.Companion.seconds
  * real-cert validation (the inverse of the private-CA -9808 harness gap, see issue #81).
  *
  * **Skip-on-unreachable, never flaky-fail.** Public endpoints / UDP-443 egress aren't guaranteed in
- * CI, and JS has no QUIC yet — so any connection failure is caught and logged, not failed. A
+ * CI — so a connect that answers [QuicConnect.NotConnected] is logged, not failed. A
  * successful connect logs `public QUIC OK <host>` (a CI audit can grep for it to confirm the client
  * was actually exercised); if *every* endpoint is skipped we log a single loud line so a silent
  * "no real validation happened" can be spotted. Only a *post-handshake* assertion failure (stream
@@ -54,25 +54,21 @@ class QuicPublicEndpointInteropTests {
             withContext(Dispatchers.Default) {
                 var connected = 0
                 for ((host, port) in endpoints) {
-                    try {
-                        withQuicConnection(host, port, quicOptions, connOptions, 5.seconds) {
-                            // Reaching here = QUIC + TLS handshake succeeded against a real,
-                            // third-party server (and, where the platform validates, a real cert).
-                            val stream = openStream()
-                            assertTrue(stream.isOpen, "$host: stream should be open after openStream()")
-                            assertTrue(
-                                stream.streamId.isClientInitiated,
-                                "$host: client-opened stream must be client-initiated",
-                            )
-                            stream.close()
+                    // Reaching the block = QUIC + TLS handshake succeeded against a real, third-party server (and, where
+                    // the platform validates, a real cert). A failure inside it is a real failure, not a skip.
+                    val connect =
+                        connectQuicOnCore(QuicPeer.Named(host, port), quicOptions, connOptions, 5.seconds) { connection ->
+                            val id = connection.openStream { it.id }.getOrElse { throw AssertionError("$host: no stream: $it") }
+                            assertTrue(id.isClientInitiated, "$host: client-opened stream must be client-initiated")
+                            assertTrue(id.isBidirectional, "$host: openStream opens a bidirectional stream")
+                        }
+                    when (connect) {
+                        is QuicConnect.Connected -> {
                             connected++
                             println("[QuicPublicEndpointInteropTests] public QUIC OK $host:$port")
                         }
-                    } catch (t: Throwable) {
-                        // Unreachable / no UDP egress / JS-unimplemented / endpoint down — skip, log.
-                        println(
-                            "[QuicPublicEndpointInteropTests] public QUIC SKIP $host:$port — ${t::class.simpleName}: ${t.message}",
-                        )
+                        // Unreachable / no UDP egress / endpoint down — skip, log.
+                        is QuicConnect.NotConnected -> println("[QuicPublicEndpointInteropTests] public QUIC SKIP $host:$port — $connect")
                     }
                 }
                 if (connected == 0) {

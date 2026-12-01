@@ -1,0 +1,131 @@
+package com.ditchoom.socket.quic
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Charset
+import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.deterministic
+import com.ditchoom.buffer.flow.ReadPolicy
+import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.buffer.freeIfNeeded
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+
+// The suites' few steps on the 5.0 entry points (connectQuic / serveQuic), kept in one place so every suite reads as the
+// behaviour it tests. Internal: :socket-testsuite is published, and a test helper must not become its API.
+
+/** The dual-stack wildcard [serveQuic] binds by default: IPv4 clients reach it at their mapped addresses. */
+internal const val ANY_HOST = "::"
+
+/** The bound a suite's single read waits: far above a loopback round trip, far below a test's own deadline. */
+internal val BOUNDED_READ: ReadPolicy = ReadPolicy.Bounded(5.seconds)
+
+/**
+ * Serves with [tls] and [options] on [host]:[port], runs [block] with the listener, and closes the listener when [block]
+ * ends; a serve that answered why nothing is served fails the test with that answer.
+ */
+internal suspend fun <R> withListener(
+    tls: QuicTlsConfig,
+    options: QuicOptions,
+    port: Int = 0,
+    host: String = ANY_HOST,
+    block: suspend CoroutineScope.(QuicListener) -> R,
+): R =
+    coroutineScope {
+        val listener = serveQuic(tls, options, port, host).getOrElse { throw AssertionError("nothing served on $host:$port: $it") }
+        try {
+            block(listener)
+        } finally {
+            withContext(NonCancellable) { listener.close() }
+        }
+    }
+
+/**
+ * [connectQuic]'s block form: connects, runs [block] on the connection and answers its value; a connect that answered
+ * why there is no connection fails the test with that answer.
+ */
+internal suspend fun <R> withConnection(
+    host: String,
+    port: Int,
+    options: QuicOptions,
+    timeout: Duration,
+    block: suspend (QuicConnection) -> R,
+): R =
+    connectQuic(host, port, options, timeout = timeout, block = block).getOrElse {
+        throw AssertionError("not connected to $host:$port: $it")
+    }
+
+/** The stream an open made, or the test fails with why none was opened. */
+internal fun <S> StreamOpen<S>.orFail(): S = getOrElse { throw AssertionError("no stream opened: $it") }
+
+/** The receiving direction of a stream the peer opened. */
+internal fun receiveOf(incoming: QuicIncomingStream): QuicReceiveStream =
+    when (incoming) {
+        is QuicStream -> incoming.receive
+        is QuicReceiveStream -> incoming
+    }
+
+/** Echoes every chunk of a bidirectional stream back until the peer's end; a stream the peer only sends on is drained. */
+internal suspend fun echoStream(incoming: QuicIncomingStream) {
+    when (incoming) {
+        is QuicStream -> incoming.receive.readEach { incoming.send.write(it) }
+        is QuicReceiveStream -> incoming.readEach { }
+    }
+}
+
+/** [text] as UTF-8 in native memory a stream or a datagram can send from; the caller frees it. */
+internal fun nativeText(text: String): PlatformBuffer =
+    BufferFactory.deterministic().allocate(text.length.coerceAtLeast(1)).apply {
+        writeString(text, Charset.UTF8)
+        resetForRead()
+    }
+
+/** Writes [text], finishing the stream after it when [finish] says so; the buffer is freed once the write returned. */
+internal suspend fun QuicSendStream.writeText(
+    text: String,
+    finish: Finish = Finish.No,
+    policy: WritePolicy = writePolicy,
+): StreamWrite {
+    val out = nativeText(text)
+    return try {
+        when (finish) {
+            Finish.No -> write(out, policy)
+            Finish.Yes -> writeAndFinish(out, policy)
+        }
+    } finally {
+        out.freeIfNeeded()
+    }
+}
+
+/** Whether [writeText] ends the stream with its bytes. */
+internal enum class Finish { No, Yes }
+
+/** The text one read carried, or why the read had none. */
+internal suspend fun QuicReceiveStream.readText(policy: ReadPolicy = readPolicy): ScopedRead<String> =
+    read(policy) { it.readString(it.remaining(), Charset.UTF8) }
+
+/**
+ * Reads until [length] characters of ASCII arrived (an echo may come back in several chunks) and answers them, or fails
+ * the test naming how far it got and why the stream gave no more.
+ */
+internal suspend fun QuicReceiveStream.readExactly(
+    length: Int,
+    policy: ReadPolicy = readPolicy,
+): String {
+    val text = StringBuilder(length)
+    while (text.length < length) {
+        readText(policy).fold({ text.append(it) }, { throw AssertionError("the stream gave ${text.length}/$length bytes, then $it") })
+    }
+    return text.toString()
+}
+
+/** Reads every chunk until the stream gives no more, and answers the text with why it ended. */
+internal suspend fun QuicReceiveStream.readToEnd(policy: ReadPolicy = readPolicy): Pair<String, ScopedRead.NoData> {
+    val text = StringBuilder()
+    while (true) {
+        readText(policy).fold({ text.append(it) }, { return text.toString() to it })
+    }
+}

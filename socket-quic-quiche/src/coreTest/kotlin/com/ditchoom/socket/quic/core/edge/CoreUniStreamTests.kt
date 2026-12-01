@@ -6,6 +6,7 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.testing.coreTest
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.network
 import kotlinx.coroutines.awaitCancellation
 import kotlin.test.AfterTest
@@ -20,7 +21,7 @@ import kotlin.time.Duration.Companion.seconds
  * server as receive-only with its bytes and FIN, and the server answers on a send-only stream of its own.
  */
 class CoreUniStreamTests {
-    private val loops = LoopSet(1)
+    private val loops = LoopSet(1, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()

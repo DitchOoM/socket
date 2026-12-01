@@ -91,7 +91,7 @@ internal suspend fun connectMoving(
         options = mover.options(options),
         factory = factory,
         api = api,
-        timeout = MOVE_WAIT,
+        deadline = ConnectDeadline.after(MOVE_WAIT),
         readPolicy = ReadPolicy.Bounded(MOVE_WAIT),
         writePolicy = WritePolicy.Bounded(MOVE_WAIT),
         wrapIo = wrapIo,

@@ -163,7 +163,10 @@ internal class Demux(
         at: Nanos,
     ) {
         when (header.read(datagram, length)) {
-            Wire.Short, Wire.OtherV1 -> deliver(datagram, length, from, at)
+            Wire.Short -> deliver(datagram, length, from, at) { counts.unknownDropped() }
+            // A long-header datagram for no connection waits behind the Initials held for admission: the 0-RTT a client
+            // sent with its Initial reaches the connection that Initial starts. One no admitted Initial claims is dropped.
+            Wire.OtherV1 -> deliver(datagram, length, from, at) { heldOrDropped(datagram, length, from, to) }
             Wire.InitialV1 ->
                 when (val route = table.find(header.cid)) {
                     is Route<ServerPeer> -> deliverTo(route.owner, datagram, length, from, at)
@@ -179,15 +182,23 @@ internal class Demux(
         }
     }
 
-    private fun deliver(
+    private inline fun deliver(
         datagram: NativeBytes,
         length: Int,
         from: PathKey,
         at: Nanos,
+        unrouted: () -> Unit,
     ) = when (val route = table.find(header.cid)) {
         is Route<ServerPeer> -> deliverTo(route.owner, datagram, length, from, at)
-        is RouteLink.End -> counts.unknownDropped()
+        is RouteLink.End -> unrouted()
     }
+
+    private fun heldOrDropped(
+        datagram: NativeBytes,
+        length: Int,
+        from: PathKey,
+        to: ArrivedOn,
+    ) = if (mode == Mode.Receiving && admission.backlog.size > 0) admission.hold(datagram, length, from, to) else counts.unknownDropped()
 
     private fun deliverTo(
         peer: ServerPeer,

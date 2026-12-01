@@ -77,15 +77,16 @@ private fun notPinnable(
 ) = OptionVerdict.Refused(QuicRefusal.RadioNotPinnable(radio, reason))
 
 /**
- * The first socket's pin under [policy]: none, or the network of the pinned radio, asked of [source] and waited for up to
- * [bound]. The request is handed to [memory] before the wait, so a connect cancelled while it waits lets it go with the
- * rest of its setup, and a failed or ended one with its memory. A radio with no network raises [Raised.RadioUnavailable].
- * [verdictOn] refused every radio [source] cannot pin, so one that is not pinnable here is not asked.
+ * The first socket's pin under [policy]: none, or the network of the pinned radio, asked of [source]. The wait for the
+ * answer keeps no timer of its own: the connect's one deadline ends it, so a radio still unanswered when the deadline
+ * passes ends the connect as a handshake past its deadline, every time. The request is handed to [memory] before the
+ * wait, so a connect cancelled or past its deadline while it waits lets it go with the rest of its setup, and a failed or
+ * ended one with its memory. A radio the platform answers as unavailable raises [Raised.RadioUnavailable]. [verdictOn]
+ * refused every radio [source] cannot pin, so one that is not pinnable here is not asked.
  */
 internal suspend fun firstPinOf(
     policy: MigrationPolicy,
     source: RadioSource,
-    bound: Duration,
     memory: EdgeMemory,
 ): FirstPin =
     when (policy) {
@@ -96,7 +97,7 @@ internal suspend fun firstPinOf(
                 is RadioSource.Pinnable -> {
                     val request = source.open(policy.radio)
                     memory.alsoReleases(request.release)
-                    when (val answer = request.answer(bound)) {
+                    when (val answer = request.answer(Duration.INFINITE)) {
                         is RadioAnswer.Attached -> FirstPin.Radio(policy.radio, answer.pin, answer.states)
                         is RadioAnswer.Unavailable ->
                             raise(Raised.RadioUnavailable(policy.radio, answer.reason), QuicCloseCircumstance.HandshakeFailed)

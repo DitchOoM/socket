@@ -3,9 +3,9 @@ package com.ditchoom.socket.quic
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.flow.AddressedDatagramChannel
 import com.ditchoom.buffer.flow.ExperimentalDatagramApi
-import com.ditchoom.socket.SSLSocketException
 import com.ditchoom.socket.SocketUnknownHostException
 import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.quic.core.edge.ConnectDeadline
 import com.ditchoom.socket.quic.core.edge.CoreQuicConnection
 import com.ditchoom.socket.quic.core.edge.connectOnTheCore
 import com.ditchoom.socket.quic.core.edge.connectOverLent
@@ -122,15 +122,18 @@ suspend fun <R> serveQuicOnCore(
     }
 
 /**
- * A raced connect on the core, its every outcome a value: the end of the last candidate's attempt, the alert a refused
- * server certificate was closed with, or no usable path for a name with no address or no route.
+ * A raced connect on the core, its every outcome a value: the end of the last candidate's attempt (a refused server
+ * certificate's with the check's reason), or no usable path for a name with no address or no route.
  */
 private suspend fun connected(
     peer: QuicPeer,
     options: QuicOptions,
     transport: TransportConfig,
     timeout: Duration,
-): QuicConnect<CoreQuicConnection> = answered { connectOnTheCore(peer, options, transport, timeout, BufferFactory.network()) }
+): QuicConnect<CoreQuicConnection> =
+    answered {
+        connectOnTheCore(peer, options, transport, ConnectDeadline.after(timeout), BufferFactory.network())
+    }
 
 /**
  * `connectQuic` over [channel] on the core: a channel the caller bound and keeps, such as the QUIC branch of a port it
@@ -146,7 +149,10 @@ suspend fun connectQuicOnCore(
     serverName: String,
     options: QuicOptions,
     timeout: Duration,
-): QuicConnect<QuicConnection> = answered { connectOverLent(channel, peer, serverName, options, timeout, BufferFactory.network()) }
+): QuicConnect<QuicConnection> =
+    answered {
+        connectOverLent(channel, peer, serverName, options, ConnectDeadline.after(timeout), BufferFactory.network())
+    }
 
 /**
  * `serveQuic` over [channel] on the core: the listener reads and writes a channel the caller bound and keeps, runs with
@@ -175,8 +181,6 @@ private suspend fun answered(connect: suspend () -> QuicConnect<CoreQuicConnecti
         QuicConnect.Failed(ended.end)
     } catch (refused: QuicRefusedException) {
         QuicConnect.Refused(refused.refusal)
-    } catch (rejected: SSLSocketException) {
-        QuicConnect.Failed(QuicConnectionEnd.ByLocal(closingErrorOf(rejected)))
     } catch (unknown: SocketUnknownHostException) {
         QuicConnect.Failed(QuicConnectionEnd.NoUsablePath)
     } catch (unrouted: UnresolvedRouteSourceException) {
