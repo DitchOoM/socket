@@ -71,6 +71,7 @@ expect "job-level evidence section" "$out" "### Evidence (1)"
 expect "crash log linked" "$out" '- 🔗 crash: [`native-crash-linux`](https://github.com/o/r/actions/runs/9/artifacts/13) · `mod-a/build/jvm-logs/hs_err_pid123.log`'
 expect "job log link" "$out" "[Job log](https://github.com/o/r/actions/runs/9/job/5)"
 expect "artifact link" "$out" '[`test-reports-jvm`](https://github.com/o/r/actions/runs/9/artifacts/11)'
+refute "another test in the class does not get the trace" "$(sed -n '/timesOut<\/code>/,/<\/details>/p' <<<"$out")" "EchoTests-echoesLarge.trace"
 refute "a pass is not a failure entry" "$out" "echoesOneByte"
 first_section="$(grep -n '^### ' <<<"$out" | head -1)"
 expect "failures come first" "$first_section" "Failures (2)"

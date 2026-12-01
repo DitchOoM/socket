@@ -24,8 +24,7 @@ Layout, always in this order, an empty section omitted:
   legend, then a collapsed machine-readable block.
 
 Evidence: files under root that explain a failure (flight recordings, Perfetto/systrace, JFR, qlog, keylog,
-hs_err/tombstones, logcat, simulator logs, test reports). A failure lists those whose path names its class or
-method, the paths its message names, and the files a build/flight-recordings/manifest.json (array) or manifest.jsonl (one object per line) lists for it
+hs_err/tombstones, logcat, simulator logs, test reports). A failure lists those whose file name contains its method name, the paths its message names, and the files a build/flight-recordings/manifest.json (array) or manifest.jsonl (one object per line) lists for it
 ([{"test": id, "lane": str, "files": [path, ...]}]; absent is fine). The rest go under Evidence.
 
 Machine-readable record (schema 1), the same JSON in the summary block and in json-out:
@@ -243,7 +242,7 @@ def evidence_for(ident, message, files, manifest, a, artifacts):
     paths = {}
     for kind, rel in files:
         base = os.path.basename(rel)
-        if (simple and simple in base) or (method and len(method) > 3 and method in base):
+        if len(method) > 3 and method in base:
             paths[rel] = kind
     for e in manifest:
         if e.get("test") in (ident, f"{simple}.{method}"):
@@ -367,7 +366,9 @@ def render(a):
     if job_evidence:
         out += [f"### Evidence ({len(job_evidence)})", ""]
         out += [show_evidence(e) for e in job_evidence[:30]]
-        out += [f"- and {len(job_evidence) - 30} more in the artifacts above" if len(job_evidence) > 30 else "", ""]
+        if len(job_evidence) > 30:
+            out += [f"- and {len(job_evidence) - 30} more in the artifacts above"]
+        out += [""]
     if unreadable:
         out += ["⚠️ Could not parse: " + ", ".join(f"`{u}`" for u in unreadable[:5]), ""]
     out += [LEGEND, ""]
