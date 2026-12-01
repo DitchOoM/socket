@@ -3,6 +3,7 @@ package com.ditchoom.socket.http3
 import com.ditchoom.socket.http3.codec.Http3StreamId
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicConnectionEnd
+import com.ditchoom.socket.quic.QuicStreamReadError
 import kotlin.time.Duration
 
 /**
@@ -48,6 +49,21 @@ sealed interface Http3TransportFailure {
         val bytesTaken: Long,
     ) : Http3TransportFailure {
         override fun toString(): String = "WriteDeadlinePassed(${streamId.id}, $bytesTaken)"
+    }
+
+    /** A read on [streamId] after this side stopped reading it (STOP_SENDING) or reset it: nothing more is read. */
+    class ReadingStopped(
+        val streamId: Http3StreamId,
+    ) : Http3TransportFailure {
+        override fun toString(): String = "ReadingStopped(${streamId.id})"
+    }
+
+    /** QUIC refused a read on [streamId] as [error] says: another read was out on the stream, say. */
+    class ReadRefused(
+        val streamId: Http3StreamId,
+        val error: QuicStreamReadError,
+    ) : Http3TransportFailure {
+        override fun toString(): String = "ReadRefused(${streamId.id}, $error)"
     }
 
     /** The peer's stream limit stayed reached for as long as the connection's stream-open policy waits. */

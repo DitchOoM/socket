@@ -139,6 +139,8 @@ class Http3ServerConnection internal constructor(
                 is Http3TransportFailure.ReadDeadlinePassed,
                 is Http3TransportFailure.WriteDeadlinePassed,
                 Http3TransportFailure.OpenDeadlinePassed,
+                is Http3TransportFailure.ReadingStopped,
+                is Http3TransportFailure.ReadRefused,
                 -> throw e
             }
         }
@@ -309,6 +311,8 @@ class Http3ServerConnection internal constructor(
                 is Http3TransportFailure.PeerStopped,
                 is Http3TransportFailure.WriteDeadlinePassed,
                 Http3TransportFailure.OpenDeadlinePassed,
+                is Http3TransportFailure.ReadingStopped,
+                is Http3TransportFailure.ReadRefused,
                 -> throw e
             }
         } catch (e: CancellationException) {

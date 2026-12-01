@@ -823,6 +823,8 @@ class Http3Connection private constructor(
                 is Http3TransportFailure.PeerStopped,
                 is Http3TransportFailure.WriteDeadlinePassed,
                 Http3TransportFailure.OpenDeadlinePassed,
+                is Http3TransportFailure.ReadingStopped,
+                is Http3TransportFailure.ReadRefused,
                 -> throw e
             }
         } catch (e: CancellationException) {
@@ -1062,6 +1064,7 @@ class Http3Connection private constructor(
     ) {
         var entry: PushEntry? = null
         var responseOwnsProcessor = false
+        var streamOwner = PushStreamOwner.Handler
         try {
             val pushId = Http3StreamReader(stream, processor).nextVarInt(config.readPolicy.toDeadline())
             validatePushId(pushId)
@@ -1075,7 +1078,11 @@ class Http3Connection private constructor(
             val response = readResponseHead(stream, Http3StreamReader(stream, processor), onPushPromise = null)
             responseOwnsProcessor = true
             entry.responseDeferred.complete(response)
-            awaitClosedOrEnded(response)
+            when (awaitClosedOrEnded(response)) {
+                PushPark.Closed -> Unit
+                // The bytes the connection still holds are the response's to read; its close is the application's.
+                PushPark.ConnectionEnded -> streamOwner = PushStreamOwner.Response
+            }
         } catch (e: Http3TransportException) {
             // The Push ID, or the response HEADERS after it, never came: name the stall, tell the peer (RFC 9114
             // §4.6), and fail the push that was waiting on it. Once the Push ID has arrived there is one; before
@@ -1088,6 +1095,8 @@ class Http3Connection private constructor(
                     is Http3TransportFailure.PeerStopped,
                     is Http3TransportFailure.WriteDeadlinePassed,
                     Http3TransportFailure.OpenDeadlinePassed,
+                    is Http3TransportFailure.ReadingStopped,
+                    is Http3TransportFailure.ReadRefused,
                     -> Http3StreamException(Http3Violation.PushStreamError(e))
                 }
             entry?.let { if (!it.responseDeferred.isCompleted) it.responseDeferred.completeExceptionally(failure) }
@@ -1098,23 +1107,31 @@ class Http3Connection private constructor(
             entry?.let { if (!it.responseDeferred.isCompleted) it.responseDeferred.completeExceptionally(ex) }
         } finally {
             if (!responseOwnsProcessor) processor.release()
-            stream.close()
+            when (streamOwner) {
+                PushStreamOwner.Handler -> stream.close()
+                PushStreamOwner.Response -> Unit
+            }
         }
     }
+
+    /** What woke a push stream's parked handler. */
+    private enum class PushPark { Closed, ConnectionEnded }
+
+    /** Who closes a push stream: its handler, or, once the connection ended under an unread response, nobody else. */
+    private enum class PushStreamOwner { Handler, Response }
 
     /**
      * Parks a push stream's handler until the application closes the pushed [response], or the connection ends: a
      * handler that outlived the connection would keep [QuicLink.handleStreams] from ever returning.
      */
-    private suspend fun awaitClosedOrEnded(response: Http3Response) =
+    private suspend fun awaitClosedOrEnded(response: Http3Response): PushPark =
         coroutineScope {
             val closed = async { response.awaitClosed() }
             val ended = async { link.awaitEnd() }
             select {
-                closed.onAwait { }
-                ended.onAwait { }
-            }
-            coroutineContext.cancelChildren()
+                closed.onAwait { PushPark.Closed }
+                ended.onAwait { PushPark.ConnectionEnded }
+            }.also { coroutineContext.cancelChildren() }
         }
 
     /**

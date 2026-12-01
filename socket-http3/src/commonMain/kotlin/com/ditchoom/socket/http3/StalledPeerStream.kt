@@ -49,6 +49,8 @@ internal suspend fun abandonIfStalled(
         is Http3TransportFailure.PeerStopped,
         is Http3TransportFailure.WriteDeadlinePassed,
         Http3TransportFailure.OpenDeadlinePassed,
+        is Http3TransportFailure.ReadingStopped,
+        is Http3TransportFailure.ReadRefused,
         -> Unit
     }
 }

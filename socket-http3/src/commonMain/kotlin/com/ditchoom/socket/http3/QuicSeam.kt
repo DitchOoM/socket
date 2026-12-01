@@ -24,8 +24,10 @@ import com.ditchoom.socket.quic.QuicIncomingStream
 import com.ditchoom.socket.quic.QuicReceiveStream
 import com.ditchoom.socket.quic.QuicSendStream
 import com.ditchoom.socket.quic.QuicStream
+import com.ditchoom.socket.quic.QuicStreamClosedException
 import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.QuicStreamOrigin
+import com.ditchoom.socket.quic.QuicStreamReadException
 import com.ditchoom.socket.quic.ScopedRead
 import com.ditchoom.socket.quic.StreamOpen
 import com.ditchoom.socket.quic.StreamWrite
@@ -147,10 +149,16 @@ internal class H3Stream private constructor(
         receive: QuicReceiveStream,
         deadline: Duration,
     ): ReadResult =
-        receive.read(readPolicyFor(deadline)) { lent -> copyOf(lent) }.fold(
-            { ReadResult.Data(it) },
-            { why -> noData(why, deadline) },
-        )
+        try {
+            receive.read(readPolicyFor(deadline)) { lent -> copyOf(lent) }.fold(
+                { ReadResult.Data(it) },
+                { why -> noData(why, deadline) },
+            )
+        } catch (stopped: QuicStreamClosedException) {
+            throw Http3TransportException(Http3TransportFailure.ReadingStopped(streamId.toHttp3StreamId()))
+        } catch (refused: QuicStreamReadException) {
+            throw Http3TransportException(Http3TransportFailure.ReadRefused(streamId.toHttp3StreamId(), refused.error))
+        }
 
     private fun copyOf(lent: ReadBuffer): ReadBuffer {
         val copy = copies.allocate(lent.remaining().coerceAtLeast(1))

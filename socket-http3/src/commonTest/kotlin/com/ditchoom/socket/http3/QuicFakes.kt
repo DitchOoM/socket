@@ -31,9 +31,9 @@ import com.ditchoom.socket.quic.QuicStatsRead
 import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.QuicStreamClosedException
 import com.ditchoom.socket.quic.QuicStreamId
-import com.ditchoom.socket.quic.QuicStreamSide
 import com.ditchoom.socket.quic.QuicStreamOrigin
 import com.ditchoom.socket.quic.QuicStreamReceiver
+import com.ditchoom.socket.quic.QuicStreamSide
 import com.ditchoom.socket.quic.QuicWireConnectionId
 import com.ditchoom.socket.quic.ScopedRead
 import com.ditchoom.socket.quic.StreamOpen

@@ -183,6 +183,8 @@ internal class Http3LoopbackServer(
                 is Http3TransportFailure.ReadDeadlinePassed,
                 is Http3TransportFailure.WriteDeadlinePassed,
                 Http3TransportFailure.OpenDeadlinePassed,
+                is Http3TransportFailure.ReadingStopped,
+                is Http3TransportFailure.ReadRefused,
                 -> Unit
             }
         } catch (e: CancellationException) {
