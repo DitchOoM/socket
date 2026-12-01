@@ -273,4 +273,3 @@ internal class MoveHold(
             is HeldMove.None, is HeldMove.Unconfirmed -> Unit
         }
 }
-

@@ -66,7 +66,11 @@ class MoveWaitingTests {
     fun aMoveWaitingForASpareIdLeavesThePathCalm() {
         val paths = stubClientPaths(QuicheConnRef(StubQuicheApi(), QuicheConn(1L)))
         val client = (paths as Paths.Client).paths
-        assertEquals(Want.Waiting, client.want(Nanos(0L), MoveWanted(OTHER, RttPrior.CONFIGURED), MoveGate.Open), "precondition: the move waits")
+        assertEquals(
+            Want.Waiting,
+            client.want(Nanos(0L), MoveWanted(OTHER, RttPrior.CONFIGURED), MoveGate.Open),
+            "precondition: the move waits",
+        )
         assertEquals(PathCalm.Settled, paths.calm(), "a move waiting for a spare id turned the ACK hold off")
         assertEquals(PeerAddress.Validated, paths.address())
     }
