@@ -91,6 +91,7 @@ internal class ServerCheck(
      * the check's verdict, even where the server's own close ended the connection first.
      */
     private suspend fun endRefused(refusal: ServerCertificateRefusal): Nothing {
+        connection.edge.serverRefused()
         conn.submit(ServerCheckRefused(refusal), CallerPlace.HandToLoop)
         connection.edge.closed.await()
         raise(Raised.ConnEnded(ConnEnd.ServerCertificateRefused(refusal)), QuicCloseCircumstance.HandshakeFailed)

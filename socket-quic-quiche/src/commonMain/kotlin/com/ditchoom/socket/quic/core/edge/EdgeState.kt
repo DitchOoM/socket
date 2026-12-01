@@ -87,6 +87,8 @@ internal class EdgeState(
     private val sight: NetworkSight = NetworkSight.Unobserved,
     /** A server's: when its handler is handed the connection. */
     private val handover: Handover = Handover.AtEstablished,
+    /** A client's: whether its tickets wait for its check of the server. */
+    ticketWait: TicketWait = TicketWait.None,
 ) : ConnSink {
     private val endCell = AtomicReference<EdgeEnd>(EdgeEnd.Open)
     val state = MutableStateFlow<QuicConnectionState>(QuicConnectionState.Handshaking)
@@ -108,7 +110,7 @@ internal class EdgeState(
     val ticket = MutableStateFlow<QuicSessionTicketState>(QuicSessionTicketState.NotIssued)
 
     /** A client's: where its tickets wait for the check of its server. */
-    private val tickets = TicketGate(::kept)
+    private val tickets = TicketGate(ticketWait, ::kept)
 
     /**
      * What the connection still holds for its readers once it closed: the streams the end held something for, and those
@@ -181,6 +183,9 @@ internal class EdgeState(
     /** A client's: its server passed its check, so its tickets are kept and published. */
     fun serverPassed() = tickets.passed()
 
+    /** A client's: its server was refused, so no ticket of it is kept. */
+    fun serverRefused() = tickets.refused()
+
     private fun kept(issued: QuicSessionTicket) {
         home.keep(issued)
         ticket.value = QuicSessionTicketState.Issued(issued)
@@ -204,7 +209,6 @@ internal class EdgeState(
         handshake: HandshakeFate,
     ) {
         val ended = EdgeEnd.Ended(end, held, outcome, handshake, sight.atEnd())
-        tickets.refused()
         when (handshake) {
             is HandshakeFate.Completed -> settled(handshake.facts)
             is HandshakeFate.NotCompleted -> Unit

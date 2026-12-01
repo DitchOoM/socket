@@ -97,7 +97,10 @@ internal class ClientParts(
 
     /** The server's certificates the handshake copies for the connect's check. */
     val chain = KeptChain()
-    private val edge = EdgeState(alpn.owner, capture, w.tickets, ChainHome.Kept(chain), w.sight)
+
+    /** Whether the connect checks the server's chain after the handshake, and so copies it. */
+    private val chainSource = chainSourceOf(w.options, w.memory.factory())
+    private val edge = EdgeState(alpn.owner, capture, w.tickets, ChainHome.Kept(chain), w.sight, ticketWait = ticketWaitOf(chainSource))
 
     /** What the connection's silence watch says of its path, and which socket carries it: both wake its network feed. */
     val news = PathNewsCell()
@@ -142,7 +145,7 @@ internal class ClientParts(
                     w.tokens,
                     ask,
                     w.access,
-                    chainSourceOf(w.options, w.memory.factory()),
+                    chainSource,
                     SilenceRule(w.silence, probeCapOf(w.options), news),
                     earlyPlanOf(QuicheConnRef(w.api, w.handle), w.offer, w.options.resumption, nativeOf(w.memory.factory())),
                 ),
