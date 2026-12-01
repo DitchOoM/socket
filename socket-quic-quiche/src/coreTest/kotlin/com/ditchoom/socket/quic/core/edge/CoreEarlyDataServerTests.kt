@@ -137,8 +137,8 @@ class CoreEarlyDataServerTests {
         }
 
     @Test
-    fun theListenersHandlerStartsAtAcceptedEarlyDataAndAnswersAReplaySafeStreamBeforeTheHandshakeCompletes() =
-        coreTest("CoreEarlyDataServerTests.theListenersHandlerStartsAtAcceptedEarlyDataAndAnswersAReplaySafeStreamBeforeTheHandshakeCompletes") {
+    fun aListenerHandlerAnswersAReplaySafeEarlyStreamBeforeTheHandshakeCompletes() =
+        coreTest("CoreEarlyDataServerTests.aListenerHandlerAnswersAReplaySafeEarlyStreamBeforeTheHandshakeCompletes") {
             withTimeout(60.seconds) {
                 withHeldServer { server, hold ->
                     val origins = Channel<QuicStreamOrigin>(Channel.UNLIMITED)
