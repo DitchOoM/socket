@@ -46,7 +46,9 @@ internal object RecvInfoLifecycleGuard {
                 appendLine(banner)
                 appendLine(violation.message)
                 appendLine("freed by thread [${violation.freed.thread}] at:")
-                violation.freed.stack.take(STACK_DEPTH).forEach { appendLine("    at $it") }
+                violation.freed.stack
+                    .take(STACK_DEPTH)
+                    .forEach { appendLine("    at $it") }
                 appendLine("offending access on thread [${Thread.currentThread().name}] at:")
                 Throwable().stackTrace.take(STACK_DEPTH).forEach { appendLine("    at $it") }
                 append(banner)

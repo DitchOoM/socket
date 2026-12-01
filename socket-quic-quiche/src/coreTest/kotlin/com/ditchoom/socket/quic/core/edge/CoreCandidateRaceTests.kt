@@ -110,7 +110,10 @@ class CoreCandidateRaceTests {
                         listOf(QuicEndpoint(v4(BLACKHOLE), listener.port), QuicEndpoint(v4(LOOPBACK), listener.port)),
                         "localhost",
                     )
-                val connected = assertIs<QuicConnect.Connected<QuicConnection>>(connectQuicOnCore(peer, options, TransportConfig(), 30.seconds))
+                val connected =
+                    assertIs<QuicConnect.Connected<QuicConnection>>(
+                        connectQuicOnCore(peer, options, TransportConfig(), 30.seconds),
+                    )
                 val race = assertIs<QuicCandidateRace.Raced>(connected.race, "two candidates were offered, so this was a race")
                 assertIs<QuicCandidateLoss.Abandoned>(race.lost.single(), "the blackhole was still handshaking when loopback won")
                 val ended = withTimeoutOrNull(ABANDON_BOUND) { while (endedClients() == 0) delay(10) }
