@@ -22,6 +22,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -217,7 +218,7 @@ class AndroidQuicMigrationTests {
                     }
                 }
             assertTheBlockDroppedTheAppsDatagrams()
-            assertEquals<ScopedRead.NoData>(ScopedRead.End.ConnectionEnded(QuicConnectionEnd.IdleTimeout), ended)
+            assertEquals<QuicConnectionEnd>(QuicConnectionEnd.IdleTimeout, assertIs<ScopedRead.End.ConnectionEnded>(ended).end)
         }
 
     @Test
