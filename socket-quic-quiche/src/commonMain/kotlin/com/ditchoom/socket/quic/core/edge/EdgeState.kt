@@ -7,7 +7,6 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.socket.quic.EarlyDataAcceptance
 import com.ditchoom.socket.quic.HandlerStart
 import com.ditchoom.socket.quic.HandshakeRecord
-import com.ditchoom.socket.quic.LeafCert
 import com.ditchoom.socket.quic.NetworkAtClose
 import com.ditchoom.socket.quic.QuicCloseCircumstance
 import com.ditchoom.socket.quic.QuicConnectionState
@@ -57,12 +56,6 @@ internal sealed interface EdgeEnd {
     ) : EdgeEnd
 }
 
-/**
- * When a server hands a connection to its handler: once its client's 0-RTT is accepted, or only once the handshake
- * completed, for a server that verifies its clients, so the facts the handler is given carry the verified leaf.
- */
-internal enum class Handover { AtEarlyData, AtEstablished }
-
 /** A stream the peer opened, and whether it arrived before the handshake completed. */
 internal class PeerStream(
     val id: Long,
@@ -85,8 +78,6 @@ internal class EdgeState(
     private val chain: ChainHome,
     /** What the connection sees of its network, read once as it ends. */
     private val sight: NetworkSight = NetworkSight.Unobserved,
-    /** A server's: when its handler is handed the connection. */
-    private val handover: Handover = Handover.AtEstablished,
     /** A client's: whether its tickets wait for its check of the server. */
     ticketWait: TicketWait = TicketWait.None,
 ) : ConnSink {
@@ -141,13 +132,8 @@ internal class EdgeState(
     override fun earlyData(report: EarlyReport) {
         val alpn = alpnOf(report.alpnLength)
         earlyData.value = EarlyDataAcceptance.Accepted(alpn, report.resumption)
-        when (handover) {
-            Handover.AtEarlyData -> {
-                handshake.value = HandshakeRecord.Settled(alpn, report.resumption, LeafCert.NotPresented)
-                start.value = HandlerStart.Now
-            }
-            Handover.AtEstablished -> Unit
-        }
+        handshake.value = HandshakeRecord.Settled(alpn, report.resumption, report.leaf)
+        start.value = HandlerStart.Now
     }
 
     override fun incoming(
