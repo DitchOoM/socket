@@ -197,7 +197,7 @@ private fun composed(
                     is DatagramRule.Off -> Datagrams.Off
                     is DatagramRule.On ->
                         Datagrams.On(
-                            DatagramBox(q, r.bound, r.incoming, memory.factory, counts),
+                            DatagramBox(q, r.bound, r.incoming, memory.factory, counts, side.datagramGate()),
                             r.sender(q, memory.factory, clock, counts),
                         )
                 },
@@ -243,6 +243,13 @@ private fun flightOrigin(
     capture: TraceCapture,
     now: Nanos,
 ): Long = capture.recordOr(now.value) { now.value - it.now().inWholeNanoseconds }
+
+/** A server's datagrams wait for its handshake: one sent as 0-RTT reaches no receiver of a handshake that never completes. */
+private fun ConnSide.datagramGate(): DatagramGate =
+    when (this) {
+        is ConnSide.Client -> DatagramGate.Open
+        is ConnSide.Server -> DatagramGate.UntilHandshake
+    }
 
 private fun ConnSide.chainSource(): ChainSource =
     when (this) {

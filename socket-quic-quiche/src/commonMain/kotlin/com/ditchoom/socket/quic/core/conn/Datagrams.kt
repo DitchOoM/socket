@@ -9,6 +9,9 @@ import com.ditchoom.socket.quic.core.time.Nanos
 /** The room a received datagram is read into: more than any datagram the endpoint's sockets receive. */
 internal const val DATAGRAM_ROOM = 1350
 
+/** Whether a connection's received datagrams reach its receivers: at once, or, a server's, once its handshake completed. */
+internal enum class DatagramGate { Open, UntilHandshake }
+
 /** Whether a parked receive still wants a datagram. */
 internal enum class Interest { Wanted, Withdrawn }
 
@@ -69,6 +72,13 @@ internal fun Datagrams.counted(read: QuicStatsRead) =
     when (this) {
         is Datagrams.Off -> Unit
         is Datagrams.On -> box.counted(read)
+    }
+
+/** Inside, at [now]: the handshake's completion was reported, so held datagrams reach their receivers. */
+internal fun Datagrams.opened(now: Nanos) =
+    when (this) {
+        is Datagrams.Off -> Unit
+        is Datagrams.On -> box.opened(now)
     }
 
 /** Inside: quiche has read a datagram, at [now]. */

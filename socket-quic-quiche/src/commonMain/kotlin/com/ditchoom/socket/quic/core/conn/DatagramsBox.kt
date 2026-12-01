@@ -36,7 +36,8 @@ private sealed interface BatchReader {
  * received but neither read out nor held. A receive is answered from quiche straight into its own memory, else parks
  * until a datagram arrives. A batch receive is lent at most [LEND_WINDOW] datagrams, read into slots the box keeps and
  * read in place, and gives them back as the next batch is lent. One past [incoming] is dropped, counted, when it would
- * be delivered.
+ * be delivered. Behind a [DatagramGate.UntilHandshake] nothing is taken from quiche until the handshake's completion was
+ * reported ([opened]), so no datagram that travelled as 0-RTT reaches a receiver of a handshake that never completes.
  */
 @Confined
 internal class DatagramBox(
@@ -45,6 +46,7 @@ internal class DatagramBox(
     incoming: AgeBound,
     private val factory: BufferFactory,
     private val counts: ConnCounts,
+    private var gate: DatagramGate,
 ) {
     private val spare = ArrayDeque<Slot>()
     private val lentOut = ArrayDeque<Slot>()
@@ -62,13 +64,15 @@ internal class DatagramBox(
         waiter: DatagramWaiter,
         now: Nanos,
     ): Receipt =
-        when (pull(waiter, now)) {
-            Pulled.Got -> Receipt.Delivered
-            Pulled.Nothing -> {
-                waiting.addLast(waiter)
-                Receipt.Parked
-            }
+        when (gate) {
+            DatagramGate.Open -> if (pull(waiter, now) == Pulled.Got) Receipt.Delivered else parked(waiter)
+            DatagramGate.UntilHandshake -> parked(waiter)
         }
+
+    private fun parked(waiter: DatagramWaiter): Receipt {
+        waiting.addLast(waiter)
+        return Receipt.Parked
+    }
 
     fun withdraw(waiter: DatagramWaiter) {
         waiting.remove(waiter)
@@ -83,7 +87,11 @@ internal class DatagramBox(
         now: Nanos,
     ): Receipt {
         while (lentOut.isNotEmpty()) spare.addLast(lentOut.removeFirst())
-        var left = held(now)
+        var left =
+            when (gate) {
+                DatagramGate.Open -> held(now)
+                DatagramGate.UntilHandshake -> 0
+            }
         while (left > 0 && lentOut.size < LEND_WINDOW) {
             left--
             val slot =
@@ -145,6 +153,12 @@ internal class DatagramBox(
         }
     }
 
+    /** The handshake's completion was reported, at [now]: what quiche holds reaches the receives from here on. */
+    fun opened(now: Nanos) {
+        gate = DatagramGate.Open
+        drain(now)
+    }
+
     /** The datagram slots the box holds, spare and lent: [DATAGRAM_ROOM] bytes each. */
     fun slotsHeld(): Int = spare.size + lentOut.size
 
@@ -153,6 +167,10 @@ internal class DatagramBox(
      * batch is told datagrams arrived, so it is lent them when it runs again, after the pass's reads.
      */
     fun drain(now: Nanos) {
+        when (gate) {
+            DatagramGate.Open -> Unit
+            DatagramGate.UntilHandshake -> return
+        }
         when (val parked = reader) {
             is BatchReader.Parked ->
                 if (q.api.hasReadableDgram(q.handle)) {
