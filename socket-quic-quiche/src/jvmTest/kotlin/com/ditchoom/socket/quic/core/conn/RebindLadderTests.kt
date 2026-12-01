@@ -10,6 +10,7 @@ import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.life.QuicheConnRef
 import com.ditchoom.socket.quic.core.loop.Via
 import com.ditchoom.socket.quic.core.path.MoveWanted
+import com.ditchoom.socket.quic.core.path.NextRung
 import com.ditchoom.socket.quic.core.path.PathNews
 import com.ditchoom.socket.quic.core.path.PathNewsCell
 import com.ditchoom.socket.quic.core.path.PathSilence
@@ -25,9 +26,12 @@ import com.ditchoom.socket.quic.core.time.RttPrior
 import com.ditchoom.socket.quic.core.time.Span
 import com.ditchoom.socket.quic.core.udp.ArrivedOn
 import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
+import com.ditchoom.socket.quic.core.udp.PinHandle
+import com.ditchoom.socket.quic.core.udp.Pinning
 import com.ditchoom.socket.quic.core.udp.ReceiveBatch
 import com.ditchoom.socket.quic.core.udp.ReceiveBatchResult
 import com.ditchoom.socket.quic.core.udp.ReceiveBuffer
+import com.ditchoom.socket.quic.core.udp.SocketPin
 import com.ditchoom.socket.quic.core.udp.SocketTicket
 import com.ditchoom.socket.testkit.trace.TraceEvent
 import com.ditchoom.socket.testkit.trace.TraceSink
@@ -35,6 +39,7 @@ import com.ditchoom.socket.transport.NetworkId
 import com.ditchoom.socket.transport.NetworkKind
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -386,6 +391,78 @@ class RebindLadderTests {
         watch.migrated(Nanos(at))
         assertEquals(PathNews.Answering, cell.read(), "the migration left the old path's silence standing")
         assertEquals(PathNews.Answering, watch.now())
+    }
+
+    /**
+     * A standby link the ladder owed no rung toward is news: asked at once, on a fresh ladder and on a rested one whose
+     * next rung is still far off, and in place of a default-route move still open.
+     */
+    @Test
+    fun aStandbyLinkNewToTheLadderIsAskedAtOnce() {
+        val fresh = Fixture()
+        fresh.goSilent()
+        fresh.work(RebindWork(standbyWant()))
+        assertEquals(1, fresh.opens(), "a fresh ladder held the standby link back")
+
+        val replacing = Fixture()
+        replacing.goSilent()
+        replacing.rebind()
+        assertEquals(1, replacing.opens(), "precondition: a default-route move is open")
+        replacing.work(RebindWork(standbyWant()))
+        assertEquals(2, replacing.opens(), "the standby link waited behind the default route's open move")
+
+        val rested = Fixture(Opens.Refused)
+        rested.goSilent()
+        rested.rebind()
+        rested.runFor(5.seconds)
+        rested.arrive()
+        rested.goSilent()
+        val before = rested.opens()
+        rested.work(RebindWork(standbyWant()))
+        assertEquals(before + 1, rested.opens(), "a rested ladder held the standby link to its next rung")
+    }
+
+    /** A standby link the ladder already owes a rung toward keeps the ladder's backoff: asked again, it waits its rung. */
+    @Test
+    fun aStandbyLinkTheLadderOwesKeepsItsBackoff() {
+        val f = Fixture(Opens.Refused)
+        f.goSilent()
+        f.work(RebindWork(standbyWant()))
+        assertEquals(1, f.opens())
+        f.work(RebindWork(standbyWant()))
+        assertEquals(1, f.opens(), "a standby link asked again skipped the ladder's backoff")
+        assertTrue("RebindHeld" in f.marks(), "the flight says why: ${f.marks()}")
+    }
+
+    /** A standby link's rung is followed by the default route's while the path stays silent. */
+    @Test
+    fun aStandbyRungIsFollowedByTheDefaultRoutesWhileThePathStaysSilent() {
+        val f = Fixture(Opens.Refused)
+        f.goSilent()
+        f.work(RebindWork(standbyWant(then = NextRung.Then(MoveWanted(OTHER, RttPrior.CONFIGURED)))))
+        f.runFor(1.seconds)
+        val wanted = f.asks.filterIsInstance<SocketAsk.OpenBeside>().map { it.wanted }
+        assertTrue(wanted.size >= 2, "no rung after the standby link's")
+        assertIs<SocketPin.Network>(wanted[0].pin)
+        assertIs<SocketPin.Default>(wanted[1].pin, "the rung after a refused standby link was pinned again")
+        assertEquals(OTHER, wanted[1].bind)
+    }
+
+    private fun standbyWant(then: NextRung = NextRung.Same): MoveWanted {
+        val cellular = NetworkId.Link(NetworkKind.Cellular, 2L)
+        return MoveWanted(
+            PORT_ZERO,
+            RttPrior.CONFIGURED,
+            cellular,
+            cellular,
+            SocketPin.Network(
+                cellular,
+                PinHandle {
+                    Pinning.Pinned
+                },
+            ),
+            next = then,
+        )
     }
 
     /** What the rig's loop answers an open with. */

@@ -59,18 +59,24 @@ class OptionVerdictTests {
         }
     }
 
-    /** Where no standby link can be held, keeping one is refused typed; where one can, it is honoured. */
+    /**
+     * Keeping a standby link is honoured only by a connection that moves on its own, where the runtime holds one and the
+     * platform has not refused it; anywhere else it is refused typed, as a change asked later is.
+     */
     @Test
     fun everyStandbyLinkIsDecidedWhateverTheMigrationPolicy() {
         val holdable = StandbySource.Holdable { throw AssertionError("a verdict takes no hold") }
+        val refusedHere = StandbySource.Holdable({ Standing.Refused(QuicRefusal.StandbyLinkNotHeld) }) { throw AssertionError("no hold") }
         for (migration in listOf(MigrationPolicy.Automatic, MigrationPolicy.Manual, MigrationPolicy.Forbidden)) {
             for (link in listOf(StandbyLink.OnDemand, StandbyLink.KeepCellularReady)) {
-                val none = verdictOn(base.copy(standbyLink = link, migration = migration), StandbySource.None)
-                assertHonoured(verdictOn(base.copy(standbyLink = link, migration = migration), holdable))
-                when (link) {
-                    StandbyLink.OnDemand -> assertHonoured(none)
-                    StandbyLink.KeepCellularReady -> {
-                        assertEquals(QuicRefusal.StandbyLinkNotHeld, refusalOf(none))
+                val options = base.copy(standbyLink = link, migration = migration)
+                for (source in listOf(StandbySource.None, holdable, refusedHere)) {
+                    val verdict = verdictOn(options, source)
+                    val honoured = link == StandbyLink.OnDemand || (migration == MigrationPolicy.Automatic && source === holdable)
+                    if (honoured) {
+                        assertHonoured(verdict)
+                    } else {
+                        assertEquals(QuicRefusal.StandbyLinkNotHeld, refusalOf(verdict), "$link under $migration on $source")
                     }
                 }
             }

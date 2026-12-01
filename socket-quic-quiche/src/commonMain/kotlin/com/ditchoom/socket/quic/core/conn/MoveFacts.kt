@@ -105,6 +105,7 @@ internal fun ConnParts.want(
         Want.Moving -> Unit
         Want.Waiting -> flight.path(now, PathMark.Held)
         Want.NoUsablePath -> flight.path(now, PathMark.Refused)
+        Want.Skipped -> flight.path(now, PathMark.Skipped)
     }
     return want
 }

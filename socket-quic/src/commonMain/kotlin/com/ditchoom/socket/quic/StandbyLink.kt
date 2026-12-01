@@ -13,8 +13,11 @@ package com.ditchoom.socket.quic
  *
  * | Platform | [KeepCellularReady] | [OnDemand] |
  * |---|---|---|
- * | Android | holds a `ConnectivityManager.requestNetwork` for cellular + `INTERNET` while any such connection is open | nothing is requested |
- * | Apple, JVM, Linux | refused with [QuicRefusal.StandbyLinkNotHeld]: no standby link is held | nothing is requested |
+ * | Android, where a socket can be pinned to a network | holds a `ConnectivityManager.requestNetwork` for cellular + `INTERNET` while any such connection is open | nothing is requested |
+ * | Android's native socket stack, Apple, JVM, Linux | refused with [QuicRefusal.StandbyLinkNotHeld]: no socket can be pinned, so no standby link is held | nothing is requested |
+ *
+ * It is also refused under any [MigrationPolicy] but [MigrationPolicy.Automatic], and where the platform refused the
+ * request (a missing permission).
  *
  * A live connection changes its link with [QuicConnection.changeStandbyLink], for example [KeepCellularReady] while the
  * app is in the foreground and [OnDemand] in the background.
@@ -24,8 +27,9 @@ sealed interface StandbyLink {
      * On Android, keep cellular data attached while at least one connection with this policy is open,
      * move onto it as soon as the connection detects that its path has stopped answering, and move
      * back onto the platform's default link as soon as that link answers again. Where no standby link can be held
-     * (every platform but Android) a connect is refused with [QuicRefusal.StandbyLinkNotHeld], and
-     * [QuicConnection.changeStandbyLink] answers it.
+     * (see the table above) a connect is refused with [QuicRefusal.StandbyLinkNotHeld], and
+     * [QuicConnection.changeStandbyLink] answers the same. Changed to [OnDemand] while the standby link carries, the
+     * link is held until the way back to the default link validates, then released.
      *
      * **The way back.** The platform usually reports nothing when a link that went quiet for a few
      * seconds recovers, so the connection asks for itself: while it is on cellular and the platform
@@ -43,9 +47,9 @@ sealed interface StandbyLink {
      * when the last one closes.
      *
      * **Permission.** Requires `android.permission.CHANGE_NETWORK_STATE`, a normal permission that
-     * `com.ditchoom:network-monitor`'s manifest already declares. If an app strips it, the request is
-     * refused and the refusal is reported as a typed state on `CellularStandby.state`; migration then
-     * behaves as [OnDemand].
+     * `com.ditchoom:network-monitor`'s manifest already declares. If an app strips it, the platform refuses the
+     * request, and a later connect or [QuicConnection.changeStandbyLink] asking for this is refused with
+     * [QuicRefusal.StandbyLinkNotHeld].
      */
     data object KeepCellularReady : StandbyLink
 

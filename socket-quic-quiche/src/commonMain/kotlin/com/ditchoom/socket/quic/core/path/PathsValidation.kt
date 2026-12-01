@@ -89,7 +89,9 @@ internal class MoveValidation(
                         state.stands(Move.Probing(stranded.from, linked, stranded.retry.failed, q.cadenceFrom(now), stranded.toward))
                     }
                     is ProbeOutcome.Rejected -> {
-                        if (stranded.why == Unprobed.NoSpareId && probed.endsMove(hearing)) return PathStep.NoUsablePath
+                        if (stranded.why == Unprobed.NoSpareId && probed.endsMove(hearing) && stranded.toward.need == Need.Required) {
+                            return PathStep.NoUsablePath
+                        }
                         state.stands(stranded.again(q, now))
                     }
                 }

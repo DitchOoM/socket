@@ -36,22 +36,35 @@ class StandbyChangeTests {
         }
 
     /**
-     * OnDemand while the standby link carries releases the hold at once, and the connection stays on the standby link
-     * until its way back to the default route validates.
+     * OnDemand while the standby link carries keeps the hold until the way back to the default route validates: the
+     * platform tears the standby link down at the release, and released at once the path that carries would die. The
+     * hold is released once the default route carries, once.
      */
     @Test
-    fun keepToOnDemandWhileTheStandbyCarriesKeepsCarryingThenReturns() =
-        standbyRun { run ->
+    fun keepToOnDemandWhileTheStandbyCarriesKeepsCarryingThenReturns() {
+        lateinit var pair: VirtualPair
+        val standby = ScriptedStandby { pair.deadClientPorts += pair.clientPort() }
+        standbyRun(standby = standby) { run ->
+            pair = run.pair
             run.onStandby()
             run.pair.client.connection
                 .changeStandbyLink(StandbyLink.OnDemand)
-            run.pair.runFor(500.milliseconds())
-            assertEquals(1, run.standby.releases, "the hold was not released")
+            run.pair.runFor(5.seconds)
+            assertEquals(0, run.standby.releases, "the hold was released while the standby link carried")
             assertIs<SocketPin.Network>(run.carried.pin, "the change dropped the path that carries")
-            run.pair.defaultDark = false
-            run.pair.runUntil(within = 5.seconds) { run.carried.pin is SocketPin.Default }
-            assertEquals(1, run.standby.releases, "the hold was released twice")
+            assertIs<EdgeEnd.Open>(
+                run.pair.client.connection
+                    .end(),
+            )
+            run.returned()
+            run.pair.runFor(1.seconds)
+            assertEquals(1, run.standby.releases, "the hold was not released exactly once after the return")
+            assertIs<EdgeEnd.Open>(
+                run.pair.client.connection
+                    .end(),
+            )
         }
+    }
 
     /** OnDemand while a move onto the standby link is still being probed gives that move up: its socket is closed. */
     @Test
@@ -112,28 +125,16 @@ class StandbyChangeTests {
         }
     }
 
-    /** An ask never replaces a later one, whatever order their writes land in. */
-    @Test
-    fun aStaleAskIsANoOp() {
-        val asks = StandbyAsks(FeedWake(), StandbyLink.OnDemand)
-        val older = StandbyAsk(2L, StandbyLink.KeepCellularReady)
-        val newer = StandbyAsk(3L, StandbyLink.OnDemand)
-        asks.offer(newer)
-        asks.offer(older)
-        assertEquals<Long>(newer.ticket, asks.read().ticket, "an older ask replaced a newer one")
-        assertEquals<StandbyLink>(StandbyLink.OnDemand, asks.read().link)
-    }
-
     /** The feed takes each ask once: one OnDemand, read again at every later input, lets the standby link go once. */
     @Test
     fun anAskReadAgainIsTakenOnce() =
         standbyRun { run ->
             val target = CountingTarget(ClientFeed(run.pair.client.connection, run.pair.client.parts))
             val watch = StandbyWatch(target.standby, run.pair.feedTimer)
-            watch.take(this, target) { }
+            watch.take(this, target, run.carried) { }
             run.pair.client.connection
                 .changeStandbyLink(StandbyLink.OnDemand)
-            repeat(3) { watch.take(this, target) { } }
+            repeat(3) { watch.take(this, target, run.carried) { } }
             assertEquals(1, target.unpins, "the same ask was taken again")
             watch.release()
         }
@@ -144,6 +145,17 @@ class StandbyChangeTests {
         val change = StandbyDoor.Shut.change(StandbyLink.KeepCellularReady)
         assertEquals<QuicRefusal>(QuicRefusal.StandbyLinkNotHeld, assertIs<StandbyLinkChange.Refused>(change).refusal)
         assertIs<StandbyLinkChange.Asked>(StandbyDoor.Shut.change(StandbyLink.OnDemand))
+    }
+
+    /** A standby link the platform refused (a missing permission) is answered typed by a change, never asked. */
+    @Test
+    fun keepingAStandbyLinkThePlatformRefusedIsRefusedTyped() {
+        val refused = QuicRefusal.StandbyLinkNotHeld
+        val source = StandbySource.Holdable({ Standing.Refused(refused) }) { throw AssertionError("a refused link was held") }
+        val door = StandbyDoor.Open(StandbyAsks(FeedWake(), StandbyLink.OnDemand), source)
+        assertEquals<QuicRefusal>(refused, assertIs<StandbyLinkChange.Refused>(door.change(StandbyLink.KeepCellularReady)).refusal)
+        assertEquals(1L, door.asks.read().ticket, "a refused change was asked of the feed")
+        assertIs<StandbyLinkChange.Asked>(door.change(StandbyLink.OnDemand))
     }
 
     private enum class Ending { Graceful, Immediate, IdleTimeout, HandshakeFails }

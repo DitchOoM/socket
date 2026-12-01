@@ -1,13 +1,20 @@
 package com.ditchoom.socket.quic.core.edge
 
+import com.ditchoom.socket.InternetAccess
 import com.ditchoom.socket.LinkAddresses
+import com.ditchoom.socket.NetworkState
+import com.ditchoom.socket.quic.QuicheApi
+import com.ditchoom.socket.quic.QuicheConn
 import com.ditchoom.socket.quic.RouteSource
 import com.ditchoom.socket.quic.core.udp.SocketPin
+import com.ditchoom.socket.transport.NetworkId
+import com.ditchoom.socket.transport.NetworkKind
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -115,24 +122,86 @@ class StandbyLinkTests {
         }
 
     /**
-     * A standby link the io cannot pin is refused typed, and asked again on the ladder's backoff, never in a loop; the
-     * connection stays up.
+     * A standby link the io cannot pin is refused typed, and the silence's next rung goes down the default route: a
+     * fresh port there may still work. Nothing is asked in a loop, and the connection stays up.
      */
     @Test
-    fun aFailingStandbyLinkIsRetriedOnTheBackoffNotInALoop() =
+    fun aRefusedStandbyLinkLeavesTheSilenceToTheDefaultRouteAtTheNextRung() =
         standbyRun { run ->
             run.pair.refusePins = true
             run.pair.defaultDark = true
+            run.pair.runUntil(within = 30.seconds) { run.pinned >= 1 }
+            val refusedAt = run.pair.now()
+            run.pair.runUntil(within = 5.seconds) { run.pair.opensAsked >= 1 }
+            assertTrue(run.pair.now() - refusedAt <= ONE_RUNG, "the default route waited past the ladder's next rung")
+            assertIs<SocketPin.Default>(run.pair.pins.last(), "the rung after a refused standby link was not the default route")
+            val passes = run.pair.passes
+            val wakes = run.pair.feedTimer.wakes
             // Short of the idle timeout, which ends a connection no path carries.
-            run.pair.runFor(20.seconds)
-            assertTrue(run.pinned in 1..LADDER_RUNGS_IN_20S, "the standby link was asked ${run.pinned} times in 20 s")
-            assertEquals(0, run.pair.opensAsked, "a refused pin opened a socket")
+            run.pair.runFor(15.seconds)
+            assertTrue(run.pinned <= LADDER_RUNGS_IN_20S, "the standby link was asked ${run.pinned} times in 20 s")
+            assertTrue(run.pair.passes - passes < PASSES_IN_15S, "${run.pair.passes - passes} loop passes in 15 s")
+            assertTrue(run.pair.feedTimer.wakes - wakes < WAKES_IN_15S, "${run.pair.feedTimer.wakes - wakes} wakes in 15 s")
             assertIs<EdgeEnd.Open>(
                 run.pair.client.connection
                     .end(),
                 "a pin the io refuses ended the connection",
             )
         }
+
+    /**
+     * A standby link that attaches again as another network while the silence it served lasts is asked for again, at
+     * once: every later rung toward the first one would pin to a network that is gone.
+     */
+    @Test
+    fun aStandbyLinkThatAttachesAgainAsAnotherNetworkMidSilenceIsAskedAgain() =
+        standbyRun { run ->
+            run.pair.pinnedDark = true
+            run.pair.defaultDark = true
+            run.pair.runUntil(within = 30.seconds) { run.pinned >= 1 }
+            run.pair.pinnedDark = false
+            run.standby.attach(STANDBY_CELLULAR_AGAIN)
+            val attachedAt = run.pair.now()
+            run.pair.runUntil(within = 30.seconds) { run.carried.network == STANDBY_CELLULAR_AGAIN }
+            val askedAt = run.pair.now()
+            assertTrue(askedAt - attachedAt <= RETURN_BOUND.inWholeNanoseconds, "the new standby network waited ${askedAt - attachedAt} ns")
+            assertIs<SocketPin.Network>(run.carried.pin)
+        }
+
+    /** A standby link that detaches mid-silence is let go: the silence goes down the default route, and nothing is pinned. */
+    @Test
+    fun aStandbyLinkThatDetachesMidSilenceLeavesTheSilenceToTheDefaultRoute() =
+        standbyRun { run ->
+            run.pair.pinnedDark = true
+            run.pair.defaultDark = true
+            run.pair.runUntil(within = 30.seconds) { run.pinned >= 1 }
+            val pinned = run.pinned
+            run.standby.detach()
+            run.pair.runUntil(within = 5.seconds) { run.pair.pins.last() is SocketPin.Default }
+            run.pair.runFor(10.seconds)
+            assertEquals(pinned, run.pinned, "a detached standby link was asked for again")
+        }
+
+    /**
+     * Parked on the standby link, idle, with no spare connection id: the way back is optional, so a return that cannot
+     * be made is let pass, and the connection stays on the standby link that carries it.
+     */
+    @Test
+    fun aReturnWithNoSpareIdLeavesAnIdleConnectionUp() {
+        val spares = SpareIds()
+        standbyRun(options = STANDBY_OPTIONS.copy(idleTimeout = 10.minutes), clientApi = { spares.over(it) }) { run ->
+            run.onStandby()
+            run.stopEcho()
+            spares.none = true
+            run.pair.runFor(3.minutes)
+            assertIs<EdgeEnd.Open>(
+                run.pair.client.connection
+                    .end(),
+                "a way back that could not be made ended the connection",
+            )
+            assertIs<SocketPin.Network>(run.carried.pin)
+        }
+    }
 
     /**
      * A default link that stays dark leaves the connection on the standby link, which works, and is asked again on a
@@ -145,6 +214,8 @@ class StandbyLinkTests {
             run.onStandby()
             val times = ArrayList<Long>()
             var asked = run.unpinned
+            val passes = run.pair.passes
+            val wakes = run.pair.feedTimer.wakes
             val until = run.pair.now() + TEN_MINUTES
             while (run.pair.now() < until) {
                 run.pair.runFor(500.milliseconds)
@@ -161,19 +232,41 @@ class StandbyLinkTests {
             assertIs<SocketPin.Network>(run.carried.pin, "the connection left the working standby link")
             assertTrue(run.pair.mostClientSockets <= 2, "a third socket was held")
             assertTrue(run.pair.secondsClosed >= times.size - 1, "failed probes left their sockets open")
+            assertTrue(run.pair.passes - passes < PASSES_IN_10_MIN, "${run.pair.passes - passes} loop passes in 10 minutes")
+            assertTrue(run.pair.feedTimer.wakes - wakes < WAKES_IN_10_MIN, "${run.pair.feedTimer.wakes - wakes} wakes in 10 minutes")
         }
 
-    /** A change the platform reports restarts the return schedule from its first wait. */
+    /** A change of the platform's state restarts the return schedule from its first wait. */
     @Test
     fun aPlatformChangeWhileOnTheStandbyLinkRestartsTheReturnSchedule() =
         standbyRun { run ->
             run.onStandby()
             run.pair.runFor(120.seconds)
             val asked = run.unpinned
-            run.monitor.linkAddresses.value = LinkAddresses.Reported(emptyMap())
+            run.monitor.state.value = NetworkState.Routable(STANDBY_WIFI, InternetAccess.Unobserved)
             val changedAt = run.pair.now()
             run.pair.runUntil(within = 30.seconds) { run.unpinned > asked }
             assertTrue(run.pair.now() - changedAt <= RETURN_BOUND.inWholeNanoseconds, "the change did not restart the schedule")
+        }
+
+    /**
+     * Link addresses that change with the platform's state unchanged leave a decayed return schedule where it stood:
+     * right after a scheduled ask has failed, an address change asks nothing for the waits that follow.
+     */
+    @Test
+    fun linkAddressesChangingDoNotRestartTheReturnSchedule() =
+        standbyRun { run ->
+            run.onStandby()
+            run.pair.runFor(120.seconds)
+            val before = run.unpinned
+            run.pair.runUntil(within = 70.seconds) { run.unpinned > before }
+            val asked = run.unpinned
+            // The probe it asked fails and its socket closes: a restart now would ask again within a second.
+            val closed = run.pair.secondsClosed
+            run.pair.runUntil(within = 30.seconds) { run.pair.secondsClosed > closed }
+            run.monitor.linkAddresses.value = LinkAddresses.Reported(emptyMap())
+            run.pair.runFor(5.seconds)
+            assertEquals(asked, run.unpinned, "an address change restarted the decayed schedule")
         }
 
     /**
@@ -199,7 +292,28 @@ class StandbyLinkTests {
             run.pair.runFor(70.seconds)
             val afterHeld = askedAfterPark()
             assertTrue(afterHeld < afterFlap, "a return that held did not start the schedule over ($afterHeld)")
+            run.returned()
             assertEquals(3, run.pinned)
+        }
+
+    /**
+     * Ten blips, each moving onto the standby link and back: every return validates, so a connection keeps its way back
+     * for as long as it lives. Each move spends connection ids, which the peer must replace for it to go on.
+     */
+    @Test
+    fun tenBlipsEachMoveOntoTheStandbyLinkAndEveryReturnValidates() =
+        standbyRun { run ->
+            repeat(10) { blip ->
+                run.onStandby()
+                run.returned()
+                assertIs<EdgeEnd.Open>(
+                    run.pair.client.connection
+                        .end(),
+                    "blip $blip ended the connection",
+                )
+                run.pair.runFor(70.seconds)
+            }
+            assertEquals(10, run.pinned)
         }
 
     private companion object {
@@ -212,8 +326,29 @@ class StandbyLinkTests {
         /** The ladder's rungs in 20 s: 0, 0.25, 0.75, 1.75, 3.75, 7.75, 15.75 s, and one of slack. */
         const val LADDER_RUNGS_IN_20S = 8
 
+        /** The ladder's first rung after an ask, and a round trip of slack. */
+        const val ONE_RUNG = 400_000_000L
+
+        val STANDBY_CELLULAR_AGAIN = NetworkId.Link(NetworkKind.Cellular, 9L)
+
+        /** Far above what an echo every 250 ms costs, far below a loop spinning on a wake it never clears. */
+        const val PASSES_IN_15S = 20_000L
+        const val WAKES_IN_15S = 500L
+        const val PASSES_IN_10_MIN = 400_000L
+        const val WAKES_IN_10_MIN = 10_000L
+
         const val TEN_MINUTES = 600_000_000_000L
         const val MINUTE = 60_000_000_000L
         const val SLACK = 1_000_000_000L
     }
+}
+
+/** quiche's count of spare connection ids, read as none while [none] holds: a peer that replaced none of them. */
+internal class SpareIds {
+    @Volatile var none = false
+
+    fun over(api: QuicheApi): QuicheApi =
+        object : QuicheApi by api {
+            override fun connAvailableDcids(conn: QuicheConn): Long = if (none) 0L else api.connAvailableDcids(conn)
+        }
 }

@@ -234,6 +234,13 @@ internal class VirtualPair private constructor(
     /** Whether the client's sockets on the default route carry nothing, as a dark Wi-Fi link: pinned ones still carry. */
     var defaultDark = false
 
+    /** Whether the client's sockets pinned to a network carry nothing either, as a standby link that answers nothing. */
+    var pinnedDark = false
+
+    /** How many passes the pair's loops made, both ends: a bound on a long run's work. */
+    var passes = 0L
+        private set
+
     /** Whether the client's io refuses to pin a socket, as the native stack does. */
     var refusePins = false
 
@@ -261,6 +268,8 @@ internal class VirtualPair private constructor(
 
     /** Destination connection ids the client's quiche holds for paths it has not used. */
     fun clientSpareIds(): Long = api.connAvailableDcids(clientConn)
+
+    fun clientScidsLeft(): Long = api.connScidsLeft(clientConn)
 
     /** The port the client's socket is bound to now. */
     fun clientPort(): Int = clientKey.port
@@ -334,7 +343,10 @@ internal class VirtualPair private constructor(
     private fun passOf(
         loop: Loop,
         now: Nanos,
-    ): Long = loop.pass(now).fold({ Long.MAX_VALUE }, { it })
+    ): Long {
+        passes++
+        return loop.pass(now).fold({ Long.MAX_VALUE }, { it })
+    }
 
     /** The port a datagram arrives at the client on, or the client port it came from at the server; null when lost. */
     private fun deliveredTo(datagram: InFlight): Int? {
@@ -400,7 +412,8 @@ internal class VirtualPair private constructor(
                             is SendTarget.ConnectedPeer -> clientKey.port
                         }
                     }
-                if (port in deadClientPorts || (defaultDark && port !in pinnedPorts)) continue
+                val pinned = port in pinnedPorts
+                if (port in deadClientPorts || (defaultDark && !pinned) || (pinnedDark && pinned)) continue
                 val datagram = InFlight(clock.at.value + oneWay.inWholeNanoseconds, order++, to, bytes, port)
                 if (end in holding) held.getValue(end).add(datagram) else inFlight.add(datagram)
             }
@@ -698,6 +711,10 @@ internal class PairTimer(
 ) : FeedTimer {
     private val sleeping = ArrayList<Pair<Long, CompletableDeferred<Unit>>>()
 
+    /** How many waits ran out: each a wake of the feed or of a test's coroutine. */
+    var wakes = 0L
+        private set
+
     override fun now(): Nanos = clock()
 
     override suspend fun until(at: Nanos) {
@@ -715,6 +732,8 @@ internal class PairTimer(
     fun due(): Long = sleeping.minOfOrNull { it.first } ?: Long.MAX_VALUE
 
     fun wake(now: Nanos) {
-        for (sleep in sleeping.toList()) if (sleep.first <= now.value) sleep.second.complete(Unit)
+        for (sleep in sleeping.toList()) {
+            if (sleep.first <= now.value && sleep.second.complete(Unit)) wakes++
+        }
     }
 }

@@ -35,6 +35,8 @@ import com.ditchoom.socket.quic.core.loop.promote
 import com.ditchoom.socket.quic.core.loop.rehome
 import com.ditchoom.socket.quic.core.observe.ConnCounts
 import com.ditchoom.socket.quic.core.path.MoveWanted
+import com.ditchoom.socket.quic.core.path.Need
+import com.ditchoom.socket.quic.core.path.NextRung
 import com.ditchoom.socket.quic.core.path.PathNewsCell
 import com.ditchoom.socket.quic.core.path.SilenceRule
 import com.ditchoom.socket.quic.core.path.SocketAsk
@@ -242,9 +244,11 @@ internal class ClientParts(
         prior: RttPrior,
         network: NetworkId,
         named: NetworkId = network,
+        need: Need = Need.Required,
     ): MoveAsk =
         when (ownership) {
-            is SocketOwnership.Owned -> MoveAsk.Asked.also { conn.submit(MoveWantedWork(MoveWanted(bind, prior, network, named))) }
+            is SocketOwnership.Owned ->
+                MoveAsk.Asked.also { conn.submit(MoveWantedWork(MoveWanted(bind, prior, network, named, need = need))) }
             is SocketOwnership.Lent -> LENT_REFUSED
         }
 
@@ -261,7 +265,8 @@ internal class ClientParts(
         prior: RttPrior,
         network: NetworkId,
         pin: SocketPin = SocketPin.Default,
-    ) = conn.submit(RebindWork(MoveWanted(bind, prior, network, network, pin)))
+        next: NextRung = NextRung.Same,
+    ) = conn.submit(RebindWork(MoveWanted(bind, prior, network, network, pin, next = next)))
 
     private companion object {
         val LENT_REFUSED = MoveAsk.Refused(MoveRefusal.SocketLent)

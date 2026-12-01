@@ -14,6 +14,8 @@ import com.ditchoom.socket.quic.core.edge.OnMove
 import com.ditchoom.socket.quic.core.edge.feedNetwork
 import com.ditchoom.socket.quic.core.life.Life
 import com.ditchoom.socket.quic.core.path.MoveWanted
+import com.ditchoom.socket.quic.core.path.Need
+import com.ditchoom.socket.quic.core.path.NextRung
 import com.ditchoom.socket.quic.core.path.PathNews
 import com.ditchoom.socket.quic.core.path.PathNewsCell
 import com.ditchoom.socket.quic.core.path.Silence
@@ -99,6 +101,7 @@ class RebindFeedTests {
             prior: RttPrior,
             network: NetworkId,
             named: NetworkId,
+            need: Need,
         ) {
             migrates += bind
             rig().conn.submit(MoveWantedWork(MoveWanted(bind, prior, network, named)))
@@ -116,6 +119,7 @@ class RebindFeedTests {
             prior: RttPrior,
             network: NetworkId,
             pin: SocketPin,
+            next: NextRung,
         ) = rig().conn.submit(RebindWork(MoveWanted(bind, prior, network)))
     }
 

@@ -18,7 +18,7 @@ import com.ditchoom.socket.transport.NetworkId
  * edge names [network]; [NetworkId.Unidentified] when it cannot tell, and the loop takes the first a rehome names.
  * [named] is the network the monitor named at the reading that wanted it: a want under the same name is the same
  * want, whichever link turns out to carry the address. [pin] is how its socket opens: on the default route, or pinned
- * to a standby network.
+ * to a standby network. [need] says whether the connection must follow it, or only takes it when it costs nothing.
  */
 internal class MoveWanted(
     val bind: PathKey,
@@ -26,7 +26,39 @@ internal class MoveWanted(
     val network: NetworkId = NetworkId.Unidentified,
     val named: NetworkId = network,
     val pin: SocketPin = SocketPin.Default,
+    val need: Need = Need.Required,
+    val next: NextRung = NextRung.Same,
 )
+
+/** Where a silent path's rebind ladder asks at its next rung once this want's rung was asked. */
+internal sealed interface NextRung {
+    /** Where this want says again. */
+    data object Same : NextRung
+
+    /** Where [wanted] says: a standby link's rung is followed by the default route's, should the path stay silent. */
+    class Then(
+        val wanted: MoveWanted,
+    ) : NextRung
+}
+
+/** The want a ladder owes at the rung after this one's. */
+internal fun MoveWanted.afterRung(): MoveWanted =
+    when (val n = next) {
+        is NextRung.Same -> this
+        is NextRung.Then -> n.wanted
+    }
+
+/** Whether a connection must follow a want, or may let it pass. */
+internal enum class Need {
+    /** The path it is on is going: with no way to follow, the connection ends. */
+    Required,
+
+    /**
+     * The path it is on works (a way back off the standby link): the move is taken only with a spare id in hand, never
+     * waited for, and a move that cannot be made leaves the connection where it is.
+     */
+    Optional,
+}
 
 /**
  * Whether a client's socket waits to move. The path from a new address needs a spare destination id, which the peer
@@ -73,7 +105,7 @@ internal fun PathKey.sameAddress(other: PathKey): Boolean = family == other.fami
  */
 internal fun MoveWanted.unnamed(): MoveWanted =
     when (pin) {
-        is SocketPin.Default -> MoveWanted(bind, prior, NetworkId.Unidentified, named)
+        is SocketPin.Default -> MoveWanted(bind, prior, NetworkId.Unidentified, named, need = need)
         is SocketPin.Network -> this
     }
 
@@ -87,6 +119,9 @@ internal enum class Want {
 
     /** The peer gave no spare id and is silent, so none can come: the connection cannot follow its socket. */
     NoUsablePath,
+
+    /** An optional want with no spare id in hand, or behind a landing: nothing moves and nothing waits. */
+    Skipped,
 }
 
 /**
@@ -145,6 +180,10 @@ internal class MoveHold(
             is PeerMigrationPermission.Forbidden, is PeerMigrationPermission.NotYetNegotiated -> return moveNow(wanted)
         }
         if (q.api.connAvailableDcids(q.handle) > 0L) return moveNow(wanted)
+        when (wanted.need) {
+            Need.Optional -> return Want.Skipped
+            Need.Required -> Unit
+        }
         return when (ears.judge(now)) {
             is Hearing.Dark -> {
                 held = HeldMove.None
@@ -177,7 +216,11 @@ internal class MoveHold(
         held = HeldMove.None
         return when (open(wanted)) {
             Opening.Asked -> Want.Moving
-            Opening.AfterLanding -> Want.Waiting.also { held = HeldMove.Waiting(wanted, ears.darkAt()) }
+            Opening.AfterLanding ->
+                when (wanted.need) {
+                    Need.Optional -> Want.Skipped
+                    Need.Required -> Want.Waiting.also { held = HeldMove.Waiting(wanted, ears.darkAt()) }
+                }
         }
     }
 

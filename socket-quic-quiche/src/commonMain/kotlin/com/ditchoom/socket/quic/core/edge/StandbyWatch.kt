@@ -1,8 +1,5 @@
-@file:OptIn(ExperimentalCoroutinesApi::class)
-
 package com.ditchoom.socket.quic.core.edge
 
-import com.ditchoom.socket.networkId
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.StandbyLink
 import com.ditchoom.socket.quic.core.conn.Carried
@@ -10,64 +7,11 @@ import com.ditchoom.socket.quic.core.observe.CallerSide
 import com.ditchoom.socket.quic.core.observe.SingleOwner
 import com.ditchoom.socket.quic.core.path.PathNews
 import com.ditchoom.socket.quic.core.path.Told
-import com.ditchoom.socket.quic.core.time.MonotonicClock
-import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.core.udp.SocketPin
+import com.ditchoom.socket.transport.NetworkId
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
-import kotlin.time.Duration.Companion.nanoseconds
-
-/** The time the network feed reads, and its waits: the monotonic clock, or a test's virtual one. */
-internal interface FeedTimer {
-    fun now(): Nanos
-
-    /** Suspends until [at]. */
-    suspend fun until(at: Nanos)
-
-    /** The monotonic clock and the coroutine's own delay. */
-    object Monotonic : FeedTimer {
-        override fun now(): Nanos = MonotonicClock.now()
-
-        override suspend fun until(at: Nanos) = delay((at - now()).coerceAtLeast(0L).nanoseconds)
-    }
-}
-
-/**
- * Where a connection the standby link carries stands with its way back to the default route. Each state arms one wake
- * at its own deadline, and a wake for a state no longer standing is a no-op.
- */
-@SingleOwner(owner = "edge/StandbyWatch.kt")
-internal sealed interface StandbyReturn {
-    /** Not on the standby link, or on it while the platform names it: nothing is armed. */
-    data object Idle : StandbyReturn
-
-    /**
-     * On the standby link while the platform names another: the default route is asked at [due], the [step]th time of
-     * this schedule; a reading other than [reading] restarts the schedule at its first step.
-     */
-    class Parked(
-        val step: Int,
-        val due: Nanos,
-        val reading: MonitorReading,
-    ) : StandbyReturn
-
-    /**
-     * Back on the default route since less than [RETURN_HOLD_DOWN_NANOS]: a move onto the standby link before [until] is a
-     * flap, and the schedule after it starts at [resumeAt], not its first step.
-     */
-    class Returned(
-        val resumeAt: Int,
-        val until: Nanos,
-    ) : StandbyReturn
-}
 
 /** Whether a client holds its standby link. */
 @SingleOwner(owner = "edge/StandbyWatch.kt")
@@ -78,11 +22,34 @@ private sealed interface Holding {
         val hold: StandbyHold,
         val watcher: Job,
     ) : Holding
+
+    /** Let go by the caller while a socket pinned to it still carries: released once the default route carries. */
+    class Leaving(
+        val hold: StandbyHold,
+        val watcher: Job,
+    ) : Holding
 }
 
-/** Where a silence moves a connection: onto the standby link with [pin], or as the default route's rebind decides. */
+/** Which of a silence's moves was asked already: none, the default route's, or the standby link [id]'s. */
+@SingleOwner(owner = "edge/StandbyWatch.kt")
+private sealed interface Latch {
+    data object None : Latch
+
+    class Default(
+        val silence: Long,
+    ) : Latch
+
+    class Standby(
+        val silence: Long,
+        val id: NetworkId,
+    ) : Latch
+}
+
+/** What a silence asks of the feed: a move onto the standby link with [pin], the default route's rebind, or nothing. */
 internal sealed interface Onto {
     data object DefaultRoute : Onto
+
+    data object Nothing : Onto
 
     class Standby(
         val pin: SocketPin.Network,
@@ -91,188 +58,151 @@ internal sealed interface Onto {
 
 /**
  * A client's standby link as its network feed holds it: the claim on the platform's link, taken while the caller asks
- * for [StandbyLink.KeepCellularReady] and released on [StandbyLink.OnDemand] or at the feed's end, exactly once each; and
- * the return schedule ([StandbyReturn]) while the standby link carries. Each ask of [door] is taken once, by its
- * ticket. The feed's coroutine only.
+ * for [StandbyLink.KeepCellularReady] and released once, on [StandbyLink.OnDemand] once no socket pinned to it carries,
+ * or at the feed's end; which move each silence asked, by silence and standby link ([Latch]); and the way back
+ * ([returns]). Each ask of [door] is taken once, by its ticket. The feed's coroutine only.
  */
 @CallerSide
 internal class StandbyWatch(
     private val door: StandbyDoor,
-    private val timer: FeedTimer,
+    timer: FeedTimer,
 ) {
     private var holding: Holding = Holding.NotHeld
 
     /** The ticket of the last ask taken; asks are numbered from 1, so none was taken at 0. */
     private var applied = 0L
-
-    /** The silence a move onto the standby link was last asked for; silences are counted from 1. */
-    private var pinnedFor = 0L
-    private val schedule = MutableStateFlow<StandbyReturn>(StandbyReturn.Idle)
-
-    /** Each due of the return schedule, the state that armed it with it. */
-    fun dues(): Flow<StandbyReturn> =
-        schedule.flatMapLatest { armed ->
-            when (armed) {
-                is StandbyReturn.Idle -> emptyFlow()
-                is StandbyReturn.Parked -> after(armed.due, armed)
-                is StandbyReturn.Returned -> after(armed.until, armed)
-            }
-        }
-
-    private fun after(
-        at: Nanos,
-        armed: StandbyReturn,
-    ): Flow<StandbyReturn> =
-        flow {
-            timer.until(at)
-            emit(armed)
-        }
+    private var latch: Latch = Latch.None
+    val returns = ReturnSchedule(timer)
 
     /**
      * Takes the caller's last ask, if not taken yet: a hold is claimed for [StandbyLink.KeepCellularReady] on a
-     * connection still [open], its changes waking the feed through [scope]'s [wake]; [StandbyLink.OnDemand] releases
-     * it and has [target] give up a move onto it not yet carrying.
+     * connection still open, its changes waking the feed through [wake]; [StandbyLink.OnDemand] lets it go, at once
+     * unless a socket pinned to it carries ([carried]), and has [target] give up a move onto it not yet carrying.
      */
     fun take(
         scope: CoroutineScope,
         target: FeedTarget,
+        carried: Carried,
         wake: () -> Unit,
     ) {
-        val asks =
+        val open =
             when (door) {
                 is StandbyDoor.Shut -> return
                 is StandbyDoor.Open -> door
             }
-        val ask = asks.asks.read()
+        val ask = open.asks.read()
         if (ask.ticket == applied) return
         applied = ask.ticket
         when (ask.link) {
             is StandbyLink.KeepCellularReady ->
-                when (holding) {
+                when (val h = holding) {
                     is Holding.Held -> Unit
+                    is Holding.Leaving -> holding = Holding.Held(h.hold, h.watcher)
                     is Holding.NotHeld ->
                         when (target.end()) {
                             is EdgeEnd.Ended -> Unit
                             is EdgeEnd.Open -> {
-                                val hold = asks.source.take()
+                                val hold = open.source.take()
                                 holding = Holding.Held(hold, scope.launch { hold.changes.collect { wake() } })
                             }
                         }
                 }
             is StandbyLink.OnDemand -> {
-                release()
+                when (val h = holding) {
+                    is Holding.NotHeld, is Holding.Leaving -> Unit
+                    is Holding.Held -> holding = Holding.Leaving(h.hold, h.watcher)
+                }
+                settle(carried)
+                latch = Latch.None
                 target.unpinned()
             }
         }
     }
 
     /**
-     * Where the silence [told] moves the connection [carried] carries: onto the standby link while one is held and
-     * attached, the default route carries, and this silence has not asked for it yet; else as the default route's
-     * rebind decides.
+     * What the silence [told] asks while [carried] carries. Onto the standby link while it is held and attached and
+     * the default route carries, once per silence and standby link; else the default route's rebind, once per silence.
+     * A standby link that detached, or attached as another network, since this silence asked for it is let go by
+     * [target], and the silence is asked about again.
      */
     fun onto(
         told: Told,
         carried: Carried,
+        target: FeedTarget,
     ): Onto {
-        if (told.news !is PathNews.Silent || told.silences == pinnedFor) return Onto.DefaultRoute
-        when (carried.pin) {
-            is SocketPin.Network -> return Onto.DefaultRoute
-            is SocketPin.Default -> Unit
+        val attached = attached()
+        when (val l = latch) {
+            is Latch.None, is Latch.Default -> Unit
+            is Latch.Standby ->
+                if (attached !is StandbyNow.Attached || attached.pin.id != l.id) {
+                    latch = Latch.None
+                    target.unpinned()
+                }
         }
-        val held =
-            when (val h = holding) {
-                is Holding.NotHeld -> return Onto.DefaultRoute
-                is Holding.Held -> h
-            }
-        return when (val now = held.hold.now()) {
-            is StandbyNow.Unattached -> Onto.DefaultRoute
-            is StandbyNow.Attached -> Onto.Standby(now.pin).also { pinnedFor = told.silences }
-        }
-    }
-
-    /**
-     * The schedule for [reading] while [carried] carries: parked on the standby link while the platform names another,
-     * returned once the default route carries again, idle once the platform names the standby link.
-     */
-    fun reconcile(
-        reading: MonitorReading,
-        carried: Carried,
-    ) {
-        val now = timer.now()
+        if (told.news !is PathNews.Silent) return Onto.Nothing
         val onStandby =
             when (carried.pin) {
-                is SocketPin.Network -> reading.state.networkId != carried.network
+                is SocketPin.Network -> true
                 is SocketPin.Default -> false
             }
-        val next =
-            when (val was = schedule.value) {
-                is StandbyReturn.Idle -> if (onStandby) parked(0, reading, now) else was
-                is StandbyReturn.Parked ->
-                    when (carried.pin) {
-                        is SocketPin.Default -> StandbyReturn.Returned(was.step, now + RETURN_HOLD_DOWN_NANOS)
-                        is SocketPin.Network ->
-                            if (!onStandby) {
-                                StandbyReturn.Idle
-                            } else if (reading != was.reading) {
-                                parked(0, reading, now)
-                            } else {
-                                was
-                            }
-                    }
-                is StandbyReturn.Returned -> if (onStandby) parked(was.resumeAt, reading, now) else was
+        if (attached is StandbyNow.Attached && !onStandby) {
+            return when (val l = latch) {
+                is Latch.Standby -> if (l.silence == told.silences) Onto.Nothing else asked(told, attached)
+                is Latch.None, is Latch.Default -> asked(told, attached)
             }
-        if (next !== schedule.value) schedule.value = next
-    }
-
-    /**
-     * The wake [armed] set fell due: a parked schedule asks the default route ([Due.Ask]) and waits twice as long for the
-     * next; a hold-down ends. A wake for a state no longer standing does nothing.
-     */
-    fun due(armed: StandbyReturn): Due {
-        if (armed !== schedule.value) return Due.Stale
-        return when (armed) {
-            is StandbyReturn.Idle -> Due.Stale
-            is StandbyReturn.Parked -> Due.Ask.also { schedule.value = parked(armed.step + 1, armed.reading, timer.now()) }
-            is StandbyReturn.Returned -> Due.Stale.also { schedule.value = StandbyReturn.Idle }
+        }
+        return when (val l = latch) {
+            is Latch.Default -> if (l.silence == told.silences) Onto.Nothing else Onto.DefaultRoute
+            is Latch.Standby -> if (l.silence == told.silences) Onto.Nothing else Onto.DefaultRoute
+            is Latch.None -> Onto.DefaultRoute
         }
     }
 
-    /** Releases the hold, if one is held: at [StandbyLink.OnDemand] and at the feed's end, once. */
-    fun release() {
+    /** The default route's rebind was asked for silence [silence]. */
+    fun rebound(silence: Long) {
+        latch = Latch.Default(silence)
+    }
+
+    private fun asked(
+        told: Told,
+        attached: StandbyNow.Attached,
+    ): Onto {
+        latch = Latch.Standby(told.silences, attached.pin.id)
+        return Onto.Standby(attached.pin)
+    }
+
+    /** What the standby link attaches now, for a hold the caller keeps. */
+    private fun attached(): StandbyNow =
         when (val h = holding) {
-            is Holding.NotHeld -> Unit
-            is Holding.Held -> {
-                holding = Holding.NotHeld
-                h.watcher.cancel()
-                h.hold.release()
-            }
+            is Holding.NotHeld, is Holding.Leaving -> StandbyNow.Unattached
+            is Holding.Held -> h.hold.now()
+        }
+
+    /** A hold the caller let go is released once no socket pinned to it carries ([carried]). */
+    fun settle(carried: Carried) {
+        when (val h = holding) {
+            is Holding.NotHeld, is Holding.Held -> Unit
+            is Holding.Leaving ->
+                when (carried.pin) {
+                    is SocketPin.Network -> Unit
+                    is SocketPin.Default -> release()
+                }
         }
     }
 
-    private fun parked(
-        step: Int,
-        reading: MonitorReading,
-        now: Nanos,
-    ) = StandbyReturn.Parked(step, now + returnWait(step), reading)
-
-    /** What a due of the return schedule asks of the feed. */
-    enum class Due { Ask, Stale }
+    /** Releases the hold, if one is held or leaving: once, at the feed's end or as [settle] lets it go. */
+    fun release() {
+        val (hold, watcher) =
+            when (val h = holding) {
+                is Holding.NotHeld -> return
+                is Holding.Held -> h.hold to h.watcher
+                is Holding.Leaving -> h.hold to h.watcher
+            }
+        holding = Holding.NotHeld
+        watcher.cancel()
+        hold.release()
+    }
 }
 
 /** The socket a move onto the standby link binds: any address of [carrying]'s family, on a port of its own. */
 internal fun standbyBind(carrying: PathKey): PathKey = PathKey(carrying.family, 0, 0L, 0L)
-
-/** How long the [step]th wait of a return schedule is: 1 s, doubling to 60 s. */
-internal fun returnWait(step: Int): Long = minOf(FIRST_RETURN_NANOS shl minOf(step, RETURN_SHIFT_CAP), LONGEST_RETURN_NANOS)
-
-/** The first wait of a return schedule: 1 s. */
-internal const val FIRST_RETURN_NANOS = 1_000_000_000L
-
-/** The longest wait of a return schedule: 60 s. */
-internal const val LONGEST_RETURN_NANOS = 60_000_000_000L
-
-/** How long a return must hold before a move back onto the standby link no longer counts as a flap: 60 s. */
-internal const val RETURN_HOLD_DOWN_NANOS = 60_000_000_000L
-
-private const val RETURN_SHIFT_CAP = 6

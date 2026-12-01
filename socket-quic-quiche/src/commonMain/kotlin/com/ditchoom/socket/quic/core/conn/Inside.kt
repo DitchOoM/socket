@@ -84,7 +84,7 @@ internal class Inside(
         }
         c.renewRebinds(clock.now(), Rebind.To(wanted))
         when (c.want(clock.now(), wanted)) {
-            Want.Moving, Want.Waiting -> Unit
+            Want.Moving, Want.Waiting, Want.Skipped -> Unit
             Want.NoUsablePath -> end(ConnEnd.NoUsablePath)
         }
     }
@@ -93,7 +93,10 @@ internal class Inside(
     fun rebind(wanted: MoveWanted) = c.rebind(clock.now(), wanted)
 
     /** The client let its standby link go: a move toward it not yet carrying is given up. */
-    fun unpinned() = c.unpinned()
+    fun unpinned() {
+        c.unpinned()
+        c.flight.path(clock.now(), PathMark.Unpinned)
+    }
 
     /** The network refused the first of the connection's datagrams it was handed: a handshake it denies ends now. */
     fun sendsRefused() =

@@ -132,7 +132,7 @@ internal class ClientPaths(
             }
             is ProbeOutcome.Rejected -> {
                 move = Move.Stranded(from, at, Unprobed.NoSpareId, q.retryAt(now, 0), LinkedId.None, asked.toward)
-                if (probed.endsMove(hearing)) MoveAnswer.NoUsablePath else MoveAnswer.Following
+                if (probed.endsMove(hearing) && asked.toward.need == Need.Required) MoveAnswer.NoUsablePath else MoveAnswer.Following
             }
         }
     }

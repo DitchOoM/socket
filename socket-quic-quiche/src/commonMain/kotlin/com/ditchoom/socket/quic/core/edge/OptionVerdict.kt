@@ -46,7 +46,7 @@ internal fun verdictOn(
     firstRefused(
         migrationVerdict(options.migration),
         streamOpenVerdict(options.streamOpenPolicy),
-        standbyVerdict(options.standbyLink, standby),
+        standbyVerdict(options.standbyLink, options.migration, standby),
         transportVerdict(options),
     )
 
@@ -68,17 +68,32 @@ private fun streamOpenVerdict(policy: StreamOpenPolicy): OptionVerdict =
         is StreamOpenPolicy.UntilClosed, is StreamOpenPolicy.Bounded -> OptionVerdict.Honoured
     }
 
-/** A standby link is held only where the runtime has one to hold ([StandbySource.Holdable]). */
+/**
+ * A standby link is held only by a connection that moves on its own ([MigrationPolicy.Automatic]), where the runtime has
+ * one to hold ([StandbySource.Holdable]) and the platform has not refused it; a change asked later answers the same.
+ */
 private fun standbyVerdict(
     link: StandbyLink,
+    migration: MigrationPolicy,
     standby: StandbySource,
 ): OptionVerdict =
     when (link) {
         is StandbyLink.OnDemand -> OptionVerdict.Honoured
         is StandbyLink.KeepCellularReady ->
-            when (standby) {
-                is StandbySource.Holdable -> OptionVerdict.Honoured
-                is StandbySource.None -> refused(QuicRefusal.StandbyLinkNotHeld)
+            when (migration) {
+                is MigrationPolicy.Forbidden, is MigrationPolicy.Manual, is MigrationPolicy.Pinned ->
+                    refused(
+                        QuicRefusal.StandbyLinkNotHeld,
+                    )
+                is MigrationPolicy.Automatic ->
+                    when (standby) {
+                        is StandbySource.None -> refused(QuicRefusal.StandbyLinkNotHeld)
+                        is StandbySource.Holdable ->
+                            when (val standing = standby.standing()) {
+                                is Standing.Grantable -> OptionVerdict.Honoured
+                                is Standing.Refused -> refused(standing.refusal)
+                            }
+                    }
             }
     }
 

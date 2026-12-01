@@ -19,10 +19,24 @@ internal sealed interface StandbySource {
     /** No standby link can be held here: [StandbyLink.KeepCellularReady] is answered [QuicRefusal.StandbyLinkNotHeld]. */
     data object None : StandbySource
 
-    /** A standby link can be held: [take] claims it until the claim is released. */
+    /**
+     * A standby link can be held: [take] claims it until the claim is released; [standing] says whether the platform
+     * refused it (a missing permission), which a connect and a change answer typed.
+     */
     class Holdable(
+        val standing: () -> Standing = { Standing.Grantable },
         val take: () -> StandbyHold,
     ) : StandbySource
+}
+
+/** Whether the platform grants a standby link when one is asked. */
+internal sealed interface Standing {
+    data object Grantable : Standing
+
+    /** It refused the last request, for [refusal]. */
+    class Refused(
+        val refusal: QuicRefusal,
+    ) : Standing
 }
 
 /** One connection's claim on the standby link: what it attaches now, each change on [changes], until [release]. */
@@ -78,16 +92,6 @@ internal class StandbyAsks(
         wake.poke()
     }
 
-    /** Stands [ask] unless a later one stands already, and wakes the feed. */
-    fun offer(ask: StandbyAsk) {
-        while (true) {
-            val was = latest.load()
-            if (was.ticket > ask.ticket) return
-            if (latest.compareAndSet(was, ask)) break
-        }
-        wake.poke()
-    }
-
     private companion object {
         /** The connect's own ask: the feed takes it first, as it has taken none before it. */
         const val FIRST_ASK = 1L
@@ -136,5 +140,13 @@ internal fun StandbyDoor.change(link: StandbyLink): StandbyLinkChange =
                 is StandbyLink.OnDemand -> StandbyLinkChange.Asked
                 is StandbyLink.KeepCellularReady -> StandbyLinkChange.Refused(QuicRefusal.StandbyLinkNotHeld)
             }
-        is StandbyDoor.Open -> StandbyLinkChange.Asked.also { asks.ask(link) }
+        is StandbyDoor.Open ->
+            when (link) {
+                is StandbyLink.OnDemand -> StandbyLinkChange.Asked.also { asks.ask(link) }
+                is StandbyLink.KeepCellularReady ->
+                    when (val standing = source.standing()) {
+                        is Standing.Refused -> StandbyLinkChange.Refused(standing.refusal)
+                        is Standing.Grantable -> StandbyLinkChange.Asked.also { asks.ask(link) }
+                    }
+            }
     }

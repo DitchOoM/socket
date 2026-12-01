@@ -12,6 +12,7 @@ import com.ditchoom.socket.NetworkMonitor
 import com.ditchoom.socket.NetworkState
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.QuicOptions
+import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.RouteSource
 import com.ditchoom.socket.quic.core.conn.Carried
 import com.ditchoom.socket.quic.core.udp.PinHandle
@@ -34,7 +35,10 @@ import kotlin.time.Duration.Companion.seconds
  * A standby link a test attaches and detaches by hand, counting the holds the connection takes and releases: what
  * Android's cellular standby is to the core.
  */
-internal class ScriptedStandby {
+internal class ScriptedStandby(
+    /** What the platform does once the last hold is released: on Android, cellular is torn down. */
+    private val onRelease: () -> Unit = {},
+) {
     private val state = MutableStateFlow<StandbyNow>(StandbyNow.Unattached)
     var holds = 0
         private set
@@ -51,9 +55,14 @@ internal class ScriptedStandby {
 
                 override fun release() {
                     releases++
+                    onRelease()
                 }
             }
         }
+
+    fun detach() {
+        state.value = StandbyNow.Unattached
+    }
 
     fun attach(network: NetworkId = STANDBY_CELLULAR) {
         state.value = StandbyNow.Attached(SocketPin.Network(network, PinHandle { Pinning.Pinned }))
@@ -82,6 +91,10 @@ internal class StandbyRun(
     val monitor = ScriptedMonitor(STANDBY_WIFI)
     var route: RouteSource = RouteSource.Resolved(LOCALHOST_ADDRESS)
     private var feed: Job = Job()
+    private var echo: Job = Job()
+
+    /** The client stops echoing: the connection is idle from now on. */
+    fun stopEcho() = echo.cancel()
 
     val carried: Carried get() =
         pair.client.parts.carried
@@ -126,12 +139,14 @@ internal class StandbyRun(
                 }
             }
         }
-        return scope.launch {
-            while (true) {
-                runCatching { echo() }
-                pair.feedTimer.until(pair.feedTimer.now() + ECHO_EVERY_NANOS)
+        echo =
+            scope.launch {
+                while (true) {
+                    runCatching { echo() }
+                    pair.feedTimer.until(pair.feedTimer.now() + ECHO_EVERY_NANOS)
+                }
             }
-        }
+        return echo
     }
 
     private suspend fun echo() {
@@ -211,11 +226,12 @@ internal class StandbyRun(
 internal fun standbyRun(
     options: QuicOptions = STANDBY_OPTIONS,
     attached: Boolean = true,
+    standby: ScriptedStandby = ScriptedStandby(),
+    clientApi: (QuicheApi) -> QuicheApi = { it },
     body: suspend CoroutineScope.(StandbyRun) -> Unit,
 ) {
-    val standby = ScriptedStandby()
     if (attached) standby.attach()
-    VirtualPair.with(options, standby = standby.source) { pair ->
+    VirtualPair.with(options, standby = standby.source, clientApi = clientApi) { pair ->
         val run = StandbyRun(pair, standby)
         run.start(this)
         val echo = run.echoing(this)

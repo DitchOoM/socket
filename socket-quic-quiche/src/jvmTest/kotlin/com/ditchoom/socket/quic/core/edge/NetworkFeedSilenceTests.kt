@@ -8,6 +8,8 @@ import com.ditchoom.socket.quic.RouteSource
 import com.ditchoom.socket.quic.core.conn.Carried
 import com.ditchoom.socket.quic.core.conn.CarriedCell
 import com.ditchoom.socket.quic.core.conn.NetworkChange
+import com.ditchoom.socket.quic.core.path.Need
+import com.ditchoom.socket.quic.core.path.NextRung
 import com.ditchoom.socket.quic.core.path.PathNews
 import com.ditchoom.socket.quic.core.path.PathNewsCell
 import com.ditchoom.socket.quic.core.time.RttPrior
@@ -117,6 +119,7 @@ class NetworkFeedSilenceTests {
             prior: RttPrior,
             network: NetworkId,
             named: NetworkId,
+            need: Need,
         ) {
             migrates += bind
         }
@@ -133,6 +136,7 @@ class NetworkFeedSilenceTests {
             prior: RttPrior,
             network: NetworkId,
             pin: SocketPin,
+            next: NextRung,
         ) {
             rebinds += bind
         }

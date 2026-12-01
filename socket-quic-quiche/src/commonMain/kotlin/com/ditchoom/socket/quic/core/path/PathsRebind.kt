@@ -260,7 +260,7 @@ internal class Rebinds(
             }
         }
         if (gate == MoveGate.Shut || q.api.connAvailableDcids(q.handle) == 0L) return deferred(now, owed)
-        ladder = Ladder.Owed(owed.wanted, now + owed.gap.nanos, Span(minOf(owed.gap.nanos * 2, LONGEST_WAIT.nanos)))
+        ladder = Ladder.Owed(owed.wanted.afterRung(), now + owed.gap.nanos, Span(minOf(owed.gap.nanos * 2, LONGEST_WAIT.nanos)))
         hold.moveNow(wanted)
         owner = Owner.Rebind
         return Rebound.Asked
