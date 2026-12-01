@@ -35,6 +35,9 @@ internal class MoveCosts(
     /** Hands the peer the ids the paths of moves to come use, pushing one out when [turn] allows ([OwnIds.topUp]). */
     fun topUp(turn: PushTurn) = own.topUp(turn)
 
+    /** Replaces the ids the peer retired, once datagrams arrived ([OwnIds.replaceRetired]). */
+    fun replaceRetired(arrived: Long) = own.replaceRetired(arrived)
+
     /** The connection settled on a new path ([OwnIds.landed]). */
     fun landed() = own.landed()
 
