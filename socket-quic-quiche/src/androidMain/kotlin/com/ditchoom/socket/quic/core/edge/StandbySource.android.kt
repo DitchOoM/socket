@@ -8,13 +8,10 @@ import com.ditchoom.socket.canRouteOffLink
 import com.ditchoom.socket.networkId
 import com.ditchoom.socket.quic.core.ready.NetStack
 import com.ditchoom.socket.quic.core.ready.netStackOfThisRuntime
-import com.ditchoom.socket.quic.core.udp.PinHandle
-import com.ditchoom.socket.quic.core.udp.Pinning
 import com.ditchoom.socket.quic.core.udp.SocketPin
-import com.ditchoom.socket.quic.core.udp.Thrown
+import com.ditchoom.socket.quic.core.udp.pinTo
 import com.ditchoom.socket.transport.NetworkId
 import kotlinx.coroutines.flow.Flow
-import java.io.IOException
 
 /**
  * Android holds cellular data attached through the process's one [CellularStandby] (a `ConnectivityManager.requestNetwork`
@@ -48,14 +45,3 @@ private class CellularHold(
 
     override fun release() = hold.close()
 }
-
-/** Pins a channel's socket to [network] before it binds; a refusal leaves the channel to be closed. */
-private fun pinTo(network: Network): PinHandle =
-    PinHandle { channel ->
-        try {
-            network.bindSocket(channel.socket())
-            Pinning.Pinned
-        } catch (refused: IOException) {
-            Pinning.Refused(Thrown(refused))
-        }
-    }

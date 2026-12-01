@@ -166,6 +166,7 @@ abstract interface com.ditchoom.socket.quic/QuicConnection { // com.ditchoom.soc
     abstract suspend fun openSendStream(): com.ditchoom.socket.quic/StreamOpen<com.ditchoom.socket.quic/QuicSendStream> // com.ditchoom.socket.quic/QuicConnection.openSendStream|openSendStream(){}[0]
     abstract suspend fun openStream(): com.ditchoom.socket.quic/StreamOpen<com.ditchoom.socket.quic/QuicStream> // com.ditchoom.socket.quic/QuicConnection.openStream|openStream(){}[0]
     abstract suspend fun stats(): com.ditchoom.socket.quic/QuicStatsRead // com.ditchoom.socket.quic/QuicConnection.stats|stats(){}[0]
+    open fun changeStandbyLink(com.ditchoom.socket.quic/StandbyLink): com.ditchoom.socket.quic/StandbyLinkChange // com.ditchoom.socket.quic/QuicConnection.changeStandbyLink|changeStandbyLink(com.ditchoom.socket.quic.StandbyLink){}[0]
 }
 
 abstract interface com.ditchoom.socket.quic/QuicDatagramBatch { // com.ditchoom.socket.quic/QuicDatagramBatch|null[0]
@@ -3442,6 +3443,27 @@ sealed interface com.ditchoom.socket.quic/StandbyLink { // com.ditchoom.socket.q
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/StandbyLink.OnDemand.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/StandbyLink.OnDemand.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.socket.quic/StandbyLink.OnDemand.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.socket.quic/StandbyLinkChange { // com.ditchoom.socket.quic/StandbyLinkChange|null[0]
+    final class Refused : com.ditchoom.socket.quic/StandbyLinkChange { // com.ditchoom.socket.quic/StandbyLinkChange.Refused|null[0]
+        constructor <init>(com.ditchoom.socket.quic/QuicRefusal) // com.ditchoom.socket.quic/StandbyLinkChange.Refused.<init>|<init>(com.ditchoom.socket.quic.QuicRefusal){}[0]
+
+        final val refusal // com.ditchoom.socket.quic/StandbyLinkChange.Refused.refusal|{}refusal[0]
+            final fun <get-refusal>(): com.ditchoom.socket.quic/QuicRefusal // com.ditchoom.socket.quic/StandbyLinkChange.Refused.refusal.<get-refusal>|<get-refusal>(){}[0]
+    }
+
+    final object Asked : com.ditchoom.socket.quic/StandbyLinkChange { // com.ditchoom.socket.quic/StandbyLinkChange.Asked|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/StandbyLinkChange.Asked.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/StandbyLinkChange.Asked.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.quic/StandbyLinkChange.Asked.toString|toString(){}[0]
+    }
+
+    final object Ended : com.ditchoom.socket.quic/StandbyLinkChange { // com.ditchoom.socket.quic/StandbyLinkChange.Ended|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/StandbyLinkChange.Ended.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/StandbyLinkChange.Ended.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.quic/StandbyLinkChange.Ended.toString|toString(){}[0]
     }
 }
 

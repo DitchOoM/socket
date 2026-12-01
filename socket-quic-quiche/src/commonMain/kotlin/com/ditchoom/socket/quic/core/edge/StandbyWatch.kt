@@ -2,6 +2,7 @@
 
 package com.ditchoom.socket.quic.core.edge
 
+import com.ditchoom.socket.networkId
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.StandbyLink
 import com.ditchoom.socket.quic.core.conn.Carried
@@ -12,7 +13,6 @@ import com.ditchoom.socket.quic.core.path.Told
 import com.ditchoom.socket.quic.core.time.MonotonicClock
 import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.core.udp.SocketPin
-import com.ditchoom.socket.networkId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -70,6 +70,7 @@ internal sealed interface StandbyReturn {
 }
 
 /** Whether a client holds its standby link. */
+@SingleOwner(owner = "edge/StandbyWatch.kt")
 private sealed interface Holding {
     data object NotHeld : Holding
 
@@ -100,8 +101,12 @@ internal class StandbyWatch(
     private val timer: FeedTimer,
 ) {
     private var holding: Holding = Holding.NotHeld
-    private var applied = NOT_APPLIED
-    private var pinnedFor = NOT_APPLIED
+
+    /** The ticket of the last ask taken; asks are numbered from 1, so none was taken at 0. */
+    private var applied = 0L
+
+    /** The silence a move onto the standby link was last asked for; silences are counted from 1. */
+    private var pinnedFor = 0L
     private val schedule = MutableStateFlow<StandbyReturn>(StandbyReturn.Idle)
 
     /** Each due of the return schedule, the state that armed it with it. */
@@ -253,10 +258,6 @@ internal class StandbyWatch(
 
     /** What a due of the return schedule asks of the feed. */
     enum class Due { Ask, Stale }
-
-    private companion object {
-        const val NOT_APPLIED = -1L
-    }
 }
 
 /** The socket a move onto the standby link binds: any address of [carrying]'s family, on a port of its own. */

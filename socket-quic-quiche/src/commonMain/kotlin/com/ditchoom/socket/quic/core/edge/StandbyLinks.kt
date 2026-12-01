@@ -11,7 +11,6 @@ import com.ditchoom.socket.quic.core.path.FeedWake
 import com.ditchoom.socket.quic.core.path.Silence
 import com.ditchoom.socket.quic.core.udp.SocketPin
 import kotlinx.coroutines.flow.Flow
-import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
@@ -66,16 +65,18 @@ internal class StandbyAsks(
     private val wake: FeedWake,
     first: StandbyLink,
 ) {
-    private val tickets = AtomicLong(0L)
-    private val latest = AtomicReference(StandbyAsk(0L, first))
+    private val latest = AtomicReference(StandbyAsk(FIRST_ASK, first))
 
     fun read(): StandbyAsk = latest.load()
 
-    /** Asks for [link]; the feed takes it up at its next input. */
-    fun ask(link: StandbyLink) = offer(ticketed(link))
-
-    /** An ask for [link] with the next ticket: later than every ask numbered before it. */
-    fun ticketed(link: StandbyLink): StandbyAsk = StandbyAsk(tickets.addAndFetch(1L), link)
+    /** Asks for [link], numbered after the ask standing now; the feed takes it up at its next input. */
+    fun ask(link: StandbyLink) {
+        while (true) {
+            val was = latest.load()
+            if (latest.compareAndSet(was, StandbyAsk(was.ticket + 1, link))) break
+        }
+        wake.poke()
+    }
 
     /** Stands [ask] unless a later one stands already, and wakes the feed. */
     fun offer(ask: StandbyAsk) {
@@ -85,6 +86,11 @@ internal class StandbyAsks(
             if (latest.compareAndSet(was, ask)) break
         }
         wake.poke()
+    }
+
+    private companion object {
+        /** The connect's own ask: the feed takes it first, as it has taken none before it. */
+        const val FIRST_ASK = 1L
     }
 }
 

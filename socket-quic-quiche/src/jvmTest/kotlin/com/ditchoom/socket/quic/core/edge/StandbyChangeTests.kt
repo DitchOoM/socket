@@ -116,8 +116,8 @@ class StandbyChangeTests {
     @Test
     fun aStaleAskIsANoOp() {
         val asks = StandbyAsks(FeedWake(), StandbyLink.OnDemand)
-        val older = asks.ticketed(StandbyLink.KeepCellularReady)
-        val newer = asks.ticketed(StandbyLink.OnDemand)
+        val older = StandbyAsk(2L, StandbyLink.KeepCellularReady)
+        val newer = StandbyAsk(3L, StandbyLink.OnDemand)
         asks.offer(newer)
         asks.offer(older)
         assertEquals<Long>(newer.ticket, asks.read().ticket, "an older ask replaced a newer one")

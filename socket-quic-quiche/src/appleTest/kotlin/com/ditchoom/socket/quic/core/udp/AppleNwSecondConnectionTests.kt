@@ -45,7 +45,9 @@ class AppleNwSecondConnectionTests {
                         when (io.settleBeside()) {
                             is Beside.Opened -> break
                             is Beside.Arriving -> delay(5)
-                            is Beside.Refused, is Beside.Unsupported -> throw AssertionError("no second connection was made")
+                            is Beside.Refused, is Beside.Unsupported, is Beside.Unpinnable -> throw AssertionError(
+                                "no second connection was made",
+                            )
                         }
                     }
                 }
