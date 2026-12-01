@@ -7,7 +7,6 @@ import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.use
 import com.ditchoom.socket.networkId
-import com.ditchoom.socket.quic.HandshakeBudget
 import com.ditchoom.socket.quic.LocalEndpointSupport
 import com.ditchoom.socket.quic.NativeSocketRefusal
 import com.ditchoom.socket.quic.QUIC_ISSUED_CONN_ID_LEN
@@ -21,7 +20,6 @@ import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.RouteSource
 import com.ditchoom.socket.quic.UdpBatching
 import com.ditchoom.socket.quic.UdpSocketChannelFactory
-import com.ditchoom.socket.quic.clientAlpnOffer
 import com.ditchoom.socket.quic.core.conn.AccessGuard
 import com.ditchoom.socket.quic.core.conn.ClientTokens
 import com.ditchoom.socket.quic.core.conn.FlightSize
@@ -30,7 +28,7 @@ import com.ditchoom.socket.quic.core.conn.NetworkChange
 import com.ditchoom.socket.quic.core.conn.accessGuardOfThisPlatform
 import com.ditchoom.socket.quic.core.conn.sendsAccess
 import com.ditchoom.socket.quic.core.life.QuicheConnRef
-import com.ditchoom.socket.quic.core.loop.LoopSet
+import com.ditchoom.socket.quic.core.loop.Loops
 import com.ditchoom.socket.quic.core.loop.Placement
 import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
 import com.ditchoom.socket.quic.core.udp.SocketBuffers
@@ -47,8 +45,6 @@ import com.ditchoom.socket.udp.SocketAddressCodec
 import com.ditchoom.socket.udp.UdpSocket
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
-import kotlin.time.Duration
-import kotlin.time.TimeSource
 
 /**
  * Connects to [host]:[port] (an address literal) on the run-to-completion core and returns once the handshake
@@ -66,11 +62,11 @@ internal suspend fun coreConnect(
     options: QuicOptions,
     factory: BufferFactory,
     api: QuicheApi,
-    timeout: Duration,
+    deadline: ConnectDeadline,
     readPolicy: ReadPolicy,
     writePolicy: WritePolicy,
     wrapIo: (DatagramBatchIo) -> DatagramBatchIo = { it },
-    loops: LoopSet = LoopSet.shared,
+    loops: Loops = Loops.Shared,
     buffers: SocketBuffers = SocketBuffers.Default,
     flight: FlightSize = CLIENT_FLIGHT,
     routeSource: suspend (UdpSocketChannelFactory) -> RouteSource = { it.routeSourceAddress() },
@@ -85,65 +81,67 @@ internal suspend fun coreConnect(
     // Before the setup lane, a socket or a file: a connect whose option values cannot be honoured opens nothing.
     verdictOn(options, radios = radios).orRefuse()
     ride.pinVerdict(options.migration).orRefuse()
-    // A session whose protocol the options do not list fails here too, before a route is asked for.
-    clientAlpnOffer(options)
-    val began = TimeSource.Monotonic.markNow()
     val peerHost = peerHostFor(host)
-    val unstarted = ClientSetup.Unstarted(EdgeMemory(factory))
     val sized = ride.optionsFor(options.sizedBy(datagramSize))
-    // Read once the lane is left: a caller cancelled meanwhile never sees the started client, but must end it.
-    var setup: ClientSetup = unstarted
+    // The wait for the lane is the connect's too: a deadline that passes while the lane is busy ends the connect, and the
+    // lane releases a setup that finishes after it.
+    val started =
+        when (
+            val answer =
+                OnSetupLane.within(deadline.remaining(), StartedClient::abandon) {
+                    connectOnLane(
+                        host,
+                        peerHost,
+                        port,
+                        serverName,
+                        sized,
+                        factory,
+                        api,
+                        deadline,
+                        readPolicy,
+                        writePolicy,
+                        wrapIo,
+                        loops,
+                        buffers,
+                        flight,
+                        routeSource,
+                        batching,
+                        ride,
+                        tokens,
+                        mismatch,
+                        access,
+                        radios,
+                    )
+                }
+        ) {
+            is LaneAnswer.Done -> answer.value
+            is LaneAnswer.Late -> raise(Raised.ConnEnded(deadline.passedBeforeAnySend()), QuicCloseCircumstance.HandshakeFailed)
+        }
+    var setup: ClientSetup = ClientSetup.Started(started)
     try {
-        val started =
-            OnSetupLane.run {
-                connectOnLane(
-                    host,
-                    peerHost,
-                    port,
-                    serverName,
-                    sized,
-                    unstarted.memory,
-                    factory,
-                    api,
-                    timeout,
-                    readPolicy,
-                    writePolicy,
-                    wrapIo,
-                    loops,
-                    buffers,
-                    flight,
-                    routeSource,
-                    batching,
-                    ride,
-                    tokens,
-                    mismatch,
-                    access,
-                    radios,
-                    moved = { setup = it },
-                )
-            }
-        val client = started.established(serverName, sized, HandshakeBudget(timeout, began))
-        return client.also { setup = ClientSetup.Established }
+        return started.established(serverName, sized, deadline.budget()).also { setup = ClientSetup.Established }
     } finally {
         setup.endFailed()
     }
 }
 
-/** Everything [coreConnect] does that opens a socket, a file or a native library, on the [setupLane]. */
+/**
+ * Everything [coreConnect] does that opens a socket, a file or a native library, on the [setupLane]: what it made is
+ * released here if a step fails or it is cancelled, and is the started client's once it returns.
+ */
 private suspend fun OnSetupLane.connectOnLane(
     host: String,
     peerHost: String,
     port: Int,
     serverName: String,
     options: QuicOptions,
-    memory: EdgeMemory,
     factory: BufferFactory,
     api: QuicheApi,
-    timeout: Duration,
+    deadline: ConnectDeadline,
     readPolicy: ReadPolicy,
     writePolicy: WritePolicy,
     wrapIo: (DatagramBatchIo) -> DatagramBatchIo,
-    loops: LoopSet,
+    loops: Loops,
     buffers: SocketBuffers,
     flight: FlightSize,
     routeSource: suspend (UdpSocketChannelFactory) -> RouteSource,
@@ -153,134 +151,141 @@ private suspend fun OnSetupLane.connectOnLane(
     mismatch: MismatchResponse,
     access: AccessGuard,
     radios: RadioSource,
-    /** Told each time what the setup made passes to a new releaser; last, right before the connection starts. */
-    moved: (ClientSetup) -> Unit,
 ): StartedClient {
-    // The application's trace factory runs here, on the setup lane and not on the caller's thread, and before anything opens.
-    val capture = traceRecorderFor(options)
-    val keyLogDirectory = keyLogDirectory()
-    val peer = UdpSocket.resolve(peerHost, port)
-    val peerKey = peer.toPathKey()
-    val codec = SocketAddressCodec(hostSockAddrLayout)
-    val route = UdpSocketChannelFactory(peer, codec, factory, factory, MAX_DATAGRAM, LocalEndpointSupport.Bindable)
-    val running =
-        when (val placed = loops.place(factory, api)) {
-            is Placement.Placed -> placed.running
-            is Placement.SetClosed -> raise(Raised.LoopsClosed, QuicCloseCircumstance.HandshakeFailed)
-            is Placement.NotJdkMemory -> raise(Raised.FactoryNotNative(factory.allocate(1)), QuicCloseCircumstance.HandshakeFailed)
-            is Placement.PollerRefused ->
-                raise(
-                    Raised.SocketRefused(NativeSocketRefusal(placed.refusal)),
-                    QuicCloseCircumstance.HandshakeFailed,
-                )
-            is Placement.ThreadRefused -> loopThreadRefused(placed.thrown.throwable)
-        }
-    val seated = ClientSetup.Seated(memory, running.loop)
-    moved(seated)
-    val pin = firstPinOf(options.migration, radios, timeout, memory)
-    val ask = FirstSocketAsk(host, port, peer, peerKey, route, routeSource, timeout)
-    val socket = openClientSocket(ride, ask, pin, running, memory, buffers, batching, access, factory)
-    val opened = ClientSetup.Opened(seated, socket)
-    moved(opened)
-    val local = socket.local()
-    val monitor = resolveNetworkMonitor(options.networkMonitor)
-    val sight = sightOf(pin, monitor, running.loop.clock)
-    val openedOn = pin.networkOr(monitor.state.value.networkId)
-    val handshake = clientHandshakeRule(options, linkClassOf(openedOn), timeout)
-    val peerSockAddr = codec.encodeToNative(peer, factory)
-    moved(ClientSetup.PeerEncoded(opened, peerSockAddr))
-    val localSockAddr = local.encodeToNative(factory)
-    val encoded = ClientSetup.Encoded(opened, peerSockAddr, localSockAddr)
-    moved(encoded)
-    val (scidHex, handle) =
-        generateScid(factory).use { scid ->
-            hex(scid) to
-                nullTerminated(serverName, factory).use { name ->
-                    withClientConfig(api, options, handshake, factory) { shared ->
-                        api.connect(
-                            addressOf(name),
-                            serverName.length,
-                            addressOf(scid),
-                            QUIC_ISSUED_CONN_ID_LEN,
-                            localSockAddr.address,
-                            localSockAddr.length,
-                            peerSockAddr.address,
-                            peerSockAddr.length,
-                            shared.config,
-                        )
-                    }
-                }
-        }
-    val quiche = QuicheConnRef(api, handle)
-    moved(ClientSetup.Connected(encoded, quiche))
-    val plan = sessionPlan(options, serverName, port, tokens)
-    val planned = offerPlanned(quiche, plan, factory)
-    val offer = planned.offer
-    val scope = CoroutineScope(SupervisorJob())
-    // Until the connection is built nothing can be sent: a step that fails before then hands the ticket back. From then on
-    // the connection's own end hands it back, if it never sent.
-    val built =
-        planned.kept.backIfThrows {
-            ClientParts(
-                ClientWiring(
-                    api,
-                    handle,
-                    QuicSessionId(scidHex),
-                    options,
-                    memory,
-                    running,
-                    socket,
-                    wrapIo,
-                    peerKey,
-                    readPolicy,
-                    writePolicy,
-                    scope,
-                    flight,
-                    handshake,
-                    access.sendsAccess(peerKey),
-                    clock = running.loop.clock,
-                    readiness = socket.readiness(),
-                    offer = offer,
-                    tickets = plan.home,
-                    kept = planned.kept,
-                    tokens = plan.tokens,
-                    mismatch = mismatch,
-                    capture = capture,
-                    silence = ride.silenceOn(options.migration, monitor),
-                    openedOn = openedOn,
-                    standby = standbySourceOfThisRuntime,
-                    pin = pin.socketPin(),
-                    sight = sight,
-                ),
-                peerSockAddr,
-                localSockAddr,
-            )
-        }
-    moved(ClientSetup.Built(built))
-    val connection = built.connection(factory, peer, QuicConnectionIdentity(QuicSessionId(scidHex), QuicWireConnectionId.Known(scidHex)))
-    wireClientConnectivityTap(options, built.capture, connection, monitor)
-    api.nameTrafficSecretsLog(handle, built.capture, QuicRole.Client, keyLogDirectory) { QuicSessionId(scidHex) }
-    val started =
-        StartedClient(
-            CoreClient(connection, built.conn, running.loop, socket.report(local.port), built),
-            offer,
-            ServerCheck(connection, built.conn, built.chain),
-        )
-    // Placing the endpoint hands the memory to the loop, whose release of the connection frees it, whatever happens next.
-    moved(ClientSetup.Started(started))
-    built.start()
-    // A pinned connection stays on its radio's network whatever the default route does: no feed moves it, and the loss of
-    // that network ends it.
-    when (pin) {
-        is FirstPin.Default -> {
-            scope.watchForEnd(monitor, sight)
-            ride.followsNetwork {
-                scope.feedNetwork(monitor, ClientFeed(connection, built), { routeSource(route) }, onMoveOf(options.migration))
+    val memory = EdgeMemory(factory)
+    var setup: ClientSetup = ClientSetup.Unstarted(memory)
+    try {
+        // The application's trace factory runs here, on the setup lane and not on the caller's thread, and before anything opens.
+        val capture = traceRecorderFor(options)
+        val keyLogDirectory = keyLogDirectory()
+        val peer = UdpSocket.resolve(peerHost, port)
+        val peerKey = peer.toPathKey()
+        val codec = SocketAddressCodec(hostSockAddrLayout)
+        val route = UdpSocketChannelFactory(peer, codec, factory, factory, MAX_DATAGRAM, LocalEndpointSupport.Bindable)
+        val running =
+            when (val placed = loopsFor(loops).place(factory, api)) {
+                is Placement.Placed -> placed.running
+                is Placement.SetClosed -> raise(Raised.LoopsClosed, QuicCloseCircumstance.HandshakeFailed)
+                is Placement.NotJdkMemory -> raise(Raised.FactoryNotNative(factory.allocate(1)), QuicCloseCircumstance.HandshakeFailed)
+                is Placement.PollerRefused ->
+                    raise(
+                        Raised.SocketRefused(NativeSocketRefusal(placed.refusal)),
+                        QuicCloseCircumstance.HandshakeFailed,
+                    )
+                is Placement.ThreadRefused -> loopThreadRefused(placed.thrown.throwable)
             }
+        val seated = ClientSetup.Seated(memory, running.loop)
+        setup = seated
+        val pin = firstPinOf(options.migration, radios, memory)
+        val ask = FirstSocketAsk(host, port, peer, peerKey, route, routeSource, deadline)
+        val socket = openClientSocket(ride, ask, pin, running, memory, buffers, batching, access, factory)
+        val opened = ClientSetup.Opened(seated, socket)
+        setup = opened
+        val local = socket.local()
+        val monitor = resolveNetworkMonitor(options.networkMonitor)
+        val sight = sightOf(pin, monitor, running.loop.clock)
+        val openedOn = pin.networkOr(monitor.state.value.networkId)
+        val handshake = clientHandshakeRule(options, linkClassOf(openedOn), deadline.remaining())
+        val peerSockAddr = codec.encodeToNative(peer, factory)
+        setup = ClientSetup.PeerEncoded(opened, peerSockAddr)
+        val localSockAddr = local.encodeToNative(factory)
+        val encoded = ClientSetup.Encoded(opened, peerSockAddr, localSockAddr)
+        setup = encoded
+        val (scidHex, handle) =
+            generateScid(factory).use { scid ->
+                hex(scid) to
+                    nullTerminated(serverName, factory).use { name ->
+                        withClientConfig(api, options, handshake, factory) { shared ->
+                            api.connect(
+                                addressOf(name),
+                                serverName.length,
+                                addressOf(scid),
+                                QUIC_ISSUED_CONN_ID_LEN,
+                                localSockAddr.address,
+                                localSockAddr.length,
+                                peerSockAddr.address,
+                                peerSockAddr.length,
+                                shared.config,
+                            )
+                        }
+                    }
+            }
+        val quiche = QuicheConnRef(api, handle)
+        setup = ClientSetup.Connected(encoded, quiche)
+        val plan = sessionPlan(options, serverName, port, tokens)
+        val planned = offerPlanned(quiche, plan, factory)
+        val offer = planned.offer
+        val scope = CoroutineScope(SupervisorJob())
+        // Until the connection is built nothing can be sent: a step that fails before then hands the ticket back. From then on
+        // the connection's own end hands it back, if it never sent.
+        val built =
+            planned.kept.backIfThrows {
+                ClientParts(
+                    ClientWiring(
+                        api,
+                        handle,
+                        QuicSessionId(scidHex),
+                        options,
+                        memory,
+                        running,
+                        socket,
+                        wrapIo,
+                        peerKey,
+                        readPolicy,
+                        writePolicy,
+                        scope,
+                        flight,
+                        handshake,
+                        access.sendsAccess(peerKey),
+                        clock = running.loop.clock,
+                        readiness = socket.readiness(),
+                        offer = offer,
+                        tickets = plan.home,
+                        kept = planned.kept,
+                        tokens = plan.tokens,
+                        mismatch = mismatch,
+                        capture = capture,
+                        silence = ride.silenceOn(options.migration, monitor),
+                        openedOn = openedOn,
+                        standby = standbySourceOfThisRuntime,
+                        pin = pin.socketPin(),
+                        sight = sight,
+                    ),
+                    peerSockAddr,
+                    localSockAddr,
+                )
+            }
+        setup = ClientSetup.Built(built)
+        val identity = QuicConnectionIdentity(QuicSessionId(scidHex), QuicWireConnectionId.Known(scidHex))
+        val connection = built.connection(factory, peer, identity)
+        wireClientConnectivityTap(options, built.capture, connection, monitor)
+        api.nameTrafficSecretsLog(handle, built.capture, QuicRole.Client, keyLogDirectory) { QuicSessionId(scidHex) }
+        val started =
+            StartedClient(
+                CoreClient(connection, built.conn, running.loop, socket.report(local.port), built),
+                offer,
+                ServerCheck(connection, built.conn, built.chain),
+            )
+        // Placing the endpoint hands the memory to the loop, whose release of the connection frees it, whatever happens next.
+        setup = ClientSetup.Started(started)
+        built.start()
+        // A pinned connection stays on its radio's network whatever the default route does: no feed moves it, and the loss of
+        // that network ends it.
+        when (pin) {
+            is FirstPin.Default -> {
+                scope.watchForEnd(monitor, sight)
+                ride.followsNetwork {
+                    scope.feedNetwork(monitor, ClientFeed(connection, built), { routeSource(route) }, onMoveOf(options.migration))
+                }
+            }
+            is FirstPin.Radio -> scope.watchRadio(pin, sight) { connection.network(NetworkChange.PinnedLost) }
         }
-        is FirstPin.Radio -> scope.watchRadio(pin, sight) { connection.network(NetworkChange.PinnedLost) }
+        // The connection is started and holds all of it: the hand delivers it to the caller, or ends it if the caller left.
+        setup = ClientSetup.Established
+        return started
+    } finally {
+        setup.endFailed()
     }
-    return started
 }
 
 /** The most datagrams one batch of a client socket carries. */

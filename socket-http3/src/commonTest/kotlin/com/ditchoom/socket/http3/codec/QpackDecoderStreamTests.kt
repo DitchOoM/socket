@@ -126,7 +126,7 @@ class QpackDecoderStreamTests {
     fun aWriteThatReportsItSentNothingLeavesTheCountWhereItWas() =
         runTest {
             // The failure mode a `Unit` return could not express: a write that neither wrote nor threw.
-            // Both implementations have one — the client swallows a QuicCloseException, the server
+            // Both implementations have one — the client reports the connection's end as not sent, the server
             // returns early before its stream is open. Advancing the count for either leaves the peer's
             // Known Received Count permanently short, with no error raised anywhere to say so.
             val written = mutableListOf<QpackDecoderInstruction>()

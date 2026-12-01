@@ -15,6 +15,7 @@ import com.ditchoom.socket.quic.core.demux.loopbackV4
 import com.ditchoom.socket.quic.core.demux.withCoreEchoServer
 import com.ditchoom.socket.quic.core.testing.platformQuicheApi
 import com.ditchoom.socket.quic.core.testing.platformTlsConfig
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
 import com.ditchoom.socket.quic.trace.QlogBudget
@@ -70,7 +71,7 @@ class CoreOptionRefusalTests {
             options = options,
             factory = BufferFactory.network(),
             api = platformQuicheApi(),
-            timeout = 2.seconds,
+            deadline = ConnectDeadline.after(2.seconds),
             readPolicy = ReadPolicy.Bounded(2.seconds),
             writePolicy = WritePolicy.Bounded(2.seconds),
             routeSource = {
@@ -89,6 +90,7 @@ class CoreOptionRefusalTests {
             api = platformQuicheApi(),
             readPolicy = ReadPolicy.Bounded(2.seconds),
             writePolicy = WritePolicy.Bounded(2.seconds),
+            stack = testNetStack,
         )
 
     private fun refusedConnect(options: QuicOptions): QuicRefusal =

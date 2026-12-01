@@ -7,6 +7,7 @@ import com.ditchoom.socket.quic.QuicStreamReceiver
 import com.ditchoom.socket.quic.ScopedRead
 import com.ditchoom.socket.quic.StreamWrite
 import com.ditchoom.socket.quic.core.loop.LoopSet
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.read
@@ -30,7 +31,7 @@ import kotlin.time.Duration.Companion.seconds
  * against what its receiver was given.
  */
 class ReceiverBackpressureTests {
-    private val loops = LoopSet(1)
+    private val loops = LoopSet(1, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()

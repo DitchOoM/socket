@@ -7,7 +7,10 @@ import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.flow.ExperimentalDatagramApi
+import com.ditchoom.buffer.flow.ReadPolicy
+import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.flow.writeFully
+import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.udp.UdpSocket
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -279,25 +282,43 @@ abstract class EarlyDataServerTestSuite {
             assertIs<QuicSessionTicketState.Issued>(issued).ticket
         }
 
-    /** Resume with [ticket], writing [EARLY_PAYLOAD] as 0-RTT, and hand its stream to [onStream]. */
+    /**
+     * Resume with [ticket] on `connectQuic`'s core, which sends 0-RTT, writing [EARLY_PAYLOAD] as early data, and hand
+     * the stream's receiving direction to [onStream]. A connect that does not complete throws.
+     */
     private suspend fun <R> earlyReconnect(
         port: Int,
         ticket: QuicSessionTicket,
-        onStream: suspend (QuicByteStream) -> R,
+        onStream: suspend (QuicReceiveStream) -> R,
     ): R {
-        val early = CompletableDeferred<QuicByteStream>()
+        val early = CompletableDeferred<QuicReceiveStream>()
         val options =
             clientOptions.copy(
                 resumption =
                     QuicResumption.ResumeWithEarlyData(ticket) {
-                        val stream = openStream()
-                        stream.writeFullyAndShutdownSend(text(EARLY_PAYLOAD), STREAM_DEADLINE)
-                        early.complete(stream)
+                        val (send, receive) = openStream().getOrElse { throw IllegalStateException("no early stream: $it") }
+                        val written = send.writeAndFinish(text(EARLY_PAYLOAD), WritePolicy.Bounded(STREAM_DEADLINE))
+                        assertEquals<StreamWrite>(StreamWrite.Written, written, "the early request was written")
+                        early.complete(receive)
                     },
             )
-        return withQuicConnection("127.0.0.1", port, options, timeout = STEP) {
-            assertEquals(QuicResumptionOutcome.Resumed(QuicEarlyDataOutcome.Accepted), resumption, "0-RTT must be accepted")
-            onStream(withTimeout(STEP) { early.await() })
+        val connect =
+            connectQuicOnCore(QuicPeer.Named("127.0.0.1", port), options, TransportConfig(), STEP) { connection ->
+                assertEquals(
+                    QuicResumptionOutcome.Resumed(QuicEarlyDataOutcome.Accepted),
+                    connection.handshake.resumption,
+                    "0-RTT must be accepted",
+                )
+                onStream(withTimeout(STEP) { early.await() })
+            }
+        return connect.getOrElse { throw IllegalStateException("the 0-RTT connect did not complete: $it") }
+    }
+
+    private suspend fun QuicReceiveStream.readToEnd(): String {
+        val sb = StringBuilder()
+        while (true) {
+            read(ReadPolicy.Bounded(STREAM_DEADLINE)) { sb.append(it.readString(it.remaining(), Charset.UTF8)) }
+                .fold({ }, { return sb.toString() })
         }
     }
 

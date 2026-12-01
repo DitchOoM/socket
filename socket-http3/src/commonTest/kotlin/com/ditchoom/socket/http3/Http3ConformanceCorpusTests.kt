@@ -48,7 +48,7 @@ import kotlin.time.Duration.Companion.seconds
  * This file holds the **codec-level** cases (the hand-rolled risk surface: [Http3FrameCodec],
  * [Http3StreamReader], [QpackDecoder], [QpackInstructionReader], [validatePeerSettings]). The
  * **connection-level** counterparts (a peer control stream that violates §7.2.4 / §7.1 over a
- * `FakeQuicScope`) live in `Http3ConnectionTests`, which already owns that harness.
+ * `FakeQuicConnection`) live in `Http3ConnectionTests`, which already owns that harness.
  *
  * RFC map: HTTP/3 error codes RFC 9114 §8.1; SETTINGS rules §7.2.4.1; frame rules §7.1 / §9 / §11.2.1;
  * QPACK decode failures RFC 9204 §2.2; QPACK stream rules §4.2.

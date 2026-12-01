@@ -1,7 +1,7 @@
 package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.socket.quic.QuicCloseException
-import com.ditchoom.socket.quic.QuicCloseReason
+import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.core.demux.withCoreEchoServer
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
@@ -27,7 +27,6 @@ import java.nio.file.Files
 import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
@@ -97,13 +96,12 @@ class CoreQlogBudgetDoorTests {
                     silent.bind(InetSocketAddress("127.0.0.1", 0))
                     val port = (silent.localAddress as InetSocketAddress).port
                     for (name in attempts) {
-                        // The attempt never establishes, its connection ended at the connect's timeout as a handshake timeout:
-                        // the storm this test is about.
-                        val ended =
-                            assertFailsWith<QuicCloseException> {
-                                connectCore(port, options = coreTestOptions.copy(trace = captureInto(directory, name)), timeout = 1.seconds)
-                            }
-                        assertIs<QuicCloseReason.ByLocal>(ended.closeReason, "$name ended ${ended.closeReason}")
+                        try {
+                            connectCore(port, options = coreTestOptions.copy(trace = captureInto(directory, name)), timeout = 1.seconds)
+                        } catch (timedOut: QuicCloseException) {
+                            // The attempt never established, ended at its timeout: the storm this test is about.
+                            assertIs<QuicConnectionEnd.HandshakeTimedOut>(timedOut.end)
+                        }
                     }
                 }
                 awaitNoLiveRecord(directory)

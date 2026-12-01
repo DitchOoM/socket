@@ -6,6 +6,7 @@ import com.ditchoom.socket.quic.core.edge.echoOver
 import com.ditchoom.socket.quic.core.edge.openStream
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.testing.coreTest
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.async
@@ -19,7 +20,7 @@ import kotlin.test.assertEquals
 /** The run-to-completion client against the run-to-completion server over a real loopback socket, on every platform. */
 class CoreEchoTests {
     /** Client loops of this class's own, so connections it leaves ending never share a thread with another test's. */
-    private val loops = LoopSet(2)
+    private val loops = LoopSet(2, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()

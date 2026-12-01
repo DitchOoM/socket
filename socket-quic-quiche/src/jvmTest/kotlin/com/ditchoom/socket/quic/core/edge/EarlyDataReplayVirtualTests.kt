@@ -21,6 +21,7 @@ import com.ditchoom.socket.quic.QuicSessionTicket
 import com.ditchoom.socket.quic.QuicSessionTicketKeys
 import com.ditchoom.socket.quic.QuicSessionTicketState
 import com.ditchoom.socket.quic.QuicStatsRead
+import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.QuicStreamLimit
 import com.ditchoom.socket.quic.QuicStreamOrigin
 import com.ditchoom.socket.quic.ScopedReadResult
@@ -63,20 +64,19 @@ class EarlyDataReplayVirtualTests {
         VirtualPair.with(options(early = false), tls = tls) { pair ->
             pair.accept()
             val serving = serve(pair)
-            var early: QuicByteStream? = null
+            var early: QuicStream? = null
             val resumption =
                 QuicResumption.ResumeWithEarlyData(ticket) {
                     runs++
-                    val stream = openStream()
-                    stream.writeFully(text(REQUEST), 1.hours)
-                    stream.shutdownSend()
+                    val stream = openStream().orFail()
+                    stream.send.sendAndFinish(text(REQUEST), 1.hours)
                     early = stream
                 }
             val client = pair.reconnect(options().copy(resumption = resumption))
             var reply = ""
             launch {
                 client.connection.runEarlyData(resumption, client.offer) { client.connection.established() }
-                reply = checkNotNull(early).readText()
+                reply = checkNotNull(early).receive.readText(1.hours)
             }
             pair.runUntil { reply.isNotEmpty() }
             pair.runFor(pair.oneWay * 6)
@@ -161,9 +161,7 @@ class EarlyDataReplayVirtualTests {
     ) = QuicResumption.ResumeWithEarlyData(ticket) {
         also()
         repeat(count) {
-            val stream = openUniStream()
-            stream.writeFully(text(REQUEST), 1.hours)
-            stream.shutdownSend()
+            openSendStream().orFail().sendAndFinish(text(REQUEST), 1.hours)
         }
     }
 

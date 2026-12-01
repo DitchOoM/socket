@@ -10,6 +10,7 @@ import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.socket.quic.core.conn.MismatchResponse
+import com.ditchoom.socket.quic.core.edge.ConnectDeadline
 import com.ditchoom.socket.quic.core.edge.coreConnect
 import com.ditchoom.socket.quic.core.edge.coreTestOptions
 import com.ditchoom.socket.quic.core.edge.echoOver
@@ -44,7 +45,7 @@ class ComposedFactoryCoreEchoTests {
                             options = coreTestOptions,
                             factory = counted,
                             api = loadQuicheApi(),
-                            timeout = 10.seconds,
+                            deadline = ConnectDeadline.after(10.seconds),
                             readPolicy = ReadPolicy.Bounded(10.seconds),
                             writePolicy = WritePolicy.Bounded(10.seconds),
                         )

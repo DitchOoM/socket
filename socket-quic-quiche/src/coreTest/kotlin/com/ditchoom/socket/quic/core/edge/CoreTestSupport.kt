@@ -9,16 +9,18 @@ import com.ditchoom.socket.quic.IncomingStreams
 import com.ditchoom.socket.quic.QuicByteStream
 import com.ditchoom.socket.quic.QuicCloseException
 import com.ditchoom.socket.quic.QuicCloseReason
+import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicConnectionState
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicSessionStore
 import com.ditchoom.socket.quic.QuicUnreadAtClose
 import com.ditchoom.socket.quic.ScopedReadResult
+import com.ditchoom.socket.quic.ServerCertificateRefusal
 import com.ditchoom.socket.quic.core.conn.ClientTokens
 import com.ditchoom.socket.quic.core.conn.FlightSize
 import com.ditchoom.socket.quic.core.conn.MismatchResponse
-import com.ditchoom.socket.quic.core.loop.LoopSet
+import com.ditchoom.socket.quic.core.loop.Loops
 import com.ditchoom.socket.quic.core.testing.platformQuicheApi
 import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
 import com.ditchoom.socket.quic.network
@@ -53,7 +55,7 @@ internal const val LOOP_THREAD = "quic-core-client"
 internal suspend fun connectCore(
     port: Int,
     host: String = "127.0.0.1",
-    loops: LoopSet = LoopSet.shared,
+    loops: Loops = Loops.Shared,
     factory: BufferFactory = BufferFactory.network(),
     api: com.ditchoom.socket.quic.QuicheApi = platformQuicheApi(),
     options: QuicOptions = coreTestOptions,
@@ -70,7 +72,7 @@ internal suspend fun connectCore(
         options = if (options.sessionStore === QuicSessionStore.Default) options.copy(sessionStore = QuicSessionStore.NotKept) else options,
         factory = factory,
         api = api,
-        timeout = timeout,
+        deadline = ConnectDeadline.after(timeout),
         readPolicy = ReadPolicy.Bounded(10.seconds),
         writePolicy = WritePolicy.Bounded(10.seconds),
         wrapIo = wrapIo,
@@ -166,3 +168,11 @@ internal suspend fun <R> CoreConnection.runUntilEnded(
         throw e
     }
 }
+
+/** The refusal [connect] failed with: its connection ended as a server whose certificate the client's check refused. */
+internal suspend inline fun refusedBy(crossinline connect: suspend () -> Any?): ServerCertificateRefusal =
+    kotlin.test
+        .assertIs<QuicConnectionEnd.ServerCertificateRefused>(
+            kotlin.test.assertFailsWith<QuicCloseException> { connect() }.end,
+            "the check's refusal, with its reason",
+        ).refusal

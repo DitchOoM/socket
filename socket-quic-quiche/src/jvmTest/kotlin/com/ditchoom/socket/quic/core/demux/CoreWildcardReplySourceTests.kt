@@ -5,6 +5,7 @@ import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.RouteSource
+import com.ditchoom.socket.quic.core.edge.ConnectDeadline
 import com.ditchoom.socket.quic.core.edge.coreConnect
 import com.ditchoom.socket.quic.core.edge.coreTestOptions
 import com.ditchoom.socket.quic.core.edge.echoOver
@@ -13,6 +14,7 @@ import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.testing.assumeWildcardRepliesLeaveFromArrival
 import com.ditchoom.socket.quic.core.testing.coreTest
 import com.ditchoom.socket.quic.core.testing.platformQuicheApi
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.network
 import java.net.DatagramSocket
 import java.net.Inet4Address
@@ -33,7 +35,7 @@ import kotlin.time.Duration.Companion.seconds
  * address the kernel picks skips it, loudly.
  */
 class CoreWildcardReplySourceTests {
-    private val loops = LoopSet(1)
+    private val loops = LoopSet(1, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -52,7 +54,7 @@ class CoreWildcardReplySourceTests {
                         options = coreTestOptions,
                         factory = BufferFactory.network(),
                         api = platformQuicheApi(),
-                        timeout = 10.seconds,
+                        deadline = ConnectDeadline.after(10.seconds),
                         readPolicy = ReadPolicy.Bounded(10.seconds),
                         writePolicy = WritePolicy.Bounded(10.seconds),
                         loops = loops,

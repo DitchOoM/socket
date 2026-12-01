@@ -18,6 +18,7 @@ import com.ditchoom.socket.quic.ScopedReadResult
 import com.ditchoom.socket.quic.core.conn.FlightSize
 import com.ditchoom.socket.quic.core.conn.MismatchResponse
 import com.ditchoom.socket.quic.core.demux.ServerConfig
+import com.ditchoom.socket.quic.core.edge.ConnectDeadline
 import com.ditchoom.socket.quic.core.edge.DatagramSize
 import com.ditchoom.socket.quic.core.edge.TestCertificate
 import com.ditchoom.socket.quic.core.edge.acceptStream
@@ -29,6 +30,7 @@ import com.ditchoom.socket.quic.core.edge.echoOver
 import com.ditchoom.socket.quic.core.edge.openStream
 import com.ditchoom.socket.quic.core.testing.flightDirectory
 import com.ditchoom.socket.quic.core.testing.makeDirectories
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.core.testing.writeTextFile
 import com.ditchoom.socket.quic.core.udp.Addressed
 import com.ditchoom.socket.quic.core.udp.BatchLimits
@@ -312,6 +314,7 @@ class CoreRecordingReplayTests {
                 config = ServerConfig(flight = BIG, flightArenaBytes = 1 shl 20),
                 // The replay's modelled ends do not probe: a recording made with probes leaves the capture.
                 datagramSize = DatagramSize.Configured,
+                stack = testNetStack,
             )
         val echo =
             CoroutineScope(Dispatchers.IO).launch {
@@ -347,7 +350,7 @@ class CoreRecordingReplayTests {
                             ClientHost.StalledPastItsNextProbe,
                             -> loadQuicheApi()
                         },
-                    timeout = 10.seconds,
+                    deadline = ConnectDeadline.after(10.seconds),
                     readPolicy = ReadPolicy.Bounded(10.seconds),
                     writePolicy = WritePolicy.Bounded(10.seconds),
                     wrapIo = { real -> LossyLink(real, host).also { link[0] = it } },

@@ -3,6 +3,7 @@ package com.ditchoom.socket.quic.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.socket.CertificateHashPinningFailure
 import com.ditchoom.socket.IpFamily
 import com.ditchoom.socket.ResolvedAddress
 import com.ditchoom.socket.TransportConfig
@@ -16,6 +17,7 @@ import com.ditchoom.socket.quic.QuicAccept
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicCandidateRace
 import com.ditchoom.socket.quic.QuicCloseChoice
+import com.ditchoom.socket.quic.QuicCloseReason
 import com.ditchoom.socket.quic.QuicConnect
 import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicConnectionEnd
@@ -32,10 +34,12 @@ import com.ditchoom.socket.quic.QuicServe
 import com.ditchoom.socket.quic.QuicSocketFault
 import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.ScopedRead
+import com.ditchoom.socket.quic.ServerCertificateRefusal
 import com.ditchoom.socket.quic.StandbyLink
 import com.ditchoom.socket.quic.StreamOpen
 import com.ditchoom.socket.quic.StreamOpenPolicy
 import com.ditchoom.socket.quic.StreamWrite
+import com.ditchoom.socket.quic.closeReason
 import com.ditchoom.socket.quic.connectQuicOnCore
 import com.ditchoom.socket.quic.core.testing.coreTest
 import com.ditchoom.socket.quic.core.testing.platformTlsConfig
@@ -370,7 +374,14 @@ class CoreEntryTests {
                     withMintedCoreServer(served, onConnection = { }) { port ->
                         val failed =
                             assertIs<QuicConnect.Failed>(connect(port, clientOptions.copy(serverCertificateHashes = listOf(pinned.hash))))
-                        assertEquals<QuicConnectionEnd>(QuicConnectionEnd.ByLocal(QuicError.CryptoError(ALERT_BAD_CERTIFICATE)), failed.end)
+                        val refused = assertIs<QuicConnectionEnd.ServerCertificateRefused>(failed.end, "the check refused the server")
+                        assertIs<CertificateHashPinningFailure.HashMismatch>(
+                            assertIs<ServerCertificateRefusal.Pin>(refused.refusal).failure,
+                        )
+                        assertEquals<QuicCloseReason>(
+                            QuicCloseReason.ByLocal(QuicError.CryptoError(ALERT_BAD_CERTIFICATE)),
+                            refused.closeReason,
+                        )
                     }
                 }
             }

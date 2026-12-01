@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic
 
+import com.ditchoom.socket.quic.core.ready.SetupLaneProof
 import java.io.File
 import java.nio.file.FileSystems
 import java.nio.file.Files
@@ -14,7 +15,7 @@ import java.nio.file.attribute.PosixFilePermissions
  * an ACL file system (Windows) an ACL holding one entry that grants the owner everything, replacing the
  * entries inherited from the temp directory before any byte is written.
  */
-internal actual fun createOwnerOnlyTempFile(prefix: String): File {
+internal actual fun SetupLaneProof.createOwnerOnlyTempFile(prefix: String): File {
     val views = FileSystems.getDefault().supportedFileAttributeViews()
     if ("posix" in views) {
         val ownerOnly = PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------"))

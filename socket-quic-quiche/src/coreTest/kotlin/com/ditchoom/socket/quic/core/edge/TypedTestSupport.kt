@@ -30,6 +30,7 @@ import com.ditchoom.socket.quic.core.sched.SendRule
 import com.ditchoom.socket.quic.core.sched.sendRuleOfThisRuntime
 import com.ditchoom.socket.quic.core.testing.platformQuicheApi
 import com.ditchoom.socket.quic.core.testing.platformTlsConfig
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
 import com.ditchoom.socket.quic.network
 import kotlinx.coroutines.CoroutineScope
@@ -221,6 +222,7 @@ internal suspend fun withCoreServer(
             config = config,
             wrapIo = wrapIo,
             sends = sends,
+            stack = testNetStack,
         )
     try {
         coroutineScope {

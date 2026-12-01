@@ -26,10 +26,10 @@ interface QuicSendStream {
     val writePolicy: WritePolicy
 
     /**
-     * Writes every remaining byte of [buffer], suspending while the peer's flow control or the congestion window has no
-     * room. [buffer] is read in place and stays the caller's; it must be native memory.
+     * Writes every remaining byte of [buffer], suspending while the stream's send queue has no room: [trySend] in a loop
+     * with [StreamSend.NotSent.WindowFull.awaitRoom]. The queue holds a copy, so [buffer] may be any memory, and it stays
+     * the caller's.
      *
-     * @throws QuicNativeMemoryRequiredException when [buffer] is not native memory; nothing was written.
      * @throws QuicStreamClosedException after [finish], [writeAndFinish] or [reset].
      */
     suspend fun write(

@@ -37,6 +37,16 @@ sealed interface QuicRefusal {
      */
     data object ChannelInUse : QuicRefusal
 
+    /**
+     * A [QuicResumption.ResumeWithEarlyData] connect offers exactly [sessionProtocol], the protocol its ticket's session
+     * speaks, and [offered] — its [QuicOptions.alpnProtocols] — does not list it: the connection would speak a protocol
+     * the caller did not ask for.
+     */
+    data class EarlyDataProtocolNotOffered(
+        val sessionProtocol: String,
+        val offered: List<String>,
+    ) : QuicRefusal
+
     /** This target has no QUIC. */
     data object NoQuicOnThisPlatform : QuicRefusal
 }

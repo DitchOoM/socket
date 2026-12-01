@@ -18,7 +18,6 @@ import com.ditchoom.socket.quic.QuicTlsConfig
 import com.ditchoom.socket.quic.QuicWireConnectionId
 import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.applyQuicOptions
-import com.ditchoom.socket.quic.clientAlpnOffer
 import com.ditchoom.socket.quic.core.conn.ClientSession
 import com.ditchoom.socket.quic.core.conn.FlightArena
 import com.ditchoom.socket.quic.core.conn.LoopMemory
@@ -45,6 +44,7 @@ import com.ditchoom.socket.quic.core.edge.clientHandshakeRule
 import com.ditchoom.socket.quic.core.edge.coreServe
 import com.ditchoom.socket.quic.core.edge.coreTlsConfig
 import com.ditchoom.socket.quic.core.edge.offerPlanned
+import com.ditchoom.socket.quic.core.edge.offeredAlpn
 import com.ditchoom.socket.quic.core.edge.sessionPlan
 import com.ditchoom.socket.quic.core.life.QuicheConnRef
 import com.ditchoom.socket.quic.core.loop.JdkViewsMade
@@ -68,6 +68,7 @@ import com.ditchoom.socket.quic.core.sched.PoolSlot
 import com.ditchoom.socket.quic.core.sched.SendRule
 import com.ditchoom.socket.quic.core.testing.FakePoller
 import com.ditchoom.socket.quic.core.testing.VirtualClock
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.core.time.LoopClock
 import com.ditchoom.socket.quic.core.time.WaitResolution
 import com.ditchoom.socket.quic.core.udp.BatchLimits
@@ -141,6 +142,7 @@ internal suspend fun replayServer(
         datagramSize = DatagramSize.Configured,
         // Callers send in place on every host, as on the replay's client and its one lane: a replay runs the same anywhere.
         sends = SendRule.InPlace,
+        stack = testNetStack,
     )
 
 /**
@@ -178,7 +180,7 @@ internal fun replayClient(
     channel.configureBlocking(false)
     val local = channel.localAddress as InetSocketAddress
     val config = api.configNew(QUIC_V1)
-    encodeAlpnList(clientAlpnOffer(options), factory).let { api.configSetApplicationProtos(config, addressOf(it), it.remaining()) }
+    encodeAlpnList(offeredAlpn(options), factory).let { api.configSetApplicationProtos(config, addressOf(it), it.remaining()) }
     applyQuicOptions(options, ApiQuicConfigCalls(api, config), QuicRole.Client)
     val handshake = clientHandshakeRule(options, link, Duration.INFINITE)
     handshake.applyTo(api, config)

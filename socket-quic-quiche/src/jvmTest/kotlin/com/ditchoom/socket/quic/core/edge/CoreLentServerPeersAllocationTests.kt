@@ -18,6 +18,7 @@ import com.ditchoom.socket.quic.core.testing.ALLOCATION_SAMPLE
 import com.ditchoom.socket.quic.core.testing.PerfGates
 import com.ditchoom.socket.quic.core.testing.allocationSamples
 import com.ditchoom.socket.quic.core.testing.platformTlsConfig
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.serveQuicOnCore
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
@@ -56,7 +57,7 @@ class CoreLentServerPeersAllocationTests {
                                 c.datagrams.receiveEach { c.datagrams.send(it) }
                             }
                         }
-                    val loops = LoopSet(1)
+                    val loops = LoopSet(1, stack = testNetStack)
                     try {
                         val clients = List(PEERS) { connectCore(shared.localAddress.port, loops = loops, options = on) }
                         val channels = clients.map { it.connection.datagramChannel() }

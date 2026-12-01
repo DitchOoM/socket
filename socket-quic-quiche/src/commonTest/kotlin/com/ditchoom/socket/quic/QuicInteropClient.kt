@@ -4,7 +4,6 @@ package com.ditchoom.socket.quic
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
-import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.HostResolver
@@ -331,19 +330,24 @@ private suspend fun InteropHost.zeroRtt(
     urls: List<InteropUrl>,
     downloads: Downloads,
 ) {
-    val early = CompletableDeferred<List<Pair<InteropUrl, QuicByteStream>>>()
+    val early = CompletableDeferred<List<Pair<InteropUrl, QuicReceiveStream>>>()
     val offer =
         QuicResumption.ResumeWithEarlyData(ticket) {
             val opened =
                 urls.map { url ->
-                    val stream = openStream()
+                    val (send, receive) = openStream().getOrElse { throw IllegalStateException("no stream for ${url.path}: $it") }
                     val request = requestOf(url, bufferFactory)
-                    try {
-                        stream.writeFullyAndShutdownSend(request, 30.seconds)
-                    } finally {
-                        request.freeIfNeeded()
+                    val written =
+                        try {
+                            send.writeAndFinish(request, WritePolicy.Bounded(30.seconds))
+                        } finally {
+                            request.freeIfNeeded()
+                        }
+                    when (written) {
+                        StreamWrite.Written -> Unit
+                        is StreamWrite.NotWritten -> throw IllegalStateException("the request for ${url.path} was not sent: $written")
                     }
-                    url to stream
+                    url to receive
                 }
             early.complete(opened)
         }
@@ -351,7 +355,7 @@ private suspend fun InteropHost.zeroRtt(
         val opened = withTimeout(30.seconds) { early.await() }
         println("resumption=${connection.handshake.resumption}")
         coroutineScope {
-            opened.map { (url, stream) -> async { receiveEarly(stream, url, downloads) } }.awaitAll()
+            opened.map { (url, stream) -> async { receive(stream, url, downloads, ReceivedBytes()) } }.awaitAll()
         }
     }
 }
@@ -449,34 +453,5 @@ private suspend fun receive(
         ScopedRead.End.PeerFinished -> Unit
         is ScopedRead.End.PeerReset, is ScopedRead.End.ConnectionEnded, ScopedRead.DeadlinePassed, is ScopedRead.Broken ->
             throw IllegalStateException("the response for ${url.path} ended $end")
-    }
-}
-
-/** A response on a stream the 0-RTT block opened, read to its end. */
-private suspend fun receiveEarly(
-    stream: QuicByteStream,
-    url: InteropUrl,
-    downloads: Downloads,
-) {
-    try {
-        val out = downloads.create(url)
-        try {
-            while (true) {
-                when (val r = stream.read()) {
-                    is ReadResult.Data ->
-                        try {
-                            out.write(r.buffer.readByteArray(r.buffer.remaining()))
-                        } finally {
-                            r.buffer.freeIfNeeded()
-                        }
-                    ReadResult.End -> break
-                    ReadResult.Reset -> throw IllegalStateException("the server reset the stream for ${url.path}")
-                }
-            }
-        } finally {
-            out.close()
-        }
-    } finally {
-        stream.close()
     }
 }

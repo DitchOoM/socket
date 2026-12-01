@@ -18,6 +18,7 @@ import com.ditchoom.socket.quic.QuicStatsRead
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.sched.SendRule
 import com.ditchoom.socket.quic.core.testing.coreTest
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.network
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.TimeoutCancellationException
@@ -41,8 +42,8 @@ import kotlin.time.Duration.Companion.seconds
  * refused with a typed reason, and a receive queue that is bounded and counts what it drops.
  */
 class CoreDatagramTests {
-    private val loops = LoopSet(1)
-    private val inPlace = LoopSet(1, sends = SendRule.InPlace)
+    private val loops = LoopSet(1, stack = testNetStack)
+    private val inPlace = LoopSet(1, sends = SendRule.InPlace, stack = testNetStack)
     private val on = coreTestOptions.copy(datagrams = DatagramOptions())
 
     @AfterTest

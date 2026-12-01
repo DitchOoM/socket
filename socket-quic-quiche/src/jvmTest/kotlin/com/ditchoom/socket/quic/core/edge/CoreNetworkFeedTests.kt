@@ -189,7 +189,7 @@ class CoreNetworkFeedTests {
                 options = coreTestOptions.copy(networkMonitor = NetworkMonitorSource.Supplied(monitor), migration = migration),
                 factory = BufferFactory.Default,
                 api = loadQuicheApi(),
-                timeout = 10.seconds,
+                deadline = ConnectDeadline.after(10.seconds),
                 readPolicy = ReadPolicy.Bounded(10.seconds),
                 writePolicy = WritePolicy.Bounded(10.seconds),
                 wrapIo = wrapIo,

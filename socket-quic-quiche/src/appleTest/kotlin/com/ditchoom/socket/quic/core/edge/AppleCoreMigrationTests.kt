@@ -14,6 +14,7 @@ import com.ditchoom.socket.quic.core.demux.withCoreEchoServer
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.testing.coreTest
 import com.ditchoom.socket.quic.core.testing.platformQuicheApi
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.core.udp.Granted
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.testkit.trace.TraceEvent
@@ -36,7 +37,7 @@ import kotlin.time.Duration.Companion.seconds
  * so the move is a second connection to the peer, and the first is cancelled once the second is ready.
  */
 class AppleCoreMigrationTests {
-    private val loops = LoopSet(1)
+    private val loops = LoopSet(1, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -70,7 +71,7 @@ class AppleCoreMigrationTests {
                             ),
                         factory = BufferFactory.network(),
                         api = platformQuicheApi(),
-                        timeout = 10.seconds,
+                        deadline = ConnectDeadline.after(10.seconds),
                         readPolicy = ReadPolicy.Bounded(10.seconds),
                         writePolicy = WritePolicy.Bounded(10.seconds),
                         loops = loops,

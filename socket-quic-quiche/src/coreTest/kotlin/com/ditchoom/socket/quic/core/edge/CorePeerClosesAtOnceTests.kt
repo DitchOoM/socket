@@ -3,9 +3,6 @@
 package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.flow.writeFully
-import com.ditchoom.socket.CertificateHashPinningException
-import com.ditchoom.socket.ServerCertificateRejectedException
 import com.ditchoom.socket.ServerCertificateRejection
 import com.ditchoom.socket.quic.PeerCertificate
 import com.ditchoom.socket.quic.PlatformChainTrust
@@ -19,8 +16,10 @@ import com.ditchoom.socket.quic.QuicResumptionOutcome
 import com.ditchoom.socket.quic.QuicSessionTicket
 import com.ditchoom.socket.quic.ServerCertVerdict
 import com.ditchoom.socket.quic.ServerCertVerifier
+import com.ditchoom.socket.quic.ServerCertificateRefusal
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.testing.coreTest
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.platformChainTrust
 import kotlinx.coroutines.CompletableDeferred
@@ -49,7 +48,7 @@ import kotlin.time.TimeSource
  * and an early-data block runs only after the check passed.
  */
 class CorePeerClosesAtOnceTests {
-    private val loops = LoopSet(1)
+    private val loops = LoopSet(1, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -78,9 +77,11 @@ class CorePeerClosesAtOnceTests {
             mint().use { served ->
                 val refusing = ServerCertVerifier { ServerCertVerdict.Rejected("not ours") }
                 withMintedCoreServer(served, onConnection = { it.close(QuicError.ApplicationError(APP_CODE)) }) { port ->
-                    assertFailsWith<ServerCertificateRejectedException> {
-                        connectCore(port, loops = loops, options = coreTestOptions.copy(serverCertVerifiers = listOf(refusing)))
-                    }
+                    assertIs<ServerCertificateRefusal.Chain>(
+                        refusedBy {
+                            connectCore(port, loops = loops, options = coreTestOptions.copy(serverCertVerifiers = listOf(refusing)))
+                        },
+                    )
                 }
             }
         }
@@ -91,9 +92,15 @@ class CorePeerClosesAtOnceTests {
             mint().use { pinned ->
                 mint().use { served ->
                     withMintedCoreServer(served, onConnection = { it.close(QuicError.ApplicationError(APP_CODE)) }) { port ->
-                        assertFailsWith<CertificateHashPinningException> {
-                            connectCore(port, loops = loops, options = coreTestOptions.copy(serverCertificateHashes = listOf(pinned.hash)))
-                        }
+                        assertIs<ServerCertificateRefusal.Pin>(
+                            refusedBy {
+                                connectCore(
+                                    port,
+                                    loops = loops,
+                                    options = coreTestOptions.copy(serverCertificateHashes = listOf(pinned.hash)),
+                                )
+                            },
+                        )
                     }
                 }
             }
@@ -128,7 +135,7 @@ class CorePeerClosesAtOnceTests {
                                 )
                             }
                             is ServerCertVerdict.Rejected ->
-                                assertFailsWith<ServerCertificateRejectedException> { connectCore(port, loops = loops, options = options) }
+                                assertIs<ServerCertificateRefusal.Chain>(refusedBy { connectCore(port, loops = loops, options = options) })
                         }
                     }
                 }
@@ -150,14 +157,14 @@ class CorePeerClosesAtOnceTests {
                         resumption =
                             QuicResumption.ResumeWithEarlyData(unusable) {
                                 ran = true
-                                openStream().writeFully(BufferFactory.network().allocate(4).also { it.resetForRead() }, 10.seconds)
+                                openStream().orFail().send.write(BufferFactory.network().allocate(4).also { it.resetForRead() })
                             },
                     )
                 withMintedCoreServer(served, onConnection = {
                     it.acceptStream()
                     streams.incrementAndFetch()
                 }) { port ->
-                    assertFailsWith<ServerCertificateRejectedException> { connectCore(port, loops = loops, options = options) }
+                    assertIs<ServerCertificateRefusal.Chain>(refusedBy { connectCore(port, loops = loops, options = options) })
                     delay(CLOSE_LANDS)
                     assertFalse(ran, "the early-data block never ran against a server that failed its check")
                     assertEquals(0, streams.load(), "the server never saw a stream")
@@ -179,7 +186,7 @@ class CorePeerClosesAtOnceTests {
                 withMintedCoreServer(served, onConnection = { it.close(QuicError.ApplicationError(APP_CODE)) }) { port ->
                     val refused =
                         try {
-                            assertFailsWith<ServerCertificateRejectedException> { connectCore(port, loops = loops, options = storeChecks) }
+                            assertIs<ServerCertificateRefusal.Chain>(refusedBy { connectCore(port, loops = loops, options = storeChecks) })
                         } catch (failed: AssertionError) {
                             throw AssertionError("${failed.message}; ${storeAlone(store, served)}", failed)
                         }

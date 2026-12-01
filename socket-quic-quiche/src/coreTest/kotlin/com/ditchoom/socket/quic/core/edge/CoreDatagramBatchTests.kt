@@ -11,6 +11,7 @@ import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicStatsRead
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.testing.coreTest
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.forEach
 import com.ditchoom.socket.quic.network
 import kotlinx.coroutines.CompletableDeferred
@@ -35,7 +36,7 @@ import kotlin.time.Duration.Companion.seconds
  * nothing.
  */
 class CoreDatagramBatchTests {
-    private val loops = LoopSet(1)
+    private val loops = LoopSet(1, stack = testNetStack)
     private val on = coreTestOptions.copy(datagrams = DatagramOptions())
 
     @AfterTest

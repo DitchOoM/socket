@@ -4,7 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.flow.writeFully
+import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.socket.quic.QuicCloseException
 import com.ditchoom.socket.quic.QuicCloseReason
 import com.ditchoom.socket.quic.QuicConnectionState
@@ -215,15 +215,16 @@ class CoreServerCheckVirtualTests {
     /** Bytes that are not a ticket: quiche refuses them, so there is no 0-RTT. */
     private fun unusableTicket(): QuicSessionTicket = QuicSessionTicket.restore(text("not a ticket"), "test")
 
-    /** An early-data block that writes [REQUEST] on a stream of its own and finishes it, after [also]. */
+    /**
+     * An early-data block that writes [REQUEST] on a stream of its own and finishes it, after [also]. A connection that
+     * already ended answers the open, or the write, with its end as a value, and the block returns.
+     */
     private fun early(
         ticket: QuicSessionTicket,
         also: () -> Unit,
     ) = QuicResumption.ResumeWithEarlyData(ticket) {
         also()
-        val stream = openStream()
-        stream.writeFully(text(REQUEST), REPLAY_DEADLINE)
-        stream.shutdownSend()
+        openStream().fold({ it.send.writeAndFinish(text(REQUEST), WritePolicy.Bounded(REPLAY_DEADLINE)) }, { })
     }
 
     /** What every connection the server offers received on its streams. */

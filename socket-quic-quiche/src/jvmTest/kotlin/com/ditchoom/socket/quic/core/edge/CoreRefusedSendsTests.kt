@@ -42,7 +42,7 @@ class CoreRefusedSendsTests {
                 options = coreTestOptions.copy(handshakePolicy = HandshakePolicy.Bounded(500.milliseconds)),
                 factory = BufferFactory.Default,
                 api = loadQuicheApi(),
-                timeout = 5.seconds,
+                deadline = ConnectDeadline.after(5.seconds),
                 readPolicy = ReadPolicy.Bounded(5.seconds),
                 writePolicy = WritePolicy.Bounded(5.seconds),
                 wrapIo = { RefusesEverySend(it, why) },

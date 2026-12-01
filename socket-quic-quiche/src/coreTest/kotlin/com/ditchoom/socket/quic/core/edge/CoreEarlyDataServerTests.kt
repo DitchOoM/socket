@@ -31,6 +31,7 @@ import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.testing.coreTest
 import com.ditchoom.socket.quic.core.testing.platformQuicheApi
 import com.ditchoom.socket.quic.core.testing.platformTlsConfig
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.read
 import com.ditchoom.socket.quic.readEach
@@ -63,7 +64,7 @@ import kotlin.time.Duration.Companion.seconds
  * having happened.
  */
 class CoreEarlyDataServerTests {
-    private val loops = LoopSet(1)
+    private val loops = LoopSet(1, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -346,6 +347,7 @@ class CoreEarlyDataServerTests {
                 api = api,
                 readPolicy = ReadPolicy.Bounded(DEADLINE),
                 writePolicy = WritePolicy.Bounded(DEADLINE),
+                stack = testNetStack,
             )
         try {
             coroutineScope { block(server, api) }
@@ -389,16 +391,16 @@ class CoreEarlyDataServerTests {
     private suspend fun <R> earlyReconnect(
         port: Int,
         ticket: QuicSessionTicket,
-        onStream: suspend (QuicByteStream) -> R,
+        onStream: suspend (QuicReceiveStream) -> R,
     ): R {
-        val early = CompletableDeferred<QuicByteStream>()
+        val early = CompletableDeferred<QuicReceiveStream>()
         val options =
             clientOptions.copy(
                 resumption =
                     QuicResumption.ResumeWithEarlyData(ticket) {
-                        val stream = openStream()
-                        stream.writeFullyAndShutdownSend(text(EARLY_PAYLOAD), STREAM_DEADLINE)
-                        early.complete(stream)
+                        val (send, receive) = openStream().orFail()
+                        send.sendAndFinish(text(EARLY_PAYLOAD), STREAM_DEADLINE)
+                        early.complete(receive)
                     },
             )
         val client = connectCore(port, loops = loops, options = options)
@@ -419,6 +421,8 @@ class CoreEarlyDataServerTests {
         shutdownSend()
         return readToEnd()
     }
+
+    private suspend fun QuicReceiveStream.readToEnd(): String = readText(STREAM_DEADLINE)
 
     private suspend fun QuicByteStream.readToEnd(): String {
         val sb = StringBuilder()

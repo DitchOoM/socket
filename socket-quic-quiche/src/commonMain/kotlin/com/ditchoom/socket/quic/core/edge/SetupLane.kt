@@ -8,11 +8,24 @@ import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.QuicheConfig
 import com.ditchoom.socket.quic.core.conn.HandshakeRule
 import com.ditchoom.socket.quic.core.conn.Offer
+import com.ditchoom.socket.quic.core.loop.DEFAULT_CLIENT_LOOPS
+import com.ditchoom.socket.quic.core.loop.LoopSet
+import com.ditchoom.socket.quic.core.loop.Loops
+import com.ditchoom.socket.quic.core.observe.Confined
+import com.ditchoom.socket.quic.core.ready.NetStack
+import com.ditchoom.socket.quic.core.ready.SetupLaneProof
+import com.ditchoom.socket.quic.core.ready.loadNetStack
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineName
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.CoroutineContext
+import kotlin.time.Duration
 
 /**
  * Where every core connect's and serve's setup runs: opening sockets, reading trust anchors, loading the native library
@@ -34,9 +47,65 @@ internal val setupLane: CoroutineContext = laneDispatcher
  * config but a reference on its TLS context, which quiche takes at connect; the config is freed once [CONFIGS_KEPT]
  * newer plans have been used, whatever connections it made are still open.
  */
-internal class OnSetupLane private constructor() {
+@Confined
+internal class OnSetupLane private constructor() : SetupLaneProof() {
     /** The configs kept, least recently used first. */
     private val configs = LinkedHashMap<ConfigKey, SharedConfig>()
+
+    /** What the lane has loaded of the process's runtime, read and written only on the lane. */
+    private var loaded: Loaded = Loaded.NotYet
+
+    /** Whether the lane has loaded the quiche binding, read and written only on the lane. */
+    private var api: ApiLoad = ApiLoad.NotYet
+
+    /** The process's stack: made on the first ask, which loads its native shim, and kept. */
+    val netStack: NetStack
+        get() = runtime().stack
+
+    /** The process's quiche binding: loaded on the first ask, and kept. */
+    val quicheApi: QuicheApi
+        get() =
+            when (val now = api) {
+                is ApiLoad.Loaded -> now.api
+                is ApiLoad.NotYet -> loadCoreQuicheApi().also { api = ApiLoad.Loaded(it) }
+            }
+
+    /** The set [loops] names: a caller's own, or the process's shared one, made on the first ask and kept. */
+    fun loopsFor(loops: Loops): LoopSet =
+        when (loops) {
+            is Loops.Shared -> runtime().shared
+            is LoopSet -> loops
+        }
+
+    /** The stack and the shared loops, made on the first ask. */
+    private fun runtime(): Loaded.Runtime =
+        when (val now = loaded) {
+            is Loaded.Runtime -> now
+            is Loaded.NotYet -> {
+                val stack = loadNetStack()
+                Loaded.Runtime(stack, LoopSet(DEFAULT_CLIENT_LOOPS, stack = stack)).also { loaded = it }
+            }
+        }
+
+    /** What of the process's runtime the lane has loaded. */
+    private sealed interface Loaded {
+        data object NotYet : Loaded
+
+        /** The stack and the shared loops on it. */
+        class Runtime(
+            val stack: NetStack,
+            val shared: LoopSet,
+        ) : Loaded
+    }
+
+    /** Whether the lane has loaded the quiche binding. */
+    private sealed interface ApiLoad {
+        data object NotYet : ApiLoad
+
+        class Loaded(
+            val api: QuicheApi,
+        ) : ApiLoad
+    }
 
     /** Runs [use] with the client config of [options] and [handshake] on [api], built on the first use of its plan. */
     fun <T> withClientConfig(
@@ -70,8 +139,49 @@ internal class OnSetupLane private constructor() {
     companion object {
         private val lane = OnSetupLane()
 
-        /** Runs [block] on the setup lane. */
+        /** Where the blocks [within] hands over run: under no caller's job, so a caller leaves without waiting for its block. */
+        private val handed = CoroutineScope(setupLane + SupervisorJob() + CoroutineName("quic-core/setup"))
+
+        /** Runs [block] on the setup lane; a caller cancelled meanwhile returns once the lane has taken [block] and ended it. */
         suspend fun <T> run(block: suspend OnSetupLane.() -> T): T = withContext(setupLane) { lane.block() }
+
+        /**
+         * Runs [block] on the setup lane and waits for it until [bound] passes or the caller is cancelled, whichever is
+         * first, without waiting for the lane to take it: a lane held by a blocking step delays neither. What [block]
+         * returns after its caller left is [release]d on the lane; a block that fails releases what it made itself, and
+         * its failure reaches a caller still waiting.
+         */
+        suspend fun <T> within(
+            bound: Duration,
+            release: (T) -> Unit,
+            block: suspend OnSetupLane.() -> T,
+        ): LaneAnswer<T> {
+            val hand = LaneHand(release)
+            val task = handed.async { lane.block().also(hand::land) }
+            var waited = Waited.Cancelled
+            try {
+                withTimeoutOrNull(bound) { task.join() }
+                waited = Waited.Ended
+                return when (val closed = hand.close()) {
+                    is HandState.Landed -> LaneAnswer.Done(closed.value)
+                    // Nothing landed: the block failed, whose failure await raises, or it still runs and keeps what it makes.
+                    is HandState.Left ->
+                        if (task.isCompleted && task.isCancelled) LaneAnswer.Done(task.await()) else LaneAnswer.Late.also { task.cancel() }
+                }
+            } finally {
+                when (waited) {
+                    Waited.Ended -> Unit
+                    Waited.Cancelled ->
+                        when (val closed = hand.close()) {
+                            is HandState.Landed -> release(closed.value)
+                            is HandState.Left -> task.cancel()
+                        }
+                }
+            }
+        }
+
+        /** Whether the caller's wait in [within] ended, or the caller was cancelled in it. */
+        private enum class Waited { Ended, Cancelled }
 
         /** The client configs kept: one per distinct plan in use, and the bound on what a process holds. */
         const val CONFIGS_KEPT = 16

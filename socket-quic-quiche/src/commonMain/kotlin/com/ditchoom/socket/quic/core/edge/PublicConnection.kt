@@ -44,8 +44,8 @@ internal suspend fun CoreConnection.public(): CoreQuicConnection {
 }
 
 /**
- * This connection in its public shape from the handshake facts it settled, without waiting for the handshake to
- * complete: a server's connection is offered once they are, at completion or at its client's accepted 0-RTT.
+ * This connection as the public [QuicConnection] once what its handshake settles is known: at completion, or for a server
+ * connection at its client's accepted 0-RTT, which settles the protocol and the resumption before the handshake completes.
  */
 internal suspend fun CoreConnection.settledPublic(): CoreQuicConnection {
     val settled = edge.handshake.filterIsInstance<HandshakeRecord.Settled>().first()
@@ -143,18 +143,9 @@ internal class CoreQuicConnection(
 
     override suspend fun stats(): QuicStatsRead = core.stats()
 
-    /** Inline, as [sendOnly] is: an open is one suspend frame, its caller's, and one boxed [StreamOpen]. */
-    private suspend inline fun bidirectional(): StreamOpen<CoreBidiStream> =
-        core.opening(StreamKind.Bidirectional, kotlinx.coroutines.currentCoroutineContext()).settled(
-            { id -> StreamOpen.opened(streams.both(core.halves.openedBoth(id), Arrival.Confirmed)) },
-            { StreamOpen.notOpened(notOpened(it)) },
-        )
+    private suspend inline fun bidirectional(): StreamOpen<CoreBidiStream> = streams.openBoth(core)
 
-    private suspend inline fun sendOnly(): StreamOpen<CoreSendStream> =
-        core.opening(StreamKind.Unidirectional, kotlinx.coroutines.currentCoroutineContext()).settled(
-            { id -> StreamOpen.opened(streams.sending(core.halves.openedSendOnly(id))) },
-            { StreamOpen.notOpened(notOpened(it)) },
-        )
+    private suspend inline fun sendOnly(): StreamOpen<CoreSendStream> = streams.openSending(core)
 
     /** Runs [handler] on [stream], then completes the stream it returned from; one it throws from is reset by its caller. */
     private suspend fun handle(
@@ -186,8 +177,25 @@ internal class CoreQuicConnection(
         }
 }
 
+/**
+ * Opens a bidirectional stream of [core] in its public shape, or answers why none was opened. Inline, as [openSending]
+ * is: an open is one suspend frame, its caller's, and one boxed [StreamOpen].
+ */
+internal suspend inline fun PublicStreams.openBoth(core: CoreConnection): StreamOpen<CoreBidiStream> =
+    core.opening(StreamKind.Bidirectional, kotlinx.coroutines.currentCoroutineContext()).settled(
+        { id -> StreamOpen.opened(both(core.halves.openedBoth(id), Arrival.Confirmed)) },
+        { StreamOpen.notOpened(notOpened(it)) },
+    )
+
+/** Opens a stream of [core] this side only sends on, in its public shape, or answers why none was opened. */
+internal suspend inline fun PublicStreams.openSending(core: CoreConnection): StreamOpen<CoreSendStream> =
+    core.opening(StreamKind.Unidirectional, kotlinx.coroutines.currentCoroutineContext()).settled(
+        { id -> StreamOpen.opened(sending(core.halves.openedSendOnly(id))) },
+        { StreamOpen.notOpened(notOpened(it)) },
+    )
+
 /** What a refused open is to its caller: the connection's end or a passed bound as a value, or a failure of the open's own, which raises. */
-private fun notOpened(answer: OpenAnswer.Failed): StreamOpen.NotOpened =
+internal fun notOpened(answer: OpenAnswer.Failed): StreamOpen.NotOpened =
     when (val failure = answer.failure) {
         is OpFailure.DeadlinePassed -> StreamOpen.NotOpened.DeadlinePassed
         is Raised.ConnEnded -> StreamOpen.NotOpened.ConnectionEnded(publicEndOf(failure.end))

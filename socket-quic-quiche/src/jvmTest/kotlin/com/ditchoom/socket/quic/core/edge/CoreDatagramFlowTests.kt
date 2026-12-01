@@ -8,10 +8,10 @@ import com.ditchoom.socket.quic.DatagramSend
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.ready.NetStack
-import com.ditchoom.socket.quic.core.ready.netStackOfThisRuntime
 import com.ditchoom.socket.quic.core.testing.CrossingCount
 import com.ditchoom.socket.quic.core.testing.allocationSamples
 import com.ditchoom.socket.quic.core.testing.platformQuicheApi
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.core.testing.withDescriptorsAbove127
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
@@ -29,7 +29,7 @@ import kotlin.test.fail
  * makes beyond one per datagram quiche took: the refusals that find quiche's hand-off full, one per round that fills it.
  */
 class CoreDatagramFlowTests {
-    private val loops = LoopSet(1)
+    private val loops = LoopSet(1, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -54,7 +54,7 @@ class CoreDatagramFlowTests {
             recording.stop()
             println("[core datagram flow] loop %.2f B/datagram over %d datagrams".format(perDatagram, accepted))
             val gate =
-                when (netStackOfThisRuntime) {
+                when (testNetStack) {
                     is NetStack.Native -> LOOP_GATE
                     is NetStack.Jdk -> JDK_LOOP_GATE
                 }

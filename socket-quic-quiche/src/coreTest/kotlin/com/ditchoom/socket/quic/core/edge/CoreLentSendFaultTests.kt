@@ -8,6 +8,7 @@ import com.ditchoom.buffer.flow.SocketAddress
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.testing.coreTest
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.core.udp.LentDrop
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.udp.DatagramSendError
@@ -69,7 +70,7 @@ class CoreLentSendFaultTests {
                         SendFault.Passes
                     }
                 }
-            val loops = LoopSet(1)
+            val loops = LoopSet(1, stack = testNetStack)
             try {
                 val client = lentClient(faulty, listener.port, loops)
                 repeat(ROUNDS) { assertSharedPortEchoes(client.connection.public(), it) }
@@ -90,7 +91,7 @@ class CoreLentSendFaultTests {
             val shared = UdpSocket.bind(LENT_LOOPBACK, 0, bufferFactory = BufferFactory.network()).demultiplex(this)
             val hangFrom = AtomicInt(Int.MAX_VALUE)
             val faulty = FaultyChannel(shared.quic) { n, _ -> if (n >= hangFrom.load()) SendFault.Hangs else SendFault.Passes }
-            val loops = LoopSet(1)
+            val loops = LoopSet(1, stack = testNetStack)
             try {
                 val client = lentClient(faulty, listener.port, loops)
                 assertSharedPortEchoes(client.connection.public(), 0)

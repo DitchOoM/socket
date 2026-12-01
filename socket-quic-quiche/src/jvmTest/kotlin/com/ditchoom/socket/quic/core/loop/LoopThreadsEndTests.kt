@@ -5,6 +5,7 @@ import com.ditchoom.socket.quic.core.demux.withCoreEchoServer
 import com.ditchoom.socket.quic.core.edge.connectCore
 import com.ditchoom.socket.quic.core.edge.echoOver
 import com.ditchoom.socket.quic.core.edge.openStream
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -31,7 +32,7 @@ class LoopThreadsEndTests {
             skipOnMissingNativeLib(LoopThreadsEndTests::class) {
                 repeat(2) { round ->
                     val before = coreThreads()
-                    val loops = LoopSet(LOOPS)
+                    val loops = LoopSet(LOOPS, stack = testNetStack)
                     try {
                         withCoreEchoServer { server ->
                             val clients = withContext(Dispatchers.IO) { List(CONNECTIONS) { connectCore(server.port, loops = loops) } }

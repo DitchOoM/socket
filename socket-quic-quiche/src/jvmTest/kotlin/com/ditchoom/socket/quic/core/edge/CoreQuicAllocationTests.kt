@@ -8,9 +8,9 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.core.demux.withCoreEchoServer
 import com.ditchoom.socket.quic.core.ready.NetStack
-import com.ditchoom.socket.quic.core.ready.netStackOfThisRuntime
 import com.ditchoom.socket.quic.core.testing.PerfGates
 import com.ditchoom.socket.quic.core.testing.allocationSamples
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.core.testing.withDescriptorsAbove127
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.read
@@ -70,7 +70,7 @@ class CoreQuicAllocationTests {
         native: Int,
         jdk: Int,
     ): Int =
-        when (netStackOfThisRuntime) {
+        when (testNetStack) {
             is NetStack.Native -> native
             is NetStack.Jdk -> jdk
         }

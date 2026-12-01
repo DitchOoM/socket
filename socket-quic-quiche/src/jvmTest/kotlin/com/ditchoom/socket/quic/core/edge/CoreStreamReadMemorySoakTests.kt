@@ -13,6 +13,7 @@ import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.ScopedReadResult
 import com.ditchoom.socket.quic.core.demux.withCoreEchoServer
 import com.ditchoom.socket.quic.core.loop.LoopSet
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.read
 import com.ditchoom.socket.quic.sampleFootprint
@@ -40,7 +41,7 @@ import kotlin.time.Duration.Companion.seconds
  * It times a loop against the wall clock and measures the process, so it runs in the timing-sensitive task, alone.
  */
 class CoreStreamReadMemorySoakTests {
-    private val loops = LoopSet(1)
+    private val loops = LoopSet(1, stack = testNetStack)
 
     private val options =
         QuicOptions(

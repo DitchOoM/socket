@@ -118,11 +118,6 @@ public final class com/ditchoom/socket/quic/DriverTime$Virtual : com/ditchoom/so
 public abstract interface class com/ditchoom/socket/quic/FirstFlight {
 }
 
-public final class com/ditchoom/socket/quic/FirstFlight$HeldForEarlyData : com/ditchoom/socket/quic/FirstFlight {
-	public fun <init> (Lkotlinx/coroutines/CompletableDeferred;)V
-	public final fun getReleased ()Lkotlinx/coroutines/CompletableDeferred;
-}
-
 public final class com/ditchoom/socket/quic/FirstFlight$Immediate : com/ditchoom/socket/quic/FirstFlight {
 	public static final field INSTANCE Lcom/ditchoom/socket/quic/FirstFlight$Immediate;
 	public fun equals (Ljava/lang/Object;)Z

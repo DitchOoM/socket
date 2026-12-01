@@ -6,6 +6,7 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.http3.codec.Http3Request
 import com.ditchoom.socket.quic.QuicOptions
+import com.ditchoom.socket.quic.getOrElse
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
@@ -74,7 +75,7 @@ class Http3PublicEndpointInteropTests {
                                     enter("close")
                                     response.close()
                                 }
-                            }
+                            }.getOrElse { why -> throw PublicEndpointAttempt.UnreachableEndpoint("$host:$port not connected: $why") }
                         }
                     when (outcome) {
                         is PublicEndpointAttempt.Outcome.Done -> {

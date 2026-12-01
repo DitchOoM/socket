@@ -67,11 +67,11 @@ class CoreEarlyFlightTests {
                 val early =
                     QuicResumption.ResumeWithEarlyData(withTimeout(WAIT) { cache.issued.await() }) {
                         repeat(STREAMS) { i ->
-                            val stream = openStream()
+                            val stream = openStream().orFail()
                             val request = bufferFactory.allocate(REQUEST)
                             request.writeString("$i:".padEnd(REQUEST, 'x'), Charset.UTF8)
                             request.resetForRead()
-                            stream.writeFullyAndShutdownSend(request, WAIT)
+                            stream.send.sendAndFinish(request, WAIT)
                             request.freeNativeMemory()
                         }
                     }

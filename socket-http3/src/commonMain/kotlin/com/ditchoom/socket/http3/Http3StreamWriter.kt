@@ -18,7 +18,6 @@ import com.ditchoom.socket.http3.codec.QpackDecoderStream
 import com.ditchoom.socket.http3.codec.QpackEncoderInstruction
 import com.ditchoom.socket.http3.codec.QpackEncoderInstructionCodec
 import com.ditchoom.socket.http3.codec.VarIntCodec
-import com.ditchoom.socket.quic.QuicByteStream
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -28,8 +27,8 @@ import kotlinx.coroutines.sync.withLock
  * Every outbound shape this layer has — a frame, a unidirectional stream-type prefix, a push-stream
  * header, a WebTransport stream prefix, a QPACK encoder/decoder instruction — is the same three steps:
  * encode into a pooled buffer, write it to the stream, free the buffer on every path. That triple was
- * copied across [Http3Connection], [Http3ServerConnection], [Http3ServerResponse], [WebTransportMux]
- * and the loopback test server — `writeFrame` alone existed in four byte-identical copies — so each one
+ * copied across [Http3Connection], [Http3ServerConnection], [Http3ServerResponse] and the loopback
+ * test server — `writeFrame` alone existed in four byte-identical copies — so each one
  * was free to be *separately* wrong.
  *
  * They were: all of them issued a single `stream.write(...)` and discarded the returned
@@ -51,13 +50,6 @@ import kotlinx.coroutines.sync.withLock
 internal class Http3StreamWriter(
     private val pool: BufferPool,
     private val config: TransportConfig,
-    /**
-     * Which write deadline governs. The connection classes have always imposed [Http3WriteDeadline.CONFIG];
-     * [WebTransportMux] deliberately defers to each stream's own policy ([Http3WriteDeadline.LEAF] — the
-     * adapter rule, "propagate, don't clobber"). Consolidating the write path must not silently unify the
-     * two, so the divergence is a declared parameter rather than an accident of which class you are in.
-     */
-    private val deadlineSource: Http3WriteDeadline = Http3WriteDeadline.CONFIG,
 ) {
     /**
      * Every byte this layer sends passes through here — the single [writeFully] seam.
@@ -69,10 +61,7 @@ internal class Http3StreamWriter(
      */
     private suspend fun ByteSink.emit(buffer: ReadBuffer) =
         try {
-            when (deadlineSource) {
-                Http3WriteDeadline.CONFIG -> writeFully(buffer, config.writePolicy.toDeadline())
-                Http3WriteDeadline.LEAF -> writeFully(buffer)
-            }
+            writeFully(buffer, config.writePolicy.toDeadline())
         } catch (e: ByteSinkStalledException) {
             throw SocketWriteStalledException(e)
         }
@@ -98,15 +87,12 @@ internal class Http3StreamWriter(
      * frame's last bytes, so a frame that fits a packet costs one packet, not one for it and one for the FIN.
      */
     suspend fun writeFinalFrame(
-        stream: QuicByteStream,
+        stream: H3Stream,
         frame: Http3Frame,
     ) {
         val buffer = Http3FrameCodec.encode(frame, EncodeContext.Empty, pool)
         try {
-            when (deadlineSource) {
-                Http3WriteDeadline.CONFIG -> stream.writeFullyAndShutdownSend(buffer, config.writePolicy.toDeadline())
-                Http3WriteDeadline.LEAF -> stream.writeFullyAndShutdownSend(buffer)
-            }
+            stream.writeFullyAndShutdownSend(buffer, config.writePolicy.toDeadline())
         } catch (e: ByteSinkStalledException) {
             throw SocketWriteStalledException(e)
         } finally {
@@ -196,15 +182,6 @@ internal class Http3StreamWriter(
         /** A decoder instruction is a single prefixed integer (≤ ~9 bytes). */
         const val DECODER_INSTRUCTION_CAPACITY = 16
     }
-}
-
-/** Which deadline governs an [Http3StreamWriter]'s writes. See its `deadlineSource` parameter. */
-internal enum class Http3WriteDeadline {
-    /** Impose `TransportConfig.writePolicy` — what the HTTP/3 connection classes do. */
-    CONFIG,
-
-    /** Defer to each leaf stream's own `writePolicy` — the adapter rule, used by the WebTransport mux. */
-    LEAF,
 }
 
 /** Whether the HEADERS frame being written is the last thing its stream sends. */

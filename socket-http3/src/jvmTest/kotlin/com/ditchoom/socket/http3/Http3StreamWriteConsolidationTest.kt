@@ -26,11 +26,10 @@ class Http3StreamWriteConsolidationTest {
     /**
      * Files permitted to call `.write(` on a stream, and how many times.
      *
-     * `WebTransportStreams.kt` implements `ByteSink.write` for the WebTransport bidi/uni stream types
-     * and delegates to the underlying QUIC stream, propagating the partial count verbatim — correct,
-     * and the reason it is not routed through the writer.
+     * None: the one `ByteSink.write` implementation, `H3Stream` in `QuicSeam.kt`, writes through the 5.0
+     * `QuicSendStream.write`, which takes every byte or answers why not, so it has no partial count to lose.
      */
-    private val sinkImplementations = mapOf("WebTransportStreams.kt" to 2)
+    private val sinkImplementations = emptyMap<String, Int>()
 
     @Test
     fun onlySinkImplementationsWriteToAStreamDirectly() {

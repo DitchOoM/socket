@@ -1,7 +1,6 @@
 package com.ditchoom.socket.quic.core.testing
 
 import com.ditchoom.socket.quic.core.ready.NetStack
-import com.ditchoom.socket.quic.core.ready.netStackOfThisRuntime
 import com.ditchoom.socket.quic.loadQuicheApi
 import java.nio.file.Files
 import java.nio.file.Path
@@ -21,7 +20,7 @@ internal object PerfGates {
     private val runtime: String by lazy {
         val backend = runCatching { loadQuicheApi()::class.java.simpleName }.getOrDefault("none")
         val stack =
-            when (netStackOfThisRuntime) {
+            when (testNetStack) {
                 is NetStack.Native -> "native"
                 is NetStack.Jdk -> "jdk"
             }

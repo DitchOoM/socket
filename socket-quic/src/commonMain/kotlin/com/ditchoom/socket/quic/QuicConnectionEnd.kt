@@ -99,6 +99,14 @@ sealed interface QuicConnectionEnd {
         val change: QuicEarlyDataChange,
     ) : QuicConnectionEnd
 
+    /**
+     * The client refused the server's certificate once the handshake completed, for [refusal]: the connection was never
+     * handed over, and the server was told with the TLS alert the refusal calls for ([ServerCertificateRefusal.tlsAlert]).
+     */
+    data class ServerCertificateRefused(
+        val refusal: ServerCertificateRefusal,
+    ) : QuicConnectionEnd
+
     /** An engine that records only the close reason ended the connection with [reason]. */
     data class ReasonOnly(
         val reason: QuicCloseReason,
@@ -119,6 +127,7 @@ val QuicConnectionEnd.closeReason: QuicCloseReason
             is QuicConnectionEnd.ServerClosedUnsettled -> QuicCloseReason.ByLocal(QuicError.ServerStoppedBeforeCloseSent)
             is QuicConnectionEnd.NoUsablePath -> QuicCloseReason.ByLocal(QuicError.NoViablePath)
             is QuicConnectionEnd.EarlyDataRejected -> QuicCloseReason.ByLocal(QuicError.NoError)
+            is QuicConnectionEnd.ServerCertificateRefused -> QuicCloseReason.ByLocal(QuicError.CryptoError(refusal.tlsAlert))
             is QuicConnectionEnd.ReasonOnly -> reason
             is QuicConnectionEnd.AccessDenied,
             is QuicConnectionEnd.SocketFailed, is QuicConnectionEnd.CallerFailed, is QuicConnectionEnd.LoopFailed,

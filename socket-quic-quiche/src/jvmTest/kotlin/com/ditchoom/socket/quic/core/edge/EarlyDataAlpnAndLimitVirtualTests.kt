@@ -8,21 +8,30 @@ import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.buffer.managed
-import com.ditchoom.socket.quic.EarlyDataProtocolNotOfferedException
+import com.ditchoom.socket.HostResolver
+import com.ditchoom.socket.NameResolution
+import com.ditchoom.socket.Resolution
+import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.quic.IncomingStreams
 import com.ditchoom.socket.quic.QuicByteStream
 import com.ditchoom.socket.quic.QuicCloseException
+import com.ditchoom.socket.quic.QuicConnect
 import com.ditchoom.socket.quic.QuicConnectionState
 import com.ditchoom.socket.quic.QuicEarlyDataOutcome
 import com.ditchoom.socket.quic.QuicOptions
+import com.ditchoom.socket.quic.QuicPeer
+import com.ditchoom.socket.quic.QuicRefusal
+import com.ditchoom.socket.quic.QuicRefusedException
 import com.ditchoom.socket.quic.QuicResumption
 import com.ditchoom.socket.quic.QuicResumptionOutcome
 import com.ditchoom.socket.quic.QuicSessionStore
 import com.ditchoom.socket.quic.QuicSessionTicket
 import com.ditchoom.socket.quic.QuicSessionTicketKeys
 import com.ditchoom.socket.quic.QuicSessionTicketState
+import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.QuicStreamLimit
 import com.ditchoom.socket.quic.ScopedReadResult
+import com.ditchoom.socket.quic.connectQuicOnCore
 import com.ditchoom.socket.quic.core.conn.MismatchResponse
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.testing.platformQuicheApi
@@ -41,9 +50,9 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * The application protocols a 0-RTT client offers, and the first flight it holds while the early-data block runs: a
- * client sending early data offers only the protocol of the session it resumes and fails before it resolves a route when
- * its options do not list it; a block opening past the stream limit its ticket remembers releases the held flight, so the
- * open that waits for the peer's credit completes.
+ * client sending early data offers only the protocol of the session it resumes, and is refused before it resolves a name
+ * or a route when its options do not list it; a block opening past the stream limit its ticket remembers releases the
+ * held flight, so the open that waits for the peer's credit completes.
  */
 class EarlyDataAlpnAndLimitVirtualTests {
     private fun options(
@@ -70,7 +79,8 @@ class EarlyDataAlpnAndLimitVirtualTests {
             pair.runUntil { control.connection.state.value is QuicConnectionState.Established }
             assertEquals(OTHER_PROTOCOL, control.connection.negotiatedAlpn, "a client offering both negotiates this server's")
 
-            val resumption = QuicResumption.ResumeWithEarlyData(ticket) { openStream().writeFully(text(REQUEST), 1.hours) }
+            val resumption =
+                QuicResumption.ResumeWithEarlyData(ticket) { openStream().orFail().send.write(text(REQUEST), WritePolicy.Bounded(1.hours)) }
             val client = pair.reconnect(options(alpn = listOf(PROTOCOL, OTHER_PROTOCOL)).copy(resumption = resumption))
             launch { runCatching { client.connection.runEarlyData(resumption, client.offer) { client.connection.established() } } }
             pair.runUntil { client.connection.end() is EdgeEnd.Ended }
@@ -84,12 +94,36 @@ class EarlyDataAlpnAndLimitVirtualTests {
     }
 
     @Test
+    fun earlyDataForAProtocolTheOptionsDoNotListIsAnsweredRefusedBeforeAnyNameIsResolved() {
+        val ticket = ticketFrom(options())
+        val namesAsked = AtomicInteger()
+        val unlisted = options(alpn = listOf(OTHER_PROTOCOL)).copy(resumption = QuicResumption.ResumeWithEarlyData(ticket) { })
+        val resolver =
+            HostResolver {
+                namesAsked.incrementAndGet()
+                Resolution.NoAddress(it)
+            }
+        val connect =
+            kotlinx.coroutines.runBlocking {
+                connectQuicOnCore(
+                    QuicPeer.Named("localhost", 9),
+                    unlisted,
+                    TransportConfig(nameResolution = NameResolution.Via(resolver)),
+                    2.seconds,
+                )
+            }
+        val refused = assertIs<QuicConnect.Refused>(connect, "a connect whose options cannot be honoured is answered refused")
+        assertEquals(QuicRefusal.EarlyDataProtocolNotOffered(PROTOCOL, listOf(OTHER_PROTOCOL)), refused.refusal)
+        assertEquals(0, namesAsked.get(), "nothing was resolved or opened")
+    }
+
+    @Test
     fun earlyDataForAProtocolTheOptionsDoNotListFailsBeforeAnyRouteIsAsked() {
         val ticket = ticketFrom(options())
         val routesAsked = AtomicInteger()
         val refused =
             kotlinx.coroutines.runBlocking {
-                assertFailsWith<EarlyDataProtocolNotOfferedException> {
+                assertFailsWith<QuicRefusedException> {
                     coreConnect(
                         mismatch = MismatchResponse.Fail,
                         host = "127.0.0.1",
@@ -101,7 +135,7 @@ class EarlyDataAlpnAndLimitVirtualTests {
                             ),
                         factory = BufferFactory.network(),
                         api = platformQuicheApi(),
-                        timeout = 2.seconds,
+                        deadline = ConnectDeadline.after(2.seconds),
                         readPolicy = ReadPolicy.Bounded(2.seconds),
                         writePolicy = WritePolicy.Bounded(2.seconds),
                         routeSource = {
@@ -111,8 +145,11 @@ class EarlyDataAlpnAndLimitVirtualTests {
                     )
                 }
             }
-        assertEquals(PROTOCOL, refused.sessionProtocol, "the refusal names the session's protocol")
-        assertEquals(listOf(OTHER_PROTOCOL), refused.offered, "and what the options list")
+        assertEquals(
+            QuicRefusal.EarlyDataProtocolNotOffered(PROTOCOL, listOf(OTHER_PROTOCOL)),
+            refused.refusal,
+            "the refusal names the session's protocol and what the options list",
+        )
         assertEquals(0, routesAsked.get(), "nothing was resolved or opened")
     }
 
@@ -122,15 +159,14 @@ class EarlyDataAlpnAndLimitVirtualTests {
         VirtualPair.with(options(bidirectional = LIMIT), tls = tls) { pair ->
             pair.accept()
             val serving = serve(pair)
-            val opened = ArrayList<QuicByteStream>()
+            val opened = ArrayList<QuicStream>()
             val resumption =
                 QuicResumption.ResumeWithEarlyData(ticket) {
                     // One more than the ticket remembers: the last open waits for credit the peer grants only after
                     // hearing from us, so it must release the held first flight.
                     repeat(LIMIT.toInt() + 1) { index ->
-                        val stream = openStream()
-                        stream.writeFully(text("$REQUEST-$index"), 1.hours)
-                        stream.shutdownSend()
+                        val stream = openStream().orFail()
+                        stream.send.sendAndFinish(text("$REQUEST-$index"), 1.hours)
                         opened += stream
                     }
                 }
@@ -138,7 +174,7 @@ class EarlyDataAlpnAndLimitVirtualTests {
             val replies = ArrayList<String>()
             launch {
                 client.connection.runEarlyData(resumption, client.offer) { client.connection.established() }
-                opened.forEach { replies += it.readText() }
+                opened.forEach { replies += it.receive.readText(1.hours) }
             }
             pair.runUntil(within = 10.seconds) { replies.size == LIMIT.toInt() + 1 }
             assertEquals(List(LIMIT.toInt() + 1) { "ack:$REQUEST-$it" }, replies, "every open completed its exchange")

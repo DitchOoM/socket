@@ -9,7 +9,6 @@ import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
-import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.buffer.utf8Size
 import com.ditchoom.socket.TransportConfig
@@ -37,13 +36,8 @@ import com.ditchoom.socket.http3.codec.QpackInstructionReader
 import com.ditchoom.socket.http3.codec.QpackScratchPoolKey
 import com.ditchoom.socket.http3.codec.VarIntCodec
 import com.ditchoom.socket.http3.codec.wireType
-import com.ditchoom.socket.quic.QuicByteStream
-import com.ditchoom.socket.quic.QuicCloseException
-import com.ditchoom.socket.quic.QuicScope
-import com.ditchoom.socket.quic.QuicStreamException
+import com.ditchoom.socket.quic.QuicConnection
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineExceptionHandler
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.concurrent.Volatile
@@ -63,7 +57,7 @@ import kotlin.concurrent.Volatile
  *     client-initiated **bidirectional** stream as one request;
  *  3. for a request stream, reads the HEADERS frame (and any DATA frames) via [Http3StreamReader] +
  *     [QpackFieldSectionCodec], invokes [respond], then writes the response HEADERS (+ optional DATA)
- *     frame(s) and FINs the send side ([QuicByteStream.shutdownSend]).
+ *     frame(s) and FINs the send side ([H3Stream.shutdownSend]).
  *
  * With [qpackCapacity] > 0 the server also speaks **dynamic QPACK** (RFC 9204): it advertises the
  * capacity, decodes requests through a [QpackDecoder] fed by the client's encoder stream, and
@@ -124,8 +118,8 @@ internal class Http3LoopbackServer(
         val response: Response,
     )
 
-    // MultiThreaded: per-stream handler coroutines allocate from this pool concurrently.
-    private val pool = BufferPool(threadingMode = ThreadingMode.MultiThreaded, factory = config.bufferFactory)
+    // The connection's pool, from [serve] on: its memory is what a QUIC stream write takes in place.
+    private lateinit var pool: BufferPool
 
     // Dynamic-QPACK state (only when qpackCapacity > 0). One server instance serves one connection in
     // the tests, so per-instance state is fine. The decoder decodes requests; the encoder (created once
@@ -140,8 +134,8 @@ internal class Http3LoopbackServer(
 
     @Volatile
     private var serverEncoder: QpackEncoder? = null
-    private var qpackEncoderStream: QuicByteStream? = null
-    private var qpackDecoderStream: QuicByteStream? = null
+    private var qpackEncoderStream: H3Stream? = null
+    private var qpackDecoderStream: H3Stream? = null
     private val encoderStreamWriteMutex = Mutex()
     // No decoderStreamWriteMutex: [decoderAcks] owns that stream's lock. See [QpackDecoderStream].
 
@@ -153,56 +147,51 @@ internal class Http3LoopbackServer(
     private var nextPushId = 0L
 
     /**
-     * Run the HTTP/3 server role over [scope] — a server-accepted QUIC connection (the receiver of
-     * `QuicServer.connections`). Returns when the connection closes (the [QuicScope.streams] flow
-     * completes), at which point the framework tears the connection down.
+     * Runs the HTTP/3 server role over [connection], one accepted QUIC connection, and returns when it ends: once
+     * the connection has ended and every stream's handler has returned.
      */
-    suspend fun serve(scope: QuicScope) {
-        writeControlStreamHeader(scope.openUniStream())
+    suspend fun serve(connection: QuicConnection) {
+        val link = QuicLink(connection, config)
+        pool = link.pool
+        writeControlStreamHeader(link.openUniStream())
         if (qpackCapacity > 0) {
-            qpackEncoderStream = scope.openUniStream().also { writeStreamType(it, Http3StreamType.QPACK_ENCODER) }
-            qpackDecoderStream = scope.openUniStream().also { writeStreamType(it, Http3StreamType.QPACK_DECODER) }
+            qpackEncoderStream = link.openUniStream().also { writeStreamType(it, Http3StreamType.QPACK_ENCODER) }
+            qpackDecoderStream = link.openUniStream().also { writeStreamType(it, Http3StreamType.QPACK_DECODER) }
         }
-        // The handler is the report's only route for an exception the arms below do not name: this
-        // launch runs under the connection's SupervisorJob, so anything that escapes it is *uncaught*
-        // — it never propagates to the test body, and the test fails at the end of runTest with a bare
-        // stack and no report (the 2026-08-20 API-29 shape). Recording it here is what lets the runner
-        // print the report for a body that passed.
-        val recordUncaught = CoroutineExceptionHandler { _, t -> diagnostics?.recordUncaught("S", t) }
-        scope.streams().collect { stream ->
-            scope.launch(recordUncaught) {
-                try {
-                    if (stream.streamId.isUnidirectional) handleUniStream(stream) else handleRequest(scope, stream)
-                } catch (e: Http3StreamException) {
-                    // A single stream failing must not take the connection down — unchanged. But it is
-                    // now RECORDED before being swallowed: discarding it with `_` meant a server-side
-                    // protocol violation left no trace anywhere, which is the one failure origin the
-                    // #291 report could never explain. Recording is orthogonal to the swallow.
-                    diagnostics?.recordStreamViolation("S", e)
-                } catch (_: QuicStreamException) {
-                    // Peer STOP_SENDING / RESET_STREAM on one stream (e.g. a client cancelling a server
-                    // PUSH, RFC 9114 §7.2.3) — stream-scoped, the connection stays up for other streams.
-                } catch (e: QuicCloseException) {
-                    // The peer took the CONNECTION down while this stream was mid-flight. That is a
-                    // terminal condition for the whole server role, not a failure of it: no stream can
-                    // make progress on a closed connection, and [serve]'s contract is to RETURN when the
-                    // connection closes. Before this arm the exception escaped `scope.launch`, cancelled
-                    // the enclosing scope, and surfaced as a test failure attributed to the server.
-                    //
-                    // It is the expected outcome in every test that asserts the client aborts —
-                    // `malformedFrameSequenceFromServer_abortsConnection` sends DATA before HEADERS
-                    // precisely so the client closes with H3_FRAME_UNEXPECTED (0x105), and the server is
-                    // still writing the rest of that response when the close lands. Whether the write
-                    // wins that race is pure timing: the API-35 emulator finished writing first and was
-                    // green, the slower API-29 lane lost the race and was red, on the same commit.
-                    //
-                    // Recorded, not discarded: an unexpected close (an idle timeout, a transport error)
-                    // must still name itself in the failure report, exactly as the Http3StreamException
-                    // arm above does. The typed [com.ditchoom.socket.quic.QuicError] is what
-                    // distinguishes the abort a test asked for from one it did not.
-                    diagnostics?.recordConnectionClose("S", e)
-                }
+        link.handleStreams { stream -> serveStream(link, stream) }
+    }
+
+    /** One client stream for its life; a failure the arms below do not name is recorded before it escapes. */
+    private suspend fun serveStream(
+        link: QuicLink,
+        stream: H3Stream,
+    ) {
+        try {
+            if (stream.streamId.isUnidirectional) handleUniStream(stream) else handleRequest(link, stream)
+        } catch (e: Http3StreamException) {
+            // A single stream failing must not take the connection down. It is RECORDED before being
+            // swallowed, so a server-side protocol violation leaves a trace in the failure report.
+            diagnostics?.recordStreamViolation("S", e)
+        } catch (e: Http3TransportException) {
+            when (e.failure) {
+                // The peer took the CONNECTION down while this stream was mid-flight: the server role's
+                // terminal condition, not a failure of it. It is the expected outcome in every test that
+                // asserts the client aborts. Recorded, so an unexpected close still names itself.
+                is Http3TransportFailure.ConnectionEnded -> diagnostics?.recordConnectionClose("S", e)
+                // The client stopped or reset one stream (cancelling a push, RFC 9114 §7.2.3): stream-scoped.
+                is Http3TransportFailure.PeerStopped,
+                is Http3TransportFailure.ReadDeadlinePassed,
+                is Http3TransportFailure.WriteDeadlinePassed,
+                Http3TransportFailure.OpenDeadlinePassed,
+                is Http3TransportFailure.ReadingStopped,
+                is Http3TransportFailure.ReadRefused,
+                -> Unit
             }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            diagnostics?.recordUncaught("S", t)
+            throw t
         }
     }
 
@@ -212,7 +201,7 @@ internal class Http3LoopbackServer(
      * doesn't drop buffered payload). The control stream's first SETTINGS frame sizes our encoder; the
      * client's QPACK encoder/decoder streams drive our decoder/encoder when dynamic, else are drained.
      */
-    private suspend fun handleUniStream(stream: QuicByteStream) {
+    private suspend fun handleUniStream(stream: H3Stream) {
         val processor = StreamProcessor.create(pool, ByteOrder.BIG_ENDIAN)
         try {
             when (Http3StreamReader(stream, processor).nextVarInt()) {
@@ -261,8 +250,8 @@ internal class Http3LoopbackServer(
 
     /** Read one request off a client bidi [stream], call [respond], and write the response (+ pushes) back. */
     private suspend fun handleRequest(
-        scope: QuicScope,
-        stream: QuicByteStream,
+        link: QuicLink,
+        stream: H3Stream,
     ) {
         val reader = Http3StreamReader.create(stream, pool)
         try {
@@ -308,10 +297,10 @@ internal class Http3LoopbackServer(
             writeResponse(stream, response)
             for ((pushId, push) in allocated) {
                 try {
-                    writePushStream(scope, pushId, push)
+                    writePushStream(link, pushId, push)
                 } catch (e: CancellationException) {
                     throw e
-                } catch (_: QuicStreamException) {
+                } catch (_: Http3TransportException) {
                     // Client cancelled this push (STOP_SENDING) — abandon just this push stream and
                     // continue emitting the others; the request response was already written above.
                 }
@@ -334,7 +323,7 @@ internal class Http3LoopbackServer(
 
     /** Write a PUSH_PROMISE frame (RFC 9114 §7.2.5) on the request [stream] — promised request, static QPACK. */
     private suspend fun writePushPromise(
-        stream: QuicByteStream,
+        stream: H3Stream,
         pushId: Long,
         push: Push,
     ) {
@@ -348,11 +337,11 @@ internal class Http3LoopbackServer(
 
     /** Open a push stream (type 0x01 + Push ID, RFC 9114 §4.6) and write the pushed response on it. */
     private suspend fun writePushStream(
-        scope: QuicScope,
+        link: QuicLink,
         pushId: Long,
         push: Push,
     ) {
-        val pushStream = scope.openUniStream()
+        val pushStream = link.openUniStream()
         val header = pool.allocate(VarIntCodec.encodedLength(Http3StreamType.PUSH) + VarIntCodec.encodedLength(pushId))
         try {
             VarIntCodec.encode(header, Http3StreamType.PUSH, EncodeContext.Empty)
@@ -384,7 +373,7 @@ internal class Http3LoopbackServer(
 
     /** Write the response HEADERS (`:status` first) + an optional DATA frame, then FIN the send side. */
     private suspend fun writeResponse(
-        stream: QuicByteStream,
+        stream: H3Stream,
         response: Response,
     ) {
         // Malformed-sequence injection: a DATA frame before any HEADERS is an invalid request-stream
@@ -435,7 +424,7 @@ internal class Http3LoopbackServer(
     }
 
     /** Control stream: the type prefix `0x00` immediately followed by the SETTINGS frame. */
-    private suspend fun writeControlStreamHeader(control: QuicByteStream) {
+    private suspend fun writeControlStreamHeader(control: H3Stream) {
         val settings =
             Http3Frame.Settings(
                 listOf(
@@ -457,7 +446,7 @@ internal class Http3LoopbackServer(
 
     /** Encode [frame] into a pooled buffer and write the whole frame to [stream]. */
     private suspend fun writeFrame(
-        stream: QuicByteStream,
+        stream: H3Stream,
         frame: Http3Frame,
     ) {
         val size = (HandwrittenHttp3FrameCodec.wireSize(frame, EncodeContext.Empty) as WireSize.Exact).bytes
@@ -473,7 +462,7 @@ internal class Http3LoopbackServer(
 
     /** Writes a bare unidirectional stream-type prefix (RFC 9114 §6.2). */
     private suspend fun writeStreamType(
-        stream: QuicByteStream,
+        stream: H3Stream,
         type: Long,
     ) {
         val buffer = pool.allocate(VarIntCodec.encodedLength(type))
@@ -520,7 +509,7 @@ internal class Http3LoopbackServer(
     }
 
     /** Reads and discards a unidirectional stream's bytes until end-of-stream or reset. */
-    private suspend fun drain(stream: QuicByteStream) {
+    private suspend fun drain(stream: H3Stream) {
         while (true) {
             when (val result = stream.read(config.readPolicy.toDeadline())) {
                 is ReadResult.Data -> result.buffer.freeIfNeeded()

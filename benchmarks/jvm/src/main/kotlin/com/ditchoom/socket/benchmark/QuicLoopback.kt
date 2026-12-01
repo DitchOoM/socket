@@ -1,29 +1,33 @@
 package com.ditchoom.socket.benchmark
 
-import com.ditchoom.buffer.flow.ReadResult
-import com.ditchoom.buffer.flow.writeFully
-import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.flow.ReadPolicy
+import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.socket.quic.FlowControl
 import com.ditchoom.socket.quic.IncomingStreams
 import com.ditchoom.socket.quic.JniQuicheApi
 import com.ditchoom.socket.quic.MigrationPolicy
-import com.ditchoom.socket.quic.QuicByteStream
+import com.ditchoom.socket.quic.QuicConnection
+import com.ditchoom.socket.quic.QuicIncomingStream
 import com.ditchoom.socket.quic.QuicOptions
-import com.ditchoom.socket.quic.QuicScope
+import com.ditchoom.socket.quic.QuicReceiveStream
+import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.QuicStreamLimit
 import com.ditchoom.socket.quic.QuicTlsConfig
+import com.ditchoom.socket.quic.connectQuic
+import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.loadQuicheApi
-import com.ditchoom.socket.quic.withQuicConnection
-import com.ditchoom.socket.quic.withQuicServer
+import com.ditchoom.socket.quic.read
+import com.ditchoom.socket.quic.readEach
+import com.ditchoom.socket.quic.serveQuic
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import java.io.File
 import kotlin.concurrent.thread
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
@@ -44,39 +48,58 @@ internal val IO_TIMEOUT: Duration = 30.seconds
  * One in-process QUIC server on 127.0.0.1 and one client connection to it, both held open for the
  * life of a JMH trial so a benchmark measures steady-state stream traffic, not handshakes.
  *
- * withQuicServer and withQuicConnection are scoped blocks, so they run on a dedicated thread that
- * parks inside both until [close]. The connected [QuicScope] escapes to the benchmark thread, which
- * opens streams on it from its own `runBlocking`: that is the shape of an application calling into
- * a long-lived connection from a thread it owns.
+ * serveQuic and connectQuic are scoped blocks, so they run on a dedicated thread that parks inside
+ * both until [close]. The connected [QuicConnection] escapes to the benchmark thread, which opens
+ * streams on it from its own `runBlocking`: that is the shape of an application calling into a
+ * long-lived connection from a thread it owns. [connectAnother] adds a connection to the same server.
  */
 internal class QuicLoopback : AutoCloseable {
-    private val ready = CompletableDeferred<QuicScope>()
+    private val ready = CompletableDeferred<QuicConnection>()
     private val stop = CompletableDeferred<Unit>()
+    private val others = Channel<CompletableDeferred<QuicConnection>>(Channel.UNLIMITED)
 
     private val runner =
         thread(name = "quic-loopback", isDaemon = true) {
             try {
                 runBlocking(Dispatchers.IO) {
-                    withQuicServer(port = 0, host = "127.0.0.1", tlsConfig = tlsConfig(), quicOptions = OPTIONS) {
-                        val serverJob = launch { connections { sinkOrEcho() } }
-                        try {
-                            // The timeout bounds the handshake AND the whole block, which lives as long as the trial.
-                            withQuicConnection("127.0.0.1", port, OPTIONS, timeout = 24.hours) {
-                                ready.complete(this)
-                                stop.await()
+                    serveQuic(tlsConfig(), OPTIONS, port = 0, host = "127.0.0.1") { listener ->
+                        val serving = launch { listener.handleConnections { connection -> connection.handleStreams { sinkOrEcho(it) } } }
+                        val port = listener.port
+                        coroutineScope {
+                            launch {
+                                for (request in others) launch { holdConnection(port, request) }
                             }
-                        } finally {
-                            serverJob.cancel()
+                            holdConnection(port, ready)
+                            others.close()
                         }
-                    }
+                        serving.cancel()
+                    }.getOrElse { ready.completeExceptionally(IllegalStateException("the loopback server was not served: $it")) }
                 }
             } catch (t: Throwable) {
                 ready.completeExceptionally(t)
             }
         }
 
+    /** Connects to the server and parks inside the connection's block until [stop], handing the connection to [handed]. */
+    private suspend fun holdConnection(
+        port: Int,
+        handed: CompletableDeferred<QuicConnection>,
+    ) {
+        connectQuic("127.0.0.1", port, OPTIONS, timeout = IO_TIMEOUT) {
+            handed.complete(it)
+            stop.await()
+        }.getOrElse { handed.completeExceptionally(IllegalStateException("the loopback client did not connect: $it")) }
+    }
+
     /** The client side of the connection. */
-    val client: QuicScope = runBlocking { ready.await() }
+    val client: QuicConnection = runBlocking { ready.await() }
+
+    /** Another client connection to the same server, held until [close]. */
+    fun connectAnother(): QuicConnection {
+        val handed = CompletableDeferred<QuicConnection>()
+        others.trySend(handed)
+        return runBlocking { handed.await() }
+    }
 
     override fun close() {
         stop.complete(Unit)
@@ -149,42 +172,36 @@ internal fun loadedQuicheBackend(): String {
 
 internal fun loopbackTls(): QuicTlsConfig = QuicLoopback.tlsConfig()
 
-internal suspend fun QuicScope.sinkOrEchoForLoad() = sinkOrEcho()
+internal suspend fun sinkOrEchoForLoad(stream: QuicIncomingStream) = sinkOrEcho(stream)
 
-private suspend fun QuicScope.sinkOrEcho() {
-    coroutineScope {
-        streams().collect { stream ->
-            launch { serveStream(stream) }
-        }
-    }
-}
-
-private suspend fun serveStream(stream: QuicByteStream) {
-    try {
-        var echo: Boolean? = null
-        var blocking = false
-        while (true) {
-            when (val r = stream.read(10.minutes)) {
-                is ReadResult.Data ->
-                    try {
-                        if (echo == null) {
-                            val first = if (r.buffer.remaining() > 0) r.buffer[r.buffer.position()] else 0
-                            echo = first == ECHO_MARKER || first == BLOCKING_ECHO_MARKER
-                            blocking = first == BLOCKING_ECHO_MARKER
+/**
+ * Serves one incoming stream: a stream whose first byte is [ECHO_MARKER] (or [BLOCKING_ECHO_MARKER]) is echoed chunk
+ * by chunk, any other is drained, and either is finished once the client's FIN arrives.
+ */
+private suspend fun sinkOrEcho(incoming: QuicIncomingStream) {
+    val policy = ReadPolicy.Bounded(10.minutes)
+    when (incoming) {
+        is QuicReceiveStream -> incoming.readEach { }
+        is QuicStream -> {
+            val send = incoming.send
+            var echo = false
+            var blocking = false
+            var first = true
+            while (true) {
+                val read =
+                    incoming.receive.read(policy) { chunk ->
+                        if (first) {
+                            first = false
+                            val marker = if (chunk.remaining() > 0) chunk[chunk.position()] else 0
+                            echo = marker == ECHO_MARKER || marker == BLOCKING_ECHO_MARKER
+                            blocking = marker == BLOCKING_ECHO_MARKER
                         }
                         // Deliberately blocking: what an application handler that does blocking work costs.
                         if (blocking) Thread.sleep(BLOCKING_HANDLER_MILLIS)
-                        if (echo == true) stream.writeFully(r.buffer, IO_TIMEOUT)
-                    } finally {
-                        r.buffer.freeIfNeeded()
+                        if (echo) send.write(chunk, WritePolicy.Bounded(IO_TIMEOUT))
                     }
-                ReadResult.End, ReadResult.Reset -> break
+                if (read.fold({ false }, { true })) break
             }
         }
-        stream.shutdownSend()
-    } catch (_: Exception) {
-        // The client went away (trial teardown); nothing to report.
-    } finally {
-        stream.close()
     }
 }

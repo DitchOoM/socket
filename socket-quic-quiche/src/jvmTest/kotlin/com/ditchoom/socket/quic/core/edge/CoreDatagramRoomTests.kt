@@ -11,6 +11,7 @@ import com.ditchoom.socket.quic.QuicDatagramTooLarge
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.testing.coreTest
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.network
 import kotlinx.coroutines.delay
 import java.net.InetSocketAddress
@@ -29,7 +30,7 @@ import kotlin.time.Duration.Companion.seconds
  * [SPACING] apart for that, and its [ONE_WAY] delay keeps the client's next turn behind the caller's first read.
  */
 class CoreDatagramRoomTests {
-    private val loops = LoopSet(1)
+    private val loops = LoopSet(1, stack = testNetStack)
     private val on = coreTestOptions.copy(datagrams = DatagramOptions())
 
     @AfterTest

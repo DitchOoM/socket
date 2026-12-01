@@ -2189,10 +2189,6 @@ class QuicheDriver(
                 QuicRole.Server -> Unit
             }
             qlog = enableQlog()
-            when (val flight = sessionOffer.firstFlight) {
-                FirstFlight.Immediate -> Unit
-                is FirstFlight.HeldForEarlyData -> holdFirstFlight(flight)
-            }
             afterCommand() // initial flush (e.g., ClientHello or ServerHello response)
             // Reactive keepalive: time inactivity off a monotonic mark, reset on every command we
             // process. We wake at min(quiche's next timer, keepalive deadline); whichever is sooner
@@ -2353,41 +2349,6 @@ class QuicheDriver(
                 loopGuard.suspending { capture.record { it.flush() } }
             }
             loopGuard.endLoop()
-        }
-    }
-
-    /**
-     * Execute commands without flushing until [flight] is released, so the 0-RTT writes queued meanwhile
-     * leave in the first flight alongside the ClientHello (RFC 9001 §4.6.1).
-     *
-     * Only opening a stream and a write quiche takes whole keep the flight held; anything else — a read,
-     * a write the remembered flow control cannot take, a close — needs the network, so it is executed and
-     * the flight released. That is what keeps a block that waits on the peer from waiting forever.
-     */
-    private suspend fun holdFirstFlight(flight: FirstFlight.HeldForEarlyData) {
-        while (true) {
-            val cmd =
-                loopGuard.suspending {
-                    select<QuicheCmd?> {
-                        flight.released.onAwait { null }
-                        commands.onReceiveCatching { it.getOrNull() }
-                    }
-                } ?: return
-            if (!currentCoroutineContext().isActive) {
-                failCommand(cmd)
-                return
-            }
-            dispatch(cmd)
-            val queuedOnly =
-                when (cmd) {
-                    // Served at once is queued-only; an open left waiting for the peer's stream limit needs
-                    // the network to hear the MAX_STREAMS that ends the wait.
-                    is QuicheCmd.OpenStream -> cmd.result.isCompleted
-                    is QuicheCmd.AbandonOpen -> true
-                    is QuicheCmd.StreamSend -> cmd.result.isCompleted && cmd.result.getCompleted().result == cmd.bufLen
-                    else -> false
-                }
-            if (!queuedOnly) return
         }
     }
 

@@ -6,6 +6,7 @@ import com.ditchoom.socket.quic.DatagramOptions
 import com.ditchoom.socket.quic.DatagramSend
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.core.loop.LoopSet
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.network
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
@@ -38,7 +39,7 @@ internal object DatagramFloodChild {
         ProcessHandle.current().parent().ifPresent { parent -> parent.onExit().thenRun { Runtime.getRuntime().halt(2) } }
         val port = args.single().toInt()
         runBlocking {
-            val loops = LoopSet(1)
+            val loops = LoopSet(1, stack = testNetStack)
             val client = connectCore(port, loops = loops, factory = BufferFactory.network(), options = OPTIONS)
             val payload =
                 BufferFactory.network().allocate(FLOOD_BYTES).apply {

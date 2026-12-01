@@ -47,6 +47,7 @@ internal fun verdictOn(
         migrationVerdict(options.migration, radios),
         streamOpenVerdict(options.streamOpenPolicy),
         standbyVerdict(options.standbyLink, options.migration, standby),
+        earlyDataVerdict(options.resumption, options.alpnProtocols),
         transportVerdict(options),
     )
 
@@ -90,6 +91,24 @@ private fun standbyVerdict(
             }
     }
 
+/**
+ * A connect sending 0-RTT offers only its ticket's protocol, so [alpnProtocols] must list it: otherwise the connection
+ * would speak a protocol the caller did not ask for. Every other resumption offers [alpnProtocols] as they are.
+ */
+private fun earlyDataVerdict(
+    resumption: QuicResumption,
+    alpnProtocols: List<String>,
+): OptionVerdict =
+    when (resumption) {
+        is QuicResumption.None, is QuicResumption.Resume -> OptionVerdict.Honoured
+        is QuicResumption.ResumeWithEarlyData ->
+            if (resumption.ticket.protocol in alpnProtocols) {
+                OptionVerdict.Honoured
+            } else {
+                refused(QuicRefusal.EarlyDataProtocolNotOffered(resumption.ticket.protocol, alpnProtocols))
+            }
+    }
+
 /** The options whose every value the core honours, each decided on its own so that a new value is decided too. */
 private fun transportVerdict(options: QuicOptions): OptionVerdict {
     when (options.congestionControl) {
@@ -108,9 +127,6 @@ private fun transportVerdict(options: QuicOptions): OptionVerdict {
     }
     when (options.networkMonitor) {
         is NetworkMonitorSource.ProcessDefault, is NetworkMonitorSource.Supplied -> Unit
-    }
-    when (options.resumption) {
-        is QuicResumption.None, is QuicResumption.Resume, is QuicResumption.ResumeWithEarlyData -> Unit
     }
     when (options.sessionStore) {
         is QuicSessionStore.NotKept, is QuicSessionStore.InMemory, is QuicSessionStore.Supplied -> Unit

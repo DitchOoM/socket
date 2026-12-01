@@ -17,6 +17,7 @@ import com.ditchoom.socket.quic.connectQuicOnCore
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.testing.coreTest
 import com.ditchoom.socket.quic.core.testing.platformTlsConfig
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.serveQuicOnCore
 import com.ditchoom.socket.quic.toPathKey
@@ -64,7 +65,7 @@ class CoreLentClaimTests {
         coreTest("CoreLentClaimTests.anIoThatNeverReachedItsLoopNeitherReadsTheChannelNorKeepsIt") {
             val shared = UdpSocket.bind(LENT_LOOPBACK, 0, bufferFactory = BufferFactory.network()).demultiplex(this)
             val sender = UdpSocket.bind(LENT_LOOPBACK, 0, bufferFactory = BufferFactory.network())
-            val loops = LoopSet(1)
+            val loops = LoopSet(1, stack = testNetStack)
             try {
                 val lent = lentChannelOf(shared.quic)
                 val peers = onePeerOn(lent, sender.localAddress, sender.localAddress.toPathKey())

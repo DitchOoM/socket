@@ -4,6 +4,7 @@ import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.connectionIdRandom
 import com.ditchoom.socket.quic.core.edge.connectCore
 import com.ditchoom.socket.quic.core.loop.LoopSet
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import jdk.jfr.Recording
 import jdk.jfr.consumer.RecordingFile
 import kotlinx.coroutines.Dispatchers
@@ -28,7 +29,7 @@ class ServerIdDrawTests {
     @get:org.junit.Rule
     val noLeak: org.junit.rules.TestRule = NoServerLoopLeft()
 
-    private val loops = LoopSet(2)
+    private val loops = LoopSet(2, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()

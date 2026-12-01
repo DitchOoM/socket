@@ -10,6 +10,7 @@ import com.ditchoom.socket.quic.QuicCloseException
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.core.conn.MismatchResponse
 import com.ditchoom.socket.quic.core.demux.withCoreEchoServer
+import com.ditchoom.socket.quic.core.edge.ConnectDeadline
 import com.ditchoom.socket.quic.core.edge.CoreClient
 import com.ditchoom.socket.quic.core.edge.coreConnect
 import com.ditchoom.socket.quic.core.edge.coreTestOptions
@@ -17,6 +18,7 @@ import com.ditchoom.socket.quic.core.edge.echoOver
 import com.ditchoom.socket.quic.core.edge.openStream
 import com.ditchoom.socket.quic.core.edge.withEchoServer
 import com.ditchoom.socket.quic.core.testing.LoopScheduling
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
 import com.ditchoom.socket.quic.core.udp.ReceiveBatch
 import com.ditchoom.socket.quic.core.udp.ReceiveBatchResult
@@ -52,7 +54,7 @@ class SharedClientLoopTests {
             skipOnMissingNativeLib(SharedClientLoopTests::class) {
                 withCoreEchoServer { server ->
                     val port = server.port
-                    val loops = LoopSet(2)
+                    val loops = LoopSet(2, stack = testNetStack)
                     try {
                         val clients = withContext(Dispatchers.IO) { List(CONNECTIONS) { connect(port, loops) } }
                         val perLoop = clients.groupingBy { it.loop.name }.eachCount()
@@ -126,7 +128,7 @@ class SharedClientLoopTests {
         runBlocking {
             skipOnMissingNativeLib(SharedClientLoopTests::class) {
                 withEchoServer { port ->
-                    val loops = LoopSet(1)
+                    val loops = LoopSet(1, stack = testNetStack)
                     try {
                         val planted = IllegalStateException("planted in receive")
                         val flaky = arrayOfNulls<FailingIo>(1)
@@ -158,7 +160,7 @@ class SharedClientLoopTests {
         runBlocking {
             skipOnMissingNativeLib(SharedClientLoopTests::class) {
                 withEchoServer { port ->
-                    val loops = LoopSet(1)
+                    val loops = LoopSet(1, stack = testNetStack)
                     try {
                         val doomed = arrayOfNulls<DatagramBatchIo>(1)
                         val healthy = withContext(Dispatchers.IO) { connect(port, loops) }
@@ -202,7 +204,7 @@ class SharedClientLoopTests {
         runBlocking {
             skipOnMissingNativeLib(SharedClientLoopTests::class) {
                 withEchoServer { port ->
-                    val loops = LoopSet(2)
+                    val loops = LoopSet(2, stack = testNetStack)
                     // The loop's Error is reported on its thread, not contained; on Android the default handler would
                     // end the test process, so the report is captured here.
                     val reported = java.util.concurrent.CompletableFuture<Throwable>()
@@ -266,7 +268,7 @@ class SharedClientLoopTests {
         runBlocking {
             skipOnMissingNativeLib(SharedClientLoopTests::class) {
                 withEchoServer { port ->
-                    val loops = LoopSet(2)
+                    val loops = LoopSet(2, stack = testNetStack)
                     try {
                         val first = withContext(Dispatchers.IO) { connect(port, loops) }
                         first.connection.close(QuicError.NoError)
@@ -293,7 +295,7 @@ class SharedClientLoopTests {
             options = coreTestOptions,
             factory = BufferFactory.Default,
             api = loadQuicheApi(),
-            timeout = 20.seconds,
+            deadline = ConnectDeadline.after(20.seconds),
             readPolicy = ReadPolicy.Bounded(20.seconds),
             writePolicy = WritePolicy.Bounded(20.seconds),
             wrapIo = wrapIo,

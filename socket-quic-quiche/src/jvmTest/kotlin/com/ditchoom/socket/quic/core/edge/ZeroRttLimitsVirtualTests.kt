@@ -3,7 +3,6 @@ package com.ditchoom.socket.quic.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.buffer.managed
 import com.ditchoom.socket.quic.IncomingStreams
 import com.ditchoom.socket.quic.QuicConnectionState
@@ -69,9 +68,7 @@ class ZeroRttLimitsVirtualTests {
         VirtualPair.with(options(reachedUnder), tls = tls) { pair ->
             val resumption =
                 QuicResumption.ResumeWithEarlyData(checkNotNull(issued)) {
-                    val stream = openUniStream()
-                    stream.writeFully(bytes(), 1.hours)
-                    stream.shutdownSend()
+                    openSendStream().orFail().sendAndFinish(bytes(), 1.hours)
                 }
             val client = pair.reconnect(options(reachedUnder).copy(resumption = resumption))
             launch { runCatching { client.connection.runEarlyData(resumption, client.offer) { client.connection.established() } } }

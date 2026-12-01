@@ -21,6 +21,7 @@ import com.ditchoom.socket.quic.core.edge.addressOf
 import com.ditchoom.socket.quic.core.edge.coreServe
 import com.ditchoom.socket.quic.core.edge.coreTestOptions
 import com.ditchoom.socket.quic.core.edge.coreTlsConfig
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.core.time.LoopClock
 import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.core.udp.ArrivedOn
@@ -128,6 +129,7 @@ class CoreServerStartupHerdTests {
                 wrapIo = { network },
                 clock = LoopClock { Nanos(network.now) },
                 driver = LoopDriver.Caller,
+                stack = testNetStack,
             )
         val serverAddress = InetSocketAddress("127.0.0.1", server.port)
         val peer = serverAddress.toNativeSockAddr(factory)
