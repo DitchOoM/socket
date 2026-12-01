@@ -58,9 +58,19 @@ class QuicPublicEndpointInteropTests {
                     // the platform validates, a real cert). A failure inside it is a real failure, not a skip.
                     val connect =
                         connectQuicOnCore(QuicPeer.Named(host, port), quicOptions, connOptions, 5.seconds) { connection ->
-                            val id = connection.openStream { it.id }.getOrElse { throw AssertionError("$host: no stream: $it") }
-                            assertTrue(id.isClientInitiated, "$host: client-opened stream must be client-initiated")
-                            assertTrue(id.isBidirectional, "$host: openStream opens a bidirectional stream")
+                            connection.openStream { it.id }.fold(
+                                { id ->
+                                    assertTrue(id.isClientInitiated, "$host: client-opened stream must be client-initiated")
+                                    assertTrue(id.isBidirectional, "$host: openStream opens a bidirectional stream")
+                                },
+                                { why ->
+                                    when (closedByItsApplication(why)) {
+                                        PeerClose.ByItsApplication ->
+                                            println("[QuicPublicEndpointInteropTests] $host:$port closed after its handshake — $why")
+                                        PeerClose.NotSo -> throw AssertionError("$host: no stream: $why")
+                                    }
+                                },
+                            )
                         }
                     when (connect) {
                         is QuicConnect.Connected -> {
@@ -79,4 +89,26 @@ class QuicPublicEndpointInteropTests {
                 }
             }
         }
+
+    /** Whether a stream was not opened because the server's application closed the connection. */
+    private enum class PeerClose { ByItsApplication, NotSo }
+
+    /**
+     * A server may close as soon as its handshake completes: cloudflare-quic.com's h3 edge closes a connection that has
+     * sent it nothing but the handshake with application error 255, before the client's first stream is opened. The
+     * handshake, and the certificate check on it, had passed.
+     */
+    private fun closedByItsApplication(why: StreamOpen.NotOpened): PeerClose =
+        when (why) {
+            is StreamOpen.NotOpened.ConnectionEnded -> {
+                val end = why.end
+                if (end is QuicConnectionEnd.ByPeer && end.error == EDGE_CLOSE) PeerClose.ByItsApplication else PeerClose.NotSo
+            }
+            StreamOpen.NotOpened.DeadlinePassed -> PeerClose.NotSo
+        }
+
+    private companion object {
+        /** The close cloudflare-quic.com's edge sends a connection that has sent it nothing but the handshake. */
+        val EDGE_CLOSE = QuicError.ApplicationError(255)
+    }
 }
