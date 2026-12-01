@@ -1950,7 +1950,9 @@ jobs:
   browser-interop:
     name: "WebTransport interop (headless Chrome)"
     needs: natives
-    if: ${{ !inputs.natives-only }}
+    # Off until WebTransport returns on the 5.0 core in alpha02: its server (BrowserInteropServer) left with
+    # the 4.x WebTransport, and 5.0 answers a WebTransport connect with a typed refusal until then.
+    if: ${{ false && !inputs.natives-only }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
