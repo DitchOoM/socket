@@ -52,6 +52,28 @@ internal suspend fun CoreConnection.settledPublic(): CoreQuicConnection {
     return CoreQuicConnection(this, QuicHandshakeFacts(settled.negotiatedAlpn, settled.resumption, settled.leaf.toPublic()), codes)
 }
 
+/** A connection's streams in their public shapes. */
+internal class PublicStreams(
+    private val connection: CoreConnection,
+    private val codes: QuicAbortCodes,
+) {
+    fun sending(half: SendHalf) = CoreSendStream(connection, half, codes)
+
+    fun both(
+        stream: BidiStream,
+        arrival: Arrival,
+    ): CoreBidiStream {
+        val send = CoreSendStream(connection, stream.send, codes)
+        return CoreBidiStream(send, CoreReceiveStream(connection, stream.receive, arrival, codes, send.outbox))
+    }
+
+    fun incoming(stream: IncomingStream): CoreIncoming =
+        when (stream) {
+            is IncomingStream.Bidirectional -> both(stream.stream, stream.arrival)
+            is IncomingStream.ReceiveOnly -> CoreReceiveStream(connection, stream.receive, stream.arrival, codes, NoRoomSource)
+        }
+}
+
 /** A [CoreConnection] as the public [QuicConnection]: its streams in their public shapes, and its outcomes as values. */
 internal class CoreQuicConnection(
     private val core: CoreConnection,

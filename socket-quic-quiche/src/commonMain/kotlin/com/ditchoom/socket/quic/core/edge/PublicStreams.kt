@@ -163,10 +163,20 @@ internal class CoreReceiveStream(
             when (val now = reading.load()) {
                 is Reading.AtEnd, is Reading.Receiver, is Reading.Received -> return StreamReceive.NotReceiving.AlreadyReading
                 is Reading.Gated ->
-                    when (connection.state.value) {
-                        is QuicConnectionState.Established, is QuicConnectionState.Closed -> now
-                        is QuicConnectionState.Idle, is QuicConnectionState.Handshaking, is QuicConnectionState.Draining ->
-                            return StreamReceive.NotReceiving.NotReplaySafe
+                    when (val end = connection.end()) {
+                        is EdgeEnd.Ended ->
+                            when (end.handshake) {
+                                is HandshakeFate.Completed -> now
+                                is HandshakeFate.NotCompleted ->
+                                    return StreamReceive.NotReceiving.Ended(ScopedRead.End.ConnectionEnded(publicEndOf(end.end)))
+                            }
+                        is EdgeEnd.Open ->
+                            when (connection.state.value) {
+                                is QuicConnectionState.Established -> now
+                                is QuicConnectionState.Idle, is QuicConnectionState.Handshaking, is QuicConnectionState.Draining,
+                                is QuicConnectionState.Closed,
+                                -> return StreamReceive.NotReceiving.NotReplaySafe
+                            }
                     }
                 is Reading.Open, is Reading.Reads -> now
             }
@@ -267,26 +277,4 @@ internal class CoreBidiStream(
         receive.stop(code)
         send.reset(code)
     }
-}
-
-/** A connection's streams in their public shapes. */
-internal class PublicStreams(
-    private val connection: CoreConnection,
-    private val codes: QuicAbortCodes,
-) {
-    fun sending(half: SendHalf) = CoreSendStream(connection, half, codes)
-
-    fun both(
-        stream: BidiStream,
-        arrival: Arrival,
-    ): CoreBidiStream {
-        val send = CoreSendStream(connection, stream.send, codes)
-        return CoreBidiStream(send, CoreReceiveStream(connection, stream.receive, arrival, codes, send.outbox))
-    }
-
-    fun incoming(stream: IncomingStream): CoreIncoming =
-        when (stream) {
-            is IncomingStream.Bidirectional -> both(stream.stream, stream.arrival)
-            is IncomingStream.ReceiveOnly -> CoreReceiveStream(connection, stream.receive, stream.arrival, codes, NoRoomSource)
-        }
 }
