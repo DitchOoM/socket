@@ -9,11 +9,13 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
 /**
- * A factory over [inner] whose buffers count their frees and keep the thread of the first, so a test can hold an
- * edge's memory to being freed exactly once, by its one owner. Only buffers allocated from one of [sites] are kept.
+ * A factory over [inner] whose buffers count their frees and keep where they were allocated, by whom, and who freed them
+ * first, so a test can hold an edge's memory to being freed exactly once, by its one owner, and a failure names each
+ * buffer's allocation site and owner. Only buffers allocated from one of [sites] are kept.
  */
 internal class FreeCountingFactory(
     private val inner: BufferFactory,
@@ -64,8 +66,11 @@ internal class FreeCountingFactory(
         }
         val made = inner.allocate(size, byteOrder)
         val site = sites.firstOrNull { stack.any(it.matches) } ?: return made
-        return CountedBuffer(made, site, placeOf(stack)).also { edge.add(it) }
+        return CountedBuffer(made, site, placeOf(stack), Party.of(stack), coreFrames(stack)).also { edge.add(it) }
     }
+
+    /** The kept buffers not freed exactly once: never, or more than once. */
+    fun notFreedOnce(): List<CountedBuffer> = edge.filter { it.frees.get() != 1 }
 
     /** The bytes of kept buffers not yet freed, as the inner factory sized them. */
     fun heldBytes(): Long = edge.filter { it.frees.get() == 0 }.sumOf { it.capacity.toLong() }
@@ -93,6 +98,9 @@ internal class FreeCountingFactory(
         byteOrder: ByteOrder,
     ): PlatformBuffer = inner.wrap(array, byteOrder)
 
+    /** The edge buffers not freed once every setup handed to the lane has ended, its release included. */
+    suspend fun unfreedOnceTheLaneEnded(): List<CountedBuffer> = unfreedAfter(LANE_SETTLE)
+
     /** Waits up to [bound] for every edge buffer to have been freed; returns those still not freed. */
     suspend fun unfreedAfter(bound: Duration): List<CountedBuffer> {
         val mark = TimeSource.Monotonic.markNow()
@@ -105,19 +113,98 @@ internal class FreeCountingFactory(
         val site: Site,
         /** The core frame that allocated it. */
         val place: String,
+        /** Who allocated it: the setup lane, a loop, or another thread. */
+        val owner: Party,
+        /** The core frames of its allocation, innermost first. */
+        val allocatedAt: List<String>,
     ) : PlatformBuffer by inner {
         val frees = AtomicInteger()
         val firstFreedOn = AtomicReference<Thread>()
+        private val firstFree = AtomicReference<FirstFree>(FirstFree.NotYet)
 
         override fun freeNativeMemory() {
+            val stack = Throwable().stackTrace
             firstFreedOn.compareAndSet(null, Thread.currentThread())
+            firstFree.compareAndSet(FirstFree.NotYet, FirstFree.By(Party.of(stack)))
             frees.incrementAndGet()
             inner.freeNativeMemory()
         }
 
-        override fun toString(): String = "$site(${inner.capacity} B, freed ${frees.get()}x)"
+        /** Its size and site, how often it was freed and by whom first, and where and by whom it was allocated. */
+        override fun toString(): String {
+            val freed =
+                when (val first = firstFree.get()) {
+                    is FirstFree.NotYet -> "never freed"
+                    is FirstFree.By -> "freed ${frees.get()}x, first by ${first.party}"
+                }
+            return "$site buffer of ${inner.capacity} B allocated at $place by $owner, $freed; allocated through " +
+                allocatedAt.joinToString(" <- ")
+        }
+    }
+
+    /** Whether a buffer was freed, and by whom first. */
+    sealed interface FirstFree {
+        data object NotYet : FirstFree
+
+        class By(
+            val party: Party,
+        ) : FirstFree
+    }
+
+    /** Who ran an allocation or a free, from its stack and thread. */
+    sealed interface Party {
+        val thread: String
+
+        /** A block the setup lane ran: a connect's or a serve's setup, or its release. */
+        class SetupLane(
+            override val thread: String,
+            val block: String,
+        ) : Party {
+            override fun toString(): String = "the setup lane ($block, on $thread)"
+        }
+
+        /** A loop thread, running a connection's or a server's work. */
+        class Loop(
+            override val thread: String,
+        ) : Party {
+            override fun toString(): String = "loop thread $thread"
+        }
+
+        /** Any other thread: a caller's, or a test's. */
+        class Other(
+            override val thread: String,
+            val outermost: String,
+        ) : Party {
+            override fun toString(): String = "thread $thread (in $outermost)"
+        }
+
+        companion object {
+            fun of(stack: Array<StackTraceElement>): Party {
+                val thread = Thread.currentThread().name
+                val core = stack.filter { it.className.startsWith(CORE) && !it.className.startsWith(TEST_FACTORY) }
+                val laneBlock = core.firstOrNull { "OnLane" in it.methodName || "OnLane" in it.className }
+                val onLane = core.any { it.className.startsWith(LANE_HAND) || it.className.startsWith(SETUP_LANE) }
+                return when {
+                    laneBlock != null -> SetupLane(thread, laneBlock.frame())
+                    onLane -> SetupLane(thread, core.first().frame())
+                    core.any { it.className.startsWith(LOOP_PACKAGE) } -> Loop(thread)
+                    else -> Other(thread, (core.lastOrNull() ?: stack.last()).frame())
+                }
+            }
+        }
     }
 }
 
+private fun StackTraceElement.frame(): String = "${className.substringAfterLast('.')}.$methodName:$lineNumber"
+
+/** The frames of [stack] in the core, but the factory's own, innermost first. */
+private fun coreFrames(stack: Array<StackTraceElement>): List<String> =
+    stack.filter { it.className.startsWith(CORE) && !it.className.startsWith(TEST_FACTORY) }.map { it.frame() }
+
+private val LANE_SETTLE = 20.seconds
+
 private const val CORE = "com.ditchoom.socket.quic.core."
 private const val TEST_FACTORY = "com.ditchoom.socket.quic.core.edge.FreeCountingFactory"
+private const val LANE_HAND = "com.ditchoom.socket.quic.core.edge.LaneHand"
+private const val SETUP_LANE = "com.ditchoom.socket.quic.core.edge.OnSetupLane"
+private const val LOOP_PACKAGE = "com.ditchoom.socket.quic.core.loop."

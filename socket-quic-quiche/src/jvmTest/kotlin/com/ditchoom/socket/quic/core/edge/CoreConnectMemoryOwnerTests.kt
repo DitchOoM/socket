@@ -73,9 +73,8 @@ class CoreConnectMemoryOwnerTests {
                 val unfreed = factory.unfreedAfter(10.seconds)
                 val buffers = factory.edgeBuffers()
                 assertTrue(buffers.isNotEmpty(), "the connect took its memory through the counting factory")
-                assertEquals(emptyList(), unfreed.map { it.capacity }, "edge buffers never freed, by capacity")
-                val twice = buffers.filter { it.frees.get() != 1 }.map { it.capacity to it.frees.get() }
-                assertEquals(emptyList(), twice, "edge buffers not freed exactly once, as (capacity, frees)")
+                assertEquals(emptyList(), unfreed.map { it.toString() }, "edge buffers never freed")
+                assertEquals(emptyList(), factory.notFreedOnce().map { it.toString() }, "edge buffers not freed exactly once")
                 val offLoop =
                     buffers
                         .map { it.firstFreedOn.get() }
