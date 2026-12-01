@@ -29,7 +29,9 @@ import com.ditchoom.socket.quic.QuicSendStream
 import com.ditchoom.socket.quic.QuicSessionId
 import com.ditchoom.socket.quic.QuicStatsRead
 import com.ditchoom.socket.quic.QuicStream
+import com.ditchoom.socket.quic.QuicStreamClosedException
 import com.ditchoom.socket.quic.QuicStreamId
+import com.ditchoom.socket.quic.QuicStreamSide
 import com.ditchoom.socket.quic.QuicStreamOrigin
 import com.ditchoom.socket.quic.QuicStreamReceiver
 import com.ditchoom.socket.quic.QuicWireConnectionId
@@ -99,7 +101,16 @@ internal class FakeReceive(
 
     override fun markReplaySafe() {}
 
+    /** Whether [stop] was called: the core then refuses every later read, as this fake does. */
+    private var stopped = Stopped.No
+
+    private enum class Stopped { No, Yes }
+
     override suspend fun readNext(policy: ReadPolicy): Any {
+        when (stopped) {
+            Stopped.No -> Unit
+            Stopped.Yes -> throw QuicStreamClosedException(id.id, QuicStreamSide.Read)
+        }
         val result =
             try {
                 double.read(policy.toDeadline())
@@ -122,6 +133,7 @@ internal class FakeReceive(
     }
 
     override fun stop(code: QuicAppErrorCode) {
+        stopped = Stopped.Yes
         (double as? PeerSees)?.stopped(code.value)
     }
 

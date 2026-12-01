@@ -980,6 +980,59 @@ class Http3ConnectionTests {
             }
         }
 
+    /**
+     * A push whose stream the server finished before the connection ended stays readable: the bytes the connection
+     * still holds are the pushed response's, and its close is the application's. The push stream's handler, woken by
+     * the connection's end, must not stop the stream under the response.
+     */
+    @Test
+    fun aCompletePushStaysReadableAfterTheConnectionEnds() =
+        runTest {
+            val pushId = 2L
+            val pushed =
+                RecordingByteStream(
+                    listOf(
+                        dataChunk(listOf(Http3StreamType.PUSH.toInt(), pushId.toInt()) + okResponseBytes()),
+                        dataChunk(frameBytes(Http3Frame.Data(asciiBuffer("css")))),
+                        ReadResult.End,
+                    ),
+                )
+            val promise =
+                Http3Frame.PushPromise(
+                    pushId,
+                    encodedFieldSection(
+                        listOf(
+                            QpackHeaderField(":method", "GET"),
+                            QpackHeaderField(":scheme", "https"),
+                            QpackHeaderField(":authority", "h.test"),
+                            QpackHeaderField(":path", "/pushed.css"),
+                        ),
+                    ),
+                )
+            val request = RecordingByteStream(listOf(dataChunk(frameBytes(promise) + okResponseBytes()), ReadResult.End))
+            val body =
+                coroutineScope {
+                    val scope =
+                        FakeQuicConnection(
+                            ClientStreams().outgoing(),
+                            incoming = listOf(peerStream(11, pushed), peerControlStream(clientSettings())),
+                            bidi = ArrayDeque(listOf(FakeStream(0, request))),
+                        )
+                    val connection = bootstrapClient(this, scope, TransportConfig(), maxPushId = 8)
+                    connection.request(Http3Request(method = "GET", authority = "h.test", path = "/")).close()
+                    val response = connection.pushes.first().response()
+                    // The connection's streams have run out: it has ended, and the push handler has woken.
+                    testScheduler.advanceUntilIdle()
+                    try {
+                        val text = response.readFullBody()
+                        text.readString(text.remaining(), Charset.UTF8)
+                    } finally {
+                        response.close()
+                    }
+                }
+            assertEquals("css", body)
+        }
+
     @Test
     fun pushStreamWhenPushDisabled_abortsConnectionWithIdError() =
         runTest {
