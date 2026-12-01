@@ -108,9 +108,9 @@ private suspend fun connectOne(
 
 /**
  * Connects to [peer] over [channel], which the caller lent and keeps, as on a port it shares with ICE and STUN: one
- * attempt, no race. The connection never closes the channel and never moves off it. A channel that already carries a
- * QUIC connection or listener is refused ([QuicRefusal.ChannelInUse]); so is a connect whose options cannot be honoured,
- * by [coreConnect] before anything is sent.
+ * attempt, no race. The connection never closes the channel and never moves off it. A connect whose options cannot be
+ * honoured is refused before it claims the channel or loads anything; a channel that already carries a QUIC connection or
+ * listener is refused ([QuicRefusal.ChannelInUse]).
  */
 internal suspend fun connectOverLent(
     channel: AddressedDatagramChannel,
@@ -121,6 +121,11 @@ internal suspend fun connectOverLent(
     factory: BufferFactory,
     loops: Loops = Loops.Shared,
 ): QuicConnect<CoreQuicConnection> {
+    // Before the claim and the lane: a connect whose options cannot be honoured touches neither.
+    when (val verdict = verdictOn(options, radios = radioSourceOfThisRuntime)) {
+        is OptionVerdict.Refused -> return QuicConnect.Refused(verdict.refusal)
+        is OptionVerdict.Honoured -> Unit
+    }
     val lent =
         when (val claimed = LentChannels.claim(channel)) {
             is Claimed.Lent -> claimed.channel
@@ -128,6 +133,11 @@ internal suspend fun connectOverLent(
         }
     var handed = Handed.No
     try {
+        val ride = ClientRide.Lent(lent)
+        when (val pinned = ride.pinVerdict(options.migration)) {
+            is OptionVerdict.Refused -> return QuicConnect.Refused(pinned.refusal)
+            is OptionVerdict.Honoured -> Unit
+        }
         val api =
             when (val loaded = quicheApiWithin(deadline)) {
                 is LaneAnswer.Done -> loaded.value
@@ -145,7 +155,7 @@ internal suspend fun connectOverLent(
                 readPolicy = resolveStreamReadPolicy(options),
                 writePolicy = resolveStreamWritePolicy(options),
                 loops = loops,
-                ride = ClientRide.Lent(lent),
+                ride = ride,
             )
         return QuicConnect.Connected(client.connection.public(), QuicCandidateRace.Unopposed(peer)).also { handed = Handed.Yes }
     } finally {
