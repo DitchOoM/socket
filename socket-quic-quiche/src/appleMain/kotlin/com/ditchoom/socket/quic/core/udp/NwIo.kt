@@ -6,6 +6,7 @@ import com.ditchoom.socket.quic.NetworkErrorDomain
 import com.ditchoom.socket.quic.NetworkRefusal
 import com.ditchoom.socket.quic.NwConnection
 import com.ditchoom.socket.quic.NwCreated
+import com.ditchoom.socket.quic.NwInterface
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.core.observe.Queue
 import kotlin.concurrent.atomics.AtomicReference
@@ -118,20 +119,29 @@ internal class NwIo(
     /** The connection follows the device's paths itself: the same connection is the same endpoint. */
     override fun reopen(): Reopened = Reopened.SameEndpoint
 
-    /** Starts a second connection to the peer on the path that leads there now; [bind] is the address the loop expects it on. */
+    /**
+     * Starts a second connection to the peer on the path that leads there now, or, pinned, on an interface of the kind
+     * the pin requires; [bind] is the address the loop expects it on. A pinned connection the device has no such
+     * interface for is refused when it settles ([settleBeside]).
+     */
     override fun openBeside(
         bind: PathKey,
         ticket: SocketTicket,
         pin: SocketPin,
     ): Beside =
         when (pin) {
-            // No required interface is set on a second NWConnection yet.
-            is SocketPin.Network -> Beside.Unpinnable
-            is SocketPin.Default -> openUnpinned(ticket)
+            is SocketPin.Default -> openOver(ticket, NwInterface.Any)
+            is SocketPin.Network ->
+                when (pin.handle) {
+                    is PinHandle.CellularInterface -> openOver(ticket, NwInterface.Cellular)
+                }
         }
 
-    private fun openUnpinned(ticket: SocketTicket): Beside =
-        when (val created = NwConnection.create(host, port)) {
+    private fun openOver(
+        ticket: SocketTicket,
+        over: NwInterface,
+    ): Beside =
+        when (val created = NwConnection.create(host, port, over)) {
             is NwCreated.Refused -> Beside.Refused(Thrown(NetworkRefusal(NetworkErrorDomain.Unreported, 0)))
             is NwCreated.Created -> {
                 val candidate = NwWire(created.connection, NwLife(), wake)

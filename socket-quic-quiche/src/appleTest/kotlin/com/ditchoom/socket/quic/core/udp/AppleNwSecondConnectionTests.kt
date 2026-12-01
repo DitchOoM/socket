@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalForeignApi::class)
+@file:OptIn(ExperimentalForeignApi::class, ExperimentalNativeApi::class)
 
 package com.ditchoom.socket.quic.core.udp
 
@@ -10,6 +10,8 @@ import com.ditchoom.socket.quic.core.edge.NwConnector
 import com.ditchoom.socket.quic.core.edge.connect
 import com.ditchoom.socket.quic.core.edge.nwSocketIo
 import com.ditchoom.socket.quic.network
+import com.ditchoom.socket.transport.NetworkId
+import com.ditchoom.socket.transport.NetworkKind
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.memScoped
@@ -18,9 +20,13 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import platform.posix.close
 import platform.posix.sockaddr_in
+import kotlin.experimental.ExperimentalNativeApi
+import kotlin.native.OsFamily
+import kotlin.native.Platform
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -91,6 +97,44 @@ class AppleNwSecondConnectionTests {
                 sendOn(io, batch, listOf(SocketTicket.FIRST, second))
                 val sources = sourcesAt(receiver)
                 assertEquals(1, sources.size, "only the carrying connection sent: $sources")
+                io.close()
+            } finally {
+                storage.free()
+                close(receiver)
+            }
+        }
+
+    /**
+     * A pinned second connection is required to use a cellular interface: a Mac has none, so Network.framework finds no
+     * path for it and the move is refused typed, the carrying connection untouched. Elsewhere it settles either way,
+     * never as unpinnable.
+     */
+    @Test
+    fun aSecondConnectionPinnedToCellularIsRequiredToUseACellularInterface() =
+        runBlocking<Unit> {
+            val receiver = ApplePosixUdp.openBoundLoopbackSocket()
+            val storage = assertIs<Addressed.Native>(NativeBytes.of(BufferFactory.network().allocate(4 * SIZE))).bytes
+            try {
+                ApplePosixUdp.setReceiveTimeout(receiver, RECEIVE_WAIT_MILLIS)
+                val io = nwSocketIo(NwConnector().connect("127.0.0.1", ApplePosixUdp.boundPortOf(receiver))) {}.io
+                val pin = SocketPin.Network(NetworkId.Link(NetworkKind.Cellular, 1L), PinHandle.CellularInterface)
+                assertIs<Beside.Arriving>(io.openBeside(ANY, SocketTicket.FIRST.next(), pin))
+                val settled =
+                    withTimeout(10.seconds) {
+                        var answer: Beside = Beside.Arriving
+                        while (answer is Beside.Arriving) {
+                            answer = io.settleBeside()
+                            if (answer is Beside.Arriving) delay(5)
+                        }
+                        answer
+                    }
+                when (Platform.osFamily) {
+                    OsFamily.MACOSX -> assertIs<Beside.Refused>(settled, "a Mac has no cellular interface, yet $settled")
+                    else -> assertTrue(settled is Beside.Opened || settled is Beside.Refused, "settled as $settled")
+                }
+                val batch = SendBatch(storage, BatchLimits(4, SIZE))
+                sendOn(io, batch, listOf(SocketTicket.FIRST))
+                assertEquals(1, sourcesAt(receiver).size, "the carrying connection stopped carrying")
                 io.close()
             } finally {
                 storage.free()

@@ -46,6 +46,9 @@
 #include <sys/eventfd.h>
 #include <sys/syscall.h>
 #define QN_EPOLL 1
+#if defined(__ANDROID__)
+#include <dlfcn.h>
+#endif
 #endif
 
 #ifndef SOL_UDP

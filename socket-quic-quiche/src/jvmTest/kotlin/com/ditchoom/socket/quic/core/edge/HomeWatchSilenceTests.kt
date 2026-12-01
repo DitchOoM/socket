@@ -164,7 +164,7 @@ class HomeWatchSilenceTests {
     @Test
     fun aSocketPinnedToTheStandbyLinkIsOnItWhateverTheAddressesSay() {
         val watch = HomeWatch(OnMove.Migrate)
-        val pin = SocketPin.Network(cellular, PinHandle { Pinning.Pinned })
+        val pin = SocketPin.Network(cellular, PinHandle.Channel { Pinning.Pinned })
         val onStandby = Carried(SocketTicket(2), carried(cellularAddress, cellular).local, cellular, pin)
         assertEquals(HomeStep.Stay, watch.up(cellular, fromWifi, onStandby), "the standby link named was read as a move")
         assertEquals(HomeStep.Stay, watch.up(ethernet, fromCellular, onStandby), "a pinned socket was reopened")

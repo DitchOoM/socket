@@ -38,6 +38,8 @@
 #define QN_ENOSYS 16
 #define QN_EPERM 17
 #define QN_EPIPE 18
+#define QN_EUNPINNABLE 19 /* QN_SPEC_NET names a network, and this platform pins no socket to one */
+#define QN_EPINREFUSED 20 /* the platform refused to pin the socket to QN_SPEC_NET's network */
 #define QN_OTHER 99
 
 /* qn_poller_wait modes. */
@@ -64,7 +66,7 @@
 #define QN_CAP_GRO 4
 #define QN_CAP_PRIVATE 8 /* QN_CAP_MULTI rides calls outside the public SDK (Darwin sendmsg_x/recvmsg_x) */
 
-/* Socket spec block (caller memory, QN_SPEC_BYTES) for qn_udp_open_socket: in = bind, peer and buffer sizes; out = granted
+/* Socket spec block (caller memory, QN_SPEC_BYTES) for qn_udp_open_socket: in = bind, peer, buffer sizes and network; out = granted
  * buffer sizes and the local address. Socket options are not in it: each is a call on the open descriptor with its own
  * result (qn_udp_set_gro, qn_udp_set_dont_fragment, qn_udp_capabilities). The Kotlin side checks its copy of these
  * offsets against qn_spec_layout() before it opens a socket. */
@@ -75,14 +77,17 @@
 #define QN_SPEC_GRANTED_RCV 56
 #define QN_SPEC_GRANTED_SND 60
 #define QN_SPEC_LOCAL 64 /* record out */
-#define QN_SPEC_BYTES 88
+/* int64 in: the network the socket is pinned to before it binds and connects, 0 = the default route. On Android it is
+ * a Network.getNetworkHandle() value, pinned with android_setsocknetwork; elsewhere any other value is QN_EUNPINNABLE. */
+#define QN_SPEC_NET 88
+#define QN_SPEC_BYTES 96
 
 /* qn_spec_layout(): a fingerprint of the offsets above, folded as h = h * 31 + offset over QN_SPEC_BYTES, BIND, PEER, RCVBUF,
- * SNDBUF, GRANTED_RCV, GRANTED_SND, LOCAL in that order, then over the send and receive records' sizes and their
+ * SNDBUF, GRANTED_RCV, GRANTED_SND, LOCAL, NET in that order, then over the send and receive records' sizes and their
  * source and destination offsets (QN_SEND_RECORD, QN_SEND_SOURCE, QN_RECV_RECORD, QN_RECV_DEST). */
 #define QN_SPEC_FOLD(h, offset) ((h) * 31u + (uint32_t)(offset))
 #define QN_SPEC_LAYOUT                                                                                              \
-    ((int32_t)QN_SPEC_FOLD(QN_SPEC_FOLD(QN_SPEC_FOLD(QN_SPEC_FOLD(QN_SPEC_FOLD(                                      \
+    ((int32_t)QN_SPEC_FOLD(QN_SPEC_FOLD(QN_SPEC_FOLD(QN_SPEC_FOLD(QN_SPEC_FOLD(QN_SPEC_FOLD(                         \
         QN_SPEC_FOLD(                                                                                                \
             QN_SPEC_FOLD(QN_SPEC_FOLD(QN_SPEC_FOLD(QN_SPEC_FOLD(QN_SPEC_FOLD((uint32_t)QN_SPEC_BYTES, QN_SPEC_BIND), \
                                                                 QN_SPEC_PEER),                                       \
@@ -90,7 +95,7 @@
                                       QN_SPEC_SNDBUF),                                                               \
                          QN_SPEC_GRANTED_RCV),                                                                       \
             QN_SPEC_GRANTED_SND),                                                                                    \
-        QN_SPEC_LOCAL), QN_SEND_RECORD), QN_SEND_SOURCE), QN_RECV_RECORD), QN_RECV_DEST))
+        QN_SPEC_LOCAL), QN_SPEC_NET), QN_SEND_RECORD), QN_SEND_SOURCE), QN_RECV_RECORD), QN_RECV_DEST))
 
 /* Send record, one per datagram (QN_SEND_RECORD bytes): int32 length, then the target record at +8 (family 0 =
  * the connected peer), then the source record at +32: the local address the datagram leaves from (family 0 or the
@@ -133,7 +138,8 @@ QN_EXPORT void qn_poller_close(int64_t poller);
 
 /* QN_SPEC_LAYOUT as this library was built, for the caller to compare with its own copy. */
 QN_EXPORT int32_t qn_spec_layout(void);
-/* The descriptor of a non-blocking, close-on-exec UDP socket opened from the spec block, or a negated QN_E* code. */
+/* The descriptor of a non-blocking, close-on-exec UDP socket opened from the spec block, or a negated QN_E* code
+ * (QN_EUNPINNABLE and QN_EPINREFUSED for a QN_SPEC_NET pin that cannot be or was not made: no socket is left open). */
 QN_EXPORT int32_t qn_udp_open_socket(int64_t spec);
 /* What the socket can batch, asked of the kernel without changing it: QN_CAP_* bits, and the GSO segment ceiling
  * shifted by QN_CAP_SEGMENTS_SHIFT. */
