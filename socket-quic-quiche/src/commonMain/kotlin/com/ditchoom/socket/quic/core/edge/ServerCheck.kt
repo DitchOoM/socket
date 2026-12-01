@@ -2,6 +2,7 @@ package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.socket.quic.CheckClose
 import com.ditchoom.socket.quic.HandshakeBudget
+import com.ditchoom.socket.quic.QuicCloseCircumstance
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicResumption
@@ -60,12 +61,35 @@ internal class ServerCheck(
             chain::copy,
         ) { close ->
             when (close) {
-                is CheckClose.Refused -> connection.endRefused(close.refusal)
-                is CheckClose.Overdue -> connection.endOverdue()
+                is CheckClose.Refused -> endRefused(close.refusal)
+                is CheckClose.Overdue -> endOverdue()
                 is CheckClose.Abandoned -> connection.closeNow(QuicError.NoError)
             }
         }
         conn.submit(ServerChecked(), CallerPlace.HandToLoop)
+    }
+
+    /** Ends a client whose check outlasted the handshake's deadline, as a handshake past it, and raises the end it then has. */
+    private suspend fun endOverdue(): Nothing {
+        conn.submit(ServerCheckOverdue(), CallerPlace.HandToLoop)
+        raise(
+            Raised.ConnEnded(
+                connection.edge.closed
+                    .await()
+                    .end,
+            ),
+            QuicCloseCircumstance.HandshakeFailed,
+        )
+    }
+
+    /**
+     * Ends a client whose check refused its server, for [refusal], and raises the refusal once the connection has ended:
+     * the check's verdict, even where the server's own close ended the connection first.
+     */
+    private suspend fun endRefused(refusal: ServerCertificateRefusal): Nothing {
+        conn.submit(ServerCheckRefused(refusal), CallerPlace.HandToLoop)
+        connection.edge.closed.await()
+        raise(Raised.ConnEnded(ConnEnd.ServerCertificateRefused(refusal)), QuicCloseCircumstance.HandshakeFailed)
     }
 
     /** The server's chain is freed, now or when it arrives. */
