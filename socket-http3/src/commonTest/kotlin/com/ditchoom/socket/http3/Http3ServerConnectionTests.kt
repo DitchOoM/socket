@@ -552,6 +552,19 @@ class Http3ServerConnectionTests {
     }
 
     /**
+     * A connection that ended before the server opened its control stream (a client that closed right after its
+     * handshake) is an ordinary end for the server role: serve returns how it ended, and raises nothing.
+     */
+    @Test
+    fun aConnectionThatEndsBeforeTheControlStreamOpensIsAnOrdinaryEnd() =
+        runTest {
+            val end = QuicConnectionEnd.ByPeer(QuicError.NoError)
+            val connection = FakeQuicConnection(opens = FakeQuicConnection.Opens.Ended(end))
+            val served = coroutineScope { serverOver(this, connection, TransportConfig(), 0, onRequest = { response.send(200) }).serve() }
+            assertEquals<QuicConnectionEnd>(end, served)
+        }
+
+    /**
      * This server advertises no Extended CONNECT (RFC 9220) and serves no protocol over CONNECT, WebTransport
      * included: a CONNECT carrying `:protocol` reaches no handler and is answered `501`, its FIN on the response.
      */

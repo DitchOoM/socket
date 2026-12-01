@@ -210,7 +210,20 @@ internal class FakeQuicConnection(
     private val incoming: Flow<QuicIncomingStream> = emptyList<QuicIncomingStream>().asFlow(),
     private val bidi: ArrayDeque<QuicStream> = ArrayDeque(),
     override val bufferFactory: BufferFactory = BufferFactory.Default,
+    /** What every open answers instead of a stream, for a connection that ended before the endpoint opened any. */
+    private val opens: Opens = Opens.Scripted,
 ) : QuicConnection {
+    /** How the fake answers an open. */
+    sealed interface Opens {
+        /** From [outgoing] and [bidi]. */
+        data object Scripted : Opens
+
+        /** Not at all: the connection had ended, as [end] says. */
+        class Ended(
+            val end: QuicConnectionEnd,
+        ) : Opens
+    }
+
     constructor(
         outgoing: ArrayDeque<QuicSendStream>,
         incoming: List<QuicIncomingStream>,
@@ -250,7 +263,11 @@ internal class FakeQuicConnection(
     override suspend fun <R> openStream(block: suspend (QuicStream) -> R): StreamOpen<R> =
         throw UnsupportedOperationException("HTTP/3 opens plain streams")
 
-    override suspend fun openSendStream(): StreamOpen<QuicSendStream> = StreamOpen.opened(outgoing.removeFirst())
+    override suspend fun openSendStream(): StreamOpen<QuicSendStream> =
+        when (opens) {
+            Opens.Scripted -> StreamOpen.opened(outgoing.removeFirst())
+            is Opens.Ended -> StreamOpen.notOpened(StreamOpen.NotOpened.ConnectionEnded(opens.end))
+        }
 
     override suspend fun <R> openSendStream(block: suspend (QuicSendStream) -> R): StreamOpen<R> =
         throw UnsupportedOperationException("HTTP/3 opens plain streams")
