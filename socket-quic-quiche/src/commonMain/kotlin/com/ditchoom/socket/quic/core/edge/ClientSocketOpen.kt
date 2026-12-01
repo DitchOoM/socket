@@ -58,11 +58,13 @@ internal suspend fun openClientSocket(
             val bind = UdpSocket.resolve(bindHost, 0).toPathKey()
             openStackSocket(running.io, memory, bind, SocketPeer.Connected(ask.peerKey), buffers, batching, CLIENT_BATCH, pin)
         }
-        is ClientRide.NetworkFramework ->
-            when (val opened = keptWithin(ask.deadline.remaining(), StackSocket::close) { ride.connector.connect(ask.host, ask.port, pin) }) {
+        is ClientRide.NetworkFramework -> {
+            val opened = keptWithin(ask.deadline.remaining(), StackSocket::close) { ride.connector.connect(ask.host, ask.port, pin) }
+            when (opened) {
                 is Kept.Got -> opened.value
                 is Kept.Late -> raise(Raised.ConnEnded(ask.deadline.passedBeforeAnySend()), QuicCloseCircumstance.HandshakeFailed)
             }
+        }
         is ClientRide.Lent -> ride.socketTo(ask.peer, ask.peerKey, factory)
     }
 

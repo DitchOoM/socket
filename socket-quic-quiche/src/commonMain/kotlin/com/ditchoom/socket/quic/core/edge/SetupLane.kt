@@ -15,6 +15,7 @@ import com.ditchoom.socket.quic.core.observe.Confined
 import com.ditchoom.socket.quic.core.ready.NetStack
 import com.ditchoom.socket.quic.core.ready.SetupLaneProof
 import com.ditchoom.socket.quic.core.ready.loadNetStack
+import com.ditchoom.socket.quic.trace.QuicTraceCapture
 import com.ditchoom.socket.quic.trace.TraceCapture
 import com.ditchoom.socket.quic.traceRecorderFor
 import kotlinx.coroutines.CoroutineDispatcher
@@ -53,7 +54,7 @@ internal suspend fun traceCaptureWithin(
 ): Kept<TraceCapture> =
     when (options.trace) {
         null -> Kept.Got(TraceCapture.Off)
-        else -> {
+        is QuicTraceCapture -> {
             val made = applicationCode.async { traceRecorderFor(options) }
             keptWithin(deadline.remaining(), release = {}) { made.await() }.also { made.cancel() }
         }
