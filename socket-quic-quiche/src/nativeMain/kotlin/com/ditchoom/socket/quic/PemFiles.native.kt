@@ -33,17 +33,32 @@ internal suspend fun <R> withPosixPemFiles(
     block: suspend (QuicTlsConfig) -> R,
 ): R {
     // The files are written and removed on the setup lane, never on the caller's thread, which may be a main thread.
-    val certificate = withContext(setupLane) { writeOwnerOnlyTempFile("ditchoom-peer-cert", certificatePem) }
+    // Each file is recorded as the lane writes it, where the lane removes it: a caller cancelled while the lane writes,
+    // whose resume is discarded, still removes every file that was made.
+    val written = WrittenPemFiles()
     try {
-        val key = withContext(setupLane) { writeOwnerOnlyTempFile("ditchoom-peer-key", privateKeyPem) }
-        try {
-            return block(QuicTlsConfig(certChainPath = certificate, privKeyPath = key))
-        } finally {
-            withContext(NonCancellable + setupLane) { unlink(key) }
-        }
+        val tls =
+            withContext(setupLane) {
+                val certificate = written.write("ditchoom-peer-cert", certificatePem)
+                val key = written.write("ditchoom-peer-key", privateKeyPem)
+                QuicTlsConfig(certChainPath = certificate, privKeyPath = key)
+            }
+        return block(tls)
     } finally {
-        withContext(NonCancellable + setupLane) { unlink(certificate) }
+        withContext(NonCancellable + setupLane) { written.removeAll() }
     }
+}
+
+/** The PEM files one call wrote, touched only on the setup lane. */
+private class WrittenPemFiles {
+    private val paths = ArrayList<String>(2)
+
+    fun write(
+        prefix: String,
+        content: ReadBuffer,
+    ): String = writeOwnerOnlyTempFile(prefix, content).also { paths += it }
+
+    fun removeAll() = paths.forEach { unlink(it) }
 }
 
 private fun writeOwnerOnlyTempFile(

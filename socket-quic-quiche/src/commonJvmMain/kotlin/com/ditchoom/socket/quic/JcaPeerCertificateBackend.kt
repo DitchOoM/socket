@@ -43,17 +43,32 @@ internal object JcaPeerCertificateBackend : PeerCertificateBackend {
         block: suspend (QuicTlsConfig) -> R,
     ): R {
         // The files are written and removed on the setup lane, never on the caller's thread, which may be a main thread.
-        val certificate = withContext(setupLane) { writeOwnerOnly("ditchoom-peer-cert", certificatePem) }
+        // Each file is recorded as the lane writes it, where the lane removes it: a caller cancelled while the lane
+        // writes, whose resume is discarded, still removes every file that was made.
+        val written = WrittenPemFiles()
         try {
-            val key = withContext(setupLane) { writeOwnerOnly("ditchoom-peer-key", privateKeyPem) }
-            try {
-                return block(QuicTlsConfig(certChainPath = certificate.absolutePath, privKeyPath = key.absolutePath))
-            } finally {
-                withContext(NonCancellable + setupLane) { removePemFile(key) }
-            }
+            val tls =
+                withContext(setupLane) {
+                    val certificate = written.write("ditchoom-peer-cert", certificatePem)
+                    val key = written.write("ditchoom-peer-key", privateKeyPem)
+                    QuicTlsConfig(certChainPath = certificate.absolutePath, privKeyPath = key.absolutePath)
+                }
+            return block(tls)
         } finally {
-            withContext(NonCancellable + setupLane) { removePemFile(certificate) }
+            withContext(NonCancellable + setupLane) { written.removeAll() }
         }
+    }
+
+    /** The PEM files one call wrote, touched only on the setup lane. */
+    private class WrittenPemFiles {
+        private val files = ArrayList<File>(2)
+
+        fun write(
+            prefix: String,
+            content: ReadBuffer,
+        ): File = writeOwnerOnly(prefix, content).also { files += it }
+
+        fun removeAll() = files.forEach(::removePemFile)
     }
 
     private fun writeOwnerOnly(
