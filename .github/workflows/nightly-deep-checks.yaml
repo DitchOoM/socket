@@ -171,6 +171,7 @@ jobs:
           path: |
             socket-quic-quiche/build/reports/tests/lincheckTest/
             socket-quic-quiche/build/test-results/lincheckTest/
+            socket-quic-quiche/build/core-flight/
           retention-days: 14
           if-no-files-found: ignore
 
@@ -388,7 +389,10 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: deep-soak-linux-x64
-          path: /tmp/soak
+          # The soak binary runs from the repository root: a failed test's flight recordings land in build/core-flight.
+          path: |
+            /tmp/soak
+            build/core-flight/
           retention-days: 14
           if-no-files-found: ignore
 
@@ -430,7 +434,10 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: deep-soak-macos-arm64
-          path: /tmp/soak
+          # The soak binary runs from the repository root: a failed test's flight recordings land in build/core-flight.
+          path: |
+            /tmp/soak
+            build/core-flight/
           retention-days: 14
           if-no-files-found: ignore
 

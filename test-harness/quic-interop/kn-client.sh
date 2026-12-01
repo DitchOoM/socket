@@ -10,10 +10,12 @@ kexe=$1
 udid=${2:-}
 filter="--ktest_filter=com.ditchoom.socket.quic.*QuicInteropClient.*"
 export QUIC_INTEROP_CLIENT=1
+# A failed client test's flight recordings go beside the cell's logs, which the workflow uploads.
+export CORE_FLIGHT_DIR="${LOGS:-.}/core-flight"
 if [ -z "$udid" ]; then
   exec "$kexe" "$filter"
 fi
-for name in QUIC_INTEROP_CLIENT TESTCASE REQUESTS DOWNLOADS LOGS CLIENT_PARAMS; do
+for name in QUIC_INTEROP_CLIENT TESTCASE REQUESTS DOWNLOADS LOGS CLIENT_PARAMS CORE_FLIGHT_DIR; do
   export "SIMCTL_CHILD_$name=${!name:-}"
 done
 exec xcrun simctl spawn "$udid" "$kexe" "$filter"
