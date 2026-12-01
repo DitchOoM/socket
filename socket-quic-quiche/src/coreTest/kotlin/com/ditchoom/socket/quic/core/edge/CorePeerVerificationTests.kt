@@ -2,9 +2,7 @@
 
 package com.ditchoom.socket.quic.core.edge
 
-import com.ditchoom.socket.CertificateHashPinningException
 import com.ditchoom.socket.CertificateHashPinningFailure
-import com.ditchoom.socket.ServerCertificateRejectedException
 import com.ditchoom.socket.ServerCertificateRejection
 import com.ditchoom.socket.quic.CertificateHashVerification
 import com.ditchoom.socket.quic.PeerCertificate
@@ -14,6 +12,7 @@ import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.QuicheConn
 import com.ditchoom.socket.quic.ServerCertVerdict
 import com.ditchoom.socket.quic.ServerCertVerifier
+import com.ditchoom.socket.quic.ServerCertificateRefusal
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.testing.coreTest
 import com.ditchoom.socket.quic.core.testing.currentThreadName
@@ -26,7 +25,6 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
@@ -61,13 +59,15 @@ class CorePeerVerificationTests {
                         }
                     withMintedCoreServer(served, api = serverApi, onConnection = { awaitCancellation() }) { port ->
                         val failure =
-                            assertFailsWith<CertificateHashPinningException> {
-                                connectCore(
-                                    port,
-                                    loops = loops,
-                                    options = coreTestOptions.copy(serverCertificateHashes = listOf(pinned.hash)),
-                                )
-                            }
+                            assertIs<ServerCertificateRefusal.Pin>(
+                                refusedBy {
+                                    connectCore(
+                                        port,
+                                        loops = loops,
+                                        options = coreTestOptions.copy(serverCertificateHashes = listOf(pinned.hash)),
+                                    )
+                                },
+                            )
                         val mismatch = assertIs<CertificateHashPinningFailure.HashMismatch>(failure.failure)
                         assertEquals(1, mismatch.pinnedCount)
                         assertTrue(mismatch.computedLeafHash.startsWith("sha-256:"), mismatch.computedLeafHash)
@@ -108,9 +108,11 @@ class CorePeerVerificationTests {
                     }
                 withMintedCoreServer(served, onConnection = { awaitCancellation() }) { port ->
                     val failure =
-                        assertFailsWith<ServerCertificateRejectedException> {
-                            connectCore(port, loops = loops, options = coreTestOptions.copy(serverCertVerifiers = listOf(rejecting)))
-                        }
+                        assertIs<ServerCertificateRefusal.Chain>(
+                            refusedBy {
+                                connectCore(port, loops = loops, options = coreTestOptions.copy(serverCertVerifiers = listOf(rejecting)))
+                            },
+                        )
                     assertEquals<ServerCertificateRejection>(
                         ServerCertificateRejection.RejectedByVerifier("not our key"),
                         failure.rejection,

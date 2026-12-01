@@ -3,7 +3,6 @@ package com.ditchoom.socket.quic
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.flow.AddressedDatagramChannel
 import com.ditchoom.buffer.flow.ExperimentalDatagramApi
-import com.ditchoom.socket.SSLSocketException
 import com.ditchoom.socket.SocketUnknownHostException
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.quic.core.edge.CoreQuicConnection
@@ -123,8 +122,8 @@ suspend fun <R> serveQuicOnCore(
     }
 
 /**
- * A raced connect on the core, its every outcome a value: the end of the last candidate's attempt, the alert a refused
- * server certificate was closed with, or no usable path for a name with no address or no route.
+ * A raced connect on the core, its every outcome a value: the end of the last candidate's attempt (a refused server
+ * certificate's with the check's reason), or no usable path for a name with no address or no route.
  */
 private suspend fun connected(
     peer: QuicPeer,
@@ -182,8 +181,6 @@ private suspend fun answered(connect: suspend () -> QuicConnect<CoreQuicConnecti
         QuicConnect.Failed(ended.end)
     } catch (refused: QuicRefusedException) {
         QuicConnect.Refused(refused.refusal)
-    } catch (rejected: SSLSocketException) {
-        QuicConnect.Failed(QuicConnectionEnd.ByLocal(closingErrorOf(rejected)))
     } catch (unknown: SocketUnknownHostException) {
         QuicConnect.Failed(QuicConnectionEnd.NoUsablePath)
     } catch (unrouted: UnresolvedRouteSourceException) {

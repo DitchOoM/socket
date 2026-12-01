@@ -22,6 +22,7 @@ import com.ditchoom.socket.quic.QuicSessionTicketState
 import com.ditchoom.socket.quic.QuicStatsRead
 import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.QuicUnreadAtClose
+import com.ditchoom.socket.quic.ServerCertificateRefusal
 import com.ditchoom.socket.quic.StandbyLink
 import com.ditchoom.socket.quic.StandbyLinkChange
 import com.ditchoom.socket.quic.core.conn.CallerPlace
@@ -32,6 +33,7 @@ import com.ditchoom.socket.quic.core.conn.NetworkChange
 import com.ditchoom.socket.quic.core.conn.NetworkWork
 import com.ditchoom.socket.quic.core.life.CloseChoice
 import com.ditchoom.socket.quic.core.life.CloseOutcome
+import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.observe.ConnCounts
 import com.ditchoom.socket.quic.core.observe.withDatagramCounts
 import com.ditchoom.socket.quic.core.stream.StreamKind
@@ -126,8 +128,21 @@ internal class CoreConnection(
     }
 
     /** Ends a client whose check of its server outlasted the handshake's deadline, as a handshake past it, and raises that end. */
-    suspend fun endOverdue(): Nothing {
-        conn.submit(ServerCheckOverdue(), CallerPlace.HandToLoop)
+    suspend fun endOverdue(): Nothing = endedBy(ServerCheckOverdue())
+
+    /**
+     * Ends a client whose check refused its server, for [refusal], and raises the refusal once the connection has ended:
+     * the check's verdict, even where the server's own close ended the connection first.
+     */
+    suspend fun endRefused(refusal: ServerCertificateRefusal): Nothing {
+        conn.submit(ServerCheckRefused(refusal), CallerPlace.HandToLoop)
+        edge.closed.await()
+        raise(Raised.ConnEnded(ConnEnd.ServerCertificateRefused(refusal)), QuicCloseCircumstance.HandshakeFailed)
+    }
+
+    /** Hands [ending] to the connection and raises the end the connection then has, whichever it is. */
+    private suspend fun endedBy(ending: ConnWork): Nothing {
+        conn.submit(ending, CallerPlace.HandToLoop)
         raise(Raised.ConnEnded(edge.closed.await().end), QuicCloseCircumstance.HandshakeFailed)
     }
 

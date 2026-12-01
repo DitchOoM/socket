@@ -1,10 +1,9 @@
 package com.ditchoom.socket.quic.core.edge
 
-import com.ditchoom.socket.CertificateHashPinningException
-import com.ditchoom.socket.ServerCertificateRejectedException
 import com.ditchoom.socket.quic.HandshakeBudget
 import com.ditchoom.socket.quic.PeerCertificateChain
 import com.ditchoom.socket.quic.QuicCloseException
+import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.ServerCertVerdict
 import com.ditchoom.socket.quic.ServerCertVerifier
@@ -42,11 +41,10 @@ internal fun CoroutineScope.connectOf(
                 client.check().connected(options.resumption, client.offer, "localhost", options, budget)
                 RETURNED
             } catch (failed: QuicCloseException) {
-                "$FAILED ${failed.closeReason} ${failed.circumstance}"
-            } catch (refused: ServerCertificateRejectedException) {
-                "$REFUSED ${refused.rejection}"
-            } catch (refused: CertificateHashPinningException) {
-                "$REFUSED ${refused.failure}"
+                when (val end = failed.end) {
+                    is QuicConnectionEnd.ServerCertificateRefused -> "$REFUSED ${end.refusal}"
+                    else -> "$FAILED ${failed.closeReason} ${failed.circumstance}"
+                }
             }
     }
     return connect

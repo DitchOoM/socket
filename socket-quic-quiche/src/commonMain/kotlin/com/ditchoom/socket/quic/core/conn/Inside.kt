@@ -5,6 +5,7 @@ import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicStatsRead
 import com.ditchoom.socket.quic.Rearmable
+import com.ditchoom.socket.quic.ServerCertificateRefusal
 import com.ditchoom.socket.quic.core.life.CloseChoice
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.life.ConnLife
@@ -23,6 +24,7 @@ import com.ditchoom.socket.quic.core.time.LoopClock
 import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.core.udp.NativeBytes
 import com.ditchoom.socket.quic.core.udp.SocketTicket
+import com.ditchoom.socket.quic.tlsAlert
 import com.ditchoom.socket.testkit.trace.TraceSink
 
 /** What work running inside a connection may reach. One per connection, handed only to work that is inside. */
@@ -179,6 +181,10 @@ internal class Inside(
 
     /** A client's server passed its check after the handshake: output held for it leaves. */
     fun serverChecked() = c.serverChecked()
+
+    /** A client's check refused its server for [refusal]: the connection closes with it, the server told its TLS alert. */
+    fun serverRefused(refusal: ServerCertificateRefusal) =
+        c.close(CloseChoice.Immediate(QuicError.CryptoError(refusal.tlsAlert)), ConnEnd.ServerCertificateRefused(refusal), clock.now())
 
     /** A client's check of its server outlasted the handshake's deadline: the connection ends as a handshake past it. */
     fun serverCheckOverdue() {

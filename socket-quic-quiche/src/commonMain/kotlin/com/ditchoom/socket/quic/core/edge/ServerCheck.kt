@@ -2,8 +2,10 @@ package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.socket.quic.CheckClose
 import com.ditchoom.socket.quic.HandshakeBudget
+import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicResumption
+import com.ditchoom.socket.quic.ServerCertificateRefusal
 import com.ditchoom.socket.quic.core.conn.CallerPlace
 import com.ditchoom.socket.quic.core.conn.Conn
 import com.ditchoom.socket.quic.core.conn.ConnWork
@@ -58,8 +60,9 @@ internal class ServerCheck(
             chain::copy,
         ) { close ->
             when (close) {
-                is CheckClose.Refused -> connection.closeNow(close.error)
+                is CheckClose.Refused -> connection.endRefused(close.refusal)
                 is CheckClose.Overdue -> connection.endOverdue()
+                is CheckClose.Abandoned -> connection.closeNow(QuicError.NoError)
             }
         }
         conn.submit(ServerChecked(), CallerPlace.HandToLoop)
@@ -72,6 +75,15 @@ internal class ServerCheck(
 /** The client's check of its server outlasted the handshake's deadline: the connection ends as a handshake past it. */
 internal class ServerCheckOverdue : ConnWork() {
     override fun run(inside: Inside) = inside.serverCheckOverdue()
+
+    override fun gone(end: ConnEnd) = Unit
+}
+
+/** The client's check refused its server for [refusal]: the connection ends with it, the server told its TLS alert. */
+internal class ServerCheckRefused(
+    private val refusal: ServerCertificateRefusal,
+) : ConnWork() {
+    override fun run(inside: Inside) = inside.serverRefused(refusal)
 
     override fun gone(end: ConnEnd) = Unit
 }
