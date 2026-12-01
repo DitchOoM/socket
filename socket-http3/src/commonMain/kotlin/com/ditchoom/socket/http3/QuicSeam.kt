@@ -66,6 +66,9 @@ internal class QuicLink(
     suspend fun handleStreams(handler: suspend (H3Stream) -> Unit): QuicConnectionEnd =
         connection.handleStreams { incoming -> handler(H3Stream.incoming(incoming, pool, config)) }
 
+    /** Suspends until the connection has ended, and returns how. */
+    suspend fun awaitEnd(): QuicConnectionEnd = connection.awaitEnd()
+
     /** Closes the connection at once with the HTTP/3 [errorCode] as its application error. */
     suspend fun closeWithError(errorCode: Long) {
         connection.close(QuicCloseChoice.Immediate(QuicError.ApplicationError(errorCode)))

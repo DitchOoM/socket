@@ -40,7 +40,10 @@ import com.ditchoom.socket.http3.codec.wireType
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -48,6 +51,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.concurrent.Volatile
@@ -1071,7 +1075,7 @@ class Http3Connection private constructor(
             val response = readResponseHead(stream, Http3StreamReader(stream, processor), onPushPromise = null)
             responseOwnsProcessor = true
             entry.responseDeferred.complete(response)
-            response.awaitClosed()
+            awaitClosedOrEnded(response)
         } catch (e: Http3TransportException) {
             // The Push ID, or the response HEADERS after it, never came: name the stall, tell the peer (RFC 9114
             // §4.6), and fail the push that was waiting on it. Once the Push ID has arrived there is one; before
@@ -1097,6 +1101,21 @@ class Http3Connection private constructor(
             stream.close()
         }
     }
+
+    /**
+     * Parks a push stream's handler until the application closes the pushed [response], or the connection ends: a
+     * handler that outlived the connection would keep [QuicLink.handleStreams] from ever returning.
+     */
+    private suspend fun awaitClosedOrEnded(response: Http3Response) =
+        coroutineScope {
+            val closed = async { response.awaitClosed() }
+            val ended = async { link.awaitEnd() }
+            select {
+                closed.onAwait { }
+                ended.onAwait { }
+            }
+            coroutineContext.cancelChildren()
+        }
 
     /**
      * Decline a server push (RFC 9114 §7.2.3), driven by [Http3ServerPush.cancel]: mark it cancelled,
