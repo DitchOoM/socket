@@ -1,3 +1,5 @@
+@file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+
 package com.ditchoom.socket.http3
 
 import com.ditchoom.buffer.BufferFactory
@@ -55,6 +57,7 @@ import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.concurrent.Volatile
+import kotlin.concurrent.atomics.AtomicInt
 import kotlin.time.Duration
 
 /**
@@ -204,6 +207,9 @@ class Http3Connection private constructor(
 
     private class PushEntry {
         val responseDeferred = CompletableDeferred<Http3Response>()
+
+        /** Whether the application took the pushed response, or the connection ended first and its buffers went back. */
+        val taking = AtomicInt(UNTAKEN)
         var promised = false
 
         @Volatile
@@ -1025,7 +1031,7 @@ class Http3Connection private constructor(
             val entry = pushEntries.getOrPut(frame.pushId) { PushEntry() }
             if (entry.promised) return // already emitted for this id
             entry.promised = true
-            val push = Http3ServerPush(frame.pushId, promised, entry.responseDeferred, ::cancelPush)
+            val push = Http3ServerPush(frame.pushId, promised, { takePush(entry) }, ::cancelPush)
             pushChannel.trySend(push) // UNLIMITED — only fails once the channel is closed at teardown
         }
     }
@@ -1080,8 +1086,10 @@ class Http3Connection private constructor(
             entry.responseDeferred.complete(response)
             when (awaitClosedOrEnded(response)) {
                 PushPark.Closed -> Unit
-                // The bytes the connection still holds are the response's to read; its close is the application's.
-                PushPark.ConnectionEnded -> streamOwner = PushStreamOwner.Response
+                // A response the application took: the bytes the connection still holds are its to read, and its close
+                // is the application's. One it never took gives its buffers back now; nobody can take it any more.
+                PushPark.ConnectionEnded ->
+                    if (entry.taking.compareAndSet(UNTAKEN, ABANDONED)) response.close() else streamOwner = PushStreamOwner.Response
             }
         } catch (e: Http3TransportException) {
             // The Push ID, or the response HEADERS after it, never came: name the stall, tell the peer (RFC 9114
@@ -1111,6 +1119,16 @@ class Http3Connection private constructor(
                 PushStreamOwner.Handler -> stream.close()
                 PushStreamOwner.Response -> Unit
             }
+        }
+    }
+
+    /** The pushed response of [entry], marked taken; one whose buffers went back at the connection's end is its end. */
+    private suspend fun takePush(entry: PushEntry): Http3Response {
+        val response = entry.responseDeferred.await()
+        entry.taking.compareAndSet(UNTAKEN, TAKEN)
+        return when (entry.taking.load()) {
+            ABANDONED -> throw Http3TransportException(Http3TransportFailure.ConnectionEnded(link.awaitEnd()))
+            else -> response
         }
     }
 
@@ -1172,6 +1190,15 @@ class Http3Connection private constructor(
     }
 
     companion object {
+        /** [PushEntry.taking]: nobody has taken the pushed response yet. */
+        private const val UNTAKEN = 0
+
+        /** [PushEntry.taking]: the application took it, and closes it. */
+        private const val TAKEN = 1
+
+        /** [PushEntry.taking]: the connection ended first, and its buffers went back. */
+        private const val ABANDONED = 2
+
         /** The QPACK dynamic-table capacity we advertise (and cap our encoder at), in octets. */
         private const val QPACK_MAX_TABLE_CAPACITY: Long = 4096
 
