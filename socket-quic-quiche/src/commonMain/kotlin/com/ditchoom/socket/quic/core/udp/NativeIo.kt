@@ -41,8 +41,8 @@ internal class NativeIo(
     override fun receiveSecond(into: ReceiveBatch): ReceiveBatchResult =
         when (val pair = socket.pair()) {
             is NativePair.One -> ReceiveBatchResult.Nothing
-            is NativePair.Two ->
-                receiving.receive(into, pair.second)
+            is NativePair.Two -> receiving.receive(into, pair.second)
+            is NativePair.Draining -> receiving.receive(into, pair.left)
         }
 
     override fun probe(): SocketProbe =

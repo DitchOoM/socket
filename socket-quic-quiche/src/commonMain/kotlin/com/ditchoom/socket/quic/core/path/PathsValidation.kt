@@ -165,10 +165,12 @@ internal class MoveValidation(
         id: LinkedId,
         failed: Int,
         toward: MoveWanted,
-    ): PathStep =
-        when (val migrated = peer.migrate(to)) {
+    ): PathStep {
+        // Read while the path the move leaves is still quiche's active one.
+        val drain = q.leftDrain()
+        return when (val migrated = peer.migrate(to)) {
             is MigrateOutcome.Migrated -> {
-                costs.promote(to.socket)
+                costs.promote(to.socket, drain)
                 state.stands(Move.Landing(from, Linked(to, migrated.dcidSeq), toward))
                 silence.migrated(now)
                 PathStep.Migrated
@@ -179,4 +181,5 @@ internal class MoveValidation(
                 PathStep.Steady
             }
         }
+    }
 }

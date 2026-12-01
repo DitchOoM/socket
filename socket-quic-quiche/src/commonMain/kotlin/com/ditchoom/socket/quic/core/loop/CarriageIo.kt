@@ -48,7 +48,7 @@ internal class CarriageIo(
     /** Whether the io holds datagrams the poller will never signal on a socket [carriage] reads. */
     fun backlog(carriage: Carriage): Boolean =
         when (carriage) {
-            is Carriage.Two -> carryingInput == ReceiveInput.Backlog || besideInput == ReceiveInput.Backlog
+            is Carriage.Two, is Carriage.Draining -> carryingInput == ReceiveInput.Backlog || besideInput == ReceiveInput.Backlog
             is Carriage.One, is Carriage.Opening, is Carriage.Lent -> carryingInput == ReceiveInput.Backlog
             is Carriage.Unplaced, is Carriage.Dead, is Carriage.Unpolled, is Carriage.Left -> false
         }
@@ -72,6 +72,7 @@ internal class CarriageIo(
                 is Carriage.One -> carriage.carrying.ticket
                 is Carriage.Opening -> carriage.carrying.ticket
                 is Carriage.Two -> carriage.carrying.ticket
+                is Carriage.Draining -> carriage.carrying.ticket
                 is Carriage.Lent -> SocketTicket.FIRST
                 is Carriage.Unplaced, is Carriage.Dead, is Carriage.Unpolled, is Carriage.Left -> return
             }
@@ -169,18 +170,23 @@ internal class CarriageIo(
         seats.unseat(token)
     }
 
-    /** The second socket, polled as [beside], carries from now on, polled as [carrying]; the old one is closed. */
+    /**
+     * The second socket, polled as [beside], carries from now on, polled as [carrying]; the one it leaves is the io's
+     * second now, read only, and polled as [beside].
+     */
     fun promote(
         poller: Poller,
-        seats: Loop,
         carrying: Int,
         beside: Int,
     ) {
         poller.remove(carrying)
-        unseatBeside(poller, seats, beside)
+        poller.remove(beside)
         io.promote()
         poller.add(refs.carrying, carrying)
+        poller.add(refs.second, beside)
+        val left = carryingInput
         carryingInput = if (besideInput == ReceiveInput.Backlog) ReceiveInput.Backlog else ReceiveInput.Maybe
+        besideInput = if (left == ReceiveInput.Backlog) ReceiveInput.Backlog else ReceiveInput.Maybe
     }
 
     /** The carrying socket, polled as [token], is reopened on the network up now; one refused stays off the poller. */

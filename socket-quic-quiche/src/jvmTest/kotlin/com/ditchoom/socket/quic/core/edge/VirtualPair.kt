@@ -223,6 +223,43 @@ internal class VirtualPair private constructor(
     )
 
     private var second: Second? = null
+
+    /** The socket a landed move left, while the client's loop drains it. */
+    private var left: Second? = null
+
+    /** Datagrams the client read on the socket a landed move left. */
+    var leftReads = 0
+        private set
+
+    /** Datagrams the client tagged for the socket a landed move left: its io sends none of them. */
+    var leftTagged = 0
+        private set
+
+    /** How many left sockets the client's loop closed. */
+    var leftsClosed = 0
+        private set
+
+    /** When the client's loop last promoted a second socket, in virtual nanoseconds from the pair's start. */
+    var promotedAt = -1L
+        private set
+
+    /** Packets the client's quiche counted on its paths that are not active, read at the last promotion. */
+    var idleRecvAtPromotion = -1L
+        private set
+
+    /** Packets the client's quiche counted on its paths that are not active: after a landing, the left one's. */
+    fun clientIdlePathsRecv(): Long {
+        var recv = 0L
+        for (index in 0L until MOST_PATHS) {
+            val stats = api.connPathStats(clientConn, index) ?: continue
+            if (!stats.active) recv += stats.recv
+        }
+        return recv
+    }
+
+    /** The port of the socket a landed move left, while the client holds it. */
+    fun leftPort(): Int? = left?.key?.port
+
     private var carrying = SocketTicket.FIRST
 
     /** How many sockets the client holds now, and the most it ever held at once. */
@@ -358,7 +395,7 @@ internal class VirtualPair private constructor(
     /** The port a datagram arrives at the client on, or the client port it came from at the server; null when lost. */
     private fun deliveredTo(datagram: InFlight): Int? {
         if (datagram.to == End.Server) return datagram.port
-        val open = datagram.port == clientKey.port || datagram.port == second?.key?.port
+        val open = datagram.port == clientKey.port || datagram.port == second?.key?.port || datagram.port == left?.key?.port
         return when {
             open -> datagram.port
             delivery == Delivery.ToEnd -> clientKey.port
@@ -410,6 +447,10 @@ internal class VirtualPair private constructor(
                         when {
                             ticket == carrying -> natSees(clientKey)
                             ticket == second?.ticket -> natSees(second!!.key)
+                            ticket == left?.ticket -> {
+                                leftTagged++
+                                continue
+                            }
                             else -> {
                                 strayDatagrams++
                                 continue
@@ -440,7 +481,7 @@ internal class VirtualPair private constructor(
 
         override fun receiveSecond(into: ReceiveBatch): ReceiveBatchResult =
             when (val now = second) {
-                null -> ReceiveBatchResult.Nothing
+                null -> receiveLeft(into)
                 else ->
                     when (secondReads) {
                         SecondReads.Normally -> receiveOn(into, now.key.port)
@@ -455,6 +496,14 @@ internal class VirtualPair private constructor(
                         SecondReads.Dead -> ReceiveBatchResult.Failed(UdpError.SocketClosed)
                     }
             }
+
+        /** What waits for the socket a landed move left, while the client drains it. */
+        private fun receiveLeft(into: ReceiveBatch): ReceiveBatchResult {
+            val held = left ?: return ReceiveBatchResult.Nothing
+            val got = receiveOn(into, held.key.port)
+            if (got is ReceiveBatchResult.Got) leftReads += into.count
+            return got
+        }
 
         override fun reopenSecond(): Reopened {
             secondReopens++
@@ -529,7 +578,7 @@ internal class VirtualPair private constructor(
             val key = host.copy(port = movePorts.removeFirstOrNull() ?: (maxOf(clientKey.port, nextPort) + 1))
             nextPort = key.port
             // A second opened while one is still open would be a third socket.
-            clientSockets = if (second == null) 2 else 3
+            clientSockets = if (second == null && left == null) 2 else 3
             second = Second(key, ticket)
             if (pin is SocketPin.Network) pinnedPorts += key.port
             mostClientSockets = maxOf(mostClientSockets, clientSockets)
@@ -538,13 +587,22 @@ internal class VirtualPair private constructor(
 
         override fun promote() {
             val now = second ?: return
+            left = Second(clientKey, carrying)
+            promotedAt = now()
+            idleRecvAtPromotion = clientIdlePathsRecv()
             clientKey = now.key
             carrying = now.ticket
             second = null
-            clientSockets = 1
+            clientSockets = 2
         }
 
         override fun closeSecond() {
+            if (second == null && left != null) {
+                left = null
+                clientSockets = 1
+                leftsClosed++
+                return
+            }
             if (second == null) return
             second = null
             clientSockets = 1
@@ -554,6 +612,7 @@ internal class VirtualPair private constructor(
         override fun close(): SocketClosed {
             if (end == End.Client) {
                 second = null
+                left = null
                 clientSockets = 0
             }
             return SocketClosed
@@ -579,6 +638,7 @@ internal class VirtualPair private constructor(
     companion object {
         private const val ORIGIN = 1_000_000_000L
         private const val ANY_PORT = -1
+        private const val MOST_PATHS = 16L
         private const val MIN_STEP = 1_000L
         private const val ROUNDS = 4
         private const val YIELDS = 4
@@ -675,6 +735,7 @@ internal class VirtualPair private constructor(
         clientKey = client.local
         carrying = SocketTicket.FIRST
         second = null
+        left = null
         clientSockets = 1
         client.parts.start()
         return client

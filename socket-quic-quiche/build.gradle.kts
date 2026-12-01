@@ -7645,7 +7645,7 @@ afterEvaluate {
         // Unpack every dep jar so the resulting fat jar is `java -jar`-able.
         // Duplicate META-INF entries (manifests, signatures, services) would
         // otherwise break the jar; EXCLUDE picks the first occurrence.
-        // Netty is on the test classpath only as the foreign server of NettyServerActiveMigrationTests; the
+        // Netty is on the test classpath only as the foreign server of CoreNettyServerMoveTests; the
         // echo server never uses it, so it stays out of this jar and the interop jar built from it.
         from({
             testCompilation.runtimeDependencyFiles.files
@@ -8542,7 +8542,7 @@ kotlin {
         jvmTest.get().kotlin.srcDir("src/coreTest/kotlin")
         findByName("nativeTest")?.kotlin?.srcDir("src/coreTest/kotlin")
         jvmTest.dependencies {
-            // A QUIC server this library did not write, for NettyServerActiveMigrationTests. Test scope on
+            // A QUIC server this library did not write, for CoreNettyServerMoveTests. Test scope on
             // the JVM only: nothing published depends on Netty.
             val nettyVersion = providers.gradleProperty("nettyVersion").get()
             implementation("io.netty:netty-codec-classes-quic:$nettyVersion")

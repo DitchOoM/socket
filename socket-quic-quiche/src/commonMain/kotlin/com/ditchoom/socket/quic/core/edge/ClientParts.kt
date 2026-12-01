@@ -116,7 +116,7 @@ internal class ClientParts(
         when (asked) {
             is SocketAsk.OpenBeside ->
                 loop.move(endpoint, asked.ticket, asked.wanted.bind, asked.wanted.prior, asked.wanted.network, asked.wanted.pin)
-            is SocketAsk.Promote -> loop.promote(endpoint, asked.ticket)
+            is SocketAsk.Promote -> loop.promote(endpoint, asked.ticket, asked.drain)
             is SocketAsk.CloseSecond -> loop.closeSecond(endpoint, asked.ticket)
         }
     }

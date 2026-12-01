@@ -27,11 +27,17 @@ internal fun Held.channel(): DatagramChannel =
         is Held.Replacing -> channel
     }
 
-/** The channel opened beside the carrying one while a move is open, or none. */
+/** The channel opened beside the carrying one while a move is open, the one a landed move left while it drains, or none. */
 internal sealed interface SecondChannel {
     data object None : SecondChannel
 
     class Open(
+        val channel: DatagramChannel,
+        val ticket: SocketTicket,
+    ) : SecondChannel
+
+    /** Read, never written: a datagram for [ticket] goes nowhere. */
+    class Left(
         val channel: DatagramChannel,
         val ticket: SocketTicket,
     ) : SecondChannel
@@ -92,7 +98,7 @@ internal class ChannelCell(
         val second =
             when (val now = was.second) {
                 is SecondChannel.Open -> now
-                is SecondChannel.None -> return Reopened.SameEndpoint
+                is SecondChannel.Left, is SecondChannel.None -> return Reopened.SameEndpoint
             }
         current.store(Channels(was.held, was.ticket, SecondChannel.None))
         return when (val fresh = reopened(second.channel)) {
@@ -157,36 +163,39 @@ internal class ChannelCell(
         }
     }
 
-    /** Loop thread, with both channels out of the selector: the second channel carries, and the old one is closed. */
+    /**
+     * Loop thread, with both channels out of the selector: the second channel carries, and the old one is left, read
+     * until [closeSecond]. A send that read the channels before this store may still complete on the old one, as it
+     * would have a moment earlier; none that reads them after does.
+     */
     fun promote() {
         val was = current.load()
         val second =
             when (val now = was.second) {
                 is SecondChannel.Open -> now
-                is SecondChannel.None -> return
+                is SecondChannel.Left, is SecondChannel.None -> return
             }
-        val old = was.held.channel()
-        current.store(Channels(Held.Replacing(old), was.ticket, was.second))
-        old.close()
-        current.store(Channels(Held.Live(second.channel), second.ticket, SecondChannel.None))
+        current.store(Channels(Held.Live(second.channel), second.ticket, SecondChannel.Left(was.held.channel(), was.ticket)))
     }
 
-    /** Loop thread, with the second channel out of the selector: closes it. */
+    /** Loop thread, with the second channel out of the selector: closes it, open or left. */
     fun closeSecond() {
         val was = current.load()
-        when (val second = was.second) {
-            is SecondChannel.Open -> {
-                current.store(Channels(was.held, was.ticket, SecondChannel.None))
-                second.channel.close()
+        val channel =
+            when (val second = was.second) {
+                is SecondChannel.Open -> second.channel
+                is SecondChannel.Left -> second.channel
+                is SecondChannel.None -> return
             }
-            is SecondChannel.None -> Unit
-        }
+        current.store(Channels(was.held, was.ticket, SecondChannel.None))
+        channel.close()
     }
 
-    /** The second channel, for the selector, once one is open; the carrying one otherwise. */
+    /** The second channel, for the selector, once one is open or left; the carrying one otherwise. */
     fun secondChannel(): DatagramChannel =
         when (val now = current.load().second) {
             is SecondChannel.Open -> now.channel
+            is SecondChannel.Left -> now.channel
             is SecondChannel.None -> load()
         }
 

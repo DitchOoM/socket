@@ -97,6 +97,34 @@ internal fun Carriage.Opening.rehome(
 }
 
 /**
+ * As [Carriage.One.rehome], while the left socket drains: the left one is never reopened, and a carrying socket that
+ * cannot be reopened closes it too.
+ */
+internal fun Carriage.Draining.rehome(
+    event: SocketEvent.Rehome,
+    io: CarriageIo,
+    poller: Poller,
+    seats: Loop,
+    carryingToken: Int,
+): Step<Carriage> {
+    if (event.ticket != carrying.ticket) return stale(carrying, event)
+    val now = carryingOn(Held(carrying.ticket, event.network, carrying.pin))
+    return when (carrying.against(event.network)) {
+        Stamp.Same -> Step.Moves(this, MoveFact.OnNetwork)
+        Stamp.Pinned -> Step.Same
+        Stamp.Taken -> Step.Moves(now, MoveFact.OnNetwork)
+        Stamp.Other ->
+            when (val reopened = io.reopenCarrying(poller, carryingToken)) {
+                is Reopened.SameEndpoint -> Step.Moves(now, MoveFact.CarryingRehomed)
+                is Reopened.Refused -> {
+                    drained(io, poller, seats)
+                    reopenRefused(reopened)
+                }
+            }
+    }
+}
+
+/**
  * While a move is open: a rehome naming the second socket reopens it on another network, and one that cannot be
  * reopened is lost, the connection staying where it is. One naming the carrying socket, which is leaving, takes the
  * network without a reopen; the second keeps the network it was asked on.

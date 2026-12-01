@@ -60,7 +60,8 @@ internal class NativeSend(
                         if (pair.second.ticket == ticket) {
                             sendRun(batch, records, taken, run, longest, pair.second.cell, pair.second.family)
                         }
-                    is NativePair.One -> Unit
+                    // A left descriptor is read, never written.
+                    is NativePair.One, is NativePair.Draining -> Unit
                 }
                 taken += run
             }

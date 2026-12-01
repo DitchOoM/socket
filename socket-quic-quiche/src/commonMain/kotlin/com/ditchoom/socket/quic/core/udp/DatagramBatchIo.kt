@@ -23,7 +23,7 @@ internal interface DatagramBatchIo {
     /** Receives what waits on the carrying socket. */
     fun receive(into: ReceiveBatch): ReceiveBatchResult
 
-    /** Receives what waits on the second socket, while one is open. */
+    /** Receives what waits on the second socket, while one is open or left. */
     fun receiveSecond(into: ReceiveBatch): ReceiveBatchResult = ReceiveBatchResult.Nothing
 
     /** Loop thread, once: the endpoint joined its loop, so an io that waits to run until then starts now. */
@@ -64,12 +64,13 @@ internal interface DatagramBatchIo {
     fun settleBeside(): Beside = Beside.Unsupported
 
     /**
-     * Loop thread, with the sockets out of the poller: the second socket carries from now on, and the old one is
-     * closed.
+     * Loop thread, with the sockets out of the poller: the second socket carries from now on, and the old one is the
+     * second, left: [receiveSecond] reads it, nothing is ever sent from it (a datagram for its ticket goes nowhere), and
+     * [closeSecond] closes it.
      */
     fun promote() = Unit
 
-    /** Loop thread, with the second socket out of the poller: closes the second socket, or the one being made. */
+    /** Loop thread, with the second socket out of the poller: closes the second socket, the one being made, or a left one. */
     fun closeSecond() = Unit
 
     /** Closes every socket this io holds. */

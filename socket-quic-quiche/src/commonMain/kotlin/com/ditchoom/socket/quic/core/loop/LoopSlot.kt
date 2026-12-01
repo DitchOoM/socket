@@ -19,6 +19,7 @@ import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.core.udp.ReceiveBatch
 import com.ditchoom.socket.quic.core.udp.SocketPin
 import com.ditchoom.socket.quic.core.udp.SocketTicket
+import com.ditchoom.socket.transport.NetworkId
 
 /** Which of an endpoint's sockets a poller slot reports: the carrying one, or the second one opened beside it. */
 internal enum class Via { Carrying, Probing }
@@ -72,6 +73,13 @@ internal fun Route.ended(): Boolean =
     when (this) {
         is Route.Fixed -> conn.life() is Life.Ended
         is Route.Demux -> demux.phase() == ServerPhase.Stopped
+    }
+
+/** The network a client's first socket opened on, as its connect published it; a server's names none. */
+internal fun Route.firstNetwork(): NetworkId =
+    when (this) {
+        is Route.Fixed -> carried.read().network
+        is Route.Demux -> NetworkId.Unidentified
     }
 
 /** Whether the connection this route carries runs, before its close point; a server's until it stopped. */

@@ -1,11 +1,13 @@
 package com.ditchoom.socket.quic.core.loop
 
+import com.ditchoom.socket.quic.DeadlineNode
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.core.conn.MoveRefusal
 import com.ditchoom.socket.quic.core.conn.MoveTo
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.observe.SingleOwner
 import com.ditchoom.socket.quic.core.time.RttPrior
+import com.ditchoom.socket.quic.core.time.Span
 import com.ditchoom.socket.quic.core.udp.SocketPin
 import com.ditchoom.socket.quic.core.udp.SocketTicket
 import com.ditchoom.socket.transport.NetworkId
@@ -29,8 +31,8 @@ internal class Held(
 /**
  * Which socket carries an endpoint's connection, and the second one a move opens beside it: the loop's one record of
  * it. Only [on] moves a client's from one state to the next, and [held] a server's, on the loop thread. A third socket
- * is unrepresentable: only [Opening] and [Two] name a second, each exactly one, and a second's poller token exists only
- * inside [Two].
+ * is unrepresentable: only [Opening], [Two] and [Draining] name a second, each exactly one, and a second's poller token
+ * exists only inside [Two] and [Draining].
  */
 @SingleOwner(owner = "loop/Seat.kt")
 internal sealed interface Carriage {
@@ -60,6 +62,18 @@ internal sealed interface Carriage {
         val at: PathKey,
     ) : Carriage
 
+    /**
+     * A move landed: [carrying] carries, and the socket it left, [left], polled as [token], is still read so what the
+     * peer had in flight to it reaches the connection; nothing is ever sent from it. It is closed when [bound] fires, or
+     * at once on the connection's close point, a new move, its own failure or the carrying socket's end.
+     */
+    class Draining(
+        val carrying: Held,
+        val left: Held,
+        val token: Int,
+        val bound: DeadlineNode,
+    ) : Carriage
+
     /** The caller's socket, the connection's first: never reopened, replaced or joined by a second. */
     data object Lent : Single
 
@@ -78,7 +92,8 @@ internal enum class Carries { Live, Dead, Gone }
 
 internal fun Carriage.carries(): Carries =
     when (this) {
-        is Carriage.Unplaced, is Carriage.One, is Carriage.Opening, is Carriage.Two, is Carriage.Lent -> Carries.Live
+        is Carriage.Unplaced, is Carriage.One, is Carriage.Opening, is Carriage.Two, is Carriage.Draining, is Carriage.Lent ->
+            Carries.Live
         is Carriage.Dead, is Carriage.Unpolled -> Carries.Dead
         is Carriage.Left -> Carries.Gone
     }
@@ -89,6 +104,7 @@ internal fun Carriage.carryingNow(): Carrying =
         is Carriage.One -> carrying
         is Carriage.Opening -> carrying
         is Carriage.Two -> carrying
+        is Carriage.Draining -> carrying
         is Carriage.Unplaced, is Carriage.Lent, is Carriage.Dead, is Carriage.Unpolled, is Carriage.Left -> Carrying.None
     }
 
@@ -128,6 +144,18 @@ internal sealed interface SocketEvent : CarriageEvent {
 /** What only a client's endpoint takes: its connection's asks, and what happens to a second socket. */
 internal sealed interface ClientEvent : CarriageEvent
 
+/** What [Endpoint.ask] hands on as it is: every client event but a promotion, whose drain the endpoint decides. */
+internal sealed interface Asked : ClientEvent
+
+/** How long a promotion reads the socket it leaves: [For] a span, or not at all ([None]) past the close point. */
+internal sealed interface LeftRead {
+    data object None : LeftRead
+
+    class For(
+        val span: Span,
+    ) : LeftRead
+}
+
 /** What a client's connection asks of its sockets. */
 internal sealed interface MoveEvent : ClientEvent {
     /**
@@ -140,17 +168,20 @@ internal sealed interface MoveEvent : ClientEvent {
         val prior: RttPrior,
         val network: NetworkId,
         val pin: SocketPin = SocketPin.Default,
-    ) : MoveEvent
+    ) : MoveEvent,
+        Asked
 
-    /** The connection asks that second socket [ticket] carry from now on. */
+    /** The connection asks that second socket [ticket] carry from now on, the one it leaves read as [left] says. */
     class Promote(
         val ticket: SocketTicket,
+        val left: LeftRead,
     ) : MoveEvent
 
     /** The connection gave up the move to second socket [ticket]. */
     class CloseSecond(
         val ticket: SocketTicket,
-    ) : MoveEvent
+    ) : MoveEvent,
+        Asked
 }
 
 /** What happens to a second socket: never the connection's end. */
@@ -162,6 +193,12 @@ internal sealed interface BesideEvent : ClientEvent {
     class BesideLost(
         val ticket: SocketTicket,
     ) : BesideEvent
+
+    /** The drain of left socket [ticket] is over: its bound passed, or the connection reached its close point. */
+    class DrainOver(
+        val ticket: SocketTicket,
+    ) : BesideEvent,
+        Asked
 }
 
 /** What a step did: the next state, of kind [C], with at most one thing to tell the connection. */
