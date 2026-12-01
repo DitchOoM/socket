@@ -5,6 +5,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.QUIC_ISSUED_CONN_ID_LEN
 import com.ditchoom.socket.quic.connectionIdRandom
+import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.sha256Into
 import kotlin.random.Random
 
@@ -73,7 +74,7 @@ internal class AddressTokens(
     ): Int {
         out.resetForWrite()
         out.writeByte(RETRY)
-        out.writeLong(nowNanos + lifetimeNanos)
+        out.writeLong((Nanos(nowNanos) + lifetimeNanos).value)
         out.writeByte(original.length.toByte())
         for (i in 0 until original.length) out.writeByte(original.byteAt(i).toByte())
         val prefix = out.position()
@@ -93,7 +94,7 @@ internal class AddressTokens(
         val nonce1 = random.nextLong()
         out.writeLong(nonce0)
         out.writeLong(nonce1)
-        out.writeLong((nowNanos + futureLifetimeNanos) xor pad(nonce0, nonce1))
+        out.writeLong((Nanos(nowNanos) + futureLifetimeNanos).value xor pad(nonce0, nonce1))
         val prefix = out.position()
         authenticate(out, prefix, 0L, 0L, peer.hi, peer.lo, addressWord(peer, port = 0))
         return sealTag(out, prefix)

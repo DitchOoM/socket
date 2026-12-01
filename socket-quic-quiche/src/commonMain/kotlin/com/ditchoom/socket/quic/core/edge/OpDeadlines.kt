@@ -135,7 +135,7 @@ internal class OpDeadlines(
     ): Lease {
         if (!bound.isFinite()) return Lease.None
         val slot = if (spare.isEmpty()) DeadlineSlot(conn, inside) else spare.removeAt(spare.size - 1)
-        slot.hold(operation, Nanos(inside.now().value + bound.inWholeNanoseconds), inside)
+        slot.hold(operation, inside.now() + bound.inWholeNanoseconds, inside)
         return slot
     }
 

@@ -75,7 +75,8 @@ internal class Handshake(
     private val deadline: Deadline =
         when (val bound = rule.bound) {
             is HandshakeBound.UntilClosed -> Deadline.None
-            is HandshakeBound.Bounded -> Deadline.At(startedNanos + bound.nanos)
+            // Held at the clock's latest time rather than wrapping: a bound beyond the clock's range never falls due.
+            is HandshakeBound.Bounded -> Deadline.At((Nanos(startedNanos) + bound.nanos).value)
         }
 
     init {
