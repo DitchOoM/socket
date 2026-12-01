@@ -10,6 +10,7 @@ import com.ditchoom.socket.http3.withHttp3Connection
 import com.ditchoom.socket.http3.withHttp3Server
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicTlsConfig
+import com.ditchoom.socket.quic.getOrElse
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
@@ -17,6 +18,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -53,10 +55,10 @@ class LoopbackSmokeTest {
                             } finally {
                                 r.close()
                             }
-                        }
+                        }.getOrElse { fail("not connected: $it") }
                     assertEquals(200, status, "loopback HTTP/3 GET should return the server's 200")
                     println("[consumer-smoke] HTTP/3 loopback OK — status=$status from published artifacts")
-                }
+                }.getOrElse { fail("not serving: $it") }
             }
         }
 }

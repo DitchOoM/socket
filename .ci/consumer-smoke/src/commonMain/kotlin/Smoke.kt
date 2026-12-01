@@ -14,6 +14,7 @@ import com.ditchoom.socket.listNetworkInterfaces
 import com.ditchoom.socket.networkId
 import com.ditchoom.socket.open
 import com.ditchoom.socket.quic.QuicOptions
+import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.shared
 import com.ditchoom.socket.transport.NetworkId
 import kotlin.time.Duration.Companion.seconds
@@ -44,7 +45,7 @@ object Smoke {
             } finally {
                 r.close()
             }
-        }
+        }.getOrElse { -1 }
 
     /**
      * Network awareness, reached through `com.ditchoom:socket` **alone** — note that no

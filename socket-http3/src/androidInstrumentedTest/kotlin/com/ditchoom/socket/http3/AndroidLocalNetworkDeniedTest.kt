@@ -3,13 +3,14 @@ package com.ditchoom.socket.http3
 import android.os.Build
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.ditchoom.socket.AndroidLocalNetworkAccess
-import com.ditchoom.socket.ConnectionFailureReason
 import com.ditchoom.socket.NetworkAccess
 import com.ditchoom.socket.NetworkMonitor
-import com.ditchoom.socket.SocketConnectionException
 import com.ditchoom.socket.androidLocalNetworkAccess
+import com.ditchoom.socket.quic.QuicAccessRemedy
+import com.ditchoom.socket.quic.QuicConnect
+import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicOptions
-import com.ditchoom.socket.quic.withQuicConnection
+import com.ditchoom.socket.quic.connectQuic
 import kotlinx.coroutines.runBlocking
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -18,7 +19,7 @@ import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.NetworkInterface
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.measureTimedValue
@@ -36,17 +37,14 @@ class AndroidLocalNetworkDeniedTest {
         val neighbours = onLinkNeighbours()
         assumeTrue("no IPv4 network with an on-link neighbour address", neighbours.isNotEmpty())
 
-        val (failure, took) =
+        val (answer, took) =
             measureTimedValue {
-                assertFailsWith<SocketConnectionException> {
-                    runBlocking {
-                        withQuicConnection(neighbours.first(), 4433, QuicOptions(alpnProtocols = listOf("test")), timeout = 10.seconds) {}
-                    }
-                }
+                runBlocking { connectQuic(neighbours.first(), 4433, QuicOptions(alpnProtocols = listOf("test")), timeout = 10.seconds) }
             }
 
-        assertEquals(ConnectionFailureReason.AccessDenied(NetworkAccess.LocalNetwork), failure.reason)
-        assertTrue(AndroidLocalNetworkAccess.PERMISSION in failure.message.orEmpty(), "message was: ${failure.message}")
+        val denied = assertIs<QuicConnectionEnd.AccessDenied>(assertIs<QuicConnect.Failed>(answer).end)
+        assertEquals(NetworkAccess.LocalNetwork, denied.denial.access)
+        assertEquals(QuicAccessRemedy.RequestAndroidLocalNetworkPermission, denied.denial.remedy, "the denial names the permission")
         assertTrue(took < 2.seconds, "the denial took $took, so the connect waited instead of failing on the refused send")
     }
 

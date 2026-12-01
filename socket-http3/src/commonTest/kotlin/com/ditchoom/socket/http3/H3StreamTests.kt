@@ -1,0 +1,23 @@
+package com.ditchoom.socket.http3
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
+import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.http3.codec.Http3ErrorCode
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
+
+/** The seam's stream keeps QUIC's own stream exceptions behind HTTP/3's transport failures. */
+class H3StreamTests {
+    @Test
+    fun aReadAfterThisSideStoppedReadingIsATypedTransportFailure() =
+        runTest {
+            val stream = H3Stream.both(FakeStream(0, StalledStream(prefix = listOf(1, 2))), BufferFactory.Default, TransportConfig())
+            stream.reset(Http3ErrorCode.REQUEST_CANCELLED)
+            val failure = assertFailsWith<Http3TransportException> { stream.read() }
+            assertEquals(0L, assertIs<Http3TransportFailure.ReadingStopped>(failure.failure).streamId.id)
+        }
+}

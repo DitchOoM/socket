@@ -10,6 +10,7 @@ import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.flow.AddressedDatagramChannel
+import com.ditchoom.buffer.flow.ByteStream
 import com.ditchoom.buffer.flow.DatagramReadResult
 import com.ditchoom.buffer.flow.ExperimentalDatagramApi
 import com.ditchoom.buffer.flow.ReadResult
@@ -18,31 +19,36 @@ import com.ditchoom.socket.http3.codec.Http3ReplaySafety
 import com.ditchoom.socket.http3.codec.QpackFieldSectionCodec
 import com.ditchoom.socket.http3.codec.QpackHeaderField
 import com.ditchoom.socket.quic.MigrationPolicy
-import com.ditchoom.socket.quic.QuicByteStream
 import com.ditchoom.socket.quic.QuicEarlyDataOutcome
 import com.ditchoom.socket.quic.QuicOptions
-import com.ditchoom.socket.quic.QuicPortBinding
+import com.ditchoom.socket.quic.QuicReceiveStream
 import com.ditchoom.socket.quic.QuicResumption
 import com.ditchoom.socket.quic.QuicResumptionOutcome
+import com.ditchoom.socket.quic.QuicSessionCache
+import com.ditchoom.socket.quic.QuicSessionKey
+import com.ditchoom.socket.quic.QuicSessionStore
 import com.ditchoom.socket.quic.QuicSessionTicket
 import com.ditchoom.socket.quic.QuicSessionTicketState
 import com.ditchoom.socket.quic.QuicTlsConfig
+import com.ditchoom.socket.quic.connectQuic
+import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.network
-import com.ditchoom.socket.quic.withQuicConnection
-import com.ditchoom.socket.quic.withQuicServer
+import com.ditchoom.socket.quic.readEach
+import com.ditchoom.socket.quic.serveQuic
 import com.ditchoom.socket.udp.UdpSocket
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.junit.Assume.assumeTrue
 import kotlin.concurrent.Volatile
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -141,18 +147,20 @@ class JvmHttp3EarlyDataTest {
                 }
             val channel = HandshakeDropChannel(socket)
             val handled = Channel<Handled>(Channel.UNLIMITED)
-            val serverOptions = clientOptions.copy(enableEarlyData = true)
-            withQuicServer(QuicPortBinding.Shared(channel), tlsConfig(), serverOptions.forHttp3()) {
+            val serverOptions = clientOptions.copy(enableEarlyData = true).forHttp3Server()
+            val listener = serveQuic(channel, tlsConfig(), serverOptions).getOrElse { fail("not serving: $it") }
+            try {
                 val serving =
                     launch {
-                        connections {
-                            serveHttp3(replaySafety = replaySafety) {
+                        listener.handleConnections { connection ->
+                            connection.serveHttp3(replaySafety = replaySafety) {
                                 handled.send(Handled(request.method, request.path, beforeConfirmation = channel.dropping))
                                 response.send(200)
                             }
                         }
                     }
                 try {
+                    val port = listener.port
                     val ticket = firstConnection(port)
                     withTimeout(STEP) { handled.receive() }
                     channel.dropHandshakes()
@@ -160,6 +168,9 @@ class JvmHttp3EarlyDataTest {
                 } finally {
                     serving.cancel()
                 }
+            } finally {
+                withContext(NonCancellable) { listener.close() }
+                socket.close()
             }
         }
     }
@@ -167,25 +178,36 @@ class JvmHttp3EarlyDataTest {
     private val clientOptions =
         QuicOptions(alpnProtocols = listOf(HTTP3_ALPN), verifyPeer = false, idleTimeout = 10.seconds, migration = MigrationPolicy.Manual)
 
-    private suspend fun firstConnection(port: Int): QuicSessionTicket =
-        withQuicConnection("127.0.0.1", port, clientOptions.forHttp3(), timeout = STEP) {
-            val stream = openStream()
-            stream.writeFullyAndShutdownSend(requestBytes(Request("GET", "/first")))
-            assertEquals(200, readStatus(stream))
-            val issued = withTimeout(STEP) { sessionTicket.first { it is QuicSessionTicketState.Issued } }
-            assertIs<QuicSessionTicketState.Issued>(issued).ticket
-        }
+    /** A first request on a full handshake; returns the session ticket the server issued on it. */
+    private suspend fun firstConnection(port: Int): QuicSessionTicket {
+        val kept = KeptTicket()
+        val options = clientOptions.forHttp3Client().copy(sessionStore = QuicSessionStore.Supplied(kept))
+        val status =
+            connectQuic("127.0.0.1", port, options, timeout = STEP) { connection ->
+                connection
+                    .openStream { (send, receive) ->
+                        send.writeAndFinish(requestBytes(Request("GET", "/first")))
+                        readStatus(receive)
+                    }.getOrElse { fail("no stream: $it") }
+            }.getOrElse { fail("not connected: $it") }
+        assertEquals(200, status)
+        return withTimeout(STEP) { kept.ticket.await() }
+    }
 
-    /** Resume with [ticket], writing each of [requests] on its own stream as 0-RTT. */
+    /**
+     * Resume with [ticket], writing each of [requests] on its own stream as 0-RTT. The one candidate is
+     * `127.0.0.1`, so the write block runs once and the streams it publishes belong to the connection that won.
+     */
     private suspend fun <R> earlyRequests(
         port: Int,
         ticket: QuicSessionTicket,
         requests: List<Request>,
-        onStreams: suspend (List<QuicByteStream>) -> R,
+        onStreams: suspend (List<ByteStream>) -> R,
     ): R {
-        val early = CompletableDeferred<List<QuicByteStream>>()
+        val early = CompletableDeferred<List<ByteStream>>()
         val options =
-            clientOptions.forHttp3().copy(
+            clientOptions.forHttp3Client().copy(
+                sessionStore = QuicSessionStore.NotKept,
                 resumption =
                     QuicResumption.ResumeWithEarlyData(ticket) {
                         early.complete(
@@ -195,10 +217,33 @@ class JvmHttp3EarlyDataTest {
                         )
                     },
             )
-        return withQuicConnection("127.0.0.1", port, options, timeout = STEP) {
-            assertEquals(QuicResumptionOutcome.Resumed(QuicEarlyDataOutcome.Accepted), resumption, "0-RTT must be accepted")
+        return connectQuic("127.0.0.1", port, options, timeout = STEP) { connection ->
+            assertEquals(
+                QuicResumptionOutcome.Resumed(QuicEarlyDataOutcome.Accepted),
+                connection.handshake.resumption,
+                "0-RTT must be accepted",
+            )
             onStreams(withTimeout(STEP) { early.await() })
+        }.getOrElse { fail("not connected: $it") }
+    }
+
+    /** The one ticket a server issues, kept as the app's own cache keeps it. */
+    private class KeptTicket : QuicSessionCache {
+        val ticket = CompletableDeferred<QuicSessionTicket>()
+
+        override fun take(server: QuicSessionKey): QuicSessionTicketState = QuicSessionTicketState.NotIssued
+
+        override fun keep(
+            server: QuicSessionKey,
+            ticket: QuicSessionTicket,
+        ) {
+            this.ticket.complete(ticket)
         }
+
+        override fun restore(
+            server: QuicSessionKey,
+            ticket: QuicSessionTicket,
+        ) = Unit
     }
 
     /** A request HEADERS frame, static QPACK only. */
@@ -221,7 +266,7 @@ class JvmHttp3EarlyDataTest {
     }
 
     /** Read [stream] to its end and return the `:status` of the response HEADERS frame it starts with. */
-    private suspend fun readStatus(stream: QuicByteStream): Int {
+    private suspend fun readStatus(stream: ByteStream): Int {
         val bytes = mutableListOf<Byte>()
         while (true) {
             when (val r = stream.read(STEP)) {
@@ -234,6 +279,17 @@ class JvmHttp3EarlyDataTest {
                 ReadResult.End, ReadResult.Reset -> break
             }
         }
+        return statusOf(bytes)
+    }
+
+    /** [readStatus] of a 5.0 receive stream. */
+    private suspend fun readStatus(stream: QuicReceiveStream): Int {
+        val bytes = mutableListOf<Byte>()
+        stream.readEach { chunk -> while (chunk.remaining() > 0) bytes += chunk.readByte() }
+        return statusOf(bytes)
+    }
+
+    private fun statusOf(bytes: List<Byte>): Int {
         var at = 0
 
         fun varInt(): Long {

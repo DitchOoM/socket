@@ -335,24 +335,6 @@ abstract class com.ditchoom.socket.testsuite.harness/NetworkHarnessTestSuite { /
     final fun tlsAccessorRejectsExpiredCertAndAcceptsValidWithInsecure() // com.ditchoom.socket.testsuite.harness/NetworkHarnessTestSuite.tlsAccessorRejectsExpiredCertAndAcceptsValidWithInsecure|tlsAccessorRejectsExpiredCertAndAcceptsValidWithInsecure(){}[0]
 }
 
-abstract class com.ditchoom.socket.webtransport/WebTransportTestSuite { // com.ditchoom.socket.webtransport/WebTransportTestSuite|null[0]
-    constructor <init>() // com.ditchoom.socket.webtransport/WebTransportTestSuite.<init>|<init>(){}[0]
-
-    final val clientTraceSink // com.ditchoom.socket.webtransport/WebTransportTestSuite.clientTraceSink|{}clientTraceSink[0]
-        final fun <get-clientTraceSink>(): com.ditchoom.socket.testkit.trace/TraceSink // com.ditchoom.socket.webtransport/WebTransportTestSuite.clientTraceSink.<get-clientTraceSink>|<get-clientTraceSink>(){}[0]
-
-    abstract fun testTlsConfig(): com.ditchoom.socket.quic/QuicTlsConfig // com.ditchoom.socket.webtransport/WebTransportTestSuite.testTlsConfig|testTlsConfig(){}[0]
-    abstract suspend fun openMultiplexed(kotlin/String): com.ditchoom.socket.webtransport/MultiplexedWebTransport // com.ditchoom.socket.webtransport/WebTransportTestSuite.openMultiplexed|openMultiplexed(kotlin.String){}[0]
-    abstract suspend fun openSingleSession(kotlin/String): com.ditchoom.socket.webtransport/WebTransportSession // com.ditchoom.socket.webtransport/WebTransportTestSuite.openSingleSession|openSingleSession(kotlin.String){}[0]
-    final fun connect_peerResetsStream_surfacesNeutralExceptionWithCode() // com.ditchoom.socket.webtransport/WebTransportTestSuite.connect_peerResetsStream_surfacesNeutralExceptionWithCode|connect_peerResetsStream_surfacesNeutralExceptionWithCode(){}[0]
-    final fun connect_roundTripsBidiStream() // com.ditchoom.socket.webtransport/WebTransportTestSuite.connect_roundTripsBidiStream|connect_roundTripsBidiStream(){}[0]
-    final fun connect_twoSessions_areDedicatedConnections_notTransparentlyPooled() // com.ditchoom.socket.webtransport/WebTransportTestSuite.connect_twoSessions_areDedicatedConnections_notTransparentlyPooled|connect_twoSessions_areDedicatedConnections_notTransparentlyPooled(){}[0]
-    final fun multiplexed_close_isIdempotentAndTearsDown() // com.ditchoom.socket.webtransport/WebTransportTestSuite.multiplexed_close_isIdempotentAndTearsDown|multiplexed_close_isIdempotentAndTearsDown(){}[0]
-    final fun multiplexed_twoSessionsOverOneConnection_eachRoundTrip() // com.ditchoom.socket.webtransport/WebTransportTestSuite.multiplexed_twoSessionsOverOneConnection_eachRoundTrip|multiplexed_twoSessionsOverOneConnection_eachRoundTrip(){}[0]
-    open suspend fun osSocketsOnPort(kotlin/Int): kotlin/String // com.ditchoom.socket.webtransport/WebTransportTestSuite.osSocketsOnPort|osSocketsOnPort(kotlin.Int){}[0]
-    open suspend fun wrapTestBody(kotlin.coroutines/SuspendFunction0<kotlin/Unit>) // com.ditchoom.socket.webtransport/WebTransportTestSuite.wrapTestBody|wrapTestBody(kotlin.coroutines.SuspendFunction0<kotlin.Unit>){}[0]
-}
-
 final class com.ditchoom.socket.quic/EchoOwnershipLedger { // com.ditchoom.socket.quic/EchoOwnershipLedger|null[0]
     constructor <init>() // com.ditchoom.socket.quic/EchoOwnershipLedger.<init>|<init>(){}[0]
 
@@ -551,51 +533,6 @@ final class com.ditchoom.socket.testsuite.harness/UdpToxiPorts { // com.ditchoom
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.testsuite.harness/UdpToxiPorts.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.socket.testsuite.harness/UdpToxiPorts.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.socket.testsuite.harness/UdpToxiPorts.toString|toString(){}[0]
-}
-
-final class com.ditchoom.socket.webtransport/WebTransportDiagnostics { // com.ditchoom.socket.webtransport/WebTransportDiagnostics|null[0]
-    constructor <init>() // com.ditchoom.socket.webtransport/WebTransportDiagnostics.<init>|<init>(){}[0]
-
-    final val clientEventCount // com.ditchoom.socket.webtransport/WebTransportDiagnostics.clientEventCount|{}clientEventCount[0]
-        final fun <get-clientEventCount>(): kotlin/Int // com.ditchoom.socket.webtransport/WebTransportDiagnostics.clientEventCount.<get-clientEventCount>|<get-clientEventCount>(){}[0]
-    final val clientSink // com.ditchoom.socket.webtransport/WebTransportDiagnostics.clientSink|{}clientSink[0]
-        final fun <get-clientSink>(): com.ditchoom.socket.testkit.trace/TraceSink // com.ditchoom.socket.webtransport/WebTransportDiagnostics.clientSink.<get-clientSink>|<get-clientSink>(){}[0]
-    final val serverBinding // com.ditchoom.socket.webtransport/WebTransportDiagnostics.serverBinding|{}serverBinding[0]
-        final fun <get-serverBinding>(): com.ditchoom.socket.webtransport/WebTransportDiagnostics.ServerBinding // com.ditchoom.socket.webtransport/WebTransportDiagnostics.serverBinding.<get-serverBinding>|<get-serverBinding>(){}[0]
-    final val serverDropCount // com.ditchoom.socket.webtransport/WebTransportDiagnostics.serverDropCount|{}serverDropCount[0]
-        final fun <get-serverDropCount>(): kotlin/Int // com.ditchoom.socket.webtransport/WebTransportDiagnostics.serverDropCount.<get-serverDropCount>|<get-serverDropCount>(){}[0]
-    final val serverEventCount // com.ditchoom.socket.webtransport/WebTransportDiagnostics.serverEventCount|{}serverEventCount[0]
-        final fun <get-serverEventCount>(): kotlin/Int // com.ditchoom.socket.webtransport/WebTransportDiagnostics.serverEventCount.<get-serverEventCount>|<get-serverEventCount>(){}[0]
-    final val serverRingStartsWithDatagramIn // com.ditchoom.socket.webtransport/WebTransportDiagnostics.serverRingStartsWithDatagramIn|{}serverRingStartsWithDatagramIn[0]
-        final fun <get-serverRingStartsWithDatagramIn>(): kotlin/Boolean // com.ditchoom.socket.webtransport/WebTransportDiagnostics.serverRingStartsWithDatagramIn.<get-serverRingStartsWithDatagramIn>|<get-serverRingStartsWithDatagramIn>(){}[0]
-    final val sink // com.ditchoom.socket.webtransport/WebTransportDiagnostics.sink|{}sink[0]
-        final fun <get-sink>(): com.ditchoom.socket.testkit.trace/TraceSink // com.ditchoom.socket.webtransport/WebTransportDiagnostics.sink.<get-sink>|<get-sink>(){}[0]
-
-    final fun mark(kotlin/String) // com.ditchoom.socket.webtransport/WebTransportDiagnostics.mark|mark(kotlin.String){}[0]
-    final fun postMortem(kotlin/String) // com.ditchoom.socket.webtransport/WebTransportDiagnostics.postMortem|postMortem(kotlin.String){}[0]
-    final fun report(kotlin/Throwable): kotlin/String // com.ditchoom.socket.webtransport/WebTransportDiagnostics.report|report(kotlin.Throwable){}[0]
-    final fun serverBound(kotlin/Int) // com.ditchoom.socket.webtransport/WebTransportDiagnostics.serverBound|serverBound(kotlin.Int){}[0]
-
-    sealed interface ServerBinding { // com.ditchoom.socket.webtransport/WebTransportDiagnostics.ServerBinding|null[0]
-        final class Bound : com.ditchoom.socket.webtransport/WebTransportDiagnostics.ServerBinding { // com.ditchoom.socket.webtransport/WebTransportDiagnostics.ServerBinding.Bound|null[0]
-            constructor <init>(kotlin/Int) // com.ditchoom.socket.webtransport/WebTransportDiagnostics.ServerBinding.Bound.<init>|<init>(kotlin.Int){}[0]
-
-            final val port // com.ditchoom.socket.webtransport/WebTransportDiagnostics.ServerBinding.Bound.port|{}port[0]
-                final fun <get-port>(): kotlin/Int // com.ditchoom.socket.webtransport/WebTransportDiagnostics.ServerBinding.Bound.port.<get-port>|<get-port>(){}[0]
-
-            final fun component1(): kotlin/Int // com.ditchoom.socket.webtransport/WebTransportDiagnostics.ServerBinding.Bound.component1|component1(){}[0]
-            final fun copy(kotlin/Int = ...): com.ditchoom.socket.webtransport/WebTransportDiagnostics.ServerBinding.Bound // com.ditchoom.socket.webtransport/WebTransportDiagnostics.ServerBinding.Bound.copy|copy(kotlin.Int){}[0]
-            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.webtransport/WebTransportDiagnostics.ServerBinding.Bound.equals|equals(kotlin.Any?){}[0]
-            final fun hashCode(): kotlin/Int // com.ditchoom.socket.webtransport/WebTransportDiagnostics.ServerBinding.Bound.hashCode|hashCode(){}[0]
-            final fun toString(): kotlin/String // com.ditchoom.socket.webtransport/WebTransportDiagnostics.ServerBinding.Bound.toString|toString(){}[0]
-        }
-
-        final object NotBound : com.ditchoom.socket.webtransport/WebTransportDiagnostics.ServerBinding { // com.ditchoom.socket.webtransport/WebTransportDiagnostics.ServerBinding.NotBound|null[0]
-            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.webtransport/WebTransportDiagnostics.ServerBinding.NotBound.equals|equals(kotlin.Any?){}[0]
-            final fun hashCode(): kotlin/Int // com.ditchoom.socket.webtransport/WebTransportDiagnostics.ServerBinding.NotBound.hashCode|hashCode(){}[0]
-            final fun toString(): kotlin/String // com.ditchoom.socket.webtransport/WebTransportDiagnostics.ServerBinding.NotBound.toString|toString(){}[0]
-        }
-    }
 }
 
 final const val com.ditchoom.socket.testsuite.harness/DEFAULT_CONTROLLER_HOST // com.ditchoom.socket.testsuite.harness/DEFAULT_CONTROLLER_HOST|{}DEFAULT_CONTROLLER_HOST[0]

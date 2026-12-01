@@ -25,7 +25,7 @@ package com.ditchoom.socket.http3
  * before/after it, catch its exceptions, or short-circuit by sending a response and NOT calling `next`.
  * It deliberately CANNOT post-edit headers/body the inner handler already wrote to the wire — that's the
  * trade for streaming, and the reason this is a filter set rather than a value-oriented (Request)->Response
- * API. The same `(H) -> H` shape works for onWebTransport if you need WebTransport-side middleware.
+ * API.
  */
 
 /** The request-handler shape [withHttp3Server] already accepts for `onRequest`. */
