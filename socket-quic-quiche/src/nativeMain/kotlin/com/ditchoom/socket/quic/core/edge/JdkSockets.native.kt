@@ -23,6 +23,7 @@ internal actual fun openJdkSocket(
     bind: PathKey,
     peer: SocketPeer,
     buffers: SocketBuffers,
+    pin: FirstPin,
 ): StackSocket.Jdk = io.receiveViews.never()
 
 internal actual fun jdkSocketIo(

@@ -166,7 +166,8 @@ internal suspend fun serveOnTheCore(
     options: QuicOptions,
     factory: BufferFactory,
 ): QuicServe<CoreListener> {
-    when (val verdict = verdictOn(options)) {
+    // A server's socket is pinned to no radio.
+    when (val verdict = verdictOn(options, radios = RadioSource.None)) {
         is OptionVerdict.Refused -> return QuicServe.Refused(verdict.refusal)
         is OptionVerdict.Honoured -> Unit
     }

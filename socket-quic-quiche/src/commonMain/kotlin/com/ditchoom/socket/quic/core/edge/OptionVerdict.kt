@@ -11,7 +11,6 @@ import com.ditchoom.socket.quic.IncomingStreams
 import com.ditchoom.socket.quic.MigrationPolicy
 import com.ditchoom.socket.quic.NetworkMonitorSource
 import com.ditchoom.socket.quic.Pacing
-import com.ditchoom.socket.quic.PinnedRadioRefusal
 import com.ditchoom.socket.quic.QuicCloseLinger
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicRefusal
@@ -42,9 +41,10 @@ internal sealed interface OptionVerdict {
 internal fun verdictOn(
     options: QuicOptions,
     standby: StandbySource = standbySourceOfThisRuntime,
+    radios: RadioSource = radioSourceOfThisRuntime,
 ): OptionVerdict =
     firstRefused(
-        migrationVerdict(options.migration),
+        migrationVerdict(options.migration, radios),
         streamOpenVerdict(options.streamOpenPolicy),
         standbyVerdict(options.standbyLink, options.migration, standby),
         transportVerdict(options),
@@ -54,13 +54,6 @@ private fun firstRefused(vararg verdicts: OptionVerdict): OptionVerdict =
     verdicts.firstOrNull { it !is OptionVerdict.Honoured } ?: OptionVerdict.Honoured
 
 private fun refused(refusal: QuicRefusal) = OptionVerdict.Refused(refusal)
-
-/** The core ends a connection whose network moves, or migrates it; it has no socket pinned to a radio. */
-private fun migrationVerdict(policy: MigrationPolicy): OptionVerdict =
-    when (policy) {
-        is MigrationPolicy.Forbidden, is MigrationPolicy.Manual, is MigrationPolicy.Automatic -> OptionVerdict.Honoured
-        is MigrationPolicy.Pinned -> refused(QuicRefusal.RadioNotPinnable(policy.radio, PinnedRadioRefusal.EngineCannotPin))
-    }
 
 /** A stream open waits for the peer's stream credit until the connection ends, or until the policy's bound passes. */
 private fun streamOpenVerdict(policy: StreamOpenPolicy): OptionVerdict =

@@ -3,9 +3,7 @@
 package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.flow.AddressFamily
 import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.SocketAddress
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.use
 import com.ditchoom.socket.networkId
@@ -29,14 +27,12 @@ import com.ditchoom.socket.quic.core.conn.ClientTokens
 import com.ditchoom.socket.quic.core.conn.FlightSize
 import com.ditchoom.socket.quic.core.conn.MismatchResponse
 import com.ditchoom.socket.quic.core.conn.accessGuardOfThisPlatform
-import com.ditchoom.socket.quic.core.conn.probing
 import com.ditchoom.socket.quic.core.conn.sendsAccess
 import com.ditchoom.socket.quic.core.life.QuicheConnRef
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.loop.Placement
 import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
 import com.ditchoom.socket.quic.core.udp.SocketBuffers
-import com.ditchoom.socket.quic.core.udp.SocketPeer
 import com.ditchoom.socket.quic.encodeToNative
 import com.ditchoom.socket.quic.generateScid
 import com.ditchoom.socket.quic.hostSockAddrLayout
@@ -50,7 +46,6 @@ import com.ditchoom.socket.udp.SocketAddressCodec
 import com.ditchoom.socket.udp.UdpSocket
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.withTimeout
 import kotlin.time.Duration
 import kotlin.time.TimeSource
 
@@ -84,9 +79,11 @@ internal suspend fun coreConnect(
     tokens: ClientTokens = ClientTokens.NotKept,
     mismatch: MismatchResponse = MismatchResponse.Unpaced,
     access: AccessGuard = accessGuardOfThisPlatform,
+    radios: RadioSource = radioSourceOfThisRuntime,
 ): CoreClient {
     // Before the setup lane, a socket or a file: a connect whose option values cannot be honoured opens nothing.
-    verdictOn(options).orRefuse()
+    verdictOn(options, radios = radios).orRefuse()
+    ride.pinVerdict(options.migration).orRefuse()
     // A session whose protocol the options do not list fails here too, before a route is asked for.
     clientAlpnOffer(options)
     val began = TimeSource.Monotonic.markNow()
@@ -120,6 +117,7 @@ internal suspend fun coreConnect(
                     tokens,
                     mismatch,
                     access,
+                    radios,
                     moved = { setup = it },
                 )
             }
@@ -153,6 +151,7 @@ private suspend fun OnSetupLane.connectOnLane(
     tokens: ClientTokens,
     mismatch: MismatchResponse,
     access: AccessGuard,
+    radios: RadioSource,
     /** Told each time what the setup made passes to a new releaser; last, right before the connection starts. */
     moved: (ClientSetup) -> Unit,
 ): StartedClient {
@@ -177,31 +176,15 @@ private suspend fun OnSetupLane.connectOnLane(
         }
     val seated = ClientSetup.Seated(memory, running.loop)
     moved(seated)
-    val socket =
-        when (ride) {
-            is ClientRide.OwnSocket -> {
-                val turn = access.probing(peerKey)
-                val bindHost =
-                    when (val source = routeSource(route)) {
-                        is RouteSource.Resolved -> source.host
-                        is RouteSource.PlatformAssigned -> anyHostFor(peer)
-                        is RouteSource.Unresolved ->
-                            raise(
-                                unresolved(source.reason, peerKey, access, turn),
-                                QuicCloseCircumstance.HandshakeFailed,
-                            )
-                    }
-                val bind = UdpSocket.resolve(bindHost, 0).toPathKey()
-                openStackSocket(running.io, memory, bind, SocketPeer.Connected(peerKey), buffers, batching, CLIENT_BATCH)
-            }
-            is ClientRide.NetworkFramework -> withTimeout(timeout) { ride.connector.connect(host, port) }
-            is ClientRide.Lent -> ride.socketTo(peer, peerKey, factory)
-        }
+    val pin = firstPinOf(options.migration, radios, timeout, memory)
+    val ask = FirstSocketAsk(host, port, peer, peerKey, route, routeSource, timeout)
+    val socket = openClientSocket(ride, ask, pin, running, memory, buffers, batching, access, factory)
     val opened = ClientSetup.Opened(seated, socket)
     moved(opened)
     val local = socket.local()
     val monitor = resolveNetworkMonitor(options.networkMonitor)
-    val openedOn = monitor.state.value.networkId
+    val sight = sightOf(monitor, running.loop.clock)
+    val openedOn = pin.networkOr(monitor.state.value.networkId)
     val handshake = clientHandshakeRule(options, linkClassOf(openedOn))
     val peerSockAddr = codec.encodeToNative(peer, factory)
     moved(ClientSetup.PeerEncoded(opened, peerSockAddr))
@@ -265,6 +248,8 @@ private suspend fun OnSetupLane.connectOnLane(
                     silence = ride.silenceOn(options.migration, monitor),
                     openedOn = openedOn,
                     standby = standbySourceOfThisRuntime,
+                    pin = pin.socketPin(),
+                    sight = sight,
                 ),
                 peerSockAddr,
                 localSockAddr,
@@ -283,14 +268,17 @@ private suspend fun OnSetupLane.connectOnLane(
     // Placing the endpoint hands the memory to the loop, whose release of the connection frees it, whatever happens next.
     moved(ClientSetup.Started(started))
     built.start()
-    ride.followsNetwork {
-        scope.feedNetwork(monitor, ClientFeed(connection, built), { routeSource(route) }, onMoveOf(options.migration))
+    scope.watchForEnd(monitor, sight)
+    // A pinned connection stays on its radio's network whatever the default route does: no feed moves it.
+    when (pin) {
+        is FirstPin.Default ->
+            ride.followsNetwork {
+                scope.feedNetwork(monitor, ClientFeed(connection, built), { routeSource(route) }, onMoveOf(options.migration))
+            }
+        is FirstPin.Radio -> Unit
     }
     return started
 }
-
-/** The wildcard of [peer]'s family: an IPv6 peer needs an IPv6 socket on the native stack. */
-private fun anyHostFor(peer: SocketAddress): String = if (peer.family == AddressFamily.IPv6) "::" else "0.0.0.0"
 
 /** The most datagrams one batch of a client socket carries. */
 internal const val CLIENT_BATCH = 64

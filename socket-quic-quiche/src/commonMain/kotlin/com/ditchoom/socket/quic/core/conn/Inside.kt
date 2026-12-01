@@ -130,6 +130,7 @@ internal class Inside(
                 is MoveRefusal.SocketLent -> PathMark.LentRefused
                 is MoveRefusal.NoSecond -> PathMark.NoSecond
                 is MoveRefusal.Unpinnable -> PathMark.Unpinnable
+                is MoveRefusal.Pinned -> PathMark.PinnedRefused
             },
         )
     }

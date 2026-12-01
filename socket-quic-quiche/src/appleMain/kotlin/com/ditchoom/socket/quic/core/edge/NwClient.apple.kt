@@ -15,6 +15,7 @@ import com.ditchoom.socket.quic.core.udp.NwLife
 import com.ditchoom.socket.quic.core.udp.NwSettled
 import com.ditchoom.socket.quic.core.udp.NwVerdict
 import com.ditchoom.socket.quic.core.udp.NwWithheld
+import com.ditchoom.socket.quic.core.udp.nwInterface
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 
@@ -40,9 +41,10 @@ internal actual class NwSocket(
 internal actual suspend fun NwConnector.connect(
     host: String,
     port: Int,
+    pin: FirstPin,
 ): StackSocket.Network {
     val connection =
-        when (val created = NwConnection.create(host, port)) {
+        when (val created = NwConnection.create(host, port, pin.socketPin().nwInterface())) {
             is NwCreated.Created -> created.connection
             is NwCreated.Refused ->
                 raise(Raised.NetworkRefused(NetworkRefusal(NetworkErrorDomain.Unreported, 0)), QuicCloseCircumstance.HandshakeFailed)
@@ -72,11 +74,18 @@ internal actual suspend fun NwConnector.connect(
             when (val withheld = verdict.withheld) {
                 is NwWithheld.Access ->
                     raise(Raised.AccessDenied(QuicAccessDenial.AppleSettings(withheld.access)), QuicCloseCircumstance.HandshakeFailed)
-                is NwWithheld.None -> raise(Raised.NetworkRefused(verdict.refusal), QuicCloseCircumstance.HandshakeFailed)
+                is NwWithheld.None -> raise(pin.nwRefused(verdict.refusal), QuicCloseCircumstance.HandshakeFailed)
             }
         }
     }
 }
+
+/** A connection Network.framework refused for [refusal]: under a pin, the radio offering no path. */
+private fun FirstPin.nwRefused(refusal: NetworkRefusal): Raised =
+    when (this) {
+        is FirstPin.Default -> Raised.NetworkRefused(refusal)
+        is FirstPin.Radio -> noPath(refusal)
+    }
 
 internal actual fun closeNwSocket(socket: NwSocket) {
     socket.life.cancelled()

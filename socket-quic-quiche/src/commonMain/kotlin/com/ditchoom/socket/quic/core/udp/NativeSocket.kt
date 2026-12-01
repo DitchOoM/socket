@@ -259,7 +259,8 @@ internal class NativeSocket internal constructor(
             ceiling: UdpBatching,
             maxDatagrams: Int,
             gro: GroRequest = GroRequest.Declined,
-        ): NativeOpened = SocketOpening.open(shim, spec, bind, peer, receiveBytes, sendBytes, ceiling, maxDatagrams, gro)
+            network: NativeNetwork = NativeNetwork.Default,
+        ): NativeOpened = SocketOpening.open(shim, spec, bind, peer, receiveBytes, sendBytes, ceiling, maxDatagrams, gro, network)
 
         /** The newest batching both the kernel and [batching] allow, chosen once per socket. */
         fun capabilityOf(

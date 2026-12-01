@@ -25,8 +25,12 @@ internal expect val clientRideOfThisPlatform: ClientRide
 /** Opens Network.framework connections: made only on Apple's Kotlin/Native targets. */
 internal expect class NwConnector
 
-/** A ready connection to [host]:[port], or a typed failure raised on the caller's thread. */
+/**
+ * A ready connection to [host]:[port], required to use the pinned radio's interface type under [pin], or a typed failure
+ * raised on the caller's thread.
+ */
 internal expect suspend fun NwConnector.connect(
     host: String,
     port: Int,
+    pin: FirstPin,
 ): StackSocket.Network

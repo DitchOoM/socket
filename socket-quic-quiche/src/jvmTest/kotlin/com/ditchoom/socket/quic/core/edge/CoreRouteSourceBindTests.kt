@@ -152,11 +152,11 @@ class CoreRouteSourceBindTests {
         val peer = SocketPeer.Connected(InetSocketAddress(LOOPBACK, UNUSED_PORT).toPathKey())
         val held = ArrayList<StackSocket.Jdk>(HELD)
         try {
-            repeat(HELD) { held += openJdkSocket(io, bind, peer, SocketBuffers.Default) }
+            repeat(HELD) { held += openJdkSocket(io, bind, peer, SocketBuffers.Default, FirstPin.Default) }
             val lost = ArrayList<String>()
             repeat(DRAWS) {
                 try {
-                    closeJdkSocket(openJdkSocket(io, bind, peer, SocketBuffers.Default).socket)
+                    closeJdkSocket(openJdkSocket(io, bind, peer, SocketBuffers.Default, FirstPin.Default).socket)
                 } catch (refused: java.io.IOException) {
                     lost += refused.toString()
                 }

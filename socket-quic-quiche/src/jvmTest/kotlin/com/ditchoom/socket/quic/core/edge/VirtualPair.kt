@@ -18,6 +18,7 @@ import com.ditchoom.socket.quic.StandbyLink
 import com.ditchoom.socket.quic.core.demux.ServerConfig
 import com.ditchoom.socket.quic.core.loop.Loop
 import com.ditchoom.socket.quic.core.testing.VirtualClock
+import com.ditchoom.socket.quic.core.time.LoopClock
 import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.core.udp.ArrivedOn
 import com.ditchoom.socket.quic.core.udp.BatchCapability
@@ -593,6 +594,7 @@ internal class VirtualPair private constructor(
             start: PairStart = PairStart.Established,
             clientApi: (QuicheApi) -> QuicheApi = { it },
             serverApi: (QuicheApi) -> QuicheApi = { it },
+            sight: (LoopClock) -> NetworkSight = { NetworkSight.Unobserved },
             body: suspend CoroutineScope.(VirtualPair) -> Unit,
         ) = runBlocking {
             val api = loadQuicheApi()
@@ -622,6 +624,7 @@ internal class VirtualPair private constructor(
                         1L,
                         LinkClass.Ethernet,
                         standby = standby,
+                        sight = sight,
                     )
                 pair.clientKey = pair.client.local
                 pair.client.parts.start()

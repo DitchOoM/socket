@@ -7,6 +7,8 @@ import com.ditchoom.socket.ServerCertificateRejectedException
 import com.ditchoom.socket.ServerCertificateRejection
 import com.ditchoom.socket.quic.NativeSocketRefusal
 import com.ditchoom.socket.quic.NetworkRefusal
+import com.ditchoom.socket.quic.PinnedRadioUnavailable
+import com.ditchoom.socket.quic.PinnedRadioUnavailableException
 import com.ditchoom.socket.quic.QuicAccessDenial
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicCloseCircumstance
@@ -31,6 +33,7 @@ import com.ditchoom.socket.quic.core.stream.QUICHE_ERR_STREAM_RESET
 import com.ditchoom.socket.quic.core.stream.QUICHE_ERR_STREAM_STOPPED
 import com.ditchoom.socket.quic.core.udp.SpecLayoutMismatch
 import com.ditchoom.socket.quic.quicheCapabilities
+import com.ditchoom.socket.transport.NetworkKind
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.InternalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
@@ -136,6 +139,12 @@ internal sealed interface Raised : OpFailure {
     /** Network.framework failed the client's connection before it was ready. */
     class NetworkRefused(
         val refusal: NetworkRefusal,
+    ) : Raised
+
+    /** The radio a pinned client asked for had no network to open its socket on, for [reason]. */
+    class RadioUnavailable(
+        val radio: NetworkKind.Radio,
+        val reason: PinnedRadioUnavailable,
     ) : Raised
 
     /** The system refused the client's socket the network access it needs, before its connection was built. */
@@ -244,6 +253,7 @@ private fun exceptionOf(
         is Raised.SocketRefused -> failure.refusal
         is Raised.SpecLayoutRefused -> CoreSpecLayoutMismatch(failure.mismatch)
         is Raised.NetworkRefused -> failure.refusal
+        is Raised.RadioUnavailable -> PinnedRadioUnavailableException(failure.radio, failure.reason)
         is Raised.AccessDenied ->
             QuicCloseException(
                 end = QuicConnectionEnd.AccessDenied(failure.denial),
@@ -264,36 +274,3 @@ private fun <T> CancellableContinuation<T>.timeOut(bound: Duration) {
 
 @Suppress("UNUSED_PARAMETER") // the bound is the caller's; the exception type is the contract
 private suspend fun timedOut(bound: Duration): Nothing = withTimeout(Duration.ZERO) { awaitCancellation() }
-
-/** A connect was given a set of loops that has been closed. */
-internal class CoreLoopsClosed : IllegalStateException()
-
-/** The platform refused the thread a loop needs, with [thrown]: nothing was opened, and the call may be made again. */
-internal fun loopThreadRefused(thrown: Throwable): Nothing = throw CoreLoopThreadRefused(thrown)
-
-internal class CoreLoopThreadRefused(
-    thrown: Throwable,
-) : IllegalStateException(thrown)
-
-/** The native library this process loaded does not lay out the socket spec block as this code does. */
-internal class CoreSpecLayoutMismatch(
-    val mismatch: SpecLayoutMismatch,
-) : IllegalStateException()
-
-/** A call on the [side] of a unidirectional stream that it does not have; distinct from a side the caller closed. */
-internal class QuicStreamDirectionAbsent(
-    val streamId: Long,
-    val side: QuicStreamSide,
-) : UnsupportedOperationException()
-
-/** A write quiche refused for a reason of its own, by quiche's code. */
-internal class QuicStreamWriteFailed(
-    val streamId: Long,
-    val quicheCode: Int,
-) : Exception()
-
-/** What a typed stream throws: [failure] says which rule the frame or the call broke. */
-internal class QuicTypedStreamException(
-    val streamId: Long,
-    val failure: TypedFailure,
-) : Exception()

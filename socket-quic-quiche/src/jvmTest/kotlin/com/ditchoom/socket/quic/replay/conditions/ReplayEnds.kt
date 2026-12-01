@@ -35,6 +35,7 @@ import com.ditchoom.socket.quic.core.edge.DatagramSize
 import com.ditchoom.socket.quic.core.edge.EdgeMemory
 import com.ditchoom.socket.quic.core.edge.JdkSocket
 import com.ditchoom.socket.quic.core.edge.LoopDriver
+import com.ditchoom.socket.quic.core.edge.NetworkSight
 import com.ditchoom.socket.quic.core.edge.SocketBound
 import com.ditchoom.socket.quic.core.edge.StackSocket
 import com.ditchoom.socket.quic.core.edge.StandbySource
@@ -67,6 +68,7 @@ import com.ditchoom.socket.quic.core.sched.PoolSlot
 import com.ditchoom.socket.quic.core.sched.SendRule
 import com.ditchoom.socket.quic.core.testing.FakePoller
 import com.ditchoom.socket.quic.core.testing.VirtualClock
+import com.ditchoom.socket.quic.core.time.LoopClock
 import com.ditchoom.socket.quic.core.time.WaitResolution
 import com.ditchoom.socket.quic.core.udp.BatchLimits
 import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
@@ -155,6 +157,7 @@ internal fun replayClient(
     link: LinkClass,
     openedOn: NetworkId = NetworkId.Unidentified,
     standby: StandbySource = StandbySource.None,
+    sight: (LoopClock) -> NetworkSight = { NetworkSight.Unobserved },
 ): ReplayClient {
     val memory = EdgeMemory(factory)
     val limits = BatchLimits(maxDatagrams = BATCH, maxDatagramSize = DATAGRAM)
@@ -258,6 +261,7 @@ internal fun replayClient(
             silence = Silence.On,
             openedOn = openedOn,
             standby = standby,
+            sight = sight(clock),
         )
     val parts = ClientParts(wiring, peer, localAddress)
     val connection =

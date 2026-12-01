@@ -132,14 +132,7 @@ internal class NwIo(
         bind: PathKey,
         ticket: SocketTicket,
         pin: SocketPin,
-    ): Beside =
-        when (pin) {
-            is SocketPin.Default -> openOver(ticket, NwInterface.AnyPath)
-            is SocketPin.Network ->
-                when (pin.handle) {
-                    is PinHandle.CellularInterface -> openOver(ticket, NwInterface.Cellular)
-                }
-        }
+    ): Beside = openOver(ticket, pin.nwInterface())
 
     private fun openOver(
         ticket: SocketTicket,
@@ -216,3 +209,14 @@ internal class NwIo(
         }
     }
 }
+
+/** The interfaces a connection pinned as this says may use: any path, or only those of the pin's type. */
+internal fun SocketPin.nwInterface(): NwInterface =
+    when (this) {
+        is SocketPin.Default -> NwInterface.AnyPath
+        is SocketPin.Network ->
+            when (handle) {
+                is PinHandle.CellularInterface -> NwInterface.Cellular
+                is PinHandle.WifiInterface -> NwInterface.Wifi
+            }
+    }

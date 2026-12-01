@@ -8,6 +8,7 @@ import com.ditchoom.socket.quic.EarlyDataAcceptance
 import com.ditchoom.socket.quic.HandlerStart
 import com.ditchoom.socket.quic.HandshakeRecord
 import com.ditchoom.socket.quic.LeafCert
+import com.ditchoom.socket.quic.NetworkAtClose
 import com.ditchoom.socket.quic.QuicCloseCircumstance
 import com.ditchoom.socket.quic.QuicConnectionState
 import com.ditchoom.socket.quic.QuicSessionTicket
@@ -44,13 +45,15 @@ internal sealed interface EdgeEnd {
 
     /**
      * Ended with [end]; [held] is what it had received that no read returned, [outcome] how a close asked of it went,
-     * and [handshake] whether its handshake had completed, with what it settled.
+     * [handshake] whether its handshake had completed, with what it settled, and [network] what its network was doing
+     * as it ended, read once then.
      */
     class Ended(
         val end: ConnEnd,
         val held: HeldReads,
         val outcome: CloseOutcome,
         val handshake: HandshakeFate,
+        val network: NetworkAtClose,
     ) : EdgeEnd
 }
 
@@ -74,6 +77,8 @@ internal class EdgeState(
     private val tickets: TicketHome,
     /** Where a client's server certificates are kept for its check. */
     private val chain: ChainHome,
+    /** What the connection sees of its network, read once as it ends. */
+    private val sight: NetworkSight = NetworkSight.Unobserved,
 ) : ConnSink {
     private val endCell = AtomicReference<EdgeEnd>(EdgeEnd.Open)
     val state = MutableStateFlow<QuicConnectionState>(QuicConnectionState.Handshaking)
@@ -175,7 +180,7 @@ internal class EdgeState(
         outcome: CloseOutcome,
         handshake: HandshakeFate,
     ) {
-        val ended = EdgeEnd.Ended(end, held, outcome, handshake)
+        val ended = EdgeEnd.Ended(end, held, outcome, handshake, sight.atEnd())
         when (handshake) {
             is HandshakeFate.Completed -> settled(handshake.facts)
             is HandshakeFate.NotCompleted -> Unit

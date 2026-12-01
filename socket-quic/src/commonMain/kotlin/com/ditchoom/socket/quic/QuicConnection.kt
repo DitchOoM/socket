@@ -172,8 +172,10 @@ sealed interface QuicPeerLeaf {
 sealed interface QuicConnectionLife {
     data object Open : QuicConnectionLife
 
+    /** Ended as [end] says; [network] is what the network was doing then, read once as it ended. */
     class Ended(
         val end: QuicConnectionEnd,
+        val network: NetworkAtClose,
     ) : QuicConnectionLife
 }
 
