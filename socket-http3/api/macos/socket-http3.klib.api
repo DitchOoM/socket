@@ -1043,6 +1043,26 @@ sealed interface com.ditchoom.socket.http3/Http3TransportFailure { // com.ditcho
         final fun toString(): kotlin/String // com.ditchoom.socket.http3/Http3TransportFailure.ReadDeadlinePassed.toString|toString(){}[0]
     }
 
+    final class ReadRefused : com.ditchoom.socket.http3/Http3TransportFailure { // com.ditchoom.socket.http3/Http3TransportFailure.ReadRefused|null[0]
+        constructor <init>(com.ditchoom.socket.http3.codec/Http3StreamId, com.ditchoom.socket.quic/QuicStreamReadError) // com.ditchoom.socket.http3/Http3TransportFailure.ReadRefused.<init>|<init>(com.ditchoom.socket.http3.codec.Http3StreamId;com.ditchoom.socket.quic.QuicStreamReadError){}[0]
+
+        final val error // com.ditchoom.socket.http3/Http3TransportFailure.ReadRefused.error|{}error[0]
+            final fun <get-error>(): com.ditchoom.socket.quic/QuicStreamReadError // com.ditchoom.socket.http3/Http3TransportFailure.ReadRefused.error.<get-error>|<get-error>(){}[0]
+        final val streamId // com.ditchoom.socket.http3/Http3TransportFailure.ReadRefused.streamId|{}streamId[0]
+            final fun <get-streamId>(): com.ditchoom.socket.http3.codec/Http3StreamId // com.ditchoom.socket.http3/Http3TransportFailure.ReadRefused.streamId.<get-streamId>|<get-streamId>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.socket.http3/Http3TransportFailure.ReadRefused.toString|toString(){}[0]
+    }
+
+    final class ReadingStopped : com.ditchoom.socket.http3/Http3TransportFailure { // com.ditchoom.socket.http3/Http3TransportFailure.ReadingStopped|null[0]
+        constructor <init>(com.ditchoom.socket.http3.codec/Http3StreamId) // com.ditchoom.socket.http3/Http3TransportFailure.ReadingStopped.<init>|<init>(com.ditchoom.socket.http3.codec.Http3StreamId){}[0]
+
+        final val streamId // com.ditchoom.socket.http3/Http3TransportFailure.ReadingStopped.streamId|{}streamId[0]
+            final fun <get-streamId>(): com.ditchoom.socket.http3.codec/Http3StreamId // com.ditchoom.socket.http3/Http3TransportFailure.ReadingStopped.streamId.<get-streamId>|<get-streamId>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.socket.http3/Http3TransportFailure.ReadingStopped.toString|toString(){}[0]
+    }
+
     final class WriteDeadlinePassed : com.ditchoom.socket.http3/Http3TransportFailure { // com.ditchoom.socket.http3/Http3TransportFailure.WriteDeadlinePassed|null[0]
         constructor <init>(com.ditchoom.socket.http3.codec/Http3StreamId, kotlin/Long) // com.ditchoom.socket.http3/Http3TransportFailure.WriteDeadlinePassed.<init>|<init>(com.ditchoom.socket.http3.codec.Http3StreamId;kotlin.Long){}[0]
 

@@ -143,6 +143,19 @@ public final class com/ditchoom/socket/http3/Http3TransportFailure$ReadDeadlineP
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/socket/http3/Http3TransportFailure$ReadRefused : com/ditchoom/socket/http3/Http3TransportFailure {
+	public synthetic fun <init> (JLcom/ditchoom/socket/quic/QuicStreamReadError;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getError ()Lcom/ditchoom/socket/quic/QuicStreamReadError;
+	public final fun getStreamId-Wpn6kis ()J
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/http3/Http3TransportFailure$ReadingStopped : com/ditchoom/socket/http3/Http3TransportFailure {
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getStreamId-Wpn6kis ()J
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/socket/http3/Http3TransportFailure$WriteDeadlinePassed : com/ditchoom/socket/http3/Http3TransportFailure {
 	public synthetic fun <init> (JJLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getBytesTaken ()J
