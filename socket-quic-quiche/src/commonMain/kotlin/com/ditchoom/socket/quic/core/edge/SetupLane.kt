@@ -77,13 +77,7 @@ internal fun acceptedTraceCapture(options: QuicOptions): TraceCapture =
         null -> TraceCapture.Off
         is QuicTraceCapture -> {
             val late = LateTraceSink()
-            applicationCode.launch {
-                try {
-                    late.bind(trace.captureFor().sink)
-                } catch (_: Throwable) {
-                    late.refuse()
-                }
-            }
+            applicationCode.launch { runCatching { trace.captureFor().sink }.fold(late::bind) { late.refuse() } }
             TraceCapture.On(QuicTraceRecorder(OffLoopTraceSink(late)))
         }
     }
