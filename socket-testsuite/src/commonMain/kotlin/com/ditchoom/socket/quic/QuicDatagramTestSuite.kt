@@ -2,40 +2,32 @@ package com.ditchoom.socket.quic
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
+import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.deterministic
-import com.ditchoom.buffer.flow.DatagramReadResult
-import com.ditchoom.buffer.flow.ExperimentalDatagramApi
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.nativeMemoryAccess
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * Shared end-to-end test suite for unreliable datagrams (RFC 9221). Each platform extends it with a
- * [testTlsConfig]; the bodies run real encrypted datagrams over loopback UDP, guaranteeing parity
- * across JVM, Linux, and Apple.
+ * Shared end-to-end test suite for unreliable datagrams (RFC 9221), on [QuicConnection.datagrams]. Each platform extends
+ * it with a [testTlsConfig]; the bodies run real encrypted datagrams over loopback UDP, guaranteeing parity across JVM,
+ * Android, Linux and Apple.
  *
- * Datagrams are unreliable, but a single datagram over loopback with no impairment does not drop, so
- * the round-trip assertions are deterministic. Control-flow/ownership edge cases live in the
- * platform-agnostic `CoreDatagramTests`.
- *
- * No settle delay between `launch { connections { … } }` and the first client (issue #305) — see
- * [QuicServerTestSuite]'s class doc for why one was never needed. The one delay left here is the
- * resend interval of [datagramRoundTrip]'s bounded resend-until-echoed loop, which is load-bearing for
- * a different reason: RFC 9221 datagrams are genuinely droppable, so the resend IS the retry.
+ * A single datagram over loopback with no impairment does not drop, so the round-trip assertions are deterministic. The
+ * one delay is the resend interval of [datagramRoundTrip]'s bounded resend-until-echoed loop: RFC 9221 datagrams are
+ * genuinely droppable, so the resend IS the retry.
  */
-@OptIn(ExperimentalDatagramApi::class)
 abstract class QuicDatagramTestSuite {
     abstract fun testTlsConfig(): QuicTlsConfig
 
@@ -50,136 +42,85 @@ abstract class QuicDatagramTestSuite {
 
     @Test
     fun datagramRoundTrip() =
-        // Budget covers several withLiveQuicConnection attempts: on the virtualized macos-26 CI loopback a
-        // connection can come up datagram-WEDGED (handshakes through a transient `Network is down` flap,
-        // reaches ready, but its datagram channel silently passes no bytes for the connection's whole life).
-        // The resend loop below cannot recover a wedged connection — only a FRESH, post-storm one can — so
-        // the round-trip itself is the liveness probe and a wedge retries a new connection.
+        // Budget covers several withLiveQuicConnection attempts: on a virtualized macOS loopback a connection can come
+        // up datagram-WEDGED (it handshakes, but its datagrams silently pass no bytes for its whole life). The resend
+        // loop cannot recover a wedged connection — only a FRESH one can — so the round trip is the liveness probe.
         runQuicTest(timeout = 50.seconds) {
             wrapTestBody {
-                withQuicServer(port = 0, tlsConfig = testTlsConfig(), quicOptions = dgramOptions) {
-                    // Server: keep echoing every datagram on EACH accepted connection (a retry below opens a
-                    // fresh one). The client may resend, and each resend must be echoed so the round-trip
-                    // completes.
-                    val serverJob =
+                withListener(testTlsConfig(), dgramOptions) { listener ->
+                    // Server: echo every datagram on EACH connection (a retry below opens a fresh one).
+                    val serving =
                         launch {
-                            connections {
-                                while (true) {
-                                    when (val r = datagramChannel().receive()) {
-                                        is DatagramReadResult.Received -> {
-                                            val payload = r.datagram.payload
-                                            val text = payload.readString(payload.remaining(), Charset.UTF8)
-                                            payload.freeIfNeeded()
-                                            val out = BufferFactory.deterministic().allocate(text.length)
-                                            out.writeString(text, Charset.UTF8)
-                                            out.resetForRead()
-                                            datagramChannel().send(out)
-                                            out.freeNativeMemory()
-                                        }
-                                        is DatagramReadResult.Closed -> break
-                                    }
-                                }
+                            listener.handleConnections { connection ->
+                                connection.datagrams.receiveEach { payload -> connection.datagrams.send(payload) }
                             }
                         }
-
-                    var roundTripped: String? = null
+                    var roundTripped = ""
                     try {
                         withLiveQuicConnection(
                             "localhost",
-                            port,
+                            listener.port,
                             dgramOptions,
                             timeout = 10.seconds,
                             reason = "datagram round-trip never completed (connection came up datagram-wedged)",
-                        ) { confirmLive ->
-                            assertTrue(datagramChannel().maxWritableSize > 0, "datagrams should be sendable")
-                            // RFC 9221 datagrams are UNRELIABLE, so any single datagram — the first included —
-                            // may be dropped. The robust pattern is resend-until-acked — the echo IS the ack. We
-                            // bound the wait: a HEALTHY connection echoes within a resend or two; a WEDGED one
-                            // never echoes, so on timeout we abandon it and retry a fresh connection (the resend
-                            // loop alone can't escape a wedge). On a reliable backend the first send is echoed
-                            // at once, so this is a single-iteration no-op that never weakens the assertion.
+                        ) { connection, confirmLive ->
+                            // Resend until echoed — the echo IS the ack. A HEALTHY connection echoes within a resend or
+                            // two; a WEDGED one never does, so on timeout it is abandoned for a fresh connection.
                             val echoed = CompletableDeferred<String>()
-                            val gotEcho =
-                                coroutineScope {
-                                    val resender =
-                                        launch {
-                                            while (isActive && !echoed.isCompleted) {
-                                                val sendBuf = BufferFactory.deterministic().allocate(11)
-                                                sendBuf.writeString("hello dgram", Charset.UTF8)
-                                                sendBuf.resetForRead()
-                                                datagramChannel().send(sendBuf)
-                                                sendBuf.freeNativeMemory()
-                                                delay(250)
+                            coroutineScope {
+                                val resender =
+                                    launch {
+                                        while (isActive && !echoed.isCompleted) {
+                                            val out = nativeText("hello dgram")
+                                            try {
+                                                connection.datagrams.send(out)
+                                            } finally {
+                                                out.freeIfNeeded()
                                             }
+                                            delay(250)
                                         }
-                                    try {
-                                        withTimeout(4.seconds.scaled) {
-                                            while (!echoed.isCompleted) {
-                                                when (val r = datagramChannel().receive()) {
-                                                    is DatagramReadResult.Received -> {
-                                                        val payload = r.datagram.payload
-                                                        echoed.complete(payload.readString(payload.remaining(), Charset.UTF8))
-                                                        payload.freeIfNeeded()
-                                                    }
-                                                    is DatagramReadResult.Closed ->
-                                                        return@withTimeout
-                                                }
-                                            }
-                                        }
-                                        echoed.isCompleted
-                                    } catch (e: TimeoutCancellationException) {
-                                        false // no echo within the budget — datagram-wedged connection
-                                    } finally {
-                                        resender.cancel()
                                     }
+                                try {
+                                    withTimeoutOrNull(4.seconds.scaled) {
+                                        val received =
+                                            connection.datagrams.receive { batch ->
+                                                batch[0].readString(batch[0].remaining(), Charset.UTF8)
+                                            }
+                                        echoed.complete(assertIs<DatagramReceive.Batch<String>>(received).value)
+                                    }
+                                } finally {
+                                    resender.cancel()
                                 }
-                            if (!gotEcho) retryConnection()
+                            }
+                            if (!echoed.isCompleted) retryConnection()
                             confirmLive()
                             roundTripped = echoed.getCompleted()
                         }
                         assertEquals("hello dgram", roundTripped)
                     } finally {
-                        serverJob.cancel()
+                        serving.cancel()
                     }
                 }
             }
         }
 
     /**
-     * #502, datagram half: the channel's buffer-flow `DatagramCapabilities.requiresNativeMemoryBuffers`
-     * must agree with the connection's [QuicScope.capabilities], and a heap payload must be rejected by
-     * type — the same [QuicNativeMemoryRequiredException], targeting [QuicWriteTarget.Datagram] — before
-     * anything is enqueued, while a payload from the scope's own factory is accepted. Before this the
-     * QUIC datagram channel advertised `DatagramCapabilities.None` (a real claim that any buffer is
-     * fine) over a send path that dereferenced `nativeMemoryAccess!!`.
+     * A datagram send takes a payload of any memory: the send queue holds a copy. A heap payload from
+     * `BufferFactory.managed()` (asserted to have no native memory) is sent, consumed, and echoed back intact.
      */
     @Test
-    fun sendRejectsABufferWithoutNativeMemoryAsTheCapabilitySays() =
+    fun sendTakesABufferOfAnyMemory() =
         runQuicTest(timeout = 30.seconds) {
             wrapTestBody {
-                withQuicServer(port = 0, tlsConfig = testTlsConfig(), quicOptions = dgramOptions) {
-                    // Server: hold each accepted connection open until the client is done with it.
-                    val serverJob =
+                withListener(testTlsConfig(), dgramOptions) { listener ->
+                    val serving =
                         launch {
-                            connections {
-                                while (true) {
-                                    when (val r = datagramChannel().receive()) {
-                                        is DatagramReadResult.Received -> r.datagram.payload.freeIfNeeded()
-                                        is DatagramReadResult.Closed -> break
-                                    }
-                                }
+                            listener.handleConnections { connection ->
+                                connection.datagrams.receiveEach { payload -> connection.datagrams.send(payload) }
                             }
                         }
                     try {
-                        withQuicConnection("localhost", port, dgramOptions, timeout = 10.seconds) {
-                            val declared = capabilities
-                            val channel = datagramChannel()
-                            assertTrue(channel.maxWritableSize > 0, "datagrams should be sendable")
-                            assertEquals(
-                                declared.requiresNativeMemoryBuffers,
-                                channel.capabilities.requiresNativeMemoryBuffers,
-                                "the datagram channel must restate the connection's buffer requirement",
-                            )
+                        withConnection("localhost", listener.port, dgramOptions, timeout = 10.seconds) { connection ->
                             val heap = BufferFactory.managed().allocate(4)
                             try {
                                 heap.writeString("heap", Charset.UTF8)
@@ -188,33 +129,15 @@ abstract class QuicDatagramTestSuite {
                                     heap.nativeMemoryAccess == null,
                                     "precondition: BufferFactory.managed() must allocate without native memory here",
                                 )
-                                if (declared.requiresNativeMemoryBuffers) {
-                                    val rejection = assertFailsWith<QuicNativeMemoryRequiredException> { channel.send(heap) }
-                                    assertEquals(QuicWriteTarget.Datagram, rejection.target)
-                                    assertEquals(declared, rejection.capabilities)
-                                    assertTrue(
-                                        (rejection.message ?: "").contains("datagramChannel().send"),
-                                        "the message must name the datagram send: ${rejection.message}",
-                                    )
-                                    assertEquals(4, heap.remaining(), "a rejected send consumes nothing")
-                                } else {
-                                    channel.send(heap)
-                                }
+                                assertEquals<DatagramSend>(DatagramSend.Sent, connection.datagrams.send(heap))
                             } finally {
                                 heap.freeIfNeeded()
                             }
-                            // The scope's own factory always satisfies the declaration.
-                            val native = bufferFactory.allocate(6)
-                            try {
-                                native.writeString("native", Charset.UTF8)
-                                native.resetForRead()
-                                channel.send(native)
-                            } finally {
-                                native.freeIfNeeded()
-                            }
+                            val echoed = connection.datagrams.receive { batch -> batch[0].readString(batch[0].remaining(), Charset.UTF8) }
+                            assertEquals("heap", assertIs<DatagramReceive.Batch<String>>(echoed).value, "the heap payload arrived intact")
                         }
                     } finally {
-                        serverJob.cancel()
+                        serving.cancel()
                     }
                 }
             }
@@ -224,67 +147,77 @@ abstract class QuicDatagramTestSuite {
     fun datagramsDisabledByDefault() =
         runQuicTest {
             wrapTestBody {
-                withQuicServer(port = 0, tlsConfig = testTlsConfig(), quicOptions = noDgramOptions) {
-                    val ready = CompletableDeferred<Unit>()
-                    val serverJob =
-                        launch {
-                            connections {
-                                ready.complete(Unit)
-                                // Return immediately; framework closes the connection.
-                            }
-                        }
-
+                withListener(testTlsConfig(), noDgramOptions) { listener ->
+                    val serving = launch { listener.handleConnections { it.awaitEnd() } }
                     try {
-                        withQuicConnection("localhost", port, noDgramOptions, timeout = 10.seconds) {
-                            assertEquals(0, datagramChannel().maxWritableSize, "datagrams are not enabled on this connection")
+                        withConnection("localhost", listener.port, noDgramOptions, timeout = 10.seconds) { connection ->
                             val buf = BufferFactory.deterministic().allocate(4)
-                            buf.writeInt(1)
-                            buf.resetForRead()
-                            assertFailsWith<IllegalStateException> { datagramChannel().send(buf) }
-                            buf.freeNativeMemory()
+                            try {
+                                buf.writeInt(1)
+                                buf.resetForRead()
+                                assertEquals<DatagramSend>(
+                                    DatagramSend.NotSent.Unavailable.NotNegotiated,
+                                    connection.datagrams.send(buf),
+                                    "datagrams are not enabled on this connection",
+                                )
+                            } finally {
+                                buf.freeIfNeeded()
+                            }
+                            assertEquals<DatagramReceive<Unit>>(
+                                DatagramReceive.NotReceived.Unavailable.NotNegotiated,
+                                connection.datagrams.receive { },
+                                "no datagram arrives on a connection without them",
+                            )
                         }
                     } finally {
-                        serverJob.cancel()
+                        serving.cancel()
                     }
                 }
             }
         }
 
     /**
-     * The server holds each connection until the client closes it: a handler that returns closes its connection, and a
-     * close that reaches the client first fails the send as closed, not as too large.
+     * A datagram larger than one packet carries is refused as [DatagramSend.NotSent.TooLarge] naming the largest that
+     * fits; one byte over that is refused the same way, and exactly that many is sent. The server holds each connection
+     * until the client closes it, so the refusal is never a closed connection's.
      */
     @Test
     fun datagramTooLargeThrows() =
         runQuicTest {
             wrapTestBody {
-                withQuicServer(port = 0, tlsConfig = testTlsConfig(), quicOptions = dgramOptions) {
-                    val serverJob =
-                        launch {
-                            connections {
-                                while (true) {
-                                    when (val r = datagramChannel().receive()) {
-                                        is DatagramReadResult.Received -> r.datagram.payload.freeIfNeeded()
-                                        is DatagramReadResult.Closed -> break
-                                    }
-                                }
-                            }
-                        }
-
+                withListener(testTlsConfig(), dgramOptions) { listener ->
+                    val serving = launch { listener.handleConnections { connection -> connection.datagrams.receiveEach { } } }
                     try {
-                        withQuicConnection("localhost", port, dgramOptions, timeout = 10.seconds) {
-                            val max = datagramChannel().maxWritableSize
-                            assertTrue(max > 0)
-                            val tooBig = BufferFactory.deterministic().allocate(max + 1)
-                            repeat(max + 1) { tooBig.writeByte(0) }
-                            tooBig.resetForRead()
-                            assertFailsWith<IllegalArgumentException> { datagramChannel().send(tooBig) }
-                            tooBig.freeNativeMemory()
+                        withConnection("localhost", listener.port, dgramOptions, timeout = 10.seconds) { connection ->
+                            val max = assertIs<DatagramSend.NotSent.TooLarge>(sendZeros(connection, OVERSIZED)).maxBytes
+                            assertTrue(max in 1 until OVERSIZED, "the largest datagram is positive and below $OVERSIZED: $max")
+                            assertEquals(DatagramSend.NotSent.TooLarge(max), sendZeros(connection, max + 1), "one byte over the largest")
+                            assertEquals<DatagramSend>(DatagramSend.Sent, sendZeros(connection, max), "exactly the largest is sent")
                         }
                     } finally {
-                        serverJob.cancel()
+                        serving.cancel()
                     }
                 }
             }
         }
+
+    /** Sends a datagram of [size] zero bytes and answers what the send came to. */
+    private fun sendZeros(
+        connection: QuicConnection,
+        size: Int,
+    ): DatagramSend {
+        val out: PlatformBuffer = BufferFactory.deterministic().allocate(size)
+        return try {
+            repeat(size) { out.writeByte(0) }
+            out.resetForRead()
+            connection.datagrams.send(out)
+        } finally {
+            out.freeIfNeeded()
+        }
+    }
+
+    private companion object {
+        /** Far above any path's datagram room: a UDP payload never exceeds 64 KiB. */
+        const val OVERSIZED = 65_536
+    }
 }
