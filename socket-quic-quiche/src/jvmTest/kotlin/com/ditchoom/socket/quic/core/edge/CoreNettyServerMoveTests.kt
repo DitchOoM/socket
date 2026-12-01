@@ -70,7 +70,6 @@ class CoreNettyServerMoveTests {
             assertContentEquals(WARM, echoOver(client.connection.openStream(), WARM), "the echo after the first move")
 
             mover.move()
-            withTimeoutOrNull(SECOND_MOVE_SETTLES) { while (client.pathMarks().count { it == "Migrated" } < 2) delay(POLL) }
             val payload = Random(2).nextBytes(ECHO_BYTES)
             assertContentEquals(payload, echoOver(client.connection.openStream(), payload), "the echo after the second move")
             assertEquals(EdgeEnd.Open, client.connection.end(), "the connection lives: ${client.pathMarks()}")
@@ -106,8 +105,6 @@ class CoreNettyServerMoveTests {
         val WARM = Random(0).nextBytes(500)
         val POLL = 10.milliseconds
 
-        /** Long enough for a probe the server would drop to be given up: three PTOs of at least a second. */
-        val SECOND_MOVE_SETTLES = 4.seconds
         val CLIENT_OPTIONS =
             QuicOptions(
                 alpnProtocols = listOf(ALPN),

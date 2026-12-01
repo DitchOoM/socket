@@ -71,7 +71,7 @@ internal class RouteMover {
     }
 }
 
-/** A core client on its own socket to [host]:[port], its route moved by [mover]. */
+/** A core client to [host]:[port] on the platform's own ride (a socket, or Network.framework on Apple), its route moved by [mover]. */
 internal suspend fun connectMoving(
     mover: RouteMover,
     port: Int,
@@ -81,24 +81,21 @@ internal suspend fun connectMoving(
     factory: BufferFactory = BufferFactory.network(),
     wrapIo: (DatagramBatchIo) -> DatagramBatchIo = { it },
 ): CoreClient =
-    onIo {
-        coreConnect(
-            mismatch = MismatchResponse.Fail,
-            host = host,
-            port = port,
-            serverName = "localhost",
-            options = mover.options(options),
-            factory = factory,
-            api = api,
-            timeout = MOVE_WAIT,
-            readPolicy = ReadPolicy.Bounded(MOVE_WAIT),
-            writePolicy = WritePolicy.Bounded(MOVE_WAIT),
-            wrapIo = wrapIo,
-            routeSource = { mover.routeSource() },
-            flight = TEST_FLIGHT,
-            ride = ClientRide.OwnSocket,
-        )
-    }
+    coreConnect(
+        mismatch = MismatchResponse.Fail,
+        host = host,
+        port = port,
+        serverName = "localhost",
+        options = mover.options(options),
+        factory = factory,
+        api = api,
+        timeout = MOVE_WAIT,
+        readPolicy = ReadPolicy.Bounded(MOVE_WAIT),
+        writePolicy = WritePolicy.Bounded(MOVE_WAIT),
+        wrapIo = wrapIo,
+        routeSource = { mover.routeSource() },
+        flight = TEST_FLIGHT,
+    )
 
 /** The path marks of the client's flight recording, in order. */
 internal suspend fun CoreClient.pathMarks(): List<String> {

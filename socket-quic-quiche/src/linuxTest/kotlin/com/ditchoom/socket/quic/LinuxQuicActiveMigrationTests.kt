@@ -12,7 +12,7 @@ import platform.posix.access
  * the migrated path through the shared unconnected socket, sending each reply to quiche's
  * `send_info.to` ([ServerConnectionUdpChannel]).
  *
- * Distinct from a migration to the `127.0.0.2` loopback alias — a
+ * Distinct from [LinuxQuicMigrationLoopbackTests], which migrates to the `127.0.0.2` loopback alias — a
  * Linux-only address trick that proves a move across local *addresses*. This member exercises the
  * portable fresh-ephemeral-port path every target runs.
  *
