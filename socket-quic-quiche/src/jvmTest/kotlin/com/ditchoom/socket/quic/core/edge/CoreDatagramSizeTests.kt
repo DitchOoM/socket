@@ -61,6 +61,13 @@ class CoreDatagramSizeTests {
     }
 
     @Test
+    fun aProbedEndpointsFirstWindowIsTwelveDatagramsUnlessTheOptionsNameOne() {
+        val plain = QuicOptions(alpnProtocols = listOf("test"))
+        assertEquals(12L, plain.sizedBy(DatagramSize.Probed).initialCongestionWindowPackets)
+        assertEquals(40L, plain.copy(initialCongestionWindowPackets = 40L).sizedBy(DatagramSize.Probed).initialCongestionWindowPackets)
+    }
+
+    @Test
     fun aProbedClientEchoesOverALinkOf1280BytesAndAConfiguredOneDoesNot() =
         runBlocking {
             skipOnMissingNativeLib(CoreDatagramSizeTests::class) {

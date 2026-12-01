@@ -523,6 +523,43 @@ internal class QuichePairByHand private constructor(
             "[$idx state=${st?.validationState} active=${st?.active} sent=${st?.sent} lost=${st?.lost} retrans=${st?.retrans}]"
         }
 
+    /** [conn]'s first path as quiche reports it: its congestion window, its PMTU, the bytes it sent. */
+    fun firstPath(conn: QuicheConn): QuicPathStats = at(lead(conn)) { api.connPathStats(conn, 0) } ?: error("the connection has no path")
+
+    /** The longest DATAGRAM frame payload [conn] says it can send now; 0 when it can send none. */
+    fun datagramRoom(conn: QuicheConn): Int =
+        when (val max = at(lead(conn)) { api.connDgramMaxWritableLen(conn) }) {
+            is MaxDatagramSize.Bytes -> max.bytes
+            is MaxDatagramSize.Unavailable -> 0
+        }
+
+    /** [conn] queues a DATAGRAM frame of [length] bytes; quiche's answer. */
+    fun datagramSend(
+        conn: QuicheConn,
+        length: Int,
+    ): Int {
+        val buf = bufferFactory.allocate(length)
+        return try {
+            repeat(length) { buf.writeByte(it.toByte()) }
+            at(lead(conn)) { api.connDgramSend(conn, buf.nativeMemoryAccess!!.nativeAddress.toLong(), length) }
+        } finally {
+            buf.freeNativeMemory()
+        }
+    }
+
+    /** The length of the DATAGRAM frame payload [conn] reads now; 0 when none arrived. */
+    fun datagramReceived(conn: QuicheConn): Int {
+        val buf = bufferFactory.allocate(MAX_DATAGRAM)
+        return try {
+            when (val r = at(lead(conn)) { api.connDgramRecv(conn, buf.nativeMemoryAccess!!.nativeAddress.toLong(), MAX_DATAGRAM) }) {
+                is StreamRecvResult.Data -> r.bytesRead
+                else -> 0
+            }
+        } finally {
+            buf.freeNativeMemory()
+        }
+    }
+
     /** Drain [conn]'s path events, each with the client endpoint it concerns. */
     fun pathEvents(conn: QuicheConn): List<String> =
         buildList {
