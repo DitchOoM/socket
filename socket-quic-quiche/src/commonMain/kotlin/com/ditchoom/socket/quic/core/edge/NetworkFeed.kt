@@ -121,9 +121,12 @@ internal class ClientFeed(
  * its path silent it asks for a fresh port on the route's address ([FeedTarget.rebind]), however many declarations
  * came while the feed was busy, and the connection takes it only if the path is still silent when the ask arrives.
  * Where the socket is, the feed reads at each input from what its loop publishes ([FeedTarget.carried]), which wakes it
- * at each change. It runs on [context]: the [setupLane], as its route probes and socket moves block, or the thread of a
- * test that drives the loop on virtual time, which also reads the address to move to without leaving that thread
- * ([bindKey]).
+ * at each change. While the caller asks for a standby link ([FeedTarget.standby]) the feed holds it ([StandbyWatch]):
+ * a silence moves onto it through the same rebind, its socket pinned to it, and while it carries the default route is
+ * asked again on the return schedule, each wait from [timer]; the hold is released when the caller lets it go or the
+ * feed ends with its connection. It runs on [context]: the [setupLane], as its route probes and socket moves block, or
+ * the thread of a test that drives the loop on virtual time, which also reads the address to move to without leaving
+ * that thread ([bindKey]).
  */
 internal fun CoroutineScope.feedNetwork(
     monitor: NetworkMonitor,

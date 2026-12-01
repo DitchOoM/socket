@@ -13,6 +13,7 @@ import com.ditchoom.socket.quic.core.conn.Carried
 import com.ditchoom.socket.quic.core.observe.CallerSide
 import com.ditchoom.socket.quic.core.path.Silence
 import com.ditchoom.socket.quic.core.time.Span
+import com.ditchoom.socket.quic.core.udp.SocketPin
 import com.ditchoom.socket.quic.hostLiteral
 import com.ditchoom.socket.transport.NetworkId
 
@@ -108,7 +109,7 @@ internal class HomeWatch(
         carried: Carried,
     ): HomeStep {
         // A socket pinned to the network named is on it, whatever address the route leaves from.
-
+        if (carried.pin is SocketPin.Network && id == carried.network) return bound(id, carried)
         return when (source) {
             is RouteSource.Resolved ->
                 if (sameAddress(source.host, carried.local.hostLiteral())) bound(id, carried) else moved()
@@ -142,7 +143,7 @@ internal class HomeWatch(
     ): HomeStep {
         if (told == Told.Moved) return HomeStep.Stay
         // A pinned socket is never reopened: it stays on its network until a move takes the connection off it.
-        if (id == carried.network) return tell(Told.Usable)
+        if (id == carried.network || carried.pin is SocketPin.Network) return tell(Told.Usable)
         // The loop tells the connection it can send, reopened or not.
         told = Told.Usable
         return HomeStep.Rehome

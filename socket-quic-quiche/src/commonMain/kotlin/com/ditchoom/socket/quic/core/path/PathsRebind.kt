@@ -130,7 +130,7 @@ internal class Rebinds(
             is SocketPin.Default -> Toward.AsBefore
             is SocketPin.Network ->
                 when (ladder) {
-                    is Ladder.Fresh, is Ladder.Rested -> Toward.AsBefore
+                    is Ladder.Fresh, is Ladder.Rested -> Toward.NewStandby
                     is Ladder.Owed -> if (wanted.pin.sameAs(ladder.wanted.pin)) Toward.AsBefore else Toward.NewStandby
                 }
         }

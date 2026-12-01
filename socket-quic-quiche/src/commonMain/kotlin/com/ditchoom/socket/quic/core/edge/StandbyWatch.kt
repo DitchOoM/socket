@@ -2,7 +2,6 @@
 
 package com.ditchoom.socket.quic.core.edge
 
-import com.ditchoom.socket.networkId
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.StandbyLink
 import com.ditchoom.socket.quic.core.conn.Carried
@@ -13,6 +12,7 @@ import com.ditchoom.socket.quic.core.path.Told
 import com.ditchoom.socket.quic.core.time.MonotonicClock
 import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.core.udp.SocketPin
+import com.ditchoom.socket.networkId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -133,7 +133,6 @@ internal class StandbyWatch(
         target: FeedTarget,
         wake: () -> Unit,
     ) {
-        if (door === door) return
         val asks =
             when (door) {
                 is StandbyDoor.Shut -> return
@@ -171,7 +170,7 @@ internal class StandbyWatch(
         told: Told,
         carried: Carried,
     ): Onto {
-        if (told.news !is PathNews.Silent || told.silences == pinnedFor || true) return Onto.DefaultRoute
+        if (told.news !is PathNews.Silent || told.silences == pinnedFor) return Onto.DefaultRoute
         when (carried.pin) {
             is SocketPin.Network -> return Onto.DefaultRoute
             is SocketPin.Default -> Unit
@@ -195,7 +194,6 @@ internal class StandbyWatch(
         reading: MonitorReading,
         carried: Carried,
     ) {
-        if (schedule.value === schedule.value) return
         val now = timer.now()
         val onStandby =
             when (carried.pin) {
