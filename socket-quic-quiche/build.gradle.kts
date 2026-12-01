@@ -4363,9 +4363,8 @@ fun patchQuicheRetiredScidStillReceivedOnAHeldPath(sourceDir: File) {
  * on the active path, because `send_single` already drains lost frames from **every** path.
  *
  * Reproducer / regression guard:
- * `QuicActiveMigrationTestSuite.streamBytesRemainAnInOrderPrefixAcrossAMigration`. Before the patch it
- * wedged for the full test budget in 11 of 200 local runs; after it, 0 of 200 (same binary, the patch
- * toggled by env var so both arms shared one build).
+ * `QuichePatchOrphanPathLossTests.dataSentOnTheLeftPathIsResentOnceANewPathPacketIsAcknowledged`. On virtual time it is
+ * deterministic: without the patch the server reads 20 of 245 bytes and the stream stays wedged.
  *
  * Both recovery implementations are patched: `congestion` (CUBIC/RENO, quiche's default and what this
  * library ships) and `gcongestion` (BBR2, reachable through the public `CongestionControl.Bbr2`). The
@@ -4389,10 +4388,9 @@ fun patchQuicheOrphanPathLoss(sourceDir: File) {
                 "ACK that acknowledges nothing a path sent never advances that path's largest_acked_packet, " +
                 "so a migrated-from path can never declare its in-flight packets lost). If upstream fixed it: " +
                 "DELETE this patch and its call site, and KEEP the regression guard " +
-                "(QuicActiveMigrationTestSuite.streamBytesRemainAnInOrderPrefixAcrossAMigration), which " +
+                "(QuichePatchOrphanPathLossTests.dataSentOnTheLeftPathIsResentOnceANewPathPacketIsAcknowledged), which " +
                 "outlives the patch. Otherwise re-fit the anchor and re-verify with that test — it reproduces " +
-                "the stall at roughly 1 run in 18 on a loopback macOS build, so a single green run proves " +
-                "nothing. See https://github.com/DitchOoM/socket/issues/393",
+                "the stall deterministically on virtual time. See https://github.com/DitchOoM/socket/issues/393",
         )
 
     val marker = "socket-orphan-path-loss"
