@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic.core.edge
 
+import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.socket.IpFamily
 import com.ditchoom.socket.ResolvedAddress
 import com.ditchoom.socket.TransportConfig
@@ -9,14 +10,26 @@ import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicEndpoint
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicPeer
+import com.ditchoom.socket.quic.QuicReceiveStream
+import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.connectQuicOnCore
 import com.ditchoom.socket.quic.core.testing.coreTest
+import com.ditchoom.socket.quic.core.testing.platformTlsConfig
+import com.ditchoom.socket.quic.getOrElse
+import com.ditchoom.socket.quic.read
+import com.ditchoom.socket.quic.readEach
+import com.ditchoom.socket.quic.serveQuicOnCore
 import com.ditchoom.socket.udp.UdpSocket
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
@@ -52,6 +65,56 @@ class CoreConnectTimeoutTests {
                 assertIs<QuicConnectionEnd.HandshakeTimedOut>(assertIs<QuicConnect.Failed>(connect, "$connect").end)
                 assertTrue(took < options.idleTimeout, "the policy's bound of $TIMEOUT held the connect $took")
             }
+        }
+
+    @Test
+    fun aTimeoutBeyondTheClocksRangeNeverEndsAHandshake() =
+        coreTest("CoreConnectTimeoutTests.aTimeoutBeyondTheClocksRangeNeverEndsAHandshake") {
+            silentPeer { port ->
+                val unbounded = options.copy(handshakePolicy = HandshakePolicy.UntilClosed, idleTimeout = 60.seconds)
+                for (beyond in listOf(Int.MAX_VALUE.days, Long.MAX_VALUE.nanoseconds)) {
+                    // Only the caller's own bound ends this connect: the handshake's never falls due.
+                    val connect = withTimeoutOrNull(TIMEOUT) { connectQuicOnCore(peerOn(port), unbounded, TransportConfig(), beyond) }
+                    assertEquals(null, connect, "a timeout of $beyond ended the handshake at once")
+                }
+            }
+        }
+
+    @Test
+    fun aReadBoundBeyondTheClocksRangeWaitsForTheBytes() =
+        coreTest("CoreConnectTimeoutTests.aReadBoundBeyondTheClocksRangeWaitsForTheBytes") {
+            serveQuicOnCore(0, LOOPBACK, platformTlsConfig(), options) { listener ->
+                val serving =
+                    launch {
+                        listener.handleConnections { server ->
+                            server.handleStreams { incoming ->
+                                when (incoming) {
+                                    is QuicStream -> incoming.receive.readEach { incoming.send.write(it) }
+                                    is QuicReceiveStream -> incoming.readEach { }
+                                }
+                            }
+                        }
+                    }
+                val echoed =
+                    connectQuicOnCore(peerOn(listener.port), options, TransportConfig(), TIMEOUT * 10) { client ->
+                        client
+                            .openStream { (send, receive) ->
+                                val out = client.bufferFactory.allocate(1)
+                                out.writeByte(7)
+                                out.resetForRead()
+                                send.write(out)
+                                out.freeNativeMemory()
+                                receive
+                                    .read(
+                                        ReadPolicy.Bounded(Int.MAX_VALUE.days),
+                                    ) { it.readByte() }
+                                    .fold({ "byte $it" }, { "no byte: $it" })
+                            }.getOrElse { "no stream: $it" }
+                    }
+                assertEquals("byte 7", assertIs<QuicConnect.Connected<String>>(echoed, "$echoed").value)
+                serving.cancel()
+            }
+            Unit
         }
 
     private suspend fun silentPeer(block: suspend (Int) -> Unit) {
