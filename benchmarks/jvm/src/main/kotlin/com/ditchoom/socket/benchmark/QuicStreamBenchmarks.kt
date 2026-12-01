@@ -1,10 +1,16 @@
 package com.ditchoom.socket.benchmark
 
 import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.buffer.flow.ReadResult
-import com.ditchoom.buffer.flow.writeFully
+import com.ditchoom.buffer.flow.ReadPolicy
+import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.socket.quic.QuicByteStream
+import com.ditchoom.socket.quic.QuicConnection
+import com.ditchoom.socket.quic.QuicReceiveStream
+import com.ditchoom.socket.quic.QuicSendStream
+import com.ditchoom.socket.quic.QuicStream
+import com.ditchoom.socket.quic.ScopedRead
+import com.ditchoom.socket.quic.getOrElse
+import com.ditchoom.socket.quic.read
 import kotlinx.coroutines.runBlocking
 import org.openjdk.jmh.annotations.Benchmark
 import org.openjdk.jmh.annotations.BenchmarkMode
@@ -38,14 +44,14 @@ open class QuicLongLivedStreamRoundTrip {
     var size: Int = 0
 
     private lateinit var loopback: QuicLoopback
-    private lateinit var stream: QuicByteStream
+    private lateinit var stream: QuicStream
     private lateinit var request: PlatformBuffer
 
     @Setup(Level.Trial)
     fun setUp() {
         assertQuicheBackend()
         loopback = QuicLoopback()
-        stream = runBlocking { loopback.client.openStream() }
+        stream = runBlocking { loopback.client.openBenchStream() }
         request = loopback.client.bufferFactory.allocate(size)
         request.writeByte(ECHO_MARKER)
         repeat(size - 1) { request.writeByte('r'.code.toByte()) }
@@ -54,10 +60,7 @@ open class QuicLongLivedStreamRoundTrip {
 
     @TearDown(Level.Trial)
     fun tearDown() {
-        runBlocking {
-            stream.shutdownSend()
-            stream.close()
-        }
+        runBlocking { stream.send.finish() }
         request.freeIfNeeded()
         loopback.close()
     }
@@ -66,8 +69,8 @@ open class QuicLongLivedStreamRoundTrip {
     fun roundTrip(): Int =
         runBlocking {
             request.position(0)
-            stream.writeFully(request, IO_TIMEOUT)
-            stream.readExactly(size)
+            stream.send.writeBounded(request)
+            stream.receive.readExactly(size)
         }
 }
 
@@ -101,15 +104,12 @@ open class QuicStreamPerRequest {
     @Benchmark
     fun requestResponse(): Int =
         runBlocking {
-            val stream = loopback.client.openStream()
-            try {
-                request.position(0)
-                stream.writeFully(request, IO_TIMEOUT)
-                stream.shutdownSend()
-                stream.readToEnd()
-            } finally {
-                stream.close()
-            }
+            loopback.client
+                .openStream { (send, receive) ->
+                    request.position(0)
+                    send.writeAndFinishBounded(request)
+                    receive.readToEnd()
+                }.getOrElse { error("no stream was opened: $it") }
         }
 
     private companion object {
@@ -149,18 +149,16 @@ open class QuicBulkThroughput {
     @OperationsPerInvocation(BULK_MIB)
     fun mibPerSecond(): Int =
         runBlocking {
-            val stream = loopback.client.openStream()
-            try {
-                repeat(BULK_MIB * (1024 * 1024 / CHUNK)) {
-                    chunk.position(0)
-                    chunk.setLimit(CHUNK)
-                    stream.writeFully(chunk, IO_TIMEOUT)
-                }
-                stream.shutdownSend()
-                stream.readToEnd()
-            } finally {
-                stream.close()
-            }
+            loopback.client
+                .openStream { (send, receive) ->
+                    repeat(BULK_MIB * (1024 * 1024 / CHUNK)) {
+                        chunk.position(0)
+                        chunk.setLimit(CHUNK)
+                        send.writeBounded(chunk)
+                    }
+                    send.finish()
+                    receive.readToEnd()
+                }.getOrElse { error("no stream was opened: $it") }
         }
 
     private companion object {
@@ -169,36 +167,33 @@ open class QuicBulkThroughput {
     }
 }
 
-/** Reads until [expected] bytes have arrived; returns the count (fewer only if the peer ended first). */
-internal suspend fun QuicByteStream.readExactly(expected: Int): Int {
+/** Opens a stream or stops the benchmark: a benchmark has nothing to do on a connection that opens none. */
+internal suspend fun QuicConnection.openBenchStream(): QuicStream = openStream().getOrElse { error("no stream was opened: $it") }
+
+/** One write bounded by [IO_TIMEOUT], the bound the byte-stream benchmarks wrote with. */
+internal suspend fun QuicSendStream.writeBounded(buffer: com.ditchoom.buffer.ReadBuffer) = write(buffer, WritePolicy.Bounded(IO_TIMEOUT))
+
+/** The last write of a stream, with its FIN, bounded by [IO_TIMEOUT]. */
+internal suspend fun QuicSendStream.writeAndFinishBounded(buffer: com.ditchoom.buffer.ReadBuffer) =
+    writeAndFinish(buffer, WritePolicy.Bounded(IO_TIMEOUT))
+
+/** Reads until [expected] bytes have arrived; a stream that ends or stalls first stops the benchmark. */
+internal suspend fun QuicReceiveStream.readExactly(expected: Int): Int {
     var got = 0
+    val policy = ReadPolicy.Bounded(IO_TIMEOUT)
     while (got < expected) {
-        when (val r = read(IO_TIMEOUT)) {
-            is ReadResult.Data ->
-                try {
-                    got += r.buffer.remaining()
-                } finally {
-                    r.buffer.freeIfNeeded()
-                }
-            ReadResult.End, ReadResult.Reset -> return got
-        }
+        read(policy) { got += it.remaining() }.fold({ }, { error("the stream ended after $got of $expected bytes: $it") })
     }
     return got
 }
 
-/** Reads until the peer's FIN; returns how many bytes arrived before it. */
-internal suspend fun QuicByteStream.readToEnd(): Int {
+/** Reads until the peer's FIN and returns how many bytes arrived before it; a reset or a stall stops the benchmark. */
+internal suspend fun QuicReceiveStream.readToEnd(): Int {
     var got = 0
+    val policy = ReadPolicy.Bounded(IO_TIMEOUT)
     while (true) {
-        when (val r = read(IO_TIMEOUT)) {
-            is ReadResult.Data ->
-                try {
-                    got += r.buffer.remaining()
-                } finally {
-                    r.buffer.freeIfNeeded()
-                }
-            ReadResult.End, ReadResult.Reset -> return got
-        }
+        val read = read(policy) { got += it.remaining() }
+        read.fold({ }, { end -> if (end == ScopedRead.End.PeerFinished) return got else error("the stream did not end in a FIN: $end") })
     }
 }
 
@@ -214,7 +209,7 @@ internal suspend fun QuicByteStream.readToEnd(): Int {
 @OutputTimeUnit(TimeUnit.MICROSECONDS)
 open class QuicRoundTripBesideBlockingHandler {
     private lateinit var loopback: QuicLoopback
-    private lateinit var stream: QuicByteStream
+    private lateinit var stream: QuicStream
     private lateinit var request: PlatformBuffer
 
     @Volatile
@@ -225,13 +220,16 @@ open class QuicRoundTripBesideBlockingHandler {
     fun setUp() {
         assertQuicheBackend()
         loopback = QuicLoopback()
-        stream = runBlocking { loopback.client.openStream() }
+        stream = runBlocking { loopback.client.openBenchStream() }
         request = loopback.client.bufferFactory.allocate(SIZE)
         request.writeByte(ECHO_MARKER)
         repeat(SIZE - 1) { request.writeByte('r'.code.toByte()) }
         request.resetForRead()
-        val blockingStream = runBlocking { loopback.client.openStream() }
-        val blockingRequest = loopback.client.bufferFactory.allocate(SIZE)
+        // Its own connection: a connection's stream handlers take turns, so a handler that blocks its thread holds up
+        // every other stream of that connection by design; what must not wait is the neighbour connection.
+        val neighbour = loopback.connectAnother()
+        val blockingStream = runBlocking { neighbour.openBenchStream() }
+        val blockingRequest = neighbour.bufferFactory.allocate(SIZE)
         blockingRequest.writeByte(BLOCKING_ECHO_MARKER)
         repeat(SIZE - 1) { blockingRequest.writeByte('r'.code.toByte()) }
         blockingRequest.resetForRead()
@@ -240,8 +238,8 @@ open class QuicRoundTripBesideBlockingHandler {
                 runBlocking {
                     while (running) {
                         blockingRequest.position(0)
-                        blockingStream.writeFully(blockingRequest, IO_TIMEOUT)
-                        blockingStream.readExactly(SIZE)
+                        blockingStream.send.writeBounded(blockingRequest)
+                        blockingStream.receive.readExactly(SIZE)
                     }
                 }
             }
@@ -259,8 +257,8 @@ open class QuicRoundTripBesideBlockingHandler {
     fun roundTrip(): Int =
         runBlocking {
             request.position(0)
-            stream.writeFully(request, IO_TIMEOUT)
-            stream.readExactly(SIZE)
+            stream.send.writeBounded(request)
+            stream.receive.readExactly(SIZE)
         }
 
     private companion object {

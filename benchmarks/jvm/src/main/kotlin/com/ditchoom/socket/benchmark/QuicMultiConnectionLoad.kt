@@ -1,17 +1,16 @@
 package com.ditchoom.socket.benchmark
 
-import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.socket.quic.QuicScope
-import com.ditchoom.socket.quic.withQuicConnection
-import com.ditchoom.socket.quic.withQuicServer
+import com.ditchoom.socket.quic.QuicConnection
+import com.ditchoom.socket.quic.connectQuic
+import com.ditchoom.socket.quic.getOrElse
+import com.ditchoom.socket.quic.serveQuic
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import java.lang.management.ManagementFactory
 import kotlin.concurrent.thread
-import kotlin.time.Duration.Companion.hours
 
 /**
  * M QUIC connections to one in-process server, each driven by an application thread of its own, which is
@@ -62,9 +61,9 @@ private fun runLoad(
     val server =
         thread(name = "load-server", isDaemon = true) {
             runBlocking(Dispatchers.IO) {
-                withQuicServer(port = 0, host = "127.0.0.1", tlsConfig = loopbackTls(), quicOptions = QuicLoopback.OPTIONS) {
-                    val job = launch { connections { sinkOrEchoForLoad() } }
-                    serverReady.complete(port)
+                serveQuic(loopbackTls(), QuicLoopback.OPTIONS, port = 0, host = "127.0.0.1") { listener ->
+                    val job = launch { listener.handleConnections { connection -> connection.handleStreams { sinkOrEchoForLoad(it) } } }
+                    serverReady.complete(listener.port)
                     stop.await()
                     job.cancel()
                 }
@@ -73,14 +72,14 @@ private fun runLoad(
     val port = runBlocking { serverReady.await() }
     val clients =
         List(m) { i ->
-            val ready = CompletableDeferred<QuicScope>()
+            val ready = CompletableDeferred<QuicConnection>()
             thread(name = "load-conn-$i", isDaemon = true) {
                 try {
                     runBlocking(Dispatchers.IO) {
-                        withQuicConnection("127.0.0.1", port, QuicLoopback.OPTIONS, timeout = 24.hours) {
-                            ready.complete(this)
+                        connectQuic("127.0.0.1", port, QuicLoopback.OPTIONS, timeout = IO_TIMEOUT) { connection ->
+                            ready.complete(connection)
                             stop.await()
-                        }
+                        }.getOrElse { ready.completeExceptionally(IllegalStateException("connection $i did not connect: $it")) }
                     }
                 } catch (t: Throwable) {
                     ready.completeExceptionally(t)
@@ -91,7 +90,7 @@ private fun runLoad(
 
     if ("rt" in phases) {
         latencyPhase("RT", m, clients, warmupS, measureS) { scope ->
-            val stream = scope.openStream()
+            val stream = scope.openBenchStream()
             val req = scope.bufferFactory.allocate(64)
             req.writeByte(ECHO_MARKER)
             repeat(63) { req.writeByte('r'.code.toByte()) }
@@ -99,12 +98,11 @@ private fun runLoad(
             LatencyOp(
                 op = {
                     req.position(0)
-                    stream.writeFully(req, IO_TIMEOUT)
-                    stream.readExactly(64)
+                    stream.send.writeBounded(req)
+                    stream.receive.readExactly(64)
                 },
                 close = {
-                    stream.shutdownSend()
-                    stream.close()
+                    stream.send.finish()
                     req.freeIfNeeded()
                 },
             )
@@ -118,15 +116,12 @@ private fun runLoad(
             req.resetForRead()
             LatencyOp(
                 op = {
-                    val stream = scope.openStream()
-                    try {
-                        req.position(0)
-                        stream.writeFully(req, IO_TIMEOUT)
-                        stream.shutdownSend()
-                        stream.readToEnd()
-                    } finally {
-                        stream.close()
-                    }
+                    scope
+                        .openStream { (send, receive) ->
+                            req.position(0)
+                            send.writeAndFinishBounded(req)
+                            receive.readToEnd()
+                        }.getOrElse { error("no stream was opened: $it") }
                 },
                 close = { req.freeIfNeeded() },
             )
@@ -145,10 +140,10 @@ private class LatencyOp(
 private fun latencyPhase(
     label: String,
     m: Int,
-    clients: List<QuicScope>,
+    clients: List<QuicConnection>,
     warmupS: Long,
     measureS: Long,
-    setup: suspend (QuicScope) -> LatencyOp,
+    setup: suspend (QuicConnection) -> LatencyOp,
 ) {
     val phase = Phase(warmupS, measureS)
     val lat = Array(m) { LongArray(MAX_LATENCY_SAMPLES / m) }
@@ -203,7 +198,7 @@ private fun latencyPhase(
 
 private fun bulkPhase(
     m: Int,
-    clients: List<QuicScope>,
+    clients: List<QuicConnection>,
     warmupS: Long,
     measureS: Long,
 ) {
@@ -216,18 +211,16 @@ private fun bulkPhase(
                     val chunk = scope.bufferFactory.allocate(CHUNK)
                     repeat(CHUNK) { chunk.writeByte('D'.code.toByte()) }
                     while (!phase.done()) {
-                        val stream = scope.openStream()
-                        try {
-                            repeat(BULK_BYTES / CHUNK) {
-                                chunk.position(0)
-                                chunk.setLimit(CHUNK)
-                                stream.writeFully(chunk, IO_TIMEOUT)
-                            }
-                            stream.shutdownSend()
-                            stream.readToEnd()
-                        } finally {
-                            stream.close()
-                        }
+                        scope
+                            .openStream { (send, receive) ->
+                                repeat(BULK_BYTES / CHUNK) {
+                                    chunk.position(0)
+                                    chunk.setLimit(CHUNK)
+                                    send.writeBounded(chunk)
+                                }
+                                send.finish()
+                                receive.readToEnd()
+                            }.getOrElse { error("no stream was opened: $it") }
                         if (phase.measuring()) bytes[i] += BULK_BYTES.toLong()
                     }
                     chunk.freeIfNeeded()
