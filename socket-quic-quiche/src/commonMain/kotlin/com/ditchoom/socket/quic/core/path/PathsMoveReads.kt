@@ -165,3 +165,38 @@ internal fun Move.offerWake(sink: WakeSink) =
         is Move.Asked -> sink.offer(abandonAt)
         is Move.Settled, is Move.Landing -> Unit
     }
+
+/**
+ * Whether a move open now already goes where [wanted] says, toward its address on its network: the move [held], else
+ * the one unfinished or landing. With no move open, a want for the address the connection carries on is served, on
+ * whatever network it names: a network change there is the edge's to rehome.
+ */
+internal fun Move.serves(
+    held: HeldMove,
+    wanted: MoveWanted,
+): Served {
+    val open =
+        when (held) {
+            is HeldMove.Unconfirmed -> held.wanted
+            is HeldMove.Waiting -> held.wanted
+            is HeldMove.None ->
+                when (this) {
+                    is Move.Settled ->
+                        return on.local.key
+                            .carries(wanted)
+                    is Move.Asked -> toward
+                    is Move.Probing -> toward
+                    is Move.Stranded -> toward
+                    is Move.Landing -> toward
+                }
+        }
+    return open.serves(wanted)
+}
+
+/** Where an unfinished move is headed. */
+internal fun Move.Unfinished.heading(): MoveWanted =
+    when (this) {
+        is Move.Asked -> toward
+        is Move.Probing -> toward
+        is Move.Stranded -> toward
+    }

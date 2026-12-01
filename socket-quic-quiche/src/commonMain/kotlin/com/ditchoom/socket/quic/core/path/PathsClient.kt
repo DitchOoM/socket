@@ -252,29 +252,8 @@ internal class ClientPaths(
         events.free()
     }
 
-    /**
-     * Whether a move open now already goes where [wanted] says, toward its address on its network: the move held, else
-     * the one unfinished or landing. With no move open, a want for the address the connection carries on is served, on
-     * whatever network it names: a network change there is the edge's to rehome.
-     */
-    fun serves(wanted: MoveWanted): Served {
-        val open =
-            when (val held = hold.held) {
-                is HeldMove.Unconfirmed -> held.wanted
-                is HeldMove.Waiting -> held.wanted
-                is HeldMove.None ->
-                    when (val now = move) {
-                        is Move.Settled ->
-                            return now.on.local.key
-                                .carries(wanted)
-                        is Move.Asked -> now.toward
-                        is Move.Probing -> now.toward
-                        is Move.Stranded -> now.toward
-                        is Move.Landing -> now.toward
-                    }
-            }
-        return open.serves(wanted)
-    }
+    /** Whether a move open now already goes where [wanted] says ([Move.serves]). */
+    fun serves(wanted: MoveWanted): Served = move.serves(hold.held, wanted)
 
     /**
      * The standby link was let go: a move toward it that is still unfinished is given up, its second socket closed, and
@@ -286,20 +265,13 @@ internal class ClientPaths(
         hold.unpinned()
         when (val now = move) {
             is Move.Unfinished ->
-                when (towardOf(now).pin) {
+                when (now.heading().pin) {
                     is SocketPin.Network -> move = Move.Settled(costs.abandon(now))
                     is SocketPin.Default -> Unit
                 }
             is Move.Settled, is Move.Landing -> Unit
         }
     }
-
-    private fun towardOf(unfinished: Move.Unfinished): MoveWanted =
-        when (unfinished) {
-            is Move.Asked -> unfinished.toward
-            is Move.Probing -> unfinished.toward
-            is Move.Stranded -> unfinished.toward
-        }
 
     /**
      * Asks the loop at [now] for the socket a move where [wanted] says leaves from, the connection carrying on [from]
