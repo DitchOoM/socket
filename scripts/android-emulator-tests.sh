@@ -626,14 +626,13 @@ if [ "$TEST_EXIT" != "0" ]; then
   core_flight_extract "$LOGCAT_FILE" "core-flight" || true
 fi
 
-# A test process that died is named from the logcat: its package, signal, thread, abort message and
-# the test it had started last.
+# A process that died is named from the logcat: its package, signal, thread, abort message and the test
+# it had started last. One of ours dying fails the run even when every test reported a pass.
 # shellcheck source=scripts/android-process-death.sh
 source "$(dirname "${BASH_SOURCE[0]}")/android-process-death.sh"
-while IFS= read -r death; do
-  echo "::error title=Test process died (API ${API_LEVEL})::$(gh_escape "${death}
-Logcat: ${LOGCAT_FILE} (artifact android-test-reports-${API_LEVEL})")"
-done < <(named_process_deaths "$LOGCAT_FILE")
+if ! report_process_deaths "$LOGCAT_FILE" "$API_LEVEL" && [ "$TEST_EXIT" = "0" ]; then
+  TEST_EXIT=1
+fi
 
 # Prove the transport on EVERY run, including green ones. The report is only READ on failure and
 # the artifact is only uploaded on failure, so a streamer that silently captured nothing would go
