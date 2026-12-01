@@ -45,7 +45,7 @@ internal interface StandbyHold {
     fun now(): StandbyNow
 
     /** Emits at each change of [now]. */
-    val changes: Flow<Any>
+    val changes: Flow<StandbyNow>
 
     /** Releases the claim; the platform's request ends with the last claim. Called once. */
     fun release()

@@ -13,8 +13,9 @@ package com.ditchoom.socket.quic
  *
  * | Platform | [KeepCellularReady] | [OnDemand] |
  * |---|---|---|
- * | Android, where a socket can be pinned to a network | holds a `ConnectivityManager.requestNetwork` for cellular + `INTERNET` while any such connection is open | nothing is requested |
- * | Android's native socket stack, Apple, JVM, Linux | refused with [QuicRefusal.StandbyLinkNotHeld]: no socket can be pinned, so no standby link is held | nothing is requested |
+ * | Android, either socket stack | holds a `ConnectivityManager.requestNetwork` for cellular + `INTERNET` while any such connection is open | nothing is requested |
+ * | Apple | refused with [QuicRefusal.StandbyLinkNotHeld]: a move's second connection can be pinned to the cellular interface, but nothing keeps that link attached | nothing is requested |
+ * | JVM, Linux | refused with [QuicRefusal.StandbyLinkNotHeld]: no standby link is held | nothing is requested |
  *
  * It is also refused under any [MigrationPolicy] but [MigrationPolicy.Automatic], and where the platform refused the
  * request (a missing permission).

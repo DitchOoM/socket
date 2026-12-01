@@ -51,7 +51,7 @@ internal class ScriptedStandby(
             object : StandbyHold {
                 override fun now(): StandbyNow = state.value
 
-                override val changes: Flow<Any> = state
+                override val changes: Flow<StandbyNow> = state
 
                 override fun release() {
                     releases++
