@@ -321,6 +321,11 @@ fun downloadQuicheSource(
     // Handshake one, so a peer that has already confirmed and discarded its Handshake keys can read it.
     // Idempotent, fails loudly on drift OR on an upstream fix. See the KDoc.
     patchQuicheCloseBeforeConfirmationAlsoInOneRtt(sourceDir)
+    // A closing connection picks a handshake packet number space only for the ACK it owes there, so a PTO probe, lost
+    // frames or CRYPTO data it will never send cannot take every packet and keep its CONNECTION_CLOSE from leaving.
+    // Applied after patchQuicheCloseBeforeConfirmationAlsoInOneRtt, whose edits share write_pkt_type. Idempotent, fails
+    // loudly on drift. See the KDoc.
+    patchQuicheClosingSendsNoProbes(sourceDir)
     // Export `Connection::early_data_reason` through the C FFI, the one 0-RTT fact the C API lacks:
     // whether the server accepted early data. Idempotent, fails loudly if upstream exports it itself.
     patchQuicheEarlyDataReasonFfi(sourceDir)
@@ -4499,6 +4504,74 @@ fun patchQuicheCloseBeforeConfirmationAlsoInOneRtt(sourceDir: File) {
         """.trimMargin(),
     )
     libRs.writeText(text)
+}
+
+/**
+ * Patch quiche so a closing connection chooses a handshake packet number space (Initial or Handshake) only for the
+ * ACK it owes there.
+ *
+ * A closing endpoint sends only its CONNECTION_CLOSE (RFC 9000 §10.2.1): `send_single` writes no CRYPTO frame, no
+ * retransmission and no PING while closing, and in a handshake space a closing connection's packet carries at most an
+ * ACK. `write_pkt_type` still chose such a space for CRYPTO data waiting, for frames counted lost or for a PTO probe
+ * owed. A probe is paid off only by an ack-eliciting packet, which an ACK is not, so a client that closed with an
+ * application error while its Handshake probe was owed answered every `send` with another ACK-only Handshake packet,
+ * each a datagram of its own, and its 1-RTT close never left: it sent as fast as it was driven until its idle timeout,
+ * and the server, which had discarded its Handshake keys, ended on its own idle timer. With nothing owed but CRYPTO
+ * data the packet was empty, `send` answered done, and the close never left either.
+ *
+ * The edit: in `write_pkt_type`'s scan of the spaces, a closing connection takes a handshake space only when an ACK
+ * is owed in it, and otherwise moves on to the 1-RTT space its application close rides. A transport close is chosen
+ * before the scan and is untouched.
+ *
+ * Reproduced by `QuichePatchHandshakeTests.aClientThatClosesWhileAHandshakeProbeIsOwedSendsItsCloseAndStops`.
+ *
+ * **Idempotent and loud on drift** (the [patchQuicheForCallerClock] discipline): the marker returns early, and a
+ * moved anchor throws rather than silently no-opping.
+ */
+fun patchQuicheClosingSendsNoProbes(sourceDir: File) {
+    val libRs = sourceDir.resolve("quiche/src/lib.rs")
+    if (!libRs.exists()) return
+
+    val text = libRs.readText()
+    if (text.contains("socket-closing-sends-no-probes")) return // already patched
+
+    val anchor =
+        """
+        |            // Only send packets in a space when we have the send keys for it.
+        |            if crypto_ctx.crypto_seal.is_none() {
+        |                continue;
+        |            }
+        |
+        |            // We are ready to send data for this packet number space.
+        """.trimMargin()
+    if (text.split(anchor).size != 2) {
+        throw GradleException(
+            "socket-closing-sends-no-probes: the anchor was not found exactly once in quiche's lib.rs. A quiche bump " +
+                "reshaped write_pkt_type's scan of the packet number spaces. Re-fit the anchor and re-verify with " +
+                "QuichePatchHandshakeTests.aClientThatClosesWhileAHandshakeProbeIsOwedSendsItsCloseAndStops. Anchor:\n$anchor",
+        )
+    }
+    val replacement =
+        """
+        |            // Only send packets in a space when we have the send keys for it.
+        |            if crypto_ctx.crypto_seal.is_none() {
+        |                continue;
+        |            }
+        |
+        |            // socket-closing-sends-no-probes: a closing connection writes only an ACK in a handshake space, so
+        |            // only an ACK owed there chooses it; CRYPTO data, lost frames and probes would take every packet.
+        |            if self.local_error.is_some() && epoch != packet::Epoch::Application {
+        |                if pkt_space.ready() {
+        |                    return Ok(Type::from_epoch(epoch));
+        |                }
+        |
+        |                continue;
+        |            }
+        |
+        |            // We are ready to send data for this packet number space.
+        """.trimMargin()
+    libRs.writeText(text.replace(anchor, replacement))
+    logger.lifecycle("Patched quiche source: a closing connection chooses a handshake space only for the ACK it owes")
 }
 
 /**
