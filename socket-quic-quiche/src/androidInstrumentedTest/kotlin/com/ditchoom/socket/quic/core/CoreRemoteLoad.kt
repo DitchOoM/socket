@@ -19,6 +19,7 @@ import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicStreamLimit
 import com.ditchoom.socket.quic.ScopedReadResult
 import com.ditchoom.socket.quic.core.conn.MismatchResponse
+import com.ditchoom.socket.quic.core.edge.ConnectDeadline
 import com.ditchoom.socket.quic.core.edge.coreConnect
 import com.ditchoom.socket.quic.core.edge.openStream
 import com.ditchoom.socket.quic.loadQuicheApi
@@ -92,7 +93,7 @@ class CoreRemoteLoad {
                                             options = OPTIONS,
                                             factory = BufferFactory.network(),
                                             api = loadQuicheApi(),
-                                            timeout = 24.hours,
+                                            deadline = ConnectDeadline.after(24.hours),
                                             readPolicy = ReadPolicy.Bounded(30.seconds),
                                             writePolicy = WritePolicy.Bounded(30.seconds),
                                         )

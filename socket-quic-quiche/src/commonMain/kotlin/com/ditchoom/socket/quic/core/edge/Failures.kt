@@ -23,12 +23,11 @@ import com.ditchoom.socket.quic.core.stream.QUICHE_ERR_INVALID_STREAM_STATE
 import com.ditchoom.socket.quic.core.stream.QUICHE_ERR_STREAM_RESET
 import com.ditchoom.socket.quic.core.stream.QUICHE_ERR_STREAM_STOPPED
 import com.ditchoom.socket.quic.core.udp.SpecLayoutMismatch
+import com.ditchoom.socket.quic.legacyStreamDeadlinePassed
 import com.ditchoom.socket.quic.quicheCapabilities
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.InternalCoroutinesApi
-import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.job
-import kotlinx.coroutines.withTimeout
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
@@ -71,9 +70,16 @@ internal fun OptionVerdict.orRefuse() {
 internal fun raiseCancelled(context: CoroutineContext): Nothing = throw context.job.getCancellationException()
 
 /** The exception a zero-length timeout throws, which is what a stream deadline raises everywhere else. */
+@Suppress("UNUSED_PARAMETER") // the bound is the caller's; the exception type is the contract
 private fun deadlineException(bound: Duration): Throwable {
     val caught = ArrayList<Throwable>(1)
-    suspend { timedOut(bound) }.startCoroutine(Continuation(EmptyCoroutineContext) { it.onFailure { thrown -> caught.add(thrown) } })
+    suspend { legacyStreamDeadlinePassed() }.startCoroutine(
+        Continuation(EmptyCoroutineContext) {
+            it.onFailure { thrown ->
+                caught.add(thrown)
+            }
+        },
+    )
     return caught[0]
 }
 
@@ -146,12 +152,10 @@ internal fun closeOf(
 ): QuicCloseException = QuicCloseException(end = publicEndOf(end), circumstance = end.circumstance(during))
 
 /** The same exception a 4.x stream deadline raises, built where it is thrown from, so callers see one type. */
-private fun <T> CancellableContinuation<T>.timeOut(bound: Duration) {
-    suspend { timedOut(bound) }.startCoroutine(Continuation(EmptyCoroutineContext) { it.onFailure(::resumeWithException) })
-}
-
 @Suppress("UNUSED_PARAMETER") // the bound is the caller's; the exception type is the contract
-private suspend fun timedOut(bound: Duration): Nothing = withTimeout(Duration.ZERO) { awaitCancellation() }
+private fun <T> CancellableContinuation<T>.timeOut(bound: Duration) {
+    suspend { legacyStreamDeadlinePassed() }.startCoroutine(Continuation(EmptyCoroutineContext) { it.onFailure(::resumeWithException) })
+}
 
 /** A connect was given a set of loops that has been closed. */
 internal class CoreLoopsClosed : IllegalStateException()

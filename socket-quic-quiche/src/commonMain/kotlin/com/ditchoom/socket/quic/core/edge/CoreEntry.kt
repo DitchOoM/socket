@@ -5,6 +5,7 @@ package com.ditchoom.socket.quic.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.flow.AddressedDatagramChannel
 import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.candidatesFor
 import com.ditchoom.socket.quic.QuicCandidateRace
 import com.ditchoom.socket.quic.QuicCloseChoice
 import com.ditchoom.socket.quic.QuicConnect
@@ -24,7 +25,7 @@ import com.ditchoom.socket.quic.resolveStreamWritePolicy
 import com.ditchoom.socket.quic.toPathKey
 import com.ditchoom.socket.udp.UdpSocket
 import kotlinx.coroutines.withContext
-import kotlin.time.Duration
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** The quiche binding of this platform, loaded where the setup lane runs it. */
 internal expect val coreQuicheApi: QuicheApi
@@ -32,13 +33,14 @@ internal expect val coreQuicheApi: QuicheApi
 /**
  * Connects to [peer] on the core, racing its candidates; a connect whose options cannot be honoured is refused before
  * any name is resolved or socket opened. Each candidate is one core connect; a candidate that completes after the race
- * was decided is closed at once.
+ * was decided is closed at once. [deadline] bounds the whole connect: a name not resolved by then ends it as a
+ * handshake past its deadline, and each candidate has what is left of it.
  */
 internal suspend fun connectOnTheCore(
     peer: QuicPeer,
     options: QuicOptions,
     transport: TransportConfig,
-    timeout: Duration,
+    deadline: ConnectDeadline,
     factory: BufferFactory,
     radios: RadioSource = radioSourceOfThisRuntime,
     loops: LoopSet = LoopSet.shared,
@@ -47,12 +49,20 @@ internal suspend fun connectOnTheCore(
         is OptionVerdict.Refused -> return QuicConnect.Refused(verdict.refusal)
         is OptionVerdict.Honoured -> Unit
     }
+    val candidates =
+        when (peer) {
+            is QuicPeer.Named ->
+                withTimeoutOrNull(deadline.remaining()) {
+                    transport.nameResolution.candidatesFor(peer.hostname).map { QuicEndpoint(it, peer.port) }
+                } ?: return QuicConnect.Failed(publicEndOf(deadline.passedBeforeAnySend()))
+            is QuicPeer.Candidates -> peer.endpoints
+        }
     val api = withContext(setupLane) { coreQuicheApi }
     val raced =
-        peer.raceCandidates(
+        QuicPeer.Candidates(candidates, peer.serverName).raceCandidates(
             transport,
             close = { late: CoreQuicConnection -> late.close(QuicCloseChoice.Immediate()) },
-            attempt = { endpoint -> connectOne(endpoint, peer.serverName, options, api, timeout, factory, radios, loops) },
+            attempt = { endpoint -> connectOne(endpoint, peer.serverName, options, api, deadline, factory, radios, loops) },
         )
     return QuicConnect.Connected(raced.connection, raced.candidateRace)
 }
@@ -63,7 +73,7 @@ private suspend fun connectOne(
     serverName: String,
     options: QuicOptions,
     api: QuicheApi,
-    timeout: Duration,
+    deadline: ConnectDeadline,
     factory: BufferFactory,
     radios: RadioSource,
     loops: LoopSet,
@@ -78,7 +88,7 @@ private suspend fun connectOne(
             options = options,
             factory = factory,
             api = api,
-            timeout = timeout,
+            deadline = deadline,
             readPolicy = resolveStreamReadPolicy(options),
             writePolicy = resolveStreamWritePolicy(options),
         )
@@ -104,7 +114,7 @@ internal suspend fun connectOverLent(
     peer: QuicEndpoint,
     serverName: String,
     options: QuicOptions,
-    timeout: Duration,
+    deadline: ConnectDeadline,
     factory: BufferFactory,
     loops: LoopSet = LoopSet.shared,
 ): QuicConnect<CoreQuicConnection> {
@@ -124,7 +134,7 @@ internal suspend fun connectOverLent(
                 options = options,
                 factory = factory,
                 api = api,
-                timeout = timeout,
+                deadline = deadline,
                 readPolicy = resolveStreamReadPolicy(options),
                 writePolicy = resolveStreamWritePolicy(options),
                 loops = loops,

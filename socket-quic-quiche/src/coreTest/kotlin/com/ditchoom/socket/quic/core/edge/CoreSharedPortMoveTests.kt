@@ -56,7 +56,7 @@ class CoreSharedPortMoveTests {
                         options = coreTestOptions.copy(sessionStore = QuicSessionStore.NotKept),
                         factory = BufferFactory.network(),
                         api = platformQuicheApi(),
-                        timeout = WAIT,
+                        deadline = ConnectDeadline.after(WAIT),
                         readPolicy = ReadPolicy.Bounded(WAIT),
                         writePolicy = WritePolicy.Bounded(WAIT),
                         loops = loops,

@@ -18,6 +18,7 @@ import com.ditchoom.socket.quic.ScopedReadResult
 import com.ditchoom.socket.quic.core.conn.FlightSize
 import com.ditchoom.socket.quic.core.conn.MismatchResponse
 import com.ditchoom.socket.quic.core.demux.ServerConfig
+import com.ditchoom.socket.quic.core.edge.ConnectDeadline
 import com.ditchoom.socket.quic.core.edge.DatagramSize
 import com.ditchoom.socket.quic.core.edge.TestCertificate
 import com.ditchoom.socket.quic.core.edge.acceptStream
@@ -347,7 +348,7 @@ class CoreRecordingReplayTests {
                             ClientHost.StalledPastItsNextProbe,
                             -> loadQuicheApi()
                         },
-                    timeout = 10.seconds,
+                    deadline = ConnectDeadline.after(10.seconds),
                     readPolicy = ReadPolicy.Bounded(10.seconds),
                     writePolicy = WritePolicy.Bounded(10.seconds),
                     wrapIo = { real -> LossyLink(real, host).also { link[0] = it } },

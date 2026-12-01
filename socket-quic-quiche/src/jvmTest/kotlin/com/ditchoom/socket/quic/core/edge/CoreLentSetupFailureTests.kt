@@ -47,7 +47,17 @@ class CoreLentSetupFailureTests {
                 val at = QuicEndpoint(ResolvedAddress(LENT_LOOPBACK, IpFamily.V4), listener.port)
                 // The entry a connectQuic over a channel runs, with memory whose datagram slots have no address.
                 val failed =
-                    runCatching { connectOverLent(shared.quic, at, "localhost", coreTestOptions, LENT_WAIT, NoSlotMemory(), loops) }
+                    runCatching {
+                        connectOverLent(
+                            shared.quic,
+                            at,
+                            "localhost",
+                            coreTestOptions,
+                            ConnectDeadline.after(LENT_WAIT),
+                            NoSlotMemory(),
+                            loops,
+                        )
+                    }
                 assertTrue(failed.isFailure, "the connect without addressable slots failed")
                 assertTrue(claimable(shared.quic), "the channel is free again")
                 assertSharedPortEchoes(owned.connection.public(), 1)

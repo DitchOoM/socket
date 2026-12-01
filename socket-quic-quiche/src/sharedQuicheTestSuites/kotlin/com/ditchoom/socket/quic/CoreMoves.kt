@@ -2,6 +2,7 @@ package com.ditchoom.socket.quic
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.socket.quic.core.conn.FlightSize
+import com.ditchoom.socket.quic.core.edge.ConnectDeadline
 import com.ditchoom.socket.quic.core.edge.CoreClient
 import com.ditchoom.socket.quic.core.edge.EdgeEnd
 import com.ditchoom.socket.quic.core.edge.coreConnect
@@ -36,7 +37,7 @@ internal suspend fun connectCoreClient(
         options = options,
         factory = BufferFactory.network(),
         api = coreQuicheApi,
-        timeout = timeout,
+        deadline = ConnectDeadline.after(timeout),
         readPolicy = resolveStreamReadPolicy(options),
         writePolicy = resolveStreamWritePolicy(options),
         flight = MOVES_FLIGHT,

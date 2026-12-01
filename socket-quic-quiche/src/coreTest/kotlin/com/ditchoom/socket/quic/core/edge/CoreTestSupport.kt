@@ -72,7 +72,7 @@ internal suspend fun connectCore(
         options = if (options.sessionStore === QuicSessionStore.Default) options.copy(sessionStore = QuicSessionStore.NotKept) else options,
         factory = factory,
         api = api,
-        timeout = timeout,
+        deadline = ConnectDeadline.after(timeout),
         readPolicy = ReadPolicy.Bounded(10.seconds),
         writePolicy = WritePolicy.Bounded(10.seconds),
         wrapIo = wrapIo,

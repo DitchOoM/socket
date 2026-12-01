@@ -10,6 +10,7 @@ import com.ditchoom.socket.quic.QuicCloseException
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.core.conn.MismatchResponse
 import com.ditchoom.socket.quic.core.demux.withCoreEchoServer
+import com.ditchoom.socket.quic.core.edge.ConnectDeadline
 import com.ditchoom.socket.quic.core.edge.CoreClient
 import com.ditchoom.socket.quic.core.edge.coreConnect
 import com.ditchoom.socket.quic.core.edge.coreTestOptions
@@ -293,7 +294,7 @@ class SharedClientLoopTests {
             options = coreTestOptions,
             factory = BufferFactory.Default,
             api = loadQuicheApi(),
-            timeout = 20.seconds,
+            deadline = ConnectDeadline.after(20.seconds),
             readPolicy = ReadPolicy.Bounded(20.seconds),
             writePolicy = WritePolicy.Bounded(20.seconds),
             wrapIo = wrapIo,

@@ -166,7 +166,7 @@ class CoreConnectSetupFailureTests {
                                 options = coreTestOptions.copy(trace = capture, networkMonitor = NetworkMonitorSource.Supplied(monitor)),
                                 factory = factory,
                                 api = api,
-                                timeout = 10.seconds,
+                                deadline = ConnectDeadline.after(10.seconds),
                                 readPolicy = ReadPolicy.Bounded(10.seconds),
                                 writePolicy = WritePolicy.Bounded(10.seconds),
                                 wrapIo = wrapIo,

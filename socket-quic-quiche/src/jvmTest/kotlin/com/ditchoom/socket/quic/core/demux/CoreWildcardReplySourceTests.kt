@@ -5,6 +5,7 @@ import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.RouteSource
+import com.ditchoom.socket.quic.core.edge.ConnectDeadline
 import com.ditchoom.socket.quic.core.edge.coreConnect
 import com.ditchoom.socket.quic.core.edge.coreTestOptions
 import com.ditchoom.socket.quic.core.edge.echoOver
@@ -52,7 +53,7 @@ class CoreWildcardReplySourceTests {
                         options = coreTestOptions,
                         factory = BufferFactory.network(),
                         api = platformQuicheApi(),
-                        timeout = 10.seconds,
+                        deadline = ConnectDeadline.after(10.seconds),
                         readPolicy = ReadPolicy.Bounded(10.seconds),
                         writePolicy = WritePolicy.Bounded(10.seconds),
                         loops = loops,

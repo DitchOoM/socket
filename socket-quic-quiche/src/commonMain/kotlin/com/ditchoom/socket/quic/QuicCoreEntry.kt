@@ -5,6 +5,7 @@ import com.ditchoom.buffer.flow.AddressedDatagramChannel
 import com.ditchoom.buffer.flow.ExperimentalDatagramApi
 import com.ditchoom.socket.SocketUnknownHostException
 import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.quic.core.edge.ConnectDeadline
 import com.ditchoom.socket.quic.core.edge.CoreQuicConnection
 import com.ditchoom.socket.quic.core.edge.connectOnTheCore
 import com.ditchoom.socket.quic.core.edge.connectOverLent
@@ -132,7 +133,7 @@ private suspend fun connected(
     timeout: Duration,
 ): QuicConnect<CoreQuicConnection> =
     answered {
-        connectOnTheCore(peer, options, transport, timeout, BufferFactory.network(), loops = sharedLoops())
+        connectOnTheCore(peer, options, transport, ConnectDeadline.after(timeout), BufferFactory.network(), loops = sharedLoops())
     }
 
 /**
@@ -151,7 +152,7 @@ suspend fun connectQuicOnCore(
     timeout: Duration,
 ): QuicConnect<QuicConnection> =
     answered {
-        connectOverLent(channel, peer, serverName, options, timeout, BufferFactory.network(), sharedLoops())
+        connectOverLent(channel, peer, serverName, options, ConnectDeadline.after(timeout), BufferFactory.network(), sharedLoops())
     }
 
 /**

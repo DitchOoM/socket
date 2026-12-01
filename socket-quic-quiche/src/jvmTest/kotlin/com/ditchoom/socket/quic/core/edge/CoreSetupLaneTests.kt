@@ -103,7 +103,7 @@ class CoreSetupLaneTests {
             options = coreTestOptions,
             factory = BufferFactory.network(),
             api = platformQuicheApi(),
-            timeout = 10.seconds,
+            deadline = ConnectDeadline.after(10.seconds),
             readPolicy = ReadPolicy.Bounded(10.seconds),
             writePolicy = WritePolicy.Bounded(10.seconds),
             loops = loops,

@@ -39,7 +39,7 @@ internal suspend fun lentClient(
         options = coreTestOptions.copy(sessionStore = QuicSessionStore.NotKept),
         factory = BufferFactory.network(),
         api = platformQuicheApi(),
-        timeout = LENT_WAIT,
+        deadline = ConnectDeadline.after(LENT_WAIT),
         readPolicy = ReadPolicy.Bounded(LENT_WAIT),
         writePolicy = WritePolicy.Bounded(LENT_WAIT),
         loops = loops,

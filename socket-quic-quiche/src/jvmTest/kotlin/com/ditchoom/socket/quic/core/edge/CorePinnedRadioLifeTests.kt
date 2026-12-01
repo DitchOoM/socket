@@ -120,7 +120,15 @@ class CorePinnedRadioLifeTests {
                         "localhost",
                     )
                 val won =
-                    connectOnTheCore(peer, pinnedWifi, TransportConfig(), RIG_WAIT, BufferFactory.network(), radios.source, jdkLoops)
+                    connectOnTheCore(
+                        peer,
+                        pinnedWifi,
+                        TransportConfig(),
+                        ConnectDeadline.after(RIG_WAIT),
+                        BufferFactory.network(),
+                        radios.source,
+                        jdkLoops,
+                    )
                 val winner = assertIs<QuicConnect.Connected<CoreQuicConnection>>(won).value
                 radios.awaitRelease()
                 assertEquals(1, radios.releases, "the losing candidate's request is let go; the winner's is held")
@@ -227,7 +235,7 @@ class CorePinnedRadioLifeTests {
                             api =
                                 com.ditchoom.socket.quic
                                     .loadQuicheApi(),
-                            timeout = RIG_WAIT,
+                            deadline = ConnectDeadline.after(RIG_WAIT),
                             readPolicy = ReadPolicy.Bounded(RIG_WAIT),
                             writePolicy = WritePolicy.Bounded(RIG_WAIT),
                             ride = ClientRide.Lent(lentChannelOf(shared.quic)),

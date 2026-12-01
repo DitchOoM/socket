@@ -55,7 +55,7 @@ class CoreConnectMemoryOwnerTests {
                             options = coreTestOptions,
                             factory = factory,
                             api = platformQuicheApi(),
-                            timeout = 60.seconds,
+                            deadline = ConnectDeadline.after(60.seconds),
                             readPolicy = ReadPolicy.Bounded(10.seconds),
                             writePolicy = WritePolicy.Bounded(10.seconds),
                             wrapIo = { io -> FirstSendHeld(io, loopThread, cancelled) },

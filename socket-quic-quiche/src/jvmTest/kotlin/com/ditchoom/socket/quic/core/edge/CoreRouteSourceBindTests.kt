@@ -72,7 +72,7 @@ class CoreRouteSourceBindTests {
                 options = coreTestOptions,
                 factory = BufferFactory.Default,
                 api = loadQuicheApi(),
-                timeout = WAIT,
+                deadline = ConnectDeadline.after(WAIT),
                 readPolicy = ReadPolicy.Bounded(WAIT),
                 writePolicy = WritePolicy.Bounded(WAIT),
                 wrapIo = opened::wrap,

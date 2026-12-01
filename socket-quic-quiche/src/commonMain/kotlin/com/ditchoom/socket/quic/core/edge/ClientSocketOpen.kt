@@ -17,8 +17,7 @@ import com.ditchoom.socket.quic.core.udp.SocketBuffers
 import com.ditchoom.socket.quic.core.udp.SocketPeer
 import com.ditchoom.socket.quic.toPathKey
 import com.ditchoom.socket.udp.UdpSocket
-import kotlinx.coroutines.withTimeout
-import kotlin.time.Duration
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Where a client's first socket goes: the peer, the route to it, and what bounds the open. */
 internal class FirstSocketAsk(
@@ -28,7 +27,7 @@ internal class FirstSocketAsk(
     val peerKey: PathKey,
     val route: UdpSocketChannelFactory,
     val routeSource: suspend (UdpSocketChannelFactory) -> RouteSource,
-    val timeout: Duration,
+    val deadline: ConnectDeadline,
 )
 
 /**
@@ -57,7 +56,9 @@ internal suspend fun openClientSocket(
             val bind = UdpSocket.resolve(bindHost, 0).toPathKey()
             openStackSocket(running.io, memory, bind, SocketPeer.Connected(ask.peerKey), buffers, batching, CLIENT_BATCH, pin)
         }
-        is ClientRide.NetworkFramework -> withTimeout(ask.timeout) { ride.connector.connect(ask.host, ask.port, pin) }
+        is ClientRide.NetworkFramework ->
+            withTimeoutOrNull(ask.deadline.remaining()) { ride.connector.connect(ask.host, ask.port, pin) }
+                ?: raise(Raised.ConnEnded(ask.deadline.passedBeforeAnySend()), QuicCloseCircumstance.HandshakeFailed)
         is ClientRide.Lent -> ride.socketTo(ask.peer, ask.peerKey, factory)
     }
 

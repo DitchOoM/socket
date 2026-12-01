@@ -7,7 +7,6 @@ import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.use
 import com.ditchoom.socket.networkId
-import com.ditchoom.socket.quic.HandshakeBudget
 import com.ditchoom.socket.quic.LocalEndpointSupport
 import com.ditchoom.socket.quic.NativeSocketRefusal
 import com.ditchoom.socket.quic.QUIC_ISSUED_CONN_ID_LEN
@@ -47,8 +46,7 @@ import com.ditchoom.socket.udp.SocketAddressCodec
 import com.ditchoom.socket.udp.UdpSocket
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
-import kotlin.time.Duration
-import kotlin.time.TimeSource
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Connects to [host]:[port] (an address literal) on the run-to-completion core and returns once the handshake
@@ -66,7 +64,7 @@ internal suspend fun coreConnect(
     options: QuicOptions,
     factory: BufferFactory,
     api: QuicheApi,
-    timeout: Duration,
+    deadline: ConnectDeadline,
     readPolicy: ReadPolicy,
     writePolicy: WritePolicy,
     wrapIo: (DatagramBatchIo) -> DatagramBatchIo = { it },
@@ -87,42 +85,44 @@ internal suspend fun coreConnect(
     ride.pinVerdict(options.migration).orRefuse()
     // A session whose protocol the options do not list fails here too, before a route is asked for.
     clientAlpnOffer(options)
-    val began = TimeSource.Monotonic.markNow()
     val peerHost = peerHostFor(host)
     val unstarted = ClientSetup.Unstarted(EdgeMemory(factory))
     val sized = ride.optionsFor(options.sizedBy(datagramSize))
     // Read once the lane is left: a caller cancelled meanwhile never sees the started client, but must end it.
     var setup: ClientSetup = unstarted
     try {
+        // The wait for the lane is the connect's too: a deadline that passes while the lane is busy ends the connect.
         val started =
-            OnSetupLane.run {
-                connectOnLane(
-                    host,
-                    peerHost,
-                    port,
-                    serverName,
-                    sized,
-                    unstarted.memory,
-                    factory,
-                    api,
-                    timeout,
-                    readPolicy,
-                    writePolicy,
-                    wrapIo,
-                    loops,
-                    buffers,
-                    flight,
-                    routeSource,
-                    batching,
-                    ride,
-                    tokens,
-                    mismatch,
-                    access,
-                    radios,
-                    moved = { setup = it },
-                )
-            }
-        val client = started.established(serverName, sized, HandshakeBudget(timeout, began))
+            withTimeoutOrNull(deadline.remaining()) {
+                OnSetupLane.run {
+                    connectOnLane(
+                        host,
+                        peerHost,
+                        port,
+                        serverName,
+                        sized,
+                        unstarted.memory,
+                        factory,
+                        api,
+                        deadline,
+                        readPolicy,
+                        writePolicy,
+                        wrapIo,
+                        loops,
+                        buffers,
+                        flight,
+                        routeSource,
+                        batching,
+                        ride,
+                        tokens,
+                        mismatch,
+                        access,
+                        radios,
+                        moved = { setup = it },
+                    )
+                }
+            } ?: raise(Raised.ConnEnded(deadline.passedBeforeAnySend()), QuicCloseCircumstance.HandshakeFailed)
+        val client = started.established(serverName, sized, deadline.budget())
         return client.also { setup = ClientSetup.Established }
     } finally {
         setup.endFailed()
@@ -139,7 +139,7 @@ private suspend fun OnSetupLane.connectOnLane(
     memory: EdgeMemory,
     factory: BufferFactory,
     api: QuicheApi,
-    timeout: Duration,
+    deadline: ConnectDeadline,
     readPolicy: ReadPolicy,
     writePolicy: WritePolicy,
     wrapIo: (DatagramBatchIo) -> DatagramBatchIo,
@@ -177,8 +177,8 @@ private suspend fun OnSetupLane.connectOnLane(
         }
     val seated = ClientSetup.Seated(memory, running.loop)
     moved(seated)
-    val pin = firstPinOf(options.migration, radios, timeout, memory)
-    val ask = FirstSocketAsk(host, port, peer, peerKey, route, routeSource, timeout)
+    val pin = firstPinOf(options.migration, radios, deadline.remaining(), memory)
+    val ask = FirstSocketAsk(host, port, peer, peerKey, route, routeSource, deadline)
     val socket = openClientSocket(ride, ask, pin, running, memory, buffers, batching, access, factory)
     val opened = ClientSetup.Opened(seated, socket)
     moved(opened)
@@ -186,7 +186,7 @@ private suspend fun OnSetupLane.connectOnLane(
     val monitor = resolveNetworkMonitor(options.networkMonitor)
     val sight = sightOf(pin, monitor, running.loop.clock)
     val openedOn = pin.networkOr(monitor.state.value.networkId)
-    val handshake = clientHandshakeRule(options, linkClassOf(openedOn), timeout)
+    val handshake = clientHandshakeRule(options, linkClassOf(openedOn), deadline.remaining())
     val peerSockAddr = codec.encodeToNative(peer, factory)
     moved(ClientSetup.PeerEncoded(opened, peerSockAddr))
     val localSockAddr = local.encodeToNative(factory)

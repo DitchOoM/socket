@@ -12,6 +12,7 @@ import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.ScopedReadResult
 import com.ditchoom.socket.quic.core.conn.MismatchResponse
 import com.ditchoom.socket.quic.core.demux.withCoreStreamServer
+import com.ditchoom.socket.quic.core.edge.ConnectDeadline
 import com.ditchoom.socket.quic.core.edge.EdgeEnd
 import com.ditchoom.socket.quic.core.edge.coreConnect
 import com.ditchoom.socket.quic.core.edge.openStream
@@ -103,7 +104,7 @@ class CoreClientAgainstServerTests {
                 options = options,
                 factory = BufferFactory.Default,
                 api = loadQuicheApi(),
-                timeout = 10.seconds,
+                deadline = ConnectDeadline.after(10.seconds),
                 readPolicy = ReadPolicy.Bounded(10.seconds),
                 writePolicy = WritePolicy.Bounded(10.seconds),
             )
