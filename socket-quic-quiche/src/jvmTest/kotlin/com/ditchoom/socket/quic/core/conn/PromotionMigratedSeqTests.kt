@@ -1,10 +1,7 @@
 package com.ditchoom.socket.quic.core.conn
 
-import com.ditchoom.socket.quic.MigrateOutcome
 import com.ditchoom.socket.quic.QuichePathEventType
-import com.ditchoom.socket.quic.core.conn.PromotionIds.NEW_ID
 import com.ditchoom.socket.quic.core.conn.PromotionIds.OTHER
-import com.ditchoom.socket.quic.core.conn.PromotionIds.OTHER_ID
 import com.ditchoom.socket.quic.core.conn.PromotionIds.PAST_DARK
 import com.ditchoom.socket.quic.core.path.MoveWanted
 import com.ditchoom.socket.quic.core.path.SocketAsk
@@ -12,17 +9,8 @@ import com.ditchoom.socket.quic.core.time.RttPrior
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/** Which destination ids a client retires when quiche migrates it, on a [PromotionFixture]. */
+/** When quiche migrates a client whose path validated, and which ids that retires, on a [PromotionFixture]. */
 class PromotionMigratedSeqTests {
-    /** quiche migrates on another id than the probe linked: the probe's id is left linked to no path, so it is retired. */
-    @Test
-    fun aMigrationOnAnotherIdThanTheProbesRetiresTheProbesId() {
-        val f = PromotionFixture()
-        f.stub.connMigrateOutcomes.addLast(MigrateOutcome.Migrated(OTHER_ID))
-        f.migrate()
-        assertEquals(listOf(NEW_ID), f.stub.retiredDcids, "the probe's id stayed linked to no path")
-    }
-
     /** The path validates in the same wake its validation would be abandoned: the verdict is read first, and quiche migrates. */
     @Test
     fun aPathValidatedInTheWakeItsDeadlineFallsDueIsMigratedTo() {

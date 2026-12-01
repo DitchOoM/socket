@@ -144,10 +144,7 @@ internal class MoveValidation(
         return PathStep.ProbeFailed
     }
 
-    /**
-     * quiche migrates to [to]'s validated path, and the loop is asked to promote its socket; one it refuses is retried.
-     * [id] is the destination id the probe linked, retired when quiche migrates on another.
-     */
+    /** quiche migrates to [to]'s validated path, and the loop is asked to promote its socket; one it refuses is retried. */
     private fun migrate(
         now: Nanos,
         from: Linked,
@@ -158,8 +155,6 @@ internal class MoveValidation(
     ): PathStep =
         when (val migrated = peer.migrate(to)) {
             is MigrateOutcome.Migrated -> {
-                // quiche names the id it migrated on; the id the probe linked, if another, is left to no path.
-                if (id is LinkedId.Seq && id.seq != migrated.dcidSeq) q.retire(id.seq)
                 costs.promote(to.socket)
                 state.stands(Move.Landing(from, Linked(to, migrated.dcidSeq), toward))
                 silence.migrated(now)

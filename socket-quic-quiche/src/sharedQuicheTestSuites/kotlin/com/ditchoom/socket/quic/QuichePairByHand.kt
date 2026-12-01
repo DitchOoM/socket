@@ -412,26 +412,32 @@ internal class QuichePairByHand private constructor(
         atMost: Int = Int.MAX_VALUE,
     ) {
         var issued = 0
-        while (issued++ < atMost && at(lead(conn)) { api.connScidsLeft(conn) } > 0L) {
-            val scid = generateScid(bufferFactory, cidRandom)
-            val token = bufferFactory.allocate(STATELESS_RESET_TOKEN_LEN)
-            repeat(STATELESS_RESET_TOKEN_LEN) { token.writeByte(cidRandom.nextInt(256).toByte()) }
-            token.resetForRead()
-            val rc =
-                at(lead(conn)) {
-                    api.connNewScid(
-                        conn,
-                        scid.nativeMemoryAccess!!.nativeAddress.toLong(),
-                        QUIC_ISSUED_CONN_ID_LEN,
-                        token.nativeMemoryAccess!!.nativeAddress.toLong(),
-                        true,
-                        seqOut.nativeMemoryAccess!!.nativeAddress.toLong(),
-                    )
-                }
-            scid.freeNativeMemory()
-            token.freeNativeMemory()
-            check(rc >= 0) { "quiche_conn_new_scid answered $rc" }
-        }
+        while (issued++ < atMost && at(lead(conn)) { api.connScidsLeft(conn) } > 0L) issueCid(conn)
+    }
+
+    /**
+     * [conn] issues its peer one more connection ID. With none left to issue, quiche makes room by raising the frame's
+     * Retire Prior To past [conn]'s oldest id still in use, which the peer must retire (RFC 9000 §5.1.2).
+     */
+    fun issueCid(conn: QuicheConn) {
+        val scid = generateScid(bufferFactory, cidRandom)
+        val token = bufferFactory.allocate(STATELESS_RESET_TOKEN_LEN)
+        repeat(STATELESS_RESET_TOKEN_LEN) { token.writeByte(cidRandom.nextInt(256).toByte()) }
+        token.resetForRead()
+        val rc =
+            at(lead(conn)) {
+                api.connNewScid(
+                    conn,
+                    scid.nativeMemoryAccess!!.nativeAddress.toLong(),
+                    QUIC_ISSUED_CONN_ID_LEN,
+                    token.nativeMemoryAccess!!.nativeAddress.toLong(),
+                    true,
+                    seqOut.nativeMemoryAccess!!.nativeAddress.toLong(),
+                )
+            }
+        scid.freeNativeMemory()
+        token.freeNativeMemory()
+        check(rc >= 0) { "quiche_conn_new_scid answered $rc" }
     }
 
     /** The client probes the path from its [endpoint] to the server. */
