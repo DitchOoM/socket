@@ -338,6 +338,8 @@ class CoreNativeCrossingTests {
                     Law.atMost("recvInfoFree", n("recvInfoFree"), n("connFree"), slack),
                     // Whether the peer's close arrived: asked once in a turn that handed quiche a datagram.
                     Law.atMost("connIsDraining", n("connIsDraining"), minOf(turns, datagrams), slack),
+                    // Whether the peer retired an id of ours: asked once in a turn after datagrams arrived (nothing retired here).
+                    Law.atMost("connRetiredScids", n("connRetiredScids"), minOf(turns, datagrams), slack),
                     // One per packet written, and one that finds quiche dry per turn and per full hand-off refilled.
                     Law.atMost(
                         "connSend",

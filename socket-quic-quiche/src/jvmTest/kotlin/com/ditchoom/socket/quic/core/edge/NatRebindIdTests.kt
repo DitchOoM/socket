@@ -4,9 +4,11 @@ import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.QuicheConn
 import com.ditchoom.socket.quic.QuicheRecvInfo
 import com.ditchoom.socket.quic.StandbyLink
+import com.ditchoom.socket.quic.core.time.RttPrior
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNotEquals
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -32,6 +34,52 @@ class NatRebindIdTests {
                     assertIs<EdgeEnd.Open>(pair.client.connection.end(), "rebind $n ended the connection")
                 }
                 assertEquals(before, free(), "the paths the server left still hold the client's ids")
+            } finally {
+                echo.cancel()
+            }
+        }
+    }
+
+    /** Each id the server retires is replaced: a peer that rebinds again and again keeps the client's ids spare. */
+    @Test
+    fun theClientReplacesEachIdTheServerRetires() {
+        val server = ServerConn()
+        VirtualPair.with(STANDBY_OPTIONS.copy(standbyLink = StandbyLink.OnDemand), serverApi = { server.over(it) }) { pair ->
+            val run = StandbyRun(pair, ScriptedStandby())
+            val echo = run.echoing(this)
+            try {
+                pair.runFor(5.seconds)
+                assertEquals(0L, pair.clientScidsLeft(), "the client holds ids it may issue and has not, before any rebind")
+                val spare = server.spareIds()
+                repeat(REBINDS) { n ->
+                    pair.natSees = { key -> key.copy(lo = REBOUND_HOST + n) }
+                    pair.runFor(5.seconds)
+                }
+                assertEquals(spare, server.spareIds(), "the client left the ids the server retired unreplaced")
+                assertEquals(0L, pair.clientScidsLeft(), "the client holds ids it may issue and has not")
+            } finally {
+                echo.cancel()
+            }
+        }
+    }
+
+    /** After the NAT rebound the client past its id limit, a move of the client's own still finds an id and lands. */
+    @Test
+    fun aMoveAfterManyRebindsStillMigrates() {
+        VirtualPair.with(STANDBY_OPTIONS.copy(standbyLink = StandbyLink.OnDemand)) { pair ->
+            val run = StandbyRun(pair, ScriptedStandby())
+            val echo = run.echoing(this)
+            try {
+                pair.runFor(5.seconds)
+                repeat(REBINDS) { n ->
+                    pair.natSees = { key -> key.copy(lo = REBOUND_HOST + n) }
+                    pair.runFor(5.seconds)
+                }
+                val before = run.carried.ticket
+                pair.client.parts.migrate(ANY_V4, RttPrior.CONFIGURED, pair.freshNetwork())
+                pair.runFor(10.seconds)
+                assertIs<EdgeEnd.Open>(pair.client.connection.end(), "the move ended the connection")
+                assertNotEquals(before, run.carried.ticket, "the move found no id to probe its path on")
             } finally {
                 echo.cancel()
             }

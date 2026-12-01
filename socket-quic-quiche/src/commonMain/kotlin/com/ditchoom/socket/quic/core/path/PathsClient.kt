@@ -142,7 +142,7 @@ internal class ClientPaths(
 
     /**
      * Each serve with the connection in [life]: a move waiting for a spare id goes once one came ([holdTurn]), and a
-     * move's path is validated ([MoveValidation]) until the close point, after which nothing is probed or migrated.
+     * move's path is validated ([MoveValidation]) and the ids the peer retired are replaced until the close point.
      */
     fun step(
         now: Nanos,
@@ -150,7 +150,7 @@ internal class ClientPaths(
     ): PathStep {
         if (holdTurn(life) == HoldTurn.Runs && hold.step(now) == PathStep.NoUsablePath) return PathStep.NoUsablePath
         return when (life) {
-            is Life.Running -> validation.step(now)
+            is Life.Running -> validation.step(now).also { costs.replaceRetired(ears.arrivals()) }
             is Life.Closing, is Life.Over -> PathStep.Steady
         }
     }

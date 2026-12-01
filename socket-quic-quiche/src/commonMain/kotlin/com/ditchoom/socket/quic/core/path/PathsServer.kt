@@ -111,6 +111,10 @@ internal class ServerPaths(
     /** The index of the peer address the last datagram came from. */
     private var latest = 0
 
+    /** The datagrams the peer sent here in all, and how many it had when the ids it retired were last looked for. */
+    private var arrived = 0L
+    private var lookedAt = 0L
+
     init {
         peers.add(PeerAddr(peerKey, q.api.decodePathKey(first.peer.address), first.recvInfo, firstTo, Made.ByEdge))
     }
@@ -123,6 +127,7 @@ internal class ServerPaths(
 
     /** What quiche is told about a datagram that came from [from]: a peer address not seen before is followed. */
     fun recvInfo(from: PathKey): RecvFrom {
+        arrived++
         for (i in peers.indices) {
             if (peers[i].from == from) {
                 latest = i
@@ -159,9 +164,12 @@ internal class ServerPaths(
         for (id in spare) ids.issue(q, id)
     }
 
-    /** Reads the ids the peer retired, for the loop to stop routing, and quiche's path events while a peer address is validated. */
+    /**
+     * Reads the ids the peer retired, for the loop to stop routing, once datagrams arrived since the last look (a
+     * RETIRE_CONNECTION_ID comes in one), and quiche's path events while a peer address is validated.
+     */
     fun step() {
-        val gone = if (peers.size == 1) emptyList() else retiredIds.read(q)
+        val gone = if (arrived == lookedAt) emptyList() else retiredIds.read(q).also { lookedAt = arrived }
         if (gone.isNotEmpty()) {
             retired.add(gone)
             // What the peer let go quiche may issue again: the loop routes new ids before they are handed over.
