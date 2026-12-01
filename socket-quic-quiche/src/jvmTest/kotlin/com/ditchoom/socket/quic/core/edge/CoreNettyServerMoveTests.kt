@@ -3,21 +3,27 @@ package com.ditchoom.socket.quic.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.socket.quic.NettyQuicEchoServer
+import com.ditchoom.socket.quic.PathDelayRelay
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.loadQuicheApi
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
 import io.netty.handler.codec.quic.QuicPathEvent
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
+import java.net.InetSocketAddress
 import kotlin.random.Random
+import kotlin.test.Ignore
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -54,6 +60,16 @@ class CoreNettyServerMoveTests {
             }
             client.connection.close(QuicError.NoError)
         }
+
+    /** A stream with its bytes in flight when the client moves comes back byte-exact, and Netty follows the client. */
+    @Ignore // PENDING the left socket's bounded receive-only drain: red until then (Netty's in-flight data dies with the socket).
+    @Test
+    fun aStreamStaysByteExactAcrossAMoveAgainstANettyServer() = movesMidStream(Duration.ZERO)
+
+    /** The same with 15 ms each way: a packet sent on the old path is still in flight when the client moves. */
+    @Ignore // PENDING the left socket's bounded receive-only drain: red until then (Netty's in-flight data dies with the socket).
+    @Test
+    fun aStreamStaysByteExactAcrossAMoveAgainstANettyServerOnAPathWithARoundTripTime() = movesMidStream(15.milliseconds)
 
     /**
      * More moves than the client's own `active_connection_id_limit`, against a server that allows eight ids: each path the
@@ -97,6 +113,36 @@ class CoreNettyServerMoveTests {
             assertContentEquals(payload, echoOver(client.connection.openStream(), payload), "the echo after the second move")
             assertEquals(EdgeEnd.Open, client.connection.end(), "the connection lives: ${client.pathMarks()}")
             client.connection.close(QuicError.NoError)
+        }
+
+    private fun movesMidStream(oneWay: Duration) =
+        netty(NETTY_DEFAULT_ID_LIMIT) { server ->
+            val relay = if (oneWay > Duration.ZERO) PathDelayRelay(InetSocketAddress("127.0.0.1", server.port), oneWay) else null
+            try {
+                val mover = RouteMover()
+                val port = relay?.port ?: server.port
+                val client = connectMoving(mover, port, CLIENT_OPTIONS, api = loadQuicheApi(), factory = BufferFactory.Default)
+                assertContentEquals(WARM, echoOver(client.connection.openStream(), WARM))
+                val before = server.peers()
+
+                val payload = Random(1).nextBytes(AFTER_MOVE_BYTES)
+                val stream = client.connection.openStream()
+                val echo = async { echoOver(stream, payload) }
+                mover.move()
+                client.awaitMigrations(1)
+                assertContentEquals(payload, withTimeout(MOVE_WAIT) { echo.await() }, "every byte written came back, in order")
+
+                eventually({ "Netty never reported the move: ${server.pathEvents()}" }) {
+                    server.pathEvents().any { it is QuicPathEvent.PeerMigrated }
+                }
+                eventually({ "Netty never moved the connection off $before: peers ${server.peers()}" }) {
+                    server.peers().size == 1 && server.peers() != before
+                }
+                assertContentEquals(WARM, echoOver(client.connection.openStream(), WARM), "a stream on the new path")
+                client.connection.close(QuicError.NoError)
+            } finally {
+                relay?.close()
+            }
         }
 
     private fun netty(
