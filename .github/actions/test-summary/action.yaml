@@ -1,0 +1,50 @@
+name: "Test summary"
+description: >-
+  Write the job's JUnit results to the job summary: a verdict, the failed tests with a rerun command
+  and the head of each message, flaky tests, skip reasons and per-task totals. Call it with
+  `if: ${{ !cancelled() }}` after the test steps; it never fails the job.
+
+# The work is .github/scripts/junit-summary.py (tested by tests/junit-summary.test.sh). It reads every
+# build/test-results and build/outputs/androidTest-results XML under the workspace, Kotlin/Native and
+# the iOS simulator included, and also leaves junit-summary.json in build/test-results/, which the jobs'
+# existing `**/build/test-results/` uploads carry.
+
+inputs:
+  title:
+    description: "The job's name, in the summary heading."
+    required: true
+  artifact:
+    description: "Name of the artifact that holds this job's reports, printed under each failure."
+    required: false
+    default: ""
+  status:
+    description: "Pass `${{ job.status }}`, so a job that failed outside the tests is not read as a pass."
+    required: false
+    default: ""
+  skip-inventory:
+    description: "Also run the skip-inventory action. Pass false when the job already has its own step."
+    required: false
+    default: "true"
+
+runs:
+  using: "composite"
+  steps:
+    - name: Summarise test results
+      shell: bash
+      env:
+        TITLE: ${{ inputs.title }}
+        ARTIFACT: ${{ inputs.artifact }}
+        STATUS: ${{ inputs.status }}
+        LANE: ${{ runner.os }}-${{ runner.arch }}
+      run: |
+        set +e
+        py=python3
+        command -v "$py" >/dev/null 2>&1 || py=python
+        out="${GITHUB_STEP_SUMMARY:-/dev/stdout}"
+        "$py" -I "$GITHUB_ACTION_PATH/../../scripts/junit-summary.py" --root "$GITHUB_WORKSPACE" \
+          --title "$TITLE" --lane "$LANE" --artifact "$ARTIFACT" --status "$STATUS" \
+          --json-out "$GITHUB_WORKSPACE/build/test-results/junit-summary.json" >> "$out" \
+          || echo "::warning title=Test summary::junit-summary.py failed; the job summary has no test table"
+        exit 0
+    - uses: ./.github/actions/skip-inventory
+      if: ${{ inputs.skip-inventory == 'true' && !cancelled() }}

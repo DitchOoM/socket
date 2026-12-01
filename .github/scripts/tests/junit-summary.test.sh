@@ -25,6 +25,13 @@ place android-skip.xml "$fx/mod-b/build/outputs/androidTest-results/connected/de
 place broken.xml "$fx/mod-b/build/outputs/androidTest-results/connected/debug/TEST-broken.xml"
 place js-pass.xml "$tmp/green/m/build/test-results/jvmTest/TEST-js.xml"
 mkdir -p "$tmp/empty"
+mkdir -p "$fx/mod-a/build/core-flight" "$fx/mod-a/build/jvm-logs" "$fx/mod-a/build/flight-recordings"
+: >"$fx/mod-a/build/core-flight/EchoTests-echoesLarge.trace"
+: >"$fx/mod-a/build/jvm-logs/hs_err_pid123.log"
+: >"$fx/mod-a/build/flight-recordings/timesOut-1.rec"
+echo '{"test":"com.ditchoom.socket.EchoTests.timesOut","lane":"x","files":["mod-a/build/flight-recordings/timesOut-1.rec"]}' >"$fx/mod-a/build/flight-recordings/manifest.jsonl"
+printf '%s\n' '{"name":"test-reports-jvm","id":11}' '{"name":"core-flight-linux-x64","id":12}' '{"name":"core-flight-macos-arm64","id":14}' '{"name":"native-crash-linux","id":13}' >"$tmp/artifacts.jsonl"
+run=https://github.com/o/r/actions/runs/9
 
 expect() { # <name> <output> <line-that-must-appear>
   if grep -qF -- "$3" <<<"$2"; then
@@ -43,7 +50,7 @@ refute() { # <name> <output> <text-that-must-not-appear>
   fi
 }
 
-out="$(python3 "$script" --root "$fx" --title "Linux JVM" --lane Linux-X64 --artifact test-reports-jvm --json-out "$tmp/out/summary.json")"
+out="$(python3 "$script" --root "$fx" --title "Linux JVM" --lane Linux-X64 --artifact test-reports-jvm --json-out "$tmp/out/summary.json" --artifacts-file "$tmp/artifacts.jsonl" --run-url $run --job-url $run/job/5)"
 expect "heading" "$out" "## ❌ Linux JVM — 2 failed"
 expect "counts sentence" "$out" "✅ 5 passed, ❌ 2 failed, ⏭️ 2 skipped, ⚠️ 1 flaky in 5s across 3 Gradle task(s)."
 expect "failure id is the qualified id" "$out" "<code>com.ditchoom.socket.EchoTests.echoesLarge</code> · mod-a · jvmTest"
@@ -58,6 +65,12 @@ expect "right-aligned numbers" "$out" "---: |"
 expect "legend" "$out" "✅ passed · ❌ failed · ⏭️ skipped"
 expect "unparseable file reported" "$out" "Could not parse"
 expect "json block" "$out" "<summary>machine-readable</summary>"
+expect "flight evidence linked to its artifact" "$out" '- 🔗 flight: [`core-flight-linux-x64`](https://github.com/o/r/actions/runs/9/artifacts/12) · `mod-a/build/core-flight/EchoTests-echoesLarge.trace`'
+expect "manifest evidence for its test" "$out" '`mod-a/build/flight-recordings/timesOut-1.rec`'
+expect "job-level evidence section" "$out" "### Evidence (1)"
+expect "crash log linked" "$out" '- 🔗 crash: [`native-crash-linux`](https://github.com/o/r/actions/runs/9/artifacts/13) · `mod-a/build/jvm-logs/hs_err_pid123.log`'
+expect "job log link" "$out" "[Job log](https://github.com/o/r/actions/runs/9/job/5)"
+expect "artifact link" "$out" '[`test-reports-jvm`](https://github.com/o/r/actions/runs/9/artifacts/11)'
 refute "a pass is not a failure entry" "$out" "echoesOneByte"
 first_section="$(grep -n '^### ' <<<"$out" | head -1)"
 expect "failures come first" "$first_section" "Failures (2)"
@@ -68,8 +81,11 @@ assert d["schema"] == 1 and d["verdict"] == "failed" and d["lane"] == "Linux-X64
 assert d["totals"] == {"passed": 5, "failed": 2, "skipped": 2, "flaky": 1, "seconds": 5.1}, d["totals"]
 f = d["failures"][0]
 assert f["id"] == "com.ditchoom.socket.EchoTests.echoesLarge" and f["task"] == "jvmTest" and f["artifact"] == "test-reports-jvm"
-assert set(f) == {"id", "module", "task", "lane", "message_head", "artifact", "rerun"}
+assert set(f) == {"id", "module", "task", "lane", "message_head", "artifact", "rerun", "evidence"}
 assert d["failures_omitted"] == 0
+e = f["evidence"][0]
+assert e == {"kind": "flight", "artifact": "core-flight-linux-x64", "artifact_url": "https://github.com/o/r/actions/runs/9/artifacts/12", "path": "mod-a/build/core-flight/EchoTests-echoesLarge.trace"}, e
+assert d["evidence"][0]["kind"] == "crash" and d["job_url"].endswith("/job/5")
 PY
   pass=$((pass + 1))
 else
