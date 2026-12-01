@@ -1153,6 +1153,31 @@ def recorded(result, previous_kind, previous_raw):
     return {"known-failure": "TODO: root cause"}
 
 
+def cell_symbol(verdict, accepted, result, kind):
+    """One matrix cell: ❌ fails the gate, ⏭️ the peer does not support the test, ⚠️ accepted but not a plain pass
+    (known failure, flaky, fingerprinted, passed on retry, stale), ✅ a plain pass."""
+    if not accepted:
+        return "❌"
+    if result == "unsupported":
+        return "⏭️"
+    if result == "failed" or kind in ("known-failure", "flaky") or verdict != "ok":
+        return "⚠️"
+    return "✅"
+
+
+def print_matrix(symbols):
+    """A peer x test table per direction."""
+    for direction in sorted({d for d, _, _ in symbols}):
+        tests = sorted({t for d, _, t in symbols if d == direction})
+        print(f"#### {direction}")
+        print()
+        print("| Peer | " + " | ".join(tests) + " |")
+        print("| --- | " + " | ".join(":---:" for _ in tests) + " |")
+        for peer in sorted({p for d, p, _ in symbols if d == direction}):
+            print(f"| {peer} | " + " | ".join(symbols.get((direction, peer, t), "") for t in tests) + " |")
+        print()
+
+
 def cmd_judge(args):
     stale = "warn"
     record = ""
@@ -1176,6 +1201,7 @@ def cmd_judge(args):
     ran_rows = {(d, p) for d, p, _ in cells}
 
     rows = []
+    symbols = {}
     failing = 0
     for (direction, peer, test), (result, detail) in sorted(cells.items()):
         kind, reason = expectation(exp, direction, peer, test)
@@ -1194,6 +1220,7 @@ def cmd_judge(args):
             accepted = True
         if not accepted:
             failing += 1
+        symbols[(direction, peer, test)] = cell_symbol(verdict, accepted, result, kind)
         rows.append((verdict, direction, peer, test, result, kind, note))
     lanes = {d.split("our-")[0] for d, _ in ran_rows}
     for direction in sorted(exp):
@@ -1214,11 +1241,17 @@ def cmd_judge(args):
         for kind, reason in [expectation(exp, direction, peer, test)]
         if kind in ("known-failure", "flaky") and reason.signature is None
     ]
-    print("## QUIC interop gate")
+    print(f"## {'❌' if failing else '✅'} QUIC interop gate — {'%d failing' % failing if failing else 'all cells as expected'}")
     print()
     print(f"{len(cells)} cells; {failing} failing the gate; stale expectations {'fail' if stale == 'fail' else 'warn'}; "
           f"{len(unproven)} unproven expectations (any failure accepted).")
     print()
+    if symbols:
+        print("### Matrix")
+        print()
+        print_matrix(symbols)
+        print("✅ passed · ❌ fails the gate · ⏭️ peer does not support it · ⚠️ accepted, not a plain pass (known failure, flaky, fingerprinted, retried)")
+        print()
     if noteworthy:
         print("| Verdict | Direction | Peer | Test | Result | Expected | Note |")
         print("| --- | --- | --- | --- | --- | --- | --- |")
