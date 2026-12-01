@@ -12,14 +12,17 @@ import com.ditchoom.socket.quic.HandshakeHoldApi
 import com.ditchoom.socket.quic.MigrationPolicy
 import com.ditchoom.socket.quic.QuicByteStream
 import com.ditchoom.socket.quic.QuicCloseException
+import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicConnectionState
 import com.ditchoom.socket.quic.QuicEarlyDataOutcome
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicOptions
+import com.ditchoom.socket.quic.QuicReceiveStream
 import com.ditchoom.socket.quic.QuicResumption
 import com.ditchoom.socket.quic.QuicResumptionOutcome
 import com.ditchoom.socket.quic.QuicSessionTicket
 import com.ditchoom.socket.quic.QuicSessionTicketState
+import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.QuicStreamOrigin
 import com.ditchoom.socket.quic.ScopedReadResult
 import com.ditchoom.socket.quic.core.conn.MismatchResponse
@@ -30,6 +33,7 @@ import com.ditchoom.socket.quic.core.testing.platformQuicheApi
 import com.ditchoom.socket.quic.core.testing.platformTlsConfig
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.read
+import com.ditchoom.socket.quic.readEach
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -131,6 +135,56 @@ class CoreEarlyDataServerTests {
                 }
             }
         }
+
+    @Test
+    fun theListenersHandlerStartsAtAcceptedEarlyDataAndAnswersAReplaySafeStreamBeforeTheHandshakeCompletes() =
+        coreTest("CoreEarlyDataServerTests.theListenersHandlerStartsAtAcceptedEarlyDataAndAnswersAReplaySafeStreamBeforeTheHandshakeCompletes") {
+            withTimeout(60.seconds) {
+                withHeldServer { server, hold ->
+                    val origins = Channel<QuicStreamOrigin>(Channel.UNLIMITED)
+                    val serving = launch { CoreListener(server).handleConnections { it.answerReplaySafe(origins) } }
+                    try {
+                        val ticket = firstConnection(server.port)
+                        withTimeout(STEP) { origins.receive() }
+
+                        hold.holdHandshakes()
+                        val reply =
+                            earlyReconnect(server.port, ticket) { stream ->
+                                val reply = withTimeoutOrNull(HELD_REPLY) { stream.readToEnd() }
+                                assertTrue(hold.holding, "the reply was awaited while the client's Finished was held")
+                                withTimeout(STEP) { hold.awaitFirstDrop() }
+                                hold.release()
+                                reply
+                            }
+                        assertEquals(
+                            "ack:$EARLY_PAYLOAD",
+                            reply,
+                            "the listener's handler answers a replay-safe early stream while the handshake is incomplete",
+                        )
+                        assertIs<QuicStreamOrigin.Early>(withTimeout(STEP) { origins.receive() })
+                    } finally {
+                        serving.cancel()
+                    }
+                }
+            }
+        }
+
+    /** Answers every request stream with `ack:` and its payload, read without waiting for confirmation. */
+    private suspend fun QuicConnection.answerReplaySafe(origins: Channel<QuicStreamOrigin>) {
+        handleStreams { incoming ->
+            when (incoming) {
+                is QuicStream -> {
+                    val (send, receive) = incoming
+                    receive.markReplaySafe()
+                    val payload = StringBuilder()
+                    receive.readEach { payload.append(it.readString(it.remaining(), Charset.UTF8)) }
+                    origins.send(receive.origin)
+                    send.writeAndFinish(text("ack:$payload"), WritePolicy.Bounded(STREAM_DEADLINE))
+                }
+                is QuicReceiveStream -> incoming.readEach { }
+            }
+        }
+    }
 
     @Test
     fun aHandlerThatDoesNotOptInReadsNoEarlyByteBeforeTheHandshakeIsConfirmed() =
@@ -391,6 +445,9 @@ class CoreEarlyDataServerTests {
         val DEADLINE: Duration = 20.seconds
         val STREAM_DEADLINE: Duration = 20.seconds
         val STEP: Duration = 20.seconds
+
+        /** How long a reply is awaited while the handshake is held: many loopback round trips. */
+        val HELD_REPLY: Duration = 5.seconds
 
         /** The idle timeout that ends the held handshake in the failure test. */
         val SHORT_IDLE: Duration = 2.seconds
