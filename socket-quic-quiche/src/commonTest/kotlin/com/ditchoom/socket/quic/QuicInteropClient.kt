@@ -124,6 +124,9 @@ internal fun interopBaseOptions(streams: InteropStreamLimit = InteropStreamLimit
         alpnProtocols = listOf(HQ),
         verifyPeer = false,
         idleTimeout = 30.seconds,
+        // The runner's loss and corruption tests stretch a handshake over many PTOs: only the idle timeout (and, for the
+        // client, the connect's timeout) ends one, on both sides, as the runner's own endpoints do.
+        handshakePolicy = HandshakePolicy.UntilClosed,
         // A stream read waits as long as the connection lives: the connection's idle timeout, not a
         // per-read bound, decides when a peer has gone quiet, so a slow but live transfer is not failed.
         persistentStreams = true,

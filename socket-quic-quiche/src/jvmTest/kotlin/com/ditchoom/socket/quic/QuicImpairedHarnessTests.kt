@@ -1,9 +1,8 @@
 package com.ditchoom.socket.quic
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
-import com.ditchoom.buffer.flow.ReadResult
-import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.testkit.fault.FaultSchedule
 import com.ditchoom.socket.testsuite.harness.NetworkHarnessScope
 import com.ditchoom.socket.testsuite.harness.withNetworkHarness
@@ -11,7 +10,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
@@ -57,14 +55,11 @@ import kotlin.time.Duration.Companion.seconds
  * and reported as a skip.
  */
 class QuicImpairedHarnessTests {
-    private val bufferFactory = BufferFactory.network()
-
     /**
-     * ⚠️ **The budget that matters is [withQuicConnection]'s, not the idle timeout.** RFC 9000 §10.1
+     * ⚠️ **The budget that matters is the connect's and the reads', not the idle timeout.** RFC 9000 §10.1
      * makes the effective idle timeout the *minimum* of the two endpoints', and `QuicEchoTestServer`
      * advertises 30s — so raising the client's above that changes nothing, and idle never fires here
-     * anyway because PTO probes keep packets arriving. Stated because an earlier revision credited this
-     * knob for headroom that `withQuicConnection(timeout = …)` and the per-read deadlines provide.
+     * anyway because PTO probes keep packets arriving.
      */
     private val quicOptions =
         QuicOptions(
@@ -74,36 +69,39 @@ class QuicImpairedHarnessTests {
         )
 
     /** One stream round trip — the assertion these tests are actually about. */
-    private suspend fun QuicScope.echoOnce(payload: String): String {
-        val stream = openStream()
-        val out = bufferFactory.allocate(payload.length)
-        out.writeString(payload, Charset.UTF8)
-        out.resetForRead()
-        stream.write(out, 60.seconds)
-        out.freeNativeMemory()
-        val read = stream.read(60.seconds)
-        // assertIs, not a NO_DATA sentinel: ReadResult is sealed, and collapsing End/Closed/Reset into
-        // one string would report "expected X but was NO_DATA" and lose which of them it was — on the
-        // failures where the variant is the whole diagnosis.
-        assertIs<ReadResult.Data>(read, "the impaired stream produced $read instead of data")
-        val text = read.buffer.readString(read.buffer.remaining(), Charset.UTF8)
-        read.buffer.freeIfNeeded()
-        stream.close()
-        return text
-    }
+    private suspend fun echoOnce(
+        connection: QuicConnection,
+        payload: String,
+    ): String =
+        connection
+            .openStream { (send, receive) ->
+                val out = connection.bufferFactory.allocate(payload.length)
+                val written =
+                    try {
+                        out.writeString(payload, Charset.UTF8)
+                        out.resetForRead()
+                        send.writeAndFinish(out, WritePolicy.Bounded(60.seconds))
+                    } finally {
+                        out.freeNativeMemory()
+                    }
+                assertEquals<StreamWrite>(StreamWrite.Written, written, "the impaired stream's request was not sent")
+                val text = StringBuilder()
+                // Every variant of the end is kept: collapsing them into one would lose which it was, on the failures
+                // where the variant is the whole diagnosis.
+                val end = receive.readEach { text.append(it.readString(it.remaining(), Charset.UTF8)) }
+                assertEquals<ScopedRead.NoData>(ScopedRead.End.PeerFinished, end, "the impaired stream ended so after '$text'")
+                text.toString()
+            }.getOrElse { throw AssertionError("no stream over the relay: $it") }
 
     /** Run one echo through the relay at [endpointHost]:[endpointPort] and return what came back. */
     private suspend fun echoThroughRelay(
         endpointHost: String,
         endpointPort: Int,
         payload: String,
-    ): String {
-        var echoed = ""
-        withQuicConnection(endpointHost, endpointPort, quicOptions, timeout = 60.seconds) {
-            echoed = echoOnce(payload)
-        }
-        return echoed
-    }
+    ): String =
+        connectQuicOnCore(QuicPeer.Named(endpointHost, endpointPort), quicOptions, TransportConfig(), 60.seconds) {
+            echoOnce(it, payload)
+        }.getOrElse { throw AssertionError("not connected through the relay: $it") }
 
     @Test
     fun aCleanRelayRoundTripsAStream() {

@@ -1,8 +1,10 @@
 package com.ditchoom.socket.quic
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.ditchoom.socket.TransportConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -20,19 +22,15 @@ class AndroidQuicTests {
     }
 
     @Test
-    fun withQuicConnectionThrowsOnUnreachableHost() =
+    fun aConnectToAnUnreachableHostAnswersNotConnected() =
         runBlocking(Dispatchers.IO) {
             val opts = QuicOptions(alpnProtocols = listOf("h3"))
-            // Bogus address — handshake must fail fast (timeout or refusal). The
-            // observable here is just "calling withQuicConnection wires up the
-            // native lib without crashing"; the throw is expected.
-            try {
-                withQuicConnection("192.0.2.1", 443, opts, timeout = 1.seconds) {
-                    assertTrue("Expected timeout/refusal", false)
-                }
-            } catch (_: Throwable) {
-                // Expected.
-            }
+            // A documentation address (RFC 5737) routes nowhere: the connect wires up the native lib, answers why it did
+            // not connect as a value within its timeout, and never runs the block.
+            var ran = false
+            val connect = connectQuicOnCore(QuicPeer.Named("192.0.2.1", 443), opts, TransportConfig(), 1.seconds) { ran = true }
+            assertTrue("a connect to an unreachable host answered $connect", connect is QuicConnect.NotConnected)
+            assertFalse("the block ran for an unreachable host", ran)
         }
 
     @Test
