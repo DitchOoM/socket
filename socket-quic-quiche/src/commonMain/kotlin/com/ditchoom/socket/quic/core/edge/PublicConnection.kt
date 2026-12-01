@@ -40,6 +40,14 @@ import kotlin.time.Duration.Companion.days
  */
 internal suspend fun CoreConnection.public(): CoreQuicConnection {
     established()
+    return settledPublic()
+}
+
+/**
+ * This connection in its public shape from the handshake facts it settled, without waiting for the handshake to
+ * complete: a server's connection is offered once they are, at completion or at its client's accepted 0-RTT.
+ */
+internal suspend fun CoreConnection.settledPublic(): CoreQuicConnection {
     val settled = edge.handshake.filterIsInstance<HandshakeRecord.Settled>().first()
     return CoreQuicConnection(this, QuicHandshakeFacts(settled.negotiatedAlpn, settled.resumption, settled.leaf.toPublic()), codes)
 }
