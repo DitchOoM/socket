@@ -8,17 +8,12 @@
 #
 # Kinds:
 #   ours           a process of this project (`com.ditchoom.*`).
-#   cmd-exit-race  Android 9's `/system/bin/cmd` dying with SIGSEGV on a binder thread right after logging
-#                  `IPCThreadState::self() during shutdown`: its binder thread pool outlives `exit()`, so a
-#                  late binder reference release crashes it after the command has answered. `am`, `pm` and
-#                  `settings` all run `cmd` there, whoever calls them.
 #   other          any other process.
 # Argument: the logcat file (threadtime format).
 named_process_deaths() {
   awk '
     function note(pid) { if (!(pid in seen)) { seen[pid] = 1; order[++n] = pid } }
     $6 == "TestRunner:" && $7 == "started:" { last[$3] = $8 }
-    / W IPCThreadState: Calling IPCThreadState::self\(\) during shutdown/ { shutdown[$3] = 1 }
     / F libc +: Fatal signal / {
       sig[$3] = $0; sub(/.*Fatal signal [0-9]+ \(/, "", sig[$3]); sub(/\).*/, "", sig[$3])
       thr[$3] = $0; sub(/.* in tid [0-9]+ \(/, "", thr[$3])
@@ -54,7 +49,6 @@ named_process_deaths() {
           how = "died with no native crash recorded (pid " p ")"
         }
         if (who ~ /^com\.ditchoom\./) kind = "ours"
-        else if (who == "cmd" && sig[p] == "SIGSEGV" && (p in shutdown)) kind = "cmd-exit-race"
         else kind = "other"
         print kind "\t" who " " how "; last test started: " ((p in last) ? last[p] : "none")
       }
@@ -63,7 +57,7 @@ named_process_deaths() {
 }
 
 # Reports each death in the logcat $1 as a workflow annotation for the API level $2: an error for a process
-# of ours or any other, a warning naming the defect for a `cmd` exit race. Returns 1 when a process of ours
+# of ours or any other. Returns 1 when a process of ours
 # died, which fails the run whatever its tests reported. Needs gh_escape.
 report_process_deaths() {
   local logcat="$1" api="$2" kind death ours_died=0
@@ -72,11 +66,6 @@ report_process_deaths() {
       ours)
         ours_died=1
         echo "::error title=Our process died (API ${api})::$(gh_escape "${death}
-Logcat: ${logcat} (artifact android-test-reports-${api})")"
-        ;;
-      cmd-exit-race)
-        echo "::warning title=Android 9 cmd exit race (API ${api})::$(gh_escape "${death}
-/system/bin/cmd crashed in exit() after its command answered: a binder thread ran after IPCThreadState was torn down. Every am, pm and settings call on this image runs cmd.
 Logcat: ${logcat} (artifact android-test-reports-${api})")"
         ;;
       *)

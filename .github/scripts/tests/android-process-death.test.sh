@@ -46,19 +46,11 @@ if named_process_deaths "$tmp/missing.txt" | grep -q .; then bad "a missing logc
 out=$(named_process_deaths "$fixtures/logcat.txt")
 if [ "$(cut -f1 <<<"$out")" = "ours" ]; then ok "a death of com.ditchoom.* is kind ours"; else bad "our process was not kind ours" "$out"; fi
 
-# Android 9's cmd crashing in exit(): named from libc's own `pid N (cmd)`, thread cut at its `)`, and kind
-# cmd-exit-race only with the IPCThreadState shutdown warning of the same pid before it.
+# A platform binary's crash is named from libc's own `pid N (cmd)`, its thread cut at its `)`: kind other.
 cmdfix="$here/fixtures/api28-cmd-exit/logcat.txt"
 out=$(named_process_deaths "$cmdfix")
-want=$'cmd-exit-race\tcmd crashed with SIGSEGV on thread Binder:3284_1 (pid 3284); last test started: none'
-if [ "$out" = "$want" ]; then ok "the API 28 cmd exit crash is named and fingerprinted"; else bad "the cmd exit crash was misreported" "$out"; fi
-grep -v 'IPCThreadState' "$cmdfix" >"$tmp/cmd-no-warning.txt"
-out=$(named_process_deaths "$tmp/cmd-no-warning.txt")
-if [ "$(cut -f1 <<<"$out")" = "other" ]; then
-  ok "a cmd SIGSEGV without the shutdown warning is not the exit race"
-else
-  bad "a cmd crash without its fingerprint was taken for the exit race" "$out"
-fi
+want=$'other\tcmd crashed with SIGSEGV on thread Binder:3284_1 (pid 3284); last test started: none'
+if [ "$out" = "$want" ]; then ok "a platform binary's crash is named from libc's line"; else bad "the cmd crash was misreported" "$out"; fi
 
 # Bluetooth's orderly exit when airplane mode turns it off is a death of another process: an error, not ours.
 out=$(named_process_deaths "$here/fixtures/api35-bluetooth-airplane/logcat.txt")
@@ -84,7 +76,7 @@ fi
 cat "$cmdfix" "$here/fixtures/api35-bluetooth-airplane/logcat.txt" >"$tmp/platform.txt"
 out=$(report_process_deaths "$tmp/platform.txt" 28)
 status=$?
-if [ "$status" = "0" ] && grep -qF '::warning title=Android 9 cmd exit race (API 28)::cmd crashed with SIGSEGV' <<<"$out" &&
+if [ "$status" = "0" ] && grep -qF '::error title=Process died (API 28)::cmd crashed with SIGSEGV' <<<"$out" &&
   grep -qF '::error title=Process died (API 28)::com.android.bluetooth died' <<<"$out"; then
   ok "platform deaths are annotated and leave the run's verdict to its tests"
 else
