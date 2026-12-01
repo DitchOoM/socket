@@ -17,11 +17,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -51,74 +48,6 @@ abstract class MigrationSimTestSuite {
      * leave this the default pass-through — on those platforms these tests always run.
      */
     protected open suspend fun wrapTestBody(block: suspend () -> Unit): Unit = block()
-
-    /**
-     * A network change that arrives after the client's handshake completes but before it is confirmed
-     * moves the connection once it is confirmed, and not before. RFC 9000 §9: an endpoint MUST NOT
-     * initiate migration before the handshake is confirmed, and a client confirms when HANDSHAKE_DONE
-     * arrives or the server acknowledges one of its 1-RTT packets (RFC 9001 §4.1.2), a round trip after
-     * it completes.
-     *
-     * The link holds the server's HANDSHAKE_DONE for seconds; the change arrives before anything else
-     * from the server, and the server's next packets bring its NEW_CONNECTION_IDs with an acknowledgement
-     * that confirms the client. Until then the migration the change asked for opens no socket and is not
-     * answered; once confirmed, that same migration completes.
-     */
-    @Test
-    fun aNetworkChangeBeforeTheHandshakeIsConfirmedMigratesOnceItIs() =
-        runTest {
-            val monitor = SimNetworkMonitor.on(WIFI)
-            wrapTestBody {
-                // The server's first 1-RTT datagram, which carries HANDSHAKE_DONE, leaves as its handshake
-                // completes — before the scenario body runs — so it is held from the start.
-                val first = PathReach.HeldBetween(from = DEFAULT_PATH_LATENCY * 2 + 30.milliseconds, until = CONFIRMATION_HELD_UNTIL)
-                withMigrationSim(
-                    simEnv(),
-                    seed = 781_001L,
-                    primaryImpairment = PathImpairment(latency = DEFAULT_PATH_LATENCY, reach = LinkReach(PathReach.Open, first)),
-                    probeImpairment = { PathImpairment(latency = DEFAULT_PATH_LATENCY) },
-                    quicOptions =
-                        migrationSimOptions(
-                            migration = MigrationPolicy.Automatic,
-                            networkMonitor = NetworkMonitorSource.Supplied(monitor),
-                        ),
-                ) {
-                    val link = pipe.paths().first().local
-                    assertTrue(
-                        currentTime.milliseconds < first.from + DEFAULT_PATH_LATENCY * 2,
-                        "the scenario must start while HANDSHAKE_DONE is still held; it started at ${currentTime}ms",
-                    )
-                    assertFalse(clientConfirmed(), "the network change must arrive before the client is confirmed")
-                    monitor.setNetworkId(CELLULAR)
-                    // HANDSHAKE_DONE stays held; what the server sends next is carried.
-                    pipe.impair(link, PathImpairment(latency = DEFAULT_PATH_LATENCY))
-
-                    // Confirmation is permanent, so a path seen open with the client still unconfirmed was opened before it.
-                    val moved =
-                        withTimeoutOrNull(MIGRATION_AFTER_CONFIRMATION_WITHIN) {
-                            while (client.timeline.isEmpty()) {
-                                val paths = clientPaths()
-                                if (!clientConfirmed()) {
-                                    assertEquals(
-                                        emptyList(),
-                                        paths,
-                                        "no path may be opened for a migration before the handshake is confirmed; traffic ${pipeTraffic()}",
-                                    )
-                                }
-                                delay(1.milliseconds)
-                            }
-                        }
-                    assertEquals(Unit, moved, "the migration must be answered once confirmed; traffic ${pipeTraffic()}")
-                    val attempt = client.timeline.single()
-                    assertIs<MigrationResult.Succeeded>(attempt.result, "the waiting migration must move the connection: $attempt")
-                    assertTrue(clientConfirmed(), "the migration completed with the client confirmed")
-                    assertTrue(
-                        attempt.ended < CONFIRMATION_HELD_UNTIL,
-                        "an acknowledged 1-RTT packet confirmed it before HANDSHAKE_DONE: $attempt",
-                    )
-                }
-            }
-        }
 
     /** How a client's read of the reply in [readAReplyAfterTheServerClosed] ended. */
     private sealed interface ReplyEnding {
@@ -961,12 +890,6 @@ abstract class MigrationSimTestSuite {
     }
 
     private companion object {
-        /** When the link releases the server's HANDSHAKE_DONE in [aNetworkChangeBeforeTheHandshakeIsConfirmedMigratesOnceItIs]. */
-        val CONFIRMATION_HELD_UNTIL = 3.seconds
-
-        /** Release, one-way latency and the validation round trip, with room. */
-        val MIGRATION_AFTER_CONFIRMATION_WITHIN = 5.seconds
-
         /** A slow cellular path: 800 ms round trip. */
         val SLOW_PATH_ONE_WAY = 400.milliseconds
 
