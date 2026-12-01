@@ -12,6 +12,12 @@ import com.ditchoom.socket.quic.core.conn.MismatchResponse
 import com.ditchoom.socket.quic.core.demux.withCoreEchoServer
 import com.ditchoom.socket.quic.core.edge.ConnectDeadline
 import com.ditchoom.socket.quic.core.edge.CoreClient
+import com.ditchoom.socket.quic.core.edge.CoreLoopsClosed
+import com.ditchoom.socket.quic.core.life.ConnEnd
+import com.ditchoom.socket.quic.core.observe.EndedLoop
+import com.ditchoom.socket.quic.core.observe.FlightEvidence
+import com.ditchoom.socket.quic.core.sched.LoopPort
+import com.ditchoom.socket.quic.core.sched.LoopWork
 import com.ditchoom.socket.quic.core.edge.coreConnect
 import com.ditchoom.socket.quic.core.edge.coreTestOptions
 import com.ditchoom.socket.quic.core.edge.echoOver
@@ -264,6 +270,40 @@ class SharedClientLoopTests {
         }
 
     @Test
+    fun aLoopWhosePassThrewFailsTheConnectPlacedOnItWithThatCauseAndIsReplaced() =
+        runBlocking {
+            skipOnMissingNativeLib(SharedClientLoopTests::class) {
+                withEchoServer { port ->
+                    val planted = IllegalStateException("planted in a pass")
+                    val starts = java.util.concurrent.atomic.AtomicInteger()
+                    // The first loop's first pass throws, and the loop has stopped before its placement is answered: the
+                    // connect placed on it meets a loop that ended, as a connect does that races a pass's failure.
+                    val loops =
+                        LoopSet(1, stack = testNetStack, starter = { loop, name ->
+                            val first = starts.getAndIncrement() == 0
+                            if (first) loop.port.submit(ThrowingWork(planted))
+                            startLoop(loop, name).also { if (first) awaitStopped(loop) }
+                        })
+                    FlightEvidence.keep()
+                    try {
+                        val failure = assertFailsWith<CoreLoopsClosed> { withContext(Dispatchers.IO) { connect(port, loops) } }
+                        assertSame(planted, failure.cause, "the connect names why its loop ended")
+                        val recorded = FlightEvidence.release().filterIsInstance<EndedLoop>().single()
+                        assertSame(planted, assertIs<LoopEnd.PassFailed>(recorded.end).thrown.throwable, "the recording names the cause")
+
+                        val replaced = withContext(Dispatchers.IO) { connect(port, loops) }
+                        val payload = Random(7).nextBytes(PAYLOAD)
+                        assertContentEquals(payload, echoOver(replaced.connection.openStream(), payload), "a fresh loop serves the next connect")
+                        replaced.connection.close(QuicError.NoError)
+                    } finally {
+                        FlightEvidence.release()
+                        loops.close()
+                    }
+                }
+            }
+        }
+
+    @Test
     fun aConnectionThatEndsLeavesItsLoopAndIsNotPlacedAgainstIt() =
         runBlocking {
             skipOnMissingNativeLib(SharedClientLoopTests::class) {
@@ -327,4 +367,22 @@ class SharedClientLoopTests {
     }
 
     private class PlantedError : Error()
+
+    /** Loop work that throws [planted] when the loop runs it. */
+    private class ThrowingWork(
+        private val planted: Exception,
+    ) : LoopWork() {
+        override fun run(port: LoopPort) = throw planted
+
+        override fun gone(end: ConnEnd) = Unit
+    }
+
+    /** Waits, bounded, until [loop] has stopped. */
+    private fun awaitStopped(loop: Loop) {
+        val deadline = System.nanoTime() + 5_000_000_000L
+        while (loop.life.load() == LoopLife.Alive) {
+            if (System.nanoTime() > deadline) throw AssertionError("the loop did not stop")
+            Thread.sleep(1)
+        }
+    }
 }
