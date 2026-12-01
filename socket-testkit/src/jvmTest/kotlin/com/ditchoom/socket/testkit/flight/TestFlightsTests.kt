@@ -1,0 +1,186 @@
+package com.ditchoom.socket.testkit.flight
+
+import com.ditchoom.socket.testkit.trace.EndedFlight
+import com.ditchoom.socket.testkit.trace.EndedLoop
+import com.ditchoom.socket.testkit.trace.FlightEvidence
+import com.ditchoom.socket.testkit.trace.FlightSide
+import com.ditchoom.socket.testkit.trace.LoopStop
+import com.ditchoom.socket.testkit.trace.TraceEvent
+import org.junit.AssumptionViolatedException
+import java.io.File
+import java.nio.file.Files
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
+
+/** A recorded body: kept while it runs, written and named only when the outermost one fails. */
+class TestFlightsTests {
+    private val directory = Files.createTempDirectory("flights").toFile()
+    private val settings = listOf("core.flight.dir", "core.flight.root", "core.flight.lane", "quic.qlog.dir")
+    private val before = settings.associateWith { System.getProperty(it) }
+
+    @BeforeTest
+    fun into() {
+        System.setProperty("core.flight.dir", directory.path)
+        System.setProperty("core.flight.root", directory.path)
+        System.setProperty("core.flight.lane", "a-job:a-module:jvmTest")
+    }
+
+    @AfterTest
+    fun back() {
+        for ((key, value) in before) if (value == null) System.clearProperty(key) else System.setProperty(key, value)
+        directory.deleteRecursively()
+    }
+
+    private fun ended(
+        side: FlightSide,
+        state: String,
+    ) = FlightEvidence.add(EndedFlight(side, listOf(TraceEvent.State(5.milliseconds, state, null)), "Closed"))
+
+    @Test
+    fun aFailedBodyWritesEachEndedConnectionAndItsFailureNamesTheFiles() {
+        val planted = IllegalStateException("planted")
+        val failure =
+            assertFailsWith<RecordedFailure> {
+                recordedBlocking {
+                    ended(FlightSide.Client, "client-closed")
+                    ended(FlightSide.Server, "server-closed")
+                    throw planted
+                }
+            }
+        assertSame(planted, failure.cause)
+        val files = assertIs<EvidenceWritten.Files>(failure.evidence)
+        assertEquals(
+            listOf(
+                "${directory.path}/TestFlightsTests/aFailedBodyWritesEachEndedConnectionAndItsFailureNamesTheFiles.client-0.trace",
+                "${directory.path}/TestFlightsTests/aFailedBodyWritesEachEndedConnectionAndItsFailureNamesTheFiles.server-1.trace",
+            ),
+            files.paths,
+        )
+        for (path in files.paths) assertTrue(path in failure.message.orEmpty(), "the failure names $path")
+        assertTrue(File(files.paths[0]).readText().contains("client-closed"))
+        assertTrue(File(files.paths[1]).readText().contains("server-closed"))
+    }
+
+    @Test
+    fun aStoppedLoopIsWrittenWithItsStackNamedInTheFailureAndListedInTheManifest() {
+        val thrown = IllegalStateException("thrown by a pass")
+        val failure =
+            assertFailsWith<RecordedFailure> {
+                recordedBlocking {
+                    FlightEvidence.add(EndedLoop("quic-loop-0", LoopStop.PassFailed(thrown)))
+                    ended(FlightSide.Client, "closed")
+                    throw IllegalStateException("planted")
+                }
+            }
+        val method = "aStoppedLoopIsWrittenWithItsStackNamedInTheFailureAndListedInTheManifest"
+        val loop = "${directory.path}/TestFlightsTests/$method.quic-loop-0.loop"
+        val trace = "${directory.path}/TestFlightsTests/$method.client-0.trace"
+        assertEquals(listOf(loop, trace), assertIs<EvidenceWritten.Files>(failure.evidence).paths)
+        val text = File(loop).readText()
+        assertTrue(text.startsWith("pass failed\n"), text)
+        assertTrue("thrown by a pass" in text && "TestFlightsTests" in text, "the file holds the stack: $text")
+        assertTrue(
+            "quic-loop-0 stopped: a pass threw $thrown" in failure.message.orEmpty(),
+            "the failure names the loop's end: ${failure.message}",
+        )
+        assertEquals(
+            listOf(
+                "{\"test\":\"TestFlightsTests.$method\",\"lane\":\"a-job:a-module:jvmTest\"," +
+                    "\"files\":[\"TestFlightsTests/$method.quic-loop-0.loop\",\"TestFlightsTests/$method.client-0.trace\"]}",
+            ),
+            File(directory, "manifest.jsonl").readLines(),
+        )
+    }
+
+    @Test
+    fun aPassingBodyWritesNothingAndKeepsNothing() {
+        recordedBlocking { ended(FlightSide.Client, "closed") }
+        assertEquals(emptyList(), directory.listFiles()?.toList().orEmpty())
+        assertEquals(emptyList(), FlightEvidence.release())
+    }
+
+    @Test
+    fun aFailureWithNoEndedConnectionSaysSo() {
+        val failure = assertFailsWith<RecordedFailure> { recordedBlocking { throw IllegalStateException("planted") } }
+        assertSame(EvidenceWritten.NoConnections, failure.evidence)
+    }
+
+    @Test
+    fun aNestedBodysFailurePassesThroughUnchangedToTheOutermost() {
+        val failure =
+            assertFailsWith<RecordedFailure> {
+                recordedBlocking {
+                    ended(FlightSide.Client, "closed")
+                    assertFailsWith<IllegalStateException> { recordedBlocking { throw IllegalStateException("inner") } }
+                    throw IllegalStateException("outer")
+                }
+            }
+        assertEquals(1, assertIs<EvidenceWritten.Files>(failure.evidence).paths.size)
+    }
+
+    @Test
+    fun aSkippedBodyIsNotAFailure() {
+        assertFailsWith<AssumptionViolatedException> {
+            recordedBlocking {
+                ended(FlightSide.Client, "closed")
+                throw AssumptionViolatedException("skipped")
+            }
+        }
+        assertEquals(emptyList(), directory.listFiles()?.toList().orEmpty())
+    }
+
+    @Test
+    fun aRunnersKeepingIsWrittenByTheBodyThatFailsInsideIt() {
+        TestFlights.begin()
+        ended(FlightSide.Server, "before the body")
+        val failure = assertFailsWith<RecordedFailure> { recordedBlocking { throw IllegalStateException("planted") } }
+        assertEquals(1, assertIs<EvidenceWritten.Files>(failure.evidence).paths.size)
+        assertSame(EvidenceWritten.NoConnections, TestFlights.failed(TestName("TestFlightsTests", "runner")))
+        assertEquals(1, File(directory, "manifest.jsonl").readLines().size, "the runner adds no second line")
+    }
+
+    @Test
+    fun aRecordedTestFailureNamesItsFiles() {
+        val failure =
+            assertFailsWith<RecordedFailure> {
+                recordedTest {
+                    ended(FlightSide.Client, "closed")
+                    throw IllegalStateException("planted")
+                }
+            }
+        val path = assertIs<EvidenceWritten.Files>(failure.evidence).paths.single()
+        assertEquals("${directory.path}/TestFlightsTests/aRecordedTestFailureNamesItsFiles.client-0.trace", path)
+        assertTrue(File(path).isFile)
+    }
+
+    @Test
+    fun aFailedTestAppendsItsLaneAndFilesToTheManifestIncludingTheQlogItWrote() {
+        val qlog = File(directory, "qlog").apply { mkdirs() }
+        System.setProperty("quic.qlog.dir", qlog.path)
+        assertFailsWith<RecordedFailure> {
+            recordedBlocking {
+                File(qlog, "quiche-client-1.sqlog").writeText("{}")
+                ended(FlightSide.Client, "closed")
+                throw IllegalStateException("planted")
+            }
+        }
+        System.clearProperty("quic.qlog.dir")
+        assertFailsWith<RecordedFailure> { recordedBlocking { throw IllegalStateException("no connection") } }
+        val method = "aFailedTestAppendsItsLaneAndFilesToTheManifestIncludingTheQlogItWrote"
+        assertEquals(
+            listOf(
+                "{\"test\":\"TestFlightsTests.$method\",\"lane\":\"a-job:a-module:jvmTest\"," +
+                    "\"files\":[\"TestFlightsTests/$method.client-0.trace\",\"qlog/quiche-client-1.sqlog\"]}",
+                "{\"test\":\"TestFlightsTests.$method\",\"lane\":\"a-job:a-module:jvmTest\",\"files\":[]}",
+            ),
+            File(directory, "manifest.jsonl").readLines(),
+        )
+    }
+}

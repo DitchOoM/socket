@@ -1,13 +1,13 @@
 package com.ditchoom.socket.quic.core.sched
 
 import com.ditchoom.socket.quic.QuicSessionId
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 import java.util.concurrent.CountDownLatch
@@ -55,7 +55,7 @@ class HandlerPoolThreadTests {
 
     @Test
     fun twoStepsOfOneConnectionNeverOverlapWhateverThreadResumesThem() =
-        runBlocking {
+        recordedBlocking {
             val pool = HandlerPool(HandlerThreads.Own(HandlerPool.SERVER_THREADS), "pool-serial", ::testContained)
             val outbox = HandlerOutbox()
             val overlaps = AtomicInteger()
@@ -137,7 +137,7 @@ class HandlerPoolThreadTests {
 
     @Test
     fun aBlockedHandlerHoldsUpOnlyItsOwnConnection() =
-        runBlocking {
+        recordedBlocking {
             val pool = HandlerPool(HandlerThreads.Own(HandlerPool.SERVER_THREADS), "pool-blocked-one", ::testContained)
             val baseline = ticksPerConnection(pool, blocked = 0)
             val withOne = ticksPerConnection(pool, blocked = 1)
@@ -151,7 +151,7 @@ class HandlerPoolThreadTests {
 
     @Test
     fun asManyBlockedHandlersAsThreadsStopEveryHandlerAndTheOthersQueueOneStepPerCoroutine() =
-        runBlocking {
+        recordedBlocking {
             val pool = HandlerPool(HandlerThreads.Own(HandlerPool.SERVER_THREADS), "pool-blocked-all", ::testContained)
             val outbox = HandlerOutbox()
             val release = CountDownLatch(1)

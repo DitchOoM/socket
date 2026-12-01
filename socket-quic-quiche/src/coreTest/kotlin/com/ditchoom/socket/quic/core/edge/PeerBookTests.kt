@@ -3,8 +3,8 @@
 package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.flow.ExperimentalDatagramApi
-import com.ditchoom.socket.quic.core.testing.coreTest
 import com.ditchoom.socket.quic.toPathKey
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.udp.UdpSocket
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -13,7 +13,7 @@ import kotlin.test.assertEquals
 class PeerBookTests {
     @Test
     fun twoPeersInOneBucketAreConvertedOnceEachInEitherDirection() =
-        coreTest("PeerBookTests.twoPeersInOneBucketAreConvertedOnceEachInEitherDirection") {
+        recordedBlocking {
             val book = PeerBook(UdpSocket.resolve("127.0.0.1", 1), peers = 2)
             val a = UdpSocket.resolve("127.0.0.1", 40_001)
             val b = UdpSocket.resolve("127.0.0.1", 40_002)
@@ -28,7 +28,7 @@ class PeerBookTests {
 
     @Test
     fun threePeersThatShareABucketAreConvertedOnceEach() =
-        coreTest("PeerBookTests.threePeersThatShareABucketAreConvertedOnceEach") {
+        recordedBlocking {
             // Three peers 8 ports apart start their probes on one slot of the book's 8, echoed in turn.
             val book = PeerBook(UdpSocket.resolve("127.0.0.1", 1), peers = 3)
             val peers = List(3) { UdpSocket.resolve("127.0.0.1", 40_000 + 8 * it) }
@@ -43,7 +43,7 @@ class PeerBookTests {
 
     @Test
     fun aBookThatStartsOverStillPairsEveryPeer() =
-        coreTest("PeerBookTests.aBookThatStartsOverStillPairsEveryPeer") {
+        recordedBlocking {
             val book = PeerBook(UdpSocket.resolve("127.0.0.1", 1), peers = 4)
             val peers = List(10) { UdpSocket.resolve("127.0.0.1", 40_000 + it) }
             for (p in peers) assertEquals(p.toPathKey(), book.keyOf(p))

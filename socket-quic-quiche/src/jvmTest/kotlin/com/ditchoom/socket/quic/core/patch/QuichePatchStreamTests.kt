@@ -4,7 +4,7 @@ import com.ditchoom.socket.quic.DEFAULT_PATH_LATENCY
 import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.QuichePairByHand
 import com.ditchoom.socket.quic.jvmMigrationSimEnv
-import kotlinx.coroutines.test.runTest
+import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -31,7 +31,7 @@ class QuichePatchStreamTests {
      */
     @Test
     fun aPacketThatArrivesAfterAGapIsCountedAndAnInOrderOneIsNot() =
-        runTest {
+        recordedTest {
             val pair = QuichePairByHand.open(env)
             try {
                 val stream = QuicStreamId(0)
@@ -85,7 +85,7 @@ class QuichePatchStreamTests {
      */
     @Test
     fun aFinWrittenWhileAnEarlierRangeAwaitsRetransmissionIsStillSent() =
-        runTest {
+        recordedTest {
             val pair = QuichePairByHand.open(env)
             try {
                 val stream = QuicStreamId(0)
@@ -130,7 +130,7 @@ class QuichePatchStreamTests {
      */
     @Test
     fun aFinRetransmittedWithBytesTheReaderAlreadyConsumedEndsTheStream() =
-        runTest {
+        recordedTest {
             val pair = QuichePairByHand.open(env)
             try {
                 val stream = QuicStreamId(0)
@@ -178,7 +178,7 @@ class QuichePatchStreamTests {
      */
     @Test
     fun aFinLostBehindAcknowledgedDataIsSentAgain() =
-        runTest {
+        recordedTest {
             val pair = QuichePairByHand.open(env)
             try {
                 val stream = QuicStreamId(0)

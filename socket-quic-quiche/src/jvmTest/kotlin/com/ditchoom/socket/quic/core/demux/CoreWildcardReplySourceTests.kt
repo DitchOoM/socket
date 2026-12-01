@@ -12,10 +12,10 @@ import com.ditchoom.socket.quic.core.edge.echoOver
 import com.ditchoom.socket.quic.core.edge.openStream
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.testing.assumeWildcardRepliesLeaveFromArrival
-import com.ditchoom.socket.quic.core.testing.coreTest
 import com.ditchoom.socket.quic.core.testing.platformQuicheApi
 import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.network
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import java.net.DatagramSocket
 import java.net.Inet4Address
 import java.net.InetSocketAddress
@@ -43,7 +43,7 @@ class CoreWildcardReplySourceTests {
     @Test
     fun aClientThatSendsFromAnotherOfTheHostsAddressesCompletesAndEchoes() {
         assumeWildcardRepliesLeaveFromArrival(CoreWildcardReplySourceTests::class)
-        coreTest("CoreWildcardReplySourceTests.aClientThatSendsFromAnotherOfTheHostsAddressesCompletesAndEchoes") {
+        recordedBlocking {
             val dialed = anotherLocalAddress()
             withCoreEchoServer(bind = wildcardV4()) { server ->
                 val client =

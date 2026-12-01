@@ -2,12 +2,12 @@
 
 package com.ditchoom.socket.quic
 
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.convert
 import kotlinx.cinterop.toKString
 import kotlinx.cinterop.usePinned
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.runBlocking
 import platform.posix.F_OK
 import platform.posix.S_IRWXU
 import platform.posix.access
@@ -34,7 +34,7 @@ abstract class NativeQuicInteropClient {
     @Test
     fun runsTheInteropClientWhenAsked() {
         if (getenv("QUIC_INTEROP_CLIENT")?.toKString() != "1") return
-        val code = runBlocking(Dispatchers.Default) { runInteropClient(PosixInteropHost) }
+        val code = recordedBlocking(Dispatchers.Default) { runInteropClient(PosixInteropHost) }
         fflush(stdout)
         assertEquals(0, code, "the interop client's exit code")
     }

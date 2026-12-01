@@ -15,11 +15,11 @@ import com.ditchoom.socket.quic.core.testing.loopGateOfThisStack
 import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.core.testing.withDescriptorsAbove127
 import com.ditchoom.socket.quic.network
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import java.lang.management.ManagementFactory
 import kotlin.test.AfterTest
@@ -52,7 +52,7 @@ class CoreManyConnectionsAllocationTests {
 
     @Test
     fun echoesOnManyConnectionsAllocateLittleOnTheLoops() =
-        runBlocking {
+        recordedBlocking {
             withDescriptorsAbove127 {
                 withCoreEchoServer(factory = BufferFactory.network()) { server ->
                     val clients = List(CONNECTIONS) { connectCore(server.port, loops = loops, factory = BufferFactory.network()) }

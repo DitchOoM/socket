@@ -21,9 +21,9 @@ import com.ditchoom.socket.quic.connectQuicOnCore
 import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.read
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.runBlocking
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -74,7 +74,7 @@ class CoreRemoteLoad {
                 val ready = CompletableDeferred<QuicStream>()
                 thread(name = "load-conn-$index", isDaemon = true) {
                     try {
-                        runBlocking(Dispatchers.IO) {
+                        recordedBlocking(Dispatchers.IO) {
                             connectQuicOnCore(QuicPeer.Named(host, port), OPTIONS, TransportConfig(), 30.seconds) { connection ->
                                 ready.complete(connection.openStream().getOrElse { error("no stream was opened: $it") })
                                 stop.await()
@@ -85,7 +85,7 @@ class CoreRemoteLoad {
                     }
                 }
                 ready
-            }.map { runBlocking { it.await() } }
+            }.map { recordedBlocking { it.await() } }
         try {
             measure(engine, m, streams, warmupS, measureS)
         } finally {
@@ -121,7 +121,7 @@ class CoreRemoteLoad {
         val workers =
             streams.mapIndexed { i, stream ->
                 thread(name = "load-app-$i") {
-                    runBlocking {
+                    recordedBlocking {
                         val factory = BufferFactory.network()
                         val request = factory.allocate(64)
                         while (true) {

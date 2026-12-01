@@ -16,13 +16,13 @@ import com.ditchoom.socket.quic.core.demux.withCoreEchoServer
 import com.ditchoom.socket.quic.core.time.RttPrior
 import com.ditchoom.socket.quic.core.udp.SocketPin
 import com.ditchoom.socket.quic.core.udp.nwInterface
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.transport.NetworkId
 import com.ditchoom.socket.transport.NetworkKind
 import com.ditchoom.socket.udp.NwRequiredInterface
 import com.ditchoom.socket.udp.UdpConnectException
 import com.ditchoom.socket.udp.UdpSocket
 import com.ditchoom.socket.udp.connect
-import kotlinx.coroutines.runBlocking
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -44,7 +44,7 @@ class AppleCorePinnedRadioTests {
 
     @Test
     fun eachRadioRequiresItsOwnInterfaceType() =
-        runBlocking {
+        recordedBlocking {
             val source = assertIs<RadioSource.Pinnable>(radioSourceOfThisRuntime)
             assertEquals(setOf<NetworkKind.Radio>(NetworkKind.Wifi, NetworkKind.Cellular), source.radios)
             for ((radio, required) in listOf(NetworkKind.Wifi to NwInterface.Wifi, NetworkKind.Cellular to NwInterface.Cellular)) {
@@ -56,10 +56,10 @@ class AppleCorePinnedRadioTests {
 
     @Test
     fun aConnectPinnedToAnAbsentRadioFailsTypedAtOnce() =
-        runBlocking {
+        recordedBlocking {
             if (addressOn(NwRequiredInterface.Cellular) != null) {
                 println("SKIPPED-VACUOUS: this host has a cellular interface, so a cellular pin is satisfiable here")
-                return@runBlocking
+                return@recordedBlocking
             }
             val start = TimeSource.Monotonic.markNow()
             val failure =
@@ -74,12 +74,12 @@ class AppleCorePinnedRadioTests {
 
     @Test
     fun aConnectPinnedToWifiCarriesAStreamAndRefusesToMove() =
-        runBlocking {
+        recordedBlocking {
             // Loopback is never a Wi-Fi interface, so the server is dialled at this host's own Wi-Fi address.
             val wifiAddress =
                 addressOn(NwRequiredInterface.Wifi) ?: run {
                     println("SKIPPED-VACUOUS: this host has no Wi-Fi interface with a route")
-                    return@runBlocking
+                    return@recordedBlocking
                 }
             withCoreEchoServer(bind = PathKey(4, 0, 0L, 0L)) { server ->
                 val client = connectCore(server.port, host = wifiAddress, options = pinnedOptions(NetworkKind.Wifi))

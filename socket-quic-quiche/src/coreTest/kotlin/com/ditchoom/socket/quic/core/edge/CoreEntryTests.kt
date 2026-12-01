@@ -41,13 +41,13 @@ import com.ditchoom.socket.quic.StreamOpenPolicy
 import com.ditchoom.socket.quic.StreamWrite
 import com.ditchoom.socket.quic.closeReason
 import com.ditchoom.socket.quic.connectQuicOnCore
-import com.ditchoom.socket.quic.core.testing.coreTest
 import com.ditchoom.socket.quic.core.testing.platformTlsConfig
 import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.read
 import com.ditchoom.socket.quic.readEach
 import com.ditchoom.socket.quic.serveQuicOnCore
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
@@ -69,7 +69,7 @@ import kotlin.time.TimeSource
 class CoreEntryTests {
     @Test
     fun aConnectToTheListenerIsEchoedByItsHandler() =
-        coreTest("CoreEntryTests.aConnectToTheListenerIsEchoedByItsHandler") {
+        recordedBlocking {
             serving(serverOptions) { listener ->
                 val serving = launch { listener.handleConnections { it.handleStreams(::echo) } }
                 val connected = assertIs<QuicConnect.Connected<QuicConnection>>(connect(listener.port, clientOptions))
@@ -90,7 +90,7 @@ class CoreEntryTests {
 
     @Test
     fun aDeadFirstCandidateCostsOneAttemptAndTheLiveOneWins() =
-        coreTest("CoreEntryTests.aDeadFirstCandidateCostsOneAttemptAndTheLiveOneWins") {
+        recordedBlocking {
             serving(serverOptions) { listener ->
                 val dead = QuicEndpoint(ResolvedAddress("2001:db8::1", IpFamily.V6), listener.port)
                 val live = local(listener.port)
@@ -108,7 +108,7 @@ class CoreEntryTests {
 
     @Test
     fun theListenerAcceptsEachConnectionInItsPublicShape() =
-        coreTest("CoreEntryTests.theListenerAcceptsEachConnectionInItsPublicShape") {
+        recordedBlocking {
             serving(serverOptions) { listener ->
                 val client = connect(listener.port, clientOptions).getOrElse { throw AssertionError("refused: $it") }
                 val accepted = assertIs<QuicAccept.Accepted>(withTimeout(WAIT) { listener.accept() })
@@ -128,7 +128,7 @@ class CoreEntryTests {
 
     @Test
     fun anOptionTheCoreCannotHonourIsRefusedAsAValueBeforeAnythingOpens() =
-        coreTest("CoreEntryTests.anOptionTheCoreCannotHonourIsRefusedAsAValueBeforeAnythingOpens") {
+        recordedBlocking {
             // Refused on every runtime: a standby link is held only by a connection that moves on its own.
             val held = clientOptions.copy(standbyLink = StandbyLink.KeepCellularReady, migration = MigrationPolicy.Forbidden)
             var ran = 0
@@ -142,7 +142,7 @@ class CoreEntryTests {
 
     @Test
     fun aClientThatRefusesStreamsAdvertisesZeroAndOneThatAcceptsTakesThem() =
-        coreTest("CoreEntryTests.aClientThatRefusesStreamsAdvertisesZeroAndOneThatAcceptsTakesThem") {
+        recordedBlocking {
             val bounded = serverOptions.copy(streamOpenPolicy = StreamOpenPolicy.Bounded(300.milliseconds))
             serving(bounded) { listener ->
                 val opens = CompletableDeferred<List<StreamOpen.NotOpened>>()
@@ -186,7 +186,7 @@ class CoreEntryTests {
 
     @Test
     fun theApplicationsWriteCutCodeReachesThePeerWhenAWriteStopsPartWay() =
-        coreTest("CoreEntryTests.theApplicationsWriteCutCodeReachesThePeerWhenAWriteStopsPartWay") {
+        recordedBlocking {
             val narrow = serverOptions.copy(flowControl = FlowControl(initialMaxStreamDataBidiRemote = WINDOW.toLong()))
             serving(narrow) { listener ->
                 val release = CompletableDeferred<Unit>()
@@ -215,7 +215,7 @@ class CoreEntryTests {
 
     @Test
     fun theApplicationsBrokenFrameCodeReachesThePeerWhenATypedReadRefusesAFrame() =
-        coreTest("CoreEntryTests.theApplicationsBrokenFrameCodeReachesThePeerWhenATypedReadRefusesAFrame") {
+        recordedBlocking {
             val why = CompletableDeferred<ScopedRead.NoData>()
             withCoreServer(onConnection = { core ->
                 core.public().handleStreams { incoming ->
@@ -238,7 +238,7 @@ class CoreEntryTests {
 
     @Test
     fun theBlocksEndResetsItsPlainStreamsAndLeavesFinishedOnesAlone() =
-        coreTest("CoreEntryTests.theBlocksEndResetsItsPlainStreamsAndLeavesFinishedOnesAlone") {
+        recordedBlocking {
             serving(serverOptions) { listener ->
                 val ends = CompletableDeferred<List<ScopedRead.NoData>>()
                 val serving =
@@ -276,7 +276,7 @@ class CoreEntryTests {
 
     @Test
     fun aStreamFinishedBeforeAGracefulCloseIsReadToItsFinAfterTheClose() =
-        coreTest("CoreEntryTests.aStreamFinishedBeforeAGracefulCloseIsReadToItsFinAfterTheClose") {
+        recordedBlocking {
             serving(serverOptions) { listener ->
                 val ends = Channel<String>(Channel.UNLIMITED)
                 val serving =
@@ -314,7 +314,7 @@ class CoreEntryTests {
 
     @Test
     fun theHandshakeFactsCarryTheSha256OfTheServersLeaf() =
-        coreTest("CoreEntryTests.theHandshakeFactsCarryTheSha256OfTheServersLeaf") {
+        recordedBlocking {
             mint().use { served ->
                 withMintedCoreServer(served, onConnection = { }) { port ->
                     val client = connectCore(port, options = coreTestOptions.copy(serverCertificateHashes = listOf(served.hash)))
@@ -346,7 +346,7 @@ class CoreEntryTests {
 
     @Test
     fun theDatagramDoorSendsOnlyWhenDatagramsWereNegotiated() =
-        coreTest("CoreEntryTests.theDatagramDoorSendsOnlyWhenDatagramsWereNegotiated") {
+        recordedBlocking {
             serving(serverOptions) { listener ->
                 val client = connect(listener.port, clientOptions).getOrElse { throw AssertionError("$it") }
                 assertIs<DatagramSend.NotSent.Unavailable.NotNegotiated>(client.datagrams.send(bytes(payload(16))))
@@ -363,7 +363,7 @@ class CoreEntryTests {
 
     @Test
     fun aHandshakeThePeerRefusesIsAFailedValueWithTheEnd() =
-        coreTest("CoreEntryTests.aHandshakeThePeerRefusesIsAFailedValueWithTheEnd") {
+        recordedBlocking {
             serving(serverOptions.copy(alpnProtocols = listOf("other"))) { listener ->
                 val failed = assertIs<QuicConnect.Failed>(connect(listener.port, clientOptions))
                 val end = assertIs<QuicConnectionEnd.ByPeer>(failed.end, "the server refused the protocol: ${failed.end}")
@@ -389,7 +389,7 @@ class CoreEntryTests {
 
     @Test
     fun aListenerWhosePortIsTakenIsAFailedValue() =
-        coreTest("CoreEntryTests.aListenerWhosePortIsTakenIsAFailedValue") {
+        recordedBlocking {
             serving(serverOptions) { listener ->
                 val taken = serveQuicOnCore(listener.port, LOOPBACK, platformTlsConfig(), serverOptions)
                 val failed = assertIs<QuicServe.Failed>(taken)
@@ -399,7 +399,7 @@ class CoreEntryTests {
 
     @Test
     fun aListenerOnTheDualStackWildcardIsReachedOverBothFamilies() =
-        coreTest("CoreEntryTests.aListenerOnTheDualStackWildcardIsReachedOverBothFamilies") {
+        recordedBlocking {
             val served =
                 serveQuicOnCore(0, "::", platformTlsConfig(), serverOptions) { listener ->
                     val serving = launch { listener.handleConnections { it.handleStreams(::echo) } }

@@ -3,6 +3,7 @@
 package com.ditchoom.socket.quic
 
 import com.ditchoom.socket.quic.core.testing.platformTlsConfig
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.UIntVar
 import kotlinx.cinterop.alloc
@@ -12,7 +13,6 @@ import kotlinx.cinterop.ptr
 import kotlinx.cinterop.reinterpret
 import kotlinx.cinterop.sizeOf
 import kotlinx.cinterop.value
-import kotlinx.coroutines.runBlocking
 import platform.posix.AF_INET
 import platform.posix.IPPROTO_UDP
 import platform.posix.SOCK_DGRAM
@@ -34,7 +34,7 @@ import kotlin.time.Duration.Companion.seconds
 class AppleDualStackWildcardBindTests {
     @Test
     fun aServeOnThePortOfAnIpv4WildcardHolderIsRefusedNotDeaf(): Unit =
-        runBlocking {
+        recordedBlocking {
             val holder = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP)
             assertTrue(holder >= 0, "an AF_INET socket")
             try {

@@ -11,7 +11,7 @@ import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.read
-import kotlinx.coroutines.runBlocking
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlin.native.runtime.GC
 import kotlin.native.runtime.NativeRuntimeApi
 import kotlin.test.Test
@@ -26,7 +26,7 @@ import kotlin.time.Duration.Companion.seconds
 class NativeEchoAllocationReport {
     @Test
     fun oneKibEchoesAllocate() =
-        runBlocking {
+        recordedBlocking {
             val loops = LoopSet(1, stack = testNetStack)
             withCoreEchoServer { server ->
                 val client = connectCore(server.port, loops = loops)

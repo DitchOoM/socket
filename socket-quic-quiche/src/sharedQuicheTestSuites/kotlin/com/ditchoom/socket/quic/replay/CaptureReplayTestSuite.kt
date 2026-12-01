@@ -3,7 +3,7 @@ package com.ditchoom.socket.quic.replay
 import com.ditchoom.socket.quic.MigrationSimEnv
 import com.ditchoom.socket.quic.replay.fixtures.interopQuicGoHandshakeLossPeerGaveUp
 import com.ditchoom.socket.quic.replay.fixtures.interopS2nQuicHandshakeCorruptionStrandedRequest
-import kotlinx.coroutines.test.runTest
+import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -34,7 +34,7 @@ abstract class CaptureReplayTestSuite {
      */
     @Test
     fun aRequestStrandedBehindALostFinishedArrivesWithTheProbeThatGetsThrough() =
-        runTest {
+        recordedTest {
             wrapTestBody {
                 val schedule = interopS2nQuicHandshakeCorruptionStrandedRequest
                 val report = replayCapture(simEnv(), schedule, Beyond.HealthyPath(oneWay = 15.milliseconds, runFor = 10.seconds))
@@ -63,7 +63,7 @@ abstract class CaptureReplayTestSuite {
      */
     @Test
     fun aHandshakeAbandonedAfterFiveSecondsFailsForThatAndNotForOurProbes() =
-        runTest {
+        recordedTest {
             wrapTestBody {
                 val capture = interopQuicGoHandshakeLossPeerGaveUp.withPeerDatagramLost(RETRANSMITTED_SERVER_HELLO)
 

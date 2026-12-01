@@ -9,6 +9,7 @@ import com.ditchoom.socket.quic.sim.SimClock
 import com.ditchoom.socket.quic.sim.SimNetworkMonitor
 import com.ditchoom.socket.quic.trace.QuicTraceRecorder
 import com.ditchoom.socket.quic.trace.TraceCapture
+import com.ditchoom.socket.testkit.flight.recordedTest
 import com.ditchoom.socket.testkit.trace.TraceEvent
 import com.ditchoom.socket.transport.NetworkId
 import com.ditchoom.socket.transport.NetworkKind
@@ -21,7 +22,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
-import kotlinx.coroutines.test.runTest
 import kotlin.coroutines.CoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -196,7 +196,7 @@ class AutoMigrationReactorTests {
         // this file used to be driven by a fresh `setNetworkId`, which is exactly the blind spot #453
         // lived in: the one thing no test could express was *time passing with no further input*.
         body: TestScope.(RecordingQuicConnection) -> Unit,
-    ) = runTest {
+    ) = recordedTest {
         val connection =
             RecordingQuicConnection(
                 UnconfinedTestDispatcher(testScheduler),

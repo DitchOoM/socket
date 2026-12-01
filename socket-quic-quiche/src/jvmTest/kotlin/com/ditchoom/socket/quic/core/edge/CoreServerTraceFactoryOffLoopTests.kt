@@ -4,12 +4,12 @@ import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.core.demux.withCoreEchoServer
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
 import com.ditchoom.socket.quic.trace.QuicTraceCapture
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.testkit.trace.TraceEvent
 import com.ditchoom.socket.testkit.trace.TraceSink
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
@@ -28,7 +28,7 @@ import kotlin.time.Duration.Companion.seconds
 class CoreServerTraceFactoryOffLoopTests {
     @Test
     fun aBlockingTraceFactoryForOneAcceptedConnectionDelaysNoConnection() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(CoreServerTraceFactoryOffLoopTests::class) {
                 val entered = CountDownLatch(1)
                 val release = CountDownLatch(1)
@@ -68,7 +68,7 @@ class CoreServerTraceFactoryOffLoopTests {
 
     @Test
     fun aThrowingTraceFactoryLeavesItsConnectionServed() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(CoreServerTraceFactoryOffLoopTests::class) {
                 val trace = QuicTraceCapture(sinkFor = { throw IllegalStateException("no sink today") })
                 withCoreEchoServer(options = coreTestOptions.copy(trace = trace)) { server ->

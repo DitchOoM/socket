@@ -28,10 +28,10 @@ import com.ditchoom.socket.quic.core.udp.ReadAddress
 import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.suspendCancellableCoroutine
 import java.lang.management.ManagementFactory
 import java.util.concurrent.ArrayBlockingQueue
@@ -74,7 +74,7 @@ class WriteCopyAllocationTests {
 
     @Test
     fun theWriteShapesAreCounted() =
-        runBlocking {
+        recordedBlocking {
             withDescriptorsAbove127 {
                 skipOnMissingNativeLib(WriteCopyAllocationTests::class) {
                     withCoreServer(onConnection = { drain(it) }) { server ->

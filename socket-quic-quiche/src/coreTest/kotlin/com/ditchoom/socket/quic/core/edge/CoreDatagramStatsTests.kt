@@ -14,12 +14,12 @@ import com.ditchoom.socket.quic.QuicDatagramRefused
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicStatsRead
 import com.ditchoom.socket.quic.core.loop.LoopSet
-import com.ditchoom.socket.quic.core.testing.coreTest
 import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
 import com.ditchoom.socket.quic.core.udp.SendBatch
 import com.ditchoom.socket.quic.core.udp.SendBatchResult
 import com.ditchoom.socket.quic.network
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
@@ -65,7 +65,7 @@ class CoreDatagramStatsTests {
 
     @Test
     fun aBurstWhileTheConnectionIsBusyIsTakenUpToTheWholeSendQueue() =
-        coreTest("CoreDatagramStatsTests.aBurstWhileTheConnectionIsBusyIsTakenUpToTheWholeSendQueue") {
+        recordedBlocking {
             val options = coreTestOptions.copy(datagrams = DatagramOptions(sendQueueLen = SEND_QUEUE))
             val stall = AtomicReference<Stall>(Stall.Off)
             val serverSide = CompletableDeferred<CoreConnection>()
@@ -109,7 +109,7 @@ class CoreDatagramStatsTests {
 
     @Test
     fun aSenderThatOverrunsItsQueueAndASlowReceiverAreCountedInTheirStats() =
-        coreTest("CoreDatagramStatsTests.aSenderThatOverrunsItsQueueAndASlowReceiverAreCountedInTheirStats") {
+        recordedBlocking {
             val options = coreTestOptions.copy(datagrams = DatagramOptions(recvQueueLen = RECV_QUEUE, sendQueueLen = SEND_QUEUE))
             val acks = AtomicReference<Acks>(Acks.Flowing)
             val serverSide = CompletableDeferred<CoreConnection>()

@@ -30,10 +30,10 @@ import com.ditchoom.socket.quic.readEach
 import com.ditchoom.socket.quic.serveQuicOnCore
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
 import com.ditchoom.socket.quic.trace.QuicTraceCapture
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.testkit.trace.TraceSink
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
@@ -80,7 +80,7 @@ class CoreApplicationCodeTests {
 
     @Test
     fun handlersBlocksAndContinuationsRunOffTheLoopThreads() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(CoreApplicationCodeTests::class) {
                 val probe = Probe()
                 val options = tracing(probe)
@@ -141,7 +141,7 @@ class CoreApplicationCodeTests {
     /** The probe's sensitivity: work handed to a loop runs on a thread the probe names a loop thread. */
     @Test
     fun theControlWorkHandedToALoopRunsOnAThreadTheProbeSees() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(CoreApplicationCodeTests::class) {
                 val probe = Probe()
                 withCoreEchoServer { server ->

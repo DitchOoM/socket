@@ -31,7 +31,9 @@ import java.util.stream.Stream;
  * nothing must not look like a clean one.
  *
  * `--rules=all` adds the composition rules of the core design (section 11: D S W E O I B V F Q T P M C L, and H:
- * a `@SingleOwner` state is held mutably only in the file its annotation names); the
+ * a `@SingleOwner` state is held mutably only in the file its annotation names; and R: the test code of every QUIC module
+ * enters coroutines only through the flight-recording wrappers, so a failing QUIC test writes and names its
+ * connections' recordings); the
  * default `--rules=legacy` is the seven defaults only, because the old core tree is deleted in a later step.
  * `--selftest` exercises every rule of both sets.
  */
@@ -110,10 +112,20 @@ public class CoreDefaultsCheck {
             System.exit(1);
         }
         List<Finding> findings = new ArrayList<>();
+        List<Path> tests = List.of();
         if (all) {
             List<Source> sources = new ArrayList<>();
             for (Path file : files) sources.add(new Source(src.relativize(file).toString(), Files.readString(file)));
             findings.addAll(analyzeAll(sources, true));
+            tests = recordedScope(Path.of(root));
+            if (tests.isEmpty()) {
+                System.err.println("CoreDefaultsCheck: no QUIC test source found under " + root + "; refusing to pass an empty scan");
+                System.exit(1);
+            }
+            for (Path test : tests) {
+                String path = Path.of(root).relativize(test).toString();
+                findings.addAll(ruleRecorded(path, Files.readString(test)));
+            }
         } else {
             for (Path file : files) {
                 String piece = pieceOf(file);
@@ -127,6 +139,7 @@ public class CoreDefaultsCheck {
             perRule.forEach((rule, n) -> System.out.println("  rule " + rule + ": " + n));
         }
         System.out.println("CoreDefaultsCheck (" + (all ? "all" : "legacy") + " rules): " + files.size() + " files, "
+            + tests.size() + " QUIC test files, "
             + findings.size() + " violations");
         if (!findings.isEmpty()) System.exit(1);
     }
@@ -1125,6 +1138,55 @@ public class CoreDefaultsCheck {
         if (lines > 300) out.add(new Finding(p.path, 301, "L", lines + " lines"));
     }
 
+    /** The modules whose tests open QUIC connections. */
+    static final List<String> QUIC_MODULES = List.of(
+        "socket-quic", "socket-quic-quiche", "socket-quic-default", "socket-http3", "socket-webtransport", "socket-testsuite");
+
+    /** A raw runner: called bare or fully qualified, not a member of some other receiver. */
+    static final Pattern RAW_RUNNER = Pattern.compile(
+        "(?:(?<![.\\w])|(?<=kotlinx\\.coroutines\\.)|(?<=kotlinx\\.coroutines\\.test\\.))(runBlocking|runTest)\\b");
+
+    /**
+     * Whether [path] (relative to the repository root) is QUIC test code: any source set of a QUIC module that is not a
+     * production one (`*Main`), and :socket-testsuite's commonMain, which holds the shared suites.
+     */
+    static boolean inRecordedScope(String path) {
+        String[] parts = path.replace('\\', '/').split("/");
+        if (parts.length < 4 || !QUIC_MODULES.contains(parts[0]) || !parts[1].equals("src") || !path.endsWith(".kt")) return false;
+        String set = parts[2];
+        if (set.endsWith("Main")) return parts[0].equals("socket-testsuite") && set.equals("commonMain");
+        return true;
+    }
+
+    static List<Path> recordedScope(Path root) throws IOException {
+        List<Path> out = new ArrayList<>();
+        for (String module : QUIC_MODULES) {
+            Path src = root.resolve(module).resolve("src");
+            if (!Files.isDirectory(src)) continue;
+            try (Stream<Path> walk = Files.walk(src)) {
+                walk.filter(p -> inRecordedScope(root.relativize(p).toString())).sorted().forEach(out::add);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * R: QUIC test code calls no raw `runBlocking` or `runTest`. Every test that runs coroutines goes through
+     * `recordedTest` or `recordedBlocking` (directly or through a helper built on them), which keep the flight recording
+     * of every connection the test touches and write and name the files when it fails.
+     */
+    static List<Finding> ruleRecorded(String path, String source) {
+        List<Finding> out = new ArrayList<>();
+        if (!inRecordedScope(path)) return out;
+        String[] raw = source.split("\n", -1);
+        String[] code = strip(source).split("\n", -1);
+        for (int i = 0; i < code.length; i++) {
+            if (code[i].strip().startsWith("import ")) continue;
+            if (RAW_RUNNER.matcher(code[i]).find()) out.add(new Finding(path, i + 1, "R", raw[i]));
+        }
+        return out;
+    }
+
     // ------------------------------------------------------------------------------------------------------------
     // Self-test. Every "must fire" cell of the design's rule table is a planted case that THAT rule must catch;
     // every "must not fire" cell is a clean case that must pass. Planted cases that depend on where a file lives
@@ -1432,10 +1494,46 @@ public class CoreDefaultsCheck {
                 failures++;
             }
         }
+        failures += selfTestRecorded();
         if (failures > 0) System.exit(1);
         int legacyCaught = perRule.values().stream().mapToInt(c -> c[1]).sum();
         System.out.println("CoreDefaultsCheck selftest: legacy rules, " + legacyCaught + " planted violations caught, clean code passes");
         perRule.forEach((rule, c) -> System.out.println("  rule " + rule + ": planted " + c[1] + "/" + c[0]));
         composition.forEach((rule, c) -> System.out.println("  rule " + rule + ": planted " + c[1] + "/" + c[0] + ", clean " + c[3] + "/" + c[2]));
+    }
+
+    /** R's planted and clean cases: a raw runner in QUIC test code is caught, the wrappers and production code are not. */
+    static int selfTestRecorded() {
+        int failures = 0;
+        String test = "socket-quic-quiche/src/coreTest/kotlin/com/ditchoom/socket/quic/FooTests.kt";
+        Map<String, String> planted = Map.of(
+            "@Test fun a() = runBlocking { echo() }", test,
+            "@Test\nfun a() = runTest(timeout = 30.seconds) { echo() }", "socket-http3/src/commonTest/kotlin/A.kt",
+            "fun helper() = kotlinx.coroutines.runBlocking(Dispatchers.IO) { echo() }", "socket-quic/src/commonJvmTest/kotlin/B.kt",
+            "@Test fun a() { thread { runBlocking { echo() } }.join() }", "socket-quic-default/src/jvmTest/kotlin/C.kt",
+            "fun runQuicTest(block: suspend () -> Unit) = runTest { block() }", "socket-testsuite/src/commonMain/kotlin/D.kt");
+        for (var entry : planted.entrySet()) {
+            if (ruleRecorded(entry.getValue(), entry.getKey() + "\n").isEmpty()) {
+                System.err.println("SELFTEST: a planted R case was not caught: " + entry.getValue() + "\n" + entry.getKey());
+                failures++;
+            }
+        }
+        Map<String, String> clean = Map.of(
+            "import kotlinx.coroutines.runBlocking\n@Test fun a() = recordedBlocking { echo() }", test,
+            "@Test fun a() = recordedTest(timeout = 30.seconds) { if (x) return@recordedTest }", test,
+            "/** Not `runBlocking`: */\n// runTest { }\nval s = \"runBlocking { }\"", test,
+            "fun main() = runBlocking { serve() }", "socket-testsuite/src/jvmMain/kotlin/Sidecar.kt",
+            "fun f() = runBlocking { }", "socket-quic-quiche/src/commonMain/kotlin/G.kt",
+            "fun f() = scope.runTest { }", test,
+            "@Test fun a() = runBlocking { }", "socket-udp/src/jvmTest/kotlin/H.kt");
+        for (var entry : clean.entrySet()) {
+            List<Finding> found = ruleRecorded(entry.getValue(), entry.getKey() + "\n");
+            if (!found.isEmpty()) {
+                System.err.println("SELFTEST: a clean R case was flagged: " + found);
+                failures++;
+            }
+        }
+        if (failures == 0) System.out.println("  rule R: planted " + planted.size() + "/" + planted.size() + ", clean " + clean.size() + "/" + clean.size());
+        return failures;
     }
 }

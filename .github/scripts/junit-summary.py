@@ -24,8 +24,10 @@ Layout, always in this order, an empty section omitted:
   legend, then a collapsed machine-readable block.
 
 Evidence: files under root that explain a failure (flight recordings, Perfetto/systrace, JFR, qlog, keylog,
-hs_err/tombstones, logcat, simulator logs, test reports). A failure lists those whose file name contains its method name, the paths its message names, and the files a build/flight-recordings/manifest.json (array) or manifest.jsonl (one object per line) lists for it
-([{"test": id, "lane": str, "files": [path, ...]}]; absent is fine). The rest go under Evidence.
+hs_err/tombstones, logcat, simulator logs, test reports). A failure lists those whose file name contains its method name, the paths its message names, and the files a core-flight/manifest.jsonl lists for it: one object per line,
+{"test": "Class.method", "lane": "<job>:<task>", "files": [repo-relative path, ...]}, written by a failed test under
+<module>/build/core-flight/, rebuilt from logcat on Android, and under $LOGS/core-flight/ on the interop client; absent
+is fine. The rest go under Evidence.
 
 Machine-readable record (schema 1), the same JSON in the summary block and in json-out:
   {"schema": 1, "job": str, "lane": str,
@@ -133,9 +135,9 @@ def collect(root):
     return tasks, failures, flaky, skip_reasons, unreadable
 
 
-# kind -> (path pattern, artifact-name keywords)
+# kind -> (path pattern, artifact-name keywords); the first that fits wins, so a qlog or crash log under a core-flight
+# directory keeps its own kind, and flight (a `.trace` or `.loop` file, or any other file under a flight directory) comes last
 EVIDENCE = [
-    ("flight", re.compile(r"flight|\.trace$", re.I), ("core-flight", "flight")),
     ("perfetto", re.compile(r"perfetto|\.pftrace$|systrace", re.I), ("perfetto", "systrace", "trace")),
     ("jfr", re.compile(r"\.jfr$", re.I), ("jfr",)),
     ("qlog", re.compile(r"\.(qlog|sqlog)(\.\w+)?$", re.I), ("qlog",)),
@@ -143,8 +145,9 @@ EVIDENCE = [
     ("crash", re.compile(r"hs_err_pid|replay_pid|tombstone|\.ips$|crash.*\.(log|txt)$", re.I), ("crash", "tombstone", "reports")),
     ("logcat", re.compile(r"logcat", re.I), ("logcat", "android-test-reports", "reports")),
     ("simulator-log", re.compile(r"(simulator|simctl|syslog)[^/]*\.(log|txt)$", re.I), ("simulator", "reports")),
+    ("flight", re.compile(r"\.(trace|loop)$|flight", re.I), ("core-flight", "flight")),
 ]
-MESSAGE_PATH = re.compile(r"[\w./\\-]+\.(?:trace|jfr|qlog|sqlog|pftrace|keylog|log|txt)\b")
+MESSAGE_PATH = re.compile(r"[\w./\\-]+\.(?:trace|loop|jfr|qlog|sqlog|pftrace|keylog|log|txt)\b")
 SKIP_DIRS = {".git", "node_modules", ".gradle", ".kotlin", ".idea"}
 MAX_EVIDENCE_FILES = 400
 
@@ -166,7 +169,7 @@ def evidence_files(root):
         dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
         for name in sorted(names):
             rel = os.path.relpath(os.path.join(dirpath, name), root).replace("\\", "/")
-            if re.search(r"(^|/)build/flight-recordings/manifest\.jsonl?$", rel):
+            if re.search(r"(^|/)core-flight/manifest\.jsonl$", rel):
                 manifests.append(os.path.join(dirpath, name))
                 continue
             if rel.endswith("junit-summary.json") or (rel.endswith(".xml") and "/test-results/" in rel):
@@ -223,15 +226,20 @@ def show_evidence(e):
 
 
 def manifest_entries(root, paths):
-    """Entries of every build/flight-recordings/manifest.json (an array) or .jsonl (one object per line)."""
+    """Entries of every core-flight/manifest.jsonl (one object per line); a line that does not parse is left out."""
     entries = []
     for path in paths:
         try:
-            text = open(path).read()
-            items = [json.loads(line) for line in text.splitlines() if line.strip()] if path.endswith("l") else json.loads(text)
-            entries += [e for e in items if isinstance(e, dict) and isinstance(e.get("files"), list)]
-        except (OSError, ValueError, TypeError):
+            lines = open(path).read().splitlines()
+        except OSError:
             continue
+        for line in lines:
+            try:
+                e = json.loads(line) if line.strip() else None
+            except ValueError:
+                continue
+            if isinstance(e, dict) and isinstance(e.get("files"), list):
+                entries.append(e)
     return entries
 
 

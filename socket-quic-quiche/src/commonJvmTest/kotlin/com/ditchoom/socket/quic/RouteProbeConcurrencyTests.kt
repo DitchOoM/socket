@@ -12,6 +12,7 @@ import com.ditchoom.buffer.flow.DatagramSendOptions
 import com.ditchoom.buffer.flow.ExperimentalDatagramApi
 import com.ditchoom.buffer.flow.LocalAddress
 import com.ditchoom.buffer.flow.SocketAddress
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.udp.ERRNO_NOT_SURFACED
 import com.ditchoom.socket.udp.MAX_UDP_DATAGRAM_SIZE
 import com.ditchoom.socket.udp.SocketAddressCodec
@@ -23,7 +24,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
@@ -105,7 +105,7 @@ class RouteProbeConcurrencyTests {
 
     @Test
     fun probesAliveTogetherAimAtDistinctPortsNeverThePeers() =
-        runBlocking {
+        recordedBlocking {
             for (peerPort in listOf(PEER_PORT, 9, 20_000, 20_007, 24_096)) {
                 val peer = UdpSocket.resolve("127.0.0.1", peerPort)
                 val opener = OverlapCountingOpener(peer.port)
@@ -134,7 +134,7 @@ class RouteProbeConcurrencyTests {
 
     @Test
     fun manyConcurrentRealProbesAllResolveOnLoopback() =
-        runBlocking {
+        recordedBlocking {
             for (host in listOf("127.0.0.1", "::1")) {
                 val peer = UdpSocket.resolve(host, PEER_PORT)
                 val factory = factoryFor(peer, ConnectedUdpOpener.Platform)
@@ -164,7 +164,7 @@ class RouteProbeConcurrencyTests {
      */
     @Test
     fun aRealProbeStormLosesNoDraws() =
-        runBlocking {
+        recordedBlocking {
             val peer = UdpSocket.resolve("127.0.0.1", PEER_PORT)
             val factory = factoryFor(peer, ConnectedUdpOpener.Platform)
             val each = realProbesEach()
@@ -246,7 +246,7 @@ class RouteProbeConcurrencyTests {
      */
     @Test
     fun aProbeThatCollidesIsRedrawn() =
-        runBlocking {
+        recordedBlocking {
             val opener = RefusingOpener(refusals = 2, refusal = ::collision)
             val source = factoryFor(UdpSocket.resolve("127.0.0.1", PEER_PORT), opener).routeSourceAddress()
 
@@ -257,7 +257,7 @@ class RouteProbeConcurrencyTests {
     /** The redraw is bounded, and the refusal it ends in carries every collision. */
     @Test
     fun aProbeThatCollidesOnEveryDrawIsRefusedCarryingEveryCollision() =
-        runBlocking {
+        recordedBlocking {
             val opener = RefusingOpener(refusals = Int.MAX_VALUE, refusal = ::collision)
             val source = factoryFor(UdpSocket.resolve("127.0.0.1", PEER_PORT), opener).routeSourceAddress()
 
@@ -270,7 +270,7 @@ class RouteProbeConcurrencyTests {
     /** Every other refusal is the environment — no descriptor, a sandbox, no route — and is not redrawn. */
     @Test
     fun aRefusalThatIsNotACollisionIsNotRedrawn() =
-        runBlocking {
+        recordedBlocking {
             val opener = RefusingOpener(refusals = 1) { UdpConnectException(UdpConnectError.Unreachable(ERRNO_NOT_SURFACED)) }
             val source = factoryFor(UdpSocket.resolve("127.0.0.1", PEER_PORT), opener).routeSourceAddress()
 

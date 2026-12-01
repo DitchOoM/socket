@@ -32,11 +32,11 @@ import com.ditchoom.socket.quic.core.testing.withDescriptorsAbove127
 import com.ditchoom.socket.quic.core.time.MonotonicClock
 import com.ditchoom.socket.quic.read
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.Continuation
@@ -99,7 +99,7 @@ class CoreWorkCountAllocationTests {
     fun sixteenMebibytesEchoedDoAFixedAmountOfWorkPerMebibyteWhenCallersSendInPlace() = bulkEchoes(SendRule.InPlace)
 
     private fun datagramEchoes(rule: SendRule) =
-        runBlocking {
+        recordedBlocking {
             withDescriptorsAbove127 {
                 skipOnMissingNativeLib(CoreWorkCountAllocationTests::class) {
                     val on = coreTestOptions.copy(datagrams = DatagramOptions())
@@ -117,7 +117,7 @@ class CoreWorkCountAllocationTests {
         }
 
     private fun bulkEchoes(rule: SendRule) =
-        runBlocking {
+        recordedBlocking {
             withDescriptorsAbove127 {
                 skipOnMissingNativeLib(CoreWorkCountAllocationTests::class) {
                     withEchoServer { port ->
@@ -140,7 +140,7 @@ class CoreWorkCountAllocationTests {
     private fun runEchoes(
         shape: Shape,
         rule: SendRule,
-    ) = runBlocking {
+    ) = recordedBlocking {
         withDescriptorsAbove127 {
             skipOnMissingNativeLib(CoreWorkCountAllocationTests::class) {
                 CoreQuicAllocationTests().withClosingEchoServer { port ->

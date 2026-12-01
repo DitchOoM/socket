@@ -7,10 +7,10 @@ import com.ditchoom.socket.quic.core.edge.echoOver
 import com.ditchoom.socket.quic.core.edge.openStream
 import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import java.util.concurrent.TimeUnit
 import kotlin.test.Test
@@ -28,7 +28,7 @@ import kotlin.test.assertTrue
 class LoopThreadsEndTests {
     @Test
     fun everyThreadOfTheServerAndOfTheClientLoopsEndsOnceTheyAreClosed() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(LoopThreadsEndTests::class) {
                 repeat(2) { round ->
                     val before = coreThreads()

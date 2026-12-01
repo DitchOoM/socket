@@ -5,7 +5,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.freeIfNeeded
-import kotlinx.coroutines.test.runTest
+import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -62,7 +62,7 @@ class ScopedReadTests {
 
     @Test
     fun readEachRunsItsBlockOnEveryChunkAndReturnsWhyTheStreamStopped() =
-        runTest {
+        recordedTest {
             val stream = ScriptedReceive(chunks = 3, then = ScopedRead.End.PeerReset(QuicAppErrorCode(9L)))
             var seen = 0
             val why = stream.readEach { seen += it.remaining() }

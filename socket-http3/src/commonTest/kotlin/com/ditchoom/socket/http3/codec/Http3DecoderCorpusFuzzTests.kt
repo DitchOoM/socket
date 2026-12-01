@@ -4,8 +4,8 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.socket.http3.codec.Http3FuzzGenerators.runDecoderEntryPoints
+import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.test.runTest
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.fail
@@ -73,13 +73,13 @@ class Http3DecoderCorpusFuzzTests {
 
     @Test
     fun replayJvmJazzerCorpus_onlyTypedErrors() =
-        runTest {
+        recordedTest {
             for ((name, wire) in jazzerCorpus) assertTypedOnly("corpus[$name]", wire)
         }
 
     @Test
     fun corpusSpliceMutation_onlyTypedErrors() =
-        runTest {
+        recordedTest {
             val rng = Random(0x77_3030_0001)
             val seeds = jazzerCorpus.map { it.second }
             repeat(6000) { i ->
@@ -89,7 +89,7 @@ class Http3DecoderCorpusFuzzTests {
 
     @Test
     fun structuredFrameAndQpack_onlyTypedErrors() =
-        runTest {
+        recordedTest {
             val rng = Random(0x77_3030_0002)
             repeat(6000) { i ->
                 assertTypedOnly("structuredFrame#$i", structuredFrame(rng))

@@ -10,7 +10,7 @@ import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
-import kotlinx.coroutines.test.runTest
+import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Duration
@@ -52,7 +52,7 @@ class QpackInstructionReaderTests {
 
     @Test
     fun reassemblesEncoderInstructionsSplitAcrossReads() =
-        runTest {
+        recordedTest {
             val instructions =
                 listOf(
                     QpackEncoderInstruction.SetCapacity(4096),
@@ -74,7 +74,7 @@ class QpackInstructionReaderTests {
 
     @Test
     fun cleanEndReturnsNull() =
-        runTest {
+        recordedTest {
             val pool = BufferPool(threadingMode = ThreadingMode.SingleThreaded, factory = BufferFactory.Default)
             val reader = QpackInstructionReader.decoder(DripStream(emptyList()), pool)
             assertEquals(null, reader.next())

@@ -7,10 +7,10 @@ import com.ditchoom.buffer.flow.ExperimentalDatagramApi
 import com.ditchoom.buffer.flow.SocketAddress
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.core.loop.LoopSet
-import com.ditchoom.socket.quic.core.testing.coreTest
 import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.core.udp.LentDrop
 import com.ditchoom.socket.quic.network
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.udp.DatagramSendError
 import com.ditchoom.socket.udp.UdpSocket
 import com.ditchoom.socket.udp.demultiplex
@@ -30,7 +30,7 @@ import kotlin.time.Duration.Companion.seconds
 class CoreLentSendFaultTests {
     @Test
     fun aLentServerWhoseSendsToOnePeerAreRefusedKeepsEchoingWithTheOthers() =
-        coreTest("CoreLentSendFaultTests.aLentServerWhoseSendsToOnePeerAreRefusedKeepsEchoingWithTheOthers") {
+        recordedBlocking {
             val shared = UdpSocket.bind(LENT_LOOPBACK, 0, bufferFactory = BufferFactory.network()).demultiplex(this)
             // The first peer the server answers is served; every other is unreachable, as after an ICMP port unreachable.
             val served = AtomicReference<SocketAddress>(shared.localAddress)
@@ -57,7 +57,7 @@ class CoreLentSendFaultTests {
 
     @Test
     fun aLentClientWhoseSendsAreSometimesRefusedAsTooLargeKeepsItsConnection() =
-        coreTest("CoreLentSendFaultTests.aLentClientWhoseSendsAreSometimesRefusedAsTooLargeKeepsItsConnection") {
+        recordedBlocking {
             val (listener, handlers) = echoingOwnedListener()
             val shared = UdpSocket.bind(LENT_LOOPBACK, 0, bufferFactory = BufferFactory.network()).demultiplex(this)
             val faulty =
@@ -86,7 +86,7 @@ class CoreLentSendFaultTests {
 
     @Test
     fun aSendThatNeverReturnsHoldsTheChannelOnlyForTheDrainBoundAfterTheClose() =
-        coreTest("CoreLentSendFaultTests.aSendThatNeverReturnsHoldsTheChannelOnlyForTheDrainBoundAfterTheClose") {
+        recordedBlocking {
             val (listener, handlers) = echoingOwnedListener()
             val shared = UdpSocket.bind(LENT_LOOPBACK, 0, bufferFactory = BufferFactory.network()).demultiplex(this)
             val hangFrom = AtomicInt(Int.MAX_VALUE)

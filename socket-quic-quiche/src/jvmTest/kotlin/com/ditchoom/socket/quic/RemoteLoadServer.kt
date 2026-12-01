@@ -8,11 +8,11 @@ import com.ditchoom.socket.quic.trace.QlogTarget
 import com.ditchoom.socket.quic.trace.QuicConnectionCapture
 import com.ditchoom.socket.quic.trace.QuicTraceCapture
 import com.ditchoom.socket.quic.trace.TrafficSecretsLog
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.testkit.trace.TraceSink
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration.Companion.minutes
@@ -43,7 +43,7 @@ fun main(args: Array<String>) {
             incomingStreams = IncomingStreams.Accept(bidirectional = QuicStreamLimit(1_000_000u)),
         )
     val options = if (args.size > 3) base.copy(trace = perConnectionCapture(File(args[3]))) else base
-    runBlocking(Dispatchers.IO) {
+    recordedBlocking(Dispatchers.IO) {
         withQuicServer(port = args[2].toInt(), tlsConfig = tls, quicOptions = options) {
             println("READY port=$port")
             System.out.flush()

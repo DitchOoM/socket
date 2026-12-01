@@ -22,6 +22,7 @@ import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.readEach
 import com.ditchoom.socket.quic.serveQuic
 import com.ditchoom.socket.quic.trace.QuicTraceCapture
+import com.ditchoom.socket.testkit.flight.recordedTest
 import com.ditchoom.socket.testkit.scaled
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -35,7 +36,6 @@ import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestResult
-import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
@@ -1386,7 +1386,7 @@ private fun Http3LoopbackTestSuite.runHttp3LoopbackTest(
     timeout: Duration = 30.seconds.scaled,
     block: suspend CoroutineScope.() -> Unit,
 ): TestResult =
-    runTest(timeout = timeout + 15.seconds.scaled) {
+    recordedTest(timeout = timeout + 15.seconds.scaled) {
         withContext(Dispatchers.Default) {
             try {
                 withTimeout(timeout) { block() }

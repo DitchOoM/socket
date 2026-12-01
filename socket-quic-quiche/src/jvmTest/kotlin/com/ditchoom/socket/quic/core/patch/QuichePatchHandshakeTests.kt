@@ -6,7 +6,7 @@ import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.QuichePairByHand
 import com.ditchoom.socket.quic.core.edge.Ending
 import com.ditchoom.socket.quic.jvmMigrationSimEnv
-import kotlinx.coroutines.test.runTest
+import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -27,7 +27,7 @@ class QuichePatchHandshakeTests {
      */
     @Test
     fun aClientIsConfirmedOnlyWhenHandshakeDoneArrives() =
-        runTest {
+        recordedTest {
             val pair = QuichePairByHand.open(env)
             try {
                 pair.handshakeUpToTheClientsFinished()
@@ -61,7 +61,7 @@ class QuichePatchHandshakeTests {
      */
     @Test
     fun bothProbesOfAPtoCarryALostClientHello() =
-        runTest {
+        recordedTest {
             val pair = QuichePairByHand.open(env)
             try {
                 // The ClientHello is lost, and so is the one probe of the first PTO.
@@ -99,7 +99,7 @@ class QuichePatchHandshakeTests {
      */
     @Test
     fun aLostFinishedIsSentAgainAtEveryPtoUntilTheHandshakeIsConfirmed() =
-        runTest {
+        recordedTest {
             val pair = QuichePairByHand.open(env)
             try {
                 pair.handshakeUpToTheClientsFinished()
@@ -137,7 +137,7 @@ class QuichePatchHandshakeTests {
      */
     @Test
     fun aPingInFlightDoesNotTakeAPtoFromTheLostFinished() =
-        runTest {
+        recordedTest {
             val pair = QuichePairByHand.open(env)
             try {
                 pair.handshakeUpToTheClientsFinished()
@@ -178,7 +178,7 @@ class QuichePatchHandshakeTests {
      */
     @Test
     fun theClientsPtoBackoffStartsAgainWhenItDiscardsItsHandshakeKeys() =
-        runTest {
+        recordedTest {
             val baseline = QuichePairByHand.open(env)
             val firstRequestPto =
                 try {
@@ -245,7 +245,7 @@ class QuichePatchHandshakeTests {
      */
     @Test
     fun aHandshakeProbeCarriesTheRequestTheConfirmedServerNeverGot() =
-        runTest {
+        recordedTest {
             val pair = QuichePairByHand.open(env)
             try {
                 pair.handshakeUpToTheClientsFinished()
@@ -283,7 +283,7 @@ class QuichePatchHandshakeTests {
      */
     @Test
     fun bothProbesOfAPtoCarryALostFinished() =
-        runTest {
+        recordedTest {
             val pair = QuichePairByHand.open(env)
             try {
                 pair.handshakeUpToTheClientsFinished()
@@ -323,7 +323,7 @@ class QuichePatchHandshakeTests {
      */
     @Test
     fun aRepeatedClientHelloBringsTheServersLostFlightAgainAtOnce() =
-        runTest {
+        recordedTest {
             val pair = QuichePairByHand.open(env)
             try {
                 val hello = pair.sends(pair.client)
@@ -365,7 +365,7 @@ class QuichePatchHandshakeTests {
      */
     @Test
     fun aServerPtoResendsTheWholeLostFlightNotOneSpaceOfIt() =
-        runTest {
+        recordedTest {
             val pair = QuichePairByHand.open(env)
             try {
                 val hello = pair.sends(pair.client)
@@ -399,7 +399,7 @@ class QuichePatchHandshakeTests {
      */
     @Test
     fun aClientReadsTheHandshakePacketsThatArrivedBeforeTheServerHello() =
-        runTest {
+        recordedTest {
             val pair = QuichePairByHand.open(env)
             try {
                 val flight = pair.serverFirstFlight()
@@ -426,7 +426,7 @@ class QuichePatchHandshakeTests {
      */
     @Test
     fun junkHandshakePacketsBehindTheGenuineOnesAreDroppedAndTheGenuineOnesRead() =
-        runTest {
+        recordedTest {
             val pair = QuichePairByHand.open(env)
             try {
                 val flight = pair.serverFirstFlight()
@@ -454,7 +454,7 @@ class QuichePatchHandshakeTests {
      */
     @Test
     fun aFloodOfJunkHandshakePacketsBeforeTheServerHelloIsCappedAndTheHandshakeStillCompletes() =
-        runTest {
+        recordedTest {
             val pair = QuichePairByHand.open(env)
             try {
                 val flight = pair.serverFirstFlight()
@@ -491,7 +491,7 @@ class QuichePatchHandshakeTests {
      */
     @Test
     fun everyServerPtoProbeCarriesAnUnacknowledgedHandshakeDone() =
-        runTest {
+        recordedTest {
             val pair = QuichePairByHand.open(env)
             try {
                 pair.handshakeUpToTheClientsFinished()
@@ -542,7 +542,7 @@ class QuichePatchHandshakeTests {
      */
     @Test
     fun aRequestThatArrivesBeforeTheFinishedIsServedOnceItDoes() =
-        runTest {
+        recordedTest {
             val pair = QuichePairByHand.open(env)
             try {
                 pair.handshakeUpToTheClientsFinished()
@@ -583,7 +583,7 @@ class QuichePatchHandshakeTests {
      */
     @Test
     fun aOneRttPacketBehindAnUndecryptableHandshakePacketIsStillRead() =
-        runTest {
+        recordedTest {
             val pair = QuichePairByHand.open(env)
             try {
                 val handshakePacket = pair.confirmHandshakeKeepingTheClientsFinished()
@@ -614,7 +614,7 @@ class QuichePatchHandshakeTests {
      */
     @Test
     fun aCloseBehindAnUndecryptableHandshakePacketClosesTheConnection() =
-        runTest {
+        recordedTest {
             val pair = QuichePairByHand.open(env)
             try {
                 val handshakePacket = pair.confirmHandshakeKeepingTheClientsFinished()
@@ -716,7 +716,7 @@ class QuichePatchHandshakeTests {
      */
     @Test
     fun aClientThatClosesBeforeItsHandshakeIsConfirmedStillClosesTheServer() =
-        runTest {
+        recordedTest {
             val pair = QuichePairByHand.open(env)
             try {
                 pair.handshakeUpToTheClientsFinished()

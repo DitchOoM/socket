@@ -12,12 +12,12 @@ import com.ditchoom.socket.quic.PinnedRadioUnavailable
 import com.ditchoom.socket.quic.core.ready.NetStack
 import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.core.udp.PinHandle
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.transport.NetworkId
 import com.ditchoom.socket.transport.NetworkKind
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -35,7 +35,7 @@ import kotlin.time.Duration.Companion.seconds
 class AndroidRadioSourceTests {
     @Test
     fun anUnansweredRequestIsNotAttachedAndIsLetGoOffTheCallersThread() =
-        runBlocking {
+        recordedBlocking {
             val closedOn = CompletableDeferred<Thread>()
             val request =
                 requestOf(
@@ -51,7 +51,7 @@ class AndroidRadioSourceTests {
 
     @Test
     fun aRefusedRequestIsTypedUnavailable() =
-        runBlocking {
+        recordedBlocking {
             val refusals =
                 listOf(
                     RadioRequestRefusal.MissingPermission(SecurityException("no CHANGE_NETWORK_STATE")),
@@ -72,13 +72,13 @@ class AndroidRadioSourceTests {
     /** Wi-Fi is attached on an emulator: the request hands over its network, pinned per stack, and loses it once let go. */
     @Test
     fun anAttachedRequestHandsOverItsNetworkPinnedPerStackAndIsLostOnceLetGo() =
-        runBlocking {
+        recordedBlocking {
             val context = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext
             NetworkMonitor.installAndroidApplicationContext(context)
             val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
             if (manager.activeNetwork == null) {
                 println("SKIPPED-VACUOUS: this device has no network to attach")
-                return@runBlocking
+                return@recordedBlocking
             }
             val platform = RadioNetworkRequest.open(NetworkKind.Wifi)
             val request = requestOf(platform.state, platform::close, NetworkKind.Wifi)

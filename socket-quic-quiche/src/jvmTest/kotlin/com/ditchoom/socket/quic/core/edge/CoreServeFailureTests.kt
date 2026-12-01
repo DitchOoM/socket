@@ -21,7 +21,7 @@ import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
 import com.ditchoom.socket.quic.core.udp.SocketClosed
 import com.ditchoom.socket.quic.core.udp.toPathKey
 import com.ditchoom.socket.quic.loadQuicheApi
-import kotlinx.coroutines.runBlocking
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import java.net.InetSocketAddress
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -35,50 +35,54 @@ import kotlin.time.Duration.Companion.seconds
  */
 class CoreServeFailureTests {
     @Test
-    fun aServeFailingWhileItConfiguresQuicheReleasesThePollerConfigAndMemoryOnce() {
-        val rig = Rig()
-        rig.failConfiguring = true
-        assertFailsWith<InjectedFailure> { rig.serve(wrapIo = { it }, clock = MonotonicClock) }
-        assertEquals(1, rig.pollerCloses, "the poller is closed once")
-        assertEquals(1, rig.configFrees, "the quiche config is freed once")
-        assertEquals(0, rig.fdCloses, "no socket was opened")
-        rig.assertMemoryFreedOnce()
-    }
+    fun aServeFailingWhileItConfiguresQuicheReleasesThePollerConfigAndMemoryOnce(): Unit =
+        recordedBlocking {
+            val rig = Rig()
+            rig.failConfiguring = true
+            assertFailsWith<InjectedFailure> { rig.serve(wrapIo = { it }, clock = MonotonicClock) }
+            assertEquals(1, rig.pollerCloses, "the poller is closed once")
+            assertEquals(1, rig.configFrees, "the quiche config is freed once")
+            assertEquals(0, rig.fdCloses, "no socket was opened")
+            rig.assertMemoryFreedOnce()
+        }
 
     /** The socket's io is wrapped after the server's memory hold is made: its address and token keys exist by then. */
     @Test
-    fun aServeFailingBeforeItsLoopIsBuiltReleasesThePollerConfigAndSocketOnce() {
-        val rig = Rig()
-        assertFailsWith<InjectedFailure> { rig.serve(wrapIo = { throw InjectedFailure() }, clock = MonotonicClock) }
-        rig.assertEachReleasedOnce()
-    }
-
-    @Test
-    fun aCallerDrivenServeFailingAfterItsLoopIsBuiltReleasesThePollerConfigAndSocketOnce() {
-        val rig = Rig()
-        val clock = ArmedClock()
-        assertFailsWith<InjectedFailure> {
-            rig.serve(
-                wrapIo = { io ->
-                    // The loop is built right after this: the clock fails the serve's first pass.
-                    clock.armed = true
-                    rig.countingIo(io)
-                },
-                clock = clock,
-            )
+    fun aServeFailingBeforeItsLoopIsBuiltReleasesThePollerConfigAndSocketOnce(): Unit =
+        recordedBlocking {
+            val rig = Rig()
+            assertFailsWith<InjectedFailure> { rig.serve(wrapIo = { throw InjectedFailure() }, clock = MonotonicClock) }
+            rig.assertEachReleasedOnce()
         }
-        rig.assertEachReleasedOnce()
-        assertEquals(1, rig.ioCloses, "the endpoint's socket is closed once")
-    }
 
     @Test
-    fun aServeWhoseTokenKeysFailPartwayFreesTheKeysItMadeOnce() {
-        val rig = Rig(FreeCountingFactory.Refusal.At(FreeCountingFactory.Site.AddressTokens, nth = 3))
-        assertFailsWith<FreeCountingFactory.Refused> { rig.serve(wrapIo = { it }, clock = MonotonicClock) }
-        val made = rig.factory.edgeBuffers().count { it.site == FreeCountingFactory.Site.AddressTokens }
-        assertEquals(2, made, "the token keys' buffers made before the refused one")
-        rig.assertEachReleasedOnce()
-    }
+    fun aCallerDrivenServeFailingAfterItsLoopIsBuiltReleasesThePollerConfigAndSocketOnce(): Unit =
+        recordedBlocking {
+            val rig = Rig()
+            val clock = ArmedClock()
+            assertFailsWith<InjectedFailure> {
+                rig.serve(
+                    wrapIo = { io ->
+                        // The loop is built right after this: the clock fails the serve's first pass.
+                        clock.armed = true
+                        rig.countingIo(io)
+                    },
+                    clock = clock,
+                )
+            }
+            rig.assertEachReleasedOnce()
+            assertEquals(1, rig.ioCloses, "the endpoint's socket is closed once")
+        }
+
+    @Test
+    fun aServeWhoseTokenKeysFailPartwayFreesTheKeysItMadeOnce(): Unit =
+        recordedBlocking {
+            val rig = Rig(FreeCountingFactory.Refusal.At(FreeCountingFactory.Site.AddressTokens, nth = 3))
+            assertFailsWith<FreeCountingFactory.Refused> { rig.serve(wrapIo = { it }, clock = MonotonicClock) }
+            val made = rig.factory.edgeBuffers().count { it.site == FreeCountingFactory.Site.AddressTokens }
+            assertEquals(2, made, "the token keys' buffers made before the refused one")
+            rig.assertEachReleasedOnce()
+        }
 
     private class Rig(
         refusal: FreeCountingFactory.Refusal = FreeCountingFactory.Refusal.None,
@@ -140,7 +144,7 @@ class CoreServeFailureTests {
         fun serve(
             wrapIo: (DatagramBatchIo) -> DatagramBatchIo,
             clock: LoopClock,
-        ) = runBlocking {
+        ) = recordedBlocking {
             coreServe(
                 mismatch = MismatchResponse.Fail,
                 bind = InetSocketAddress("127.0.0.1", 0).toPathKey(),

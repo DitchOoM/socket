@@ -1,6 +1,6 @@
 package com.ditchoom.socket.quic
 
-import kotlinx.coroutines.test.runTest
+import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -20,7 +20,7 @@ class ValidatedPathProbeLossTests {
 
     @Test
     fun aValidatedActivePathSurvivesChallengesHeldPastThreeLossTimers() =
-        runTest {
+        recordedTest {
             val pair = QuichePairByHand.open(env)
             try {
                 pair.establishWithSpareIds()
@@ -37,7 +37,7 @@ class ValidatedPathProbeLossTests {
 
     @Test
     fun aConnectionWithNoPathLeftClosesWithNoViablePath() =
-        runTest {
+        recordedTest {
             val pair = QuichePairByHand.open(env)
             try {
                 pair.establishWithSpareIds()

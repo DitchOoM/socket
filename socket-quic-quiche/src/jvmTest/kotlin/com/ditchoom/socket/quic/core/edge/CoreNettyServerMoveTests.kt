@@ -18,10 +18,10 @@ import com.ditchoom.socket.quic.core.udp.SocketTicket
 import com.ditchoom.socket.quic.loadQuicheApi
 import com.ditchoom.socket.quic.read
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import io.netty.handler.codec.quic.QuicPathEvent
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
@@ -262,7 +262,7 @@ class CoreNettyServerMoveTests {
     private fun netty(
         idLimit: Long,
         body: suspend kotlinx.coroutines.CoroutineScope.(NettyQuicEchoServer) -> Unit,
-    ) = runBlocking {
+    ) = recordedBlocking {
         skipOnMissingNativeLib(CoreNettyServerMoveTests::class) {
             NettyQuicEchoServer(certificate("cert.crt"), certificate("cert.key"), ALPN, idLimit).use { server -> body(server) }
         }

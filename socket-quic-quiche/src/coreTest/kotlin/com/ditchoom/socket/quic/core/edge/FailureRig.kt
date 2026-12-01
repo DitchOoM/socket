@@ -20,7 +20,6 @@ import com.ditchoom.socket.quic.core.sched.LoopWork
 import com.ditchoom.socket.quic.core.sched.SendRule
 import com.ditchoom.socket.quic.core.stream.Streams
 import com.ditchoom.socket.quic.core.stream.WriteEnd
-import com.ditchoom.socket.quic.core.testing.coreTest
 import com.ditchoom.socket.quic.core.testing.currentThreadName
 import com.ditchoom.socket.quic.core.testing.runOnANewThread
 import com.ditchoom.socket.quic.core.testing.testNetStack
@@ -31,6 +30,7 @@ import com.ditchoom.socket.quic.core.udp.SendBatch
 import com.ditchoom.socket.quic.core.udp.SendBatchResult
 import com.ditchoom.socket.quic.core.udp.UdpError
 import com.ditchoom.socket.quic.network
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -91,14 +91,13 @@ internal class FailureRig(
 private val EVERY_RULE = listOf(SendRule.ByLoop, SendRule.InPlace)
 
 /**
- * Runs the core test [test] (`Class.method`) against a fresh rig and core echo server for each rule of [sends], bounded by
+ * Runs a core test against a fresh rig and core echo server for each rule of [sends], bounded by
  * 30 seconds each. A case that needs a caller inside the connection passes [SendRule.InPlace] alone: only that rule lends lanes.
  */
 internal fun withFailureRig(
-    test: String,
     sends: List<SendRule> = EVERY_RULE,
     body: suspend CoroutineScope.(FailureRig) -> Unit,
-) = coreTest(test) {
+) = recordedBlocking {
     for (rule in sends) {
         withCoreEchoServer(sends = rule) { server ->
             withContext(Dispatchers.IO) {

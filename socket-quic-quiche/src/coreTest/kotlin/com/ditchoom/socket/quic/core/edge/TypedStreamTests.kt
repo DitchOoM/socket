@@ -9,9 +9,9 @@ import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.ScopedReadResult
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.path.IdIssuer
-import com.ditchoom.socket.quic.core.testing.coreTest
 import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.network
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
@@ -39,7 +39,7 @@ class TypedStreamTests {
 
     @Test
     fun valuesRoundTripByteExactThroughATypedEchoServer() =
-        coreTest("TypedStreamTests.valuesRoundTripByteExactThroughATypedEchoServer") {
+        recordedBlocking {
             withCoreServer(onConnection = { connection ->
                 val stream = connection.acceptTypedStream(NoteCodec)
                 while (true) {
@@ -66,7 +66,7 @@ class TypedStreamTests {
 
     @Test
     fun tenThousandEchoesOnOneStreamNeverResumeACallWithTheNextOnesWakeup() =
-        coreTest("TypedStreamTests.tenThousandEchoesOnOneStreamNeverResumeACallWithTheNextOnesWakeup") {
+        recordedBlocking {
             withCoreServer(onConnection = { connection ->
                 val stream = connection.acceptTypedStream(NoteCodec)
                 while (true) {
@@ -91,7 +91,7 @@ class TypedStreamTests {
 
     @Test
     fun framesSplitAcrossReadsAreFoundOneByteAtATimeManyInOneReadAndSpanningManyReads() =
-        coreTest("TypedStreamTests.framesSplitAcrossReadsAreFoundOneByteAtATimeManyInOneReadAndSpanningManyReads") {
+        recordedBlocking {
             val bytewise = Note(1, "one byte at a time")
             val several = notes(40)
             val spanning = Note(3, "s".repeat(300_000))
@@ -124,7 +124,7 @@ class TypedStreamTests {
 
     @Test
     fun aWriterBlockedOnTheFlowWindowWaitsAndFinishesOnceThePeerReads() =
-        coreTest("TypedStreamTests.aWriterBlockedOnTheFlowWindowWaitsAndFinishesOnceThePeerReads") {
+        recordedBlocking {
             val reading = kotlinx.coroutines.CompletableDeferred<Unit>()
             val received = kotlinx.coroutines.CompletableDeferred<Int>()
             withCoreServer(onConnection = { connection ->
@@ -154,7 +154,7 @@ class TypedStreamTests {
 
     @Test
     fun anOversizedFrameFailsTheReadWithATypedErrorAndResetsTheStream() =
-        coreTest("TypedStreamTests.anOversizedFrameFailsTheReadWithATypedErrorAndResetsTheStream") {
+        recordedBlocking {
             val sawReset = kotlinx.coroutines.CompletableDeferred<ReadResult>()
             withCoreServer(onConnection = { connection ->
                 val stream = connection.acceptStream()
@@ -179,7 +179,7 @@ class TypedStreamTests {
 
     @Test
     fun aTypedStreamThePeerResetReadsAsResetWithThePeersCode() =
-        coreTest("TypedStreamTests.aTypedStreamThePeerResetReadsAsResetWithThePeersCode") {
+        recordedBlocking {
             withCoreServer(onConnection = { connection ->
                 val stream = connection.acceptStream()
                 stream.read(10.seconds)
@@ -198,7 +198,7 @@ class TypedStreamTests {
 
     @Test
     fun aFrameTheCodecRejectsFailsTheReadWithATypedErrorAndResetsTheStream() =
-        coreTest("TypedStreamTests.aFrameTheCodecRejectsFailsTheReadWithATypedErrorAndResetsTheStream") {
+        recordedBlocking {
             val sawReset = kotlinx.coroutines.CompletableDeferred<ReadResult>()
             withCoreServer(onConnection = { connection ->
                 val stream = connection.acceptStream()
@@ -218,7 +218,7 @@ class TypedStreamTests {
 
     @Test
     fun aPeerThatFinishesInsideAFrameFailsTheReadWithoutResettingTheStream() =
-        coreTest("TypedStreamTests.aPeerThatFinishesInsideAFrameFailsTheReadWithoutResettingTheStream") {
+        recordedBlocking {
             withCoreServer(onConnection = { connection ->
                 val stream = connection.acceptStream()
                 stream.read(10.seconds)
@@ -241,7 +241,7 @@ class TypedStreamTests {
 
     @Test
     fun aReadCancelledInsideAFrameKeepsTheBytesAndTheNextReadFinishesTheFrame() =
-        coreTest("TypedStreamTests.aReadCancelledInsideAFrameKeepsTheBytesAndTheNextReadFinishesTheFrame") {
+        recordedBlocking {
             val rest = kotlinx.coroutines.CompletableDeferred<Unit>()
             val note = Note(11, "split frame ".repeat(50))
             withCoreServer(onConnection = { connection ->
@@ -270,7 +270,7 @@ class TypedStreamTests {
 
     @Test
     fun cancellingReadsAndWritesAndClosingLeavesNoBufferOutstanding() =
-        coreTest("TypedStreamTests.cancellingReadsAndWritesAndClosingLeavesNoBufferOutstanding") {
+        recordedBlocking {
             val tracked = TrackedFactory()
             withCoreServer(onConnection = { connection ->
                 val stream = connection.acceptTypedStream(NoteCodec)
@@ -313,7 +313,7 @@ class TypedStreamTests {
 
     @Test
     fun aByteStreamReadThatEndsLeavesOneIdleBufferWithTheConnection() =
-        coreTest("TypedStreamTests.aByteStreamReadThatEndsLeavesOneIdleBufferWithTheConnection") {
+        recordedBlocking {
             val tracked = TrackedFactory()
             withCoreServer(onConnection = { connection ->
                 connection.acceptStream().also { it.read(10.seconds) }.let { (it as HalfCloseable).shutdownSend() }
@@ -336,7 +336,7 @@ class TypedStreamTests {
 
     @Test
     fun aSecondReadOnTheSameStreamAtTheSameTimeFailsAsBusy() =
-        coreTest("TypedStreamTests.aSecondReadOnTheSameStreamAtTheSameTimeFailsAsBusy") {
+        recordedBlocking {
             withCoreServer(onConnection = { connection ->
                 connection.acceptStream().read(10.seconds)
                 delay(1.seconds)
@@ -355,7 +355,7 @@ class TypedStreamTests {
 
     @Test
     fun aConnectionReportsItselfEstablishedHoldingEveryBufferItKeeps() =
-        coreTest("TypedStreamTests.aConnectionReportsItselfEstablishedHoldingEveryBufferItKeeps") {
+        recordedBlocking {
             withCoreServer(onConnection = { delay(5.seconds) }) { server ->
                 // The issuer's scratch is the last buffer the handshake's end makes: holding its allocation holds the loop there.
                 val hold = AllocationHold.OfSize(IdIssuer.BYTES)

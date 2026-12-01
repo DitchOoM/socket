@@ -8,9 +8,9 @@ import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.network
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
@@ -38,7 +38,7 @@ internal object DatagramFloodChild {
         // Dies with the test: a JVM whose parent is gone has no one to read its flood.
         ProcessHandle.current().parent().ifPresent { parent -> parent.onExit().thenRun { Runtime.getRuntime().halt(2) } }
         val port = args.single().toInt()
-        runBlocking {
+        recordedBlocking {
             val loops = LoopSet(1, stack = testNetStack)
             val client = connectCore(port, loops = loops, factory = BufferFactory.network(), options = OPTIONS)
             val payload =

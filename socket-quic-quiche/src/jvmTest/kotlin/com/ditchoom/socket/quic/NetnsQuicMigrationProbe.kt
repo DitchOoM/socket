@@ -6,10 +6,10 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlin.system.exitProcess
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -109,7 +109,7 @@ object NetnsQuicMigrationProbe {
 
         val failures = mutableListOf<String>()
         try {
-            runBlocking { runProbe(serverAddr, pathA, pathB, ifaceA, failures) }
+            recordedBlocking { runProbe(serverAddr, pathA, pathB, ifaceA, failures) }
         } catch (t: Throwable) {
             failures += "probe threw ${t::class.simpleName}: ${t.message}"
         }

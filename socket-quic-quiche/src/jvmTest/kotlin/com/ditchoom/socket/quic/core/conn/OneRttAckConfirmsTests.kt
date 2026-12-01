@@ -10,7 +10,7 @@ import com.ditchoom.socket.quic.QuichePairByHand
 import com.ditchoom.socket.quic.QuichePairByHand.Datagram
 import com.ditchoom.socket.quic.hexToBytes
 import com.ditchoom.socket.quic.jvmMigrationSimEnv
-import kotlinx.coroutines.test.runTest
+import com.ditchoom.socket.testkit.flight.recordedTest
 import java.io.File
 import java.nio.file.Files
 import javax.crypto.AEADBadTagException
@@ -30,7 +30,7 @@ class OneRttAckConfirmsTests {
 
     @Test
     fun aClientWhoseHandshakeDoneIsLostStillProbesLostData() =
-        runTest {
+        recordedTest {
             val dir = Files.createTempDirectory("one-rtt-ack-confirms").toFile()
             val pair = QuichePairByHand.open(env, configureClient = { env.api.configLogKeys(it) })
             try {

@@ -15,7 +15,7 @@ import com.ditchoom.socket.quic.core.conn.ChainGap
 import com.ditchoom.socket.quic.core.conn.LeafPart
 import com.ditchoom.socket.quic.core.conn.PeerChain
 import com.ditchoom.socket.quic.verifyServerAfterHandshake
-import kotlinx.coroutines.runBlocking
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import java.security.MessageDigest
 import java.security.cert.CertificateFactory
 import kotlin.test.Test
@@ -37,7 +37,7 @@ class PinReadsTheLeafTests {
         val leaf = pinnedLeaf()
         val options = pinned.copy(serverCertificateHashes = listOf(CertificateHash(certificate(sha256(leaf)))))
         val chain = kept(PeerChain.Incomplete(ChainGap.TooLong, LeafPart.Copied(certificate(leaf))))
-        runBlocking {
+        recordedBlocking {
             check(
                 chain,
                 options,
@@ -84,7 +84,7 @@ class PinReadsTheLeafTests {
         chain: KeptChain,
         options: QuicOptions,
     ): CheckClose =
-        runBlocking {
+        recordedBlocking {
             var closed: CheckClose = CheckClose.Abandoned
             runCatching { check(chain, options) { closed = it } }
             closed

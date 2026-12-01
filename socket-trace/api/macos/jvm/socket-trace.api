@@ -225,6 +225,88 @@ public final class com/ditchoom/socket/testkit/osnet/SimState : java/lang/Enum {
 	public static fun values ()[Lcom/ditchoom/socket/testkit/osnet/SimState;
 }
 
+public final class com/ditchoom/socket/testkit/trace/EndedFlight : com/ditchoom/socket/testkit/trace/KeptRecord {
+	public fun <init> (Lcom/ditchoom/socket/testkit/trace/FlightSide;Ljava/util/List;Ljava/lang/String;)V
+	public final fun getEnd ()Ljava/lang/String;
+	public final fun getEvents ()Ljava/util/List;
+	public final fun getSide ()Lcom/ditchoom/socket/testkit/trace/FlightSide;
+}
+
+public final class com/ditchoom/socket/testkit/trace/EndedLoop : com/ditchoom/socket/testkit/trace/KeptRecord {
+	public fun <init> (Ljava/lang/String;Lcom/ditchoom/socket/testkit/trace/LoopStop;)V
+	public final fun getEnd ()Lcom/ditchoom/socket/testkit/trace/LoopStop;
+	public final fun getName ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/socket/testkit/trace/Evidence {
+}
+
+public final class com/ditchoom/socket/testkit/trace/Evidence$Keeping : com/ditchoom/socket/testkit/trace/Evidence {
+}
+
+public final class com/ditchoom/socket/testkit/trace/Evidence$Off : com/ditchoom/socket/testkit/trace/Evidence {
+	public static final field INSTANCE Lcom/ditchoom/socket/testkit/trace/Evidence$Off;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/trace/FlightEvidence {
+	public static final field INSTANCE Lcom/ditchoom/socket/testkit/trace/FlightEvidence;
+	public final fun add (Lcom/ditchoom/socket/testkit/trace/KeptRecord;)V
+	public final fun current ()Lcom/ditchoom/socket/testkit/trace/Evidence;
+	public final fun keep ()Lcom/ditchoom/socket/testkit/trace/KeepStart;
+	public final fun release ()Ljava/util/List;
+}
+
+public final class com/ditchoom/socket/testkit/trace/FlightSide : java/lang/Enum {
+	public static final field Client Lcom/ditchoom/socket/testkit/trace/FlightSide;
+	public static final field Server Lcom/ditchoom/socket/testkit/trace/FlightSide;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/socket/testkit/trace/FlightSide;
+	public static fun values ()[Lcom/ditchoom/socket/testkit/trace/FlightSide;
+}
+
+public abstract interface class com/ditchoom/socket/testkit/trace/KeepStart {
+}
+
+public final class com/ditchoom/socket/testkit/trace/KeepStart$Joined : com/ditchoom/socket/testkit/trace/KeepStart {
+	public static final field INSTANCE Lcom/ditchoom/socket/testkit/trace/KeepStart$Joined;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/trace/KeepStart$Started : com/ditchoom/socket/testkit/trace/KeepStart {
+	public static final field INSTANCE Lcom/ditchoom/socket/testkit/trace/KeepStart$Started;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/socket/testkit/trace/KeptRecord {
+}
+
+public abstract interface class com/ditchoom/socket/testkit/trace/LoopStop {
+}
+
+public final class com/ditchoom/socket/testkit/trace/LoopStop$Closed : com/ditchoom/socket/testkit/trace/LoopStop {
+	public static final field INSTANCE Lcom/ditchoom/socket/testkit/trace/LoopStop$Closed;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/trace/LoopStop$PassFailed : com/ditchoom/socket/testkit/trace/LoopStop {
+	public fun <init> (Ljava/lang/Throwable;)V
+	public final fun getFailure ()Ljava/lang/Throwable;
+}
+
+public final class com/ditchoom/socket/testkit/trace/LoopStop$ThreadRefused : com/ditchoom/socket/testkit/trace/LoopStop {
+	public fun <init> (Ljava/lang/Throwable;)V
+	public final fun getFailure ()Ljava/lang/Throwable;
+}
+
 public abstract interface class com/ditchoom/socket/testkit/trace/TraceEvent {
 	public static final field Companion Lcom/ditchoom/socket/testkit/trace/TraceEvent$Companion;
 	public abstract fun getAt-UwyO8pc ()J

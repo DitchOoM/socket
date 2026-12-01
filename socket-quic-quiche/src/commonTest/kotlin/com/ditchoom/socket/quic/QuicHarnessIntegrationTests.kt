@@ -7,6 +7,7 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.quic.harness.QuicHarnessConfig
+import com.ditchoom.socket.testkit.flight.recordedTest
 import com.ditchoom.socket.testkit.skip.SkipGate
 import com.ditchoom.socket.testkit.skip.SkipReason
 import com.ditchoom.socket.testkit.skip.recordSkip
@@ -14,7 +15,6 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.Test
@@ -97,7 +97,7 @@ class QuicHarnessIntegrationTests {
     /** Drop-in replacement for [QuicIntegrationTests.handshake_completesSuccessfully]. */
     @Test
     fun harness_handshake_completesSuccessfully() =
-        runTest(timeout = 60.seconds) {
+        recordedTest(timeout = 60.seconds) {
             withContext(Dispatchers.Default) {
                 withHarness { connection ->
                     assertEquals(QuicHarnessConfig.alpn, connection.handshake.negotiatedAlpn)
@@ -108,7 +108,7 @@ class QuicHarnessIntegrationTests {
     /** Drop-in replacement for [QuicIntegrationTests.openStream_returnsOpenStream]. */
     @Test
     fun harness_openStream_returnsOpenStream() =
-        runTest(timeout = 60.seconds) {
+        recordedTest(timeout = 60.seconds) {
             withContext(Dispatchers.Default) {
                 withHarness { connection ->
                     val id = connection.openStream { it.id }.getOrElse { throw AssertionError("no stream: $it") }
@@ -121,7 +121,7 @@ class QuicHarnessIntegrationTests {
     /** Drop-in replacement for [QuicIntegrationTests.multipleStreams_haveDistinctIds]. */
     @Test
     fun harness_multipleStreams_haveDistinctIds() =
-        runTest(timeout = 60.seconds) {
+        recordedTest(timeout = 60.seconds) {
             withContext(Dispatchers.Default) {
                 withHarness { connection ->
                     val ids = List(3) { connection.openStream().getOrElse { throw AssertionError("no stream: $it") }.id }
@@ -139,7 +139,7 @@ class QuicHarnessIntegrationTests {
      */
     @Test
     fun harness_writeToStream_succeeds() =
-        runTest(timeout = 60.seconds) {
+        recordedTest(timeout = 60.seconds) {
             withContext(Dispatchers.Default) {
                 withHarness { connection ->
                     val written =
@@ -159,7 +159,7 @@ class QuicHarnessIntegrationTests {
      */
     @Test
     fun harness_writeAndRead_serverResponds() =
-        runTest(timeout = 60.seconds) {
+        recordedTest(timeout = 60.seconds) {
             withContext(Dispatchers.Default) {
                 withHarness { connection ->
                     val payload = "PING\n"
@@ -226,7 +226,7 @@ class QuicHarnessIntegrationTests {
      */
     @Test
     fun harness_datagram_roundTrip() =
-        runTest(timeout = 60.seconds) {
+        recordedTest(timeout = 60.seconds) {
             withContext(Dispatchers.Default) {
                 withHarnessDatagrams { connection ->
                     val payload = "hello dgram"
@@ -251,7 +251,7 @@ class QuicHarnessIntegrationTests {
      */
     @Test
     fun harness_acceptStream_receivesServerInitiatedStream() =
-        runTest(timeout = 60.seconds) {
+        recordedTest(timeout = 60.seconds) {
             withContext(Dispatchers.Default) {
                 runAgainstHarness(quicOptions.copy(incomingStreams = IncomingStreams.Accept())) { connection ->
                     coroutineScope {

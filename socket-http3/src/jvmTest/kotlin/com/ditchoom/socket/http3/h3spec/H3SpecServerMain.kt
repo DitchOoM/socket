@@ -4,8 +4,8 @@ package com.ditchoom.socket.http3.h3spec
 
 import com.ditchoom.socket.http3.withHttp3Server
 import com.ditchoom.socket.quic.QuicTlsConfig
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.runBlocking
 
 /**
  * A standalone HTTP/3 server that boots the PRODUCTION [withHttp3Server] for the external **h3spec**
@@ -33,7 +33,7 @@ fun main() {
     val keyPath = System.getenv("H3SPEC_KEY") ?: "testcerts/cert.key"
     val qpackCapacity = System.getenv("H3SPEC_QPACK_CAPACITY")?.toLongOrNull() ?: 0L
 
-    runBlocking {
+    recordedBlocking {
         withHttp3Server(
             port = requestedPort,
             tlsConfig = QuicTlsConfig(certChainPath = certPath, privKeyPath = keyPath),

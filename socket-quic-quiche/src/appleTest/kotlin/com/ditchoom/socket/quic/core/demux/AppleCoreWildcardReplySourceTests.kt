@@ -7,10 +7,10 @@ import com.ditchoom.socket.quic.core.edge.echoOver
 import com.ditchoom.socket.quic.core.edge.openStream
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.testing.testNetStack
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.testkit.skip.SkipGate
 import com.ditchoom.socket.testkit.skip.SkipReason
 import com.ditchoom.socket.testkit.skip.recordSkip
-import kotlinx.coroutines.runBlocking
 import kotlin.random.Random
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -30,7 +30,7 @@ class AppleCoreWildcardReplySourceTests {
 
     @Test
     fun aClientDialingTheHostsInterfaceAddressOfAWildcardServerCompletesAndEchoes() =
-        runBlocking {
+        recordedBlocking {
             val dialed = appleHostInterfaceAddresses().firstOrNull { '.' in it }
             if (dialed == null) {
                 recordSkip(
@@ -38,7 +38,7 @@ class AppleCoreWildcardReplySourceTests {
                     SkipReason.HostBehaviourDiffers("the host has no IPv4 route, so it has no interface address to dial"),
                     SkipGate.HostCannotProvideIt("an IPv4 interface address"),
                 )
-                return@runBlocking
+                return@recordedBlocking
             }
             withCoreEchoServer(bind = wildcardV4()) { server ->
                 val client = connectCore(server.port, host = dialed, loops = loops)

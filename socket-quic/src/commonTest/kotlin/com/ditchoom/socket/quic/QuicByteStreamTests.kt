@@ -4,8 +4,8 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.testkit.flight.recordedTest
 import com.ditchoom.socket.transport.MemoryTransport
-import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -25,7 +25,7 @@ class QuicByteStreamTests {
 
     @Test
     fun read_returnsData_whenDataAvailable() =
-        runTest {
+        recordedTest {
             val (stream, server) = createStream()
             val buf = BufferFactory.Default.allocate(5)
             buf.writeBytes("hello".encodeToByteArray())
@@ -38,7 +38,7 @@ class QuicByteStreamTests {
 
     @Test
     fun read_returnsEnd_whenPeerCloses() =
-        runTest {
+        recordedTest {
             val (stream, server) = createStream()
             server.close()
 
@@ -48,7 +48,7 @@ class QuicByteStreamTests {
 
     @Test
     fun read_afterClose_throwsIllegalState() =
-        runTest {
+        recordedTest {
             val (stream, _) = createStream()
             stream.close()
 
@@ -61,7 +61,7 @@ class QuicByteStreamTests {
 
     @Test
     fun write_sendsData_whenStreamOpen() =
-        runTest {
+        recordedTest {
             val (stream, server) = createStream()
             val buf = BufferFactory.Default.allocate(5)
             buf.writeBytes("hello".encodeToByteArray())
@@ -76,7 +76,7 @@ class QuicByteStreamTests {
 
     @Test
     fun write_afterClose_throwsIllegalState() =
-        runTest {
+        recordedTest {
             val (stream, _) = createStream()
             stream.close()
 
@@ -91,7 +91,7 @@ class QuicByteStreamTests {
 
     @Test
     fun writeGathered_afterClose_throwsIllegalState() =
-        runTest {
+        recordedTest {
             val (stream, _) = createStream()
             stream.close()
 
@@ -108,14 +108,14 @@ class QuicByteStreamTests {
 
     @Test
     fun isOpen_trueWhenOpen() =
-        runTest {
+        recordedTest {
             val (stream, _) = createStream()
             assertTrue(stream.isOpen)
         }
 
     @Test
     fun isOpen_falseAfterClose() =
-        runTest {
+        recordedTest {
             val (stream, _) = createStream()
             stream.close()
             assertFalse(stream.isOpen)
@@ -123,7 +123,7 @@ class QuicByteStreamTests {
 
     @Test
     fun close_isIdempotent() =
-        runTest {
+        recordedTest {
             val (stream, _) = createStream()
             stream.close()
             stream.close() // should not throw

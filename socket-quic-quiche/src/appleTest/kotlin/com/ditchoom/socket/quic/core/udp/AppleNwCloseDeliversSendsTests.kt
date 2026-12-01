@@ -8,7 +8,7 @@ import com.ditchoom.socket.quic.core.edge.NwConnector
 import com.ditchoom.socket.quic.core.edge.connect
 import com.ditchoom.socket.quic.core.edge.nwSocketIo
 import com.ditchoom.socket.quic.network
-import kotlinx.coroutines.runBlocking
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import platform.posix.close
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -22,7 +22,7 @@ import kotlin.test.assertIs
 class AppleNwCloseDeliversSendsTests {
     @Test
     fun everyDatagramHandedToSendBeforeTheCloseLeaves() =
-        runBlocking {
+        recordedBlocking {
             val receiver = ApplePosixUdp.openBoundLoopbackSocket()
             try {
                 ApplePosixUdp.setReceiveTimeout(receiver, RECEIVE_WAIT_MILLIS)

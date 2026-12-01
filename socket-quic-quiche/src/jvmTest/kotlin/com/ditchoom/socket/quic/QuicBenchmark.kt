@@ -3,12 +3,12 @@ package com.ditchoom.socket.quic
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import java.io.File
 import kotlin.system.exitProcess
 import kotlin.time.Duration
@@ -62,7 +62,7 @@ fun main(args: Array<String>) {
             incomingStreams = IncomingStreams.Accept(bidirectional = QuicStreamLimit(10_000u)),
         )
     val results =
-        runBlocking(Dispatchers.IO) {
+        recordedBlocking(Dispatchers.IO) {
             withQuicServer(port = 0, host = "127.0.0.1", tlsConfig = tls, quicOptions = options) {
                 val serverJob = launch { connections { sinkOrEcho() } }
                 try {

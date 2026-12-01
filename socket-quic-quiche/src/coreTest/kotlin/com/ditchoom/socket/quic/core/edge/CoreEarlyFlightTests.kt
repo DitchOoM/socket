@@ -20,11 +20,11 @@ import com.ditchoom.socket.quic.QuicSessionTicketState
 import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.QuicStreamOrigin
 import com.ditchoom.socket.quic.connectQuicOnCore
-import com.ditchoom.socket.quic.core.testing.coreTest
 import com.ditchoom.socket.quic.core.testing.platformTlsConfig
 import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.readEach
 import com.ditchoom.socket.quic.serveQuicOnCore
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
@@ -41,7 +41,7 @@ import kotlin.time.Duration.Companion.seconds
 class CoreEarlyFlightTests {
     @Test
     fun everyStreamTheEarlyBlockWritesArrivesAsEarlyData() =
-        coreTest("CoreEarlyFlightTests.everyStreamTheEarlyBlockWritesArrivesAsEarlyData") {
+        recordedBlocking {
             val origins = Channel<QuicStreamOrigin>(Channel.UNLIMITED)
             serveQuicOnCore(0, LOOPBACK, platformTlsConfig(), options.copy(enableEarlyData = true)) { listener ->
                 val serving =

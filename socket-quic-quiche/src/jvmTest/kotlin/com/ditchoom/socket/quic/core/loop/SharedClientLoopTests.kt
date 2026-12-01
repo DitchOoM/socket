@@ -19,8 +19,6 @@ import com.ditchoom.socket.quic.core.edge.echoOver
 import com.ditchoom.socket.quic.core.edge.openStream
 import com.ditchoom.socket.quic.core.edge.withEchoServer
 import com.ditchoom.socket.quic.core.life.ConnEnd
-import com.ditchoom.socket.quic.core.observe.EndedLoop
-import com.ditchoom.socket.quic.core.observe.FlightEvidence
 import com.ditchoom.socket.quic.core.observe.LoopEnd
 import com.ditchoom.socket.quic.core.sched.LoopPort
 import com.ditchoom.socket.quic.core.sched.LoopWork
@@ -31,13 +29,16 @@ import com.ditchoom.socket.quic.core.udp.ReceiveBatch
 import com.ditchoom.socket.quic.core.udp.ReceiveBatchResult
 import com.ditchoom.socket.quic.loadQuicheApi
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
+import com.ditchoom.socket.testkit.flight.recordedBlocking
+import com.ditchoom.socket.testkit.trace.EndedLoop
+import com.ditchoom.socket.testkit.trace.FlightEvidence
+import com.ditchoom.socket.testkit.trace.LoopStop
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import java.util.concurrent.atomic.AtomicIntegerArray
@@ -57,7 +58,7 @@ class SharedClientLoopTests {
     /** Against the core's own server: a 4.x server in this process would be what the 64,000 echoes measure. */
     @Test
     fun sixtyFourConnectionsOnTwoLoopsEachEchoAThousandTimesByteExact() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(SharedClientLoopTests::class) {
                 withCoreEchoServer { server ->
                     val port = server.port
@@ -132,7 +133,7 @@ class SharedClientLoopTests {
 
     @Test
     fun aSocketThatFailsEndsItsConnectionAndTheOthersOnTheLoopKeepEchoing() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(SharedClientLoopTests::class) {
                 withEchoServer { port ->
                     val loops = LoopSet(1, stack = testNetStack)
@@ -164,7 +165,7 @@ class SharedClientLoopTests {
 
     @Test
     fun aClosedSocketEndsItsConnectionWithATypedFailureAndTheOthersKeepEchoing() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(SharedClientLoopTests::class) {
                 withEchoServer { port ->
                     val loops = LoopSet(1, stack = testNetStack)
@@ -208,7 +209,7 @@ class SharedClientLoopTests {
 
     @Test
     fun aLoopThatFailsEndsItsConnectionsOnlyAndTheOtherLoopKeepsEchoingAndIsReplaced() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(SharedClientLoopTests::class) {
                 withEchoServer { port ->
                     val loops = LoopSet(2, stack = testNetStack)
@@ -273,7 +274,7 @@ class SharedClientLoopTests {
 
     @Test
     fun aLoopWhosePassThrewFailsTheConnectPlacedOnItWithThatCauseAndIsReplaced() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(SharedClientLoopTests::class) {
                 withEchoServer { port ->
                     val planted = IllegalStateException("planted in a pass")
@@ -288,12 +289,13 @@ class SharedClientLoopTests {
                             if (first) loop.port.submit(ThrowingWork(planted))
                             startLoop(loop, name).also { if (first) awaitStopped(loop) }
                         })
-                    FlightEvidence.keep()
                     try {
                         val failure = assertFailsWith<CoreLoopsClosed> { withContext(Dispatchers.IO) { connect(port, loops) } }
                         assertSame(planted, failure.cause, "the connect names why its loop ended")
+                        // The recorded body keeps the evidence; reading it releases it, so keeping starts again after.
                         val recorded = FlightEvidence.release().filterIsInstance<EndedLoop>().single()
-                        assertSame(planted, assertIs<LoopEnd.PassFailed>(recorded.end).failure, "the recording names the cause")
+                        FlightEvidence.keep()
+                        assertSame(planted, assertIs<LoopStop.PassFailed>(recorded.end).failure, "the recording names the cause")
 
                         val replaced = withContext(Dispatchers.IO) { connect(port, loops) }
                         val payload = Random(7).nextBytes(PAYLOAD)
@@ -304,7 +306,6 @@ class SharedClientLoopTests {
                         )
                         replaced.connection.close(QuicError.NoError)
                     } finally {
-                        FlightEvidence.release()
                         loops.close()
                     }
                 }
@@ -313,7 +314,7 @@ class SharedClientLoopTests {
 
     @Test
     fun aConnectionThatEndsLeavesItsLoopAndIsNotPlacedAgainstIt() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(SharedClientLoopTests::class) {
                 withEchoServer { port ->
                     val loops = LoopSet(2, stack = testNetStack)

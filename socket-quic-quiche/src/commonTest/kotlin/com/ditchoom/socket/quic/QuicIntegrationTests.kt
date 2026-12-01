@@ -1,8 +1,8 @@
 package com.ditchoom.socket.quic
 
 import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlin.test.Test
 import kotlin.test.assertFalse
@@ -19,7 +19,7 @@ class QuicIntegrationTests {
 
     @Test
     fun connectionTimeout_onUnreachableHost() =
-        runTest(timeout = 30.seconds) {
+        recordedTest(timeout = 30.seconds) {
             withContext(Dispatchers.Default) {
                 // A documentation address (RFC 5737) routes nowhere: the connect answers why it did not connect, as a value,
                 // within its timeout, and the block never runs.

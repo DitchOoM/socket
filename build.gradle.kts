@@ -1393,6 +1393,37 @@ allprojects {
     }
 }
 
+// ─── Flight recordings of failed QUIC tests ───────────────────────────────────────────────
+//
+// A failed recorded test (socket-testkit's recordedTest / recordedBlocking) writes the flight recording of each
+// connection it touched under its module's build/core-flight, which every CI lane uploads on failure
+// (`**/build/core-flight/`), and appends a line naming them to build/core-flight/manifest.jsonl. The test process is
+// told the directory, the repository root (the manifest's paths are relative to it) and its lane (`$GITHUB_JOB:<task>`):
+// a JVM or Android host test through system properties, a host Kotlin/Native test through the environment, and a
+// simulator test through the same variables passed as SIMCTL_CHILD_.
+val flightJob = providers.environmentVariable("GITHUB_JOB").orElse("local")
+allprojects {
+    fun flightSettings(task: Task) =
+        mapOf(
+            "dir" to
+                layout.buildDirectory
+                    .dir("core-flight")
+                    .get()
+                    .asFile.path,
+            "root" to rootDir.path,
+            "lane" to "${flightJob.get()}:${task.path}",
+        )
+    tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+        for ((key, value) in flightSettings(this)) systemProperty("core.flight.$key", value)
+    }
+    tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeTest>().configureEach {
+        for ((key, value) in flightSettings(this)) environment("CORE_FLIGHT_${key.uppercase()}", value)
+    }
+    tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeSimulatorTest>().configureEach {
+        for ((key, value) in flightSettings(this)) environment("SIMCTL_CHILD_CORE_FLIGHT_${key.uppercase()}", value)
+    }
+}
+
 // Pin JVM tests to a single sequential fork. The JVM test surface uses
 // process-wide mutable globals (`useAsyncChannels`, `useNioBlocking` in
 // `commonJvmMain/Socket.kt`) that the Simple{Nio,NioNonBlocking,Async}-

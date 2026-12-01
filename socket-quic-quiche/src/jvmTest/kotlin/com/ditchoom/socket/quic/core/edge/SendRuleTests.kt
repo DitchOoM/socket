@@ -18,10 +18,10 @@ import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.core.udp.BatchLimits
 import com.ditchoom.socket.quic.core.udp.SendBatch
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlin.random.Random
 import kotlin.test.Test
@@ -58,7 +58,7 @@ class SendRuleTests {
 
     @Test
     fun underByLoopNoCallerSendsEvenAWriterThatBlocksAndRetries() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(SendRuleTests::class) {
                 val run = bulk(SendRule.ByLoop, STREAMS_SMALL, BYTES_SMALL)
                 assertEquals(0L, run.clientEntered, "callers entered the client connection: $run")
@@ -70,7 +70,7 @@ class SendRuleTests {
 
     @Test
     fun underInPlaceTheSameWritersSendInPlace() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(SendRuleTests::class) {
                 val run = bulk(SendRule.InPlace, STREAMS_SMALL, BYTES_SMALL)
                 assertTrue(run.clientEntered > 0 && run.clientInPlace > 0, "no caller sent in place on the client: $run")
@@ -80,7 +80,7 @@ class SendRuleTests {
 
     @Test
     fun underByLoopEightBulkStreamsAllFinishWithNoCallerSending() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(SendRuleTests::class) {
                 val run = bulk(SendRule.ByLoop, STREAMS_BULK, BYTES_BULK)
                 assertEquals(STREAMS_BULK, run.finishedMillis.size, "a stream did not finish: $run")

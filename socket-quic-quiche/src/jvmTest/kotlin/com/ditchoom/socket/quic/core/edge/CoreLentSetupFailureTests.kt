@@ -12,9 +12,9 @@ import com.ditchoom.socket.ResolvedAddress
 import com.ditchoom.socket.quic.QuicEndpoint
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.core.loop.LoopSet
-import com.ditchoom.socket.quic.core.testing.coreTest
 import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.network
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.udp.UdpSocket
 import com.ditchoom.socket.udp.demultiplex
 import kotlin.test.Test
@@ -37,7 +37,7 @@ class CoreLentSetupFailureTests {
 
     @Test
     fun aLentConnectWhoseSlotsCannotBeMadeFailsAloneAndLeavesItsChannelFree() =
-        coreTest("CoreLentSetupFailureTests.aLentConnectWhoseSlotsCannotBeMadeFailsAloneAndLeavesItsChannelFree") {
+        recordedBlocking {
             val (listener, handlers) = echoingOwnedListener()
             val shared = UdpSocket.bind(LENT_LOOPBACK, 0, bufferFactory = BufferFactory.network()).demultiplex(this)
             val loops = LoopSet(1, stack = testNetStack)

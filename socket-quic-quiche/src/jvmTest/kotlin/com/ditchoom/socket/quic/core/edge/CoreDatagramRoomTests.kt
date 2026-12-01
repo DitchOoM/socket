@@ -10,9 +10,9 @@ import com.ditchoom.socket.quic.PathDelayRelay
 import com.ditchoom.socket.quic.QuicDatagramTooLarge
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.core.loop.LoopSet
-import com.ditchoom.socket.quic.core.testing.coreTest
 import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.network
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.delay
 import java.net.InetSocketAddress
 import kotlin.test.AfterTest
@@ -38,7 +38,7 @@ class CoreDatagramRoomTests {
 
     @Test
     fun theRoomReadWhenEstablishedIsTheRoomQuicheSendsWith() =
-        coreTest("CoreDatagramRoomTests.theRoomReadWhenEstablishedIsTheRoomQuicheSendsWith") {
+        recordedBlocking {
             withCoreServer(options = on, tls = coreTlsConfig(TestCertificate.Rsa2048), onConnection = { delay(HOLD) }) { server ->
                 PathDelayRelay(InetSocketAddress("127.0.0.1", server.port), ONE_WAY, SPACING).use { relay ->
                     val client = connectCore(relay.port, loops = loops, options = on)

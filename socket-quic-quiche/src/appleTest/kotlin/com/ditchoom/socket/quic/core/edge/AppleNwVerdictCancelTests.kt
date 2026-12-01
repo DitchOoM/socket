@@ -7,12 +7,12 @@ import com.ditchoom.socket.quic.NwConnection
 import com.ditchoom.socket.quic.NwCreated
 import com.ditchoom.socket.quic.NwTeardown
 import com.ditchoom.socket.quic.core.udp.NwLife
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import platform.posix.close
 import kotlin.concurrent.atomics.AtomicReference
@@ -31,7 +31,7 @@ import kotlin.time.Duration.Companion.seconds
 class AppleNwVerdictCancelTests {
     @Test
     fun aConnectionReadyAsItsWaitIsCancelledIsCancelled() =
-        runBlocking {
+        recordedBlocking {
             val peer = ApplePosixUdp.openBoundLoopbackSocket()
             val connection = assertIs<NwCreated.Created>(NwConnection.create("127.0.0.1", ApplePosixUdp.boundPortOf(peer))).connection
             try {

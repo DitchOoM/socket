@@ -13,7 +13,7 @@ import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.buffer.stream.StreamProcessor
-import kotlinx.coroutines.test.runTest
+import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.fail
@@ -102,7 +102,7 @@ class Http3DecoderInvariantFuzzTests {
 
     @Test
     fun fuzz_streamReader_onlyTypedErrors() =
-        runTest {
+        recordedTest {
             val rng = Random(0x77_3010_0001)
             repeat(4000) { i ->
                 val wire = rng.bytes(48)
@@ -118,7 +118,7 @@ class Http3DecoderInvariantFuzzTests {
 
     @Test
     fun fuzz_qpackDecodeSection_onlyTypedErrors() =
-        runTest {
+        recordedTest {
             val rng = Random(0x77_3010_0002)
             repeat(4000) { i ->
                 val wire = rng.bytes(48)
@@ -141,7 +141,7 @@ class Http3DecoderInvariantFuzzTests {
 
     @Test
     fun fuzz_qpackEncoderInstructions_onlyTypedErrors() =
-        runTest {
+        recordedTest {
             val rng = Random(0x77_3010_0003)
             repeat(4000) { i ->
                 val wire = rng.bytes(48)
@@ -154,7 +154,7 @@ class Http3DecoderInvariantFuzzTests {
 
     @Test
     fun fuzz_qpackDecoderInstructions_onlyTypedErrors() =
-        runTest {
+        recordedTest {
             val rng = Random(0x77_3010_0004)
             repeat(4000) { i ->
                 val wire = rng.bytes(48)

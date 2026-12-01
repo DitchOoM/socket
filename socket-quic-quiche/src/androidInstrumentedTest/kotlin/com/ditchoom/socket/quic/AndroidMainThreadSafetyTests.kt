@@ -31,12 +31,12 @@ import com.ditchoom.socket.http3.withHttp3Server
 import com.ditchoom.socket.listNetworkInterfaces
 import com.ditchoom.socket.open
 import com.ditchoom.socket.shared
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.udp.UdpSocket
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.junit.Before
@@ -220,7 +220,7 @@ class AndroidMainThreadSafetyTests {
         val mainHandler = Handler(Looper.getMainLooper())
         val main = Executor { mainHandler.post(it) }.asCoroutineDispatcher()
         val violations = ConcurrentLinkedQueue<Throwable>()
-        runBlocking {
+        recordedBlocking {
             withContext(main) {
                 if (Looper.myLooper() != Looper.getMainLooper()) fail("not on the main thread")
                 val previous = StrictMode.getThreadPolicy()

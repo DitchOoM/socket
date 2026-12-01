@@ -24,10 +24,10 @@ import com.ditchoom.socket.quic.core.udp.SocketPeer
 import com.ditchoom.socket.quic.core.udp.toPathKey
 import com.ditchoom.socket.quic.loadQuicheApi
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.udp.ERRNO_NOT_SURFACED
 import com.ditchoom.socket.udp.UdpConnectError
 import com.ditchoom.socket.udp.UdpConnectException
-import kotlinx.coroutines.runBlocking
 import java.net.InetSocketAddress
 import java.net.NoRouteToHostException
 import kotlin.random.Random
@@ -82,7 +82,7 @@ class CoreRouteSourceBindTests {
             )
         }
 
-    private fun quiche(test: suspend () -> Unit) = runBlocking { skipOnMissingNativeLib(CoreRouteSourceBindTests::class) { test() } }
+    private fun quiche(test: suspend () -> Unit) = recordedBlocking { skipOnMissingNativeLib(CoreRouteSourceBindTests::class) { test() } }
 
     @Test
     fun theClientsSocketBindsTheRouteSourceAddressAndEchoes() =

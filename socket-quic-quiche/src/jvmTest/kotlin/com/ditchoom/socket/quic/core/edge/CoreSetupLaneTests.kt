@@ -12,11 +12,11 @@ import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.testing.platformQuicheApi
 import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.network
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -40,7 +40,7 @@ class CoreSetupLaneTests {
 
     @Test
     fun concurrentConnectsRunTheirSetupOneAtATime() =
-        runBlocking {
+        recordedBlocking {
             withCoreEchoServer { server ->
                 val inSetup = AtomicInteger()
                 val most = AtomicInteger()
@@ -63,7 +63,7 @@ class CoreSetupLaneTests {
 
     @Test
     fun aCallerOnAMainDispatcherIsNeverBlockedByTheSetupOfItsConnects() =
-        runBlocking {
+        recordedBlocking {
             withCoreEchoServer { server ->
                 val mainThreads = ConcurrentLinkedQueue<Thread>()
                 val main = Executors.newSingleThreadExecutor { Thread(it, "core-main").also(mainThreads::add) }

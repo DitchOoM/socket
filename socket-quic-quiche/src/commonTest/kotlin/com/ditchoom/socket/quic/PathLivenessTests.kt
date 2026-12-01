@@ -7,6 +7,7 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.socket.quic.sim.SimClock
 import com.ditchoom.socket.quic.trace.QuicTraceRecorder
 import com.ditchoom.socket.quic.trace.TraceCapture
+import com.ditchoom.socket.testkit.flight.recordedTest
 import com.ditchoom.socket.testkit.trace.TraceEvent
 import com.ditchoom.socket.testkit.trace.TraceSilencePhase
 import kotlinx.coroutines.launch
@@ -14,7 +15,6 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
-import kotlinx.coroutines.test.runTest
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -154,7 +154,7 @@ class PathLivenessTests {
      */
     @Test
     fun theVerdictLandsAtTheFloorNotAtTheNextExpiry() =
-        runTest {
+        recordedTest {
             val f = Fixture(this, tick)
             startObserved(f)
 
@@ -236,7 +236,7 @@ class PathLivenessTests {
      */
     @Test
     fun aFloorDeadlineIsDisarmedEvenWhenQuicheHasNoActivePath() =
-        runTest {
+        recordedTest {
             val f = Fixture(this, tick)
             startObserved(f)
 
@@ -280,7 +280,7 @@ class PathLivenessTests {
      */
     @Test
     fun aRunPastTheExpiryThresholdIsNotSilentUntilTheTimeFloorIsMetToo() =
-        runTest {
+        recordedTest {
             val f = Fixture(this, tick)
             startObserved(f)
 
@@ -330,7 +330,7 @@ class PathLivenessTests {
      */
     @Test
     fun theTimeFloorAloneIsNotEnoughWithoutTheExpiryCount() =
-        runTest {
+        recordedTest {
             val slowTick = 1.seconds
             val f = Fixture(this, slowTick)
             startObserved(f)
@@ -389,7 +389,7 @@ class PathLivenessTests {
      */
     @Test
     fun aRunPastThePatienceCeilingIsSilentWithoutTheCount() =
-        runTest {
+        recordedTest {
             // Past half the ceiling, so two reads clear it: the run's clock starts at the first expiry.
             val slowTick = SILENT_PATH_PATIENCE / 2 + 100.milliseconds
             val f = Fixture(this, slowTick)
@@ -446,7 +446,7 @@ class PathLivenessTests {
      */
     @Test
     fun aRunThatStopsGrowingIsNeverDeclaredOnElapsedTimeAlone() =
-        runTest {
+        recordedTest {
             val slowTick = 1.seconds
             val f = Fixture(this, slowTick)
             startObserved(f)
@@ -515,7 +515,7 @@ class PathLivenessTests {
      */
     @Test
     fun aRunDoesNotCarryAcrossAChangeOfActivePath() =
-        runTest {
+        recordedTest {
             val f = Fixture(this, tick)
             startObserved(f)
 
@@ -568,7 +568,7 @@ class PathLivenessTests {
      */
     @Test
     fun aCounterThatGoesBackwardsRebaselinesRatherThanCarryingTheOldPathsRun() =
-        runTest {
+        recordedTest {
             val f = Fixture(this, 1.seconds)
             startObserved(f)
 

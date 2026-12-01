@@ -22,6 +22,7 @@ import com.ditchoom.socket.Resolution
 import com.ditchoom.socket.ResolvedAddress
 import com.ditchoom.socket.SocketClosedException
 import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.transport.MemoryTransport
 import com.ditchoom.socket.transport.MultiplexingTransport
 import com.ditchoom.socket.transport.Transport
@@ -32,7 +33,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.runBlocking
 import kotlin.coroutines.CoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -50,7 +50,7 @@ class QuicTransportTest {
 
     @Test
     fun connect_projectsOneStream_roundTrips() =
-        runBlocking {
+        recordedBlocking {
             val engine = FakeQuicEngine()
             val stream = QuicTransport(opts, engine.connector).connect("example.com", 443, literalResolution)
 
@@ -76,7 +76,7 @@ class QuicTransportTest {
 
     @Test
     fun connect_streamReset_mapsToConnectionReset() =
-        runBlocking {
+        recordedBlocking {
             val engine = FakeQuicEngine(openStreamDelegate = ThrowingByteStream())
             val stream = QuicTransport(opts, engine.connector).connect("example.com", 443, literalResolution)
 
@@ -101,7 +101,7 @@ class QuicTransportTest {
 
     @Test
     fun multiplexingTransport_withMux_opensTypedBidiStream_andClosesConnection() =
-        runBlocking {
+        recordedBlocking {
             val engine = FakeQuicEngine()
             val out =
                 QuicTransport(opts, engine.connector).withMux("h", 443, MuxStringCodec, config = literalResolution) {
@@ -116,7 +116,7 @@ class QuicTransportTest {
 
     @Test
     fun sessionTransport_use_closesConnection() =
-        runBlocking {
+        recordedBlocking {
             val engine = FakeQuicEngine()
             val opened =
                 QuicSessionTransport(opts, engine.connector).use("h", 443, literalResolution) { scope ->

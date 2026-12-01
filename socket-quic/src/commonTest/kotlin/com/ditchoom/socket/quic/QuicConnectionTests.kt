@@ -3,7 +3,7 @@ package com.ditchoom.socket.quic
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.flow.ReadResult
-import kotlinx.coroutines.test.runTest
+import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -15,7 +15,7 @@ class QuicConnectionTests {
 
     @Test
     fun openStream_returnsClientInitiatedBidiStream() =
-        runTest {
+        recordedTest {
             val conn = MockQuicConnection()
             val stream = conn.openStream()
 
@@ -26,7 +26,7 @@ class QuicConnectionTests {
 
     @Test
     fun openStream_incrementsStreamIdBy4() =
-        runTest {
+        recordedTest {
             val conn = MockQuicConnection()
             val s0 = conn.openStream()
             val s1 = conn.openStream()
@@ -39,7 +39,7 @@ class QuicConnectionTests {
 
     @Test
     fun openStream_afterClose_throwsIllegalState() =
-        runTest {
+        recordedTest {
             val conn = MockQuicConnection()
             conn.close()
 
@@ -50,7 +50,7 @@ class QuicConnectionTests {
 
     @Test
     fun openStream_whenNotEstablished_throwsIllegalState() =
-        runTest {
+        recordedTest {
             val conn = MockQuicConnection(QuicConnectionState.Handshaking)
 
             assertFailsWith<IllegalStateException> {
@@ -62,7 +62,7 @@ class QuicConnectionTests {
 
     @Test
     fun openStream_canExchangeData() =
-        runTest {
+        recordedTest {
             val conn = MockQuicConnection()
             val stream = conn.openStream()
             val peerStream = conn.peerStreams[stream.streamId]!!
@@ -83,7 +83,7 @@ class QuicConnectionTests {
 
     @Test
     fun acceptStream_receivesPeerInjectedStream() =
-        runTest {
+        recordedTest {
             val conn = MockQuicConnection()
             val peerId = QuicStreamId(1) // server-initiated bidi
             val (injected, _) = conn.injectPeerStream(peerId)
@@ -94,7 +94,7 @@ class QuicConnectionTests {
 
     @Test
     fun acceptStream_afterClose_throwsIllegalState() =
-        runTest {
+        recordedTest {
             val conn = MockQuicConnection()
             conn.close()
 
@@ -107,14 +107,14 @@ class QuicConnectionTests {
 
     @Test
     fun initialState_isEstablished() =
-        runTest {
+        recordedTest {
             val conn = MockQuicConnection()
             assertIs<QuicConnectionState.Established>(conn.state.value)
         }
 
     @Test
     fun close_transitionsToClosed() =
-        runTest {
+        recordedTest {
             val conn = MockQuicConnection()
             conn.close()
             assertIs<QuicConnectionState.Closed>(conn.state.value)
@@ -122,7 +122,7 @@ class QuicConnectionTests {
 
     @Test
     fun close_withError_preservesError() =
-        runTest {
+        recordedTest {
             val conn = MockQuicConnection()
             conn.close(QuicError.ProtocolViolation)
 
@@ -135,7 +135,7 @@ class QuicConnectionTests {
 
     @Test
     fun close_withNoError_isGraceful() =
-        runTest {
+        recordedTest {
             val conn = MockQuicConnection()
             conn.close(QuicError.NoError)
 
@@ -146,7 +146,7 @@ class QuicConnectionTests {
 
     @Test
     fun close_isIdempotent() =
-        runTest {
+        recordedTest {
             val conn = MockQuicConnection()
             conn.close()
             conn.close() // should not throw
@@ -157,14 +157,14 @@ class QuicConnectionTests {
 
     @Test
     fun transitionTo_idle() =
-        runTest {
+        recordedTest {
             val conn = MockQuicConnection(QuicConnectionState.Idle)
             assertIs<QuicConnectionState.Idle>(conn.state.value)
         }
 
     @Test
     fun transitionTo_handshaking() =
-        runTest {
+        recordedTest {
             val conn = MockQuicConnection(QuicConnectionState.Idle)
             conn.transitionTo(QuicConnectionState.Handshaking)
             assertIs<QuicConnectionState.Handshaking>(conn.state.value)
@@ -172,7 +172,7 @@ class QuicConnectionTests {
 
     @Test
     fun transitionTo_established() =
-        runTest {
+        recordedTest {
             val conn = MockQuicConnection(QuicConnectionState.Handshaking)
             conn.transitionTo(QuicConnectionState.Established("h3"))
             val state = conn.state.value
@@ -182,7 +182,7 @@ class QuicConnectionTests {
 
     @Test
     fun transitionTo_draining() =
-        runTest {
+        recordedTest {
             val conn = MockQuicConnection()
             conn.transitionTo(QuicConnectionState.Draining)
             assertIs<QuicConnectionState.Draining>(conn.state.value)

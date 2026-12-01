@@ -40,6 +40,7 @@ import com.ditchoom.socket.quic.core.udp.SocketPin
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.sim.SimNetworkMonitor
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.transport.NetworkId
 import com.ditchoom.socket.transport.NetworkKind
 import com.ditchoom.socket.udp.UdpSocket
@@ -52,7 +53,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicInteger
@@ -81,7 +81,7 @@ class CorePinnedRadioLifeTests {
     private val pinnedWifi = coreTestOptions.copy(migration = MigrationPolicy.Pinned(NetworkKind.Wifi))
 
     private fun quiche(test: suspend kotlinx.coroutines.CoroutineScope.() -> Unit) =
-        runBlocking { skipOnMissingNativeLib(CorePinnedRadioLifeTests::class) { test() } }
+        recordedBlocking { skipOnMissingNativeLib(CorePinnedRadioLifeTests::class) { test() } }
 
     @Test
     fun aConnectCancelledWhileItWaitsForItsRadioLetsTheRequestGo() =

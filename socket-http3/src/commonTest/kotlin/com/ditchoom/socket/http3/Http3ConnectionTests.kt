@@ -36,6 +36,7 @@ import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicIncomingStream
 import com.ditchoom.socket.quic.QuicSendStream
 import com.ditchoom.socket.quic.QuicStream
+import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.cancelAndJoin
@@ -46,7 +47,6 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -222,7 +222,7 @@ class Http3ConnectionTests {
      */
     @Test
     fun aSilentPeerEncoderStreamStillAppliesTheNextInstruction() =
-        runTest {
+        recordedTest {
             val client = ClientStreams()
             val insert = QpackEncoderInstruction.InsertWithLiteralName("x-after-silence", "applied")
             val peerEncoder =
@@ -288,7 +288,7 @@ class Http3ConnectionTests {
      */
     @Test
     fun aStalledPushStreamIsAbandonedByName_andTheConnectionSurvives() =
-        runTest {
+        recordedTest {
             val peerPush = StalledStream(prefix = listOf(Http3StreamType.PUSH.toInt())) // the type, then silence
             val response = RecordingByteStream(listOf(dataChunk(okResponseBytes()), ReadResult.End))
             val scope =
@@ -328,7 +328,7 @@ class Http3ConnectionTests {
      */
     @Test
     fun aPushStreamStallingAfterItsPushIdFailsThePromisedResponseByName() =
-        runTest {
+        recordedTest {
             val pushId = 2L
             val peerPush = StalledStream(prefix = listOf(Http3StreamType.PUSH.toInt(), pushId.toInt())) // type + Push ID, then silence
             val promise =
@@ -394,7 +394,7 @@ class Http3ConnectionTests {
      */
     @Test
     fun aCancelledRouterClosesAStalledStreamWithoutNamingIt() =
-        runTest {
+        recordedTest {
             val peerBidi = StalledStream(prefix = emptyList())
             val connectionJob =
                 launch {
@@ -431,7 +431,7 @@ class Http3ConnectionTests {
      */
     @Test
     fun aParentDeadlineCancellingTheRouterIsNotAStreamDeadline() =
-        runTest {
+        recordedTest {
             val peerBidi = StalledStream(prefix = emptyList())
             try {
                 withTimeout(1.seconds) {
@@ -474,7 +474,7 @@ class Http3ConnectionTests {
      */
     @Test
     fun aParentDeadlineCancellingTheConnectionIsNotAQpackPumpDeadline() =
-        runTest {
+        recordedTest {
             // The peer's encoder stream: its type byte, then silence — the pump parks on an unbounded read.
             val peerEncoder = StalledStream(prefix = listOf(Http3StreamType.QPACK_ENCODER.toInt()))
             lateinit var connection: Http3Connection
@@ -522,7 +522,7 @@ class Http3ConnectionTests {
      */
     @Test
     fun anIdleGreaseStreamIsDrainedWithoutADeadline() =
-        runTest {
+        recordedTest {
             // 0x21 — a reserved stream type of the form 0x1f * N + 0x21 (§6.2.3), one byte on the wire.
             val greaseStream =
                 SilentThenSpeakingStream(
@@ -566,7 +566,7 @@ class Http3ConnectionTests {
      */
     @Test
     fun aPeerUniStreamThatNeverSendsItsTypeIsAbandonedByName() =
-        runTest {
+        recordedTest {
             val stalled = StalledStream(prefix = emptyList()) // opened, then silent: not even a type
             lateinit var connection: Http3Connection
             // Not the plain in-scope bootstrap: with the type read unbounded the router parks forever and
@@ -647,7 +647,7 @@ class Http3ConnectionTests {
      */
     @Test
     fun aPeerThatClosesItsControlStreamEndsTheConnection() =
-        runTest {
+        recordedTest {
             lateinit var connection: Http3Connection
             lateinit var scope: FakeQuicConnection
             coroutineScope {
@@ -693,7 +693,7 @@ class Http3ConnectionTests {
      */
     @Test
     fun aPeerThatClosesItsQpackEncoderStreamEndsTheConnection() =
-        runTest {
+        recordedTest {
             lateinit var connection: Http3Connection
             lateinit var scope: FakeQuicConnection
             coroutineScope {
@@ -735,7 +735,7 @@ class Http3ConnectionTests {
      */
     @Test
     fun aPeerThatClosesItsQpackDecoderStreamEndsTheConnection() =
-        runTest {
+        recordedTest {
             lateinit var connection: Http3Connection
             coroutineScope {
                 val scope =
@@ -771,7 +771,7 @@ class Http3ConnectionTests {
      */
     @Test
     fun theConnectionEndingUnderTheCriticalStreamsIsNotAViolation() =
-        runTest {
+        recordedTest {
             lateinit var connection: Http3Connection
             lateinit var scope: FakeQuicConnection
             val closedLocally = StreamEnding.ConnectionGone(QuicConnectionEnd.ByLocal(QuicError.NoError))
@@ -827,7 +827,7 @@ class Http3ConnectionTests {
      */
     @Test
     fun aControlStreamFinReadAfterThePeerStreamFlowCompletedIsStillAViolation() =
-        runTest {
+        recordedTest {
             lateinit var connection: Http3Connection
             lateinit var scope: FakeQuicConnection
             coroutineScope {
@@ -870,7 +870,7 @@ class Http3ConnectionTests {
 
     @Test
     fun bootstrap_opensThreeUniStreams_andWritesControlPrefixAndSettings() =
-        runTest {
+        recordedTest {
             coroutineScope {
                 val client = ClientStreams()
                 val scope = FakeQuicConnection(client.outgoing(), incoming = emptyList())
@@ -898,7 +898,7 @@ class Http3ConnectionTests {
 
     @Test
     fun peerSettings_resolvesFromPeerControlStream() =
-        runTest {
+        recordedTest {
             coroutineScope {
                 val peerSettings =
                     Http3Frame.Settings(
@@ -920,7 +920,7 @@ class Http3ConnectionTests {
 
     @Test
     fun peerSettings_resolvesWithQpackAndPushStreamsPresent() =
-        runTest {
+        recordedTest {
             coroutineScope {
                 // Peer QPACK encoder (id 7) carrying one benign instruction (Set Dynamic Table Capacity 0
                 // = 0x20), then drained, and a push stream (id 11) with push ENABLED (maxPushId = 8). The
@@ -961,7 +961,7 @@ class Http3ConnectionTests {
      */
     @Test
     fun anUnreadPushedResponseDoesNotOutliveTheConnection() =
-        runTest {
+        recordedTest {
             val pushed =
                 RecordingByteStream(
                     listOf(dataChunk(listOf(Http3StreamType.PUSH.toInt(), 0x00) + okResponseBytes())),
@@ -986,7 +986,7 @@ class Http3ConnectionTests {
      */
     @Test
     fun anUntakenPushedResponseReleasesItsBuffersWhenTheConnectionEnds() =
-        runTest {
+        recordedTest {
             val pushed =
                 RecordingByteStream(
                     listOf(
@@ -1013,7 +1013,7 @@ class Http3ConnectionTests {
      */
     @Test
     fun aCompletePushStaysReadableAfterTheConnectionEnds() =
-        runTest {
+        recordedTest {
             val pushId = 2L
             val pushed =
                 RecordingByteStream(
@@ -1061,7 +1061,7 @@ class Http3ConnectionTests {
 
     @Test
     fun pushStreamWhenPushDisabled_abortsConnectionWithIdError() =
-        runTest {
+        recordedTest {
             coroutineScope {
                 // A server push when the client never sent MAX_PUSH_ID (push disabled, the default) is a
                 // connection error of type H3_ID_ERROR (RFC 9114 §4.6).
@@ -1084,7 +1084,7 @@ class Http3ConnectionTests {
 
     @Test
     fun peerSettings_firstControlFrameNotSettings_throws() =
-        runTest {
+        recordedTest {
             coroutineScope {
                 // Control stream whose first frame is DATA — a protocol violation.
                 val data =
@@ -1107,7 +1107,7 @@ class Http3ConnectionTests {
 
     @Test
     fun peerSettings_connectionClosesBeforeSettings_throws() =
-        runTest {
+        recordedTest {
             coroutineScope {
                 // No incoming streams → the streams flow completes before any SETTINGS arrive.
                 val scope = FakeQuicConnection(ClientStreams().outgoing(), incoming = emptyList())
@@ -1118,7 +1118,7 @@ class Http3ConnectionTests {
 
     @Test
     fun router_ignoresPeerBidirectionalStream() =
-        runTest {
+        recordedTest {
             coroutineScope {
                 // id 1 = server-initiated bidirectional — closed, not parsed.
                 val peerBidi = RecordingByteStream(listOf(dataChunk(listOf(0x00, 0x00)), ReadResult.End))
@@ -1193,7 +1193,7 @@ class Http3ConnectionTests {
      */
     @Test
     fun encoderCapacityWrite_racingConnectionClose_endsSetupQuietly() =
-        runTest {
+        recordedTest {
             val throwingEncoder = ClosedAfterFirstWriteByteStream()
             val outgoing =
                 ArrayDeque<QuicSendStream>(
@@ -1230,7 +1230,7 @@ class Http3ConnectionTests {
 
     @Test
     fun decoderInstructionWrite_racingConnectionClose_isSwallowed_notPropagated() =
-        runTest {
+        recordedTest {
             // RFC 9204 §4.4.3: a peer encoder insert drives our decoder to emit an Insert Count Increment
             // on our decoder stream. Here that decoder-stream write lands as the connection tears down, so
             // the write meets the connection's end. The ack/ICI is moot once the connection is gone, so
@@ -1293,7 +1293,7 @@ class Http3ConnectionTests {
 
     @Test
     fun secondPeerQpackEncoderStream_isAStreamCreationConnectionError() =
-        runTest {
+        recordedTest {
             // RFC 9204 §4.2: one QPACK encoder stream per peer; a second instance MUST be a connection
             // error of type H3_STREAM_CREATION_ERROR. Not bookkeeping — each critical stream is read by
             // its own router coroutine, so a second encoder stream puts two of them into
@@ -1315,7 +1315,7 @@ class Http3ConnectionTests {
 
     @Test
     fun secondPeerControlStream_isAStreamCreationConnectionError() =
-        runTest {
+        recordedTest {
             // RFC 9114 §6.2, same rule for the control stream. The first one carries valid SETTINGS, so
             // the abort can only be the duplicate — not a malformed-control-stream error wearing its name.
             val connection =
@@ -1333,7 +1333,7 @@ class Http3ConnectionTests {
 
     @Test
     fun repeatedReservedUniStreams_areNotACriticalStreamDuplicate() =
-        runTest {
+        recordedTest {
             // The other half of the rule: only the three critical types are once-per-peer. Reserved/GREASE
             // streams (§6.2.3) may repeat and are drained, so keying the duplicate check on a raw stream
             // type — rather than the closed set of critical ones — would close the connection on a
@@ -1381,7 +1381,7 @@ class Http3ConnectionTests {
 
     @Test
     fun request_writesRequestHeaders_andDecodesResponse() =
-        runTest {
+        recordedTest {
             coroutineScope {
                 val responseHeaders =
                     listOf(
@@ -1421,7 +1421,7 @@ class Http3ConnectionTests {
 
     @Test
     fun request_withBody_sendsHeadersThenDataFrame() =
-        runTest {
+        recordedTest {
             coroutineScope {
                 val recording =
                     RecordingByteStream(
@@ -1453,7 +1453,7 @@ class Http3ConnectionTests {
 
     @Test
     fun request_responseMissingStatus_throws() =
-        runTest {
+        recordedTest {
             coroutineScope {
                 val recording =
                     RecordingByteStream(
@@ -1482,7 +1482,7 @@ class Http3ConnectionTests {
 
     @Test
     fun request_surfacesTrailers() =
-        runTest {
+        recordedTest {
             coroutineScope {
                 // Response: HEADERS(:status 200), DATA("hi"), then a trailing HEADERS section.
                 val responseBytes =
@@ -1506,7 +1506,7 @@ class Http3ConnectionTests {
 
     @Test
     fun goAway_isSurfacedFromControlStream() =
-        runTest {
+        recordedTest {
             coroutineScope {
                 // Peer control stream: SETTINGS then GOAWAY(last-stream-id = 8).
                 val controlBytes =
@@ -1527,7 +1527,7 @@ class Http3ConnectionTests {
 
     @Test
     fun request_streamingBody_writesHeadersThenEachDataFrame() =
-        runTest {
+        recordedTest {
             coroutineScope {
                 val recording =
                     RecordingByteStream(
@@ -1562,7 +1562,7 @@ class Http3ConnectionTests {
 
     @Test
     fun request_dataFrameBeforeHeaders_throwsFrameUnexpected() =
-        runTest {
+        recordedTest {
             coroutineScope {
                 // Response stream's first frame is DATA — invalid frame sequence (RFC 9114 §4.1).
                 val recording = RecordingByteStream(listOf(dataChunk(frameBytes(Http3Frame.Data(asciiBuffer("oops")))), ReadResult.End))
@@ -1579,7 +1579,7 @@ class Http3ConnectionTests {
 
     @Test
     fun request_settingsOnRequestStream_throwsFrameUnexpected() =
-        runTest {
+        recordedTest {
             coroutineScope {
                 // SETTINGS is a control-stream frame; on a request stream it's H3_FRAME_UNEXPECTED.
                 val recording = RecordingByteStream(listOf(dataChunk(frameBytes(clientSettings())), ReadResult.End))
@@ -1596,7 +1596,7 @@ class Http3ConnectionTests {
 
     @Test
     fun response_unexpectedFrameInBody_throwsFrameUnexpected() =
-        runTest {
+        recordedTest {
             coroutineScope {
                 // Valid HEADERS, then a stray SETTINGS in the body — H3_FRAME_UNEXPECTED on read.
                 val responseBytes =
@@ -1616,7 +1616,7 @@ class Http3ConnectionTests {
 
     @Test
     fun control_duplicateSettings_abortsConnectionWithFrameUnexpected() =
-        runTest {
+        recordedTest {
             coroutineScope {
                 // Control stream: SETTINGS then a second SETTINGS — H3_FRAME_UNEXPECTED (RFC 9114 §7.2.4).
                 val controlBytes =
@@ -1633,7 +1633,7 @@ class Http3ConnectionTests {
 
     @Test
     fun control_dataFrameOnControlStream_abortsConnectionWithFrameUnexpected() =
-        runTest {
+        recordedTest {
             coroutineScope {
                 // Control stream: SETTINGS then a DATA frame — DATA is never valid on the control stream.
                 val controlBytes =
@@ -1652,7 +1652,7 @@ class Http3ConnectionTests {
 
     @Test
     fun response_cancel_resetsStreamWithRequestCancelled() =
-        runTest {
+        recordedTest {
             coroutineScope {
                 // Caller aborts the response instead of draining it — the request stream is reset
                 // with H3_REQUEST_CANCELLED (RFC 9114 §4.1) rather than gracefully closed.
@@ -1673,7 +1673,7 @@ class Http3ConnectionTests {
 
     @Test
     fun control_endsBeforeSettings_abortsWithClosedCriticalStream() =
-        runTest {
+        recordedTest {
             coroutineScope {
                 // Control stream carries only its type prefix, then ends — the critical stream closed.
                 val peerControl =
@@ -1691,7 +1691,7 @@ class Http3ConnectionTests {
 
     @Test
     fun control_duplicateSettingIdentifier_abortsWithSettingsError() =
-        runTest {
+        recordedTest {
             coroutineScope {
                 // A single SETTINGS frame repeating one identifier — H3_SETTINGS_ERROR (RFC 9114 §7.2.4.1).
                 val badSettings =
@@ -1711,7 +1711,7 @@ class Http3ConnectionTests {
 
     @Test
     fun control_reservedHttp2SettingIdentifier_abortsWithSettingsError() =
-        runTest {
+        recordedTest {
             coroutineScope {
                 // A reserved HTTP/2 setting id (0x02) — receipt MUST be H3_SETTINGS_ERROR (§7.2.4.1 / §11.2.2).
                 val badSettings = Http3Frame.Settings(listOf(Http3Setting(0x02L, 1L)))
@@ -1725,7 +1725,7 @@ class Http3ConnectionTests {
 
     @Test
     fun control_reservedHttp2FrameType_abortsWithFrameUnexpected() =
-        runTest {
+        recordedTest {
             coroutineScope {
                 // Control stream: SETTINGS then a reserved HTTP/2 frame type 0x02 (PRIORITY) with empty
                 // body — receipt MUST be H3_FRAME_UNEXPECTED (RFC 9114 §7.1), not silently ignored.
@@ -1743,7 +1743,7 @@ class Http3ConnectionTests {
 
     @Test
     fun control_greaseFrameType_isIgnored_andSettingsResolve() =
-        runTest {
+        recordedTest {
             coroutineScope {
                 // Control stream: SETTINGS then a GREASE frame (type 0x21) — ignored (RFC 9114 §9), so
                 // peerSettings still resolves and no connection error is raised.
@@ -1772,7 +1772,7 @@ class Http3ConnectionTests {
 
     @Test
     fun aRequestWithoutABodyIsOneWriteThatAlsoEndsTheStream() =
-        runTest {
+        recordedTest {
             val requestStream = responseHeadStream()
             val scope =
                 FakeQuicConnection(
@@ -1791,7 +1791,7 @@ class Http3ConnectionTests {
 
     @Test
     fun aRequestWithABodyEndsTheStreamWithItsDataFrame() =
-        runTest {
+        recordedTest {
             val requestStream = responseHeadStream()
             val scope =
                 FakeQuicConnection(

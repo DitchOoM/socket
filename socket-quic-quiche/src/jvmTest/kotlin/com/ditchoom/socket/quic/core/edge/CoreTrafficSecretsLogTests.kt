@@ -15,11 +15,11 @@ import com.ditchoom.socket.quic.trace.QlogDeclaration
 import com.ditchoom.socket.quic.trace.QuicConnectionCapture
 import com.ditchoom.socket.quic.trace.QuicTraceCapture
 import com.ditchoom.socket.quic.trace.TrafficSecretsLog
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.testkit.trace.TraceEvent
 import com.ditchoom.socket.testkit.trace.TraceSink
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.job
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import java.io.File
 import java.nio.file.Files
@@ -95,7 +95,7 @@ class CoreTrafficSecretsLogTests {
 
     @Test
     fun theEnvironmentDoorWritesBothEndsKeyLogsNamedBySessionAndTheyAgree() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(CoreTrafficSecretsLogTests::class) {
                 val dir = newDirectory()
                 val echo = withKeyLogDir(dir) { echoOnce(null) }
@@ -115,7 +115,7 @@ class CoreTrafficSecretsLogTests {
     /** The point of a key log: every datagram the trace recorded opens with the secrets in the file. */
     @Test
     fun theKeyLogDecryptsEveryPacketTheTraceRecorded() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(CoreTrafficSecretsLogTests::class) {
                 val dir = newDirectory()
                 val sink = Recording()

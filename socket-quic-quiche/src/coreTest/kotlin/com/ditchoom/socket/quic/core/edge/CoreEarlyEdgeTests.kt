@@ -34,7 +34,6 @@ import com.ditchoom.socket.quic.StreamReceive
 import com.ditchoom.socket.quic.core.conn.MismatchResponse
 import com.ditchoom.socket.quic.core.demux.loopbackV4
 import com.ditchoom.socket.quic.core.loop.LoopSet
-import com.ditchoom.socket.quic.core.testing.coreTest
 import com.ditchoom.socket.quic.core.testing.platformQuicheApi
 import com.ditchoom.socket.quic.core.testing.platformTlsConfig
 import com.ditchoom.socket.quic.core.testing.testNetStack
@@ -43,6 +42,7 @@ import com.ditchoom.socket.quic.core.udp.NativeBytes
 import com.ditchoom.socket.quic.forEach
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.read
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -96,7 +96,7 @@ class CoreEarlyEdgeTests {
 
     @Test
     fun aDatagramSentAs0RttReachesASingleReceiveOnlyOnceTheHandshakeCompleted() =
-        coreTest("CoreEarlyEdgeTests.aDatagramSentAs0RttReachesASingleReceiveOnlyOnceTheHandshakeCompleted") {
+        recordedBlocking {
             earlyDatagramWaitsForTheHandshake { hold ->
                 when (val received = coreDatagrams.receiveDatagram()) {
                     is SingleDatagramReceive.Received -> SeenDatagram(textOf(received.buffer), hold.holding, state.value)
@@ -107,7 +107,7 @@ class CoreEarlyEdgeTests {
 
     @Test
     fun aDatagramSentAs0RttReachesABatchReceiveOnlyOnceTheHandshakeCompleted() =
-        coreTest("CoreEarlyEdgeTests.aDatagramSentAs0RttReachesABatchReceiveOnlyOnceTheHandshakeCompleted") {
+        recordedBlocking {
             earlyDatagramWaitsForTheHandshake { hold ->
                 val received =
                     coreDatagrams.receive { batch ->
@@ -160,7 +160,7 @@ class CoreEarlyEdgeTests {
 
     @Test
     fun aServerThatVerifiesItsClientsHandsAResumedConnectionOverAt0RttWithTheLeafItsClientPresented() =
-        coreTest("CoreEarlyEdgeTests.aServerThatVerifiesItsClientsHandsAResumedConnectionOverAt0RttWithTheLeafItsClientPresented") {
+        recordedBlocking {
             withTimeout(60.seconds) {
                 mint().use { certificate ->
                     certificate.withPemFiles { clientTls ->
@@ -208,7 +208,7 @@ class CoreEarlyEdgeTests {
 
     @Test
     fun aServerWithDefaultOptionsHandsAConnectionOverAt0RttWhenItsClientPresentsNoCertificate() =
-        coreTest("CoreEarlyEdgeTests.aServerWithDefaultOptionsHandsAConnectionOverAt0RttWhenItsClientPresentsNoCertificate") {
+        recordedBlocking {
             withTimeout(60.seconds) {
                 val defaults = QuicOptions(alpnProtocols = listOf(PROTOCOL), enableEarlyData = true)
                 withHeldServer(defaults) { server, hold ->
@@ -241,7 +241,7 @@ class CoreEarlyEdgeTests {
 
     @Test
     fun anEarlyStreamOfAHandshakeThatNeverCompletedTakesNoReceiver() =
-        coreTest("CoreEarlyEdgeTests.anEarlyStreamOfAHandshakeThatNeverCompletedTakesNoReceiver") {
+        recordedBlocking {
             withTimeout(60.seconds) {
                 withHeldServer(serverOptions.copy(idleTimeout = SHORT_IDLE)) { server, hold ->
                     // Each stream with the end of its own connection.

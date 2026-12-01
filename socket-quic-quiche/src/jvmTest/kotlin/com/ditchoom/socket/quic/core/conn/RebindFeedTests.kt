@@ -26,13 +26,13 @@ import com.ditchoom.socket.quic.core.time.RttPrior
 import com.ditchoom.socket.quic.core.time.Span
 import com.ditchoom.socket.quic.core.udp.SocketPin
 import com.ditchoom.socket.quic.core.udp.SocketTicket
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.transport.NetworkId
 import com.ditchoom.socket.transport.NetworkKind
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -55,7 +55,7 @@ class RebindFeedTests {
      */
     @Test
     fun aRebindThePeerForbidsLeavesTheNextReadingAMoveAndTheConnectionOpen(): Unit =
-        runBlocking<Unit> {
+        recordedBlocking<Unit> {
             val rig = Rig()
             val scope = CoroutineScope(coroutineContext.minusKey(Job))
             scope.feedNetwork(rig.monitor, rig.target, { rig.route }, OnMove.Migrate, coroutineContext.minusKey(Job)) {

@@ -14,13 +14,13 @@ import com.ditchoom.socket.quic.core.edge.NwConnector
 import com.ditchoom.socket.quic.core.edge.connect
 import com.ditchoom.socket.quic.core.edge.nwSocketIo
 import com.ditchoom.socket.quic.network
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.transport.NetworkId
 import com.ditchoom.socket.transport.NetworkKind
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.memScoped
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import platform.posix.close
 import platform.posix.sockaddr_in
@@ -41,7 +41,7 @@ import kotlin.time.Duration.Companion.seconds
 class AppleNwSecondConnectionTests {
     @Test
     fun eachDatagramLeavesTheConnectionItsTicketNamesUntilTheSecondIsPromoted() =
-        runBlocking<Unit> {
+        recordedBlocking<Unit> {
             val receiver = ApplePosixUdp.openBoundLoopbackSocket()
             val storage = assertIs<Addressed.Native>(NativeBytes.of(BufferFactory.network().allocate(4 * SIZE))).bytes
             try {
@@ -87,7 +87,7 @@ class AppleNwSecondConnectionTests {
 
     @Test
     fun aClosedSecondConnectionLeavesTheCarryingOne() =
-        runBlocking<Unit> {
+        recordedBlocking<Unit> {
             val receiver = ApplePosixUdp.openBoundLoopbackSocket()
             val storage = assertIs<Addressed.Native>(NativeBytes.of(BufferFactory.network().allocate(4 * SIZE))).bytes
             try {
@@ -115,7 +115,7 @@ class AppleNwSecondConnectionTests {
      */
     @Test
     fun aSecondConnectionPinnedToCellularIsRequiredToUseACellularInterface() =
-        runBlocking<Unit> {
+        recordedBlocking<Unit> {
             val receiver = ApplePosixUdp.openBoundLoopbackSocket()
             val storage = assertIs<Addressed.Native>(NativeBytes.of(BufferFactory.network().allocate(4 * SIZE))).bytes
             try {
@@ -152,8 +152,8 @@ class AppleNwSecondConnectionTests {
      */
     @Test
     fun aRefusedSecondConnectionIsCancelled() =
-        runBlocking<Unit> {
-            if (Platform.osFamily != OsFamily.MACOSX) return@runBlocking
+        recordedBlocking<Unit> {
+            if (Platform.osFamily != OsFamily.MACOSX) return@recordedBlocking
             val receiver = ApplePosixUdp.openBoundLoopbackSocket()
             try {
                 val socket = NwConnector().connect("127.0.0.1", ApplePosixUdp.boundPortOf(receiver), FirstPin.Default)

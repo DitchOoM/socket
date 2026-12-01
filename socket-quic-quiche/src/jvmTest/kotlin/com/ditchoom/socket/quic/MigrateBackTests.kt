@@ -1,6 +1,6 @@
 package com.ditchoom.socket.quic
 
-import kotlinx.coroutines.test.runTest
+import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -18,7 +18,7 @@ class MigrateBackTests {
     /** Back in the same call sequence as the migration, before either path sent anything. */
     @Test
     fun aClientMigratesStraightBackToThePathItLeftOnTheIdThatPathHeld() =
-        runTest {
+        recordedTest {
             val pair = QuichePairByHand.open(env)
             try {
                 pair.establishWithSpareIds()
@@ -41,7 +41,7 @@ class MigrateBackTests {
     /** Back after the migrated path already carried datagrams: the peer saw the migration, and follows the client back. */
     @Test
     fun aClientMigratesBackAfterTheNewPathCarriedDatagrams() =
-        runTest {
+        recordedTest {
             val pair = QuichePairByHand.open(env)
             try {
                 pair.establishWithSpareIds()
@@ -61,7 +61,7 @@ class MigrateBackTests {
     /** A second move, from a path that took a spare id itself, comes back on that path's own id, not on the first one's. */
     @Test
     fun aSecondMoveComesBackOnTheIdItsOwnPathHeld() =
-        runTest {
+        recordedTest {
             val pair = QuichePairByHand.open(env)
             try {
                 pair.establishWithSpareIds()

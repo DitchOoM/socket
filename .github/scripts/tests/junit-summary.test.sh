@@ -25,11 +25,18 @@ place android-skip.xml "$fx/mod-b/build/outputs/androidTest-results/connected/de
 place broken.xml "$fx/mod-b/build/outputs/androidTest-results/connected/debug/TEST-broken.xml"
 place js-pass.xml "$tmp/green/m/build/test-results/jvmTest/TEST-js.xml"
 mkdir -p "$tmp/empty"
-mkdir -p "$fx/mod-a/build/core-flight" "$fx/mod-a/build/jvm-logs" "$fx/mod-a/build/flight-recordings"
+mkdir -p "$fx/mod-a/build/core-flight/EchoTests" "$fx/mod-a/build/jvm-logs" "$fx/core-flight/EchoTests" "$fx/logs/core-flight"
 : >"$fx/mod-a/build/core-flight/EchoTests-echoesLarge.trace"
 : >"$fx/mod-a/build/jvm-logs/hs_err_pid123.log"
-: >"$fx/mod-a/build/flight-recordings/timesOut-1.rec"
-echo '{"test":"com.ditchoom.socket.EchoTests.timesOut","lane":"x","files":["mod-a/build/flight-recordings/timesOut-1.rec"]}' >"$fx/mod-a/build/flight-recordings/manifest.jsonl"
+: >"$fx/mod-a/build/core-flight/EchoTests/timesOut.client-0.trace"
+: >"$fx/mod-a/build/core-flight/EchoTests/timesOut.quic-loop-0.loop"
+# The module's manifest (with a line that does not parse), the one Android rebuilds from logcat, and the interop client's.
+{
+  echo '{"test":"EchoTests.timesOut","lane":"jvm:mod-a:jvmTest","files":["mod-a/build/core-flight/EchoTests/timesOut.quic-loop-0.loop","mod-a/build/core-flight/EchoTests/timesOut.client-0.trace"]}'
+  echo '{"test":"EchoTests.tru'
+} >"$fx/mod-a/build/core-flight/manifest.jsonl"
+echo '{"test":"EchoTests.timesOut","lane":"android:mod-b:connectedDebugAndroidTest","files":["core-flight/EchoTests/timesOut.server-1.trace"]}' >"$fx/core-flight/manifest.jsonl"
+echo '{"test":"EchoTests.timesOut","lane":"interop:client","files":["logs/core-flight/timesOut.qlog"]}' >"$fx/logs/core-flight/manifest.jsonl"
 printf '%s\n' '{"name":"test-reports-jvm","id":11}' '{"name":"core-flight-linux-x64","id":12}' '{"name":"core-flight-macos-arm64","id":14}' '{"name":"native-crash-linux","id":13}' >"$tmp/artifacts.jsonl"
 run=https://github.com/o/r/actions/runs/9
 
@@ -66,7 +73,12 @@ expect "legend" "$out" "✅ passed · ❌ failed · ⏭️ skipped"
 expect "unparseable file reported" "$out" "Could not parse"
 expect "json block" "$out" "<summary>machine-readable</summary>"
 expect "flight evidence linked to its artifact" "$out" '- 🔗 flight: [`core-flight-linux-x64`](https://github.com/o/r/actions/runs/9/artifacts/12) · `mod-a/build/core-flight/EchoTests-echoesLarge.trace`'
-expect "manifest evidence for its test" "$out" '`mod-a/build/flight-recordings/timesOut-1.rec`'
+expect "a module manifest's loop file is flight evidence" "$out" '- 🔗 flight: [`core-flight-linux-x64`](https://github.com/o/r/actions/runs/9/artifacts/12) · `mod-a/build/core-flight/EchoTests/timesOut.quic-loop-0.loop`'
+expect "a module manifest's trace is flight evidence" "$out" '- 🔗 flight: [`core-flight-linux-x64`](https://github.com/o/r/actions/runs/9/artifacts/12) · `mod-a/build/core-flight/EchoTests/timesOut.client-0.trace`'
+expect "the Android manifest is read" "$out" '`core-flight/EchoTests/timesOut.server-1.trace`'
+expect "the interop client's manifest is read" "$out" '- 🔗 qlog: '
+expect "the interop client's file" "$out" '`logs/core-flight/timesOut.qlog`'
+refute "a manifest is not evidence itself" "$out" 'manifest.jsonl`'
 expect "job-level evidence section" "$out" "### Evidence (1)"
 expect "crash log linked" "$out" '- 🔗 crash: [`native-crash-linux`](https://github.com/o/r/actions/runs/9/artifacts/13) · `mod-a/build/jvm-logs/hs_err_pid123.log`'
 expect "job log link" "$out" "[Job log](https://github.com/o/r/actions/runs/9/job/5)"

@@ -36,10 +36,10 @@ import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.read
 import com.ditchoom.socket.quic.readEach
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ThreadContextElement
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.lang.management.ManagementFactory
@@ -93,7 +93,7 @@ class HandlerShapeAllocationTests {
 
     @Test
     fun theReadShapesAreCounted() =
-        runBlocking {
+        recordedBlocking {
             withDescriptorsAbove127 {
                 skipOnMissingNativeLib(HandlerShapeAllocationTests::class) {
                     withCoreServer(onConnection = { serveRawStreams(it) }) { server ->

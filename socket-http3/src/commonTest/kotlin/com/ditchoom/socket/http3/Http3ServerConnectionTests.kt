@@ -35,6 +35,7 @@ import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicIncomingStream
 import com.ditchoom.socket.quic.QuicSendStream
+import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -48,7 +49,6 @@ import kotlinx.coroutines.flow.asFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestResult
-import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
@@ -278,7 +278,7 @@ class Http3ServerConnectionTests {
         onRequest: suspend Http3ServerExchange.() -> Unit = { response.send(200) },
         assertions: suspend (FakeQuicConnection) -> Unit,
     ): TestResult =
-        runTest {
+        recordedTest {
             lateinit var scope: FakeQuicConnection
             coroutineScope {
                 scope = FakeQuicConnection(serverOutgoing(), incoming)
@@ -398,7 +398,7 @@ class Http3ServerConnectionTests {
 
     @Test
     fun qpackDecoderStreamWithNoEncoderYet_isReadRatherThanSpun(): TestResult =
-        runTest {
+        recordedTest {
             // The decoder-stream loop used to read `serverEncoder?.process(reader.next() ?: break)`. A safe
             // call does not evaluate its argument when the receiver is null, so with no encoder the loop
             // read nothing, suspended nowhere, and spun at 100% CPU for the life of the connection —
@@ -557,7 +557,7 @@ class Http3ServerConnectionTests {
      */
     @Test
     fun aConnectionThatEndsBeforeTheControlStreamOpensIsAnOrdinaryEnd() =
-        runTest {
+        recordedTest {
             val end = QuicConnectionEnd.ByPeer(QuicError.NoError)
             val connection = FakeQuicConnection(opens = FakeQuicConnection.Opens.Ended(end))
             val served = coroutineScope { serverOver(this, connection, TransportConfig(), 0, onRequest = { response.send(200) }).serve() }
@@ -696,7 +696,7 @@ class Http3ServerConnectionTests {
      */
     @Test
     fun aSilentClientQpackStreamPairStillDecodesTheNextRequest(): TestResult =
-        runTest {
+        recordedTest {
             // A client-side encoder produces the wire bytes: Set Capacity + insert instructions for the
             // server's decoder, and a request field section whose x-after-silence line (and :authority) is a
             // dynamic reference to those inserts — Required Insert Count > 0, so the decode depends on them.
@@ -847,7 +847,7 @@ class Http3ServerConnectionTests {
      */
     @Test
     fun aUniStreamThatNeverSendsItsTypeIsAbandonedByName(): TestResult =
-        runTest {
+        recordedTest {
             val stalled = StalledStream(prefix = emptyList()) // opened, then silent: not even a type
             lateinit var scope: FakeQuicConnection
             // Not runServer: with the type read unbounded the handler parks forever and coroutineScope would
@@ -889,7 +889,7 @@ class Http3ServerConnectionTests {
      */
     @Test
     fun aCancelledServerLeavesAStalledStreamUnnamed(): TestResult =
-        runTest {
+        recordedTest {
             val stalled = StalledStream(prefix = emptyList())
             val serverJob =
                 launch {
@@ -927,7 +927,7 @@ class Http3ServerConnectionTests {
      */
     @Test
     fun aParentDeadlineCancellingTheServerIsNotAStreamDeadline(): TestResult =
-        runTest {
+        recordedTest {
             val stalled = StalledStream(prefix = emptyList())
             try {
                 withTimeout(1.seconds) {
@@ -965,7 +965,7 @@ class Http3ServerConnectionTests {
      */
     @Test
     fun aParentDeadlineCancellingTheServerIsNotAQpackPumpDeadline(): TestResult =
-        runTest {
+        recordedTest {
             // The client's encoder stream: its type byte, then silence — the pump parks on an unbounded read.
             val clientQpackEncoder = StalledStream(prefix = listOf(Http3StreamType.QPACK_ENCODER.toInt()))
             lateinit var scope: FakeQuicConnection
@@ -1102,7 +1102,7 @@ class Http3ServerConnectionTests {
      */
     @Test
     fun aRequestArrivingAfterAQpackAbortIsFailedNotParked(): TestResult =
-        runTest {
+        recordedTest {
             // A client-side encoder produces a field section whose Required Insert Count is above zero: it
             // references dynamic entries, so decoding it needs inserts the aborted pump can never apply.
             val clientInstructions = mutableListOf<QpackEncoderInstruction>()

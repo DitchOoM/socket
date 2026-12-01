@@ -8,10 +8,10 @@ import com.ditchoom.socket.quic.QuicCloseReason
 import com.ditchoom.socket.quic.QuicConnectionState
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.core.loop.LoopSet
-import com.ditchoom.socket.quic.core.testing.coreTest
 import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.read
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
@@ -36,7 +36,7 @@ class CoreCloseTests {
 
     @Test
     fun everyWaitingCallFailsWithTheTypedCloseAndSeesTheEndAlreadyPublished() =
-        coreTest("CoreCloseTests.everyWaitingCallFailsWithTheTypedCloseAndSeesTheEndAlreadyPublished") {
+        recordedBlocking {
             withCoreServer(onConnection = { connection ->
                 connection.acceptStream().read(10.seconds)
                 awaitCancellation()
@@ -74,7 +74,7 @@ class CoreCloseTests {
 
     @Test
     fun aWriteParkedOnThePeersFlowWindowIsRefusedAtTheClosePointAndTheCloseReturns() =
-        coreTest("CoreCloseTests.aWriteParkedOnThePeersFlowWindowIsRefusedAtTheClosePointAndTheCloseReturns") {
+        recordedBlocking {
             val serverRead = CompletableDeferred<Unit>()
             withCoreServer(onConnection = { connection ->
                 // Reads once, then never again: the stream's flow window fills.
@@ -101,13 +101,13 @@ class CoreCloseTests {
 
     @Test
     fun streamDataHeldAtThePeersCloseAndNeverReadIsGivenBackOnceTheApplicationClosesTheConnection() =
-        coreTest("CoreCloseTests.streamDataHeldAtThePeersCloseAndNeverReadIsGivenBackOnceTheApplicationClosesTheConnection") {
+        recordedBlocking {
             heldAtThePeersClose(read = false)
         }
 
     @Test
     fun streamDataHeldAtThePeersCloseAndReadIsGivenBackOnceTheApplicationClosesTheConnection() =
-        coreTest("CoreCloseTests.streamDataHeldAtThePeersCloseAndReadIsGivenBackOnceTheApplicationClosesTheConnection") {
+        recordedBlocking {
             heldAtThePeersClose(read = true)
         }
 
@@ -150,7 +150,7 @@ class CoreCloseTests {
 
     @Test
     fun onceItsLingerIsOverAClosedConnectionHasGivenBackEveryBufferItTook() =
-        coreTest("CoreCloseTests.onceItsLingerIsOverAClosedConnectionHasGivenBackEveryBufferItTook") {
+        recordedBlocking {
             val tracked = TrackedFactory()
             withCoreServer(onConnection = { connection ->
                 val stream = connection.acceptStream()
@@ -179,7 +179,7 @@ class CoreCloseTests {
 
     @Test
     fun aServerConnectionTheApplicationClosesLeavesTheServersRoutesOnceItsLingerIsOver() =
-        coreTest("CoreCloseTests.aServerConnectionTheApplicationClosesLeavesTheServersRoutesOnceItsLingerIsOver") {
+        recordedBlocking {
             withCoreServer(onConnection = { connection ->
                 connection.acceptStream().read(10.seconds)
                 connection.close(QuicError.NoError)

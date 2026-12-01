@@ -14,7 +14,7 @@ import com.ditchoom.socket.quic.core.testing.platformQuicheApi
 import com.ditchoom.socket.quic.core.testing.platformTlsConfig
 import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.network
-import kotlinx.coroutines.runBlocking
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -50,7 +50,7 @@ class CorePemBindTests {
 
     @Test
     fun aServerBoundFromInMemoryPemServesAndItsFilesAreOwnerOnlyUntilTheBindReturns() =
-        runBlocking {
+        recordedBlocking {
             val before = leftovers()
             val seen = ArrayList<File>()
             val server =
@@ -86,7 +86,7 @@ class CorePemBindTests {
 
     @Test
     fun theEntryServesFromInMemoryPemAndLeavesNoFileBehind() =
-        runBlocking {
+        recordedBlocking {
             val before = leftovers()
             val served = serveOnTheCore(0, "127.0.0.1", identity(), coreTestOptions, BufferFactory.network())
             val serving = assertIs<QuicServe.Serving<CoreListener>>(served)
