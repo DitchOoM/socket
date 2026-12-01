@@ -96,11 +96,12 @@ internal class Sent(
 
 /**
  * A real core client and a real core server on one thread and one virtual clock, quiche's own clock included, joined by
- * a link that delays every datagram by [oneWay] each way and loses none. Tests drive time with [runUntil] and
- * [runFor]; coroutines they launch on the pair's scope run between passes.
+ * a link that delays every datagram by [oneWay] each way and loses none; a test may change [oneWay], and datagrams sent
+ * after take the new delay. Tests drive time with [runUntil] and [runFor]; coroutines they launch on the pair's scope
+ * run between passes.
  */
 internal class VirtualPair private constructor(
-    val oneWay: Duration,
+    var oneWay: Duration,
     private val api: QuicheApi,
     private val delivery: Delivery,
 ) {
