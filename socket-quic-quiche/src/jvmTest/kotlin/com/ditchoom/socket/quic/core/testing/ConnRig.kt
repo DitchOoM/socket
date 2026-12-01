@@ -138,7 +138,7 @@ internal fun loopOver(
                 FixedPool(maxDatagrams) { ReceiveBuffer(it, nativeBytes(1500)) },
                 BatchLimits(maxDatagrams = maxDatagrams, maxDatagramSize = 1500),
             ),
-        freeOnStop = Runnable { },
+        freeOnStop = { },
         time = time,
     )
 

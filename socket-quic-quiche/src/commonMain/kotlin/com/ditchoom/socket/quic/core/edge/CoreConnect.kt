@@ -30,6 +30,7 @@ import com.ditchoom.socket.quic.core.conn.sendsAccess
 import com.ditchoom.socket.quic.core.life.QuicheConnRef
 import com.ditchoom.socket.quic.core.loop.Loops
 import com.ditchoom.socket.quic.core.loop.Placement
+import com.ditchoom.socket.quic.core.observe.LoopEnd
 import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
 import com.ditchoom.socket.quic.core.udp.SocketBuffers
 import com.ditchoom.socket.quic.encodeToNative
@@ -175,7 +176,7 @@ private suspend fun OnSetupLane.connectOnLane(
         val running =
             when (val placed = loopsFor(loops).place(factory, api)) {
                 is Placement.Placed -> placed.running
-                is Placement.SetClosed -> raise(Raised.LoopsClosed, QuicCloseCircumstance.HandshakeFailed)
+                is Placement.SetClosed -> raise(Raised.LoopsClosed(LoopEnd.Closed), QuicCloseCircumstance.HandshakeFailed)
                 is Placement.NotJdkMemory -> raise(Raised.FactoryNotNative(factory.allocate(1)), QuicCloseCircumstance.HandshakeFailed)
                 is Placement.PollerRefused ->
                     raise(

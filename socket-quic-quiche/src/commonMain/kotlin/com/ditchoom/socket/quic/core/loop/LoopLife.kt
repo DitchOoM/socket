@@ -2,22 +2,49 @@
 
 package com.ditchoom.socket.quic.core.loop
 
+import com.ditchoom.socket.quic.core.life.ConnEnd
+import com.ditchoom.socket.quic.core.observe.EndedLoop
+import com.ditchoom.socket.quic.core.observe.FlightEvidence
+import com.ditchoom.socket.quic.core.observe.LoopEnd
 import com.ditchoom.socket.quic.core.observe.Published
+import com.ditchoom.socket.quic.core.udp.Thrown
 import kotlinx.coroutines.Runnable
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
-/** Whether a loop runs, as any thread may read it. */
-internal enum class LoopLife { Alive, Stopped }
+/** How a connection on a loop that stopped for this reason ends. */
+internal fun LoopEnd.connEnd(): ConnEnd =
+    when (this) {
+        is LoopEnd.Closed -> ConnEnd.LoopStopped
+        is LoopEnd.PassFailed -> ConnEnd.LoopFailed(Thrown(failure))
+        is LoopEnd.ThreadRefused -> ConnEnd.LoopFailed(Thrown(failure))
+    }
 
-/** A loop's life, written once by the loop when it stops. */
+/** Whether a loop runs, as any thread may read it. */
+internal sealed interface LoopLife {
+    data object Alive : LoopLife
+
+    /** The loop stopped, for [end]. */
+    class Stopped(
+        val end: LoopEnd,
+    ) : LoopLife
+}
+
+/** A loop's life, written once by the loop when it stops, and kept with the flight evidence then. */
 @Published
 internal class LoopLifeCell {
-    private val state = AtomicReference(LoopLife.Alive)
+    private val state = AtomicReference<LoopLife>(LoopLife.Alive)
 
     fun load(): LoopLife = state.load()
 
-    fun stopped() = state.store(LoopLife.Stopped)
+    /** The loop named [loop] stopped, for [end]. */
+    fun stopped(
+        loop: String,
+        end: LoopEnd,
+    ) {
+        state.store(LoopLife.Stopped(end))
+        FlightEvidence.add(EndedLoop(loop, end))
+    }
 }
 
 /** Where a loop's own thread stands: running, closing at the end of this pass, or stopped. */

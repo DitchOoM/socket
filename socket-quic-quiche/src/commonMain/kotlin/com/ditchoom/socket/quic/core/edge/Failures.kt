@@ -19,6 +19,7 @@ import com.ditchoom.socket.quic.QuicStreamsAlreadyHandledException
 import com.ditchoom.socket.quic.QuicWriteTarget
 import com.ditchoom.socket.quic.UnresolvedRouteSourceException
 import com.ditchoom.socket.quic.core.life.ConnEnd
+import com.ditchoom.socket.quic.core.observe.LoopEnd
 import com.ditchoom.socket.quic.core.stream.QUICHE_ERR_INVALID_STREAM_STATE
 import com.ditchoom.socket.quic.core.stream.QUICHE_ERR_STREAM_RESET
 import com.ditchoom.socket.quic.core.stream.QUICHE_ERR_STREAM_STOPPED
@@ -132,7 +133,12 @@ private fun exceptionOf(
             QuicNativeMemoryRequiredException.forBuffer(QuicWriteTarget.Datagram, failure.buffer, quicheCapabilities)
         is Raised.RouteUnresolved -> UnresolvedRouteSourceException(failure.reason)
         is Raised.ChainRefused -> ServerCertificateRejectedException(failure.rejection)
-        is Raised.LoopsClosed -> CoreLoopsClosed()
+        is Raised.LoopsClosed ->
+            when (val end = failure.end) {
+                is LoopEnd.Closed -> CoreLoopsClosed(end)
+                is LoopEnd.PassFailed -> CoreLoopsClosed(end)
+                is LoopEnd.ThreadRefused -> CoreLoopsClosed(end)
+            }
         is Raised.StreamsHandled -> QuicStreamsAlreadyHandledException()
         is Raised.SocketRefused -> failure.refusal
         is Raised.SpecLayoutRefused -> CoreSpecLayoutMismatch(failure.mismatch)
@@ -157,8 +163,22 @@ private fun <T> CancellableContinuation<T>.timeOut(bound: Duration) {
     suspend { legacyStreamDeadlinePassed() }.startCoroutine(Continuation(EmptyCoroutineContext) { it.onFailure(::resumeWithException) })
 }
 
-/** A connect was given a set of loops that has been closed. */
-internal class CoreLoopsClosed : IllegalStateException()
+/** A connect met a loop, or a set of loops, that had stopped, for [end]; the failure that stopped it is the cause. */
+internal class CoreLoopsClosed : IllegalStateException {
+    val end: LoopEnd
+
+    constructor(end: LoopEnd.Closed) : super() {
+        this.end = end
+    }
+
+    constructor(end: LoopEnd.PassFailed) : super(end.failure) {
+        this.end = end
+    }
+
+    constructor(end: LoopEnd.ThreadRefused) : super(end.failure) {
+        this.end = end
+    }
+}
 
 /** The platform refused the thread a loop needs, with [thrown]: nothing was opened, and the call may be made again. */
 internal fun loopThreadRefused(thrown: Throwable): Nothing = throw CoreLoopThreadRefused(thrown)

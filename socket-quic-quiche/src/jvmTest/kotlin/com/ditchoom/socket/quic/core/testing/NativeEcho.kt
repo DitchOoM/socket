@@ -97,7 +97,7 @@ internal class NativeEcho(
                 },
             clock = MonotonicClock,
             receive = ReceiveBatch(FixedPool(limits.maxDatagrams) { receiveBuffers[it] }, limits),
-            freeOnStop = Runnable { },
+            freeOnStop = { },
         )
     private val sendPort = SendPort(io, loop.port, CallerLanes.None, RecordingWork(), loop.counts, loop.callerCounts)
     lateinit var conn: Conn

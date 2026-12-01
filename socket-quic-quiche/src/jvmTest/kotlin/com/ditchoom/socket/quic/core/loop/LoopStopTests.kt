@@ -1,6 +1,7 @@
 package com.ditchoom.socket.quic.core.loop
 
 import com.ditchoom.socket.quic.NextDue
+import com.ditchoom.socket.quic.core.observe.LoopEnd
 import com.ditchoom.socket.quic.core.pool.FixedPool
 import com.ditchoom.socket.quic.core.ready.Poller
 import com.ditchoom.socket.quic.core.ready.ReadyTokens
@@ -31,7 +32,7 @@ class LoopStopTests {
     fun aStoppedLoopRunAgainReleasesNothingTwice() {
         val poller = CountingPoller()
         var freed = 0
-        val loop = loop(poller, Runnable { freed++ })
+        val loop = loop(poller, { freed++ })
         var thens = 0
         loop.close(Runnable { thens++ })
         loop.run()
@@ -46,7 +47,7 @@ class LoopStopTests {
     fun aPollerWhoseCloseThrowsIsClosedOnceAndTheRestOfTheStopStillRuns() {
         val poller = CountingPoller(closeThrows = true)
         var freed = 0
-        val loop = loop(poller, Runnable { freed++ })
+        val loop = loop(poller, { freed++ })
         var thens = 0
         loop.close(Runnable { thens++ })
         loop.run()
@@ -62,7 +63,7 @@ class LoopStopTests {
         val loop =
             loop(
                 poller,
-                Runnable {
+                {
                     freed++
                     throw IllegalStateException("injected")
                 },
@@ -86,7 +87,7 @@ class LoopStopTests {
 
     private fun loop(
         poller: Poller,
-        freeOnStop: Runnable,
+        freeOnStop: (LoopEnd) -> Unit,
     ): Loop =
         Loop(
             id = 1,

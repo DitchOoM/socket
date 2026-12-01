@@ -172,7 +172,7 @@ internal fun replayClient(
             poller = FakePoller(),
             clock = clock,
             receive = ReceiveBatch(FixedPool(BATCH) { buffers[it] }, limits),
-            freeOnStop = Runnable { },
+            freeOnStop = { },
         )
     val peerInet = InetSocketAddress(LOCALHOST, serverPort)
     val channel = DatagramChannel.open()

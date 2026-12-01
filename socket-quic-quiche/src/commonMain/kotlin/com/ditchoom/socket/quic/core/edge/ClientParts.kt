@@ -70,7 +70,7 @@ internal class ClientParts(
         // The loop's shared memory is held until this connection's memory is freed.
         when (val held = w.running.hold.acquire()) {
             is Hold.Held -> w.memory.releasing(held.claim)
-            is Hold.AlreadyFreed -> raise(Raised.LoopsClosed, QuicCloseCircumstance.HandshakeFailed)
+            is Hold.AlreadyFreed -> raise(Raised.LoopsClosed(held.why), QuicCloseCircumstance.HandshakeFailed)
         }
     }
 

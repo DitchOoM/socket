@@ -61,7 +61,7 @@ internal class Admission(
     val early: EarlyHold,
     private val parts: ServerParts,
     private val hooks: ServerHooks,
-    private val hold: MemoryHold,
+    private val hold: MemoryHold<*>,
     private val random: Random,
     private val counts: ServerCounts,
 ) {
