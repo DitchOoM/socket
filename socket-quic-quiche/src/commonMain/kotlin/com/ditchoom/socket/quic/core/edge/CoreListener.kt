@@ -4,7 +4,9 @@ import com.ditchoom.socket.quic.QuicAccept
 import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicListener
 import com.ditchoom.socket.quic.core.conn.HandshakeFate
-import kotlinx.coroutines.CancellationException
+import com.ditchoom.socket.quic.core.life.Tier
+import com.ditchoom.socket.quic.core.life.Tiers
+import com.ditchoom.socket.quic.reportOnThisThread
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
@@ -38,7 +40,7 @@ internal class CoreListener(
 
     /**
      * Each handler runs on its own: one that throws has its connection closed at once by its block, and the listener
-     * and the other connections go on. An `Error` still reaches the thread's uncaught handler, as the process tier says.
+     * and the other connections go on.
      */
     override suspend fun handleConnections(handler: suspend (QuicConnection) -> Unit) =
         supervisorScope {
@@ -50,21 +52,26 @@ internal class CoreListener(
             }
         }
 
-    /** Runs [handler] as [connection]'s block; its exception has closed that connection, and goes no further. */
+    /**
+     * Runs [handler] as [connection]'s block. An exception it throws has closed that connection at once and goes no
+     * further; an `Error` reaches the thread's uncaught handler, as the process tier says.
+     */
     private suspend fun handled(
         connection: CoreQuicConnection,
         handler: suspend (QuicConnection) -> Unit,
     ) {
-        try {
-            connection.asBlock(handler)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (failed: Exception) {
-            // The block closed its connection at once; the failure is that connection's alone.
-        }
+        handlerCode(failed = ::connectionHandlerFailed) { connection.asBlock(handler) }
     }
 
     override suspend fun close() = server.close()
+}
+
+/** A connection handler's failure is its connection's alone, an `Error` excepted. */
+private fun connectionHandlerFailed(failure: Throwable) {
+    when (Tiers.of(failure)) {
+        Tier.Connection -> Unit
+        Tier.Process -> reportOnThisThread(failure)
+    }
 }
 
 /** What an offered server connection came to once its handshake was decided. */
