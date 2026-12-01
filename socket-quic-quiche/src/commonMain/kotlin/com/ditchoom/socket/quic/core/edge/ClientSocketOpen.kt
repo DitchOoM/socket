@@ -72,20 +72,30 @@ internal sealed interface Kept<out T> {
         val value: T,
     ) : Kept<T>
 
-    /** The bound passed before anything was opened. */
+    /** The bound passed before anything was opened; nothing was. */
     data object Late : Kept<Nothing>
 }
 
-/** Runs [open] for at most [bound]; what it opens after its caller left is [release]d. */
-internal suspend fun <T : Any> keptWithin(
+/**
+ * Runs [open] for at most [bound]. What it returns is held the moment it returns, so the bound passing or the caller's
+ * cancellation as it returns never drops it: it is the caller's, or [release]d when the caller is cancelled.
+ */
+internal suspend fun <T> keptWithin(
     bound: Duration,
     release: (T) -> Unit,
     open: suspend () -> T,
-): Kept<T> =
-    when (val opened = withTimeoutOrNull(bound) { open() }) {
-        null -> Kept.Late
-        else -> Kept.Got(opened)
+): Kept<T> {
+    var held: Kept<T> = Kept.Late
+    try {
+        withTimeoutOrNull(bound) { held = Kept.Got(open()) }
+        return held.also { held = Kept.Late }
+    } finally {
+        when (val left = held) {
+            is Kept.Got -> release(left.value)
+            is Kept.Late -> Unit
+        }
     }
+}
 
 /** The address the route to the peer leaves from, or the wildcard where the platform picks it. */
 private suspend fun routeHost(
