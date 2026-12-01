@@ -214,19 +214,6 @@ kotlin {
                 }
             }
         }
-        // Android instrumented (on-device) WebTransport conformance. Android runs the same quiche backing
-        // as JVM; the quiche JNI `.so` is merged into the test APK transitively from :socket-quic-quiche's
-        // androidMain/jniLibs. androidInstrumentedTest does NOT dependsOn commonTest, so the suite +
-        // coroutines-test must be pulled in explicitly here (mirrors :socket-quic-quiche).
-        val androidInstrumentedTest by getting {
-            dependencies {
-                implementation(kotlin("test"))
-                implementation(libs.kotlinx.coroutines.test)
-                implementation("androidx.test:runner:1.7.0")
-                implementation("androidx.test.ext:junit:1.3.0")
-                implementation(project(":socket-testsuite"))
-            }
-        }
     }
 }
 

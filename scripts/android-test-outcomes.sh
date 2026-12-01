@@ -32,6 +32,14 @@ module_outcome() {
   fi
 }
 
+# The modules whose instrumented tests must report at least one test: each directory ("." is the root
+# project) with a Kotlin or Java source under src/androidInstrumentedTest, from the tracked paths on
+# stdin. A test set holding only resources compiles to nothing, so AGP runs it and reports no result.
+modules_with_instrumented_tests() {
+  grep -E '(^|/)src/androidInstrumentedTest/.*\.(kt|java)$' |
+    sed -E 's#src/androidInstrumentedTest/.*##; s#/$##; s#^$#.#' | sort -u
+}
+
 # The journal's failed adb commands, less the two that end non-zero when nothing is wrong: the test
 # engine's `test -d` probe for an additional-test-output directory that does not exist (exit 1), and a
 # `logcat` capture the engine ends itself (exit 143, SIGTERM).
