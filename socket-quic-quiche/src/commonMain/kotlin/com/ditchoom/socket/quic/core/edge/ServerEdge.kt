@@ -22,6 +22,7 @@ import com.ditchoom.socket.quic.core.demux.ServerHooks
 import com.ditchoom.socket.quic.core.observe.ServerCounts
 import com.ditchoom.socket.quic.encodeToNative
 import com.ditchoom.socket.quic.keyLogDirectory
+import com.ditchoom.socket.quic.resolveVerifyPeer
 import com.ditchoom.socket.quic.toSocketAddress
 import com.ditchoom.socket.quic.traceRecorderFor
 import kotlinx.coroutines.CoroutineScope
@@ -49,6 +50,9 @@ internal class ServerEdge(
     /** Where accepted connections run application code: the offer, and their handlers. */
     private val seats: HandlerSeats,
 ) {
+    /** When a connection is handed to its handler: a server that verifies its clients waits for the verified leaf. */
+    private val handover = if (resolveVerifyPeer(options)) Handover.AtEstablished else Handover.AtEarlyData
+
     /** The key log directory the environment names, read once when the server is set up. */
     private val keyLogDirectory: EnvironmentSetting = keyLogDirectory()
 
@@ -67,7 +71,7 @@ internal class ServerEdge(
         val capture = traceRecorderFor(options)
         val id = hex(peer.scid0) + hex(peer.scid1)
         build.nameTrafficSecretsLog(capture, keyLogDirectory, QuicSessionId(id))
-        val edge = EdgeState(build.alpn, capture, TicketHome.NotKept, ChainHome.NotKept)
+        val edge = EdgeState(build.alpn, capture, TicketHome.NotKept, ChainHome.NotKept, handover = handover)
         val conn = build.build(edge, capture, QuicSessionId(id))
         val scope = CoroutineScope(SupervisorJob())
         val seat = seats.seat(QuicSessionId(id))
@@ -85,8 +89,8 @@ internal class ServerEdge(
                 seat,
                 options.abortCodes,
             )
-        // Offered once established, or once its 0-RTT is accepted; a connection that ends first, or in the serve that
-        // completed its handshake, is never offered. The decision is seen on the loop, with no hop; only then does the
+        // Offered once established, or once its 0-RTT is accepted where [handover] allows; a connection that ends first,
+        // or in the serve that completed its handshake, is never offered. The decision is seen on the loop, with no hop; only then does the
         // connection get its lane, and the offer itself runs on that lane, so an acceptor that resumes where it is resumed
         // runs on a pool thread, never on the loop.
         scope.launch(Dispatchers.Unconfined, CoroutineStart.UNDISPATCHED) {

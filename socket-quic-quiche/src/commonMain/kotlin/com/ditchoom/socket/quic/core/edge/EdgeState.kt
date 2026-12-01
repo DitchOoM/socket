@@ -57,6 +57,12 @@ internal sealed interface EdgeEnd {
     ) : EdgeEnd
 }
 
+/**
+ * When a server hands a connection to its handler: once its client's 0-RTT is accepted, or only once the handshake
+ * completed, for a server that verifies its clients, so the facts the handler is given carry the verified leaf.
+ */
+internal enum class Handover { AtEarlyData, AtEstablished }
+
 /** A stream the peer opened, and whether it arrived before the handshake completed. */
 internal class PeerStream(
     val id: Long,
@@ -79,6 +85,8 @@ internal class EdgeState(
     private val chain: ChainHome,
     /** What the connection sees of its network, read once as it ends. */
     private val sight: NetworkSight = NetworkSight.Unobserved,
+    /** A server's: when its handler is handed the connection. */
+    private val handover: Handover = Handover.AtEstablished,
 ) : ConnSink {
     private val endCell = AtomicReference<EdgeEnd>(EdgeEnd.Open)
     val state = MutableStateFlow<QuicConnectionState>(QuicConnectionState.Handshaking)
@@ -127,9 +135,14 @@ internal class EdgeState(
 
     override fun earlyData(report: EarlyReport) {
         val alpn = alpnOf(report.alpnLength)
-        handshake.value = HandshakeRecord.Settled(alpn, report.resumption, LeafCert.NotPresented)
         earlyData.value = EarlyDataAcceptance.Accepted(alpn, report.resumption)
-        start.value = HandlerStart.Now
+        when (handover) {
+            Handover.AtEarlyData -> {
+                handshake.value = HandshakeRecord.Settled(alpn, report.resumption, LeafCert.NotPresented)
+                start.value = HandlerStart.Now
+            }
+            Handover.AtEstablished -> Unit
+        }
     }
 
     override fun incoming(
