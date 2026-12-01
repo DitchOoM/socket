@@ -109,7 +109,14 @@
       "keyupdate": "unsupported",
       "longrtt": "pass",
       "multiplexing": "pass",
-      "rebind-addr": "pass",
+      "rebind-addr": {
+        "flaky": {
+          "why": "peer: as rebind-port; the runner fails the test when aioquic's first packet to our client's new address carries no PATH_CHALLENGE, a check of the server's own packets; our client answers both challenges, downloads every file and exits 0 (run 46695618655, attempt 1, retry and repeat 2)",
+          "signature": {
+            "kind": "peer-server-did-not-challenge-new-path-first"
+          }
+        }
+      },
       "rebind-port": {
         "flaky": {
           "why": "peer: the runner fails the test when aioquic's first packet to our client's new port carries no PATH_CHALLENGE, a check of the server's own packets; our client downloads every file and exits 0 (run 43947308066, both attempts)",
