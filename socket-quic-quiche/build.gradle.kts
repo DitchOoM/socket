@@ -416,6 +416,10 @@ fun downloadQuicheSource(
     // A client whose 0-RTT was rejected keeps none of its streams, when the connection asks (RFC 9001 §4.6.2): the core
     // replays what it wrote. Idempotent, fails loudly on drift. See the KDoc.
     patchQuicheRejectedEarlyDataIsDropped(sourceDir)
+    // A new_scid refused at capacity raises no Retire Prior To. Idempotent, fails loudly on drift. See the KDoc.
+    patchQuicheNewScidChecksCapacityFirst(sourceDir)
+    // What a client's push-out of its own ids is decided on, read from quiche. Idempotent, fails loudly on drift.
+    patchQuicheOwnIdsFfi(sourceDir)
 
     // Name the patch set this tree now carries. The tree outlives the run (CI caches it with a
     // prefix fallback), so a reader that compiles it outside these tasks checks this stamp rather
@@ -3979,6 +3983,125 @@ fun patchQuicheRetiredScidIsNotAdvertised(sourceDir: File) {
         libRs.writeText(libText.replaceFirst(anchor, replacement))
     }
     logger.lifecycle("Patched quiche source: a retired source connection id is never advertised again")
+}
+
+/**
+ * Make `new_scid` with retire_if_needed refuse at quiche's capacity BEFORE it raises Retire Prior To.
+ *
+ * **The defect.** cid.rs `new_scid` sets `retire_prior_to = lowest_usable_scid_seq + 1` and only then inserts the id,
+ * and the insert fails `IdLimit` once quiche holds `2 * limit - 1` of our ids (the most it tracks while the peer has not
+ * yet retired what Retire Prior To asked for). The refused id leaves Retire Prior To raised with no id issued: the next
+ * NEW_CONNECTION_ID asks the peer to retire an id we did not mean to give up (the carrying path's), and a second refusal
+ * can raise it past every live id, after which the peer's RETIRE_CONNECTION_ID fails `retire_scid`'s
+ * `lowest_usable_scid_seq()?` with InvalidState and quiche closes the connection.
+ *
+ * Regression guards in `QuichePatchNewScidCapacityTests`, red with this patch reverted. Upstream at the time of writing
+ * has the same code. Idempotent and loud in both directions.
+ */
+fun patchQuicheNewScidChecksCapacityFirst(sourceDir: File) {
+    val marker = "socket-new-scid-capacity-first"
+    val cidRs = sourceDir.resolve("quiche/src/cid.rs")
+    if (!cidRs.exists()) return
+    val text = cidRs.readText()
+    if (text.contains(marker)) return
+    val anchor =
+        """
+        |            // We need to retire the lowest one.
+        |            self.retire_prior_to = self.lowest_usable_scid_seq()? + 1;
+        """.trimMargin()
+    if (text.split(anchor).size != 2) {
+        throw GradleException(
+            "$marker: the Retire Prior To raise in cid.rs new_scid was not found exactly once. A quiche bump moved it — " +
+                "possibly fixing this upstream (a new_scid refused at capacity leaving Retire Prior To raised). If upstream " +
+                "checks the capacity first: DELETE this patch and its call site, and KEEP QuichePatchNewScidCapacityTests. " +
+                "Otherwise re-fit the anchor and re-run those tests.",
+        )
+    }
+    val replacement =
+        """
+        |            // $marker: at the capacity of ids quiche tracks, refuse before
+        |            // raising Retire Prior To, so a refused id asks the peer for nothing.
+        |            if self.scids.len() >= self.scids.capacity {
+        |                return Err(Error::IdLimit);
+        |            }
+        |
+        """.trimMargin() + "\n" + anchor
+    cidRs.writeText(text.replaceFirst(anchor, replacement))
+    logger.lifecycle("Patched quiche source: new_scid refuses at capacity before raising Retire Prior To")
+}
+
+/**
+ * Export `quiche_conn_socket_own_ids`: what a client decides a push-out of its own source ids on, read from quiche rather
+ * than mirrored. One `u64`: the sequence of our id the active path receives on (bits 0-19, known when bit 60 is set), the
+ * lowest id Retire Prior To would ask for next (bits 20-39, known when bit 61 is set), how many of our ids no path uses
+ * and no Retire Prior To covers (bits 40-55), and whether quiche holds as many of our ids as it can (bit 62). A sequence
+ * past 20 bits reads as not known.
+ *
+ * Two edits: `socket_spare_scids` and `socket_scids_full` on cid.rs `ConnectionIdentifiers`, and the export. Idempotent and
+ * loud in both directions.
+ */
+fun patchQuicheOwnIdsFfi(sourceDir: File) {
+    val marker = "socket-own-ids"
+    val cidRs = sourceDir.resolve("quiche/src/cid.rs")
+    val ffiRs = sourceDir.resolve("quiche/src/ffi.rs")
+    if (!cidRs.exists() || !ffiRs.exists()) return
+    val cidText = cidRs.readText()
+    if (!cidText.contains(marker)) {
+        val anchor = "    pub fn available_scids(&self) -> usize {"
+        if (cidText.split(anchor).size != 2) {
+            throw GradleException("$marker: `$anchor` not found exactly once in quiche/src/cid.rs — re-fit patchQuicheOwnIdsFfi.")
+        }
+        val helpers =
+            """
+            |    /// $marker: our ids no path uses and no Retire Prior To covers.
+            |    pub fn socket_spare_scids(&self) -> usize {
+            |        self.scids
+            |            .iter()
+            |            .filter(|e| e.path_id.is_none() && e.seq >= self.retire_prior_to)
+            |            .count()
+            |    }
+            |
+            |    /// $marker: whether quiche holds as many of our ids as it can.
+            |    pub fn socket_scids_full(&self) -> bool {
+            |        self.scids.len() >= self.scids.capacity
+            |    }
+            |
+            """.trimMargin() + "\n" + anchor
+        cidRs.writeText(cidText.replaceFirst(anchor, helpers))
+    }
+    val ffiText = ffiRs.readText()
+    if (!ffiText.contains(marker)) {
+        if (ffiText.contains("quiche_conn_socket_own_ids")) {
+            throw GradleException("$marker: ffi.rs already exports quiche_conn_socket_own_ids. DELETE patchQuicheOwnIdsFfi.")
+        }
+        val export =
+            """
+            |
+            |// $marker: the facts a client's push-out of its own ids is decided on, packed.
+            |#[no_mangle]
+            |pub extern "C" fn quiche_conn_socket_own_ids(conn: &Connection) -> u64 {
+            |    const SEQ_MASK: u64 = (1 << 20) - 1;
+            |    let mut packed: u64 = 0;
+            |    if let Some(seq) = conn.paths.get_active().ok().and_then(|p| p.active_scid_seq) {
+            |        if seq <= SEQ_MASK {
+            |            packed |= seq | (1 << 60);
+            |        }
+            |    }
+            |    if let Ok(seq) = conn.ids.lowest_usable_scid_seq() {
+            |        if seq <= SEQ_MASK {
+            |            packed |= (seq << 20) | (1 << 61);
+            |        }
+            |    }
+            |    packed |= (std::cmp::min(conn.ids.socket_spare_scids(), 0xFFFF) as u64) << 40;
+            |    if conn.ids.socket_scids_full() {
+            |        packed |= 1 << 62;
+            |    }
+            |    packed
+            |}
+            """.trimMargin()
+        ffiRs.appendText("\n" + export + "\n")
+    }
+    logger.lifecycle("Patched quiche source: quiche_conn_socket_own_ids FFI export")
 }
 
 /**

@@ -679,6 +679,10 @@ internal object PathCalls {
     @JvmField
     val hConnActiveScids: MethodHandle = FfmLibrary.downcall("quiche_conn_active_scids", FunctionDescriptor.of(JAVA_LONG, JAVA_LONG))
 
+    // uint64_t quiche_conn_socket_own_ids(const quiche_conn *conn) — patched-in export
+    @JvmField
+    val hConnOwnIds: MethodHandle = FfmLibrary.downcall("quiche_conn_socket_own_ids", FunctionDescriptor.of(JAVA_LONG, JAVA_LONG))
+
     @JvmField
     val hConnSourceIds: MethodHandle = FfmLibrary.downcall("quiche_conn_source_ids", FunctionDescriptor.of(JAVA_LONG, JAVA_LONG))
 

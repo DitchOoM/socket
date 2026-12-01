@@ -1343,6 +1343,11 @@ void quiche_conn_peer_cert_chain_at(const quiche_conn *conn, size_t index, const
 // marker-guarded source patch in socket-quic-quiche/build.gradle.kts (patchQuicheHandshakeConfirmedFfi).
 bool quiche_conn_is_handshake_confirmed(const quiche_conn *conn);
 
+// Patched-in export (socket-own-ids): our id the active path receives on (bits 0-19, known when bit 60 is
+// set), the lowest id Retire Prior To asks for next (bits 20-39, known when bit 61 is set), our ids no path
+// uses and no Retire Prior To covers (bits 40-55), and whether quiche holds as many of our ids as it can (bit 62).
+uint64_t quiche_conn_socket_own_ids(const quiche_conn *conn);
+
 // socket-probe-now: the path is usable again after an outage: sends what a PTO would, now — up to two probe
 // packets with the oldest unacknowledged data, past the congestion window, or a PING. Counts no PTO and
 // declares nothing lost. Returns 0 or a negative quiche error. Added by the marker-guarded source patch in

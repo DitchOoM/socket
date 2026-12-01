@@ -936,6 +936,12 @@ JNIEXPORT jint JNICALL JNI_FN(nConnActiveScids)(JNIEnv *env, jclass cls, jlong c
     return (jint)quiche_conn_active_scids((quiche_conn *)(uintptr_t)conn);
 }
 
+/* The facts a client's push-out of its own ids is decided on (patched-in quiche_conn_socket_own_ids), packed in
+   one jlong: see quiche.h. */
+JNIEXPORT jlong JNICALL JNI_FN(nConnOwnIds)(JNIEnv *env, jclass cls, jlong conn) {
+    return (jlong)quiche_conn_socket_own_ids((const quiche_conn *)(uintptr_t)conn);
+}
+
 /* Copies quiche's CURRENT source connection IDs into `out` as `max_ids` slots of
    1 + QUICHE_MAX_CONN_ID_LEN bytes: length byte, then that many id bytes. Returns the count yielded.
 

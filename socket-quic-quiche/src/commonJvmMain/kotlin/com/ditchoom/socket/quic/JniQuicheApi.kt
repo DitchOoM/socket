@@ -726,6 +726,8 @@ object JniQuicheApi : QuicheApi {
 
     override fun connActiveScids(conn: QuicheConn): Int = nConnActiveScids(conn.handle)
 
+    override fun connOwnIds(conn: QuicheConn): OwnIdFacts = OwnIdFacts(nConnOwnIds(conn.handle))
+
     override fun connReadSourceIds(
         conn: QuicheConn,
         out: Long,
@@ -1421,6 +1423,8 @@ object JniQuicheApi : QuicheApi {
     ): Int
 
     @JvmStatic private external fun nConnActiveScids(conn: Long): Int
+
+    @JvmStatic private external fun nConnOwnIds(conn: Long): Long
 
     @JvmStatic private external fun nConnReadSourceIds(
         conn: Long,

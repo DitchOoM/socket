@@ -201,6 +201,7 @@ public final class com/ditchoom/socket/quic/JniQuicheApi : com/ditchoom/socket/q
 	public fun connMigrateSource-rezszl0 (JJIJ)I
 	public fun connNewScid-KE9HG-0 (JJIJZJ)I
 	public fun connOnTimeout-ObL0uzk (J)V
+	public fun connOwnIds-67423t8 (J)J
 	public fun connPathEventNext-oJNOU9g (JJJJJ)Lcom/ditchoom/socket/quic/QuichePathEventType;
 	public fun connPathStats-7TBY80c (JJ)Lcom/ditchoom/socket/quic/QuicPathStats;
 	public fun connPeerCert-RTtnfzo (JJI)I
@@ -288,6 +289,15 @@ public final class com/ditchoom/socket/quic/LocalEndpointSupport$PlatformAssigne
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/socket/quic/LowestOwnId : java/lang/Enum {
+	public static final field Carrying Lcom/ditchoom/socket/quic/LowestOwnId;
+	public static final field NotCarrying Lcom/ditchoom/socket/quic/LowestOwnId;
+	public static final field Unknown Lcom/ditchoom/socket/quic/LowestOwnId;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/socket/quic/LowestOwnId;
+	public static fun values ()[Lcom/ditchoom/socket/quic/LowestOwnId;
+}
+
 public abstract interface class com/ditchoom/socket/quic/MigrateOutcome {
 }
 
@@ -367,6 +377,36 @@ public final class com/ditchoom/socket/quic/NextStream {
 public final class com/ditchoom/socket/quic/NextStream$Companion {
 	public final fun getEnd-IvJygr0 ()J
 	public final fun of-GANtQyU (J)J
+}
+
+public final class com/ditchoom/socket/quic/OwnIdFacts {
+	public static final field Companion Lcom/ditchoom/socket/quic/OwnIdFacts$Companion;
+	public static final synthetic fun box-impl (J)Lcom/ditchoom/socket/quic/OwnIdFacts;
+	public static fun constructor-impl (J)J
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (JLjava/lang/Object;)Z
+	public static final fun equals-impl0 (JJ)Z
+	public final fun getBits ()J
+	public static final fun getLowest-impl (J)Lcom/ditchoom/socket/quic/LowestOwnId;
+	public static final fun getRoom-impl (J)Lcom/ditchoom/socket/quic/OwnIdRoom;
+	public static final fun getSpares-impl (J)I
+	public fun hashCode ()I
+	public static fun hashCode-impl (J)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (J)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()J
+}
+
+public final class com/ditchoom/socket/quic/OwnIdFacts$Companion {
+	public final fun getUNKNOWN-sbAIlGQ ()J
+}
+
+public final class com/ditchoom/socket/quic/OwnIdRoom : java/lang/Enum {
+	public static final field Full Lcom/ditchoom/socket/quic/OwnIdRoom;
+	public static final field Open Lcom/ditchoom/socket/quic/OwnIdRoom;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/socket/quic/OwnIdRoom;
+	public static fun values ()[Lcom/ditchoom/socket/quic/OwnIdRoom;
 }
 
 public final class com/ditchoom/socket/quic/OwnedDatagram {
@@ -737,6 +777,7 @@ public abstract interface class com/ditchoom/socket/quic/QuicheApi {
 	public abstract fun connMigrateSource-rezszl0 (JJIJ)I
 	public abstract fun connNewScid-KE9HG-0 (JJIJZJ)I
 	public abstract fun connOnTimeout-ObL0uzk (J)V
+	public fun connOwnIds-67423t8 (J)J
 	public abstract fun connPathEventNext-oJNOU9g (JJJJJ)Lcom/ditchoom/socket/quic/QuichePathEventType;
 	public fun connPathStats-7TBY80c (JJ)Lcom/ditchoom/socket/quic/QuicPathStats;
 	public abstract fun connPeerCert-RTtnfzo (JJI)I
@@ -818,6 +859,7 @@ public final class com/ditchoom/socket/quic/QuicheApi$DefaultImpls {
 	public static fun connDgramRecvStep-19tTNE0 (Lcom/ditchoom/socket/quic/QuicheApi;JJI)J
 	public static fun connDrainRetiredScids-RTtnfzo (Lcom/ditchoom/socket/quic/QuicheApi;JJI)I
 	public static fun connLocalError-ObL0uzk (Lcom/ditchoom/socket/quic/QuicheApi;J)Lcom/ditchoom/socket/quic/QuicError;
+	public static fun connOwnIds-67423t8 (Lcom/ditchoom/socket/quic/QuicheApi;J)J
 	public static fun connPathStats-7TBY80c (Lcom/ditchoom/socket/quic/QuicheApi;JJ)Lcom/ditchoom/socket/quic/QuicPathStats;
 	public static fun connPeerError-ObL0uzk (Lcom/ditchoom/socket/quic/QuicheApi;J)Lcom/ditchoom/socket/quic/QuicError;
 	public static fun connReadSourceIds-RTtnfzo (Lcom/ditchoom/socket/quic/QuicheApi;JJI)I

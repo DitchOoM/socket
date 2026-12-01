@@ -894,6 +894,12 @@ interface QuicheApi {
     fun connActiveScids(conn: QuicheConn): Int = 0
 
     /**
+     * What a client's push-out of its own source ids is decided on, read from quiche (`quiche_conn_socket_own_ids`, a
+     * patched-in export): see [OwnIdFacts]. Defaults to [OwnIdFacts.UNKNOWN], which pushes nothing.
+     */
+    fun connOwnIds(conn: QuicheConn): OwnIdFacts = OwnIdFacts.UNKNOWN
+
+    /**
      * Copy quiche's **current** source connection IDs into [out], returning how many were yielded.
      *
      * Same slot layout as [connDrainRetiredScids] — [maxIds] slots of `1 + QUIC_MAX_CONN_ID_LEN`
