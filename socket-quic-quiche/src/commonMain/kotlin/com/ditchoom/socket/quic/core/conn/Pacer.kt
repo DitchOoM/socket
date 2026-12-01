@@ -47,12 +47,13 @@ private sealed interface Pace {
  * The send hold quiche's pacer asks for. A datagram due later than the allowance stops the write and holds the
  * connection's sending until then; that datagram is already written, so it leaves up to one pacing interval early, and
  * no datagram after it does. Whether the times are on the loop's clock at all is the [ClockVerdict] of the connection's
- * first datagram ([judge]).
+ * first datagram ([judge]). A client's 0-RTT flight is never held ([EarlyFlight]).
  */
 @Confined
 internal class Pacer(
     private val rule: PacingRule.ByQuiche,
     first: ClockVerdict,
+    private val early: EarlyFlight = EarlyFlight(EarlySource.None),
 ) {
     private val holding = Pace.Holding()
     private var phase: Pace = Pace.Free
@@ -101,7 +102,7 @@ internal class Pacer(
         now: Nanos,
     ): Due {
         ahead = atNanos - now.value
-        if (ahead <= rule.allowanceNanos) return Due.Now
+        if (ahead <= rule.allowanceNanos || early.leaving() == Leaving.Yes) return Due.Now
         holding.untilNanos = atNanos
         phase = holding
         return Due.Hold
