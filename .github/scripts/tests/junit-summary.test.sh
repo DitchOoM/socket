@@ -1,0 +1,107 @@
+#!/usr/bin/env bash
+#
+# Tests for junit-summary.py: counts come from the <testcase> elements of every Gradle (build/test-results)
+# and AGP (build/outputs/androidTest-results) XML; a failure is one block with a copy-pasteable id, a rerun
+# command and a capped message; a retry-passed test is flaky; skip reasons are counted; a passing tree is
+# one verdict line; a failed job with no failed test and a tree with no XML are never read as a pass; the
+# failure list is capped with the remainder counted; the JSON record matches its documented schema.
+set -uo pipefail
+
+here="$(cd "$(dirname "$0")" && pwd)"
+script="$here/../junit-summary.py"
+src="$here/fixtures/junit-summary"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+pass=0
+fail=0
+
+# The tree is built here: a checked-in build/ directory would be gitignored.
+fx="$tmp/all"
+place() { mkdir -p "$(dirname "$2")" && cp "$src/$1" "$2"; }
+place jvm-fail.xml "$fx/mod-a/build/test-results/jvmTest/TEST-EchoTests.xml"
+place js-pass.xml "$fx/mod-a/build/test-results/jsNodeTest/TEST-js.xml"
+place flaky-pass.xml "$fx/mod-a/build/test-results/jvmTest/TEST-RetryTests.xml"
+place android-skip.xml "$fx/mod-b/build/outputs/androidTest-results/connected/debug/TEST-emulator.xml"
+place broken.xml "$fx/mod-b/build/outputs/androidTest-results/connected/debug/TEST-broken.xml"
+place js-pass.xml "$tmp/green/m/build/test-results/jvmTest/TEST-js.xml"
+mkdir -p "$tmp/empty"
+
+expect() { # <name> <output> <line-that-must-appear>
+  if grep -qF -- "$3" <<<"$2"; then
+    pass=$((pass + 1))
+  else
+    fail=$((fail + 1))
+    printf 'FAIL %s: missing line\n    %s\n  in output:\n%s\n' "$1" "$3" "$2"
+  fi
+}
+refute() { # <name> <output> <text-that-must-not-appear>
+  if grep -qF -- "$3" <<<"$2"; then
+    fail=$((fail + 1))
+    printf 'FAIL %s: unexpected\n    %s\n' "$1" "$3"
+  else
+    pass=$((pass + 1))
+  fi
+}
+
+out="$(python3 "$script" --root "$fx" --title "Linux JVM" --lane Linux-X64 --artifact test-reports-jvm --json-out "$tmp/out/summary.json")"
+expect "heading" "$out" "## ❌ Linux JVM — 2 failed"
+expect "counts sentence" "$out" "✅ 5 passed, ❌ 2 failed, ⏭️ 2 skipped, ⚠️ 1 flaky in 5s across 3 Gradle task(s)."
+expect "failure id is the qualified id" "$out" "<code>com.ditchoom.socket.EchoTests.echoesLarge</code> · mod-a · jvmTest"
+expect "error is a failure too" "$out" "<code>com.ditchoom.socket.EchoTests.timesOut</code>"
+expect "rerun command" "$out" './gradlew :mod-a:jvmTest --tests "com.ditchoom.socket.EchoTests.echoesLarge"'
+expect "message in a text fence" "$out" "java.lang.AssertionError: expected:<5> but was:<4>"
+expect "lane and artifact on the failure" "$out" 'Lane: Linux-X64 · Artifact: `test-reports-jvm`'
+expect "flaky section" "$out" "- \`com.ditchoom.socket.RetryTests.sometimes\` · mod-a · jvmTest"
+expect "skip reason counted" "$out" '| `host-lacks-ipv6`'
+expect "android row" "$out" "connectedDebugAndroidTest"
+expect "right-aligned numbers" "$out" "---: |"
+expect "legend" "$out" "✅ passed · ❌ failed · ⏭️ skipped"
+expect "unparseable file reported" "$out" "Could not parse"
+expect "json block" "$out" "<summary>machine-readable</summary>"
+refute "a pass is not a failure entry" "$out" "echoesOneByte"
+first_section="$(grep -n '^### ' <<<"$out" | head -1)"
+expect "failures come first" "$first_section" "Failures (2)"
+if python3 - "$tmp/out/summary.json" <<'PY'; then
+import json, sys
+d = json.load(open(sys.argv[1]))
+assert d["schema"] == 1 and d["verdict"] == "failed" and d["lane"] == "Linux-X64"
+assert d["totals"] == {"passed": 5, "failed": 2, "skipped": 2, "flaky": 1, "seconds": 5.1}, d["totals"]
+f = d["failures"][0]
+assert f["id"] == "com.ditchoom.socket.EchoTests.echoesLarge" and f["task"] == "jvmTest" and f["artifact"] == "test-reports-jvm"
+assert set(f) == {"id", "module", "task", "lane", "message_head", "artifact", "rerun"}
+assert d["failures_omitted"] == 0
+PY
+  pass=$((pass + 1))
+else
+  fail=$((fail + 1)); echo "FAIL json record"
+fi
+
+out="$(python3 "$script" --root "$tmp/green" --title T --status success)"
+expect "green verdict" "$out" "## ✅ T — all passed"
+refute "green has no failure section" "$out" "Failures"
+refute "green has no skips section" "$out" "Skips"
+
+out="$(python3 "$script" --root "$tmp/green" --title T --status failure)"
+expect "failed job without failed tests" "$out" "## ❌ T — failed outside the tests"
+
+out="$(python3 "$script" --root "$tmp/empty" --title T --status success)"
+expect "empty tree is a warning" "$out" "## ⚠️ T — no test results"
+out="$(python3 "$script" --root "$tmp/empty" --title T --status failure)"
+expect "empty tree on a failed job" "$out" "## ❌ T — failed, no test results"
+
+out="$(python3 "$script" --root "$fx" --max-failures 1)"
+expect "cap says how many were cut" "$out" "1 more failure(s) are not listed (cap 1"
+
+out="$(printf '\x1b[31mred\x1b[0m' | python3 -c "
+import sys; sys.path.insert(0, '$here/..')
+import importlib.util
+s = importlib.util.spec_from_file_location('j', '$here/../junit-summary.py'); m = importlib.util.module_from_spec(s); s.loader.exec_module(m)
+print(m.clip(sys.stdin.read()))")"
+expect "ANSI stripped" "$out" "red"
+refute "ANSI stripped (escape)" "$out" $'\x1b'
+
+if [ "$fail" -ne 0 ]; then
+  echo "$fail failed, $pass passed"
+  exit 1
+fi
+echo "ok: $pass checks"
