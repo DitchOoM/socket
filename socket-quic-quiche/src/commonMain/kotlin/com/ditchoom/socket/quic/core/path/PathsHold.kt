@@ -10,7 +10,6 @@ import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.core.time.RttPrior
 import com.ditchoom.socket.quic.core.time.WakeSink
 import com.ditchoom.socket.quic.core.udp.SocketPin
-import com.ditchoom.socket.quic.core.udp.SocketTicket
 import com.ditchoom.socket.transport.NetworkId
 
 /**
@@ -62,11 +61,17 @@ internal enum class Need {
 
 /**
  * Whether a client's socket waits to move. The path from a new address needs a spare destination id, which the peer
- * sends to the address the socket is on; a socket that left it before the id came could never receive one.
+ * sends to the address the socket is on; a socket that left it before the id came could never receive one. A client
+ * moves only once its handshake is confirmed (RFC 9000 §9).
  */
 @SingleOwner(owner = "path/PathsHold.kt")
 internal sealed interface HeldMove {
     data object None : HeldMove
+
+    /** The socket is wanted where [wanted] says before the handshake is confirmed: asked once it is. */
+    class Unconfirmed(
+        val wanted: MoveWanted,
+    ) : HeldMove
 
     /**
      * The socket is wanted where [wanted] says and waits for a spare id, or for a landing to end; with no spare id the
@@ -109,49 +114,6 @@ internal fun MoveWanted.unnamed(): MoveWanted =
         is SocketPin.Network -> this
     }
 
-/** What a client whose socket is wanted on another address answers. */
-internal enum class Want {
-    /** The socket is being moved. */
-    Moving,
-
-    /** The socket waits where it is for a spare id from the peer. */
-    Waiting,
-
-    /** The peer gave no spare id and is silent, so none can come: the connection cannot follow its socket. */
-    NoUsablePath,
-
-    /** An optional want with no spare id in hand, or behind a landing: nothing moves and nothing waits. */
-    Skipped,
-}
-
-/**
- * What a client's connection asks of its loop's sockets: loop work, and a no-op there for a ticket the loop no longer
- * holds.
- */
-internal sealed interface SocketAsk {
-    /**
-     * A second socket where [wanted] says, named [ticket]; the loop answers naming [ticket], with the socket or a
-     * refusal.
-     */
-    class OpenBeside(
-        val ticket: SocketTicket,
-        val wanted: MoveWanted,
-    ) : SocketAsk
-
-    /** The second socket [ticket] names carries from now on, and the old one is closed. */
-    class Promote(
-        val ticket: SocketTicket,
-    ) : SocketAsk
-
-    /** The second socket [ticket] names is closed. */
-    class CloseSecond(
-        val ticket: SocketTicket,
-    ) : SocketAsk
-}
-
-/** Whether a move's socket was asked of the loop, or waits for a landing to be promoted or lost first. */
-internal enum class Opening { Asked, AfterLanding }
-
 /**
  * Where a client's socket is wanted, and whether it may go yet. It goes through [open], which asks for a second socket
  * on an address and a port of its own, on a network assumed to have the given round trip, or answers that a landing
@@ -167,17 +129,30 @@ internal class MoveHold(
         private set
 
     /**
-     * The socket is wanted where [wanted] says. It moves now when the path from there can be probed, or when the peer
-     * forbade migration, which the move then answers. With no spare id it waits where it is: the peer sends the id
-     * there, and could not reach a socket that left. A silent peer can send none, and the move is final.
+     * The socket is wanted where [wanted] says, the handshake's [gate] as it stands. A want the socket the connection is
+     * [settled] on already serves drops one held until the handshake is confirmed: the route came back. When the peer
+     * forbade migration it moves now, which the move then answers. Before the handshake is confirmed a required want is
+     * held until it is, and an optional one is skipped. Once confirmed it moves now when the path from there can be
+     * probed; with no spare id it waits where it is: the peer sends the id there, and could not reach a socket that
+     * left. A silent peer can send none, and the move is final.
      */
     fun want(
         now: Nanos,
         wanted: MoveWanted,
+        gate: MoveGate,
+        settled: Served,
     ): Want {
+        when (held) {
+            is HeldMove.Unconfirmed -> if (settled == Served.Already) return Want.Skipped.also { held = HeldMove.None }
+            is HeldMove.None, is HeldMove.Waiting -> Unit
+        }
         when (q.api.connPeerMigrationPermission(q.handle)) {
-            is PeerMigrationPermission.Permitted -> Unit
-            is PeerMigrationPermission.Forbidden, is PeerMigrationPermission.NotYetNegotiated -> return moveNow(now, wanted)
+            is PeerMigrationPermission.Forbidden -> return moveNow(now, wanted)
+            is PeerMigrationPermission.Permitted, is PeerMigrationPermission.NotYetNegotiated ->
+                when (gate) {
+                    MoveGate.Shut -> return untilConfirmed(wanted)
+                    MoveGate.Open -> Unit
+                }
         }
         if (q.api.connAvailableDcids(q.handle) > 0L) return moveNow(now, wanted)
         when (wanted.need) {
@@ -196,15 +171,24 @@ internal class MoveHold(
         }
     }
 
+    /** A required [wanted] is held until the handshake is confirmed, in place of any held; an optional one never waits. */
+    private fun untilConfirmed(wanted: MoveWanted): Want =
+        when (wanted.need) {
+            Need.Optional -> Want.Skipped
+            Need.Required -> Want.Unconfirmed.also { held = HeldMove.Unconfirmed(wanted) }
+        }
+
     /** The standby link was let go: a socket waiting to move onto it waits no more. */
     fun unpinned() {
-        when (val h = held) {
-            is HeldMove.None -> Unit
-            is HeldMove.Waiting ->
-                when (h.wanted.pin) {
-                    is SocketPin.Default -> Unit
-                    is SocketPin.Network -> held = HeldMove.None
-                }
+        val wanted =
+            when (val h = held) {
+                is HeldMove.None -> return
+                is HeldMove.Unconfirmed -> h.wanted
+                is HeldMove.Waiting -> h.wanted
+            }
+        when (wanted.pin) {
+            is SocketPin.Default -> Unit
+            is SocketPin.Network -> held = HeldMove.None
         }
     }
 
@@ -232,13 +216,18 @@ internal class MoveHold(
     }
 
     /**
-     * A waiting socket moves once the peer's spare id came; what arrives meanwhile shows the peer can still send one,
-     * and silence until [HeldMove.Waiting.darkAt] makes the move final ([PathStep.NoUsablePath]).
+     * A want held until the handshake is confirmed is asked, once, at the first step with [gate] open. A waiting socket
+     * moves once the peer's spare id came; what arrives meanwhile shows the peer can still send one, and silence until
+     * [HeldMove.Waiting.darkAt] makes the move final ([PathStep.NoUsablePath]).
      */
-    fun step(now: Nanos): PathStep {
+    fun step(
+        now: Nanos,
+        gate: MoveGate,
+    ): PathStep {
         val waiting =
             when (val h = held) {
                 is HeldMove.None -> return PathStep.Steady
+                is HeldMove.Unconfirmed -> return confirmed(now, h, gate)
                 is HeldMove.Waiting -> h
             }
         if (q.api.connAvailableDcids(q.handle) > 0L) {
@@ -260,10 +249,27 @@ internal class MoveHold(
         }
     }
 
-    /** Offers the time a waiting move turns final; nothing when none waits. */
+    /** The want [unconfirmed] held is asked at [now] once [gate] opens, as any want then is; until then it stays held. */
+    private fun confirmed(
+        now: Nanos,
+        unconfirmed: HeldMove.Unconfirmed,
+        gate: MoveGate,
+    ): PathStep {
+        when (gate) {
+            MoveGate.Shut -> return PathStep.Steady
+            MoveGate.Open -> held = HeldMove.None
+        }
+        // Nothing is held now, so whether the settled socket serves the want changes nothing.
+        return when (want(now, unconfirmed.wanted.unnamed(), gate, Served.Not)) {
+            Want.NoUsablePath -> PathStep.NoUsablePath
+            Want.Moving, Want.Waiting, Want.Unconfirmed, Want.Skipped -> PathStep.Steady
+        }
+    }
+
+    /** Offers the time a waiting move turns final; nothing when none waits, nor for a confirmation, which a datagram brings. */
     fun offerWake(sink: WakeSink) =
         when (val h = held) {
             is HeldMove.Waiting -> sink.offer(h.darkAt)
-            is HeldMove.None -> Unit
+            is HeldMove.None, is HeldMove.Unconfirmed -> Unit
         }
 }

@@ -14,8 +14,8 @@ import com.ditchoom.socket.quic.core.udp.SocketTicket
 
 /**
  * Inside: a client's second socket leaves from [to]'s address. The connection probes the path from it and migrates once
- * it is validated, the carrying socket carrying until then; before its handshake is confirmed (RFC 9000 §9), or when
- * the peer forbade migration, it cannot follow. A socket of an ask the connection no longer awaits changes nothing.
+ * it is validated, the carrying socket carrying until then; when the peer forbade migration it cannot follow. A socket
+ * of an ask the connection no longer awaits changes nothing.
  */
 internal fun ConnParts.follow(
     now: Nanos,
@@ -26,7 +26,7 @@ internal fun ConnParts.follow(
             is Paths.Client -> paths.paths
             is Paths.Server -> return MoveAnswer.Following
         }
-    val answer = client.move(now, to.local, to.prior, to.ticket, gate())
+    val answer = client.move(now, to.local, to.prior, to.ticket)
     val mark =
         when (answer) {
             MoveAnswer.Following -> PathMark.Moved
@@ -101,9 +101,8 @@ internal fun ConnParts.served(wanted: MoveWanted): Served =
     }
 
 /**
- * Inside: a client's socket is wanted on [wanted]'s address. Before its handshake is confirmed it moves at once, and
- * the connection, which cannot follow it (RFC 9000 §9), refuses the move and stays; after, it moves once the path from
- * there can be probed.
+ * Inside: a client's socket is wanted on [wanted]'s address. Before its handshake is confirmed the want is held, and
+ * asked once it is (RFC 9000 §9); after, it moves once the path from there can be probed.
  */
 internal fun ConnParts.want(
     now: Nanos,
@@ -114,14 +113,11 @@ internal fun ConnParts.want(
             is Paths.Client -> paths.paths
             is Paths.Server -> return Want.Moving
         }
-    val want =
-        when (handshake.confirmation()) {
-            Confirmation.Pending -> client.hold.moveNow(now, wanted)
-            Confirmation.Confirmed -> client.hold.want(now, wanted)
-        }
+    val want = client.want(now, wanted, gate())
     when (want) {
         Want.Moving -> Unit
         Want.Waiting -> flight.path(now, PathMark.Held)
+        Want.Unconfirmed -> flight.path(now, PathMark.Unconfirmed)
         Want.NoUsablePath -> flight.path(now, PathMark.Refused)
         Want.Skipped -> flight.path(now, PathMark.Skipped)
     }

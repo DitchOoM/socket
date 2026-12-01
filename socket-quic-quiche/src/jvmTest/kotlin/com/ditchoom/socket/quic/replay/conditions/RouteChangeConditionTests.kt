@@ -22,21 +22,39 @@ class RouteChangeConditionTests {
      */
     @Test
     fun aRouteChangeBeforeTheHandshakeIsConfirmedSendsNothingFromTheNewAddressBeforeIt() {
-        val conditions =
-            base("A route change before the handshake is confirmed").copy(
-                link =
-                    listOf(
-                        LinkWindow.Flowing(Duration.ZERO, HANDSHAKE_FLIGHT_OUT, ONE_WAY, PerMille(0), PerMille(0)),
-                        LinkWindow.Flowing(HANDSHAKE_FLIGHT_OUT, CONFIRMABLE, ONE_WAY, PerMille(0), PerMille(ALL)),
-                        LinkWindow.Flowing(CONFIRMABLE, RUN_FOR, ONE_WAY, PerMille(0), PerMille(0)),
-                    ),
-                // The route alone moves, on the network the connection opened on: the socket it has still carries.
-                os = listOf(OsEvent.Route(300.milliseconds, RouteFrom.Other("198.51.100.1"))),
-            )
-        val replayed = replayTwice(conditions, Expect.Survives(firstEchoWithin = IDLE))
+        val replayed = replayTwice(earlyRouteChange(), Expect.Survives(firstEchoWithin = IDLE))
         val early = replayed.clientSends.filterIndexed { i, at -> replayed.clientSendsMoved[i] && at < CONFIRMABLE }
         assertEquals(emptyList(), early, "datagrams left a moved socket before the handshake could be confirmed: ${replayed.describe()}")
     }
+
+    /**
+     * The route change of [aRouteChangeBeforeTheHandshakeIsConfirmedSendsNothingFromTheNewAddressBeforeIt] is held, not
+     * refused: once the handshake is confirmed the move is asked, once, and the connection migrates to the new address.
+     */
+    @Test
+    fun aRouteChangeBeforeTheHandshakeIsConfirmedIsAskedOnceAfterItAndLands() {
+        val replayed = replayTwice(earlyRouteChange(), Expect.Survives(firstEchoWithin = IDLE))
+        val moved = replayed.clientSends.filterIndexed { i, _ -> replayed.clientSendsMoved[i] }
+        assertEquals(1, replayed.routeMoves(), "the held move was not asked exactly once: ${replayed.pathMarks}")
+        assertTrue(moved.isNotEmpty() && moved.first() >= CONFIRMABLE, "moved sends ${moved.take(1)}: ${replayed.describe()}")
+        assertTrue(moved.first() < CONFIRMABLE + ASKED_WITHIN, "asked ${moved.first() - CONFIRMABLE} after the confirmable point")
+        assertEquals(1, replayed.pathMarks.count { it.phase == "Migrated" }, "the held move never landed: ${replayed.pathMarks}")
+    }
+
+    /**
+     * The server's HANDSHAKE_DONE and every acknowledgement of the client's 1-RTT packets are lost until [CONFIRMABLE],
+     * and the route alone moves at 300 ms, on the network the connection opened on.
+     */
+    private fun earlyRouteChange(): Conditions =
+        base("A route change before the handshake is confirmed").copy(
+            link =
+                listOf(
+                    LinkWindow.Flowing(Duration.ZERO, HANDSHAKE_FLIGHT_OUT, ONE_WAY, PerMille(0), PerMille(0)),
+                    LinkWindow.Flowing(HANDSHAKE_FLIGHT_OUT, CONFIRMABLE, ONE_WAY, PerMille(0), PerMille(ALL)),
+                    LinkWindow.Flowing(CONFIRMABLE, RUN_FOR, ONE_WAY, PerMille(0), PerMille(0)),
+                ),
+            os = listOf(OsEvent.Route(300.milliseconds, RouteFrom.Other("198.51.100.1"))),
+        )
 
     /**
      * The new link holds every datagram sent on it for [HELD] and then delivers them in order, as an iPhone's cellular
@@ -142,6 +160,9 @@ class RouteChangeConditionTests {
         /** After the server's handshake flight left (a one-way delay in), before its HANDSHAKE_DONE does. */
         val HANDSHAKE_FLIGHT_OUT = 50.milliseconds
         val CONFIRMABLE = 2.seconds
+
+        /** How soon after [CONFIRMABLE] a held move leaves: the confirmation's own retransmit and a round trip. */
+        val ASKED_WITHIN = 3.seconds
         val MOVE_AT = 5.seconds
         val FADE = 300.milliseconds
         val HELD = 3.seconds

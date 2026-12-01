@@ -106,8 +106,15 @@ private fun Need.idleEnd(held: HeldMove): ConnEnd =
 
 private fun HeldMove.idleEnd(): ConnEnd =
     when (this) {
-        is HeldMove.None -> ConnEnd.IdleTimeout
+        is HeldMove.None, is HeldMove.Unconfirmed -> ConnEnd.IdleTimeout
         is HeldMove.Waiting -> ConnEnd.NoUsablePath
+    }
+
+/** Whether the connection is settled on a socket that already serves [wanted]: on its address, whatever the port. */
+internal fun Move.settledOn(wanted: MoveWanted): Served =
+    when (this) {
+        is Move.Settled -> on.local.key.carries(wanted)
+        is Move.Unfinished, is Move.Landing -> Served.Not
     }
 
 /** Whether a move is open for the rebind ladder: from its ask until quiche migrated, while one [held] waits, or landing. */
@@ -118,7 +125,7 @@ internal fun Move.moving(held: HeldMove): Moving =
         is Move.Settled ->
             when (held) {
                 is HeldMove.None -> Moving.Settled
-                is HeldMove.Waiting -> Moving.Open
+                is HeldMove.Unconfirmed, is HeldMove.Waiting -> Moving.Open
             }
     }
 

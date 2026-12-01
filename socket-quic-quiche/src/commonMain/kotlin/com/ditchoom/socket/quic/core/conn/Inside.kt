@@ -89,7 +89,7 @@ internal class Inside(
             Need.Optional -> Unit
         }
         when (c.want(clock.now(), wanted)) {
-            Want.Moving, Want.Waiting, Want.Skipped -> Unit
+            Want.Moving, Want.Waiting, Want.Unconfirmed, Want.Skipped -> Unit
             Want.NoUsablePath -> end(ConnEnd.NoUsablePath)
         }
     }

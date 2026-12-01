@@ -133,7 +133,7 @@ internal fun ConnParts.stepPaths(now: Nanos): PathStep =
         is Paths.Client -> {
             watchSilence(now, paths.paths.silence)
             stepRebinds(now, paths.paths)
-            val step = paths.paths.step(now, life.view())
+            val step = paths.paths.step(now, life.view(), gate())
             if (step != PathStep.Steady) slots.ack.mustWrite()
             when (step) {
                 PathStep.Steady, PathStep.NoUsablePath -> Unit

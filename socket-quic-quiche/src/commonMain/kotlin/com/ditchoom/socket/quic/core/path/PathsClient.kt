@@ -103,16 +103,22 @@ internal class ClientPaths(
     /** What the last push-out of the client's own ids came to, once ([OwnIds.took]). */
     fun pushed(): Push = costs.pushed()
 
+    /** The socket is wanted where [wanted] says, the handshake's [gate] as it stands ([MoveHold.want]). */
+    fun want(
+        now: Nanos,
+        wanted: MoveWanted,
+        gate: MoveGate,
+    ): Want = hold.want(now, wanted, gate, move.settledOn(wanted))
+
     /**
-     * The loop's second socket [ticket] leaves from [local], assumed [prior]: its path is probed, or, with [gate] shut or
-     * the peer forbidding migration, the socket is declined. A socket the connection no longer awaits changes nothing.
+     * The loop's second socket [ticket] leaves from [local], assumed [prior]: its path is probed, or, the peer forbidding
+     * migration, declined; none is asked before confirmation ([MoveHold.want]). A stale socket changes nothing.
      */
     fun move(
         now: Nanos,
         local: PathKey,
         prior: RttPrior,
         ticket: SocketTicket,
-        gate: MoveGate,
     ): MoveAnswer {
         val asked =
             when (val awaited = move.awaiting(ticket)) {
@@ -120,7 +126,7 @@ internal class ClientPaths(
                 is Awaited.Stale -> return MoveAnswer.Stale
             }
         when (q.api.connPeerMigrationPermission(q.handle)) {
-            is PeerMigrationPermission.Permitted -> if (gate == MoveGate.Shut) return decline(asked)
+            is PeerMigrationPermission.Permitted -> Unit
             is PeerMigrationPermission.Forbidden, is PeerMigrationPermission.NotYetNegotiated -> return decline(asked)
         }
         costs.topUp(PushTurn.Allowed)
@@ -141,14 +147,16 @@ internal class ClientPaths(
     }
 
     /**
-     * Each serve with the connection in [life]: a move waiting for a spare id goes once one came ([holdTurn]), and a
-     * move's path is validated ([MoveValidation]) and the ids the peer retired are replaced until the close point.
+     * Each serve with the connection in [life]: a move held goes once [gate] opens or a spare id came ([holdTurn]), a
+     * move's path is validated ([MoveValidation]) and the ids the peer retired are replaced, until the close point, after
+     * which nothing is asked, probed or migrated.
      */
     fun step(
         now: Nanos,
         life: Life,
+        gate: MoveGate,
     ): PathStep {
-        if (holdTurn(life) == HoldTurn.Runs && hold.step(now) == PathStep.NoUsablePath) return PathStep.NoUsablePath
+        if (holdTurn(life) == HoldTurn.Runs && hold.step(now, gate) == PathStep.NoUsablePath) return PathStep.NoUsablePath
         return when (life) {
             is Life.Running -> validation.step(now).also { costs.replaceRetired(ears.arrivals()) }
             is Life.Closing, is Life.Over -> PathStep.Steady
@@ -246,13 +254,14 @@ internal class ClientPaths(
     }
 
     /**
-     * Whether a move open now already goes where [wanted] says, toward its address on its network: the move waiting for
-     * a spare id or a landing to end, else the one unfinished or landing. With no move open, a want for the address the
-     * connection carries on is served, on whatever network it names: a network change there is the edge's to rehome.
+     * Whether a move open now already goes where [wanted] says, toward its address on its network: the move held, else
+     * the one unfinished or landing. With no move open, a want for the address the connection carries on is served, on
+     * whatever network it names: a network change there is the edge's to rehome.
      */
     fun serves(wanted: MoveWanted): Served {
         val open =
             when (val held = hold.held) {
+                is HeldMove.Unconfirmed -> held.wanted
                 is HeldMove.Waiting -> held.wanted
                 is HeldMove.None ->
                     when (val now = move) {
