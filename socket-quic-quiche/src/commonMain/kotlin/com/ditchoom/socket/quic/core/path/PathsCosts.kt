@@ -17,26 +17,29 @@ import kotlin.random.Random
 @Confined
 internal class MoveCosts(
     private val q: QuicheConnRef,
-    private val ids: IdIssuer,
-    private val random: Random,
+    ids: IdIssuer,
+    random: Random,
     factory: BufferFactory,
     private val free: (QuicheRecvInfo, Made) -> Unit,
     private val ask: (SocketAsk) -> Unit,
 ) {
     private var previous: Previous = Previous.None
-    private val retiredIds = RetiredReader(factory)
+    private val own = OwnIds(q, ids, random, factory)
 
     /** The ticket of the last socket asked of the loop; the connect's socket is [SocketTicket.FIRST]. */
     private var lastTicket = SocketTicket.FIRST
 
     /** The connection is established: the peer is given the spare ids a move needs. */
-    fun established(): Issued = ids.issueAll(q, random)
+    fun established(): Issued = own.established()
 
-    /** Hands the peer the ids the paths of moves to come use, one each, after reading out of quiche those it retired. */
-    fun topUp() {
-        retiredIds.read(q)
-        ids.issueAll(q, random)
-    }
+    /** Hands the peer the ids the paths of moves to come use ([OwnIds.topUp]). */
+    fun topUp() = own.topUp()
+
+    /** The peer answered a move's probe on a new path ([OwnIds.validated]). */
+    fun validated() = own.validated()
+
+    /** The connection settled on the path validated last ([OwnIds.landed]). */
+    fun landed() = own.landed()
 
     /** The ticket the next socket asked of the loop is named by. */
     fun nextTicket(): SocketTicket = lastTicket.next().also { lastTicket = it }
@@ -80,7 +83,6 @@ internal class MoveCosts(
     /** Hands [each] the endpoint kept, for its release, and frees the ids' own memory. */
     fun release(each: (LocalAddr) -> Unit) {
         previous.held(each)
-        ids.free()
-        retiredIds.free()
+        own.free()
     }
 }

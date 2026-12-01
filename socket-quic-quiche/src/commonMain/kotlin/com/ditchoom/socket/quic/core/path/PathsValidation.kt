@@ -70,6 +70,7 @@ internal class MoveValidation(
         stranded: Move.Stranded,
     ): PathStep {
         if (stranded.why == Unprobed.ValidationFailed && events.verdict(stranded.at.key) == PathVerdict.Validated) {
+            costs.validated()
             return migrate(now, stranded.from, stranded.at, stranded.id, stranded.retry.failed, stranded.toward)
         }
         if (now.value < stranded.retry.due.value) return PathStep.Steady
@@ -103,8 +104,10 @@ internal class MoveValidation(
         probing: Move.Probing,
     ): PathStep =
         when (events.verdict(probing.to.local.key)) {
-            PathVerdict.Validated ->
+            PathVerdict.Validated -> {
+                costs.validated()
                 migrate(now, probing.from, probing.to.local, LinkedId.Seq(probing.to.dcidSeq), probing.failed, probing.toward)
+            }
             PathVerdict.Failed -> giveUp(now, probing)
             PathVerdict.Undecided -> tend(now, probing)
             PathVerdict.Unreadable -> PathStep.Steady

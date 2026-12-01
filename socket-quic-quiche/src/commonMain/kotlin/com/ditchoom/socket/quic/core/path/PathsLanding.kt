@@ -56,6 +56,7 @@ internal class MoveLandings(
         peer.requeue(landing.from.local)
         q.retire(landing.from.dcidSeq)
         costs.spend(landing.from.local)
+        costs.landed()
         return Move.Settled(landing.to)
     }
 

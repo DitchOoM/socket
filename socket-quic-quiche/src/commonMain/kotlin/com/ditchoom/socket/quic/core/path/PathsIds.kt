@@ -9,13 +9,32 @@ import com.ditchoom.socket.quic.core.life.SpareId
 import com.ditchoom.socket.quic.core.udp.Addressed
 import com.ditchoom.socket.quic.core.udp.NativeBytes
 import kotlin.jvm.JvmInline
-import kotlin.random.Random
 
-/** How many ids [IdIssuer.issue] handed quiche. */
+/** How many ids a client handed quiche at once. */
 @JvmInline
 internal value class Issued(
     val count: Int,
 )
+
+/** Whether quiche may take an id while the peer already holds its `active_connection_id_limit` of ours (RFC 9000 §5.1.1). */
+internal enum class AtLimit {
+    /** quiche refuses the id. */
+    Refuse,
+
+    /** quiche takes it and asks the peer to retire the lowest id not yet asked for (Retire Prior To, RFC 9000 §5.1.2). */
+    PushOut,
+}
+
+/** What quiche did with an id handed to it. */
+internal sealed interface Taken {
+    /** quiche took it as sequence number [seq]. */
+    class Seq(
+        val seq: Long,
+    ) : Taken
+
+    /** quiche refused it, or no native scratch could be made. */
+    data object Refused : Taken
+}
 
 /**
  * Hands quiche the source connection ids its peer may use for a new path (quiche issues none itself): what a client
@@ -28,29 +47,16 @@ internal class IdIssuer(
 ) {
     private val scratch = ArrayList<NativeBytes>(1)
 
-    /** As many fresh ids drawn from [random] as quiche may hand the peer now. */
-    fun issueAll(
-        q: QuicheConnRef,
-        random: Random,
-    ): Issued {
-        var issued = 0
-        while (q.api.connScidsLeft(q.handle) > 0L) {
-            val id = SpareId(random.nextLong(), random.nextLong(), random.nextLong(), random.nextLong())
-            if (issue(q, id).count == 0) break
-            issued++
-        }
-        return Issued(issued)
-    }
-
-    /** Hands quiche [id]; nothing when quiche refuses it or no native scratch could be made. */
+    /** Hands quiche [id], refused at the peer's limit unless [atLimit] pushes the lowest id out. */
     fun issue(
         q: QuicheConnRef,
         id: SpareId,
-    ): Issued {
+        atLimit: AtLimit = AtLimit.Refuse,
+    ): Taken {
         val bytes =
             when (val held = held()) {
                 is Addressed.Native -> held.bytes
-                is Addressed.NotAddressable -> return Issued(0)
+                is Addressed.NotAddressable -> return Taken.Refused
             }
         // Big-endian, as the server's routes read an id's bytes into its two halves.
         val out = bytes.owner
@@ -60,8 +66,14 @@ internal class IdIssuer(
         out.writeLong(id.token0)
         out.writeLong(id.token1)
         val at = bytes.address
-        val seq = q.api.connNewScid(q.handle, at + CID, QUIC_ISSUED_CONN_ID_LEN, at + TOKEN, false, at + SEQ)
-        return Issued(if (seq >= 0) 1 else 0)
+        val pushOut =
+            when (atLimit) {
+                AtLimit.Refuse -> false
+                AtLimit.PushOut -> true
+            }
+        val rc = q.api.connNewScid(q.handle, at + CID, QUIC_ISSUED_CONN_ID_LEN, at + TOKEN, pushOut, at + SEQ)
+        // quiche writes the sequence number out as a native `uint64_t`.
+        return if (rc >= 0) Taken.Seq(bytes.longAt(SEQ)) else Taken.Refused
     }
 
     fun free() {
