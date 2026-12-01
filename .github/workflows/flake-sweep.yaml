@@ -38,6 +38,9 @@ concurrency:
 jobs:
   failed-probe-cid:
     name: "#583 failed-probe CID"
+    # Off: JvmFailedProbeConnectionIdTests left with the 4.x suites, and no JVM class runs
+    # FailedProbeConnectionIdTestSuite in this tree. Returns when a JVM runner for it is back.
+    if: ${{ false && github.event_name != '' }}
     uses: ./.github/workflows/flake-hunt.yaml
     with:
       ref: main
@@ -74,6 +77,9 @@ jobs:
 
   webtransport:
     name: "#292/#367 WebTransport"
+    # Off: JvmWebTransportTest left with the 4.x WebTransport. Returns with WebTransport on the 5.0
+    # core in alpha02.
+    if: ${{ false && github.event_name != '' }}
     uses: ./.github/workflows/flake-hunt.yaml
     with:
       ref: main

@@ -899,7 +899,8 @@ jobs:
       # the same gap #74/#76 fixed for socket-quic's JS suite.
       # Start the third-party HTTP/3 + WebTransport server (aioquic + lsqpack, built from
       # socket-http3/docker-interop) so the foreign-stack interop tests bundled in :socket-http3:jvmTest
-      # below — Http3DockerInteropTests (QPACK eviction) and QpackDifferentialInteropTests — actually RUN instead of self-skipping on an unreachable 127.0.0.1:4433. These are our
+      # below — Http3DockerInteropTests (QPACK eviction) — actually RUN instead of self-skipping on
+      # an unreachable 127.0.0.1:4433. These are our
       # ONLY checks against a foreign stack: the in-process loopback round-trips our client through our
       # OWN server, so a bug symmetric across both halves would hide. `start` is detached and blocks
       # until the server logs it is serving, so the tests have a provably-up peer. A build/start failure
