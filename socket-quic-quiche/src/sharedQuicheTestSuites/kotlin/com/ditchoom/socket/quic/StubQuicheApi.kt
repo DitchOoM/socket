@@ -962,8 +962,8 @@ internal class StubQuicheApi(
      * linked to *that* path, because that is what quiche answers and a stub that invented a
      * different one would make the driver retire an id the connection is still using.
      *
-     * Script it to model a [MigrateOutcome.Rejected], or the (quiche-0.29-impossible) case where the
-     * reported id disagrees with the probed one.
+     * Script it to model a [MigrateOutcome.Rejected], or a path whose probed id was retired before the
+     * migration (by the core, or by the peer's Retire Prior To), which quiche relinks to its lowest spare.
      */
     val connMigrateOutcomes: ArrayDeque<MigrateOutcome> = ArrayDeque()
 
@@ -980,7 +980,7 @@ internal class StubQuicheApi(
         // Mirror quiche: a successful migrate onto a path with no destination CID links one to it
         // (`link_dcid_to_path_id` + `path.active_dcid_seq = Some(..)`). Normally the id is the one
         // probe_path already linked, so this is idempotent; a script that reports a different one
-        // models quiche linking that one instead, which is what makes the probe's id orphaned.
+        // models a path whose probed id was already retired, so quiche linked a spare instead.
         if (outcome is MigrateOutcome.Migrated) {
             linkedDcidSeqs += outcome.dcidSeq
             pathDcidSeqs[localAddr] = outcome.dcidSeq

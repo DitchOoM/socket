@@ -1,27 +1,27 @@
 package com.ditchoom.socket.quic.core.conn
 
 import com.ditchoom.socket.quic.MigrateOutcome
-import com.ditchoom.socket.quic.PathKey
-import com.ditchoom.socket.quic.QuicError
-import com.ditchoom.socket.quic.QuichePathEventType
 import com.ditchoom.socket.quic.StubQuicheApi
+import com.ditchoom.socket.quic.core.conn.PromotionIds.CONNECT_SOCKADDR
+import com.ditchoom.socket.quic.core.conn.PromotionIds.DATAGRAM
+import com.ditchoom.socket.quic.core.conn.PromotionIds.ELSEWHERE
+import com.ditchoom.socket.quic.core.conn.PromotionIds.INVALID_STATE
+import com.ditchoom.socket.quic.core.conn.PromotionIds.NEW_ID
+import com.ditchoom.socket.quic.core.conn.PromotionIds.ORIGINAL_ID
+import com.ditchoom.socket.quic.core.conn.PromotionIds.OTHER
+import com.ditchoom.socket.quic.core.conn.PromotionIds.OTHER_ID
+import com.ditchoom.socket.quic.core.conn.PromotionIds.PAST_DARK
+import com.ditchoom.socket.quic.core.conn.PromotionIds.TURNS
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.path.MoveWanted
 import com.ditchoom.socket.quic.core.path.SocketAsk
 import com.ditchoom.socket.quic.core.testing.ConnRig
-import com.ditchoom.socket.quic.core.testing.FakeIo
 import com.ditchoom.socket.quic.core.time.RttPrior
-import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
-import com.ditchoom.socket.quic.core.udp.SendBatch
-import com.ditchoom.socket.quic.core.udp.SendBatchResult
 import com.ditchoom.socket.quic.core.udp.SocketTicket
-import java.lang.management.ManagementFactory
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.seconds
 
 /**
  * Once quiche migrated to a validated path the connection asks the loop to promote the new socket, and believes the
@@ -33,7 +33,7 @@ class PromotionFactTests {
     /** The promotion the connection asked for is never answered: the old path's id is kept and its flight is not resent. */
     @Test
     fun anUnansweredPromotionKeepsTheOldPathsIdAndFlight() {
-        val f = Fixture()
+        val f = PromotionFixture()
         f.migrate()
         assertEquals(1, f.asks.count { it is SocketAsk.Promote }, "precondition: the migration asked for its promotion: ${f.asks}")
         f.rig.pass(f.now + 2)
@@ -44,7 +44,7 @@ class PromotionFactTests {
     /** The loop's promotion settles the connection on the new path: the old path's flight is resent and its id retired. */
     @Test
     fun thePromotionTheLoopMadeRetiresTheOldPath() {
-        val f = Fixture()
+        val f = PromotionFixture()
         val ticket = f.migrate()
         f.work(PromotedWork(SocketTicket.FIRST))
         assertEquals(0, f.stub.requeuePathCount, "a promotion naming the old socket settled the landing")
@@ -60,7 +60,7 @@ class PromotionFactTests {
     /** The new socket is lost before the loop promoted it: quiche migrates back, on the old path's id, and the connection stays. */
     @Test
     fun aSocketLostWhileLandingMigratesBackToTheOldPath() {
-        val f = Fixture()
+        val f = PromotionFixture()
         val ticket = f.migrate()
         val probesBefore = f.stub.probeNowCount
         f.work(SecondLostWork(ticket))
@@ -82,7 +82,7 @@ class PromotionFactTests {
     /** The new socket is lost before the loop promoted it, and quiche will not migrate back: no socket carries, so it ends. */
     @Test
     fun aSocketLostWhileLandingEndsTheConnectionWhenQuicheRefusesTheWayBack() {
-        val f = Fixture()
+        val f = PromotionFixture()
         f.stub.connMigrateOutcomes.addLast(MigrateOutcome.Migrated(NEW_ID))
         f.stub.connMigrateOutcomes.addLast(MigrateOutcome.Rejected(INVALID_STATE))
         val ticket = f.migrate()
@@ -96,7 +96,7 @@ class PromotionFactTests {
     /** A move wanted while landing asks for its socket only once the loop promoted the landing's. */
     @Test
     fun aMoveWantedWhileLandingAsksForItsSocketAfterThePromotion() {
-        val f = Fixture()
+        val f = PromotionFixture()
         val ticket = f.migrate()
         f.work(MoveWantedWork(MoveWanted(ELSEWHERE, RttPrior.CONFIGURED)))
         assertEquals(1, f.opens(), "a move asked for a socket before the landing's promotion: ${f.asks}")
@@ -108,7 +108,7 @@ class PromotionFactTests {
     /** quiche migrates back on another id than the old path held: that id is retired too, so none is left linked to no path. */
     @Test
     fun aWayBackOnAnotherIdRetiresTheOldPathsId() {
-        val f = Fixture()
+        val f = PromotionFixture()
         f.stub.connMigrateOutcomes.addLast(MigrateOutcome.Migrated(NEW_ID))
         f.stub.connMigrateOutcomes.addLast(MigrateOutcome.Migrated(OTHER_ID))
         val ticket = f.migrate()
@@ -119,7 +119,7 @@ class PromotionFactTests {
     /** The new socket is lost after the application closed: the close stands, and quiche is not migrated back. */
     @Test
     fun aSocketLostWhileLandingAfterACloseLeavesTheClose() {
-        val f = Fixture()
+        val f = PromotionFixture()
         f.stub.connMigrateOutcomes.addLast(MigrateOutcome.Migrated(NEW_ID))
         f.stub.connMigrateOutcomes.addLast(MigrateOutcome.Rejected(INVALID_STATE))
         val ticket = f.migrate()
@@ -134,7 +134,7 @@ class PromotionFactTests {
     /** A move wanted once the application closed asks for no socket: quiche holds the close on the one it has. */
     @Test
     fun aMoveWantedAfterACloseAsksNothing() {
-        val f = Fixture()
+        val f = PromotionFixture()
         f.close()
         f.work(MoveWantedWork(MoveWanted(OTHER, RttPrior.CONFIGURED)))
         f.work(TakeATurn())
@@ -144,7 +144,7 @@ class PromotionFactTests {
     /** A move held while landing asks for no socket once the application closed, when the landing then settles. */
     @Test
     fun aMoveHeldWhileLandingAsksNothingAfterAClose() {
-        val f = Fixture()
+        val f = PromotionFixture()
         val ticket = f.migrate()
         f.work(MoveWantedWork(MoveWanted(ELSEWHERE, RttPrior.CONFIGURED)))
         f.close()
@@ -159,10 +159,10 @@ class PromotionFactTests {
      */
     @Test
     fun aMoveHeldWhileLandingWakesNothing() {
-        val held = Fixture()
+        val held = PromotionFixture()
         val heldTicket = held.migrate()
         held.work(MoveWantedWork(MoveWanted(ELSEWHERE, RttPrior.CONFIGURED)))
-        val plain = Fixture()
+        val plain = PromotionFixture()
         plain.migrate()
         plain.work(TakeATurn())
         held.runFor(PAST_DARK)
@@ -172,121 +172,5 @@ class PromotionFactTests {
         assertTrue(heldBytes - plainBytes < TURNS, "a held move allocated each serve: $heldBytes bytes over $plainBytes")
         held.work(PromotedWork(heldTicket))
         assertEquals(2, held.opens(), "the held move was asked once the landing settled: ${held.asks}")
-    }
-
-    /**
-     * A client that a stub peer hands spare ids, whose new path validates when told ([validates]), and a sink of its
-     * socket asks that records them and answers none.
-     */
-    private class Fixture {
-        val stub = StubQuicheApi().apply { availableDcids = SPARE_IDS }
-        private val events = ArrayDeque<QuichePathEventType>()
-        val api = EventsOnEveryAddress(stub, events)
-        val asks = ArrayList<SocketAsk>()
-        val io = TicketsSent()
-        val rig = ConnRig(api, io = io, ask = { asks += it })
-        var now = START
-        val migrations get() = api.migrations
-
-        init {
-            rig.pass(now)
-        }
-
-        /**
-         * The move is wanted, the loop opens its socket, quiche probes the path from there and migrates once it
-         * validates; answers the new socket's ticket.
-         */
-        fun migrate(): SocketTicket {
-            work(MoveWantedWork(MoveWanted(OTHER, RttPrior.CONFIGURED)))
-            val ticket = asks.filterIsInstance<SocketAsk.OpenBeside>().single().ticket
-            work(MovedWork(MoveTo(OTHER, RttPrior.CONFIGURED, ticket)))
-            assertEquals(1, stub.probedSockAddrs.size, "precondition: the new path was probed")
-            events.addLast(QuichePathEventType.Validated)
-            work(TakeATurn())
-            assertEquals(1, migrations, "precondition: quiche migrated to the validated path")
-            return ticket
-        }
-
-        fun opens(): Int = asks.count { it is SocketAsk.OpenBeside }
-
-        /** The application closes the connection: quiche holds the close. */
-        fun close() =
-            work(
-                object : ConnWork() {
-                    override fun run(inside: Inside) = inside.close(QuicError.NoError)
-
-                    override fun gone(end: ConnEnd) = Unit
-                },
-            )
-
-        /**
-         * Passes the rig at each time it asks to be woken, for [span]. A connection that asks to be woken again at once,
-         * pass after pass, spins its loop: that fails here within [MOST_PASSES], never as a hung run.
-         */
-        fun runFor(span: Duration) {
-            val end = now + span.inWholeNanoseconds
-            var passes = 0
-            while (true) {
-                work(TakeATurn())
-                val due = rig.pass(now).fold({ Long.MAX_VALUE }, { it })
-                if (due > end) break
-                if (++passes > MOST_PASSES) throw AssertionError("the connection asked for $passes wakes in $span, the last at once")
-                now = maxOf(due, now + 1)
-            }
-            now = end
-        }
-
-        /** The bytes this thread allocated over [turns] turns of the connection, each its own pass. */
-        fun allocatedBy(turns: Int): Long {
-            val turn = TakeATurn()
-            val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
-            val before = threads.currentThreadAllocatedBytes
-            repeat(turns) { work(turn) }
-            return threads.currentThreadAllocatedBytes - before
-        }
-
-        fun work(work: ConnWork) {
-            rig.conn.submit(work)
-            rig.pass(++now)
-        }
-    }
-
-    /** Work that does nothing: the connection takes a turn. */
-    private class TakeATurn : ConnWork() {
-        override fun run(inside: Inside) = Unit
-
-        override fun gone(end: ConnEnd) = Unit
-    }
-
-    /** A socket that records which socket the connection named for each datagram it sent. */
-    private class TicketsSent : DatagramBatchIo by FakeIo() {
-        val tickets = ArrayList<SocketTicket>()
-
-        override fun send(batch: SendBatch): SendBatchResult {
-            for (n in 0 until batch.pending) tickets += batch.socketOf(n)
-            return SendBatchResult.AllTaken
-        }
-    }
-
-    private companion object {
-        const val SPARE_IDS = 4L
-        const val OTHER_ID = 7L
-        const val DATAGRAM = 100
-
-        /** The sockaddr the rig's connect names for the path it opens: none, as the stub decodes none. */
-        const val CONNECT_SOCKADDR = 0L
-        const val MOST_PASSES = 1_000
-        const val TURNS = 200
-        val PAST_DARK = 10.seconds
-        const val START = 1_000_000_000L
-
-        /** The destination id the connection was opened on, and the one the stub's first probe links to the new path. */
-        const val ORIGINAL_ID = 0L
-        const val NEW_ID = 1L
-
-        /** A quiche error a refused migration reports. */
-        const val INVALID_STATE = -6
-        val OTHER = PathKey(4, 0, 0L, 0x7F000002L)
-        val ELSEWHERE = PathKey(4, 0, 0L, 0x7F000003L)
     }
 }

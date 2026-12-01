@@ -138,23 +138,32 @@ internal class ClientPaths(
 
     /**
      * Each serve with the connection in [life]: a move waiting for a spare id goes once one came ([holdTurn]), and a
-     * move's path is validated ([MoveValidation]).
+     * move's path is validated ([MoveValidation]) until the close point, after which nothing is probed or migrated.
      */
     fun step(
         now: Nanos,
         life: Life,
     ): PathStep {
         if (holdTurn(life) == HoldTurn.Runs && hold.step(now) == PathStep.NoUsablePath) return PathStep.NoUsablePath
-        return validation.step(now)
+        return when (life) {
+            is Life.Running -> validation.step(now)
+            is Life.Closing, is Life.Over -> PathStep.Steady
+        }
     }
 
-    /** Offers the time the next challenge, abandonment or probe of a move falls due; offers nothing when settled. */
+    /**
+     * Offers the time the next challenge, abandonment or probe of a move falls due; offers nothing when settled, nor once
+     * the connection is closing.
+     */
     fun offerWake(
         sink: WakeSink,
         life: Life,
     ) {
         if (holdTurn(life) == HoldTurn.Runs) hold.offerWake(sink)
-        move.offerWake(sink)
+        when (life) {
+            is Life.Running -> move.offerWake(sink)
+            is Life.Closing, is Life.Over -> Unit
+        }
     }
 
     /**
