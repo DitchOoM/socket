@@ -39,6 +39,7 @@ import com.ditchoom.socket.quic.keyLogDirectory
 import com.ditchoom.socket.quic.nameTrafficSecretsLog
 import com.ditchoom.socket.quic.resolveNetworkMonitor
 import com.ditchoom.socket.quic.toPathKey
+import com.ditchoom.socket.quic.trace.TraceCapture
 import com.ditchoom.socket.quic.traceRecorderFor
 import com.ditchoom.socket.quic.wireClientConnectivityTap
 import com.ditchoom.socket.udp.SocketAddressCodec
@@ -83,6 +84,9 @@ internal suspend fun coreConnect(
     ride.pinVerdict(options.migration).orRefuse()
     val peerHost = peerHostFor(host)
     val sized = ride.optionsFor(options.sizedBy(datagramSize))
+    // The application's trace factory runs here, on the caller's context: a factory that blocks delays this connect alone,
+    // not the setup lane every connect shares.
+    val capture = traceRecorderFor(sized)
     // The wait for the lane is the connect's too: a deadline that passes while the lane is busy ends the connect, and the
     // lane releases a setup that finishes after it.
     val started =
@@ -90,6 +94,7 @@ internal suspend fun coreConnect(
             val answer =
                 OnSetupLane.within(deadline.remaining(), StartedClient::abandon) {
                     connectOnLane(
+                        capture,
                         host,
                         peerHost,
                         port,
@@ -130,6 +135,7 @@ internal suspend fun coreConnect(
  * released here if a step fails or it is cancelled, and is the started client's once it returns.
  */
 private suspend fun OnSetupLane.connectOnLane(
+    capture: TraceCapture,
     host: String,
     peerHost: String,
     port: Int,
@@ -155,8 +161,6 @@ private suspend fun OnSetupLane.connectOnLane(
     val memory = EdgeMemory(factory)
     var setup: ClientSetup = ClientSetup.Unstarted(memory)
     try {
-        // The application's trace factory runs here, on the setup lane and not on the caller's thread, and before anything opens.
-        val capture = traceRecorderFor(options)
         val keyLogDirectory = keyLogDirectory()
         val peer = UdpSocket.resolve(peerHost, port)
         val peerKey = peer.toPathKey()
