@@ -7,6 +7,7 @@ import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.http3.codec.Http3Request
 import com.ditchoom.socket.http3.codec.QpackHeaderField
 import com.ditchoom.socket.quic.QuicOptions
+import com.ditchoom.socket.quic.getOrElse
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
@@ -106,7 +107,7 @@ class Http3DockerInteropTests {
                         }
                         assertNull(connectionError, "eviction churn must not raise a QPACK connection error")
                         println("[Http3DockerInteropTests] OK — $total evicting requests round-tripped through aioquic/lsqpack")
-                    }
+                    }.getOrElse { why -> throw IllegalStateException("not connected: $why") }
                 } catch (t: Throwable) {
                     if (connected) throw t // a post-handshake failure is a real eviction/QPACK regression
                     println(

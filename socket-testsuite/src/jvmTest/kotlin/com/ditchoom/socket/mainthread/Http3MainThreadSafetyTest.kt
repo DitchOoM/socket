@@ -9,8 +9,10 @@ import com.ditchoom.socket.http3.codec.Http3Request
 import com.ditchoom.socket.http3.withHttp3Connection
 import com.ditchoom.socket.http3.withHttp3Server
 import com.ditchoom.socket.quic.QuicOptions
+import com.ditchoom.socket.quic.getOrElse
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 
 /** An HTTP/3 server and a GET against it, both from the main-like thread, in a JVM that has never used QUIC. */
@@ -40,10 +42,10 @@ class Http3MainThreadSafetyTest {
                         } finally {
                             response.close()
                         }
-                    }
+                    }.getOrElse { fail("not connected: $it") }
                 assertEquals(204, status)
                 assertOnMainLike("connection close")
-            }
+            }.getOrElse { fail("not serving: $it") }
             assertOnMainLike("server close")
         }
 }

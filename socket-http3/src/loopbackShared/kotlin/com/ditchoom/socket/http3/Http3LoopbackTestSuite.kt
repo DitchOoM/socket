@@ -4,31 +4,31 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.deterministic
-import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.http3.codec.Http3ErrorCode
 import com.ditchoom.socket.http3.codec.Http3Request
 import com.ditchoom.socket.http3.codec.Http3StreamException
 import com.ditchoom.socket.http3.codec.QpackHeaderField
-import com.ditchoom.socket.http3.codec.WebTransportCloseInfo
-import com.ditchoom.socket.http3.codec.WebTransportFailure
-import com.ditchoom.socket.quic.DatagramOptions
 import com.ditchoom.socket.quic.FlowControl
+import com.ditchoom.socket.quic.QuicConnection
+import com.ditchoom.socket.quic.QuicListener
 import com.ditchoom.socket.quic.QuicOptions
+import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.QuicTlsConfig
-import com.ditchoom.socket.quic.ScopedReadResult
-import com.ditchoom.socket.quic.connectionsByAlpn
-import com.ditchoom.socket.quic.read
+import com.ditchoom.socket.quic.StreamWrite
+import com.ditchoom.socket.quic.connectQuic
+import com.ditchoom.socket.quic.getOrElse
+import com.ditchoom.socket.quic.readEach
+import com.ditchoom.socket.quic.serveQuic
 import com.ditchoom.socket.quic.trace.QuicTraceCapture
-import com.ditchoom.socket.quic.withQuicConnection
-import com.ditchoom.socket.quic.withQuicServer
 import com.ditchoom.socket.testkit.scaled
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.take
@@ -42,9 +42,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.test.assertFalse
 import kotlin.test.assertIs
-import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.test.fail
@@ -109,18 +107,14 @@ abstract class Http3LoopbackTestSuite {
      */
     internal open fun emitDiagnostics(report: String) = println(report)
 
-    // Datagrams enabled so the WebTransport datagram tests (RFC 9297) work; harmless for the others
-    // (it only advertises max_datagram_frame_size in the QUIC handshake).
-    //
-    // `.forHttp3()` (PreferStreams) is applied to match exactly what the production withHttp3Server /
-    // withHttp3Connection entrypoints force at their boundary. The client tests already route through
-    // withHttp3Connection (which calls forHttp3 itself); the loopback SERVER here is built with a raw
-    // withQuicServer, so without this it would run a transport config production never uses. quiche
-    // ignores PreferStreams, so the datagram round-trip test is unaffected.
+    // `.forHttp3Server()` / `.forHttp3Client()` are applied to match exactly what the production
+    // withHttp3Server / withHttp3Connection entry points apply at their boundary: the loopback SERVER
+    // here is built on a raw serveQuic, so without it it would run a transport config production never
+    // uses (no incoming unidirectional streams on a client, QUIC's abort codes instead of HTTP/3's).
     //
     // trace: deterministic-replay capture (RFC_DETERMINISTIC_SIMULATION.md §5) into
     // [diagnostics]'s in-memory ring, dumped only when a test fails. BOTH ends are captured because
-    // the failure this answers — a client-side `QuicCloseException: connection closed` carrying the
+    // the failure this answers — a client-side connection close carrying the
     // NoError fallback (API-35 emulator, run 31027926910) — is exactly the question "did the client
     // die on its own, or did the server tear it down?". The single-sink convenience constructor is
     // deliberate on the server: every accepted connection interleaves onto one buffer, which is
@@ -131,18 +125,16 @@ abstract class Http3LoopbackTestSuite {
             alpnProtocols = listOf(HTTP3_ALPN),
             verifyPeer = false,
             idleTimeout = 10.seconds.scaled,
-            datagrams = DatagramOptions(),
             trace = QuicTraceCapture(diagnostics.serverSink),
-        ).forHttp3()
+        ).forHttp3Server()
 
     private val clientQuicOptions =
         QuicOptions(
             alpnProtocols = listOf(HTTP3_ALPN),
             verifyPeer = false,
             idleTimeout = 10.seconds.scaled,
-            datagrams = DatagramOptions(),
             trace = QuicTraceCapture(diagnostics.clientSink),
-        ).forHttp3()
+        ).forHttp3Client()
 
     // QUIC stream I/O is zero-copy: it reads each buffer's native address. On Kotlin/Native,
     // BufferFactory.Default allocates heap (no native memory), so frame/body buffers MUST come from
@@ -198,6 +190,56 @@ abstract class Http3LoopbackTestSuite {
     private suspend fun awaitServerObserved(signal: CompletableDeferred<*>) {
         withTimeoutOrNull(5.seconds.scaled) { signal.await() }
     }
+
+    // --- the 5.0 entry points as this suite calls them: a connect or serve that answers why not fails the test ---
+
+    /** [com.ditchoom.socket.http3.withHttp3Connection], its block's value, or the test fails with why there is none. */
+    private suspend fun <R> withHttp3Connection(
+        hostname: String,
+        port: Int,
+        quicOptions: QuicOptions,
+        connectionOptions: TransportConfig,
+        timeout: Duration,
+        maxPushId: Long = -1,
+        block: suspend Http3Connection.() -> R,
+    ): R =
+        com.ditchoom.socket.http3
+            .withHttp3Connection(hostname, port, quicOptions, connectionOptions, timeout, maxPushId, block)
+            .getOrElse { fail("HTTP/3 client to $hostname:$port not connected: $it") }
+
+    /** [com.ditchoom.socket.http3.withHttp3Server], its block's value, or the test fails with why nothing is served. */
+    private suspend fun <R> withHttp3Server(
+        port: Int,
+        tlsConfig: QuicTlsConfig,
+        quicOptions: QuicOptions,
+        connectionOptions: TransportConfig,
+        qpackCapacity: Long = 0,
+        onRequest: suspend Http3ServerExchange.() -> Unit,
+        block: suspend Http3Server.() -> R,
+    ): R =
+        com.ditchoom.socket.http3
+            .withHttp3Server(
+                port = port,
+                tlsConfig = tlsConfig,
+                quicOptions = quicOptions,
+                connectionOptions = connectionOptions,
+                qpackCapacity = qpackCapacity,
+                onRequest = onRequest,
+                block = block,
+            ).getOrElse { fail("HTTP/3 server not serving: $it") }
+
+    /**
+     * A raw QUIC server on [port] (both families) whose [LoopbackQuicServer.connections] hands every connection to
+     * a handler, while [block] runs; the listener closes when [block] ends.
+     */
+    private suspend fun <R> withQuicServer(
+        port: Int,
+        tlsConfig: QuicTlsConfig,
+        quicOptions: QuicOptions,
+        block: suspend LoopbackQuicServer.() -> R,
+    ): R =
+        serveQuic(tlsConfig, quicOptions, port) { listener -> coroutineScope { LoopbackQuicServer(listener, this).block() } }
+            .getOrElse { fail("QUIC server not serving: $it") }
 
     @Test
     fun getRoundTripsThroughInProcessServer() =
@@ -1077,731 +1119,43 @@ abstract class Http3LoopbackTestSuite {
             }
         }
 
-    // --- WebTransport (RFC 9220 Extended CONNECT) — Phase 1: session establishment ---
+    // --- WebTransport: refused, typed, in this release ---
 
+    /**
+     * WebTransport is not in this release: a client's [Http3Connection.connectWebTransport] answers
+     * [WebTransportConnect.Refused] with [WebTransportRefusal.NotInThisRelease] at once and sends nothing, and
+     * the connection serves its next request as if it had never been asked.
+     */
     @Test
-    fun webTransport_establishSession_happyPath() =
+    fun webTransport_isRefusedTypedAndTheConnectionServesOn() =
         runHttp3LoopbackTest {
             wrapTestBody {
-                // A real withHttp3Server accepting an Extended CONNECT, and a real withHttp3Connection
-                // opening a WebTransport session: the client's session id must equal the id the server
-                // saw, proving the CONNECT stream id is the shared session id (draft-ietf-webtrans-http3).
-                val serverSawSession = CompletableDeferred<Long>()
                 withHttp3Server(
                     port = 0,
                     tlsConfig = testTlsConfig(),
                     quicOptions = serverQuicOptions,
                     connectionOptions = connectionOptions,
-                    webTransport = WebTransportOptions(maxSessions = 4),
-                    onWebTransport = {
-                        assertEquals("localhost", authority)
-                        assertEquals("/wt", path)
-                        serverSawSession.complete(accept().sessionId)
-                    },
-                    onRequest = { response.send(404) },
+                    onRequest = { response.send(204) },
                 ) {
-                    val clientSessionId =
+                    val (answer, status) =
                         withHttp3Connection(
                             "localhost",
                             port,
-                            clientQuicOptions,
-                            connectionOptions,
-                            15.seconds.scaled,
-                            webTransport = WebTransportOptions(maxSessions = 4),
+                            quicOptions = clientQuicOptions,
+                            connectionOptions = connectionOptions,
+                            timeout = 15.seconds.scaled,
                         ) {
-                            withTimeout(5.seconds.scaled) { peerSettings() }
-                            val session = connectWebTransport(authority = "localhost", path = "/wt")
-                            assertFalse(session.isClosed)
-                            session.sessionId
-                        }
-                    // Awaited OUTSIDE the client block (never block on a server signal from inside it).
-                    val serverId = withTimeout(5.seconds.scaled) { serverSawSession.await() }
-                    assertEquals(clientSessionId, serverId)
-                }
-            }
-        }
-
-    @Test
-    fun webTransport_serverRejects_typedConnectRejected() =
-        runHttp3LoopbackTest {
-            wrapTestBody {
-                // Every non-2xx CONNECT status surfaces as a typed WebTransportFailure.ConnectRejected
-                // carrying the EXACT status/authority/path — no message parsing (this replaces the old
-                // `message.contains("403")` assert). Each status is exercised TWICE on the same connection
-                // to pin determinism: identical input → structurally-equal typed failure, every time.
-                for (status in listOf(401, 403, 404)) {
-                    withHttp3Server(
-                        port = 0,
-                        tlsConfig = testTlsConfig(),
-                        quicOptions = serverQuicOptions,
-                        connectionOptions = connectionOptions,
-                        webTransport = WebTransportOptions(maxSessions = 4),
-                        onWebTransport = { reject(status) },
-                        onRequest = { response.send(404) },
-                    ) {
-                        withHttp3Connection(
-                            "localhost",
-                            port,
-                            clientQuicOptions,
-                            connectionOptions,
-                            15.seconds.scaled,
-                            webTransport = WebTransportOptions(maxSessions = 4),
-                        ) {
-                            withTimeout(5.seconds.scaled) { peerSettings() }
-                            repeat(2) {
-                                val ex =
-                                    assertFailsWith<WebTransportException> {
-                                        connectWebTransport(authority = "localhost", path = "/nope")
-                                    }
-                                val failure = ex.failure
-                                assertIs<WebTransportFailure.ConnectRejected>(
-                                    failure,
-                                    "expected ConnectRejected, got $failure",
-                                )
-                                assertEquals(status, failure.status, "typed reject status")
-                                assertEquals("localhost", failure.authority, "reject authority")
-                                assertEquals("/nope", failure.path, "reject path")
-                                // Determinism: the typed failure is structurally identical across repeats.
-                                assertEquals(
-                                    WebTransportFailure.ConnectRejected(status, "localhost", "/nope"),
-                                    failure,
-                                )
-                                // Message stays wire-readable (rendered from the typed fields).
-                                assertTrue(
-                                    ex.message!!.contains(status.toString()),
-                                    "message should still carry the status: ${ex.message}",
-                                )
+                            val answer = connectWebTransport(authority = "localhost", path = "/wt")
+                            val response = request(Http3Request(method = "GET", authority = "localhost", path = "/after"))
+                            try {
+                                answer to response.status
+                            } finally {
+                                response.close()
                             }
                         }
-                    }
-                }
-            }
-        }
-
-    @Test
-    fun webTransport_peerWithoutSupport_throwsBeforeOpening() =
-        runHttp3LoopbackTest {
-            wrapTestBody {
-                // Server does NOT advertise WebTransport (no webTransport option) — the client must
-                // fail the gate on peerSettings().webTransportSupported before opening a CONNECT stream.
-                withHttp3Server(
-                    port = 0,
-                    tlsConfig = testTlsConfig(),
-                    quicOptions = serverQuicOptions,
-                    connectionOptions = connectionOptions,
-                    onRequest = { response.send(404) },
-                ) {
-                    withHttp3Connection(
-                        "localhost",
-                        port,
-                        clientQuicOptions,
-                        connectionOptions,
-                        15.seconds.scaled,
-                        webTransport = WebTransportOptions(maxSessions = 1),
-                    ) {
-                        withTimeout(5.seconds.scaled) { peerSettings() }
-                        val ex =
-                            assertFailsWith<WebTransportException> {
-                                connectWebTransport(authority = "localhost", path = "/x")
-                            }
-                        assertEquals(
-                            WebTransportFailure.PeerDoesNotSupport,
-                            ex.failure,
-                            "peer-without-support must be the typed PeerDoesNotSupport failure, got ${ex.failure}",
-                        )
-                    }
-                }
-            }
-        }
-
-    @Test
-    fun webTransport_notEnabledLocally_typedFailure() =
-        runHttp3LoopbackTest {
-            wrapTestBody {
-                // Client bootstraps the HTTP/3 connection WITHOUT WebTransportOptions (webTransport = null,
-                // the default) — so connectWebTransport fails the local-enablement gate with the typed
-                // NotEnabledLocally, before any peer/CONNECT interaction. Server config is irrelevant.
-                withHttp3Server(
-                    port = 0,
-                    tlsConfig = testTlsConfig(),
-                    quicOptions = serverQuicOptions,
-                    connectionOptions = connectionOptions,
-                    webTransport = WebTransportOptions(maxSessions = 4),
-                    onRequest = { response.send(404) },
-                ) {
-                    withHttp3Connection(
-                        "localhost",
-                        port,
-                        clientQuicOptions,
-                        connectionOptions,
-                        15.seconds.scaled,
-                        // webTransport intentionally omitted → no local WebTransport mux.
-                    ) {
-                        val ex =
-                            assertFailsWith<WebTransportException> {
-                                connectWebTransport(authority = "localhost", path = "/ws")
-                            }
-                        assertEquals(
-                            WebTransportFailure.NotEnabledLocally,
-                            ex.failure,
-                            "no local WebTransportOptions must be the typed NotEnabledLocally, got ${ex.failure}",
-                        )
-                    }
-                }
-            }
-        }
-
-    @Test
-    fun webTransport_twoConcurrentSessions_getDistinctIds() =
-        runHttp3LoopbackTest {
-            wrapTestBody {
-                val serverIds = Channel<Long>(Channel.UNLIMITED)
-                withHttp3Server(
-                    port = 0,
-                    tlsConfig = testTlsConfig(),
-                    quicOptions = serverQuicOptions,
-                    connectionOptions = connectionOptions,
-                    webTransport = WebTransportOptions(maxSessions = 4),
-                    onWebTransport = { serverIds.trySend(accept().sessionId) },
-                    onRequest = { response.send(404) },
-                ) {
-                    diagnostics.mark("server up; dialing")
-                    val (a, b) =
-                        withHttp3Connection(
-                            "localhost",
-                            port,
-                            clientQuicOptions,
-                            connectionOptions,
-                            15.seconds.scaled,
-                            webTransport = WebTransportOptions(maxSessions = 4),
-                        ) {
-                            diagnostics.registerConnection("C", this)
-                            diagnostics.mark("connected; awaiting peer SETTINGS")
-                            withTimeout(5.seconds.scaled) { peerSettings() }
-                            diagnostics.mark("CONNECT /a")
-                            val s1 = connectWebTransport(authority = "localhost", path = "/a")
-                            diagnostics.mark("CONNECT /b")
-                            val s2 = connectWebTransport(authority = "localhost", path = "/b")
-                            diagnostics.mark("both sessions up")
-                            s1.sessionId to s2.sessionId
-                        }
-                    assertNotEquals(a, b, "two sessions on one connection must have distinct ids")
-                    val seen = withTimeout(5.seconds.scaled) { setOf(serverIds.receive(), serverIds.receive()) }
-                    assertEquals(setOf(a, b), seen)
-                }
-            }
-        }
-
-    // --- WebTransport Phase 2: streams (draft-ietf-webtrans-http3 §4.1 / §4.2) ---
-
-    @Test
-    fun webTransport_clientOpensBidiStream_serverEchoes() =
-        runHttp3LoopbackTest {
-            wrapTestBody {
-                withHttp3Server(
-                    port = 0,
-                    tlsConfig = testTlsConfig(),
-                    quicOptions = serverQuicOptions,
-                    connectionOptions = connectionOptions,
-                    webTransport = WebTransportOptions(maxSessions = 4),
-                    onWebTransport = {
-                        val session = accept()
-                        // Echo the first peer-opened bidirectional stream back with a prefix, then FIN.
-                        val stream = session.incomingBidiStreams.first()
-                        val msg = stream.readUtf8()
-                        stream.write(textBuffer("echo:$msg"))
-                        stream.close()
-                    },
-                    onRequest = { response.send(404) },
-                ) {
-                    val reply =
-                        withHttp3Connection(
-                            "localhost",
-                            port,
-                            clientQuicOptions,
-                            connectionOptions,
-                            15.seconds.scaled,
-                            webTransport = WebTransportOptions(maxSessions = 4),
-                        ) {
-                            withTimeout(5.seconds.scaled) { peerSettings() }
-                            val session = connectWebTransport(authority = "localhost", path = "/wt")
-                            val stream = session.openBidiStream()
-                            stream.write(textBuffer("hello"))
-                            stream.shutdownSend()
-                            withTimeout(5.seconds.scaled) { stream.readUtf8() }
-                        }
-                    assertEquals("echo:hello", reply)
-                }
-            }
-        }
-
-    @Test
-    fun webTransport_clientOpensUniStream_serverReceives() =
-        runHttp3LoopbackTest {
-            wrapTestBody {
-                val serverGot = CompletableDeferred<String>()
-                withHttp3Server(
-                    port = 0,
-                    tlsConfig = testTlsConfig(),
-                    quicOptions = serverQuicOptions,
-                    connectionOptions = connectionOptions,
-                    webTransport = WebTransportOptions(maxSessions = 4),
-                    onWebTransport = {
-                        val session = accept()
-                        val stream = session.incomingUniStreams.first()
-                        serverGot.complete(stream.readUtf8())
-                    },
-                    onRequest = { response.send(404) },
-                ) {
-                    withHttp3Connection(
-                        "localhost",
-                        port,
-                        clientQuicOptions,
-                        connectionOptions,
-                        15.seconds.scaled,
-                        webTransport = WebTransportOptions(maxSessions = 4),
-                    ) {
-                        withTimeout(5.seconds.scaled) { peerSettings() }
-                        val session = connectWebTransport(authority = "localhost", path = "/wt")
-                        val stream = session.openUniStream()
-                        stream.write(textBuffer("uni-payload"))
-                        stream.close()
-                    }
-                    assertEquals("uni-payload", withTimeout(5.seconds.scaled) { serverGot.await() })
-                }
-            }
-        }
-
-    @Test
-    fun webTransport_serverOpensUniStream_clientReceives() =
-        runHttp3LoopbackTest {
-            wrapTestBody {
-                withHttp3Server(
-                    port = 0,
-                    tlsConfig = testTlsConfig(),
-                    quicOptions = serverQuicOptions,
-                    connectionOptions = connectionOptions,
-                    webTransport = WebTransportOptions(maxSessions = 4),
-                    onWebTransport = {
-                        // The server half is a child coroutine: if it stalls or is cancelled here, the
-                        // client simply waits and the whole-test budget fires with no indication that
-                        // the other end never got as far as writing. These marks are the only record of
-                        // that, and they are ordered so the LAST one reached names the culprit.
-                        diagnostics.mark("server: awaiting session accept")
-                        val session = accept()
-                        diagnostics.mark("server: session accepted; opening uni stream")
-                        // Server-initiated unidirectional stream toward the client.
-                        val stream = session.openUniStream()
-                        diagnostics.mark("server: uni stream opened; writing")
-                        stream.write(textBuffer("from-server"))
-                        stream.close()
-                        diagnostics.mark("server: wrote and closed uni stream")
-                    },
-                    onRequest = { response.send(404) },
-                ) {
-                    diagnostics.mark("server up; dialing")
-                    val got =
-                        withHttp3Connection(
-                            "localhost",
-                            port,
-                            clientQuicOptions,
-                            connectionOptions,
-                            15.seconds.scaled,
-                            webTransport = WebTransportOptions(maxSessions = 4),
-                        ) {
-                            diagnostics.registerConnection("C", this)
-                            // Four stages, four marks. Three of these were the SAME
-                            // `withTimeout(5.seconds.scaled)` and the fourth is unbounded, so when this test
-                            // failed on CI the exception could not say which one hung — and the reported
-                            // frame was the outer budget, not any of them. The marks are what turn the
-                            // next occurrence from "it timed out" into "it timed out waiting for the
-                            // server's uni stream, having already exchanged SETTINGS".
-                            diagnostics.mark("connected; awaiting peer SETTINGS")
-                            withTimeout(5.seconds.scaled) { peerSettings() }
-                            diagnostics.mark("SETTINGS exchanged; connecting WebTransport session")
-                            val session = connectWebTransport(authority = "localhost", path = "/wt")
-                            diagnostics.mark("session connected; awaiting server-opened uni stream")
-                            val stream = withTimeout(5.seconds.scaled) { session.incomingUniStreams.first() }
-                            diagnostics.mark("uni stream accepted; reading body")
-                            withTimeout(5.seconds.scaled) { stream.readUtf8() }.also {
-                                diagnostics.mark("body read")
-                            }
-                        }
-                    assertEquals("from-server", got)
-                }
-            }
-        }
-
-    // --- WebTransport Phase 3: datagrams (draft-ietf-webtrans-http3 §4.4, RFC 9297) ---
-
-    // Runs on every backend: quiche carries RFC 9221 datagrams on every target.
-    @Test
-    fun webTransport_datagramRoundTrip() =
-        runHttp3LoopbackTest {
-            wrapTestBody {
-                withHttp3Server(
-                    port = 0,
-                    tlsConfig = testTlsConfig(),
-                    quicOptions = serverQuicOptions,
-                    connectionOptions = connectionOptions,
-                    webTransport = WebTransportOptions(maxSessions = 4),
-                    onWebTransport = {
-                        val session = accept()
-                        val datagram = session.datagrams.first()
-                        val text = datagram.readString(datagram.remaining(), Charset.UTF8)
-                        datagram.freeIfNeeded()
-                        session.sendDatagram(textBuffer("pong:$text"))
-                    },
-                    onRequest = { response.send(404) },
-                ) {
-                    val reply =
-                        withHttp3Connection(
-                            "localhost",
-                            port,
-                            clientQuicOptions,
-                            connectionOptions,
-                            15.seconds.scaled,
-                            webTransport = WebTransportOptions(maxSessions = 4),
-                        ) {
-                            withTimeout(5.seconds.scaled) { peerSettings() }
-                            val session = connectWebTransport(authority = "localhost", path = "/wt")
-                            session.sendDatagram(textBuffer("ping"))
-                            val datagram = withTimeout(5.seconds.scaled) { session.datagrams.first() }
-                            val text = datagram.readString(datagram.remaining(), Charset.UTF8)
-                            datagram.freeIfNeeded()
-                            text
-                        }
-                    assertEquals("pong:ping", reply)
-                }
-            }
-        }
-
-    // --- WebTransport Phase 4: graceful close via WT_CLOSE_SESSION capsule (draft §6) ---
-
-    @Test
-    fun webTransport_clientCloses_serverObservesCodeAndReason() =
-        runHttp3LoopbackTest {
-            wrapTestBody {
-                val serverClose = CompletableDeferred<WebTransportCloseInfo>()
-                withHttp3Server(
-                    port = 0,
-                    tlsConfig = testTlsConfig(),
-                    quicOptions = serverQuicOptions,
-                    connectionOptions = connectionOptions,
-                    webTransport = WebTransportOptions(maxSessions = 4),
-                    onWebTransport = {
-                        val session = accept()
-                        serverClose.complete(session.awaitClosed())
-                    },
-                    onRequest = { response.send(404) },
-                ) {
-                    withHttp3Connection(
-                        "localhost",
-                        port,
-                        clientQuicOptions,
-                        connectionOptions,
-                        15.seconds.scaled,
-                        webTransport = WebTransportOptions(maxSessions = 4),
-                    ) {
-                        withTimeout(5.seconds.scaled) { peerSettings() }
-                        val session = connectWebTransport(authority = "localhost", path = "/wt")
-                        session.close(code = 42, reason = "all done")
-                        assertTrue(session.isClosed)
-                        // Hold the connection open until the WT_CLOSE_SESSION capsule + FIN have actually
-                        // reached the server — the condition the assertion below reads — not a fixed beat.
-                        awaitServerObserved(serverClose)
-                    }
-                    assertEquals(WebTransportCloseInfo(42, "all done"), withTimeout(5.seconds.scaled) { serverClose.await() })
-                }
-            }
-        }
-
-    @Test
-    fun webTransport_serverCloses_clientObservesCodeAndReason() =
-        runHttp3LoopbackTest {
-            wrapTestBody {
-                withHttp3Server(
-                    port = 0,
-                    tlsConfig = testTlsConfig(),
-                    quicOptions = serverQuicOptions,
-                    connectionOptions = connectionOptions,
-                    webTransport = WebTransportOptions(maxSessions = 4),
-                    onWebTransport = {
-                        val session = accept()
-                        session.close(code = 7, reason = "server bye")
-                    },
-                    onRequest = { response.send(404) },
-                ) {
-                    val info =
-                        withHttp3Connection(
-                            "localhost",
-                            port,
-                            clientQuicOptions,
-                            connectionOptions,
-                            15.seconds.scaled,
-                            webTransport = WebTransportOptions(maxSessions = 4),
-                        ) {
-                            withTimeout(5.seconds.scaled) { peerSettings() }
-                            val session = connectWebTransport(authority = "localhost", path = "/wt")
-                            // The client observes the peer's close reactively via its own session signal.
-                            withTimeout(5.seconds.scaled) { session.awaitClosed() }
-                        }
-                    assertEquals(WebTransportCloseInfo(7, "server bye"), info)
-                }
-            }
-        }
-
-    // --- WebTransport stream reset error-code mapping (draft-ietf-webtrans-http3 §4.3) ---
-
-    @Test
-    fun webTransport_streamReset_codeRoundTripsThroughHttp3Space() =
-        runHttp3LoopbackTest {
-            wrapTestBody {
-                // A code that straddles a §4.3 skip boundary, so a naive pass-through would not round-trip.
-                val wtCode = 0x1e7u
-                withHttp3Server(
-                    port = 0,
-                    tlsConfig = testTlsConfig(),
-                    quicOptions = serverQuicOptions,
-                    connectionOptions = connectionOptions,
-                    webTransport = WebTransportOptions(maxSessions = 4),
-                    onWebTransport = {
-                        val session = accept()
-                        val stream = session.incomingBidiStreams.first()
-                        // Read the opener's first chunk, then abort the stream with a WebTransport code.
-                        // reset() maps it into the HTTP/3 error-code space on the RESET_STREAM/STOP_SENDING.
-                        // Scoped (#538): the chunk is not wanted, so nothing has to remember to free it.
-                        withTimeout(5.seconds.scaled) { stream.read { it.remaining() } }
-                        stream.reset(wtCode.toLong()) // Resettable.reset is the buffer-flow Long contract
-                    },
-                    onRequest = { response.send(404) },
-                ) {
-                    val observed =
-                        withHttp3Connection(
-                            "localhost",
-                            port,
-                            clientQuicOptions,
-                            connectionOptions,
-                            15.seconds.scaled,
-                            webTransport = WebTransportOptions(maxSessions = 4),
-                        ) {
-                            withTimeout(5.seconds.scaled) { peerSettings() }
-                            val session = connectWebTransport(authority = "localhost", path = "/wt")
-                            val stream = session.openBidiStream()
-                            stream.write(textBuffer("hello"))
-                            // Keep writing until the peer's STOP_SENDING surfaces; the WT layer decodes the
-                            // HTTP/3 code back to the original WebTransport application error code.
-                            withTimeout(5.seconds.scaled) {
-                                var code: UInt? = null
-                                while (code == null) {
-                                    try {
-                                        stream.write(textBuffer("x"))
-                                        delay(25)
-                                    } catch (e: WebTransportStreamException) {
-                                        code = e.errorCode
-                                    }
-                                }
-                                code
-                            }
-                        }
-                    assertEquals(wtCode, observed)
-                }
-            }
-        }
-
-    // --- WebTransport WT_DRAIN_SESSION (draft-ietf-webtrans-http3 §5) ---
-
-    @Test
-    fun webTransport_serverDrains_clientObservesDrainThenBothCloseCleanly() =
-        runHttp3LoopbackTest {
-            wrapTestBody {
-                val serverClose = CompletableDeferred<WebTransportCloseInfo>()
-                withHttp3Server(
-                    port = 0,
-                    tlsConfig = testTlsConfig(),
-                    quicOptions = serverQuicOptions,
-                    connectionOptions = connectionOptions,
-                    webTransport = WebTransportOptions(maxSessions = 4),
-                    onWebTransport = {
-                        val session = accept()
-                        // Wind the session down without closing it, then wait for the client's clean close.
-                        session.drain()
-                        serverClose.complete(session.awaitClosed())
-                    },
-                    onRequest = { response.send(404) },
-                ) {
-                    withHttp3Connection(
-                        "localhost",
-                        port,
-                        clientQuicOptions,
-                        connectionOptions,
-                        15.seconds.scaled,
-                        webTransport = WebTransportOptions(maxSessions = 4),
-                    ) {
-                        withTimeout(5.seconds.scaled) { peerSettings() }
-                        val session = connectWebTransport(authority = "localhost", path = "/wt")
-                        // The peer's drain is surfaced reactively; it must NOT close the session.
-                        withTimeout(5.seconds.scaled) { session.drained.first() }
-                        assertTrue(session.isDrainRequested)
-                        assertFalse(session.isClosed, "WT_DRAIN_SESSION must not close the session")
-                        // Now finish cleanly from the client side.
-                        session.close(code = 0, reason = "drained, closing")
-                        assertTrue(session.isClosed)
-                        // Same as the client-close test: wait for the capsule to land, not for a beat.
-                        awaitServerObserved(serverClose)
-                    }
-                    assertEquals(
-                        WebTransportCloseInfo(0, "drained, closing"),
-                        withTimeout(5.seconds.scaled) { serverClose.await() },
-                    )
-                }
-            }
-        }
-
-    @Test
-    fun webTransport_clientDrains_serverObservesDrain() =
-        runHttp3LoopbackTest {
-            wrapTestBody {
-                // The mirror of the server-drain case: drain() and the drained signal are role-agnostic
-                // (the shared mux), so a client-initiated drain must surface on the server while open.
-                val serverObservedWhileOpen = CompletableDeferred<Boolean>()
-                withHttp3Server(
-                    port = 0,
-                    tlsConfig = testTlsConfig(),
-                    quicOptions = serverQuicOptions,
-                    connectionOptions = connectionOptions,
-                    webTransport = WebTransportOptions(maxSessions = 4),
-                    onWebTransport = {
-                        val session = accept()
-                        withTimeout(5.seconds.scaled) { session.drained.first() }
-                        // Only the drain is in flight here (the client waits for our close before closing),
-                        // so observing it while still open is deterministic. Then we finish the session.
-                        serverObservedWhileOpen.complete(session.isDrainRequested && !session.isClosed)
-                        session.close(code = 0, reason = "server done")
-                    },
-                    onRequest = { response.send(404) },
-                ) {
-                    diagnostics.mark("server up; dialing")
-                    withHttp3Connection(
-                        "localhost",
-                        port,
-                        clientQuicOptions,
-                        connectionOptions,
-                        15.seconds.scaled,
-                        webTransport = WebTransportOptions(maxSessions = 4),
-                    ) {
-                        // Registered so a session that closed because the CONNECTION errored says so
-                        // in the report (the 2026-08-27 API-35 failure of this test carried only the
-                        // assertion text and `(not started)`).
-                        diagnostics.registerConnection("C", this)
-                        diagnostics.mark("connected; awaiting peer SETTINGS")
-                        withTimeout(5.seconds.scaled) { peerSettings() }
-                        diagnostics.mark("CONNECT /wt")
-                        val session = connectWebTransport(authority = "localhost", path = "/wt")
-                        diagnostics.mark("session ${session.sessionId} up; draining")
-                        session.drain()
-                        // Not `assertFalse(session.isClosed)` here: the server may observe the drain and
-                        // close back before drain() returns (API 36, 2026-11-07). Whoever closed is in the
-                        // close info: a drain that closed our own session would not carry the server's.
-                        diagnostics.mark("drained; awaiting the server's close")
-                        assertEquals(
-                            WebTransportCloseInfo(0, "server done"),
-                            withTimeout(5.seconds.scaled) { session.awaitClosed() },
-                            "draining our own session must not close it; only the server's close may",
-                        )
-                        diagnostics.mark("session closed by the server")
-                    }
-                    assertTrue(
-                        withTimeout(5.seconds.scaled) { serverObservedWhileOpen.await() },
-                        "server must observe the drain while the session is still open",
-                    )
-                }
-            }
-        }
-
-    @Test
-    fun webTransport_drainKeepsTheTransportUsable() =
-        runHttp3LoopbackTest {
-            wrapTestBody {
-                // draft §5: a drain only signals intent — the session stays open and streams keep working.
-                // Enforcement (stop opening new streams) is the application's choice, not the transport's.
-                withHttp3Server(
-                    port = 0,
-                    tlsConfig = testTlsConfig(),
-                    quicOptions = serverQuicOptions,
-                    connectionOptions = connectionOptions,
-                    webTransport = WebTransportOptions(maxSessions = 4),
-                    onWebTransport = {
-                        val session = accept()
-                        session.drain()
-                        // A stream still flows after the drain is sent.
-                        val stream = session.incomingBidiStreams.first()
-                        val msg = stream.readUtf8()
-                        stream.write(textBuffer("echo:$msg"))
-                        stream.close()
-                    },
-                    onRequest = { response.send(404) },
-                ) {
-                    val reply =
-                        withHttp3Connection(
-                            "localhost",
-                            port,
-                            clientQuicOptions,
-                            connectionOptions,
-                            15.seconds.scaled,
-                            webTransport = WebTransportOptions(maxSessions = 4),
-                        ) {
-                            withTimeout(5.seconds.scaled) { peerSettings() }
-                            val session = connectWebTransport(authority = "localhost", path = "/wt")
-                            withTimeout(5.seconds.scaled) { session.drained.first() }
-                            assertFalse(session.isClosed, "drain must not close the session")
-                            // Open + round-trip a stream AFTER observing the drain.
-                            val stream = session.openBidiStream()
-                            stream.write(textBuffer("after-drain"))
-                            stream.shutdownSend()
-                            withTimeout(5.seconds.scaled) { stream.readUtf8() }
-                        }
-                    assertEquals("echo:after-drain", reply)
-                }
-            }
-        }
-
-    @Test
-    fun webTransport_drainedFlowCompletesWithoutEmitting_whenSessionClosesUndrained() =
-        runHttp3LoopbackTest {
-            wrapTestBody {
-                // The no-hang guarantee: a `drained` collector must terminate (emitting nothing) when the
-                // session ends without ever being drained, rather than awaiting a drain that never comes.
-                withHttp3Server(
-                    port = 0,
-                    tlsConfig = testTlsConfig(),
-                    quicOptions = serverQuicOptions,
-                    connectionOptions = connectionOptions,
-                    webTransport = WebTransportOptions(maxSessions = 4),
-                    onWebTransport = {
-                        val session = accept()
-                        session.close(code = 0, reason = "no drain") // close without ever draining
-                    },
-                    onRequest = { response.send(404) },
-                ) {
-                    withHttp3Connection(
-                        "localhost",
-                        port,
-                        clientQuicOptions,
-                        connectionOptions,
-                        15.seconds.scaled,
-                        webTransport = WebTransportOptions(maxSessions = 4),
-                    ) {
-                        withTimeout(5.seconds.scaled) { peerSettings() }
-                        val session = connectWebTransport(authority = "localhost", path = "/wt")
-                        withTimeout(5.seconds.scaled) { session.awaitClosed() }
-                        // drainSignal completed `false` on close → the flow finishes with no element.
-                        assertTrue(
-                            withTimeout(5.seconds.scaled) { session.drained.toList() }.isEmpty(),
-                            "drained must complete without emitting when no drain ever arrived",
-                        )
-                        assertFalse(session.isDrainRequested)
-                    }
+                    val refused = assertIs<WebTransportConnect.Refused>(answer)
+                    assertEquals(WebTransportRefusal.NotInThisRelease, refused.refusal)
+                    assertEquals(204, status, "the connection serves on after the refusal")
                 }
             }
         }
@@ -1892,11 +1246,10 @@ abstract class Http3LoopbackTestSuite {
     // --- ALPN demux: HTTP/3 + a raw QUIC protocol sharing one listener on one UDP port ---
 
     /**
-     * One [withQuicServer] listener offers `h3` AND a raw application protocol, routing each
-     * accepted connection by its negotiated ALPN: `h3` connections are served by the production
-     * [serveHttp3] path, `raw-echo` connections by a plain QUIC stream echo. An HTTP/3 client and a
-     * raw QUIC client then both talk to the SAME port, and each must reach its own stack — the
-     * end-to-end proof that two protocol stacks can share a single UDP listener.
+     * One listener offers `h3` AND a raw application protocol, routing each connection by its negotiated
+     * ALPN: `h3` connections are served by the production [serveHttp3] path, `raw-echo` connections by a
+     * plain QUIC stream echo. An HTTP/3 client and a raw QUIC client then both talk to the SAME port, and
+     * each must reach its own stack — the end-to-end proof that two protocol stacks share one UDP listener.
      */
     @Test
     fun alpnDemux_http3AndRawProtocolShareOnePort() =
@@ -1907,44 +1260,39 @@ abstract class Http3LoopbackTestSuite {
                         alpnProtocols = listOf(HTTP3_ALPN, "raw-echo"),
                         verifyPeer = false,
                         idleTimeout = 10.seconds.scaled,
-                        // serveHttp3 documents the transport prerequisites as the listener owner's
-                        // job; forHttp3() applies the same PreferStreams the production wrapper forces.
-                    ).forHttp3()
+                        // serveHttp3 documents the transport prerequisites as the listener owner's job;
+                        // forHttp3Server() applies what the production wrapper does.
+                    ).forHttp3Server()
 
                 withQuicServer(port = 0, tlsConfig = testTlsConfig(), quicOptions = serverOptions) {
                     val serverJob =
                         launch {
-                            connectionsByAlpn(
-                                HTTP3_ALPN to {
-                                    serveHttp3(connectionOptions = connectionOptions) {
-                                        val body = textBuffer("h3:${request.path}")
-                                        try {
-                                            response.send(200, body = body)
-                                        } finally {
-                                            body.freeIfNeeded()
+                            connections {
+                                when (handshake.negotiatedAlpn) {
+                                    HTTP3_ALPN ->
+                                        serveHttp3(connectionOptions = connectionOptions) {
+                                            val body = textBuffer("h3:${request.path}")
+                                            try {
+                                                response.send(200, body = body)
+                                            } finally {
+                                                body.freeIfNeeded()
+                                            }
                                         }
-                                    }
-                                },
-                                "raw-echo" to {
-                                    val stream = acceptStream()
-                                    val data = stream.read(5.seconds.scaled) { it.readString(it.remaining(), Charset.UTF8) }
-                                    if (data is ScopedReadResult.Data) {
-                                        val text = data.value
-                                        val out = textBuffer("raw:$text")
-                                        try {
-                                            stream.write(out, 5.seconds.scaled)
-                                        } finally {
-                                            out.freeIfNeeded()
+                                    else ->
+                                        handleStreams { incoming ->
+                                            val (send, receive) = incoming as QuicStream
+                                            val text = StringBuilder()
+                                            receive.readEach { text.append(it.readString(it.remaining(), Charset.UTF8)) }
+                                            val out = textBuffer("raw:$text")
+                                            try {
+                                                send.writeAndFinish(out)
+                                            } finally {
+                                                out.freeIfNeeded()
+                                            }
                                         }
-                                    }
-                                    stream.close()
-                                },
-                            )
+                                }
+                            }
                         }
-                    // No settle delay: withQuicServer has already bound when its block runs, and
-                    // accepted connections queue (Channel.UNLIMITED) until connectionsByAlpn collects
-                    // them — so a client cannot arrive "too early" for the accept loop.
-
                     try {
                         // HTTP/3 client → the h3 route (production client + production serveHttp3).
                         val h3Result =
@@ -1970,184 +1318,23 @@ abstract class Http3LoopbackTestSuite {
                                 idleTimeout = 10.seconds.scaled,
                             )
                         val rawResult =
-                            withQuicConnection("localhost", port, rawOptions, timeout = 15.seconds.scaled) {
-                                val stream = openStream()
-                                val ping = textBuffer("ping")
-                                try {
-                                    stream.write(ping, 5.seconds.scaled)
-                                } finally {
-                                    ping.freeIfNeeded()
-                                }
-                                val reply = stream.read(5.seconds.scaled) { it.readString(it.remaining(), Charset.UTF8) }
-                                val text =
-                                    if (reply is ScopedReadResult.Data) {
-                                        reply.value
-                                    } else {
-                                        "no_data:${reply::class.simpleName}"
-                                    }
-                                stream.close()
-                                text to negotiatedAlpn
-                            }
+                            connectQuic("localhost", port, rawOptions, timeout = 15.seconds.scaled) { connection ->
+                                val echoed =
+                                    connection
+                                        .openStream { (send, receive) ->
+                                            val ping = textBuffer("ping")
+                                            try {
+                                                assertEquals(StreamWrite.Written, send.writeAndFinish(ping))
+                                            } finally {
+                                                ping.freeIfNeeded()
+                                            }
+                                            val text = StringBuilder()
+                                            receive.readEach { text.append(it.readString(it.remaining(), Charset.UTF8)) }
+                                            text.toString()
+                                        }.getOrElse { fail("no raw stream: $it") }
+                                echoed to connection.handshake.negotiatedAlpn
+                            }.getOrElse { fail("raw QUIC client not connected: $it") }
                         assertEquals("raw:ping" to "raw-echo", rawResult)
-                    } finally {
-                        serverJob.cancel()
-                    }
-                }
-            }
-        }
-
-    /**
-     * The three-way share: raw QUIC, HTTP/3 requests, and WebTransport all live on ONE UDP port at
-     * once — the two demultiplexing levels stacked, end to end.
-     *
-     * Level 1 is ALPN ([connectionsByAlpn] on [com.ditchoom.socket.quic.QuicScope.negotiatedAlpn]):
-     * `raw-echo` connections go to a plain QUIC stream echo, `h3` connections to [serveHttp3].
-     * Level 2 is inside `h3`, where HTTP/3 and WebTransport necessarily SHARE the ALPN — they are
-     * split by Extended CONNECT (RFC 9220): a CONNECT carrying `:protocol` reaches `onWebTransport`,
-     * everything else reaches `onRequest`.
-     *
-     * So the interesting assertion is not just that three stacks answered on one port, but WHERE the
-     * split happened: the client makes its plain GET and its WebTransport session on a SINGLE HTTP/3
-     * connection, and the server's event log must show exactly ONE accepted `h3` connection carrying
-     * both — proving the request/WebTransport split is a level-2 (Extended CONNECT) split, not two
-     * connections. The raw-QUIC client then proves the level-1 split on the same port.
-     */
-    @Test
-    fun alpnDemux_rawQuicHttp3AndWebTransportShareOnePort() =
-        runHttp3LoopbackTest {
-            wrapTestBody {
-                // Ordered log of what the SERVER saw. Unlimited so no handler ever blocks on it.
-                val serverEvents = Channel<String>(Channel.UNLIMITED)
-                val serverOptions =
-                    QuicOptions(
-                        alpnProtocols = listOf(HTTP3_ALPN, "raw-echo"),
-                        verifyPeer = false,
-                        idleTimeout = 10.seconds.scaled,
-                        datagrams = DatagramOptions(),
-                        trace = QuicTraceCapture(diagnostics.serverSink),
-                        // The listener is ours, so its transport prerequisites are ours too (serveHttp3
-                        // documents this) — forHttp3() applies the same PreferStreams the production
-                        // withHttp3Server wrapper forces at its boundary.
-                    ).forHttp3()
-
-                withQuicServer(port = 0, tlsConfig = testTlsConfig(), quicOptions = serverOptions) {
-                    val serverJob =
-                        launch {
-                            connectionsByAlpn(
-                                HTTP3_ALPN to {
-                                    serverEvents.send("h3-connection")
-                                    serveHttp3(
-                                        connectionOptions = connectionOptions,
-                                        webTransport = WebTransportOptions(maxSessions = 4),
-                                        onWebTransport = {
-                                            serverEvents.send("wt-connect:$path")
-                                            val session = accept()
-                                            val stream = session.incomingBidiStreams.first()
-                                            val msg = stream.readUtf8()
-                                            stream.write(textBuffer("wt-echo:$msg"))
-                                            stream.close()
-                                        },
-                                    ) {
-                                        serverEvents.send("h3-request:${request.path}")
-                                        val body = textBuffer("h3:${request.path}")
-                                        try {
-                                            response.send(200, body = body)
-                                        } finally {
-                                            body.freeIfNeeded()
-                                        }
-                                    }
-                                },
-                                "raw-echo" to {
-                                    serverEvents.send("raw-connection")
-                                    val stream = acceptStream()
-                                    val data = stream.read(5.seconds.scaled) { it.readString(it.remaining(), Charset.UTF8) }
-                                    if (data is ScopedReadResult.Data) {
-                                        val text = data.value
-                                        val out = textBuffer("raw:$text")
-                                        try {
-                                            stream.write(out, 5.seconds.scaled)
-                                        } finally {
-                                            out.freeIfNeeded()
-                                        }
-                                    }
-                                    stream.close()
-                                },
-                            )
-                        }
-                    // Same as above: bind happened before this block; accepts queue until collected.
-
-                    try {
-                        // ONE HTTP/3 connection doing BOTH a plain request and a WebTransport session.
-                        val h3AndWt =
-                            withHttp3Connection(
-                                "localhost",
-                                port,
-                                clientQuicOptions,
-                                connectionOptions,
-                                15.seconds.scaled,
-                                webTransport = WebTransportOptions(maxSessions = 4),
-                            ) {
-                                withTimeout(5.seconds.scaled) { peerSettings() }
-                                val response = request(Http3Request(method = "GET", authority = "localhost", path = "/shared"))
-                                val requestResult =
-                                    try {
-                                        val body = response.readFullBody()
-                                        val text = body.readString(body.remaining(), Charset.UTF8)
-                                        body.freeIfNeeded()
-                                        response.status to text
-                                    } finally {
-                                        response.close()
-                                    }
-
-                                val session = connectWebTransport(authority = "localhost", path = "/wt")
-                                val stream = session.openBidiStream()
-                                stream.write(textBuffer("hello"))
-                                stream.shutdownSend()
-                                requestResult to withTimeout(5.seconds.scaled) { stream.readUtf8() }
-                            }
-                        assertEquals(200 to "h3:/shared", h3AndWt.first, "plain HTTP/3 request served on the shared port")
-                        assertEquals("wt-echo:hello", h3AndWt.second, "WebTransport session served on the same connection")
-
-                        // The third stack: raw QUIC, same UDP port, routed by its own ALPN.
-                        val rawOptions =
-                            QuicOptions(
-                                alpnProtocols = listOf("raw-echo"),
-                                verifyPeer = false,
-                                idleTimeout = 10.seconds.scaled,
-                            )
-                        val rawResult =
-                            withQuicConnection("localhost", port, rawOptions, timeout = 15.seconds.scaled) {
-                                val stream = openStream()
-                                val ping = textBuffer("ping")
-                                try {
-                                    stream.write(ping, 5.seconds.scaled)
-                                } finally {
-                                    ping.freeIfNeeded()
-                                }
-                                val reply = stream.read(5.seconds.scaled) { it.readString(it.remaining(), Charset.UTF8) }
-                                val text =
-                                    if (reply is ScopedReadResult.Data) {
-                                        reply.value
-                                    } else {
-                                        "no_data:${reply::class.simpleName}"
-                                    }
-                                stream.close()
-                                text to negotiatedAlpn
-                            }
-                        assertEquals("raw:ping" to "raw-echo", rawResult, "raw QUIC served on the same port")
-
-                        // The client's calls were sequential, so the server's view is a fixed sequence.
-                        // One `h3-connection` covering both the request and the CONNECT is the point:
-                        // HTTP/3 and WebTransport shared a connection, not just a port.
-                        val events = List(4) { withTimeout(5.seconds.scaled) { serverEvents.receive() } }
-                        assertEquals(
-                            listOf("h3-connection", "h3-request:/shared", "wt-connect:/wt", "raw-connection"),
-                            events,
-                        )
-                        assertNull(
-                            withTimeoutOrNull(300) { serverEvents.receive() },
-                            "no further connections: HTTP/3 and WebTransport rode the single accepted h3 connection",
-                        )
                     } finally {
                         serverJob.cancel()
                     }
@@ -2156,23 +1343,15 @@ abstract class Http3LoopbackTestSuite {
         }
 }
 
-/** Read a bidirectional WebTransport stream to end-of-stream as a UTF-8 string. */
-private suspend fun WebTransportStream.readUtf8(): String = drainUtf8 { read() }
+/** A raw QUIC listener as [Http3LoopbackTestSuite]'s tests drive it: its port, and its connections to a handler. */
+private class LoopbackQuicServer(
+    private val listener: QuicListener,
+    scope: CoroutineScope,
+) : CoroutineScope by scope {
+    val port: Int get() = listener.port
 
-/** Read a unidirectional (receive) WebTransport stream to end-of-stream as a UTF-8 string. */
-private suspend fun WebTransportReceiveStream.readUtf8(): String = drainUtf8 { read() }
-
-private suspend fun drainUtf8(read: suspend () -> ReadResult): String {
-    val sb = StringBuilder()
-    while (true) {
-        when (val result = read()) {
-            is ReadResult.Data -> {
-                sb.append(result.buffer.readString(result.buffer.remaining(), Charset.UTF8))
-                result.buffer.freeIfNeeded()
-            }
-            ReadResult.End, ReadResult.Reset -> return sb.toString()
-        }
-    }
+    /** Runs [handler] for every connection until the listener closes. */
+    suspend fun connections(handler: suspend QuicConnection.() -> Unit) = listener.handleConnections { it.handler() }
 }
 
 /** Result holder for the production server-role test (the block returns GET + POST results). */

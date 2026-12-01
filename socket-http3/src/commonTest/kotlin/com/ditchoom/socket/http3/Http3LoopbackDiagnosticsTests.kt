@@ -13,7 +13,7 @@ import kotlin.test.assertFalse
  * these assert on its OUTPUT rather than on the recording call succeeding.
  *
  * Context (#291): `productionServerRole_dynamicQpackRoundTrip` fails as
- * `QuicCloseException: connection closed [ApplicationError(applicationCode=514)]`. 514 is 0x202,
+ * a connection closed with application error 514. 514 is 0x202,
  * `QPACK_DECODER_STREAM_ERROR` (RFC 9204 §6) — which narrows the cause to one of four named violations
  * but never says WHICH, or with what operands. Those four are the difference between a hypothesis and
  * a fix, and the peer that raised one keeps it fully typed; only the observing peer is left with the

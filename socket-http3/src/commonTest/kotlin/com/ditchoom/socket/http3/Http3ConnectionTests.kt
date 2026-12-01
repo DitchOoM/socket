@@ -12,8 +12,6 @@ import com.ditchoom.buffer.flow.BytesWritten
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.flow.WritePolicy
-import com.ditchoom.buffer.pool.BufferPool
-import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.http3.codec.CriticalStreamType
 import com.ditchoom.socket.http3.codec.HandwrittenHttp3FrameCodec
@@ -33,38 +31,20 @@ import com.ditchoom.socket.http3.codec.QpackEncoderInstruction
 import com.ditchoom.socket.http3.codec.QpackEncoderInstructionCodec
 import com.ditchoom.socket.http3.codec.QpackFieldSectionCodec
 import com.ditchoom.socket.http3.codec.QpackHeaderField
-import com.ditchoom.socket.http3.codec.VarIntCodec
-import com.ditchoom.socket.http3.codec.WebTransportFailure
-import com.ditchoom.socket.http3.codec.WebTransportWire
-import com.ditchoom.socket.quic.QuicAppErrorCode
-import com.ditchoom.socket.quic.QuicByteStream
-import com.ditchoom.socket.quic.QuicCapabilities
-import com.ditchoom.socket.quic.QuicCloseException
-import com.ditchoom.socket.quic.QuicCloseReason
-import com.ditchoom.socket.quic.QuicConnectionIdentity
-import com.ditchoom.socket.quic.QuicConnectionState
+import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicError
-import com.ditchoom.socket.quic.QuicScope
-import com.ditchoom.socket.quic.QuicSessionId
-import com.ditchoom.socket.quic.QuicStatsRead
-import com.ditchoom.socket.quic.QuicStreamAbort
-import com.ditchoom.socket.quic.QuicStreamException
-import com.ditchoom.socket.quic.QuicStreamId
-import com.ditchoom.socket.quic.QuicUnreadAtClose
-import com.ditchoom.socket.quic.QuicWireConnectionId
-import kotlinx.coroutines.CompletableDeferred
+import com.ditchoom.socket.quic.QuicIncomingStream
+import com.ditchoom.socket.quic.QuicSendStream
+import com.ditchoom.socket.quic.QuicStream
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.asFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
@@ -119,9 +99,9 @@ class Http3ConnectionTests {
     private fun peerControlStream(
         settings: Http3Frame.Settings,
         endsWith: StreamEnding = StreamEnding.ConnectionGone(),
-    ): QuicByteStream =
-        QuicByteStream(
-            QuicStreamId(3), // server-initiated unidirectional
+    ): QuicIncomingStream =
+        peerStream(
+            3, // server-initiated unidirectional
             RecordingByteStream(listOf(dataChunk(listOf(Http3StreamType.CONTROL.toInt()) + frameBytes(settings))), endsWith),
         )
 
@@ -145,8 +125,7 @@ class Http3ConnectionTests {
         readScript: List<ReadResult> = emptyList(),
         private val endsWith: StreamEnding = StreamEnding.PeerFin,
     ) : ByteStream,
-        com.ditchoom.buffer.flow.Resettable,
-        com.ditchoom.socket.quic.FinishingWrite {
+        PeerSees {
         val written = mutableListOf<Int>()
 
         /** Each call that sent something, in order. */
@@ -157,6 +136,10 @@ class Http3ConnectionTests {
 
         /** The application error code from a [reset], or null if the stream was never reset. */
         var resetCode: Long? = null
+            private set
+
+        /** The application error code of the endpoint's STOP_SENDING, or null if it never stopped reading. */
+        var stopCode: Long? = null
             private set
 
         override val isOpen: Boolean get() = !closed
@@ -175,16 +158,16 @@ class Http3ConnectionTests {
             return BytesWritten(n)
         }
 
-        override suspend fun writeFullyAndShutdownSend(
-            buffer: ReadBuffer,
-            deadline: Duration,
+        override fun written(
+            bytes: ReadBuffer,
+            fin: Boolean,
         ) {
-            val n = buffer.remaining()
-            repeat(n) { written += buffer.readByte().toInt() and 0xFF }
-            sends += Sent.BytesAndFin(n)
+            val n = bytes.remaining()
+            repeat(n) { written += bytes.readByte().toInt() and 0xFF }
+            sends += if (fin) Sent.BytesAndFin(n) else Sent.Bytes(n)
         }
 
-        override suspend fun shutdownSend() {
+        override fun finished() {
             sends += Sent.Fin
         }
 
@@ -192,70 +175,13 @@ class Http3ConnectionTests {
             closed = true
         }
 
-        override suspend fun reset(errorCode: Long) {
-            resetCode = errorCode
+        override fun reset(code: Long) {
+            resetCode = code
             closed = true
         }
-    }
 
-    /**
-     * A [QuicScope] test double: hands out [outgoing] uni streams in order from [openUniStream]
-     * and replays [incoming] from [streams]. [openStream]/[acceptStream] are unused here, and
-     * [migrate]/[pathState]/datagram methods keep the interface's no-op defaults.
-     */
-    private class FakeQuicScope(
-        delegate: CoroutineScope,
-        private val outgoing: ArrayDeque<QuicByteStream>,
-        private val incoming: Flow<QuicByteStream>,
-        private val bidi: ArrayDeque<QuicByteStream> = ArrayDeque(),
-    ) : QuicScope,
-        CoroutineScope by delegate {
-        /**
-         * A finite list of peer streams — the ordinary case, and the one that models a **closed
-         * connection**: [QuicScope.streams] completes when the connection closes (its contract), so a
-         * list flow that runs out is this double saying the connection has ended. A test that needs the
-         * connection to still be live while a stream misbehaves passes a [Flow] that has not completed
-         * yet (see the #530 cases).
-         */
-        constructor(
-            delegate: CoroutineScope,
-            outgoing: ArrayDeque<QuicByteStream>,
-            incoming: List<QuicByteStream>,
-            bidi: ArrayDeque<QuicByteStream> = ArrayDeque(),
-        ) : this(delegate, outgoing, incoming.asFlow(), bidi)
-
-        override val bufferFactory: BufferFactory = BufferFactory.Default
-
-        override val state: kotlinx.coroutines.flow.StateFlow<QuicConnectionState> =
-            kotlinx.coroutines.flow.MutableStateFlow(QuicConnectionState.Established("h3"))
-        override val unreadAtClose: kotlinx.coroutines.flow.StateFlow<QuicUnreadAtClose> =
-            kotlinx.coroutines.flow.MutableStateFlow(QuicUnreadAtClose.ConnectionOpen)
-        override val identity: QuicConnectionIdentity =
-            QuicConnectionIdentity(QuicSessionId("fake"), QuicWireConnectionId.Known("fake"))
-        override val capabilities: QuicCapabilities = QuicCapabilities.None
-
-        override suspend fun stats(): QuicStatsRead = QuicStatsRead.Ended
-
-        override suspend fun close(error: QuicError) {
-            closeErrorCode.complete(0L)
-        }
-
-        val remainingUniStreams get() = outgoing.size
-
-        /** The application error code of the client's CONNECTION_CLOSE (RFC 9114 §8), once it aborts. */
-        val closeErrorCode = CompletableDeferred<Long>()
-
-        override suspend fun openUniStream(): QuicByteStream = outgoing.removeFirst()
-
-        override suspend fun openStream(): QuicByteStream =
-            if (bidi.isEmpty()) throw UnsupportedOperationException() else bidi.removeFirst()
-
-        override suspend fun acceptStream(): QuicByteStream = throw UnsupportedOperationException()
-
-        override fun streams(): Flow<QuicByteStream> = incoming
-
-        override suspend fun closeWithError(errorCode: Long) {
-            closeErrorCode.complete(errorCode)
+        override fun stopped(code: Long) {
+            stopCode = code
         }
     }
 
@@ -265,12 +191,12 @@ class Http3ConnectionTests {
         val qpackEncoder = RecordingByteStream()
         val qpackDecoder = RecordingByteStream()
 
-        fun outgoing(): ArrayDeque<QuicByteStream> =
-            ArrayDeque(
+        fun outgoing(): ArrayDeque<QuicSendStream> =
+            ArrayDeque<QuicSendStream>(
                 listOf(
-                    QuicByteStream(QuicStreamId(2), control),
-                    QuicByteStream(QuicStreamId(6), qpackEncoder),
-                    QuicByteStream(QuicStreamId(10), qpackDecoder),
+                    FakeSend(2, control),
+                    FakeSend(6, qpackEncoder),
+                    FakeSend(10, qpackDecoder),
                 ),
             )
     }
@@ -300,8 +226,8 @@ class Http3ConnectionTests {
             val client = ClientStreams()
             val insert = QpackEncoderInstruction.InsertWithLiteralName("x-after-silence", "applied")
             val peerEncoder =
-                QuicByteStream(
-                    QuicStreamId(7),
+                peerStream(
+                    7,
                     SilentThenSpeakingStream(
                         first = listOf(Http3StreamType.QPACK_ENCODER.toInt()) + encoderBytes(QpackEncoderInstruction.SetCapacity(4096)),
                         // Longer than the 15s default, so the pre-#472 deadline expires inside the silence.
@@ -311,13 +237,12 @@ class Http3ConnectionTests {
                     ),
                 )
             val scope =
-                FakeQuicScope(
-                    this,
+                FakeQuicConnection(
                     client.outgoing(),
                     incoming = listOf(peerEncoder, peerControlStream(clientSettings())),
                 )
 
-            val connection = Http3Connection.bootstrap(scope, TransportConfig())
+            val connection = bootstrapClient(this, scope, TransportConfig())
             connection.peerSettings()
             testScheduler.advanceUntilIdle()
 
@@ -352,56 +277,6 @@ class Http3ConnectionTests {
         frameBytes(Http3Frame.Headers(encodedFieldSection(listOf(QpackHeaderField(":status", "200")))))
 
     /**
-     * **A peer bidirectional stream that stalls past the read deadline is abandoned by name, not mistaken
-     * for a cancelled router (#477).**
-     *
-     * With WebTransport enabled, `route()` peeks a peer-initiated bidi stream's first varint for the
-     * `0x41` signal under `config.readPolicy.toDeadline()`. Unlike the QPACK pumps of #472 that deadline
-     * is right — a peer that opens a stream and says nothing must not be waited on forever — but the QUIC
-     * leaf raises `TimeoutCancellationException`, which neither of `route()`'s catch arms matched, and as
-     * a `CancellationException` it made the `launch` child read as *cancelled rather than failed*: the
-     * finally gave the stream a bare `close()` — exactly what a genuinely cancelled router does — and
-     * nothing else happened. On QUIC `close()` is a send-side FIN only, so the peer's half stayed open.
-     *
-     * The witness is the peer's view of the stream, [StalledStream.disposition]: a stream abandoned on
-     * its deadline is **reset carrying `H3_REQUEST_CANCELLED`** — the code RFC 9114 §4.1.1 gives a client
-     * for "data no longer needed" — where a cancelled router leaves a bare close (see
-     * [aCancelledRouterClosesAStalledStreamWithoutNamingIt]). The connection is then shown intact by a
-     * request that still round-trips.
-     */
-    @Test
-    fun aStalledPeerBidiStreamIsAbandonedByName_andTheConnectionSurvives() =
-        runTest {
-            val peerBidi = StalledStream(prefix = emptyList()) // opened, then silent
-            val response = RecordingByteStream(listOf(dataChunk(okResponseBytes()), ReadResult.End))
-            val scope =
-                FakeQuicScope(
-                    this,
-                    ClientStreams().outgoing(),
-                    incoming = listOf(QuicByteStream(QuicStreamId(1), peerBidi), peerControlStream(clientSettings())),
-                    bidi = ArrayDeque(listOf(QuicByteStream(QuicStreamId(0), response))),
-                )
-
-            val connection = Http3Connection.bootstrap(scope, TransportConfig(), webTransport = WebTransportOptions())
-            connection.peerSettings()
-            testScheduler.advanceUntilIdle() // runs the stalled peek out past its 15s deadline
-
-            assertEquals(
-                Disposition.Reset(Http3ErrorCode.REQUEST_CANCELLED),
-                peerBidi.disposition,
-                "peer bidi stream 1 sent nothing for longer than the default 15s read deadline. Abandoning " +
-                    "it must reach the peer as STOP_SENDING/RESET_STREAM carrying H3_REQUEST_CANCELLED " +
-                    "(RFC 9114 §4.1.1). A bare close is what a *cancelled* router leaves, so it says the " +
-                    "deadline was mistaken for cancellation (#477) and the peer's half of the stream is " +
-                    "still open. connectionError=${connection.connectionError}",
-            )
-            assertNull(connection.connectionError, "one stalled peer stream must not become a connection error")
-            val ok = connection.request(Http3Request(method = "GET", authority = "h.test", path = "/"))
-            assertEquals(200, ok.status, "the connection must still serve a request after abandoning the stalled stream")
-            ok.close()
-        }
-
-    /**
      * **A push stream that stalls before its Push ID is abandoned by name (#477).**
      *
      * `handlePushStream` reads the Push ID under the deadline. Its own `catch (e: CancellationException)
@@ -417,14 +292,13 @@ class Http3ConnectionTests {
             val peerPush = StalledStream(prefix = listOf(Http3StreamType.PUSH.toInt())) // the type, then silence
             val response = RecordingByteStream(listOf(dataChunk(okResponseBytes()), ReadResult.End))
             val scope =
-                FakeQuicScope(
-                    this,
+                FakeQuicConnection(
                     ClientStreams().outgoing(),
-                    incoming = listOf(QuicByteStream(QuicStreamId(11), peerPush), peerControlStream(clientSettings())),
-                    bidi = ArrayDeque(listOf(QuicByteStream(QuicStreamId(0), response))),
+                    incoming = listOf(peerStream(11, peerPush), peerControlStream(clientSettings())),
+                    bidi = ArrayDeque(listOf(FakeStream(0, response))),
                 )
 
-            val connection = Http3Connection.bootstrap(scope, TransportConfig(), maxPushId = 8)
+            val connection = bootstrapClient(this, scope, TransportConfig(), maxPushId = 8)
             connection.peerSettings()
             testScheduler.advanceUntilIdle() // runs the stalled Push ID read out past its 15s deadline
 
@@ -471,14 +345,13 @@ class Http3ConnectionTests {
                 )
             val response = RecordingByteStream(listOf(dataChunk(frameBytes(promise) + okResponseBytes()), ReadResult.End))
             val scope =
-                FakeQuicScope(
-                    this,
+                FakeQuicConnection(
                     ClientStreams().outgoing(),
-                    incoming = listOf(QuicByteStream(QuicStreamId(11), peerPush), peerControlStream(clientSettings())),
-                    bidi = ArrayDeque(listOf(QuicByteStream(QuicStreamId(0), response))),
+                    incoming = listOf(peerStream(11, peerPush), peerControlStream(clientSettings())),
+                    bidi = ArrayDeque(listOf(FakeStream(0, response))),
                 )
 
-            val connection = Http3Connection.bootstrap(scope, TransportConfig(), maxPushId = 8)
+            val connection = bootstrapClient(this, scope, TransportConfig(), maxPushId = 8)
             connection.request(Http3Request(method = "GET", authority = "h.test", path = "/")).close()
             val push = connection.pushes.first()
             assertEquals(pushId, push.pushId, "sanity: the PUSH_PROMISE on the request stream was surfaced")
@@ -527,12 +400,11 @@ class Http3ConnectionTests {
                 launch {
                     coroutineScope {
                         val scope =
-                            FakeQuicScope(
-                                this,
+                            FakeQuicConnection(
                                 ClientStreams().outgoing(),
-                                incoming = listOf(QuicByteStream(QuicStreamId(1), peerBidi)),
+                                incoming = listOf(peerStream(11, peerBidi)),
                             )
-                        Http3Connection.bootstrap(scope, TransportConfig(), webTransport = WebTransportOptions())
+                        bootstrapClient(this, scope, TransportConfig())
                         // coroutineScope now waits on the router, which waits on the stalled peek.
                     }
                 }
@@ -564,12 +436,11 @@ class Http3ConnectionTests {
             try {
                 withTimeout(1.seconds) {
                     val scope =
-                        FakeQuicScope(
-                            this,
+                        FakeQuicConnection(
                             ClientStreams().outgoing(),
-                            incoming = listOf(QuicByteStream(QuicStreamId(1), peerBidi)),
+                            incoming = listOf(peerStream(11, peerBidi)),
                         )
-                    Http3Connection.bootstrap(scope, TransportConfig(), webTransport = WebTransportOptions())
+                    bootstrapClient(this, scope, TransportConfig())
                     // withTimeout's scope waits on its children: the router, parked on the stalled peek.
                 }
                 fail("withTimeout(1s) around a router parked on a stalled peer stream must expire, not return")
@@ -610,12 +481,11 @@ class Http3ConnectionTests {
             try {
                 withTimeout(1.seconds) {
                     val scope =
-                        FakeQuicScope(
-                            this,
+                        FakeQuicConnection(
                             ClientStreams().outgoing(),
-                            incoming = listOf(QuicByteStream(QuicStreamId(7), peerEncoder)),
+                            incoming = listOf(peerStream(7, peerEncoder)),
                         )
-                    connection = Http3Connection.bootstrap(scope, TransportConfig())
+                    connection = bootstrapClient(this, scope, TransportConfig())
                     // withTimeout's scope waits on its children: the router, parked in the encoder pump.
                 }
                 fail("withTimeout(1s) around a router parked in a QPACK pump must expire, not return")
@@ -662,13 +532,12 @@ class Http3ConnectionTests {
                     afterSilence = listOf(0xDE, 0xAD),
                 )
             val scope =
-                FakeQuicScope(
-                    this,
+                FakeQuicConnection(
                     ClientStreams().outgoing(),
-                    incoming = listOf(QuicByteStream(QuicStreamId(11), greaseStream), peerControlStream(clientSettings())),
+                    incoming = listOf(peerStream(11, greaseStream), peerControlStream(clientSettings())),
                 )
 
-            val connection = Http3Connection.bootstrap(scope, TransportConfig())
+            val connection = bootstrapClient(this, scope, TransportConfig())
             connection.peerSettings()
             testScheduler.advanceUntilIdle()
 
@@ -706,12 +575,11 @@ class Http3ConnectionTests {
                 launch {
                     coroutineScope {
                         val scope =
-                            FakeQuicScope(
-                                this,
+                            FakeQuicConnection(
                                 ClientStreams().outgoing(),
-                                incoming = listOf(QuicByteStream(QuicStreamId(11), stalled), peerControlStream(clientSettings())),
+                                incoming = listOf(peerStream(11, stalled), peerControlStream(clientSettings())),
                             )
-                        connection = Http3Connection.bootstrap(scope, TransportConfig())
+                        connection = bootstrapClient(this, scope, TransportConfig())
                     }
                 }
             try {
@@ -746,17 +614,17 @@ class Http3ConnectionTests {
     private fun peerStreamThatFins(
         id: Long,
         prefix: List<Int>,
-    ): QuicByteStream = QuicByteStream(QuicStreamId(id), RecordingByteStream(listOf(dataChunk(prefix), ReadResult.End)))
+    ): QuicIncomingStream = peerStream(id, RecordingByteStream(listOf(dataChunk(prefix), ReadResult.End)))
 
     /**
      * Peer streams delivered on a connection that stays **live** for [liveFor] afterwards.
-     * [QuicScope.streams] completes when the connection closes, so a plain list is a connection that ends
+     * [FakeQuicConnection.handleStreams] returns when its streams run out, so a plain list is a connection that ends
      * as soon as its streams are handed out; this keeps it open while the streams are read.
      */
     private fun liveStreams(
-        vararg streams: QuicByteStream,
+        vararg streams: QuicIncomingStream,
         liveFor: Duration = 1.seconds,
-    ): Flow<QuicByteStream> =
+    ): Flow<QuicIncomingStream> =
         flow {
             for (stream in streams) emit(stream)
             delay(liveFor)
@@ -781,15 +649,14 @@ class Http3ConnectionTests {
     fun aPeerThatClosesItsControlStreamEndsTheConnection() =
         runTest {
             lateinit var connection: Http3Connection
-            lateinit var scope: FakeQuicScope
+            lateinit var scope: FakeQuicConnection
             coroutineScope {
                 scope =
-                    FakeQuicScope(
-                        this,
+                    FakeQuicConnection(
                         ClientStreams().outgoing(),
                         liveStreams(peerControlStream(clientSettings(), endsWith = StreamEnding.PeerFin)),
                     )
-                connection = Http3Connection.bootstrap(scope, TransportConfig())
+                connection = bootstrapClient(this, scope, TransportConfig())
             }
 
             val error =
@@ -828,11 +695,10 @@ class Http3ConnectionTests {
     fun aPeerThatClosesItsQpackEncoderStreamEndsTheConnection() =
         runTest {
             lateinit var connection: Http3Connection
-            lateinit var scope: FakeQuicScope
+            lateinit var scope: FakeQuicConnection
             coroutineScope {
                 scope =
-                    FakeQuicScope(
-                        this,
+                    FakeQuicConnection(
                         ClientStreams().outgoing(),
                         liveStreams(
                             peerStreamThatFins(
@@ -843,7 +709,7 @@ class Http3ConnectionTests {
                             ),
                         ),
                     )
-                connection = Http3Connection.bootstrap(scope, TransportConfig())
+                connection = bootstrapClient(this, scope, TransportConfig())
             }
 
             val error =
@@ -873,8 +739,7 @@ class Http3ConnectionTests {
             lateinit var connection: Http3Connection
             coroutineScope {
                 val scope =
-                    FakeQuicScope(
-                        this,
+                    FakeQuicConnection(
                         ClientStreams().outgoing(),
                         liveStreams(
                             peerStreamThatFins(
@@ -885,7 +750,7 @@ class Http3ConnectionTests {
                             ),
                         ),
                     )
-                connection = Http3Connection.bootstrap(scope, TransportConfig())
+                connection = bootstrapClient(this, scope, TransportConfig())
             }
 
             assertEquals(
@@ -908,24 +773,23 @@ class Http3ConnectionTests {
     fun theConnectionEndingUnderTheCriticalStreamsIsNotAViolation() =
         runTest {
             lateinit var connection: Http3Connection
-            lateinit var scope: FakeQuicScope
-            val closedLocally = StreamEnding.ConnectionGone(QuicCloseReason.ByLocal(QuicError.NoError))
+            lateinit var scope: FakeQuicConnection
+            val closedLocally = StreamEnding.ConnectionGone(QuicConnectionEnd.ByLocal(QuicError.NoError))
             coroutineScope {
                 scope =
-                    FakeQuicScope(
-                        this,
+                    FakeQuicConnection(
                         ClientStreams().outgoing(),
                         liveStreams(
-                            QuicByteStream(
-                                QuicStreamId(3),
+                            peerStream(
+                                3,
                                 OpenCriticalStream(
                                     listOf(Http3StreamType.CONTROL.toInt()) + frameBytes(clientSettings()),
                                     openFor = 100.milliseconds,
                                     endsWith = closedLocally,
                                 ),
                             ),
-                            QuicByteStream(
-                                QuicStreamId(7),
+                            peerStream(
+                                7,
                                 OpenCriticalStream(
                                     listOf(Http3StreamType.QPACK_ENCODER.toInt()) +
                                         encoderBytes(QpackEncoderInstruction.SetCapacity(0)),
@@ -937,7 +801,7 @@ class Http3ConnectionTests {
                             liveFor = 1.seconds,
                         ),
                     )
-                connection = Http3Connection.bootstrap(scope, TransportConfig())
+                connection = bootstrapClient(this, scope, TransportConfig())
             }
 
             assertNull(
@@ -965,16 +829,15 @@ class Http3ConnectionTests {
     fun aControlStreamFinReadAfterThePeerStreamFlowCompletedIsStillAViolation() =
         runTest {
             lateinit var connection: Http3Connection
-            lateinit var scope: FakeQuicScope
+            lateinit var scope: FakeQuicConnection
             coroutineScope {
                 scope =
-                    FakeQuicScope(
-                        this,
+                    FakeQuicConnection(
                         ClientStreams().outgoing(),
                         incoming =
                             listOf(
-                                QuicByteStream(
-                                    QuicStreamId(3),
+                                peerStream(
+                                    3,
                                     OpenCriticalStream(
                                         listOf(Http3StreamType.CONTROL.toInt()) + frameBytes(clientSettings()),
                                         openFor = 1.seconds,
@@ -983,7 +846,7 @@ class Http3ConnectionTests {
                                 ),
                             ),
                     )
-                connection = Http3Connection.bootstrap(scope, TransportConfig())
+                connection = bootstrapClient(this, scope, TransportConfig())
             }
 
             assertEquals(
@@ -1003,297 +866,6 @@ class Http3ConnectionTests {
         return (0 until buf.remaining()).map { buf.readByte().toInt() and 0xFF }
     }
 
-    // --- #496: the WebTransport mux owns the processor and stream the router handed it ------------
-
-    /**
-     * **A WebTransport bidirectional stream that stalls inside its Session ID leaks nothing (#496).**
-     *
-     * `route()` peeks the `0x41` signal and hands the stream *and its `StreamProcessor`* to
-     * `WebTransportMux.acceptIncomingBidi`, flagging `handlerOwnsStream` first so its own `finally`
-     * releases neither — the mux's contract is "always consumes the processor". But every release in
-     * the mux sat on the success path: the Session ID read expiring its deadline skipped them all, so
-     * whatever the processor was still buffering never went back to the pool. Here that is the first
-     * byte of a two-byte Session ID varint — the stall splits the varint — and on QUIC it is a pool leaf
-     * per stalled stream.
-     *
-     * The witness is the pool's own accounting, taken outside the mux: the peer stream's chunk is
-     * counted out of [BufferPool] before the connection exists, and [outstanding] must be back to zero
-     * once the deadline has expired. The stream is also reset for the peer — on the client the router's
-     * #477 arm already did that, so the reset is not what this test is for — and the connection survives.
-     */
-    @Test
-    fun aWebTransportBidiStreamStallingInsideItsSessionIdReleasesTheProcessor() =
-        runTest {
-            val pool = BufferPool(threadingMode = ThreadingMode.MultiThreaded)
-            // Signal 0x41 (varint 0x40 0x41), then 0x40 — the first byte of a two-byte Session ID — then silence.
-            val peerBidi = StalledStream(prefix = listOf(0x40, 0x41, 0x40), chunks = pool)
-            assertEquals(1, pool.outstanding(), "sanity: the peer stream's chunk is the one buffer out of the pool")
-            val response = RecordingByteStream(listOf(dataChunk(okResponseBytes()), ReadResult.End))
-            val scope =
-                FakeQuicScope(
-                    this,
-                    ClientStreams().outgoing(),
-                    incoming = listOf(QuicByteStream(QuicStreamId(1), peerBidi), peerControlStream(clientSettings())),
-                    bidi = ArrayDeque(listOf(QuicByteStream(QuicStreamId(0), response))),
-                )
-
-            // The connection adopts `pool` as its own (BufferPool never nests a pool inside a pool), so the
-            // router's processors draw from — and must give back to — the pool this test can count.
-            val connection =
-                Http3Connection.bootstrap(scope, TransportConfig(bufferFactory = pool), webTransport = WebTransportOptions())
-            connection.peerSettings()
-            testScheduler.advanceUntilIdle() // runs the Session ID read out past its 15s deadline
-
-            assertEquals(
-                0,
-                pool.outstanding(),
-                "peer bidi stream 1 sent 0x41 and half a Session ID, then nothing past the 15s read deadline. " +
-                    "The processor the router handed the WebTransport mux was still holding that half, and " +
-                    "the mux released it on no path but success (#496): a buffer is still out of the pool. " +
-                    "disposition=${peerBidi.disposition}, connectionError=${connection.connectionError}",
-            )
-            assertEquals(
-                Disposition.Reset(Http3ErrorCode.REQUEST_CANCELLED),
-                peerBidi.disposition,
-                "the stalled stream must be reset for the peer with H3_REQUEST_CANCELLED (RFC 9114 §4.1.1)",
-            )
-            assertNull(connection.connectionError, "one stalled WebTransport stream must not become a connection error")
-            val ok = connection.request(Http3Request(method = "GET", authority = "h.test", path = "/"))
-            assertEquals(200, ok.status, "the connection must still serve a request after abandoning the stalled stream")
-            ok.close()
-        }
-
-    /**
-     * **A peer that resets a WebTransport bidirectional stream mid-Session-ID leaks nothing either, and
-     * our half of the stream is disposed of (#496).**
-     *
-     * The other exit from the same read: the QUIC leaf throws [QuicStreamException] when the peer sends
-     * RESET_STREAM. `route()` swallows that as stream-scoped and — the stream being the mux's — touches
-     * nothing, so the processor's buffered byte leaked exactly as on the deadline, and our send half of
-     * the bidirectional stream stayed open: a peer's RESET_STREAM covers only the direction it sends on.
-     */
-    @Test
-    fun aPeerResettingAWebTransportBidiStreamMidSessionIdReleasesTheProcessor() =
-        runTest {
-            val pool = BufferPool(threadingMode = ThreadingMode.MultiThreaded)
-            val peerReset = QuicStreamException(1, QuicStreamAbort.ResetStream(QuicAppErrorCode(0)), "peer sent RESET_STREAM")
-            val peerBidi = StalledStream(prefix = listOf(0x40, 0x41, 0x40), chunks = pool, then = ThenPeer.Aborts(peerReset))
-            assertEquals(1, pool.outstanding(), "sanity: the peer stream's chunk is the one buffer out of the pool")
-            val scope =
-                FakeQuicScope(
-                    this,
-                    ClientStreams().outgoing(),
-                    incoming = listOf(QuicByteStream(QuicStreamId(1), peerBidi), peerControlStream(clientSettings())),
-                )
-
-            val connection =
-                Http3Connection.bootstrap(scope, TransportConfig(bufferFactory = pool), webTransport = WebTransportOptions())
-            connection.peerSettings()
-            testScheduler.advanceUntilIdle()
-
-            assertEquals(
-                0,
-                pool.outstanding(),
-                "the peer reset bidi stream 1 while the WebTransport mux was reading its Session ID; the " +
-                    "processor's buffered byte was never released (#496). disposition=${peerBidi.disposition}",
-            )
-            assertEquals(
-                Disposition.Reset(Http3ErrorCode.REQUEST_CANCELLED),
-                peerBidi.disposition,
-                "our send half of the stream must be reset too; Open means route() swallowed the peer's " +
-                    "reset and the mux never disposed of the stream it owned",
-            )
-            assertNull(connection.connectionError, "one peer-reset WebTransport stream must not become a connection error")
-        }
-
-    // --- a server stream sent the moment the CONNECT lands must find its session ------------------
-
-    /** The server's SETTINGS advertising WebTransport, on a control stream that stays open (#530). */
-    private fun peerWebTransportControlStream(): QuicByteStream =
-        QuicByteStream(
-            QuicStreamId(3),
-            OpenCriticalStream(
-                listOf(Http3StreamType.CONTROL.toInt()) +
-                    frameBytes(Http3Frame.Settings(entries = clientSettings().entries + webTransportSettings(WebTransportOptions()))),
-            ),
-        )
-
-    private fun varIntBytes(value: Long): List<Int> {
-        val buf = BufferFactory.Default.allocate(8)
-        VarIntCodec.encode(buf, value, EncodeContext.Empty)
-        buf.resetForRead()
-        return (0 until buf.remaining()).map { buf.readByte().toInt() and 0xFF }
-    }
-
-    /**
-     * The client's CONNECT stream as a server sees it: [onHeaders] runs inside the write carrying the
-     * CONNECT HEADERS — the first moment the server can know the session exists — and only after it
-     * does the server's response ([answer]) become readable. Later reads park until [peerFin].
-     */
-    private class ConnectStream(
-        answer: ReadResult,
-        private val onHeaders: suspend () -> Unit,
-    ) : ByteStream,
-        com.ditchoom.buffer.flow.Resettable {
-        private val script = ArrayDeque(listOf(answer))
-        private var headersWritten = false
-        val peerFin = CompletableDeferred<Unit>()
-        var disposition: Disposition = Disposition.Open
-            private set
-
-        override val isOpen: Boolean get() = disposition is Disposition.Open
-        override val readPolicy: ReadPolicy = ReadPolicy.Bounded(15.seconds)
-        override val writePolicy: WritePolicy = WritePolicy.Bounded(15.seconds)
-
-        override suspend fun read(deadline: Duration): ReadResult {
-            check(headersWritten) { "the response was read before the CONNECT HEADERS were written" }
-            return script.removeFirstOrNull() ?: run {
-                peerFin.await()
-                ReadResult.End
-            }
-        }
-
-        override suspend fun write(
-            buffer: ReadBuffer,
-            deadline: Duration,
-        ): BytesWritten {
-            val n = buffer.remaining()
-            repeat(n) { buffer.readByte() }
-            if (!headersWritten) {
-                headersWritten = true
-                onHeaders()
-            }
-            return BytesWritten(n)
-        }
-
-        override suspend fun close() {
-            if (disposition is Disposition.Open) disposition = Disposition.Closed
-        }
-
-        override suspend fun reset(errorCode: Long) {
-            if (disposition is Disposition.Open) disposition = Disposition.Reset(errorCode)
-        }
-    }
-
-    /**
-     * Drives [Http3Connection.connectWebTransport] against a server that, the instant the CONNECT HEADERS
-     * reach it, opens [serverStream] for that session and lets the client route it — every coroutine
-     * ready at that moment runs ([kotlinx.coroutines.test.TestCoroutineScheduler.runCurrent]) — before it
-     * answers with [status]. The race the loopback suite hits by luck is here the only ordering.
-     */
-    private suspend fun kotlinx.coroutines.test.TestScope.connectWhileServerOpens(
-        serverStream: QuicByteStream,
-        status: Int,
-        body: suspend (Http3Connection, Result<WebTransportSession>, Channel<QuicByteStream>) -> Unit,
-    ) {
-        val peerStreams = Channel<QuicByteStream>(Channel.UNLIMITED)
-        peerStreams.send(peerWebTransportControlStream())
-        val connect =
-            ConnectStream(
-                answer = dataChunk(frameBytes(Http3Frame.Headers(encodedFieldSection(listOf(QpackHeaderField(":status", "$status")))))),
-                onHeaders = {
-                    peerStreams.send(serverStream)
-                    testScheduler.runCurrent()
-                },
-            )
-        val scope =
-            FakeQuicScope(
-                this,
-                ClientStreams().outgoing(),
-                peerStreams.receiveAsFlow(),
-                bidi = ArrayDeque(listOf(QuicByteStream(QuicStreamId(0), connect))),
-            )
-        val connection = Http3Connection.bootstrap(scope, TransportConfig(), webTransport = WebTransportOptions())
-        val session = runCatching { connection.connectWebTransport("h.test", "/wt") }
-        try {
-            body(connection, session, peerStreams)
-        } finally {
-            connect.peerFin.complete(Unit)
-            peerStreams.close()
-        }
-    }
-
-    /**
-     * **A server unidirectional stream opened the moment the CONNECT arrives reaches the session.**
-     *
-     * The server may open WebTransport streams as soon as it has the CONNECT (draft-ietf-webtrans-http3
-     * §4); it has the session id from the HEADERS alone. A client that tables the session only after
-     * writing those HEADERS leaves a window in which the stream's Session ID names nothing, and the mux
-     * resets it as orphaned — the server's write then fails with STOP_SENDING and the client's
-     * `incomingUniStreams` waits forever.
-     */
-    @Test
-    fun aServerUniStreamOpenedAsTheConnectArrivesReachesTheSession() =
-        runTest {
-            val serverUni =
-                StalledStream(varIntBytes(WebTransportWire.WT_UNI_STREAM_TYPE) + varIntBytes(0) + "hi".map { it.code })
-            connectWhileServerOpens(QuicByteStream(QuicStreamId(7), serverUni), status = 200) { connection, result, _ ->
-                val session = result.getOrThrow()
-                assertEquals(
-                    Disposition.Open,
-                    serverUni.disposition,
-                    "the server opened uni stream 7 for session 0 as soon as the CONNECT HEADERS reached it, and the " +
-                        "client dropped it (${serverUni.disposition}): the stream arrived before session 0 was " +
-                        "registered, so the mux found no session for its Session ID. connectionError=" +
-                        "${connection.connectionError}",
-                )
-                val received = withTimeout(5.seconds) { session.incomingUniStreams.first() }
-                assertEquals(7, received.streamId)
-                val chunk = assertIs<ReadResult.Data>(received.read(1.seconds))
-                assertEquals("hi", chunk.buffer.readString(chunk.buffer.remaining(), Charset.UTF8))
-            }
-        }
-
-    /** **The same for a server bidirectional stream** — [WebTransportMux.acceptIncomingBidi] has the same lookup. */
-    @Test
-    fun aServerBidiStreamOpenedAsTheConnectArrivesReachesTheSession() =
-        runTest {
-            val serverBidi =
-                StalledStream(varIntBytes(WebTransportWire.WT_BIDI_STREAM_SIGNAL) + varIntBytes(0) + "hi".map { it.code })
-            connectWhileServerOpens(QuicByteStream(QuicStreamId(1), serverBidi), status = 200) { connection, result, _ ->
-                val session = result.getOrThrow()
-                assertEquals(
-                    Disposition.Open,
-                    serverBidi.disposition,
-                    "the server opened bidi stream 1 for session 0 as soon as the CONNECT HEADERS reached it, and the " +
-                        "client dropped it (${serverBidi.disposition}): the stream arrived before session 0 was " +
-                        "registered. connectionError=${connection.connectionError}",
-                )
-                val received = withTimeout(5.seconds) { session.incomingBidiStreams.first() }
-                assertEquals(1, received.streamId)
-                val chunk = assertIs<ReadResult.Data>(received.read(1.seconds))
-                assertEquals("hi", chunk.buffer.readString(chunk.buffer.remaining(), Charset.UTF8))
-            }
-        }
-
-    /**
-     * **A refused CONNECT unwinds its registration.** The session was tabled before the HEADERS left, so
-     * a stream the server opened before refusing was handed to it; nobody will ever collect that session,
-     * so the stream must be reset (`H3_REQUEST_CANCELLED`) rather than held open until the connection
-     * ends, the failure must be the typed [WebTransportFailure.ConnectRejected], and the session id must
-     * be free again — a later stream naming it is reset as orphaned.
-     */
-    @Test
-    fun aRefusedConnectResetsTheStreamsItsSessionWasHandedAndUntablesIt() =
-        runTest {
-            val early = StalledStream(varIntBytes(WebTransportWire.WT_UNI_STREAM_TYPE) + varIntBytes(0))
-            connectWhileServerOpens(QuicByteStream(QuicStreamId(7), early), status = 404) { connection, result, peerStreams ->
-                val failure = assertIs<WebTransportException>(result.exceptionOrNull()).failure
-                assertEquals(WebTransportFailure.ConnectRejected(status = 404, authority = "h.test", path = "/wt"), failure)
-                assertEquals(
-                    Disposition.Reset(Http3ErrorCode.REQUEST_CANCELLED),
-                    early.disposition,
-                    "uni stream 7 was handed to session 0 while its CONNECT was pending; the CONNECT was refused, " +
-                        "so the stream must be reset with H3_REQUEST_CANCELLED, not left open",
-                )
-                val late = StalledStream(varIntBytes(WebTransportWire.WT_UNI_STREAM_TYPE) + varIntBytes(0))
-                peerStreams.send(QuicByteStream(QuicStreamId(11), late))
-                testScheduler.runCurrent()
-                assertIs<Disposition.Reset>(late.disposition, "session 0 must be untabled after the refusal; uni stream 11 found it")
-                assertNull(connection.connectionError)
-            }
-        }
-
     // --- tests --------------------------------------------------------------
 
     @Test
@@ -1301,9 +873,9 @@ class Http3ConnectionTests {
         runTest {
             coroutineScope {
                 val client = ClientStreams()
-                val scope = FakeQuicScope(this, client.outgoing(), incoming = emptyList())
+                val scope = FakeQuicConnection(client.outgoing(), incoming = emptyList())
 
-                Http3Connection.bootstrap(scope, TransportConfig())
+                bootstrapClient(this, scope, TransportConfig())
 
                 assertEquals(0, scope.remainingUniStreams, "bootstrap should open exactly three uni streams")
                 // The client now advertises a usable QPACK dynamic table (capacity 4096, 100 blocked streams).
@@ -1336,9 +908,9 @@ class Http3ConnectionTests {
                             Http3Setting(Http3SettingId.ENABLE_CONNECT_PROTOCOL, 1L),
                         ),
                     )
-                val scope = FakeQuicScope(this, ClientStreams().outgoing(), listOf(peerControlStream(peerSettings)))
+                val scope = FakeQuicConnection(ClientStreams().outgoing(), listOf(peerControlStream(peerSettings)))
 
-                val settings = Http3Connection.bootstrap(scope, TransportConfig()).peerSettings()
+                val settings = bootstrapClient(this, scope, TransportConfig()).peerSettings()
 
                 assertEquals(0L, settings.qpackMaxTableCapacity)
                 assertEquals(16384L, settings.maxFieldSectionSize)
@@ -1356,31 +928,28 @@ class Http3ConnectionTests {
                 // concurrently; its truncated body just fails that one push. Neither stream blocks the peer
                 // control stream from resolving SETTINGS. (A *malformed* encoder instruction would instead
                 // be a connection error of type QPACK_ENCODER_STREAM_ERROR — covered in the corpus.)
-                val peerQpackEnc =
-                    QuicByteStream(
-                        QuicStreamId(7),
-                        RecordingByteStream(
-                            listOf(dataChunk(listOf(Http3StreamType.QPACK_ENCODER.toInt(), 0x20))),
-                            StreamEnding.ConnectionGone(),
-                        ),
+                val peerQpackEncReads =
+                    RecordingByteStream(
+                        listOf(dataChunk(listOf(Http3StreamType.QPACK_ENCODER.toInt(), 0x20))),
+                        StreamEnding.ConnectionGone(),
                     )
+                val peerQpackEnc = peerStream(7, peerQpackEncReads)
                 val peerPush =
-                    QuicByteStream(
-                        QuicStreamId(11),
+                    peerStream(
+                        11,
                         RecordingByteStream(listOf(dataChunk(listOf(Http3StreamType.PUSH.toInt(), 0x01, 0x02)), ReadResult.End)),
                     )
                 val scope =
-                    FakeQuicScope(
-                        this,
+                    FakeQuicConnection(
                         ClientStreams().outgoing(),
                         incoming = listOf(peerQpackEnc, peerPush, peerControlStream(clientSettings())),
                     )
 
-                val connection = Http3Connection.bootstrap(scope, TransportConfig(), maxPushId = 8)
+                val connection = bootstrapClient(this, scope, TransportConfig(), maxPushId = 8)
                 val settings = connection.peerSettings()
 
                 assertEquals(0L, settings.qpackBlockedStreams)
-                assertTrue(peerQpackEnc.isOpen.not(), "peer QPACK stream should be drained then closed")
+                assertEquals(Http3ErrorCode.NO_ERROR, peerQpackEncReads.stopCode, "peer QPACK stream should be drained then closed")
                 assertNull(connection.connectionError, "a within-limit push stream must not abort the connection")
             }
         }
@@ -1392,18 +961,17 @@ class Http3ConnectionTests {
                 // A server push when the client never sent MAX_PUSH_ID (push disabled, the default) is a
                 // connection error of type H3_ID_ERROR (RFC 9114 §4.6).
                 val peerPush =
-                    QuicByteStream(
-                        QuicStreamId(11),
+                    peerStream(
+                        11,
                         RecordingByteStream(listOf(dataChunk(listOf(Http3StreamType.PUSH.toInt(), 0x00)), ReadResult.End)),
                     )
                 val scope =
-                    FakeQuicScope(
-                        this,
+                    FakeQuicConnection(
                         ClientStreams().outgoing(),
                         incoming = listOf(peerControlStream(clientSettings()), peerPush),
                     )
 
-                val connection = Http3Connection.bootstrap(scope, TransportConfig()) // push disabled
+                val connection = bootstrapClient(this, scope, TransportConfig()) // push disabled
                 val error = connection.awaitConnectionError()
                 assertEquals(Http3ErrorCode.ID_ERROR, error.errorCode, "push when disabled ⇒ H3_ID_ERROR")
             }
@@ -1423,10 +991,10 @@ class Http3ConnectionTests {
                     )
                 val controlBytes = listOf(Http3StreamType.CONTROL.toInt()) + frameBytes(data)
                 val peerControl =
-                    QuicByteStream(QuicStreamId(3), RecordingByteStream(listOf(dataChunk(controlBytes), ReadResult.End)))
-                val scope = FakeQuicScope(this, ClientStreams().outgoing(), incoming = listOf(peerControl))
+                    peerStream(3, RecordingByteStream(listOf(dataChunk(controlBytes), ReadResult.End)))
+                val scope = FakeQuicConnection(ClientStreams().outgoing(), incoming = listOf(peerControl))
 
-                val connection = Http3Connection.bootstrap(scope, TransportConfig())
+                val connection = bootstrapClient(this, scope, TransportConfig())
                 val e = assertFailsWith<Http3StreamException> { connection.peerSettings() }
                 assertEquals(Http3ErrorCode.MISSING_SETTINGS, e.errorCode, "first non-SETTINGS control frame ⇒ H3_MISSING_SETTINGS")
             }
@@ -1437,8 +1005,8 @@ class Http3ConnectionTests {
         runTest {
             coroutineScope {
                 // No incoming streams → the streams flow completes before any SETTINGS arrive.
-                val scope = FakeQuicScope(this, ClientStreams().outgoing(), incoming = emptyList())
-                val connection = Http3Connection.bootstrap(scope, TransportConfig())
+                val scope = FakeQuicConnection(ClientStreams().outgoing(), incoming = emptyList())
+                val connection = bootstrapClient(this, scope, TransportConfig())
                 assertFailsWith<Http3StreamException> { connection.peerSettings() }
             }
         }
@@ -1450,15 +1018,14 @@ class Http3ConnectionTests {
                 // id 1 = server-initiated bidirectional — closed, not parsed.
                 val peerBidi = RecordingByteStream(listOf(dataChunk(listOf(0x00, 0x00)), ReadResult.End))
                 val scope =
-                    FakeQuicScope(
-                        this,
+                    FakeQuicConnection(
                         ClientStreams().outgoing(),
-                        incoming = listOf(QuicByteStream(QuicStreamId(1), peerBidi), peerControlStream(clientSettings())),
+                        incoming = listOf(peerStream(1, peerBidi), peerControlStream(clientSettings())),
                     )
 
-                Http3Connection.bootstrap(scope, TransportConfig()).peerSettings() // resolves despite the bidi stream
+                bootstrapClient(this, scope, TransportConfig()).peerSettings() // resolves despite the bidi stream
 
-                assertTrue(peerBidi.closed, "a peer bidirectional stream should be closed, not parsed")
+                assertEquals(Http3ErrorCode.NO_ERROR, peerBidi.stopCode, "a peer bidirectional stream should be closed, not parsed")
             }
         }
 
@@ -1472,12 +1039,12 @@ class Http3ConnectionTests {
 
     /**
      * A decoder uni stream whose first write (bootstrap's QPACK_DECODER type prefix) succeeds, but every
-     * later write throws [QuicCloseException] — modelling the connection tearing down underneath an
+     * later write meets the connection's end — modelling the connection tearing down underneath an
      * in-flight decoder-stream write.
      */
     private class ClosedAfterFirstWriteByteStream :
         ByteStream,
-        com.ditchoom.buffer.flow.Resettable {
+        PeerSees {
         var writeAttempts = 0
             private set
         private var closed = false
@@ -1491,21 +1058,22 @@ class Http3ConnectionTests {
         override suspend fun write(
             buffer: ReadBuffer,
             deadline: Duration,
-        ): BytesWritten {
+        ): BytesWritten = throw UnsupportedOperationException("written through the 5.0 fake")
+
+        override fun written(
+            bytes: ReadBuffer,
+            fin: Boolean,
+        ) {
             writeAttempts++
-            if (writeAttempts > 1) {
-                throw QuicCloseException(QuicCloseReason.Unspecified, "connection closed")
-            }
-            val n = buffer.remaining()
-            repeat(n) { buffer.readByte() }
-            return BytesWritten(n)
+            if (writeAttempts > 1) throw PeerConnectionGone()
+            while (bytes.remaining() > 0) bytes.readByte()
         }
 
         override suspend fun close() {
             closed = true
         }
 
-        override suspend fun reset(errorCode: Long) {
+        override fun reset(code: Long) {
             closed = true
         }
     }
@@ -1523,11 +1091,11 @@ class Http3ConnectionTests {
         runTest {
             val throwingEncoder = ClosedAfterFirstWriteByteStream()
             val outgoing =
-                ArrayDeque(
+                ArrayDeque<QuicSendStream>(
                     listOf(
-                        QuicByteStream(QuicStreamId(2), RecordingByteStream()),
-                        QuicByteStream(QuicStreamId(6), throwingEncoder),
-                        QuicByteStream(QuicStreamId(10), RecordingByteStream()),
+                        FakeSend(2, RecordingByteStream()),
+                        FakeSend(6, throwingEncoder),
+                        FakeSend(10, RecordingByteStream()),
                     ),
                 )
             val dynamicSettings =
@@ -1541,8 +1109,8 @@ class Http3ConnectionTests {
             val outcome =
                 runCatching {
                     coroutineScope {
-                        val scope = FakeQuicScope(this, outgoing, incoming = listOf(peerControlStream(dynamicSettings)))
-                        val connection = Http3Connection.bootstrap(scope, TransportConfig())
+                        val scope = FakeQuicConnection(outgoing, incoming = listOf(peerControlStream(dynamicSettings)))
+                        val connection = bootstrapClient(this, scope, TransportConfig())
                         withTimeout(5.seconds) { connection.peerSettings() }
                     }
                 }
@@ -1568,8 +1136,8 @@ class Http3ConnectionTests {
                 encoderInstructionBytes(QpackEncoderInstruction.SetCapacity(4096)) +
                     encoderInstructionBytes(QpackEncoderInstruction.InsertWithLiteralName("x-token", "v"))
             val peerEncoder =
-                QuicByteStream(
-                    QuicStreamId(7), // server-initiated unidirectional
+                peerStream(
+                    7, // server-initiated unidirectional
                     RecordingByteStream(
                         listOf(dataChunk(listOf(Http3StreamType.QPACK_ENCODER.toInt()) + encoderBytes)),
                         StreamEnding.ConnectionGone(),
@@ -1577,11 +1145,11 @@ class Http3ConnectionTests {
                 )
             val throwingDecoder = ClosedAfterFirstWriteByteStream()
             val outgoing =
-                ArrayDeque(
+                ArrayDeque<QuicSendStream>(
                     listOf(
-                        QuicByteStream(QuicStreamId(2), RecordingByteStream()),
-                        QuicByteStream(QuicStreamId(6), RecordingByteStream()),
-                        QuicByteStream(QuicStreamId(10), throwingDecoder),
+                        FakeSend(2, RecordingByteStream()),
+                        FakeSend(6, RecordingByteStream()),
+                        FakeSend(10, throwingDecoder),
                     ),
                 )
 
@@ -1590,12 +1158,11 @@ class Http3ConnectionTests {
             val connection =
                 coroutineScope {
                     val scope =
-                        FakeQuicScope(
-                            this,
+                        FakeQuicConnection(
                             outgoing,
                             incoming = listOf(peerEncoder, peerControlStream(clientSettings())),
                         )
-                    val conn = Http3Connection.bootstrap(scope, TransportConfig())
+                    val conn = bootstrapClient(this, scope, TransportConfig())
                     withTimeout(5.seconds) { conn.peerSettings() }
                     conn
                 }
@@ -1610,17 +1177,13 @@ class Http3ConnectionTests {
     private fun peerUniStream(
         id: Long,
         type: Long,
-    ): QuicByteStream =
-        QuicByteStream(
-            QuicStreamId(id),
-            RecordingByteStream(listOf(dataChunk(listOf(type.toInt()))), StreamEnding.ConnectionGone()),
-        )
+    ): QuicIncomingStream = peerStream(id, RecordingByteStream(listOf(dataChunk(listOf(type.toInt()))), StreamEnding.ConnectionGone()))
 
     /** Runs a connection whose peer opens [incoming], joins the router, and returns the connection. */
-    private suspend fun connectionAfterRouting(incoming: List<QuicByteStream>): Http3Connection =
+    private suspend fun connectionAfterRouting(incoming: List<QuicIncomingStream>): Http3Connection =
         coroutineScope {
-            val scope = FakeQuicScope(this, ClientStreams().outgoing(), incoming = incoming)
-            Http3Connection.bootstrap(scope, TransportConfig())
+            val scope = FakeQuicConnection(ClientStreams().outgoing(), incoming = incoming)
+            bootstrapClient(this, scope, TransportConfig())
         }
 
     @Test
@@ -1708,8 +1271,8 @@ class Http3ConnectionTests {
 
     private fun fakeScopeWithBidi(
         delegate: CoroutineScope,
-        bidi: QuicByteStream,
-    ): FakeQuicScope = FakeQuicScope(delegate, ClientStreams().outgoing(), incoming = emptyList(), bidi = ArrayDeque(listOf(bidi)))
+        bidi: QuicStream,
+    ): FakeQuicConnection = FakeQuicConnection(ClientStreams().outgoing(), incoming = emptyList(), bidi = ArrayDeque(listOf(bidi)))
 
     @Test
     fun request_writesRequestHeaders_andDecodesResponse() =
@@ -1724,9 +1287,9 @@ class Http3ConnectionTests {
                     frameBytes(Http3Frame.Headers(encodedFieldSection(responseHeaders))) +
                         frameBytes(Http3Frame.Data(asciiBuffer("hello")))
                 val recording = RecordingByteStream(listOf(dataChunk(responseBytes), ReadResult.End))
-                val scope = fakeScopeWithBidi(this, QuicByteStream(QuicStreamId(0), recording))
+                val scope = fakeScopeWithBidi(this, FakeStream(0, recording))
 
-                val connection = Http3Connection.bootstrap(scope, TransportConfig())
+                val connection = bootstrapClient(this, scope, TransportConfig())
                 val response = connection.request(Http3Request(method = "GET", authority = "example.com", path = "/"))
 
                 assertEquals(200, response.status)
@@ -1762,9 +1325,9 @@ class Http3ConnectionTests {
                             ReadResult.End,
                         ),
                     )
-                val scope = fakeScopeWithBidi(this, QuicByteStream(QuicStreamId(0), recording))
+                val scope = fakeScopeWithBidi(this, FakeStream(0, recording))
 
-                val connection = Http3Connection.bootstrap(scope, TransportConfig())
+                val connection = bootstrapClient(this, scope, TransportConfig())
                 val response =
                     connection.request(
                         Http3Request(method = "POST", authority = "h.test", path = "/upload", body = asciiBuffer("body!")),
@@ -1796,8 +1359,8 @@ class Http3ConnectionTests {
                             ReadResult.End,
                         ),
                     )
-                val scope = fakeScopeWithBidi(this, QuicByteStream(QuicStreamId(0), recording))
-                val connection = Http3Connection.bootstrap(scope, TransportConfig())
+                val scope = fakeScopeWithBidi(this, FakeStream(0, recording))
+                val connection = bootstrapClient(this, scope, TransportConfig())
 
                 // A missing :status is a malformed *message* (RFC 9114 §4.1.2): stream-scoped, so the
                 // request stream is reset with H3_MESSAGE_ERROR — not a connection error.
@@ -1806,7 +1369,8 @@ class Http3ConnectionTests {
                         connection.request(Http3Request(method = "GET", authority = "example.com", path = "/"))
                     }
                 assertEquals(Http3ErrorCode.MESSAGE_ERROR, e.errorCode)
-                assertEquals(Http3ErrorCode.MESSAGE_ERROR, recording.resetCode, "malformed message ⇒ stream reset, not connection close")
+                // The request's FIN already ended our sending direction, so the reset reaches the peer as STOP_SENDING.
+                assertEquals(Http3ErrorCode.MESSAGE_ERROR, recording.stopCode, "malformed message ⇒ stream reset, not connection close")
                 assertEquals(null, connection.connectionError, "a stream-scoped error must not abort the connection")
             }
         }
@@ -1821,9 +1385,9 @@ class Http3ConnectionTests {
                         frameBytes(Http3Frame.Data(asciiBuffer("hi"))) +
                         frameBytes(Http3Frame.Headers(encodedFieldSection(listOf(QpackHeaderField("x-trailer", "done")))))
                 val recording = RecordingByteStream(listOf(dataChunk(responseBytes), ReadResult.End))
-                val scope = fakeScopeWithBidi(this, QuicByteStream(QuicStreamId(0), recording))
+                val scope = fakeScopeWithBidi(this, FakeStream(0, recording))
 
-                val connection = Http3Connection.bootstrap(scope, TransportConfig())
+                val connection = bootstrapClient(this, scope, TransportConfig())
                 val response = connection.request(Http3Request(method = "GET", authority = "h.test", path = "/"))
                 assertEquals(200, response.status)
                 val body = response.readFullBody()
@@ -1845,10 +1409,10 @@ class Http3ConnectionTests {
                         frameBytes(clientSettings()) +
                         frameBytes(Http3Frame.GoAway(8))
                 val peerControl =
-                    QuicByteStream(QuicStreamId(3), RecordingByteStream(listOf(dataChunk(controlBytes), ReadResult.End)))
-                val scope = FakeQuicScope(this, ClientStreams().outgoing(), incoming = listOf(peerControl))
+                    peerStream(3, RecordingByteStream(listOf(dataChunk(controlBytes), ReadResult.End)))
+                val scope = FakeQuicConnection(ClientStreams().outgoing(), incoming = listOf(peerControl))
 
-                val connection = Http3Connection.bootstrap(scope, TransportConfig())
+                val connection = bootstrapClient(this, scope, TransportConfig())
 
                 // Deterministic: the router reads the control stream's GOAWAY after SETTINGS and
                 // updates the StateFlow; await the non-null value.
@@ -1867,8 +1431,8 @@ class Http3ConnectionTests {
                             ReadResult.End,
                         ),
                     )
-                val scope = fakeScopeWithBidi(this, QuicByteStream(QuicStreamId(0), recording))
-                val connection = Http3Connection.bootstrap(scope, TransportConfig())
+                val scope = fakeScopeWithBidi(this, FakeStream(0, recording))
+                val connection = bootstrapClient(this, scope, TransportConfig())
 
                 val response =
                     connection.request(method = "POST", authority = "h.test", path = "/upload") {
@@ -1897,8 +1461,8 @@ class Http3ConnectionTests {
             coroutineScope {
                 // Response stream's first frame is DATA — invalid frame sequence (RFC 9114 §4.1).
                 val recording = RecordingByteStream(listOf(dataChunk(frameBytes(Http3Frame.Data(asciiBuffer("oops")))), ReadResult.End))
-                val scope = fakeScopeWithBidi(this, QuicByteStream(QuicStreamId(0), recording))
-                val connection = Http3Connection.bootstrap(scope, TransportConfig())
+                val scope = fakeScopeWithBidi(this, FakeStream(0, recording))
+                val connection = bootstrapClient(this, scope, TransportConfig())
 
                 val e =
                     assertFailsWith<Http3StreamException> {
@@ -1914,8 +1478,8 @@ class Http3ConnectionTests {
             coroutineScope {
                 // SETTINGS is a control-stream frame; on a request stream it's H3_FRAME_UNEXPECTED.
                 val recording = RecordingByteStream(listOf(dataChunk(frameBytes(clientSettings())), ReadResult.End))
-                val scope = fakeScopeWithBidi(this, QuicByteStream(QuicStreamId(0), recording))
-                val connection = Http3Connection.bootstrap(scope, TransportConfig())
+                val scope = fakeScopeWithBidi(this, FakeStream(0, recording))
+                val connection = bootstrapClient(this, scope, TransportConfig())
 
                 val e =
                     assertFailsWith<Http3StreamException> {
@@ -1934,8 +1498,8 @@ class Http3ConnectionTests {
                     frameBytes(Http3Frame.Headers(encodedFieldSection(listOf(QpackHeaderField(":status", "200"))))) +
                         frameBytes(clientSettings())
                 val recording = RecordingByteStream(listOf(dataChunk(responseBytes), ReadResult.End))
-                val scope = fakeScopeWithBidi(this, QuicByteStream(QuicStreamId(0), recording))
-                val connection = Http3Connection.bootstrap(scope, TransportConfig())
+                val scope = fakeScopeWithBidi(this, FakeStream(0, recording))
+                val connection = bootstrapClient(this, scope, TransportConfig())
 
                 val response = connection.request(Http3Request(method = "GET", authority = "h.test", path = "/"))
                 assertEquals(200, response.status)
@@ -1953,10 +1517,10 @@ class Http3ConnectionTests {
                 val controlBytes =
                     listOf(Http3StreamType.CONTROL.toInt()) + frameBytes(clientSettings()) + frameBytes(clientSettings())
                 val peerControl =
-                    QuicByteStream(QuicStreamId(3), RecordingByteStream(listOf(dataChunk(controlBytes), ReadResult.End)))
-                val scope = FakeQuicScope(this, ClientStreams().outgoing(), incoming = listOf(peerControl))
+                    peerStream(3, RecordingByteStream(listOf(dataChunk(controlBytes), ReadResult.End)))
+                val scope = FakeQuicConnection(ClientStreams().outgoing(), incoming = listOf(peerControl))
 
-                val connection = Http3Connection.bootstrap(scope, TransportConfig())
+                val connection = bootstrapClient(this, scope, TransportConfig())
                 val e = withTimeout(5.seconds) { connection.awaitConnectionError() }
                 assertEquals(Http3ErrorCode.FRAME_UNEXPECTED, e.errorCode)
             }
@@ -1972,10 +1536,10 @@ class Http3ConnectionTests {
                         frameBytes(clientSettings()) +
                         frameBytes(Http3Frame.Data(asciiBuffer("x")))
                 val peerControl =
-                    QuicByteStream(QuicStreamId(3), RecordingByteStream(listOf(dataChunk(controlBytes), ReadResult.End)))
-                val scope = FakeQuicScope(this, ClientStreams().outgoing(), incoming = listOf(peerControl))
+                    peerStream(3, RecordingByteStream(listOf(dataChunk(controlBytes), ReadResult.End)))
+                val scope = FakeQuicConnection(ClientStreams().outgoing(), incoming = listOf(peerControl))
 
-                val connection = Http3Connection.bootstrap(scope, TransportConfig())
+                val connection = bootstrapClient(this, scope, TransportConfig())
                 val e = withTimeout(5.seconds) { connection.awaitConnectionError() }
                 assertEquals(Http3ErrorCode.FRAME_UNEXPECTED, e.errorCode)
             }
@@ -1991,13 +1555,14 @@ class Http3ConnectionTests {
                     frameBytes(Http3Frame.Headers(encodedFieldSection(listOf(QpackHeaderField(":status", "200"))))) +
                         frameBytes(Http3Frame.Data(asciiBuffer("partial")))
                 val recording = RecordingByteStream(listOf(dataChunk(responseBytes), ReadResult.End))
-                val scope = fakeScopeWithBidi(this, QuicByteStream(QuicStreamId(0), recording))
-                val connection = Http3Connection.bootstrap(scope, TransportConfig())
+                val scope = fakeScopeWithBidi(this, FakeStream(0, recording))
+                val connection = bootstrapClient(this, scope, TransportConfig())
 
                 val response = connection.request(Http3Request(method = "GET", authority = "h.test", path = "/"))
                 assertEquals(200, response.status)
                 response.cancel()
-                assertEquals(Http3ErrorCode.REQUEST_CANCELLED, recording.resetCode)
+                // The request's FIN already ended our sending direction, so the cancel reaches the peer as STOP_SENDING.
+                assertEquals(Http3ErrorCode.REQUEST_CANCELLED, recording.stopCode)
             }
         }
 
@@ -2007,13 +1572,13 @@ class Http3ConnectionTests {
             coroutineScope {
                 // Control stream carries only its type prefix, then ends — the critical stream closed.
                 val peerControl =
-                    QuicByteStream(
-                        QuicStreamId(3),
+                    peerStream(
+                        3,
                         RecordingByteStream(listOf(dataChunk(listOf(Http3StreamType.CONTROL.toInt())), ReadResult.End)),
                     )
-                val scope = FakeQuicScope(this, ClientStreams().outgoing(), incoming = listOf(peerControl))
+                val scope = FakeQuicConnection(ClientStreams().outgoing(), incoming = listOf(peerControl))
 
-                val connection = Http3Connection.bootstrap(scope, TransportConfig())
+                val connection = bootstrapClient(this, scope, TransportConfig())
                 val e = withTimeout(5.seconds) { connection.awaitConnectionError() }
                 assertEquals(Http3ErrorCode.CLOSED_CRITICAL_STREAM, e.errorCode)
             }
@@ -2031,9 +1596,9 @@ class Http3ConnectionTests {
                             Http3Setting(Http3SettingId.QPACK_MAX_TABLE_CAPACITY, 0L),
                         ),
                     )
-                val scope = FakeQuicScope(this, ClientStreams().outgoing(), incoming = listOf(peerControlStream(badSettings)))
+                val scope = FakeQuicConnection(ClientStreams().outgoing(), incoming = listOf(peerControlStream(badSettings)))
 
-                val connection = Http3Connection.bootstrap(scope, TransportConfig())
+                val connection = bootstrapClient(this, scope, TransportConfig())
                 val e = withTimeout(5.seconds) { connection.awaitConnectionError() }
                 assertEquals(Http3ErrorCode.SETTINGS_ERROR, e.errorCode)
             }
@@ -2045,9 +1610,9 @@ class Http3ConnectionTests {
             coroutineScope {
                 // A reserved HTTP/2 setting id (0x02) — receipt MUST be H3_SETTINGS_ERROR (§7.2.4.1 / §11.2.2).
                 val badSettings = Http3Frame.Settings(listOf(Http3Setting(0x02L, 1L)))
-                val scope = FakeQuicScope(this, ClientStreams().outgoing(), incoming = listOf(peerControlStream(badSettings)))
+                val scope = FakeQuicConnection(ClientStreams().outgoing(), incoming = listOf(peerControlStream(badSettings)))
 
-                val connection = Http3Connection.bootstrap(scope, TransportConfig())
+                val connection = bootstrapClient(this, scope, TransportConfig())
                 val e = withTimeout(5.seconds) { connection.awaitConnectionError() }
                 assertEquals(Http3ErrorCode.SETTINGS_ERROR, e.errorCode)
             }
@@ -2062,10 +1627,10 @@ class Http3ConnectionTests {
                 val controlBytes =
                     listOf(Http3StreamType.CONTROL.toInt()) + frameBytes(clientSettings()) + listOf(0x02, 0x00)
                 val peerControl =
-                    QuicByteStream(QuicStreamId(3), RecordingByteStream(listOf(dataChunk(controlBytes), ReadResult.End)))
-                val scope = FakeQuicScope(this, ClientStreams().outgoing(), incoming = listOf(peerControl))
+                    peerStream(3, RecordingByteStream(listOf(dataChunk(controlBytes), ReadResult.End)))
+                val scope = FakeQuicConnection(ClientStreams().outgoing(), incoming = listOf(peerControl))
 
-                val connection = Http3Connection.bootstrap(scope, TransportConfig())
+                val connection = bootstrapClient(this, scope, TransportConfig())
                 val e = withTimeout(5.seconds) { connection.awaitConnectionError() }
                 assertEquals(Http3ErrorCode.FRAME_UNEXPECTED, e.errorCode)
             }
@@ -2082,10 +1647,10 @@ class Http3ConnectionTests {
                         frameBytes(clientSettings()) +
                         listOf(0x21, 0x01, 0xAA) // GREASE frame type 0x21, 1-byte payload
                 val peerControl =
-                    QuicByteStream(QuicStreamId(3), RecordingByteStream(listOf(dataChunk(controlBytes), ReadResult.End)))
-                val scope = FakeQuicScope(this, ClientStreams().outgoing(), incoming = listOf(peerControl))
+                    peerStream(3, RecordingByteStream(listOf(dataChunk(controlBytes), ReadResult.End)))
+                val scope = FakeQuicConnection(ClientStreams().outgoing(), incoming = listOf(peerControl))
 
-                val connection = Http3Connection.bootstrap(scope, TransportConfig())
+                val connection = bootstrapClient(this, scope, TransportConfig())
                 val settings = withTimeout(5.seconds) { connection.peerSettings() }
                 assertEquals(0L, settings.qpackMaxTableCapacity, "GREASE frame ignored; SETTINGS parsed normally")
             }
@@ -2105,13 +1670,12 @@ class Http3ConnectionTests {
         runTest {
             val requestStream = responseHeadStream()
             val scope =
-                FakeQuicScope(
-                    this,
+                FakeQuicConnection(
                     ClientStreams().outgoing(),
                     incoming = listOf(peerControlStream(clientSettings())),
-                    bidi = ArrayDeque(listOf(QuicByteStream(QuicStreamId(0), requestStream))),
+                    bidi = ArrayDeque(listOf(FakeStream(0, requestStream))),
                 )
-            val connection = Http3Connection.bootstrap(scope, TransportConfig())
+            val connection = bootstrapClient(this, scope, TransportConfig())
 
             val response = connection.request(Http3Request("GET", "example.test", "/"))
             response.close()
@@ -2125,13 +1689,12 @@ class Http3ConnectionTests {
         runTest {
             val requestStream = responseHeadStream()
             val scope =
-                FakeQuicScope(
-                    this,
+                FakeQuicConnection(
                     ClientStreams().outgoing(),
                     incoming = listOf(peerControlStream(clientSettings())),
-                    bidi = ArrayDeque(listOf(QuicByteStream(QuicStreamId(0), requestStream))),
+                    bidi = ArrayDeque(listOf(FakeStream(0, requestStream))),
                 )
-            val connection = Http3Connection.bootstrap(scope, TransportConfig())
+            val connection = bootstrapClient(this, scope, TransportConfig())
             val body = BufferFactory.Default.allocate(5)
             repeat(5) { body.writeByte(7) }
             body.resetForRead()

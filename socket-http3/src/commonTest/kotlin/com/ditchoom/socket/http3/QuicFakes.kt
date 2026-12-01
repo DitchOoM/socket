@@ -1,0 +1,285 @@
+package com.ditchoom.socket.http3
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.flow.ByteStream
+import com.ditchoom.buffer.flow.ReadPolicy
+import com.ditchoom.buffer.flow.ReadResult
+import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.http3.codec.Http3ErrorCode
+import com.ditchoom.socket.quic.QuicAppErrorCode
+import com.ditchoom.socket.quic.QuicCloseChoice
+import com.ditchoom.socket.quic.QuicCloseOutcome
+import com.ditchoom.socket.quic.QuicConnection
+import com.ditchoom.socket.quic.QuicConnectionEnd
+import com.ditchoom.socket.quic.QuicConnectionIdentity
+import com.ditchoom.socket.quic.QuicConnectionLife
+import com.ditchoom.socket.quic.QuicDatagrams
+import com.ditchoom.socket.quic.QuicError
+import com.ditchoom.socket.quic.QuicFullHandshakeReason
+import com.ditchoom.socket.quic.QuicHandshakeFacts
+import com.ditchoom.socket.quic.QuicIncomingStream
+import com.ditchoom.socket.quic.QuicPeerLeaf
+import com.ditchoom.socket.quic.QuicReceiveStream
+import com.ditchoom.socket.quic.QuicResumptionOutcome
+import com.ditchoom.socket.quic.QuicSendStream
+import com.ditchoom.socket.quic.QuicSessionId
+import com.ditchoom.socket.quic.QuicStatsRead
+import com.ditchoom.socket.quic.QuicStream
+import com.ditchoom.socket.quic.QuicStreamId
+import com.ditchoom.socket.quic.QuicStreamOrigin
+import com.ditchoom.socket.quic.QuicStreamReceiver
+import com.ditchoom.socket.quic.QuicWireConnectionId
+import com.ditchoom.socket.quic.ScopedRead
+import com.ditchoom.socket.quic.StreamOpen
+import com.ditchoom.socket.quic.StreamReceive
+import com.ditchoom.socket.quic.StreamSend
+import com.ditchoom.socket.quic.StreamWrite
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.asFlow
+import kotlinx.coroutines.launch
+import kotlin.time.Duration.Companion.seconds
+
+// The 5.0 stream and connection fakes HTTP/3's unit tests drive the production seam (QuicLink, H3Stream) with. A
+// stream fake is a 5.0 QuicReceiveStream / QuicSendStream / QuicStream over one of the buffer-flow doubles in
+// PeerStreamDoubles and the suites: the double scripts the peer's bytes and records what the endpoint sent, and the
+// fake translates between the two vocabularies, so the doubles stay as small as the behaviour each test is about.
+
+/**
+ * What the endpoint did to a double's stream, in the peer's terms: a fake calls these as the endpoint calls the 5.0
+ * stream. A double that does not care keeps the defaults.
+ */
+internal interface PeerSees {
+    /** STOP_SENDING with [code]: `H3_NO_ERROR` is how HTTP/3 closes a stream it is done reading. */
+    fun stopped(code: Long) {}
+
+    /** RESET_STREAM with [code] on the endpoint's sending direction. */
+    fun reset(code: Long) {}
+
+    /** The endpoint's FIN, alone (not carried by a write). */
+    fun finished() {}
+
+    /** [bytes]' remaining bytes were written, carrying the endpoint's FIN when [fin]; [PeerConnectionGone] refuses them. */
+    fun written(
+        bytes: ReadBuffer,
+        fin: Boolean,
+    ) {
+        while (bytes.remaining() > 0) bytes.readByte()
+    }
+}
+
+/**
+ * The connection ending under a stream the peer never finished: a double's read throws it, and the 5.0 fake answers
+ * [ScopedRead.End.ConnectionEnded] with [end], as the core does.
+ */
+internal class PeerConnectionGone(
+    val end: QuicConnectionEnd = QuicConnectionEnd.ByPeer(QuicError.NoError),
+) : Exception("connection closed with the stream unfinished")
+
+/**
+ * The receiving direction of [double] as a 5.0 [QuicReceiveStream]. A read deadline the double raises as a timeout is
+ * [ScopedRead.DeadlinePassed], a value, as the core answers it; a lent buffer is freed once the read is done with it.
+ */
+internal class FakeReceive(
+    id: Long,
+    private val double: ByteStream,
+    override val origin: QuicStreamOrigin = QuicStreamOrigin.Confirmed,
+) : QuicReceiveStream {
+    override val id: QuicStreamId = QuicStreamId(id)
+    override val readPolicy: ReadPolicy = ReadPolicy.Bounded(15.seconds)
+
+    override fun markReplaySafe() {}
+
+    override suspend fun readNext(policy: ReadPolicy): Any {
+        val result =
+            try {
+                double.read(policy.toDeadline())
+            } catch (e: TimeoutCancellationException) {
+                // A parent's deadline cancels this reader with its own timeout: that stays a cancellation.
+                currentCoroutineContext().ensureActive()
+                return ScopedRead.DeadlinePassed
+            } catch (gone: PeerConnectionGone) {
+                return ScopedRead.End.ConnectionEnded(gone.end)
+            }
+        return when (result) {
+            is ReadResult.Data -> result.buffer
+            ReadResult.End -> ScopedRead.End.PeerFinished
+            ReadResult.Reset -> ScopedRead.End.PeerReset(QuicAppErrorCode(Http3ErrorCode.REQUEST_CANCELLED))
+        }
+    }
+
+    override fun readDone(bytes: ReadBuffer) {
+        bytes.freeIfNeeded()
+    }
+
+    override fun stop(code: QuicAppErrorCode) {
+        (double as? PeerSees)?.stopped(code.value)
+    }
+
+    override fun receive(receiver: QuicStreamReceiver): StreamReceive = throw UnsupportedOperationException("HTTP/3 reads")
+}
+
+/** The sending direction of [double] as a 5.0 [QuicSendStream]: every write is taken whole. */
+internal class FakeSend(
+    id: Long,
+    private val double: ByteStream,
+) : QuicSendStream {
+    override val id: QuicStreamId = QuicStreamId(id)
+    override val writePolicy: WritePolicy = WritePolicy.Bounded(15.seconds)
+
+    /** What the next write answers instead of taking the bytes, when a test makes the peer refuse them. */
+    var refuseWith: StreamWrite.NotWritten? = null
+
+    override suspend fun write(
+        buffer: ReadBuffer,
+        policy: WritePolicy,
+    ): StreamWrite = take(buffer, fin = false)
+
+    override suspend fun writeAndFinish(
+        buffer: ReadBuffer,
+        policy: WritePolicy,
+    ): StreamWrite = take(buffer, fin = true)
+
+    private fun take(
+        buffer: ReadBuffer,
+        fin: Boolean,
+    ): StreamWrite {
+        refuseWith?.let { return it }
+        try {
+            when (val sees = double as? PeerSees) {
+                null -> while (buffer.remaining() > 0) buffer.readByte()
+                else -> sees.written(buffer, fin)
+            }
+        } catch (gone: PeerConnectionGone) {
+            return StreamWrite.NotWritten.ConnectionEnded(gone.end)
+        }
+        return StreamWrite.Written
+    }
+
+    override suspend fun finish(): StreamWrite {
+        (double as? PeerSees)?.finished()
+        return StreamWrite.Written
+    }
+
+    override fun reset(code: QuicAppErrorCode) {
+        (double as? PeerSees)?.reset(code.value)
+    }
+
+    override fun trySend(bytes: ReadBuffer): StreamSend = throw UnsupportedOperationException("HTTP/3 writes")
+
+    override fun tryFinish(): StreamSend = throw UnsupportedOperationException("HTTP/3 writes")
+
+    override fun tryFinish(lastBytes: ReadBuffer): StreamSend = throw UnsupportedOperationException("HTTP/3 writes")
+}
+
+/** Both directions of [double] as a 5.0 bidirectional [QuicStream]. */
+internal class FakeStream(
+    id: Long,
+    double: ByteStream,
+    origin: QuicStreamOrigin = QuicStreamOrigin.Confirmed,
+) : QuicStream {
+    override val id: QuicStreamId = QuicStreamId(id)
+    override val send: FakeSend = FakeSend(id, double)
+    override val receive: FakeReceive = FakeReceive(id, double, origin)
+}
+
+/** A stream the peer opened, shaped by its id as the core shapes it: both directions, or the receiving one alone. */
+internal fun peerStream(
+    id: Long,
+    double: ByteStream,
+    origin: QuicStreamOrigin = QuicStreamOrigin.Confirmed,
+): QuicIncomingStream = if (QuicStreamId(id).isUnidirectional) FakeReceive(id, double, origin) else FakeStream(id, double, origin)
+
+/**
+ * A 5.0 [QuicConnection] whose streams are scripted: [openSendStream] hands out [outgoing] in order and [openStream]
+ * [bidi]; [handleStreams] runs its handler for every stream of [incoming], all at once as the core interleaves them, and
+ * returns once [incoming] has completed and every handler has returned: a finite [incoming] is the connection ending.
+ * A close is recorded in [closeErrorCode] (its application error, `0` for any other close) and ends nothing.
+ */
+internal class FakeQuicConnection(
+    private val outgoing: ArrayDeque<QuicSendStream> = ArrayDeque(),
+    private val incoming: Flow<QuicIncomingStream> = emptyList<QuicIncomingStream>().asFlow(),
+    private val bidi: ArrayDeque<QuicStream> = ArrayDeque(),
+    override val bufferFactory: BufferFactory = BufferFactory.Default,
+) : QuicConnection {
+    constructor(
+        outgoing: ArrayDeque<QuicSendStream>,
+        incoming: List<QuicIncomingStream>,
+        bidi: ArrayDeque<QuicStream> = ArrayDeque(),
+        bufferFactory: BufferFactory = BufferFactory.Default,
+    ) : this(outgoing, incoming.asFlow(), bidi, bufferFactory)
+
+    override val identity: QuicConnectionIdentity = QuicConnectionIdentity(QuicSessionId("fake"), QuicWireConnectionId.Known("fake"))
+    override val handshake: QuicHandshakeFacts =
+        QuicHandshakeFacts(
+            HTTP3_ALPN,
+            QuicResumptionOutcome.FullHandshake(QuicFullHandshakeReason.NoTicketOffered),
+            QuicPeerLeaf.NotPresented,
+        )
+
+    /** The application error code of the endpoint's CONNECTION_CLOSE (RFC 9114 §8), or `0` for a close without one. */
+    val closeErrorCode = CompletableDeferred<Long>()
+
+    val remainingUniStreams: Int get() = outgoing.size
+
+    override fun life(): QuicConnectionLife = QuicConnectionLife.Open
+
+    override suspend fun awaitEnd(): QuicConnectionEnd = ENDED
+
+    override suspend fun openStream(): StreamOpen<QuicStream> =
+        if (bidi.isEmpty()) {
+            throw UnsupportedOperationException(
+                "no scripted bidirectional stream",
+            )
+        } else {
+            StreamOpen.opened(bidi.removeFirst())
+        }
+
+    override suspend fun <R> openStream(block: suspend (QuicStream) -> R): StreamOpen<R> =
+        throw UnsupportedOperationException("HTTP/3 opens plain streams")
+
+    override suspend fun openSendStream(): StreamOpen<QuicSendStream> = StreamOpen.opened(outgoing.removeFirst())
+
+    override suspend fun <R> openSendStream(block: suspend (QuicSendStream) -> R): StreamOpen<R> =
+        throw UnsupportedOperationException("HTTP/3 opens plain streams")
+
+    override suspend fun handleStreams(handler: suspend (QuicIncomingStream) -> Unit): QuicConnectionEnd {
+        coroutineScope { incoming.collect { stream -> launch { handler(stream) } } }
+        return ENDED
+    }
+
+    override suspend fun close(choice: QuicCloseChoice): QuicCloseOutcome {
+        closeErrorCode.complete(
+            when (choice) {
+                is QuicCloseChoice.Immediate -> choice.error.code
+                is QuicCloseChoice.Graceful -> 0L
+            },
+        )
+        return QuicCloseOutcome.Immediate
+    }
+
+    override suspend fun stats(): QuicStatsRead = QuicStatsRead.Ended
+
+    override val datagrams: QuicDatagrams get() = throw UnsupportedOperationException("HTTP/3 sends no datagrams")
+
+    private companion object {
+        val ENDED: QuicConnectionEnd = QuicConnectionEnd.ByPeer(QuicError.NoError)
+    }
+}
+
+/** The client role bootstrapped over [connection] in [scope], as [withHttp3] does, without the block's close. */
+internal suspend fun bootstrapClient(
+    scope: CoroutineScope,
+    connection: QuicConnection,
+    config: TransportConfig = TransportConfig(),
+    maxPushId: Long = -1,
+): Http3Connection = Http3Connection.bootstrap(scope, QuicLink(connection, config), config, maxPushId)
