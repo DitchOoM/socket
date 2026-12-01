@@ -16,6 +16,7 @@ import com.ditchoom.socket.quic.core.observe.Confined
 import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.core.time.RttPrior
 import com.ditchoom.socket.quic.core.time.WakeSink
+import com.ditchoom.socket.quic.core.udp.SocketPin
 import com.ditchoom.socket.quic.core.udp.SocketTicket
 import kotlin.random.Random
 
@@ -254,6 +255,31 @@ internal class ClientPaths(
             }
         return open.serves(wanted)
     }
+
+    /**
+     * The standby link was let go: a move toward it that is still unfinished is given up, its second socket closed, and
+     * no rung toward it is owed. A move already landing, or one that carries, is not undone: it carries until a move
+     * back.
+     */
+    fun unpinned() {
+        rebinds.unpinned()
+        hold.unpinned()
+        when (val now = move) {
+            is Move.Unfinished ->
+                when (towardOf(now).pin) {
+                    is SocketPin.Network -> move = Move.Settled(costs.abandon(now))
+                    is SocketPin.Default -> Unit
+                }
+            is Move.Settled, is Move.Landing -> Unit
+        }
+    }
+
+    private fun towardOf(unfinished: Move.Unfinished): MoveWanted =
+        when (unfinished) {
+            is Move.Asked -> unfinished.toward
+            is Move.Probing -> unfinished.toward
+            is Move.Stranded -> unfinished.toward
+        }
 
     /** Asks the loop for the socket a move where [wanted] says leaves from, the connection carrying on [from] until then. */
     private fun ask(

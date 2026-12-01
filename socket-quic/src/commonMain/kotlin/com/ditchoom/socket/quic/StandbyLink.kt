@@ -14,15 +14,18 @@ package com.ditchoom.socket.quic
  * | Platform | [KeepCellularReady] | [OnDemand] |
  * |---|---|---|
  * | Android | holds a `ConnectivityManager.requestNetwork` for cellular + `INTERNET` while any such connection is open | nothing is requested |
- * | Apple | no-op: iOS keeps the cellular interface up beside Wi-Fi itself | no-op |
- * | JVM, Linux | no-op: the host has no standby radio to hold | no-op |
+ * | Apple, JVM, Linux | refused with [QuicRefusal.StandbyLinkNotHeld]: no standby link is held | nothing is requested |
+ *
+ * A live connection changes its link with [QuicConnection.changeStandbyLink], for example [KeepCellularReady] while the
+ * app is in the foreground and [OnDemand] in the background.
  */
 sealed interface StandbyLink {
     /**
      * On Android, keep cellular data attached while at least one connection with this policy is open,
      * move onto it as soon as the connection detects that its path has stopped answering, and move
-     * back onto the platform's default link as soon as that link answers again. The core holds no standby link
-     * and refuses this with [QuicRefusal.StandbyLinkNotHeld].
+     * back onto the platform's default link as soon as that link answers again. Where no standby link can be held
+     * (every platform but Android) a connect is refused with [QuicRefusal.StandbyLinkNotHeld], and
+     * [QuicConnection.changeStandbyLink] answers it.
      *
      * **The way back.** The platform usually reports nothing when a link that went quiet for a few
      * seconds recovers, so the connection asks for itself: while it is on cellular and the platform

@@ -14,6 +14,7 @@ import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.QuicheConn
 import com.ditchoom.socket.quic.QuicheRecvInfo
 import com.ditchoom.socket.quic.SendTarget
+import com.ditchoom.socket.quic.StandbyLink
 import com.ditchoom.socket.quic.core.demux.ServerConfig
 import com.ditchoom.socket.quic.core.loop.Loop
 import com.ditchoom.socket.quic.core.testing.VirtualClock
@@ -29,6 +30,7 @@ import com.ditchoom.socket.quic.core.udp.Reopened
 import com.ditchoom.socket.quic.core.udp.SendBatch
 import com.ditchoom.socket.quic.core.udp.SendBatchResult
 import com.ditchoom.socket.quic.core.udp.SocketClosed
+import com.ditchoom.socket.quic.core.udp.SocketPin
 import com.ditchoom.socket.quic.core.udp.SocketProbe
 import com.ditchoom.socket.quic.core.udp.SocketTicket
 import com.ditchoom.socket.quic.core.udp.Thrown
@@ -41,6 +43,7 @@ import com.ditchoom.socket.quic.replay.conditions.replayClient
 import com.ditchoom.socket.quic.replay.conditions.replayServer
 import com.ditchoom.socket.transport.NetworkId
 import com.ditchoom.socket.transport.NetworkKind
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.cancel
@@ -228,6 +231,27 @@ internal class VirtualPair private constructor(
     var strayDatagrams = 0
         private set
 
+    /** Whether the client's sockets on the default route carry nothing, as a dark Wi-Fi link: pinned ones still carry. */
+    var defaultDark = false
+
+    /** Whether the client's io refuses to pin a socket, as the native stack does. */
+    var refusePins = false
+
+    /** The address a pinned second socket binds to, as the standby link's interface: the pair's own until a test names one. */
+    var pinnedHost: PathKey = PathKey(family = 4, port = 0, hi = 0L, lo = 0x7F000003L)
+
+    /** The address an unpinned second socket binds to when a test names one: the default route's interface. */
+    var unpinnedHost: PathKey? = null
+
+    /** The pin of each second socket the client's loop asked for, in order. */
+    val pins = ArrayList<SocketPin>()
+
+    /** The client ports opened pinned to a network: they carry while the default route is dark. */
+    private val pinnedPorts = HashSet<Int>()
+
+    /** The network feed's clock and waits on the pair's virtual time, which the pair's runs wake. */
+    val feedTimer = PairTimer { clock.at }
+
     /** How many second sockets the client's loop closed without promoting them. */
     var secondsClosed = 0
         private set
@@ -268,7 +292,7 @@ internal class VirtualPair private constructor(
             val due = settle()
             if (done()) return
             check(now() < limit) { "not done within $within of virtual time" }
-            advanceTo(minOf(due, nextArrival(), clock.at.value + limit - now()).coerceAtLeast(clock.at.value + MIN_STEP))
+            advanceTo(minOf(due, nextArrival(), feedTimer.due(), clock.at.value + limit - now()).coerceAtLeast(clock.at.value + MIN_STEP))
         }
     }
 
@@ -278,7 +302,7 @@ internal class VirtualPair private constructor(
         while (true) {
             val due = settle()
             if (clock.at.value >= until) return
-            advanceTo(minOf(due, nextArrival(), until).coerceAtLeast(clock.at.value + MIN_STEP).coerceAtMost(until))
+            advanceTo(minOf(due, nextArrival(), feedTimer.due(), until).coerceAtLeast(clock.at.value + MIN_STEP).coerceAtMost(until))
         }
     }
 
@@ -300,6 +324,7 @@ internal class VirtualPair private constructor(
                 }
             }
             val now = clock.at
+            feedTimer.wake(now)
             due = minOf(passOf(server.loop, now), passOf(client.loop, now))
             repeat(YIELDS) { yield() }
         }
@@ -375,7 +400,7 @@ internal class VirtualPair private constructor(
                             is SendTarget.ConnectedPeer -> clientKey.port
                         }
                     }
-                if (port in deadClientPorts) continue
+                if (port in deadClientPorts || (defaultDark && port !in pinnedPorts)) continue
                 val datagram = InFlight(clock.at.value + oneWay.inWholeNanoseconds, order++, to, bytes, port)
                 if (end in holding) held.getValue(end).add(datagram) else inFlight.add(datagram)
             }
@@ -465,16 +490,20 @@ internal class VirtualPair private constructor(
         override fun openBeside(
             bind: PathKey,
             ticket: SocketTicket,
+            pin: SocketPin,
         ): Beside {
+            pins += pin
+            if (refusePins && pin is SocketPin.Network) return Beside.Unpinnable
             opensAsked++
             if (refuseOpens) return Beside.Refused(Thrown(java.net.BindException("Can't assign requested address")))
             if (opensArriveThenFail || opensStayInTheMaking) return Beside.Arriving
-            val host = moveHosts.removeFirstOrNull() ?: clientKey
+            val host = moveHosts.removeFirstOrNull() ?: if (pin is SocketPin.Network) pinnedHost else unpinnedHost ?: clientKey
             val key = host.copy(port = movePorts.removeFirstOrNull() ?: (maxOf(clientKey.port, nextPort) + 1))
             nextPort = key.port
             // A second opened while one is still open would be a third socket.
             clientSockets = if (second == null) 2 else 3
             second = Second(key, ticket)
+            if (pin is SocketPin.Network) pinnedPorts += key.port
             mostClientSockets = maxOf(mostClientSockets, clientSockets)
             return Beside.Opened(key)
         }
@@ -529,6 +558,7 @@ internal class VirtualPair private constructor(
         /** Builds the pair with [options] on both ends, runs [body] once the client's handshake completed, and stops both. */
         fun with(
             options: QuicOptions,
+            standby: StandbySource = StandbySource.None,
             oneWay: Duration = 30.milliseconds,
             tls: QuicTlsConfig = coreTlsConfig(),
             serverConfig: ServerConfig = ServerConfig(),
@@ -543,7 +573,16 @@ internal class VirtualPair private constructor(
             api.setThreadVirtualTimeNanos(ORIGIN)
             try {
                 pair.server =
-                    replayServer(serverApi(api), options, BufferFactory.Default, pair.Socket(End.Server), pair.clock, tls, serverConfig)
+                    // A server keeps no standby link: the client's ask of one is not the server's to refuse.
+                    replayServer(
+                        serverApi(api),
+                        options.copy(standbyLink = StandbyLink.OnDemand),
+                        BufferFactory.Default,
+                        pair.Socket(End.Server),
+                        pair.clock,
+                        tls,
+                        serverConfig,
+                    )
                 pair.serverKey = InetSocketAddress(LOCALHOST, pair.server.port).toPathKey()
                 pair.client =
                     replayClient(
@@ -555,6 +594,7 @@ internal class VirtualPair private constructor(
                         pair.server.port,
                         1L,
                         LinkClass.Ethernet,
+                        standby = standby,
                     )
                 pair.clientKey = pair.client.local
                 pair.client.parts.start()
@@ -568,7 +608,8 @@ internal class VirtualPair private constructor(
                 pair.runFor(oneWay * 4)
                 body(pair)
             } finally {
-                pair.stop()
+                // A pair whose client never started has nothing to stop, and the reason it did not start goes out.
+                if (pair.started()) pair.stop()
                 api.clearThreadVirtualTime()
             }
         }
@@ -636,6 +677,8 @@ internal class VirtualPair private constructor(
     /** The server's accepted connection: it is offered from a thread of the server's own, so awaited on the wall clock. */
     suspend fun accept(): CoreConnection = withTimeout(10.seconds) { server.accept() }
 
+    private fun started(): Boolean = this::client.isInitialized
+
     private fun stop() {
         client.connection.closeNow(com.ditchoom.socket.quic.QuicError.NoError)
         client.loop.close(Runnable { })
@@ -648,3 +691,30 @@ internal class VirtualPair private constructor(
 
 private fun com.ditchoom.socket.quic.QuicConnectionState.isEstablished(): Boolean =
     this is com.ditchoom.socket.quic.QuicConnectionState.Established
+
+/** A [FeedTimer] on a pair's virtual clock: its waits are woken by the pair's runs once the clock reaches them. */
+internal class PairTimer(
+    private val clock: () -> Nanos,
+) : FeedTimer {
+    private val sleeping = ArrayList<Pair<Long, CompletableDeferred<Unit>>>()
+
+    override fun now(): Nanos = clock()
+
+    override suspend fun until(at: Nanos) {
+        if (at <= now()) return
+        val woken = CompletableDeferred<Unit>()
+        val sleep = at.value to woken
+        sleeping += sleep
+        try {
+            woken.await()
+        } finally {
+            sleeping -= sleep
+        }
+    }
+
+    fun due(): Long = sleeping.minOfOrNull { it.first } ?: Long.MAX_VALUE
+
+    fun wake(now: Nanos) {
+        for (sleep in sleeping.toList()) if (sleep.first <= now.value) sleep.second.complete(Unit)
+    }
+}

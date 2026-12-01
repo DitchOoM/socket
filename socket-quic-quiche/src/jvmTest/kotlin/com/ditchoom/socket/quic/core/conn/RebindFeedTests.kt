@@ -22,6 +22,7 @@ import com.ditchoom.socket.quic.core.path.SocketAsk
 import com.ditchoom.socket.quic.core.testing.ConnRig
 import com.ditchoom.socket.quic.core.time.RttPrior
 import com.ditchoom.socket.quic.core.time.Span
+import com.ditchoom.socket.quic.core.udp.SocketPin
 import com.ditchoom.socket.quic.core.udp.SocketTicket
 import com.ditchoom.socket.transport.NetworkId
 import com.ditchoom.socket.transport.NetworkKind
@@ -114,6 +115,7 @@ class RebindFeedTests {
             bind: PathKey,
             prior: RttPrior,
             network: NetworkId,
+            pin: SocketPin,
         ) = rig().conn.submit(RebindWork(MoveWanted(bind, prior, network)))
     }
 

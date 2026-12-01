@@ -264,6 +264,7 @@ private suspend fun OnSetupLane.connectOnLane(
                     capture = capture,
                     silence = ride.silenceOn(options.migration, monitor),
                     openedOn = openedOn,
+                    standby = standbySourceOfThisRuntime,
                 ),
                 peerSockAddr,
                 localSockAddr,

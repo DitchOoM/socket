@@ -15,6 +15,7 @@ import com.ditchoom.socket.quic.core.conn.NetworkChange
 import com.ditchoom.socket.quic.core.path.PathNews
 import com.ditchoom.socket.quic.core.path.PathNewsCell
 import com.ditchoom.socket.quic.core.time.RttPrior
+import com.ditchoom.socket.quic.core.udp.SocketPin
 import com.ditchoom.socket.quic.core.udp.SocketTicket
 import com.ditchoom.socket.quic.toPathKey
 import com.ditchoom.socket.transport.NetworkId
@@ -53,11 +54,22 @@ internal interface FeedTarget {
         network: NetworkId,
     )
 
+    /** A fresh port on [bind]'s address for a silent path, on [network], pinned as [pin] says. */
     fun rebind(
         bind: PathKey,
         prior: RttPrior,
         network: NetworkId,
+        pin: SocketPin,
     )
+
+    /** Whether the standby link can be held and changed for this connection, and the caller's asks of it. */
+    val standby: StandbyDoor get() = StandbyDoor.Shut
+
+    /** The standby link was let go: a move onto it not yet carrying is given up. */
+    fun unpinned() = Unit
+
+    /** Whether the connection has ended. */
+    fun end(): EdgeEnd = EdgeEnd.Open
 }
 
 /** A core client's [FeedTarget]: its network news goes through the [connection], its moves through its [parts]. */
@@ -89,7 +101,14 @@ internal class ClientFeed(
         bind: PathKey,
         prior: RttPrior,
         network: NetworkId,
-    ) = parts.rebind(bind, prior, network)
+        pin: SocketPin,
+    ) = parts.rebind(bind, prior, network, pin)
+
+    override val standby: StandbyDoor get() = parts.standby
+
+    override fun unpinned() = parts.unpinned()
+
+    override fun end(): EdgeEnd = connection.end()
 }
 
 /**
@@ -112,12 +131,14 @@ internal fun CoroutineScope.feedNetwork(
     routeSource: suspend () -> RouteSource,
     onMove: OnMove,
     context: CoroutineContext = setupLane,
+    timer: FeedTimer = FeedTimer.Monotonic,
     bindKey: suspend (String) -> PathKey = { host -> UdpSocket.resolve(host, 0).toPathKey() },
 ): Job {
     // Read before the feed starts: what changes while it waits for its context is news, not where the socket opened.
     val opened = MonitorReading(monitor.state.value, monitor.linkAddresses.value)
     return launch(context + CoroutineName("quic-core/network")) {
         val watch = HomeWatch(onMove)
+        val standby = StandbyWatch(target.standby, timer)
         var judged = opened
         var silences = 0L
         val readings = combine(monitor.state, monitor.linkAddresses, ::MonitorReading).dropWhile { it == opened }
@@ -129,33 +150,71 @@ internal fun CoroutineScope.feedNetwork(
                     emit(FeedInput.Woken)
                 }
             }
-        merge(readings.map(FeedInput::Reading), woken).collect { input ->
-            when (input) {
-                is FeedInput.Reading -> {
-                    judged = input.reading
-                    when (val state = judged.state) {
-                        is NetworkState.Unknown -> Unit
-                        is NetworkState.Offline -> if (watch.offline() == HomeStep.Gone) target.network(NetworkChange.Gone)
-                        is NetworkState.Up -> {
-                            val now = Judged(judged, routeSource(), target.carried.read())
-                            target.act(watch.up(state.id, now.source, now.carried), now, bindKey)
+        val poke: () -> Unit = { target.news.wake.poke() }
+        try {
+            standby.take(this, target, poke)
+            merge(readings.map(FeedInput::Reading), woken, standby.dues().map(FeedInput::Due)).collect { input ->
+                standby.take(this, target, poke)
+                when (input) {
+                    is FeedInput.Reading -> {
+                        judged = input.reading
+                        when (val state = judged.state) {
+                            is NetworkState.Unknown -> Unit
+                            is NetworkState.Offline -> if (watch.offline() == HomeStep.Gone) target.network(NetworkChange.Gone)
+                            is NetworkState.Up -> {
+                                val now = Judged(judged, routeSource(), target.carried.read())
+                                target.act(watch.up(state.id, now.source, now.carried), now, bindKey)
+                            }
                         }
                     }
+                    is FeedInput.Woken -> Unit
+                    is FeedInput.Due ->
+                        when (standby.due(input.armed)) {
+                            StandbyWatch.Due.Stale -> Unit
+                            StandbyWatch.Due.Ask -> target.returnAsked(judged, routeSource, bindKey)
+                        }
                 }
-                is FeedInput.Woken -> Unit
+                val told = target.news.told()
+                val carried = target.carried.read()
+                when (val onto = standby.onto(told, carried)) {
+                    is Onto.Standby -> {
+                        silences = told.silences
+                        target.rebind(standbyBind(carried.local), priorOf(onto.pin.id), onto.pin.id, onto.pin)
+                    }
+                    is Onto.DefaultRoute ->
+                        // A silence the watch could not act on (no network, no route) is asked about again with each
+                        // input, until the network it waits for is back or the path answers: the connection declares a
+                        // run silent only once.
+                        if (told.news is PathNews.Silent && told.silences != silences) {
+                            val now = Judged(judged, routeSource(), carried)
+                            val step = watch.silent(now.source)
+                            if (step == HomeStep.Rebind) silences = told.silences
+                            target.act(step, now, bindKey)
+                        }
+                }
+                standby.reconcile(judged, target.carried.read())
             }
-            // A silence the watch could not act on (no network, no route) is asked about again with each input, until
-            // the network it waits for is back or the path answers: the connection declares a run silent only once.
-            val told = target.news.told()
-            if (told.news is PathNews.Silent && told.silences != silences) {
-                val now = Judged(judged, routeSource(), target.carried.read())
-                val step = watch.silent(now.source)
-                if (step == HomeStep.Rebind) silences = told.silences
-                target.act(step, now, bindKey)
-            }
+        } finally {
+            standby.release()
         }
     }
 }
+
+/** The return schedule fell due: the default route the platform names is asked, from a second socket. */
+private suspend fun FeedTarget.returnAsked(
+    judged: MonitorReading,
+    routeSource: suspend () -> RouteSource,
+    bindKey: suspend (String) -> PathKey,
+) {
+    if (judged.state !is NetworkState.Up) return
+    val now = Judged(judged, routeSource(), carried.read())
+    when (now.source) {
+        is RouteSource.Resolved -> act(HomeStep.Migrate, now, bindKey)
+        is RouteSource.PlatformAssigned, is RouteSource.Unresolved -> Unit
+    }
+}
+
+private fun priorOf(network: NetworkId): RttPrior = RttPrior(HandshakeRule.priorOf(linkClassOf(network)))
 
 /** One reading of the monitor, the route to the peer asked for it, and the socket that carried as it was read. */
 private class Judged(
@@ -182,7 +241,7 @@ private suspend fun FeedTarget.act(
         HomeStep.Moved -> network(NetworkChange.Moved)
         HomeStep.Migrate -> towardRoute(now, bindKey) { bind, network -> migrate(bind, prior, network, named) }
         HomeStep.Rehome -> rehome(now.carried.ticket, named)
-        HomeStep.Rebind -> towardRoute(now, bindKey) { bind, network -> rebind(bind, prior, network) }
+        HomeStep.Rebind -> towardRoute(now, bindKey) { bind, network -> rebind(bind, prior, network, SocketPin.Default) }
     }
 }
 
@@ -203,10 +262,15 @@ private sealed interface FeedInput {
     ) : FeedInput
 
     data object Woken : FeedInput
+
+    /** The return schedule's wake that [armed] set fell due. */
+    class Due(
+        val armed: StandbyReturn,
+    ) : FeedInput
 }
 
 /** One reading of a network monitor: its state and the addresses its links carry. */
-private data class MonitorReading(
+internal data class MonitorReading(
     val state: NetworkState,
     val links: LinkAddresses,
 )

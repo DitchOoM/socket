@@ -71,4 +71,6 @@ internal class ClientWiring(
     val silence: Silence,
     /** The network the monitor named as the connect opened its socket; none named on a monitor that names none. */
     val openedOn: NetworkId = NetworkId.Unidentified,
+    /** Where the connection's standby link comes from, while it is asked to keep one. */
+    val standby: StandbySource = StandbySource.None,
 )

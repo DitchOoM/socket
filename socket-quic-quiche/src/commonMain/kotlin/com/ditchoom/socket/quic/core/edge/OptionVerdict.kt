@@ -39,11 +39,14 @@ internal sealed interface OptionVerdict {
  * Every option with a closed set of values is decided by an exhaustive `when`, so a value added to one cannot compile
  * until it is decided here: honoured, or refused with the [QuicRefusal] of that value.
  */
-internal fun verdictOn(options: QuicOptions): OptionVerdict =
+internal fun verdictOn(
+    options: QuicOptions,
+    standby: StandbySource = standbySourceOfThisRuntime,
+): OptionVerdict =
     firstRefused(
         migrationVerdict(options.migration),
         streamOpenVerdict(options.streamOpenPolicy),
-        standbyVerdict(options.standbyLink),
+        standbyVerdict(options.standbyLink, standby),
         transportVerdict(options),
     )
 
@@ -65,11 +68,18 @@ private fun streamOpenVerdict(policy: StreamOpenPolicy): OptionVerdict =
         is StreamOpenPolicy.UntilClosed, is StreamOpenPolicy.Bounded -> OptionVerdict.Honoured
     }
 
-/** The core holds no standby link on any platform. */
-private fun standbyVerdict(link: StandbyLink): OptionVerdict =
+/** A standby link is held only where the runtime has one to hold ([StandbySource.Holdable]). */
+private fun standbyVerdict(
+    link: StandbyLink,
+    standby: StandbySource,
+): OptionVerdict =
     when (link) {
         is StandbyLink.OnDemand -> OptionVerdict.Honoured
-        is StandbyLink.KeepCellularReady -> refused(QuicRefusal.StandbyLinkNotHeld)
+        is StandbyLink.KeepCellularReady ->
+            when (standby) {
+                is StandbySource.Holdable -> OptionVerdict.Honoured
+                is StandbySource.None -> refused(QuicRefusal.StandbyLinkNotHeld)
+            }
     }
 
 /** The options whose every value the core honours, each decided on its own so that a new value is decided too. */

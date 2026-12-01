@@ -152,10 +152,11 @@ internal class NioOneByOne(
     override fun openBeside(
         bind: PathKey,
         ticket: SocketTicket,
+        pin: SocketPin,
     ): Beside =
         when (val address = bind.toInetSocketAddress()) {
             null -> Beside.Unsupported
-            else -> cell.openBeside(address, ticket)
+            else -> cell.openBeside(address, ticket, pin)
         }
 
     override fun reopenSecond(): Reopened = cell.reopenSecond()

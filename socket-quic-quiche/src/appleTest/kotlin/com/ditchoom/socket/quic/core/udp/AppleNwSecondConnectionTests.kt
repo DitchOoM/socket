@@ -39,7 +39,7 @@ class AppleNwSecondConnectionTests {
                 val port = ApplePosixUdp.boundPortOf(receiver)
                 val io = nwSocketIo(NwConnector().connect("127.0.0.1", port)) {}.io
                 val second = SocketTicket.FIRST.next()
-                assertIs<Beside.Arriving>(io.openBeside(ANY, second))
+                assertIs<Beside.Arriving>(io.openBeside(ANY, second, SocketPin.Default))
                 withTimeout(5.seconds) {
                     while (true) {
                         when (io.settleBeside()) {
@@ -82,7 +82,7 @@ class AppleNwSecondConnectionTests {
                 ApplePosixUdp.setReceiveTimeout(receiver, RECEIVE_WAIT_MILLIS)
                 val io = nwSocketIo(NwConnector().connect("127.0.0.1", ApplePosixUdp.boundPortOf(receiver))) {}.io
                 val second = SocketTicket.FIRST.next()
-                io.openBeside(ANY, second)
+                io.openBeside(ANY, second, SocketPin.Default)
                 withTimeout(5.seconds) { while (io.settleBeside() !is Beside.Opened) delay(5) }
                 io.closeSecond()
                 val batch = SendBatch(storage, BatchLimits(4, SIZE))

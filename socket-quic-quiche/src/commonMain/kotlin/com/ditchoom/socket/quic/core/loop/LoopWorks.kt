@@ -5,6 +5,7 @@ import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.sched.LoopPort
 import com.ditchoom.socket.quic.core.sched.LoopWork
 import com.ditchoom.socket.quic.core.time.RttPrior
+import com.ditchoom.socket.quic.core.udp.SocketPin
 import com.ditchoom.socket.quic.core.udp.SocketTicket
 import com.ditchoom.socket.transport.NetworkId
 import kotlinx.coroutines.Runnable
@@ -47,7 +48,7 @@ internal fun Loop.rehome(
 
 /**
  * Any thread: [endpoint] opens a second socket, named [ticket], on [bind]'s address, a new local endpoint on
- * [network] (see [Endpoint.move]).
+ * [network], pinned as [pin] says (see [Endpoint.move]).
  */
 internal fun Loop.move(
     endpoint: Endpoint,
@@ -55,7 +56,8 @@ internal fun Loop.move(
     bind: PathKey,
     prior: RttPrior,
     network: NetworkId,
-) = port.submit(MoveWork(this, endpoint, ticket, bind, prior, network))
+    pin: SocketPin = SocketPin.Default,
+) = port.submit(MoveWork(this, endpoint, ticket, bind, prior, network, pin))
 
 /** Any thread: [endpoint]'s second socket [ticket] names carries from now on (see [Endpoint.promote]). */
 internal fun Loop.promote(
@@ -77,8 +79,9 @@ internal class MoveWork(
     private val bind: PathKey,
     private val prior: RttPrior,
     private val network: NetworkId,
+    private val pin: SocketPin,
 ) : LoopWork() {
-    override fun run(port: LoopPort) = endpoint.move(loop.poller, loop, MoveEvent.OpenBeside(ticket, bind, prior, network))
+    override fun run(port: LoopPort) = endpoint.move(loop.poller, loop, MoveEvent.OpenBeside(ticket, bind, prior, network, pin))
 
     override fun gone(end: ConnEnd) = Unit
 }

@@ -40,6 +40,13 @@ internal fun ConnParts.renewRebinds(
     is Paths.Server -> Unit
 }
 
+/** Inside: the client let its standby link go: nothing unfinished or owed toward it stays. */
+internal fun ConnParts.unpinned() =
+    when (val paths = slots.paths) {
+        is Paths.Client -> paths.paths.unpinned()
+        is Paths.Server -> Unit
+    }
+
 /**
  * Inside: the loop refused the socket [ticket] names. The move that asked for it ends, which the edge is told, and a
  * rebind may ask again on its ladder; a refusal of an ask the connection no longer awaits is [SecondHeld.Stale].

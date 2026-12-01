@@ -11,6 +11,7 @@ import com.ditchoom.socket.quic.core.conn.NetworkChange
 import com.ditchoom.socket.quic.core.path.PathNews
 import com.ditchoom.socket.quic.core.path.PathNewsCell
 import com.ditchoom.socket.quic.core.time.RttPrior
+import com.ditchoom.socket.quic.core.udp.SocketPin
 import com.ditchoom.socket.quic.core.udp.SocketTicket
 import com.ditchoom.socket.transport.NetworkId
 import com.ditchoom.socket.transport.NetworkKind
@@ -131,6 +132,7 @@ class NetworkFeedSilenceTests {
             bind: PathKey,
             prior: RttPrior,
             network: NetworkId,
+            pin: SocketPin,
         ) {
             rebinds += bind
         }

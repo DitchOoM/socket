@@ -2,6 +2,7 @@ package com.ditchoom.socket.quic.core.loop
 
 import com.ditchoom.socket.quic.core.ready.Poller
 import com.ditchoom.socket.quic.core.udp.Reopened
+import com.ditchoom.socket.quic.core.udp.SocketPin
 import com.ditchoom.socket.transport.NetworkId
 
 // A rehome names the socket it is about and the network its address is on now. Only a socket that still carries, or a
@@ -9,7 +10,7 @@ import com.ditchoom.socket.transport.NetworkId
 
 /** This move, its leaving carrying socket on the network [event] names. */
 private fun Carriage.Two.leaving(event: SocketEvent.Rehome): Carriage.Two =
-    Carriage.Two(Held(carrying.ticket, event.network), beside, token, at)
+    Carriage.Two(Held(carrying.ticket, event.network, carrying.pin), beside, token, at)
 
 /** How a held socket stands against the network a rehome names. */
 internal enum class Stamp {
@@ -21,10 +22,15 @@ internal enum class Stamp {
 
     /** It is on another network: it is reopened on this one. */
     Other,
+
+    /** It is pinned to its network: a rehome changes nothing. */
+    Pinned,
 }
 
 internal fun Held.against(named: NetworkId): Stamp =
-    if (network == named) {
+    if (pin is SocketPin.Network) {
+        Stamp.Pinned
+    } else if (network == named) {
         Stamp.Same
     } else if (network == NetworkId.Unidentified) {
         Stamp.Taken
@@ -42,7 +48,7 @@ private fun <C : Carriage> C.stale(
 ): Step.Kept<C> =
     when (carrying.against(event.network)) {
         Stamp.Same -> Step.Moves(this, MoveFact.OnNetwork)
-        Stamp.Taken, Stamp.Other -> Step.Same
+        Stamp.Taken, Stamp.Other, Stamp.Pinned -> Step.Same
     }
 
 /** The carrying socket, polled as [token], when [event] names it; one that cannot be reopened ends its connection. */
@@ -53,9 +59,10 @@ internal fun Carriage.One.rehome(
     token: Int,
 ): Step<Carriage.Single> {
     if (event.ticket != carrying.ticket) return stale(carrying, event)
-    val now = Held(carrying.ticket, event.network)
+    val now = Held(carrying.ticket, event.network, carrying.pin)
     return when (carrying.against(event.network)) {
         Stamp.Same -> Step.Moves(this, MoveFact.OnNetwork)
+        Stamp.Pinned -> Step.Same
         Stamp.Taken -> Step.Moves(Carriage.One(now), MoveFact.OnNetwork)
         Stamp.Other ->
             when (val reopened = io.reopenCarrying(poller, token)) {
@@ -73,9 +80,10 @@ internal fun Carriage.Opening.rehome(
     token: Int,
 ): Step<Carriage> {
     if (event.ticket != carrying.ticket) return stale(carrying, event)
-    val now = Carriage.Opening(Held(carrying.ticket, event.network), beside, prior)
+    val now = Carriage.Opening(Held(carrying.ticket, event.network, carrying.pin), beside, prior)
     return when (carrying.against(event.network)) {
         Stamp.Same -> Step.Moves(this, MoveFact.OnNetwork)
+        Stamp.Pinned -> Step.Same
         Stamp.Taken -> Step.Moves(now, MoveFact.OnNetwork)
         Stamp.Other ->
             when (val reopened = io.reopenCarrying(poller, token)) {
@@ -103,12 +111,14 @@ internal fun Carriage.Two.rehome(
         return when (carrying.against(event.network)) {
             Stamp.Same -> Step.Moves(this, MoveFact.OnNetwork)
             Stamp.Taken, Stamp.Other -> Step.Moves(leaving(event), MoveFact.OnNetwork)
+            Stamp.Pinned -> Step.Same
         }
     }
     if (event.ticket != beside.ticket) return stale(carrying, event)
-    val now = Carriage.Two(carrying, Held(beside.ticket, event.network), token, at)
+    val now = Carriage.Two(carrying, Held(beside.ticket, event.network, beside.pin), token, at)
     return when (beside.against(event.network)) {
         Stamp.Same -> Step.Moves(this, MoveFact.OnNetwork)
+        Stamp.Pinned -> Step.Same
         Stamp.Taken -> Step.Moves(now, MoveFact.OnNetwork)
         Stamp.Other ->
             when (io.reopenBeside(poller, seats, token)) {

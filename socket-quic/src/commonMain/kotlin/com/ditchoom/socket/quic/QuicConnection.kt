@@ -71,6 +71,32 @@ interface QuicConnection {
 
     /** The connection's RFC 9221 datagrams, both ways. */
     val datagrams: QuicDatagrams
+
+    /**
+     * Changes the connection's [StandbyLink] while it runs: never suspends or blocks, and is safe from a main thread.
+     * The connection takes the change up on its own thread; of several, the last asked wins. [StandbyLink.OnDemand]
+     * releases the standby link and gives up a move onto it that is not carrying yet; a connection the standby link
+     * carries stays on it until its way back to the default link validates. Answers at once, as [StandbyLinkChange] says.
+     */
+    fun changeStandbyLink(link: StandbyLink): StandbyLinkChange =
+        when (link) {
+            is StandbyLink.OnDemand -> StandbyLinkChange.Asked
+            is StandbyLink.KeepCellularReady -> StandbyLinkChange.Refused(QuicRefusal.StandbyLinkNotHeld)
+        }
+}
+
+/** What [QuicConnection.changeStandbyLink] answered. */
+sealed interface StandbyLinkChange {
+    /** The connection takes the change up on its own thread. */
+    data object Asked : StandbyLinkChange
+
+    /** The link cannot be held for this connection, for [refusal]; nothing changed. */
+    class Refused(
+        val refusal: QuicRefusal,
+    ) : StandbyLinkChange
+
+    /** The connection has ended: nothing changed. */
+    data object Ended : StandbyLinkChange
 }
 
 /**

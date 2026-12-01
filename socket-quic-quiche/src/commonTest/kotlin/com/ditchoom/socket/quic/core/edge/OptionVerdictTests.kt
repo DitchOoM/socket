@@ -29,7 +29,7 @@ class OptionVerdictTests {
     private fun assertHonoured(verdict: OptionVerdict) = assertEquals(OptionVerdict.Honoured, verdict)
 
     @Test
-    fun theDefaultOptionsAreHonoured() = assertHonoured(verdictOn(base))
+    fun theDefaultOptionsAreHonoured() = assertHonoured(verdictOn(base, StandbySource.None))
 
     @Test
     fun everyMigrationPolicyIsDecided() {
@@ -39,7 +39,7 @@ class OptionVerdictTests {
             MigrationPolicy.Automatic,
             MigrationPolicy.Pinned(NetworkKind.Cellular),
         )) {
-            val verdict = verdictOn(base.copy(migration = policy))
+            val verdict = verdictOn(base.copy(migration = policy), StandbySource.None)
             when (policy) {
                 MigrationPolicy.Forbidden, MigrationPolicy.Manual, MigrationPolicy.Automatic -> assertHonoured(verdict)
                 is MigrationPolicy.Pinned -> {
@@ -52,22 +52,25 @@ class OptionVerdictTests {
     @Test
     fun everyStreamOpenPolicyIsDecided() {
         for (policy in listOf(StreamOpenPolicy.UntilClosed, StreamOpenPolicy.Bounded(5.seconds))) {
-            val verdict = verdictOn(base.copy(streamOpenPolicy = policy))
+            val verdict = verdictOn(base.copy(streamOpenPolicy = policy), StandbySource.None)
             when (policy) {
                 StreamOpenPolicy.UntilClosed, is StreamOpenPolicy.Bounded -> assertHonoured(verdict)
             }
         }
     }
 
+    /** Where no standby link can be held, keeping one is refused typed; where one can, it is honoured. */
     @Test
     fun everyStandbyLinkIsDecidedWhateverTheMigrationPolicy() {
+        val holdable = StandbySource.Holdable { throw AssertionError("a verdict takes no hold") }
         for (migration in listOf(MigrationPolicy.Automatic, MigrationPolicy.Manual, MigrationPolicy.Forbidden)) {
             for (link in listOf(StandbyLink.OnDemand, StandbyLink.KeepCellularReady)) {
-                val verdict = verdictOn(base.copy(standbyLink = link, migration = migration))
+                val none = verdictOn(base.copy(standbyLink = link, migration = migration), StandbySource.None)
+                assertHonoured(verdictOn(base.copy(standbyLink = link, migration = migration), holdable))
                 when (link) {
-                    StandbyLink.OnDemand -> assertHonoured(verdict)
+                    StandbyLink.OnDemand -> assertHonoured(none)
                     StandbyLink.KeepCellularReady -> {
-                        assertEquals(QuicRefusal.StandbyLinkNotHeld, refusalOf(verdict))
+                        assertEquals(QuicRefusal.StandbyLinkNotHeld, refusalOf(none))
                     }
                 }
             }
@@ -79,7 +82,7 @@ class OptionVerdictTests {
         for (declaration in listOf(QlogDeclaration.NotBudgeted, QlogDeclaration.Budgeted)) {
             val trace =
                 QuicTraceCapture(captureFor = { throw AssertionError("a declaration is judged without the factory") }, qlog = declaration)
-            assertHonoured(verdictOn(base.copy(trace = trace)))
+            assertHonoured(verdictOn(base.copy(trace = trace), StandbySource.None))
         }
     }
 }

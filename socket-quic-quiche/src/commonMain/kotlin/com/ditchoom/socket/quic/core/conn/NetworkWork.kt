@@ -41,6 +41,13 @@ internal class RebindWork(
     override fun gone(end: ConnEnd) = Unit
 }
 
+/** Inside: the client let its standby link go ([Inside.unpinned]). */
+internal class UnpinnedWork : ConnWork() {
+    override fun run(inside: Inside) = inside.unpinned()
+
+    override fun gone(end: ConnEnd) = Unit
+}
+
 /** Inside: the client's loop opened a second socket, which leaves from [to]. */
 internal class MovedWork(
     private val to: MoveTo,
@@ -60,6 +67,9 @@ internal sealed interface MoveRefusal {
 
     /** The socket's io opens no second socket: it follows the device's paths by itself, or not at all. */
     data object NoSecond : MoveRefusal
+
+    /** The move asked for a socket pinned to a network, and the socket's io pins none. */
+    data object Unpinnable : MoveRefusal
 }
 
 /** What asking a client connection to move answered: asked of its loop, or refused at once, as [Refused.why] says. */

@@ -122,7 +122,15 @@ internal class NwIo(
     override fun openBeside(
         bind: PathKey,
         ticket: SocketTicket,
+        pin: SocketPin,
     ): Beside =
+        when (pin) {
+            // No required interface is set on a second NWConnection yet.
+            is SocketPin.Network -> Beside.Unpinnable
+            is SocketPin.Default -> openUnpinned(ticket)
+        }
+
+    private fun openUnpinned(ticket: SocketTicket): Beside =
         when (val created = NwConnection.create(host, port)) {
             is NwCreated.Refused -> Beside.Refused(Thrown(NetworkRefusal(NetworkErrorDomain.Unreported, 0)))
             is NwCreated.Created -> {

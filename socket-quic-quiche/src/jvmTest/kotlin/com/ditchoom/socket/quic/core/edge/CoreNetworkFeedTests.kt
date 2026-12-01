@@ -28,6 +28,7 @@ import com.ditchoom.socket.quic.core.udp.ReceiveBatchResult
 import com.ditchoom.socket.quic.core.udp.Reopened
 import com.ditchoom.socket.quic.core.udp.SendBatch
 import com.ditchoom.socket.quic.core.udp.SendBatchResult
+import com.ditchoom.socket.quic.core.udp.SocketPin
 import com.ditchoom.socket.quic.core.udp.SocketTicket
 import com.ditchoom.socket.quic.loadQuicheApi
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
@@ -123,7 +124,8 @@ class CoreNetworkFeedTests {
         override fun openBeside(
             bind: PathKey,
             ticket: SocketTicket,
-        ): Beside = real.openBeside(bind, ticket).also { opened++ }
+            pin: SocketPin,
+        ): Beside = real.openBeside(bind, ticket, pin).also { opened++ }
 
         override fun closeSecond() {
             closedSeconds++

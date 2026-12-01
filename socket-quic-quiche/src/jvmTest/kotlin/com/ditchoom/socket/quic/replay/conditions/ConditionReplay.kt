@@ -124,7 +124,7 @@ internal class ConditionReplay(
             onMoveOf(options.migration),
             coroutineContext.minusKey(Job),
             // The route's address, a literal, read without leaving the replay's thread; the link picks the port.
-            { host -> InetSocketAddress(host, 0).toPathKey() },
+            bindKey = { host -> InetSocketAddress(host, 0).toPathKey() },
         )
         val accepted = CompletableDeferred<Unit>()
         val serverApp =
