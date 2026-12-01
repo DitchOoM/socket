@@ -3,9 +3,8 @@
 # Network-namespace harness for QUIC path migration OFF A PATH THAT DIES.
 #
 # WHY: every migration test in this repo migrates away from a *healthy* path.
-# QuicActiveMigrationTestSuite calls migrate() with no target — "a fresh ephemeral
-# socket on the current default interface", i.e. a local PORT change on loopback,
-# where 127.0.0.1 never dies. Issue #393 says it outright: that test "passes while
+# CoreActiveMoveEchoTests moves the client on loopback, where 127.0.0.1 never
+# dies. Issue #393 says it outright: that test "passes while
 # the property it names does not hold in the field". Finding #393 took a 124-minute
 # on-device recording precisely because CI could not express the condition.
 #

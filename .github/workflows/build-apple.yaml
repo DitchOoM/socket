@@ -309,7 +309,6 @@ jobs:
   #   - socket-quic-quiche AppleCoreClientRideTests (quiche client over NW-UDP <-> dual-stack
   #     IPv6 POSIX server)
   #   - socket-http3 AppleHttp3LoopbackTest (the HTTP/3 stack)
-  #   - socket-webtransport AppleWebTransportTest (the WebTransport server stack)
   # macosArm64Test is NOT here — it runs in integration-macos-arm64 from the prebuilt .kexe the
   # `link` job uploads. iosSimulatorArm64Test runs the quiche loopback for real (it embeds its certs,
   # so it works standalone); the H3/WebTransport suites self-skip on the standalone sim (no
@@ -340,19 +339,19 @@ jobs:
           # the three simulator shards, which still legitimately skip.
           #
           # ⚠️ The reason is NOT the one this comment used to give, and the difference decides when
-          # the flag can be set. Re-measured from the markers in run 31890681923, the 115 skips split
+          # the flag can be set. Re-measured from the markers in run 31890681923, the 61 skips split
           # into TWO causes, not one:
           #
-          #   simulator-lacks-fixtures        93  AppleHttp3LoopbackTest (31 x 3 lanes)
-          #   simulator-lacks-network-services 22  AppleWebTransportTest (5 x 3) + QuicHarnessIntegrationTests (7, iOS)
+          #   simulator-lacks-fixtures        54  AppleHttp3LoopbackTest (18 x 3 lanes)
+          #   simulator-lacks-network-services 7  QuicHarnessIntegrationTests (7, iOS)
           #
-          # #359 fixed the first 93 by exporting each module's testcerts/ into the sandbox by
-          # absolute path (see the root build.gradle.kts). It cannot fix the other 22: those suites
-          # skip because `simctl spawn --standalone` runs outside launchd_sim, so the network daemons
+          # #359 fixed the first 54 by exporting each module's testcerts/ into the sandbox by
+          # absolute path (see the root build.gradle.kts). It cannot fix the other 7: that suite
+          # skips because `simctl spawn --standalone` runs outside launchd_sim, so the network daemons
           # a connection needs are unreachable wherever the certs are. That is #81, and it needs a
           # booted-mode lane (`standalone = false`), not a fixture.
           #
-          # So setting requireAllTests: "1" here today would convert 22 correct, documented skips into
+          # So setting requireAllTests: "1" here today would convert 7 correct, documented skips into
           # a permanently red lane — the SkipGate docs' exact "a gate that cannot be satisfied is not
           # a gate". It goes on when #81 lands and the inventory reads zero, and not before.
           # Booted, not standalone: the shard boots an iPhone simulator and the tests spawn into it,
@@ -619,7 +618,7 @@ jobs:
           konan: "false"
           test-launcher-jdk: ${{ matrix.backend.test-launcher-jdk }}
 
-      # `streamSurvivesActiveMigrationToLoopbackAlias` migrates to a different local **address**
+      # `CoreActiveMoveEchoTests.aStreamEchoesAcrossAMoveToALoopbackAlias` migrates to a different local **address**
       # rather than a different port — the case closest to a real Wi-Fi↔cellular handoff, and the
       # only JVM-lane test that covers it. Linux binds all of 127.0.0.0/8 by default so it runs
       # there; macOS binds only 127.0.0.1, so on this lane the test skipped and the platform where
