@@ -6,17 +6,23 @@ internal sealed interface LoopEnd {
     data object Closed : LoopEnd
 
     /** It failed, with [failure]. */
-    sealed interface Failed : LoopEnd {
-        val failure: Throwable
-    }
+    sealed interface Failed : LoopEnd
 
     /** A pass threw [failure], past every per-connection and per-socket containment; every connection on it ended with it. */
     class PassFailed(
-        override val failure: Throwable,
+        val failure: Throwable,
     ) : Failed
 
     /** The platform refused its thread with [failure]: it never ran a pass. */
     class ThreadRefused(
-        override val failure: Throwable,
+        val failure: Throwable,
     ) : Failed
 }
+
+/** What the loop failed with. */
+internal val LoopEnd.Failed.failure: Throwable
+    get() =
+        when (this) {
+            is LoopEnd.PassFailed -> failure
+            is LoopEnd.ThreadRefused -> failure
+        }

@@ -2,6 +2,7 @@ package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.socket.quic.core.conn.CallerPlace
 import com.ditchoom.socket.quic.core.life.ConnEnd
+import com.ditchoom.socket.quic.core.observe.failure
 import com.ditchoom.socket.quic.core.sched.SendRule
 import kotlinx.coroutines.withTimeout
 import java.util.concurrent.CompletableFuture

@@ -10,6 +10,7 @@ import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.ScopedReadResult
 import com.ditchoom.socket.quic.core.conn.CallerPlace
 import com.ditchoom.socket.quic.core.life.ConnEnd
+import com.ditchoom.socket.quic.core.observe.failure
 import com.ditchoom.socket.quic.core.sched.SendRule
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.read
