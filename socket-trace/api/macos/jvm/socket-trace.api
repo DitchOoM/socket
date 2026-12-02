@@ -306,6 +306,70 @@ public final class com/ditchoom/socket/testkit/trace/KeepStart$Started : com/dit
 public abstract interface class com/ditchoom/socket/testkit/trace/KeptRecord {
 }
 
+public abstract interface class com/ditchoom/socket/testkit/trace/LiveAnswer {
+	public abstract fun read ()Lcom/ditchoom/socket/testkit/trace/LiveRead;
+}
+
+public abstract interface class com/ditchoom/socket/testkit/trace/LiveFlight {
+	public abstract fun ask ()Lcom/ditchoom/socket/testkit/trace/LiveAnswer;
+	public abstract fun getSide ()Lcom/ditchoom/socket/testkit/trace/FlightSide;
+}
+
+public final class com/ditchoom/socket/testkit/trace/LiveFlights {
+	public static final field INSTANCE Lcom/ditchoom/socket/testkit/trace/LiveFlights;
+	public final fun register (Lcom/ditchoom/socket/testkit/trace/LiveFlight;)Lcom/ditchoom/socket/testkit/trace/LiveTicket;
+	public final fun running ()Ljava/util/List;
+	public final fun start ()V
+	public final fun state ()Lcom/ditchoom/socket/testkit/trace/LiveWatch;
+	public final fun stop ()V
+}
+
+public abstract interface class com/ditchoom/socket/testkit/trace/LiveRead {
+	public abstract fun getEvents ()Ljava/util/List;
+	public abstract fun getState ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/trace/LiveRead$Answered : com/ditchoom/socket/testkit/trace/LiveRead {
+	public fun <init> (Ljava/lang/String;Ljava/util/List;)V
+	public fun getEvents ()Ljava/util/List;
+	public fun getState ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/trace/LiveRead$Waiting : com/ditchoom/socket/testkit/trace/LiveRead {
+	public fun <init> (Ljava/lang/String;Ljava/util/List;)V
+	public fun getEvents ()Ljava/util/List;
+	public fun getState ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/socket/testkit/trace/LiveTicket {
+	public abstract fun freed ()V
+}
+
+public final class com/ditchoom/socket/testkit/trace/LiveTicket$Unwatched : com/ditchoom/socket/testkit/trace/LiveTicket {
+	public static final field INSTANCE Lcom/ditchoom/socket/testkit/trace/LiveTicket$Unwatched;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun freed ()V
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/socket/testkit/trace/LiveWatch {
+}
+
+public final class com/ditchoom/socket/testkit/trace/LiveWatch$Off : com/ditchoom/socket/testkit/trace/LiveWatch {
+	public static final field INSTANCE Lcom/ditchoom/socket/testkit/trace/LiveWatch$Off;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/trace/LiveWatch$On : com/ditchoom/socket/testkit/trace/LiveWatch {
+	public static final field INSTANCE Lcom/ditchoom/socket/testkit/trace/LiveWatch$On;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class com/ditchoom/socket/testkit/trace/LoopStop {
 }
 
