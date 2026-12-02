@@ -161,6 +161,21 @@ internal object QuicPacketOpener {
         return Opened(packetNumber, aead(keys, Cipher.DECRYPT_MODE, nonce, aad, sealed))
     }
 
+    /** A sealed Initial packet from [scid] to [dcid], with no token, carrying [payload] as packet number [packetNumber] (RFC 9000 §17.2.2). */
+    fun sealInitial(
+        dcid: ByteArray,
+        scid: ByteArray,
+        packetNumber: Long,
+        payload: ByteArray,
+        keys: PacketKeys,
+    ): ByteArray {
+        val length = SEALED_PN_LENGTH + payload.size + AEAD_TAG_LENGTH
+        val header =
+            byteArrayOf((0xC0 or (SEALED_PN_LENGTH - 1)).toByte(), 0, 0, 0, 1, dcid.size.toByte()) + dcid +
+                byteArrayOf(scid.size.toByte()) + scid + byteArrayOf(0, (0x40 or (length shr 8)).toByte(), length.toByte())
+        return seal(header, packetNumber, payload, keys, 0x0f)
+    }
+
     /** A sealed Handshake packet from [scid] to [dcid] carrying [payload] as packet number [packetNumber] (RFC 9000 §17.2.4). */
     fun sealHandshake(
         dcid: ByteArray,

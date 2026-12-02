@@ -525,6 +525,9 @@ fun downloadQuicheSource(
     // A path sends its first PMTU probe once it has sent twenty probes' worth of bytes, and until then recovery counts
     // the 1200-byte datagrams it sends. Idempotent, fails loudly on drift. See the KDoc.
     patchQuichePmtudWaitsForBulk(sourceDir)
+    // Export the frame type a peer's transport CONNECTION_CLOSE blamed, which quiche parses and drops. Idempotent,
+    // fails loudly on drift OR on an upstream export. See the KDoc.
+    patchQuichePeerCloseFrameTypeFfi(sourceDir)
 
     // Name the patch set this tree now carries. The tree outlives the run (CI caches it with a
     // prefix fallback), so a reader that compiles it outside these tasks checks this stamp rather
@@ -1007,6 +1010,85 @@ fun patchQuicheHandshakeConfirmedFfi(sourceDir: File) {
         """.trimMargin()
     ffiRs.appendText("\n" + export + "\n")
     logger.lifecycle("Patched quiche source: quiche_conn_is_handshake_confirmed FFI export")
+}
+
+/**
+ * Export `quiche_conn_peer_close_frame_type`: the frame type a peer's transport CONNECTION_CLOSE (0x1c) blamed
+ * (RFC 9000 §19.19). quiche parses it and drops it, so a server that refuses a transport parameter in the handshake
+ * (frame 0x06, CRYPTO) reads, through the C API, the same as any other protocol violation. Answers false for an
+ * application close (0x1d), which names no frame, and while the peer has not closed.
+ *
+ * Three edits: a field on `Connection`, set where the frame is read, and the export. Marker-guarded and loud in both
+ * directions: a re-run returns, a moved anchor throws, and an upstream that exports the frame type throws, telling
+ * you to delete this patch.
+ */
+fun patchQuichePeerCloseFrameTypeFfi(sourceDir: File) {
+    val marker = "socket-peer-close-frame-type"
+    val libRs = sourceDir.resolve("quiche/src/lib.rs")
+    val ffiRs = sourceDir.resolve("quiche/src/ffi.rs")
+    if (!libRs.exists() || !ffiRs.exists()) return
+    if (ffiRs.readText().contains(marker)) return
+    if (ffiRs.readText().contains("fn quiche_conn_peer_close_frame_type")) {
+        throw GradleException(
+            "$marker: quiche's ffi.rs already exports quiche_conn_peer_close_frame_type — DELETE " +
+                "patchQuichePeerCloseFrameTypeFfi and check the upstream signature against libs/quiche/include/quiche.h.",
+        )
+    }
+
+    fun replaceOnce(
+        file: File,
+        anchor: String,
+        replacement: String,
+    ) {
+        val text = file.readText()
+        if (text.split(anchor).size != 2) {
+            throw GradleException(
+                "$marker: `$anchor` not found exactly once in ${file.name} — a quiche bump moved it. Re-fit " +
+                    "patchQuichePeerCloseFrameTypeFfi, or delete it if quiche now keeps the frame type.",
+            )
+        }
+        file.writeText(text.replace(anchor, replacement))
+    }
+
+    val field = "    peer_error: Option<ConnectionError>,\n"
+    replaceOnce(
+        libRs,
+        field,
+        field + "\n    /// $marker: the frame type the peer's transport CONNECTION_CLOSE blamed.\n" +
+            "    pub(crate) socket_peer_close_frame_type: Option<u64>,\n",
+    )
+    val init = "            peer_error: None,\n"
+    replaceOnce(libRs, init, init + "\n            socket_peer_close_frame_type: None,\n")
+    val read =
+        "            frame::Frame::ConnectionClose {\n" +
+            "                error_code, reason, ..\n" +
+            "            } => {\n"
+    replaceOnce(
+        libRs,
+        read,
+        "            frame::Frame::ConnectionClose {\n" +
+            "                error_code, frame_type, reason,\n" +
+            "            } => {\n" +
+            "                self.socket_peer_close_frame_type = Some(frame_type);\n",
+    )
+    val export =
+        """
+        |
+        |// $marker: the frame type the peer's transport CONNECTION_CLOSE blamed; false for an application close or none.
+        |#[no_mangle]
+        |pub extern "C" fn quiche_conn_peer_close_frame_type(conn: &Connection, out: *mut u64) -> bool {
+        |    match (&conn.peer_error, conn.socket_peer_close_frame_type) {
+        |        (Some(err), Some(frame_type)) if !err.is_app => {
+        |            unsafe { *out = frame_type };
+        |            true
+        |        },
+        |
+        |        _ => false,
+        |    }
+        |}
+        """.trimMargin()
+    ffiRs.appendText("\n" + export + "\n")
+    logger.lifecycle("Patched quiche source: quiche_conn_peer_close_frame_type FFI export")
 }
 
 /**

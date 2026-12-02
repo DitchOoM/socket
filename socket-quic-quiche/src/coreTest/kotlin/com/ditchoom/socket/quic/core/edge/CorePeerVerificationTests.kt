@@ -10,6 +10,7 @@ import com.ditchoom.socket.quic.PeerCertificateSupport
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.QuicheConn
+import com.ditchoom.socket.quic.QuichePeerClose
 import com.ditchoom.socket.quic.ServerCertVerdict
 import com.ditchoom.socket.quic.ServerCertVerifier
 import com.ditchoom.socket.quic.ServerCertificateRefusal
@@ -55,8 +56,14 @@ class CorePeerVerificationTests {
                     val quiche = platformQuicheApi()
                     val serverApi =
                         object : QuicheApi by quiche {
-                            override fun connPeerError(conn: QuicheConn): QuicError? =
-                                quiche.connPeerError(conn).also { error -> if (error != null) told.complete(error) }
+                            override fun connPeerClose(
+                                conn: QuicheConn,
+                                reasonOut: Long,
+                                reasonCapacity: Int,
+                            ): QuichePeerClose =
+                                quiche.connPeerClose(conn, reasonOut, reasonCapacity).also { close ->
+                                    if (close is QuichePeerClose.Closed) told.complete(close.error)
+                                }
                         }
                     withMintedCoreServer(served, api = serverApi, onConnection = { awaitCancellation() }) { port ->
                         val failure =

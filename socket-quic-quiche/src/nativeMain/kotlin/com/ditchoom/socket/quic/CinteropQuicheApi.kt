@@ -68,6 +68,7 @@ import com.ditchoom.socket.quic.quiche.quiche_conn_path_event_next
 import com.ditchoom.socket.quic.quiche.quiche_conn_path_stats
 import com.ditchoom.socket.quic.quiche.quiche_conn_peer_cert
 import com.ditchoom.socket.quic.quiche.quiche_conn_peer_cert_chain_at
+import com.ditchoom.socket.quic.quiche.quiche_conn_peer_close_frame_type
 import com.ditchoom.socket.quic.quiche.quiche_conn_peer_error
 import com.ditchoom.socket.quic.quiche.quiche_conn_peer_streams_left_bidi
 import com.ditchoom.socket.quic.quiche.quiche_conn_peer_streams_left_uni
@@ -582,10 +583,41 @@ internal object CinteropQuicheApi : QuicheApi, QuicheClockPin, QuicheVirtualCloc
 
     override fun connLocalError(conn: QuicheConn): QuicError? = readConnError(conn, peer = false)
 
+    override fun connPeerClose(
+        conn: QuicheConn,
+        reasonOut: Long,
+        reasonCapacity: Int,
+    ): QuichePeerClose =
+        memScoped {
+            val isApp = alloc<BooleanVar>()
+            val code = alloc<ULongVar>()
+            val reason = alloc<CPointerVar<UByteVar>>()
+            val reasonLen = alloc<ULongVar>()
+            val present = quiche_conn_peer_error(conn.handle.toCPointer()!!, isApp.ptr, code.ptr, reason.ptr, reasonLen.ptr)
+            if (!present) return@memScoped QuichePeerClose.NotClosed
+            val length = reasonLen.value.toInt()
+            val copied = minOf(length, reasonCapacity)
+            val src = reason.value
+            if (copied > 0 && src != null) memcpy(reasonOut.toCPointer<UByteVar>()!!, src, copied.convert())
+            val frameType = alloc<ULongVar>()
+            val named = quiche_conn_peer_close_frame_type(conn.handle.toCPointer()!!, frameType.ptr)
+            val type = frameType.value.toLong()
+            val frame = if (named && type != 0L) QuicCloseFrameType.Named(type) else QuicCloseFrameType.NotNamed
+            val error =
+                if (isApp.value) {
+                    QuicError.ApplicationError(
+                        code.value.toLong(),
+                    )
+                } else {
+                    QuicError.fromTransportCode(code.value.toLong())
+                }
+            QuichePeerClose.Closed(error, frame, length)
+        }
+
     /**
      * Shared decode for `quiche_conn_{peer,local}_error`: the typed [QuicError] when the C call reports a
-     * close, else null. The reason-phrase out-params are read but ignored — the close reason is the
-     * sealed [QuicError], not a free-form string. `is_app` selects the application vs transport mapping.
+     * close, else null. `is_app` selects the application vs transport mapping; the peer's reason phrase is
+     * read by [connPeerClose].
      */
     private fun readConnError(
         conn: QuicheConn,

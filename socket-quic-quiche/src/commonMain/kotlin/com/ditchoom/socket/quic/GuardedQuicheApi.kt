@@ -359,6 +359,15 @@ internal class GuardedQuicheApi(
         return delegate.connPeerError(conn)
     }
 
+    override fun connPeerClose(
+        conn: QuicheConn,
+        reasonOut: Long,
+        reasonCapacity: Int,
+    ): QuichePeerClose {
+        guard.assertOnLoop(LoopSite.Quiche)
+        return delegate.connPeerClose(conn, reasonOut, reasonCapacity)
+    }
+
     override fun connLocalError(conn: QuicheConn): QuicError? {
         guard.assertOnLoop(LoopSite.Quiche)
         return delegate.connLocalError(conn)

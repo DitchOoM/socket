@@ -2,10 +2,13 @@ package com.ditchoom.socket.quic.core.life
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.socket.quic.QuicCloseFrameType
+import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicheConn
 import com.ditchoom.socket.quic.SendTarget
 import com.ditchoom.socket.quic.StubQuicheApi
+import com.ditchoom.socket.quic.core.edge.publicEndOf
 import com.ditchoom.socket.quic.core.observe.ConnCounts
 import com.ditchoom.socket.quic.core.testing.nativeBytes
 import com.ditchoom.socket.quic.core.time.Nanos
@@ -14,6 +17,7 @@ import com.ditchoom.socket.quic.core.udp.BatchLimits
 import com.ditchoom.socket.quic.core.udp.Room
 import com.ditchoom.socket.quic.core.udp.SendBatch
 import com.ditchoom.socket.quic.core.udp.SocketTicket
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -25,7 +29,7 @@ class ConnLifeTests {
     private val q = QuicheConnRef(api, QuicheConn(1L))
     private val counts = ConnCounts()
 
-    private fun lifeWith(noError: CloseChoice = NOW) = ConnLife(q, Linger(BufferFactory.Default, counts), noError)
+    private fun lifeWith(noError: CloseChoice = NOW) = ConnLife(q, Linger(BufferFactory.Default, counts), noError, BufferFactory.Default)
 
     private val life = lifeWith()
 
@@ -48,6 +52,20 @@ class ConnLifeTests {
         api.timedOut = true
         assertSame(ConnEnd.IdleTimeout, life.quicheEnd())
     }
+
+    @Test
+    fun aPeersCloseReachesThePublicEndWithTheFrameItBlamedAndItsReasonPhrase() =
+        recordedBlocking {
+            // What www.google.com answers a ClientHello offering h3 with no room for its control stream.
+            api.peerError = QuicError.ProtocolViolation
+            api.peerCloseFrame = QuicCloseFrameType.Named(CRYPTO_FRAME)
+            api.peerCloseReason = REFUSED_LIMIT
+            val end = assertIs<ConnEnd.ByPeer>(life.quicheEnd())
+            assertEquals(
+                QuicConnectionEnd.ByPeer(QuicError.ProtocolViolation, QuicCloseFrameType.Named(CRYPTO_FRAME), REFUSED_LIMIT),
+                publicEndOf(end),
+            )
+        }
 
     @Test
     fun aCloseWeIssuedEndsByLocalEvenWhenThePeersCloseArrivesBeforeQuicheReportsClosed() {
@@ -310,6 +328,8 @@ class ConnLifeTests {
         const val CLOSE_LENGTH = 48
         const val CLOSE_BYTES = 0x0102030405060708L
         const val LATE = 10
+        const val CRYPTO_FRAME = 0x06L
+        const val REFUSED_LIMIT = "164:new unidirectional limit 0 decreases the current limit: 3"
         val NOW = CloseChoice.Immediate(QuicError.NoError)
         val GRACEFUL = CloseChoice.Graceful(LIMIT, DrainUntil.Acknowledged)
         val BY_LOCAL = ConnEnd.ByLocal(QuicError.NoError)

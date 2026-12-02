@@ -10,9 +10,14 @@ import kotlin.time.Duration
  * that records only the close reason.
  */
 sealed interface QuicConnectionEnd {
-    /** The peer closed the connection with [error]. */
+    /**
+     * The peer closed the connection with [error], blaming [frame], and said [reason]: its CONNECTION_CLOSE's reason
+     * phrase (RFC 9000 §19.19), decoded as UTF-8, empty when it sent none.
+     */
     data class ByPeer(
         val error: QuicError,
+        val frame: QuicCloseFrameType = QuicCloseFrameType.NotNamed,
+        val reason: String = "",
     ) : QuicConnectionEnd
 
     /** The application closed the connection with [error]. */
@@ -111,6 +116,17 @@ sealed interface QuicConnectionEnd {
     data class ReasonOnly(
         val reason: QuicCloseReason,
     ) : QuicConnectionEnd
+}
+
+/** The frame a peer's CONNECTION_CLOSE blamed (RFC 9000 §19.19). */
+sealed interface QuicCloseFrameType {
+    /** No frame: an application close (type 0x1d) names none, and a transport close names 0 when it blames none. */
+    data object NotNamed : QuicCloseFrameType
+
+    /** A transport close (type 0x1c) blamed a frame of [type]: 0x06, CRYPTO, for something in the handshake. */
+    data class Named(
+        val type: Long,
+    ) : QuicCloseFrameType
 }
 
 /** How a [QuicConnectionEnd] reads as the connection state's [QuicCloseReason]. */

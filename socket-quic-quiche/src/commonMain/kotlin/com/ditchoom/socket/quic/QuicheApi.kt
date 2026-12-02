@@ -622,6 +622,17 @@ interface QuicheApi {
     fun connPeerError(conn: QuicheConn): QuicError? = null
 
     /**
+     * What the peer's CONNECTION_CLOSE said: its error, the frame it blamed and the length of its reason phrase, whose
+     * first [reasonCapacity] bytes are copied to [reasonOut]. Reads `quiche_conn_peer_error` and the patched-in
+     * `quiche_conn_peer_close_frame_type`. Call only from the driver loop.
+     */
+    fun connPeerClose(
+        conn: QuicheConn,
+        reasonOut: Long,
+        reasonCapacity: Int,
+    ): QuichePeerClose
+
+    /**
      * Our local CONNECTION_CLOSE reason as a typed [QuicError], or `null` if we have not closed locally.
      * Maps `quiche_conn_local_error`. Complements [connPeerError]: when quiche itself tears the
      * connection down (it rejected the peer's transport parameters, the TLS handshake failed, a protocol
@@ -1148,3 +1159,16 @@ const val NO_DATAGRAM_ROOM = -1
  */
 
 const val RETIRED_SCID_SLOT_BYTES = 1 + QUIC_MAX_CONN_ID_LEN
+
+/** What [QuicheApi.connPeerClose] read of the peer's CONNECTION_CLOSE. */
+sealed interface QuichePeerClose {
+    /** The peer has not closed the connection. */
+    data object NotClosed : QuichePeerClose
+
+    /** The peer closed with [error], blaming [frame], with a reason phrase [reasonLength] bytes long. */
+    data class Closed(
+        val error: QuicError,
+        val frame: QuicCloseFrameType,
+        val reasonLength: Int,
+    ) : QuichePeerClose
+}

@@ -63,7 +63,7 @@ internal fun closeReasonOf(end: ConnEnd): QuicCloseReason = publicEndOf(end).clo
 /** The one mapping from how a connection ended to what callers are told: each [ConnEnd] to its [QuicConnectionEnd]. */
 internal fun publicEndOf(end: ConnEnd): QuicConnectionEnd =
     when (end) {
-        is ConnEnd.ByPeer -> QuicConnectionEnd.ByPeer(end.error)
+        is ConnEnd.ByPeer -> QuicConnectionEnd.ByPeer(end.error, end.frame, end.reason)
         is ConnEnd.ByLocal -> QuicConnectionEnd.ByLocal(end.error)
         is ConnEnd.IdleTimeout -> QuicConnectionEnd.IdleTimeout
         is ConnEnd.HandshakeTimedOut -> QuicConnectionEnd.HandshakeTimedOut(publicProgressOf(end.progress))

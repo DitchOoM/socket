@@ -35,6 +35,12 @@ internal class StubQuicheApi(
     /** If non-null, [connPeerError] returns it — simulates the peer's typed CONNECTION_CLOSE reason. */
     @Volatile var peerError: QuicError? = null
 
+    /** The frame the peer's close blamed, which [connPeerClose] reports with [peerError]. */
+    @Volatile var peerCloseFrame: QuicCloseFrameType = QuicCloseFrameType.NotNamed
+
+    /** The reason phrase of the peer's close, which [connPeerClose] copies out as UTF-8 with [peerError]. */
+    @Volatile var peerCloseReason: String = ""
+
     /** If non-null, [connLocalError] returns it — simulates our local typed CONNECTION_CLOSE reason. */
     @Volatile var localError: QuicError? = null
 
@@ -372,6 +378,17 @@ internal class StubQuicheApi(
     ) = peerCertChainLens.getOrElse(index) { 0 }
 
     override fun connPeerError(conn: QuicheConn): QuicError? = peerError
+
+    override fun connPeerClose(
+        conn: QuicheConn,
+        reasonOut: Long,
+        reasonCapacity: Int,
+    ): QuichePeerClose {
+        val error = peerError ?: return QuichePeerClose.NotClosed
+        val reason = peerCloseReason.encodeToByteArray()
+        for (i in 0 until minOf(reason.size, reasonCapacity)) UnsafeMemory.putByte(reasonOut + i, reason[i])
+        return QuichePeerClose.Closed(error, peerCloseFrame, reason.size)
+    }
 
     override fun connLocalError(conn: QuicheConn): QuicError? = localError
 

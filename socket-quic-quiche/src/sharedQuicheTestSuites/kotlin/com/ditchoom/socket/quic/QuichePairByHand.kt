@@ -510,6 +510,19 @@ internal class QuichePairByHand private constructor(
         }
     }
 
+    /** The peer's CONNECTION_CLOSE as [conn]'s quiche read it, and its reason phrase decoded as UTF-8. */
+    fun peerClose(conn: QuicheConn): Pair<QuichePeerClose, String> {
+        val buf: PlatformBuffer = bufferFactory.allocate(MAX_DATAGRAM)
+        try {
+            val close = at(lead(conn)) { api.connPeerClose(conn, buf.nativeMemoryAccess!!.nativeAddress.toLong(), MAX_DATAGRAM) }
+            val length = (close as? QuichePeerClose.Closed)?.reasonLength ?: 0
+            buf.position(0)
+            return close to buf.readString(length, Charset.UTF8)
+        } finally {
+            buf.freeNativeMemory()
+        }
+    }
+
     /** Source connection IDs [conn] may still issue to its peer. */
     fun scidsLeft(conn: QuicheConn): Long = at(lead(conn)) { api.connScidsLeft(conn) }
 

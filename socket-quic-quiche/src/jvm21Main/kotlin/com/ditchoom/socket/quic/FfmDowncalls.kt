@@ -330,6 +330,11 @@ internal object ConnCalls {
         )
 
     @JvmField
+    val hConnPeerCloseFrameType: MethodHandle =
+        // bool quiche_conn_peer_close_frame_type(const quiche_conn *conn, uint64_t *out) — patched-in export
+        FfmLibrary.downcall("quiche_conn_peer_close_frame_type", FunctionDescriptor.of(JAVA_BOOLEAN, JAVA_LONG, JAVA_LONG))
+
+    @JvmField
     val hConnLocalError: MethodHandle =
         // bool quiche_conn_local_error(conn, bool *is_app, uint64 *code, const uint8 **reason, size_t *reason_len)
         FfmLibrary.downcall(
