@@ -82,4 +82,10 @@ internal interface ConnSink {
         outcome: CloseOutcome,
         handshake: HandshakeFate,
     )
+
+    /**
+     * The connection's memory was freed, its qlog and key log flushed with it, and the edge's own frees ran: once, after
+     * [ended], on the thread that freed, whatever a free threw.
+     */
+    fun released()
 }

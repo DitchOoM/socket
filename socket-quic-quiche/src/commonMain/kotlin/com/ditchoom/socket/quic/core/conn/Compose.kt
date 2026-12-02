@@ -217,7 +217,7 @@ private fun composed(
             timer = ConnTimer(q, port, WakeSink(), counts.timer),
             ingress = Ingress(q, memory.shared, memory.factory, counts, turnClock),
             egress = Egress(q, counts, turnClock),
-            release = Release(q, qlog),
+            release = Release(q, qlog, sink),
             network = NetworkWatch(),
             flight = ConnFlight(flight, memory.shared.arena, address.peerKey, capture, flightOrigin(capture, clock.now())),
             inbox = WorkInbox(),

@@ -162,7 +162,7 @@ internal class CoreQuicConnection(
             is CloseOutcome.EndedFirst -> QuicCloseOutcome.EndedFirst(publicEndOf(outcome.end))
             is CloseOutcome.NotAsked -> QuicCloseOutcome.EndedFirst(awaitEnd())
         }.also {
-            core.edge.released.await()
+            core.edge.freed.await()
             core.hold.letGo()
         }
 

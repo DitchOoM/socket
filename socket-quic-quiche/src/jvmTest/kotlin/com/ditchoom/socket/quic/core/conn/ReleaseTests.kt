@@ -6,6 +6,7 @@ import com.ditchoom.socket.quic.QuicheSendInfo
 import com.ditchoom.socket.quic.StubQuicheApi
 import com.ditchoom.socket.quic.core.life.QuicheConnRef
 import com.ditchoom.socket.quic.core.testing.ConnRig
+import com.ditchoom.socket.quic.core.testing.RecordingSink
 import com.ditchoom.socket.quic.core.testing.stubClientPaths
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.Runnable
@@ -35,7 +36,8 @@ class ReleaseTests {
             }
         val q = QuicheConnRef(api, QuicheConn(1L))
         val path = stubClientPaths(q)
-        val release = Release(q, Qlog.Unbudgeted)
+        val sink = RecordingSink()
+        val release = Release(q, Qlog.Unbudgeted, sink)
         release.free(path)
         assertEquals(emptyList(), freed, "nothing asked for a release")
         var then = 0
@@ -45,6 +47,7 @@ class ReleaseTests {
         release.free(path)
         assertEquals(listOf("conn", "recv", "send"), freed)
         assertEquals(1, then)
+        assertEquals(1, sink.releases, "the sink hears the release once")
     }
 
     @Test

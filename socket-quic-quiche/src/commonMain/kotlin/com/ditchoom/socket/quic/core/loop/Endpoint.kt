@@ -151,8 +151,7 @@ internal class Endpoint(
                     }
             }
             if (carries() == Carries.Gone) {
-                out.left()
-                onLeft.run()
+                left()
                 return Stay.Left
             }
         }
@@ -211,32 +210,33 @@ internal class Endpoint(
             }
     }
 
-    /** The loop stopped with [end]: the connection ends, and the socket is closed now or by the last lane back. */
+    /**
+     * The loop stopped with [end], with this endpoint on it or before it joined: the connection ends, the socket is
+     * closed now or by the last lane back, and the endpoint leaves whatever those steps threw.
+     */
     fun loopEnded(
         end: ConnEnd,
         poller: Poller,
         seats: Loop,
     ) {
-        endConn(end)
-        if (carries() != Carries.Gone) {
-            step(SocketEvent.Leave, poller, seats)
-            closing.stopped()
+        try {
+            endConn(end)
+            if (carries() != Carries.Gone) {
+                step(SocketEvent.Leave, poller, seats)
+                closing.stopped()
+            }
+        } finally {
+            left()
         }
-        out.left()
-        onLeft.run()
     }
 
-    /** The loop had stopped before this endpoint joined it: the connection ends and the socket is closed. */
-    fun unplaced(
-        end: ConnEnd,
-        poller: Poller,
-        seats: Loop,
-    ) {
-        endConn(end)
-        step(SocketEvent.Leave, poller, seats)
-        closing.stopped()
-        out.left()
-        onLeft.run()
+    /** Off the loop: the output lets go, and the connection goes to its release whatever that threw. */
+    private fun left() {
+        try {
+            out.left()
+        } finally {
+            onLeft.run()
+        }
     }
 
     private fun noticeSocket(

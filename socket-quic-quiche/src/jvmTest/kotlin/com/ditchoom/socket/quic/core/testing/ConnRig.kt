@@ -95,7 +95,7 @@ internal class RecordingSink : ConnSink {
     var releases = 0
         private set
 
-    fun released() {
+    override fun released() {
         releases++
     }
 
