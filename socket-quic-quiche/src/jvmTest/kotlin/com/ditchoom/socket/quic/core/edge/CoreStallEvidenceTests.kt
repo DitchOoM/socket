@@ -57,7 +57,8 @@ class CoreStallEvidenceTests {
                         for (side in listOf("client", "server")) {
                             val live = written.single { it.contains(".stalled.live-$side-") }
                             val text = File(directory, "CoreStallEvidenceTests/$live").readText()
-                            assertTrue("DGRAM_IN" in text && "DGRAM_OUT" in text, "$live holds the ring the connection's holder read: $text")
+                            val ring = "DGRAM_IN" in text && "DGRAM_OUT" in text
+                            assertTrue(ring, "$live holds the ring the connection's holder read: $text")
                         }
                         client.connection.close(QuicError.NoError)
                     } finally {
