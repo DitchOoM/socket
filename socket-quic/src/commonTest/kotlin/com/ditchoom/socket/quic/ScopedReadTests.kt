@@ -92,6 +92,13 @@ class ScopedReadTests {
 
         override fun readDone(bytes: ReadBuffer) = bytes.freeIfNeeded()
 
+        override suspend fun readNextKeeping(
+            policy: ReadPolicy,
+            atLeast: ReadAtLeast,
+        ): Any = readNext(policy)
+
+        override fun readKept(bytes: ReadBuffer) = readDone(bytes)
+
         override fun stop(code: QuicAppErrorCode) = Unit
 
         override fun receive(receiver: QuicStreamReceiver): StreamReceive = StreamReceive.NotReceiving.AlreadyReading

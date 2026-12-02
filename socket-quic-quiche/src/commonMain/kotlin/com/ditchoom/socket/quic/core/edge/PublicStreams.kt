@@ -15,6 +15,7 @@ import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.QuicStreamOrigin
 import com.ditchoom.socket.quic.QuicStreamReceiver
 import com.ditchoom.socket.quic.QuicStreamSide
+import com.ditchoom.socket.quic.ReadAtLeast
 import com.ditchoom.socket.quic.ScopedRead
 import com.ditchoom.socket.quic.StreamReceive
 import com.ditchoom.socket.quic.core.conn.Arrival
@@ -128,6 +129,13 @@ internal class CoreReceiveStream(
             is ReadNext.Refused -> raise(next.failure, QuicCloseCircumstance.Ended)
         }
     }
+
+    override suspend fun readNextKeeping(
+        policy: ReadPolicy,
+        atLeast: ReadAtLeast,
+    ): Any = readNext(policy)
+
+    override fun readKept(bytes: ReadBuffer) = readDone(bytes)
 
     override fun readDone(bytes: ReadBuffer) {
         when (val now = reading.load()) {
