@@ -18,8 +18,10 @@ import com.ditchoom.socket.quic.QuicSessionId
 import com.ditchoom.socket.quic.QuicWireConnectionId
 import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.RouteSource
+import com.ditchoom.socket.quic.SystemEntropy
 import com.ditchoom.socket.quic.UdpBatching
 import com.ditchoom.socket.quic.UdpSocketChannelFactory
+import com.ditchoom.socket.quic.connectionId
 import com.ditchoom.socket.quic.core.conn.AccessGuard
 import com.ditchoom.socket.quic.core.conn.ClientTokens
 import com.ditchoom.socket.quic.core.conn.FlightSize
@@ -34,7 +36,6 @@ import com.ditchoom.socket.quic.core.observe.LoopEnd
 import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
 import com.ditchoom.socket.quic.core.udp.SocketBuffers
 import com.ditchoom.socket.quic.encodeToNative
-import com.ditchoom.socket.quic.generateScid
 import com.ditchoom.socket.quic.hostSockAddrLayout
 import com.ditchoom.socket.quic.keyLogDirectory
 import com.ditchoom.socket.quic.nameTrafficSecretsLog
@@ -203,7 +204,7 @@ private suspend fun OnSetupLane.connectOnLane(
         val encoded = ClientSetup.Encoded(opened, peerSockAddr, localSockAddr)
         setup = encoded
         val (scidHex, handle) =
-            generateScid(factory).use { scid ->
+            SystemEntropy.shared.connectionId(factory).use { scid ->
                 hex(scid) to
                     nullTerminated(serverName, factory).use { name ->
                         withClientConfig(api, options, handshake, factory) { shared ->

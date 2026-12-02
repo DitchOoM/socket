@@ -8,6 +8,7 @@ import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.QuicheConfig
 import com.ditchoom.socket.quic.SendTarget
 import com.ditchoom.socket.quic.StubQuicheApi
+import com.ditchoom.socket.quic.SystemEntropy
 import com.ditchoom.socket.quic.core.conn.Conn
 import com.ditchoom.socket.quic.core.conn.FlightSize
 import com.ditchoom.socket.quic.core.loop.Endpoint
@@ -219,13 +220,13 @@ internal class ServerRig(
             parts,
             hooks,
             MemoryHold<LoopEnd>(Runnable { }),
-            kotlin.random.Random(1),
+            SystemEntropy.shared,
             counts,
         )
     val demux =
         Demux(
             admission,
-            Stateless(api, tokens, kotlin.random.Random(2), LOCAL, counts),
+            Stateless(api, tokens, SystemEntropy.shared, LOCAL, counts),
             DemuxScratch(nativeBytes(DemuxScratch.FIELDS_BYTES), nativeBytes(256), nativeBytes(256), nativeBytes(16)),
             loop.port,
             clock,

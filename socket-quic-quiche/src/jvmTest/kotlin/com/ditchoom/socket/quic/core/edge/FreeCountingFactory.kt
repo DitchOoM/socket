@@ -47,7 +47,7 @@ internal class FreeCountingFactory(
         EdgeMemory({ it.className == "com.ditchoom.socket.quic.core.edge.EdgeMemory" }),
         SockAddr({ it.methodName == "encodeToNative" }),
         AddressTokens({ it.className == "com.ditchoom.socket.quic.core.demux.AddressTokens" }),
-        ConnectArgs({ it.methodName == "nullTerminated" || it.methodName == "generateScid" }),
+        ConnectArgs({ it.methodName == "nullTerminated" || it.methodName == "connectionId" }),
 
         /** Any allocation the core makes. */
         Core({ it.className.startsWith(CORE) && !it.className.startsWith(TEST_FACTORY) }),

@@ -610,7 +610,7 @@ internal class SharedQuicheServer(
     ): AcceptOutcome {
         val recvAddr = recvBuf.nativeMemoryAccess!!.nativeAddress.toLong()
 
-        val serverScid = generateScid(bufferFactory, tuning.random)
+        val serverScid = SystemEntropy.shared.connectionId(bufferFactory)
         val serverScidAddr = serverScid.nativeMemoryAccess!!.nativeAddress.toLong()
 
         val peerSockAddr = codec.encodeToNative(peer, bufferFactory)
@@ -720,7 +720,6 @@ internal class SharedQuicheServer(
                 // Near the receive loop, which hands this connection every datagram it receives.
                 driverContext = placedNear(tuning.driverContext, receiveContext),
                 sendStallBound = tuning.sendStallBound,
-                random = tuning.random,
                 capture = capture,
                 // RFC 9000 §9 active migration is a client-only capability — in QUIC v1 only clients
                 // migrate — so a server-accepted connection states that outright. The server still

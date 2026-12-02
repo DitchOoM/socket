@@ -58,7 +58,6 @@ import kotlin.concurrent.atomics.AtomicBoolean
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.coroutines.coroutineContext
-import kotlin.random.Random
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.TimeMark
@@ -126,12 +125,6 @@ class QuicheDriver(
      * [DEFAULT_SEND_STALL_BOUND] for why it is this size and not derived from another timeout.
      */
     private val sendStallBound: Duration = DEFAULT_SEND_STALL_BOUND,
-    /**
-     * Entropy for the stateless-reset tokens minted by [issueSpareCids]. Defaults to
-     * [connectionIdRandom]; the simulation harness injects a seeded instance so every token (and, via
-     * [generateScid]'s matching parameter, every connection ID) is reproducible per seed.
-     */
-    private val random: Random = connectionIdRandom,
     /**
      * Opt-in trace capture (RFC_DETERMINISTIC_SIMULATION.md §5, W3). When non-null the driver:
      *  - wraps every path's [UdpChannel] in the recorder's decorator (DGRAM_OUT/DGRAM_IN + typed
@@ -259,7 +252,7 @@ class QuicheDriver(
      * [DriverTime.Real], so the bare backend api is used unchanged and nothing is injected — zero cost.
      */
     private val api: QuicheApi =
-        (if (clock.quicheTime() is DriverTime.Virtual) CallerClockQuicheApi(rawApi, clock, role) else rawApi).let { backend ->
+        (if (clock.quicheTime() is DriverTime.Virtual) CallerClockQuicheApi(rawApi, clock) else rawApi).let { backend ->
             when (loopGuard) {
                 LoopGuard.Unchecked -> backend
                 is LoopGuard.Checking -> GuardedQuicheApi(backend, loopGuard)
@@ -4358,9 +4351,10 @@ class QuicheDriver(
      * id still in use instead of refusing.
      */
     private fun issueOneScid(): Int {
-        val scid = generateScid(bufferFactory, random) // QUIC_ISSUED_CONN_ID_LEN random bytes, reset for read
+        val entropy = SystemEntropy.shared
+        val scid = entropy.connectionId(bufferFactory) // QUIC_ISSUED_CONN_ID_LEN random bytes, reset for read
         val token = bufferFactory.allocate(STATELESS_RESET_TOKEN_LEN)
-        repeat(STATELESS_RESET_TOKEN_LEN / Long.SIZE_BYTES) { token.writeLong(random.nextLong()) }
+        repeat(STATELESS_RESET_TOKEN_LEN / Long.SIZE_BYTES) { token.writeLong(entropy.nextLong()) }
         token.resetForRead()
         val rc =
             api.connNewScid(

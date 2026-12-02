@@ -60,7 +60,7 @@ class LinuxCallerClockTests {
             val local = UdpSocket.resolve("127.0.0.1", 55555)
             val peerSA = codec.encodeToNative(peer, bufferFactory)
             val localSA = codec.encodeToNative(local, bufferFactory)
-            val scid = generateScid(bufferFactory, Random(42))
+            val scid = testScid(bufferFactory, Random(42))
             val scidPtr = scid.nativeMemoryAccess!!.nativeAddress.toCPointer<UByteVar>()!!
             val alpn = encodeAlpnList(listOf("test"), bufferFactory)
             val alpnPtr = alpn.nativeMemoryAccess!!.nativeAddress.toCPointer<UByteVar>()!!

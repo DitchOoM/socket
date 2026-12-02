@@ -33,7 +33,8 @@ import java.util.stream.Stream;
  * `--rules=all` adds the composition rules of the core design (section 11: D S W E O I B V F Q T P M C L, and H:
  * a `@SingleOwner` state is held mutably only in the file its annotation names; and R: the test code of every QUIC module
  * enters coroutines only through the flight-recording wrappers, so a failing QUIC test writes and names its
- * connections' recordings); the
+ * connections' recordings; and G: no production source of a published module names a seedable random generator, and
+ * no committed API dump has one in a signature or lists a class of the simulation module's seeding API); the
  * default `--rules=legacy` is the seven defaults only, because the old core tree is deleted in a later step.
  * `--selftest` exercises every rule of both sets.
  */
@@ -125,6 +126,17 @@ public class CoreDefaultsCheck {
             for (Path test : tests) {
                 String path = Path.of(root).relativize(test).toString();
                 findings.addAll(ruleRecorded(path, Files.readString(test)));
+            }
+            List<Path> generators = generatorScope(Path.of(root));
+            long dumps = generators.stream().filter(f -> f.toString().endsWith(".api")).count();
+            if (generators.size() == dumps || dumps == 0) {
+                System.err.println("CoreDefaultsCheck: rule G found " + (generators.size() - dumps) + " production sources and "
+                    + dumps + " API dumps under " + root + "; refusing to pass an empty scan");
+                System.exit(1);
+            }
+            for (Path file : generators) {
+                String path = Path.of(root).relativize(file).toString().replace('\\', '/');
+                findings.addAll(ruleGenerator(path, Files.readString(file)));
             }
         } else {
             for (Path file : files) {
@@ -1140,7 +1152,7 @@ public class CoreDefaultsCheck {
 
     /** The modules whose tests open QUIC connections. */
     static final List<String> QUIC_MODULES = List.of(
-        "socket-quic", "socket-quic-quiche", "socket-quic-default", "socket-http3", "socket-webtransport", "socket-testsuite");
+        "socket-quic", "socket-quic-quiche", "socket-quic-sim", "socket-quic-default", "socket-http3", "socket-webtransport", "socket-testsuite");
 
     /** A raw runner: called bare or fully qualified, not a member of some other receiver. */
     static final Pattern RAW_RUNNER = Pattern.compile(
@@ -1183,6 +1195,81 @@ public class CoreDefaultsCheck {
         for (int i = 0; i < code.length; i++) {
             if (code[i].strip().startsWith("import ")) continue;
             if (RAW_RUNNER.matcher(code[i]).find()) out.add(new Finding(path, i + 1, "R", raw[i]));
+        }
+        return out;
+    }
+
+    /** Directories at the repository root that hold a `src` tree and publish nothing. */
+    static final Set<String> UNPUBLISHED = Set.of("socket-quic-sim", "ios-probe", "benchmarks", "buildSrc", "test-harness");
+
+    /**
+     * Production sources that draw from a seeded generator by design, each with what its seed decides: the fault
+     * schedule of :socket-testkit's test pipe (which datagrams a test's link drops, delays or reorders).
+     */
+    static final List<String> SEEDED_BY_DESIGN = List.of("socket-testkit/src/commonMain/kotlin/com/ditchoom/socket/testkit/fault/");
+
+    /** A generator a caller can seed or replace, as a type, a constructor or an import; and a seed given to a secure one. */
+    static final Pattern SEEDABLE = Pattern.compile(
+        "\\bkotlin\\.random\\b|\\bjava\\.util\\.(?:Random|SplittableRandom)\\b"
+            + "|(?<![\\w.])(?:Random|SplittableRandom|ThreadLocalRandom)\\b"
+            + "|\\.setSeed\\s*\\(|\\bSecureRandom\\s*\\(\\s*[^)\\s]");
+
+    /** What an API dump must not hold: a generator in a signature, or the simulation module's seeding API. */
+    static final Pattern DUMPED = Pattern.compile(
+        "kotlin/random/Random|kotlin\\.random/Random|java/util/Random|QuicheRandomPin|QuicheEntropy|QuicheSimLibrary");
+
+    /** Whether [path] (relative to the repository root, `/`-separated) is a production source or an API dump G reads. */
+    static boolean inGeneratorScope(String path) {
+        String[] parts = path.split("/");
+        if (UNPUBLISHED.contains(parts[0])) return false;
+        if (path.endsWith(".api")) return List.of(parts).contains("api");
+        if (!path.endsWith(".kt") && !path.endsWith(".java")) return false;
+        int src = parts[0].equals("src") ? 0 : 1;
+        if (parts.length < src + 3 || !parts[src].equals("src")) return false;
+        String set = parts[src + 1];
+        if (!set.endsWith("Main") && !set.equals("main")) return false;
+        for (String allowed : SEEDED_BY_DESIGN) if (path.startsWith(allowed)) return false;
+        return true;
+    }
+
+    static List<Path> generatorScope(Path root) throws IOException {
+        List<Path> out = new ArrayList<>();
+        List<Path> tops = new ArrayList<>();
+        tops.add(root.resolve("src"));
+        tops.add(root.resolve("api"));
+        try (Stream<Path> modules = Files.list(root)) {
+            for (Path module : modules.filter(Files::isDirectory).sorted().toList()) {
+                tops.add(module.resolve("src"));
+                tops.add(module.resolve("api"));
+            }
+        }
+        for (Path top : tops) {
+            if (!Files.isDirectory(top)) continue;
+            try (Stream<Path> walk = Files.walk(top)) {
+                walk.filter(Files::isRegularFile)
+                    .filter(p -> inGeneratorScope(root.relativize(p).toString().replace('\\', '/')))
+                    .sorted()
+                    .forEach(out::add);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * G: nothing a published module ships can be handed a seed or another generator. Connection ids, stateless-reset
+     * tokens and token keys draw from the platform's secure source through one final class that takes neither, so a
+     * production source names no `kotlin.random.Random`, `java.util.Random`, `SplittableRandom` or `ThreadLocalRandom`
+     * and seeds no `SecureRandom`; an API dump has no generator in a signature and none of the seeding API.
+     */
+    static List<Finding> ruleGenerator(String path, String source) {
+        List<Finding> out = new ArrayList<>();
+        if (!inGeneratorScope(path)) return out;
+        boolean dump = path.endsWith(".api");
+        String[] raw = source.split("\n", -1);
+        String[] code = dump ? raw : strip(source).split("\n", -1);
+        Pattern pattern = dump ? DUMPED : SEEDABLE;
+        for (int i = 0; i < code.length; i++) {
+            if (pattern.matcher(code[i]).find()) out.add(new Finding(path, i + 1, "G", raw[i]));
         }
         return out;
     }
@@ -1495,11 +1582,56 @@ public class CoreDefaultsCheck {
             }
         }
         failures += selfTestRecorded();
+        failures += selfTestGenerator();
         if (failures > 0) System.exit(1);
         int legacyCaught = perRule.values().stream().mapToInt(c -> c[1]).sum();
         System.out.println("CoreDefaultsCheck selftest: legacy rules, " + legacyCaught + " planted violations caught, clean code passes");
         perRule.forEach((rule, c) -> System.out.println("  rule " + rule + ": planted " + c[1] + "/" + c[0]));
         composition.forEach((rule, c) -> System.out.println("  rule " + rule + ": planted " + c[1] + "/" + c[0] + ", clean " + c[3] + "/" + c[2]));
+    }
+
+    /** G's planted and clean cases: a seedable generator in production code or an API dump is caught; tests and secure draws are not. */
+    static int selfTestGenerator() {
+        int failures = 0;
+        String main = "socket-quic-quiche/src/commonMain/kotlin/com/ditchoom/socket/quic/core/demux/Stateless.kt";
+        Map<String, String> planted = Map.ofEntries(
+            Map.entry("import kotlin.random.Random", main),
+            Map.entry("class Stateless(private val random: Random)", main),
+            Map.entry("fun scid(random: Random = Random.Default) = random.nextLong()", "socket-quic/src/commonMain/kotlin/AlpnUtils.kt"),
+            Map.entry("val ids = Random(42)", "socket-quic-quiche/src/appleMain/kotlin/A.kt"),
+            Map.entry("val r = java.util.Random()", "src/commonJvmMain/kotlin/com/ditchoom/socket/B.kt"),
+            Map.entry("val r = ThreadLocalRandom.current().nextLong()", "socket-udp/src/jvmMain/kotlin/C.kt"),
+            Map.entry("val r = SecureRandom(seed)", "socket-quic-quiche/src/commonJvmMain/kotlin/D.kt"),
+            Map.entry("fun pin(s: SecureRandom) { s.setSeed(1L) }", "socket-quic-quiche/src/androidMain/kotlin/E.kt"),
+            Map.entry("SplittableRandom r = new SplittableRandom(1);", "socket-quic-trace-tools/src/main/java/F.java"),
+            Map.entry("public final class QuicheDriver { public fun <init> (Lkotlin/random/Random;)V }", "socket-quic-quiche/api/macos/jvm/socket-quic-quiche.api"),
+            Map.entry("final fun generateScid(BufferFactory, kotlin.random/Random = ...): PlatformBuffer", "socket-quic/api/linux/socket-quic.klib.api"),
+            Map.entry("public abstract interface class com/ditchoom/socket/quic/QuicheRandomPin {", "socket-quic-quiche/api/linux/android/socket-quic-quiche.api"),
+            Map.entry("val rng = Random(seed)", "socket-testkit/src/commonMain/kotlin/com/ditchoom/socket/testkit/Other.kt"));
+        for (var entry : planted.entrySet()) {
+            if (ruleGenerator(entry.getValue(), entry.getKey() + "\n").isEmpty()) {
+                System.err.println("SELFTEST: a planted G case was not caught: " + entry.getValue() + "\n" + entry.getKey());
+                failures++;
+            }
+        }
+        Map<String, String> clean = Map.of(
+            "private val secure: SecureRandom = SecureRandom.getInstance(\"DRBG\")\nval other = SecureRandom()", main,
+            "val key = SecKeyCreateRandomKey(attributes, error.ptr)\nval entropy = SystemEntropy.shared", main,
+            "/** Not [kotlin.random.Random]: */\n// Random(42)\nval s = \"Random(1)\"", main,
+            "val ids = Random(42)", "socket-quic-quiche/src/jvmTest/kotlin/A.kt",
+            "private val rng = Random(schedule.seed)", "socket-testkit/src/commonMain/kotlin/com/ditchoom/socket/testkit/fault/ImpairmentEngine.kt",
+            "val pin = Random(1)", "socket-quic-sim/src/main/kotlin/P.kt",
+            "val warm = Random(0)", "benchmarks/jvm/src/main/kotlin/Q.kt",
+            "public final class SystemEntropy { public final fun nextLong ()J }", "socket-quic-quiche/api/macos/jvm/socket-quic-quiche.api");
+        for (var entry : clean.entrySet()) {
+            List<Finding> found = ruleGenerator(entry.getValue(), entry.getKey() + "\n");
+            if (!found.isEmpty()) {
+                System.err.println("SELFTEST: a clean G case was flagged: " + found);
+                failures++;
+            }
+        }
+        if (failures == 0) System.out.println("  rule G: planted " + planted.size() + "/" + planted.size() + ", clean " + clean.size() + "/" + clean.size());
+        return failures;
     }
 
     /** R's planted and clean cases: a raw runner in QUIC test code is caught, the wrappers and production code are not. */

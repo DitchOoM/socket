@@ -168,8 +168,8 @@ internal suspend fun buildLinuxQuicConnection(
             val localSockAddr = codec.encodeToNative(local, bufferFactory)
             progress = ConnectProgress.SockAddrsPinned(udpChannel, peerSockAddr, localSockAddr)
 
-            // SCID — shared generator (QUIC_ISSUED_CONN_ID_LEN random bytes, reset for read), seeded via the tuning.
-            val scidBuf = generateScid(bufferFactory, tuning.random)
+            // SCID: QUIC_ISSUED_CONN_ID_LEN random bytes, reset for read.
+            val scidBuf = SystemEntropy.shared.connectionId(bufferFactory)
             val scidPtr = scidBuf.nativeMemoryAccess!!.nativeAddress.toCPointer<UByteVar>()!!
 
             val connPtr =
@@ -226,7 +226,6 @@ internal suspend fun buildLinuxQuicConnection(
                     clock = tuning.clock,
                     driverContext = tuning.driverContext,
                     sendStallBound = tuning.sendStallBound,
-                    random = tuning.random,
                     capture = tuning.captureFactory(),
                     networkObservation = tuning.networkObservation,
                     // Connection-migration wiring: the peer + primary local sockaddrs (kept pinned via

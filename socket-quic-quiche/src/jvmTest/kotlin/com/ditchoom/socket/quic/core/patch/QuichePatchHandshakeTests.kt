@@ -4,8 +4,10 @@ import com.ditchoom.socket.quic.DEFAULT_PATH_LATENCY
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.QuichePairByHand
+import com.ditchoom.socket.quic.clearThreadVirtualTime
 import com.ditchoom.socket.quic.core.edge.Ending
 import com.ditchoom.socket.quic.jvmMigrationSimEnv
+import com.ditchoom.socket.quic.setThreadVirtualTimeNanos
 import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlin.test.Test
 import kotlin.test.assertEquals

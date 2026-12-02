@@ -11,6 +11,6 @@ class AppleActivePathProbesTests : ActivePathProbesTestSuite() {
             certChainPath = AppleTestCerts.tlsConfig.certChainPath,
             privKeyPath = AppleTestCerts.tlsConfig.privKeyPath,
             codec = SocketAddressCodec(appleSockAddrLayout),
-            randomPin = CinteropQuicheApi,
+            draws = SimDraws.Unseedable,
         )
 }

@@ -78,6 +78,14 @@ The library uses Kotlin's `expect`/`actual` mechanism for platform-specific sock
 
 The table above covers TCP in the root module. QUIC (`:socket-quic-quiche`) is Cloudflare quiche on **every** platform — including Apple, where the client's UDP datagrams ride `NWConnection` (for path-migration awareness) and the server uses a dual-stack POSIX UDP socket. There is no Network.framework-native QUIC backend (the former `:socket-quic-nw` module was deleted in June 2026).
 
+### Randomness and the simulation library
+
+No published artifact can seed, pin or replace the randomness behind TLS, connection ids, stateless-reset tokens, token keys, PATH_CHALLENGE data or packet-number skips. Production sources (`*Main/`) name no `kotlin.random.Random`; ids, tokens and keys draw from `SystemEntropy`, a final class with a private constructor that takes nothing. `scripts/CoreDefaultsCheck.java` rule G and the release guards (`.github/scripts/release-entropy-guard.py`, `release-entropy-lookup.py`) fail the build otherwise.
+
+`:socket-quic-sim` is the one place quiche's own draws can be seeded. It is never published (`checkSimNeverPublished`), builds `libquiche_sim` from the same source and patches as `libquiche` plus the entropy pin under `--cfg socket_sim`, and holds the seeding API (`QuicheRandomPin`, `QuicheEntropy`, `QuicheEntropySource`, `QuicheSimLibrary`). JVM hosts only.
+
+Tests that seed quiche run in `:socket-quic-quiche:jvmSimTest`, whose classpath puts the simulation image first; the list of those classes, with why each is there, is `seededTests` in the root `build.gradle.kts`. Every other test task runs the published library.
+
 ### Source Set Hierarchy
 
 ```

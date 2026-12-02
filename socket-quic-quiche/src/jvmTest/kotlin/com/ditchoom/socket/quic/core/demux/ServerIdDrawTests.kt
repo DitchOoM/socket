@@ -1,7 +1,7 @@
 package com.ditchoom.socket.quic.core.demux
 
 import com.ditchoom.socket.quic.QuicError
-import com.ditchoom.socket.quic.connectionIdRandom
+import com.ditchoom.socket.quic.SystemEntropy
 import com.ditchoom.socket.quic.core.edge.connectCore
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.testing.testNetStack
@@ -40,7 +40,7 @@ class ServerIdDrawTests {
             withCoreEchoServer { server ->
                 // Other threads draw ids as fast as they can, as a herd of connecting clients does.
                 val drawing = AtomicInteger(DRAWERS)
-                val drawers = List(DRAWERS) { thread(name = "id-drawer-$it") { while (drawing.get() > 0) connectionIdRandom.nextLong() } }
+                val drawers = List(DRAWERS) { thread(name = "id-drawer-$it") { while (drawing.get() > 0) SystemEntropy.shared.nextLong() } }
                 val recording = Recording()
                 recording.enable("jdk.JavaMonitorEnter").withThreshold(Duration.ZERO).withStackTrace()
                 recording.start()

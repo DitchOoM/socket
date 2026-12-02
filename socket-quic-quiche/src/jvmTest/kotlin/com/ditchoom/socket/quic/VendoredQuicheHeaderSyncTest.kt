@@ -155,8 +155,8 @@ private val TYPES_AND_MACROS =
     )
 
 /**
- * Declarations this repository adds on purpose, absent upstream: the caller-clock (with its monotonic pin) and
- * caller-entropy patches' FFI, the `early_data_reason` export (`patchQuicheEarlyDataReasonFfi`), the send-side
+ * Declarations this repository adds on purpose, absent upstream: the caller-clock patch's FFI (with its monotonic
+ * pin), the `early_data_reason` export (`patchQuicheEarlyDataReasonFfi`), the send-side
  * acknowledgement export (`patchQuicheStreamDataUnacknowledgedFfi`), the peer certificate chain
  * export (`patchQuichePeerCertChainFfi`) the handshake-confirmed export (`patchQuicheHandshakeConfirmedFfi`) and the receive-gap
  * counter (`patchQuicheRecvGapCounter`).
@@ -166,8 +166,6 @@ private val OURS =
         "quiche_set_virtual_time_nanos",
         "quiche_clear_virtual_time",
         "quiche_pin_monotonic_time_nanos",
-        "quiche_set_thread_random_state",
-        "quiche_clear_thread_random_state",
         "quiche_conn_early_data_reason",
         "quiche_conn_reset_streams_on_early_data_reject",
         "quiche_conn_stream_data_unacknowledged",

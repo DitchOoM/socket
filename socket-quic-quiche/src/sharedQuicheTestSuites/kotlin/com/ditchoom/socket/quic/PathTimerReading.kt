@@ -74,4 +74,4 @@ internal class SilentValidationFailureApi(
 
 /** [this] env with every quiche path-validation failure withheld — see [SilentValidationFailureApi]. */
 internal fun MigrationSimEnv.withSilentValidationFailures(): MigrationSimEnv =
-    MigrationSimEnv(SilentValidationFailureApi(api), certChainPath, privKeyPath, codec, randomPin)
+    MigrationSimEnv(SilentValidationFailureApi(api), certChainPath, privKeyPath, codec, draws)

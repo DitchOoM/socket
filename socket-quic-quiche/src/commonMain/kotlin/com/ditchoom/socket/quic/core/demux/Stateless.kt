@@ -7,6 +7,7 @@ import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.QuicheConn
 import com.ditchoom.socket.quic.ReplySource
 import com.ditchoom.socket.quic.SendTarget
+import com.ditchoom.socket.quic.SystemEntropy
 import com.ditchoom.socket.quic.core.observe.ServerCounts
 import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.core.udp.ArrivedOn
@@ -14,7 +15,6 @@ import com.ditchoom.socket.quic.core.udp.NativeBytes
 import com.ditchoom.socket.quic.core.udp.Room
 import com.ditchoom.socket.quic.core.udp.SendBatch
 import com.ditchoom.socket.quic.core.udp.replyFrom
-import kotlin.random.Random
 
 /** Whether a server checks and issues address-validation tokens, and with what. */
 internal sealed interface Tokens {
@@ -30,7 +30,7 @@ internal sealed interface Tokens {
         fun of(
             config: ServerConfig,
             factory: BufferFactory,
-            random: Random,
+            random: SystemEntropy,
         ): Tokens {
             val validation = config.addressValidation
             val future = config.futureTokens
@@ -72,7 +72,7 @@ internal sealed interface Screened {
 internal class Stateless(
     private val api: QuicheApi,
     val tokens: Tokens,
-    private val random: Random,
+    private val random: SystemEntropy,
     private val bound: PathKey,
     private val counts: ServerCounts,
 ) {

@@ -146,7 +146,7 @@ internal class QuichePairByHand private constructor(
             buf.freeNativeMemory()
         }
         val serverName = simNullTerminated("localhost", bufferFactory)
-        val clientScid = generateScid(bufferFactory, Random(CLIENT_SEED))
+        val clientScid = testScid(bufferFactory, Random(CLIENT_SEED))
         val primary = clientAddrs.first()
         client =
             at {
@@ -164,7 +164,7 @@ internal class QuichePairByHand private constructor(
             }
         serverName.freeNativeMemory()
         clientScid.freeNativeMemory()
-        val serverScid = generateScid(bufferFactory, Random(SERVER_SEED))
+        val serverScid = testScid(bufferFactory, Random(SERVER_SEED))
         server =
             at {
                 api.accept(
@@ -429,7 +429,7 @@ internal class QuichePairByHand private constructor(
         conn: QuicheConn,
         retireIfNeeded: Boolean,
     ): Int {
-        val scid = generateScid(bufferFactory, cidRandom)
+        val scid = testScid(bufferFactory, cidRandom)
         val token = bufferFactory.allocate(STATELESS_RESET_TOKEN_LEN)
         repeat(STATELESS_RESET_TOKEN_LEN) { token.writeByte(cidRandom.nextInt(256).toByte()) }
         token.resetForRead()

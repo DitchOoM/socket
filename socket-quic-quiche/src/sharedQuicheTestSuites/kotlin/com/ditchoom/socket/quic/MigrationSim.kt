@@ -470,7 +470,7 @@ internal class ServerIngress(
 /**
  * The destination CID of a 1-RTT (short-header) packet, or null for a long-header one. A short header
  * carries no CID length, so the reader must already know it — every source CID this server issues is
- * [QUIC_ISSUED_CONN_ID_LEN] bytes (`generateScid`). Same decode as `HoldbackDatagramChannel`.
+ * [QUIC_ISSUED_CONN_ID_LEN] bytes (`SystemEntropy.connectionId`). Same decode as `HoldbackDatagramChannel`.
  */
 internal fun shortHeaderDcidHex(datagram: PipeDatagram): String? {
     if (datagram.length < 1 + QUIC_ISSUED_CONN_ID_LEN) return null
@@ -618,7 +618,12 @@ internal suspend fun <R> withMigrationSim(
 ): R {
     // First, before anything native is allocated: an incoherent clock fails here, typed, with nothing
     // to tear down.
-    val driverClock = clock.resolve(QuicheEntropy.Seeded(seed, env.randomPin))
+    val draws =
+        when (val d = env.draws) {
+            SimDraws.Unseedable -> throw SimNotSeedableException()
+            is SimDraws.Seeded -> d.over
+        }
+    val driverClock = clock.resolve()
     val api = env.api
     val codec = env.codec
     val bufferFactory = BufferFactory.network()
@@ -677,7 +682,7 @@ internal suspend fun <R> withMigrationSim(
         serverNameBuf.writeString(serverName, Charset.UTF8)
         serverNameBuf.writeByte(0)
         serverNameBuf.resetForRead()
-        val clientScid = generateScid(bufferFactory, clientRandom)
+        val clientScid = testScid(bufferFactory, clientRandom)
         val clientPeerSock = codec.encodeToNative(serverAddr, bufferFactory)
         val clientConn =
             try {
@@ -701,7 +706,7 @@ internal suspend fun <R> withMigrationSim(
         val clientSendInfo = api.sendInfoNew()
 
         // --- server connection (eager accept: quiche_accept never reads the Initial) ---
-        val serverScid = generateScid(bufferFactory, serverRandom)
+        val serverScid = testScid(bufferFactory, serverRandom)
         val serverLocalSock = codec.encodeToNative(serverAddr, bufferFactory)
         val serverConn =
             try {
@@ -743,7 +748,7 @@ internal suspend fun <R> withMigrationSim(
                         primaryLocal = PinnedSockAddr(primaryPath.sockAddr.address, primaryPath.sockAddr.length),
                         channelFactory = factory,
                     ),
-                rawApi = clientAudit,
+                rawApi = draws(clientAudit, seed, QuicRole.Client),
                 conn = clientConn,
                 bufferFactory = driverBufferFactory,
                 recvInfo = clientRecvInfo,
@@ -754,7 +759,6 @@ internal suspend fun <R> withMigrationSim(
                 keepAliveInterval = quicOptions.keepAliveInterval,
                 clock = driverClock,
                 driverContext = EmptyCoroutineContext,
-                random = clientRandom,
                 silenceThreshold = silenceThreshold,
                 capture = simCapture,
                 onCleanup = { clientPeerSock.free() },
@@ -762,7 +766,7 @@ internal suspend fun <R> withMigrationSim(
         val serverDriver =
             QuicheDriver(
                 migration = MigrationCapability.ServerConnection,
-                rawApi = serverAudit,
+                rawApi = draws(serverAudit, seed, QuicRole.Server),
                 conn = serverConn,
                 bufferFactory = driverBufferFactory,
                 recvInfo = serverRecvInfo,
@@ -775,7 +779,6 @@ internal suspend fun <R> withMigrationSim(
                 keepAliveInterval = quicOptions.keepAliveInterval,
                 clock = driverClock,
                 driverContext = EmptyCoroutineContext,
-                random = serverRandom,
                 onCleanup = { serverLocalSock.free() },
             )
 

@@ -19,7 +19,7 @@ import kotlin.time.Duration.Companion.nanoseconds
  */
 object JniQuicheApi : QuicheApi {
     init {
-        NativeLibLoader.load("quiche_jni")
+        NativeLibLoader.load()
     }
 
     // --- Config ---
@@ -583,16 +583,12 @@ object JniQuicheApi : QuicheApi {
 
     override fun connOnTimeout(conn: QuicheConn) = nConnOnTimeout(conn.handle)
 
-    override fun setThreadVirtualTimeNanos(nanos: Long) = nSetVirtualTimeNanos(nanos)
+    /** This backend's virtual clock: a simulation pins libquiche to its own instant. */
+    internal val virtualClock: QuicheVirtualClock =
+        object : QuicheVirtualClock {
+            override fun setThreadVirtualTimeNanos(nanos: Long) = nSetVirtualTimeNanos(nanos)
 
-    override fun clearThreadVirtualTime() = nClearVirtualTime()
-
-    /** This backend's caller-entropy binding. Internal: deterministic simulation only — see [QuicheEntropy]. */
-    internal val randomPin: QuicheRandomPin =
-        object : QuicheRandomPin {
-            override fun setThreadRandomState(state: Long) = nSetThreadRandomState(state)
-
-            override fun clearThreadRandomState() = nClearThreadRandomState()
+            override fun clearThreadVirtualTime() = nClearVirtualTime()
         }
 
     /** This backend's clock pin: a loop pins libquiche to the instant it read for its pass. */
@@ -606,6 +602,7 @@ object JniQuicheApi : QuicheApi {
 
     init {
         QuicheClockPins.bind(this, clockPin)
+        QuicheVirtualClocks.loaded(virtualClock)
     }
 
     override fun connSendAckEliciting(conn: QuicheConn): Int = nConnSendAckEliciting(conn.handle).toInt()
@@ -1304,10 +1301,6 @@ object JniQuicheApi : QuicheApi {
     @JvmStatic private external fun nClearVirtualTime()
 
     @JvmStatic private external fun nPinMonotonicTimeNanos(nanos: Long): Int
-
-    @JvmStatic private external fun nSetThreadRandomState(state: Long)
-
-    @JvmStatic private external fun nClearThreadRandomState()
 
     @JvmStatic private external fun nConnSendAckEliciting(conn: Long): Long
 

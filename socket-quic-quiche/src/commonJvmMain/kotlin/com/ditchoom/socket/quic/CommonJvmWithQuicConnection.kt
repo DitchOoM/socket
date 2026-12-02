@@ -159,7 +159,7 @@ internal suspend fun buildJvmQuicConnection(
         val serverNameAddr = serverNameBuf.nativeMemoryAccess!!.nativeAddress.toLong()
 
         // 4. SCID — the issued length (2 random longs = QUIC_ISSUED_CONN_ID_LEN bytes)
-        val scidBuf = generateScid(bufferFactory, tuning.random)
+        val scidBuf = SystemEntropy.shared.connectionId(bufferFactory)
         val scidAddr = scidBuf.nativeMemoryAccess!!.nativeAddress.toLong()
 
         // 5. Encode the peer + local sockaddrs via the one differential-tested SocketAddressCodec (Phase 6
@@ -226,7 +226,6 @@ internal suspend fun buildJvmQuicConnection(
                 clock = tuning.clock,
                 driverContext = tuning.driverContext,
                 sendStallBound = tuning.sendStallBound,
-                random = tuning.random,
                 capture = tuning.captureFactory(),
                 networkObservation = tuning.networkObservation,
                 // Connection-migration wiring: the peer + primary local sockaddrs (kept pinned by

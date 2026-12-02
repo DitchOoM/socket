@@ -217,7 +217,7 @@ internal suspend fun <R> withSemanticSim(
         serverNameBuf.writeString(serverName, Charset.UTF8)
         serverNameBuf.writeByte(0)
         serverNameBuf.resetForRead()
-        val clientScid = generateScid(bufferFactory, clientRandom)
+        val clientScid = testScid(bufferFactory, clientRandom)
         val connectPeer = serverAddr.toNativeSockAddr(bufferFactory)
         val connectLocal = clientAddr.toNativeSockAddr(bufferFactory)
         val clientConn =
@@ -248,7 +248,7 @@ internal suspend fun <R> withSemanticSim(
         val clientSendInfo = api.sendInfoNew()
 
         // --- server conn (eager accept: quiche_accept never reads the Initial) ---
-        val serverScid = generateScid(bufferFactory, serverRandom)
+        val serverScid = testScid(bufferFactory, serverRandom)
         val serverPeerSock = clientAddr.toNativeSockAddr(bufferFactory)
         val serverLocalSock = serverAddr.toNativeSockAddr(bufferFactory)
         val serverConn =
@@ -286,7 +286,6 @@ internal suspend fun <R> withSemanticSim(
                 streamOpenPolicy = quicOptions.streamOpenPolicy,
                 clock = driverClock,
                 driverContext = EmptyCoroutineContext,
-                random = clientRandom,
                 capture = clientCapture,
                 onCleanup = {
                     clientPeerSock.free()
@@ -311,7 +310,6 @@ internal suspend fun <R> withSemanticSim(
                 streamOpenPolicy = quicOptions.streamOpenPolicy,
                 clock = driverClock,
                 driverContext = EmptyCoroutineContext,
-                random = serverRandom,
                 onCleanup = {
                     serverPeerSock.free()
                     serverLocalSock.free()

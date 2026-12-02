@@ -6,6 +6,7 @@ import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.QuicheConn
 import com.ditchoom.socket.quic.ReplySource
 import com.ditchoom.socket.quic.SendTarget
+import com.ditchoom.socket.quic.SystemEntropy
 import com.ditchoom.socket.quic.core.conn.ConnAddress
 import com.ditchoom.socket.quic.core.life.QuicheConnRef
 import com.ditchoom.socket.quic.core.life.SpareId
@@ -17,7 +18,6 @@ import com.ditchoom.socket.quic.core.pool.MemoryHold
 import com.ditchoom.socket.quic.core.udp.ArrivedOn
 import com.ditchoom.socket.quic.core.udp.NativeBytes
 import com.ditchoom.socket.quic.core.udp.SockAddr
-import kotlin.random.Random
 
 /** Whether an admission chunk left Initials that this pass may still start. */
 internal enum class Admitted { Done, More }
@@ -62,7 +62,7 @@ internal class Admission(
     private val parts: ServerParts,
     private val hooks: ServerHooks,
     private val hold: MemoryHold<*>,
-    private val random: Random,
+    private val random: SystemEntropy,
     private val counts: ServerCounts,
 ) {
     /** Handshakes begun and not finished; any thread that is inside one of them counts it down. */

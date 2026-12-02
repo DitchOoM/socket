@@ -206,10 +206,99 @@ fun RustToolchain.requireTarget(target: String) {
 
 // --- quiche build infrastructure ---
 
+/** Which quiche a native build produces. */
+sealed interface QuicheFlavour {
+    /** The file-name stem of the engine library; its JNI shim is `<stem>_jni`. */
+    val stem: String
+
+    /** The published library. Its source carries no way to steer a random draw. */
+    object Production : QuicheFlavour {
+        override val stem = "quiche"
+    }
+
+    /**
+     * The simulation library of [owner], which is never published: the same source and patches plus
+     * [patchQuicheForSimEntropy], compiled with `--cfg socket_sim` from a clone and a cargo target directory of
+     * [owner]'s own, under file names no published artifact uses.
+     */
+    class Sim(
+        val owner: Project,
+    ) : QuicheFlavour {
+        override val stem = "quiche_sim"
+    }
+}
+
+/** Where this flavour's natives for [platform] (`<os>-<arch>`) are written. */
+fun QuicheFlavour.libsDir(platform: String): File =
+    when (this) {
+        QuicheFlavour.Production -> projectDir.resolve("libs/quiche/$platform")
+        is QuicheFlavour.Sim -> owner.projectDir.resolve("libs/quiche-sim/$platform")
+    }
+
+/** The directory holding this flavour's quiche clone and, inside it, its cargo target directory. */
+fun QuicheFlavour.cloneParent(): File =
+    when (this) {
+        QuicheFlavour.Production -> quicheBuildDir.get().asFile
+        is QuicheFlavour.Sim ->
+            owner.layout.buildDirectory
+                .dir("quiche")
+                .get()
+                .asFile
+    }
+
+/** What this flavour adds to every rustc invocation of its quiche build. */
+fun QuicheFlavour.rustCfg(): String =
+    when (this) {
+        QuicheFlavour.Production -> ""
+        is QuicheFlavour.Sim -> " --cfg socket_sim --check-cfg=cfg(socket_sim)"
+    }
+
+/** The word this flavour puts in its task names and build markers. */
+fun QuicheFlavour.label(): String =
+    when (this) {
+        QuicheFlavour.Production -> ""
+        is QuicheFlavour.Sim -> "Sim"
+    }
+
+/** The names only the simulation library may contain: the entropy pin, its state, its generator and the marker. */
+val quicheSimOnlyNames =
+    listOf(
+        "quiche_set_thread_random_state",
+        "quiche_clear_thread_random_state",
+        "SOCKET_RANDOM_STATE",
+        "socket_splitmix64",
+        "socket_quiche_sim_build",
+    )
+
+/**
+ * Fails unless [library] is what [flavour] says: a production library with none of [quicheSimOnlyNames] in its
+ * bytes, or a simulation library exporting the marker. Runs on each library as it is built, so a tree patched
+ * for the other flavour cannot leave a library under this one's name.
+ */
+fun requireFlavour(
+    library: File,
+    flavour: QuicheFlavour,
+) {
+    val bytes = String(library.readBytes(), Charsets.ISO_8859_1)
+    when (flavour) {
+        QuicheFlavour.Production -> {
+            val found = quicheSimOnlyNames.filter { it in bytes }
+            if (found.isNotEmpty()) {
+                throw GradleException("${library.absolutePath} is a production quiche library but contains $found")
+            }
+        }
+        is QuicheFlavour.Sim ->
+            if ("socket_quiche_sim_build" !in bytes) {
+                throw GradleException("${library.absolutePath} is a simulation quiche library without its marker symbol")
+            }
+    }
+}
+
 fun downloadQuicheSource(
     buildDir: File,
     version: String,
     @Suppress("UNUSED_PARAMETER") sha256: String,
+    flavour: QuicheFlavour = QuicheFlavour.Production,
 ): File {
     val sourceDir = File(buildDir, "quiche-$version")
 
@@ -270,9 +359,13 @@ fun downloadQuicheSource(
     // fails loudly if a quiche bump adds an un-clocked time read. Simulation-only; production keeps the real
     // clock (nothing sets the thread-local).
     patchQuicheForCallerClock(sourceDir)
-    // Let a simulation drive quiche's own random draws (packet-number skipping, path-challenge data) from
-    // a seed, as the caller clock drives its time. Idempotent, fails loudly on drift. See the KDoc.
-    patchQuicheForCallerEntropy(sourceDir)
+    // Only the simulation library can have its own random draws (packet-number skips, path-challenge data)
+    // driven from a seed. A production tree is never given that code, and the code is compiled only under a
+    // cfg the production build never sets.
+    when (flavour) {
+        QuicheFlavour.Production -> Unit
+        is QuicheFlavour.Sim -> patchQuicheForSimEntropy(sourceDir)
+    }
     // Give Apple targets a real `quiche_send_info.at` (upstream writes zero there). Applied after the caller
     // clock so it reads `crate::now()`. Idempotent, fails loudly on drift. See the KDoc.
     patchQuichePacingTimeOnApple(sourceDir)
@@ -436,7 +529,7 @@ fun downloadQuicheSource(
     // Name the patch set this tree now carries. The tree outlives the run (CI caches it with a
     // prefix fallback), so a reader that compiles it outside these tasks checks this stamp rather
     // than trusting whatever a restore left behind.
-    sourceDir.resolve(quicheSourceDigestStamp).writeText(quichePatchDigest)
+    sourceDir.resolve(quicheSourceDigestStamp).writeText(quichePatchDigest + flavour.label())
 
     return sourceDir
 }
@@ -577,29 +670,26 @@ fun patchQuichePacingTimeOnWindows(sourceDir: File) {
 }
 
 /**
- * Make quiche's own random draws **caller-seedable**, the entropy half of the caller clock
- * ([patchQuicheForCallerClock]). Without it a simulation is not a function of its seed: quiche skips a
- * packet number at a random point in every congestion window (`PktNumSpace::arm_skip_counter`, its
- * optimistic-ACK defence), the skip changes the peer's ACK ranges and therefore the size of every ACK
- * that follows, and from there loss draws, timers and the whole run diverge. Measured: one seed of the
- * migration sim left the wire differently on 11 of 12 runs, first at a 53- vs 55-byte ACK.
+ * Gives the simulation library a seedable `rand_bytes`, the one function every draw quiche makes itself goes
+ * through: packet-number skips, PATH_CHALLENGE data, a connection id and a first byte. A skipped packet number
+ * changes the peer's ACK ranges and so the size of every ACK after it, so a simulation whose draws differ is not a
+ * function of its seed.
  *
- * Every draw quiche makes goes through `rand::rand_bytes`, so that one function changes: it reads a
- * thread-local splitmix64 state when the calling thread has set one, else BoringSSL's `RAND_bytes`
- * exactly as before. `CallerClockQuicheApi` pins a state before each connection call and clears it after,
- * deriving it from the connection's seed and how many calls that connection has made — so the draws a
- * connection sees depend on its own call sequence, not on which thread ran it or what another connection
- * did in between.
- * Production never sets it. TLS randomness is BoringSSL's own and is untouched: ciphertext still differs
- * run to run, which changes no packet's size, timing or fate.
+ * With `--cfg socket_sim`, `rand_bytes` reads a thread-local splitmix64 state when the calling thread has pinned
+ * one and BoringSSL's `RAND_bytes` otherwise, and `ffi.rs` exports the pin, its release and the marker
+ * `socket_quiche_sim_build`. Without the cfg every added item is compiled out and `rand_bytes` is upstream's.
+ * TLS randomness is BoringSSL's own in both.
  *
- * Marker-guarded; the anchor is upstream's whole `rand_bytes`, so a quiche bump that changes it throws.
+ * Applied to a [QuicheFlavour.Sim] tree only, where it also renames the Linux soname to the simulation
+ * library's file name. Marker-guarded; the anchor is upstream's whole `rand_bytes`, so a quiche bump that
+ * changes it throws.
  */
-fun patchQuicheForCallerEntropy(sourceDir: File) {
-    val marker = "socket-caller-entropy"
+fun patchQuicheForSimEntropy(sourceDir: File) {
+    val marker = "socket-sim-entropy"
     val randRs = sourceDir.resolve("quiche/src/rand.rs")
     val ffiRs = sourceDir.resolve("quiche/src/ffi.rs")
-    if (!randRs.exists() || !ffiRs.exists()) return
+    val buildRs = sourceDir.resolve("quiche/src/build.rs")
+    if (!randRs.exists() || !ffiRs.exists() || !buildRs.exists()) return
     if (ffiRs.readText().contains(marker)) return
     val anchor =
         """
@@ -613,24 +703,28 @@ fun patchQuicheForCallerEntropy(sourceDir: File) {
     if (randText.split(anchor).size != 2) {
         throw GradleException(
             "$marker: upstream `rand_bytes` not found exactly once in quiche/src/rand.rs — a quiche bump " +
-                "changed how quiche draws randomness. Re-fit patchQuicheForCallerEntropy.",
+                "changed how quiche draws randomness. Re-fit patchQuicheForSimEntropy.",
         )
     }
     val replacement =
         """
         |// $marker: a seeded splitmix64 stream when the calling thread has pinned one, else BoringSSL.
+        |#[cfg(socket_sim)]
         |thread_local! {
         |    static SOCKET_RANDOM_STATE: std::cell::Cell<Option<u64>> = std::cell::Cell::new(None);
         |}
         |
+        |#[cfg(socket_sim)]
         |pub(crate) fn set_thread_random_state(state: u64) {
         |    SOCKET_RANDOM_STATE.with(|c| c.set(Some(state)));
         |}
         |
+        |#[cfg(socket_sim)]
         |pub(crate) fn clear_thread_random_state() {
         |    SOCKET_RANDOM_STATE.with(|c| c.set(None));
         |}
         |
+        |#[cfg(socket_sim)]
         |fn socket_splitmix64(state: &mut u64) -> u64 {
         |    *state = state.wrapping_add(0x9E37_79B9_7F4A_7C15);
         |    let mut z = *state;
@@ -639,6 +733,7 @@ fun patchQuicheForCallerEntropy(sourceDir: File) {
         |    z ^ (z >> 31)
         |}
         |
+        |#[cfg(socket_sim)]
         |pub fn rand_bytes(buf: &mut [u8]) {
         |    let seeded = SOCKET_RANDOM_STATE.with(|c| match c.get() {
         |        Some(mut state) => {
@@ -657,24 +752,45 @@ fun patchQuicheForCallerEntropy(sourceDir: File) {
         |        }
         |    }
         |}
+        |
+        |#[cfg(not(socket_sim))]
+        |$anchor
         """.trimMargin()
     randRs.writeText(randText.replace(anchor, replacement))
     val export =
         """
         |
-        |// $marker: pin / release this thread's seeded random stream (see rand.rs). Simulation-only.
+        |// $marker: pin and release this thread's seeded random stream (see rand.rs), and the symbol that
+        |// marks a simulation library.
+        |#[cfg(socket_sim)]
         |#[no_mangle]
         |pub extern "C" fn quiche_set_thread_random_state(state: u64) {
         |    crate::rand::set_thread_random_state(state);
         |}
         |
+        |#[cfg(socket_sim)]
         |#[no_mangle]
         |pub extern "C" fn quiche_clear_thread_random_state() {
         |    crate::rand::clear_thread_random_state();
         |}
+        |
+        |#[cfg(socket_sim)]
+        |#[no_mangle]
+        |pub extern "C" fn socket_quiche_sim_build() -> u32 {
+        |    1
+        |}
         """.trimMargin()
     ffiRs.appendText("\n" + export + "\n")
-    logger.lifecycle("Patched quiche source: caller-seedable rand_bytes")
+    val productionSoname = "-Wl,-soname,libquiche.so"
+    val buildText = buildRs.readText()
+    if (buildText.split(productionSoname).size != 2) {
+        throw GradleException(
+            "$marker: `$productionSoname` not found exactly once in quiche/src/build.rs; " +
+                "patchQuicheBuildRsForUnversionedSoname no longer sets it. Re-fit patchQuicheForSimEntropy.",
+        )
+    }
+    buildRs.writeText(buildText.replace(productionSoname, "-Wl,-soname,libquiche_sim.so"))
+    logger.lifecycle("Patched quiche source: simulation entropy pin behind cfg(socket_sim)")
 }
 
 /**
@@ -6040,18 +6156,21 @@ fun requireAlignedMachOStringPool(image: File) {
 fun createBuildQuicheSharedTask(
     os: String,
     arch: String,
+    flavour: QuicheFlavour = QuicheFlavour.Production,
 ): TaskProvider<Task> {
-    val taskName = "buildQuicheShared${os.replaceFirstChar { it.uppercase() }}${arch.replaceFirstChar { it.uppercase() }}"
-    val outputDir = projectDir.resolve("libs/quiche/$os-$arch")
+    val taskName =
+        "buildQuiche${flavour.label()}Shared${os.replaceFirstChar { it.uppercase() }}${arch.replaceFirstChar { it.uppercase() }}"
+    val outputDir = flavour.libsDir("$os-$arch")
+    val libName = "lib${flavour.stem}"
     // Full cargo output is persisted here so a CI failure is diagnosable from an uploaded artifact
     // (`quiche-build-logs/`) instead of hunting through interleaved job logs. See the failure handler below.
-    val buildLogFile = projectDir.resolve("build/quiche-build-logs/quiche-$os-$arch.log")
+    val buildLogFile = projectDir.resolve("build/quiche-build-logs/${flavour.stem}-$os-$arch.log")
     // `-qlog-jvm` marker suffix: the qlog feature was added to the cargo build, so a lib built before it
     // (a stale `.built-<ver>` marker with no suffix) must NOT satisfy this — bumping the marker forces a
     // rebuild with qlog on every host/CI runner that cached the old output. (The `-jvm` suffix is a
     // historical leftover from when a separate Linux static task shared this dir with its own marker;
     // that task is gone — this one cargo build now emits both the JVM .so and the K/Native .a.)
-    val markerFile = outputDir.resolve("lib/.built-$quicheVersion-qlog-jvm-$quichePatchDigest")
+    val markerFile = outputDir.resolve("lib/.built-$quicheVersion-qlog-jvm-$quichePatchDigest${flavour.label()}")
 
     val cargoTarget =
         when ("$os-$arch") {
@@ -6066,13 +6185,19 @@ fun createBuildQuicheSharedTask(
 
     return tasks.register(taskName) {
         group = "build"
-        description = "Build quiche shared library for $os-$arch"
+        description = "Build the ${flavour.stem} shared library for $os-$arch"
         // Declare the real binaries (not just the marker) so Gradle's up-to-date check is coherent and a
         // partial cache restore (marker present, .so absent/truncated) still forces a rebuild.
-        val destLib = outputDir.resolve("lib/libquiche.$libExt")
-        val destStatic = outputDir.resolve("lib/libquiche.a")
+        val destLib = outputDir.resolve("lib/$libName.$libExt")
+        val destStatic = outputDir.resolve("lib/$libName.a")
+        // Only the production archive has a consumer (the Kotlin/Native cinterop).
+        val keepsStatic =
+            when (flavour) {
+                QuicheFlavour.Production -> true
+                is QuicheFlavour.Sim -> false
+            }
         inputs.property("quicheVersion", quicheVersion)
-        outputs.files(markerFile, destLib, destStatic)
+        outputs.files(listOf(markerFile, destLib) + listOf(destStatic).filter { keepsStatic })
         onlyIf {
             when {
                 !markerFile.exists() -> true
@@ -6081,12 +6206,12 @@ fun createBuildQuicheSharedTask(
                 // cdylib build always emits the staticlib crate-type alongside it — so its absence here is
                 // a broken/partial output, not a legitimate state. Left out on Linux, where the copy above
                 // is conditional and a missing .a must not spin the task forever.
-                os == "macos" && !destStatic.exists() -> true
+                os == "macos" && keepsStatic && !destStatic.exists() -> true
                 else -> {
                     // Last resort: the marker claims this is $quicheVersion — ask the binaries. See
                     // quicheBinaryForeignVersion; `null` means "no opinion", never a rebuild loop.
                     val foreign =
-                        quicheBinaryForeignVersion(destStatic, quicheVersion)
+                        listOf(destStatic).filter { keepsStatic }.firstNotNullOfOrNull { quicheBinaryForeignVersion(it, quicheVersion) }
                             ?: quicheBinaryForeignVersion(destLib, quicheVersion)
                     if (foreign != null) {
                         logger.lifecycle(
@@ -6100,10 +6225,9 @@ fun createBuildQuicheSharedTask(
         }
 
         doLast {
-            val buildDir = quicheBuildDir.get().asFile
-            val sourceDir = downloadQuicheSource(buildDir, quicheVersion, quicheSha256)
+            val sourceDir = downloadQuicheSource(flavour.cloneParent(), quicheVersion, quicheSha256, flavour)
 
-            logger.lifecycle("Building quiche $quicheVersion (shared, $os-$arch)...")
+            logger.lifecycle("Building ${flavour.stem} $quicheVersion (shared, $os-$arch)...")
 
             // Use pre-built BoringSSL if available. When present, quiche builds against external
             // BoringSSL (`ffi,qlog`) and we whole-archive those archives into the cdylib below; when
@@ -6127,7 +6251,7 @@ fun createBuildQuicheSharedTask(
                     quicheRustcOpt
                 } else {
                     "$quicheRustcOpt -C strip=symbols"
-                }
+                } + flavour.rustCfg()
             if (os == "linux" && usesExternalBssl) {
                 // External-BoringSSL path: whole-archive libssl.a + libcrypto.a INTO the cdylib so
                 // libquiche.so is SELF-CONTAINED. quiche 0.29 removed the QUICHE_BSSL_PATH mechanism;
@@ -6148,7 +6272,7 @@ fun createBuildQuicheSharedTask(
                     " -C link-arg=${boringsslDir!!.resolve("lib/libssl.a").absolutePath}" +
                     " -C link-arg=${boringsslDir.resolve("lib/libcrypto.a").absolutePath}" +
                     " -C link-arg=-Wl,--no-whole-archive"
-                logger.lifecycle("Bundling pre-built BoringSSL into libquiche.$libExt from ${boringsslDir.absolutePath}")
+                logger.lifecycle("Bundling pre-built BoringSSL into $libName.$libExt from ${boringsslDir.absolutePath}")
             } else {
                 // Self-contained without injection: macOS and the linux boring-crate fallback both link
                 // BoringSSL statically via boring-crate. No whole-archive needed; the linux soname is set
@@ -6213,20 +6337,19 @@ fun createBuildQuicheSharedTask(
 
             outputDir.resolve("lib").mkdirs()
             val builtLib = sourceDir.resolve("target/$cargoTarget/release/libquiche.$libExt")
-            val destLib = outputDir.resolve("lib/libquiche.$libExt")
             builtLib.copyTo(destLib, overwrite = true)
 
             // Also copy libquiche.a alongside the shared lib. The JNI shim no longer links it (it now
             // dynamically links libquiche.$libExt), but the static archive is kept for other consumers
             // that need it (Linux K/Native cinterop / any static-linking downstream).
             val builtStatic = sourceDir.resolve("target/$cargoTarget/release/libquiche.a")
-            if (builtStatic.exists()) {
-                builtStatic.copyTo(outputDir.resolve("lib/libquiche.a"), overwrite = true)
+            if (keepsStatic && builtStatic.exists()) {
+                builtStatic.copyTo(destStatic, overwrite = true)
             }
             // Copy quiche.h for the JNI shim compile (Android task reads from libs/quiche/include).
             val headerSrc = sourceDir.resolve("quiche/include/quiche.h")
             val headerDest = projectDir.resolve("libs/quiche/include/quiche.h")
-            if (headerSrc.exists() && !headerDest.exists()) {
+            if (keepsStatic && headerSrc.exists() && !headerDest.exists()) {
                 headerDest.parentFile.mkdirs()
                 headerSrc.copyTo(headerDest, overwrite = true)
             }
@@ -6238,7 +6361,7 @@ fun createBuildQuicheSharedTask(
                 ProcessBuilder(
                     "install_name_tool",
                     "-id",
-                    "@rpath/libquiche.$libExt",
+                    "@rpath/$libName.$libExt",
                     destLib.absolutePath,
                 ).inheritIO().start().waitFor()
             }
@@ -6258,11 +6381,12 @@ fun createBuildQuicheSharedTask(
                 if (stripExit != 0) throw GradleException("`${stripCmd.joinToString(" ")}` exited $stripExit")
                 requireAlignedMachOStringPool(destLib)
             }
+            requireFlavour(destLib, flavour)
 
             writeSoleBuildMarker(markerFile, "quiche $quicheVersion built on ${System.currentTimeMillis()}")
 
             val sizeKb = destLib.length() / 1024
-            logger.lifecycle("quiche $quicheVersion built successfully (shared, $os-$arch, ${sizeKb}KB)")
+            logger.lifecycle("${flavour.stem} $quicheVersion built successfully (shared, $os-$arch, ${sizeKb}KB)")
         }
     }
 }
@@ -6502,26 +6626,37 @@ fun createBuildJvmJniShimTask(
     os: String,
     arch: String,
     buildShared: TaskProvider<Task>,
+    flavour: QuicheFlavour = QuicheFlavour.Production,
 ): TaskProvider<Task> {
-    val taskName = "buildJvmJniShim${os.replaceFirstChar { it.uppercase() }}${arch.replaceFirstChar { it.uppercase() }}"
-    val outputDir = projectDir.resolve("libs/quiche/$os-$arch/lib")
+    val taskName =
+        "buildJvm${flavour.label()}JniShim${os.replaceFirstChar { it.uppercase() }}${arch.replaceFirstChar { it.uppercase() }}"
+    val outputDir = flavour.libsDir("$os-$arch").resolve("lib")
     val libExt = if (os == "macos") "dylib" else "so"
-    val outputLib = outputDir.resolve("libquiche_jni.$libExt")
+    val stem = flavour.stem
+    val outputLib = outputDir.resolve("lib${stem}_jni.$libExt")
+    // The simulation's entropy pin is a library of its own beside the shim, from its owner's C source.
+    val pinLibs =
+        when (flavour) {
+            QuicheFlavour.Production -> emptyMap()
+            is QuicheFlavour.Sim ->
+                mapOf(outputDir.resolve("lib${stem}_pin.$libExt") to flavour.owner.projectDir.resolve("src/jni/quiche_sim_pin.c"))
+        }
     val markerFile = outputDir.resolve(".jni-built-$quicheVersion")
 
     return tasks.register(taskName) {
         group = "build"
-        description = "Build quiche JNI shim for $os-$arch (JDK 17–20 fallback path)"
+        description = "Build the $stem JNI shim for $os-$arch (JDK 17–20 fallback path)"
         dependsOn(buildShared)
         inputs.property("quicheVersion", quicheVersion)
         // quiche_jni.c includes the native stack's sources (qnet*.c, qnet.h) from the same directory.
         val jniSources = fileTree(projectDir.resolve("src/jni")) { exclude("test/**") }
         inputs.files(jniSources)
-        outputs.files(outputLib, markerFile)
+        inputs.files(pinLibs.values)
+        outputs.files(listOf(outputLib, markerFile) + pinLibs.keys)
         // The shim dynamically links the sibling self-contained libquiche.$libExt (built by the
         // shared task we dependsOn) rather than static-bundling libquiche.a — so quiche + BoringSSL
         // ship exactly once, in libquiche.$libExt, and the shim is a thin JNI forwarder.
-        val quicheShared = outputDir.resolve("libquiche.$libExt")
+        val quicheShared = outputDir.resolve("lib$stem.$libExt")
         inputs.files(quicheShared)
         // The marker is keyed only on quiche's version, so relink when either link input — quiche_jni.c
         // or the libquiche it links against — is newer than the marker. CI's native cache is keyed on
@@ -6529,6 +6664,7 @@ fun createBuildJvmJniShimTask(
         onlyIf {
             !markerFile.exists() ||
                 !outputLib.exists() ||
+                pinLibs.any { (lib, source) -> !lib.exists() || source.lastModified() > markerFile.lastModified() } ||
                 jniSources.files.any { it.lastModified() > markerFile.lastModified() } ||
                 quicheShared.lastModified() > markerFile.lastModified()
         }
@@ -6536,7 +6672,7 @@ fun createBuildJvmJniShimTask(
         doLast {
             if (!quicheShared.exists()) {
                 throw GradleException(
-                    "libquiche.$libExt missing at ${quicheShared.absolutePath} — " +
+                    "lib$stem.$libExt missing at ${quicheShared.absolutePath} — " +
                         "the shared build should have produced it before the JNI shim links against it",
                 )
             }
@@ -6548,9 +6684,11 @@ fun createBuildJvmJniShimTask(
             val quicheInclude = projectDir.resolve("libs/quiche/include")
             val jniSource = projectDir.resolve("src/jni/quiche_jni.c")
 
-            val cmd = mutableListOf<String>()
-            if (os == "macos") {
-                cmd +=
+            fun linkCommand(
+                output: File,
+                source: File,
+            ): List<String> =
+                if (os == "macos") {
                     listOf(
                         "clang",
                         "-dynamiclib",
@@ -6566,8 +6704,8 @@ fun createBuildJvmJniShimTask(
                         "-fno-omit-frame-pointer",
                         "-Wall",
                         "-o",
-                        outputLib.absolutePath,
-                        jniSource.absolutePath,
+                        output.absolutePath,
+                        source.absolutePath,
                         "-I$javaHome/include",
                         "-I$javaHome/include/$jdkIncludeOs",
                         "-I${quicheInclude.absolutePath}",
@@ -6579,28 +6717,27 @@ fun createBuildJvmJniShimTask(
                         // into one temp dir). ld fails the link on an unresolved symbol by default, so a gap
                         // surfaces here rather than at a runtime dlopen.
                         "-L${outputDir.absolutePath}",
-                        "-lquiche",
+                        "-l$stem",
                         "-Wl,-rpath,@loader_path",
-                        "-Wl,-install_name,@rpath/libquiche_jni.$libExt",
+                        "-Wl,-install_name,@rpath/${output.name}",
                     )
-            } else {
-                // Pick the host or cross compiler based on the target arch.
-                // Cross-build is needed when `-PquicEchoAllArches=true` is
-                // set and the requested arch differs from the host — e.g.
-                // building linux-arm64 on a linux-x64 CI runner. The
-                // multi-arch quic-echo Docker image consumes the resulting
-                // jar with both arches' natives inside.
-                val hostArch =
-                    if (System.getProperty("os.arch") == "aarch64") "arm64" else "x64"
-                val cc =
-                    if (arch == hostArch) {
-                        "cc"
-                    } else if (arch == "arm64") {
-                        "aarch64-linux-gnu-gcc"
-                    } else {
-                        "x86_64-linux-gnu-gcc"
-                    }
-                cmd +=
+                } else {
+                    // Pick the host or cross compiler based on the target arch.
+                    // Cross-build is needed when `-PquicEchoAllArches=true` is
+                    // set and the requested arch differs from the host — e.g.
+                    // building linux-arm64 on a linux-x64 CI runner. The
+                    // multi-arch quic-echo Docker image consumes the resulting
+                    // jar with both arches' natives inside.
+                    val hostArch =
+                        if (System.getProperty("os.arch") == "aarch64") "arm64" else "x64"
+                    val cc =
+                        if (arch == hostArch) {
+                            "cc"
+                        } else if (arch == "arm64") {
+                            "aarch64-linux-gnu-gcc"
+                        } else {
+                            "x86_64-linux-gnu-gcc"
+                        }
                     listOf(
                         cc,
                         "-shared",
@@ -6611,8 +6748,8 @@ fun createBuildJvmJniShimTask(
                         "-fno-omit-frame-pointer",
                         "-Wall",
                         "-o",
-                        outputLib.absolutePath,
-                        jniSource.absolutePath,
+                        output.absolutePath,
+                        source.absolutePath,
                         "-I$javaHome/include",
                         "-I$javaHome/include/$jdkIncludeOs",
                         "-I${quicheInclude.absolutePath}",
@@ -6624,23 +6761,25 @@ fun createBuildJvmJniShimTask(
                         // satisfies every reference; --no-undefined turns any gap into a link error here
                         // rather than a runtime dlopen failure.
                         "-L${outputDir.absolutePath}",
-                        "-lquiche",
+                        "-l$stem",
                         "-lm",
                         "-ldl",
                         "-lpthread",
                         "-Wl,-rpath,\$ORIGIN",
                         "-Wl,--no-undefined",
                     )
-            }
+                }
 
-            logger.lifecycle("Compiling JNI shim for $os-$arch...")
-            val process =
-                ProcessBuilder(cmd)
-                    .redirectErrorStream(true)
-                    .start()
-            process.inputStream.bufferedReader().forEachLine { logger.lifecycle(it) }
-            val result = process.waitFor()
-            if (result != 0) throw GradleException("JNI shim compilation failed for $os-$arch (exit $result)")
+            for ((output, source) in mapOf(outputLib to jniSource) + pinLibs) {
+                logger.lifecycle("Compiling ${output.name} for $os-$arch...")
+                val process =
+                    ProcessBuilder(linkCommand(output, source))
+                        .redirectErrorStream(true)
+                        .start()
+                process.inputStream.bufferedReader().forEachLine { logger.lifecycle(it) }
+                val result = process.waitFor()
+                if (result != 0) throw GradleException("${output.name} compilation failed for $os-$arch (exit $result)")
+            }
 
             // `--strip-debug` (NOT `--strip-all`): drop DWARF debug sections to keep the shipped lib
             // small, but RETAIN the `.symtab` function-name symbols. Those are what turn a native
@@ -6648,13 +6787,19 @@ fun createBuildJvmJniShimTask(
             // — the difference between diagnosing the intermittent JNI SIGABRT and guessing. The shim's
             // symbol table is a handful of nConn* entries (negligible size). macOS `strip -x` already
             // keeps global symbols.
-            val stripCmd =
-                if (os == "macos") {
-                    listOf("strip", "-x", outputLib.absolutePath)
-                } else {
-                    listOf("strip", "--strip-debug", outputLib.absolutePath)
-                }
-            ProcessBuilder(stripCmd).inheritIO().start().waitFor()
+            for (output in listOf(outputLib) + pinLibs.keys) {
+                val stripCmd =
+                    if (os == "macos") {
+                        listOf("strip", "-x", output.absolutePath)
+                    } else {
+                        listOf("strip", "--strip-debug", output.absolutePath)
+                    }
+                ProcessBuilder(stripCmd).inheritIO().start().waitFor()
+            }
+            when (flavour) {
+                QuicheFlavour.Production -> requireFlavour(outputLib, flavour)
+                is QuicheFlavour.Sim -> Unit
+            }
 
             markerFile.writeText("quiche $quicheVersion JNI shim built on ${System.currentTimeMillis()}")
             val sizeKb = outputLib.length() / 1024
@@ -6671,6 +6816,30 @@ val jvmJniShimLinuxX64 =
     if (isLinux) createBuildJvmJniShimTask("linux", "x64", buildQuicheSharedLinuxX64!!) else null
 val jvmJniShimLinuxArm64 =
     if (isLinux) createBuildJvmJniShimTask("linux", "arm64", buildQuicheSharedLinuxArm64!!) else null
+
+/**
+ * Registers the tasks that build [owner]'s simulation natives for this host (`libquiche_sim`, its JNI shim and
+ * the entropy pin library) and returns the last of them, or nothing on a host with no JVM natives of its own.
+ * They are registered in this project, so no two cargo builds of this script run at once, and write only under
+ * [owner]. The recipe stays here so that both flavours are one source, one patch list and one cargo invocation.
+ */
+fun registerQuicheSimNatives(owner: Project): List<TaskProvider<Task>> {
+    val os =
+        when {
+            isMacOS -> "macos"
+            isLinux -> "linux"
+            else -> return emptyList()
+        }
+    val arch = if (System.getProperty("os.arch") == "aarch64") "arm64" else "x64"
+    val flavour = QuicheFlavour.Sim(owner)
+    val shared = createBuildQuicheSharedTask(os, arch, flavour)
+    // One clone is reset and patched per cargo task, and the JNI shims read the vendored header the
+    // production build may be writing: the simulation build goes after this host's production natives.
+    shared.configure { mustRunAfter("prepareQuicheNativeLib") }
+    return listOf(createBuildJvmJniShimTask(os, arch, shared, flavour))
+}
+
+extra["registerQuicheSimNatives"] = ::registerQuicheSimNatives
 
 // qnet's own red tests (src/jni/test/qnet_selftest.c), below every binding, on this host's kernel: every batching it
 // offers, a batch refused part way, segmented groups arriving as their datagrams, the poller. The JVM suites depend on
@@ -8270,8 +8439,7 @@ kotlin {
             compilerOptions.configure {
                 jvmTarget.set(JvmTarget.JVM_21)
                 // The FFM backend is part of this module, so it may see main's `internal` declarations —
-                // which is what keeps the deterministic-simulation seam (QuicheRandomPin) out of the
-                // public API. A friend path, not associateWith: that would depend on the jvm jar, which
+                // which is what keeps the clock pins out of the public API. A friend path, not associateWith: that would depend on the jvm jar, which
                 // packs this compilation's own output (the multi-release jar) — a task cycle.
                 freeCompilerArgs.add(
                     provider {

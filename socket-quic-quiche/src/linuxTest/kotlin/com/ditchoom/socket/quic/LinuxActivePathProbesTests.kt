@@ -19,6 +19,6 @@ class LinuxActivePathProbesTests : ActivePathProbesTestSuite() {
             certChainPath = certPath("cert.crt"),
             privKeyPath = certPath("cert.key"),
             codec = SocketAddressCodec(linuxSockAddrLayout),
-            randomPin = CinteropQuicheApi,
+            draws = SimDraws.Unseedable,
         )
 }
