@@ -5,6 +5,8 @@ import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.core.demux.withCoreEchoServer
+import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
+import com.ditchoom.socket.quic.core.udp.SocketClosed
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
 import com.ditchoom.socket.quic.trace.QlogDeclaration
@@ -18,6 +20,8 @@ import kotlinx.coroutines.job
 import kotlinx.coroutines.withTimeout
 import java.io.File
 import java.nio.file.Files
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -66,6 +70,50 @@ class CoreQlogTests {
             }
         }
 
+    /**
+     * The interop client's shape: a connection's block returns and the caller goes on (the client then exits the
+     * process). The client's socket close is held until the caller has read the qlog, so a close that returned before
+     * the connection was freed on its loop reads a qlog quiche has not flushed yet.
+     */
+    @Test
+    fun aBlockThatReturnedHasItsQlogWholeWithTheCloseWeSent() =
+        recordedBlocking {
+            skipOnMissingNativeLib(CoreQlogTests::class) {
+                val dir = Files.createTempDirectory("core-qlog-release").toFile()
+                val clientQlog = File(dir, "client.sqlog")
+                val capture =
+                    QuicTraceCapture(
+                        captureFor = { QuicConnectionCapture(sink = TraceSink { }, qlog = QlogTarget.File(clientQlog.absolutePath)) },
+                        qlog = QlogDeclaration.NotBudgeted,
+                    )
+                val read = CountDownLatch(1)
+                withCoreEchoServer { server ->
+                    val client =
+                        connectCore(server.port, options = coreTestOptions.copy(trace = capture), wrapIo = { CloseAfter(it, read) })
+                    try {
+                        client.connection.public().asBlock { }
+                        assertQlog(clientQlog, "client")
+                        assertTrue(clientQlog.readText().endsWith("\n"), "$clientQlog ends mid-record")
+                        val closeSent = clientQlog.readLines().any { it.contains(PACKET_SENT) && it.contains(CONNECTION_CLOSE) }
+                        assertTrue(closeSent, "$clientQlog holds the CONNECTION_CLOSE we sent")
+                    } finally {
+                        read.countDown()
+                    }
+                }
+            }
+        }
+
+    /** Holds the socket's close until [read] opens, or [HOLD_SECONDS] passed. */
+    private class CloseAfter(
+        private val inner: DatagramBatchIo,
+        private val read: CountDownLatch,
+    ) : DatagramBatchIo by inner {
+        override fun close(): SocketClosed {
+            read.await(HOLD_SECONDS, TimeUnit.SECONDS)
+            return inner.close()
+        }
+    }
+
     /** quiche flushes a qlog when it frees the connection, which the connection's scope ends after. */
     private suspend fun freed(connection: CoreConnection) = withTimeout(10.seconds) { connection.coroutineContext.job.join() }
 
@@ -111,6 +159,11 @@ class CoreQlogTests {
         const val PAYLOAD = 64
         const val RECORD_SEPARATOR = '\u001e'
         const val QLOG_DIR_PROPERTY = "quic.qlog.dir"
+
+        /** The longest a held socket close waits: a close that waits for the release meets it every run. */
+        const val HOLD_SECONDS = 1L
+        const val PACKET_SENT = "\"name\":\"quic:packet_sent\""
+        const val CONNECTION_CLOSE = "\"frame_type\":\"connection_close\""
     }
 }
 

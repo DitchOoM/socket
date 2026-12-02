@@ -91,6 +91,14 @@ internal class RecordingSink : ConnSink {
     /** Whether the handshake had completed, as each end said. */
     val fates = ArrayList<HandshakeFate>()
 
+    /** How many times the connection said its memory was freed. */
+    var releases = 0
+        private set
+
+    override fun released() {
+        releases++
+    }
+
     override fun established(report: ConnectReport) {
         established += report
     }
@@ -240,6 +248,8 @@ internal class ConnRig(
     /** What the connection asks of its sockets; dropped unless a test watches. */
     ask: (SocketAsk) -> Unit = NO_MOVES,
     ownership: SocketOwnership = SocketOwnership.Owned,
+    /** What the endpoint runs once it left the loop, where a connect hands the connection to its release. */
+    onLeft: Runnable = Runnable { },
 ) {
     val sink = RecordingSink()
     val counts = ConnCounts()
@@ -256,7 +266,7 @@ internal class ConnRig(
             io,
             socket,
             Route.Fixed(conn, OwnBatch(SendBatch(nativeBytes(maxDatagrams * 1500), BatchLimits(maxDatagrams, 1500))), carried),
-            Runnable { },
+            onLeft,
             ownership = ownership,
         )
 

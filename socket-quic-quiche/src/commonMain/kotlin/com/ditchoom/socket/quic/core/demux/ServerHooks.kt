@@ -90,6 +90,8 @@ internal class HandshakeSink(
         inner.ended(end, held, outcome, handshake)
     }
 
+    override fun released() = inner.released()
+
     private fun finish() {
         if (phase == HandshakePhase.Done) return
         phase = HandshakePhase.Done

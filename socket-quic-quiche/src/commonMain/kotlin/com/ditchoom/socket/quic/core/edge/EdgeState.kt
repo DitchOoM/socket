@@ -88,6 +88,9 @@ internal class EdgeState(
     val incoming = IncomingQueues()
     val closed = CompletableDeferred<EdgeEnd.Ended>()
 
+    /** Completed once the ended connection was freed, which flushed and closed its qlog and key log ([released]). */
+    val freed = CompletableDeferred<Unit>()
+
     /** A server's: whether it accepted the client's 0-RTT before the handshake completed. */
     val earlyData = MutableStateFlow<EarlyDataAcceptance>(EarlyDataAcceptance.None)
 
@@ -210,6 +213,10 @@ internal class EdgeState(
         publish(QuicConnectionState.Closed(reason))
         start.compareAndSet(HandlerStart.NotYet, startAtEnd(handshake))
         wake(ended)
+    }
+
+    override fun released() {
+        freed.complete(Unit)
     }
 
     /**

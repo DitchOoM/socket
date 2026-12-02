@@ -161,7 +161,10 @@ internal class CoreQuicConnection(
             is CloseOutcome.Immediate -> QuicCloseOutcome.Immediate
             is CloseOutcome.EndedFirst -> QuicCloseOutcome.EndedFirst(publicEndOf(outcome.end))
             is CloseOutcome.NotAsked -> QuicCloseOutcome.EndedFirst(awaitEnd())
-        }.also { core.hold.letGo() }
+        }.also {
+            core.edge.freed.await()
+            core.hold.letGo()
+        }
 
     override suspend fun stats(): QuicStatsRead = core.stats()
 

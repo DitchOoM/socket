@@ -311,6 +311,21 @@ python3 -I "$extract" "$tmp/logs2" our-server x "$tmp/ev2.json"
 ev="$(python3 -c 'import json,sys; t=json.load(open(sys.argv[1]))["tests"]["multiplexing"]; print(t["connections"][0]["peer_unfinished_streams"], t["peer_unanswered_requests"])' "$tmp/ev2.json")"
 expect "a finished, a reset and a continued stream are not unfinished; one never finished is" "$ev" "1 1"
 
+# A qlog quiche never finished writing (the process exited before the connection was freed, which is when quiche
+# flushes it) is told apart: its last record is cut mid-line, or nothing was written at all.
+ev="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["tests"]["multiplexing"]["connections"][0]["qlog_end"])' "$tmp/ev.json")"
+expect "a qlog whose last record ends whole is whole" "$ev" "whole"
+d3="$tmp/logs3/x_ditchoom/transfer"
+mkdir -p "$d3/client/qlog"
+{
+  printf '\x1e{"time":1.0,"name":"quic:packet_sent","data":{"frames":[{"frame_type":"stream","stream_id":0,"offset":0,"fin":true}]}}\n'
+  printf '\x1e{"time":3.415,"name":"quic:packet_received","data":{"header":{"packet_type":"1RTT","packet_number":3},"frames":[{"frame_type":"new_connection_id","sequence_nu'
+} >"$d3/client/qlog/quiche-client-1.sqlog"
+: >"$d3/client/qlog/quiche-client-2.sqlog"
+python3 -I "$extract" "$tmp/logs3" our-client x "$tmp/ev3.json"
+ev="$(python3 -c 'import json,sys; print(" ".join(c["qlog_end"] for c in json.load(open(sys.argv[1]))["tests"]["transfer"]["connections"]))' "$tmp/ev3.json")"
+expect "a qlog cut mid-record and an empty one are truncated" "$ev" "truncated truncated"
+
 # The handshake-family kinds: each matches the evidence that shows its failure and nothing else.
 hconn() { # <qlog> <extra facts json, without braces>
   printf '{"qlog":"%s","local_initial_max_streams_bidi":100,"max_streams_bidi_sent":0,"peer_bidi_streams_opened":0,"local_closes":[],"remote_disable_active_migration":false,"rx_packets":5,"rx_initial_crypto":1,"rx_initial_acks":1,"rx_handshake_crypto":1,"rx_handshake_acks":1,"bytes_in_flight_at_end":0,"longest_wait_in_flight_ms":2000,"tx_crypto":1,"fin_sent_streams":1,"peer_resets":[]%s}' "$1" "${2:+,$2}"
@@ -335,6 +350,7 @@ check_kind "a peer silent with nothing of ours in flight" "$silent" our-client "
 check_kind "silence while our data was in flight is not the peer's" "$silent" our-client "{\"connections\":[$(hconn a '"last_rx_ms":3400,"end_ms":33400' | sed 's/"bytes_in_flight_at_end":0/"bytes_in_flight_at_end":84/')]}" NotMatched
 check_kind "silence after our own long probe wait is not the peer's" "$silent" our-client "{\"connections\":[$(hconn a '"last_rx_ms":3400,"end_ms":33400' | sed 's/"longest_wait_in_flight_ms":2000/"longest_wait_in_flight_ms":25000/')]}" NotMatched
 check_kind "a short silence is not the signature" "$silent" our-client "{\"connections\":[$(hconn a '"last_rx_ms":30000,"end_ms":33400')]}" NotMatched
+check_kind "a truncated qlog's last event is not the connection's end" "$silent" our-client "{\"connections\":[$(hconn a '"last_rx_ms":3400,"end_ms":33400,"qlog_end":"truncated"')]}" NotMatched
 # Run 43918562845, our client against quinn, handshakeloss: the handshake completed, our request was acknowledged, and
 # quinn's response never arrived; the client idled out 30 s after the one packet it heard at 24.2 s.
 check_kind "a completed handshake whose response never arrived" "$silent" our-client "{\"connections\":[$(hconn a '"last_rx_ms":24193.554,"end_ms":54212.759,"tx_after_last_rx":1,"longest_wait_in_flight_ms":3964.4')]}" Matched
@@ -551,6 +567,7 @@ check_conn "a client that went quiet before any Handshake ACK (its anti-deadlock
 check_conn "a datagram of the peer's that reached us unchanged after our last receipt" "$quinn" "$move" 'c["wire"]["peer_delivered_after_last_rx"] = 1' NotMatched Matched
 check_conn "a packet of the peer's that reached us and was never read" "$haproxy" "$move" 'c["wire"]["peer_packets_unread"] = 1' NotMatched Matched
 check_conn "a connection our server closed itself instead of idling out" "$quinn" "$move" 'c["local_closes"] = [{"space": "transport", "code": 0}]' NotMatched Matched
+check_conn "a truncated qlog shows no close, which proves none was sent" "$quinn" "$move" 'c["qlog_end"] = "truncated"' NotMatched Matched
 check_conn "a sibling connection whose request arrived and was answered" "$quinn" "$move" 'c["first_request_ms"] = 3300.0; c["fin_sent_streams"] = 1' NotMatched Matched
 check_conn "a connection the captures do not tie to its 4-tuple" "$quinn" "$move" 'del c["wire"]' NotMatched Matched
 check_conn "data of ours still in flight is not the peer's move" "$quinn" "$move" 'c["bytes_in_flight_at_end"] = c["bytes_in_flight_before_close"] = 1200' NotMatched NotMatched

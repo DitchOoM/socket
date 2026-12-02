@@ -24,11 +24,15 @@ private sealed interface Freeing {
 /** Whether a release was asked for and the connection is not yet freed. */
 internal enum class ReleaseAsk { No, Yes }
 
-/** Frees quiche's memory once nobody is inside: the only file that frees a connection or its infos. */
+/**
+ * Frees quiche's memory once nobody is inside: the only file that frees a connection or its infos, and the one place its
+ * [sink] hears it was released.
+ */
 @Published
 internal class Release(
     private val q: QuicheConnRef,
     private val qlog: Qlog,
+    private val sink: ConnSink,
 ) {
     private val state = AtomicReference<Freeing>(Freeing.Live)
 
@@ -40,20 +44,25 @@ internal class Release(
     fun asked(): ReleaseAsk = if (state.load() is Freeing.Requested) ReleaseAsk.Yes else ReleaseAsk.No
 
     /**
-     * Whoever entered for good after [asked] answered yes: frees the connection and every info its [paths] hold. A
-     * sockaddr the connection made is freed with its info; the edge frees the ones it handed in.
+     * Whoever entered for good after [asked] answered yes: frees the connection and every info its [paths] hold, then
+     * runs the edge's frees. A sockaddr the connection made is freed with its info; the edge frees the ones it handed in.
+     * The sink hears [ConnSink.released] once, whatever a free threw.
      */
     fun free(paths: Paths) {
         val was = state.load()
         if (was !is Freeing.Requested || !state.compareAndSet(was, Freeing.Freed)) return
-        q.api.connFree(q.handle)
-        qlog.closed()
-        when (paths) {
-            is Paths.Client -> paths.paths.made { local -> q.freeInfo(local.recvInfo, local.made) }
-            is Paths.Server -> paths.paths.made { info, made -> q.freeInfo(info, made) }
+        try {
+            q.api.connFree(q.handle)
+            qlog.closed()
+            when (paths) {
+                is Paths.Client -> paths.paths.made { local -> q.freeInfo(local.recvInfo, local.made) }
+                is Paths.Server -> paths.paths.made { info, made -> q.freeInfo(info, made) }
+            }
+            q.api.sendInfoFree(paths.sendInfo())
+            was.then.run()
+        } finally {
+            sink.released()
         }
-        q.api.sendInfoFree(paths.sendInfo())
-        was.then.run()
     }
 }
 

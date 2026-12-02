@@ -48,6 +48,13 @@ FRAME_ENCODING_ERROR = 0x7
 SIGNAL_EXIT_BASE = 128
 
 
+def qlog_whole(c):
+    """Whether the connection's qlog was written out whole, so what it does not show did not happen and its last event
+    is the connection's end. A truncated one (quic-interop-evidence.py's "qlog_end") proves no absence and no end time;
+    evidence written before the marker existed carries none and is judged as it always was."""
+    return c.get("qlog_end", "whole") == "whole"
+
+
 class ExpectationError(Exception):
     """expectations.json holds an entry this gate cannot judge."""
 
@@ -227,7 +234,7 @@ class PeerSilentUntilOurTimeout:
 
     def match(self, test_evidence, peer_role):
         for c in test_evidence.get("connections", []):
-            if "last_rx_ms" not in c or "end_ms" not in c or c["bytes_in_flight_at_end"] != 0:
+            if not qlog_whole(c) or "last_rx_ms" not in c or "end_ms" not in c or c["bytes_in_flight_at_end"] != 0:
                 continue
             if c["longest_wait_in_flight_ms"] > self.our_wait_ms:
                 continue
@@ -269,7 +276,8 @@ class PeerAckedInitialsWithoutServerHello:
     def match(self, test_evidence, peer_role):
         for c in test_evidence.get("connections", []):
             if (
-                not c["local_closes"]
+                qlog_whole(c)
+                and not c["local_closes"]
                 and "close_reason" not in c
                 and c["rx_initial_crypto"] == 0
                 and c["rx_handshake_crypto"] == 0
@@ -480,7 +488,7 @@ class PeerServerHelloStoppedShort:
         for c in test_evidence.get("connections", []):
             short = 0 < c.get("rx_initial_crypto_end", 0) < SMALLEST_SERVER_HELLO
             unread = c["rx_handshake_crypto"] == 0 and c["rx_handshake_acks"] == 0
-            if short and unread and not c["local_closes"] and "close_reason" not in c and c["rx_initial_acks"] >= self.min_acks:
+            if short and unread and qlog_whole(c) and not c["local_closes"] and "close_reason" not in c and c["rx_initial_acks"] >= self.min_acks:
                 return Matched(
                     f"{c['qlog']}: the ServerHello stopped at byte {c['rx_initial_crypto_end']}; "
                     f"{c['rx_initial_acks']} Initial acknowledgements, no close"
@@ -505,7 +513,7 @@ class PeerNeverAckedEarlyRequest:
     def match(self, test_evidence, peer_role):
         for c in test_evidence.get("connections", []):
             facts = ("handshake_done_rx_ms", "first_stream_tx_ms", "last_rx_ms", "end_ms")
-            if any(f not in c for f in facts) or "first_stream_ack_ms" in c:
+            if not qlog_whole(c) or any(f not in c for f in facts) or "first_stream_ack_ms" in c:
                 continue
             early = c["handshake_done_rx_ms"] - c["first_stream_tx_ms"]
             silent = c["end_ms"] - c["last_rx_ms"]
@@ -535,7 +543,7 @@ class PeerGaveUpWhileWeWereAmplificationLimited:
             return NotMatched()
         for c in test_evidence.get("connections", []):
             budget = c["bytes_in_flight_at_end"] >= AMPLIFICATION_FACTOR * MIN_INITIAL_DATAGRAM
-            if c["rx_packets"] == 0 and budget and c.get("pto_expiries_after_last_tx", 0) > 0:
+            if qlog_whole(c) and c["rx_packets"] == 0 and budget and c.get("pto_expiries_after_last_tx", 0) > 0:
                 return Matched(
                     f"{c['qlog']}: {c['bytes_in_flight_at_end']} bytes in flight on the client's first datagram alone, "
                     f"{c['pto_expiries_after_last_tx']} PTO expiries with nothing sent; the simulator dropped "
@@ -578,7 +586,7 @@ class PeerLeftARequestUnfinished:
         connections = test_evidence.get("connections", [])
         unfinished = [c.get("peer_unfinished_streams", 0) for c in connections]
         accounted = bool(connections) and all(
-            n > 0 and not c["local_closes"] and c["fin_sent_streams"] + n == c["peer_bidi_streams_opened"]
+            n > 0 and qlog_whole(c) and not c["local_closes"] and c["fin_sent_streams"] + n == c["peer_bidi_streams_opened"]
             for c, n in zip(connections, unfinished)
         )
         if unanswered and accounted:
@@ -640,7 +648,7 @@ class PeerGoneWhileWeProbed:
 
     def match(self, test_evidence, peer_role):
         for c in test_evidence.get("connections", []):
-            if "last_rx_ms" not in c or "end_ms" not in c or c["bytes_in_flight_at_end"] == 0:
+            if not qlog_whole(c) or "last_rx_ms" not in c or "end_ms" not in c or c["bytes_in_flight_at_end"] == 0:
                 continue
             silent = c["end_ms"] - c["last_rx_ms"]
             if silent >= self.silence_ms and c["tx_after_last_rx"] >= self.min_probes:
@@ -841,7 +849,7 @@ def failed_here(c, peer_role):
     request of ours never got a whole response; at our server no request ever arrived, or the peer's own report
     names it among those it gave up on."""
     if peer_role == "server":
-        return c.get("close_reason") == NOT_ESTABLISHED or c["our_streams_unfinished"] > 0
+        return c.get("close_reason") == NOT_ESTABLISHED or (qlog_whole(c) and c["our_streams_unfinished"] > 0)
     return "first_request_ms" not in c or c.get("peer_gave_up_requests", 0) > 0
 
 
@@ -853,7 +861,7 @@ def answered_every_request(c):
 
 def idled_out(c, idle_ms):
     """We closed silently (no CONNECTION_CLOSE) no sooner than our idle timeout after our last receipt."""
-    return not c["local_closes"] and "last_rx_ms" in c and "end_ms" in c and c["end_ms"] - c["last_rx_ms"] >= idle_ms
+    return qlog_whole(c) and not c["local_closes"] and "last_rx_ms" in c and "end_ms" in c and c["end_ms"] - c["last_rx_ms"] >= idle_ms
 
 
 class Ending:
@@ -875,7 +883,7 @@ class Ending:
         if self.ended_by is EndedBy.OUR_IDLE_TIMEOUT:
             return idled_out(c, self.idle_ms)
         if self.ended_by is EndedBy.PEER_CLOSED:
-            return bool(c["peer_closes"]) and all(close["code"] == 0 for close in c["peer_closes"]) and not c["local_closes"]
+            return bool(c["peer_closes"]) and all(close["code"] == 0 for close in c["peer_closes"]) and qlog_whole(c) and not c["local_closes"]
         return c.get("peer_gave_up_requests", 0) > 0 and quiet_close
 
 

@@ -30,8 +30,7 @@ internal enum class Collected { Everything, MoreWaiting, Abandoned }
 
 /**
  * The order of one serve, and the connection-tier containment site: an exception thrown by work or by a step ends this
- * connection and no other; an `Error` is not contained. Holds no state: it asks each component and passes the answers
- * on.
+ * connection and no other; an `Error` is not contained. Holds no state: it asks each component and passes the answers on.
  */
 internal class Turn(
     private val c: ConnParts,
@@ -205,12 +204,14 @@ internal class Turn(
         c.ended(end, held, first.outcome)
     }
 
-    /** Inside for good, nobody else can enter: a linger still running is cut, and quiche's memory is freed. */
-    fun free(now: Nanos) {
-        finish(now, ConnEnd.Released)
-        c.life.settle()
-        c.release.free(paths)
-    }
+    /** Inside for good, nobody else can enter: a linger still running is cut, and quiche's memory is freed whatever that threw. */
+    fun free(now: Nanos) =
+        try {
+            finish(now, ConnEnd.Released)
+            c.life.settle()
+        } finally {
+            c.release.free(paths)
+        }
 
     /** Serves an open connection: the handshake, quiche's own close, a flush that is over, paths, and output. */
     private fun step(

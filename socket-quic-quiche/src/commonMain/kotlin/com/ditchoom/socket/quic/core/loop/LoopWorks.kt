@@ -25,7 +25,7 @@ internal class PlaceWork(
 ) : LoopWork() {
     override fun run(port: LoopPort) = loop.attach(endpoint)
 
-    override fun gone(end: ConnEnd) = endpoint.unplaced(end, loop.poller, loop)
+    override fun gone(end: ConnEnd) = endpoint.loopEnded(end, loop.poller, loop)
 }
 
 /** Loop work: the socket [ticket] names has its address on [network] now; a ticket that no longer carries is a no-op. */
