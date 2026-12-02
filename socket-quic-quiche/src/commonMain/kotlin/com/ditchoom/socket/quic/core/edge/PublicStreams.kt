@@ -55,7 +55,7 @@ private sealed interface Reading {
     /** A receiver has the stream for good: no read is taken. */
     data object Receiver : Reading
 
-    /** A receiver took the stream after reads went through [inbox]: a block still holding its buffer gives it back there. */
+    /** A receiver took the stream after reads went through [inbox], with what they kept. */
     class Received(
         val inbox: ReadInbox,
     ) : Reading
@@ -99,7 +99,22 @@ internal class CoreReceiveStream(
         reading.compareAndSet(Reading.Gated, Reading.Open)
     }
 
-    override suspend fun readNext(policy: ReadPolicy): Any {
+    override suspend fun readNext(policy: ReadPolicy): Any = next(policy, 1, Unread.Dropped)
+
+    override suspend fun readNextKeeping(
+        policy: ReadPolicy,
+        atLeast: ReadAtLeast,
+    ): Any = next(policy, atLeast.bytes, Unread.Kept)
+
+    override fun readDone(bytes: ReadBuffer) = done(bytes, Unread.Dropped)
+
+    override fun readKept(bytes: ReadBuffer) = done(bytes, Unread.Kept)
+
+    private suspend fun next(
+        policy: ReadPolicy,
+        need: Int,
+        unread: Unread,
+    ): Any {
         val inbox =
             when (val now = reading.load()) {
                 is Reading.Reads -> now.inbox
@@ -119,10 +134,12 @@ internal class CoreReceiveStream(
             }
         if (!half.isOpen()) raise(Raised.StreamClosed(id, QuicStreamSide.Read), QuicCloseCircumstance.Ended)
         val place = connection.placeOf(currentCoroutineContext())
-        return when (val next = inbox.next(deadlineOf(policy), place)) {
+        return when (val next = inbox.next(deadlineOf(policy), place, need, unread)) {
             is ReadNext.Lent -> next.bytes
             is ReadNext.Held -> next.bytes
             is ReadNext.Ended -> ended(next.end)
+            // Bytes are kept for a read that needs no more than there are: the end is not every later read's answer yet.
+            is ReadNext.Unmet -> next.end
             is ReadNext.DeadlinePassed -> ScopedRead.DeadlinePassed
             is ReadNext.Closed -> raise(Raised.StreamClosed(id, QuicStreamSide.Read), QuicCloseCircumstance.Ended)
             is ReadNext.Busy -> raise(Raised.ReadInProgress(id), QuicCloseCircumstance.Ended)
@@ -130,17 +147,13 @@ internal class CoreReceiveStream(
         }
     }
 
-    override suspend fun readNextKeeping(
-        policy: ReadPolicy,
-        atLeast: ReadAtLeast,
-    ): Any = readNext(policy)
-
-    override fun readKept(bytes: ReadBuffer) = readDone(bytes)
-
-    override fun readDone(bytes: ReadBuffer) {
+    private fun done(
+        bytes: ReadBuffer,
+        unread: Unread,
+    ) {
         when (val now = reading.load()) {
-            is Reading.Reads -> now.inbox.done(bytes)
-            is Reading.Received -> now.inbox.done(bytes)
+            is Reading.Reads -> now.inbox.done(bytes, unread)
+            is Reading.Received -> now.inbox.done(bytes, unread)
             is Reading.Gated, is Reading.Open, is Reading.AtEnd, is Reading.Receiver ->
                 raise(Raised.StreamClosed(id, QuicStreamSide.Read), QuicCloseCircumstance.Ended)
         }
@@ -189,10 +202,23 @@ internal class CoreReceiveStream(
                 is Reading.Open, is Reading.Reads -> now
             }
         if (!half.isOpen()) return StreamReceive.NotReceiving.AlreadyReading
+        // Reads went through the stream's read inbox: the receiver takes what it keeps, unless a read's block has the bytes.
+        val before =
+            when (from) {
+                is Reading.Reads ->
+                    when (from.inbox.passOn()) {
+                        Pass.Passed -> InboxBefore.Reads(from.inbox)
+                        Pass.InRead -> return StreamReceive.NotReceiving.AlreadyReading
+                    }
+                is Reading.Gated, is Reading.Open, is Reading.AtEnd, is Reading.Receiver, is Reading.Received -> InboxBefore.Nothing
+            }
         val lane =
             when (val entry = connection.handlers.enter()) {
                 is LaneEntry.Entered -> entry.lane
-                is LaneEntry.Refused -> return StreamReceive.NotReceiving.Ended(ScopedRead.End.ConnectionEnded(endNow()))
+                is LaneEntry.Refused -> {
+                    before.unpass()
+                    return StreamReceive.NotReceiving.Ended(ScopedRead.End.ConnectionEnded(endNow()))
+                }
             }
         val taken =
             when (from) {
@@ -200,15 +226,11 @@ internal class CoreReceiveStream(
                 is Reading.Gated, is Reading.Open, is Reading.AtEnd, is Reading.Receiver, is Reading.Received -> Reading.Receiver
             }
         if (!reading.compareAndSet(from, taken)) {
+            before.unpass()
             connection.handlers.left()
             return StreamReceive.NotReceiving.AlreadyReading
         }
-        // Reads went through the stream's read inbox: it lets go, and no bytes are lost, since it holds none unlent.
-        when (from) {
-            is Reading.Reads -> from.inbox.letGo()
-            is Reading.Gated, is Reading.Open, is Reading.AtEnd, is Reading.Receiver, is Reading.Received -> Unit
-        }
-        val inbox = StreamInbox(connection, id, lane, receiver, codes.handlerFailed)
+        val inbox = StreamInbox(connection, id, lane, receiver, codes.handlerFailed, before)
         replies.listen(inbox)
         connection.handToLoop(inbox)
         return StreamReceive.Receiving

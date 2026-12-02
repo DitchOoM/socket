@@ -119,9 +119,16 @@ internal fun ConnParts.heldAtEnd(how: HoldAtEnd): HeldReads {
     val readOut = how == HoldAtEnd.ReadOut && handshake.reached() == Progress.Established
     streams.forEachEntry { entry ->
         live[entry.id.id] = afterTheEnd(entry.received)
-        if (readOut && entry.received is Side.Open) {
-            val one = endHold.stream(entry.id)
-            if (one.owed() == Owed.Yes) held[entry.id.id] = one
+        // Every stream read out has a place for what a keeping read leaves, one with nothing held from quiche too.
+        if (readOut) {
+            held[entry.id.id] =
+                when (val received = entry.received) {
+                    is Side.Open -> endHold.stream(entry.id)
+                    is Side.Finished -> HeldStream(emptyList(), HeldEnd.Finished, terminal = Owed.No)
+                    is Side.Reset -> HeldStream(emptyList(), HeldEnd.Reset(received.code), terminal = Owed.No)
+                    is Side.Stopped, is Side.Refused, is Side.Abandoned, is Side.NotPart ->
+                        HeldStream(emptyList(), HeldEnd.Open, terminal = Owed.No)
+                }
         }
     }
     return HeldReads(held, live)

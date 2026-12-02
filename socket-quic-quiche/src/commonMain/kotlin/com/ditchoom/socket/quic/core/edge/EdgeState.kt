@@ -4,6 +4,7 @@ package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.quic.EarlyDataAcceptance
 import com.ditchoom.socket.quic.HandlerStart
 import com.ditchoom.socket.quic.HandshakeRecord
@@ -234,6 +235,31 @@ internal class EdgeState(
             is EdgeEnd.Open -> HeldTake.Closed
             is EdgeEnd.Ended -> now.held.take(stream)
         }
+
+    /**
+     * Any thread, after the end: a read left [rest] of what it took of [stream], which the next read of the stream
+     * takes first; the stream is unread again.
+     */
+    fun putBack(
+        stream: QuicStreamId,
+        rest: PlatformBuffer,
+    ) {
+        when (val now = endCell.load()) {
+            is EdgeEnd.Open -> rest.freeIfNeeded()
+            is EdgeEnd.Ended ->
+                when (now.held.back(stream, rest)) {
+                    Owed.Yes ->
+                        unread.update { was ->
+                            when (was) {
+                                is QuicUnreadAtClose.Unread -> if (stream in was.streams) was else QuicUnreadAtClose.Unread(was.streams + stream)
+                                is QuicUnreadAtClose.AllRead -> QuicUnreadAtClose.Unread(setOf(stream))
+                                is QuicUnreadAtClose.ConnectionOpen -> was
+                            }
+                        }
+                    Owed.No -> Unit
+                }
+        }
+    }
 
     /** Any thread: a read of [stream] returned to its caller; the stream leaves [unread] once it owes nothing more. */
     fun returned(stream: QuicStreamId) {

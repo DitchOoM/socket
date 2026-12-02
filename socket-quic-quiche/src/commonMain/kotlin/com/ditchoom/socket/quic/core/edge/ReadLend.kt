@@ -2,6 +2,7 @@
 
 package com.ditchoom.socket.quic.core.edge
 
+import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.quic.QuicCloseCircumstance
@@ -17,6 +18,7 @@ import com.ditchoom.socket.quic.core.observe.OpMark
 import com.ditchoom.socket.quic.core.observe.OpPlace
 import com.ditchoom.socket.quic.core.observe.Queue
 import com.ditchoom.socket.quic.core.stream.InHand
+import com.ditchoom.socket.quic.core.stream.Retry
 import com.ditchoom.socket.quic.core.udp.NativeBytes
 import com.ditchoom.socket.quic.core.udp.ReadAddress
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -30,6 +32,9 @@ import kotlin.time.Duration
  * read's block while it is Lent. Every move between them is one compare-and-set, and only the holder frees the buffer
  * once it is let go, so the loop never reads into freed memory and no block reads memory the loop freed. Any thread;
  * a move that needs the loop schedules [inbox].
+ *
+ * The bytes a keeping read's block left are in the buffer, [from] until [until], and are whoever's has the buffer: so
+ * one reader at a time sees them, and they are freed with it.
  */
 @Queue
 internal class ReadLend(
@@ -51,7 +56,19 @@ internal class ReadLend(
     private val bytes = ReadNext.Lent(lent)
     private val hold = AtomicReference<ReadHold>(ReadHold.Idle)
 
+    /**
+     * Where the bytes not taken yet are in the buffer. Written by whoever has the buffer, the loop before it lends
+     * and a block's caller before it returns; the hold's moves order the two.
+     */
+    private var from = 0
+    private var until = 0
+
     fun now(): ReadHold = hold.load()
+
+    /** The loop's, while it has the buffer: where the kept bytes start and end. */
+    fun keptFrom(): Int = from
+
+    fun keptUntil(): Int = until
 
     // ---- the caller ----
 
@@ -59,19 +76,21 @@ internal class ReadLend(
     suspend fun next(
         bound: Duration,
         place: CallerPlace,
+        need: Int,
+        unread: Unread,
     ): ReadNext {
         when (val now = hold.load()) {
             is ReadHold.Idle -> Unit
-            is ReadHold.Waiting, is ReadHold.Lent, is ReadHold.Leaving, is ReadHold.LeavingLent, is ReadHold.Left,
-            is ReadHold.Spent, is ReadHold.SpentLent,
-            -> return notIdle(now)
+            is ReadHold.Waiting, is ReadHold.Lent, is ReadHold.LentLast, is ReadHold.EndedLent, is ReadHold.Passing,
+            is ReadHold.Leaving, is ReadHold.LeavingLent, is ReadHold.Left, is ReadHold.Spent, is ReadHold.SpentLent,
+            -> return notIdle(now, need)
         }
         val ops = connection.ops
         val mark = ops.mark(OpKind.ScopedRead)
         // No cancellation handler is installed, as one makes every resume allocate: a cancelled caller withdraws here.
         var came = ReadReturn.Cancelled
         try {
-            return parked(bound, place, mark).also {
+            return parked(bound, place, mark, need, unread).also {
                 came = ReadReturn.Answered
                 ops.took(mark, stream.id, it)
             }
@@ -88,10 +107,12 @@ internal class ReadLend(
         bound: Duration,
         place: CallerPlace,
         mark: OpMark,
+        need: Int,
+        unread: Unread,
     ): ReadNext =
         suspendCancellableCoroutine { caller ->
             connection.ops.submitted(mark, stream.id) {
-                when (val parked = park(ReadHold.Waiting(caller, bound, mark))) {
+                when (val parked = park(ReadHold.Waiting(caller, bound, mark, need, unread))) {
                     is ReadPark.Parked -> inbox.scheduled(place)
                     is ReadPark.Answered ->
                         OpPlace.Refused.also { caller.resume(parked.next) { _, answer, _ -> answer.freeUntaken() } }
@@ -101,30 +122,53 @@ internal class ReadLend(
 
     /** A read parks as [waiting]; or, the buffer not the loop's to lend, what it gets instead. */
     private fun park(waiting: ReadHold.Waiting): ReadPark =
-        if (hold.compareAndSet(ReadHold.Idle, waiting)) ReadPark.Parked else ReadPark.Answered(notIdle(hold.load()))
+        if (hold.compareAndSet(ReadHold.Idle, waiting)) ReadPark.Parked else ReadPark.Answered(notIdle(hold.load(), waiting.need))
 
     /**
      * The read's caller was cancelled. Still waiting, the read withdraws and the loop lets its deadline go; cancelled as
      * bytes landed, it never runs its block and the buffer is the loop's again. A stream has one reader, so the wait or
-     * the lent buffer is this caller's.
+     * the lent buffer is this caller's, and the bytes its block never saw stay kept.
      */
     fun withdrawn() {
         while (true) {
             when (val now = hold.load()) {
                 is ReadHold.Waiting -> if (hold.compareAndSet(now, ReadHold.Idle)) return inbox.schedule(CallerPlace.HandToLoop)
-                is ReadHold.Lent, is ReadHold.LeavingLent, is ReadHold.SpentLent -> return returned()
-                is ReadHold.Idle, is ReadHold.Leaving, is ReadHold.Left, is ReadHold.Spent -> return
+                is ReadHold.Lent, is ReadHold.LentLast, is ReadHold.EndedLent, is ReadHold.LeavingLent, is ReadHold.SpentLent,
+                -> return returned()
+                is ReadHold.Idle, is ReadHold.Passing, is ReadHold.Leaving, is ReadHold.Left, is ReadHold.Spent -> return
             }
         }
     }
 
     /**
-     * The read's block is done with [bytes]: the stream's own buffer is the loop's again, or goes back; bytes the
-     * connection's end held for the stream ([ReadNext.Held]) are freed.
+     * The read's block is done with [bytes]. What it left of the stream's own buffer is kept or dropped as [unread]
+     * says, and the buffer is the loop's again, or goes back. Bytes the connection's end held for the stream
+     * ([ReadNext.Held]) go back to it when some are left to keep, and are freed otherwise.
      */
-    fun done(bytes: ReadBuffer) {
-        if (bytes === lent) return returned()
-        bytes.freeIfNeeded()
+    fun done(
+        bytes: ReadBuffer,
+        unread: Unread,
+    ) {
+        if (bytes === lent) {
+            when (hold.load()) {
+                is ReadHold.Lent, is ReadHold.LentLast, is ReadHold.EndedLent, is ReadHold.LeavingLent, is ReadHold.SpentLent -> {
+                    from =
+                        when (unread) {
+                            Unread.Kept -> lent.position().coerceIn(from, until)
+                            Unread.Dropped -> until
+                        }
+                    return returned()
+                }
+                // After the connection's end the buffer came back as bytes the end holds: no longer this stream's own.
+                is ReadHold.Idle, is ReadHold.Waiting, is ReadHold.Passing, is ReadHold.Leaving, is ReadHold.Left,
+                is ReadHold.Spent,
+                -> Unit
+            }
+        }
+        when (unread) {
+            Unread.Kept -> if (bytes.remaining() > 0 && bytes is PlatformBuffer) connection.edge.putBack(stream, bytes) else bytes.freeIfNeeded()
+            Unread.Dropped -> bytes.freeIfNeeded()
+        }
         connection.edge.returned(stream)
     }
 
@@ -133,6 +177,11 @@ internal class ReadLend(
         while (true) {
             when (val now = hold.load()) {
                 is ReadHold.Lent -> if (hold.compareAndSet(now, ReadHold.Idle)) break
+                is ReadHold.LentLast ->
+                    if (hold.compareAndSet(now, ReadHold.Idle)) {
+                        inbox.schedule(CallerPlace.HandToLoop)
+                        break
+                    }
                 is ReadHold.LeavingLent ->
                     if (hold.compareAndSet(now, ReadHold.Leaving)) {
                         inbox.schedule(CallerPlace.HandToLoop)
@@ -140,23 +189,50 @@ internal class ReadLend(
                     }
                 // The loop reads into the buffer no more once the stream ended: the block's return frees it here.
                 is ReadHold.SpentLent -> if (free(now, now.spent)) break
-                is ReadHold.Idle, is ReadHold.Waiting, is ReadHold.Leaving, is ReadHold.Left, is ReadHold.Spent -> break
+                // Nor once the connection ended: what the block left is the first of what the end holds for the stream.
+                is ReadHold.EndedLent -> if (heldBack(now)) break
+                is ReadHold.Idle, is ReadHold.Waiting, is ReadHold.Passing, is ReadHold.Leaving, is ReadHold.Left,
+                is ReadHold.Spent,
+                -> break
             }
         }
         connection.edge.returned(stream)
     }
 
-    /** The stream reads no more (a stop, a receiver): a parked read meets the close, and the buffer goes back. */
+    /** The stream reads no more (a stop): a parked read meets the close, and the buffer goes back with what it kept. */
     fun letGo() {
         while (true) {
             when (val now = hold.load()) {
                 is ReadHold.Idle -> if (hold.compareAndSet(now, ReadHold.Leaving)) break
                 is ReadHold.Waiting -> if (woken(now, ReadHold.Leaving, ReadNext.Closed) == Landed.First) break
-                is ReadHold.Lent -> if (hold.compareAndSet(now, ReadHold.LeavingLent)) return
-                is ReadHold.Leaving, is ReadHold.LeavingLent, is ReadHold.Left, is ReadHold.Spent, is ReadHold.SpentLent -> return
+                is ReadHold.Lent, is ReadHold.LentLast, is ReadHold.EndedLent -> if (hold.compareAndSet(now, ReadHold.LeavingLent)) return
+                is ReadHold.Passing, is ReadHold.Leaving, is ReadHold.LeavingLent, is ReadHold.Left, is ReadHold.Spent,
+                is ReadHold.SpentLent,
+                -> return
             }
         }
         inbox.schedule(CallerPlace.HandToLoop)
+    }
+
+    /**
+     * A receiver takes the stream: a parked read meets the close, and the buffer waits for the loop to move what it
+     * keeps to the receiver. While a block has the bytes the stream is its read's, and nothing changes.
+     */
+    fun passOn(): Pass {
+        while (true) {
+            when (val now = hold.load()) {
+                is ReadHold.Idle -> if (hold.compareAndSet(now, ReadHold.Passing)) return Pass.Passed
+                is ReadHold.Waiting -> if (woken(now, ReadHold.Passing, ReadNext.Closed) == Landed.First) return Pass.Passed
+                is ReadHold.Lent, is ReadHold.LentLast, is ReadHold.EndedLent, is ReadHold.LeavingLent, is ReadHold.SpentLent,
+                -> return Pass.InRead
+                is ReadHold.Passing, is ReadHold.Leaving, is ReadHold.Left, is ReadHold.Spent -> return Pass.Passed
+            }
+        }
+    }
+
+    /** The receiver [passOn] was for never came to be: the buffer is the loop's again, with what it kept. */
+    fun unpass() {
+        hold.compareAndSet(ReadHold.Passing, ReadHold.Idle)
     }
 
     /** Never handed to the connection: another read made the stream's inbox first. */
@@ -164,48 +240,110 @@ internal class ReadLend(
 
     fun inHand(): InHand =
         when (hold.load()) {
-            is ReadHold.Lent, is ReadHold.LeavingLent, is ReadHold.SpentLent -> InHand.Yes
-            is ReadHold.Idle, is ReadHold.Waiting, is ReadHold.Leaving, is ReadHold.Left, is ReadHold.Spent -> InHand.No
+            is ReadHold.Lent, is ReadHold.LentLast, is ReadHold.EndedLent, is ReadHold.LeavingLent, is ReadHold.SpentLent,
+            -> InHand.Yes
+            is ReadHold.Idle, is ReadHold.Waiting, is ReadHold.Passing, is ReadHold.Leaving, is ReadHold.Left,
+            is ReadHold.Spent,
+            -> InHand.No
         }
 
-    /** What a read gets that finds the buffer not the loop's to lend. */
-    fun notIdle(now: ReadHold): ReadNext =
+    /** What a read that needs [need] bytes gets when it finds the buffer not the loop's to lend. */
+    fun notIdle(
+        now: ReadHold,
+        need: Int,
+    ): ReadNext =
         when (now) {
             is ReadHold.Spent -> now.answer
-            is ReadHold.Left -> afterEnd()
-            is ReadHold.Leaving, is ReadHold.LeavingLent -> ReadNext.Closed
+            is ReadHold.Left -> afterEnd(need)
+            is ReadHold.Leaving, is ReadHold.LeavingLent, is ReadHold.Passing -> ReadNext.Closed
             // Idle again since it looked: another read came and went meanwhile.
-            is ReadHold.Waiting, is ReadHold.Lent, is ReadHold.SpentLent, is ReadHold.Idle -> ReadNext.Busy
+            is ReadHold.Waiting, is ReadHold.Lent, is ReadHold.LentLast, is ReadHold.EndedLent, is ReadHold.SpentLent,
+            is ReadHold.Idle,
+            -> ReadNext.Busy
         }
 
-    /** What a read after the connection's end gets: what the end held for the stream, its end, or the close. */
-    private fun afterEnd(): ReadNext =
+    /**
+     * What a read after the connection's end gets: the next piece of what the end held for the stream, when it has
+     * the [need] bytes; the stream's end, or the close.
+     */
+    private fun afterEnd(need: Int): ReadNext =
         when (val held = connection.edge.take(stream)) {
-            is HeldTake.Bytes -> ReadNext.Held(held.buffer)
+            is HeldTake.Bytes ->
+                if (held.buffer.remaining() < need) {
+                    // The pieces the end holds are not joined: this one stays the next, for a read that needs no more.
+                    connection.edge.putBack(stream, held.buffer)
+                    ReadNext.Unmet(ScopedRead.End.ConnectionEnded(endNow()))
+                } else {
+                    ReadNext.Held(held.buffer)
+                }
             is HeldTake.Finished -> ReadNext.Ended(ScopedRead.End.PeerFinished)
             is HeldTake.Reset -> ReadNext.Ended(ScopedRead.End.PeerReset(held.code))
-            is HeldTake.Closed ->
-                ReadNext.Ended(
-                    ScopedRead.End.ConnectionEnded(
-                        when (val end = connection.end()) {
-                            is EdgeEnd.Ended -> publicEndOf(end.end)
-                            is EdgeEnd.Open -> publicEndOf(ConnEnd.Released)
-                        },
-                    ),
-                )
+            is HeldTake.Closed -> ReadNext.Ended(ScopedRead.End.ConnectionEnded(endNow()))
+        }
+
+    private fun endNow() =
+        when (val end = connection.end()) {
+            is EdgeEnd.Ended -> publicEndOf(end.end)
+            is EdgeEnd.Open -> publicEndOf(ConnEnd.Released)
         }
 
     // ---- the loop ----
 
-    /** Lends the [length] bytes read for [waiting]; [Landed.Late] when its caller was cancelled first, keeping them. */
+    /**
+     * Lends [waiting] the bytes [from] until [until], its block having the buffer [as]; [Landed.Late] when its caller
+     * was cancelled first, which keeps them.
+     */
     fun lend(
         waiting: ReadHold.Waiting,
-        length: Int,
+        from: Int,
+        until: Int,
+        how: ReadHold,
     ): Landed {
-        lent.position(0)
-        lent.setLimit(length)
+        holds(from, until)
+        lent.setLimit(until)
+        lent.position(from)
         // Without a cancellation handler on the wait, this resume allocates nothing.
-        return woken(waiting, ReadHold.Lent, bytes) { connection.edge.handed.add(stream, inbox) }
+        return woken(waiting, how, bytes) { connection.edge.handed.add(stream, inbox) }
+    }
+
+    /** The loop has the bytes [from] until [until] in the buffer, for a read that still waits or the next one. */
+    fun holds(
+        from: Int,
+        until: Int,
+    ) {
+        this.from = from
+        this.until = until
+    }
+
+    /** Moves the kept bytes to the buffer's start, so the room after them is whole again. */
+    fun compact() {
+        val kept = until - from
+        var moved = 0
+        // Each step copies into bytes it does not read from: a kept run longer than its distance moves in steps.
+        while (moved < kept) {
+            val step = minOf(from, kept - moved)
+            NativeBytes.copy(address + from + moved, address + moved, step)
+            moved += step
+        }
+        holds(0, kept)
+    }
+
+    /** The receiver that took the stream copies what is kept into [into], and the buffer goes back. */
+    fun passTo(into: PlatformBuffer): Int {
+        if (!hold.compareAndSet(ReadHold.Passing, ReadHold.Left)) return 0
+        val kept = until - from
+        if (kept > 0) {
+            lent.setLimit(until)
+            lent.position(from)
+            into.write(lent)
+        }
+        connection.edge.reads.keep(held)
+        return kept
+    }
+
+    /** The receiver that took the stream ended before it took what is kept: the buffer goes back. */
+    fun dropPassed() {
+        free(ReadHold.Passing, ReadHold.Left)
     }
 
     /**
@@ -232,21 +370,26 @@ internal class ReadLend(
     fun answer(next: ReadNext) {
         when (val now = hold.load()) {
             is ReadHold.Waiting -> woken(now, ReadHold.Idle, next)
-            is ReadHold.Idle, is ReadHold.Lent, is ReadHold.LeavingLent, is ReadHold.Leaving, is ReadHold.Left, is ReadHold.Spent,
-            is ReadHold.SpentLent,
+            is ReadHold.Idle, is ReadHold.Lent, is ReadHold.LentLast, is ReadHold.EndedLent, is ReadHold.Passing,
+            is ReadHold.LeavingLent, is ReadHold.Leaving, is ReadHold.Left, is ReadHold.Spent, is ReadHold.SpentLent,
             -> Unit
         }
     }
 
-    /** The stream met [end], which every read after answers: the buffer goes back now, or when the block that has it returns. */
-    fun spent(end: ReadEnd.Ended) {
+    /**
+     * The stream met [end], which every read answers once nothing is kept: the buffer goes back now, or when the
+     * dropping block that has it returns. [Retry.Again] while bytes are kept, a keeping block has it, or a receiver is
+     * taking it: the loop still has it to settle.
+     */
+    fun spent(end: ReadEnd.Ended): Retry {
         while (true) {
             when (val now = hold.load()) {
-                is ReadHold.Idle -> if (free(now, end.spent)) return
-                is ReadHold.Lent -> if (hold.compareAndSet(now, end.spentLent)) return
-                is ReadHold.Waiting, is ReadHold.Leaving, is ReadHold.LeavingLent, is ReadHold.Left, is ReadHold.Spent,
-                is ReadHold.SpentLent,
-                -> return
+                is ReadHold.Idle -> if (from < until) return Retry.Again else if (free(now, end.spent)) return Retry.Settled
+                is ReadHold.Lent -> if (hold.compareAndSet(now, end.spentLent)) return Retry.Settled
+                is ReadHold.LentLast, is ReadHold.Passing -> return Retry.Again
+                is ReadHold.Waiting, is ReadHold.EndedLent, is ReadHold.Leaving, is ReadHold.LeavingLent, is ReadHold.Left,
+                is ReadHold.Spent, is ReadHold.SpentLent,
+                -> return Retry.Settled
             }
         }
     }
@@ -256,16 +399,20 @@ internal class ReadLend(
         free(ReadHold.Leaving, ReadHold.Left)
     }
 
-    /** The connection ended: a parked read takes what the end held; the buffer goes back once no block has it. */
+    /**
+     * The connection ended: what the buffer keeps is the first of what the end holds for the stream, a parked read
+     * takes what the end holds, and the buffer goes back once no block has it.
+     */
     fun connectionEnded() {
         while (true) {
             when (val now = hold.load()) {
-                is ReadHold.Idle, is ReadHold.Leaving -> if (free(now, ReadHold.Left)) return
+                is ReadHold.Idle -> if (heldBack(now)) return
+                is ReadHold.Leaving, is ReadHold.Passing -> if (free(now, ReadHold.Left)) return
                 is ReadHold.Waiting -> {
                     val landed =
                         connection.ops.woken(now.mark, stream.id) {
-                            if (free(now, ReadHold.Left)) {
-                                now.caller.resume(afterEnd()) { _, answer, _ -> answer.freeUntaken() }
+                            if (heldBack(now)) {
+                                now.caller.resume(afterEnd(now.need)) { _, answer, _ -> answer.freeUntaken() }
                                 Landed.First
                             } else {
                                 Landed.Late
@@ -273,10 +420,23 @@ internal class ReadLend(
                         }
                     if (landed == Landed.First) return
                 }
-                is ReadHold.Lent -> if (hold.compareAndSet(now, ReadHold.LeavingLent)) return
-                is ReadHold.LeavingLent, is ReadHold.Left, is ReadHold.Spent, is ReadHold.SpentLent -> return
+                is ReadHold.Lent, is ReadHold.LentLast -> if (hold.compareAndSet(now, ReadHold.EndedLent)) return
+                is ReadHold.EndedLent, is ReadHold.LeavingLent, is ReadHold.Left, is ReadHold.Spent, is ReadHold.SpentLent -> return
             }
         }
+    }
+
+    /**
+     * After the connection's end, moves [from], a state in which this thread has the buffer, to Left: the buffer goes
+     * to the end's held bytes when it keeps some, and back otherwise. False when [from] moved first.
+     */
+    private fun heldBack(from: ReadHold): Boolean {
+        if (this.from == until) return free(from, ReadHold.Left)
+        if (!hold.compareAndSet(from, ReadHold.Left)) return false
+        lent.setLimit(until)
+        lent.position(this.from)
+        connection.edge.putBack(stream, lent)
+        return true
     }
 
     /** Moves [from] to [to], a state in which nobody has the buffer, and frees it; false when [from] moved first. */

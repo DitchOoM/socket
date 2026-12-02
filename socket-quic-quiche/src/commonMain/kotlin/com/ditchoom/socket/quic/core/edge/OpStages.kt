@@ -102,17 +102,23 @@ internal fun OpLog.took(
     when (next) {
         is ReadNext.Lent -> completed(mark, stream, OpOutcome.Data, next.bytes.remaining().toLong())
         is ReadNext.Held -> completed(mark, stream, OpOutcome.Data, next.bytes.remaining().toLong())
-        is ReadNext.Ended ->
-            when (next.end) {
-                is ScopedRead.End.PeerFinished -> completed(mark, stream, OpOutcome.Finished, 0L)
-                is ScopedRead.End.PeerReset -> completed(mark, stream, OpOutcome.Reset, 0L)
-                is ScopedRead.End.ConnectionEnded -> ended(mark, stream, OpEndWhy.ConnectionEnded)
-            }
+        is ReadNext.Ended -> tookEnd(mark, stream, next.end)
+        is ReadNext.Unmet -> tookEnd(mark, stream, next.end)
         is ReadNext.DeadlinePassed -> ended(mark, stream, OpEndWhy.DeadlinePassed)
         is ReadNext.Closed -> ended(mark, stream, OpEndWhy.StreamClosed)
         is ReadNext.Busy -> ended(mark, stream, OpEndWhy.Failed)
         is ReadNext.Refused -> ended(mark, stream, whyEnded(next.failure))
     }
+}
+
+private fun OpLog.tookEnd(
+    mark: OpMark,
+    stream: Long,
+    end: ScopedRead.End,
+) = when (end) {
+    is ScopedRead.End.PeerFinished -> completed(mark, stream, OpOutcome.Finished, 0L)
+    is ScopedRead.End.PeerReset -> completed(mark, stream, OpOutcome.Reset, 0L)
+    is ScopedRead.End.ConnectionEnded -> ended(mark, stream, OpEndWhy.ConnectionEnded)
 }
 
 /** The caller of the datagram receive [mark] runs on with [answer]. */

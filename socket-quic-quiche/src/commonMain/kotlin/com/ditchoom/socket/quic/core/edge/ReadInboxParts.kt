@@ -25,6 +25,11 @@ internal sealed interface ReadNext {
         val end: ScopedRead.End,
     ) : ReadNext
 
+    /** The stream gives no more, and keeps fewer bytes than the read needs in one piece: they stay kept. */
+    class Unmet(
+        val end: ScopedRead.End,
+    ) : ReadNext
+
     data object DeadlinePassed : ReadNext
 
     /** The stream reads no more: it was stopped, or a receiver took it. */
@@ -39,20 +44,37 @@ internal sealed interface ReadNext {
     ) : ReadNext
 }
 
+/** What becomes of the bytes a read's block leaves unread. */
+internal enum class Unread { Dropped, Kept }
+
+/** Whether a receiver took a stream's reads over, or a read's block still has its bytes. */
+internal enum class Pass { Passed, InRead }
+
 /** Who has a [ReadInbox]'s buffer, and whether a read waits. */
 internal sealed interface ReadHold {
     /** The loop has it; no read waits. */
     data object Idle : ReadHold
 
-    /** The loop has it; [caller] waits for bytes, at most [bound], as the read [mark]. */
+    /** The loop has it; [caller] waits for [need] bytes in one piece, at most [bound], as the read [mark]. */
     class Waiting(
         val caller: CancellableContinuation<ReadNext>,
         val bound: Duration,
         val mark: OpMark,
+        val need: Int,
+        val unread: Unread,
     ) : ReadHold
 
     /** A read's block has it. */
     data object Lent : ReadHold
+
+    /** A keeping read's block has it, and the stream gave its end: the block's return calls the loop, which frees it once nothing is kept. */
+    data object LentLast : ReadHold
+
+    /** A block has it, and the connection ended: the block's return gives what it left to the reads after the end, or frees it. */
+    data object EndedLent : ReadHold
+
+    /** A receiver took the stream: the loop moves what is kept to it and frees the buffer. */
+    data object Passing : ReadHold
 
     /** The stream let it go; the loop frees it. */
     data object Leaving : ReadHold
@@ -96,6 +118,15 @@ internal sealed interface ReadEnd {
     ) : ReadEnd {
         val spent = ReadHold.Spent(answer)
         val spentLent = ReadHold.SpentLent(spent)
+
+        /** What a read that needs more bytes than are kept is answered. */
+        val unmet: ReadNext =
+            when (answer) {
+                is ReadNext.Ended -> ReadNext.Unmet(answer.end)
+                is ReadNext.Lent, is ReadNext.Held, is ReadNext.Unmet, is ReadNext.DeadlinePassed, is ReadNext.Closed,
+                is ReadNext.Busy, is ReadNext.Refused,
+                -> answer
+            }
     }
 }
 
@@ -103,7 +134,7 @@ internal sealed interface ReadEnd {
 internal fun ReadNext.freeUntaken() =
     when (this) {
         is ReadNext.Held -> bytes.freeIfNeeded()
-        is ReadNext.Lent, is ReadNext.Ended, is ReadNext.DeadlinePassed, is ReadNext.Closed, is ReadNext.Busy,
-        is ReadNext.Refused,
+        is ReadNext.Lent, is ReadNext.Ended, is ReadNext.Unmet, is ReadNext.DeadlinePassed, is ReadNext.Closed,
+        is ReadNext.Busy, is ReadNext.Refused,
         -> Unit
     }

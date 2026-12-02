@@ -33,6 +33,23 @@ private sealed interface InboxEnding {
     ) : InboxEnding
 }
 
+/** What read a stream before its receiver took it. */
+internal sealed interface InboxBefore {
+    data object Nothing : InboxBefore
+
+    /** Reads did, through [inbox], which may keep bytes their blocks left and may have met the stream's end. */
+    class Reads(
+        val inbox: ReadInbox,
+    ) : InboxBefore
+
+    /** The receiver never came to be: the reads have the stream again. */
+    fun unpass() =
+        when (this) {
+            is Reads -> inbox.unpass()
+            is Nothing -> Unit
+        }
+}
+
 /** Whether a receiver returned from its call or threw out of it. */
 private enum class InboxReturned { No, Yes }
 
@@ -62,6 +79,9 @@ private enum class InboxPace {
  * stream's own send queue makes room (a reply the queue could not take). Until the held bytes are taken, the buffer's
  * room is what the loop reads into, so a receiver that takes nothing holds the peer back.
  *
+ * A stream that reads read first starts with what they kept, copied once into the buffer as bytes held for the first
+ * call, and with the end they met.
+ *
  * The loop owns the buffer while no delivery is out, the lane while one is; the hand-offs between them order the two.
  */
 @Queue
@@ -71,6 +91,7 @@ internal class StreamInbox(
     private val lane: HandlerLane,
     private val receiver: QuicStreamReceiver,
     private val failedCode: com.ditchoom.socket.quic.QuicAppErrorCode,
+    before: InboxBefore = InboxBefore.Nothing,
 ) : ConnWork(),
     Waiter,
     RoomListener {
@@ -92,12 +113,24 @@ internal class StreamInbox(
     private var held = 0
     private var length = 0
     private var ending: InboxEnding = InboxEnding.Not
+
+    /** Inside only: the reads whose kept bytes this has yet to take. */
+    private var before = before
     private val deliver = Runnable { deliverOnLane() }
     private val again = Again()
 
     // ---- the loop ----
 
     override fun run(inside: Inside) {
+        takeOver(inside.streams)
+        when (ending) {
+            // The reads before met the stream's end: what they kept and the end are delivered, and quiche has no more.
+            is InboxEnding.With -> {
+                drain(inside.streams)
+                return
+            }
+            is InboxEnding.Not -> Unit
+        }
         val entry = inside.streams.entry(stream)
         when (drain(inside.streams)) {
             Retry.Again -> entry.parkReader(this)
@@ -106,6 +139,31 @@ internal class StreamInbox(
     }
 
     override fun retry(table: StreamTable): Retry = drain(table)
+
+    /** Takes what the reads before kept, and the end they met: the first call's bytes, and the end after them. */
+    private fun takeOver(table: StreamTable) {
+        val reads =
+            when (val now = before) {
+                is InboxBefore.Reads -> now.inbox
+                is InboxBefore.Nothing -> return
+            }
+        before = InboxBefore.Nothing
+        lent.setLimit(LENT_ROOM)
+        lent.position(0)
+        held = reads.passTo(lent)
+        table.unpark(stream, reads)
+        when (val met = reads.endMet()) {
+            is ReadEnd.Open -> Unit
+            is ReadEnd.Ended ->
+                ending =
+                    when (val answer = met.answer) {
+                        is ReadNext.Ended -> InboxEnding.With(answer.end)
+                        is ReadNext.Lent, is ReadNext.Held, is ReadNext.Unmet, is ReadNext.DeadlinePassed, is ReadNext.Closed,
+                        is ReadNext.Busy, is ReadNext.Refused,
+                        -> InboxEnding.With(ScopedRead.End.ConnectionEnded(publicEndOf(ConnEnd.Released)))
+                    }
+        }
+    }
 
     /** Reads what quiche holds after the held bytes and hands both to the lane, unless a delivery is still out. */
     private fun drain(table: StreamTable): Retry {
@@ -163,6 +221,12 @@ internal class StreamInbox(
     }
 
     override fun connectionEnded(end: ConnEnd) {
+        // What the reads before kept is not delivered after the connection's end: their buffer goes back.
+        when (val now = before) {
+            is InboxBefore.Reads -> now.inbox.dropPassed()
+            is InboxBefore.Nothing -> Unit
+        }
+        before = InboxBefore.Nothing
         if (out.load() == OUT) return
         start = 0
         held = 0
