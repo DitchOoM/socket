@@ -139,7 +139,8 @@ class RingTrailTests {
                             .filter { it.startsWith("#") }
                             .map { it.split(' ')[1] }
                             .filter { it.startsWith("completed-") }
-                    assertEquals(listOf("completed-second", "completed-first"), named, text)
+                    val newestLeftFirst = listOf("completed-first", "completed-second")
+                    assertEquals(newestLeftFirst, named, "ended ones are named by when their thread left: $text")
                 }
             } finally {
                 lone.shutdown()
