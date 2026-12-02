@@ -1024,24 +1024,6 @@ public final class com/ditchoom/socket/quic/QuicCandidateRace$Unopposed : com/di
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/socket/quic/QuicCapabilities {
-	public static final field Companion Lcom/ditchoom/socket/quic/QuicCapabilities$Companion;
-	public fun <init> ()V
-	public fun <init> (Z)V
-	public synthetic fun <init> (ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Z
-	public final fun copy (Z)Lcom/ditchoom/socket/quic/QuicCapabilities;
-	public static synthetic fun copy$default (Lcom/ditchoom/socket/quic/QuicCapabilities;ZILjava/lang/Object;)Lcom/ditchoom/socket/quic/QuicCapabilities;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getRequiresNativeMemoryBuffers ()Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/socket/quic/QuicCapabilities$Companion {
-	public final fun getNone ()Lcom/ditchoom/socket/quic/QuicCapabilities;
-}
-
 public abstract interface class com/ditchoom/socket/quic/QuicCloseChoice {
 	public static final field Companion Lcom/ditchoom/socket/quic/QuicCloseChoice$Companion;
 }
@@ -2286,13 +2268,12 @@ public abstract interface class com/ditchoom/socket/quic/QuicListener {
 
 public final class com/ditchoom/socket/quic/QuicNativeMemoryRequiredException : java/lang/IllegalArgumentException {
 	public static final field Companion Lcom/ditchoom/socket/quic/QuicNativeMemoryRequiredException$Companion;
-	public fun <init> (Lcom/ditchoom/socket/quic/QuicWriteTarget;Lcom/ditchoom/socket/quic/QuicCapabilities;Ljava/lang/String;)V
-	public final fun getCapabilities ()Lcom/ditchoom/socket/quic/QuicCapabilities;
+	public fun <init> (Lcom/ditchoom/socket/quic/QuicWriteTarget;Ljava/lang/String;)V
 	public final fun getTarget ()Lcom/ditchoom/socket/quic/QuicWriteTarget;
 }
 
 public final class com/ditchoom/socket/quic/QuicNativeMemoryRequiredException$Companion {
-	public final fun forBuffer (Lcom/ditchoom/socket/quic/QuicWriteTarget;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/socket/quic/QuicCapabilities;)Lcom/ditchoom/socket/quic/QuicNativeMemoryRequiredException;
+	public final fun forBuffer (Lcom/ditchoom/socket/quic/QuicWriteTarget;Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/socket/quic/QuicNativeMemoryRequiredException;
 }
 
 public final class com/ditchoom/socket/quic/QuicOptions {

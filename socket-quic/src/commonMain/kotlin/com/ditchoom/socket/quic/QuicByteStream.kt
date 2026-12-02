@@ -137,13 +137,10 @@ class QuicByteStream(
      * partial; re-enter for the remainder, or use `writeFully`).
      *
      * ### Buffer requirement
-     * Where the connection declares
-     * [QuicCapabilities.requiresNativeMemoryBuffers], [buffer] must be backed by native memory — every
-     * quiche-backed connection, on every platform, hands the buffer's raw address to the engine.
+     * Where the engine reads [buffer]'s raw address in place, [buffer] must be backed by native memory.
      * Allocate from [QuicConnection.bufferFactory] (or `BufferFactory.deterministic()`); a
      * `BufferFactory.Default` buffer satisfies this on the JVM (direct) but **not** on Linux
-     * Kotlin/Native (managed `ByteArray`), which is why the requirement is a capability rather than a
-     * platform fact.
+     * Kotlin/Native (managed `ByteArray`).
      *
      * @throws QuicNativeMemoryRequiredException if the connection requires native memory and [buffer]
      *   has none — a caller-contract violation, raised before anything is enqueued; the stream is

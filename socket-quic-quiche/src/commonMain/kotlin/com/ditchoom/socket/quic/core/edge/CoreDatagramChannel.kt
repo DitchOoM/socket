@@ -50,7 +50,6 @@ import com.ditchoom.socket.quic.core.observe.Published
 import com.ditchoom.socket.quic.core.udp.NativeBytes
 import com.ditchoom.socket.quic.core.udp.ReadAddress
 import com.ditchoom.socket.quic.core.udp.Thrown
-import com.ditchoom.socket.quic.quicheCapabilities
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.concurrent.atomics.AtomicInt
@@ -102,8 +101,8 @@ internal class CoreDatagramChannel(
 
     override val localAddress: LocalAddress = LocalAddress.Unknown
 
-    override val capabilities: DatagramCapabilities =
-        DatagramCapabilities(requiresNativeMemoryBuffers = quicheCapabilities.requiresNativeMemoryBuffers)
+    /** quiche reads a datagram's raw address: a buffer handed to [write] must expose one. */
+    override val capabilities: DatagramCapabilities = DatagramCapabilities(requiresNativeMemoryBuffers = true)
 
     override val maxWritableSize: Int get() = conn.datagrams().maxBytes()
 

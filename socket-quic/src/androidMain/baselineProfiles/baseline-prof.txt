@@ -50,12 +50,6 @@ HSPLcom/ditchoom/socket/quic/QuicByteStream;->read-VtjQ1oo(JLkotlin/coroutines/C
 HSPLcom/ditchoom/socket/quic/QuicByteStream;->shutdownSend(Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 HSPLcom/ditchoom/socket/quic/QuicByteStream;->write-OVV_2m0(Lcom/ditchoom/buffer/ReadBuffer;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 HSPLcom/ditchoom/socket/quic/QuicCandidateRace$Unopposed;-><init>(Lcom/ditchoom/socket/quic/QuicEndpoint;)V
-HSPLcom/ditchoom/socket/quic/QuicCapabilities$Companion;-><init>()V
-HSPLcom/ditchoom/socket/quic/QuicCapabilities$Companion;-><init>(Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-HSPLcom/ditchoom/socket/quic/QuicCapabilities;-><clinit>()V
-HSPLcom/ditchoom/socket/quic/QuicCapabilities;-><init>(Z)V
-HSPLcom/ditchoom/socket/quic/QuicCapabilities;-><init>(ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
-HSPLcom/ditchoom/socket/quic/QuicCapabilities;->getRequiresNativeMemoryBuffers()Z
 HSPLcom/ditchoom/socket/quic/QuicClientBinding$OwnSocket;-><clinit>()V
 HSPLcom/ditchoom/socket/quic/QuicClientBinding$OwnSocket;-><init>()V
 HSPLcom/ditchoom/socket/quic/QuicClientBinding$OwnSocket;->equals(Ljava/lang/Object;)Z
@@ -232,8 +226,6 @@ Lcom/ditchoom/socket/quic/QuicByteStream$read$1;
 Lcom/ditchoom/socket/quic/QuicByteStream;
 Lcom/ditchoom/socket/quic/QuicCandidateRace$Unopposed;
 Lcom/ditchoom/socket/quic/QuicCandidateRace;
-Lcom/ditchoom/socket/quic/QuicCapabilities$Companion;
-Lcom/ditchoom/socket/quic/QuicCapabilities;
 Lcom/ditchoom/socket/quic/QuicClientBinding$OwnSocket;
 Lcom/ditchoom/socket/quic/QuicClientBinding;
 Lcom/ditchoom/socket/quic/QuicCloseException;

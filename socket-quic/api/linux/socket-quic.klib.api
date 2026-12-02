@@ -4013,24 +4013,6 @@ final class com.ditchoom.socket.quic/QuicByteStream : com.ditchoom.buffer.flow/B
     final suspend fun writeGathered(kotlin.collections/List<com.ditchoom.buffer/ReadBuffer>, kotlin.time/Duration): com.ditchoom.buffer.flow/BytesWritten // com.ditchoom.socket.quic/QuicByteStream.writeGathered|writeGathered(kotlin.collections.List<com.ditchoom.buffer.ReadBuffer>;kotlin.time.Duration){}[0]
 }
 
-final class com.ditchoom.socket.quic/QuicCapabilities { // com.ditchoom.socket.quic/QuicCapabilities|null[0]
-    constructor <init>(kotlin/Boolean = ...) // com.ditchoom.socket.quic/QuicCapabilities.<init>|<init>(kotlin.Boolean){}[0]
-
-    final val requiresNativeMemoryBuffers // com.ditchoom.socket.quic/QuicCapabilities.requiresNativeMemoryBuffers|{}requiresNativeMemoryBuffers[0]
-        final fun <get-requiresNativeMemoryBuffers>(): kotlin/Boolean // com.ditchoom.socket.quic/QuicCapabilities.requiresNativeMemoryBuffers.<get-requiresNativeMemoryBuffers>|<get-requiresNativeMemoryBuffers>(){}[0]
-
-    final fun component1(): kotlin/Boolean // com.ditchoom.socket.quic/QuicCapabilities.component1|component1(){}[0]
-    final fun copy(kotlin/Boolean = ...): com.ditchoom.socket.quic/QuicCapabilities // com.ditchoom.socket.quic/QuicCapabilities.copy|copy(kotlin.Boolean){}[0]
-    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/QuicCapabilities.equals|equals(kotlin.Any?){}[0]
-    final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/QuicCapabilities.hashCode|hashCode(){}[0]
-    final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuicCapabilities.toString|toString(){}[0]
-
-    final object Companion { // com.ditchoom.socket.quic/QuicCapabilities.Companion|null[0]
-        final val None // com.ditchoom.socket.quic/QuicCapabilities.Companion.None|{}None[0]
-            final fun <get-None>(): com.ditchoom.socket.quic/QuicCapabilities // com.ditchoom.socket.quic/QuicCapabilities.Companion.None.<get-None>|<get-None>(){}[0]
-    }
-}
-
 final class com.ditchoom.socket.quic/QuicCloseException : com.ditchoom.socket/SocketClosedException { // com.ditchoom.socket.quic/QuicCloseException|null[0]
     constructor <init>(com.ditchoom.socket.quic/QuicConnectionEnd, com.ditchoom.socket.quic/QuicCloseCircumstance) // com.ditchoom.socket.quic/QuicCloseException.<init>|<init>(com.ditchoom.socket.quic.QuicConnectionEnd;com.ditchoom.socket.quic.QuicCloseCircumstance){}[0]
 
@@ -4172,15 +4154,13 @@ final class com.ditchoom.socket.quic/QuicHandshakeProgress { // com.ditchoom.soc
 }
 
 final class com.ditchoom.socket.quic/QuicNativeMemoryRequiredException : kotlin/IllegalArgumentException { // com.ditchoom.socket.quic/QuicNativeMemoryRequiredException|null[0]
-    constructor <init>(com.ditchoom.socket.quic/QuicWriteTarget, com.ditchoom.socket.quic/QuicCapabilities, kotlin/String) // com.ditchoom.socket.quic/QuicNativeMemoryRequiredException.<init>|<init>(com.ditchoom.socket.quic.QuicWriteTarget;com.ditchoom.socket.quic.QuicCapabilities;kotlin.String){}[0]
+    constructor <init>(com.ditchoom.socket.quic/QuicWriteTarget, kotlin/String) // com.ditchoom.socket.quic/QuicNativeMemoryRequiredException.<init>|<init>(com.ditchoom.socket.quic.QuicWriteTarget;kotlin.String){}[0]
 
-    final val capabilities // com.ditchoom.socket.quic/QuicNativeMemoryRequiredException.capabilities|{}capabilities[0]
-        final fun <get-capabilities>(): com.ditchoom.socket.quic/QuicCapabilities // com.ditchoom.socket.quic/QuicNativeMemoryRequiredException.capabilities.<get-capabilities>|<get-capabilities>(){}[0]
     final val target // com.ditchoom.socket.quic/QuicNativeMemoryRequiredException.target|{}target[0]
         final fun <get-target>(): com.ditchoom.socket.quic/QuicWriteTarget // com.ditchoom.socket.quic/QuicNativeMemoryRequiredException.target.<get-target>|<get-target>(){}[0]
 
     final object Companion { // com.ditchoom.socket.quic/QuicNativeMemoryRequiredException.Companion|null[0]
-        final fun forBuffer(com.ditchoom.socket.quic/QuicWriteTarget, com.ditchoom.buffer/ReadBuffer, com.ditchoom.socket.quic/QuicCapabilities): com.ditchoom.socket.quic/QuicNativeMemoryRequiredException // com.ditchoom.socket.quic/QuicNativeMemoryRequiredException.Companion.forBuffer|forBuffer(com.ditchoom.socket.quic.QuicWriteTarget;com.ditchoom.buffer.ReadBuffer;com.ditchoom.socket.quic.QuicCapabilities){}[0]
+        final fun forBuffer(com.ditchoom.socket.quic/QuicWriteTarget, com.ditchoom.buffer/ReadBuffer): com.ditchoom.socket.quic/QuicNativeMemoryRequiredException // com.ditchoom.socket.quic/QuicNativeMemoryRequiredException.Companion.forBuffer|forBuffer(com.ditchoom.socket.quic.QuicWriteTarget;com.ditchoom.buffer.ReadBuffer){}[0]
     }
 }
 
