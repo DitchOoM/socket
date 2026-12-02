@@ -527,7 +527,7 @@ expect "the extractor reads crypto coverage, the request's timeline, PTO expirie
 # we did right on that connection; every negative below is a look-alike in which we did something wrong, and each
 # is first shown to match the symptom alone (the naive check), so the kind is what keeps it red.
 fx="$here/fixtures/quic-interop-handshake"
-for cell in our-server-quinn:our-server:quinn our-server-quiche:our-server:quiche our-server-quiche-answer-lost:our-server:quiche our-server-quiche-request-lost:our-server:quiche our-server-xquic:our-server:xquic our-client-quiche:our-client:quiche our-client-quiche-anti-deadlock:our-client:quiche our-client-kwik:our-client:kwik our-client-s2n-request-lost:our-client:s2n-quic our-client-haproxy:our-client:haproxy our-client-aioquic-finished-corrupted:our-client:aioquic; do
+for cell in our-server-quinn:our-server:quinn our-server-quiche:our-server:quiche our-server-quiche-answer-lost:our-server:quiche our-server-quiche-request-lost:our-server:quiche our-server-xquic:our-server:xquic our-client-quiche:our-client:quiche our-client-quiche-anti-deadlock:our-client:quiche our-client-kwik:our-client:kwik our-client-s2n-request-lost:our-client:s2n-quic our-client-haproxy:our-client:haproxy our-client-aioquic-finished-corrupted:our-client:aioquic our-server-lsquic-handshake-timeout:our-server:lsquic; do
   IFS=: read -r name direction peer <<<"$cell"
   python3 -I "$extract" "$fx/$name/logs" "$direction" "$peer" "$tmp/fx-$name.json"
   expect_rc "the extractor reads the $name capture" $? 0
@@ -590,6 +590,66 @@ check_conn "the stock quiche client's request lost twice, then only its acknowle
 # expiry quiche logged, and before confirmation only Handshake sends arm the timer. Stock quiche: with nothing in
 # flight and no Handshake ACK yet, the anti-deadlock timer runs from our last receipt (§6.2.2.1).
 check_conn "the xquic client's request lost three times, then nothing for 30 s and an exit 0 (run 44700038452)" "$tmp/fx-our-server-xquic.json" "$move" '' Matched Matched
+# Run 46885923950: the simulator lost 5 of one lsquic connection's 7 Initials and all 6 of our answers before its 10 s
+# handshake timer expired; lsquic dropped that file and exited 0. Our probes after the second ClientHello copy keep
+# the backoff its receipt (no ACK) did not reset (RFC 9002 §6.2.1, A.6), so they are on time.
+lsq="$tmp/fx-our-server-lsquic-handshake-timeout.json"
+unheard='{"kind":"peer-handshake-timed-out-hearing-nothing","min_sent":5}'
+lsq_case() { # <name> <python statements on c, the test's only connection, and test> <expected>
+  expect "$1" "$(python3 - "$script" "$lsq" "$unheard" "$2" "$1" <<'PY'
+import importlib.util, json, sys
+spec = importlib.util.spec_from_file_location("gate", sys.argv[1])
+gate = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(gate)
+evidence = json.load(open(sys.argv[2]))
+test = evidence["tests"]["handshakeloss"]
+c = test["connections"][0]
+exec(sys.argv[4])
+raw = json.loads(sys.argv[3])
+kind = raw.pop("kind")
+print(f"{sys.argv[5]}: {type(gate.SIGNATURES[kind](raw).match(test, gate.peer_role(evidence['direction']))).__name__}")
+PY
+)" "$1: $3"
+}
+lsq_case "lsquic's handshake timer expired on a connection none of our 9 datagrams reached in time (run 46885923950)" 'assert c["late_probes"] == 0 and c["peer_handshake_timeouts"] == [{"received": 0}] and c["wire"]["ours_sent"] == 9 and test["runner"]["missing_downloads"] == 1' Matched
+lsq_case "a connection on which the peer heard a packet of ours is not the signature" 'c["peer_handshake_timeouts"] = [{"received": 1}]' NotMatched
+lsq_case "a connection the peer's log names no handshake timeout on is not the signature" 'c["peer_handshake_timeouts"] = []' NotMatched
+lsq_case "a probe of ours later than its PTO, doubled per expiry, is not the signature" 'c["late_probes"] = 1' NotMatched
+lsq_case "a probe that left out a space is not the signature" 'c["probes_missing_a_space"] = 1' NotMatched
+lsq_case "a ClientHello we never answered is not the signature" 'c["tx_crypto"] = 0' NotMatched
+lsq_case "a packet of the peer's that reached us unread is not the signature" 'c["wire"]["peer_packets_unread"] = 1' NotMatched
+lsq_case "fewer datagrams of ours than min_sent is not the signature" 'c["wire"]["ours_sent"] = 4' NotMatched
+lsq_case "a connection whose request arrived is not the signature" 'c["first_request_ms"] = 3000.0' NotMatched
+lsq_case "more files missing than connections the peer never heard is not the signature" 'test["runner"]["missing_downloads"] = 2' NotMatched
+lsq_case "a client that exited with an error is not the signature" 'test["exits"]["client"] = 1' NotMatched
+# The receipt with an ACK resets the backoff: the same probes are then late.
+rm -rf "$tmp/lsq-ack" && cp -R "$fx/our-server-lsquic-handshake-timeout" "$tmp/lsq-ack"
+python3 - "$(find "$tmp/lsq-ack" -name '*.sqlog')" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path).read()
+receipt = '"packet_number":4,'
+at = text.index(receipt)
+frames = text.index('"frames":[', at) + len('"frames":[')
+open(path, "w").write(text[:frames] + '{"frame_type":"ack","acked_ranges":[[0,0]]},' + text[frames:])
+PY
+python3 -I "$extract" "$tmp/lsq-ack/logs" our-server lsquic "$tmp/lsq-ack.json"
+expect "a receipt carrying an ACK resets the backoff, so the same probes are late" "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["tests"]["handshakeloss"]["connections"][0]["late_probes"])' "$tmp/lsq-ack.json")" "2"
+# The checked-in lsquic handshakeloss entry keeps that failure green, and a look-alike our probes caused red.
+python3 - "$here/../../../test-harness/quic-interop/expectations.json" "$tmp/lsq-exp.json" <<'PY'
+import json, sys
+entry = json.load(open(sys.argv[1]))["our-server"]["lsquic"]["handshakeloss"]
+json.dump({"our-server": {"lsquic": {"handshakeloss": entry}}}, open(sys.argv[2], "w"))
+PY
+mkdir "$tmp/lsq"
+runner "$tmp/lsq/our-server__lsquic.json" handshakeloss:failed
+cp "$lsq" "$tmp/lsq/our-server__lsquic.evidence.json"
+out="$(python3 "$script" judge "$tmp/lsq-exp.json" "$tmp/lsq" --stale=fail)"
+expect_rc "the checked-in lsquic handshakeloss entry keeps the handshake timeout green" $? 0
+expect "the handshake timeout is shown as a proven flaky" "$out" "| flaky (signature) | our-server | lsquic | handshakeloss | failed | flaky |"
+cp "$tmp/lsq-ack.json" "$tmp/lsq/our-server__lsquic.evidence.json"
+python3 "$script" judge "$tmp/lsq-exp.json" "$tmp/lsq" --stale=fail >/dev/null
+expect_rc "the same failure with late probes of ours fails the gate" $? 1
 # Run 44694699576 (#912), s2n-quic against our server, both attempts (their captures are 0.9 MB each: s2n reuses one
 # port for every connection; the extracted evidence is the fixture).
 check_conn "s2n-quic's request lost, its probes only its Finished, our HANDSHAKE_DONE lost three times" "$fx/our-server-s2n-confirmation-lost.evidence.json" "$probed" '' Matched Matched

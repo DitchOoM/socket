@@ -30,9 +30,12 @@ trace_node_right.pcap on the server's), ties each connection to its UDP 4-tuple 
 of our long-header packets, which travels in the clear (the peer's datagrams are those addressed to a connection id
 of ours). Its "wire" record says what the peer sent between our last receipt and the connection's end and how much
 of it reached us unchanged in a space we held keys for, and how many of the peer's packets reached us unchanged while
-we held their space's keys, with no logged receipt while a later packet of that space was read: a packet we should have read and did not. A
-peer report tied to the tuple (the stock quiche client names its local port before it gives up on requests) is
-"peer_gave_up_requests". Per test, "peer_new_destinations" lists each address a peer server sent to after its first,
+we held their space's keys, with no logged receipt while a later packet of that space was read: a packet we should have read and did not;
+"ours_sent" counts our datagrams on the tuple over the whole connection. A peer report tied to the tuple (the stock
+quiche client names its local port before it gives up on requests) is "peer_gave_up_requests". "peer_handshake_timeouts"
+lists, for each connection id this connection addressed the lsquic client by whose handshake timer expired in its log,
+how many packets the client says it received on that connection. The runner's "missing_downloads" counts the files it
+found missing. Per test, "peer_new_destinations" lists each address a peer server sent to after its first,
 with whether its first datagram there (its PATH_CHALLENGE at a rebinding or our move) reached the client-side capture.
 "peer_backend_unanswered" lists the requests a haproxy server's log shows its backend closing with no response.
 
@@ -59,6 +62,9 @@ NO_PATH_CHALLENGE = re.compile(r"First server packet on new path .* did not cont
 EMPTY_DOWNLOAD = re.compile(r"doesn't match\. Original: \d+ bytes, downloaded: 0 bytes")
 DOWNLOADS_VERIFIED = re.compile(r"Check of downloaded files succeeded\.")
 DOWNLOAD_CHECK_FAILED = re.compile(r"Missing files|File size of .* doesn't match|File contents of .* do not match")
+MISSING_FILES = re.compile(r"Missing files: \[(.*)\]")
+LSQUIC_HANDSHAKE_TIMEOUT = re.compile(r"\[QUIC:([0-9A-Fa-f]+)\] alarmset: ring expired HANDSHAKE alarm")
+LSQUIC_RECEIVED = re.compile(r"\[QUIC:([0-9A-Fa-f]+)\] conn: received (\d+) packets")
 SIM_DATAGRAM = re.compile(r"\b(Forwarding|Corrupting|Dropping) \d+ bytes [\d.]+:(\d+) -> ([\d.]+):(\d+)")
 SIM_DROPLIST = re.compile(r"\bDropping packet \d+ \(\d+ bytes\) from ([\d.]+)")
 OUR_ADDRESS = {"client": "193.167.0.100", "server": "193.167.100.100"}
@@ -512,6 +518,7 @@ def wire_facts(records, side, facts, captures):
         "peer_packets_unread": unread_packets(records, side, sorted(delivered), len(scid)),
         "ours_sent_after_last_rx": ours_sent_after,
         "ours_delivered_after_last_rx": ours_delivered_after,
+        "ours_sent": sum(1 for d in our_capture if to_peer(d)),
     }
 
 
@@ -582,6 +589,10 @@ def probe_facts(records, side):
     last_eliciting = None  # time of our last timer-arming send at or before our last receipt
     confirmed = False  # RFC 9002 §6.2.1: no Application Data PTO before the handshake is confirmed
     pto_count, expired_at = 0, float("-inf")  # quiche's expiry count, and when it last rose
+    # Expiries up to our last receipt that nothing has reset: an acknowledgement resets the backoff, except at a client
+    # not yet sure the server validated its address, and so does a key discard (RFC 9002 §6.2.1, A.11); a receipt
+    # without an ACK keeps it (A.6).
+    backoff, spaces_discarded = 0, 0
     eliciting_pns = collections.defaultdict(set)  # space -> our timer-arming packets
     flight_at_first_burst = True
     validated = side == "server"  # our client knows the server validated its address (RFC 9002 §6.2.2.1)
@@ -594,6 +605,7 @@ def probe_facts(records, side):
         if name.endswith("recovery_metrics_updated"):
             if int(data.get("pto_count", pto_count)) > pto_count:
                 expired_at = at
+                backoff += at <= last_rx
             pto_count = int(data.get("pto_count", pto_count))
             rtt = (float(data.get("smoothed_rtt", rtt[0])), float(data.get("rtt_variance", rtt[1])), rtt[2])
             in_flight = int(data.get("bytes_in_flight", in_flight))
@@ -614,6 +626,8 @@ def probe_facts(records, side):
                 rtt = (rtt[0], rtt[1], max_ack_delay)
             validated |= "handshake_done" in kinds or (space == "handshake" and "ack" in kinds)
             confirmed |= "handshake_done" in kinds
+            if "ack" in kinds and validated and at <= last_rx:
+                backoff = 0
         elif name.endswith("packet_sent"):
             units = data_units(frames)
             eliciting = bool(kinds - NOT_ACK_ELICITING)
@@ -643,6 +657,8 @@ def probe_facts(records, side):
                 discarded.add("handshake")
                 rtt = (rtt[0], rtt[1], max_ack_delay)
                 confirmed = True
+        if at <= last_rx and len(discarded) > spaces_discarded:
+            backoff, spaces_discarded = 0, len(discarded)
     # Each ack-eliciting send re-arms the timer (RFC 9002 §6.2.1), a 1-RTT one only once the handshake is confirmed.
     # A burst our qlog shows right after an expiry is the timer's probe, judged by when it came and what it carried;
     # any other is a send of the connection's own (an answer, a NEW_CONNECTION_ID). A timer that should have fired
@@ -652,7 +668,7 @@ def probe_facts(records, side):
     if last_eliciting is not None:
         # With nothing ack-eliciting in flight, a client the server has not yet validated arms its anti-deadlock
         # timer from now (RFC 9002 §6.2.2.1, A.8): from its last receipt.
-        ref, expiries = (max(last_eliciting, last_rx) if not validated and not flight_at_first_burst else last_eliciting), 0
+        ref, expiries = (max(last_eliciting, last_rx) if not validated and not flight_at_first_burst else last_eliciting), backoff
         for at, carried, owed, before, arms, probe in bursts:
             due = pto_ms(before) * 2 ** expiries
             if probe:
@@ -726,6 +742,26 @@ def peer_gave_up_by_port(log_txt):
                 if m and port is not None:
                     out[port] += int(m.group(2)) - int(m.group(1))
     return out
+
+
+def peer_handshake_timeouts(peer_dir):
+    """{connection id, lowercase hex: packets the client received on it} for each connection whose handshake timer
+    expired in the lsquic client's logs in its directory, which name each connection by its source connection id and
+    report the packets it received when the connection is destroyed."""
+    expired, received = set(), {}
+    if os.path.isdir(peer_dir):
+        for name in sorted(os.listdir(peer_dir)):
+            if not (name.endswith(".out") or name == "log.txt"):
+                continue
+            with open(os.path.join(peer_dir, name), errors="replace") as f:
+                for line in f:
+                    m = LSQUIC_HANDSHAKE_TIMEOUT.search(line)
+                    if m:
+                        expired.add(m.group(1).lower())
+                    m = LSQUIC_RECEIVED.search(line)
+                    if m:
+                        received[m.group(1).lower()] = int(m.group(2))
+    return {cid: received[cid] for cid in expired if cid in received}
 
 
 def peer_idle_timeouts(log_txt, output_txt):
@@ -851,6 +887,9 @@ def runner_output(output_txt, side):
                     runner["one_rtt_overrun"] = True
                 if EMPTY_DOWNLOAD.search(line):
                     runner["empty_downloads"] = runner.get("empty_downloads", 0) + 1
+                m = MISSING_FILES.search(line)
+                if m:
+                    runner["missing_downloads"] = runner.get("missing_downloads", 0) + len(re.findall(r"'[^']*'", m.group(1)))
                 droplist_from_peer += SIM_DROPLIST.findall(line).count(PEER_ADDRESS[side])
                 for action, source, address, port in SIM_DATAGRAM.findall(line):
                     ours = address == OUR_ADDRESS[side]
@@ -952,12 +991,16 @@ def peer_new_destinations(captures, side):
     ]
 
 
-def timer_and_wire(path, side, captures, gave_up):
-    """connection_facts plus what our retransmission timer did after our last receipt and, when the captures show
-    the connection's 4-tuple, its wire record and the peer's report on it."""
+def timer_and_wire(path, side, captures, gave_up, handshake_timeouts):
+    """connection_facts plus what our retransmission timer did after our last receipt, the peer's handshake timeouts
+    on the connection ids we addressed it by and, when the captures show the connection's 4-tuple, its wire record
+    and the peer's report on it."""
     facts = connection_facts(path, side)
     records = list(qlog_records(path))
     facts["probes_missing_a_space"], facts["late_probes"] = probe_facts(records, side)
+    facts["peer_handshake_timeouts"] = [
+        {"received": handshake_timeouts[i.hex()]} for i in sorted(peer_connection_ids(records)) if i.hex() in handshake_timeouts
+    ]
     wire = wire_facts(records, side, facts, captures)
     if wire is not None:
         facts["wire"] = wire
@@ -994,7 +1037,8 @@ def evidence(logs, direction, peer):
         )
         captures = {s: read_capture(os.path.join(test_dir, "sim", CAPTURE[s])) for s in CAPTURE}
         gave_up = peer_gave_up_by_port(os.path.join(test_dir, "client", "log.txt")) if side == "server" else collections.Counter()
-        connections = [timer_and_wire(os.path.join(qlog_dir, q), side, captures, gave_up) for q in qlogs]
+        handshake_timeouts = peer_handshake_timeouts(os.path.join(test_dir, "client" if side == "server" else "server"))
+        connections = [timer_and_wire(os.path.join(qlog_dir, q), side, captures, gave_up, handshake_timeouts) for q in qlogs]
         unanswered = peer_idle_timeouts(
             os.path.join(test_dir, "client" if side == "server" else "server", "log.txt"), os.path.join(test_dir, "output.txt")
         )

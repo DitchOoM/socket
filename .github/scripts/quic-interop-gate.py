@@ -590,6 +590,37 @@ class PeerLeftADownloadEmpty:
         return NotMatched()
 
 
+class PeerHandshakeTimedOutHearingNothing:
+    """The peer's client exited 0 while the runner found downloads missing, exactly as many as our connections on which
+    the lsquic client's own log shows its handshake timer expiring with no packet received, while we had read its
+    ClientHello and answered it, sent it at least min_sent datagrams, read every packet of its that reached us and
+    probed on time carrying every space: nothing of ours reached it before it gave up, and it dropped those files
+    and reported success."""
+
+    kind = "peer-handshake-timed-out-hearing-nothing"
+
+    def __init__(self, fields):
+        self.min_sent = positive_int(self.kind, fields, "min_sent")
+
+    def match(self, test_evidence, peer_role):
+        missing = test_evidence.get("runner", {}).get("missing_downloads", 0)
+        if peer_role != "client" or not missing or test_evidence.get("exits", {}).get(peer_role) != 0:
+            return NotMatched()
+        unheard = [
+            c for c in test_evidence.get("connections", [])
+            if any(t["received"] == 0 for t in c.get("peer_handshake_timeouts", []))
+            and "wire" in c and c["wire"]["ours_sent"] >= self.min_sent and c["wire"]["peer_packets_unread"] == 0
+            and c["rx_initial_crypto"] > 0 and c["tx_crypto"] > 0 and "first_request_ms" not in c
+            and c["late_probes"] == 0 and c["probes_missing_a_space"] == 0
+        ]
+        if len(unheard) == missing:
+            return Matched(
+                f"{missing} download(s) missing; the peer's handshake timer expired with no packet received on "
+                f"{', '.join(c['qlog'] for c in unheard)}, where we sent {', '.join(str(c['wire']['ours_sent']) for c in unheard)} datagram(s), every probe on time"
+            )
+        return NotMatched()
+
+
 class PeerLeftARequestUnfinished:
     """The peer's own report says it gave up on requests after its idle timeout, and on every connection of ours the
     requests that never got an answer are exactly the streams the peer opened and began but never finished (data
@@ -1061,6 +1092,7 @@ SIGNATURES = {
         SimLostEveryDatagramToThePeer,
         SimLostEveryDatagramFromThePeer,
         PeerLeftADownloadEmpty,
+        PeerHandshakeTimedOutHearingNothing,
         PeerLeftARequestUnfinished,
         PeerRequestNeverArrived,
         PeerServerDidNotChallengeNewPathFirst,
