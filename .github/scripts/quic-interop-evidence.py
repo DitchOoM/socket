@@ -34,6 +34,7 @@ we held their space's keys, with no logged receipt while a later packet of that 
 peer report tied to the tuple (the stock quiche client names its local port before it gives up on requests) is
 "peer_gave_up_requests". Per test, "peer_new_destinations" lists each address a peer server sent to after its first,
 with whether its first datagram there (its PATH_CHALLENGE at a rebinding or our move) reached the client-side capture.
+"peer_backend_unanswered" lists the requests a haproxy server's log shows its backend closing with no response.
 
 The output maps test -> {"connections": [...], "exits": {"client": n, "server": n}, "migrations": [...]}. A
 connection, exit or summary the logs do not show is absent, never written as a placeholder. A test the cell's job
@@ -41,6 +42,7 @@ ran again (the runner's retry logs, the optional fifth argument) carries the ret
 shape under "retry"; the top-level fields are always the first attempt's.
 """
 import collections
+import datetime
 import json
 import os
 import re
@@ -68,6 +70,8 @@ PEER_FAILED_REQUEST_PATH = re.compile(r"Request (/\S+) failed: .*IdleTimerExpire
 ONE_RTT_OVERRUN = re.compile(r"Client sent too much data in 1-RTT packets")
 NEQO_CLIENT_EVENT = re.compile(r"\[Client ([0-9a-f]+)\] (Enabled 0-RTT|Rx ACK space=ap\b|Lost: Stream\()")
 OUR_SERVER_REQUEST = re.compile(r"\bREQUEST session=([0-9a-f]+) path=(/\S+)")
+HAPROXY_TRACE_TIME = re.compile(r"^<\d+>(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d+)\+00:00 ")
+HAPROXY_SESSION_EVENT = re.compile(r"^([0-9a-f]{8}):(fe\.clireq|be\.srvrep|be\.closed)\[[^\]]*\]:?\s*(?:GET (/\S+))?")
 TRANSPORT_SPACE = "transport"
 
 
@@ -756,6 +760,38 @@ def gave_up_by_session(output_txt):
     return collections.Counter(session_of[path] for path in failed if path in session_of)
 
 
+def peer_backend_unanswered(log_txt):
+    """[{"path", "backend_idle_ms"}] of each request the haproxy server's log shows its frontend reading (fe.clireq)
+    and its backend closing (be.closed) with no response (be.srvrep), with how long its backend had been idle: from the
+    close of the exchange before to this request, each timed by the trace line before it ("backend_idle_ms" is absent
+    for the first request, or when no trace line times it)."""
+    out, sessions = [], {}
+    at = last_closed = None
+    if os.path.exists(log_txt):
+        with open(log_txt, errors="replace") as f:
+            for line in f:
+                m = HAPROXY_TRACE_TIME.match(line)
+                if m:
+                    at = datetime.datetime.fromisoformat(m.group(1))
+                    continue
+                m = HAPROXY_SESSION_EVENT.match(line)
+                if not m:
+                    continue
+                session, event, path = m.groups()
+                if event == "fe.clireq" and path:
+                    request = {"path": path}
+                    if at is not None and last_closed is not None:
+                        request["backend_idle_ms"] = round((at - last_closed).total_seconds() * 1000, 3)
+                    sessions[session] = request
+                elif event == "be.srvrep":
+                    sessions.pop(session, None)
+                elif event == "be.closed":
+                    last_closed = at
+                    if session in sessions:
+                        out.append(sessions.pop(session))
+    return out
+
+
 def attribute_by_request_path(connections, by_session):
     """A connection whose session the peer's report names gave up on that many requests."""
     for c in connections:
@@ -977,6 +1013,7 @@ def evidence(logs, direction, peer):
             "sim_droplist_from_peer": droplist_from_peer,
             "peer_unanswered_requests": unanswered,
             "peer_new_destinations": peer_new_destinations(captures, side),
+            "peer_backend_unanswered": peer_backend_unanswered(os.path.join(test_dir, "server", "log.txt")) if side == "client" else [],
         }
         path_frames = wire_path_frames(test_dir, side)
         if path_frames is not None:
