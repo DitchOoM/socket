@@ -12,8 +12,8 @@ internal sealed interface HeapDump {
     ) : HeapDump
 }
 
-/** Dumps the heap to `<method>.hprof` in [directory] for the failed [test], when this platform and run take one. */
+/** Dumps the heap to `<stem>.hprof` in [directory], when this platform and run take one. */
 internal expect fun dumpHeap(
-    test: TestName,
+    stem: String,
     directory: String,
 ): HeapDump

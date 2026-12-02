@@ -1,4 +1,10 @@
+@file:OptIn(ExperimentalForeignApi::class)
+
 package com.ditchoom.socket.testkit.flight
+
+import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.toKString
+import platform.posix.getenv
 
 internal actual fun installCoroutineProbes() = Unit
 
@@ -7,6 +13,13 @@ internal actual fun dumpCoroutines(): CoroutineDump = CoroutineDump.Unavailable(
 internal actual fun startResumeTrail(): ResumeTrail = NoTrail("thread context elements are JVM only")
 
 internal actual fun dumpHeap(
-    test: TestName,
+    stem: String,
     directory: String,
 ): HeapDump = HeapDump.NotTaken("heap dumps are taken on Android devices only")
+
+internal actual fun dumpThreads(): ThreadsDump = ThreadsDump.Unavailable("Kotlin/Native lists no other thread's stack")
+
+/** `CORE_FLIGHT_STALL` seconds, under the `CORE_COROUTINES_DUMP` switch. */
+internal actual fun stallBound(): StallBound = stallBoundOf(nativeSetting("CORE_COROUTINES_DUMP"), nativeSetting("CORE_FLIGHT_STALL"))
+
+private fun nativeSetting(name: String): String = getenv(name)?.toKString().orEmpty()

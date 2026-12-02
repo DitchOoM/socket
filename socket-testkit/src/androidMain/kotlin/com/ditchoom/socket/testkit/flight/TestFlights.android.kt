@@ -101,7 +101,7 @@ internal actual fun testNameOf(site: Throwable): SiteName = jvmTestNameOf(site)
 private const val ADDITIONAL_TEST_OUTPUT = "additionalTestOutputDir"
 private const val FLIGHT_DIRECTORY = "core-flight"
 
-/** How many failed tests per process leave a heap dump: each is tens of megabytes and pauses the process to write. */
+/** How many failed or stalled tests per process leave a heap dump: each is tens of megabytes and pauses the process to write. */
 private const val HEAP_DUMPS = 3
 
 private val heapDumps =
@@ -110,7 +110,7 @@ private val heapDumps =
 
 /** On a device, the first [HEAP_DUMPS] failed tests of the process dump the heap into the pulled directory. */
 internal actual fun dumpHeap(
-    test: TestName,
+    stem: String,
     directory: String,
 ): HeapDump =
     when (val at = sink) {
@@ -120,7 +120,7 @@ internal actual fun dumpHeap(
             if (heapDumps.getAndIncrement() >= HEAP_DUMPS) {
                 HeapDump.NotTaken("this process already dumped its heap for $HEAP_DUMPS failed tests")
             } else {
-                val path = "$directory/${test.method}.hprof"
+                val path = "$directory/$stem.hprof"
                 try {
                     android.os.Debug.dumpHprofData(path)
                     HeapDump.Written(path)
