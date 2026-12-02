@@ -9,6 +9,7 @@ import com.ditchoom.socket.quic.core.udp.SendBatch
 import com.ditchoom.socket.quic.core.udp.SendBatchResult
 import com.ditchoom.socket.quic.core.udp.UdpError
 import com.ditchoom.socket.testkit.flight.recordedBlocking
+import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -77,8 +78,11 @@ class SharedLoopBatchTests {
                     val payloads = List(CONNECTIONS) { Random(it).nextBytes(PAYLOAD) }
                     val echoed =
                         clients.indices
-                            .map { i -> async(Dispatchers.Default) { echoOver(clients[i].connection.openStream(), payloads[i]) } }
-                            .awaitAll()
+                            .map { i ->
+                                async(
+                                    Dispatchers.Default + CoroutineName("connection-$i"),
+                                ) { echoOver(clients[i].connection.openStream(), payloads[i]) }
+                            }.awaitAll()
                     for (i in clients.indices) assertContentEquals(payloads[i], echoed[i], "connection $i's bytes all came back")
                     assertTrue(refusing.filterIndexed { i, _ -> i % 2 == 0 }.all { it.refused.get() > 0 }, "the refusing sockets refused")
                     for (i in refusing.indices) {

@@ -7,7 +7,7 @@ internal actual fun installCoroutineProbes() = Unit
 internal actual fun dumpCoroutines(): CoroutineDump = CoroutineDump.Unavailable("android", "DebugProbes needs a JVM agent")
 
 /** A ring when `core.coroutines.dump` is `on`. */
-internal actual fun startResumeTrail(): ResumeTrail = trailOf(androidSetting(COROUTINE_DUMP))
+internal actual fun startResumeTrail(events: Int): ResumeTrail = trailOf(androidSetting(COROUTINE_DUMP), events)
 
 /** `core.flight.stall` seconds, under the `core.coroutines.dump` switch. */
 internal actual fun stallBound(): StallBound = stallBoundOf(androidSetting(COROUTINE_DUMP), androidSetting("core.flight.stall"))

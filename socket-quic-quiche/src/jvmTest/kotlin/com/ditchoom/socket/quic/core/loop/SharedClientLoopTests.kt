@@ -44,12 +44,15 @@ import com.ditchoom.socket.quic.loadQuicheApi
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.read
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
+import com.ditchoom.socket.testkit.flight.ResumeTrailEvents
+import com.ditchoom.socket.testkit.flight.captureNow
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.testkit.trace.EndedLoop
 import com.ditchoom.socket.testkit.trace.FlightEvidence
 import com.ditchoom.socket.testkit.trace.LoopStop
 import com.ditchoom.socket.testkit.trace.TraceEvent
 import com.ditchoom.socket.testkit.trace.TraceSink
+import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -76,7 +79,7 @@ class SharedClientLoopTests {
     /** Against the core's own server: a 4.x server in this process would be what the 64,000 echoes measure. */
     @Test
     fun sixtyFourConnectionsOnTwoLoopsEachEchoAThousandTimesByteExact() =
-        recordedBlocking {
+        recordedBlocking(ResumeTrailEvents(TRAIL_EVENTS)) {
             skipOnMissingNativeLib(SharedClientLoopTests::class) {
                 withCoreEchoServer { server ->
                     val port = server.port
@@ -108,7 +111,7 @@ class SharedClientLoopTests {
                         val marks = EchoMarks(CONNECTIONS, began)
                         coroutineScope {
                             val watch =
-                                launch(Dispatchers.Default) {
+                                launch(Dispatchers.Default + CoroutineName("silence-watch")) {
                                     var last = -1
                                     var ticks = 0L
                                     while (true) {
@@ -119,19 +122,24 @@ class SharedClientLoopTests {
                                             is Silence.None -> Unit
                                             is Silence.Of -> {
                                                 val index = silent.index
+                                                // Before the throw cancels every writer and reader: the coroutines as they stalled.
+                                                captureNow("connection $index silent")
                                                 throw marks.named(index, clients[index], echoed.get(index))
                                             }
                                         }
                                         if (++ticks % STALL_WINDOW_SECONDS != 0L) continue
                                         val total = (0 until CONNECTIONS).sumOf { echoed.get(it) }
-                                        if (total == last) throw stalled(STALL_WINDOW_SECONDS)
+                                        if (total == last) {
+                                            captureNow("no echo for $STALL_WINDOW_SECONDS s")
+                                            throw stalled(STALL_WINDOW_SECONDS)
+                                        }
                                         last = total
                                     }
                                 }
                             withContext(Dispatchers.Default) {
                                 clients
                                     .mapIndexed { index, client ->
-                                        async {
+                                        async(CoroutineName("writer-$index")) {
                                             val stream = client.connection.openStream()
                                             val payload = Random(index).nextBytes(PAYLOAD)
                                             while (echoed.get(index) < ECHOES) {
@@ -472,6 +480,13 @@ class SharedClientLoopTests {
          * holds 10 s of echoes at the API 29-35 emulators' rate (8 to 15 echoes a second a connection, 9 stages each).
          */
         const val TEST_OPS = 4096
+
+        /**
+         * The resume trail of this body: on an API 29 emulator its coroutines resumed and suspended 461,689 times in
+         * 98.9 s, 4,700 a second, so the default 4096 held under a second; this holds 14 s, more than the 5 s a silent
+         * connection takes to be named.
+         */
+        const val TRAIL_EVENTS = 65_536
         const val STALL_WINDOW_SECONDS = 20L
 
         /** Half the connections' 10 s idle timeout: a connection silent this long is named while it is still open. */
@@ -549,7 +564,7 @@ private class EchoMarks(
         val received = ReceivedBytes(payload.size)
         coroutineScope {
             val reader =
-                async {
+                async(CoroutineName("reader-$index")) {
                     readerStarted.set(index, System.nanoTime())
                     while (received.size < payload.size) {
                         val read = stream.read(10.seconds) { received.add(it) }

@@ -27,6 +27,7 @@ import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.read
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -91,8 +92,9 @@ internal suspend fun echoOver(
 ): ByteArray {
     val received = ReceivedBytes(payload.size)
     coroutineScope {
+        // `connection-3-reader` beside its writer `connection-3`, so a dump joins the two.
         val reader =
-            async {
+            async(CoroutineName("${coroutineContext[CoroutineName]?.name ?: "echo"}-reader")) {
                 while (received.size < payload.size) {
                     if (stream.read(10.seconds) { received.add(it) } !is ScopedReadResult.Data<*>) break
                 }

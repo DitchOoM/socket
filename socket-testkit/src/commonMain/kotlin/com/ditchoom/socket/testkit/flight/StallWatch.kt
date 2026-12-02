@@ -3,7 +3,6 @@
 package com.ditchoom.socket.testkit.flight
 
 import com.ditchoom.socket.testkit.trace.LiveFlights
-import kotlinx.coroutines.Job
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -68,19 +67,12 @@ internal sealed interface TimerStart {
     ) : TimerStart
 }
 
-/** What a stalled body's capture needs: its name's site, its root job and its resume trail. */
-internal class StallCapture(
-    val site: Throwable,
-    val root: Job,
-    val trail: ResumeTrail,
-)
-
 /** The outermost recorded body being watched, if any. */
 internal sealed interface Watch {
     data object Idle : Watch
 
     class Armed(
-        val capture: StallCapture,
+        val capture: BodyCapture,
         val bound: Duration,
         val begun: TimeSource.Monotonic.ValueTimeMark,
     ) : Watch
@@ -96,18 +88,27 @@ internal sealed interface Armed {
 }
 
 /**
- * A recorded test's watch, held from before its runner starts until the runner returns: the body arms it, and the runner
- * still waiting for the body's children keeps it armed, since a hang there leaves the body returned and the test running.
+ * A recorded test's watch and running body, held from before its runner starts until the runner returns: the body arms
+ * them, and the runner still waiting for the body's children keeps them, since a hang there leaves the body returned and
+ * the test running, and a child may still call [captureNow].
  */
 internal class WatchHold {
     private val armed = AtomicReference<Armed>(Armed.NotWatched)
+    private val body = AtomicReference<Recorded>(Recorded.Idle)
 
-    fun hold(watch: Armed) {
+    fun hold(
+        watch: Armed,
+        running: Recorded.Running,
+    ) {
         armed.store(watch)
+        body.store(running)
     }
 
-    /** The runner returned: the watch ends, unless it already fired. */
-    fun end() = StallWatch.disarm(armed.exchange(Armed.NotWatched))
+    /** The runner returned: the watch ends, unless it already fired, and the body is no longer the one running. */
+    fun end() {
+        StallWatch.disarm(armed.exchange(Armed.NotWatched))
+        TestFlights.left(body.exchange(Recorded.Idle))
+    }
 }
 
 /**
@@ -121,7 +122,7 @@ internal object StallWatch {
     private val starting = AtomicInt(0)
 
     /** Arms the watch for the outermost body about to run, when this run has a bound and a timer. */
-    fun arm(capture: StallCapture): Armed {
+    fun arm(capture: BodyCapture): Armed {
         val bound =
             when (val b = stallBound()) {
                 is StallBound.Off -> return Armed.NotWatched

@@ -53,7 +53,7 @@ internal actual fun dumpCoroutines(): CoroutineDump =
     }
 
 /** A ring when the task sets `core.coroutines.dump=on`, read per body so a test can run one without it. */
-internal actual fun startResumeTrail(): ResumeTrail = trailOf(jvmSetting("core.coroutines.dump", "CORE_COROUTINES_DUMP"))
+internal actual fun startResumeTrail(events: Int): ResumeTrail = trailOf(jvmSetting("core.coroutines.dump", "CORE_COROUTINES_DUMP"), events)
 
 internal actual fun dumpHeap(
     stem: String,
