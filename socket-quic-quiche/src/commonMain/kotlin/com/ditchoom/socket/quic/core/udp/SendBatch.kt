@@ -2,7 +2,6 @@ package com.ditchoom.socket.quic.core.udp
 
 import com.ditchoom.socket.quic.SendTarget
 import com.ditchoom.socket.quic.core.observe.Confined
-import com.ditchoom.socket.quic.core.time.Nanos
 
 /**
  * The datagrams a pass has for the network, in order, in one contiguous block: slot `i` starts at
@@ -31,15 +30,18 @@ internal class SendBatch(
     /** Where the next datagram is written, and how much it may hold. */
     fun nextOffset(): Int = committed * limits.maxDatagramSize
 
-    /** The next datagram, of [length] bytes and written at [at], goes to [target] from the socket [socket] names. */
+    /**
+     * The next datagram, of [length] bytes and written at [writtenNanos] on the loop's clock, goes to [target] from the
+     * socket [socket] names.
+     */
     fun commit(
         length: Int,
-        at: Nanos,
+        writtenNanos: Long,
         target: SendTarget,
         socket: SocketTicket = SocketTicket.FIRST,
     ) {
         lengths[committed] = length
-        written[committed] = at.value
+        written[committed] = writtenNanos
         targets[committed] = target
         sockets[committed] = socket.value
         committed++

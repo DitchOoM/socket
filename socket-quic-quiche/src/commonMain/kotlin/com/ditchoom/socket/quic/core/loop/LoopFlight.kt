@@ -5,9 +5,10 @@ import com.ditchoom.socket.quic.core.observe.FlightRing
 import com.ditchoom.socket.quic.core.observe.LoopOnly
 import com.ditchoom.socket.quic.core.observe.handOffAt
 import com.ditchoom.socket.quic.core.observe.sendGateAt
-import com.ditchoom.socket.quic.core.observe.wakeAt
+import com.ditchoom.socket.quic.core.ready.WakeCause
 import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.testkit.trace.TraceEvent
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.nanoseconds
 
 /**
@@ -29,7 +30,7 @@ internal class LoopFlight(
             when (ring.kindAt(i)) {
                 FlightKind.HandOff -> events += ring.handOffAt(i, at)
                 FlightKind.SendGate -> events += ring.sendGateAt(i, at)
-                FlightKind.Wake -> events += ring.wakeAt(i, at)
+                FlightKind.Wake -> events += wakeAt(i, at)
                 FlightKind.DatagramIn, FlightKind.DatagramOut, FlightKind.TimerArm, FlightKind.TimerFire, FlightKind.OpSubmit,
                 FlightKind.OpPark, FlightKind.OpWake, FlightKind.OpResume, FlightKind.OpComplete, FlightKind.OpEnd,
                 FlightKind.NetworkEvent, FlightKind.QuichePathEvent, FlightKind.ConnEnd, FlightKind.DatagramDropped,
@@ -39,6 +40,11 @@ internal class LoopFlight(
         }
         return events
     }
+
+    private fun wakeAt(
+        i: Int,
+        at: Duration,
+    ) = TraceEvent.Wake(at, WakeCause.entries[ring.subAt(i)].name, (ring.nanosAt(i) - ring.aAt(i)).nanoseconds)
 }
 
 /** A loop's records: about a thousand sends and wakes, 32 KiB. */

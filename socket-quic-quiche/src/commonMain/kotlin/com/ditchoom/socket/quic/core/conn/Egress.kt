@@ -253,7 +253,7 @@ internal class Egress(
     ) {
         last = LastOut.Kept
         lastTo = to
-        out.commit(lastLength, at, to.target, to.socket)
+        out.commit(lastLength, at.value, to.target, to.socket)
         flight.datagramOut(at, out.storage, lastOffset, lastLength)
     }
 
@@ -285,7 +285,7 @@ internal class Egress(
         last = LastOut.Kept
         lastTo = to
         val at = clock.now()
-        out.commit(lastLength, at, to.target, to.socket)
+        out.commit(lastLength, at.value, to.target, to.socket)
         flight.datagramOut(at, out.storage, lastOffset, lastLength)
     }
 }

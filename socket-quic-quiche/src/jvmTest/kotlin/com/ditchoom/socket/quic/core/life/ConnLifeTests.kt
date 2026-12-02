@@ -238,7 +238,7 @@ class ConnLifeTests {
         life.close(NOW, BY_LOCAL, Nanos(0L))
         val out = SendBatch(nativeBytes(8 * 1500), BatchLimits(8, 1500))
         out.storage.putLong(0, CLOSE_BYTES)
-        out.commit(CLOSE_LENGTH, Nanos(0L), SendTarget.ConnectedPeer)
+        out.commit(CLOSE_LENGTH, 0L, SendTarget.ConnectedPeer)
         life.linger.closeOut(
             out,
             listOf(CloseDatagram(0, CLOSE_LENGTH, SendTarget.ConnectedPeer, SocketTicket.FIRST)),
@@ -294,7 +294,7 @@ class ConnLifeTests {
         life.close(NOW, BY_LOCAL, Nanos(0L))
         val out = SendBatch(nativeBytes(8 * 1500), BatchLimits(8, 1500))
         out.storage.putLong(0, CLOSE_BYTES)
-        out.commit(CLOSE_LENGTH, Nanos(0L), SendTarget.ConnectedPeer)
+        out.commit(CLOSE_LENGTH, 0L, SendTarget.ConnectedPeer)
         life.linger.closeOut(
             out,
             listOf(CloseDatagram(0, CLOSE_LENGTH, SendTarget.ConnectedPeer, SocketTicket.FIRST)),

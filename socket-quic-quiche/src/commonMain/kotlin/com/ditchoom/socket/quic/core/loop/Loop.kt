@@ -58,8 +58,6 @@ internal class Loop(
     val time: QuicheTime = QuicheTime.Own,
 ) {
     val counts = LoopCounts()
-
-    /** The loop's own recording: its wakes, and its sends' answers. */
     val flight = LoopFlight(clock.now())
     val callerCounts = CallerCounts()
     val port = LoopPort(poller, callerCounts)
@@ -253,7 +251,7 @@ internal class Loop(
         connections.decrement()
     }
 
-    /** Waits from [now] until [next] or input, unless work is queued; returns the clock's reading after, recording a wait's wake at it. */
+    /** Waits from [now] for [next] or input unless work is queued; the clock's reading after it, which a wake is recorded at. */
     private fun sleep(
         next: NextDue,
         now: Nanos,
@@ -261,14 +259,11 @@ internal class Loop(
         when (port.beginSleep(next)) {
             SleepPlan.Await -> {
                 counts.waited()
-                val cause = traced(TraceSection.PollWait) { poller.await(next, ready, now) }
+                val why = traced(TraceSection.PollWait) { poller.await(next, ready, now) }
                 port.endSleep()
-                clock.now()
+                clock.now().also { woke -> flight.ring.wake(woke.value, why.ordinal, now.value) }
             }
-            SleepPlan.Skip -> {
-                port.endSleep()
-                clock.now()
-            }
+            SleepPlan.Skip -> port.endSleep().let { clock.now() }
         }
 
     /**

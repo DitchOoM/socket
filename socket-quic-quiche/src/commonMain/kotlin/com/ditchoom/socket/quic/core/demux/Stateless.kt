@@ -97,7 +97,7 @@ internal class Stateless(
                 out.limits.maxDatagramSize,
             )
         if (written <= 0) return counts.replyDropped()
-        out.commit(written, now, SendTarget.ServerReply(to = from, from = ReplySource.Recorded(to.replyFrom(bound))))
+        out.commit(written, now.value, SendTarget.ServerReply(to = from, from = ReplySource.Recorded(to.replyFrom(bound))))
         counts.negotiationSent()
     }
 
@@ -179,7 +179,7 @@ internal class Stateless(
                 out.limits.maxDatagramSize,
             )
         if (written <= 0) return counts.replyDropped()
-        out.commit(written, now, SendTarget.ServerReply(to = from, from = ReplySource.Recorded(to.replyFrom(bound))))
+        out.commit(written, now.value, SendTarget.ServerReply(to = from, from = ReplySource.Recorded(to.replyFrom(bound))))
         counts.retrySent()
     }
 

@@ -7,7 +7,6 @@ import com.ditchoom.socket.quic.core.edge.FirstPin
 import com.ditchoom.socket.quic.core.edge.NwConnector
 import com.ditchoom.socket.quic.core.edge.connect
 import com.ditchoom.socket.quic.core.edge.nwSocketIo
-import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import platform.posix.close
@@ -45,7 +44,7 @@ class AppleNwCloseDeliversSendsTests {
         val storage = assertIs<Addressed.Native>(NativeBytes.of(BufferFactory.network().allocate(DATAGRAMS * SIZE))).bytes
         try {
             val batch = SendBatch(storage, BatchLimits(DATAGRAMS, SIZE))
-            repeat(DATAGRAMS) { batch.commit(SIZE, Nanos(0L), SendTarget.ConnectedPeer) }
+            repeat(DATAGRAMS) { batch.commit(SIZE, 0L, SendTarget.ConnectedPeer) }
             assertIs<SendBatchResult.AllTaken>(io.send(batch))
             io.close()
         } finally {

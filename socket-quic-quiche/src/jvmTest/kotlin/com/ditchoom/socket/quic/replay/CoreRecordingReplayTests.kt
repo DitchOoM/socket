@@ -29,7 +29,6 @@ import com.ditchoom.socket.quic.core.edge.coreTlsConfig
 import com.ditchoom.socket.quic.core.edge.echoOver
 import com.ditchoom.socket.quic.core.edge.openStream
 import com.ditchoom.socket.quic.core.testing.testNetStack
-import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.core.udp.Addressed
 import com.ditchoom.socket.quic.core.udp.BatchLimits
 import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
@@ -149,7 +148,7 @@ class CoreRecordingReplayTests {
                     continue
                 }
                 one.storage.copyFrom(batch.storage, batch.offsetOf(n), 0, batch.lengthOf(n))
-                one.commit(batch.lengthOf(n), Nanos(batch.writtenOf(n)), batch.targetOf(n))
+                one.commit(batch.lengthOf(n), batch.writtenOf(n), batch.targetOf(n))
                 real.send(one)
                 one.took(one.pending)
             }

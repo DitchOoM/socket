@@ -219,7 +219,7 @@ internal class Linger(
                 if (out.room() == Room.Full) return Room.Full
                 val d = answering.datagrams[piece]
                 out.storage.copyFrom(answering.copy, d.offset, out.nextOffset(), d.length)
-                out.commit(d.length, now, d.target, d.socket)
+                out.commit(d.length, now.value, d.target, d.socket)
                 piece++
             }
             piece = 0

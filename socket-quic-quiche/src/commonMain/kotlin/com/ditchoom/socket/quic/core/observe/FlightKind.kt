@@ -15,7 +15,7 @@ package com.ditchoom.socket.quic.core.observe
  * | [PacingClockMismatch] | 0, the peer's address id | 0 | 0 | the first datagram's send time off the loop's clock, in ns, ahead when positive | 0 |
  * | [HandOff] | 0 | datagram bytes | its [HandOffOutcome] | its last 8 bytes | when it was written into its batch |
  * | [SendGate] | 0 | 0 | the [GateState] it moved to | datagrams the send held | 0 |
- * | [Wake] | 0 | 0 | the [com.ditchoom.socket.quic.core.ready.WakeCause] | when the wait began | 0 |
+ * | [Wake] | 0 | 0 | the wake cause's ordinal | when the wait began | 0 |
  *
  * The operation stages, [OpSubmit] to [OpEnd], are records of an [OpTrail]: operation kind and id where the addresses
  * are, the stage's detail ([OpPlace], [OpThread], [OpOutcome] or [OpEndWhy]) where the length is, the stream id in `a`

@@ -13,7 +13,6 @@ import com.ditchoom.socket.quic.core.edge.FirstPin
 import com.ditchoom.socket.quic.core.edge.NwConnector
 import com.ditchoom.socket.quic.core.edge.connect
 import com.ditchoom.socket.quic.core.edge.nwSocketIo
-import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.transport.NetworkId
@@ -182,7 +181,7 @@ class AppleNwSecondConnectionTests {
         batch: SendBatch,
         tickets: List<SocketTicket>,
     ) {
-        for (ticket in tickets) batch.commit(SIZE, Nanos(0L), SendTarget.ConnectedPeer, ticket)
+        for (ticket in tickets) batch.commit(SIZE, 0L, SendTarget.ConnectedPeer, ticket)
         assertIs<SendBatchResult.AllTaken>(io.send(batch))
         // The io's caller takes what it answered taken.
         batch.took(batch.pending)

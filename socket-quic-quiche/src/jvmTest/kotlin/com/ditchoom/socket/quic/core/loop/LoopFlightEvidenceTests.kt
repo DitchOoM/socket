@@ -56,7 +56,7 @@ class LoopFlightEvidenceTests {
             )
         val io = FakeIo()
         val socket = SendPort(io, loop.port, CallerLanes.None, RecordingWork(), loop.counts, loop.callerCounts)
-        val batch = batchWith(1, written = Nanos(1_000L))
+        val batch = batchWith(1, writtenNanos = 1_000L)
         // A recorded test body may keep evidence already: then this test reads what is kept and leaves it kept.
         val start = FlightEvidence.keep()
         var kept = emptyList<KeptRecord>()

@@ -108,7 +108,7 @@ class SendPortTests {
         io.probeAnswer = SocketProbe.Closed
         io.onSend = { SendBatchResult.Partial(0, unnamed) }
         val lane = assertIs<CallerSend>(socket.takeLane())
-        lane.batch.commit(100, Nanos(0L), com.ditchoom.socket.quic.SendTarget.ConnectedPeer)
+        lane.batch.commit(100, 0L, com.ditchoom.socket.quic.SendTarget.ConnectedPeer)
         assertEquals(LaneSent.SocketDied, socket.sendInPlace(lane, flight, clock.at))
         assertIs<SocketHealth.Dead>(socket.health())
     }
@@ -120,7 +120,7 @@ class SendPortTests {
         assertEquals(SleepPlan.Await, port.beginSleep(NextDue.None))
         port.endSleep()
         val lane = assertIs<CallerSend>(socket.takeLane())
-        lane.batch.commit(100, Nanos(0L), com.ditchoom.socket.quic.SendTarget.ConnectedPeer)
+        lane.batch.commit(100, 0L, com.ditchoom.socket.quic.SendTarget.ConnectedPeer)
         socket.sendInPlace(lane, flight, clock.at)
 
         assertEquals(SleepPlan.Skip, port.beginSleep(NextDue.None), "the loop runs a pass for the news")
@@ -199,7 +199,7 @@ class SendPortTests {
     @Test
     fun aFullSocketHandsTheCallersLaneToTheLoopWhichFinishesIt() {
         val lane = assertIs<CallerSend>(socket.takeLane())
-        repeat(3) { lane.batch.commit(100, Nanos(0L), com.ditchoom.socket.quic.SendTarget.ConnectedPeer) }
+        repeat(3) { lane.batch.commit(100, 0L, com.ditchoom.socket.quic.SendTarget.ConnectedPeer) }
         io.onSend = { SendBatchResult.Partial(1, UdpError.WouldBlock) }
         assertEquals(LaneSent.Deferred, socket.sendInPlace(lane, flight, clock.at))
         assertEquals(1L, callerCounts.datagramsInPlace)
@@ -221,7 +221,7 @@ class SendPortTests {
      */
     @Test
     fun aDatagramRefusedForWantOfRoomIsRecordedRefusedThenHandedOffWithItsWait() {
-        val batch = batchWith(2, written = Nanos(1_000L))
+        val batch = batchWith(2, writtenNanos = 1_000L)
         batch.storage.putLong(batch.offsetOf(1) + 92, 0x0102030405060708L)
         clock.at = Nanos(1_500L)
         io.onSend = { SendBatchResult.Partial(1, UdpError.WouldBlock) }
@@ -247,7 +247,7 @@ class SendPortTests {
     /** A datagram's own error is recorded as that error, and the gate, which only room closes, stays open. */
     @Test
     fun aDatagramsOwnErrorIsRecordedAsItsOutcomeAndLeavesTheGateOpen() {
-        val batch = batchWith(2, written = Nanos(10L))
+        val batch = batchWith(2, writtenNanos = 10L)
         clock.at = Nanos(20L)
         var first = true
         io.onSend = {
@@ -269,7 +269,7 @@ class SendPortTests {
     @Test
     fun aCallersRefusalIsRecordedInItsRingAndTheLoopsHandOffInTheLoops() {
         val lane = assertIs<CallerSend>(socket.takeLane())
-        repeat(2) { lane.batch.commit(100, Nanos(100L), com.ditchoom.socket.quic.SendTarget.ConnectedPeer) }
+        repeat(2) { lane.batch.commit(100, 100L, com.ditchoom.socket.quic.SendTarget.ConnectedPeer) }
         clock.at = Nanos(200L)
         io.onSend = { SendBatchResult.Partial(1, UdpError.WouldBlock) }
         assertEquals(LaneSent.Deferred, socket.sendInPlace(lane, flight, clock.at))

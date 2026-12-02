@@ -9,7 +9,6 @@ import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.core.conn.MismatchResponse
 import com.ditchoom.socket.quic.core.demux.withCoreEchoServer
-import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.core.udp.Addressed
 import com.ditchoom.socket.quic.core.udp.BatchLimits
 import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
@@ -45,7 +44,7 @@ class CoreDatagramSizeTests {
             for (n in 0 until batch.pending) {
                 if (batch.lengthOf(n) > LINK) continue
                 one.storage.copyFrom(batch.storage, batch.offsetOf(n), 0, batch.lengthOf(n))
-                one.commit(batch.lengthOf(n), Nanos(batch.writtenOf(n)), batch.targetOf(n))
+                one.commit(batch.lengthOf(n), batch.writtenOf(n), batch.targetOf(n))
                 real.send(one)
                 one.took(one.pending)
             }

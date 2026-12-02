@@ -7,7 +7,6 @@ import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.SendTarget
 import com.ditchoom.socket.quic.UdpBatching
 import com.ditchoom.socket.quic.core.pool.FixedPool
-import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.network
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -26,7 +25,7 @@ class CinteropNativeIoTests {
         val client = open(loopback, SocketPeer.Connected(server.second))
         val batch = SendBatch(native(BATCH * DATAGRAM), BatchLimits(BATCH, DATAGRAM))
         val sizes = listOf(1200, 1200, 700, 1200)
-        sizes.forEach { batch.commit(it, Nanos(0L), SendTarget.ConnectedPeer) }
+        sizes.forEach { batch.commit(it, 0L, SendTarget.ConnectedPeer) }
         assertEquals(SendBatchResult.AllTaken, client.first.send(batch))
         val buffers = List(BATCH) { ReceiveBuffer(it, native(DATAGRAM)) }
         val receive = ReceiveBatch(FixedPool(BATCH) { buffers[it] }, BatchLimits(BATCH, DATAGRAM))

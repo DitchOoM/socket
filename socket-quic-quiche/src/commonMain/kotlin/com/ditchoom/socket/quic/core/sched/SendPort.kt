@@ -15,8 +15,6 @@ import com.ditchoom.socket.quic.core.udp.SocketErrors
 import com.ditchoom.socket.quic.core.udp.SocketFault
 import com.ditchoom.socket.quic.core.udp.SocketProbe
 import com.ditchoom.socket.quic.core.udp.UdpError
-import kotlin.concurrent.atomics.AtomicReference
-import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /** How a flush ended. */
 internal enum class Flushed {
@@ -45,7 +43,6 @@ private enum class Who { Loop, Caller }
  * of room closes it, the next datagram taken opens it. A send is recorded at the time its sender already read for its
  * pass or turn, never before its datagram was written: the clock is not read again for it.
  */
-@OptIn(ExperimentalAtomicApi::class)
 internal class SendPort(
     private val io: DatagramBatchIo,
     private val port: LoopPort,
@@ -56,7 +53,7 @@ internal class SendPort(
     private val errors: SocketErrors = SocketErrors(),
 ) {
     private val health = HealthCell()
-    private val room = AtomicReference(GateState.Open)
+    private val room = SendGateCell()
 
     /** What this socket's sends have come to. */
     val ledger = SendLedger()
@@ -206,11 +203,19 @@ internal class SendPort(
                 }
                 is SendBatchResult.Partial -> {
                     handedOff(batch, result.taken, flight, now)
+                    flight.handOff(
+                        maxOf(now, batch.writtenOf(result.taken)),
+                        outcomeOf(result.why),
+                        batch.lengthOf(result.taken),
+                        batch.tagOf(result.taken),
+                        batch.writtenOf(result.taken),
+                    )
                     sent(who, result.taken)
                     batch.took(result.taken)
                     if (who == Who.Loop) loopCounts.refused()
                     when (val fault = errors.classify(result.why, probeOf(result.why))) {
                         is SendFault.Full -> {
+                            if (room.close() == GateMove.Moved) flight.sendGate(now, GateState.Full, batch.pending)
                             return Flushed.Full
                         }
                         is SendFault.Datagram -> {
@@ -240,7 +245,11 @@ internal class SendPort(
         now: Long,
     ) {
         if (count == 0) return
-
+        if (room.open() == GateMove.Moved) flight.sendGate(now, GateState.Open, batch.pending)
+        for (n in 0 until count) {
+            val written = batch.writtenOf(n)
+            flight.handOff(maxOf(now, written), HandOffOutcome.Sent, batch.lengthOf(n), batch.tagOf(n), written)
+        }
     }
 
     private fun sent(
@@ -288,18 +297,3 @@ internal class SendPort(
         if (health.died(fault) == Death.First) port.submit(died)
     }
 }
-
-/** The hand-off outcome a refusal of [error] records. */
-private fun outcomeOf(error: UdpError): HandOffOutcome =
-    when (error) {
-        UdpError.WouldBlock -> HandOffOutcome.WouldBlock
-        UdpError.MessageTooLarge -> HandOffOutcome.MessageTooLarge
-        UdpError.NetworkUnreachable -> HandOffOutcome.NetworkUnreachable
-        UdpError.HostUnreachable -> HandOffOutcome.HostUnreachable
-        UdpError.PortUnreachable -> HandOffOutcome.PortUnreachable
-        UdpError.NoBufferSpace -> HandOffOutcome.NoBufferSpace
-        UdpError.PermissionDenied -> HandOffOutcome.PermissionDenied
-        UdpError.SocketClosed -> HandOffOutcome.SocketClosed
-        UdpError.Replaced -> HandOffOutcome.Replaced
-        is UdpError.Unnamed -> HandOffOutcome.Unnamed
-    }

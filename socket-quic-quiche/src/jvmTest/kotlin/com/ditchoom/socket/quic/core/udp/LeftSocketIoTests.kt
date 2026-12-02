@@ -7,7 +7,6 @@ import com.ditchoom.socket.quic.UdpBatching
 import com.ditchoom.socket.quic.core.pool.FixedPool
 import com.ditchoom.socket.quic.core.testing.assumeNativeStack
 import com.ditchoom.socket.quic.core.testing.jdk
-import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.loadNetShim
 import com.ditchoom.socket.quic.network
 import java.net.InetSocketAddress
@@ -87,9 +86,9 @@ class LeftSocketIoTests {
 
         // One datagram tagged for the left socket, one for the carrying one: only the carrying one leaves, from its own port.
         send.storage.putInt(0, LEFT_MARK.toInt())
-        send.commit(4, Nanos(0L), SendTarget.ConnectedPeer, SocketTicket.FIRST)
+        send.commit(4, 0L, SendTarget.ConnectedPeer, SocketTicket.FIRST)
         send.storage.putInt(send.nextOffset(), CARRYING_MARK.toInt())
-        send.commit(4, Nanos(0L), SendTarget.ConnectedPeer, SECOND)
+        send.commit(4, 0L, SendTarget.ConnectedPeer, SECOND)
         io.send(send)
         send.took(send.pending)
         val arrived = receivedBy(server, expected = 1)

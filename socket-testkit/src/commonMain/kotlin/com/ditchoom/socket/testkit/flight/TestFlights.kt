@@ -174,6 +174,12 @@ private fun loopFileOf(loop: EndedLoop): String =
             is LoopStop.PassFailed -> append("pass failed\n").append(stop.failure.stackTraceToString())
             is LoopStop.ThreadRefused -> append("thread refused\n").append(stop.failure.stackTraceToString())
         }
+        val t = loop.tally
+        append("counts passes=").append(t.passes).append(" waits=").append(t.waits)
+        append(" received=").append(t.datagramsIn).append(" sent=").append(t.datagramsOut)
+        append(" refused=").append(t.sendRefusals).append(" receiveFailures=").append(t.receiveFailures)
+        append(" lanesCut=").append(t.lanesCut).append('\n')
+        for (event in loop.events) append(event).append('\n')
     }
 
 /** The manifest every failed test appends its line to, beside the recordings. */
@@ -589,7 +595,7 @@ object TestFlights {
             files += WrittenFile.Loop(path, loop.name, loop.end)
         }
         val recordings = loops.map { Recording(it.name, it.events) } + traces.map { Recording(it.label, it.events) }
-        if (recordings.isEmpty()) {
+        if (recordings.any { r -> r.events.any { it is TraceEvent.HandOff } }) {
             val path = "$directory/$stem.handoffs.txt"
             if (!writeTextFile(path, HandOffReport.of(recordings))) return EvidenceWritten.Unwritable(directory)
             files += WrittenFile.HandOffs(path)
