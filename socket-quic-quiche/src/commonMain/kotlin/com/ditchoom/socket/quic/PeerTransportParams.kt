@@ -83,7 +83,7 @@ sealed interface PeerMigrationPermission {
      * ⚠️ **quiche does not enforce this itself.** `Connection::migrate()` and `probe_path()` never
      * consult the peer's parameter; the only uses of it in the library are setting *our* local one and
      * encoding/decoding it on the wire (verified against 0.29.3). So the short-circuit in
-     * `QuicheDriver.handleMigrate` is the only thing implementing RFC 9000 §9's "MUST NOT initiate
+     * the core's migration check is the only thing implementing RFC 9000 §9's "MUST NOT initiate
      * migration if the peer sent `disable_active_migration`" anywhere in this stack — which is why the
      * check stays, and why the ABI it reads through has a regression guard.
      */

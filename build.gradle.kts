@@ -843,7 +843,7 @@ project(":socket-udp") {
 // (quiche-*-v8, quiche-cargo-target-v3, quiche-apple-v3), so one test-dependency line there would make
 // every CI lane rebuild quiche from source once. The task takes jvmTest's compiled classes and runtime
 // classpath as they stand BEFORE that module's own afterEvaluate stages the quiche natives onto it, and
-// none of jvmTest's native-build dependencies: what it checks is plain Kotlin state (StreamSlot), so it
+// none of jvmTest's native-build dependencies: what it checks is plain Kotlin state (the deadline queue), so it
 // needs no JNI library and no cargo build.
 project(":socket-quic-quiche") {
     tasks.register<Test>("lincheckTest") {
@@ -898,8 +898,6 @@ project(":socket-quic-quiche") {
     // `libquiche_sim` of :socket-quic-sim: the published library has no way to seed a draw. They run in a JVM of their
     // own whose classpath puts that module's image first, so the engine binds the simulation library there and nowhere
     // else; every other Test task runs the library that ships. A class belongs here when a test of it seeds quiche:
-    //   * JvmMigrationSimTests: the migration simulations on the 4.x driver (`withMigrationSim`), whose assertions
-    //     are on datagram counts, sizes and timings that a random packet-number skip changes;
     //   * replay.conditions: the condition replays (`ConditionReplay`), which replay a recorded walk and compare it
     //     step by step;
     //   * SimLibrarySeedsQuicheTests: the simulation library's own proof that a pinned state decides a draw.
@@ -907,7 +905,6 @@ project(":socket-quic-quiche") {
     val seededTests =
         listOf(
             "com.ditchoom.socket.quic.SimLibrarySeedsQuicheTests",
-            "com.ditchoom.socket.quic.JvmMigrationSimTests",
             "com.ditchoom.socket.quic.replay.conditions.*",
         )
     tasks.register<Test>("jvmSimTest") {

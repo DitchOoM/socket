@@ -87,7 +87,7 @@ env:
   # produces exactly the tail flakes tracked in #292 (partialReadHandling[linuxX64]). Scaling every
   # `.scaled` budget (TestHelpers.testTimeScale, clamped 1..10) by 3x gives a slow runner more
   # wall-clock WITHOUT weakening any assertion, ordering, or timing RATIO — the deterministic
-  # ManualDriverClock sim tier is unaffected, since it never reads the wall clock.
+  # virtual-time tests are unaffected, since they never read the wall clock.
   QUIC_TEST_TIME_SCALE: "3"
 
 jobs:

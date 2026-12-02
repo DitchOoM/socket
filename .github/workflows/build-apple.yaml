@@ -57,7 +57,7 @@ env:
   # ahead of its toolchain setup.
   ORG_GRADLE_PROJECT_version: ${{ inputs.version }}
   # Loaded macOS runners occasionally take >10s for a QUIC handshake that is normally <1s (this is a
-  # real-network establishment test, not the deterministic ManualDriverClock sim tier), tripping the
+  # real-network establishment test, not a deterministic virtual-time test), tripping the
   # fixed test deadlines and flaking the release. Scale every `.scaled` test budget
   # (TestHelpers.testTimeScale, clamped 1..10) by 3x so a slow runner simply gets more wall-clock
   # without weakening any assertion or timing ratio. Left unset on Linux/local (scale = 1). See

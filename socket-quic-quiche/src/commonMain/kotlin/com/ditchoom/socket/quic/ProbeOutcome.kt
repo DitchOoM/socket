@@ -15,11 +15,11 @@ package com.ditchoom.socket.quic
  * unanswered PATH_CHALLENGE permanently costs the connection one CID, and a handful of them park
  * migration for the rest of its life with `NoSpareConnectionId`.
  * Returning the sequence as a value rather than writing it into scratch memory is
- * what makes that leak impossible to write: [QuicheDriver] cannot open a path entry without the id
+ * what makes that leak impossible to write: a caller cannot open a path entry without the id
  * that path holds.
  *
  * Each [QuicheApi] implementation decodes its platform-specific format into this hierarchy, so the
- * driver never deals with raw packed values.
+ * caller never deals with raw packed values.
  */
 sealed interface ProbeOutcome {
     /**

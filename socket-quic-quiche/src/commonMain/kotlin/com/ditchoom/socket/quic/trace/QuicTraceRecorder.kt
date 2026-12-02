@@ -26,11 +26,9 @@ import com.ditchoom.socket.transport.Liveness as TransportLiveness
 
 /**
  * Opt-in capture tap for a quiche-backed QUIC connection — the W3 `TraceRecorder` of
- * RFC_DETERMINISTIC_SIMULATION.md §5/§5.1. Enable by setting `QuicheDriverTuning.recorder`; when
- * set, the driver wraps its `UdpChannel`s in a recording decorator (`wrap`), mirrors its
- * state/pathState transitions into the trace, and polls quiche path-stats on its existing timer
- * wake. Connectivity ([observe]) and liveness ([wrap]) taps are caller-wired, since those seams
- * live above the driver.
+ * RFC_DETERMINISTIC_SIMULATION.md §5/§5.1. A connection with a recorder wraps its UDP channels in a recording
+ * decorator (`wrap`), mirrors its state transitions into the trace, and polls quiche path-stats on its timer wake. Connectivity
+ * ([observe]) and liveness ([wrap]) taps are caller-wired, since those seams live above the connection.
  *
  * All timestamps are offsets from one [origin], a monotonic mark; a replay passes its own clock's mark.
  *

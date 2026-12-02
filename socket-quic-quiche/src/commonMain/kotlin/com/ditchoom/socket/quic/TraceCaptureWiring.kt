@@ -9,17 +9,12 @@ import com.ditchoom.socket.quic.trace.record
 import kotlinx.coroutines.CoroutineScope
 
 /*
- * Translates the public capture opt-in (QuicOptions.trace) into the internal driver seam
- * (QuicheDriverTuning.recorder) — the one hop the three QuicheEngine actuals share so a consumer's
- * QuicTraceCapture reaches every QuicheDriver built for a connection or server. The internal
- * QuicheDriverTuning seam is deliberately left untouched (tests keep injecting their own tuning
- * directly); these helpers only bridge the public surface onto it.
+ * Translates the public capture opt-in (QuicOptions.trace) into the recorder a connection or server writes to.
  */
 
 /**
  * Build the opt-in [QuicTraceRecorder] for [quicOptions], or `null` when capture is off. The
- * recorder defaults its clock to [RealDriverClock] — the same singleton [QuicheDriverTuning.clock]
- * defaults to — so trace timestamps and driver timers share one clock (RFC §5 "one clock").
+ * recorder reads one monotonic clock, so every trace timestamp shares it.
  */
 internal fun traceRecorderFor(quicOptions: QuicOptions): TraceCapture =
     quicOptions.trace?.let {

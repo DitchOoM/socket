@@ -21,7 +21,7 @@ private const val MAX_PEER_CERT_CAPACITY = MAX_CERT_CAPACITY
 
 /**
  * Enforce W3C `serverCertificateHashes` leaf-certificate pinning post-handshake (Option 1), shared by
- * every quiche connect path (JVM/Android via [JvmQuicConnection], Linux via LinuxQuicConnection). No-op
+ * every quiche connect path. No-op
  * when no hashes are pinned. Reads the peer's leaf DER via [readPeerCertDer] (which routes through the
  * driver loop, serialized with all other conn access), hashes it (SHA-256) and compares against [pinned].
  * On any failure it [closeConnection]s and throws [CertificateHashPinningException] (with a structured

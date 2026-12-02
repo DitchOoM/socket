@@ -777,7 +777,7 @@ internal object LibcCalls {
     // Not `Arena.ofAuto()` fields: an auto arena releases only once the *arena* is unreachable —
     // per-arena, not per-segment — and this singleton is process-wide on purpose (dlclosing libquiche
     // crashes BoringSSL's pthread TLS destructors), so nothing would ever be released: one recv_info
-    // and one send_info per connection, plus one more recv_info per migration, and `SharedQuicheServer`
+    // and one send_info per connection, plus one more recv_info per migration, and the server
     // caches recv_info per unique *peer source address*, so a public endpoint would leak per client
     // address.
     //

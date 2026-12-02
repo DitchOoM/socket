@@ -57,15 +57,6 @@ jobs:
       gradle_task: ":socket-quic-quiche:jvmTest"
       test_filter: "com.ditchoom.socket.quic.core.demux.CoreServerEchoTests"
 
-  migration-sim:
-    name: "Migration simulator"
-    uses: ./.github/workflows/flake-hunt.yaml
-    with:
-      ref: main
-      iterations: ${{ inputs.iterations || '20' }}
-      gradle_task: ":socket-quic-quiche:jvmTest"
-      test_filter: "com.ditchoom.socket.quic.JvmMigrationSimTests"
-
   http3-loopback:
     name: "#450 HTTP/3 loopback"
     uses: ./.github/workflows/flake-hunt.yaml
@@ -89,7 +80,7 @@ jobs:
 
   summary:
     name: "Rates"
-    needs: [failed-probe-cid, local-server, migration-sim, http3-loopback, webtransport]
+    needs: [failed-probe-cid, local-server, http3-loopback, webtransport]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
@@ -103,7 +94,6 @@ jobs:
           LEGS: |
             JvmFailedProbeConnectionIdTests (#583)|${{ needs.failed-probe-cid.result }}|${{ needs.failed-probe-cid.outputs.fails }}|${{ needs.failed-probe-cid.outputs.total }}
             CoreServerEchoTests (#356)|${{ needs.local-server.result }}|${{ needs.local-server.outputs.fails }}|${{ needs.local-server.outputs.total }}
-            JvmMigrationSimTests|${{ needs.migration-sim.result }}|${{ needs.migration-sim.outputs.fails }}|${{ needs.migration-sim.outputs.total }}
             JvmHttp3LoopbackTest (#450)|${{ needs.http3-loopback.result }}|${{ needs.http3-loopback.outputs.fails }}|${{ needs.http3-loopback.outputs.total }}
             JvmWebTransportTest (#292/#367)|${{ needs.webtransport.result }}|${{ needs.webtransport.outputs.fails }}|${{ needs.webtransport.outputs.total }}
         run: |

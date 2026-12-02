@@ -4,13 +4,13 @@ import kotlin.time.Duration
 
 /**
  * Per-path statistics snapshot — the typed view of quiche's `quiche_path_stats` struct
- * (`quiche_conn_path_stats`), bound for RFC_DETERMINISTIC_SIMULATION.md §5.1 item 5: the
- * observation channel that lets a recorded trace assert the driver *responded* to loss/RTT
+ * (`quiche_conn_path_stats`), the
+ * observation channel that lets a recorded trace assert the connection *responded* to loss/RTT
  * the same way on replay.
  *
  * Field subset (documented omissions from the C struct):
  *  - `local_addr`/`peer_addr` sockaddrs — path identity is already carried as [PathKey] at the
- *    `UdpChannel` seam; duplicating raw sockaddr bytes here would re-open the ByteArray door.
+ *    datagram seam; duplicating raw sockaddr bytes here would re-open the ByteArray door.
  *  - `dgram_recv`/`dgram_sent` — connection-level datagram counters are on [QuicConnStats].
  *  - `max_bandwidth`/`startup_exit_cwnd` — CC-tuning diagnostics, not needed by the trace tier.
  */

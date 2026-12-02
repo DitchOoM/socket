@@ -12,10 +12,10 @@ import kotlin.concurrent.atomics.AtomicReference
 import kotlin.time.Duration
 
 /**
- * Minimal [QuicheApi] stub for driver unit tests. All native calls are no-ops.
- * Controllable via [established], [closed], and [streamRecvResult].
+ * Minimal [QuicheApi] stub for connection unit tests. All native calls are no-ops.
+ * Controllable via [established], [closed], and [streamRecvStep].
  *
- * Lives in `src/sharedQuicheTestSuites/kotlin` rather than `commonTest` because the driver suites that
+ * Lives in `src/sharedQuicheTestSuites/kotlin` rather than `commonTest` because the suites that
  * use it do: `androidInstrumentedTest` deliberately does **not** `dependsOn(commonTest)`, and this
  * directory is `srcDir`'d into both, so one copy of the double serves jvm/apple/linux *and* the device
  * lane. It is `internal`, so each compilation gets its own — there is no cross-source-set leak. See
@@ -49,13 +49,6 @@ internal class StubQuicheApi(
 
     /** Drained first by a stream read (as [connStreamRecvStep]); falls back to [streamRecvStep] when empty. */
     val streamRecvSteps: ArrayDeque<StreamRecvStep> = ArrayDeque()
-
-    /** The 4.x-typed view of [streamRecvStep], for the driver suites; removed with the 4.x driver. */
-    var streamRecvResult: StreamRecvResult
-        get() = streamRecvStep.toResult()
-        set(value) {
-            streamRecvStep = StreamRecvStep.of(value)
-        }
 
     /**
      * If non-null, the next [connSend] returns this value (then resets to null).
@@ -216,9 +209,8 @@ internal class StubQuicheApi(
     override fun connFree(conn: QuicheConn) {}
 
     /**
-     * Sim/trace hook invoked on every [connRecv] with the packet length — lets the W2 simulation
-     * harness stamp inbound packets the driver fed to quiche into its [SimTrace] with a virtual
-     * timestamp. Additive: null (the default) keeps the stub byte-identical for existing tests.
+     * Hook invoked on every [connRecv] with the packet length — lets a test see what the connection fed to quiche
+     * and in what order. Null (the default) does nothing.
      */
     @Volatile var onConnRecv: ((Int) -> Unit)? = null
 
@@ -271,13 +263,7 @@ internal class StubQuicheApi(
      */
     val connSendQueue: ArrayDeque<Int> = ArrayDeque()
 
-    /** The 4.x-typed queue the driver suites fill; drained after [streamRecvSteps]. Removed with the 4.x driver. */
-    val streamRecvSequence: ArrayDeque<StreamRecvResult> = ArrayDeque()
-
-    private fun nextStreamRecv(): StreamRecvStep =
-        streamRecvSteps.removeFirstOrNull()
-            ?: streamRecvSequence.removeFirstOrNull()?.let(StreamRecvStep::of)
-            ?: streamRecvStep
+    private fun nextStreamRecv(): StreamRecvStep = streamRecvSteps.removeFirstOrNull() ?: streamRecvStep
 
     override fun connStreamRecvStep(
         conn: QuicheConn,
@@ -307,7 +293,7 @@ internal class StubQuicheApi(
         fin: Boolean,
     ): StreamSendStep = StreamSendStep.of(connStreamSendResult ?: bufLen) { connStreamSendErrorCode ?: QuicAppErrorCode(0) }
 
-    // The 4.x-typed send the driver calls; removed with the 4.x driver. Real quiche writes out_error_code only
+    // The interface's own send. Real quiche writes out_error_code only
     // on STREAM_STOPPED / STREAM_RESET (0 when the peer used 0), so a normal send carries no code.
     override fun connStreamSend(
         conn: QuicheConn,
@@ -432,20 +418,7 @@ internal class StubQuicheApi(
     /** Drained first by a datagram read (as [connDgramRecvStep]); falls back to [dgramRecvStep] when empty. */
     val dgramRecvSteps: ArrayDeque<StreamRecvStep> = ArrayDeque()
 
-    /** The 4.x-typed view of [dgramRecvStep], for the driver suites; removed with the 4.x driver. */
-    var dgramRecvResult: StreamRecvResult
-        get() = dgramRecvStep.toResult()
-        set(value) {
-            dgramRecvStep = StreamRecvStep.of(value)
-        }
-
-    /** The 4.x-typed queue the driver suites fill; drained after [dgramRecvSteps]. Removed with the 4.x driver. */
-    val dgramRecvSequence: ArrayDeque<StreamRecvResult> = ArrayDeque()
-
-    private fun nextDgramRecv(): StreamRecvStep =
-        dgramRecvSteps.removeFirstOrNull()
-            ?: dgramRecvSequence.removeFirstOrNull()?.let(StreamRecvStep::of)
-            ?: dgramRecvStep
+    private fun nextDgramRecv(): StreamRecvStep = dgramRecvSteps.removeFirstOrNull() ?: dgramRecvStep
 
     override fun connDgramRecvStep(
         conn: QuicheConn,
@@ -562,16 +535,8 @@ internal class StubQuicheApi(
     var ackElicitingCount = 0
         private set
 
-    /**
-     * Sim/trace hook invoked on every [connSendAckEliciting] — lets the W2 simulation harness stamp
-     * keepalive PINGs into its [SimTrace] with a virtual timestamp. Additive: null (the default)
-     * keeps the stub byte-identical for existing tests.
-     */
-    @Volatile var onAckEliciting: (() -> Unit)? = null
-
     override fun connSendAckEliciting(conn: QuicheConn): Int {
         ackElicitingCount++
-        onAckEliciting?.invoke()
         return 0
     }
 
@@ -1291,7 +1256,7 @@ internal class StubPathEvent(
     val localV4: Long = STUB_SOCKADDR_V4,
 )
 
-/** The 4.x-typed answer for this step; removed with [StreamRecvResult]. */
+/** The [QuicheApi] answer of the interface's own receive calls, for this step. */
 private fun StreamRecvStep.toResult(): StreamRecvResult =
     fold(
         more = { StreamRecvResult.Data(it, false) },

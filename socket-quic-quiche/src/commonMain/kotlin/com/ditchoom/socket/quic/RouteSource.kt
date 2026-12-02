@@ -127,8 +127,7 @@ sealed interface RouteProbeFailure {
  * `LocalPathUnavailable` with a cause that names neither the probe nor the reason.
  *
  * Failing costs the caller nothing it had: migration is optional and retryable, the connection keeps
- * living on the path it is on, and `AutoMigrationWiring` already classifies `LocalPathUnavailable` as
- * retryable-without-new-information, so the reactor asks again. What it gains is that the answer names
+ * living on the path it is on, and `LocalPathUnavailable` is retryable without new information, so the caller can ask again. What it gains is that the answer names
  * the actual failure the first time it happens.
  *
  * That last paragraph is the *migration* argument and it does not transfer to a connect, which has no
