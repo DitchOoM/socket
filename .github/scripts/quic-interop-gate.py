@@ -320,6 +320,26 @@ class PeerResetDuplicatedRequest:
         return NotMatched()
 
 
+class PeerBackendClosedIdleRequest:
+    """The peer server reset request streams of ours with final size 0, and its log shows exactly as many requests
+    that its frontend read whole and its backend closed with no response, each after the backend had been idle at
+    least idle_s since the exchange before: the backend closed its idle keep-alive connection under the request."""
+
+    kind = "peer-backend-closed-idle-request"
+
+    def __init__(self, fields):
+        self.idle_ms = positive_int(self.kind, fields, "idle_s") * 1000
+
+    def match(self, test_evidence, peer_role):
+        resets = [r for c in test_evidence.get("connections", []) for r in c["peer_resets"] if r["final_size"] == 0]
+        dropped = test_evidence.get("peer_backend_unanswered", [])
+        idle = all(d.get("backend_idle_ms", 0) >= self.idle_ms for d in dropped)
+        if peer_role != "server" or not resets or len(dropped) != len(resets) or not idle:
+            return NotMatched()
+        shown = ", ".join(f"{d['path']} after {d['backend_idle_ms'] / 1000:.2f} s idle" for d in dropped)
+        return Matched(f"{len(resets)} reset(s) with final size 0; the peer's backend closed, unanswered: {shown}")
+
+
 class PeerCountedExtraHandshake:
     """The runner counted more handshakes than requests, while our client opened exactly one connection per request:
     the peer answered one of our connections twice, with a second connection of its own."""
@@ -859,9 +879,17 @@ def answered_every_request(c):
     return c["fin_sent_streams"] + c.get("peer_unfinished_streams", 0) >= c["peer_bidi_streams_opened"]
 
 
+def heard_ms(c):
+    """When our idle timer last restarted on a receipt (RFC 9000 §10.1): our last receipt, or the connection's start
+    for one that never heard the peer."""
+    return c.get("last_rx_ms", 0.0)
+
+
 def idled_out(c, idle_ms):
-    """We closed silently (no CONNECTION_CLOSE) no sooner than our idle timeout after our last receipt."""
-    return qlog_whole(c) and not c["local_closes"] and "last_rx_ms" in c and "end_ms" in c and c["end_ms"] - c["last_rx_ms"] >= idle_ms
+    """We closed silently (no CONNECTION_CLOSE) no sooner than our idle timeout after we last heard the peer; a
+    connection that never heard it counts only when the wire shows the peer sent to it."""
+    sent_to_us = "last_rx_ms" in c or ("wire" in c and c["wire"]["peer_sent_after_last_rx"] > 0)
+    return qlog_whole(c) and not c["local_closes"] and sent_to_us and "end_ms" in c and c["end_ms"] - heard_ms(c) >= idle_ms
 
 
 class Ending:
@@ -907,7 +935,7 @@ class PeerMoveNeverReachedUs:
                 return Matched(
                     f"{c['qlog']}: everything of ours acknowledged, the next move the peer's; it sent "
                     f"{c['wire']['peer_sent_after_last_rx']} datagram(s) after our last receipt and none reached us; "
-                    f"ended: {self.ending.ended_by.value} {(c['end_ms'] - c['last_rx_ms']) / 1000:.1f} s after it"
+                    f"ended: {self.ending.ended_by.value} {(c['end_ms'] - heard_ms(c)) / 1000:.1f} s after it"
                 )
         return NotMatched()
 
@@ -1024,6 +1052,7 @@ SIGNATURES = {
         PeerAckedInitialsWithoutServerHello,
         PeerFinishedNeverArrived,
         PeerResetDuplicatedRequest,
+        PeerBackendClosedIdleRequest,
         PeerCountedExtraHandshake,
         PeerUsedFewerConnections,
         RunnerTimeLimitWhileWeAnswered,

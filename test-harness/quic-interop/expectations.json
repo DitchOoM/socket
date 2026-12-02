@@ -168,7 +168,7 @@
       "handshake": "pass",
       "handshakecorruption": {
         "flaky": {
-          "why": "peer: haproxy resets a request stream (final size 0) when a duplicate of the request arrives with the original before its handshake completes; RFC 9000 §2.2 has a receiver discard duplicates (run 43609318908: 1 reset in 76 duplicates); or haproxy acknowledges our Handshake PINGs (our anti-deadlock duty ends, RFC 9002 §6.2.2.1) and every Handshake datagram it sends is corrupted; its next retransmission comes 0.65 s after our 30 s idle timeout (run 44546515447)",
+          "why": "peer: haproxy resets a request stream (final size 0) when a duplicate of the request arrives with the original before its handshake completes; RFC 9000 §2.2 has a receiver discard duplicates (run 43609318908: 1 reset in 76 duplicates); or haproxy acknowledges our Handshake PINGs (our anti-deadlock duty ends, RFC 9002 §6.2.2.1) and every Handshake datagram it sends is corrupted; its next retransmission comes 0.65 s after our 30 s idle timeout (run 44546515447); or haproxy's lighttpd backend closes the keep-alive connection it has held idle 5 s as a request arrives, and haproxy resets that request (final size 0) unanswered: its log shows the request read whole and its backend closing with no response 6.0 s after the exchange before (run 46834558231: GET /pink-full-mittens, sent once)",
           "signature": {
             "kind": "any-of",
             "signatures": [
@@ -179,6 +179,10 @@
                 "kind": "peer-move-never-reached-us",
                 "idle_s": 30,
                 "ended_by": "our-idle-timeout"
+              },
+              {
+                "kind": "peer-backend-closed-idle-request",
+                "idle_s": 5
               }
             ]
           }
@@ -186,9 +190,18 @@
       },
       "handshakeloss": {
         "flaky": {
-          "why": "peer: haproxy resets a request stream (final size 0) when a duplicate of the request arrives with the original before its handshake completes; RFC 9000 §2.2 has a receiver discard duplicates (run 43609318908: 1 reset in 76 duplicates)",
+          "why": "peer: haproxy resets a request stream (final size 0) when a duplicate of the request arrives with the original before its handshake completes; RFC 9000 §2.2 has a receiver discard duplicates (run 43609318908: 1 reset in 76 duplicates); or haproxy's lighttpd backend closes the keep-alive connection it has held idle 5 s as a request arrives, and haproxy resets that request (final size 0) unanswered: its log shows the request read whole and its backend closing with no response 5.36 s after the exchange before, while the 45 answered requests came at most 4.53 s after theirs (run 46834558231)",
           "signature": {
-            "kind": "peer-reset-duplicated-request"
+            "kind": "any-of",
+            "signatures": [
+              {
+                "kind": "peer-reset-duplicated-request"
+              },
+              {
+                "kind": "peer-backend-closed-idle-request",
+                "idle_s": 5
+              }
+            ]
           }
         }
       },
@@ -243,10 +256,19 @@
       "keyupdate": "unsupported",
       "longrtt": "pass",
       "multiplexing": "pass",
-      "rebind-addr": "pass",
+      "rebind-addr": {
+        "flaky": {
+          "why": "peer and simulator, by where the rebinding falls: the simulator's first rebinding comes 1 s after its own start, and on a slower runner (run 46834558231, both attempts: kwik's first answer took 240 ms, 170 ms in the passing run 46822512714) it fell 297 and 267 ms after our first Initial, inside kwik's handshake; kwik never follows an address change before its handshake completes (RFC 9000 §9) and sent its Handshake flight and every re-send to our old address, which the simulator drops as an unknown binding, while our client probed on time from the new one until its idle timeout",
+          "signature": {
+            "kind": "peer-packets-lost-while-we-probed-on-time",
+            "ended_by": "our-idle-timeout",
+            "idle_s": 30
+          }
+        }
+      },
       "rebind-port": {
         "flaky": {
-          "why": "peer and simulator, by where the rebinding falls (run 45430954348, one failure in seven runs): the transfer ends at a rebinding, our client closes with NO_ERROR from the new port, and kwik answers that CONNECTION_CLOSE with a PATH_CHALLENGE (its qlog: close received at 10384 ms, challenge sent at 10385 ms) that no closed connection answers, which the runner fails; RFC 9000 §10.2.2 lets a draining endpoint send nothing; or the rebinding falls inside kwik's handshake (its first answer took 250 ms): kwik never follows an address change before its handshake completes (RFC 9000 §9) and re-sends its handshake flight only to the old port, which the simulator drops as an unknown binding, while our client probes on time from the new one until its idle timeout (run 46684214820, attempt 1 and repeat 2: 13 and 10 datagrams to the old port, none to the new)",
+          "why": "peer and simulator, by where the rebinding falls (run 45430954348, one failure in seven runs): the transfer ends at a rebinding, our client closes with NO_ERROR from the new port, and kwik answers that CONNECTION_CLOSE with a PATH_CHALLENGE (its qlog: close received at 10384 ms, challenge sent at 10385 ms) that no closed connection answers, which the runner fails; RFC 9000 §10.2.2 lets a draining endpoint send nothing; or the rebinding falls inside kwik's handshake (its first answer took 250 ms): kwik never follows an address change before its handshake completes (RFC 9000 §9) and re-sends its handshake flight only to the old port, which the simulator drops as an unknown binding, while our client probes on time from the new one until its idle timeout (run 46684214820, attempt 1 and repeat 2: 13 and 10 datagrams to the old port, none to the new; run 46834558231: the rebinding came just before kwik's first answer, so none of its 14 datagrams reached us)",
           "signature": {
             "kind": "any-of",
             "signatures": [
@@ -496,8 +518,22 @@
       "keyupdate": "unsupported",
       "longrtt": "pass",
       "multiplexing": "pass",
-      "rebind-addr": "pass",
-      "rebind-port": "pass",
+      "rebind-addr": {
+        "flaky": {
+          "why": "peer and simulator: as rebind-port; the first rebinding fell 381 ms after our first Initial, inside picoquic's slow start, and the simulator's full queue dropped its PATH_CHALLENGE to the new address (run 46834558231, attempt 1; its retry passed)",
+          "signature": {
+            "kind": "peer-challenge-to-new-address-lost"
+          }
+        }
+      },
+      "rebind-port": {
+        "flaky": {
+          "why": "peer and simulator: the first rebinding fell inside picoquic's slow start (369 ms after our first Initial, 45 datagrams to us in the 25 ms before it; the client's start-up time varies by runner, and the rebinding comes 1 s after the simulator's start), and the simulator's full 25-packet queue dropped picoquic's PATH_CHALLENGE to the new port (in the server-side capture, not the client-side one); picoquic validated the path with later challenges, our client answered both that reached it, downloaded the file and exited 0, and the runner fails any challenge without a response (run 46834558231)",
+          "signature": {
+            "kind": "peer-challenge-to-new-address-lost"
+          }
+        }
+      },
       "resumption": "pass",
       "retry": "pass",
       "transfer": "pass",
