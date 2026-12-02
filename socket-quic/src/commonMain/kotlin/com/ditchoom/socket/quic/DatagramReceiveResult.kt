@@ -3,13 +3,8 @@ package com.ditchoom.socket.quic
 import com.ditchoom.buffer.ReadBuffer
 
 /**
- * Outcome of [QuicScope.receiveDatagram]. Exhaustive — a `when` over it forces callers to handle
- * both the data case and the connection-closed case, so there is no nullable/primitive sentinel to
- * misread (mirrors the sealed style of [QuicError] / [StreamRecvResult] / [MigrationResult]).
- *
- * Single-field variants are `@JvmInline value class` for consistency with [QuicStreamId]; note that
- * when returned through the [DatagramReceiveResult] supertype they box at that boundary, so this is
- * for descriptiveness, not a zero-allocation guarantee.
+ * Outcome of [QuicScope.receiveDatagram]: a datagram, or the connection's close reason. A `when` over it
+ * handles both, with no sentinel to misread.
  */
 sealed interface DatagramReceiveResult {
     /**
