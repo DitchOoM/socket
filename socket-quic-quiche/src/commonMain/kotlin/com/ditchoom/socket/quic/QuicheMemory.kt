@@ -1,7 +1,6 @@
 package com.ditchoom.socket.quic
 
 import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.nativeMemoryAccess
 
 /**
@@ -112,22 +111,3 @@ internal fun PlatformBuffer.driverOwnedNativeAddress(): Long =
         "driver-owned ${this::class.simpleName} has no native memory: the connection's BufferFactory " +
             "passed requireNativeMemory() at setup and then allocated a heap buffer — a factory that lies to the probe"
     }.nativeAddress
-
-/**
- * The memory a buffer the **driver** allocated for itself lends to quiche — the UDP send buffer,
- * packet buffers from the receive pool, the stream-read pool, sockaddr / CID / token scratch.
- *
- * Mirrors [driverOwnedNativeAddress]'s invariant: every factory a driver is built from passed
- * `TransportConfig.quicBufferFactory()`'s `requireNativeMemory()` probe at setup, so a buffer with no
- * native memory here is a broken invariant, never a caller's mistake.
- */
-internal fun PlatformBuffer.driverOwnedMemory(): QuicheMemory = QuicheMemory.Borrowed(driverOwnedNativeAddress(), this)
-
-/**
- * The memory a **caller-fed** buffer lends to quiche, starting at the buffer's current position.
- *
- * Returns `null` when the buffer has no native memory, so a public write path can raise the typed
- * [QuicNativeMemoryRequiredException] they already owe a caller instead of a bare NPE.
- */
-internal fun ReadBuffer.callerFedMemory(): QuicheMemory? =
-    nativeMemoryAccess?.let { QuicheMemory.Borrowed(it.nativeAddress + position(), this) }

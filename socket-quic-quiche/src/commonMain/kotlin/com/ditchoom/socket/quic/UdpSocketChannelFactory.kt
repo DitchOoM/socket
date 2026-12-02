@@ -94,13 +94,6 @@ internal open class UdpSocketChannelFactory(
         openChannel.open(peer.host, peer.port, bindHostFor(null), 0, receiveBufferSize, recvBufferFactory)
 
     /**
-     * This factory with every socket — route probe and path alike — opened through [opener] instead.
-     * A standby link's factory: the same peer, codec and buffers, with sockets pinned to that link.
-     */
-    internal open fun openingWith(opener: ConnectedUdpOpener): UdpSocketChannelFactory =
-        UdpSocketChannelFactory(peer, codec, bufferFactory, recvBufferFactory, receiveBufferSize, localEndpointSupport, opener)
-
-    /**
      * The local host every socket this factory opens binds: [localHost] when the caller named one, and
      * otherwise whatever [routeSourceAddress] answers — never the wildcard because something failed.
      *

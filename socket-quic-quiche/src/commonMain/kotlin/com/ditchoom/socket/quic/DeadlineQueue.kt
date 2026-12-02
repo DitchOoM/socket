@@ -113,9 +113,6 @@ internal abstract class DeadlineNode(
     }
 
     internal fun isDisarmed(): Boolean = loadState() === NodeState.Disarmed
-
-    /** Neither fired nor disarmed. */
-    internal fun isArmed(): Boolean = loadState() === this
 }
 
 /** A [DeadlineNode] that runs a [Runnable]: what the code that is not on the stream-bound path arms. */
@@ -177,9 +174,6 @@ internal class DeadlineQueue(
 
     /** Nodes made so far, each for one arming; a test counts armings per operation by it. */
     val madeTotal: Long get() = armed.load()
-
-    /** Deadlines the timer thread has taken off the inbox so far; a test uses it to see a pass has run. */
-    val drainedTotal: Long get() = drained.load()
 
     // Owned by the thread that calls fireDue / nextDue; touched by nothing else.
     private val heap = ArrayList<DeadlineNode>(INITIAL_CAPACITY)

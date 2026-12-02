@@ -95,16 +95,6 @@ data class QuicConnStats(
     val pathsCount: Long,
 )
 
-/**
- * One on-loop stats read: connection-level plus [ActivePath] stats, either
- * `null` on a backend that has not bound the stats FFI (or once the connection is torn down);
- * [pathStats] is also `null` while quiche is between paths.
- */
-data class QuicStatsSnapshot(
-    val connStats: QuicConnStats?,
-    val pathStats: QuicPathStats?,
-)
-
 /** The public statistics of a connection whose counters read [conn] and whose active path read [active]. */
 internal fun publicStatsOf(
     conn: QuicConnStats,

@@ -61,12 +61,3 @@ internal sealed interface QuicheSendStop {
         }
     }
 }
-
-/**
- * Trace marker for a [QuicheSendStop.Rejected]: recorded the moment the driver sees it, before it
- * closes the connection, so a capture shows the raw code even when the close that follows ends up
- * reporting a reason quiche recorded itself.
- */
-internal class QuicheSendRejected(
-    quicheCode: Int,
-) : RuntimeException("quiche_conn_send returned $quicheCode")

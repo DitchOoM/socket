@@ -587,8 +587,6 @@ HSPLcom/ditchoom/socket/quic/QuicheMemory$Empty;-><clinit>()V
 HSPLcom/ditchoom/socket/quic/QuicheMemory$Empty;-><init>()V
 HSPLcom/ditchoom/socket/quic/QuicheMemory$Empty;->endBorrow()V
 HSPLcom/ditchoom/socket/quic/QuicheMemory$Empty;->getAddress()J
-HSPLcom/ditchoom/socket/quic/QuicheMemoryKt;->callerFedMemory(Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/socket/quic/QuicheMemory;
-HSPLcom/ditchoom/socket/quic/QuicheMemoryKt;->driverOwnedMemory(Lcom/ditchoom/buffer/PlatformBuffer;)Lcom/ditchoom/socket/quic/QuicheMemory;
 HSPLcom/ditchoom/socket/quic/QuicheMemory_commonJvmKt;->reachabilityFence(Ljava/lang/Object;)V
 HSPLcom/ditchoom/socket/quic/QuicheRecvInfo;->constructor-impl(J)J
 HSPLcom/ditchoom/socket/quic/QuicheSendInfo;->constructor-impl(J)J
@@ -709,9 +707,7 @@ HSPLcom/ditchoom/socket/quic/SessionOffer$None;->getFirstFlight()Lcom/ditchoom/s
 HSPLcom/ditchoom/socket/quic/SessionResumptionKt$runEarlyData$1;-><init>(Lkotlin/coroutines/Continuation;)V
 HSPLcom/ditchoom/socket/quic/SessionResumptionKt$runEarlyData$1;->invokeSuspend(Ljava/lang/Object;)Ljava/lang/Object;
 HSPLcom/ditchoom/socket/quic/SessionResumptionKt;->applySessionTicketKeys-rHxsQtA(Lcom/ditchoom/socket/quic/QuicheApi;JLcom/ditchoom/socket/quic/QuicSessionTicketKeys;Lcom/ditchoom/buffer/BufferFactory;)V
-HSPLcom/ditchoom/socket/quic/SessionResumptionKt;->clientAlpnOffer(Lcom/ditchoom/socket/quic/QuicOptions;)Ljava/util/List;
 HSPLcom/ditchoom/socket/quic/SessionResumptionKt;->offerSession-pbzw6Ik(Lcom/ditchoom/socket/quic/QuicheApi;JLcom/ditchoom/socket/quic/QuicResumption;Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/socket/quic/SessionOffer;
-HSPLcom/ditchoom/socket/quic/SessionResumptionKt;->readSessionTicket-pbzw6Ik(Lcom/ditchoom/socket/quic/QuicheApi;JLcom/ditchoom/buffer/BufferFactory;Ljava/lang/String;)Lcom/ditchoom/socket/quic/QuicSessionTicketState;
 HSPLcom/ditchoom/socket/quic/SessionResumptionKt;->runEarlyData(Lcom/ditchoom/socket/quic/QuicResumption;Lcom/ditchoom/socket/quic/SessionOffer;Lcom/ditchoom/socket/quic/QuicEarlyDataScope;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 HSPLcom/ditchoom/socket/quic/SharedQuicheServer$Companion;-><init>()V
 HSPLcom/ditchoom/socket/quic/SharedQuicheServer$Companion;-><init>(Lkotlin/jvm/internal/DefaultConstructorMarker;)V

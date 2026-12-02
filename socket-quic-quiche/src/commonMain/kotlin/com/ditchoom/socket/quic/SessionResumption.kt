@@ -130,42 +130,6 @@ internal fun QuicheApi.offerSession(
 }
 
 /**
- * The application protocols a **client** connection of this engine offers. It sends no 0-RTT: a
- * [QuicResumption.ResumeWithEarlyData] connect fails here, before the connection opens a socket; `connectQuic` sends it.
- */
-internal fun clientAlpnOffer(options: QuicOptions): List<String> =
-    when (options.resumption) {
-        QuicResumption.None, is QuicResumption.Resume -> options.alpnProtocols
-        is QuicResumption.ResumeWithEarlyData ->
-            throw UnsupportedOperationException("0-RTT is sent by connectQuic; this offer carries none")
-    }
-
-/**
- * Read [conn]'s serialized session as a ticket for [protocol], the connection's negotiated application
- * protocol. [QuicSessionTicketState.NotIssued] when no ticket has arrived, and when [protocol] is empty
- * — a backend that cannot report the ALPN cannot say what an offer of this session would speak, and a
- * ticket that cannot name its protocol is one no connection may offer with 0-RTT.
- */
-internal fun QuicheApi.readSessionTicket(
-    conn: QuicheConn,
-    bufferFactory: BufferFactory,
-    protocol: String,
-): QuicSessionTicketState {
-    if (protocol.isEmpty()) return QuicSessionTicketState.NotIssued
-    val length = connSession(conn, 0L, 0)
-    if (length <= 0) return QuicSessionTicketState.NotIssued
-    val native = bufferFactory.allocate(length)
-    try {
-        val copied = connSession(conn, native.driverOwnedNativeAddress(), length)
-        if (copied != length) return QuicSessionTicketState.NotIssued
-        native.setLimit(length)
-        return QuicSessionTicketState.Issued(QuicSessionTicket.restore(native, protocol))
-    } finally {
-        native.freeNativeMemory()
-    }
-}
-
-/**
  * Install [keys] on a server's quiche [config]. [QuicSessionTicketKeys.PerServer] leaves BoringSSL's
  * own per-config key in place; one config serves every connection the server accepts, so its tickets
  * resume on any of them.

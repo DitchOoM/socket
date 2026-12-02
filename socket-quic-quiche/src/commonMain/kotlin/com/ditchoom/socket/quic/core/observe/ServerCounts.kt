@@ -47,9 +47,6 @@ internal class ServerCounts {
     /** Initials smaller than 1200 bytes, which RFC 9000 section 14.1 says to discard. */
     val droppedRunt: Long get() = runt.value()
 
-    /** Retry packets and Version Negotiation packets that could not be queued or written. */
-    val droppedReplies: Long get() = replies.value()
-
     val retriesSent: Long get() = retries.value()
 
     val versionNegotiationsSent: Long get() = negotiations.value()

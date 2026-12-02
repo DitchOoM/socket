@@ -128,9 +128,6 @@ internal class InitialBacklog(
         }
     }
 
-    /** Chunks made so far: diagnostics and tests. */
-    fun chunksMade(): Int = made
-
     /** Makes room at the back: the newest chunk's next slot, else a spare chunk or a new one. */
     private fun tail(): Tail {
         if (filling.isNotEmpty() && filling[filling.size - 1].hasRoom()) return Tail.Room

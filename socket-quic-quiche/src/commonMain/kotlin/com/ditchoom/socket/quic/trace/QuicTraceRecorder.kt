@@ -12,7 +12,6 @@ import com.ditchoom.socket.quic.core.edge.ConnectionPhase
 import com.ditchoom.socket.testkit.trace.TraceEvent
 import com.ditchoom.socket.testkit.trace.TracePath
 import com.ditchoom.socket.testkit.trace.TracePathStats
-import com.ditchoom.socket.testkit.trace.TraceSilencePhase
 import com.ditchoom.socket.testkit.trace.TraceSink
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
@@ -121,27 +120,6 @@ class QuicTraceRecorder(
                     }
             }
         record(TraceEvent.State(now(), state::class.qualifiedName ?: "Unknown", detail))
-    }
-
-    /** Record that the active path answered, ending any silent run (SILENCE None). */
-    internal fun silenceCleared() {
-        record(TraceEvent.Silence(now(), TraceSilencePhase.None, expiries = 0, elapsed = Duration.ZERO))
-    }
-
-    /** Record a growing run of unanswered loss-detection expiries (SILENCE Building). */
-    internal fun silenceBuilding(
-        expiries: Long,
-        elapsed: Duration,
-    ) {
-        record(TraceEvent.Silence(now(), TraceSilencePhase.Building, expiries, elapsed))
-    }
-
-    /** Record that the threshold was met and the path declared silent (SILENCE Declared). */
-    internal fun silenceDeclared(
-        expiries: Long,
-        elapsed: Duration,
-    ) {
-        record(TraceEvent.Silence(now(), TraceSilencePhase.Declared, expiries, elapsed))
     }
 
     /**
