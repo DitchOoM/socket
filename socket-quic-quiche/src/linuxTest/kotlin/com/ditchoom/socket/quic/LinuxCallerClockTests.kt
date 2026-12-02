@@ -5,7 +5,6 @@
 
 package com.ditchoom.socket.quic
 
-import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.nativeMemoryAccess
@@ -15,6 +14,7 @@ import com.ditchoom.socket.quic.quiche.quiche_config_new
 import com.ditchoom.socket.quic.quiche.quiche_config_set_application_protos
 import com.ditchoom.socket.quic.quiche.quiche_config_set_max_idle_timeout
 import com.ditchoom.socket.quic.quiche.quiche_connect
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.udp.SocketAddressCodec
 import com.ditchoom.socket.udp.UdpSocket
 import com.ditchoom.socket.udp.linuxSockAddrLayout
