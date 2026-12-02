@@ -10,6 +10,7 @@ import com.ditchoom.socket.quic.core.conn.Inside
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.observe.Confined
 import com.ditchoom.socket.quic.core.observe.Landed
+import com.ditchoom.socket.quic.core.observe.OpKind
 import com.ditchoom.socket.quic.core.stream.Opened
 import com.ditchoom.socket.quic.core.stream.Retry
 import com.ditchoom.socket.quic.core.stream.SendRefusal
@@ -55,6 +56,7 @@ internal class OpenOp(
     Waiter,
     Bounded {
     internal val hand = Hand<OpenAnswer>()
+    internal val mark = conn.ops.mark(OpKind.Open)
     private var lease: Lease = Lease.None
 
     /** The id of the stream opened, written before [OpenAnswer.Opened] lands and read by the caller after. */
@@ -65,7 +67,7 @@ internal class OpenOp(
     /** The id of the opened stream once the connection answered; an open answered while it ran in place does not suspend. */
     suspend fun answer(): Long {
         val context = currentCoroutineContext()
-        return when (val answer = hand.await(context) { cancelled() }) {
+        return when (val answer = noted(hand.await(context) { cancelled() })) {
             is OpenAnswer.Opened -> if (context.isActive) opened else unclaimed(context)
             is OpenAnswer.Failed -> raiseFailure(answer.failure, answer.during)
             is OpenAnswer.Cancelled -> raiseCancelled(context)
@@ -84,12 +86,15 @@ internal class OpenOp(
         notOpened: (OpenAnswer.Failed) -> T,
     ): T {
         val context = currentCoroutineContext()
-        return when (val answer = hand.await(context) { cancelled() }) {
+        return when (val answer = noted(hand.await(context) { cancelled() })) {
             is OpenAnswer.Opened -> opened(openedFor(context))
             is OpenAnswer.Failed -> notOpened(answer)
             is OpenAnswer.Cancelled -> raiseCancelled(context)
         }
     }
+
+    /** The caller, resumed with [answer]: the open's trail records it. */
+    internal fun noted(answer: OpenAnswer): OpenAnswer = answer.also { conn.ops.took(mark, it, opened) }
 
     /** The id opened, for a caller still active in [context]; a caller cancelled meanwhile gives the stream back and raises. */
     internal fun openedFor(context: CoroutineContext): QuicStreamId = if (context.isActive) QuicStreamId(opened) else unclaimed(context)
@@ -105,7 +110,7 @@ internal class OpenOp(
      * ahead of anything its caller does once it resumes.
      */
     internal fun cancelled() {
-        hand.answer(OpenAnswer.Cancelled) { conn.submit(Withdraw(), CallerPlace.HandToLoop) }
+        hand.answer(OpenAnswer.Cancelled, conn.ops, mark, 0L) { conn.submit(Withdraw(), CallerPlace.HandToLoop) }
     }
 
     // ---- the connection's side, inside ----
@@ -120,6 +125,7 @@ internal class OpenOp(
             if (lane.waits() > 0 || retry(inside.streams) == Retry.Again) {
                 lane.wait(this)
                 lease = deadlines.arm(this, bound, inside)
+                conn.ops.parked(mark, 0L, bound)
             }
         }
 
@@ -138,7 +144,7 @@ internal class OpenOp(
             Opened.Opened -> {
                 opened = table.lastOpened().id
                 lease = deadlines.disarm(lease)
-                when (hand.answer(OpenAnswer.Opened)) {
+                when (hand.answer(OpenAnswer.Opened, conn.ops, mark, opened)) {
                     Landed.First -> Unit
                     // Cancelled first: nobody will take the stream, so it goes back now.
                     Landed.Late -> table.resetBothWays(QuicStreamId(opened), UNCLAIMED)
@@ -169,7 +175,7 @@ internal class OpenOp(
     /** Lands [answer], first one only, with the deadline given back. */
     private fun settle(answer: OpenAnswer) {
         lease = deadlines.disarm(lease)
-        hand.answer(answer)
+        hand.answer(answer, conn.ops, mark, 0L)
     }
 
     private companion object {

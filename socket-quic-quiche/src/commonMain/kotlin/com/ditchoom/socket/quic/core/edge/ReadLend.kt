@@ -11,13 +11,19 @@ import com.ditchoom.socket.quic.core.conn.CallerPlace
 import com.ditchoom.socket.quic.core.conn.HeldTake
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.observe.Landed
+import com.ditchoom.socket.quic.core.observe.OpEndWhy
+import com.ditchoom.socket.quic.core.observe.OpKind
+import com.ditchoom.socket.quic.core.observe.OpMark
+import com.ditchoom.socket.quic.core.observe.OpPlace
 import com.ditchoom.socket.quic.core.observe.Queue
 import com.ditchoom.socket.quic.core.stream.InHand
 import com.ditchoom.socket.quic.core.udp.NativeBytes
 import com.ditchoom.socket.quic.core.udp.ReadAddress
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.coroutines.resume
+import kotlin.time.Duration
 
 /**
  * A stream's read buffer ([LENT_ROOM] bytes) and who has it ([ReadHold]): the loop while it is Idle or a read waits, a
@@ -49,8 +55,52 @@ internal class ReadLend(
 
     // ---- the caller ----
 
+    /** Parks until the stream's next bytes, its end, or [bound]; after the connection's end, what it held for the stream. */
+    suspend fun next(
+        bound: Duration,
+        place: CallerPlace,
+    ): ReadNext {
+        when (val now = hold.load()) {
+            is ReadHold.Idle -> Unit
+            is ReadHold.Waiting, is ReadHold.Lent, is ReadHold.Leaving, is ReadHold.LeavingLent, is ReadHold.Left,
+            is ReadHold.Spent, is ReadHold.SpentLent,
+            -> return notIdle(now)
+        }
+        val ops = connection.ops
+        val mark = ops.mark(OpKind.ScopedRead)
+        // No cancellation handler is installed, as one makes every resume allocate: a cancelled caller withdraws here.
+        var came = ReadReturn.Cancelled
+        try {
+            return parked(bound, place, mark).also {
+                came = ReadReturn.Answered
+                ops.took(mark, stream.id, it)
+            }
+        } finally {
+            when (came) {
+                ReadReturn.Cancelled -> withdrawn().also { ops.ended(mark, stream.id, OpEndWhy.Cancelled) }
+                ReadReturn.Answered -> Unit
+            }
+        }
+    }
+
+    /** The read [mark] parks, claiming its submit's record first, so the stages the loop records come after it. */
+    private suspend fun parked(
+        bound: Duration,
+        place: CallerPlace,
+        mark: OpMark,
+    ): ReadNext =
+        suspendCancellableCoroutine { caller ->
+            connection.ops.submitted(mark, stream.id) {
+                when (val parked = park(ReadHold.Waiting(caller, bound, mark))) {
+                    is ReadPark.Parked -> inbox.scheduled(place)
+                    is ReadPark.Answered ->
+                        OpPlace.Refused.also { caller.resume(parked.next) { _, answer, _ -> answer.freeUntaken() } }
+                }
+            }
+        }
+
     /** A read parks as [waiting]; or, the buffer not the loop's to lend, what it gets instead. */
-    fun park(waiting: ReadHold.Waiting): ReadPark =
+    private fun park(waiting: ReadHold.Waiting): ReadPark =
         if (hold.compareAndSet(ReadHold.Idle, waiting)) ReadPark.Parked else ReadPark.Answered(notIdle(hold.load()))
 
     /**
@@ -101,11 +151,7 @@ internal class ReadLend(
         while (true) {
             when (val now = hold.load()) {
                 is ReadHold.Idle -> if (hold.compareAndSet(now, ReadHold.Leaving)) break
-                is ReadHold.Waiting ->
-                    if (hold.compareAndSet(now, ReadHold.Leaving)) {
-                        now.caller.resume(ReadNext.Closed)
-                        break
-                    }
+                is ReadHold.Waiting -> if (woken(now, ReadHold.Leaving, ReadNext.Closed) == Landed.First) break
                 is ReadHold.Lent -> if (hold.compareAndSet(now, ReadHold.LeavingLent)) return
                 is ReadHold.Leaving, is ReadHold.LeavingLent, is ReadHold.Left, is ReadHold.Spent, is ReadHold.SpentLent -> return
             }
@@ -158,17 +204,34 @@ internal class ReadLend(
     ): Landed {
         lent.position(0)
         lent.setLimit(length)
-        if (!hold.compareAndSet(waiting, ReadHold.Lent)) return Landed.Late
-        connection.edge.handed.add(stream, inbox)
         // Without a cancellation handler on the wait, this resume allocates nothing.
-        waiting.caller.resume(bytes)
-        return Landed.First
+        return woken(waiting, ReadHold.Lent, bytes) { connection.edge.handed.add(stream, inbox) }
     }
+
+    /**
+     * Moves the waiting read [waiting] to [to] and resumes it with [next], after [ahead]; [Landed.Late] when it moved
+     * first. Recorded as the read's wake.
+     */
+    private inline fun woken(
+        waiting: ReadHold.Waiting,
+        to: ReadHold,
+        next: ReadNext,
+        ahead: () -> Unit = {},
+    ): Landed =
+        connection.ops.woken(waiting.mark, stream.id) {
+            if (hold.compareAndSet(waiting, to)) {
+                ahead()
+                waiting.caller.resume(next)
+                Landed.First
+            } else {
+                Landed.Late
+            }
+        }
 
     /** Answers the parked read with [next], no bytes lent: nothing to free if its caller was cancelled, so a plain resume. */
     fun answer(next: ReadNext) {
         when (val now = hold.load()) {
-            is ReadHold.Waiting -> if (hold.compareAndSet(now, ReadHold.Idle)) now.caller.resume(next)
+            is ReadHold.Waiting -> woken(now, ReadHold.Idle, next)
             is ReadHold.Idle, is ReadHold.Lent, is ReadHold.LeavingLent, is ReadHold.Leaving, is ReadHold.Left, is ReadHold.Spent,
             is ReadHold.SpentLent,
             -> Unit
@@ -198,11 +261,18 @@ internal class ReadLend(
         while (true) {
             when (val now = hold.load()) {
                 is ReadHold.Idle, is ReadHold.Leaving -> if (free(now, ReadHold.Left)) return
-                is ReadHold.Waiting ->
-                    if (free(now, ReadHold.Left)) {
-                        now.caller.resume(afterEnd()) { _, answer, _ -> answer.freeUntaken() }
-                        return
-                    }
+                is ReadHold.Waiting -> {
+                    val landed =
+                        connection.ops.woken(now.mark, stream.id) {
+                            if (free(now, ReadHold.Left)) {
+                                now.caller.resume(afterEnd()) { _, answer, _ -> answer.freeUntaken() }
+                                Landed.First
+                            } else {
+                                Landed.Late
+                            }
+                        }
+                    if (landed == Landed.First) return
+                }
                 is ReadHold.Lent -> if (hold.compareAndSet(now, ReadHold.LeavingLent)) return
                 is ReadHold.LeavingLent, is ReadHold.Left, is ReadHold.Spent, is ReadHold.SpentLent -> return
             }

@@ -22,6 +22,9 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.concurrent.atomics.decrementAndFetch
 import kotlin.concurrent.atomics.incrementAndFetch
 
+/** Whether the loop is inside this connection in the current pass. */
+internal enum class LoopHold { Out, In }
+
 /** Memory a datagram that arrives while a caller is inside is copied into, with its length, where it came from and on which socket. */
 @Confined
 internal class CopySlot(

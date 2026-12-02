@@ -43,6 +43,9 @@ import com.ditchoom.socket.quic.core.conn.maxBytes
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.life.Life
 import com.ditchoom.socket.quic.core.life.endOf
+import com.ditchoom.socket.quic.core.observe.OpKind
+import com.ditchoom.socket.quic.core.observe.OpOutcome
+import com.ditchoom.socket.quic.core.observe.OpPlace
 import com.ditchoom.socket.quic.core.observe.Published
 import com.ditchoom.socket.quic.core.udp.NativeBytes
 import com.ditchoom.socket.quic.core.udp.ReadAddress
@@ -140,7 +143,11 @@ internal class CoreDatagramChannel(
         if (prefixLength + length > room.maxBytes()) return DatagramSend.NotSent.TooLarge(maxOf(room.maxBytes() - prefixLength, 0))
         return when (val offered = out.queue.offer(prefix, prefixLength, payload, length)) {
             is Offered.Queued -> {
-                if (out.queue.wantsFeed() == Feed.Hand) conn.submit(out.queue.feedWork, CallerPlace.HandToLoop)
+                val mark = conn.ops.mark(OpKind.DatagramSend)
+                conn.ops.submitted(mark, 0L) {
+                    if (out.queue.wantsFeed() == Feed.Hand) conn.placed(out.queue.feedWork, CallerPlace.HandToLoop) else OpPlace.Queued
+                }
+                conn.ops.completed(mark, 0L, OpOutcome.Sent, length.toLong())
                 DatagramSend.Sent
             }
             is Offered.Full -> {
@@ -235,7 +242,7 @@ internal class CoreDatagramChannel(
                 }
             }
         val op = DatagramReceiveOp(ReceiveAnswer.Arrived(buffer), address, DATAGRAM_ROOM, conn, context)
-        conn.submit(op, connection.placeOf(context))
+        conn.ops.submitted(op.mark, 0L) { conn.placed(op, connection.placeOf(context)) }
         return when (val answer = op.answer()) {
             is ReceiveAnswer.Arrived -> SingleDatagramReceive.Received(answer.buffer)
             is ReceiveAnswer.Ended -> SingleDatagramReceive.NotReceived.Unavailable.ConnectionEnded(publicEndOf(answer.end))

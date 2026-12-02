@@ -13,6 +13,7 @@ import com.ditchoom.socket.quic.core.conn.Inside
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.observe.Confined
 import com.ditchoom.socket.quic.core.observe.Landed
+import com.ditchoom.socket.quic.core.observe.OpKind
 import com.ditchoom.socket.quic.core.stream.InHand
 import com.ditchoom.socket.quic.core.stream.Retry
 import com.ditchoom.socket.quic.core.stream.Side
@@ -54,6 +55,7 @@ internal class ReadOp(
     private var spare: Spare = idle.take(asked.bytes, factory)
     private var lease: Lease = Lease.None
     internal val hand = Hand<ReadAnswer>()
+    internal val mark = conn.ops.mark(OpKind.Read)
 
     // ---- the caller's side ----
 
@@ -64,6 +66,7 @@ internal class ReadOp(
     suspend fun answer(): ReadResult {
         val context = currentCoroutineContext()
         val answer = hand.await(context) { cancelled() }
+        conn.ops.took(mark, stream.id, answer)
         try {
             when (answer) {
                 is ReadAnswer.Data -> streamReads.read(asked, answer.buffer.remaining())
@@ -91,6 +94,7 @@ internal class ReadOp(
         answer: ReadAnswer,
         context: CoroutineContext,
     ): ReadAnswer {
+        conn.ops.took(mark, stream.id, answer)
         try {
             when (answer) {
                 is ReadAnswer.Data -> streamReads.read(asked, answer.buffer.remaining())
@@ -112,7 +116,7 @@ internal class ReadOp(
      * ahead of anything its caller does once it resumes.
      */
     internal fun cancelled() {
-        hand.answer(ReadAnswer.Cancelled) { conn.submit(Withdraw(), CallerPlace.HandToLoop) }
+        hand.answer(ReadAnswer.Cancelled, conn.ops, mark, stream.id) { conn.submit(Withdraw(), CallerPlace.HandToLoop) }
     }
 
     // ---- the connection's side, inside ----
@@ -133,6 +137,7 @@ internal class ReadOp(
             if (attempt(inside.streams, entry) == Retry.Again) {
                 entry.parkReader(this)
                 lease = deadlines.arm(this, bound, inside)
+                conn.ops.parked(mark, stream.id, bound)
             } else {
                 inside.streams.collect(entry)
             }
@@ -221,7 +226,7 @@ internal class ReadOp(
     ): Retry {
         into.buffer.position(0)
         into.buffer.setLimit(read)
-        when (hand.answer(into)) {
+        when (hand.answer(into, conn.ops, mark, stream.id)) {
             Landed.First -> edge.handed.add(stream, this)
             Landed.Late -> into.buffer.freeIfNeeded()
         }
@@ -242,7 +247,7 @@ internal class ReadOp(
 
     /** Hands [result] to the caller; a caller cancelled first never sees it, so the buffer of a [ReadAnswer.Data] is freed. */
     private fun settle(result: ReadAnswer): Retry {
-        when (hand.answer(result)) {
+        when (hand.answer(result, conn.ops, mark, stream.id)) {
             Landed.First -> Unit
             Landed.Late ->
                 when (result) {

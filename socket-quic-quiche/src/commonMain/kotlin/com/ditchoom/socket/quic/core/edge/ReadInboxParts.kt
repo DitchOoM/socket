@@ -4,6 +4,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.quic.ScopedRead
+import com.ditchoom.socket.quic.core.observe.OpMark
 import kotlinx.coroutines.CancellableContinuation
 import kotlin.time.Duration
 
@@ -43,10 +44,11 @@ internal sealed interface ReadHold {
     /** The loop has it; no read waits. */
     data object Idle : ReadHold
 
-    /** The loop has it; [caller] waits for bytes, at most [bound]. */
+    /** The loop has it; [caller] waits for bytes, at most [bound], as the read [mark]. */
     class Waiting(
         val caller: CancellableContinuation<ReadNext>,
         val bound: Duration,
+        val mark: OpMark,
     ) : ReadHold
 
     /** A read's block has it. */

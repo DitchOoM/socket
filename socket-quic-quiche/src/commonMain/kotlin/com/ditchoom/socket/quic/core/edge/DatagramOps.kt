@@ -16,9 +16,11 @@ import com.ditchoom.socket.quic.core.conn.Receipt
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.observe.Confined
 import com.ditchoom.socket.quic.core.observe.Landed
+import com.ditchoom.socket.quic.core.observe.OpKind
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import kotlin.coroutines.CoroutineContext
+import kotlin.time.Duration
 
 /** What a datagram receive came to. */
 internal sealed interface ReceiveAnswer : HandAnswer {
@@ -61,10 +63,12 @@ internal class DatagramReceiveOp(
     DatagramWaiter {
     private val hand = Hand<ReceiveAnswer>()
     private var memory = Memory.Held
+    internal val mark = conn.ops.mark(OpKind.DatagramReceive)
 
     /** The receive's answer; a caller cancelled meanwhile frees what arrived and raises. */
     suspend fun answer(): ReceiveAnswer {
         val answer = hand.await(caller) { cancelled() }
+        conn.ops.took(mark, answer)
         val context = currentCoroutineContext()
         return when (answer) {
             is ReceiveAnswer.Arrived -> {
@@ -84,7 +88,7 @@ internal class DatagramReceiveOp(
      * ahead of anything its caller does once it resumes.
      */
     private fun cancelled() {
-        hand.answer(ReceiveAnswer.Cancelled) { conn.submit(Withdraw(), CallerPlace.HandToLoop) }
+        hand.answer(ReceiveAnswer.Cancelled, conn.ops, mark, 0L) { conn.submit(Withdraw(), CallerPlace.HandToLoop) }
     }
 
     override fun run(inside: Inside) =
@@ -96,7 +100,8 @@ internal class DatagramReceiveOp(
                         Interest.Withdrawn -> discard()
                         Interest.Wanted ->
                             when (datagrams.box.receive(this, inside.now())) {
-                                Receipt.Delivered, Receipt.Parked -> Unit
+                                Receipt.Delivered -> Unit
+                                Receipt.Parked -> conn.ops.parked(mark, 0L, Duration.INFINITE)
                             }
                     }
             }
@@ -109,7 +114,7 @@ internal class DatagramReceiveOp(
     override fun arrived(length: Int) {
         into.buffer.position(0)
         into.buffer.setLimit(length)
-        when (hand.answer(into)) {
+        when (hand.answer(into, conn.ops, mark, 0L)) {
             Landed.First -> memory = Memory.Given
             Landed.Late -> discard()
         }
@@ -143,7 +148,7 @@ internal class DatagramReceiveOp(
     }
 
     private fun settle(answer: ReceiveAnswer) {
-        hand.answer(answer)
+        hand.answer(answer, conn.ops, mark, 0L)
     }
 
     /** Takes back a receive whose caller was cancelled: unparks it and frees its buffer. */

@@ -1,5 +1,7 @@
 package com.ditchoom.socket.quic.core.loop
 
+import com.ditchoom.socket.quic.core.observe.OpThread
+import com.ditchoom.socket.quic.core.observe.markThread
 import com.ditchoom.socket.quic.core.udp.Thrown
 
 /** Starts a dedicated platform daemon thread for a fully built [loop]. Never a virtual thread: the loop blocks in its poller. */
@@ -7,7 +9,11 @@ internal fun startLoopThread(
     loop: Loop,
     name: String,
 ): Thread {
-    val thread = Thread(loop::run, name)
+    val thread =
+        Thread({
+            markThread(OpThread.Loop)
+            loop.run()
+        }, name)
     thread.isDaemon = true
     thread.start()
     return thread

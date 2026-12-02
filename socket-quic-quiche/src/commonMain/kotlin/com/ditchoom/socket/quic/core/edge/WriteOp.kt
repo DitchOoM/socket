@@ -10,6 +10,7 @@ import com.ditchoom.socket.quic.core.conn.ConnWork
 import com.ditchoom.socket.quic.core.conn.Inside
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.observe.Confined
+import com.ditchoom.socket.quic.core.observe.OpKind
 import com.ditchoom.socket.quic.core.stream.QUICHE_ERR_DONE
 import com.ditchoom.socket.quic.core.stream.QUICHE_ERR_STREAM_STOPPED
 import com.ditchoom.socket.quic.core.stream.Retry
@@ -65,6 +66,7 @@ internal class WriteOp(
     Waiter,
     Bounded {
     internal val hand = Hand<WriteAnswer>()
+    internal val mark = conn.ops.mark(OpKind.Write)
     private var lease: Lease = Lease.None
     private var fin = Fin.Open
 
@@ -81,7 +83,10 @@ internal class WriteOp(
      * The write's result once the connection answered it; a write answered while it ran in place does not suspend. While
      * it waits, a cancellation of the caller's job asks the connection to take the write back.
      */
-    suspend fun answer(): BytesWritten = resultOf(hand.await(caller) { withdraw() })
+    suspend fun answer(): BytesWritten = resultOf(noted(hand.await(caller) { withdraw() }))
+
+    /** The caller, resumed with [answer]: the write's trail records it. */
+    internal fun noted(answer: WriteAnswer): WriteAnswer = answer.also { conn.ops.took(mark, stream.id, it, taken()) }
 
     /** The cancelling thread: the connection takes the write back from inside, and answers it there. */
     internal fun withdraw() = conn.submit(Withdraw(), CallerPlace.HandToLoop)
@@ -91,7 +96,7 @@ internal class WriteOp(
      * Inline, so it runs in its caller's suspend frame and makes none of its own.
      */
     suspend inline fun settled(): WriteAnswer {
-        val answer = hand.await(caller) { withdraw() }
+        val answer = noted(hand.await(caller) { withdraw() })
         return if (caller.isActive && answer !is WriteAnswer.Cancelled) answer else raiseCancelled(caller)
     }
 
@@ -107,7 +112,7 @@ internal class WriteOp(
      * A failure before quiche took any byte, and a cancellation, raise as [answer] does.
      */
     suspend fun finishAnswer(): Finished {
-        val answer = hand.await(caller) { withdraw() }
+        val answer = noted(hand.await(caller) { withdraw() })
         return when (answer) {
             is WriteAnswer.Written -> if (caller.isActive) Finished.All(taken()) else raiseCancelled(caller)
             is WriteAnswer.Failed ->
@@ -140,6 +145,7 @@ internal class WriteOp(
             if (attempt(inside.streams) == Retry.Again) {
                 inside.streams.entry(stream).parkWriter(this)
                 lease = deadlines.arm(this, bound, inside)
+                conn.ops.parked(mark, stream.id, bound)
             }
         }
 
@@ -240,7 +246,7 @@ internal class WriteOp(
 
     /** Lands [answer]; one that comes after another is dropped, and none holds anything to free. */
     private fun settle(answer: WriteAnswer) {
-        hand.answer(answer)
+        hand.answer(answer, conn.ops, mark, stream.id)
     }
 
     private fun failed(

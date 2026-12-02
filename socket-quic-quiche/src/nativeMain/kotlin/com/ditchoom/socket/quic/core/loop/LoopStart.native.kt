@@ -2,6 +2,8 @@
 
 package com.ditchoom.socket.quic.core.loop
 
+import com.ditchoom.socket.quic.core.observe.OpThread
+import com.ditchoom.socket.quic.core.observe.markThread
 import kotlin.native.concurrent.ObsoleteWorkersApi
 import kotlin.native.concurrent.Worker
 
@@ -15,6 +17,7 @@ internal actual fun startLoop(
 ): LoopStart {
     val worker = Worker.start(name = name)
     worker.executeAfter(0L) {
+        markThread(OpThread.Loop)
         loop.run()
         worker.requestTermination(processScheduledJobs = false)
     }
