@@ -168,7 +168,7 @@
       "handshake": "pass",
       "handshakecorruption": {
         "flaky": {
-          "why": "peer: haproxy resets a request stream (final size 0) when a duplicate of the request arrives with the original before its handshake completes; RFC 9000 §2.2 has a receiver discard duplicates (run 43609318908: 1 reset in 76 duplicates); or haproxy acknowledges our Handshake PINGs (our anti-deadlock duty ends, RFC 9002 §6.2.2.1) and every Handshake datagram it sends is corrupted; its next retransmission comes 0.65 s after our 30 s idle timeout (run 44546515447); or haproxy's lighttpd backend closes the keep-alive connection it has held idle 5 s as a request arrives, and haproxy resets that request (final size 0) unanswered: its log shows the request read whole and its backend closing with no response 6.0 s after the exchange before (run 46834558231: GET /pink-full-mittens, sent once)",
+          "why": "peer: haproxy resets a request stream (final size 0) when a duplicate of the request arrives with the original before its handshake completes; RFC 9000 §2.2 has a receiver discard duplicates (run 43609318908: 1 reset in 76 duplicates); or haproxy acknowledges our Handshake PINGs (our anti-deadlock duty ends, RFC 9002 §6.2.2.1) and every Handshake datagram it sends is corrupted; its next retransmission comes 0.65 s after our 30 s idle timeout (run 44546515447); or haproxy's lighttpd backend closes the keep-alive connection it has held idle 5 s as a request arrives, and haproxy resets that request (final size 0) unanswered: its log shows the request read whole and its backend closing with no response 6.0 s after the exchange before (run 46834558231: GET /pink-full-mittens, sent once); build-haproxy-qns.yaml fixes that race in the image it builds, and the kind stays for runs against the earlier image",
           "signature": {
             "kind": "any-of",
             "signatures": [
@@ -190,7 +190,7 @@
       },
       "handshakeloss": {
         "flaky": {
-          "why": "peer: haproxy resets a request stream (final size 0) when a duplicate of the request arrives with the original before its handshake completes; RFC 9000 §2.2 has a receiver discard duplicates (run 43609318908: 1 reset in 76 duplicates); or haproxy's lighttpd backend closes the keep-alive connection it has held idle 5 s as a request arrives, and haproxy resets that request (final size 0) unanswered: its log shows the request read whole and its backend closing with no response 5.36 s after the exchange before, while the 45 answered requests came at most 4.53 s after theirs (run 46834558231)",
+          "why": "peer: haproxy resets a request stream (final size 0) when a duplicate of the request arrives with the original before its handshake completes; RFC 9000 §2.2 has a receiver discard duplicates (run 43609318908: 1 reset in 76 duplicates); or haproxy's lighttpd backend closes the keep-alive connection it has held idle 5 s as a request arrives, and haproxy resets that request (final size 0) unanswered: its log shows the request read whole and its backend closing with no response 5.36 s after the exchange before, while the 45 answered requests came at most 4.53 s after theirs (run 46834558231); build-haproxy-qns.yaml fixes that race in the image it builds, and the kind stays for runs against the earlier image",
           "signature": {
             "kind": "any-of",
             "signatures": [

@@ -9,6 +9,13 @@ name: Build haproxy-qns (pinned)
 # ubuntu, golang and quic-network-simulator-endpoint images by digest. The Ubuntu packages apt installs are not.
 # The inputs are recorded as image labels and in the job summary.
 #
+# One change to the upstream configs, applied by the "Patch" step: a request must not meet a backend connection lighttpd
+# has closed. haproxy's backend gets `http-reuse never`, so every request opens its own connection to lighttpd and no
+# idle connection waits to be closed under it; lighttpd's `server.max-keep-alive-idle` goes from 5 s to 120 s, far past
+# the longest gap between interop requests, so a connection a request does use is never expired mid-use. Run 46834558231
+# showed haproxy reusing a connection lighttpd closed after its 5 s idle (be.srvcls with no be.srvrep), which reset the
+# request stream. The image is pushed under the tag haproxy 5118dd42 plus -keepalive; the tag the pin names is below.
+#
 # Runs only on workflow_dispatch, and pushes only then. A build-only run of this file passed on PR #1047
 # (run 45420064960, haproxy 5118dd42).
 on:
@@ -22,6 +29,7 @@ env:
   GOLANG: golang@sha256:87f49b77a7b6a99ad7dc656be010ae453322459dd2ed902ac177649a302bc101
   ENDPOINT: martenseemann/quic-network-simulator-endpoint@sha256:3b2b9e6fa317da238c8140a7b6d2bf8d4d45a8464b873eecac3ff2a32520b71a
   IMAGE: ghcr.io/ditchoom/haproxy-qns
+  TAG_SUFFIX: -keepalive
 
 jobs:
   build:
@@ -67,20 +75,45 @@ jobs:
               "com.ditchoom.qns.ubuntu": env["UBUNTU"],
               "com.ditchoom.qns.golang": env["GOLANG"],
               "com.ditchoom.qns.endpoint": env["ENDPOINT"],
+              "com.ditchoom.qns.patch": "quic.cfg http-reuse never; lighttpd.cfg server.max-keep-alive-idle = 120",
           }
           text += "\n" + "".join(f'LABEL {k}="{v}"\n' for k, v in labels.items())
           open(path, "w").write(text)
           EOF
           git diff --stat
 
+      - name: Patch the backend keep-alive race
+        working-directory: /tmp/qns
+        run: |
+          python3 - <<'EOF'
+          def swap(path, old, new):
+              text = open(path).read()
+              if text.count(old) != 1:
+                  raise SystemExit(f"{path} does not have exactly one {old!r}: re-check against haproxy-qns {QNS}")
+              open(path, "w").write(text.replace(old, new))
+
+          import os
+          QNS = os.environ["QNS_COMMIT"]
+          swap("quic.cfg", "backend be\n\tserver lighttpd 127.0.0.1:10080\n",
+               "backend be\n\t# a request must not meet a pooled connection lighttpd has closed: never pool\n"
+               "\thttp-reuse never\n\tserver lighttpd 127.0.0.1:10080\n")
+          swap("lighttpd.cfg", 'server.port = 10080\n',
+               'server.port = 10080\n\n# lighttpd closes an idle connection after 5 s by default; keep it far past any gap between requests\n'
+               'server.max-keep-alive-idle = 120\n')
+          EOF
+          git diff -- quic.cfg lighttpd.cfg
+
       - name: Build
         working-directory: /tmp/qns
         run: |
-          docker build -t "$IMAGE:${HAPROXY_COMMIT:0:8}" .
+          docker build -t "$IMAGE:${HAPROXY_COMMIT:0:8}${TAG_SUFFIX}" .
           # The image's run_endpoint.sh sets LD_LIBRARY_PATH=/usr/local/lib for the quictls libraries; the check does too.
           version=$(docker run --rm -e LD_LIBRARY_PATH=/usr/local/lib --entrypoint /usr/local/sbin/haproxy \
-            "$IMAGE:${HAPROXY_COMMIT:0:8}" -v | head -1)
+            "$IMAGE:${HAPROXY_COMMIT:0:8}${TAG_SUFFIX}" -v | head -1)
           echo "$version"
+          # The effective config in the image carries the patch.
+          docker run --rm --entrypoint sh "$IMAGE:${HAPROXY_COMMIT:0:8}${TAG_SUFFIX}" -c \
+            'grep -q "^[[:space:]]*http-reuse never" /quic.cfg && grep -q "^server.max-keep-alive-idle = 120" /lighttpd.cfg'
           case "$version" in
             *"$HAPROXY_COMMIT"*) ;;
             *) echo "::error::the built haproxy is not $HAPROXY_COMMIT: $version"; exit 1 ;;
@@ -94,8 +127,8 @@ jobs:
         id: push
         if: github.event_name == 'workflow_dispatch'
         run: |
-          docker push "$IMAGE:${HAPROXY_COMMIT:0:8}"
-          digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE:${HAPROXY_COMMIT:0:8}")
+          docker push "$IMAGE:${HAPROXY_COMMIT:0:8}${TAG_SUFFIX}"
+          digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE:${HAPROXY_COMMIT:0:8}${TAG_SUFFIX}")
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
 
       - name: Summary
