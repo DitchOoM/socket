@@ -2,6 +2,7 @@ package com.ditchoom.socket.quic.core.conn
 
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.core.testing.nativeBytes
+import com.ditchoom.socket.quic.core.time.MonotonicClock
 import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.trace.QuicTraceRecorder
 import com.ditchoom.socket.quic.trace.TraceCapture
@@ -26,7 +27,7 @@ class ConnFlightTests {
     @Test
     fun aDumpIsTheV1GrammarAndParsesBack() =
         recordedBlocking {
-            val flight = ConnFlight(FlightSize(8), FlightArena(nativeBytes(64)), peer, TraceCapture.Off, originNanos = 100L)
+            val flight = ConnFlight(FlightSize(8), FlightArena(nativeBytes(64)), peer, TraceCapture.Off, originNanos = 100L, MonotonicClock)
             flight.datagramOut(Nanos(150L), datagram(0xC0, 0x01, 0xFF), 0, 3)
             flight.datagramIn(Nanos(170L), datagram(0x40, 0x02), 0, 2)
             val events = ArrayList<TraceEvent>()
@@ -47,7 +48,7 @@ class ConnFlightTests {
             val capture = TraceCapture.On(QuicTraceRecorder(TraceSink { recorded += it }))
             val arena = FlightArena(nativeBytes(4))
             val length = arena.capacity / 2 + 1
-            val flight = ConnFlight(FlightSize(8), arena, peer, capture, originNanos = 0L)
+            val flight = ConnFlight(FlightSize(8), arena, peer, capture, originNanos = 0L, MonotonicClock)
             flight.datagramOut(Nanos(1L), datagram(*IntArray(length) { 1 }), 0, length)
             flight.datagramOut(Nanos(2L), datagram(*IntArray(length) { 2 }), 0, length)
             flight.toTrace()
@@ -73,7 +74,7 @@ class ConnFlightTests {
     fun aDatagramWhosePayloadTheArenaOverwroteStaysInTheDumpWithItsTimeAndLength() =
         recordedBlocking {
             val arena = FlightArena(nativeBytes(4))
-            val flight = ConnFlight(FlightSize(8), arena, peer, TraceCapture.Off, originNanos = 0L)
+            val flight = ConnFlight(FlightSize(8), arena, peer, TraceCapture.Off, originNanos = 0L, MonotonicClock)
             flight.datagramIn(Nanos(1L), datagram(0xAA, 0xBB, 0xCC), 0, 3)
             flight.datagramOut(Nanos(2L), datagram(*IntArray(arena.capacity) { 1 }), 0, arena.capacity)
             flight.timerFired(Nanos(3L))
@@ -100,8 +101,9 @@ class ConnFlightTests {
         recordedBlocking {
             val recorded = ArrayList<TraceEvent>()
             val arena = FlightArena(nativeBytes(4))
-            val traced = ConnFlight(FlightSize(8), arena, peer, TraceCapture.On(QuicTraceRecorder(TraceSink { recorded += it })), 0L)
-            val other = ConnFlight(FlightSize(8), arena, peer, TraceCapture.Off, 0L)
+            val traced =
+                ConnFlight(FlightSize(8), arena, peer, TraceCapture.On(QuicTraceRecorder(TraceSink { recorded += it })), 0L, MonotonicClock)
+            val other = ConnFlight(FlightSize(8), arena, peer, TraceCapture.Off, 0L, MonotonicClock)
             traced.datagramIn(Nanos(1L), datagram(0xAA, 0xBB, 0xCC), 0, 3)
             other.datagramOut(Nanos(2L), datagram(*IntArray(arena.capacity) { 1 }), 0, arena.capacity)
             traced.toTrace()

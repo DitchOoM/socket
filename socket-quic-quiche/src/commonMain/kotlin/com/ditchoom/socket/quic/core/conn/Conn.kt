@@ -36,7 +36,7 @@ internal enum class LoopHold { Out, In }
  * thread touching its quiche handle: the loop, when a datagram, a deadline or work touches it, or a caller allowed to
  * enter ([CallerPlace.MayEnter]) that finds it free and takes a lane of [socket]; a socket that lends none (see
  * [com.ditchoom.socket.quic.core.sched.SendRule]) is served by the loop alone. Whoever is inside serves it through
- * [Turn], collects its output and leaves. Any thread hands it work through [submit]. [hold] is the loop's; the flags are any thread's.
+ * [Turn], collects its output and leaves. Any thread hands it work through [submit]. [hold] is the loop's; the flags and [ops] are any thread's.
  */
 @LoopOnly
 internal class Conn(
@@ -47,6 +47,8 @@ internal class Conn(
     private val loopEntrant: Entrant,
     val counts: ConnCounts,
 ) {
+    /** Any thread: the trail of the operations callers hand this connection. */
+    val ops: OpLog = turn.flight().ops
     private val owner = OwnerWord()
     private val callerEntrant = Entrant.caller(CALLER_TOKEN)
     private val serveQueued = AtomicInt(IDLE)

@@ -11,6 +11,7 @@ import com.ditchoom.socket.quic.core.testing.ConnRig
 import com.ditchoom.socket.quic.core.testing.FakeIo
 import com.ditchoom.socket.quic.core.testing.nativeBytes
 import com.ditchoom.socket.quic.core.testing.stubClientPaths
+import com.ditchoom.socket.quic.core.time.MonotonicClock
 import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.core.udp.BatchLimits
 import com.ditchoom.socket.quic.core.udp.SendBatch
@@ -29,7 +30,7 @@ class EgressRefusalTests {
     fun aRefusedWriteIsReportedWithQuichesCodeAndKeepsWhatWasWrittenBeforeIt() {
         val api = StubQuicheApi()
         val q = QuicheConnRef(api, QuicheConn(1L))
-        val flight = ConnFlight(FlightSize(16), FlightArena(nativeBytes(8192)), PathKey(4, 1, 0L, 1L), TraceCapture.Off, 0L)
+        val flight = ConnFlight(FlightSize(16), FlightArena(nativeBytes(8192)), PathKey(4, 1, 0L, 1L), TraceCapture.Off, 0L, MonotonicClock)
         val out = SendBatch(nativeBytes(4 * 1500), BatchLimits(4, 1500))
         api.connSendQueue.addAll(listOf(100, BUFFER_TOO_SHORT))
         val egress = Egress(q, ConnCounts(), { Nanos(0) })

@@ -6,6 +6,8 @@ import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.observe.Confined
 import com.ditchoom.socket.quic.core.observe.FlightKind
 import com.ditchoom.socket.quic.core.observe.FlightRing
+import com.ditchoom.socket.quic.core.observe.OpTrail
+import com.ditchoom.socket.quic.core.time.LoopClock
 import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.core.udp.NativeBytes
 import com.ditchoom.socket.quic.trace.TraceCapture
@@ -22,10 +24,17 @@ import kotlin.time.Duration.Companion.nanoseconds
 /** The trace's [TraceEvent.Error.type] for a [PacingClockMismatch]: its qualified name. */
 private const val PACING_MISMATCH_TYPE = "com.ditchoom.socket.quic.core.conn.PacingClockMismatch"
 
-/** How many records a connection's flight recording holds; their payload is kept in its loop's [FlightArena]. */
+/**
+ * How many records a connection's flight recording holds, their payload kept in its loop's [FlightArena], and how many
+ * operation stages its [OpTrail] holds: a few for each operation in flight, and the last ones' trails.
+ */
 internal class FlightSize(
     val records: Int,
+    val ops: Int = OP_RECORDS,
 )
+
+/** A connection's operation stages by default: about 25 echoes' worth of reads and writes. */
+private const val OP_RECORDS = 256
 
 /**
  * A connection's flight recorder. Every datagram in and out, and every network change the connection is told of
@@ -34,7 +43,8 @@ internal class FlightSize(
  * in the trace grammar of [com.ditchoom.socket.quic.trace.QuicTraceRecorder] (v1) only off that path: after a turn when
  * the connection's [TraceCapture] is on, and into any [TraceSink] on demand, so the existing trace tools and the
  * schedule replay read core recordings unchanged. A datagram whose payload other writes to the arena reached is still
- * written, as a [TraceEvent.DgramOverwritten] with its time, length and path. Inside the connection only.
+ * written, as a [TraceEvent.DgramOverwritten] with its time, length and path. Its callers' operations' stages are kept
+ * beside the ring in its [ops]. Inside the connection only.
  */
 @Confined
 internal class ConnFlight(
@@ -43,7 +53,10 @@ internal class ConnFlight(
     peer: PathKey,
     private val capture: TraceCapture,
     private val originNanos: Long,
+    clock: LoopClock,
 ) {
+    /** Any thread: the stages of the operations callers hand the connection, which this writes among its records. */
+    val ops = OpLog(OpTrail(size.ops), clock)
     private val ring = FlightRing(size.records)
     private val path = TracePath(peer.family, peer.port, peer.hi, peer.lo)
     private val peerId = ring.bindAddress(peer.family, peer.port, peer.hi, peer.lo)

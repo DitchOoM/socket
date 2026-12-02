@@ -7,6 +7,7 @@ import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicCloseCircumstance
+import com.ditchoom.socket.quic.core.observe.Landed
 import com.ditchoom.socket.quic.core.observe.Published
 import kotlinx.coroutines.InternalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -41,9 +42,6 @@ internal sealed interface HandAnswer : HandPhase<HandAnswer>
 
 /** The caller made its result from the answer that landed: nothing it was handed is in flight any more. */
 internal data object AnswerTaken : HandAnswer
-
-/** Whether an answer was the operation's first, which the caller takes, or came after another and is dropped. */
-internal enum class Landed { First, Late }
 
 /**
  * The one atomic word an operation's caller and the connection hand its answer over by: the first answer lands, and

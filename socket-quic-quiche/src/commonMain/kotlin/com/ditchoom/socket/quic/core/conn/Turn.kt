@@ -22,7 +22,6 @@ import com.ditchoom.socket.quic.core.udp.NativeBytes
 import com.ditchoom.socket.quic.core.udp.SendBatch
 import com.ditchoom.socket.quic.core.udp.SocketTicket
 import com.ditchoom.socket.quic.core.udp.Thrown
-import com.ditchoom.socket.testkit.trace.TraceSink
 import kotlinx.coroutines.Runnable
 
 /** What a serve left: everything collected, a batch that filled with more waiting, or a caller that had to leave. */
@@ -183,7 +182,7 @@ internal class Turn(
     /** Once the loop is quiet: where the connection's close stands at [now]. */
     fun lingerView(now: Nanos) = LingerView(now, c.life.view(), c.life.linger.wire(), c.timer.armed(now))
 
-    fun dump(sink: TraceSink) = c.flight.dump(sink)
+    fun flight(): ConnFlight = c.flight
 
     /** Inside: the connection ends with [end], once ([ending], then [ended]); what quiche held for reads goes with it. */
     fun finish(
