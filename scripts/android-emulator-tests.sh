@@ -628,10 +628,11 @@ fi
 kill "$LOGCAT_PID" 2>/dev/null || true
 wait "$LOGCAT_PID" 2>/dev/null || true
 
-# What a failed core test logged under the core-flight tag becomes one .trace file per connection.
+# What failed core tests wrote into the pulled additional test output, one .trace file per connection, under core-flight/.
 if [ "$TEST_EXIT" != "0" ]; then
+  # shellcheck source=scripts/android-core-flight.sh
   source "$(dirname "${BASH_SOURCE[0]}")/android-core-flight.sh"
-  core_flight_extract "$LOGCAT_FILE" "core-flight" || true
+  core_flight_gather . core-flight || true
 fi
 
 # A process that died is named from the logcat: its package, signal, thread, abort message and the test

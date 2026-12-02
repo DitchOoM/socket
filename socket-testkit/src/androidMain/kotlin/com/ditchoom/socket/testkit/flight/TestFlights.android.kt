@@ -1,34 +1,57 @@
 package com.ditchoom.socket.testkit.flight
 
-import android.util.Log
+import androidx.test.platform.app.InstrumentationRegistry
 
 /** Where an Android test's flight recordings go. */
 private sealed interface FlightSink {
-    /** A host-side unit test, handed `core.flight.dir`: files under [directory]. */
-    class Files(
+    /** A host-side unit test, handed `core.flight.dir`: files under [directory], named relative to the repository root. */
+    class HostFiles(
         val directory: String,
     ) : FlightSink
 
     /**
-     * An instrumented test: its app is uninstalled when the run ends, taking any file it wrote, while the run's logcat is
-     * kept. Each line is logged under [FLIGHT_TAG] as `<path><TAB><trace line>`, and `scripts/android-core-flight.sh`
-     * rebuilds the files from the logcat.
+     * An instrumented test: files under `core-flight/` in [pulled], the instrumentation's additional test output
+     * directory, which the Android Gradle plugin makes on the device before the run and pulls to the module's
+     * `build/outputs/connected_android_test_additional_output/` after it, before it uninstalls the test app. Named
+     * relative to [pulled], so a manifest line reads `core-flight/<TestClass>/<file>`.
      */
-    data object Logcat : FlightSink
+    class PulledFiles(
+        val pulled: String,
+    ) : FlightSink {
+        val directory: String get() = "$pulled/$FLIGHT_DIRECTORY"
+    }
+
+    /** No directory this process writes reaches the host, for [reason]: nothing is written. */
+    class Unwritable(
+        val reason: String,
+    ) : FlightSink
 }
 
-private val sink: FlightSink = System.getProperty("core.flight.dir")?.let { FlightSink.Files(it) } ?: FlightSink.Logcat
+private val sink: FlightSink = sinkOfThisProcess()
+
+/**
+ * `core.flight.dir` for a host-side test, else the instrumentation's additional test output directory. The registry is
+ * a `compileOnly` dependency, absent outside an instrumented run, and throws before the runner registered its arguments.
+ */
+private fun sinkOfThisProcess(): FlightSink {
+    val host = System.getProperty("core.flight.dir").orEmpty()
+    if (host.isNotEmpty()) return FlightSink.HostFiles(host)
+    val pulled = runCatching { InstrumentationRegistry.getArguments().getString(ADDITIONAL_TEST_OUTPUT) }.getOrNull().orEmpty()
+    if (pulled.isNotEmpty()) return FlightSink.PulledFiles(pulled)
+    return FlightSink.Unwritable("neither core.flight.dir nor the $ADDITIONAL_TEST_OUTPUT instrumentation argument is set")
+}
 
 internal actual fun flightDirectory(): String =
     when (val at = sink) {
-        is FlightSink.Files -> at.directory
-        is FlightSink.Logcat -> FLIGHT_TAG
+        is FlightSink.HostFiles -> at.directory
+        is FlightSink.PulledFiles -> at.directory
+        is FlightSink.Unwritable -> "(no flight directory: ${at.reason})"
     }
 
 internal actual fun makeDirectories(path: String): Boolean =
     when (sink) {
-        is FlightSink.Files -> jvmMakeDirectories(path)
-        is FlightSink.Logcat -> true
+        is FlightSink.HostFiles, is FlightSink.PulledFiles -> jvmMakeDirectories(path)
+        is FlightSink.Unwritable -> false
     }
 
 internal actual fun writeTextFile(
@@ -36,49 +59,44 @@ internal actual fun writeTextFile(
     text: String,
 ): Boolean =
     when (sink) {
-        is FlightSink.Files -> jvmWriteTextFile(path, text)
-        is FlightSink.Logcat -> logLines(path, text)
+        is FlightSink.HostFiles, is FlightSink.PulledFiles -> jvmWriteTextFile(path, text)
+        is FlightSink.Unwritable -> false
     }
 
+/** Through `java.io`: the test apps run on API levels without `java.nio.file.Path.of`. */
 internal actual fun appendText(
     path: String,
     text: String,
 ): Boolean =
     when (sink) {
-        is FlightSink.Files -> jvmAppendText(path, text)
-        is FlightSink.Logcat -> logLines(path, text)
+        is FlightSink.HostFiles, is FlightSink.PulledFiles ->
+            try {
+                java.io.FileWriter(path, true).use { it.write(text) }
+                true
+            } catch (failed: java.io.IOException) {
+                false
+            }
+        is FlightSink.Unwritable -> false
     }
 
-/** On a device the logged paths are already where the logcat rebuilds them, under the repository root's core-flight/. */
 internal actual fun repoRelative(path: String): String =
-    when (sink) {
-        is FlightSink.Files -> jvmRepoRelative(path)
-        is FlightSink.Logcat -> path
+    when (val at = sink) {
+        is FlightSink.HostFiles -> jvmRepoRelative(path)
+        is FlightSink.PulledFiles -> path.removePrefix("${at.pulled}/")
+        is FlightSink.Unwritable -> path
     }
 
 internal actual fun flightLane(): String = jvmFlightLane()
 
-/** A device's qlog and key log files stay on the device, out of reach of the run's artifacts. */
 internal actual fun platformTracesSince(epochMillis: Long): List<String> =
     when (sink) {
-        is FlightSink.Files -> jvmPlatformTracesSince(epochMillis)
-        is FlightSink.Logcat -> emptyList()
+        is FlightSink.HostFiles, is FlightSink.PulledFiles -> jvmPlatformTracesSince(epochMillis)
+        is FlightSink.Unwritable -> emptyList()
     }
 
 internal actual fun isTestAbort(failure: Throwable): Boolean = jvmIsTestAbort(failure)
 
 internal actual fun testNameOf(site: Throwable): SiteName = jvmTestNameOf(site)
 
-private fun logLines(
-    path: String,
-    text: String,
-): Boolean {
-    var written = true
-    for (line in text.lineSequence()) {
-        if (line.isEmpty()) continue
-        written = Log.i(FLIGHT_TAG, "$path\t$line") > 0 && written
-    }
-    return written
-}
-
-private const val FLIGHT_TAG = "core-flight"
+private const val ADDITIONAL_TEST_OUTPUT = "additionalTestOutputDir"
+private const val FLIGHT_DIRECTORY = "core-flight"
