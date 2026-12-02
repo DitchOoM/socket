@@ -24,50 +24,6 @@ import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
-/** How a delivery ends the stream for its receiver, if it does. */
-private sealed interface InboxEnding {
-    data object Not : InboxEnding
-
-    class With(
-        val end: ScopedRead.End,
-    ) : InboxEnding
-}
-
-/** What read a stream before its receiver took it. */
-internal sealed interface InboxBefore {
-    data object Nothing : InboxBefore
-
-    /** Reads did, through [inbox], which may keep bytes their blocks left and may have met the stream's end. */
-    class Reads(
-        val inbox: ReadInbox,
-    ) : InboxBefore
-
-    /** The receiver never came to be: the reads have the stream again. */
-    fun unpass() =
-        when (this) {
-            is Reads -> inbox.unpass()
-            is Nothing -> Unit
-        }
-}
-
-/** Whether a receiver returned from its call or threw out of it. */
-private enum class InboxReturned { No, Yes }
-
-/** Whether held bytes are offered again at once, or wait for new bytes or send room. */
-private enum class InboxPace {
-    /** Held bytes, if any, go with the next delivery. */
-    Moving,
-
-    /** The last call took none of what it was offered: held bytes wait for new bytes or send room. */
-    Stalled,
-
-    /** A call is out: send room made now is kept for its end. */
-    InCall,
-
-    /** Send room was made while a call was out: the call's end offers held bytes again even if it took none. */
-    RoomInCall,
-}
-
 /**
  * Hands a stream's bytes to its [receiver] on the connection's handler [lane]: the loop reads everything quiche holds
  * for the stream into one buffer the stream keeps ([LENT_ROOM] bytes), hands it to the lane, and reads nothing more

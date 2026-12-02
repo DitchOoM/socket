@@ -12,6 +12,7 @@ import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicReceiveStream
 import com.ditchoom.socket.quic.QuicStream
+import com.ditchoom.socket.quic.ReadAtLeast
 import com.ditchoom.socket.quic.ScopedRead
 import com.ditchoom.socket.quic.StreamWrite
 import com.ditchoom.socket.quic.core.loop.LoopSet
@@ -23,6 +24,7 @@ import com.ditchoom.socket.quic.core.testing.withDescriptorsAbove127
 import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.read
+import com.ditchoom.socket.quic.readKeeping
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.Job
@@ -59,6 +61,16 @@ class PublicPathAllocationTests {
         fun all(buffer: ReadBuffer) {
             bytes += buffer.remaining()
             buffer.position(buffer.limit())
+        }
+
+        /** Takes [count] of the bytes and leaves the rest unread. */
+        fun some(
+            buffer: ReadBuffer,
+            count: Int,
+        ) {
+            if (buffer.remaining() < count) fail("lent ${buffer.remaining()} B, fewer than the $count to take")
+            bytes += count
+            buffer.position(buffer.position() + count)
         }
     }
 
@@ -124,6 +136,59 @@ class PublicPathAllocationTests {
             val row = from.per(NEW_STREAMS.toLong())
             report("new stream per echo (open, writeAndFinish, suspend reads to the end), per stream", row)
             row.gate(NEW_CALLER_GATE, NEW_LOOP_GATE)
+        }
+
+    @Test
+    fun anEchoOnOneStreamWithKeepingReadsThatLeaveHalfForTheNext() =
+        measured { port ->
+            val connection = connect(port)
+            val (send, receive) = connection.openStream().getOrElse { fail("not opened: $it") }
+            val payload = payloadOf(ECHO)
+            val take = Take()
+
+            suspend fun one() {
+                payload.position(0)
+                if (send.write(payload) !== StreamWrite.Written) fail("the ping was not written")
+                // The whole reply in one piece, half of it left: the second read is lent what the first kept.
+                receive.readKeeping(atLeast = ReadAtLeast.of(ECHO)) { take.some(it, ECHO / 2) }.getOrElse { fail("the stream ended: $it") }
+                receive.readKeeping { take.some(it, ECHO / 2) }.getOrElse { fail("the stream ended: $it") }
+            }
+            repeat(ECHO_WARM_UP) { one() }
+            val from = Counters(Thread.currentThread().id)
+            val before = take.bytes
+            repeat(ECHOES) { one() }
+            if (take.bytes - before != ECHOES.toLong() * ECHO) fail("the keeping reads took ${take.bytes - before} B")
+            val row = from.per(ECHOES.toLong())
+            report("echo 64 B on one stream, write then two keeping reads of half the reply each, per echo", row)
+            send.finish()
+            row.gate(KEEPING_ECHO_CALLER_GATE, ECHO_LOOP_GATE)
+        }
+
+    @Test
+    fun aNewStreamPerEchoWithKeepingReadsToTheEnd() =
+        measured { port ->
+            val connection = connect(port)
+            val payload = payloadOf(ECHO)
+            val take = Take()
+
+            suspend fun one() {
+                val (send, receive) = connection.openStream().getOrElse { fail("not opened: $it") }
+                payload.position(0)
+                if (send.writeAndFinish(payload) !== StreamWrite.Written) fail("the request was not written")
+                while (true) {
+                    when (val read = receive.readKeeping { take.all(it) }.fold({ Unit }, { it })) {
+                        is ScopedRead.End.PeerFinished -> return
+                        is Unit -> Unit
+                        else -> fail("the echo ended with $read")
+                    }
+                }
+            }
+            repeat(NEW_WARM_UP) { one() }
+            val from = Counters(Thread.currentThread().id)
+            repeat(NEW_STREAMS) { one() }
+            val row = from.per(NEW_STREAMS.toLong())
+            report("new stream per echo (open, writeAndFinish, keeping reads to the end), per stream", row)
+            row.gate(KEEPING_NEW_CALLER_GATE, NEW_LOOP_GATE)
         }
 
     @Test
@@ -539,6 +604,13 @@ class PublicPathAllocationTests {
         const val ECHO_LOOP_GATE = 8.0
         const val NEW_CALLER_GATE = 2_950.0
         const val NEW_LOOP_GATE = 44.0
+
+        // The keeping read, a little over what JDK 21 on macOS measured: two reads per echo, the second lent what the
+        // first left, 760 B on the caller (one more parked read than the echo above), 0 on the loop; a new stream read
+        // to its end with keeping reads costs what the dropping reads do, 2,794 B and 38 B, the last block's return
+        // being the loop's cue to let the ended stream go.
+        const val KEEPING_ECHO_CALLER_GATE = 800.0
+        const val KEEPING_NEW_CALLER_GATE = 2_950.0
         const val DOWNLOAD_CALLER_GATE = 400.0
         const val DOWNLOAD_LOOP_GATE = 8.0
 

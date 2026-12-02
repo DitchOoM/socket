@@ -67,7 +67,12 @@ class CoreKeepingReadTests {
             // Nothing more was sent: the kept bytes alone do not run the block, and the passed deadline keeps them.
             assertSame<Any>(
                 ScopedRead.DeadlinePassed,
-                receive.readKeeping(ReadPolicy.Bounded(SHORT), ReadAtLeast.moreThan(3)) { fail("only the kept bytes") }.fold({ it }, { it }),
+                receive
+                    .readKeeping(
+                        ReadPolicy.Bounded(SHORT),
+                        ReadAtLeast.moreThan(3),
+                    ) { fail("only the kept bytes") }
+                    .fold({ it }, { it }),
             )
             cue.send(Send.Bytes(3, 5))
             assertContentEquals(count(0, 5), receive.keeping(ReadAtLeast.moreThan(3)) { it.takeAll() })
@@ -196,8 +201,8 @@ class CoreKeepingReadTests {
             assertIs<ScopedRead.End.ConnectionEnded>(
                 receive.readKeeping(atLeast = ReadAtLeast.of(13)) { fail("fewer than it needs") }.fold({ it }, { it }),
             )
-            assertContentEquals(count(3, 5), receive.keeping { it.take(2) })
-            assertContentEquals(count(5, 15), receive.keeping { it.takeAll() })
+            assertContentEquals(count(3, 5), receive.readKeeping { it.take(2) }.getOrElse { fail("the kept bytes are gone: $it") })
+            assertContentEquals(count(5, 15), receive.readKeeping { it.takeAll() }.getOrElse { fail("the rest is gone: $it") })
             assertIs<ScopedRead.End.ConnectionEnded>(receive.readKeeping { fail("bytes after the end") }.fold({ it }, { it }))
         }
 

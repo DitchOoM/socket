@@ -6,7 +6,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicStreamId
-import com.ditchoom.socket.quic.core.observe.Published
+import com.ditchoom.socket.quic.core.observe.Queue
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -61,20 +61,13 @@ internal enum class Owed { Yes, No }
  * one read: [next] moves past them by compare-and-set. What a read left of the bytes it took comes [back] and is the
  * next piece taken, by one read.
  */
-@Published
+@Queue
 internal class HeldStream(
     private val chunks: List<PlatformBuffer>,
     private val end: HeldEnd,
-    terminal: Owed = Owed.Yes,
 ) {
     /** The next chunk's index; [chunks].size once only the terminal is left, one past it once a read took that. */
-    private val next =
-        AtomicInt(
-            when (terminal) {
-                Owed.Yes -> 0
-                Owed.No -> chunks.size + 1
-            },
-        )
+    private val next = AtomicInt(0)
     private val front = AtomicReference<HeldFront>(HeldFront.None)
 
     fun take(): HeldTake {
@@ -122,13 +115,9 @@ internal class HeldStream(
     }
 
     /** A read left [rest] of the bytes it took: the next read takes them first. Freed when the stream was let go. */
-    fun back(rest: PlatformBuffer): Owed =
-        if (front.compareAndSet(HeldFront.None, HeldFront.Bytes(rest))) {
-            Owed.Yes
-        } else {
-            rest.freeIfNeeded()
-            Owed.No
-        }
+    fun back(rest: PlatformBuffer) {
+        if (!front.compareAndSet(HeldFront.None, HeldFront.Bytes(rest))) rest.freeIfNeeded()
+    }
 }
 
 /**
@@ -153,14 +142,7 @@ internal class HeldReads(
     fun back(
         stream: QuicStreamId,
         rest: PlatformBuffer,
-    ): Owed {
-        val one =
-            held.getOrElse(stream.id) {
-                rest.freeIfNeeded()
-                return Owed.No
-            }
-        return one.back(rest)
-    }
+    ) = held.getOrElse(stream.id) { return rest.freeIfNeeded() }.back(rest)
 
     fun owed(stream: QuicStreamId): Owed = held.getOrElse(stream.id) { return Owed.No }.owed()
 
