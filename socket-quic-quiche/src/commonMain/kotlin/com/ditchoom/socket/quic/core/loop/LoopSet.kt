@@ -29,16 +29,13 @@ import com.ditchoom.socket.quic.core.time.LoopClock
 import com.ditchoom.socket.quic.core.time.MonotonicClock
 import com.ditchoom.socket.quic.core.time.QuicheTime
 import com.ditchoom.socket.quic.core.time.WaitResolution
-import com.ditchoom.socket.quic.core.udp.Addressed
 import com.ditchoom.socket.quic.core.udp.BatchLimits
-import com.ditchoom.socket.quic.core.udp.NativeBytes
 import com.ditchoom.socket.quic.core.udp.NativeIo
 import com.ditchoom.socket.quic.core.udp.ReceiveBatch
 import com.ditchoom.socket.quic.core.udp.ReceiveBuffer
 import com.ditchoom.socket.quic.core.udp.SendBatch
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Runnable
-import kotlinx.coroutines.awaitAll
 import kotlin.concurrent.atomics.AtomicArray
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.time.Duration
@@ -130,16 +127,18 @@ internal class LoopSet(
         }
 
     /** Any thread: stops every loop; their connections end, and the set places no more. */
-    fun close() = stopLoops { Runnable { } }
+    fun close() {
+        stopLoops { Runnable { } }
+    }
 
     /**
-     * Stops every loop as [close] does, and returns once each started loop has stopped: every connection on it, a lingering
-     * one too, was freed, which wrote out its qlog and key log. For a process that exits next.
+     * Any thread: stops every loop as [close] does, and returns the handle that completes once each started loop has stopped,
+     * every connection on it, a lingering one too, freed.
      */
-    suspend fun closeAndJoin() {
+    fun stop(): LoopsStopped {
         val stopped = ArrayList<CompletableDeferred<Unit>>(size)
         stopLoops { CompletableDeferred<Unit>().also(stopped::add).let { done -> Runnable { done.complete(Unit) } } }
-        stopped.awaitAll()
+        return LoopsStopped(stopped)
     }
 
     private inline fun stopLoops(then: () -> Runnable) {
@@ -280,28 +279,3 @@ private const val RECEIVE_BATCH = 64
 /** The ready sockets one native wait reports: as many as the loop's ready-token array holds. */
 private const val READY_EVENTS = 256
 internal const val MAX_DATAGRAM = 1500
-
-/** The native memory a loop starts with, freed together if the start fails part way. */
-private class LoopAllocation(
-    private val factory: BufferFactory,
-) {
-    private val made = ArrayList<NativeBytes>()
-
-    /** [size] bytes, or [otherwise] when the factory's memory has no address. */
-    inline fun need(
-        size: Int,
-        otherwise: () -> Nothing,
-    ): NativeBytes =
-        when (val a = NativeBytes.of(factory.allocate(size))) {
-            is Addressed.Native -> a.bytes.also { made.add(it) }
-            is Addressed.NotAddressable -> otherwise()
-        }
-
-    fun all(): List<NativeBytes> = made
-
-    fun freed(answer: Placement): Placement {
-        made.forEach { it.free() }
-        made.clear()
-        return answer
-    }
-}
