@@ -40,6 +40,17 @@ internal fun encodeTraceLine(event: TraceEvent): String =
                 append(' ')
                 append(event.payloadHex)
             }
+            is TraceEvent.DgramOverwritten -> {
+                append(
+                    when (event.direction) {
+                        TraceDirection.In -> "DGRAM_IN_OVERWRITTEN "
+                        TraceDirection.Out -> "DGRAM_OUT_OVERWRITTEN "
+                    },
+                )
+                append(event.len)
+                append(' ')
+                append(encodeTracePath(event.path))
+            }
             is TraceEvent.State -> {
                 append("STATE ")
                 append(event.name)
@@ -167,6 +178,13 @@ internal fun decodeTraceLine(line: String): TraceEvent {
             } else {
                 TraceEvent.DgramIn(at, len, path, hex)
             }
+        }
+        // `v1` still: a datagram whose payload was overwritten is a line kind of its own, so a DGRAM_IN/DGRAM_OUT line
+        // always carries its bytes and a reader predating these fails the unknown-event branch below.
+        "DGRAM_IN_OVERWRITTEN", "DGRAM_OUT_OVERWRITTEN" -> {
+            val (lenStr, pathStr) = fields.split(' ', limit = 2)
+            val direction = if (eventName == "DGRAM_IN_OVERWRITTEN") TraceDirection.In else TraceDirection.Out
+            TraceEvent.DgramOverwritten(at, direction, lenStr.toInt(), decodeTracePath(pathStr))
         }
         "STATE" -> {
             val sp = fields.indexOf(' ')

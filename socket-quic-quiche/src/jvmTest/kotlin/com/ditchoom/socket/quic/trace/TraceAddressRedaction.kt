@@ -38,6 +38,7 @@ internal object TraceAddressRedaction {
         when (event) {
             is TraceEvent.DgramIn -> listOfNotNull(event.path?.let(::addressOf))
             is TraceEvent.DgramOut -> listOfNotNull(event.path?.let(::addressOf))
+            is TraceEvent.DgramOverwritten -> listOfNotNull(event.path?.let(::addressOf))
             is TraceEvent.PathState -> listOfNotNull(event.localHost?.let(::literal))
             is TraceEvent.OsNet -> event.facts.links.flatMap { link -> link.addresses.mapNotNull(::literal) }
             is TraceEvent.Error -> literalsIn(event.message)
@@ -72,6 +73,7 @@ internal object TraceAddressRedaction {
             when (event) {
                 is TraceEvent.DgramIn -> event.copy(path = event.path?.let(::rewrite))
                 is TraceEvent.DgramOut -> event.copy(path = event.path?.let(::rewrite))
+                is TraceEvent.DgramOverwritten -> event.copy(path = event.path?.let(::rewrite))
                 is TraceEvent.PathState -> event.copy(localHost = event.localHost?.let(::rewriteText))
                 is TraceEvent.OsNet ->
                     event.copy(

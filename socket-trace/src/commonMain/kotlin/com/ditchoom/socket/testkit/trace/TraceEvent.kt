@@ -91,6 +91,9 @@ enum class TraceMigrationOutcome {
     SwitchRejected,
 }
 
+/** Which way a datagram crossed this endpoint: arrived, or sent. */
+enum class TraceDirection { In, Out }
+
 /** Where a silent run stands: no run, growing, or verdict published. */
 enum class TraceSilencePhase { None, Building, Declared }
 
@@ -140,6 +143,20 @@ sealed interface TraceEvent {
         val len: Int,
         val path: TracePath?,
         val payloadHex: String,
+    ) : TraceEvent {
+        override fun toString(): String = encodeTraceLine(this)
+    }
+
+    /**
+     * A datagram that crossed the `UdpChannel` seam in [direction], recorded with its time, length and path, whose
+     * payload a flight recorder's shared payload memory overwrote before the trace was written. Observation: with no
+     * bytes there is nothing to inject or match, so replay reads it as a recording it cannot rebuild.
+     */
+    data class DgramOverwritten(
+        override val at: Duration,
+        val direction: TraceDirection,
+        val len: Int,
+        val path: TracePath?,
     ) : TraceEvent {
         override fun toString(): String = encodeTraceLine(this)
     }
@@ -413,7 +430,8 @@ sealed interface TraceEvent {
                 // already received. Replay drives the transport from the far side, so feeding one back
                 // in would be replaying our own reaction, not the input that caused it. QlogRefused is
                 // the same shape: a local filesystem fact, not something the far side caused.
-                is DgramOut, is State, is PathState, is Stats, is StreamLoss, is Migration, is Silence,
+                // DgramOverwritten carries no bytes, so even an arrival has nothing to inject.
+                is DgramOut, is DgramOverwritten, is State, is PathState, is Stats, is StreamLoss, is Migration, is Silence,
                 is QlogRefused, is TrafficSecretsRefused, is Drop, is TimerFired,
                 -> false
             }

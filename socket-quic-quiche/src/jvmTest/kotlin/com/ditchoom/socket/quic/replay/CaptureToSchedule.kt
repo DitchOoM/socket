@@ -48,6 +48,12 @@ internal class CaptureInputs(
 internal sealed interface ExtractionRefusal {
     data object TraceHoldsNoDatagramOfOurs : ExtractionRefusal
 
+    /** The trace in [file] holds [record], a datagram whose bytes were overwritten: it cannot be found in a capture. */
+    class TracePayloadOverwritten(
+        val file: File,
+        val record: TraceEvent.DgramOverwritten,
+    ) : ExtractionRefusal
+
     data class CaptureUnreadable(
         val file: File,
         val fault: PcapFault,
@@ -140,6 +146,8 @@ internal object CaptureToSchedule {
                 }
                 is TraceRead.Unreadable -> return Extraction.Refused(ExtractionRefusal.TraceLineUnreadable(inputs.trace, read.line))
             }
+        val gone = events.filterIsInstance<TraceEvent.DgramOverwritten>()
+        if (gone.isNotEmpty()) return Extraction.Refused(ExtractionRefusal.TracePayloadOverwritten(inputs.trace, gone.first()))
         val outs = events.filterIsInstance<TraceEvent.DgramOut>().map { TraceDatagram(it.at, hex(it.payloadHex)) }
         val ins = events.filterIsInstance<TraceEvent.DgramIn>().map { TraceDatagram(it.at, hex(it.payloadHex)) }
         if (outs.isEmpty()) return Extraction.Refused(ExtractionRefusal.TraceHoldsNoDatagramOfOurs)

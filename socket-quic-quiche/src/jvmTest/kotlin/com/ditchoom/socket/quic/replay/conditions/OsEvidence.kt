@@ -20,6 +20,11 @@ internal sealed interface Refusal {
     data object StartsWithoutNetwork : Refusal
 
     data object NoDatagram : Refusal
+
+    /** The recording holds [record], a datagram whose bytes were overwritten: its delay and loss cannot be read. */
+    class PayloadOverwritten(
+        val record: TraceEvent.DgramOverwritten,
+    ) : Refusal
 }
 
 /** What the OS said in a window, and the network the window starts on. */

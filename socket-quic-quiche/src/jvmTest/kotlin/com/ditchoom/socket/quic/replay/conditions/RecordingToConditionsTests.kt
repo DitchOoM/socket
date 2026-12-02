@@ -2,9 +2,11 @@ package com.ditchoom.socket.quic.replay.conditions
 
 import com.ditchoom.socket.InternetAccess
 import com.ditchoom.socket.NetworkState
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.testkit.osnet.CellularStatus
 import com.ditchoom.socket.testkit.osnet.OsLink
 import com.ditchoom.socket.testkit.osnet.OsNetworkFacts
+import com.ditchoom.socket.testkit.trace.TraceDirection
 import com.ditchoom.socket.testkit.trace.TraceEvent
 import com.ditchoom.socket.testkit.trace.TracePath
 import com.ditchoom.socket.transport.NetworkId
@@ -40,6 +42,16 @@ class RecordingToConditionsTests {
         at: Duration,
         n: Int,
     ) = TraceEvent.DgramIn(at, 40, path, "bb%04x".format(n))
+
+    /** A recording holding a datagram whose bytes were overwritten is refused as that condition, naming the record. */
+    @Test
+    fun aRecordingWithAnOverwrittenPayloadIsRefusedAsThatCondition() =
+        recordedBlocking {
+            val gone = TraceEvent.DgramOverwritten(300.milliseconds, TraceDirection.In, 40, path)
+            val events = listOf(TraceEvent.Net(0.milliseconds, up(wifi)), sent(0.milliseconds, 0), sent(250.milliseconds, 1), gone)
+            val refused = assertIs<Converted.Refused>(RecordingToConditions.convert("overwritten", "test", events))
+            assertEquals(gone, assertIs<Refusal.PayloadOverwritten>(refused.why).record)
+        }
 
     /**
      * An echo every 250 ms answered after 40 ms; Wi-Fi gone at 10 s while the echoes go on unanswered, and back at

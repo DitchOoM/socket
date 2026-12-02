@@ -83,6 +83,17 @@ final enum class com.ditchoom.socket.testkit.trace/FlightSide : kotlin/Enum<com.
     final fun values(): kotlin/Array<com.ditchoom.socket.testkit.trace/FlightSide> // com.ditchoom.socket.testkit.trace/FlightSide.values|values#static(){}[0]
 }
 
+final enum class com.ditchoom.socket.testkit.trace/TraceDirection : kotlin/Enum<com.ditchoom.socket.testkit.trace/TraceDirection> { // com.ditchoom.socket.testkit.trace/TraceDirection|null[0]
+    enum entry In // com.ditchoom.socket.testkit.trace/TraceDirection.In|null[0]
+    enum entry Out // com.ditchoom.socket.testkit.trace/TraceDirection.Out|null[0]
+
+    final val entries // com.ditchoom.socket.testkit.trace/TraceDirection.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.socket.testkit.trace/TraceDirection> // com.ditchoom.socket.testkit.trace/TraceDirection.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.socket.testkit.trace/TraceDirection // com.ditchoom.socket.testkit.trace/TraceDirection.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.socket.testkit.trace/TraceDirection> // com.ditchoom.socket.testkit.trace/TraceDirection.values|values#static(){}[0]
+}
+
 final enum class com.ditchoom.socket.testkit.trace/TraceMigrationOutcome : kotlin/Enum<com.ditchoom.socket.testkit.trace/TraceMigrationOutcome> { // com.ditchoom.socket.testkit.trace/TraceMigrationOutcome|null[0]
     enum entry AlreadyInProgress // com.ditchoom.socket.testkit.trace/TraceMigrationOutcome.AlreadyInProgress|null[0]
     enum entry BackendCannotMigrate // com.ditchoom.socket.testkit.trace/TraceMigrationOutcome.BackendCannotMigrate|null[0]
@@ -353,6 +364,28 @@ sealed interface com.ditchoom.socket.testkit.trace/TraceEvent { // com.ditchoom.
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.testkit.trace/TraceEvent.DgramOut.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.socket.testkit.trace/TraceEvent.DgramOut.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.socket.testkit.trace/TraceEvent.DgramOut.toString|toString(){}[0]
+    }
+
+    final class DgramOverwritten : com.ditchoom.socket.testkit.trace/TraceEvent { // com.ditchoom.socket.testkit.trace/TraceEvent.DgramOverwritten|null[0]
+        constructor <init>(kotlin.time/Duration, com.ditchoom.socket.testkit.trace/TraceDirection, kotlin/Int, com.ditchoom.socket.testkit.trace/TracePath?) // com.ditchoom.socket.testkit.trace/TraceEvent.DgramOverwritten.<init>|<init>(kotlin.time.Duration;com.ditchoom.socket.testkit.trace.TraceDirection;kotlin.Int;com.ditchoom.socket.testkit.trace.TracePath?){}[0]
+
+        final val at // com.ditchoom.socket.testkit.trace/TraceEvent.DgramOverwritten.at|{}at[0]
+            final fun <get-at>(): kotlin.time/Duration // com.ditchoom.socket.testkit.trace/TraceEvent.DgramOverwritten.at.<get-at>|<get-at>(){}[0]
+        final val direction // com.ditchoom.socket.testkit.trace/TraceEvent.DgramOverwritten.direction|{}direction[0]
+            final fun <get-direction>(): com.ditchoom.socket.testkit.trace/TraceDirection // com.ditchoom.socket.testkit.trace/TraceEvent.DgramOverwritten.direction.<get-direction>|<get-direction>(){}[0]
+        final val len // com.ditchoom.socket.testkit.trace/TraceEvent.DgramOverwritten.len|{}len[0]
+            final fun <get-len>(): kotlin/Int // com.ditchoom.socket.testkit.trace/TraceEvent.DgramOverwritten.len.<get-len>|<get-len>(){}[0]
+        final val path // com.ditchoom.socket.testkit.trace/TraceEvent.DgramOverwritten.path|{}path[0]
+            final fun <get-path>(): com.ditchoom.socket.testkit.trace/TracePath? // com.ditchoom.socket.testkit.trace/TraceEvent.DgramOverwritten.path.<get-path>|<get-path>(){}[0]
+
+        final fun component1(): kotlin.time/Duration // com.ditchoom.socket.testkit.trace/TraceEvent.DgramOverwritten.component1|component1(){}[0]
+        final fun component2(): com.ditchoom.socket.testkit.trace/TraceDirection // com.ditchoom.socket.testkit.trace/TraceEvent.DgramOverwritten.component2|component2(){}[0]
+        final fun component3(): kotlin/Int // com.ditchoom.socket.testkit.trace/TraceEvent.DgramOverwritten.component3|component3(){}[0]
+        final fun component4(): com.ditchoom.socket.testkit.trace/TracePath? // com.ditchoom.socket.testkit.trace/TraceEvent.DgramOverwritten.component4|component4(){}[0]
+        final fun copy(kotlin.time/Duration = ..., com.ditchoom.socket.testkit.trace/TraceDirection = ..., kotlin/Int = ..., com.ditchoom.socket.testkit.trace/TracePath? = ...): com.ditchoom.socket.testkit.trace/TraceEvent.DgramOverwritten // com.ditchoom.socket.testkit.trace/TraceEvent.DgramOverwritten.copy|copy(kotlin.time.Duration;com.ditchoom.socket.testkit.trace.TraceDirection;kotlin.Int;com.ditchoom.socket.testkit.trace.TracePath?){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.testkit.trace/TraceEvent.DgramOverwritten.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.testkit.trace/TraceEvent.DgramOverwritten.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.testkit.trace/TraceEvent.DgramOverwritten.toString|toString(){}[0]
     }
 
     final class Drop : com.ditchoom.socket.testkit.trace/TraceEvent { // com.ditchoom.socket.testkit.trace/TraceEvent.Drop|null[0]

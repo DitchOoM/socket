@@ -13,6 +13,7 @@ import com.ditchoom.socket.testkit.trace.EndedFlight
 import com.ditchoom.socket.testkit.trace.Evidence
 import com.ditchoom.socket.testkit.trace.FlightEvidence
 import com.ditchoom.socket.testkit.trace.FlightSide
+import com.ditchoom.socket.testkit.trace.TraceDirection
 import com.ditchoom.socket.testkit.trace.TraceEvent
 import com.ditchoom.socket.testkit.trace.TracePath
 import com.ditchoom.socket.testkit.trace.TraceSink
@@ -32,7 +33,8 @@ internal class FlightSize(
  * preallocated ring, and its payload into the loop's shared [FlightArena], allocating nothing. The recording is written
  * in the trace grammar of [com.ditchoom.socket.quic.trace.QuicTraceRecorder] (v1) only off that path: after a turn when
  * the connection's [TraceCapture] is on, and into any [TraceSink] on demand, so the existing trace tools and the
- * schedule replay read core recordings unchanged. Inside the connection only.
+ * schedule replay read core recordings unchanged. A datagram whose payload other writes to the arena reached is still
+ * written, as a [TraceEvent.DgramOverwritten] with its time, length and path. Inside the connection only.
  */
 @Confined
 internal class ConnFlight(
@@ -198,17 +200,16 @@ internal class ConnFlight(
                 continue
             }
             if (kind != FlightKind.DatagramIn && kind != FlightKind.DatagramOut) continue
-            val at = ring.aAt(i)
             val length = ring.lengthAt(i)
-            val hex =
-                when (val read = arena.hex(at, length)) {
-                    is ArenaRead.Hex -> read.text
-                    is ArenaRead.Overwritten -> continue
-                }
-            emitDatagram(kind, i, length, hex, emit)
+            when (val read = arena.hex(ring.aAt(i), length)) {
+                is ArenaRead.Hex -> emitDatagram(kind, i, length, read.text, emit)
+                is ArenaRead.Overwritten -> emit.emit(TraceEvent.DgramOverwritten(sinceOrigin(i), directionOf(kind), length, path))
+            }
         }
         return total
     }
+
+    private fun directionOf(kind: FlightKind) = if (kind == FlightKind.DatagramOut) TraceDirection.Out else TraceDirection.In
 
     private fun droppedAt(i: Int): TraceEvent.Drop {
         val id = ring.localAt(i)
