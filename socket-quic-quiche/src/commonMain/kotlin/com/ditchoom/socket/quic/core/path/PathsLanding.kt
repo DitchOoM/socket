@@ -75,7 +75,7 @@ internal class MoveLandings(
                 // quiche names the id it came back on; one the old path held and no longer uses is left to no path.
                 if (back.dcidSeq != landing.from.dcidSeq) q.retire(landing.from.dcidSeq)
                 costs.spend(landing.to.local)
-                silence.migrated(now)
+                silence.newPath(now)
                 Back.Home(Move.Settled(Linked(landing.from.local, back.dcidSeq)))
             }
             is MigrateOutcome.Rejected -> Back.Refused

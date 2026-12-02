@@ -34,7 +34,10 @@ private sealed interface Holding {
     ) : Holding
 }
 
-/** Which of a silence's moves was asked already: none, the default route's, or the standby link [id]'s. */
+/**
+ * Which of a silence's moves was asked already: none, the default route's, or the standby link [id]'s; or none is owed,
+ * as the carrying socket was reopened since ([Reopened]).
+ */
 @SingleOwner(owner = "edge/StandbyWatch.kt")
 private sealed interface Latch {
     data object None : Latch
@@ -46,6 +49,11 @@ private sealed interface Latch {
     class Standby(
         val silence: Long,
         val id: NetworkId,
+    ) : Latch
+
+    /** Silence [silence] was of a socket a reopen replaced: the reopened one is judged afresh, so no move is asked for it. */
+    class Reopened(
+        val silence: Long,
     ) : Latch
 }
 
@@ -129,7 +137,7 @@ internal class StandbyWatch(
      * What the silence [told] asks while [carried] carries. Onto the standby link while it is held and attached and
      * the default route carries, once per silence and standby link; else the default route's rebind, once per silence.
      * A standby link that detached, or attached as another network, since this silence asked for it is let go by
-     * [target], and the silence is asked about again.
+     * [target], and the silence is asked about again. A silence of a socket since reopened asks nothing.
      */
     fun onto(
         told: Told,
@@ -138,7 +146,7 @@ internal class StandbyWatch(
     ): Onto {
         val attached = attached()
         when (val l = latch) {
-            is Latch.None, is Latch.Default -> Unit
+            is Latch.None, is Latch.Default, is Latch.Reopened -> Unit
             is Latch.Standby ->
                 if (attached !is StandbyNow.Attached || attached.pin.id != l.id) {
                     latch = Latch.None
@@ -146,6 +154,8 @@ internal class StandbyWatch(
                 }
         }
         if (told.news !is PathNews.Silent) return Onto.Nothing
+        val reopened = latch
+        if (reopened is Latch.Reopened && reopened.silence == told.silences) return Onto.Nothing
         val onStandby =
             when (carried.pin) {
                 is SocketPin.Network -> true
@@ -154,19 +164,24 @@ internal class StandbyWatch(
         if (attached is StandbyNow.Attached && !onStandby) {
             return when (val l = latch) {
                 is Latch.Standby -> if (l.silence == told.silences) Onto.Nothing else asked(told, attached)
-                is Latch.None, is Latch.Default -> asked(told, attached)
+                is Latch.None, is Latch.Default, is Latch.Reopened -> asked(told, attached)
             }
         }
         return when (val l = latch) {
             is Latch.Default -> if (l.silence == told.silences) Onto.Nothing else Onto.DefaultRoute
             is Latch.Standby -> if (l.silence == told.silences) Onto.Nothing else Onto.DefaultRoute
-            is Latch.None -> Onto.DefaultRoute
+            is Latch.None, is Latch.Reopened -> Onto.DefaultRoute
         }
     }
 
     /** The default route's rebind was asked for silence [silence]. */
     fun rebound(silence: Long) {
         latch = Latch.Default(silence)
+    }
+
+    /** The carrying socket was asked to reopen while silence [silence] was the last declared: no move is owed for it. */
+    fun reopened(silence: Long) {
+        latch = Latch.Reopened(silence)
     }
 
     private fun asked(

@@ -101,10 +101,10 @@ internal class PathSilence(
     }
 
     /**
-     * The connection migrated at [now]: the new path is judged afresh. A run, an owed answer and the probe's backoff of
-     * the old path end, and the edge is told [PathNews.Answering] in this pass.
+     * The active path is new at [now], migrated to or reopened under the connection: it is judged afresh. A run, an owed
+     * answer and the probe's backoff of the old path end, and the edge is told [PathNews.Answering] in this pass.
      */
-    fun migrated(now: Nanos) {
+    fun newPath(now: Nanos) {
         quietSince = now.value
         owed = Owed.None
         interval = threshold.floor.nanos
