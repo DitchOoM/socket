@@ -77,7 +77,8 @@ class SelectorServerSocket(
         host: String?,
         backlog: Int,
     ): Flow<ClientSocket> {
-        // A named port binds host (default localhost), an unnamed one an ephemeral port on every interface.
+        // A named port binds host (default localhost), an unnamed one an ephemeral port on every interface that IPv4
+        // loopback clients reach (see bindEphemeralServerChannel).
         val server =
             withContext(Dispatchers.IO) {
                 val channel =

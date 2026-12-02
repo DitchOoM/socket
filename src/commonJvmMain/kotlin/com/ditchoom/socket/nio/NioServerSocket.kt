@@ -59,7 +59,7 @@ class NioServerSocket(
         backlog: Int,
     ): Flow<ClientSocket> {
         // The same address choice AsyncServerSocket makes: a named port binds host (default localhost),
-        // an unnamed one an ephemeral port on every interface.
+        // an unnamed one an ephemeral port on every interface that IPv4 loopback clients reach.
         val server =
             withContext(Dispatchers.IO) {
                 try {
