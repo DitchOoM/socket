@@ -1111,7 +1111,7 @@ jobs:
             :socket-quic:jvmTest :socket-quic:testDebugUnitTest :socket-quic:jsNodeTest :socket-quic:wasmJsNodeTest :socket-quic:linuxX64Test \
             :socket-quic-quiche:jvmProcessResources :socket-quic-quiche:lincheckTest \
             :socket-quic-quiche:testDebugUnitTest --tests 'com.ditchoom.socket.quic.core.edge.StubAndroidJarTests' \
-            :socket-quic-default:jvmTest \
+            :socket-quic-default:jsNodeTest :socket-quic-default:wasmJsNodeTest \
             :socket-quic:ktlintCheck :socket-quic-quiche:ktlintCheck :socket-quic-default:ktlintCheck \
             :socket-trace:jvmTest :socket-trace:testDebugUnitTest :socket-trace:jsNodeTest :socket-trace:wasmJsNodeTest :socket-trace:linuxX64Test :socket-trace:ktlintCheck \
             :socket-testkit:jvmTest :socket-testkit:testDebugUnitTest :socket-testkit:jsNodeTest :socket-testkit:wasmJsNodeTest :socket-testkit:linuxX64Test :socket-testkit:ktlintCheck \
@@ -1923,7 +1923,7 @@ jobs:
           HANG_DUMP=$!
           trap 'kill "$HANG_DUMP" 2>/dev/null || true' EXIT
           .github/scripts/gradle-retry.sh \
-            :jvmTest :network-monitor:jvmTest :socket-quic:jvmTest :socket-quic-default:jvmTest \
+            :jvmTest :network-monitor:jvmTest :socket-quic:jvmTest \
             :socket-trace:jvmTest :socket-testkit:jvmTest :socket-testsuite:jvmTest \
             :socket-http3:jvmTest :socket-webtransport:jvmTest :socket-udp:jvmTest \
             -PjvmTestLauncher=21 \
@@ -1944,7 +1944,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           set -euo pipefail
-          expected=":jvmTest :network-monitor:jvmTest :socket-quic:jvmTest :socket-quic-default:jvmTest :socket-trace:jvmTest :socket-testkit:jvmTest :socket-testsuite:jvmTest :socket-http3:jvmTest :socket-webtransport:jvmTest :socket-udp:jvmTest"
+          expected=":jvmTest :network-monitor:jvmTest :socket-quic:jvmTest :socket-trace:jvmTest :socket-testkit:jvmTest :socket-testsuite:jvmTest :socket-http3:jvmTest :socket-webtransport:jvmTest :socket-udp:jvmTest"
           grep -E 'TEST LAUNCHER ' /tmp/gradle-jdk21.log | sed -E 's/^[0-9TZ:.-]* *//' | sort -u
           for t in $expected; do
             if ! grep -qE "TEST LAUNCHER ${t}: JDK 21[.0-9+]*" /tmp/gradle-jdk21.log; then
