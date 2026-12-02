@@ -670,6 +670,8 @@ jobs:
         with:
           konan: "false"
           test-launcher-jdk: ${{ matrix.backend.test-launcher-jdk }}
+          # :socket-quic-quiche:jvmTest is finalized by jvmSimTest, which loads this run's simulation natives.
+          simulation-natives: required
 
       # `CoreActiveMoveEchoTests.aStreamEchoesAcrossAMoveToALoopbackAlias` migrates to a different local **address**
       # rather than a different port — the case closest to a real Wi-Fi↔cellular handoff, and the
