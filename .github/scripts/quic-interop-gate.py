@@ -731,6 +731,36 @@ class PeerChallengeNeverReachedOurOpenConnection:
         return NotMatched()
 
 
+class PeerChallengeLostBeforeUs:
+    """The runner failed a rebinding test only because a PATH_CHALLENGE of the peer's got no PATH_RESPONSE, while our
+    client exited 0 with every download verified: the decrypted captures show each unanswered challenge on the peer's
+    side of the link and never on ours (the simulator lost it), every challenge that did reach our side was answered
+    from it, and the peer sent at least one challenge that reached us (it was validating paths, RFC 9000 §8.2)."""
+
+    kind = "peer-challenge-lost-before-us"
+
+    def __init__(self, fields):
+        no_fields(self.kind, fields)
+
+    def match(self, test_evidence, peer_role):
+        runner = test_evidence.get("runner", {})
+        unanswered = runner.get("unanswered_path_challenge_data", [])
+        frames = test_evidence.get("wire_path_frames")
+        verified = runner.get("download_checks_passed", 0) > 0 and runner.get("download_checks_failed", 0) == 0
+        if peer_role != "server" or not unanswered or frames is None or not verified:
+            return NotMatched()
+        if test_evidence.get("exits", {}).get("client") != 0:
+            return NotMatched()
+        sent, reached, answered = (set(frames[k]) for k in ("peer_sent_challenges", "challenges_reached_us", "our_responses"))
+        lost = all(c in sent and c not in reached for c in unanswered)
+        if lost and reached and reached <= answered:
+            return Matched(
+                f"the runner's unanswered challenge(s) {', '.join(unanswered)} are on the peer's side of the link and "
+                f"never on ours; we answered all {len(reached)} challenge(s) that reached us; our client exited 0"
+            )
+        return NotMatched()
+
+
 class EndedBy(enum.Enum):
     """How a connection whose peer went missing ended: our idle timer expired (RFC 9000 §10.1), the peer's own
     report names the connection among those it gave up on (we then closed with the rest of the endpoint), or the
@@ -915,6 +945,7 @@ SIGNATURES = {
     s.kind: s
     for s in (
         PeerExceededStreamLimit,
+        PeerChallengeLostBeforeUs,
         PeerProcessDied,
         MigrationRefusedPeerForbids,
         MigrationOutOfIdsPeerRetiredNothing,
