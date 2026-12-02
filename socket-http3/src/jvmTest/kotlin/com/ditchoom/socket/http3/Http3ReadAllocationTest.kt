@@ -38,9 +38,9 @@ class Http3ReadAllocationTest {
         val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
         val perChunk =
             recordedBlocking {
-                repeat(WARM_UP) { readOne(reader) }
+                repeat(WARM_UP) { checkChunk(reader.nextFrame()) }
                 val before = threads.getThreadAllocatedBytes(Thread.currentThread().threadId())
-                repeat(MEASURED) { readOne(reader) }
+                repeat(MEASURED) { checkChunk(reader.nextFrame()) }
                 (threads.getThreadAllocatedBytes(Thread.currentThread().threadId()) - before).toDouble() / MEASURED
             }
         println("[http3 read allocation] %.1f bytes per %d-byte DATA chunk".format(perChunk, PAYLOAD))
@@ -61,10 +61,12 @@ class Http3ReadAllocationTest {
         }
     }
 
-    private suspend fun readOne(reader: Http3StreamReader) {
-        val frame = reader.nextFrame()
-        assertIs<Http3Frame.Data>(frame)
-        assertEquals(PAYLOAD, frame.payload.remaining())
+    // Allocates nothing: kotlin.test's assertIs and assertEquals allocate a type reference and boxed Ints unless the
+    // JIT inlines them, which it does not in a test JVM whose other tests made those calls megamorphic.
+    private fun checkChunk(frame: Http3Frame?) {
+        if (frame !is Http3Frame.Data || frame.payload.remaining() != PAYLOAD) {
+            throw AssertionError("not a $PAYLOAD-byte DATA chunk: $frame")
+        }
     }
 
     /** A stream that lends [frame] again each read, as the core lends its one buffer, and never ends. */
@@ -103,8 +105,8 @@ class Http3ReadAllocationTest {
         const val WARM_UP = 50_000
         const val MEASURED = 50_000
 
-        // Measured 400 to 512 as the JIT varies: the frame, its view of the lent bytes and the read's suspend frames.
-        // Half a chunk, so a copy of any chunk fails it.
+        // 512 with escape analysis off: the frame, its view of the lent bytes and the read's suspend frames; less as
+        // the JIT removes some. Half a chunk, so a copy of any chunk fails it.
         const val MAX_BYTES_PER_CHUNK = 600.0
 
         fun readerOf(stream: H3Stream): Http3StreamReader = Http3StreamReader(stream)
