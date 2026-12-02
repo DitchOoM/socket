@@ -60,12 +60,12 @@ internal class CoreReceiveStream(
         reading.compareAndSet(Reading.Gated, Reading.Open)
     }
 
-    override suspend fun readNext(policy: ReadPolicy): Any = next(policy, 1, Unread.Dropped)
+    override suspend fun readNext(policy: ReadPolicy): Any = next(policy, ReadWant.of(ReadAtLeast.Any, Unread.Dropped))
 
     override suspend fun readNextKeeping(
         policy: ReadPolicy,
         atLeast: ReadAtLeast,
-    ): Any = next(policy, atLeast.bytes, Unread.Kept)
+    ): Any = next(policy, ReadWant.of(atLeast, Unread.Kept))
 
     override fun readDone(bytes: ReadBuffer) = done(bytes, Unread.Dropped)
 
@@ -73,8 +73,7 @@ internal class CoreReceiveStream(
 
     private suspend fun next(
         policy: ReadPolicy,
-        need: Int,
-        unread: Unread,
+        want: ReadWant,
     ): Any {
         val inbox =
             when (val now = reading.load()) {
@@ -95,7 +94,7 @@ internal class CoreReceiveStream(
             }
         if (!half.isOpen()) raise(Raised.StreamClosed(id, QuicStreamSide.Read), QuicCloseCircumstance.Ended)
         val place = connection.placeOf(currentCoroutineContext())
-        return when (val next = inbox.next(deadlineOf(policy), place, need, unread)) {
+        return when (val next = inbox.next(deadlineOf(policy), place, want)) {
             is ReadNext.Lent -> next.bytes
             is ReadNext.Held -> next.bytes
             is ReadNext.Ended -> ended(next.end)

@@ -52,15 +52,14 @@ internal class ReadInbox(
     // ---- the caller ----
 
     /**
-     * Parks until the stream has [need] bytes in one piece, its end, or [bound]; after the connection's end, what it
-     * held for the stream.
+     * Parks until the stream has what the read [want]s in one piece, its end, or [bound]; after the connection's end,
+     * what it held for the stream.
      */
     suspend fun next(
         bound: Duration,
         place: CallerPlace,
-        need: Int,
-        unread: Unread,
-    ): ReadNext = connection.readNext(buffer, stream, bound, place, need, unread)
+        want: ReadWant,
+    ): ReadNext = connection.readNext(buffer, stream, bound, place, want)
 
     /** The read's block is done with [bytes], which [next] answered: see [ReadLend.done]. */
     fun done(
@@ -190,7 +189,7 @@ internal class ReadInbox(
         val bytes = buffer.bytes
         if (bytes.from == bytes.until) {
             bytes.holds(0, 0)
-        } else if (bytes.from + waiting.need > LentBytes.ROOM || LentBytes.ROOM - bytes.until < LentBytes.ROOM / 4) {
+        } else if (bytes.from + waiting.want.need > LentBytes.ROOM || LentBytes.ROOM - bytes.until < LentBytes.ROOM / 4) {
             if (bytes.from > 0) bytes.compact()
         }
         end = table.fill(stream, bytes, end)
@@ -198,7 +197,7 @@ internal class ReadInbox(
         val until = bytes.until
         val length = until - from
         val met = end
-        if (length < waiting.need) {
+        if (length < waiting.want.need) {
             return when (met) {
                 // A full buffer cannot happen here: a read needs no more than the buffer's room.
                 is ReadEnd.Open -> Retry.Again
@@ -206,7 +205,7 @@ internal class ReadInbox(
             }
         }
         letLeaseGo()
-        return when (buffer.lend(waiting, from, until, lentAs(waiting.unread, met))) {
+        return when (buffer.lend(waiting, from, until, lentAs(waiting.want.unread, met))) {
             Landed.First -> settledOr()
             // Its read was cancelled as they landed: the bytes are kept for the next read, the end after them.
             Landed.Late -> Retry.Again

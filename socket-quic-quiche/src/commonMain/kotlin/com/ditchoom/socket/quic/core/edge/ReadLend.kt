@@ -5,7 +5,8 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.core.conn.CallerPlace
 import com.ditchoom.socket.quic.core.observe.Landed
-import com.ditchoom.socket.quic.core.observe.OpMark
+import com.ditchoom.socket.quic.core.observe.OpId
+import com.ditchoom.socket.quic.core.observe.OpKind
 import com.ditchoom.socket.quic.core.observe.OpPlace
 import com.ditchoom.socket.quic.core.observe.Queue
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -25,21 +26,20 @@ internal class ReadLend(
 ) : ReadHoldCell() {
     val bytes = LentBytes(connection, stream)
 
-    /** The read [mark] parks, claiming its submit's record first, so the stages the loop records come after it. */
+    /** The read [id] parks, claiming its submit's record first, so the stages the loop records come after it. */
     suspend fun parked(
         bound: Duration,
         place: CallerPlace,
-        mark: OpMark,
-        need: Int,
-        unread: Unread,
+        id: OpId,
+        want: ReadWant,
     ): ReadNext =
         suspendCancellableCoroutine { caller ->
-            connection.ops.submitted(mark, stream.id) {
-                if (moved(ReadHold.Idle, ReadHold.Waiting(caller, bound, mark, need, unread))) {
+            connection.ops.submitted(id.of(OpKind.ScopedRead), stream.id) {
+                if (moved(ReadHold.Idle, ReadHold.Waiting(caller, bound, id, want))) {
                     inbox.scheduled(place)
                 } else {
                     // The buffer is not the loop's to lend: the read is answered without waiting.
-                    OpPlace.Refused.also { caller.resume(notIdle(need)) { _, answer, _ -> answer.freeUntaken() } }
+                    OpPlace.Refused.also { caller.resume(notIdle(want.need)) { _, answer, _ -> answer.freeUntaken() } }
                 }
             }
         }
@@ -110,7 +110,7 @@ internal class ReadLend(
             if (ended(waiting) == AtEnd.Moved) {
                 Landed.Late
             } else {
-                waiting.caller.resume(notIdle(waiting.need)) { _, answer, _ -> answer.freeUntaken() }
+                waiting.caller.resume(notIdle(waiting.want.need)) { _, answer, _ -> answer.freeUntaken() }
                 Landed.First
             }
         }
