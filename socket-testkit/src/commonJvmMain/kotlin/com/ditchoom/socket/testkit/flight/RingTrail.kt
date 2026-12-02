@@ -104,8 +104,12 @@ internal class RingTrail(
             val line = eventLine(times.get(slot), Step.entries[steps.get(slot)], threads.get(slot), threadIds.get(slot))
             if (stamps.get(slot) == seq + 1) kept.getOrPut(coroutine) { ArrayList() } += line
         }
-        // A body that started thousands of coroutines names its unfinished ones, wherever they started, before the ended.
-        val all = followed.map { it to it.last() }.sortedWith(compareBy({ (_, last) -> last.ended() }, { (coroutine, _) -> coroutine.id }))
+        // A body that started thousands of coroutines names its unfinished ones, wherever they started, then the ended ones
+        // newest first: the coroutine that ended just before a stall is the one a reader of the dump needs, not the first.
+        val all =
+            followed
+                .map { it to it.last() }
+                .sortedWith(compareBy({ (_, last) -> last.ended() }, { (coroutine, last) -> last.order(coroutine.id) }))
         if (all.size <= 1) return ResumesDump.Empty
         val now = System.nanoTime() - begun
         val text = StringBuilder()
@@ -151,6 +155,13 @@ internal sealed interface LastRead {
     /** Its thread kept writing it for every reread. */
     data object Unsettled : LastRead
 }
+
+/** Where a coroutine sorts among its kind: an unfinished one by [id], an ended one by its end, newest first. */
+private fun LastRead.order(id: Int): Long =
+    when (this) {
+        is LastRead.Settled -> if (step == Step.Ended) -at else id.toLong()
+        is LastRead.Unsettled -> id.toLong()
+    }
 
 /** Whether the coroutine's last event was its end; an unread one counts as unfinished. */
 private fun LastRead.ended(): Boolean =
