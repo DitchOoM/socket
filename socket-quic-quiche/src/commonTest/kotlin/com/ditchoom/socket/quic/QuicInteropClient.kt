@@ -10,6 +10,7 @@ import com.ditchoom.socket.HostResolver
 import com.ditchoom.socket.Resolution
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.quic.core.edge.OnSetupLane
+import com.ditchoom.socket.quic.core.edge.closeAndJoin
 import com.ditchoom.socket.quic.core.loop.Loops
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
