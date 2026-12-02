@@ -27,7 +27,7 @@ class QuicNativeMemoryRequiredExceptionTests {
         val message = e.message ?: ""
         assertTrue(message.contains("QuicByteStream.write on stream 4"), message)
         assertTrue(message.contains("requiresNativeMemoryBuffers=true"), message)
-        assertTrue(message.contains("QuicScope.bufferFactory"), message)
+        assertTrue(message.contains("QuicConnection.bufferFactory"), message)
         assertTrue(message.contains("BufferFactory.deterministic()"), message)
         assertTrue(message.contains("Nothing was sent"), message)
         val bufferType = buffer::class.simpleName ?: "ReadBuffer"

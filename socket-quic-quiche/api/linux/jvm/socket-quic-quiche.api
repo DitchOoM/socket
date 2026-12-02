@@ -1154,7 +1154,6 @@ public final class com/ditchoom/socket/quic/trace/QuicTraceRecorder {
 	public final fun networkCapability (Lcom/ditchoom/socket/MonitorCapability;)V
 	public final fun networkState (Lcom/ditchoom/socket/NetworkState;)V
 	public final fun observe (Lcom/ditchoom/socket/NetworkMonitor;Lkotlinx/coroutines/CoroutineScope;)Lkotlinx/coroutines/Job;
-	public final fun pathState (Lcom/ditchoom/socket/quic/QuicPathState;)V
 	public final fun qlogRefused (Ljava/lang/String;)V
 	public final fun record (Lcom/ditchoom/socket/testkit/trace/TraceEvent;)V
 	public final fun stats (Lcom/ditchoom/socket/quic/QuicPathStats;)V

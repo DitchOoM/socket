@@ -4,7 +4,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.managedMemoryAccess
 
 /**
- * Where a rejected outbound buffer was headed — the two data-plane writes a [QuicScope] offers.
+ * Where a rejected outbound buffer was headed — the two data-plane writes a [QuicConnection] offers.
  *
  * Sealed rather than a nullable stream id: a datagram has no stream, and `null` standing in for
  * "datagram" would be a meaning-carrying nullable.
@@ -27,7 +27,7 @@ sealed interface QuicWriteTarget {
  * peer never saw anything, nothing was enqueued to the engine, and the stream and connection are
  * exactly as they were. Contrast [QuicStreamException] (the peer aborted a stream) and
  * [QuicCloseException] (the connection ended). The fix is at the call site: allocate the buffer from
- * [QuicScope.bufferFactory] or `BufferFactory.deterministic()`, as [message] spells out.
+ * [QuicConnection.bufferFactory] or `BufferFactory.deterministic()`, as [message] spells out.
  *
  * Thrown by every quiche-backed connection on every platform, so the precondition is stated as a type
  * rather than as a `NullPointerException` deep in the driver.
@@ -72,7 +72,7 @@ class QuicNativeMemoryRequiredException(
                 "$where was handed a buffer without native memory ($situation), but this connection " +
                     "declares QuicCapabilities(requiresNativeMemoryBuffers=${capabilities.requiresNativeMemoryBuffers}): " +
                     "the QUIC engine reads the buffer's raw address and cannot take a heap buffer on any platform. " +
-                    "Nothing was sent. Allocate outbound buffers from QuicScope.bufferFactory (BufferFactory.network() " +
+                    "Nothing was sent. Allocate outbound buffers from QuicConnection.bufferFactory (BufferFactory.network() " +
                     "unless TransportConfig.bufferFactory overrode it) or BufferFactory.deterministic(), and free them " +
                     "once the write returns — e.g. bufferFactory.allocate(n).use { out -> …; stream.write(out) }.",
             )

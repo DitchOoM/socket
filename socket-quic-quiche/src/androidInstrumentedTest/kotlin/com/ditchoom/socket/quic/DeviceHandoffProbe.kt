@@ -856,15 +856,15 @@ private class ProbeStatus(
  *   thirty clean migrations proves #445 and says *nothing* about #447, while reading as if it had
  *   validated both. Field rates: ~18% for #445, #447 seen once.
  *
- * So the ledger records, per attempt, which [QuicPathState] leaf resolved it, and then answers the
+ * So the ledger records, per attempt, which path state resolved it, and then answers the
  * one question the deterministic suites cannot answer for a real network: **after a probe really
  * died, could this connection still migrate?**
  *
- * The verdict keys on [MigrationResult.Unmoved.Failed.NoSpareConnectionId] rather than on "a later
+ * The verdict keys on the `NoSpareConnectionId` failure rather than on "a later
  * attempt reached `Probing`", for the same reason [FailedProbeConnectionIdTestSuite] does not assert
  * "attempt N reports PathNotValidated": which failure a given attempt reports is timing, but whether
  * the connection can *ever* migrate again is not. It is also the conflation-robust signal —
- * `pathState` is a `StateFlow`, so a `Probing` can be conflated away, whereas `NoSpareConnectionId`
+ * the path feed is a `StateFlow`, so a `Probing` can be conflated away, whereas `NoSpareConnectionId`
  * is emitted *instead of* probing and is therefore never the state that got skipped.
  *
  * A run in which no probe ever went unanswered is reported **inconclusive**, out loud. That is the
@@ -941,8 +941,8 @@ private class MigrationLedger(
 
     /**
      * A terminal state with no `Probing` in front of it still counts as an attempt: `StateFlow`
-     * conflates, and the failures that never probe at all ([MigrationResult.Unmoved.Failed
-     * .NoSpareConnectionId] above all) are resolved before a probe is ever armed.
+     * conflates, and the failures that never probe at all (the `NoSpareConnectionId` failure
+     * above all) are resolved before a probe is ever armed.
      */
     private fun openAttempt() {
         if (attempt is Attempt.InFlight) return

@@ -3,11 +3,8 @@ package com.ditchoom.socket.quic
 import kotlin.time.Duration
 
 /**
- * How a connection ended, exhaustively. Each engine reports exactly one of these per connection, and
- * [QuicCloseException.end] carries it. [closeReason] is the coarser [QuicCloseReason] the connection's state reports.
- *
- * Every variant but [ReasonOnly] is reported by the run-to-completion core; [ReasonOnly] is reported by an engine
- * that records only the close reason.
+ * How a connection ended, exhaustively. The connection reports exactly one of these, and [QuicCloseException.end]
+ * carries it. [closeReason] is the coarser [QuicCloseReason] the connection's state reports.
  */
 sealed interface QuicConnectionEnd {
     /**
@@ -111,11 +108,6 @@ sealed interface QuicConnectionEnd {
     data class ServerCertificateRefused(
         val refusal: ServerCertificateRefusal,
     ) : QuicConnectionEnd
-
-    /** An engine that records only the close reason ended the connection with [reason]. */
-    data class ReasonOnly(
-        val reason: QuicCloseReason,
-    ) : QuicConnectionEnd
 }
 
 /** The frame a peer's CONNECTION_CLOSE blamed (RFC 9000 §19.19). */
@@ -144,7 +136,6 @@ val QuicConnectionEnd.closeReason: QuicCloseReason
             is QuicConnectionEnd.NoUsablePath -> QuicCloseReason.ByLocal(QuicError.NoViablePath)
             is QuicConnectionEnd.EarlyDataRejected -> QuicCloseReason.ByLocal(QuicError.NoError)
             is QuicConnectionEnd.ServerCertificateRefused -> QuicCloseReason.ByLocal(QuicError.CryptoError(refusal.tlsAlert))
-            is QuicConnectionEnd.ReasonOnly -> reason
             is QuicConnectionEnd.AccessDenied,
             is QuicConnectionEnd.SocketFailed, is QuicConnectionEnd.CallerFailed, is QuicConnectionEnd.LoopFailed,
             is QuicConnectionEnd.LoopStopped, is QuicConnectionEnd.NoErrorRecorded, is QuicConnectionEnd.Released,

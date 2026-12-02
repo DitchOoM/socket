@@ -23,7 +23,7 @@ import kotlin.concurrent.Volatile
  * other source; [allowEverySource] lifts it. Dropping (rather than withholding, as
  * [HoldbackDatagramChannel] does) is the right model here: the datagram is not late, it is gone.
  *
- * Wired in via [QuicPortBinding.Shared], the same production seam a demultiplexed port uses, so
+ * Handed to `serveQuic`, the same production seam a demultiplexed port uses, so
  * nothing about the server under test is test-only.
  *
  * Single-writer by construction: only the server's reader coroutine calls [receive], so the

@@ -79,11 +79,9 @@ internal fun checkCloseOf(refused: Throwable): CheckClose =
     when (refused) {
         is CertificateHashPinningException -> CheckClose.Refused(ServerCertificateRefusal.Pin(refused.failure))
         is ServerCertificateRejectedException -> CheckClose.Refused(ServerCertificateRefusal.Chain(refused.rejection))
-        is QuicCloseException -> if (refused.closeReason.isHandshakeBound()) CheckClose.Overdue else CheckClose.Abandoned
+        is ServerCheckOutlastedHandshake -> CheckClose.Overdue
         else -> CheckClose.Abandoned
     }
-
-private fun QuicCloseReason.isHandshakeBound(): Boolean = this is QuicCloseReason.ByLocal && error is QuicError.HandshakeTimeout
 
 /** The verifications' own close is not used: [verifyServerAfterHandshake] closes as the failure calls for. */
 private val CLOSED_BELOW: suspend () -> Unit = {}

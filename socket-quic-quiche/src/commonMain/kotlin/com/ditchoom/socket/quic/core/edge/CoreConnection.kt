@@ -16,7 +16,6 @@ import com.ditchoom.socket.quic.QuicConnectionIdentity
 import com.ditchoom.socket.quic.QuicConnectionState
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicFullHandshakeReason
-import com.ditchoom.socket.quic.QuicPathState
 import com.ditchoom.socket.quic.QuicResumptionOutcome
 import com.ditchoom.socket.quic.QuicSessionTicketState
 import com.ditchoom.socket.quic.QuicStatsRead
@@ -42,7 +41,6 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.selects.onTimeout
@@ -78,7 +76,6 @@ internal class CoreConnection(
 ) : CoroutineScope by scope {
     val state: StateFlow<QuicConnectionState> = edge.state
     val unreadAtClose: StateFlow<QuicUnreadAtClose> = edge.unread
-    val pathState: StateFlow<QuicPathState> = MutableStateFlow(QuicPathState.Original)
     val sessionTicket: StateFlow<QuicSessionTicketState> = edge.ticket
 
     /** Settled once the handshake completes, or for a server at its accepted 0-RTT, and kept after the connection closes. */

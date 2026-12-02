@@ -9,7 +9,7 @@ Cross-platform TCP + TLS with streaming, compression, and buffer pooling — sam
 
 | Concern | Without | With socket + buffer |
 |---------|---------|---------------------|
-| **Platform I/O** | Separate NIO, NWConnection, io_uring, net.Socket (and quiche per-platform for QUIC) | `ClientSocket.connect()` / `withQuicConnection()` |
+| **Platform I/O** | Separate NIO, NWConnection, io_uring, net.Socket (and quiche per-platform for QUIC) | `ClientSocket.connect()` / `connectQuic()` |
 | **TLS** | Configure SSLEngine, SecureTransport, OpenSSL, tls separately | `SocketOptions.tlsDefault()` |
 | **Buffer management** | Platform-specific ByteBuffer / NSData / Uint8Array | `ReadBuffer` / `WriteBuffer` everywhere via `BufferFactory` |
 | **Memory** | Manual pool or GC pressure | `BufferPool` with `withBuffer`, `BufferFactory.deterministic()` for I/O |
@@ -41,38 +41,40 @@ Find the latest versions on [Maven Central](https://central.sonatype.com/search?
 
 ### Sister module: `socket-quic`
 
-QUIC client and server live in a separate artifact so the core `socket` module stays small for TCP-only consumers. Same scope-based API shape, same buffer discipline:
+QUIC client and server live in a separate artifact so the core `socket` module stays small for TCP-only consumers. Same buffer discipline, and no outcome of a connect, open, read or write is an exception: each answers a typed result.
 
 ```kotlin
 dependencies {
-    implementation("com.ditchoom:socket-quic:<latest-version>")
+    implementation("com.ditchoom:socket-quic-default:<latest-version>")
 }
 
 // Client — handshake completes before the block runs; connection closes on block exit.
-withQuicConnection("example.com", 443, QuicOptions(alpnProtocols = listOf("h3"))) {
-    val stream = openStream()
-    stream.write(buf, 5.seconds)                        // zero-copy; you keep `buf` and free it
-    // Scoped read: your block gets the bytes, the buffer is released on every exit path.
-    val response = stream.read(5.seconds) { it.readString(it.remaining(), Charset.UTF8) }
-    stream.close()
-}
+connectQuic("example.com", 443, QuicOptions(alpnProtocols = listOf("h3"))) { connection ->
+    connection.openStream { stream ->
+        stream.send.writeAndFinish(buf)                 // the queue holds a copy; you keep `buf` and free it
+        // Scoped read: your block gets the bytes, the buffer is released on every exit path.
+        stream.receive.read { it.readString(it.remaining(), Charset.UTF8) }
+            .fold({ response -> response }, { noData -> "no response: $noData" })
+    }
+}.fold({ opened -> /* the block's value */ }, { notConnected -> /* Refused or Failed, typed */ })
 
 // Server — UDP socket bound for the block's lifetime.
-withQuicServer(port = 4433, tlsConfig = QuicTlsConfig(certChainPath, privKeyPath), quicOptions) {
-    connections {
-        val stream = acceptStream()
-        // … echo, multiplex, etc. …
+serveQuic(QuicTlsConfig(certChainPath, privKeyPath), quicOptions, port = 4433) { listener ->
+    listener.handleConnections { connection ->
+        connection.handleStreams { incoming ->
+            // … echo, etc. …
+        }
     }
 }
 ```
 
-Backed by quiche on every platform: JVM/Android (JNI on JDK ≤20, FFM on JDK 21+), quiche cinterop on Linux native, and quiche cinterop on Apple (client UDP rides `NWConnection` for path-migration awareness; the server uses a dual-stack POSIX UDP socket). JS/wasmJs throw `UnsupportedOperationException` (no raw UDP).
+Backed by quiche on every platform: JVM/Android (JNI on JDK ≤20, FFM on JDK 21+), quiche cinterop on Linux native, and quiche cinterop on Apple (client UDP rides `NWConnection` for path-migration awareness; the server uses a dual-stack POSIX UDP socket). tvOS, watchOS and JS/wasmJs have no QUIC: every connect and serve is refused with `QuicRefusal.NoQuicOnThisPlatform`.
 
-Each `QuicByteStream` has independent send/receive sides: `write()`/`read()` for bytes, `shutdownSend()` to half-close the send side (FIN) for request/response, and `reset(errorCode)` to abort both directions.
+Each `QuicStream` has independent send/receive sides: `send.write()` / `receive.read { … }` for bytes, `send.finish()` to half-close the send side (FIN) for request/response, `send.reset(code)` to abandon it and `receive.stop(code)` to ask the peer to stop sending.
 
-Buffer ownership is asymmetric, and the scoped `read(deadline) { … }` above exists so you do not have to hold it in your head: **`write` is zero-copy and takes no ownership** (you still own and free what you wrote), while **`read` transfers the buffer to you**. The scoped form returns a `ScopedReadResult` — `Data` (whatever your block computed), `End` (peer FIN) or `Reset` (peer abort) — and releases the buffer on every exit path, exception and cancellation included. The transferring `read(deadline): ReadResult` is still there for callers that genuinely keep the bytes; they must call `buffer.freeIfNeeded()`, and skipping it is never safe on any platform or factory (see #538). Unreliable datagrams (RFC 9221) are available via `sendDatagram()`/`receiveDatagram()` when `QuicOptions.datagrams` is set.
+Buffer ownership is asymmetric, and the scoped `read { … }` above exists so you do not have to hold it in your head: **`write` copies out of your buffer and takes no ownership** (you still own and free what you wrote), while **`read` lends you the stream's own buffer for the block** and releases it on every exit path, exception and cancellation included. The read answers a `ScopedRead`: your block's value, or why there was no data (`PeerFinished`, `PeerReset`, `ConnectionEnded`, `DeadlinePassed`). Unreliable datagrams (RFC 9221) are available via `connection.datagrams` when `QuicOptions.datagrams` is set.
 
-Allocate send buffers from the scope's `bufferFactory` (defaults to `BufferFactory.network()` — the native-memory factory QUIC needs on every backend) and pair them with `use { }`; the connection scope reclaims streams on exit, but buffers are yours to free. The requirement is a declared capability, not a platform quirk: `capabilities.requiresNativeMemoryBuffers` is `true` on every quiche backend, and a write handed a heap buffer (`BufferFactory.Default` on Linux native, `BufferFactory.managed()` anywhere) is rejected with a typed `QuicNativeMemoryRequiredException` before anything is sent.
+Allocate send buffers from the connection's `bufferFactory` (defaults to `BufferFactory.network()` — the native-memory factory QUIC needs on every backend) and pair them with `use { }`; the connection reclaims streams on exit, but buffers are yours to free. A datagram handed a heap buffer (`BufferFactory.Default` on Linux native, `BufferFactory.managed()` anywhere) is rejected with a typed `QuicNativeMemoryRequiredException` before anything is sent.
 
 #### Trace capture & retrace
 
@@ -87,7 +89,7 @@ val opts = QuicOptions(
     alpnProtocols = listOf("h3"),
     trace = QuicTraceCapture(sink = TraceSink { event -> synchronized(out) { out.appendLine(event.toString()) } }),
 )
-withQuicConnection("example.com", 443, opts) { /* … every packet is recorded … */ }
+connectQuic("example.com", 443, opts) { connection -> /* … every packet is recorded … */ }
 ```
 
 On a minified release build (R8/ProGuard, Android **or** JVM), the class names in `STATE`/`ERROR` lines are obfuscated — capture uses **qualified** names precisely so they can be mapped back afterward (no keep-rules; keep your `mapping.txt`). The `socket-quic-trace-tools` artifact retraces them offline:
@@ -102,19 +104,6 @@ val readable = TraceDeobfuscator.fromMapping(File("mapping.txt").readText())
 ```
 
 See the [Trace Capture & Retrace][trace-docs] guide for per-connection server sinks, the connectivity tap, and the full event model.
-
-#### Typed stream multiplexing
-
-`withQuicMux(..., codec) { … }` layers a `Codec<T>` over the connection so each stream exchanges typed messages instead of raw buffers:
-
-```kotlin
-withQuicMux("localhost", port, quicOptions, StringCodec) {
-    val conn = openBidirectional()
-    conn.send("hello")
-    val reply = conn.receive().first() // "echo: hello"
-    conn.close()
-}
-```
 
 #### HTTP/3 & WebTransport — `socket-http3`
 

@@ -738,9 +738,9 @@ private class Logger(
  * goes **unanswered**. So a walk in which every probe is answered proves #445 and says *nothing*
  * about #447 — while reading exactly as if it had validated both. This says so out loud instead.
  *
- * The verdict keys on [MigrationResult.Unmoved.Failed.NoSpareConnectionId] rather than on "a later
+ * The verdict keys on the `NoSpareConnectionId` failure rather than on "a later
  * attempt reached `Probing`": which failure a given attempt reports is timing, but whether the
- * connection can *ever* migrate again is not. It is also the conflation-robust signal — `pathState`
+ * connection can *ever* migrate again is not. It is also the conflation-robust signal — the path feed
  * is a `StateFlow`, so a `Probing` can be conflated away, whereas `NoSpareConnectionId` is emitted
  * *instead of* probing and is therefore never the state that got skipped.
  */

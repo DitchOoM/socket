@@ -168,24 +168,6 @@ data class DatagramOptions(
 }
 
 /**
- * Which to keep on an engine that cannot carry a QUIC datagram flow and inbound (peer-initiated)
- * streams on the same connection.
- */
-@Deprecated(
-    "No engine reads this: quiche — the QUIC engine on every platform, Apple included — and the " +
-        "browser WebTransport object all carry a datagram flow and inbound streams on the same " +
-        "connection, so there is nothing to choose between. Removed in 5.0.",
-    level = DeprecationLevel.WARNING,
-)
-enum class DatagramStreamConflictPolicy {
-    /** Keep the datagram flow. */
-    PreferDatagrams,
-
-    /** Keep inbound streams. */
-    PreferStreams,
-}
-
-/**
  * QUIC-specific transport configuration.
  *
  * Uses sealed interfaces for [congestionControl] and [pacing] so `when` expressions
@@ -253,7 +235,7 @@ data class QuicOptions(
      */
     val persistentStreams: Boolean = false,
     /**
-     * What [QuicScope.openStream] / [QuicScope.openUniStream] do when the peer's stream limit
+     * What [QuicConnection.openStream] / [QuicConnection.openSendStream] do when the peer's stream limit
      * (`initial_max_streams`, then its latest MAX_STREAMS) is reached — see [StreamOpenPolicy].
      *
      * Defaults to [StreamOpenPolicy.UntilClosed]: the open suspends until the peer raises the limit,
@@ -292,7 +274,7 @@ data class QuicOptions(
     val migration: MigrationPolicy = MigrationPolicy.Automatic,
     /**
      * Which [com.ditchoom.socket.NetworkMonitor] this connection observes — for
-     * [MigrationPolicy.Automatic], for [QuicScope.networkAtClose], and for the trace's NET/NET_CAP
+     * [MigrationPolicy.Automatic], for [NetworkAtClose], and for the trace's NET/NET_CAP
      * lines when [trace] asks for them. Resolved **once per connection** and shared by all three, so the
      * observation sequence they report indexes one stream rather than three unrelated ones.
      *
@@ -412,28 +394,10 @@ data class QuicOptions(
     val enableGrease: Boolean = true,
     /**
      * Unreliable DATAGRAM frame support (RFC 9221). Null (the default) leaves datagrams disabled,
-     * so [QuicScope.sendDatagram] throws and [QuicScope.maxDatagramSize] returns null. Set a
+     * so the connection carries none. Set a
      * [DatagramOptions] to advertise `max_datagram_frame_size` and enable the datagram queues.
      */
     val datagrams: DatagramOptions? = null,
-    /**
-     * Which to keep on an engine that cannot carry a datagram flow and inbound streams on the same
-     * connection — see [DatagramStreamConflictPolicy].
-     */
-    @Deprecated(
-        "No engine reads this: every engine carries a datagram flow and inbound streams on the same " +
-            "connection, so there is nothing to choose between. Removed in 5.0.",
-        level = DeprecationLevel.WARNING,
-    )
-    @Suppress("DEPRECATION")
-    val datagramStreamConflictPolicy: DatagramStreamConflictPolicy = DatagramStreamConflictPolicy.PreferDatagrams,
-    /** Whether to accept a server certificate flight above an Apple-specific size limit. */
-    @Deprecated(
-        "Read by no engine: the Apple QUIC server is quiche, the same as on every other platform, " +
-            "and applies no Apple-specific limit to the size of its certificate flight. Removed in 5.0.",
-        level = DeprecationLevel.WARNING,
-    )
-    val appleAllowOversizedServerCert: Boolean = false,
     /**
      * Opt-in deterministic-replay trace capture (RFC_DETERMINISTIC_SIMULATION.md §5). Null (the
      * default) disables capture and is byte-identical to the pre-capture path. Set a

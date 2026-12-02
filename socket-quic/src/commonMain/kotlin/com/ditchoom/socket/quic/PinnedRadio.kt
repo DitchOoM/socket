@@ -5,10 +5,10 @@ import kotlin.time.Duration
 
 /** Why a [MigrationPolicy.Pinned] connect was refused before any socket opened; [QuicRefusal.RadioNotPinnable] carries it. */
 sealed interface PinnedRadioRefusal {
-    /** This engine cannot pin a socket to the radio on this platform — see [EngineCapabilities.pinnableRadios]. */
+    /** This platform cannot pin a socket to the radio. */
     data object EngineCannotPin : PinnedRadioRefusal
 
-    /** The connection rides a port someone else owns ([QuicClientBinding.Shared]); its socket is not this connection's to pin. */
+    /** The connection rides a socket someone else owns; it is not this connection's to pin. */
     data object SharedPort : PinnedRadioRefusal
 }
 
@@ -54,24 +54,3 @@ class PinnedRadioUnavailableException(
             is PinnedRadioUnavailable.NotAttached, PinnedRadioUnavailable.NoPlatformContext -> null
         },
     )
-
-/**
- * Refuse a connect under [options] that this engine cannot pin, before anything is resolved or opened.
- * Every connect entry calls it — the racing entry before it resolves a name, and each engine's own
- * single-endpoint `connect` — so a direct engine call is refused the same way.
- */
-fun EngineCapabilities.requirePinnable(
-    binding: QuicClientBinding,
-    options: QuicOptions,
-) {
-    val radio =
-        when (val policy = options.migration) {
-            is MigrationPolicy.Pinned -> policy.radio
-            MigrationPolicy.Forbidden, MigrationPolicy.Manual, MigrationPolicy.Automatic -> return
-        }
-    if (radio !in pinnableRadios) throw notPinnable(radio, PinnedRadioRefusal.EngineCannotPin)
-    when (binding) {
-        QuicClientBinding.OwnSocket -> Unit
-        is QuicClientBinding.Shared -> throw notPinnable(radio, PinnedRadioRefusal.SharedPort)
-    }
-}

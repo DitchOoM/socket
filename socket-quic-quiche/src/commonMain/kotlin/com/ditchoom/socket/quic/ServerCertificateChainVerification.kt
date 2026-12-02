@@ -52,6 +52,11 @@ internal class HandshakeBudget(
     fun remaining(): Duration = (total - started.elapsedNow()).coerceAtLeast(Duration.ZERO)
 }
 
+/** The server's certificate chain was still being checked when the handshake's budget of [total] ran out. */
+internal class ServerCheckOutlastedHandshake(
+    val total: Duration,
+) : RuntimeException("QUIC handshake did not complete within $total: the server's certificate chain was still being checked")
+
 /** A platform trust store's answer for one chain. */
 internal sealed interface SystemTrustVerdict {
     data object Trusted : SystemTrustVerdict
@@ -102,10 +107,7 @@ internal suspend fun verifyServerCertificateChain(
                 true
             }
         if (judged == null) {
-            throw QuicCloseException(
-                QuicCloseReason.ByLocal(QuicError.HandshakeTimeout(budget.total)),
-                "QUIC handshake did not complete within ${budget.total}: the server's certificate chain was still being checked",
-            )
+            throw ServerCheckOutlastedHandshake(budget.total)
         }
     } catch (t: Throwable) {
         runCatching { closeConnection() }

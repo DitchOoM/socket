@@ -118,7 +118,6 @@ class ConnectionEndMappingTests {
             is QuicConnectionEnd.AccessDenied -> 17
             is QuicConnectionEnd.EarlyDataRejected -> 18
             is QuicConnectionEnd.ServerCertificateRefused -> 19
-            is QuicConnectionEnd.ReasonOnly -> -1
         }
 
     @Test
@@ -207,13 +206,5 @@ class ConnectionEndMappingTests {
         assertEquals(QuicCloseReason.ByLocal(QuicError.NoError), closeReasonOf(ConnEnd.ServerClosed))
         assertEquals(QuicCloseReason.ByLocal(QuicError.NoViablePath), closeReasonOf(ConnEnd.NoUsablePath))
         assertEquals(QuicCloseReason.Unspecified, closeReasonOf(ConnEnd.NetworkLost))
-    }
-
-    @Test
-    fun aCloseNamedOnlyByItsReasonReportsReasonOnly() {
-        val reason = QuicCloseReason.ByPeer(QuicError.ProtocolViolation)
-        val thrown = QuicCloseException(reason, QuicCloseCircumstance.Ended)
-        assertEquals(QuicConnectionEnd.ReasonOnly(reason), thrown.end)
-        assertSame(reason, thrown.closeReason)
     }
 }

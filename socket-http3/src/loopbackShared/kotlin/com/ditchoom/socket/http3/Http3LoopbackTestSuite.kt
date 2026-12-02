@@ -54,7 +54,7 @@ import kotlin.time.Duration.Companion.seconds
  * In-process HTTP/3 **loopback** suite: a real [withHttp3Connection] client talking to a minimal
  * HTTP/3 server ([Http3LoopbackServer]) we hand-roll from the same codecs, both ends over a real
  * [serveQuic] / [connectQuic] QUIC connection on `localhost`. This is the deterministic
- * end-to-end exercise the scripted [Http3ConnectionTests] (FakeQuicScope) and the gated
+ * end-to-end exercise the scripted [Http3ConnectionTests] and the gated
  * [Http3PublicEndpointInteropTests] (real internet) can't be: it proves request → HEADERS/DATA →
  * half-close → response HEADERS/DATA → FIN over genuine QUIC streams, with no network dependency.
  *

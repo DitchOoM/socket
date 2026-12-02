@@ -213,27 +213,29 @@ class QuicErrorTests {
 
     @Test
     fun quicCloseException_isSocketClosedException_andCarriesError() {
-        val ex = QuicCloseException(QuicCloseReason.ByLocal(QuicError.ProtocolViolation), "boom")
+        val ex = QuicCloseException(QuicConnectionEnd.ByLocal(QuicError.ProtocolViolation), QuicCloseCircumstance.Ended)
         // Caught uniformly with TCP/TLS connection-lost errors...
         assertIs<SocketClosedException>(ex)
         // ...while the structured protocol reason survives the throw.
         assertIs<QuicError.ProtocolViolation>(ex.quicError)
-        // ...and the human message is enriched with the typed reason + hex code (no stringly parsing
-        // needed — closeReason stays the source of truth; this is only the rendering).
-        assertEquals("boom [local: ProtocolViolation (0xa)]", ex.message)
+        // ...and the message renders the typed reason and its hex code; closeReason stays the source of truth.
+        assertEquals("connection closed [local: ProtocolViolation (0xa)]", ex.message)
     }
 
     @Test
     fun quicCloseException_keepsWhichSideClosedTheConnection() {
-        // The same error code, thrown for opposite reasons. Before the exception carried a reason,
-        // these two were indistinguishable once caught — and "we sent a bad frame" vs "the peer
-        // rejected ours" have opposite fixes (#437).
-        val byPeer = QuicCloseException(QuicCloseReason.ByPeer(QuicError.ProtocolViolation), "connection closed")
-        val byLocal = QuicCloseException(QuicCloseReason.ByLocal(QuicError.ProtocolViolation), "connection closed")
+        // The same error code, thrown for opposite reasons: "we sent a bad frame" and "the peer rejected ours" have
+        // opposite fixes.
+        val byPeer =
+            QuicCloseException(
+                QuicConnectionEnd.ByPeer(QuicError.ProtocolViolation, QuicCloseFrameType.NotNamed, ""),
+                QuicCloseCircumstance.Ended,
+            )
+        val byLocal = QuicCloseException(QuicConnectionEnd.ByLocal(QuicError.ProtocolViolation), QuicCloseCircumstance.Ended)
 
         assertEquals(QuicCloseReason.ByPeer(QuicError.ProtocolViolation), byPeer.closeReason)
         assertEquals(QuicCloseReason.ByLocal(QuicError.ProtocolViolation), byLocal.closeReason)
-        // The error alone cannot tell them apart — which is exactly why it is not the thing to branch on.
+        // The error alone cannot tell them apart, which is why it is not the thing to branch on.
         assertEquals(byPeer.quicError, byLocal.quicError)
         // The rendering says the side too, so a device log line is self-sufficient.
         assertEquals("connection closed [peer: ProtocolViolation (0xa)]", byPeer.message)
@@ -241,34 +243,19 @@ class QuicErrorTests {
     }
 
     @Test
-    fun quicCloseException_cleanShutdown_doesNotAppendNoError() {
-        // A clean close carries NoError; appending "[NoError]" would be noise, so the bare message wins.
-        val ex = QuicCloseException(QuicCloseReason.Graceful, "connection closed")
-        assertEquals("connection closed", ex.message)
-        assertEquals(QuicError.NoError, ex.quicError)
-    }
-
-    @Test
     fun quicCloseException_unexplainedTeardown_saysSo() {
-        // No CONNECTION_CLOSE, no timeout — the case the old nullable error reported as a clean
-        // shutdown. It folds to NoError for callers reading the code, and says "unexplained" in the
-        // message, so a log line does not read as a polite goodbye.
-        val ex = QuicCloseException(QuicCloseReason.Unspecified, "connection closed")
+        // No CONNECTION_CLOSE and no timeout: it folds to NoError for callers reading the code, and says "unexplained" in
+        // the message, so a log line does not read as a polite goodbye.
+        val ex = QuicCloseException(QuicConnectionEnd.NetworkLost, QuicCloseCircumstance.Ended)
         assertEquals("connection closed [unexplained]", ex.message)
         assertEquals(QuicError.NoError, ex.quicError)
     }
 
-    @Suppress("DEPRECATION")
     @Test
-    fun quicCloseException_bareErrorConstructor_isHonestAboutWhatItCannotKnow() {
-        // A site holding only an error computed it locally...
-        assertEquals(
-            QuicCloseReason.ByLocal(QuicError.ProtocolViolation),
-            QuicCloseException(QuicError.ProtocolViolation, "boom").closeReason,
-        )
-        // ...and NoError named no failure at all, so it becomes Unspecified rather than claiming a
-        // NO_ERROR close was exchanged when the caller never saw one.
-        assertEquals(QuicCloseReason.Unspecified, QuicCloseException(QuicError.NoError, "closed").closeReason)
+    fun quicCloseException_closeWithNoError_doesNotAppendNoError() {
+        val ex = QuicCloseException(QuicConnectionEnd.ServerClosed, QuicCloseCircumstance.Ended)
+        assertEquals("connection closed", ex.message)
+        assertEquals(QuicError.NoError, ex.quicError)
     }
 
     // --- describe(): human rendering of the exhaustive type ---

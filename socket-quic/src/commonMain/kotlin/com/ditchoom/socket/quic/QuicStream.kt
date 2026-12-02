@@ -326,8 +326,7 @@ sealed interface StreamWrite {
  */
 sealed interface IncomingStreams {
     /**
-     * [Refuse] on a client and [Accept] with its defaults on a server: the default. The legacy `QuicScope` entry points
-     * read it as [Accept] on both sides.
+     * [Refuse] on a client and [Accept] with its defaults on a server: the default.
      */
     data object ByRole : IncomingStreams
 

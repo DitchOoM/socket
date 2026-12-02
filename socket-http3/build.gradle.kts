@@ -27,7 +27,7 @@ repositories {
 
 // HTTP/3 layer on top of :socket-quic — the frame + QPACK codecs, the stream reader,
 // and the Http3Connection client. Pure Kotlin (no platform actuals of its own); it
-// rides on :socket-quic's multiplatform QuicScope/QuicByteStream.
+// rides on :socket-quic's multiplatform QuicConnection and its streams.
 //
 // Targets mirror :socket-quic's host-gated matrix exactly: because commonMain
 // `api`-depends on :socket-quic, both modules must expose the SAME target set per host
@@ -104,11 +104,11 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             api(project(":socket-quic"))
-            // The withQuicConnection/withQuicServer entrypoints that WithHttp3* call live in
+            // The connectQuic/serveQuic entrypoints that WithHttp3* call live in
             // :socket-quic-default (which selects the per-platform engine: quiche on
-            // jvm/android/linux/macOS/iOS, Unsupported on tvOS/watchOS and js/wasm). It transitively
+            // jvm/android/linux/macOS/iOS, a typed refusal on tvOS/watchOS and js/wasm). It transitively
             // contributes the quiche backend (+ root :socket BoringSSL) on jvm/linux. implementation,
-            // not api: withQuic* are called internally; no :socket-quic-default type is in http3's API.
+            // not api: connectQuic/serveQuic are called internally; no :socket-quic-default type is in http3's API.
             implementation(project(":socket-quic-default"))
             api(libs.buffer)
             api(libs.buffer.flow)

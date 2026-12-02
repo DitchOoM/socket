@@ -36,8 +36,7 @@ import kotlin.time.Duration
  * The constructor is public so layers built on top of this module (e.g. the HTTP/3
  * client in `:socket-http3`) can wrap a [ByteStream] with a known [streamId] — most
  * usefully to fabricate scripted streams in their tests. Production code obtains
- * instances from [QuicScope.openStream]/[openUniStream]/[acceptStream], not by
- * constructing them directly.
+ * instances from a connection, not by constructing them directly.
  *
  * [origin] says whether what arrives on the stream can be a 0-RTT replay. Reads of a
  * [QuicStreamOrigin.Early] stream wait for the handshake to be confirmed unless [markReplaySafe] is called.
@@ -138,10 +137,10 @@ class QuicByteStream(
      * partial; re-enter for the remainder, or use `writeFully`).
      *
      * ### Buffer requirement
-     * Where the connection's [QuicScope.capabilities] declares
+     * Where the connection declares
      * [QuicCapabilities.requiresNativeMemoryBuffers], [buffer] must be backed by native memory — every
      * quiche-backed connection, on every platform, hands the buffer's raw address to the engine.
-     * Allocate from [QuicScope.bufferFactory] (or `BufferFactory.deterministic()`); a
+     * Allocate from [QuicConnection.bufferFactory] (or `BufferFactory.deterministic()`); a
      * `BufferFactory.Default` buffer satisfies this on the JVM (direct) but **not** on Linux
      * Kotlin/Native (managed `ByteArray`), which is why the requirement is a capability rather than a
      * platform fact.

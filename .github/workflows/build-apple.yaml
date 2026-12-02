@@ -347,7 +347,7 @@ jobs:
   # `link` job uploads. iosSimulatorArm64Test runs the quiche loopback for real (it embeds its certs,
   # so it works standalone); the H3/WebTransport suites self-skip on the standalone sim (no
   # testcerts/ cwd). tvOS/watchOS have no quiche target
-  # → UnsupportedQuicEngine, so their QUIC suites skip cleanly.
+  # (every connect and serve is refused), so their QUIC suites skip cleanly.
   # NOT continue-on-error: a real Apple test failure must stay red.
   kn-tests:
     name: "K/N ${{ matrix.shard.name }}"
@@ -420,7 +420,7 @@ jobs:
             prCache: "ios-sim"
             prCacheSave: "1"
           # tvOS and watchOS split apart: together they were 791-833s, the second-longest lane.
-          # Neither has a quiche target (→ UnsupportedQuicEngine), so their QUIC suites skip
+          # Neither has a quiche target (QUIC is refused there), so their QUIC suites skip
           # cleanly and what remains is mostly compile time, which parallelises well.
           - name: "tvOS simulator"
             requireAllTests: ""

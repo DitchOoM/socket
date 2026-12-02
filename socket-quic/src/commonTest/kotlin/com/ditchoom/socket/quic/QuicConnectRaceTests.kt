@@ -80,14 +80,12 @@ class QuicConnectRaceTests {
     /** One connection the scripted engine minted, so the script can tell it was closed. */
     private class Dialled(
         val endpoint: QuicEndpoint,
-        private val delegate: MockQuicConnection = MockQuicConnection(),
-    ) : QuicScope by delegate {
+    ) {
         var closeCalls = 0
             private set
 
-        override suspend fun close(error: QuicError) {
+        fun close() {
             closeCalls++
-            delegate.close(error)
         }
     }
 
@@ -109,13 +107,12 @@ class QuicConnectRaceTests {
 
         /** The racer over this engine's single-endpoint connect. */
         suspend fun connectRacing(
-            binding: QuicClientBinding,
             peer: QuicPeer,
             quicOptions: QuicOptions,
             transport: TransportConfig,
             timeout: Duration,
-        ): QuicRacedConnect<QuicScope> =
-            peer.raceCandidates(transport, close = { late: QuicScope -> late.close() }) { endpoint ->
+        ): QuicRacedConnect<Dialled> =
+            peer.raceCandidates(transport, close = { late: Dialled -> late.close() }) { endpoint ->
                 connect(endpoint, peer.serverName, quicOptions)
             }
 
@@ -123,7 +120,7 @@ class QuicConnectRaceTests {
             endpoint: QuicEndpoint,
             serverName: String,
             quicOptions: QuicOptions,
-        ): QuicScope {
+        ): Dialled {
             startedAt += scope.testScheduler.currentTime
             dialled += endpoint
             identities += serverName
@@ -132,8 +129,8 @@ class QuicConnectRaceTests {
                 is Answer.Fails -> {
                     delay(answer.after)
                     throw QuicCloseException(
-                        QuicCloseReason.ByLocal(QuicError.ConnectionRefused),
-                        "no QUIC endpoint at $endpoint",
+                        QuicConnectionEnd.ByLocal(QuicError.ConnectionRefused),
+                        QuicCloseCircumstance.HandshakeFailed,
                     )
                 }
                 is Answer.Completes -> delay(answer.after)
@@ -144,8 +141,8 @@ class QuicConnectRaceTests {
                     delay(answer.after)
                     // unknown_ca (48), exactly as quiche reports a TLS alert through a CRYPTO_ERROR.
                     throw QuicCloseException(
-                        QuicCloseReason.ByLocal(QuicError.CryptoError(48)),
-                        "the peer's certificate is not trusted",
+                        QuicConnectionEnd.ByLocal(QuicError.CryptoError(48)),
+                        QuicCloseCircumstance.HandshakeFailed,
                     )
                 }
             }
@@ -159,11 +156,10 @@ class QuicConnectRaceTests {
         vararg script: Pair<QuicEndpoint, Answer>,
         pacing: ConnectPacing = ConnectPacing.Staggered.RECOMMENDED,
         serverName: String = "peer.example",
-    ): Pair<QuicRacedConnect<QuicScope>, ScriptedEngine> {
+    ): Pair<QuicRacedConnect<Dialled>, ScriptedEngine> {
         val engine = ScriptedEngine(this, script.toMap())
         val peer = QuicPeer.Candidates(script.map { it.first }, serverName)
         return engine.connectRacing(
-            QuicClientBinding.OwnSocket,
             peer,
             options,
             TransportConfig(connectPacing = pacing),
@@ -173,7 +169,7 @@ class QuicConnectRaceTests {
 
     private fun assertNothingLeaked(
         engine: ScriptedEngine,
-        winner: QuicRacedConnect<QuicScope>,
+        winner: QuicRacedConnect<Dialled>,
     ) {
         val expected = listOf((winner.candidateRace as QuicCandidateRace.Raced).winner)
         assertEquals(
@@ -316,7 +312,6 @@ class QuicConnectRaceTests {
             val thrown =
                 assertFailsWith<QuicCloseException> {
                     engine.connectRacing(
-                        QuicClientBinding.OwnSocket,
                         QuicPeer.Candidates(listOf(v6(1), v4(2)), "peer.example"),
                         options,
                         TransportConfig(connectPacing = ConnectPacing.Staggered(250.milliseconds)),
@@ -344,7 +339,6 @@ class QuicConnectRaceTests {
                 )
             assertFailsWith<QuicRefusedException> {
                 engine.connectRacing(
-                    QuicClientBinding.OwnSocket,
                     QuicPeer.Candidates(listOf(v6(1), v4(2)), "peer.example"),
                     options,
                     TransportConfig(),
@@ -369,7 +363,6 @@ class QuicConnectRaceTests {
             val engine = ScriptedEngine(this, mapOf(only to Answer.Completes(120.milliseconds)))
             val connection =
                 engine.connectRacing(
-                    QuicClientBinding.OwnSocket,
                     QuicPeer.Candidates(listOf(only), "peer.example"),
                     options,
                     TransportConfig(),
@@ -391,7 +384,6 @@ class QuicConnectRaceTests {
             val thrown =
                 assertFailsWith<QuicCloseException> {
                     engine.connectRacing(
-                        QuicClientBinding.OwnSocket,
                         QuicPeer.Candidates(listOf(v6(1), v4(2)), "peer.example"),
                         options,
                         TransportConfig(),
@@ -427,7 +419,6 @@ class QuicConnectRaceTests {
             val a =
                 async {
                     aliceEngine.connectRacing(
-                        QuicClientBinding.OwnSocket,
                         QuicPeer.Candidates(bob, "bob"),
                         options,
                         config,
@@ -437,7 +428,6 @@ class QuicConnectRaceTests {
             val b =
                 async {
                     bobEngine.connectRacing(
-                        QuicClientBinding.OwnSocket,
                         QuicPeer.Candidates(alice, "alice"),
                         options,
                         config,

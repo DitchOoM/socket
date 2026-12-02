@@ -10,7 +10,7 @@ import com.ditchoom.socket.TransportConfig
  * is the transport-*agnostic* single-byte-stream surface a protocol library binds to, a
  * [SessionTransport] is the transport-*specific* surface a power user reaches for when they need the
  * connection's full multiplexing power. The session type [S] is deliberately transport-specific —
- * `QuicScope` has datagrams + migration, `WebTransportSession` has session close codes and uni/bidi
+ * `QuicConnection` has datagrams + standby links, `WebTransportSession` has session close codes and uni/bidi
  * stream typing — because forcing them into one interface would either lie (stubbed capabilities) or
  * collapse to a uselessly-small common denominator. Capability differences stay expressed *by type*.
  *
@@ -19,7 +19,7 @@ import com.ditchoom.socket.TransportConfig
  * and [close] tears it down. The scoped ergonomic (`withX { }`) is then not a separate hand-written
  * API per transport but the [use] extension over this pair — establish, run the block, close in a
  * `finally`. This is the single home for the held→scoped bridge that the existing
- * `withQuicConnection { }` (scoped) and `webTransportSupport().connect(url)` (held) shapes are the two
+ * `connectQuic(host, port, options) { }` (scoped) and `webTransportSupport().connect(url)` (held) shapes are the two
  * ends of; a future WebSocket session transport supplies [establish]/[close] and gets [use] for free.
  *
  * The [Transport] single-stream projection of a multiplexed transport is built *from* a

@@ -177,11 +177,10 @@ class CoreOptionRefusalTests {
 
     /**
      * Every [QuicOptions] property is accounted for below: decided by [verdictOn] (refused for some value), honoured by
-     * the core's setup, or inert because it is deprecated and read by no engine. A property added to [QuicOptions] fails
-     * here until it is placed.
+     * the core's setup. A property added to [QuicOptions] fails here until it is placed.
      */
     @Test
-    fun everyQuicOptionsPropertyIsPlacedAsDecidedHonouredOrInert() {
+    fun everyQuicOptionsPropertyIsPlacedAsDecidedOrHonoured() {
         val decided = setOf("migration", "streamOpenPolicy", "standbyLink", "trace")
         val honoured =
             setOf(
@@ -215,12 +214,11 @@ class CoreOptionRefusalTests {
                 "incomingStreams",
                 "abortCodes",
             )
-        val inert = setOf("datagramStreamConflictPolicy", "appleAllowOversizedServerCert")
         val declared =
             QuicOptions::class.java.declaredFields
                 .map { it.name }
                 .filter { it != "Companion" }
                 .toSet()
-        assertEquals(declared, decided + honoured + inert, "options not placed, or placed but gone")
+        assertEquals(declared, decided + honoured, "options not placed, or placed but gone")
     }
 }
