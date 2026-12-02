@@ -773,7 +773,14 @@
       "keyupdate": "unsupported",
       "longrtt": "pass",
       "multiplexing": "pass",
-      "rebind-addr": "pass",
+      "rebind-addr": {
+        "flaky": {
+          "why": "peer and simulator: the first rebinding fell inside xquic's slow start (281 and 333 ms after our first Initial; the client's start-up time varies by runner, and the rebinding comes 1 s after the simulator's start), and the simulator's full 25-packet queue dropped xquic's first PATH_CHALLENGE to the new address (in the server-side capture, not the client-side one); xquic challenged again 0.7 s later, our client answered that and every other challenge and downloaded the file, and the runner fails any challenge without a response (run 46805783156, attempt 1 and retry)",
+          "signature": {
+            "kind": "peer-challenge-to-new-address-lost"
+          }
+        }
+      },
       "rebind-port": "pass",
       "resumption": "pass",
       "retry": "pass",
@@ -817,19 +824,37 @@
     "lsquic": {
       "active-migration": {
         "flaky": {
-          "why": "peer: the lsquic server crashed (SIGSEGV, exit 139) right after our first move in one run; passed in the other",
+          "why": "peer: the lsquic server crashed (SIGSEGV, exit 139) right after our first move in one run; passed in the other; or peer and simulator: at our fourth move lsquic's one PATH_CHALLENGE to our new port was lost in the simulator's full queue and never repeated, lsquic sent its PATH_RESPONSE there and kept sending to the old port although our non-probing packets came from the new one (RFC 9000 §9.3 has it send to the new address), so our client, its old socket read for three PTOs after the move, idled out (run 46805783156; lsquic's log: path 0 never validated, 7 consecutive RTOs on path 1)",
           "signature": {
-            "kind": "peer-process-died",
-            "signal": "SIGSEGV"
+            "kind": "any-of",
+            "signatures": [
+              {
+                "kind": "peer-process-died",
+                "signal": "SIGSEGV"
+              },
+              {
+                "kind": "peer-stayed-on-old-path-after-its-challenge-was-lost",
+                "idle_s": 30
+              }
+            ]
           }
         }
       },
       "transfer": {
         "flaky": {
-          "why": "peer: the lsquic server crashed (SIGSEGV, exit 139) right after our first move in one run; passed in the other",
+          "why": "peer: the lsquic server crashed (SIGSEGV, exit 139) right after our first move in one run; passed in the other; or peer and simulator: at our fourth move lsquic's one PATH_CHALLENGE to our new port was lost in the simulator's full queue and never repeated, lsquic sent its PATH_RESPONSE there and kept sending to the old port although our non-probing packets came from the new one (RFC 9000 §9.3 has it send to the new address), so our client, its old socket read for three PTOs after the move, idled out (run 46805783156; lsquic's log: path 0 never validated, 7 consecutive RTOs on path 1)",
           "signature": {
-            "kind": "peer-process-died",
-            "signal": "SIGSEGV"
+            "kind": "any-of",
+            "signatures": [
+              {
+                "kind": "peer-process-died",
+                "signal": "SIGSEGV"
+              },
+              {
+                "kind": "peer-stayed-on-old-path-after-its-challenge-was-lost",
+                "idle_s": 30
+              }
+            ]
           }
         }
       }
