@@ -3,8 +3,12 @@ package com.ditchoom.socket.quic.core.edge
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.ScopedRead
+import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.observe.OpMark
+import com.ditchoom.socket.quic.core.stream.Side
+import com.ditchoom.socket.quic.core.stream.StreamTable
 import kotlinx.coroutines.CancellableContinuation
 import kotlin.time.Duration
 
@@ -25,6 +29,11 @@ internal sealed interface ReadNext {
         val end: ScopedRead.End,
     ) : ReadNext
 
+    /** The stream gives no more, and keeps fewer bytes than the read needs in one piece: they stay kept. */
+    class Unmet(
+        val end: ScopedRead.End,
+    ) : ReadNext
+
     data object DeadlinePassed : ReadNext
 
     /** The stream reads no more: it was stopped, or a receiver took it. */
@@ -39,20 +48,40 @@ internal sealed interface ReadNext {
     ) : ReadNext
 }
 
+/** What becomes of the bytes a read's block leaves unread. */
+internal enum class Unread { Dropped, Kept }
+
+/** Whether a receiver took a stream's reads over, or a read's block still has its bytes. */
+internal enum class Pass { Passed, InRead }
+
 /** Who has a [ReadInbox]'s buffer, and whether a read waits. */
 internal sealed interface ReadHold {
     /** The loop has it; no read waits. */
     data object Idle : ReadHold
 
-    /** The loop has it; [caller] waits for bytes, at most [bound], as the read [mark]. */
+    /** The loop has it; [caller] waits for [need] bytes in one piece, at most [bound], as the read [mark]. */
     class Waiting(
         val caller: CancellableContinuation<ReadNext>,
         val bound: Duration,
         val mark: OpMark,
+        val need: Int,
+        val unread: Unread,
     ) : ReadHold
 
     /** A read's block has it. */
     data object Lent : ReadHold
+
+    /** A keeping read's block has it, and the stream gave its end: its return calls the loop, which frees it once nothing is kept. */
+    data object LentLast : ReadHold
+
+    /** A block has it, and the connection ended: the block's return keeps what it left for the next read, or frees it. */
+    data object EndedLent : ReadHold
+
+    /** The connection ended and nobody has it; it keeps bytes, which the next read is lent before what the end holds. */
+    data object EndedKept : ReadHold
+
+    /** A receiver took the stream: the loop moves what is kept to it and frees the buffer. */
+    data object Passing : ReadHold
 
     /** The stream let it go; the loop frees it. */
     data object Leaving : ReadHold
@@ -74,14 +103,8 @@ internal sealed interface ReadHold {
     ) : ReadHold
 }
 
-/** Whether a read parked, or was answered without waiting. */
-internal sealed interface ReadPark {
-    data object Parked : ReadPark
-
-    class Answered(
-        val next: ReadNext,
-    ) : ReadPark
-}
+/** What became of a buffer nobody has after the connection's end; [Moved] when another thread moved it first. */
+internal enum class AtEnd { Kept, Freed, Moved }
 
 /** Whether a read came back with its answer, or its caller was cancelled out of the wait. */
 internal enum class ReadReturn { Answered, Cancelled }
@@ -96,6 +119,15 @@ internal sealed interface ReadEnd {
     ) : ReadEnd {
         val spent = ReadHold.Spent(answer)
         val spentLent = ReadHold.SpentLent(spent)
+
+        /** What a read that needs more bytes than are kept is answered. */
+        val unmet: ReadNext =
+            when (answer) {
+                is ReadNext.Ended -> ReadNext.Unmet(answer.end)
+                is ReadNext.Lent, is ReadNext.Held, is ReadNext.Unmet, is ReadNext.DeadlinePassed, is ReadNext.Closed,
+                is ReadNext.Busy, is ReadNext.Refused,
+                -> answer
+            }
     }
 }
 
@@ -103,7 +135,73 @@ internal sealed interface ReadEnd {
 internal fun ReadNext.freeUntaken() =
     when (this) {
         is ReadNext.Held -> bytes.freeIfNeeded()
-        is ReadNext.Lent, is ReadNext.Ended, is ReadNext.DeadlinePassed, is ReadNext.Closed, is ReadNext.Busy,
-        is ReadNext.Refused,
+        is ReadNext.Lent, is ReadNext.Ended, is ReadNext.Unmet, is ReadNext.DeadlinePassed, is ReadNext.Closed,
+        is ReadNext.Busy, is ReadNext.Refused,
         -> Unit
     }
+
+/** Whose the buffer is while a read's block has it: a keeping read at the stream's end hands it back to the loop. */
+internal fun lentAs(
+    unread: Unread,
+    met: ReadEnd,
+): ReadHold =
+    when (met) {
+        is ReadEnd.Open -> ReadHold.Lent
+        is ReadEnd.Ended ->
+            when (unread) {
+                Unread.Kept -> ReadHold.LentLast
+                Unread.Dropped -> ReadHold.Lent
+            }
+    }
+
+/** The end most streams meet, made once. */
+private val FINISHED = ReadEnd.Ended(ReadNext.Ended(ScopedRead.End.PeerFinished))
+
+/** How the loop answers reads once the stream gave [why]. */
+internal fun readEndOf(why: ScopedRead.End): ReadEnd.Ended =
+    when (why) {
+        is ScopedRead.End.PeerFinished -> FINISHED
+        is ScopedRead.End.PeerReset, is ScopedRead.End.ConnectionEnded -> ReadEnd.Ended(ReadNext.Ended(why))
+    }
+
+/**
+ * Inside: reads what quiche holds for [stream] into [bytes], after the bytes it keeps, until its room is full or
+ * quiche has no more; the end the stream gave, [met] when it gave none.
+ */
+internal fun StreamTable.fill(
+    stream: QuicStreamId,
+    bytes: LentBytes,
+    met: ReadEnd,
+): ReadEnd {
+    var end = met
+    var until = bytes.until
+    while (until < LentBytes.ROOM && end is ReadEnd.Open) {
+        val read =
+            io.recv(stream, bytes.address + until, LentBytes.ROOM - until).fold(
+                more = { it },
+                last = { read ->
+                    entry(stream).finished()
+                    end = readEndOf(ScopedRead.End.PeerFinished)
+                    read
+                },
+                nothingYet = { 0 },
+                gone = {
+                    end = readEndOf(ScopedRead.End.ConnectionEnded(publicEndOf(ConnEnd.Released)))
+                    0
+                },
+                reset = { code ->
+                    entry(stream).receiveEnded(Side.Reset(code))
+                    end = readEndOf(ScopedRead.End.PeerReset(code))
+                    0
+                },
+                error = { code ->
+                    end = ReadEnd.Ended(ReadNext.Refused(Raised.ReadRefused(stream, code)))
+                    0
+                },
+            )
+        until += read
+        if (read == 0) break
+    }
+    bytes.holds(bytes.from, until)
+    return end
+}

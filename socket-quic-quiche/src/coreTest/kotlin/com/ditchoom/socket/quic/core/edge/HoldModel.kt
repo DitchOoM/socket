@@ -1,0 +1,156 @@
+@file:OptIn(ExperimentalAtomicApi::class)
+
+package com.ditchoom.socket.quic.core.edge
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.socket.quic.ScopedRead
+import com.ditchoom.socket.quic.core.observe.Landed
+import com.ditchoom.socket.quic.network
+import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.concurrent.atomics.incrementAndFetch
+
+/**
+ * The real [ReadHoldCell] over a buffer of numbered bytes and no connection. The loop holds bytes, lends them to a
+ * block, and ends the connection; a read after the end is lent what is kept, and its block takes some and keeps the
+ * rest; the caller stops the stream. It counts what a reader must never meet: a byte seen twice, a byte seen after the
+ * buffer went back, the end answered while bytes it never showed were kept, the buffer given back twice. [unread] is
+ * the stream's place among the end's unread streams. [between] runs once, at the moment the end has published that
+ * the buffer keeps bytes and has not yet told the connection.
+ */
+internal class HoldModel : ReadHoldCell() {
+    private var from = 0
+    private var until = 0
+    private val total = AtomicInt(0)
+    private val seen = AtomicInt(0)
+    private val seenBits = AtomicInt(0)
+    private val blockHas = AtomicInt(0)
+    private val endPublished = AtomicInt(0)
+    private val stopped = AtomicInt(0)
+    val unread = AtomicInt(0)
+    val freed = AtomicInt(0)
+    val seenTwice = AtomicInt(0)
+    val seenAfterFree = AtomicInt(0)
+    val endBeforeBytes = AtomicInt(0)
+    var between: () -> Unit = {}
+
+    /** The loop, before the end, with nobody waiting: the buffer holds [count] bytes for the next read. */
+    fun holds(count: Int) {
+        if (endPublished.load() == 0 && now() is ReadHold.Idle) {
+            from = 0
+            until = count
+            total.store(count)
+        }
+    }
+
+    /** The loop lends what is kept to a read's block. */
+    fun lendsToBlock() {
+        if (keptCount() > 0 && moved(ReadHold.Idle, ReadHold.Lent)) blockHas.store(1)
+    }
+
+    /** The block the loop lent to takes [take] bytes, keeps the rest, and returns. */
+    fun blockReturns(take: Int) {
+        if (blockHas.load() == 0) return
+        takes(take)
+        blockHas.store(0)
+        returned()
+    }
+
+    /** A read that needs [need] bytes, made when the buffer is not the loop's; its block takes them and keeps the rest. */
+    fun read(need: Int): ReadNext {
+        if (blockHas.load() == 1) return ReadNext.Busy
+        val next = notIdle(need)
+        if (next === LENT) {
+            takes(need)
+            returned()
+        }
+        return next
+    }
+
+    /** The connection ends: published first, then each stream's buffer is told. */
+    fun end() {
+        endPublished.store(1)
+        connectionEnded()
+    }
+
+    /** The caller stops the stream, and the stream leaves the unread ones. */
+    fun stop() {
+        stopped.store(1)
+        letGo()
+        unread.store(0)
+    }
+
+    /** The loop runs a move the stream asked of it. */
+    fun runs() {
+        if (now() is ReadHold.Leaving) leave()
+    }
+
+    /** No block out, nothing stopped: every byte held was seen or is still kept. */
+    fun lost(): Boolean {
+        if (blockHas.load() == 1 || stopped.load() == 1) return false
+        val kept = if (now() is ReadHold.Left) 0 else keptCount()
+        return seen.load() + kept != total.load()
+    }
+
+    /** After the end, no block out, nothing stopped: the stream is unread exactly while its buffer keeps bytes. */
+    fun unreadWrong(): Boolean {
+        if (endPublished.load() == 0 || blockHas.load() == 1 || stopped.load() == 1) return false
+        return (unread.load() == 1) != (now() is ReadHold.EndedKept)
+    }
+
+    private fun takes(count: Int) {
+        val upTo = minOf(from + count, until)
+        for (byte in from until upTo) {
+            if (freed.load() > 0) seenAfterFree.incrementAndFetch()
+            val bit = 1 shl byte
+            // One reader at a time: a read and a block's return are never made at once.
+            val was = seenBits.load()
+            if ((was and bit) != 0) seenTwice.incrementAndFetch()
+            seenBits.store(was or bit)
+            seen.incrementAndFetch()
+        }
+        from = upTo
+    }
+
+    override fun keptCount(): Int = until - from
+
+    override fun showsKept(): ReadNext = LENT
+
+    override fun giveBack() {
+        freed.incrementAndFetch()
+    }
+
+    override fun keptAtEnd() {
+        val now = between
+        between = {}
+        now()
+        unread.store(1)
+    }
+
+    override fun readReturned() {
+        if (endPublished.load() == 1) unread.store(0)
+    }
+
+    override fun toLoop() = Unit
+
+    override fun afterEnd(need: Int): ReadNext {
+        if (stopped.load() == 0 && seen.load() < total.load()) endBeforeBytes.incrementAndFetch()
+        return END
+    }
+
+    override fun unmetAfterEnd(): ReadNext = UNMET
+
+    override fun woken(
+        waiting: ReadHold.Waiting,
+        to: ReadHold,
+        next: ReadNext,
+    ): Landed = if (moved(waiting, to)) Landed.First else Landed.Late
+
+    override fun wokenAtEnd(waiting: ReadHold.Waiting): Landed = if (ended(waiting) == AtEnd.Moved) Landed.Late else Landed.First
+
+    companion object {
+        val LENT = ReadNext.Lent(BufferFactory.network().allocate(1))
+        val END = ReadNext.Ended(ScopedRead.End.PeerFinished)
+        val UNMET = ReadNext.Unmet(ScopedRead.End.PeerFinished)
+    }
+}

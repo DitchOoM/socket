@@ -35,6 +35,7 @@ import com.ditchoom.socket.quic.QuicStreamOrigin
 import com.ditchoom.socket.quic.QuicStreamReceiver
 import com.ditchoom.socket.quic.QuicStreamSide
 import com.ditchoom.socket.quic.QuicWireConnectionId
+import com.ditchoom.socket.quic.ReadAtLeast
 import com.ditchoom.socket.quic.ScopedRead
 import com.ditchoom.socket.quic.StreamOpen
 import com.ditchoom.socket.quic.StreamReceive
@@ -106,11 +107,58 @@ internal class FakeReceive(
 
     private enum class Stopped { No, Yes }
 
-    override suspend fun readNext(policy: ReadPolicy): Any {
+    /** What a keeping read's block left unread: the start of what the next read is shown. */
+    private var kept: Kept = Kept.Nothing
+
+    /** The end the double gave, which every read after answers once nothing is kept. */
+    private var over: Over = Over.No
+
+    private sealed interface Kept {
+        data object Nothing : Kept
+
+        class Bytes(
+            val bytes: ReadBuffer,
+        ) : Kept
+    }
+
+    private sealed interface Over {
+        data object No : Over
+
+        class With(
+            val end: ScopedRead.End,
+        ) : Over
+    }
+
+    override suspend fun readNext(policy: ReadPolicy): Any = readNextKeeping(policy, ReadAtLeast.Any)
+
+    /** As the core answers: the kept bytes and what came after in one buffer, or the end while fewer are kept. */
+    override suspend fun readNextKeeping(
+        policy: ReadPolicy,
+        atLeast: ReadAtLeast,
+    ): Any {
         when (stopped) {
             Stopped.No -> Unit
             Stopped.Yes -> throw QuicStreamClosedException(id.id, QuicStreamSide.Read)
         }
+        while (true) {
+            val have = kept
+            if (have is Kept.Bytes && have.bytes.remaining() >= atLeast.bytes) {
+                kept = Kept.Nothing
+                return have.bytes
+            }
+            when (val ended = over) {
+                is Over.With -> return ended.end
+                Over.No -> Unit
+            }
+            when (val more = fromDouble(policy)) {
+                is ReadBuffer -> kept = Kept.Bytes(joined(have, more))
+                is ScopedRead.End -> over = Over.With(more)
+                else -> return more
+            }
+        }
+    }
+
+    private suspend fun fromDouble(policy: ReadPolicy): Any {
         val result =
             try {
                 double.read(policy.toDeadline())
@@ -128,8 +176,29 @@ internal class FakeReceive(
         }
     }
 
+    private fun joined(
+        have: Kept,
+        more: ReadBuffer,
+    ): ReadBuffer =
+        when (have) {
+            Kept.Nothing -> more
+            is Kept.Bytes -> {
+                val both = BufferFactory.Default.allocate(have.bytes.remaining() + more.remaining())
+                both.write(have.bytes)
+                both.write(more)
+                both.resetForRead()
+                have.bytes.freeIfNeeded()
+                more.freeIfNeeded()
+                both
+            }
+        }
+
     override fun readDone(bytes: ReadBuffer) {
         bytes.freeIfNeeded()
+    }
+
+    override fun readKept(bytes: ReadBuffer) {
+        if (bytes.remaining() > 0) kept = Kept.Bytes(bytes) else bytes.freeIfNeeded()
     }
 
     override fun stop(code: QuicAppErrorCode) {

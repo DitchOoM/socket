@@ -119,6 +119,9 @@ internal class EdgeState(
     /** The connection's idle read buffer; freed once the connection ends. */
     val reads = IdleRead()
 
+    /** The read buffers that kept bytes when the connection ended. */
+    val kept = KeptAtEnd()
+
     fun end(): EdgeEnd = endCell.load()
 
     override fun established(report: ConnectReport) {
@@ -255,7 +258,7 @@ internal class EdgeState(
     /** Any thread: the caller is done with the ended connection; what it held that no read took is freed. */
     private fun letGoAll() {
         when (val now = endCell.load()) {
-            is EdgeEnd.Ended -> now.held.freeAll()
+            is EdgeEnd.Ended -> now.held.freeAll().also { kept.letGoAll() }
             is EdgeEnd.Open -> Unit
         }
     }

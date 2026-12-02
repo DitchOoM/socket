@@ -164,8 +164,8 @@ fun interface StreamRoomWait {
  */
 interface QuicStreamReceiver {
     /**
-     * The stream's next bytes: what an earlier call left, then everything that arrived since. Lent: valid until this
-     * returns. Take what you can by reading [bytes] forward; its position when this returns says how much was taken.
+     * The stream's next bytes: what an earlier call or a [readKeeping] left, then everything that arrived since.
+     * Lent: valid until this returns. Take what you can by reading [bytes] forward; its position when this returns says how much was taken.
      * The rest is offered again: at once when this call took some, else with the next bytes that arrive or once the
      * stream's own send queue makes room. Until the rest is taken, the peer is held back by flow control.
      */
@@ -225,6 +225,22 @@ interface QuicReceiveStream : QuicIncomingStream {
     /** The core [read] is inlined over: [read]'s block is done with [bytes], which [readNext] answered. */
     fun readDone(bytes: ReadBuffer)
 
+    /**
+     * The core [readKeeping] is inlined over; an application calls [readKeeping]. [readNext], answering once the
+     * stream has [atLeast] bytes in one piece, the ones it keeps counted, or its end: with fewer kept than [atLeast],
+     * the end is answered and they stay kept.
+     */
+    suspend fun readNextKeeping(
+        policy: ReadPolicy,
+        atLeast: ReadAtLeast,
+    ): Any
+
+    /**
+     * The core [readKeeping] is inlined over: its block is done with [bytes], which [readNextKeeping] answered. The
+     * stream keeps what is left of them after their position.
+     */
+    fun readKept(bytes: ReadBuffer)
+
     /** Reads no more and tells the peer to stop sending, with [code] (STOP_SENDING). Once only. */
     fun stop(code: QuicAppErrorCode)
 
@@ -254,8 +270,8 @@ interface QuicStream : QuicIncomingStream {
 
 /**
  * Waits for the stream's next bytes and runs [block] on them. The buffer is the stream's and is valid only while
- * [block] runs: copy or decode what must outlive it. Bytes [block] leaves unread are dropped. Inline, so [block] is
- * no object and its result is not boxed; [block] may suspend.
+ * [block] runs: copy or decode what must outlive it. Bytes [block] leaves unread are dropped; [readKeeping] keeps
+ * them. Inline, so [block] is no object and its result is not boxed; [block] may suspend.
  *
  * A stream has one reader at a time. On a [QuicStreamOrigin.Early] stream not marked replay-safe, the first read
  * waits for the handshake to be confirmed. While no read waits, nothing is read off the stream, so the peer is held
@@ -279,6 +295,73 @@ suspend inline fun <R> QuicReceiveStream.read(
         },
         { ScopedRead.noData(it) },
     )
+
+/**
+ * [read], but the stream keeps the bytes [block] leaves unread: a block takes bytes by reading the buffer forward, and
+ * its position when [block] returns says how many it took, as a [QuicStreamReceiver]'s does. The rest is never
+ * dropped and never copied: it is the start of what the stream's next reader is shown, whether that is a
+ * [readKeeping], a [read] or a [QuicStreamReceiver] registered after, with the bytes that arrived since after it in
+ * the same buffer. A block that throws took what its position says.
+ *
+ * [block] runs once the stream has [atLeast] bytes in one piece, the kept ones counted. So a parser that met part of
+ * a frame leaves it and asks for more with [ReadAtLeast.moreThan], or for the frame's size with [ReadAtLeast.of],
+ * and is not run again for the bytes it already left.
+ *
+ * The stream's end is answered once no bytes are kept, or to a read that needs more than are: [ScopedRead.End] then
+ * says the stream will never have [atLeast] bytes in one piece, and the kept bytes stay for a read that needs no
+ * more than there are. After the connection's end, the bytes it held are shown a piece at a time and are not joined.
+ * A deadline that passes keeps what arrived.
+ *
+ * Kept bytes hold the peer back by flow control as unread ones do, and go with the stream: [QuicReceiveStream.stop]
+ * and the end of the handler that owns the stream drop them.
+ *
+ * @throws QuicStreamClosedException after [QuicReceiveStream.stop].
+ * @throws QuicStreamReadException with [QuicStreamReadError.ReadInProgress] for a read made while another is out,
+ *   its block included.
+ */
+suspend inline fun <R> QuicReceiveStream.readKeeping(
+    policy: ReadPolicy = readPolicy,
+    atLeast: ReadAtLeast = ReadAtLeast.Any,
+    block: (ReadBuffer) -> R,
+): ScopedRead<R> =
+    ScopedRead<ReadBuffer>(readNextKeeping(policy, atLeast)).fold(
+        { bytes ->
+            try {
+                ScopedRead.data(block(bytes))
+            } finally {
+                readKept(bytes)
+            }
+        },
+        { ScopedRead.noData(it) },
+    )
+
+/**
+ * How many bytes a [readKeeping] waits to have in one piece before its block runs: from one to [MAX_BYTES], so a
+ * stream can always hold them. A frame larger than [MAX_BYTES] is taken in parts.
+ */
+@JvmInline
+value class ReadAtLeast private constructor(
+    val bytes: Int,
+) {
+    override fun toString(): String = "ReadAtLeast($bytes)"
+
+    companion object {
+        /** The most bytes a read can wait to have in one piece. */
+        const val MAX_BYTES: Int = 16_384
+
+        /** Whatever the stream has: a read with kept bytes runs its block at once. */
+        val Any: ReadAtLeast = ReadAtLeast(1)
+
+        /** [bytes] of them, held to one at least and [MAX_BYTES] at most. */
+        fun of(bytes: Int): ReadAtLeast = ReadAtLeast(bytes.coerceIn(1, MAX_BYTES))
+
+        /**
+         * One byte more than the [left] a block left unread: the next read waits for bytes that block was not shown.
+         * At [MAX_BYTES] kept, the block is shown them again at once and must take some.
+         */
+        fun moreThan(left: Int): ReadAtLeast = of(left.coerceAtMost(MAX_BYTES - 1) + 1)
+    }
+}
 
 /** Runs [block] on each chunk of the stream until a read has no bytes, and returns why it had none. */
 suspend inline fun QuicReceiveStream.readEach(block: (ReadBuffer) -> Unit): ScopedRead.NoData {
