@@ -8,6 +8,8 @@ import com.ditchoom.socket.quic.core.observe.FlightKind
 import com.ditchoom.socket.quic.core.observe.FlightRing
 import com.ditchoom.socket.quic.core.observe.OpRecord
 import com.ditchoom.socket.quic.core.observe.OpTrail
+import com.ditchoom.socket.quic.core.observe.handOffAt
+import com.ditchoom.socket.quic.core.observe.sendGateAt
 import com.ditchoom.socket.quic.core.time.LoopClock
 import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.core.udp.NativeBytes
@@ -59,6 +61,9 @@ internal class ConnFlight(
     /** Any thread: the stages of the operations callers hand the connection, which this writes among its records. */
     val ops = OpLog(OpTrail(size.ops), clock)
     private val ring = FlightRing(size.records)
+
+    /** Where a caller inside the connection records its in-place sends' answers (`SendPort.sendInPlace`). */
+    val sends: FlightRing get() = ring
     private val path = TracePath(peer.family, peer.port, peer.hi, peer.lo)
     private val peerId = ring.bindAddress(peer.family, peer.port, peer.hi, peer.lo)
     private val toTrace: TraceSink =

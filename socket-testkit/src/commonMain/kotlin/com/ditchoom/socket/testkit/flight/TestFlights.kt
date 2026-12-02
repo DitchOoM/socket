@@ -7,10 +7,12 @@ import com.ditchoom.socket.testkit.trace.EndedLoop
 import com.ditchoom.socket.testkit.trace.Evidence
 import com.ditchoom.socket.testkit.trace.FlightEvidence
 import com.ditchoom.socket.testkit.trace.FlightSide
+import com.ditchoom.socket.testkit.trace.HandOffReport
 import com.ditchoom.socket.testkit.trace.KeepStart
 import com.ditchoom.socket.testkit.trace.LiveFlights
 import com.ditchoom.socket.testkit.trace.LiveRead
 import com.ditchoom.socket.testkit.trace.LoopStop
+import com.ditchoom.socket.testkit.trace.Recording
 import com.ditchoom.socket.testkit.trace.TraceEvent
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.job
@@ -132,6 +134,13 @@ internal sealed interface WrittenFile {
         override val holds: String get() = "thread stacks"
     }
 
+    /** Every datagram's write → hand-off gap across the loops' and connections' recordings, slowest first. */
+    class HandOffs(
+        override val path: String,
+    ) : WrittenFile {
+        override val holds: String get() = "write → hand-off gaps"
+    }
+
     /** The heap of the test's process when the test failed. */
     class Heap(
         override val path: String,
@@ -154,12 +163,17 @@ private fun phraseOf(stop: LoopStop): String =
         is LoopStop.ThreadRefused -> "stopped: its thread was refused, ${stop.failure}"
     }
 
-/** A stopped loop's file: why it stopped, with the stack of what it threw. */
-private fun loopFileOf(stop: LoopStop): String =
-    when (stop) {
-        is LoopStop.Closed -> "closed\n"
-        is LoopStop.PassFailed -> "pass failed\n" + stop.failure.stackTraceToString()
-        is LoopStop.ThreadRefused -> "thread refused\n" + stop.failure.stackTraceToString()
+/**
+ * A stopped loop's file: why it stopped, with the stack of what it threw, what it counted, and its own recording, one
+ * `v1` line per event.
+ */
+private fun loopFileOf(loop: EndedLoop): String =
+    buildString {
+        when (val stop = loop.end) {
+            is LoopStop.Closed -> append("closed\n")
+            is LoopStop.PassFailed -> append("pass failed\n").append(stop.failure.stackTraceToString())
+            is LoopStop.ThreadRefused -> append("thread refused\n").append(stop.failure.stackTraceToString())
+        }
     }
 
 /** The manifest every failed test appends its line to, beside the recordings. */
@@ -295,9 +309,8 @@ object TestFlights {
                     if (kept.isEmpty()) {
                         EvidenceWritten.NoConnections
                     } else {
-                        writeLoops(test, loops).then {
-                            writeTraces(test, ended.mapIndexed { n, flight -> TraceFile(nameOf(flight, n), flight.end, flight.events) })
-                        }
+                        val traces = ended.mapIndexed { n, flight -> TraceFile(nameOf(flight, n), flight.end, flight.events) }
+                        writeLoops(test, loops, traces).then { writeTraces(test, traces) }
                     }
                 }
         val evidence =
@@ -339,10 +352,8 @@ object TestFlights {
         }
         val kept = FlightEvidence.release()
         val ended = kept.filterIsInstance<EndedFlight>()
-        val written =
-            writeLoops(test, kept.filterIsInstance<EndedLoop>()).then {
-                writeTraces(test, ended.mapIndexed { n, flight -> TraceFile(nameOf(flight, n), flight.end, flight.events) })
-            }
+        val traces = ended.mapIndexed { n, flight -> TraceFile(nameOf(flight, n), flight.end, flight.events) }
+        val written = writeLoops(test, kept.filterIsInstance<EndedLoop>(), traces).then { writeTraces(test, traces) }
         manifest(test, written)
         return when (written) {
             is EvidenceWritten.Files -> EvidenceWritten.Files(detected + written.files)
@@ -409,7 +420,7 @@ object TestFlights {
                 .then { writeJobs(test, jobs, stem) }
                 .then { writeResumes(test, resumes, stem) }
                 .then { writeHeap(test, stem) }
-                .then { writeLoops(test, kept.filterIsInstance<EndedLoop>(), stem) }
+                .then { writeLoops(test, kept.filterIsInstance<EndedLoop>(), traces, stem) }
                 .then { writeTraces(test, traces, stem) }
         val evidence =
             when (written) {
@@ -558,19 +569,30 @@ object TestFlights {
         }
     }
 
-    /** Writes each of [loops] as `<method>.<loop>.loop` in [test]'s directory under [flightDirectory] and says where. */
+    /**
+     * Writes each of [loops] as `<method>.<loop>.loop` in [test]'s directory under [flightDirectory], and, when any
+     * of them or of [traces] handed a datagram to a socket, `<method>.handoffs.txt`: each datagram's write → hand-off
+     * gap ([HandOffReport]). Says where.
+     */
     private fun writeLoops(
         test: TestName,
         loops: List<EndedLoop>,
+        traces: List<TraceFile>,
         stem: String = test.method,
     ): EvidenceWritten {
         val directory = flightDirectory() + "/" + test.testClass
         if (!makeDirectories(directory)) return EvidenceWritten.Unwritable(directory)
-        val files = ArrayList<WrittenFile>(loops.size)
+        val files = ArrayList<WrittenFile>(loops.size + 1)
         for (loop in loops) {
             val path = "$directory/$stem.${loop.name}.loop"
-            if (!writeTextFile(path, loopFileOf(loop.end))) return EvidenceWritten.Unwritable(directory)
+            if (!writeTextFile(path, loopFileOf(loop))) return EvidenceWritten.Unwritable(directory)
             files += WrittenFile.Loop(path, loop.name, loop.end)
+        }
+        val recordings = loops.map { Recording(it.name, it.events) } + traces.map { Recording(it.label, it.events) }
+        if (recordings.isEmpty()) {
+            val path = "$directory/$stem.handoffs.txt"
+            if (!writeTextFile(path, HandOffReport.of(recordings))) return EvidenceWritten.Unwritable(directory)
+            files += WrittenFile.HandOffs(path)
         }
         return EvidenceWritten.Files(files)
     }

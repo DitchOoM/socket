@@ -2,6 +2,8 @@ package com.ditchoom.socket.quic.core.conn
 
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.core.observe.FlightKind
+import com.ditchoom.socket.quic.core.observe.GateState
+import com.ditchoom.socket.quic.core.observe.HandOffOutcome
 import com.ditchoom.socket.quic.core.observe.Landed
 import com.ditchoom.socket.quic.core.observe.OpKind
 import com.ditchoom.socket.quic.core.observe.OpPlace
@@ -44,6 +46,30 @@ class ConnFlightTests {
                 events,
             )
             events.forEach { assertEquals(it, TraceEvent.parse(it.toString())) }
+        }
+
+    /**
+     * A caller's in-place send records each datagram's answer and the gate's moves in the connection's ring: a dump
+     * writes them as HANDOFF and SEND_GATE lines among its datagrams, with the wait since the write.
+     */
+    @Test
+    fun aDumpWritesTheSendsAnswersAndTheGatesMovesAmongTheDatagrams() =
+        recordedBlocking {
+            val flight = ConnFlight(FlightSize(8), FlightArena(nativeBytes(64)), peer, TraceCapture.Off, originNanos = 100L, MonotonicClock)
+            flight.datagramOut(Nanos(150L), datagram(0xC0, 0x01, 0xFF), 0, 3)
+            flight.sends.handOff(160L, HandOffOutcome.WouldBlock, 3, 0xC001FFL, 150L)
+            flight.sends.sendGate(160L, GateState.Full, 1)
+            val events = ArrayList<TraceEvent>()
+            flight.dump(TraceSink { events += it })
+
+            assertEquals(
+                listOf(
+                    TraceEvent.DgramOut(50.nanoseconds, 3, TracePath(4, 443, 0L, 0x7F000001L), "c001ff"),
+                    TraceEvent.HandOff(60.nanoseconds, 3, "WouldBlock", 10.nanoseconds, "0000000000c001ff"),
+                    TraceEvent.SendGate(60.nanoseconds, "Full", 1),
+                ),
+                events,
+            )
         }
 
     @Test

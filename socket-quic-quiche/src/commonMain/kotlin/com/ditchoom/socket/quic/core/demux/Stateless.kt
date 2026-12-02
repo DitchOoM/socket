@@ -76,13 +76,14 @@ internal class Stateless(
     private val bound: PathKey,
     private val counts: ServerCounts,
 ) {
-    /** Answers the unsupported-version Initial at [datagram], read into [header], with a Version Negotiation. */
+    /** Answers the unsupported-version Initial at [datagram], read into [header], with a Version Negotiation at [now]. */
     fun negotiate(
         header: PacketHeader,
         datagram: NativeBytes,
         from: PathKey,
         to: ArrivedOn,
         out: SendBatch,
+        now: Nanos,
     ) {
         if (out.room() == Room.Full) return counts.replyDropped()
         // The reply's destination id is the packet's source id and its source id the packet's destination id.
@@ -96,7 +97,7 @@ internal class Stateless(
                 out.limits.maxDatagramSize,
             )
         if (written <= 0) return counts.replyDropped()
-        out.commit(written, SendTarget.ServerReply(to = from, from = ReplySource.Recorded(to.replyFrom(bound))))
+        out.commit(written, now, SendTarget.ServerReply(to = from, from = ReplySource.Recorded(to.replyFrom(bound))))
         counts.negotiationSent()
     }
 
@@ -178,7 +179,7 @@ internal class Stateless(
                 out.limits.maxDatagramSize,
             )
         if (written <= 0) return counts.replyDropped()
-        out.commit(written, SendTarget.ServerReply(to = from, from = ReplySource.Recorded(to.replyFrom(bound))))
+        out.commit(written, now, SendTarget.ServerReply(to = from, from = ReplySource.Recorded(to.replyFrom(bound))))
         counts.retrySent()
     }
 

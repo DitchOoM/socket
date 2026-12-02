@@ -123,7 +123,7 @@ class ConnLifeTests {
             0,
             SendBatch(nativeBytes(1500), BatchLimits(1, 1500))
                 .also {
-                    life.linger.answer(it)
+                    life.linger.answer(it, Nanos(0L))
                 }.pending,
             "a draining endpoint sends nothing",
         )
@@ -238,7 +238,7 @@ class ConnLifeTests {
         life.close(NOW, BY_LOCAL, Nanos(0L))
         val out = SendBatch(nativeBytes(8 * 1500), BatchLimits(8, 1500))
         out.storage.putLong(0, CLOSE_BYTES)
-        out.commit(CLOSE_LENGTH, SendTarget.ConnectedPeer)
+        out.commit(CLOSE_LENGTH, Nanos(0L), SendTarget.ConnectedPeer)
         life.linger.closeOut(
             out,
             listOf(CloseDatagram(0, CLOSE_LENGTH, SendTarget.ConnectedPeer, SocketTicket.FIRST)),
@@ -251,7 +251,7 @@ class ConnLifeTests {
         out.took(out.pending)
 
         repeat(LATE) { life.linger.late(CLOSE_LENGTH) }
-        assertEquals(Room.Open, life.linger.answer(out))
+        assertEquals(Room.Open, life.linger.answer(out, Nanos(0L)))
         // Answers at the 1st, 2nd, 4th and 8th of 10 late datagrams.
         assertEquals(4, out.pending)
         for (n in 0 until out.pending) {
@@ -294,7 +294,7 @@ class ConnLifeTests {
         life.close(NOW, BY_LOCAL, Nanos(0L))
         val out = SendBatch(nativeBytes(8 * 1500), BatchLimits(8, 1500))
         out.storage.putLong(0, CLOSE_BYTES)
-        out.commit(CLOSE_LENGTH, SendTarget.ConnectedPeer)
+        out.commit(CLOSE_LENGTH, Nanos(0L), SendTarget.ConnectedPeer)
         life.linger.closeOut(
             out,
             listOf(CloseDatagram(0, CLOSE_LENGTH, SendTarget.ConnectedPeer, SocketTicket.FIRST)),
@@ -313,7 +313,7 @@ class ConnLifeTests {
         at: Nanos,
     ): Int {
         life.linger.repeatDue(at)
-        life.linger.answer(out)
+        life.linger.answer(out, Nanos(0L))
         val sent = out.pending
         out.took(sent)
         return sent

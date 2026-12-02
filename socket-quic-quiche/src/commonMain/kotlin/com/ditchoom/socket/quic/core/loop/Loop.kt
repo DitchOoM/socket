@@ -58,6 +58,9 @@ internal class Loop(
     val time: QuicheTime = QuicheTime.Own,
 ) {
     val counts = LoopCounts()
+
+    /** The loop's own recording: its wakes, and its sends' answers. */
+    val flight = LoopFlight(clock.now())
     val callerCounts = CallerCounts()
     val port = LoopPort(poller, callerCounts)
     val life = LoopLifeCell()
@@ -94,8 +97,7 @@ internal class Loop(
                 counts.timedPass(ended.value - began.value)
                 when (val now = run) {
                     is Run.Running -> {
-                        sleep(next, ended)
-                        began = clock.now()
+                        began = sleep(next, ended)
                         counts.timedWait(began.value - ended.value)
                     }
                     is Run.Closing -> {
@@ -251,19 +253,23 @@ internal class Loop(
         connections.decrement()
     }
 
+    /** Waits from [now] until [next] or input, unless work is queued; returns the clock's reading after, recording a wait's wake at it. */
     private fun sleep(
         next: NextDue,
         now: Nanos,
-    ) {
+    ): Nanos =
         when (port.beginSleep(next)) {
             SleepPlan.Await -> {
                 counts.waited()
-                traced(TraceSection.PollWait) { poller.await(next, ready, now) }
+                val cause = traced(TraceSection.PollWait) { poller.await(next, ready, now) }
+                port.endSleep()
+                clock.now()
             }
-            SleepPlan.Skip -> Unit
+            SleepPlan.Skip -> {
+                port.endSleep()
+                clock.now()
+            }
         }
-        port.endSleep()
-    }
 
     /**
      * Connections first, so their own requests are queued before the port shuts and answers them as gone. Runs once:
@@ -273,7 +279,7 @@ internal class Loop(
     private fun stop(loopEnd: LoopEnd): StopOutcome {
         if (run is Run.Stopped) return StopOutcome.AlreadyStopped
         run = Run.Stopped
-        life.stopped(name, loopEnd)
+        life.stopped(name, loopEnd, counts, flight)
         val end = loopEnd.connEnd()
         // A pass that threw left its resumed lanes unclaimed; what the stop resumes is queued as from any thread.
         var outcome: StopOutcome = StopOutcome.Clean.then { handlers.end() }

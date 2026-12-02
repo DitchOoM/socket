@@ -5,6 +5,7 @@ import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.SendTarget
 import com.ditchoom.socket.quic.UdpBatching
 import com.ditchoom.socket.quic.core.testing.assumeNativeStack
+import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.loadNetShim
 import com.ditchoom.socket.quic.network
 import java.net.InetSocketAddress
@@ -155,7 +156,7 @@ class SecondSocketIoTests {
                 thread {
                     while (sending.get()) {
                         batch.storage.putInt(0, round)
-                        batch.commit(DATAGRAM, SendTarget.ConnectedPeer, SocketTicket.FIRST)
+                        batch.commit(DATAGRAM, Nanos(0L), SendTarget.ConnectedPeer, SocketTicket.FIRST)
                         io.send(batch)
                         batch.took(batch.pending)
                         sent.incrementAndGet()

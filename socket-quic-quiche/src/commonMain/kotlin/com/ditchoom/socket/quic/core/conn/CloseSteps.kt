@@ -198,7 +198,7 @@ internal fun ConnParts.over(
     if (linger.sending()) sendClose(now, out, paths)
     val before = out.pending
     linger.repeatDue(now)
-    val room = linger.answer(out)
+    val room = linger.answer(out, now)
     for (n in before until out.pending) flight.datagramOut(now, out.storage, out.offsetOf(n), out.lengthOf(n))
     if (linger.due(now)) life.settle()
     when (linger.holds()) {

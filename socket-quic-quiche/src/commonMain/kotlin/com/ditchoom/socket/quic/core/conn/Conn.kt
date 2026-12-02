@@ -255,7 +255,11 @@ internal class Conn(
                     is CallerSend -> {
                         val served = turn.serveAsCaller(now, held.batch, onTimer)
                         serverClose.collected(turn.life())
-                        if (held.batch.pending > 0 && socket.sendInPlace(held) == LaneSent.Deferred) lane = LaneTake.None
+                        if (held.batch.pending > 0 &&
+                            socket.sendInPlace(held, turn.flight().sends, now) == LaneSent.Deferred
+                        ) {
+                            lane = LaneTake.None
+                        }
                         served
                     }
                     is LaneTake.None -> turn.drainAsCaller(now)

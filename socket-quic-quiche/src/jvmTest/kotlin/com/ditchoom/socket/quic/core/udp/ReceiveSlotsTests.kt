@@ -7,6 +7,7 @@ import com.ditchoom.socket.quic.UdpBatching
 import com.ditchoom.socket.quic.core.pool.FixedPool
 import com.ditchoom.socket.quic.core.pool.Taken
 import com.ditchoom.socket.quic.core.testing.assumeNativeStack
+import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.loadNetShim
 import com.ditchoom.socket.quic.network
 import java.net.InetSocketAddress
@@ -147,7 +148,7 @@ class ReceiveSlotsTests {
         repeat(count) {
             val at = batch.nextOffset()
             for (b in 0 until 1200 step 8) batch.storage.putLong(at + b, 0x0101010101010101L)
-            batch.commit(1200, SendTarget.ConnectedPeer)
+            batch.commit(1200, Nanos(0L), SendTarget.ConnectedPeer)
         }
         assertEquals(SendBatchResult.AllTaken, from.send(batch))
     }

@@ -11,6 +11,7 @@ import com.ditchoom.socket.quic.core.edge.FirstPin
 import com.ditchoom.socket.quic.core.edge.NwConnector
 import com.ditchoom.socket.quic.core.edge.connect
 import com.ditchoom.socket.quic.core.pool.FixedPool
+import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -99,7 +100,7 @@ class AppleNwLeftConnectionTests {
         batch: SendBatch,
         ticket: SocketTicket,
     ) {
-        batch.commit(SIZE, SendTarget.ConnectedPeer, ticket)
+        batch.commit(SIZE, Nanos(0L), SendTarget.ConnectedPeer, ticket)
         assertIs<SendBatchResult.AllTaken>(io.send(batch))
         batch.took(batch.pending)
     }

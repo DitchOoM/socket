@@ -15,6 +15,7 @@ import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.testing.nativeBytes
 import com.ditchoom.socket.quic.core.testing.platformQuicheApi
 import com.ditchoom.socket.quic.core.testing.testNetStack
+import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.core.udp.BatchLimits
 import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
 import com.ditchoom.socket.quic.core.udp.SendBatch
@@ -81,7 +82,7 @@ class CoreBackendBindingTests {
             for (n in 0 until batch.pending) {
                 if (batch.lengthOf(n) > LINK) continue
                 one.storage.copyFrom(batch.storage, batch.offsetOf(n), 0, batch.lengthOf(n))
-                one.commit(batch.lengthOf(n), batch.targetOf(n))
+                one.commit(batch.lengthOf(n), Nanos(batch.writtenOf(n)), batch.targetOf(n))
                 real.send(one)
                 one.took(one.pending)
             }

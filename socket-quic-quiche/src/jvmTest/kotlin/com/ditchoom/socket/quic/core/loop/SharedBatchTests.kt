@@ -2,6 +2,7 @@ package com.ditchoom.socket.quic.core.loop
 
 import com.ditchoom.socket.quic.SendTarget
 import com.ditchoom.socket.quic.core.testing.nativeBytes
+import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.core.udp.BatchLimits
 import com.ditchoom.socket.quic.core.udp.SendBatch
 import kotlin.test.Test
@@ -33,7 +34,7 @@ class SharedBatchTests {
         val loop = LoopSend(first, spares)
         val a = SharedBatch(loop)
         val b = SharedBatch(loop)
-        a.batch().commit(100, SendTarget.ConnectedPeer)
+        a.batch().commit(100, Nanos(0L), SendTarget.ConnectedPeer)
         a.served()
         assertEquals(true, a.holds(), "the refused datagram is a's")
         assertSame(first, a.batch(), "a keeps the batch it collected into")
@@ -43,7 +44,7 @@ class SharedBatchTests {
         a.served()
         assertEquals(false, a.holds())
         assertSame(loop.batch(), a.batch(), "a collects into the loop's batch again")
-        b.batch().commit(100, SendTarget.ConnectedPeer)
+        b.batch().commit(100, Nanos(0L), SendTarget.ConnectedPeer)
         b.served()
         assertSame(first, loop.batch(), "the batch a gave back is the next spare")
         assertEquals(1, spares.asked, "one spare made for the two refusals")
@@ -55,8 +56,8 @@ class SharedBatchTests {
         val first = batch()
         val loop = LoopSend(first, Spares { SpareMade.Refused })
         val a = SharedBatch(loop)
-        a.batch().commit(100, SendTarget.ConnectedPeer)
-        a.batch().commit(100, SendTarget.ConnectedPeer)
+        a.batch().commit(100, Nanos(0L), SendTarget.ConnectedPeer)
+        a.batch().commit(100, Nanos(0L), SendTarget.ConnectedPeer)
         a.served()
         assertEquals(false, a.holds())
         assertSame(first, loop.batch())
@@ -69,14 +70,14 @@ class SharedBatchTests {
         val first = batch()
         val loop = LoopSend(first, Spares { SpareMade.Made(batch()) })
         val a = SharedBatch(loop)
-        a.batch().commit(100, SendTarget.ConnectedPeer)
+        a.batch().commit(100, Nanos(0L), SendTarget.ConnectedPeer)
         a.served()
         val spare = loop.batch()
         a.left()
         assertEquals(false, a.holds())
         assertEquals(0, first.pending, "what a held is dropped")
         val b = SharedBatch(loop)
-        b.batch().commit(100, SendTarget.ConnectedPeer)
+        b.batch().commit(100, Nanos(0L), SendTarget.ConnectedPeer)
         b.served()
         assertSame(spare, b.batch(), "b keeps the batch it collected into")
         assertSame(first, loop.batch(), "the batch a gave back serves the loop")

@@ -220,12 +220,13 @@ internal fun nativeBytes(bytes: Int): NativeBytes =
         is Addressed.NotAddressable -> error("the network factory makes native memory")
     }
 
-/** A batch with [datagrams] datagrams of 100 bytes already committed. */
+/** A batch with [datagrams] datagrams of 100 bytes already committed, written at [written]. */
 internal fun batchWith(
     datagrams: Int,
     lane: Int = 0,
+    written: Nanos = Nanos(0L),
 ): SendBatch {
     val batch = SendBatch(nativeBytes(Limits.maxDatagrams * Limits.maxDatagramSize), Limits, lane)
-    repeat(datagrams) { batch.commit(100, SendTarget.ConnectedPeer) }
+    repeat(datagrams) { batch.commit(100, written, SendTarget.ConnectedPeer) }
     return batch
 }

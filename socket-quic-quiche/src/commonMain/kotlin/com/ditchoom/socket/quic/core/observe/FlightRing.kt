@@ -1,5 +1,7 @@
 package com.ditchoom.socket.quic.core.observe
 
+import com.ditchoom.socket.quic.core.ready.WakeCause
+
 /**
  * A connection's flight recorder: the last [capacity] records of what crossed its edges, in preallocated words, so
  * recording allocates nothing. A record is four longs:
@@ -106,6 +108,29 @@ internal class FlightRing(
         a: Long,
         b: Long,
     ) = put(kind, nanos, sub, local, peer, 0, a, b)
+
+    /** A socket answered [outcome] at [nanos] to a datagram of [length] bytes, ending in [tag], written at [writtenNanos]. */
+    fun handOff(
+        nanos: Long,
+        outcome: HandOffOutcome,
+        length: Int,
+        tag: Long,
+        writtenNanos: Long,
+    ) = put(FlightKind.HandOff, nanos, outcome.ordinal, 0, 0, length, tag, writtenNanos)
+
+    /** A socket's send gate moved to [state] at [nanos], on a send that held [pending] datagrams. */
+    fun sendGate(
+        nanos: Long,
+        state: GateState,
+        pending: Int,
+    ) = put(FlightKind.SendGate, nanos, state.ordinal, 0, 0, 0, pending.toLong(), 0L)
+
+    /** The loop's wait, begun at [sinceNanos], returned at [nanos] for [cause]. */
+    fun wake(
+        nanos: Long,
+        cause: WakeCause,
+        sinceNanos: Long,
+    ) = put(FlightKind.Wake, nanos, cause.ordinal, 0, 0, 0, sinceNanos, 0L)
 
     fun ended(
         nanos: Long,

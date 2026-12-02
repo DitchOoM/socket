@@ -3,10 +3,13 @@
 package com.ditchoom.socket.quic.core.loop
 
 import com.ditchoom.socket.quic.core.life.ConnEnd
+import com.ditchoom.socket.quic.core.observe.LoopCounts
 import com.ditchoom.socket.quic.core.observe.LoopEnd
 import com.ditchoom.socket.quic.core.observe.Published
 import com.ditchoom.socket.quic.core.udp.Thrown
 import com.ditchoom.socket.testkit.trace.EndedLoop
+import com.ditchoom.socket.testkit.trace.Evidence
+import com.ditchoom.socket.testkit.trace.LoopTally
 import com.ditchoom.socket.testkit.trace.FlightEvidence
 import com.ditchoom.socket.testkit.trace.LoopStop
 import kotlinx.coroutines.Runnable
@@ -46,13 +49,18 @@ internal class LoopLifeCell {
 
     fun load(): LoopLife = state.load()
 
-    /** The loop named [loop] stopped, for [end]. */
+    /** The loop named [loop] stopped, for [end], having counted [counts] and recorded [flight]; on the loop's thread. */
     fun stopped(
         loop: String,
         end: LoopEnd,
+        counts: LoopCounts,
+        flight: LoopFlight,
     ) {
         state.store(LoopLife.Stopped(end))
-        FlightEvidence.add(EndedLoop(loop, end.recorded()))
+        when (FlightEvidence.current()) {
+            is Evidence.Off -> Unit
+            is Evidence.Keeping -> FlightEvidence.add(EndedLoop(loop, end.recorded(), LoopTally(0, 0, 0, 0, 0, 0, 0), emptyList()))
+        }
     }
 }
 

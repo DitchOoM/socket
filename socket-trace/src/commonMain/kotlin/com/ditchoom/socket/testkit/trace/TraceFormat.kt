@@ -161,6 +161,23 @@ internal fun encodeTraceLine(event: TraceEvent): String =
                 append(event.detail).append(' ')
                 append(event.value)
             }
+            is TraceEvent.HandOff -> {
+                append("HANDOFF ")
+                append(event.len).append(' ')
+                append(event.outcome).append(' ')
+                append(event.heldFor.inWholeNanoseconds).append(' ')
+                append(event.tag)
+            }
+            is TraceEvent.SendGate -> {
+                append("SEND_GATE ")
+                append(event.state).append(' ')
+                append(event.pending)
+            }
+            is TraceEvent.Wake -> {
+                append("WAKE ")
+                append(event.cause).append(' ')
+                append(event.waited.inWholeNanoseconds)
+            }
         }
     }
 
@@ -298,6 +315,22 @@ internal fun decodeTraceLine(line: String): TraceEvent {
             val f = fields.split(' ')
             require(f.size == 6) { "OP expects 6 fields, got ${f.size}: $line" }
             TraceEvent.Op(at, f[0], f[1], f[2].toInt(), f[3].toLong(), f[4], f[5].toLong())
+        }
+        // `v1` still: HANDOFF, SEND_GATE and WAKE are new line kinds in the existing version, as OP was.
+        "HANDOFF" -> {
+            val f = fields.split(' ')
+            require(f.size == 4) { "HANDOFF expects 4 fields, got ${f.size}: $line" }
+            TraceEvent.HandOff(at, f[0].toInt(), f[1], f[2].toLong().nanoseconds, f[3])
+        }
+        "SEND_GATE" -> {
+            val f = fields.split(' ')
+            require(f.size == 2) { "SEND_GATE expects 2 fields, got ${f.size}: $line" }
+            TraceEvent.SendGate(at, f[0], f[1].toInt())
+        }
+        "WAKE" -> {
+            val f = fields.split(' ')
+            require(f.size == 2) { "WAKE expects 2 fields, got ${f.size}: $line" }
+            TraceEvent.Wake(at, f[0], f[1].toLong().nanoseconds)
         }
         else -> throw IllegalArgumentException("unknown trace event '$eventName': $line")
     }
