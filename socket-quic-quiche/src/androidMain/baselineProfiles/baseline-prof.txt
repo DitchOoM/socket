@@ -235,7 +235,6 @@ HSPLcom/ditchoom/socket/quic/JniQuicheApi;->configSetMaxSendUdpPayloadSize-656eF
 HSPLcom/ditchoom/socket/quic/JniQuicheApi;->configVerifyPeer-656eFbI(JZ)V
 HSPLcom/ditchoom/socket/quic/JniQuicheApi;->connActiveScids-ObL0uzk(J)I
 HSPLcom/ditchoom/socket/quic/JniQuicheApi;->connApplicationProto-RTtnfzo(JJI)I
-HSPLcom/ditchoom/socket/quic/JniQuicheApi;->connDgramMaxWritableLen-ObL0uzk(J)Lcom/ditchoom/socket/quic/MaxDatagramSize;
 HSPLcom/ditchoom/socket/quic/JniQuicheApi;->connEarlyDataReason-ObL0uzk(J)I
 HSPLcom/ditchoom/socket/quic/JniQuicheApi;->connIsClosed-ObL0uzk(J)Z
 HSPLcom/ditchoom/socket/quic/JniQuicheApi;->connIsEstablished-ObL0uzk(J)Z

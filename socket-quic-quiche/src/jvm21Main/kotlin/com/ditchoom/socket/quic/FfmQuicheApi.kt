@@ -731,11 +731,6 @@ class FfmQuicheApi private constructor(
 
     override fun hasReadableDgram(conn: QuicheConn): Boolean = (HotCalls.hConnDgramRecvFrontLen.invokeExact(conn.handle) as Long) >= 0
 
-    override fun connDgramMaxWritableLen(conn: QuicheConn): MaxDatagramSize {
-        val raw = HotCalls.hConnDgramMaxWritableLen.invokeExact(conn.handle) as Long
-        return if (raw < 0) MaxDatagramSize.Unavailable else MaxDatagramSize.Bytes(raw.toInt())
-    }
-
     override fun connIsEstablished(conn: QuicheConn): Boolean = HotCalls.hIsEstablished.invokeExact(conn.handle) as Boolean
 
     override fun connIsHandshakeConfirmed(conn: QuicheConn): Boolean = HotCalls.hIsHandshakeConfirmed.invokeExact(conn.handle) as Boolean

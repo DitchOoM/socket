@@ -8658,7 +8658,7 @@ kotlin {
                             .classesDirs,
                     )
                     // The FFM bindings reference the QUIC SPI types (QuicStreamId, QuicError,
-                    // MaxDatagramSize, …) that live in the :socket-quic dependency. The `main`
+                    // QuicStreamOrigin, …) that live in the :socket-quic dependency. The `main`
                     // compilation gets them transitively, but this separate java21 compilation
                     // only inherited main's *output*, not its dependencies — so add them here.
                     implementation(project(":socket-quic"))

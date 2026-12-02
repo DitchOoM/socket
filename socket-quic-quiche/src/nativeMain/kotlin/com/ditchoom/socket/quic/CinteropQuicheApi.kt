@@ -792,11 +792,6 @@ internal object CinteropQuicheApi : QuicheApi, QuicheClockPin, QuicheVirtualCloc
 
     override fun hasReadableDgram(conn: QuicheConn): Boolean = quiche_conn_dgram_recv_front_len(conn.handle.toCPointer()!!) >= 0
 
-    override fun connDgramMaxWritableLen(conn: QuicheConn): MaxDatagramSize {
-        val raw = quiche_conn_dgram_max_writable_len(conn.handle.toCPointer()!!)
-        return if (raw < 0) MaxDatagramSize.Unavailable else MaxDatagramSize.Bytes(raw.toInt())
-    }
-
     override fun connIsEstablished(conn: QuicheConn): Boolean = quiche_conn_is_established(conn.handle.toCPointer()!!)
 
     override fun connIsHandshakeConfirmed(conn: QuicheConn): Boolean = quiche_conn_is_handshake_confirmed(conn.handle.toCPointer()!!)

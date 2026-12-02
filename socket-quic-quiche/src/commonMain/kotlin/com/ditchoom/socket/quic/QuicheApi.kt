@@ -311,14 +311,11 @@ interface QuicheApi {
     ): StreamRecvStep = StreamRecvStep.of(connDgramRecv(conn, buf, bufLen))
 
     /**
-     * [connDgramMaxWritableLen] as a primitive: the bytes one datagram may carry now, or [NO_DATAGRAM_ROOM] when
-     * datagrams cannot be sent.
+     * The payload one [connDgramSend] can carry on the current path, or [NO_DATAGRAM_ROOM] when datagrams cannot be
+     * sent: datagrams are off locally, or the peer never advertised `max_datagram_frame_size`. (Wraps
+     * `dgram_max_writable_len`.)
      */
-    fun connDgramMaxWritableBytes(conn: QuicheConn): Int =
-        when (val max = connDgramMaxWritableLen(conn)) {
-            is MaxDatagramSize.Bytes -> max.bytes
-            is MaxDatagramSize.Unavailable -> NO_DATAGRAM_ROOM
-        }
+    fun connDgramMaxWritableBytes(conn: QuicheConn): Int
 
     /**
      * Drops every datagram quiche's send queue holds, none of which is sent; returns how many. (Wraps
@@ -334,13 +331,6 @@ interface QuicheApi {
 
     /** True when at least one datagram is queued for receive. (Wraps `dgram_recv_front_len`.) */
     fun hasReadableDgram(conn: QuicheConn): Boolean
-
-    /**
-     * Maximum payload one [connDgramSend] can carry on the current path, as a [MaxDatagramSize]:
-     * [MaxDatagramSize.Bytes] when sendable, or [MaxDatagramSize.Unavailable] when the peer never
-     * advertised `max_datagram_frame_size`. Backends normalize quiche's negative/none into the sealed type.
-     */
-    fun connDgramMaxWritableLen(conn: QuicheConn): MaxDatagramSize
 
     fun connIsEstablished(conn: QuicheConn): Boolean
 

@@ -26,8 +26,6 @@ HSPLcom/ditchoom/socket/quic/FlowControl;->getInitialMaxStreamsBidi()J
 HSPLcom/ditchoom/socket/quic/FlowControl;->getInitialMaxStreamsUni()J
 HSPLcom/ditchoom/socket/quic/FlowControl;->getMaxConnectionWindow()Ljava/lang/Long;
 HSPLcom/ditchoom/socket/quic/FlowControl;->getMaxStreamWindow()Ljava/lang/Long;
-HSPLcom/ditchoom/socket/quic/MaxDatagramSize$Unavailable;-><clinit>()V
-HSPLcom/ditchoom/socket/quic/MaxDatagramSize$Unavailable;-><init>()V
 HSPLcom/ditchoom/socket/quic/MigrationPolicy$Forbidden;-><clinit>()V
 HSPLcom/ditchoom/socket/quic/MigrationPolicy$Forbidden;-><init>()V
 HSPLcom/ditchoom/socket/quic/MigrationPolicy$Forbidden;->equals(Ljava/lang/Object;)Z
@@ -216,8 +214,6 @@ Lcom/ditchoom/socket/quic/EarlyReads;
 Lcom/ditchoom/socket/quic/EngineCapabilities;
 Lcom/ditchoom/socket/quic/FinishingWrite;
 Lcom/ditchoom/socket/quic/FlowControl;
-Lcom/ditchoom/socket/quic/MaxDatagramSize$Unavailable;
-Lcom/ditchoom/socket/quic/MaxDatagramSize;
 Lcom/ditchoom/socket/quic/MigrationPolicy$Forbidden;
 Lcom/ditchoom/socket/quic/MigrationPolicy$Pinned;
 Lcom/ditchoom/socket/quic/MigrationPolicy;

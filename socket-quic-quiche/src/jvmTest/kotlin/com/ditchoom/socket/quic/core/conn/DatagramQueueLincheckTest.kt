@@ -5,7 +5,6 @@ import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.managed
 import com.ditchoom.socket.quic.LincheckBudget
-import com.ditchoom.socket.quic.MaxDatagramSize
 import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.QuicheConn
 import com.ditchoom.socket.quic.StubQuicheApi
@@ -215,7 +214,7 @@ class DatagramQueueLincheckTest {
         var room = 0
 
         init {
-            inner.dgramMaxWritableLen = MaxDatagramSize.Bytes(MAX)
+            inner.dgramMaxWritableBytes = MAX
         }
 
         override fun connDgramSend(

@@ -393,27 +393,6 @@ public final class com/ditchoom/socket/quic/LinkClass : java/lang/Enum {
 	public static fun values ()[Lcom/ditchoom/socket/quic/LinkClass;
 }
 
-public abstract interface class com/ditchoom/socket/quic/MaxDatagramSize {
-}
-
-public final class com/ditchoom/socket/quic/MaxDatagramSize$Bytes : com/ditchoom/socket/quic/MaxDatagramSize {
-	public fun <init> (I)V
-	public final fun component1 ()I
-	public final fun copy (I)Lcom/ditchoom/socket/quic/MaxDatagramSize$Bytes;
-	public static synthetic fun copy$default (Lcom/ditchoom/socket/quic/MaxDatagramSize$Bytes;IILjava/lang/Object;)Lcom/ditchoom/socket/quic/MaxDatagramSize$Bytes;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getBytes ()I
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/socket/quic/MaxDatagramSize$Unavailable : com/ditchoom/socket/quic/MaxDatagramSize {
-	public static final field INSTANCE Lcom/ditchoom/socket/quic/MaxDatagramSize$Unavailable;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
 public abstract interface class com/ditchoom/socket/quic/MigrationPolicy {
 }
 

@@ -1044,27 +1044,6 @@ sealed interface com.ditchoom.socket.quic/IncomingStreams { // com.ditchoom.sock
     }
 }
 
-sealed interface com.ditchoom.socket.quic/MaxDatagramSize { // com.ditchoom.socket.quic/MaxDatagramSize|null[0]
-    final class Bytes : com.ditchoom.socket.quic/MaxDatagramSize { // com.ditchoom.socket.quic/MaxDatagramSize.Bytes|null[0]
-        constructor <init>(kotlin/Int) // com.ditchoom.socket.quic/MaxDatagramSize.Bytes.<init>|<init>(kotlin.Int){}[0]
-
-        final val bytes // com.ditchoom.socket.quic/MaxDatagramSize.Bytes.bytes|{}bytes[0]
-            final fun <get-bytes>(): kotlin/Int // com.ditchoom.socket.quic/MaxDatagramSize.Bytes.bytes.<get-bytes>|<get-bytes>(){}[0]
-
-        final fun component1(): kotlin/Int // com.ditchoom.socket.quic/MaxDatagramSize.Bytes.component1|component1(){}[0]
-        final fun copy(kotlin/Int = ...): com.ditchoom.socket.quic/MaxDatagramSize.Bytes // com.ditchoom.socket.quic/MaxDatagramSize.Bytes.copy|copy(kotlin.Int){}[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/MaxDatagramSize.Bytes.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/MaxDatagramSize.Bytes.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.socket.quic/MaxDatagramSize.Bytes.toString|toString(){}[0]
-    }
-
-    final object Unavailable : com.ditchoom.socket.quic/MaxDatagramSize { // com.ditchoom.socket.quic/MaxDatagramSize.Unavailable|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/MaxDatagramSize.Unavailable.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/MaxDatagramSize.Unavailable.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.socket.quic/MaxDatagramSize.Unavailable.toString|toString(){}[0]
-    }
-}
-
 sealed interface com.ditchoom.socket.quic/MigrationPolicy { // com.ditchoom.socket.quic/MigrationPolicy|null[0]
     final class Pinned : com.ditchoom.socket.quic/MigrationPolicy { // com.ditchoom.socket.quic/MigrationPolicy.Pinned|null[0]
         constructor <init>(com.ditchoom.socket.transport/NetworkKind.Radio) // com.ditchoom.socket.quic/MigrationPolicy.Pinned.<init>|<init>(com.ditchoom.socket.transport.NetworkKind.Radio){}[0]

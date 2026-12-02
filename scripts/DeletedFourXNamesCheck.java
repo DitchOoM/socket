@@ -29,7 +29,7 @@ public class DeletedFourXNamesCheck {
         "QuicClientBinding", "QuicPortBinding", "MigrationTarget", "MigrationResult", "QuicPathState",
         "QuicLocalEndpoint", "AlpnDemux", "QuicEngine", "QuicEngineSpi", "UnsupportedQuicEngine",
         "DatagramStreamConflictPolicy", "appleAllowOversizedServerCert", "datagramStreamConflictPolicy",
-        "withQuicConnection", "withQuicServer", "withQuicMux", "runUntilClosed");
+        "withQuicConnection", "withQuicServer", "withQuicMux", "runUntilClosed", "MaxDatagramSize");
 
     static final Pattern NAME = Pattern.compile("(?<![A-Za-z0-9_])(" + String.join("|", DELETED) + ")(?![A-Za-z0-9_])");
 
