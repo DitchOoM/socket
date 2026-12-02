@@ -311,14 +311,11 @@ interface QuicheApi {
     ): StreamRecvStep = StreamRecvStep.of(connDgramRecv(conn, buf, bufLen))
 
     /**
-     * [connDgramMaxWritableLen] as a primitive: the bytes one datagram may carry now, or [NO_DATAGRAM_ROOM] when
-     * datagrams cannot be sent.
+     * The payload one [connDgramSend] can carry on the current path, or [NO_DATAGRAM_ROOM] when datagrams cannot be
+     * sent: datagrams are off locally, or the peer never advertised `max_datagram_frame_size`. (Wraps
+     * `dgram_max_writable_len`.)
      */
-    fun connDgramMaxWritableBytes(conn: QuicheConn): Int =
-        when (val max = connDgramMaxWritableLen(conn)) {
-            is MaxDatagramSize.Bytes -> max.bytes
-            is MaxDatagramSize.Unavailable -> NO_DATAGRAM_ROOM
-        }
+    fun connDgramMaxWritableBytes(conn: QuicheConn): Int
 
     /**
      * Drops every datagram quiche's send queue holds, none of which is sent; returns how many. (Wraps
@@ -334,13 +331,6 @@ interface QuicheApi {
 
     /** True when at least one datagram is queued for receive. (Wraps `dgram_recv_front_len`.) */
     fun hasReadableDgram(conn: QuicheConn): Boolean
-
-    /**
-     * Maximum payload one [connDgramSend] can carry on the current path, as a [MaxDatagramSize]:
-     * [MaxDatagramSize.Bytes] when sendable, or [MaxDatagramSize.Unavailable] when the peer never
-     * advertised `max_datagram_frame_size`. Backends normalize quiche's negative/none into the sealed type.
-     */
-    fun connDgramMaxWritableLen(conn: QuicheConn): MaxDatagramSize
 
     fun connIsEstablished(conn: QuicheConn): Boolean
 
@@ -612,8 +602,8 @@ interface QuicheApi {
      * C API's `is_app` flag + numeric code into the sealed hierarchy — application closes (frame 0x1d) →
      * [QuicError.ApplicationError]; transport closes (frame 0x1c) → [QuicError.fromTransportCode] (which
      * folds the 0x100..0x1ff range into [QuicError.CryptoError]). No stringly errors: the wire code
-     * becomes an exhaustive [QuicError]. Used to populate [QuicConnectionState.Closed.reason] so a remote
-     * close surfaces its real reason instead of [QuicError.NoError].
+     * becomes an exhaustive [QuicError], so a remote close surfaces its real reason instead of
+     * [QuicError.NoError].
      *
      * quiche is single-threaded — call only from the driver loop. Bound on every real backend (FFM,
      * JNI/Android, cinterop); the interface default returns `null` only for test doubles that don't model

@@ -7,7 +7,6 @@ import com.ditchoom.socket.quic.LeafCert
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicCloseException
 import com.ditchoom.socket.quic.QuicCloseReason
-import com.ditchoom.socket.quic.QuicConnectionState
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicFullHandshakeReason
 import com.ditchoom.socket.quic.QuicResumptionOutcome
@@ -49,7 +48,7 @@ class EdgeEndOrderTests {
             edge.ended(end, HeldReads(emptyMap(), emptyMap()), CloseOutcome.NotAsked, HandshakeFate.NotCompleted)
             val seen = assertIs<Seen.Failed>(accept.await())
             assertEquals<QuicCloseReason>(QuicCloseReason.ByLocal(QuicError.NoError), seen.reason)
-            assertEquals<QuicConnectionState>(QuicConnectionState.Closed(seen.reason), seen.state)
+            assertEquals<ConnectionPhase>(ConnectionPhase.Closed(seen.reason), seen.state)
         }
 
     @Test
@@ -75,7 +74,7 @@ class EdgeEndOrderTests {
 
         class Failed(
             val reason: QuicCloseReason,
-            val state: QuicConnectionState,
+            val state: ConnectionPhase,
         ) : Seen
     }
 

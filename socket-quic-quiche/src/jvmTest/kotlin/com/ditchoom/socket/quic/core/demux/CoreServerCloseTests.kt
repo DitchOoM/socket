@@ -1,11 +1,11 @@
 package com.ditchoom.socket.quic.core.demux
 
 import com.ditchoom.socket.quic.QuicCloseReason
-import com.ditchoom.socket.quic.QuicConnectionState
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.QuicheConn
 import com.ditchoom.socket.quic.QuicheRecvInfo
+import com.ditchoom.socket.quic.core.edge.ConnectionPhase
 import com.ditchoom.socket.quic.core.edge.CoreConnection
 import com.ditchoom.socket.quic.core.edge.connectCore
 import com.ditchoom.socket.quic.core.edge.echoOver
@@ -71,8 +71,8 @@ class CoreServerCloseTests {
 
                 assertTrue(took < 2.seconds, "close returned in $took while ${sent.get()} datagrams were sent at the server")
                 assertTrue(liveServerLoops() == 0, "the loop thread ended")
-                val closed = withTimeout(5.seconds) { client.connection.state.first { it is QuicConnectionState.Closed } }
-                assertIs<QuicConnectionState.Closed>(closed)
+                val closed = withTimeout(5.seconds) { client.connection.state.first { it is ConnectionPhase.Closed } }
+                assertIs<ConnectionPhase.Closed>(closed)
                 assertEquals(0, server.parts.connections + liveServerLoops(), "no connection or thread is left")
             }
         }
@@ -86,8 +86,8 @@ class CoreServerCloseTests {
                 assertContentEquals(payload, echoOver(client.connection.openStream(), payload))
                 server.close()
                 // The peer is told, so it ends at once rather than when its idle timeout runs out (10 s here).
-                val closed = withTimeout(3.seconds) { client.connection.state.first { it is QuicConnectionState.Closed } }
-                val reason = assertIs<QuicConnectionState.Closed>(closed).reason
+                val closed = withTimeout(3.seconds) { client.connection.state.first { it is ConnectionPhase.Closed } }
+                val reason = assertIs<ConnectionPhase.Closed>(closed).reason
                 assertIs<QuicCloseReason.ByPeer>(reason)
             }
         }
@@ -134,14 +134,14 @@ class CoreServerCloseTests {
                 runCatching { echoOver(doomedStream, Random(4).nextBytes(300)) }
 
                 val serverSide = accepted.first()
-                val ended = withTimeout(5.seconds) { serverSide.state.first { it is QuicConnectionState.Closed } }
-                assertEquals(QuicConnectionState.Closed(QuicCloseReason.ByLocal(QuicError.ProcessingFailed)), ended)
+                val ended = withTimeout(5.seconds) { serverSide.state.first { it is ConnectionPhase.Closed } }
+                assertEquals(ConnectionPhase.Closed(QuicCloseReason.ByLocal(QuicError.ProcessingFailed)), ended)
 
                 val passes = server.loop.counts.passes
                 val second = Random(5).nextBytes(5_000)
                 assertContentEquals(second, echoOver(healthyStream, second), "the other connection still echoes")
                 assertTrue(server.loop.counts.passes > passes, "the loop kept passing")
-                assertIs<QuicConnectionState.Established>(accepted.last().state.value)
+                assertIs<ConnectionPhase.Established>(accepted.last().state.value)
                 healthy.connection.close(QuicError.NoError)
             }
         }

@@ -11,7 +11,6 @@ import com.ditchoom.socket.quic.QuicCloseCircumstance
 import com.ditchoom.socket.quic.QuicCloseException
 import com.ditchoom.socket.quic.QuicCloseReason
 import com.ditchoom.socket.quic.QuicConnectionEnd
-import com.ditchoom.socket.quic.QuicConnectionState
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicSessionStore
@@ -150,7 +149,7 @@ internal suspend fun <R> CoreConnection.runUntilEnded(
             val body = async(start = CoroutineStart.UNDISPATCHED) { block().also { returned.complete(it) } }
             val watch =
                 launch {
-                    val closed = state.filterIsInstance<QuicConnectionState.Closed>().first()
+                    val closed = state.filterIsInstance<ConnectionPhase.Closed>().first()
                     val reason = closed.reason
                     if (reason is QuicCloseReason.ByLocal && reason.error is QuicError.ApplicationError) return@launch
                     withTimeoutOrNull(linger) { unreadAtClose.filterIsInstance<QuicUnreadAtClose.AllRead>().first() }

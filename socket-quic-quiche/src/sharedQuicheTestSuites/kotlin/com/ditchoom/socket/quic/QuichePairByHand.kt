@@ -544,11 +544,7 @@ internal class QuichePairByHand private constructor(
     fun firstPath(conn: QuicheConn): QuicPathStats = at(lead(conn)) { api.connPathStats(conn, 0) } ?: error("the connection has no path")
 
     /** The longest DATAGRAM frame payload [conn] says it can send now; 0 when it can send none. */
-    fun datagramRoom(conn: QuicheConn): Int =
-        when (val max = at(lead(conn)) { api.connDgramMaxWritableLen(conn) }) {
-            is MaxDatagramSize.Bytes -> max.bytes
-            is MaxDatagramSize.Unavailable -> 0
-        }
+    fun datagramRoom(conn: QuicheConn): Int = at(lead(conn)) { api.connDgramMaxWritableBytes(conn) }.coerceAtLeast(0)
 
     /** [conn] queues a DATAGRAM frame of [length] bytes; quiche's answer. */
     fun datagramSend(

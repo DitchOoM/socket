@@ -9,7 +9,6 @@ import com.ditchoom.socket.quic.QuicByteStream
 import com.ditchoom.socket.quic.QuicCloseCircumstance
 import com.ditchoom.socket.quic.QuicCloseException
 import com.ditchoom.socket.quic.QuicCloseReason
-import com.ditchoom.socket.quic.QuicConnectionState
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicStreamClosedException
@@ -85,7 +84,7 @@ class CoreEdgeTests {
     fun closeReportsALocalGracefulClose() =
         withCoreClient(closeAtEnd = false) { connection ->
             connection.close(QuicError.NoError)
-            assertEquals(QuicConnectionState.Closed(QuicCloseReason.ByLocal(QuicError.NoError)), connection.state.value)
+            assertEquals(ConnectionPhase.Closed(QuicCloseReason.ByLocal(QuicError.NoError)), connection.state.value)
         }
 
     @Test

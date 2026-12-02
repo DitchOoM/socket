@@ -7,7 +7,7 @@ package com.ditchoom.socket.quic
  * client is live: anyone who captured that first flight can send it again, and the server cannot tell the
  * copy from the original until the handshake is confirmed. A stream the client opened in 0-RTT is
  * [Early]; its reads wait for confirmation unless the application calls
- * [QuicByteStream.markReplaySafe] on it.
+ * [QuicReceiveStream.markReplaySafe] on it.
  */
 sealed interface QuicStreamOrigin {
     /**

@@ -8,7 +8,6 @@ import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicByteStream
 import com.ditchoom.socket.quic.QuicCloseCircumstance
 import com.ditchoom.socket.quic.QuicCloseException
-import com.ditchoom.socket.quic.QuicConnectionState
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.ScopedReadResult
@@ -262,7 +261,7 @@ class ClosePointVirtualTests {
             pair.runUntil { pair.sentBy(End.Client).isNotEmpty() }
             // The client's Finished and its CONNECTION_CLOSE reach the server together.
             pair.hold(End.Client)
-            pair.runUntil { pair.client.connection.state.value is QuicConnectionState.Established }
+            pair.runUntil { pair.client.connection.state.value is ConnectionPhase.Established }
             var closed = false
             launch {
                 pair.client.connection.close(QuicError.ApplicationError(APP_CODE))

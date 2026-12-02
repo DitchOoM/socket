@@ -3,7 +3,6 @@ package com.ditchoom.socket.quic.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.socket.quic.QuicConnectionState
 import com.ditchoom.socket.quic.QuicReceiveStream
 import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.QuicStreamReceiver
@@ -197,7 +196,7 @@ class CoreKeepingReadTests {
             cue.send(Send.Bytes(0, 15))
             assertContentEquals(count(0, 3), receive.keeping(ReadAtLeast.of(15)) { it.take(3) })
             cue.send(Send.Close)
-            withTimeout(WAIT) { client.state.first { it is QuicConnectionState.Closed } }
+            withTimeout(WAIT) { client.state.first { it is ConnectionPhase.Closed } }
             // Twelve are kept: a read that needs more is told the connection ended, and they stay.
             assertIs<ScopedRead.End.ConnectionEnded>(
                 receive.readKeeping(atLeast = ReadAtLeast.of(13)) { fail("fewer than it needs") }.fold({ it }, { it }),
@@ -214,7 +213,7 @@ class CoreKeepingReadTests {
             val taken =
                 receive.keeping(ReadAtLeast.of(15)) {
                     cue.send(Send.Close)
-                    withTimeout(WAIT) { client.state.first { state -> state is QuicConnectionState.Closed } }
+                    withTimeout(WAIT) { client.state.first { state -> state is ConnectionPhase.Closed } }
                     it.take(3)
                 }
             assertContentEquals(count(0, 3), taken)

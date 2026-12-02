@@ -10,7 +10,6 @@ import com.ditchoom.socket.quic.FlowControl
 import com.ditchoom.socket.quic.QuicByteStream
 import com.ditchoom.socket.quic.QuicCloseCircumstance
 import com.ditchoom.socket.quic.QuicCloseException
-import com.ditchoom.socket.quic.QuicConnectionState
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicPathStats
@@ -147,7 +146,7 @@ class CloseEdgeVirtualTests {
     @Test
     fun aSessionTicketThatArrivesWithThePeersCloseIsKept() =
         VirtualPair.with(options.copy(enableEarlyData = true), start = PairStart.Started) { pair ->
-            pair.runUntil { pair.client.connection.state.value is QuicConnectionState.Established }
+            pair.runUntil { pair.client.connection.state.value is ConnectionPhase.Established }
             // What the server sends once its handshake completes, its ticket among it, and its close arrive together.
             pair.hold(End.Server)
             var accepted: CoreConnection? = null

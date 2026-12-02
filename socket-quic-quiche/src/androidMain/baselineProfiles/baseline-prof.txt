@@ -196,9 +196,6 @@ HSPLcom/ditchoom/socket/quic/EnvironmentSetting$Unset;->equals(Ljava/lang/Object
 HSPLcom/ditchoom/socket/quic/FirstFlight$Immediate;-><clinit>()V
 HSPLcom/ditchoom/socket/quic/FirstFlight$Immediate;-><init>()V
 HSPLcom/ditchoom/socket/quic/FirstFlight$Immediate;->equals(Ljava/lang/Object;)Z
-HSPLcom/ditchoom/socket/quic/HandlerStart$Companion;-><clinit>()V
-HSPLcom/ditchoom/socket/quic/HandlerStart$Companion;-><init>()V
-HSPLcom/ditchoom/socket/quic/HandlerStart$Companion;->of(Lcom/ditchoom/socket/quic/QuicConnectionState;Lcom/ditchoom/socket/quic/EarlyDataAcceptance;)Lcom/ditchoom/socket/quic/HandlerStart;
 HSPLcom/ditchoom/socket/quic/HandlerStart$NotYet;-><clinit>()V
 HSPLcom/ditchoom/socket/quic/HandlerStart$NotYet;-><init>()V
 HSPLcom/ditchoom/socket/quic/HandlerStart$Now;-><clinit>()V
@@ -235,7 +232,6 @@ HSPLcom/ditchoom/socket/quic/JniQuicheApi;->configSetMaxSendUdpPayloadSize-656eF
 HSPLcom/ditchoom/socket/quic/JniQuicheApi;->configVerifyPeer-656eFbI(JZ)V
 HSPLcom/ditchoom/socket/quic/JniQuicheApi;->connActiveScids-ObL0uzk(J)I
 HSPLcom/ditchoom/socket/quic/JniQuicheApi;->connApplicationProto-RTtnfzo(JJI)I
-HSPLcom/ditchoom/socket/quic/JniQuicheApi;->connDgramMaxWritableLen-ObL0uzk(J)Lcom/ditchoom/socket/quic/MaxDatagramSize;
 HSPLcom/ditchoom/socket/quic/JniQuicheApi;->connEarlyDataReason-ObL0uzk(J)I
 HSPLcom/ditchoom/socket/quic/JniQuicheApi;->connIsClosed-ObL0uzk(J)Z
 HSPLcom/ditchoom/socket/quic/JniQuicheApi;->connIsEstablished-ObL0uzk(J)Z
@@ -389,7 +385,6 @@ HSPLcom/ditchoom/socket/quic/QuicheDriver$AnswerOwed$None;-><clinit>()V
 HSPLcom/ditchoom/socket/quic/QuicheDriver$AnswerOwed$None;-><init>()V
 HSPLcom/ditchoom/socket/quic/QuicheDriver$Companion;-><init>()V
 HSPLcom/ditchoom/socket/quic/QuicheDriver$Companion;-><init>(Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-HSPLcom/ditchoom/socket/quic/QuicheDriver$Companion;->getCapabilities()Lcom/ditchoom/socket/quic/QuicCapabilities;
 HSPLcom/ditchoom/socket/quic/QuicheDriver$Companion;->newRecvBufPool$com_ditchoom_socket_quic_quiche_release(Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/buffer/pool/BufferPool;
 HSPLcom/ditchoom/socket/quic/QuicheDriver$Companion;->readSessionId-A-QcICQ$com_ditchoom_socket_quic_quiche_release(Lcom/ditchoom/socket/quic/QuicheApi;JLcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/socket/quic/QuicSessionId;
 HSPLcom/ditchoom/socket/quic/QuicheDriver$Deadline$Companion;-><clinit>()V
@@ -446,7 +441,6 @@ HSPLcom/ditchoom/socket/quic/QuicheDriver$awaitEstablished$1;-><init>(Lcom/ditch
 HSPLcom/ditchoom/socket/quic/QuicheDriver$awaitEstablished$1;->invokeSuspend(Ljava/lang/Object;)Ljava/lang/Object;
 HSPLcom/ditchoom/socket/quic/QuicheDriver$awaitEstablished$settled$1$1$1;-><init>(Lkotlin/coroutines/Continuation;)V
 HSPLcom/ditchoom/socket/quic/QuicheDriver$awaitEstablished$settled$1$1$1;->create(Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Lkotlin/coroutines/Continuation;
-HSPLcom/ditchoom/socket/quic/QuicheDriver$awaitEstablished$settled$1$1$1;->invoke(Lcom/ditchoom/socket/quic/QuicConnectionState;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 HSPLcom/ditchoom/socket/quic/QuicheDriver$awaitEstablished$settled$1$1$1;->invoke(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
 HSPLcom/ditchoom/socket/quic/QuicheDriver$awaitEstablished$settled$1$1$1;->invokeSuspend(Ljava/lang/Object;)Ljava/lang/Object;
 HSPLcom/ditchoom/socket/quic/QuicheDriver$awaitEstablished$settled$1$1;-><init>(Lcom/ditchoom/socket/quic/QuicheDriver;Lkotlin/coroutines/Continuation;)V
@@ -499,7 +493,6 @@ HSPLcom/ditchoom/socket/quic/QuicheDriver;-><clinit>()V
 HSPLcom/ditchoom/socket/quic/QuicheDriver;-><init>(Lcom/ditchoom/socket/quic/QuicheApi;JLcom/ditchoom/buffer/BufferFactory;JJLcom/ditchoom/socket/quic/UdpChannel;Lcom/ditchoom/socket/quic/QuicRole;Lcom/ditchoom/socket/quic/DatagramIngress;Lkotlin/time/Duration;Lcom/ditchoom/buffer/flow/ReadPolicy;Lcom/ditchoom/buffer/flow/WritePolicy;Lcom/ditchoom/socket/quic/StreamOpenPolicy;Lcom/ditchoom/socket/quic/DriverClock;Lkotlin/coroutines/CoroutineContext;JLcom/ditchoom/socket/quic/trace/TraceCapture;Lcom/ditchoom/socket/quic/MigrationCapability;Lcom/ditchoom/socket/quic/ConnectionNetworkObservation;Lkotlin/jvm/functions/Function0;Lcom/ditchoom/socket/quic/SourceIdSink;Lcom/ditchoom/buffer/pool/BufferPool;Lcom/ditchoom/socket/quic/SilenceThreshold;Lcom/ditchoom/socket/quic/SessionOffer;)V
 HSPLcom/ditchoom/socket/quic/QuicheDriver;-><init>(Lcom/ditchoom/socket/quic/QuicheApi;JLcom/ditchoom/buffer/BufferFactory;JJLcom/ditchoom/socket/quic/UdpChannel;Lcom/ditchoom/socket/quic/QuicRole;Lcom/ditchoom/socket/quic/DatagramIngress;Lkotlin/time/Duration;Lcom/ditchoom/buffer/flow/ReadPolicy;Lcom/ditchoom/buffer/flow/WritePolicy;Lcom/ditchoom/socket/quic/StreamOpenPolicy;Lcom/ditchoom/socket/quic/DriverClock;Lkotlin/coroutines/CoroutineContext;JLcom/ditchoom/socket/quic/trace/TraceCapture;Lcom/ditchoom/socket/quic/MigrationCapability;Lcom/ditchoom/socket/quic/ConnectionNetworkObservation;Lkotlin/jvm/functions/Function0;Lcom/ditchoom/socket/quic/SourceIdSink;Lcom/ditchoom/buffer/pool/BufferPool;Lcom/ditchoom/socket/quic/SilenceThreshold;Lcom/ditchoom/socket/quic/SessionOffer;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 HSPLcom/ditchoom/socket/quic/QuicheDriver;-><init>(Lcom/ditchoom/socket/quic/QuicheApi;JLcom/ditchoom/buffer/BufferFactory;JJLcom/ditchoom/socket/quic/UdpChannel;Lcom/ditchoom/socket/quic/QuicRole;Lcom/ditchoom/socket/quic/DatagramIngress;Lkotlin/time/Duration;Lcom/ditchoom/buffer/flow/ReadPolicy;Lcom/ditchoom/buffer/flow/WritePolicy;Lcom/ditchoom/socket/quic/StreamOpenPolicy;Lcom/ditchoom/socket/quic/DriverClock;Lkotlin/coroutines/CoroutineContext;JLcom/ditchoom/socket/quic/trace/TraceCapture;Lcom/ditchoom/socket/quic/MigrationCapability;Lcom/ditchoom/socket/quic/ConnectionNetworkObservation;Lkotlin/jvm/functions/Function0;Lcom/ditchoom/socket/quic/SourceIdSink;Lcom/ditchoom/buffer/pool/BufferPool;Lcom/ditchoom/socket/quic/SilenceThreshold;Lcom/ditchoom/socket/quic/SessionOffer;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-HSPLcom/ditchoom/socket/quic/QuicheDriver;->access$getCapabilities$cp()Lcom/ditchoom/socket/quic/QuicCapabilities;
 HSPLcom/ditchoom/socket/quic/QuicheDriver;->access$getClock$p(Lcom/ditchoom/socket/quic/QuicheDriver;)Lcom/ditchoom/socket/quic/DriverClock;
 HSPLcom/ditchoom/socket/quic/QuicheDriver;->access$getHEX$cp()[C
 HSPLcom/ditchoom/socket/quic/QuicheDriver;->access$ownedBufferReaderLoop(Lcom/ditchoom/socket/quic/QuicheDriver;Lcom/ditchoom/socket/quic/QuicheDriver$PathEntry;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -737,7 +730,6 @@ HSPLcom/ditchoom/socket/quic/SharedQuicheServer$connections$2$1$invokeSuspend$$i
 HSPLcom/ditchoom/socket/quic/SharedQuicheServer$connections$2$1$invokeSuspend$$inlined$filterIsInstance$1;-><init>(Lkotlinx/coroutines/flow/Flow;)V
 HSPLcom/ditchoom/socket/quic/SharedQuicheServer$connections$2$1$invokeSuspend$$inlined$filterIsInstance$1;->collect(Lkotlinx/coroutines/flow/FlowCollector;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 HSPLcom/ditchoom/socket/quic/SharedQuicheServer$connections$2$1$start$1;-><init>(Ljava/lang/Object;)V
-HSPLcom/ditchoom/socket/quic/SharedQuicheServer$connections$2$1$start$1;->invoke(Lcom/ditchoom/socket/quic/QuicConnectionState;Lcom/ditchoom/socket/quic/EarlyDataAcceptance;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 HSPLcom/ditchoom/socket/quic/SharedQuicheServer$connections$2$1$start$1;->invoke(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
 HSPLcom/ditchoom/socket/quic/SharedQuicheServer$connections$2$1;-><init>(Lcom/ditchoom/socket/quic/QuicheDriver;Lcom/ditchoom/socket/quic/SharedQuicheServer;Lcom/ditchoom/socket/quic/AcceptedConnection;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)V
 HSPLcom/ditchoom/socket/quic/SharedQuicheServer$connections$2$1;->create(Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Lkotlin/coroutines/Continuation;
@@ -946,7 +938,6 @@ Lcom/ditchoom/socket/quic/EnvironmentSetting;
 Lcom/ditchoom/socket/quic/FirstFlight$HeldForEarlyData;
 Lcom/ditchoom/socket/quic/FirstFlight$Immediate;
 Lcom/ditchoom/socket/quic/FirstFlight;
-Lcom/ditchoom/socket/quic/HandlerStart$Companion;
 Lcom/ditchoom/socket/quic/HandlerStart$Decided;
 Lcom/ditchoom/socket/quic/HandlerStart$NotYet;
 Lcom/ditchoom/socket/quic/HandlerStart$Now;

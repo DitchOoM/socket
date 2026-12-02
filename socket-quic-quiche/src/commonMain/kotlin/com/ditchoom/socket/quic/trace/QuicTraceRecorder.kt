@@ -6,9 +6,9 @@ import com.ditchoom.socket.NetworkMonitor
 import com.ditchoom.socket.NetworkState
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.QuicCloseReason
-import com.ditchoom.socket.quic.QuicConnectionState
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicPathStats
+import com.ditchoom.socket.quic.core.edge.ConnectionPhase
 import com.ditchoom.socket.testkit.trace.TraceEvent
 import com.ditchoom.socket.testkit.trace.TracePath
 import com.ditchoom.socket.testkit.trace.TracePathStats
@@ -44,7 +44,7 @@ import com.ditchoom.socket.transport.Liveness as TransportLiveness
  *             | ("DGRAM_IN_OVERWRITTEN" | "DGRAM_OUT_OVERWRITTEN") SP len SP path
  *                                                        ; observation: a recorded datagram whose
  *                                                        ;   payload was overwritten (core)
- *             | "STATE" SP name [SP detail...]           ; observation: QuicConnectionState
+ *             | "STATE" SP name [SP detail...]           ; observation: connection phase
  *             | "PATH_STATE" SP phase SP host SP port    ; observation: path state (host "-" / port
  *                                                        ;   0 when the state names no endpoint)
  *             | "ERROR" SP type SP message...            ; input: typed error (class name + message)
@@ -101,24 +101,24 @@ class QuicTraceRecorder(
     }
 
     /**
-     * Record a `QuicConnectionState` transition (STATE). [TraceEvent.State.name] is the state's
+     * Record a connection's phase change (STATE). [TraceEvent.State.name] is the phase's
      * **qualified** class name so an obfuscated Android-release trace retraces against `mapping.txt`.
      */
-    fun connectionState(state: QuicConnectionState) {
+    internal fun connectionState(state: ConnectionPhase) {
         val detail =
             when (state) {
-                is QuicConnectionState.Established -> state.negotiatedAlpn
+                is ConnectionPhase.Handshaking -> null
+                is ConnectionPhase.Established -> state.negotiatedAlpn
                 // Name the side and keep "unexplained" distinct from "graceful" — the trace is the
                 // artifact someone reads after the fact, and collapsing those two is what made the
                 // API-35 teardown undiagnosable.
-                is QuicConnectionState.Closed ->
+                is ConnectionPhase.Closed ->
                     when (val r = state.reason) {
                         is QuicCloseReason.ByPeer -> "peer: ${r.error.describe()}"
                         is QuicCloseReason.ByLocal -> "local: ${r.error.describe()}"
                         QuicCloseReason.Graceful -> "graceful"
                         QuicCloseReason.Unspecified -> "unspecified"
                     }
-                else -> null
             }
         record(TraceEvent.State(now(), state::class.qualifiedName ?: "Unknown", detail))
     }

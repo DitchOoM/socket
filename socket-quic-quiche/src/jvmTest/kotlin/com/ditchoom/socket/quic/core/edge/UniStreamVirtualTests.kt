@@ -10,7 +10,6 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.socket.quic.IncomingStreams
 import com.ditchoom.socket.quic.QuicCloseCircumstance
 import com.ditchoom.socket.quic.QuicCloseException
-import com.ditchoom.socket.quic.QuicConnectionState
 import com.ditchoom.socket.quic.QuicEarlyDataChange
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicResumption
@@ -239,7 +238,7 @@ class UniStreamVirtualTests {
                 }
             val client = pair.reconnect(early.copy(resumption = resumption))
             launch { client.connection.runEarlyData(resumption, client.offer) { client.connection.established() } }
-            pair.runUntil(within = 5.seconds) { client.connection.state.value is QuicConnectionState.Established }
+            pair.runUntil(within = 5.seconds) { client.connection.state.value is ConnectionPhase.Established }
             assertIs<EdgeEnd.Open>(client.connection.end())
         }
     }

@@ -129,7 +129,7 @@ class PublicEndpointAttemptTests {
                 }
                 val out = TraceEvent.DgramOut(1.milliseconds, 1200, null, "")
                 val inbound = TraceEvent.DgramIn(2.milliseconds, 1200, null, "")
-                val established = TraceEvent.State(3.milliseconds, "com.ditchoom.socket.quic.QuicConnectionState.Established", null)
+                val established = TraceEvent.State(3.milliseconds, "com.ditchoom.socket.quic.core.edge.ConnectionPhase.Established", null)
 
                 assertTrue("no datagram recorded" in stalledAfter(emptyList()))
                 assertTrue("2 datagram(s) sent and none received" in stalledAfter(listOf(out, out)))

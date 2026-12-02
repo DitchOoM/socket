@@ -397,11 +397,6 @@ object JniQuicheApi : QuicheApi {
 
     override fun hasReadableDgram(conn: QuicheConn): Boolean = nConnDgramRecvFrontLen(conn.handle) >= 0
 
-    override fun connDgramMaxWritableLen(conn: QuicheConn): MaxDatagramSize {
-        val raw = nConnDgramMaxWritableLen(conn.handle)
-        return if (raw < 0) MaxDatagramSize.Unavailable else MaxDatagramSize.Bytes(raw.toInt())
-    }
-
     override fun connIsEstablished(conn: QuicheConn): Boolean = nConnIsEstablished(conn.handle)
 
     override fun connIsHandshakeConfirmed(conn: QuicheConn): Boolean = nConnIsHandshakeConfirmed(conn.handle)

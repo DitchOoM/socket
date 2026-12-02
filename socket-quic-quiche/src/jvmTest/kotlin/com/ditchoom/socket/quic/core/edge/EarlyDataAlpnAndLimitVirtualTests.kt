@@ -16,7 +16,6 @@ import com.ditchoom.socket.quic.IncomingStreams
 import com.ditchoom.socket.quic.QuicByteStream
 import com.ditchoom.socket.quic.QuicCloseException
 import com.ditchoom.socket.quic.QuicConnect
-import com.ditchoom.socket.quic.QuicConnectionState
 import com.ditchoom.socket.quic.QuicEarlyDataOutcome
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicPeer
@@ -77,7 +76,7 @@ class EarlyDataAlpnAndLimitVirtualTests {
         VirtualPair.with(options(alpn = listOf(OTHER_PROTOCOL)), tls = tls) { pair ->
             // Control: without early data the client offers both, and the handshake negotiates the server's.
             val control = pair.reconnect(options(alpn = listOf(PROTOCOL, OTHER_PROTOCOL)).copy(resumption = QuicResumption.Resume(ticket)))
-            pair.runUntil { control.connection.state.value is QuicConnectionState.Established }
+            pair.runUntil { control.connection.state.value is ConnectionPhase.Established }
             assertEquals(OTHER_PROTOCOL, control.connection.negotiatedAlpn, "a client offering both negotiates this server's")
 
             val resumption =

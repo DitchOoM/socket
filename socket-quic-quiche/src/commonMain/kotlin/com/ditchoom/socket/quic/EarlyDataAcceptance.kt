@@ -63,20 +63,4 @@ internal sealed interface HandlerStart {
 
     /** The connection closed before either: there is nothing to serve. */
     data object Never : Decided
-
-    companion object {
-        fun of(
-            state: QuicConnectionState,
-            earlyData: EarlyDataAcceptance,
-        ): HandlerStart =
-            when (state) {
-                is QuicConnectionState.Established -> Now
-                QuicConnectionState.Idle, QuicConnectionState.Handshaking ->
-                    when (earlyData) {
-                        is EarlyDataAcceptance.Accepted -> Now
-                        EarlyDataAcceptance.None -> NotYet
-                    }
-                QuicConnectionState.Draining, is QuicConnectionState.Closed -> Never
-            }
-    }
 }

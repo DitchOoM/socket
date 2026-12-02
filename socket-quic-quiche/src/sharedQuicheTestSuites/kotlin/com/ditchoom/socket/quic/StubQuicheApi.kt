@@ -401,7 +401,7 @@ internal class StubQuicheApi(
 
     /**
      * Like quiche's `dgram_send`: `INVALID_STATE` (-6) when the peer never advertised datagram support,
-     * `BUFFER_TOO_SHORT` (-2) when the datagram is larger than [dgramMaxWritableLen] *now*, otherwise
+     * `BUFFER_TOO_SHORT` (-2) when the datagram is larger than [dgramMaxWritableBytes] *now*, otherwise
      * its length. [connDgramSendResult] overrides all of it.
      */
     override fun connDgramSend(
@@ -410,9 +410,11 @@ internal class StubQuicheApi(
         bufLen: Int,
     ): Int {
         connDgramSendResult?.let { return it }
-        return when (val max = dgramMaxWritableLen) {
-            MaxDatagramSize.Unavailable -> -6
-            is MaxDatagramSize.Bytes -> if (bufLen > max.bytes) -2 else bufLen
+        val max = dgramMaxWritableBytes
+        return when {
+            max == NO_DATAGRAM_ROOM -> -6
+            bufLen > max -> -2
+            else -> bufLen
         }
     }
 
@@ -452,9 +454,10 @@ internal class StubQuicheApi(
 
     override fun hasReadableDgram(conn: QuicheConn) = hasReadableDgram
 
-    @Volatile var dgramMaxWritableLen: MaxDatagramSize = MaxDatagramSize.Unavailable
+    /** The payload one datagram may carry, or [NO_DATAGRAM_ROOM] when the peer never advertised datagrams. */
+    @Volatile var dgramMaxWritableBytes: Int = NO_DATAGRAM_ROOM
 
-    override fun connDgramMaxWritableLen(conn: QuicheConn) = dgramMaxWritableLen
+    override fun connDgramMaxWritableBytes(conn: QuicheConn) = dgramMaxWritableBytes
 
     override fun connIsEstablished(conn: QuicheConn) = established
 

@@ -5,7 +5,6 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.UnsafeMemory
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
-import com.ditchoom.socket.quic.MaxDatagramSize
 import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.QuicheConn
 import com.ditchoom.socket.quic.StubQuicheApi
@@ -48,7 +47,7 @@ class DatagramSendQueueTests {
         override fun connDgramPurgeOutgoing(conn: QuicheConn): Int = holds.also { holds = 0 }
 
         init {
-            inner.dgramMaxWritableLen = MaxDatagramSize.Bytes(MAX)
+            inner.dgramMaxWritableBytes = MAX
         }
 
         override fun connDgramSend(

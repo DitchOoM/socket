@@ -13,7 +13,6 @@ import com.ditchoom.socket.quic.QuicAbortCodes
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicCloseCircumstance
 import com.ditchoom.socket.quic.QuicConnectionIdentity
-import com.ditchoom.socket.quic.QuicConnectionState
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicFullHandshakeReason
 import com.ditchoom.socket.quic.QuicResumptionOutcome
@@ -74,7 +73,7 @@ internal class CoreConnection(
     /** Whether its standby link can be changed while it runs. */
     private val standby: StandbyDoor = StandbyDoor.Shut,
 ) : CoroutineScope by scope {
-    val state: StateFlow<QuicConnectionState> = edge.state
+    val state: StateFlow<ConnectionPhase> = edge.state
     val unreadAtClose: StateFlow<QuicUnreadAtClose> = edge.unread
     val sessionTicket: StateFlow<QuicSessionTicketState> = edge.ticket
 
@@ -113,7 +112,7 @@ internal class CoreConnection(
      * next reports that end. Raises the end of a connection whose handshake never completed.
      */
     suspend fun established() {
-        state.first { it is QuicConnectionState.Established || it is QuicConnectionState.Closed }
+        state.first { it !is ConnectionPhase.Handshaking }
         when (val end = edge.end()) {
             is EdgeEnd.Open -> Unit
             is EdgeEnd.Ended ->

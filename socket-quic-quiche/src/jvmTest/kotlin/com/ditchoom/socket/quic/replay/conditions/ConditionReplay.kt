@@ -4,13 +4,13 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.socket.networkId
-import com.ditchoom.socket.quic.QuicConnectionState
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.QuicheConn
 import com.ditchoom.socket.quic.ScopedReadResult
 import com.ditchoom.socket.quic.clearThreadVirtualTime
 import com.ditchoom.socket.quic.core.edge.ClientFeed
+import com.ditchoom.socket.quic.core.edge.ConnectionPhase
 import com.ditchoom.socket.quic.core.edge.CoreServer
 import com.ditchoom.socket.quic.core.edge.EdgeEnd
 import com.ditchoom.socket.quic.core.edge.acceptStream
@@ -166,7 +166,7 @@ internal class ConditionReplay(
                         is Workload.Writes -> launch { write(client, w.every) }
                     }
                 }
-            if (established.isEmpty() && client.connection.state.value is QuicConnectionState.Established) established += now
+            if (established.isEmpty() && client.connection.state.value is ConnectionPhase.Established) established += now
             val loopsDue = settle(now, link, server.loop, client.loop, monitor)
             val heard = client.parts.news.read()
             if (heard != told) {
@@ -442,12 +442,12 @@ internal class ConditionReplay(
          */
         suspend fun next(
             now: Long,
-            state: QuicConnectionState,
+            state: ConnectionPhase,
             accepted: CompletableDeferred<Unit>,
             start: () -> Job,
         ): AppStart =
             when (this) {
-                Waiting -> if (state is QuicConnectionState.Established) Established(now) else this
+                Waiting -> if (state is ConnectionPhase.Established) Established(now) else this
                 is Established ->
                     if (now >= due()) {
                         withTimeout(ACCEPT_WITHIN) { accepted.await() }

@@ -1,7 +1,6 @@
 package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.socket.quic.HandshakePolicy
-import com.ditchoom.socket.quic.QuicConnectionState
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicFullHandshakeReason
 import com.ditchoom.socket.quic.QuicOptions
@@ -254,7 +253,7 @@ class CoreReconnectTests {
         options: QuicOptions,
     ): com.ditchoom.socket.quic.replay.conditions.ReplayClient {
         val client = pair.reconnect(options)
-        pair.runUntil { client.connection.state.value is QuicConnectionState.Established }
+        pair.runUntil { client.connection.state.value is ConnectionPhase.Established }
         ticketOf(pair)
         return client
     }

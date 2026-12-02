@@ -782,8 +782,8 @@ internal class VirtualPair private constructor(
     }
 }
 
-private fun com.ditchoom.socket.quic.QuicConnectionState.isEstablished(): Boolean =
-    this is com.ditchoom.socket.quic.QuicConnectionState.Established
+private fun com.ditchoom.socket.quic.core.edge.ConnectionPhase.isEstablished(): Boolean =
+    this is com.ditchoom.socket.quic.core.edge.ConnectionPhase.Established
 
 /** A [FeedTimer] on a pair's virtual clock: its waits are woken by the pair's runs once the clock reaches them. */
 internal class PairTimer(

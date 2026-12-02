@@ -10,7 +10,7 @@ import com.ditchoom.buffer.managedMemoryAccess
  * "datagram" would be a meaning-carrying nullable.
  */
 sealed interface QuicWriteTarget {
-    /** A [QuicByteStream.write] on the stream with this id. */
+    /** A write on the stream with this id. */
     data class Stream(
         val streamId: Long,
     ) : QuicWriteTarget
@@ -20,8 +20,7 @@ sealed interface QuicWriteTarget {
 }
 
 /**
- * A write was handed a buffer without native memory on a connection whose
- * [QuicCapabilities.requiresNativeMemoryBuffers] is `true`.
+ * A write was handed a buffer without native memory where the QUIC engine reads the buffer's raw address in place.
  *
  * This is a **caller-contract violation** — an [IllegalArgumentException] — not a peer event: the
  * peer never saw anything, nothing was enqueued to the engine, and the stream and connection are
@@ -30,14 +29,10 @@ sealed interface QuicWriteTarget {
  * [QuicConnection.bufferFactory] or `BufferFactory.deterministic()`, as [message] spells out.
  *
  * Thrown by every quiche-backed connection on every platform, so the precondition is stated as a type
- * rather than as a `NullPointerException` deep in the driver.
- *
- * [target] says which write, [capabilities] is the connection's declaration that made the buffer
- * unacceptable — so a handler can log the claim alongside the violation without re-reading the scope.
+ * rather than as a `NullPointerException` deep in the driver. [target] says which write.
  */
 class QuicNativeMemoryRequiredException(
     val target: QuicWriteTarget,
-    val capabilities: QuicCapabilities,
     message: String,
 ) : IllegalArgumentException(message) {
     companion object {
@@ -50,11 +45,10 @@ class QuicNativeMemoryRequiredException(
         fun forBuffer(
             target: QuicWriteTarget,
             buffer: ReadBuffer,
-            capabilities: QuicCapabilities,
         ): QuicNativeMemoryRequiredException {
             val where =
                 when (target) {
-                    is QuicWriteTarget.Stream -> "QuicByteStream.write on stream ${target.streamId}"
+                    is QuicWriteTarget.Stream -> "a write on stream ${target.streamId}"
                     is QuicWriteTarget.Datagram -> "datagramChannel().send"
                 }
             val bufferType = buffer::class.simpleName ?: "ReadBuffer"
@@ -68,9 +62,7 @@ class QuicNativeMemoryRequiredException(
                 }
             return QuicNativeMemoryRequiredException(
                 target,
-                capabilities,
-                "$where was handed a buffer without native memory ($situation), but this connection " +
-                    "declares QuicCapabilities(requiresNativeMemoryBuffers=${capabilities.requiresNativeMemoryBuffers}): " +
+                "$where was handed a buffer without native memory ($situation): " +
                     "the QUIC engine reads the buffer's raw address and cannot take a heap buffer on any platform. " +
                     "Nothing was sent. Allocate outbound buffers from QuicConnection.bufferFactory (BufferFactory.network() " +
                     "unless TransportConfig.bufferFactory overrode it) or BufferFactory.deterministic(), and free them " +

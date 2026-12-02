@@ -1,7 +1,7 @@
 package com.ditchoom.socket.quic
 
 /**
- * Why a QUIC connection reached [QuicConnectionState.Closed] — as a value, never as an absence.
+ * Why a QUIC connection closed, coarsely — as a value, never as an absence. [QuicConnectionEnd] says exactly how.
  *
  * ## Why a value, not a nullable error
  * A nullable `error: QuicError?` where `null` means "clean shutdown" does two unrelated jobs: it means

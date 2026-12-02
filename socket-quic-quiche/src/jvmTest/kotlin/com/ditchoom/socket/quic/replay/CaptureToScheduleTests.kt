@@ -43,13 +43,13 @@ class CaptureToScheduleTests {
 
     private fun wholeTrace(): File =
         trace(
-            "v1 100000 STATE com.ditchoom.socket.quic.QuicConnectionState.Handshaking",
+            "v1 100000 STATE com.ditchoom.socket.quic.core.edge.ConnectionPhase.Handshaking",
             out(1_000, hello),
             received(31_500, serverHello),
             out(32_000, finished),
-            "v1 32500000 STATE com.ditchoom.socket.quic.QuicConnectionState.Established hq-interop",
+            "v1 32500000 STATE com.ditchoom.socket.quic.core.edge.ConnectionPhase.Established hq-interop",
             out(33_000, request),
-            "v1 900000000 STATE com.ditchoom.socket.quic.QuicConnectionState.Closed local: IdleTimeout (0x-1)",
+            "v1 900000000 STATE com.ditchoom.socket.quic.core.edge.ConnectionPhase.Closed local: IdleTimeout (0x-1)",
         )
 
     /** The link's two captures, on a clock 5 s ahead of the trace's: [finished] lost, [request] damaged, [done] lost. */
@@ -194,7 +194,7 @@ class CaptureToScheduleTests {
 
     @Test
     fun aCaptureThatCannotBeReadIsRefusedByName() {
-        val noDatagram = trace("v1 100000 STATE com.ditchoom.socket.quic.QuicConnectionState.Handshaking")
+        val noDatagram = trace("v1 100000 STATE com.ditchoom.socket.quic.core.edge.ConnectionPhase.Handshaking")
         assertEquals(
             Extraction.Refused(ExtractionRefusal.TraceHoldsNoDatagramOfOurs),
             CaptureToSchedule.extract(inputs(noDatagram, captures())),
