@@ -204,6 +204,25 @@ class TestFlightsTests {
     }
 
     @Test
+    fun aBodyThatEndedMoreCoroutinesThanTheTrailNamesListsTheNewestEndedOnesNotTheFirst() {
+        val failure =
+            assertFailsWith<RecordedFailure> {
+                recordedBlocking {
+                    // More ended coroutines than a dump names, one at a time, so each ends after the one before.
+                    for (round in 0 until 2_100) launch(Dispatchers.Default + CoroutineName("round-$round")) { }.join()
+                    withTimeout(50.milliseconds) { awaitCancellation() }
+                }
+            }
+        val method = "aBodyThatEndedMoreCoroutinesThanTheTrailNamesListsTheNewestEndedOnesNotTheFirst"
+        val path = "${directory.path}/TestFlightsTests/$method.resumes.txt"
+        assertTrue(path in assertIs<EvidenceWritten.Files>(failure.evidence).paths, "the trail is listed: ${failure.evidence.note}")
+        val named = File(path).readLines().filter { it.startsWith("#") }.map { it.split(' ')[1] }
+        val rounds = named.filter { it.startsWith("round-") }
+        assertEquals("round-2099", rounds.first(), "the last to end is named first: ${rounds.take(3)}")
+        assertTrue("round-0" !in rounds, "the first to end is past the dump's bound: ${rounds.takeLast(3)}")
+    }
+
+    @Test
     fun noTrailIsKeptWhenTheTaskLeavesCoroutineDumpsOff() {
         val before = System.getProperty("core.coroutines.dump")
         System.clearProperty("core.coroutines.dump")
