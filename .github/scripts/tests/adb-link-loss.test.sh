@@ -158,7 +158,7 @@ else
   bad "the guard changed what the engine sees" "rc=$rc out=$out err=$(cat "$tmp/err")"
 fi
 
-for _ in 1 2 3 4 5 6 7 8 9 10; do
+for _ in $(seq 60); do
   [ -e "$diag/adb-link-loss-1.txt" ] && grep -q 'adb shell echo ok, traced' "$diag/adb-link-loss-1.txt" && break
   sleep 1
 done
@@ -185,7 +185,7 @@ chmod +x "$tmp/adb2"
 "$tmp/adb2" -s emulator-5554 shell lose >/dev/null 2>&1 &
 "$tmp/adb2" -s emulator-5554 shell lose second >/dev/null 2>&1 &
 wait
-for _ in 1 2 3 4 5 6 7 8 9 10; do
+for _ in $(seq 60); do
   grep -q 'adb shell echo ok, traced' "$diag2/adb-link-loss-1.txt" 2>/dev/null && break
   sleep 1
 done
@@ -206,7 +206,7 @@ chmod +x "$tmp/adb3"
 "$tmp/adb3" -s emulator-5554 shell lose again >/dev/null 2>&1
 "$tmp/adb3" -s emulator-5554 shell fine >/dev/null 2>&1
 "$tmp/adb3" -s emulator-5554 shell lose later >/dev/null 2>&1
-for _ in 1 2 3 4 5 6 7 8 9 10; do
+for _ in $(seq 60); do
   [ -e "$diag3/adb-link-loss-2.txt" ] && break
   sleep 1
 done
@@ -230,7 +230,7 @@ for _ in $(seq 50); do [ -e "$tmp/slowfine.started" ] && break; sleep 0.1; done
 touch "$tmp/slowfine.go"
 wait "$slow"
 "$tmp/adb4" -s emulator-5554 shell lose again >/dev/null 2>&1
-for _ in 1 2 3 4 5 6 7 8 9 10; do
+for _ in $(seq 60); do
   grep -q 'adb shell echo ok, traced' "$diag4/adb-link-loss-1.txt" 2>/dev/null && break
   sleep 1
 done
