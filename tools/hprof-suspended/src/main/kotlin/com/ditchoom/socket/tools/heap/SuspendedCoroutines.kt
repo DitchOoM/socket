@@ -8,6 +8,7 @@ import java.io.File
 private const val BASE_CONTINUATION = "kotlin.coroutines.jvm.internal.BaseContinuationImpl"
 private const val CONTINUATION_IMPL = "kotlin.coroutines.jvm.internal.ContinuationImpl"
 private const val COMPLETED = "kotlin.coroutines.jvm.internal.CompletedContinuation"
+private const val RESTRICTED = "kotlin.coroutines.jvm.internal.RestrictedContinuationImpl"
 private const val ABSTRACT_COROUTINE = "kotlinx.coroutines.AbstractCoroutine"
 private const val COMBINED_CONTEXT = "kotlin.coroutines.CombinedContext"
 private const val COROUTINE_NAME = "kotlinx.coroutines.CoroutineName"
@@ -80,9 +81,12 @@ fun suspendedIn(
         text.toString()
     }
 
-/** A continuation with a caller that has not completed: a template lambda has no caller, a finished one is marked completed. */
+/**
+ * A coroutine's continuation with a caller that has not completed: a template lambda has no caller, a finished one is
+ * marked completed, and a restricted one is a `sequence {}` builder's, which no dispatcher ever resumes.
+ */
 private fun isSuspended(continuation: HeapInstance): Boolean {
-    if (completionOf(continuation) == null) return false
+    if (completionOf(continuation) == null || continuation.instanceOf(RESTRICTED)) return false
     val intercepted = continuation[CONTINUATION_IMPL, "intercepted"]?.value?.asObject
     return !(intercepted is HeapInstance && intercepted.instanceClassName == COMPLETED)
 }

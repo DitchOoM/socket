@@ -43,7 +43,7 @@ for l in open("core-flight/manifest.jsonl"):
     for f in json.loads(l)["files"]:
         if not os.path.isfile(f): print(f)')
 if [ -z "$missing" ]; then ok "the manifest's paths are where it says"; else bad "the manifest names missing files" "$missing"; fi
-if grep -qF '2 file(s)' <<<"$out"; then ok "the count of trace files is reported"; else bad "the count was not reported" "$out"; fi
+if grep -qF '2 trace file(s) among 3 file(s)' <<<"$out"; then ok "the count of trace files and of all files is reported"; else bad "the count was not reported" "$out"; fi
 
 # Nothing pulled: nothing gathered, and the function does not fail.
 mkdir -p "$tmp/empty"

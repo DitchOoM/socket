@@ -22,7 +22,7 @@ core_flight_gather() { # <root> <out-dir>
     done) || true
     if [ -f "$pulled/manifest.jsonl" ]; then cat "$pulled/manifest.jsonl" >>"$out/manifest.jsonl"; fi
   done < <(find "$root" -maxdepth 8 -path '*/build/outputs/connected_android_test_additional_output/*/core-flight' -type d -print0 2>/dev/null)
-  echo "core flight recordings: $(find "$out" -name '*.trace' 2>/dev/null | wc -l | tr -d ' ') file(s) -> $out"
+  echo "core flight recordings: $(find "$out" -name '*.trace' 2>/dev/null | wc -l | tr -d ' ') trace file(s) among $(find "$out" -type f ! -name manifest.jsonl 2>/dev/null | wc -l | tr -d ' ') file(s) -> $out"
 }
 
 # The analyzer the lane runs over the gathered heap dumps; a test swaps in its own.
