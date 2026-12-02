@@ -596,6 +596,14 @@ if lost_link=$(engine_lost_adb_link emulator-diagnostics/adb-journal.txt); then
 ${lost_link}
 Capture taken at that moment (server and emulator process state, device state, adb transport trace): emulator-diagnostics/adb-link-loss-*.txt (artifact android-test-reports-${API_LEVEL})")"
 fi
+# The link broke while a module's tests ran: the run's "failed to complete" and the app's "Process
+# crashed" that follow are the engine uninstalling the APK after it lost the output stream.
+if lost_run=$(instrumentation_lost_adb_link emulator-diagnostics/adb-journal.txt); then
+  echo "::error title=adb link broke during the instrumented run (API ${API_LEVEL})::$(gh_escape "The adb link to the emulator broke while tests ran, ending the instrumentation's output stream with status 255:
+${lost_run}
+The engine then reported the run incomplete and uninstalled the test APK, which killed the test process: the incomplete run and the app crash are consequences of the lost link. A test that failed just before it is a failure of its own.
+Capture taken at that moment (adb server, emulator and adbd processes, guest and host CPU pressure, adbd threads): emulator-diagnostics/adb-link-loss-*.txt (artifact android-test-reports-${API_LEVEL})")"
+fi
 
 # Every install the guard recorded, recovered or not.
 for stall in emulator-diagnostics/install-stall-*.txt; do

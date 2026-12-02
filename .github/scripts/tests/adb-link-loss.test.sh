@@ -17,9 +17,10 @@ bad() { echo "FAIL: $1"; shift; for l in "$@"; do printf '    %s\n' "$l"; done; 
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
-# Verbatim from the journal of an API 24 run whose engine lost its link: healthy device queries, then
-# two shell commands ending 255 within 50 ms, and no install after them.
+# From the journal of an API 24 run whose engine lost its link: the session's `adb version`, healthy
+# device queries, then two shell commands ending 255 within 50 ms, and no install after them.
 cat >"$tmp/lost.txt" <<'EOF'
+00:02:24.200 start pid=11830 caller=java(4736) adb version
 00:02:24.246 start pid=11849 caller=java(4736) adb -s emulator-5554 emu avd id
 00:02:24.272 end   pid=11849 rc=0 24ms
 00:02:27.610 start pid=11964 caller=java(11877) adb -s emulator-5554 shell getprop ro.build.version.release
@@ -35,6 +36,7 @@ cat >"$tmp/lost.txt" <<'EOF'
 EOF
 # The same queries followed by an install: the 255 was survived.
 cat >"$tmp/survived.txt" <<'EOF'
+00:02:24.200 start pid=11830 caller=java(4736) adb version
 00:02:24.246 start pid=11849 caller=java(4736) adb -s emulator-5554 emu avd id
 00:02:24.272 end   pid=11849 rc=0 24ms
 00:02:27.610 start pid=11964 caller=java(11877) adb -s emulator-5554 shell getprop ro.build.version.release
@@ -51,7 +53,7 @@ cat >"$tmp/survived.txt" <<'EOF'
 00:02:31.000 end   pid=13000 (install guard) rc=0
 EOF
 # Healthy queries only.
-head -n 6 "$tmp/lost.txt" >"$tmp/healthy.txt"
+head -n 7 "$tmp/lost.txt" >"$tmp/healthy.txt"
 
 if out=$(engine_lost_adb_link "$tmp/lost.txt") && grep -q 'getprop ro.build.version.sdk' <<<"$out"; then
   ok "a 255 on a device query with no install after it is a lost link, naming the command"
@@ -83,12 +85,49 @@ else
   ok "a 255 in a session that installed and ran is not reported, whatever follows it"
 fi
 # A session that ends before any install, after an earlier healthy session: only the later one is lost.
-{ cat "$tmp/survived.txt"; echo "00:05:00.000 start pid=20000 caller=java(4736) adb version"; sed -n 3,12p "$tmp/lost.txt"; } >"$tmp/two.txt"
+{ cat "$tmp/survived.txt"; sed -n 1p "$tmp/lost.txt"; sed -n 4,13p "$tmp/lost.txt"; } >"$tmp/two.txt"
 if out=$(engine_lost_adb_link "$tmp/two.txt") && grep -q 'getprop ro.build.version.sdk' <<<"$out"; then
   ok "a later session that lost its link is reported although an earlier one installed"
 else
   bad "a later session's lost link was hidden by an earlier session's install" "$out"
 fi
+
+# Verbatim from the API 35 run 46778418945: the lane's own boot-time commands end 255 when the link
+# drops under them, before the engine's first `adb version`; the engine's session then installs and
+# runs, and the link breaks again under its `am instrument`.
+cat >"$tmp/boot-then-run.txt" <<'EOF'
+00:29:42.507 start pid=3709 caller=bash(3685) adb logcat -v threadtime
+00:29:42.659 start pid=3755 caller=bash(3747) adb shell cat /proc/351/maps
+00:29:42.714 end   pid=3709 rc=255 201ms FAILED adb logcat -v threadtime | stderr:
+00:29:42.716 end   pid=3755 rc=255 49ms FAILED adb shell cat /proc/351/maps | stderr:
+00:33:00.340 start pid=8370 caller=java(4560) adb version
+00:33:01.247 start pid=8426 caller=java(8381) adb -s emulator-5554 shell getprop ro.build.version.release
+00:33:01.263 end   pid=8426 rc=0 16ms
+00:33:01.764 start pid=8610 (install guard) adb -s emulator-5554 install --bypass-low-target-sdk-block -t -g --user 0 /work/socket-quic-quiche-debug-androidTest.apk
+00:33:02.778 end   pid=8610 (install guard) rc=0
+00:33:02.948 start pid=8731 caller=java(8381) adb -s emulator-5554 shell am instrument -r -w com.ditchoom.socket.quic.quiche.test/com.ditchoom.socket.quic.HeapCheckedTestRunner
+00:38:11.654 end   pid=4144 rc=255 507253ms FAILED adb logcat -v threadtime -T 12-02 00:29:42.529 | stderr:
+00:38:11.653 end   pid=8731 rc=255 308697ms FAILED adb -s emulator-5554 shell am instrument -r -w com.ditchoom.socket.quic.quiche.test/com.ditchoom.socket.quic.HeapCheckedTestRunner | stderr:
+00:38:11.868 end   pid=14092 rc=1 25ms FAILED adb -s emulator-5554 shell am get-current-user | stderr: adb.real: device offline
+EOF
+if out=$(engine_lost_adb_link "$tmp/boot-then-run.txt"); then
+  bad "the lane's own boot-time 255s, before any engine session, were reported as the engine's" "$out"
+else
+  ok "255s before the engine's first adb version belong to no session and are not reported"
+fi
+if out=$(instrumentation_lost_adb_link "$tmp/boot-then-run.txt") && grep -q 'pid=8731 rc=255 .* shell am instrument ' <<<"$out" \
+  && [ "$(wc -l <<<"$out")" -eq 1 ]; then
+  ok "an am instrument that ended 255 is reported as a link lost mid-run, and only it"
+else
+  bad "an am instrument that ended 255 was not reported alone" "$out"
+fi
+for clean in "$tmp/survived.txt" "$fixtures/adb-journal.txt" "$tmp/missing.txt"; do
+  if out=$(instrumentation_lost_adb_link "$clean"); then
+    bad "a journal whose instrumentation did not end 255 was reported as a link lost mid-run ($clean)" "$out"
+  else
+    ok "no am instrument ended 255 in $(basename "$clean"): not reported"
+  fi
+done
 
 # The guard, over a fake adb whose `shell lose` ends 255 as the real one did.
 diag="$tmp/diag"
@@ -132,6 +171,46 @@ if grep -q 'ADB_TRACE' "$diag/adb-journal.txt"; then bad "trace output reached t
 
 "$tmp/adb" -s emulator-5554 shell fine >/dev/null 2>&1
 if [ -e "$diag/adb-link-loss-2.txt" ]; then bad "a command that succeeded produced a capture"; else ok "a successful command produces no capture"; fi
+
+for want in '--- host: load, CPU pressure, emulator threads by CPU ---' '--- device: CPU pressure, adbd threads, busiest threads ---'; do
+  if grep -qF -- "$want" "$report"; then ok "the capture holds: $want"; else bad "the capture lacks: $want"; fi
+done
+
+# One drop ends every command riding the link at once: those are lines in one capture.
+diag2="$tmp/diag2"
+sed -e "s#@REAL_ADB@#$tmp/adb.real#" -e "s#@DIAG_DIR@#$diag2#" \
+  -e "s#@STALL_S@#20#" -e "s#@RETRY_S@#20#" "$guard_src" >"$tmp/adb2"
+chmod +x "$tmp/adb2"
+"$tmp/adb2" -s emulator-5554 shell lose >/dev/null 2>&1 &
+"$tmp/adb2" -s emulator-5554 shell lose second >/dev/null 2>&1 &
+wait
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+  grep -q 'adb shell echo ok, traced' "$diag2/adb-link-loss-1.txt" 2>/dev/null && break
+  sleep 1
+done
+captures=$(find "$diag2" -name 'adb-link-loss-*.txt' | wc -l | tr -d ' ')
+if [ "$captures" = "1" ] && grep -q 'also ended with status 255: adb -s emulator-5554 shell lose' "$diag2/adb-link-loss-1.txt"; then
+  ok "two commands ended by the same drop make one capture that names both"
+else
+  bad "the same drop made $captures capture(s), or the second command is missing" "$(head -3 "$diag2"/adb-link-loss-*.txt 2>/dev/null)"
+fi
+
+# A drop after the window is a drop of its own.
+diag3="$tmp/diag3"
+sed -e "s#@REAL_ADB@#$tmp/adb.real#" -e "s#@DIAG_DIR@#$diag3#" -e "s#^LINK_LOSS_SAME_S=.*#LINK_LOSS_SAME_S=0#" \
+  -e "s#@STALL_S@#20#" -e "s#@RETRY_S@#20#" "$guard_src" >"$tmp/adb3"
+chmod +x "$tmp/adb3"
+"$tmp/adb3" -s emulator-5554 shell lose >/dev/null 2>&1
+"$tmp/adb3" -s emulator-5554 shell lose >/dev/null 2>&1
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+  [ -e "$diag3/adb-link-loss-2.txt" ] && break
+  sleep 1
+done
+if [ -e "$diag3/adb-link-loss-1.txt" ] && [ -e "$diag3/adb-link-loss-2.txt" ]; then
+  ok "drops outside the window each get a capture"
+else
+  bad "a later drop got no capture of its own" "$(ls "$diag3")"
+fi
 
 echo "---"
 echo "$pass passed, $fail failed"
