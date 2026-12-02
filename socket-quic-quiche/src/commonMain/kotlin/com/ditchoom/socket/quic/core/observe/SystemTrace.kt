@@ -11,6 +11,9 @@ internal enum class TraceSection(
     ConnWork("quic.conn.work"),
     ConnReceive("quic.conn.receive"),
     SendBatch("quic.send.batch"),
+
+    /** An operation's answer landing and its waiting caller resumed: see [FlightKind.OpWake]. */
+    OpWake("quic.op.wake"),
 }
 
 /** Whether [traceBegin] opened a section, so [traceEnd] closes exactly what was opened. */

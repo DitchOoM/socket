@@ -110,7 +110,7 @@ class PacingClockMismatchTests {
 
     @Test
     fun theFlightRecordingNamesAMismatchAsATypedError() {
-        val flight = ConnFlight(FlightSize(8), FlightArena(nativeBytes(64)), PathKey(4, 1, 0L, 1L), TraceCapture.Off, 0L)
+        val flight = ConnFlight(FlightSize(8), FlightArena(nativeBytes(64)), PathKey(4, 1, 0L, 1L), TraceCapture.Off, 0L, MonotonicClock)
         flight.pacingClockMismatch(Nanos(5 * ms), offsetNanos = -123_456L)
         val seen = ArrayList<TraceEvent>()
 

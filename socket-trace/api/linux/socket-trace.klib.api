@@ -528,6 +528,37 @@ sealed interface com.ditchoom.socket.testkit.trace/TraceEvent { // com.ditchoom.
         final fun toString(): kotlin/String // com.ditchoom.socket.testkit.trace/TraceEvent.NetGap.toString|toString(){}[0]
     }
 
+    final class Op : com.ditchoom.socket.testkit.trace/TraceEvent { // com.ditchoom.socket.testkit.trace/TraceEvent.Op|null[0]
+        constructor <init>(kotlin.time/Duration, kotlin/String, kotlin/String, kotlin/Int, kotlin/Long, kotlin/String, kotlin/Long) // com.ditchoom.socket.testkit.trace/TraceEvent.Op.<init>|<init>(kotlin.time.Duration;kotlin.String;kotlin.String;kotlin.Int;kotlin.Long;kotlin.String;kotlin.Long){}[0]
+
+        final val at // com.ditchoom.socket.testkit.trace/TraceEvent.Op.at|{}at[0]
+            final fun <get-at>(): kotlin.time/Duration // com.ditchoom.socket.testkit.trace/TraceEvent.Op.at.<get-at>|<get-at>(){}[0]
+        final val detail // com.ditchoom.socket.testkit.trace/TraceEvent.Op.detail|{}detail[0]
+            final fun <get-detail>(): kotlin/String // com.ditchoom.socket.testkit.trace/TraceEvent.Op.detail.<get-detail>|<get-detail>(){}[0]
+        final val id // com.ditchoom.socket.testkit.trace/TraceEvent.Op.id|{}id[0]
+            final fun <get-id>(): kotlin/Int // com.ditchoom.socket.testkit.trace/TraceEvent.Op.id.<get-id>|<get-id>(){}[0]
+        final val operation // com.ditchoom.socket.testkit.trace/TraceEvent.Op.operation|{}operation[0]
+            final fun <get-operation>(): kotlin/String // com.ditchoom.socket.testkit.trace/TraceEvent.Op.operation.<get-operation>|<get-operation>(){}[0]
+        final val stage // com.ditchoom.socket.testkit.trace/TraceEvent.Op.stage|{}stage[0]
+            final fun <get-stage>(): kotlin/String // com.ditchoom.socket.testkit.trace/TraceEvent.Op.stage.<get-stage>|<get-stage>(){}[0]
+        final val streamId // com.ditchoom.socket.testkit.trace/TraceEvent.Op.streamId|{}streamId[0]
+            final fun <get-streamId>(): kotlin/Long // com.ditchoom.socket.testkit.trace/TraceEvent.Op.streamId.<get-streamId>|<get-streamId>(){}[0]
+        final val value // com.ditchoom.socket.testkit.trace/TraceEvent.Op.value|{}value[0]
+            final fun <get-value>(): kotlin/Long // com.ditchoom.socket.testkit.trace/TraceEvent.Op.value.<get-value>|<get-value>(){}[0]
+
+        final fun component1(): kotlin.time/Duration // com.ditchoom.socket.testkit.trace/TraceEvent.Op.component1|component1(){}[0]
+        final fun component2(): kotlin/String // com.ditchoom.socket.testkit.trace/TraceEvent.Op.component2|component2(){}[0]
+        final fun component3(): kotlin/String // com.ditchoom.socket.testkit.trace/TraceEvent.Op.component3|component3(){}[0]
+        final fun component4(): kotlin/Int // com.ditchoom.socket.testkit.trace/TraceEvent.Op.component4|component4(){}[0]
+        final fun component5(): kotlin/Long // com.ditchoom.socket.testkit.trace/TraceEvent.Op.component5|component5(){}[0]
+        final fun component6(): kotlin/String // com.ditchoom.socket.testkit.trace/TraceEvent.Op.component6|component6(){}[0]
+        final fun component7(): kotlin/Long // com.ditchoom.socket.testkit.trace/TraceEvent.Op.component7|component7(){}[0]
+        final fun copy(kotlin.time/Duration = ..., kotlin/String = ..., kotlin/String = ..., kotlin/Int = ..., kotlin/Long = ..., kotlin/String = ..., kotlin/Long = ...): com.ditchoom.socket.testkit.trace/TraceEvent.Op // com.ditchoom.socket.testkit.trace/TraceEvent.Op.copy|copy(kotlin.time.Duration;kotlin.String;kotlin.String;kotlin.Int;kotlin.Long;kotlin.String;kotlin.Long){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.testkit.trace/TraceEvent.Op.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.testkit.trace/TraceEvent.Op.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.testkit.trace/TraceEvent.Op.toString|toString(){}[0]
+    }
+
     final class OsNet : com.ditchoom.socket.testkit.trace/TraceEvent { // com.ditchoom.socket.testkit.trace/TraceEvent.OsNet|null[0]
         constructor <init>(kotlin.time/Duration, com.ditchoom.socket.testkit.osnet/OsNetworkFacts) // com.ditchoom.socket.testkit.trace/TraceEvent.OsNet.<init>|<init>(kotlin.time.Duration;com.ditchoom.socket.testkit.osnet.OsNetworkFacts){}[0]
 

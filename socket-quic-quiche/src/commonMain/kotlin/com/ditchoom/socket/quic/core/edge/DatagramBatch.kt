@@ -15,7 +15,9 @@ import com.ditchoom.socket.quic.core.conn.Inside
 import com.ditchoom.socket.quic.core.conn.Receipt
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.observe.Confined
+import com.ditchoom.socket.quic.core.observe.OpKind
 import com.ditchoom.socket.quic.outsideTheBatch
+import kotlin.time.Duration
 
 /** What a batch receive came to; what it took is in its [LentBatch]. */
 internal sealed interface BatchAnswer : HandAnswer {
@@ -104,10 +106,11 @@ internal class BatchOp(
     BatchWaiter {
     /** The caller awaits the answer here, in its own frame: [Hand.await] is inline. */
     val hand = Hand<BatchAnswer>()
+    val mark = conn.ops.mark(OpKind.DatagramBatch)
 
     /** The cancelling thread: an open receive is answered Cancelled, and taken back from the box. */
     fun cancelled() {
-        hand.answer(BatchAnswer.Cancelled) { conn.submit(Withdraw(), CallerPlace.HandToLoop) }
+        hand.answer(BatchAnswer.Cancelled, conn.ops, mark, 0L) { conn.submit(Withdraw(), CallerPlace.HandToLoop) }
     }
 
     override fun run(inside: Inside) =
@@ -119,7 +122,7 @@ internal class BatchOp(
                     batch.clear()
                     when (datagrams.box.lend(this, inside.now())) {
                         Receipt.Delivered -> settle(BatchAnswer.Taken)
-                        Receipt.Parked -> Unit
+                        Receipt.Parked -> conn.ops.parked(mark, 0L, Duration.INFINITE)
                     }
                 }
             }
@@ -143,7 +146,7 @@ internal class BatchOp(
     override fun gone(end: ConnEnd) = connectionEnded(end)
 
     private fun settle(answer: BatchAnswer) {
-        hand.answer(answer)
+        hand.answer(answer, conn.ops, mark, 0L)
     }
 
     /** Takes back a receive whose caller was cancelled while it was parked. */

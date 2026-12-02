@@ -30,9 +30,11 @@ import com.ditchoom.socket.quic.core.conn.ConnWork
 import com.ditchoom.socket.quic.core.conn.HandshakeFate
 import com.ditchoom.socket.quic.core.conn.NetworkChange
 import com.ditchoom.socket.quic.core.conn.NetworkWork
+import com.ditchoom.socket.quic.core.conn.OpLog
 import com.ditchoom.socket.quic.core.life.CloseChoice
 import com.ditchoom.socket.quic.core.life.CloseOutcome
 import com.ditchoom.socket.quic.core.observe.ConnCounts
+import com.ditchoom.socket.quic.core.observe.OpPlace
 import com.ditchoom.socket.quic.core.observe.withDatagramCounts
 import com.ditchoom.socket.quic.core.stream.StreamKind
 import com.ditchoom.socket.testkit.trace.TraceSink
@@ -157,15 +159,11 @@ internal class CoreConnection(
 
     /** The close point is this call's place in the order of work; once it returns, what no read took is freed. */
     suspend fun close(error: QuicError) {
-        if (!edge.closed.isCompleted) conn.submit(CloseWork(error), CallerPlace.HandToLoop)
-        edge.closedByCaller()
+        closed { CloseWork(error) }
     }
 
     /** Closes as [choice] says, returning once the connection ended, with how the close went. */
-    internal suspend fun close(choice: CloseChoice): CloseOutcome {
-        if (!edge.closed.isCompleted) conn.submit(ChosenCloseWork(choice), CallerPlace.HandToLoop)
-        return edge.closedByCaller().outcome
-    }
+    internal suspend fun close(choice: CloseChoice): CloseOutcome = closed { ChosenCloseWork(choice) }.outcome
 
     /** Closes without waiting; for a caller that has already given up on the connection. */
     fun closeNow(error: QuicError) = conn.submit(CloseWork(error), CallerPlace.HandToLoop)
@@ -184,6 +182,15 @@ internal class CoreConnection(
         work: ConnWork,
         place: CallerPlace,
     ) = conn.submit(work, place)
+
+    /** [submit], saying where [work] went. */
+    internal fun placed(
+        work: ConnWork,
+        place: CallerPlace,
+    ): OpPlace = conn.placed(work, place)
+
+    /** Any thread: the trail of the operations callers hand the connection. */
+    val ops: OpLog get() = conn.ops
 
     /** The caller closed [stream] without reading it to the end: what still arrives is dropped. */
     internal fun abandon(stream: QuicStreamId) {
@@ -209,7 +216,7 @@ internal class CoreConnection(
     /** Opens the next stream of [kind] under the connection's open policy; the id of the stream it made. */
     internal suspend fun open(kind: StreamKind): QuicStreamId {
         val open = OpenOp(kind, openBound, deadlines, conn)
-        conn.submit(open, placeOf(currentCoroutineContext()))
+        conn.ops.submitted(open.mark, 0L) { conn.placed(open, placeOf(currentCoroutineContext())) }
         return QuicStreamId(open.answer())
     }
 
@@ -220,7 +227,7 @@ internal class CoreConnection(
     internal fun opening(
         kind: StreamKind,
         caller: CoroutineContext,
-    ): OpenOp = OpenOp(kind, openBound, deadlines, conn).also { conn.submit(it, placeOf(caller)) }
+    ): OpenOp = OpenOp(kind, openBound, deadlines, conn).also { conn.ops.submitted(it.mark, 0L) { conn.placed(it, placeOf(caller)) } }
 
     /** Read inside the connection when asked; nothing is counted for it otherwise. */
     suspend fun stats(): QuicStatsRead =
@@ -251,7 +258,7 @@ internal class CoreConnection(
         streamReads: StreamReads,
     ): ReadResult {
         val op = ReadOp(stream, deadline, deadlines, conn, edge, bufferFactory, streamReads)
-        conn.submit(op, placeOf(currentCoroutineContext()))
+        conn.ops.submitted(op.mark, stream.id) { conn.placed(op, placeOf(currentCoroutineContext())) }
         return op.answer()
     }
 
@@ -261,7 +268,10 @@ internal class CoreConnection(
         deadline: Duration,
         streamReads: StreamReads,
         caller: CoroutineContext,
-    ): ReadOp = ReadOp(stream, deadline, deadlines, conn, edge, bufferFactory, streamReads).also { conn.submit(it, placeOf(caller)) }
+    ): ReadOp =
+        ReadOp(stream, deadline, deadlines, conn, edge, bufferFactory, streamReads).also {
+            conn.ops.submitted(it.mark, stream.id) { conn.placed(it, placeOf(caller)) }
+        }
 
     /** A write handed to the connection; its caller takes the answer. */
     internal suspend fun submitted(
@@ -270,7 +280,9 @@ internal class CoreConnection(
         deadline: Duration,
     ): WriteOp {
         val caller = currentCoroutineContext()
-        return WriteOp(stream, source, deadline, deadlines, conn, caller).also { conn.submit(it, placeOf(caller)) }
+        return WriteOp(stream, source, deadline, deadlines, conn, caller).also {
+            conn.ops.submitted(it.mark, stream.id) { conn.placed(it, placeOf(caller)) }
+        }
     }
 
     /** Lets a client's first flight, held for 0-RTT, leave. */

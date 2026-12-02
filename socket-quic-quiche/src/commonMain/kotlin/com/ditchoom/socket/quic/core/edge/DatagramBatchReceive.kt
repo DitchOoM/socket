@@ -36,8 +36,8 @@ internal class BatchReceives(
         try {
             val context = currentCoroutineContext()
             val op = BatchOp(batch, conn)
-            conn.submit(op, connection.placeOf(context))
-            return when (val answer = op.hand.await(context) { op.cancelled() }) {
+            conn.ops.submitted(op.mark, 0L) { conn.placed(op, connection.placeOf(context)) }
+            return when (val answer = op.hand.await(context) { op.cancelled() }.also { conn.ops.took(op.mark, it) }) {
                 is BatchAnswer.Taken -> {
                     val count = batch.show()
                     try {
@@ -65,8 +65,8 @@ internal class BatchReceives(
             val context = currentCoroutineContext()
             while (true) {
                 val op = BatchOp(batch, conn)
-                conn.submit(op, connection.placeOf(context))
-                when (val answer = op.hand.await(context) { op.cancelled() }) {
+                conn.ops.submitted(op.mark, 0L) { conn.placed(op, connection.placeOf(context)) }
+                when (val answer = op.hand.await(context) { op.cancelled() }.also { conn.ops.took(op.mark, it) }) {
                     is BatchAnswer.Taken -> {
                         val count = batch.show()
                         try {

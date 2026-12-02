@@ -9,6 +9,8 @@ import com.ditchoom.socket.quic.core.conn.CallerPlace
 import com.ditchoom.socket.quic.core.conn.ConnWork
 import com.ditchoom.socket.quic.core.conn.Inside
 import com.ditchoom.socket.quic.core.life.ConnEnd
+import com.ditchoom.socket.quic.core.observe.Landed
+import com.ditchoom.socket.quic.core.observe.OpPlace
 import com.ditchoom.socket.quic.core.observe.Queue
 import com.ditchoom.socket.quic.core.stream.InHand
 import com.ditchoom.socket.quic.core.stream.Retry
@@ -16,10 +18,8 @@ import com.ditchoom.socket.quic.core.stream.Side
 import com.ditchoom.socket.quic.core.stream.StreamTable
 import com.ditchoom.socket.quic.core.stream.Streams
 import com.ditchoom.socket.quic.core.stream.Waiter
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
-import kotlin.coroutines.resume
 import kotlin.time.Duration
 
 /**
@@ -52,35 +52,7 @@ internal class ReadInbox(
     suspend fun next(
         bound: Duration,
         place: CallerPlace,
-    ): ReadNext {
-        when (val now = buffer.now()) {
-            is ReadHold.Idle -> Unit
-            is ReadHold.Waiting, is ReadHold.Lent, is ReadHold.Leaving, is ReadHold.LeavingLent, is ReadHold.Left,
-            is ReadHold.Spent, is ReadHold.SpentLent,
-            -> return buffer.notIdle(now)
-        }
-        // No cancellation handler is installed, as one makes every resume allocate: a cancelled caller withdraws here.
-        var came = ReadReturn.Cancelled
-        try {
-            return parked(bound, place).also { came = ReadReturn.Answered }
-        } finally {
-            when (came) {
-                ReadReturn.Cancelled -> buffer.withdrawn()
-                ReadReturn.Answered -> Unit
-            }
-        }
-    }
-
-    private suspend fun parked(
-        bound: Duration,
-        place: CallerPlace,
-    ): ReadNext =
-        suspendCancellableCoroutine { caller ->
-            when (val parked = buffer.park(ReadHold.Waiting(caller, bound))) {
-                is ReadPark.Parked -> schedule(place)
-                is ReadPark.Answered -> caller.resume(parked.next) { _, answer, _ -> answer.freeUntaken() }
-            }
-        }
+    ): ReadNext = buffer.next(bound, place)
 
     /** The read's block is done with [bytes], which [next] answered: see [ReadLend.done]. */
     fun done(bytes: ReadBuffer) = buffer.done(bytes)
@@ -94,8 +66,11 @@ internal class ReadInbox(
     override fun inHand(): InHand = buffer.inHand()
 
     fun schedule(place: CallerPlace) {
-        if (scheduled.compareAndSet(0, 1)) connection.submit(this, place)
+        scheduled(place)
     }
+
+    /** [schedule], saying where this went: queued already when it was. */
+    fun scheduled(place: CallerPlace): OpPlace = if (scheduled.compareAndSet(0, 1)) connection.placed(this, place) else OpPlace.Queued
 
     // ---- inside ----
 
@@ -255,6 +230,7 @@ internal class ReadInbox(
         letLeaseGo()
         leaseFor = waiting
         lease = connection.deadlines.arm(this, waiting.bound, inside)
+        connection.ops.parked(waiting.mark, stream.id, waiting.bound)
     }
 
     private fun letLeaseGo() {

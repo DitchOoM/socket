@@ -152,6 +152,15 @@ internal fun encodeTraceLine(event: TraceEvent): String =
                 append(flattenLine(event.path))
             }
             is TraceEvent.TimerFired -> append("TIMER_FIRED")
+            is TraceEvent.Op -> {
+                append("OP ")
+                append(event.stage).append(' ')
+                append(event.operation).append(' ')
+                append(event.id).append(' ')
+                append(event.streamId).append(' ')
+                append(event.detail).append(' ')
+                append(event.value)
+            }
         }
     }
 
@@ -283,6 +292,13 @@ internal fun decodeTraceLine(line: String): TraceEvent {
         "TRAFFIC_SECRETS_REFUSED" -> TraceEvent.TrafficSecretsRefused(at, fields)
         // `v1` still: TIMER_FIRED is a new line kind in the existing version, as QLOG_REFUSED was; it has no fields.
         "TIMER_FIRED" -> TraceEvent.TimerFired(at)
+        // `v1` still: OP is a new line kind in the existing version, as TIMER_FIRED was. A reader predating it fails the
+        // unknown-event branch below rather than mis-parsing.
+        "OP" -> {
+            val f = fields.split(' ')
+            require(f.size == 6) { "OP expects 6 fields, got ${f.size}: $line" }
+            TraceEvent.Op(at, f[0], f[1], f[2].toInt(), f[3].toLong(), f[4], f[5].toLong())
+        }
         else -> throw IllegalArgumentException("unknown trace event '$eventName': $line")
     }
 }

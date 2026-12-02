@@ -1,0 +1,119 @@
+@file:OptIn(ExperimentalAtomicApi::class)
+
+package com.ditchoom.socket.quic.core.observe
+
+import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.AtomicLong
+import kotlin.concurrent.atomics.AtomicLongArray
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
+
+/**
+ * A connection's operation trail: the last [capacity] stages of the operations its callers handed it, each one record
+ * of primitive words in a preallocated ring, so recording allocates nothing and takes no lock. Any thread writes, as
+ * stages happen on the caller's thread, inside the connection and on a cancelling thread; [FlightRing] is the
+ * connection's own and records what crossed its edges. A record is [FlightRing]'s layout:
+ *
+ * ```
+ * w0  nanos on the connection's loop clock
+ * w1  stage(8) | operation kind(8) | operation id(32) | detail(16)
+ * w2  stream id, or 0 for an operation of the connection
+ * w3  the stage's value: a park's bound in nanos, a completion's bytes or stream, a wake's [Landed]
+ * ```
+ *
+ * A writer claims a sequence number, writes the slot it maps to, and publishes the slot by storing the number last; a
+ * reader keeps a record only when the slot holds the number it expects before and after reading it, so a torn or
+ * overwritten record is skipped, never misread. The oldest record is overwritten when the ring is full.
+ */
+@Queue
+internal class OpTrail(
+    val capacity: Int,
+) {
+    private val words = AtomicLongArray(capacity * WORDS)
+    private val claimed = AtomicLong(0L)
+    private val ids = AtomicInt(0)
+
+    /** A new operation of [kind], with the connection's next id. */
+    fun mark(kind: OpKind): OpMark = OpMark.of(ids.fetchAndAdd(1), kind)
+
+    /** Claims the next record, to [put] once its stage is known; records claimed after it are ordered after it. */
+    fun claim(): Long = claimed.fetchAndAdd(1L)
+
+    /** Writes record [n], claimed by [claim], and publishes it. */
+    fun put(
+        n: Long,
+        nanos: Long,
+        stage: FlightKind,
+        mark: OpMark,
+        detail: Int,
+        stream: Long,
+        value: Long,
+    ) {
+        if (capacity == 0) return
+        val at = (n % capacity).toInt() * WORDS
+        words.storeAt(at, UNPUBLISHED)
+        words.storeAt(at + 1, nanos)
+        words.storeAt(at + 2, pack(stage, mark, detail))
+        words.storeAt(at + 3, stream)
+        words.storeAt(at + 4, value)
+        words.storeAt(at, n + 1)
+    }
+
+    /** Records how far the ring was claimed: records from here on come after every record read before. */
+    fun written(): Long = claimed.load()
+
+    /**
+     * Adds to [into] every published record from [from] (a sequence number) up to [written], oldest first; returns the
+     * number read up to. Records overwritten or still being written are skipped. Off the hot path: it allocates.
+     */
+    fun read(
+        from: Long,
+        into: MutableList<OpRecord>,
+    ): Long {
+        val until = written()
+        for (n in maxOf(from, until - capacity, 0L) until until) {
+            val at = (n % capacity).toInt() * WORDS
+            if (words.loadAt(at) != n + 1) continue
+            val nanos = words.loadAt(at + 1)
+            val packed = words.loadAt(at + 2)
+            val stream = words.loadAt(at + 3)
+            val value = words.loadAt(at + 4)
+            if (words.loadAt(at) != n + 1) continue
+            val detail = (packed ushr DETAIL_SHIFT).toInt() and DETAIL_MASK
+            val stage =
+                when (FlightKind.entries[(packed ushr STAGE_SHIFT).toInt() and BYTE]) {
+                    FlightKind.OpSubmit -> OpStage.Submitted(OpPlace.entries[detail])
+                    FlightKind.OpPark -> OpStage.Parked(value)
+                    FlightKind.OpWake -> OpStage.Woken(OpThread.entries[detail], Landed.entries[value.toInt()])
+                    FlightKind.OpResume -> OpStage.Resumed(OpThread.entries[detail])
+                    FlightKind.OpComplete -> OpStage.Completed(OpOutcome.entries[detail], value)
+                    FlightKind.OpEnd -> OpStage.Ended(OpEndWhy.entries[detail])
+                    // Only operation stages are put here.
+                    FlightKind.DatagramIn, FlightKind.DatagramOut, FlightKind.TimerArm, FlightKind.TimerFire,
+                    FlightKind.NetworkEvent, FlightKind.QuichePathEvent, FlightKind.ConnEnd, FlightKind.DatagramDropped,
+                    FlightKind.PacingClockMismatch,
+                    -> continue
+                }
+            into += OpRecord(nanos, OpMark(packed and OP_MASK), stream, stage)
+        }
+        return until
+    }
+
+    private fun pack(
+        stage: FlightKind,
+        mark: OpMark,
+        detail: Int,
+    ): Long =
+        (stage.ordinal.toLong() shl STAGE_SHIFT) or (mark.word and OP_MASK) or ((detail.toLong() and DETAIL_MASK.toLong()) shl DETAIL_SHIFT)
+
+    internal companion object {
+        private const val WORDS = 5
+        private const val UNPUBLISHED = 0L
+        private const val STAGE_SHIFT = 56
+        private const val DETAIL_SHIFT = 40
+        private const val DETAIL_MASK = 0xFFFF
+        private const val BYTE = 0xFF
+
+        /** The kind (8 bits) and id (32 bits) of an [OpMark]. */
+        private const val OP_MASK = 0xFF_FFFF_FFFFL
+    }
+}

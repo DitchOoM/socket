@@ -219,7 +219,7 @@ private fun composed(
             egress = Egress(q, counts, turnClock),
             release = Release(q, qlog, sink),
             network = NetworkWatch(),
-            flight = ConnFlight(flight, memory.shared.arena, address.peerKey, capture, flightOrigin(capture, clock.now())),
+            flight = ConnFlight(flight, memory.shared.arena, address.peerKey, capture, flightOrigin(capture, clock.now()), clock),
             inbox = WorkInbox(),
             slots = chosen,
             sink = sink,

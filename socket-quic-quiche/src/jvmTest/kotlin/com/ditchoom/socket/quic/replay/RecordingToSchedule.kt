@@ -15,7 +15,8 @@ import kotlin.time.Duration
  * loopback or in-memory link). A datagram is found by its bytes wherever it travelled: the four-tuple each record carries is
  * not in the schedule, so a connection whose client changed address converts like any other, and its replay follows
  * the datagrams, not the path they took. Our recording holds every time its host ran quiche's timeout, so our replayed
- * timers fire when that host next ran one, and never past the last ([OurTimers.AsRecorded]).
+ * timers fire when that host next ran one, and never past the last ([OurTimers.AsRecorded]). An operation's stages
+ * ([TraceEvent.Op]) are what an end's own callers did, not what crossed the wire: no schedule is made of them.
  */
 internal object RecordingToSchedule {
     /** What a conversion made. */

@@ -177,7 +177,7 @@ internal class Inside(
     }
 
     /** Writes the connection's flight recording into [sink], in the trace grammar. */
-    fun dump(sink: TraceSink) = turn.dump(sink)
+    fun dump(sink: TraceSink) = turn.flight().dump(sink)
 
     /** A client's server passed its check after the handshake: output held for it leaves. */
     fun serverChecked() = c.serverChecked()

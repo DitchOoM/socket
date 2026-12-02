@@ -8,6 +8,10 @@ import com.ditchoom.socket.quic.core.life.Life
 import com.ditchoom.socket.quic.core.life.RetiredId
 import com.ditchoom.socket.quic.core.observe.ConnCounts
 import com.ditchoom.socket.quic.core.observe.LoopOnly
+import com.ditchoom.socket.quic.core.observe.OpPlace
+import com.ditchoom.socket.quic.core.observe.OpThread
+import com.ditchoom.socket.quic.core.observe.markThread
+import com.ditchoom.socket.quic.core.observe.threadRole
 import com.ditchoom.socket.quic.core.sched.CallerSend
 import com.ditchoom.socket.quic.core.sched.Entrant
 import com.ditchoom.socket.quic.core.sched.Entry
@@ -28,15 +32,12 @@ import kotlinx.coroutines.Runnable
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
-/** Whether the loop is inside this connection in the current pass. */
-internal enum class LoopHold { Out, In }
-
 /**
  * One QUIC connection on one loop: who enters it, and leaving. Whoever holds its [OwnerWord] is inside and the only
  * thread touching its quiche handle: the loop, when a datagram, a deadline or work touches it, or a caller allowed to
  * enter ([CallerPlace.MayEnter]) that finds it free and takes a lane of [socket]; a socket that lends none (see
  * [com.ditchoom.socket.quic.core.sched.SendRule]) is served by the loop alone. Whoever is inside serves it through
- * [Turn], collects its output and leaves. Any thread hands it work through [submit]. [hold] is the loop's; the flags are any thread's.
+ * [Turn], collects its output and leaves. Any thread hands it work through [submit]. [hold] is the loop's; the flags and [ops] are any thread's.
  */
 @LoopOnly
 internal class Conn(
@@ -47,6 +48,8 @@ internal class Conn(
     private val loopEntrant: Entrant,
     val counts: ConnCounts,
 ) {
+    /** Any thread: the trail of the operations callers hand this connection. */
+    val ops: OpLog = turn.flight().ops
     private val owner = OwnerWord()
     private val callerEntrant = Entrant.caller(CALLER_TOKEN)
     private val serveQueued = AtomicInt(IDLE)
@@ -61,10 +64,7 @@ internal class Conn(
     fun life(): Life = turn.life()
 
     /** Loop thread: the server closes this connection with NO_ERROR; the thread that collects its CONNECTION_CLOSE marks it out. */
-    fun closeForServer() {
-        serverClose.ask()
-        submit(ServerCloseWork(serverClose), CallerPlace.HandToLoop)
-    }
+    fun closeForServer() = serverClose.ask().also { submit(ServerCloseWork(serverClose), CallerPlace.HandToLoop) }
 
     /** Any thread: the connection ended, or the close its server asked for is out of whoever was inside. */
     fun closeSettled(): Boolean = life() is Life.Ended || serverClose.stage() == ServerCloseStage.Out
@@ -77,25 +77,30 @@ internal class Conn(
         work: ConnWork,
         place: CallerPlace = CallerPlace.HandToLoop,
     ) {
+        placed(work, place)
+    }
+
+    /** [submit], saying where [work] went, once it ran when it ran here. */
+    fun placed(
+        work: ConnWork,
+        place: CallerPlace,
+    ): OpPlace {
         when (val pushed = turn.push(work)) {
-            is Shut -> return work.gone(pushed.end)
+            is Shut -> return OpPlace.AfterEnd.also { work.gone(pushed.end) }
             is Pushed.Open -> Unit
         }
-        when (owner.leaveWork()) {
-            WorkLeft.ForHolder -> counts.leftForHolder()
+        return when (owner.leaveWork()) {
+            WorkLeft.ForHolder -> OpPlace.LeftForHolder.also { counts.leftForHolder() }
             WorkLeft.NobodyInside ->
                 when (place) {
                     CallerPlace.MayEnter -> enterInPlace()
-                    CallerPlace.HandToLoop -> handToLoop()
+                    CallerPlace.HandToLoop -> OpPlace.HandedToLoop.also { handToLoop() }
                 }
         }
     }
 
     /** Loop thread: [work] runs inside in this pass's serve, unless a caller is inside, who runs it. */
-    fun submitFromLoop(work: ConnWork) {
-        submit(work)
-        touch()
-    }
+    fun submitFromLoop(work: ConnWork) = submit(work).also { touch() }
 
     /** Loop thread: a datagram from [from] on socket [on] at [bytes]' start, read in the pass at [at]; copied for one inside. */
     fun received(
@@ -224,25 +229,23 @@ internal class Conn(
     }
 
     /** A caller, with the connection free, takes a lane and the connection, serves it, sends in place and leaves. */
-    private fun enterInPlace() {
+    private fun enterInPlace(): OpPlace {
         val lane =
             when (val taken = socket.takeLane()) {
                 is CallerSend -> taken
-                is LaneTake.None -> return handToLoop()
+                is LaneTake.None -> return OpPlace.HandedToLoop.also { handToLoop() }
             }
         when (owner.tryEnter(callerEntrant)) {
-            Entry.Busy -> {
-                counts.leftForHolder()
-                socket.returnLane(lane)
-            }
-            Entry.Entered -> {
-                counts.enteredInPlace()
-                serveAsCaller(lane)
-            }
+            Entry.Busy -> socket.returnLane(lane)
+            Entry.Entered -> return OpPlace.InPlace.also { serveAsCaller(lane) }
         }
+        counts.leftForHolder()
+        return OpPlace.LeftForHolder
     }
 
     private fun serveAsCaller(first: CallerSend) {
+        counts.enteredInPlace()
+        val role = threadRole().also { markThread(OpThread.Lane) }
         var lane: LaneTake = first
         while (true) {
             val now = clock.live().also(clock::pinHere)
@@ -260,6 +263,7 @@ internal class Conn(
             if (owner.tryLeave(callerEntrant) == Leave.Left) break
         }
         clock.unpinHere()
+        markThread(role)
         freeWhenNobodyInside()
         when (val last = lane) {
             is CallerSend -> {
@@ -293,7 +297,3 @@ internal class Conn(
     /** Loop thread: the connection's deadline fell due; quiche's timeout runs inside, with the other work. */
     private fun timerFired() = run { if (timerQueued.compareAndSet(IDLE, QUEUED)) submit(timerWork) }
 }
-
-private const val IDLE = 0
-private const val QUEUED = 1
-private const val CALLER_TOKEN = 1L
