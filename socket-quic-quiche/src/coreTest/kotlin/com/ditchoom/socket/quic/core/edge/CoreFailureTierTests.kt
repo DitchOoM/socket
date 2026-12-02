@@ -125,7 +125,7 @@ class CoreFailureTierTests {
             rig.loop.port.submit(ThrowingLoopWork(planted))
 
             val end = assertIs<ConnEnd.LoopFailed>(rig.ended())
-            assertSame(planted, end.thrown.throwable)
+            assertSame(planted, end.loop.failure)
         }
 
     @Test

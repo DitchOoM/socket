@@ -74,7 +74,7 @@ internal fun publicEndOf(end: ConnEnd): QuicConnectionEnd =
         is ConnEnd.SocketFailed -> QuicConnectionEnd.SocketFailed(publicFaultOf(end.fault))
         is ConnEnd.ProcessingFailed -> QuicConnectionEnd.ProcessingFailed(end.thrown.throwable)
         is ConnEnd.CallerFailed -> QuicConnectionEnd.CallerFailed(end.thrown.throwable)
-        is ConnEnd.LoopFailed -> QuicConnectionEnd.LoopFailed(end.thrown.throwable)
+        is ConnEnd.LoopFailed -> QuicConnectionEnd.LoopFailed(end.loop.failure)
         is ConnEnd.LoopStopped -> QuicConnectionEnd.LoopStopped
         is ConnEnd.ServerClosed -> QuicConnectionEnd.ServerClosed
         is ConnEnd.ServerClosedUnsettled -> QuicConnectionEnd.ServerClosedUnsettled

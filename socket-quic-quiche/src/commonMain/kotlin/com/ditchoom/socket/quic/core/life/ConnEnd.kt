@@ -8,6 +8,7 @@ import com.ditchoom.socket.quic.QuicEarlyDataRejection
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicTransportError
 import com.ditchoom.socket.quic.ServerCertificateRefusal
+import com.ditchoom.socket.quic.core.observe.LoopEnd
 import com.ditchoom.socket.quic.core.udp.SendRefusal
 import com.ditchoom.socket.quic.core.udp.SocketFault
 import com.ditchoom.socket.quic.core.udp.Thrown
@@ -74,8 +75,9 @@ internal sealed interface ConnEnd {
         val thrown: Thrown,
     ) : ConnEnd
 
+    /** Its loop failed, as [loop] says. */
     class LoopFailed(
-        val thrown: Thrown,
+        val loop: LoopEnd.Failed,
     ) : ConnEnd
 
     /** Its owner stopped the loop. */

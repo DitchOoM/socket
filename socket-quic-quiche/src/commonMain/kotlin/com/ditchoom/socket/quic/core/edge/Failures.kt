@@ -134,8 +134,7 @@ private fun exceptionOf(
         is Raised.LoopsClosed ->
             when (val end = failure.end) {
                 is LoopEnd.Closed -> CoreLoopsClosed(end)
-                is LoopEnd.PassFailed -> CoreLoopsClosed(end)
-                is LoopEnd.ThreadRefused -> CoreLoopsClosed(end)
+                is LoopEnd.Failed -> CoreLoopsClosed(end)
             }
         is Raised.StreamsHandled -> QuicStreamsAlreadyHandledException()
         is Raised.SocketRefused -> failure.refusal
@@ -147,6 +146,17 @@ private fun exceptionOf(
                 end = QuicConnectionEnd.AccessDenied(failure.denial),
                 circumstance = QuicCloseCircumstance.HandshakeFailed,
             )
+    }
+
+/**
+ * What a connect whose handshake never completed raises for [end]. A loop that stopped under the connect is the stopped
+ * loop a connect placed after the stop meets: one answer, whichever came first.
+ */
+internal fun connectEnded(end: ConnEnd): Raised =
+    when (end) {
+        is ConnEnd.LoopFailed -> Raised.LoopsClosed(end.loop)
+        is ConnEnd.LoopStopped -> Raised.LoopsClosed(LoopEnd.Closed)
+        else -> Raised.ConnEnded(end)
     }
 
 /** The close exception for [end]: its public end and the circumstance it names. */
@@ -161,7 +171,7 @@ private fun <T> CancellableContinuation<T>.timeOut(bound: Duration) {
     suspend { legacyStreamDeadlinePassed() }.startCoroutine(Continuation(EmptyCoroutineContext) { it.onFailure(::resumeWithException) })
 }
 
-/** A connect met a loop, or a set of loops, that had stopped, for [end]; the failure that stopped it is the cause. */
+/** A connect's loop, or set of loops, stopped for [end] before its handshake completed; the failure that stopped it is the cause. */
 internal class CoreLoopsClosed : IllegalStateException {
     val end: LoopEnd
 
@@ -169,11 +179,7 @@ internal class CoreLoopsClosed : IllegalStateException {
         this.end = end
     }
 
-    constructor(end: LoopEnd.PassFailed) : super(end.failure) {
-        this.end = end
-    }
-
-    constructor(end: LoopEnd.ThreadRefused) : super(end.failure) {
+    constructor(end: LoopEnd.Failed) : super(end.failure) {
         this.end = end
     }
 }

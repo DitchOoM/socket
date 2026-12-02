@@ -109,7 +109,7 @@ internal class CoreConnection(
 
     /**
      * Suspends until the handshake completes, and returns once it did, whatever ended the connection since: what comes
-     * next reports that end. Raises the end of a connection whose handshake never completed.
+     * next reports that end. Raises the end of a connection whose handshake never completed, as [connectEnded] names it.
      */
     suspend fun established() {
         state.first { it !is ConnectionPhase.Handshaking }
@@ -118,7 +118,7 @@ internal class CoreConnection(
             is EdgeEnd.Ended ->
                 when (end.handshake) {
                     is HandshakeFate.Completed -> Unit
-                    is HandshakeFate.NotCompleted -> raise(Raised.ConnEnded(end.end), QuicCloseCircumstance.HandshakeFailed)
+                    is HandshakeFate.NotCompleted -> raise(connectEnded(end.end), QuicCloseCircumstance.HandshakeFailed)
                 }
         }
     }

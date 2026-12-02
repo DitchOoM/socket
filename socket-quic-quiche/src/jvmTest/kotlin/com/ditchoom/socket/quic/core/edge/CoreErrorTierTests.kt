@@ -26,7 +26,7 @@ class CoreErrorTierTests {
                 reportedOnTheLoop {
                     rig.conn.submit(ThrowingWork(planted))
                     val end = assertIs<ConnEnd.LoopFailed>(rig.ended())
-                    assertSame(planted, end.thrown.throwable)
+                    assertSame(planted, end.loop.failure)
                 }
             assertSame(planted, reported, "the Error was reported on the loop's thread, not contained")
         }

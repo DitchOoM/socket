@@ -24,6 +24,7 @@ import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.life.HandshakeProgress
 import com.ditchoom.socket.quic.core.life.HandshakeReached
 import com.ditchoom.socket.quic.core.life.RttSample
+import com.ditchoom.socket.quic.core.observe.LoopEnd
 import com.ditchoom.socket.quic.core.udp.SendRefusal
 import com.ditchoom.socket.quic.core.udp.SocketFault
 import com.ditchoom.socket.quic.core.udp.Thrown
@@ -57,7 +58,7 @@ class ConnectionEndMappingTests {
             ConnEnd.SocketFailed(SocketFault.Repeated(8, Thrown(boom))),
             ConnEnd.ProcessingFailed(Thrown(boom)),
             ConnEnd.CallerFailed(Thrown(boom)),
-            ConnEnd.LoopFailed(Thrown(boom)),
+            ConnEnd.LoopFailed(LoopEnd.PassFailed(boom)),
             ConnEnd.LoopStopped,
             ConnEnd.ServerClosed,
             ConnEnd.ServerClosedUnsettled,
@@ -196,9 +197,9 @@ class ConnectionEndMappingTests {
             assertIs<QuicConnectionEnd.SocketFailed>(publicEndOf(ConnEnd.SocketFailed(SocketFault.Closed))).fault,
         )
 
-        val loop = assertIs<QuicConnectionEnd.LoopFailed>(publicEndOf(ConnEnd.LoopFailed(Thrown(boom))))
+        val loop = assertIs<QuicConnectionEnd.LoopFailed>(publicEndOf(ConnEnd.LoopFailed(LoopEnd.PassFailed(boom))))
         assertSame(boom, loop.thrown)
-        assertSame(boom, (endedWith(ConnEnd.LoopFailed(Thrown(boom)), QuicCloseCircumstance.Ended)).cause)
+        assertSame(boom, (endedWith(ConnEnd.LoopFailed(LoopEnd.PassFailed(boom)), QuicCloseCircumstance.Ended)).cause)
     }
 
     @Test

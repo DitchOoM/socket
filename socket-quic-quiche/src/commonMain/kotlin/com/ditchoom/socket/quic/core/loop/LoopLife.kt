@@ -6,7 +6,6 @@ import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.observe.LoopCounts
 import com.ditchoom.socket.quic.core.observe.LoopEnd
 import com.ditchoom.socket.quic.core.observe.Published
-import com.ditchoom.socket.quic.core.udp.Thrown
 import com.ditchoom.socket.testkit.trace.EndedLoop
 import com.ditchoom.socket.testkit.trace.Evidence
 import com.ditchoom.socket.testkit.trace.FlightEvidence
@@ -19,8 +18,7 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
 internal fun LoopEnd.connEnd(): ConnEnd =
     when (this) {
         is LoopEnd.Closed -> ConnEnd.LoopStopped
-        is LoopEnd.PassFailed -> ConnEnd.LoopFailed(Thrown(failure))
-        is LoopEnd.ThreadRefused -> ConnEnd.LoopFailed(Thrown(failure))
+        is LoopEnd.Failed -> ConnEnd.LoopFailed(this)
     }
 
 /** This end as the flight evidence records it. */
