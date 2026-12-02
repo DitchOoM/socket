@@ -95,7 +95,13 @@ internal class ServerEdge(
                 HandlerStart.Never, HandlerStart.NotYet -> Unit
             }
         }
-        return Opened(conn, Runnable { scope.cancel() })
+        return Opened(
+            conn,
+            Runnable {
+                scope.cancel()
+                edge.released.complete(Unit)
+            },
+        )
     }
 
     private fun hex(word: Long): String {

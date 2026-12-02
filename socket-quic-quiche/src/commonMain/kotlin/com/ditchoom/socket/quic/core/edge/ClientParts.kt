@@ -179,6 +179,7 @@ internal class ClientParts(
                     localSockAddr.free()
                     w.memory.freeAll()
                     w.scope.cancel()
+                    edge.released.complete(Unit)
                 },
             )
         }
