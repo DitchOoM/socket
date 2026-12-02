@@ -7,11 +7,15 @@ import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.sun.management.HotSpotDiagnosticMXBean
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineName
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.ExecutorCoroutineDispatcher
 import kotlinx.coroutines.launch
 import java.io.File
 import java.lang.management.ManagementFactory
 import java.nio.file.Files
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -101,6 +105,56 @@ class SuspendedCoroutinesTests {
                 out.deleteRecursively()
             }
         }
+
+    @Test
+    fun aCpuTaskInTheQueueOfAWorkerWithoutACpuPermitIsNamedStranded() =
+        recordedBlocking {
+            val dispatcher = schedulerOfOneCpu("held-fixture")
+            val entered = CountDownLatch(1)
+            val release = CountDownLatch(1)
+            val worker = AtomicReference<Thread>()
+            val holder =
+                CoroutineScope(dispatcher).launch {
+                    // Dispatched from this worker: it waits in the worker's own queue while this coroutine holds the thread.
+                    launch(CoroutineName("held-task")) { }
+                    worker.set(Thread.currentThread())
+                    entered.countDown()
+                    release.await()
+                }
+            entered.await()
+            val thread = worker.get()
+            val state = thread.javaClass.getDeclaredField("state").apply { isAccessible = true }
+            val running = state.get(thread)
+            // A worker that took a blocking task gave its CPU permit back and is DORMANT after it; which worker the
+            // scheduler leaves that way is a race it gives a test no hold on, so the state is set by hand.
+            state.set(thread, java.lang.Enum.valueOf(running.javaClass.asSubclass(Enum::class.java), "DORMANT"))
+            val flight = Files.createTempDirectory("core-flight").toFile()
+            try {
+                val heap = File(flight, "held.hprof")
+                ManagementFactory.getPlatformMXBean(HotSpotDiagnosticMXBean::class.java).dumpHeap(heap.path, true)
+                val lines = suspendedIn(heap, LoadedSites(javaClass.classLoader)).lines()
+                val at = lines.indexOfFirst { it.startsWith("  held-fixture-worker-") && " DORMANT: holds " in it }
+                assertTrue(at >= 0, "the fixture's worker is listed DORMANT: ${lines.filter { "held-fixture" in it }}")
+                assertTrue(
+                    lines[at + 1].trim().startsWith("STRANDED cpu ") && "resuming \"held-task\"" in lines[at + 1],
+                    "its held task is named stranded: ${lines.subList(at, minOf(lines.size, at + 3))}",
+                )
+            } finally {
+                state.set(thread, running)
+                release.countDown()
+                holder.join()
+                dispatcher.close()
+                flight.deleteRecursively()
+            }
+        }
+
+    /** A scheduler of its own with one CPU permit, the same class `Dispatchers.Default` runs on. */
+    private fun schedulerOfOneCpu(name: String): ExecutorCoroutineDispatcher =
+        Class
+            .forName("kotlinx.coroutines.scheduling.SchedulerCoroutineDispatcher")
+            .getDeclaredConstructor(Int::class.java, Int::class.java, Long::class.java, String::class.java)
+            .apply { isAccessible = true }
+            .newInstance(1, 2, 60_000_000_000L, name) as ExecutorCoroutineDispatcher
 
     /** The lines of the chain whose coroutine is named [name]: its header, then a frame per line. */
     private fun chainOf(

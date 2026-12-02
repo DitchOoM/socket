@@ -136,7 +136,7 @@ class SharedClientLoopTests {
                                         last = total
                                     }
                                 }
-                            withContext(Dispatchers.Default) {
+                            withContext(ECHO_DISPATCHER) {
                                 clients
                                     .mapIndexed { index, client ->
                                         async(CoroutineName("writer-$index")) {
@@ -488,6 +488,15 @@ class SharedClientLoopTests {
          */
         const val TRAIL_EVENTS = 65_536
         const val STALL_WINDOW_SECONDS = 20L
+
+        /**
+         * Where the writers and readers run: a view of `Dispatchers.IO` as wide as `Dispatchers.Default`. On
+         * kotlinx.coroutines 1.11.0 a `Dispatchers.Default` task can strand: a CPU worker queues a resume in its own
+         * queue, takes a blocking task before it, gives up its CPU permit, then parks without running the resume, which
+         * waits until a worker holding a permit runs out of all other work, under 63 busy echoes for longer than the idle
+         * timeout (kotlinx.coroutines #4751, unreleased). A blocking task in a worker's queue is run by that worker.
+         */
+        val ECHO_DISPATCHER = Dispatchers.IO.limitedParallelism(maxOf(2, Runtime.getRuntime().availableProcessors()), "echoes")
 
         /** Half the connections' 10 s idle timeout: a connection silent this long is named while it is still open. */
         const val SILENT_NANOS = 5_000_000_000L

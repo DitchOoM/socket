@@ -56,7 +56,8 @@ fun analyzeHeaps(
 /**
  * Every coroutine suspended in [hprof]: per coroutine, its frames innermost first, each `at owner.method(file:line)` from
  * the frame's state-machine label and its class's debug metadata in [sites]. A frame is a continuation that has a caller
- * and has not completed; its chain follows `completion` out to the coroutine that owns it.
+ * and has not completed; its chain follows `completion` out to the coroutine that owns it. Then [heldTasksIn]: a coroutine
+ * resumed but never run sits in a scheduler worker's queue, not in a chain.
  */
 fun suspendedIn(
     hprof: File,
@@ -78,6 +79,7 @@ fun suspendedIn(
             text.append(chain.first()).append('\n')
             for (frame in chain.drop(1)) text.append("  at ").append(frame).append('\n')
         }
+        text.append(heldTasksIn(graph))
         text.toString()
     }
 
@@ -128,13 +130,13 @@ private fun frameOf(
 private fun ownerOf(owner: HeapObject?): String =
     when {
         owner is HeapInstance && owner.instanceOf(ABSTRACT_COROUTINE) ->
-            "coroutine \"${nameIn(owner[ABSTRACT_COROUTINE, "context"]?.value?.asObject)}\" ${owner.instanceClassSimpleName}"
+            "coroutine \"${contextName(owner[ABSTRACT_COROUTINE, "context"]?.value?.asObject)}\" ${owner.instanceClassSimpleName}"
         owner is HeapInstance -> "ends at ${owner.instanceClassName}"
         else -> "ends at a continuation with no caller"
     }
 
 /** The `CoroutineName` in a coroutine context, `unnamed` without one. */
-private fun nameIn(context: HeapObject?): String {
+internal fun contextName(context: HeapObject?): String {
     var at = context
     while (at is HeapInstance) {
         val element = if (at.instanceClassName == COMBINED_CONTEXT) at[COMBINED_CONTEXT, "element"]?.value?.asObject else at
