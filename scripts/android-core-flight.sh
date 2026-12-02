@@ -59,3 +59,46 @@ core_flight_compress_heaps() { # <out-dir>
   fi
   return 0
 }
+
+#   core_flight_pull_stalled <pkg> <pid> <device-dir> <running-test> <dest>
+#
+# Before the lane kills a hung run, what the device gives without the app's help, under <dest>/device/core-flight/ where
+# core_flight_gather finds it: the instrumentation's additional test output (<device-dir>, holding the files the
+# in-process stall watch wrote), the test process's heap (`am dumpheap`, analyzed and gzipped as a failed test's is),
+# and the ART thread dump `kill -3` left in /data/anr. A manifest line names the lane's files for <running-test>
+# (`method(Class)`, as TestRunner logs it), with "stalled":"lane". Never fails the job.
+core_flight_pull_stalled() { # <pkg> <pid> <device-dir> <running-test> <dest>
+  local pkg="$1" pid="$2" device="$3" running="$4" dest="$5"
+  local out heap size last="" method class files=""
+  mkdir -p "$dest" || return 0
+  if [ -n "$device" ]; then timeout 60 adb pull "$device" "$dest/device" >/dev/null 2>&1 || true; fi
+  out="$dest/device/core-flight"
+  mkdir -p "$out/lane-stall" || return 0
+  # `am dumpheap` returns before the dump is written: wait until its size holds still.
+  heap="/data/local/tmp/$pkg.stalled.hprof"
+  timeout 15 adb shell "rm -f $heap; am dumpheap $pid $heap" >/dev/null 2>&1 || true
+  for _ in $(seq 1 30); do
+    size=$(timeout 5 adb shell "stat -c %s $heap 2>/dev/null" 2>/dev/null | tr -d '\r' || true)
+    if [ -n "$size" ] && [ "$size" != "0" ] && [ "$size" = "$last" ]; then break; fi
+    last=$size
+    sleep "${CORE_FLIGHT_HEAP_POLL_S:-2}"
+  done
+  if timeout 180 adb pull "$heap" "$out/lane-stall/$pkg.hprof" >/dev/null 2>&1 && [ -s "$out/lane-stall/$pkg.hprof" ]; then
+    files="\"core-flight/lane-stall/$pkg.hprof\""
+  else
+    rm -f "$out/lane-stall/$pkg.hprof"
+  fi
+  # shellcheck disable=SC2016 # expanded on the device
+  if timeout 20 adb shell 'cat "$(ls -t /data/anr/* | head -1)"' >"$out/lane-stall/$pkg.art-stacks.txt" 2>/dev/null &&
+    [ -s "$out/lane-stall/$pkg.art-stacks.txt" ]; then
+    files="${files:+$files,}\"core-flight/lane-stall/$pkg.art-stacks.txt\""
+  else
+    rm -f "$out/lane-stall/$pkg.art-stacks.txt"
+  fi
+  method="${running%%(*}"
+  class="${running#*(}"
+  class="${class%)}"
+  echo "{\"test\":\"${class##*.}.${method}\",\"lane\":\"lane-stall\",\"stalled\":\"lane\",\"files\":[${files}]}" >>"$out/manifest.jsonl"
+  echo "stalled run's device evidence: $(find "$dest" -type f | wc -l | tr -d ' ') file(s) -> $dest"
+  return 0
+}

@@ -253,6 +253,8 @@ fi
 # what was hung, and Gradle is stopped. The script then shuts the emulator down as usual and fails.
 # shellcheck source=scripts/android-test-watchdog.sh
 source "$(dirname "${BASH_SOURCE[0]}")/android-test-watchdog.sh"
+# shellcheck source=scripts/android-core-flight.sh
+source "$(dirname "${BASH_SOURCE[0]}")/android-core-flight.sh"
 INSTALL_STALL_S="${ANDROID_INSTALL_STALL_S:-300}"
 TEST_STALL_S="${ANDROID_TEST_STALL_S:-300}"
 # The capture, Gradle's stop and the emulator shutdown after a hang: up to about 2 min.
@@ -289,6 +291,11 @@ running_test() {
     /TestRunner: finished: / { sub(/.*TestRunner: finished: /, ""); if ($0 == current) current = "" }
     END { if (current != "") print current }
   ' "$LOGCAT_FILE" 2>/dev/null || true
+}
+
+# The device directory the running instrumentation writes its additional test output to: `-e additionalTestOutputDir`.
+instrumentation_output_dir() {
+  ps -eo args= | awk '/[a]m instrument/ { for (i = 1; i < NF; i++) if ($i == "additionalTestOutputDir") { print $(i + 1); exit } }'
 }
 
 # One section of the capture: a heading, then the command's output, bounded so a wedged adb cannot
@@ -351,6 +358,13 @@ capture_hang() {
             "rm -f /data/anr/traces.txt; touch /data/anr/traces.txt && chmod 666 /data/anr/traces.txt; kill -3 $pid"
           sleep 3
           capture_section "Java stacks of $pkg" 20 adb shell 'cat "$(ls -t /data/anr/* | head -1)"'
+          # The heap, the thread dump and the files the in-process stall watch wrote, before Gradle is killed and the
+          # test engine no longer pulls the additional test output.
+          # Each adb call in it has its own bound: `timeout` cannot run a shell function.
+          echo
+          echo "--- stalled run's device evidence ---"
+          core_flight_pull_stalled "$pkg" "$pid" "$(instrumentation_output_dir)" "$(running_test)" \
+            "build/outputs/connected_android_test_additional_output/stalled/$pkg"
         fi
       fi
     else

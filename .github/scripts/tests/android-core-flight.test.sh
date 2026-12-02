@@ -106,5 +106,54 @@ mkdir -p "$tmp/noheap/core-flight"
 (cd "$tmp/noheap" && CORE_FLIGHT_ANALYZER="$tmp/analyzer" && core_flight_analyze_heaps . core-flight 35)
 if [ ! -e "$ANALYZER_ARGS" ]; then ok "without a heap dump the analyzer does not run"; else bad "the analyzer ran without a heap dump"; fi
 
+# A hung run, before the lane kills it: the device's additional test output, the heap and the ART thread dump are pulled
+# where core_flight_gather finds them, and a manifest line names the lane's files for the running test.
+device="$tmp/device"
+mkdir -p "$device/sdcard/out/core-flight/HungTests" "$device/data/anr" "$device/data/local/tmp" "$tmp/bin"
+echo 'stalled at +180 s' >"$device/sdcard/out/core-flight/HungTests/hangs.stalled.jobs.txt"
+echo '{"test":"HungTests.hangs","lane":"local","stalled":"+180s","files":["core-flight/HungTests/hangs.stalled.jobs.txt"]}' >"$device/sdcard/out/core-flight/manifest.jsonl"
+echo '"Instr: runner" prio=5 tid=15 TimedWaiting' >"$device/data/anr/trace_00"
+cat >"$tmp/bin/adb" <<'STUB'
+#!/usr/bin/env bash
+# A device whose filesystem is $FAKE_DEVICE: pull copies from it, and the shell answers the commands the lane sends.
+case "$1" in
+  pull) if [ -d "$FAKE_DEVICE$2" ]; then cp -R "$FAKE_DEVICE$2" "$3"; else cp "$FAKE_DEVICE$2" "$3"; fi ;;
+  shell)
+    case "$2" in
+      *"am dumpheap"*) echo "$2" >>"$FAKE_DEVICE/dumpheap-calls"; head -c 5000 /dev/zero >"$FAKE_DEVICE/data/local/tmp/com.example.test.stalled.hprof" ;;
+      "stat -c %s "*) wc -c <"$FAKE_DEVICE/data/local/tmp/com.example.test.stalled.hprof" | tr -d ' ' ;;
+      *"/data/anr/"*) cat "$FAKE_DEVICE/data/anr/trace_00" ;;
+    esac ;;
+esac
+STUB
+chmod +x "$tmp/bin/adb"
+repo="$tmp/hung"
+mkdir -p "$repo"
+dest="build/outputs/connected_android_test_additional_output/stalled/com.example.test"
+out=$(cd "$repo" && export PATH="$tmp/bin:$PATH" FAKE_DEVICE="$device" CORE_FLIGHT_HEAP_POLL_S=0 &&
+  core_flight_pull_stalled com.example.test 3951 /sdcard/out "hangs(com.example.HungTests)" "$dest")
+pulled="$repo/$dest/device/core-flight"
+if grep -qF 'am dumpheap 3951 /data/local/tmp/com.example.test.stalled.hprof' "$device/dumpheap-calls" 2>/dev/null &&
+  [ "$(wc -c <"$pulled/lane-stall/com.example.test.hprof" | tr -d ' ')" = "5000" ]; then
+  ok "the test process's heap is dumped on the device and pulled whole"
+else
+  bad "the heap was not dumped and pulled" "$(cat "$device/dumpheap-calls" 2>/dev/null)" "$(ls -la "$pulled/lane-stall" 2>&1)"
+fi
+if grep -qF 'tid=15 TimedWaiting' "$pulled/lane-stall/com.example.test.art-stacks.txt"; then ok "the ART thread dump is kept beside it"; else bad "no thread dump" "$out"; fi
+if [ -f "$pulled/HungTests/hangs.stalled.jobs.txt" ]; then ok "the in-process stall watch's files survive the kill"; else bad "the watch's files were not pulled" "$(cd "$repo" && find . -type f)"; fi
+if [ "$(tail -1 "$pulled/manifest.jsonl")" = '{"test":"HungTests.hangs","lane":"lane-stall","stalled":"lane","files":["core-flight/lane-stall/com.example.test.hprof","core-flight/lane-stall/com.example.test.art-stacks.txt"]}' ] &&
+  [ "$(wc -l <"$pulled/manifest.jsonl" | tr -d ' ')" = "2" ]; then
+  ok "a manifest line names the lane's files for the running test, after the watch's"
+else
+  bad "the manifest is wrong" "$(cat "$pulled/manifest.jsonl" 2>/dev/null)"
+fi
+(cd "$repo" && core_flight_gather . core-flight >/dev/null)
+if [ -f "$repo/core-flight/lane-stall/com.example.test.hprof" ] && [ -f "$repo/core-flight/HungTests/hangs.stalled.jobs.txt" ] &&
+  [ "$(wc -l <"$repo/core-flight/manifest.jsonl" | tr -d ' ')" = "2" ]; then
+  ok "the gather finds the stalled run's files where the manifest says"
+else
+  bad "the gather missed the stalled run" "$(cd "$repo" && find core-flight -type f 2>&1)"
+fi
+
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]
