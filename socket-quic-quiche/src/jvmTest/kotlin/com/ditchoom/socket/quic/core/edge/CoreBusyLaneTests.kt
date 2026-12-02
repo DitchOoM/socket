@@ -20,8 +20,10 @@ import com.ditchoom.socket.quic.core.testing.platformQuicheApi
 import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.testkit.flight.recordedBlocking
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -36,6 +38,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
@@ -114,10 +117,53 @@ class CoreBusyLaneTests {
                 probe.countDown()
                 assertIs<QuicConnectionEnd.HandshakeTimedOut>(ended.end)
                 assertTrue(took < TIMEOUT + SLACK, "the connect ended within its $TIMEOUT while its own setup blocked: it took $took")
-                val unfreed = factory.unfreedAfter(HANG_GUARD)
-                assertEquals(emptyList(), unfreed.map { it.capacity }, "edge buffers of the abandoned setup never freed, by capacity")
-                val twice = factory.edgeBuffers().filter { it.frees.get() != 1 }.map { it.capacity to it.frees.get() }
-                assertEquals(emptyList(), twice, "edge buffers not freed exactly once, as (capacity, frees)")
+                val unfreed = withTimeout(HANG_GUARD) { factory.unfreedOnceTheLaneEnded() }
+                assertEquals(emptyList(), unfreed.map { it.toString() }, "edge buffers of the abandoned setup never freed")
+                assertEquals(emptyList(), factory.notFreedOnce().map { it.toString() }, "edge buffers not freed exactly once")
+            }
+        }
+
+    @Test
+    fun theLeakCheckOfASetupWhoseCallerLeftWaitsForTheLaneToEndIt() =
+        recordedBlocking {
+            DatagramSocket(0, InetAddress.getLoopbackAddress()).use { silent ->
+                val factory = FreeCountingFactory(BufferFactory.network())
+                val onLane = CompletableDeferred<Unit>()
+                // Blocks the lane, not suspends: the cancelled setup cannot end until it is let go, and then allocates.
+                val held = CountDownLatch(1)
+                try {
+                    val caller =
+                        launch(Dispatchers.IO) {
+                            connect(silent.localPort, factory) {
+                                onLane.complete(Unit)
+                                held.await()
+                                RouteSource.Resolved(LOOPBACK)
+                            }
+                        }
+                    withTimeout(HANG_GUARD) { onLane.await() }
+                    caller.cancelAndJoin()
+                    // The caller left; its setup is held on the lane and has allocated nothing yet.
+                    val check = async(start = CoroutineStart.UNDISPATCHED) { factory.unfreedOnceTheLaneEnded() }
+                    if (check.isCompleted) {
+                        fail(
+                            "step CallerLeftSetupHeld: the leak check returned while the abandoned setup still ran on " +
+                                "the lane, with ${check.await().size} unfreed; the setup's edge buffers so far: " +
+                                factory.edgeBuffers().ifEmpty { "none" },
+                        )
+                    }
+                    held.countDown()
+                    val unfreed = withTimeout(HANG_GUARD) { check.await() }
+                    val buffers = factory.edgeBuffers()
+                    assertTrue(buffers.isNotEmpty(), "step LaneLetGo: the setup let go on the lane allocated its edge buffers")
+                    assertEquals(emptyList(), unfreed.map { it.toString() }, "step LaneEnded: edge buffers the lane never freed")
+                    assertEquals(
+                        emptyList(),
+                        factory.notFreedOnce().map { it.toString() },
+                        "step LaneEnded: edge buffers not freed exactly once",
+                    )
+                } finally {
+                    held.countDown()
+                }
             }
         }
 

@@ -1,0 +1,130 @@
+package com.ditchoom.socket.quic.core.edge
+
+import com.ditchoom.socket.testkit.flight.recordedBlocking
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.CountDownLatch
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * What a block on the setup lane makes is freed exactly once, by the side each order leaves it to: the block itself when
+ * the caller left and its cancellation reaches the block's next suspension, the hand's release when the caller left and
+ * the block returns without suspending again, the caller when the result landed first, and the hand's release when the
+ * caller's bound passed first. Each order is forced by hand-offs: the block blocks the lane until the caller has left.
+ */
+class SetupLaneReleaseTests {
+    @Test
+    fun aBlockWhoseCallerLeftFreesWhatItMadeAtItsNextSuspension() =
+        recordedBlocking {
+            val made = ConcurrentLinkedQueue<Made>()
+            callerLeavesWhileHeld(Duration.INFINITE, made) {
+                val result = Made().also(made::add)
+                try {
+                    // The caller's cancellation reached the block while it was held: it raises here.
+                    yield()
+                    result
+                } catch (left: Throwable) {
+                    result.free(Freer.Block)
+                    throw left
+                }
+            }
+            assertFreedOnceBy(Freer.Block, made, "step CallerCancelledThenBlockSuspended")
+        }
+
+    @Test
+    fun aBlockWhoseCallerLeftAndThatReturnsWithoutSuspendingIsReleasedByTheHand() =
+        recordedBlocking {
+            val made = ConcurrentLinkedQueue<Made>()
+            callerLeavesWhileHeld(Duration.INFINITE, made) { Made().also(made::add) }
+            assertFreedOnceBy(Freer.HandRelease, made, "step CallerCancelledThenBlockReturned")
+        }
+
+    @Test
+    fun aBlockWhoseCallersBoundPassedIsReleasedByTheHand() =
+        recordedBlocking {
+            val made = ConcurrentLinkedQueue<Made>()
+            callerLeavesWhileHeld(1.milliseconds, made) { Made().also(made::add) }
+            assertFreedOnceBy(Freer.HandRelease, made, "step CallerBoundPassedThenBlockReturned")
+        }
+
+    @Test
+    fun aResultThatLandedBeforeItsCallerStoppedWaitingIsTheCallers() =
+        recordedBlocking {
+            val made = ConcurrentLinkedQueue<Made>()
+            val answer = OnSetupLane.within(Duration.INFINITE, release) { Made().also(made::add) }
+            assertIs<LaneAnswer.Done<Made>>(answer, "step BlockLandedThenCallerClosed: the caller's answer").value.free(Freer.Caller)
+            withTimeout(HANG_GUARD) { OnSetupLane.handedEnded() }
+            assertFreedOnceBy(Freer.Caller, made, "step BlockLandedThenCallerClosed")
+        }
+
+    /**
+     * Runs [block] on the lane for a caller waiting at most [bound], holding the lane until the caller left: cancelled
+     * when [bound] is infinite, else answered late. Returns once the lane ended the block, its release included.
+     */
+    private suspend fun CoroutineScope.callerLeavesWhileHeld(
+        bound: Duration,
+        made: ConcurrentLinkedQueue<Made>,
+        block: suspend () -> Made,
+    ) {
+        val onLane = CompletableDeferred<Unit>()
+        // Blocks the lane, not suspends: the block cannot go on until the caller left.
+        val held = CountDownLatch(1)
+        try {
+            val caller =
+                launch(Dispatchers.IO, start = CoroutineStart.UNDISPATCHED) {
+                    val answer =
+                        OnSetupLane.within(bound, release) {
+                            onLane.complete(Unit)
+                            held.await()
+                            block()
+                        }
+                    assertIs<LaneAnswer.Late>(answer, "step CallerBoundPassed: the caller's answer while the lane was held")
+                }
+            withTimeout(HANG_GUARD) { onLane.await() }
+            if (bound == Duration.INFINITE) caller.cancelAndJoin() else caller.join()
+            assertEquals(emptyList(), made.toList(), "step CallerLeft: the held block made nothing yet")
+            held.countDown()
+            withTimeout(HANG_GUARD) { OnSetupLane.handedEnded() }
+        } finally {
+            held.countDown()
+        }
+    }
+
+    private fun assertFreedOnceBy(
+        expected: Freer,
+        made: ConcurrentLinkedQueue<Made>,
+        step: String,
+    ) {
+        assertEquals(1, made.size, "$step: the block made one result")
+        assertEquals(listOf(expected), made.single().freers.toList(), "$step: who freed the block's result, in order")
+    }
+
+    /** Who freed a block's result. */
+    enum class Freer { Block, HandRelease, Caller }
+
+    /** A block's result, which keeps who freed it. */
+    class Made {
+        val freers = ConcurrentLinkedQueue<Freer>()
+
+        fun free(by: Freer) {
+            freers.add(by)
+        }
+    }
+
+    private companion object {
+        val release: (Made) -> Unit = { it.free(Freer.HandRelease) }
+        val HANG_GUARD = 20.seconds
+    }
+}
