@@ -5,6 +5,7 @@ import com.ditchoom.socket.quic.core.testing.nativeBytes
 import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.trace.QuicTraceRecorder
 import com.ditchoom.socket.quic.trace.TraceCapture
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.testkit.trace.TraceEvent
 import com.ditchoom.socket.testkit.trace.TracePath
 import com.ditchoom.socket.testkit.trace.TraceSink
@@ -53,6 +54,32 @@ class ConnFlightTests {
         flight.dump(TraceSink { dumped += it })
         assertEquals(listOf("02".repeat(length)), dumped.map { (it as TraceEvent.DgramOut).payloadHex })
     }
+
+    /**
+     * The loop's arena is shared and small next to a long run, so an early datagram's payload is overwritten long before
+     * the connection ends: its record still says when it crossed, which way, how long it was and on which path.
+     */
+    @Test
+    fun aDatagramWhosePayloadTheArenaOverwroteStaysInTheDumpWithItsTimeAndLength() =
+        recordedBlocking {
+            val arena = FlightArena(nativeBytes(4))
+            val flight = ConnFlight(FlightSize(8), arena, peer, TraceCapture.Off, originNanos = 0L)
+            flight.datagramIn(Nanos(1L), datagram(0xAA, 0xBB, 0xCC), 0, 3)
+            flight.datagramOut(Nanos(2L), datagram(*IntArray(arena.capacity) { 1 }), 0, arena.capacity)
+            flight.timerFired(Nanos(3L))
+            val dumped = ArrayList<TraceEvent>()
+            flight.dump(TraceSink { dumped += it })
+
+            assertEquals(
+                listOf(
+                    "v1 1 DGRAM_IN_OVERWRITTEN 3 4:443:0:7f000001",
+                    "v1 2 DGRAM_OUT ${arena.capacity} 4:443:0:7f000001 ${"01".repeat(arena.capacity)}",
+                    "v1 3 TIMER_FIRED",
+                ),
+                dumped.map { it.toString() },
+            )
+            dumped.forEach { assertEquals(it, TraceEvent.parse(it.toString())) }
+        }
 
     /**
      * Connections on one loop share its arena, and another connection's writes can reach a payload before this one's
