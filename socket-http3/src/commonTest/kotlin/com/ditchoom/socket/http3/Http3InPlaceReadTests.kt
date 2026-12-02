@@ -200,7 +200,7 @@ class Http3InPlaceReadTests {
     ) : QuicReceiveStream {
         private val held = ArrayDeque(pieces.map { bufferOf(it) })
         private var kept: List<ReadBuffer> = emptyList()
-        private val end = ScopedRead.End.ConnectionEnded(QuicConnectionEnd.ByPeer(QuicError.NoError))
+        private val end = ScopedRead.End.ConnectionEnded(QuicConnectionEnd.ByPeerTransport(QuicError.NoError))
         override val id = QuicStreamId(3)
         override val readPolicy: ReadPolicy = ReadPolicy.Bounded(15.seconds)
         override val origin: QuicStreamOrigin = QuicStreamOrigin.Confirmed
