@@ -3,6 +3,7 @@ package com.ditchoom.socket.quic.core.conn
 import com.ditchoom.socket.quic.core.observe.FlightKind
 import com.ditchoom.socket.quic.core.observe.Landed
 import com.ditchoom.socket.quic.core.observe.OpEndWhy
+import com.ditchoom.socket.quic.core.observe.OpId
 import com.ditchoom.socket.quic.core.observe.OpKind
 import com.ditchoom.socket.quic.core.observe.OpMark
 import com.ditchoom.socket.quic.core.observe.OpOutcome
@@ -50,6 +51,9 @@ internal class OpLog(
             OpClock.Platform -> monotonicNanos()
             OpClock.Loop -> clock.now().value
         }
+
+    /** A new operation's id, for an operation object that knows its kind. */
+    fun id(): OpId = trail.id()
 
     /** A new operation of [kind]. */
     fun mark(kind: OpKind): OpMark = trail.mark(kind)

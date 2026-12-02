@@ -98,8 +98,20 @@ internal value class OpMark(
         const val ID_BITS = 32
 
         fun of(
-            id: Int,
+            id: OpId,
             kind: OpKind,
-        ): OpMark = OpMark((kind.ordinal.toLong() shl ID_BITS) or (id.toLong() and 0xFFFFFFFFL))
+        ): OpMark = OpMark((kind.ordinal.toLong() shl ID_BITS) or (id.value.toLong() and 0xFFFFFFFFL))
     }
+}
+
+/**
+ * An operation's id within its connection: all an operation object holds of its [OpMark], as its kind is its class's.
+ * The mark is made from it where a stage is written, never stored.
+ */
+@JvmInline
+internal value class OpId(
+    val value: Int,
+) {
+    /** This operation's mark, as one of [kind]. */
+    fun of(kind: OpKind): OpMark = OpMark.of(this, kind)
 }

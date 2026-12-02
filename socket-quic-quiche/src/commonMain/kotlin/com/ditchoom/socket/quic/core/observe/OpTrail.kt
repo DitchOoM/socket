@@ -33,8 +33,11 @@ internal class OpTrail(
     private val claimed = AtomicLong(0L)
     private val ids = AtomicInt(0)
 
+    /** The connection's next operation id. */
+    fun id(): OpId = OpId(ids.fetchAndAdd(1))
+
     /** A new operation of [kind], with the connection's next id. */
-    fun mark(kind: OpKind): OpMark = OpMark.of(ids.fetchAndAdd(1), kind)
+    fun mark(kind: OpKind): OpMark = id().of(kind)
 
     /** Claims the next record, to [put] once its stage is known; records claimed after it are ordered after it. */
     fun claim(): Long = claimed.fetchAndAdd(1L)

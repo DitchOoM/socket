@@ -14,6 +14,7 @@ import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.observe.Confined
 import com.ditchoom.socket.quic.core.observe.Landed
 import com.ditchoom.socket.quic.core.observe.OpKind
+import com.ditchoom.socket.quic.core.observe.OpMark
 import com.ditchoom.socket.quic.core.stream.InHand
 import com.ditchoom.socket.quic.core.stream.Retry
 import com.ditchoom.socket.quic.core.stream.Side
@@ -55,7 +56,10 @@ internal class ReadOp(
     private var spare: Spare = idle.take(asked.bytes, factory)
     private var lease: Lease = Lease.None
     internal val hand = Hand<ReadAnswer>()
-    internal val mark = conn.ops.mark(OpKind.Read)
+    private val id = conn.ops.id()
+
+    /** This operation's mark in its connection's trail. */
+    internal val mark: OpMark get() = id.of(OpKind.Read)
 
     // ---- the caller's side ----
 
