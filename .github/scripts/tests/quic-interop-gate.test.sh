@@ -815,6 +815,27 @@ stalled='{"kind":"peer-move-never-reached-us","ended_by":"our-idle-timeout","idl
 check_kind "a flight lost to the rebinding, then 30 s of silence" "$stalled" our-client "$(cat "$rebind/stalled-after-rebind.evidence.json")" Matched
 expect "kwik rebind-port allows the challenge after our close and a rebinding inside its handshake, not our silence" "$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["our-client"]["kwik"]["rebind-port"]["flaky"]["signature"]; print(sorted(x["kind"] for x in s["signatures"]))' "$here/../../../test-harness/quic-interop/expectations.json")" "['peer-challenge-never-reached-our-open-connection', 'peer-packets-lost-while-we-probed-on-time']"
 
+# Run 46834558231, our client against kwik, on a runner that answered every test more slowly than the passing run's
+# (kwik's first answer 240 ms after our first Initial there, 170 ms in run 46822512714): the simulator's first
+# rebinding (1 s after its own start) fell 249 to 336 ms after our first Initial, inside kwik's handshake, and kwik
+# sent its handshake flight and every re-send to our old address, which the simulator drops as an unknown binding.
+# rebind-addr, both attempts: kwik's first Initial reached us, nothing after it; rebind-port: the rebinding came just
+# before kwik's first answer, so nothing of kwik's ever reached us (its 14 datagrams all went to our old port). Our
+# client probed on time from the new address until its idle timeout.
+inside="$rebind/rebind-inside-handshake.evidence.json"
+before="$rebind/rebind-before-first-answer.evidence.json"
+check_kind "a rebinding inside the peer's handshake, its flight sent to our old address" "$probed" our-client "$(cat "$inside")" Matched
+check_kind "a rebinding before the peer's first answer, nothing of its reaching us" "$probed" our-client "$(cat "$before")" Matched
+never() { python3 -c 'import json,sys; t=json.load(open(sys.argv[1])); c=t["connections"][0]; exec(sys.argv[2]); print(json.dumps(t))' "$before" "$1"; }
+check_kind "a connection that never heard a peer that never sent to it is not the signature" "$probed" our-client "$(never 'c["wire"]["peer_sent_after_last_rx"] = 0')" NotMatched
+check_kind "a never-heard connection the captures do not tie to its 4-tuple is not the signature" "$probed" our-client "$(never 'del c["wire"]')" NotMatched
+check_kind "a never-heard connection that ended before its idle timeout is not the signature" "$probed" our-client "$(never 'c["end_ms"] = 29000.0')" NotMatched
+check_kind "a never-heard connection whose probe came late is not the signature" "$probed" our-client "$(never 'c["late_probes"] = 1')" NotMatched
+check_kind "a never-heard connection that closed itself is not the signature" "$probed" our-client "$(never 'c["local_closes"] = [{"space": "transport", "code": 0}]')" NotMatched
+check_kind "a never-heard connection with nothing of ours in flight is not the probing kind" "$probed" our-client "$(never 'c["bytes_in_flight_before_close"] = 0')" NotMatched
+check_kind "a never-heard connection is never the peer's move" "$stalled" our-client "$(cat "$before")" NotMatched
+expect "kwik rebind-addr allows a rebinding inside its handshake" "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["our-client"]["kwik"]["rebind-addr"]["flaky"]["signature"])' "$here/../../../test-harness/quic-interop/expectations.json")" "{'kind': 'peer-packets-lost-while-we-probed-on-time', 'ended_by': 'our-idle-timeout', 'idle_s': 30}"
+
 # Run 46800469127, our client against lsquic, rebind-addr: at the first address rebinding lsquic sent one
 # PATH_CHALLENGE (e4baa78cd2f81de2) to the new address; it is in the server-side capture and not in the client-side
 # one, and lsquic never repeated it. Our client probed from the new address while lsquic kept sending to the old one
@@ -925,6 +946,21 @@ check_kind "a client that failed is not the challenge-lost signature" "$tonew" o
 check_kind "a delivered first datagram is not the signature" "$tonew" our-client "$(sed 's/"first_delivered": false/"first_delivered": true/' "$xq")" NotMatched
 check_kind "the signature is about the peer server" "$tonew" our-server "$(cat "$xq")" NotMatched
 
+# Run 46834558231, our client against picoquic, rebind-port and rebind-addr: the first rebinding fell 369 and 381 ms
+# after our first Initial, inside picoquic's slow start (45 datagrams to us in the 25 ms before it; 17 in the passing
+# run 46822512714, where it fell at 558 and 599 ms), and the simulator's full 25-packet queue dropped picoquic's
+# PATH_CHALLENGE to the new address, sent 0.1 ms after our first datagram from it. picoquic validated the path with
+# later challenges, our client answered both that reached it, downloaded every file and exited 0. The passing run's
+# rebind-port is the negative.
+pq="$lost/picoquic-rebind-port.evidence.json"
+check_kind "picoquic's first datagram to a rebound port lost" "$tonew" our-client "$(cat "$pq")" Matched
+check_kind "picoquic's passing rebinding is not the signature" "$tonew" our-client "$(cat "$lost/picoquic-rebind-port-passed.evidence.json")" NotMatched
+check_kind "a picoquic challenge we received and did not answer is ours" "$tonew" our-client "$(sed 's/"path_responses_tx": 2/"path_responses_tx": 1/' "$pq")" NotMatched
+check_kind "a picoquic rebinding our client failed is not the signature" "$tonew" our-client "$(sed 's/"client": 0/"client": 1/' "$pq")" NotMatched
+for t in rebind-addr rebind-port; do
+  expect "picoquic $t expects its lost challenge" "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["our-client"]["picoquic"][sys.argv[2]]["flaky"]["signature"]["kind"])' "$here/../../../test-harness/quic-interop/expectations.json" "$t")" "peer-challenge-to-new-address-lost"
+done
+
 # Run 46805783156, our client against lsquic, our-client-migrating: four moves succeeded; at the fourth, lsquic's
 # PATH_CHALLENGE to our new port (its first datagram there) was lost in the simulator and never repeated, lsquic sent
 # one more datagram there (its PATH_RESPONSE) and kept sending to the old port, and our client idled out.
@@ -938,6 +974,51 @@ expect "xquic rebind-addr expects its lost challenge" "$(python3 -c 'import json
 for t in transfer active-migration; do
   expect "lsquic migrating $t allows its crash and its lost challenge" "$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["our-client-migrating"]["lsquic"][sys.argv[2]]["flaky"]["signature"]; print(sorted(x["kind"] for x in s["signatures"]))' "$here/../../../test-harness/quic-interop/expectations.json" "$t")" "['peer-process-died', 'peer-stayed-on-old-path-after-its-challenge-was-lost']"
 done
+
+# Run 46834558231, our client against haproxy, handshakecorruption: haproxy reset our request (final size 0), which it
+# received once and whole; its log shows its frontend reading GET /pink-full-mittens and its lighttpd backend closing
+# with no response, 6.0 s after the exchange before had closed (lighttpd closes a keep-alive connection idle 5 s). In
+# the same run's handshakeloss the one reset request came 5.36 s after the exchange before; the 45 answered ones came
+# at most 4.53 s after theirs.
+hb="$here/fixtures/quic-interop-haproxy-backend/handshakecorruption.evidence.json"
+idlekind='{"kind":"peer-backend-closed-idle-request","idle_s":5}'
+backend() { python3 -c 'import json,sys; t=json.load(open(sys.argv[1])); exec(sys.argv[2]); print(json.dumps(t))' "$hb" "$1"; }
+check_kind "a request the peer's backend closed under it after idling" "$idlekind" our-client "$(cat "$hb")" Matched
+check_kind "the duplicate kind does not explain a request sent once" '{"kind":"peer-reset-duplicated-request"}' our-client "$(cat "$hb")" NotMatched
+check_kind "a backend idle for less than idle_s is not the signature" "$idlekind" our-client "$(backend 't["peer_backend_unanswered"][0]["backend_idle_ms"] = 4530.0')" NotMatched
+check_kind "a backend close with no idle time known is not the signature" "$idlekind" our-client "$(backend 'del t["peer_backend_unanswered"][0]["backend_idle_ms"]')" NotMatched
+check_kind "a reset the peer's log does not account for is not the signature" "$idlekind" our-client "$(backend 't["peer_backend_unanswered"] = []')" NotMatched
+check_kind "more resets than backend closes is not the signature" "$idlekind" our-client "$(backend 't["connections"][0]["peer_resets"].append({"final_size": 0, "our_copies": 1, "stream_id": 4})')" NotMatched
+check_kind "a backend close with no reset is not the signature" "$idlekind" our-client "$(backend 'for c in t["connections"]: c["peer_resets"] = []')" NotMatched
+check_kind "a reset after part of the answer is not the signature" "$idlekind" our-client "$(backend 'for c in t["connections"]:
+    for r in c["peer_resets"]: r["final_size"] = 1024')" NotMatched
+check_kind "our server is not the signature's role" "$idlekind" our-server "$(cat "$hb")" NotMatched
+bad="$(python3 "$script" judge <(echo '{"our-client":{"p":{"handshakeloss":{"flaky":{"why":"x","signature":{"kind":"peer-backend-closed-idle-request"}}}}}}') "$tmp/ok" 2>&1 >/dev/null)"
+expect "the backend kind takes its idle_s" "$bad" "peer-backend-closed-idle-request takes exactly a positive integer idle_s"
+for t in handshakecorruption handshakeloss; do
+  expect "haproxy $t allows its backend's idle close" "$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["our-client"]["haproxy"][sys.argv[2]]["flaky"]["signature"]; print("peer-backend-closed-idle-request" in [x["kind"] for x in s["signatures"]])' "$here/../../../test-harness/quic-interop/expectations.json" "$t")" "True"
+done
+
+# The extractor reads, from a haproxy server's log, each request its backend closed with no response and how long the
+# backend had idled before it: a reply is not listed, and the first request has no idle time.
+d="$tmp/logs7/haproxy_ditchoom/handshakeloss"
+mkdir -p "$d/server"
+cat >"$d/server/log.txt" <<'LOG'
+<0>2026-12-02T07:56:20.000000+00:00 [00|quic|2|x.c:1] trace
+00000000:fe.clireq[fc80:ffffffff]: GET /first HTTP/1.0
+00000000:be.closed[ffff:0012]
+<0>2026-12-02T07:56:21.000000+00:00 [00|quic|2|x.c:1] trace
+00000001:fe.clireq[fc80:ffffffff]: GET /answered HTTP/1.0
+00000001:be.srvrep[fc80:0012]: HTTP/1.0 200 OK
+<0>2026-12-02T07:56:21.500000+00:00 [00|quic|2|x.c:1] trace
+00000001:be.closed[ffff:0012]
+<0>2026-12-02T07:56:26.860000+00:00 [00|quic|2|x.c:1] trace
+00000002:fe.clireq[fc80:ffffffff]: GET /dropped HTTP/1.0
+00000002:be.srvcls[ffff:0012]
+00000002:be.closed[ffff:0012]
+LOG
+python3 -I "$extract" "$tmp/logs7" our-client haproxy "$tmp/ev7.json"
+expect "the extractor lists the requests the peer's backend closed unanswered" "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["tests"]["handshakeloss"]["peer_backend_unanswered"])' "$tmp/ev7.json")" "[{'path': '/first'}, {'backend_idle_ms': 5360.0, 'path': '/dropped'}]"
 
 # neqo's zerortt against our server (2026-11-26): the client declares its own 0-RTT stream data lost about 5 ms
 # after sending it, before any ACK can arrive, and re-sends it in 1-RTT, so the runner fails it for sending too
