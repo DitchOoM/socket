@@ -788,7 +788,46 @@ class QuichePatchHandshakeTests {
                 pair.close()
             }
         }
+
+    /**
+     * A server that has not validated the client's address sends at most three times the bytes it received from it
+     * (RFC 9000 §8.1), counting the padding that fills a datagram carrying an Initial packet to 1200 bytes.
+     *
+     * The client's ClientHello arrives twice, the second time from its PTO; nothing the server sends arrives, and the
+     * client then falls silent while the server's PTOs run until it gives up.
+     */
+    @Test
+    fun anUnvalidatedServerSendsAtMostThreeTimesWhatItReceivedPaddingIncluded() =
+        recordedTest {
+            val pair = QuichePairByHand.open(env)
+            try {
+                val hello = pair.sends(pair.client)
+                pair.elapse(DEFAULT_PATH_LATENCY)
+                pair.deliver(hello, pair.server)
+                val sent = pair.sends(pair.server).toMutableList()
+                pair.elapse(pair.nextTimer(pair.client)!!, firing = listOf(pair.client))
+                val again = pair.sends(pair.client)
+                assertTrue(again.isNotEmpty(), "the client's PTO re-sends its ClientHello")
+                pair.deliver(again, pair.server)
+                sent += pair.sends(pair.server)
+                pair.elapse(SERVER_SILENCE, firing = listOf(pair.server)) { sent += pair.sends(pair.server) }
+
+                val received = (hello + again).sumOf { it.bytes.size }
+                val budget = AMPLIFICATION_FACTOR * received
+                assertTrue(
+                    sent.sumOf { it.bytes.size } <= budget,
+                    "an unvalidated server received $received bytes and may send $budget; it sent " +
+                        "${sent.sumOf { it.bytes.size }} in ${sent.map { "${it.bytes.size}${it.packetTypes}" }}",
+                )
+            } finally {
+                pair.close()
+            }
+        }
 }
+
+private const val AMPLIFICATION_FACTOR = 3
+
+private val SERVER_SILENCE = 60.seconds
 
 private const val APPLICATION_CLOSE_CODE = 0x7L
 
