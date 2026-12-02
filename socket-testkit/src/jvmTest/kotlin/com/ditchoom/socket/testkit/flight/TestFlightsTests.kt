@@ -145,7 +145,8 @@ class TestFlightsTests {
         assertEquals(
             listOf(
                 "{\"test\":\"TestFlightsTests.$method\",\"lane\":\"a-job:a-module:jvmTest\"," +
-                    "\"files\":[\"TestFlightsTests/$method.coroutines.txt\",\"TestFlightsTests/$method.jobs.txt\"]}",
+                    "\"files\":[\"TestFlightsTests/$method.coroutines.txt\",\"TestFlightsTests/$method.jobs.txt\"," +
+                    "\"TestFlightsTests/$method.resumes.txt\"]}",
             ),
             File(directory, "manifest.jsonl").readLines(),
         )
@@ -232,7 +233,12 @@ class TestFlightsTests {
         return lines.subList(start, end)
     }
 
-    private fun secondsOf(event: String): Double = event.trim().removePrefix("+").substringBefore(' ').toDouble()
+    private fun secondsOf(event: String): Double =
+        event
+            .trim()
+            .removePrefix("+")
+            .substringBefore(' ')
+            .toDouble()
 
     private suspend fun neverArrives(gate: CompletableDeferred<Unit>): Int {
         gate.await()

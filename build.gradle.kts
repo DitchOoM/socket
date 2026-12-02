@@ -1507,6 +1507,15 @@ allprojects {
             systemProperty("kotlinx.coroutines.debug", "on")
         }
     }
+    // An instrumented test process inherits the device's environment, so the resume trail's switch reaches it as an
+    // instrumentation argument. No benchmark module runs a recorded body, so none of their timings carry the trail.
+    pluginManager.withPlugin("com.android.library") {
+        if (coroutineDump != "off") {
+            extensions.configure<com.android.build.api.dsl.LibraryExtension> {
+                defaultConfig.testInstrumentationRunnerArguments["core.coroutines.dump"] = "on"
+            }
+        }
+    }
     tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeTest>().configureEach {
         for ((key, value) in flightSettings(this)) environment("CORE_FLIGHT_${key.uppercase()}", value)
     }
