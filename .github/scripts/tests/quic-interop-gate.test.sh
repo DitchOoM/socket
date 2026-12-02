@@ -798,6 +798,53 @@ stalled='{"kind":"peer-move-never-reached-us","ended_by":"our-idle-timeout","idl
 check_kind "a flight lost to the rebinding, then 30 s of silence" "$stalled" our-client "$(cat "$rebind/stalled-after-rebind.evidence.json")" Matched
 expect "kwik rebind-port allows the challenge after our close and a rebinding inside its handshake, not our silence" "$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["our-client"]["kwik"]["rebind-port"]["flaky"]["signature"]; print(sorted(x["kind"] for x in s["signatures"]))' "$here/../../../test-harness/quic-interop/expectations.json")" "['peer-challenge-never-reached-our-open-connection', 'peer-packets-lost-while-we-probed-on-time']"
 
+# Run 46800469127, our client against lsquic, rebind-addr: at the first address rebinding lsquic sent one
+# PATH_CHALLENGE (e4baa78cd2f81de2) to the new address; it is in the server-side capture and not in the client-side
+# one, and lsquic never repeated it. Our client probed from the new address while lsquic kept sending to the old one
+# until 9.8 s, when it validated the path our probe arrived on; we answered all six challenges that reached us, the
+# download finished, we closed with NO_ERROR and exited 0. The runner failed the test for the lost challenge alone.
+lost="$here/fixtures/quic-interop-rebind-lsquic/challenge-lost-before-us.evidence.json"
+lostkind='{"kind":"peer-challenge-lost-before-us"}'
+mutate() { python3 -c 'import json,sys; t=json.load(open(sys.argv[1])); exec(sys.argv[2]); print(json.dumps(t))' "$lost" "$1"; }
+check_kind "a challenge on the peer's side of the link that never reached ours" "$lostkind" our-client "$(cat "$lost")" Matched
+check_kind "the same failure is not the idle-timeout kind (the connection recovered and finished)" '{"kind":"peer-packets-lost-while-we-probed-on-time","ended_by":"our-idle-timeout","idle_s":30}' our-client "$(cat "$lost")" NotMatched
+check_kind "an unanswered challenge that reached us is ours" "$lostkind" our-client "$(mutate 't["wire_path_frames"]["challenges_reached_us"].append("e4baa78cd2f81de2")')" NotMatched
+check_kind "a challenge that reached us without our response is ours" "$lostkind" our-client "$(mutate 't["wire_path_frames"]["our_responses"].remove("c5d48ec938121895")')" NotMatched
+check_kind "a challenge the peer's side never shows is not lost by the simulator" "$lostkind" our-client "$(mutate 't["wire_path_frames"]["peer_sent_challenges"].remove("e4baa78cd2f81de2")')" NotMatched
+check_kind "no challenge reaching us at all is not the signature" "$lostkind" our-client "$(mutate 't["wire_path_frames"]["challenges_reached_us"] = []')" NotMatched
+check_kind "a client that failed is not the signature" "$lostkind" our-client "$(mutate 't["exits"]["client"] = 1')" NotMatched
+check_kind "a failed download check is not the signature" "$lostkind" our-client "$(mutate 't["runner"]["download_checks_failed"] = 1')" NotMatched
+check_kind "no decrypted captures (tshark absent) is not the signature" "$lostkind" our-client "$(mutate 'del t["wire_path_frames"]')" NotMatched
+check_kind "our server is not the signature's role" "$lostkind" our-server "$(cat "$lost")" NotMatched
+expect "lsquic rebind-addr allows the lost challenge and the stall it causes, nothing else" "$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["our-client"]["lsquic"]["rebind-addr"]["flaky"]["signature"]; print(sorted(x["kind"] for x in s["signatures"]))' "$here/../../../test-harness/quic-interop/expectations.json")" "['peer-challenge-lost-before-us', 'peer-packets-lost-while-we-probed-on-time']"
+
+# The extractor reads the runner's unanswered challenge data and download checks, and, through tshark, the path
+# frames on each side of the link (a stand-in tshark answers per capture).
+d5="$tmp/logs5/lsquic_ditchoom/rebind-addr"
+mkdir -p "$d5/sim" "$d5/client" "$tmp/fake-bin"
+: >"$d5/sim/trace_node_left.pcap"; : >"$d5/sim/trace_node_right.pcap"; : >"$d5/client/keys.log"
+{
+  printf "Check of downloaded files succeeded.\n"
+  printf "PATH_CHALLENGE without a PATH_RESPONSE: ['e4:ba:a7:8c:d2:f8:1d:e2']\n"
+  printf "Container exits: b'client exited with code 0'\n"
+} >"$d5/output.txt"
+cat >"$tmp/fake-bin/tshark" <<'SH'
+#!/bin/sh
+for a in "$@"; do case "$a" in
+  *trace_node_right.pcap) printf '193.167.100.100\te4baa78cd2f81de2\t\n193.167.100.100\tbb:25:af:2d:d8:75:1b:13\t\n193.167.0.71\t\tbb25af2dd8751b13\n' ;;
+  *trace_node_left.pcap) printf '193.167.100.100\tbb25af2dd8751b13\t\n193.167.0.100\t\tbb25af2dd8751b13\n' ;;
+esac; done
+SH
+chmod +x "$tmp/fake-bin/tshark"
+PATH="$tmp/fake-bin:$PATH" python3 -I "$extract" "$tmp/logs5" our-client lsquic "$tmp/ev5.json"
+ev="$(python3 -c 'import json,sys; t=json.load(open(sys.argv[1]))["tests"]["rebind-addr"]; print(t["runner"]["unanswered_path_challenge_data"], t["runner"]["download_checks_passed"], t["wire_path_frames"])' "$tmp/ev5.json")"
+expect "the extractor reads challenge data on each side of the link" "$ev" "['e4baa78cd2f81de2'] 1 {'challenges_reached_us': ['bb25af2dd8751b13'], 'our_responses': ['bb25af2dd8751b13'], 'peer_sent_challenges': ['bb25af2dd8751b13', 'e4baa78cd2f81de2']}"
+mkdir -p "$tmp/no-tshark"
+py="$(command -v python3)"
+PATH="$tmp/no-tshark" "$py" -I "$extract" "$tmp/logs5" our-client lsquic "$tmp/ev6.json"
+ev="$(python3 -c 'import json,sys; print("wire_path_frames" in json.load(open(sys.argv[1]))["tests"]["rebind-addr"])' "$tmp/ev6.json")"
+expect "without tshark the path frames are absent, never empty" "$ev" "False"
+
 # The extractor counts the challenges that reached our connection and the responses it sent, and the runner's
 # verdict on a challenge that got no response.
 d="$tmp/logs3/p_ditchoom/rebind-port"
@@ -813,7 +860,7 @@ printf "2026-11-24 16:14:55,150 PATH_CHALLENGE without a PATH_RESPONSE: ['ea:66:
 python3 -I "$extract" "$tmp/logs3" our-client p "$tmp/ev3.json"
 expect_rc "the extractor reads a rebinding test" $? 0
 ev="$(python3 -c 'import json,sys; t=json.load(open(sys.argv[1]))["tests"]["rebind-port"]; c=t["connections"][0]; print(c["path_challenges_rx"], c["path_responses_tx"], t["runner"], t["exits"])' "$tmp/ev3.json")"
-expect "the extractor counts challenges, responses and the runner's unanswered challenge" "$ev" "2 2 {'unanswered_path_challenges': 1} {'client': 0}"
+expect "the extractor counts challenges, responses and the runner's unanswered challenge" "$ev" "2 2 {'unanswered_path_challenge_data': ['ea6637ec24d10ef3'], 'unanswered_path_challenges': 1} {'client': 0}"
 
 # neqo's zerortt against our server (2026-11-26): the client declares its own 0-RTT stream data lost about 5 ms
 # after sending it, before any ACK can arrive, and re-sends it in 1-RTT, so the runner fails it for sending too
