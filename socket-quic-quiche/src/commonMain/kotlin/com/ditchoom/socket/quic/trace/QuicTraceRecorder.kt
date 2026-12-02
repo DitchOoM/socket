@@ -65,6 +65,9 @@ import com.ditchoom.socket.transport.Liveness as TransportLiveness
  *                                                                       ;   could not be opened
  *             | "TIMER_FIRED"                                           ; observation: the host ran
  *                                                                       ;   quiche's timeout (core)
+ *             | "OP" SP stage SP operation SP id SP stream SP detail SP value
+ *                                                                       ; observation: one stage of a
+ *                                                                       ;   caller's operation (core)
  * path       := "-" | family ":" port ":" hi-hex ":" lo-hex             ; PathKey
  * netstate   := "Unknown" | "Offline" | "LinkLocal" SP netid | "Routable" SP netid SP internet
  * internet   := "Unobserved" | "Confirmed" | "Pending" | "Limited" | "Blocked:CaptivePortal" | "Blocked:Suspended"

@@ -1,6 +1,11 @@
 package com.ditchoom.socket.quic.core.conn
 
 import com.ditchoom.socket.quic.PathKey
+import com.ditchoom.socket.quic.core.observe.FlightKind
+import com.ditchoom.socket.quic.core.observe.Landed
+import com.ditchoom.socket.quic.core.observe.OpKind
+import com.ditchoom.socket.quic.core.observe.OpPlace
+import com.ditchoom.socket.quic.core.observe.OpThread
 import com.ditchoom.socket.quic.core.testing.nativeBytes
 import com.ditchoom.socket.quic.core.time.MonotonicClock
 import com.ditchoom.socket.quic.core.time.Nanos
@@ -86,6 +91,31 @@ class ConnFlightTests {
                     "v1 1 DGRAM_IN_OVERWRITTEN 3 4:443:0:7f000001",
                     "v1 2 DGRAM_OUT ${arena.capacity} 4:443:0:7f000001 ${"01".repeat(arena.capacity)}",
                     "v1 3 TIMER_FIRED",
+                ),
+                dumped.map { it.toString() },
+            )
+            dumped.forEach { assertEquals(it, TraceEvent.parse(it.toString())) }
+        }
+
+    /** A connection's operation stages are written among its datagrams by time, as OP lines the trace reads back. */
+    @Test
+    fun anOperationsStagesAreWrittenAmongTheDatagramsByTime() =
+        recordedBlocking {
+            val flight =
+                ConnFlight(FlightSize(8, ops = 8), FlightArena(nativeBytes(64)), peer, TraceCapture.Off, originNanos = 0L, MonotonicClock)
+            val ops = flight.ops.trail
+            val read = ops.mark(OpKind.Read)
+            ops.put(ops.claim(), 1L, FlightKind.OpSubmit, read, OpPlace.HandedToLoop.ordinal, 4L, 0L)
+            flight.datagramIn(Nanos(2L), datagram(0xAA), 0, 1)
+            ops.put(ops.claim(), 3L, FlightKind.OpWake, read, OpThread.Loop.ordinal, 4L, Landed.First.ordinal.toLong())
+            val dumped = ArrayList<TraceEvent>()
+            flight.dump(TraceSink { dumped += it })
+
+            assertEquals(
+                listOf(
+                    "v1 1 OP SUBMITTED Read 0 4 HandedToLoop 0",
+                    "v1 2 DGRAM_IN 1 4:443:0:7f000001 aa",
+                    "v1 3 OP WOKEN Read 0 4 Loop/First 0",
                 ),
                 dumped.map { it.toString() },
             )

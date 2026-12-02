@@ -6,6 +6,7 @@ import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.observe.Confined
 import com.ditchoom.socket.quic.core.observe.FlightKind
 import com.ditchoom.socket.quic.core.observe.FlightRing
+import com.ditchoom.socket.quic.core.observe.OpRecord
 import com.ditchoom.socket.quic.core.observe.OpTrail
 import com.ditchoom.socket.quic.core.time.LoopClock
 import com.ditchoom.socket.quic.core.time.Nanos
@@ -43,8 +44,8 @@ private const val OP_RECORDS = 256
  * in the trace grammar of [com.ditchoom.socket.quic.trace.QuicTraceRecorder] (v1) only off that path: after a turn when
  * the connection's [TraceCapture] is on, and into any [TraceSink] on demand, so the existing trace tools and the
  * schedule replay read core recordings unchanged. A datagram whose payload other writes to the arena reached is still
- * written, as a [TraceEvent.DgramOverwritten] with its time, length and path. Its callers' operations' stages are kept
- * beside the ring in its [ops]. Inside the connection only.
+ * written, as a [TraceEvent.DgramOverwritten] with its time, length and path. The stages of its callers' operations,
+ * kept in its [OpTrail], are written among the records by time as [TraceEvent.Op]. Inside the connection only.
  */
 @Confined
 internal class ConnFlight(
@@ -66,6 +67,9 @@ internal class ConnFlight(
             is TraceCapture.On -> TraceSink { capture.recorder.record(it) }
         }
     private var traced = 0L
+    private var opsTraced = 0L
+    private var opsRead = 0L
+    private val opRecords = ArrayList<OpRecord>()
 
     fun datagramIn(
         now: Nanos,
@@ -144,7 +148,10 @@ internal class ConnFlight(
     fun toTrace() =
         when (capture) {
             is TraceCapture.Off -> Unit
-            is TraceCapture.On -> traced = write(traced, toTrace)
+            is TraceCapture.On -> {
+                traced = write(traced, toTrace, opsFrom = opsTraced)
+                opsTraced = opsRead
+            }
         }
 
     /** The newest record, seen at [now]. */
@@ -174,23 +181,32 @@ internal class ConnFlight(
             // connections, and their writes may reach this payload before the turn ends.
             is TraceCapture.On -> {
                 val total = ring.dropped + ring.size
-                write(traced, toTrace, total - 1)
+                write(traced, toTrace, total - 1, opsTraced)
+                opsTraced = opsRead
                 emitDatagram(kind, ring.size - 1, length, hexOf(bytes, offset, minOf(length, arena.capacity)), toTrace)
                 traced = total
             }
         }
     }
 
-    /** Writes the records from absolute record [from] up to [until]; returns the absolute count written up to. */
+    /**
+     * Writes the records from absolute record [from] up to [until], and the operation stages from [opsFrom] among them by
+     * time; returns the absolute count written up to, and leaves in [opsRead] the stage written up to.
+     */
     private fun write(
         from: Long,
         emit: TraceSink,
         until: Long = ring.dropped + ring.size,
+        opsFrom: Long = 0L,
     ): Long {
+        opRecords.clear()
+        opsRead = ops.trail.read(opsFrom, opRecords)
+        var op = 0
         val oldest = ring.dropped
         val total = until
         for (n in maxOf(from, oldest) until total) {
             val i = (n - oldest).toInt()
+            while (op < opRecords.size && opRecords[op].nanos <= ring.nanosAt(i)) emit.emit(opAt(opRecords[op++]))
             val kind = ring.kindAt(i)
             if (kind == FlightKind.NetworkEvent) {
                 emit.emit(TraceEvent.PathState(sinceOrigin(i), NetworkChange.entries[ring.subAt(i)].name, null, 0))
@@ -219,8 +235,11 @@ internal class ConnFlight(
                 is ArenaRead.Overwritten -> emit.emit(TraceEvent.DgramOverwritten(sinceOrigin(i), directionOf(kind), length, path))
             }
         }
+        while (op < opRecords.size) emit.emit(opAt(opRecords[op++]))
         return total
     }
+
+    private fun opAt(record: OpRecord) = opEvent(record, (record.nanos - originNanos).nanoseconds)
 
     private fun directionOf(kind: FlightKind) = if (kind == FlightKind.DatagramOut) TraceDirection.Out else TraceDirection.In
 

@@ -46,6 +46,8 @@ internal object TraceAddressRedaction {
             is TraceEvent.StreamLoss, is TraceEvent.State, is TraceEvent.Migration, is TraceEvent.Silence,
             is TraceEvent.Stats, is TraceEvent.Net, is TraceEvent.NetGap, is TraceEvent.NetCapability,
             is TraceEvent.Liveness, is TraceEvent.QlogRefused, is TraceEvent.TrafficSecretsRefused, is TraceEvent.TimerFired,
+            // An operation's stage names no address.
+            is TraceEvent.Op,
             -> emptyList()
         }
 
@@ -84,6 +86,7 @@ internal object TraceAddressRedaction {
                 is TraceEvent.StreamLoss, is TraceEvent.State, is TraceEvent.Migration, is TraceEvent.Silence,
                 is TraceEvent.Stats, is TraceEvent.Net, is TraceEvent.NetGap, is TraceEvent.NetCapability,
                 is TraceEvent.Liveness, is TraceEvent.QlogRefused, is TraceEvent.TrafficSecretsRefused, is TraceEvent.TimerFired,
+                is TraceEvent.Op,
                 -> event
             }
 

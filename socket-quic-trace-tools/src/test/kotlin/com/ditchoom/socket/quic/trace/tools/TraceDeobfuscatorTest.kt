@@ -40,6 +40,7 @@ class TraceDeobfuscatorTest {
                 TraceEvent.State(0L.nanoseconds, "a.b.c", "h3").toString(),
                 TraceEvent.DgramOut(1L.nanoseconds, 2, null, "beef").toString(),
                 TraceEvent.DgramOverwritten(1L.nanoseconds, TraceDirection.In, 1200, null).toString(),
+                TraceEvent.Op(1L.nanoseconds, "PARKED", "Read", 3, 0L, "Bound", 10L).toString(),
                 TraceEvent.Error(2L.nanoseconds, "x.y.Z", "boom").toString(),
             )
         val out = prefixing.deobfuscateAll(trace)
@@ -48,6 +49,7 @@ class TraceDeobfuscatorTest {
                 TraceEvent.State(0L.nanoseconds, "orig.a.b.c", "h3").toString(),
                 TraceEvent.DgramOut(1L.nanoseconds, 2, null, "beef").toString(),
                 TraceEvent.DgramOverwritten(1L.nanoseconds, TraceDirection.In, 1200, null).toString(),
+                TraceEvent.Op(1L.nanoseconds, "PARKED", "Read", 3, 0L, "Bound", 10L).toString(),
                 TraceEvent.Error(2L.nanoseconds, "orig.x.y.Z", "boom").toString(),
             ),
             out,

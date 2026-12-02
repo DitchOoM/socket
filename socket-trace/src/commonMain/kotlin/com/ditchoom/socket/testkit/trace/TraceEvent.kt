@@ -416,6 +416,27 @@ sealed interface TraceEvent {
     }
 
     /**
+     * One stage of an operation a caller handed this endpoint's connection: [stage] is the stage's wire token
+     * (`SUBMITTED`, `PARKED`, `WOKEN`, `RESUMED`, `COMPLETED`, `ENDED`), [operation] the operation's kind (`Read`, `Write`,
+     * ...) and [id] its id within the connection, so one operation's stages join. [streamId] is its stream, 0 for an
+     * operation of the connection. [detail] is the stage's own token (where a submit went, which thread woke or resumed,
+     * the outcome, why it ended) and [value] its number (a park's bound in nanoseconds, a completion's bytes).
+     * Tokens, like [PathState.phase], so the producer's types can be reshaped without invalidating a trace.
+     * Observation: what this endpoint's own callers and threads did; replay neither injects nor matches it.
+     */
+    data class Op(
+        override val at: Duration,
+        val stage: String,
+        val operation: String,
+        val id: Int,
+        val streamId: Long,
+        val detail: String,
+        val value: Long,
+    ) : TraceEvent {
+        override fun toString(): String = encodeTraceLine(this)
+    }
+
+    /**
      * True for the replayable input-event subset (RFC §2), false for observations.
      *
      * The exhaustive `when` is load-bearing, not stylistic: it is what makes adding a variant a
@@ -432,7 +453,7 @@ sealed interface TraceEvent {
                 // the same shape: a local filesystem fact, not something the far side caused.
                 // DgramOverwritten carries no bytes, so even an arrival has nothing to inject.
                 is DgramOut, is DgramOverwritten, is State, is PathState, is Stats, is StreamLoss, is Migration, is Silence,
-                is QlogRefused, is TrafficSecretsRefused, is Drop, is TimerFired,
+                is QlogRefused, is TrafficSecretsRefused, is Drop, is TimerFired, is Op,
                 -> false
             }
 
