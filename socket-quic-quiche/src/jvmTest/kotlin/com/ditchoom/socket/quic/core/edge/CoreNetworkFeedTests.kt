@@ -113,13 +113,18 @@ class CoreNetworkFeedTests {
         }
     }
 
-    /** A socket whose second socket hears nothing, as a new address the peer's answers never reach. */
+    /**
+     * A socket whose second socket hears nothing, as a new address the peer's answers never reach. [secondClosed]
+     * completes once the loop closed a second socket, which can come after the flight marks the move given up.
+     */
     private class SecondGoesNowhere(
         val real: DatagramBatchIo,
     ) : DatagramBatchIo by real {
         @Volatile var opened = 0
 
         @Volatile var closedSeconds = 0
+
+        val secondClosed = CompletableDeferred<Unit>()
 
         override fun openBeside(
             bind: PathKey,
@@ -130,6 +135,7 @@ class CoreNetworkFeedTests {
         override fun closeSecond() {
             closedSeconds++
             real.closeSecond()
+            secondClosed.complete(Unit)
         }
 
         override fun receiveSecond(into: ReceiveBatch): ReceiveBatchResult {
@@ -320,6 +326,8 @@ class CoreNetworkFeedTests {
                             delay(200)
                         }
                     }
+                    // The mark is the connection's; the close is the loop's, in its next pass (AbandonedMoveCloseOrderTests).
+                    withTimeout(5.seconds) { io.secondClosed.await() }
                     assertEquals(1, io.closedSeconds, "the move's socket was closed")
                     assertTrue(!second.open(), "the move's socket did not outlive it")
                     assertEquals(bound, socket.local(), "the carrying socket carried on")
