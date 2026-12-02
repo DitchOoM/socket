@@ -3,9 +3,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
-import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -25,10 +23,9 @@ import java.util.stream.Stream;
  *
  * Core production sources (package `quic.core`, every main source set of :socket-quic-quiche) may not mention the
  * 4.x declarations in CORE_FORBIDDEN_4X: the driver, its commands, the engine, the UDP channel seam, the send window,
- * the deadline timer and the 4.x connection setup, so those files can be deleted. This rule has no allow-list.
+ * the deadline timer and the 4.x connection setup, so those files can be deleted.
  *
- * Today's violations are listed in scripts/entry-point-isolation.allowlist as `<file><TAB><symbol>`. The check fails on
- * a violation that is not listed and on a listed entry that no longer matches, so the list can only shrink.
+ * Every violation fails; there is no allow-list.
  * Finding no source at all is a failure: a scan that matched nothing must not look like a clean one.
  */
 public class EntryPointIsolationCheck {
@@ -40,7 +37,6 @@ public class EntryPointIsolationCheck {
     static final Set<String> CORE_FORBIDDEN_4X = Set.of(
         "QuicheDriver", "QuicheCmd", "QuicheEngine", "UdpChannel", "SendWindow", "DeadlineTimer",
         "CommonJvmWithQuicConnection", "UdpChannelFactory");
-    static final String ALLOWLIST = "scripts/entry-point-isolation.allowlist";
 
     static final Pattern TYPE_DECL = Pattern.compile("^((?:[a-z]+\\s+)*)(?:class|object|interface|typealias)\\s+`?(\\w+)`?");
     static final Pattern CORE_PUBLIC = Pattern.compile(
@@ -48,12 +44,6 @@ public class EntryPointIsolationCheck {
             + "(?:class|object|interface|typealias|fun|val|var)\\b");
     static final Pattern IDENTIFIER = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");
     static final Pattern CORE_REFERENCE = Pattern.compile("\\bquic\\s*\\.\\s*core\\b");
-
-    record Violation(String file, String symbol, String detail) {
-        String key() {
-            return file + "\t" + symbol;
-        }
-    }
 
     public static void main(String[] args) throws IOException {
         if (args.length == 1 && args[0].equals("--selftest")) {
@@ -65,9 +55,8 @@ public class EntryPointIsolationCheck {
             System.exit(2);
         }
         Path root = Path.of(args[0]);
-        Result result = run(root, readAllowlist(root.resolve(ALLOWLIST)));
-        System.out.println("EntryPointIsolationCheck: " + result.scanned + " entry-point files, " + result.fourX + " 4.x names, "
-            + result.allowed + " allow-listed");
+        Result result = run(root);
+        System.out.println("EntryPointIsolationCheck: " + result.scanned + " entry-point files, " + result.fourX + " 4.x names");
         for (String line : result.failures) System.err.println(line);
         if (!result.failures.isEmpty()) {
             System.err.println("EntryPointIsolationCheck: " + result.failures.size() + " failure(s)");
@@ -75,20 +64,9 @@ public class EntryPointIsolationCheck {
         }
     }
 
-    record Result(int scanned, int fourX, int allowed, List<String> failures) {}
+    record Result(int scanned, int fourX, List<String> failures) {}
 
-    static Set<String> readAllowlist(Path file) throws IOException {
-        Set<String> entries = new TreeSet<>();
-        if (!Files.exists(file)) return entries;
-        for (String line : Files.readAllLines(file)) {
-            String t = line.strip();
-            if (t.isEmpty() || t.startsWith("#")) continue;
-            entries.add(t);
-        }
-        return entries;
-    }
-
-    static Result run(Path root, Set<String> allowlist) throws IOException {
+    static Result run(Path root) throws IOException {
         List<String> failures = new ArrayList<>();
         Set<String> fourX = new TreeSet<>(QUIC_ENGINE_SURFACE);
         Set<String> declaredEngineSurface = new TreeSet<>();
@@ -123,7 +101,6 @@ public class EntryPointIsolationCheck {
             failures.add("socket-quic declares " + name + " again: the engine interface was removed");
         }
 
-        Map<String, Violation> found = new TreeMap<>();
         int scanned = 0;
         for (String module : ENTRY_MODULES) {
             for (Path file : mainSources(root, module)) {
@@ -134,21 +111,12 @@ public class EntryPointIsolationCheck {
                 Set<String> names = new TreeSet<>();
                 Matcher id = IDENTIFIER.matcher(text);
                 while (id.find()) if (fourX.contains(id.group())) names.add(id.group());
-                for (String name : names) {
-                    Violation v = new Violation(rel, name, "references 4.x type " + name);
-                    found.put(v.key(), v);
-                }
+                for (String name : names) failures.add(rel + ": references 4.x type " + name);
             }
         }
         if (scanned == 0) failures.add("no entry-point source found; refusing to pass an empty scan");
 
-        for (Violation v : found.values()) {
-            if (!allowlist.contains(v.key())) failures.add(v.file + ": " + v.detail + " (not in " + ALLOWLIST + ")");
-        }
-        for (String entry : allowlist) {
-            if (!found.containsKey(entry)) failures.add(ALLOWLIST + ": stale entry, no longer a violation: " + entry.replace('\t', ' '));
-        }
-        return new Result(scanned, fourX.size(), allowlist.size(), failures);
+        return new Result(scanned, fourX.size(), failures);
     }
 
     /** `<module>/src/<set>Main/kotlin` for every source set whose name ends in Main. */
@@ -224,45 +192,43 @@ public class EntryPointIsolationCheck {
             "interface QuicConnection\n");
         String clean = "package p\n// LegacyEngine in a comment\nval s = \"LegacyEngine\"\nclass Mine { val h = HiddenThing }\n";
         write(root, "socket-quic-default/src/commonMain/kotlin/Clean.kt", clean);
-        expect(root, Set.of(), 0, "clean tree passes");
+        expect(root, 0, "clean tree passes");
 
         write(root, "socket-quic-default/src/commonMain/kotlin/Uses.kt", "package p\nval e = LegacyEngine\n");
-        expect(root, Set.of(), 1, "new violation fails");
-        Set<String> listed = Set.of("socket-quic-default/src/commonMain/kotlin/Uses.kt\tLegacyEngine");
-        expect(root, listed, 0, "listed violation passes");
+        expect(root, 1, "new violation fails");
         Files.delete(root.resolve("socket-quic-default/src/commonMain/kotlin/Uses.kt"));
-        expect(root, listed, 1, "stale allow-list entry fails");
+        expect(root, 0, "a fixed violation passes");
 
         write(root, "socket-http3/src/jvmMain/kotlin/Core.kt", "import com.ditchoom.socket.quic.core.CoreThing\n");
-        expect(root, Set.of(), 1, "import of package core fails");
+        expect(root, 1, "import of package core fails");
         Files.delete(root.resolve("socket-http3/src/jvmMain/kotlin/Core.kt"));
 
         write(root, "socket-webtransport/src/commonMain/kotlin/Spi.kt", "@QuicEngineSpi\nval x = 1\n");
-        expect(root, Set.of(), 1, "engine surface name fails");
+        expect(root, 1, "engine surface name fails");
         Files.delete(root.resolve("socket-webtransport/src/commonMain/kotlin/Spi.kt"));
 
         write(root, "socket-quic/src/commonMain/kotlin/com/ditchoom/socket/quic/Engine.kt", "interface QuicEngine\n");
-        expect(root, Set.of(), 1, "declaring the removed engine interface again fails");
+        expect(root, 1, "declaring the removed engine interface again fails");
         Files.delete(root.resolve("socket-quic/src/commonMain/kotlin/com/ditchoom/socket/quic/Engine.kt"));
 
         write(root, QUICHE + "/src/jvmMain/kotlin/com/ditchoom/socket/quic/core/Open.kt", "package x\nclass Leaky\n");
-        expect(root, Set.of(), 1, "public declaration in core fails");
+        expect(root, 1, "public declaration in core fails");
         write(root, QUICHE + "/src/jvmMain/kotlin/com/ditchoom/socket/quic/core/Open.kt", "package x\nprivate fun ok() {}\n");
-        expect(root, Set.of(), 0, "private declaration in core passes");
+        expect(root, 0, "private declaration in core passes");
 
         String coreFile = QUICHE + "/src/commonMain/kotlin/com/ditchoom/socket/quic/core/Uses4x.kt";
         write(root, coreFile, "package x\ninternal val d = QuicheDriver.capabilities\n");
-        expect(root, Set.of(), 1, "core reference to a 4.x declaration fails");
+        expect(root, 1, "core reference to a 4.x declaration fails");
         write(root, coreFile, "package x\n// QuicheDriver in a comment\ninternal val d = UdpSocketChannelFactory\n");
-        expect(root, Set.of(), 0, "comment mention and a different identifier pass");
+        expect(root, 0, "comment mention and a different identifier pass");
         write(root, coreFile, "package x\ninternal val d = UdpChannelFactory\n");
-        expect(root, Set.of(), 1, "core reference to UdpChannelFactory fails");
+        expect(root, 1, "core reference to UdpChannelFactory fails");
         write(root, QUICHE + "/src/jvmTest/kotlin/com/ditchoom/socket/quic/core/T.kt", "val d = QuicheDriver\n");
         Files.delete(root.resolve(coreFile));
-        expect(root, Set.of(), 0, "core test source sets are not scanned");
+        expect(root, 0, "core test source sets are not scanned");
 
         write(root, "socket-quic-default/src/commonTest/kotlin/T.kt", "val e = LegacyEngine\n");
-        expect(root, Set.of(), 0, "test source sets are not scanned");
+        expect(root, 0, "test source sets are not scanned");
         System.out.println("EntryPointIsolationCheck selftest: every rule catches its planted violation, clean tree passes");
     }
 
@@ -272,8 +238,8 @@ public class EntryPointIsolationCheck {
         Files.writeString(p, content);
     }
 
-    static void expect(Path root, Set<String> allowlist, int failures, String what) throws IOException {
-        List<String> got = run(root, allowlist).failures;
+    static void expect(Path root, int failures, String what) throws IOException {
+        List<String> got = run(root).failures;
         if (got.size() != failures) {
             System.err.println("selftest FAILED: " + what + ": expected " + failures + " failure(s), got " + got);
             System.exit(1);

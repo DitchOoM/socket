@@ -21,8 +21,6 @@ object QuicheEngine {
             supportsSharedPort = true,
         )
 
-    val peerCertificates: PeerCertificateSupport = PeerCertificateSupport.Available(BoringSslPeerCertificateBackend)
-
     suspend fun connect(
         binding: QuicClientBinding,
         endpoint: QuicEndpoint,

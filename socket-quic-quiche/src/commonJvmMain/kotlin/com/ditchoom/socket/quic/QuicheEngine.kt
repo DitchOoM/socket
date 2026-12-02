@@ -27,8 +27,6 @@ object QuicheEngine {
             pinnableRadios = platformPinnableRadios,
         )
 
-    val peerCertificates: PeerCertificateSupport = PeerCertificateSupport.Available(JcaPeerCertificateBackend)
-
     /**
      * Establishment runs on [Dispatchers.IO], never on the caller's thread, which may be a UI thread:
      * the first connection in a process extracts and loads the native library, and every connection

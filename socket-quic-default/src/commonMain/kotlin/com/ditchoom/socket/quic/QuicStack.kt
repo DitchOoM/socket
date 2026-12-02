@@ -5,7 +5,7 @@ import com.ditchoom.buffer.flow.ExperimentalDatagramApi
 import com.ditchoom.socket.TransportConfig
 import kotlin.time.Duration
 
-// The QUIC stack of this platform: the core, and the legacy QuicScope stack its entry points still reach. On a platform
+// The QUIC stack of this platform: its core. On a platform
 // with no QUIC every call is refused with QuicRefusal.NoQuicOnThisPlatform.
 
 /** [connectQuic] on this platform's core. */
@@ -60,34 +60,5 @@ internal expect suspend fun coreServeOver(
     options: QuicOptions,
 ): QuicServe<QuicListener>
 
-/** What the legacy stack supports, independent of any connection. */
-internal expect val legacyCapabilities: EngineCapabilities
-
-/** Whether the legacy stack can mint a [PeerCertificate]. */
-internal expect val legacyPeerCertificates: PeerCertificateSupport
-
-/** One legacy connect to [endpoint], established; a failure or a cancellation leaves nothing behind. */
-internal expect suspend fun legacyConnect(
-    binding: QuicClientBinding,
-    endpoint: QuicEndpoint,
-    serverName: String,
-    options: QuicOptions,
-    transport: TransportConfig,
-    timeout: Duration,
-): QuicScope
-
-/** A legacy server bound as [binding] says, with the certificate of [tls]. */
-internal expect suspend fun legacyBind(
-    binding: QuicPortBinding,
-    tls: QuicTlsConfig,
-    options: QuicOptions,
-    timeout: Duration,
-): QuicServer
-
-/** A legacy server bound as [binding] says, presenting [certificate]. */
-internal expect suspend fun legacyBind(
-    binding: QuicPortBinding,
-    certificate: PeerCertificate,
-    options: QuicOptions,
-    timeout: Duration,
-): QuicServer
+/** Whether this platform's stack can mint a [PeerCertificate]. */
+internal expect val stackPeerCertificates: PeerCertificateSupport

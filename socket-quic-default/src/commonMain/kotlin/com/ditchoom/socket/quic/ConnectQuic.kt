@@ -110,6 +110,12 @@ suspend fun serveQuic(
     options: QuicOptions,
 ): QuicServe<QuicListener> = coreServeOver(channel, tls, options)
 
+/**
+ * Whether this platform can mint a [PeerCertificate]: the self-signed, 14-day-or-shorter ECDSA P-256 certificate a browser
+ * accepts through WebTransport `serverCertificateHashes`.
+ */
+val peerCertificates: PeerCertificateSupport get() = stackPeerCertificates
+
 private val DEFAULT_CONNECT_TIMEOUT = 15.seconds
 
 private const val ANY_ADDRESS = "::"

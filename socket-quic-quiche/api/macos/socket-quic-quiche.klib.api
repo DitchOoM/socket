@@ -1815,8 +1815,6 @@ sealed class com.ditchoom.socket.quic/DriverBuffers : com.ditchoom.buffer/Buffer
 final object com.ditchoom.socket.quic/QuicheEngine { // com.ditchoom.socket.quic/QuicheEngine|null[0]
     final val capabilities // com.ditchoom.socket.quic/QuicheEngine.capabilities|{}capabilities[0]
         final fun <get-capabilities>(): com.ditchoom.socket.quic/EngineCapabilities // com.ditchoom.socket.quic/QuicheEngine.capabilities.<get-capabilities>|<get-capabilities>(){}[0]
-    final val peerCertificates // com.ditchoom.socket.quic/QuicheEngine.peerCertificates|{}peerCertificates[0]
-        final fun <get-peerCertificates>(): com.ditchoom.socket.quic/PeerCertificateSupport // com.ditchoom.socket.quic/QuicheEngine.peerCertificates.<get-peerCertificates>|<get-peerCertificates>(){}[0]
 
     final suspend fun bind(com.ditchoom.socket.quic/QuicPortBinding, com.ditchoom.socket.quic/PeerCertificate, com.ditchoom.socket.quic/QuicOptions, kotlin.time/Duration): com.ditchoom.socket.quic/QuicServer // com.ditchoom.socket.quic/QuicheEngine.bind|bind(com.ditchoom.socket.quic.QuicPortBinding;com.ditchoom.socket.quic.PeerCertificate;com.ditchoom.socket.quic.QuicOptions;kotlin.time.Duration){}[0]
     final suspend fun bind(com.ditchoom.socket.quic/QuicPortBinding, com.ditchoom.socket.quic/QuicTlsConfig, com.ditchoom.socket.quic/QuicOptions, kotlin.time/Duration): com.ditchoom.socket.quic/QuicServer // com.ditchoom.socket.quic/QuicheEngine.bind|bind(com.ditchoom.socket.quic.QuicPortBinding;com.ditchoom.socket.quic.QuicTlsConfig;com.ditchoom.socket.quic.QuicOptions;kotlin.time.Duration){}[0]
@@ -1837,6 +1835,9 @@ final const val com.ditchoom.socket.quic/NO_TIMEOUT_NANOS // com.ditchoom.socket
     final fun <get-NO_TIMEOUT_NANOS>(): kotlin/Long // com.ditchoom.socket.quic/NO_TIMEOUT_NANOS.<get-NO_TIMEOUT_NANOS>|<get-NO_TIMEOUT_NANOS>(){}[0]
 final const val com.ditchoom.socket.quic/RETIRED_SCID_SLOT_BYTES // com.ditchoom.socket.quic/RETIRED_SCID_SLOT_BYTES|{}RETIRED_SCID_SLOT_BYTES[0]
     final fun <get-RETIRED_SCID_SLOT_BYTES>(): kotlin/Int // com.ditchoom.socket.quic/RETIRED_SCID_SLOT_BYTES.<get-RETIRED_SCID_SLOT_BYTES>|<get-RETIRED_SCID_SLOT_BYTES>(){}[0]
+
+final val com.ditchoom.socket.quic/corePeerCertificates // com.ditchoom.socket.quic/corePeerCertificates|{}corePeerCertificates[0]
+    final fun <get-corePeerCertificates>(): com.ditchoom.socket.quic/PeerCertificateSupport // com.ditchoom.socket.quic/corePeerCertificates.<get-corePeerCertificates>|<get-corePeerCertificates>(){}[0]
 
 final fun (com.ditchoom.socket.quic.trace/QuicTraceRecorder).com.ditchoom.socket.quic.trace/wrapUdpChannel(com.ditchoom.socket.quic/UdpChannel, com.ditchoom.socket.quic/PathKey? = ...): com.ditchoom.socket.quic/UdpChannel // com.ditchoom.socket.quic.trace/wrapUdpChannel|wrapUdpChannel@com.ditchoom.socket.quic.trace.QuicTraceRecorder(com.ditchoom.socket.quic.UdpChannel;com.ditchoom.socket.quic.PathKey?){}[0]
 final fun (com.ditchoom.socket.quic/QuicheApi).com.ditchoom.socket.quic/decodePathKey(kotlin/Long): com.ditchoom.socket.quic/PathKey // com.ditchoom.socket.quic/decodePathKey|decodePathKey@com.ditchoom.socket.quic.QuicheApi(kotlin.Long){}[0]

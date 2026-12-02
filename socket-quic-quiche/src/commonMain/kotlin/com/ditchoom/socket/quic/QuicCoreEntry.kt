@@ -20,6 +20,9 @@ import kotlin.time.Duration
 // listener takes its memory from BufferFactory.network(), whose buffers quiche reads and writes in place. A connection
 // outcome is answered as a value here; only a cancellation and a programming error raise.
 
+/** Whether this platform can mint a [PeerCertificate], through the platform's own certificate backend. */
+expect val corePeerCertificates: PeerCertificateSupport
+
 /** `connectQuic` on the core: [peer]'s candidates raced, the winner handed out once its handshake completed. */
 suspend fun connectQuicOnCore(
     peer: QuicPeer,

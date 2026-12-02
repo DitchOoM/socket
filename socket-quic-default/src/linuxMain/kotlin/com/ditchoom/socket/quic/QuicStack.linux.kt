@@ -5,7 +5,7 @@ import com.ditchoom.buffer.flow.ExperimentalDatagramApi
 import com.ditchoom.socket.TransportConfig
 import kotlin.time.Duration
 
-// This platform's QUIC stack: the core of :socket-quic-quiche, and its legacy QuicScope stack.
+// This platform's QUIC stack: the core of :socket-quic-quiche.
 
 internal actual suspend fun coreConnect(
     peer: QuicPeer,
@@ -53,29 +53,4 @@ internal actual suspend fun coreServeOver(
     options: QuicOptions,
 ): QuicServe<QuicListener> = serveQuicOnCore(channel, tls, options)
 
-internal actual val legacyCapabilities: EngineCapabilities get() = QuicheEngine.capabilities
-
-internal actual val legacyPeerCertificates: PeerCertificateSupport get() = QuicheEngine.peerCertificates
-
-internal actual suspend fun legacyConnect(
-    binding: QuicClientBinding,
-    endpoint: QuicEndpoint,
-    serverName: String,
-    options: QuicOptions,
-    transport: TransportConfig,
-    timeout: Duration,
-): QuicScope = QuicheEngine.connect(binding, endpoint, serverName, options, transport, timeout)
-
-internal actual suspend fun legacyBind(
-    binding: QuicPortBinding,
-    tls: QuicTlsConfig,
-    options: QuicOptions,
-    timeout: Duration,
-): QuicServer = QuicheEngine.bind(binding, tls, options, timeout)
-
-internal actual suspend fun legacyBind(
-    binding: QuicPortBinding,
-    certificate: PeerCertificate,
-    options: QuicOptions,
-    timeout: Duration,
-): QuicServer = QuicheEngine.bind(binding, certificate, options, timeout)
+internal actual val stackPeerCertificates: PeerCertificateSupport get() = corePeerCertificates
