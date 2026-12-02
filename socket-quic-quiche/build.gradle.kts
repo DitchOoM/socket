@@ -419,10 +419,10 @@ fun downloadQuicheSource(
     // Applied after patchQuicheCloseBeforeConfirmationAlsoInOneRtt, whose edits share write_pkt_type. Idempotent, fails
     // loudly on drift. See the KDoc.
     patchQuicheClosingSendsNoProbes(sourceDir)
-    // Charge the zeros that pad a datagram carrying an Initial packet to 1200 bytes against an unvalidated server's
-    // anti-amplification budget, so it never sends more than three times what it received. Idempotent, fails loudly on
-    // drift. See the KDoc.
-    patchQuicheAmplificationCountsPadding(sourceDir)
+    // An unvalidated server pads each datagram carrying an Initial to 1200 bytes and charges the padding against its
+    // anti-amplification budget, waiting for more client bytes when the budget cannot pay for it. Idempotent, fails
+    // loudly on drift. See the KDoc.
+    patchQuicheInitialPaddingWithinAmplificationBudget(sourceDir)
     // Export `Connection::early_data_reason` through the C FFI, the one 0-RTT fact the C API lacks:
     // whether the server accepted early data. Idempotent, fails loudly if upstream exports it itself.
     patchQuicheEarlyDataReasonFfi(sourceDir)
@@ -4777,32 +4777,77 @@ fun patchQuicheClosingSendsNoProbes(sourceDir: File) {
 }
 
 /**
- * Patch quiche so the padding that fills a datagram carrying an Initial packet to 1200 bytes is charged against an
- * unvalidated server's anti-amplification budget.
+ * Patch quiche so an unvalidated server pads every datagram that carries an Initial packet to 1200 bytes within its
+ * anti-amplification budget, and charges that padding against the budget.
  *
  * Before it validates the client's address a server sends at most three times the bytes it received (RFC 9000 §8.1);
- * quiche keeps what is left of that as the path's `max_send_bytes`. `send_on_path` caps a datagram at that budget, but
- * only `send_single` subtracts from it, and only the bytes of the packets it writes. The zeros `send_on_path` then
- * appends to reach 1200 bytes were sent and never charged, so every padded Initial datagram left the budget as large
- * as before by the padding's length. A server whose flight and PTO probes were lost sent 4.5 times what it received in
- * the quic-interop-runner `handshakeloss` test against lsquic, and nearly four times in the test below.
+ * quiche keeps what is left of that as the path's `max_send_bytes`. A datagram carrying an ack-eliciting Initial packet
+ * is at least 1200 bytes (RFC 9000 §14.1). `send_on_path` caps a datagram at the budget, but only `send_single`
+ * subtracts from it, and only the bytes of the packets it writes. The zeros `send_on_path` then appends to reach 1200
+ * bytes were sent and never charged: a server whose flight and PTO probes were lost sent 4.5 times what it received in
+ * the quic-interop-runner `handshakeloss` test against lsquic. And with less than 1200 bytes of budget left it still
+ * wrote an Initial datagram, padded only as far as the budget reached.
  *
- * The edit: `send_on_path` subtracts the padding from `max_send_bytes` as it appends it, and counts the budget running
- * out there as `send_single` does. The padding never exceeds what was left of the budget, which already caps it.
+ * The edits, in `send_on_path`: an unvalidated server with less than 1200 bytes of budget sends nothing when its next
+ * packet is an Initial, and waits for the client's next datagram to raise the budget; the padding it appends is
+ * subtracted from `max_send_bytes`, and the budget running out there is counted as `send_single` counts it. A datagram
+ * that starts with at least 1200 bytes of budget always pads to 1200.
  *
- * Reproduced by `QuichePatchHandshakeTests.anUnvalidatedServerSendsAtMostThreeTimesWhatItReceivedPaddingIncluded`.
+ * Reproduced by `QuichePatchHandshakeTests.anUnvalidatedServerPadsItsInitialDatagramsWithinThreeTimesWhatItReceived`.
  *
  * **Idempotent and loud on drift** (the [patchQuicheForCallerClock] discipline): the marker returns early, and a
  * moved anchor throws rather than silently no-opping.
  */
-fun patchQuicheAmplificationCountsPadding(sourceDir: File) {
+fun patchQuicheInitialPaddingWithinAmplificationBudget(sourceDir: File) {
     val libRs = sourceDir.resolve("quiche/src/lib.rs")
     if (!libRs.exists()) return
 
-    val text = libRs.readText()
-    if (text.contains("socket-amplification-counts-padding")) return // already patched
+    var text = libRs.readText()
+    val marker = "socket-initial-padding-within-amplification"
+    if (text.contains(marker)) return // already patched
 
-    val anchor =
+    fun edit(
+        anchor: String,
+        replacement: String,
+        what: String,
+    ) {
+        if (text.split(anchor).size != 2) {
+            throw GradleException(
+                "$marker: the anchor was not found exactly once in quiche's lib.rs. A quiche bump reshaped " +
+                    "send_on_path's $what. Re-fit the anchor and re-verify with " +
+                    "QuichePatchHandshakeTests.anUnvalidatedServerPadsItsInitialDatagramsWithinThreeTimesWhatItReceived. " +
+                    "Anchor:\n$anchor",
+            )
+        }
+        text = text.replace(anchor, replacement)
+    }
+
+    edit(
+        """
+        |        if !send_path.verified_peer_address && self.is_server {
+        |            left = cmp::min(left, send_path.max_send_bytes);
+        |        }
+        """.trimMargin(),
+        """
+        |        if !send_path.verified_peer_address && self.is_server {
+        |            left = cmp::min(left, send_path.max_send_bytes);
+        |        }
+        |
+        |        // socket-initial-padding-within-amplification: a datagram carrying an Initial is padded to 1200 bytes, so
+        |        // an unvalidated server whose budget cannot pay for that waits for the client's next datagram.
+        |        if !send_path.verified_peer_address &&
+        |            self.is_server &&
+        |            left < MIN_CLIENT_INITIAL_LEN &&
+        |            matches!(self.write_pkt_type(send_pid), Ok(Type::Initial))
+        |        {
+        |            self.last_tx_data = self.tx_data;
+        |
+        |            return Err(Error::Done);
+        |        }
+        """.trimMargin(),
+        "amplification limit",
+    )
+    edit(
         """
         |            // Fill padding area with null bytes, to avoid leaking information
         |            // in case the application reuses the packet buffer.
@@ -4810,16 +4855,7 @@ fun patchQuicheAmplificationCountsPadding(sourceDir: File) {
         |
         |            done += pad_len;
         |        }
-        """.trimMargin()
-    if (text.split(anchor).size != 2) {
-        throw GradleException(
-            "socket-amplification-counts-padding: the anchor was not found exactly once in quiche's lib.rs. A quiche " +
-                "bump reshaped send_on_path's Initial padding. Re-fit the anchor and re-verify with " +
-                "QuichePatchHandshakeTests.anUnvalidatedServerSendsAtMostThreeTimesWhatItReceivedPaddingIncluded. " +
-                "Anchor:\n$anchor",
-        )
-    }
-    val replacement =
+        """.trimMargin(),
         """
         |            // Fill padding area with null bytes, to avoid leaking information
         |            // in case the application reuses the packet buffer.
@@ -4827,8 +4863,8 @@ fun patchQuicheAmplificationCountsPadding(sourceDir: File) {
         |
         |            done += pad_len;
         |
-        |            // socket-amplification-counts-padding: the padding leaves in the datagram, so it is charged against
-        |            // the anti-amplification budget as the packets' own bytes are.
+        |            // socket-initial-padding-within-amplification: the padding leaves in the datagram, so it is charged
+        |            // against the anti-amplification budget as the packets' own bytes are.
         |            let path = self.paths.get_mut(send_pid)?;
         |            let had_send_budget = path.max_send_bytes > 0;
         |            path.max_send_bytes = path.max_send_bytes.saturating_sub(pad_len);
@@ -4841,9 +4877,11 @@ fun patchQuicheAmplificationCountsPadding(sourceDir: File) {
         |                    self.amplification_limited_count.saturating_add(1);
         |            }
         |        }
-        """.trimMargin()
-    libRs.writeText(text.replace(anchor, replacement))
-    logger.lifecycle("Patched quiche source: the padding of an Initial datagram is charged against the amplification budget")
+        """.trimMargin(),
+        "Initial padding",
+    )
+    libRs.writeText(text)
+    logger.lifecycle("Patched quiche source: an unvalidated server pads its Initial datagrams within its amplification budget")
 }
 
 /**
