@@ -2,7 +2,7 @@ name: "Test summary"
 description: >-
   Write the job's JUnit results to the job summary: a verdict, the failed tests with a rerun command,
   the head of each message and links to their evidence artifacts, flaky tests, skip reasons and per-task
-  totals. Call it with `if: ${{ !cancelled() }}` as the job's LAST step, after the artifact uploads, so
+  totals. Call it with `if: !cancelled()` as the job's LAST step, after the artifact uploads, so
   the artifacts it links already exist; it never fails the job. The calling job needs `actions: read`.
 
 # The work is .github/scripts/junit-summary.py (tested by tests/junit-summary.test.sh). It reads every
@@ -19,7 +19,7 @@ inputs:
     required: false
     default: ""
   status:
-    description: "Pass `${{ job.status }}`, so a job that failed outside the tests is not read as a pass."
+    description: "Pass the job status (job.status), so a job that failed outside the tests is not read as a pass."
     required: false
     default: ""
   skip-inventory:
