@@ -1088,7 +1088,7 @@
       },
       "handshakeloss": {
         "flaky": {
-          "why": "peer: lsquic acknowledges our handshake flight but re-sends its lost Finished 1.8, 2.8 and 16.4 s apart; or exits 0 leaving a download empty while we answered every connection (runs 43604040594, 43609318908)",
+          "why": "peer: lsquic acknowledges our handshake flight but re-sends its lost Finished 1.8, 2.8 and 16.4 s apart; or exits 0 leaving a download empty while we answered every connection (runs 43604040594, 43609318908); or its 10 s handshake timer expires on a connection that received none of our answers (the simulator lost 5 of its 7 Initials and all 7 of our datagrams before it, our probes on time), and it exits 0 without that file (run 46885923950)",
           "signature": {
             "kind": "any-of",
             "signatures": [
@@ -1097,6 +1097,10 @@
               },
               {
                 "kind": "peer-left-a-download-empty"
+              },
+              {
+                "kind": "peer-handshake-timed-out-hearing-nothing",
+                "min_sent": 5
               }
             ]
           }
