@@ -3,10 +3,12 @@ package com.ditchoom.socket.quic
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.quic.core.edge.incomingStreamsOf
 import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.test.Test
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
@@ -23,15 +25,14 @@ import kotlin.time.Duration.Companion.seconds
  * real-cert validation (the inverse of the private-CA -9808 harness gap, see issue #81).
  *
  * **Skip-on-unreachable, never flaky-fail.** Public endpoints / UDP-443 egress aren't guaranteed in
- * CI — so a connect that answers [QuicConnect.NotConnected] is logged, not failed. A
+ * CI — so a connect that never reached a server is logged, not failed. A
  * successful connect logs `public QUIC OK <host>` (a CI audit can grep for it to confirm the client
  * was actually exercised); if *every* endpoint is skipped we log a single loud line so a silent
- * "no real validation happened" can be spotted. Only a *post-handshake* assertion failure (stream
- * API misbehaving after a real connection) fails the test — which is exactly the regression we want.
+ * "no real validation happened" can be spotted. A server that answers and closes the handshake
+ * ([QuicConnectionEnd.ByPeer]) refused us, and fails the test, as does a stream API misbehaving after
+ * a real connection.
  *
- * Scope note: this validates **connect + handshake + stream open**, not data retrieval — pulling
- * bytes from these servers needs an HTTP/3 (QPACK + frames) client we don't have. Data-from-public
- * is tracked separately (an `hq-interop` test server is the cheap path; full H3 is the larger one).
+ * Scope: **connect + handshake + stream open**; `Http3PublicEndpointInteropTests` makes requests.
  */
 class QuicPublicEndpointInteropTests {
     private val endpoints =
@@ -47,6 +48,14 @@ class QuicPublicEndpointInteropTests {
             idleTimeout = 10.seconds,
         )
     private val connOptions = TransportConfig(bufferFactory = BufferFactory.deterministic())
+
+    @Test
+    fun offersTheUnidirectionalStreamsAnHttp3ServerMustBeAllowed() =
+        recordedTest {
+            val offered = incomingStreamsOf(quicOptions.incomingStreams, QuicRole.Client)
+            val accepted = assertIs<IncomingStreams.Accept>(offered, "a client refusing every stream offers initial_max_streams_uni 0")
+            assertTrue(accepted.unidirectional.streams >= H3_UNIDIRECTIONAL.streams, "RFC 9114 §6.2: at least three, offered $offered")
+        }
 
     @Test
     fun connectsToPublicQuicEndpoints_orSkips() =
@@ -77,8 +86,14 @@ class QuicPublicEndpointInteropTests {
                             connected++
                             println("[QuicPublicEndpointInteropTests] public QUIC OK $host:$port")
                         }
+                        is QuicConnect.Failed -> {
+                            // A server that answered and closed the handshake refused us: that is a failure, not a skip.
+                            val end = connect.end
+                            if (end is QuicConnectionEnd.ByPeer) throw AssertionError("$host:$port refused the handshake: $end")
+                            println("[QuicPublicEndpointInteropTests] public QUIC SKIP $host:$port — $connect")
+                        }
                         // Unreachable / no UDP egress / endpoint down — skip, log.
-                        is QuicConnect.NotConnected -> println("[QuicPublicEndpointInteropTests] public QUIC SKIP $host:$port — $connect")
+                        is QuicConnect.Refused -> println("[QuicPublicEndpointInteropTests] public QUIC SKIP $host:$port — $connect")
                     }
                 }
                 if (connected == 0) {
@@ -110,5 +125,8 @@ class QuicPublicEndpointInteropTests {
     private companion object {
         /** The close cloudflare-quic.com's edge sends a connection that has sent it nothing but the handshake. */
         val EDGE_CLOSE = QuicError.ApplicationError(255)
+
+        /** The control stream and QPACK's two: what an HTTP/3 endpoint must let its peer open (RFC 9114 §6.2). */
+        val H3_UNIDIRECTIONAL = QuicStreamLimit(3u)
     }
 }
