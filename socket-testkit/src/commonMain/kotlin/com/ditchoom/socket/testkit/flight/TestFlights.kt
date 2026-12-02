@@ -659,6 +659,22 @@ fun recordedTest(
     }
 }
 
+/** What [captureNow] came to. */
+sealed interface Captured {
+    /** This call took the running body's evidence: [evidence] names its files. */
+    class Taken internal constructor(
+        val evidence: EvidenceWritten,
+    ) : Captured
+
+    /** An earlier detection or the body's failure took it: a body's evidence is taken once. */
+    data object Earlier : Captured
+
+    /** No recorded body is running. */
+    data object NoBody : Captured
+}
+
+fun captureNow(reason: String): Captured = Captured.NoBody
+
 /** Every thread's stack, where the platform lists them. */
 internal sealed interface ThreadsDump {
     class Taken(

@@ -85,6 +85,8 @@ internal class RingTrail(
         return at
     }
 
+    override fun freeze() = Unit
+
     /** The ring as it stood when the dump began; each coroutine's last event as read after it, so never older than the ring's. */
     override fun dump(): ResumesDump {
         val end = cursor.get()

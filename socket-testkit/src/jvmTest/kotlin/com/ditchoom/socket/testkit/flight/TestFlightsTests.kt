@@ -221,6 +221,72 @@ class TestFlightsTests {
         }
     }
 
+    @Test
+    fun aFailureCapturedWhereItIsDetectedShowsTheSiblingStillSuspendedBeforeTheFailureCancelsIt() {
+        val method = "aFailureCapturedWhereItIsDetectedShowsTheSiblingStillSuspendedBeforeTheFailureCancelsIt"
+        val failure =
+            assertFailsWith<RecordedFailure> {
+                recordedBlocking {
+                    launch(Dispatchers.Default + CoroutineName("waiting-reader")) { neverArrives(CompletableDeferred()) }
+                    launch(Dispatchers.Default + CoroutineName("ticker")) { while (true) delay(1) }
+                    launch(Dispatchers.Default + CoroutineName("detector")) {
+                        delay(300.milliseconds)
+                        assertIs<Captured.Taken>(captureNow("the reader went silent"))
+                        assertSame(Captured.Earlier, captureNow("a second detection"), "once per body")
+                        throw AssertionError("the reader went silent")
+                    }
+                }
+            }
+        val dir = "${directory.path}/TestFlightsTests/$method"
+        val paths = assertIs<EvidenceWritten.Files>(failure.evidence).paths
+        for (name in listOf("detected.coroutines.txt", "detected.jobs.txt", "detected.resumes.txt", "detected.threads.txt")) {
+            assertTrue("$dir.$name" in paths, "the detection wrote $name: $paths")
+            assertTrue("$dir.$name" in failure.message.orEmpty(), "the failure names $name: ${failure.message}")
+        }
+        assertTrue(paths.none { it == "$dir.coroutines.txt" || it == "$dir.resumes.txt" }, "the aftermath is not taken again: $paths")
+
+        val coroutines = File("$dir.detected.coroutines.txt").readLines()
+        val at = coroutines.indexOfFirst { "\"waiting-reader#" in it }
+        assertTrue(at >= 0 && "state: SUSPENDED" in coroutines[at], "the sibling is listed suspended: $coroutines")
+        assertTrue(coroutines.drop(at + 1).takeWhile { it.isNotBlank() }.any { "neverArrives" in it }, "with its frame: $coroutines")
+
+        val jobs = File("$dir.detected.jobs.txt").readText()
+        assertTrue(jobs.startsWith("detected at +0 s (the reader went silent)"), jobs)
+        assertTrue("waiting-reader StandaloneCoroutine Active" in jobs, jobs)
+
+        val resumes = File("$dir.detected.resumes.txt").readText()
+        val waiting = blockOf(resumes.substringAfter('\n'), "waiting-reader")
+        assertTrue(waiting.first().contains("Active"), "its job still active when taken: $waiting")
+        assertTrue(waiting.last().startsWith("  last: SUSPENDED on DefaultDispatcher-worker-") && "never resumed" in waiting.last(), "$waiting")
+        assertTrue(waiting.dropLast(1).last().contains(" SUSPENDED on "), "its last kept event is the suspension: $waiting")
+        assertTrue(waiting.none { " ENDED " in it || "Cancel" in it }, "nothing of the cancellation: $waiting")
+
+        val manifest = File(directory, "manifest.jsonl").readLines()
+        assertEquals(2, manifest.size, "the detection's line, then the failure's: $manifest")
+        assertTrue("\"detected\":\"+0s\"" in manifest[0] && "$method.detected.resumes.txt" in manifest[0], manifest[0])
+        assertTrue("\"detected\"" !in manifest[1], manifest[1])
+    }
+
+    @Test
+    fun aCaptureOutsideARecordedBodyTakesNothing() {
+        assertSame(Captured.NoBody, captureNow("no body"))
+        assertEquals(emptyList(), directory.listFiles()?.toList().orEmpty())
+    }
+
+    @Test
+    fun aBodyGivenALargerRingHoldsThatManyEvents() {
+        val failure =
+            assertFailsWith<RecordedFailure> {
+                recordedBlocking(ResumeTrailEvents(65_536)) {
+                    launch(Dispatchers.Default + CoroutineName("held")) { awaitCancellation() }
+                    withTimeout(50.milliseconds) { awaitCancellation() }
+                }
+            }
+        val path = assertIs<EvidenceWritten.Files>(failure.evidence).paths.single { it.endsWith(".resumes.txt") }
+        val first = File(path).readLines().first()
+        assertTrue(first.startsWith("resume trail: a ring of 65536 events"), first)
+    }
+
     /** The lines of [name]'s block in a resumes file: its header, its events, its `last:` line. */
     private fun blockOf(
         text: String,
