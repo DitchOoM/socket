@@ -13,6 +13,7 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.nio.file.Files
 import kotlin.test.AfterTest
@@ -20,6 +21,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.test.fail
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -94,5 +96,24 @@ class StallWatchTests {
         assertEquals(1, manifest.readLines().size)
         assertEquals(emptyList(), FlightEvidence.release())
         assertEquals(emptyList(), LiveFlights.running())
+    }
+
+    @Test
+    fun aBodyThatReturnedWhileItsChildHangsIsStillWatchedUntilItsScopeEnds() {
+        val manifest = File(directory, "manifest.jsonl")
+        recordedBlocking {
+            val hung = launch(CoroutineName("hung-after-return")) { awaitCancellation() }
+            // The body returns at once: runBlocking then waits for both children, and the watch must still be on.
+            launch {
+                val seen = withTimeoutOrNull(30.seconds) { while (!manifest.isFile) delay(10.milliseconds) }
+                hung.cancel()
+                // A timeout's own exception is a cancellation, which would end this child quietly: fail by name instead.
+                if (seen == null) fail("no stalled evidence while runBlocking waited for its children")
+            }
+        }
+        val line = manifest.readLines().single()
+        assertTrue("\"stalled\":\"+0s\"" in line, line)
+        val jobs = File(directory, "StallWatchTests/aBodyThatReturnedWhileItsChildHangsIsStillWatchedUntilItsScopeEnds.stalled.jobs.txt").readText()
+        assertTrue("hung-after-return StandaloneCoroutine Active" in jobs, jobs)
     }
 }
