@@ -170,6 +170,15 @@ internal fun ConnParts.networkUsable(now: Nanos) {
     }
 }
 
+/** Inside: [networkUsable], from a carrying socket reopened at [now] in the old one's place, whose path is judged afresh. */
+internal fun ConnParts.carryingRehomed(now: Nanos) {
+    networkUsable(now)
+    when (val paths = slots.paths) {
+        is Paths.Client -> paths.paths.silence.newPath(now)
+        is Paths.Server -> Unit
+    }
+}
+
 /** How an end quiche reported reads: a client's idle timeout as its move reads it ([ClientPaths.idleEnd]). */
 internal fun Paths.endOf(end: ConnEnd): ConnEnd =
     when (this) {

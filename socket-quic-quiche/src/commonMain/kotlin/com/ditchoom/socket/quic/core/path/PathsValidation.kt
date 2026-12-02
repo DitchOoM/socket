@@ -172,7 +172,7 @@ internal class MoveValidation(
             is MigrateOutcome.Migrated -> {
                 costs.promote(to.socket, drain)
                 state.stands(Move.Landing(from, Linked(to, migrated.dcidSeq), toward))
-                silence.migrated(now)
+                silence.newPath(now)
                 PathStep.Migrated
             }
             is MigrateOutcome.Rejected -> {

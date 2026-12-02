@@ -117,11 +117,12 @@ internal class ClientFeed(
  * Feeds the network monitor's news, and the connection's own news of its path, into [target], off the loop, as
  * [HomeWatch] judges them. Every change of the monitor's state or of the link addresses it reports is read again, with
  * the route to the peer asked afresh: the same address on another network reopens the socket there
- * ([FeedTarget.rehome]) and the connection sends from it in that pass; a usable network back on the same one has it
- * send at once; a route from another address asks the connection to move there ([FeedTarget.migrate]), or ends it
- * under [OnMove.End]; no usable network is ridden out, bounded by the idle timeout. Each time the connection declares
- * its path silent it asks for a fresh port on the route's address ([FeedTarget.rebind]), however many declarations
- * came while the feed was busy, and the connection takes it only if the path is still silent when the ask arrives.
+ * ([FeedTarget.rehome]) and the connection sends from it in that pass, no fresh port asked for a silence declared before
+ * the reopen; a usable network back on the same one has it send at once; a route from another address asks the
+ * connection to move there ([FeedTarget.migrate]), or ends it under [OnMove.End]; no usable network is ridden out,
+ * bounded by the idle timeout. Each time the connection declares its path silent it asks for a fresh port on the route's
+ * address ([FeedTarget.rebind]), however many declarations came while the feed was busy, and the connection takes it
+ * only if the path is still silent when the ask arrives.
  * Where the socket is, the feed reads at each input from what its loop publishes ([FeedTarget.carried]), which wakes it
  * at each change. While the caller asks for a standby link ([FeedTarget.standby]) the feed holds it ([StandbyWatch]):
  * a silence moves onto it through the same rebind, its socket pinned to it, and while it carries the default route is
@@ -171,7 +172,11 @@ internal fun CoroutineScope.feedNetwork(
                                 // On the standby link, addresses that change under an unchanged state are the return
                                 // schedule's to weigh: they flap on their own, and each would ask the way back again.
                                 if (now.carried.pin is SocketPin.Default || state != was) {
-                                    target.act(watch.up(state.id, now.source, now.carried), now, bindKey)
+                                    val step = watch.up(state.id, now.source, now.carried)
+                                    target.act(step, now, bindKey)
+                                    // The reopen answers the silence of the socket it replaces: a fresh port asked
+                                    // beside it would race it, and move the connection off the port it keeps.
+                                    if (step == HomeStep.Rehome) standby.reopened(target.news.told().silences)
                                 }
                             }
                         }

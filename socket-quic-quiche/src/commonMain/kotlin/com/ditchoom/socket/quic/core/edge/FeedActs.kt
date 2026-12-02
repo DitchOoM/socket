@@ -80,7 +80,7 @@ internal suspend fun FeedTarget.act(
         HomeStep.Gone -> network(NetworkChange.Gone)
         HomeStep.Moved -> network(NetworkChange.Moved)
         HomeStep.Migrate -> towardRoute(now, bindKey) { bind, network -> migrate(bind, prior, network, named, needOf(now.carried)) }
-        HomeStep.Rehome -> rehome(now.carried.ticket, named)
+        HomeStep.Rehome, HomeStep.Claim -> rehome(now.carried.ticket, named)
         HomeStep.Rebind -> towardRoute(now, bindKey) { bind, network -> rebind(bind, prior, network, SocketPin.Default, NextRung.Same) }
     }
 }

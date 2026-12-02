@@ -37,6 +37,9 @@ internal enum class HomeStep {
     /** The same address on another network: the socket is reopened there, on the same address and port. */
     Rehome,
 
+    /** The socket's network was never named: the loop takes the one named now, and nothing is reopened. */
+    Claim,
+
     /** The path went silent with the monitor saying nothing: a fresh port on the route's address, and a migration there. */
     Rebind,
 }
@@ -88,11 +91,11 @@ private enum class Told { Usable, Gone, Moved }
  *
  * Android tags a socket with the network it was connected on, so a socket of a network that went away carries nothing
  * even when the next network hands back the same address: the carrying address on another network is
- * [HomeStep.Rehome], and the loop reopens the socket only if it is not on that network already; a socket pinned to the
- * standby link is on its network whatever the route says, and is never reopened. A route from another
- * address is [HomeStep.Migrate] under [OnMove.Migrate], asked with each reading that finds it so: the connection lets a
- * move already under way toward it serve it. A path gone silent is [HomeStep.Rebind] ([silent]), however the monitor
- * stands.
+ * [HomeStep.Rehome], and the loop reopens the socket only if it is not on that network already; one on no named network
+ * takes it ([HomeStep.Claim]). A socket pinned to the standby link is on its network whatever the route says, and is
+ * never reopened. A route from another address is [HomeStep.Migrate] under [OnMove.Migrate], asked with each reading
+ * that finds it so: the connection lets a move already under way toward it serve it. A path gone silent is
+ * [HomeStep.Rebind] ([silent]), however the monitor stands.
  */
 @CallerSide
 internal class HomeWatch(
@@ -146,7 +149,7 @@ internal class HomeWatch(
         if (id == carried.network || carried.pin is SocketPin.Network) return tell(Told.Usable)
         // The loop tells the connection it can send, reopened or not.
         told = Told.Usable
-        return HomeStep.Rehome
+        return if (carried.network == NetworkId.Unidentified) HomeStep.Claim else HomeStep.Rehome
     }
 
     private fun tell(now: Told): HomeStep {

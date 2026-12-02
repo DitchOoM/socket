@@ -118,6 +118,24 @@ class NetworkFeedSilenceTests {
             assertEquals(listOf(WIFI_KEY), target.rebinds, "the reopened socket's own silence was dropped")
         }
 
+    /**
+     * A socket on no named network takes the first one named without a reopen, so a silence declared before then is
+     * still that socket's, and is asked about.
+     */
+    @Test
+    fun aSilenceOfASocketThatClaimsTheFirstNetworkNamedIsAskedAbout() =
+        feeding { target ->
+            target.carried.carries(SocketTicket.FIRST, WIFI_KEY, NetworkId.Unidentified, SocketPin.Default, SocketPin.Default)
+            monitor.state.value = NetworkState.Offline
+            settle()
+            target.news.tell(PathNews.Silent)
+            settle()
+            monitor.state.value = NetworkState.Routable(WIFI, InternetAccess.Unobserved)
+            settle()
+            assertEquals(1, target.rehomes, "the loop was not asked to take the network named")
+            assertEquals(listOf(WIFI_KEY), target.rebinds, "the silence was dropped though nothing was reopened")
+        }
+
     private class Monitor : NetworkMonitor {
         override val state = MutableStateFlow<NetworkState>(NetworkState.Routable(WIFI, InternetAccess.Unobserved))
 

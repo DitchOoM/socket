@@ -58,11 +58,11 @@ class HomeWatchTests {
         assertEquals(HomeStep.Stay, watch.up(before, RouteSource.Resolved("192.0.2.10"), home))
     }
 
-    /** A socket on no named network is rehomed onto the first one named, which the loop takes without a reopen. */
+    /** A socket on no named network claims the first one named, which the loop takes without a reopen. */
     @Test
-    fun aSocketOnNoNamedNetworkIsRehomedOntoTheFirstOneNamed() {
+    fun aSocketOnNoNamedNetworkClaimsTheFirstOneNamed() {
         val watch = HomeWatch(OnMove.End)
-        assertEquals(HomeStep.Rehome, watch.up(before, RouteSource.Resolved("192.0.2.10"), carried("192.0.2.10", NetworkId.Unidentified)))
+        assertEquals(HomeStep.Claim, watch.up(before, RouteSource.Resolved("192.0.2.10"), carried("192.0.2.10", NetworkId.Unidentified)))
         assertEquals(HomeStep.Stay, watch.up(before, RouteSource.Resolved("192.0.2.10"), carried("192.0.2.10", before)))
         assertEquals(HomeStep.Rehome, watch.up(after, RouteSource.Resolved("192.0.2.10"), carried("192.0.2.10", before)))
     }

@@ -72,7 +72,7 @@ class HomeWatchSilenceTests {
         val watch = HomeWatch(OnMove.Migrate)
         assertEquals(HomeStep.Rebind, watch.silent(fromWifi))
         val rebound = carried(wifiAddress, NetworkId.Unidentified, ticket = 2)
-        assertEquals(HomeStep.Rehome, watch.up(wifi, fromWifi, rebound), "the loop takes the first network named")
+        assertEquals(HomeStep.Claim, watch.up(wifi, fromWifi, rebound), "the loop takes the first network named")
         assertEquals(HomeStep.Migrate, watch.up(cellular, fromCellular, carried(wifiAddress, wifi, ticket = 2)))
     }
 

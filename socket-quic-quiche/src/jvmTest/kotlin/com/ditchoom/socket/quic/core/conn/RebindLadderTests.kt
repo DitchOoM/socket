@@ -441,7 +441,7 @@ class RebindLadderTests {
         }
         assertEquals(PathNews.Silent, cell.read(), "precondition: the old path went silent")
         api.pathStats = listOf(stats(probes = probes))
-        watch.migrated(Nanos(at))
+        watch.newPath(Nanos(at))
         assertEquals(PathNews.Answering, cell.read(), "the migration left the old path's silence standing")
         assertEquals(PathNews.Answering, watch.now())
     }
