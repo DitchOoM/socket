@@ -61,9 +61,8 @@ jobs:
       - name: checkout
         uses: actions/checkout@v7
       - name: Set up JDK 21
-        uses: actions/setup-java@v6
+        uses: ./.github/actions/setup-jdk
         with:
-          distribution: 'zulu'
           java-version: '21'
 
       - name: Restore Gradle wrapper distribution
@@ -250,9 +249,8 @@ jobs:
       - name: checkout
         uses: actions/checkout@v7
       - name: Set up JDK 21
-        uses: actions/setup-java@v6
+        uses: ./.github/actions/setup-jdk
         with:
-          distribution: 'zulu'
           java-version: '21'
 
       - name: Restore Gradle wrapper distribution
@@ -361,9 +359,8 @@ jobs:
       - name: checkout
         uses: actions/checkout@v7
       - name: Set up JDK 21
-        uses: actions/setup-java@v6
+        uses: ./.github/actions/setup-jdk
         with:
-          distribution: 'zulu'
           java-version: '21'
 
       # The Gradle distribution, so `./gradlew` does not download it from services.gradle.org,
@@ -687,9 +684,8 @@ jobs:
       - name: checkout
         uses: actions/checkout@v7
       - name: Set up JDK 21
-        uses: actions/setup-java@v6
+        uses: ./.github/actions/setup-jdk
         with:
-          distribution: 'zulu'
           java-version: '21'
 
       - name: Restore Gradle wrapper distribution

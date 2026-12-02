@@ -51,9 +51,8 @@ jobs:
       # writer for both families and runs in main's ref scope; this job is `runs-on: ubuntu-latest`,
       # so the Linux keys are the right ones. Zero new bytes in the cache.
       - name: Set up JDK 21
-        uses: actions/setup-java@v6
+        uses: ./.github/actions/setup-jdk
         with:
-          distribution: 'zulu'
           java-version: '21'
 
       - name: Restore Gradle build outputs (read-only)
