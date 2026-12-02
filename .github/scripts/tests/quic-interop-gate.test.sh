@@ -815,6 +815,66 @@ expect_rc "the extractor reads a rebinding test" $? 0
 ev="$(python3 -c 'import json,sys; t=json.load(open(sys.argv[1]))["tests"]["rebind-port"]; c=t["connections"][0]; print(c["path_challenges_rx"], c["path_responses_tx"], t["runner"], t["exits"])' "$tmp/ev3.json")"
 expect "the extractor counts challenges, responses and the runner's unanswered challenge" "$ev" "2 2 {'unanswered_path_challenges': 1} {'client': 0}"
 
+# The extractor reads, from the server-side capture, each new address the peer server sent to and whether its first
+# datagram there reached the client-side capture. Here the peer's first datagram to the rebound address is lost and
+# its second is delivered.
+d="$tmp/logs4/p_ditchoom/rebind-addr"
+mkdir -p "$d/sim"
+python3 - "$d/sim" <<'PY'
+import socket, struct, sys
+
+def capture(path, datagrams):
+    shb = struct.pack("<IIIHHq", 0x0A0D0D0A, 28, 0x1A2B3C4D, 1, 0, -1) + struct.pack("<I", 28)
+    idb = struct.pack("<IIHHI", 1, 20, 1, 0, 0) + struct.pack("<I", 20)
+    blocks = [shb, idb]
+    for at, (src, sport), (dst, dport), payload in datagrams:
+        udp = struct.pack(">HHHH", sport, dport, 8 + len(payload), 0) + payload
+        ip = struct.pack(">BBHHHBBH4s4s", 0x45, 0, 20 + len(udp), 0, 0, 64, 17, 0, socket.inet_aton(src), socket.inet_aton(dst))
+        frame = b"\0" * 12 + b"\x08\x00" + ip + udp
+        padded = frame + b"\0" * (-len(frame) % 4)
+        length = 32 + len(padded)
+        blocks.append(struct.pack("<IIIIIII", 6, length, 0, at >> 32, at & 0xFFFFFFFF, len(frame), len(frame)) + padded + struct.pack("<I", length))
+    with open(path, "wb") as f:
+        f.write(b"".join(blocks))
+
+server, client, rebound = ("193.167.100.100", 443), ("193.167.0.100", 1000), ("193.167.0.224", 2000)
+capture(f"{sys.argv[1]}/trace_node_right.pcap", [(1, server, client, b"\x40old"), (2, server, rebound, b"\x40challenge"), (3, server, rebound, b"\x40data")])
+capture(f"{sys.argv[1]}/trace_node_left.pcap", [(1, server, client, b"\x40old"), (4, server, client, b"\x40data")])
+PY
+python3 -I "$extract" "$tmp/logs4" our-client p "$tmp/ev4.json"
+expect_rc "the extractor reads both captures of a rebinding test" $? 0
+ev="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["tests"]["rebind-addr"]["peer_new_destinations"])' "$tmp/ev4.json")"
+expect "the extractor finds the peer's lost first datagram to the rebound address" "$ev" "[{'datagrams': 2, 'first_delivered': False, 'last_to': True, 'to': '193.167.0.224:2000'}]"
+
+# Run 46805783156, our client against xquic, rebind-addr, both attempts: at the first rebinding, inside xquic's slow
+# start, the simulator's full 25-packet queue drops xquic's first PATH_CHALLENGE to the new address (the server-side
+# capture has it, the client-side one does not); xquic challenges again 0.7 s later, our client answers that and
+# every other challenge, and the runner fails the test for the lost one. The passing run before it (46800469127) is
+# the negative: no unanswered challenge, every first datagram delivered.
+lost="$here/fixtures/quic-interop-new-path-challenge-lost"
+tonew='{"kind":"peer-challenge-to-new-address-lost"}'
+xq="$lost/xquic-rebind-addr.evidence.json"
+check_kind "the peer's first datagram to a rebound address lost" "$tonew" our-client "$(cat "$xq")" Matched
+check_kind "a passing rebinding is not the signature" "$tonew" our-client "$(cat "$lost/xquic-rebind-addr-passed.evidence.json")" NotMatched
+check_kind "a challenge we received and did not answer is ours" "$tonew" our-client "$(sed 's/"path_responses_tx": 6/"path_responses_tx": 5/' "$xq")" NotMatched
+check_kind "a client that failed is not the challenge-lost signature" "$tonew" our-client "$(sed 's/"client": 0/"client": 1/' "$xq")" NotMatched
+check_kind "a delivered first datagram is not the signature" "$tonew" our-client "$(sed 's/"first_delivered": false/"first_delivered": true/' "$xq")" NotMatched
+check_kind "the signature is about the peer server" "$tonew" our-server "$(cat "$xq")" NotMatched
+
+# Run 46805783156, our client against lsquic, our-client-migrating: four moves succeeded; at the fourth, lsquic's
+# PATH_CHALLENGE to our new port (its first datagram there) was lost in the simulator and never repeated, lsquic sent
+# one more datagram there (its PATH_RESPONSE) and kept sending to the old port, and our client idled out.
+ls="$lost/lsquic-migrating-transfer.evidence.json"
+stayed='{"kind":"peer-stayed-on-old-path-after-its-challenge-was-lost","idle_s":30}'
+check_kind "a peer that stayed on the old path after its challenge was lost" "$stayed" our-client-migrating "$(cat "$ls")" Matched
+check_kind "a delivered challenge is not the signature" "$stayed" our-client-migrating "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); d["peer_new_destinations"][-1]["first_delivered"]=True; print(json.dumps(d))' "$ls")" NotMatched
+check_kind "a peer that followed our move is not the signature" "$stayed" our-client-migrating "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); d["peer_new_destinations"][-1]["last_to"]=True; print(json.dumps(d))' "$ls")" NotMatched
+check_kind "a connection that did not idle out is not the signature" "$stayed" our-client-migrating "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); c=d["connections"][0]; c["end_ms"]=c["last_rx_ms"]+5000; print(json.dumps(d))' "$ls")" NotMatched
+expect "xquic rebind-addr expects its lost challenge" "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["our-client"]["xquic"]["rebind-addr"]["flaky"]["signature"]["kind"])' "$here/../../../test-harness/quic-interop/expectations.json")" "peer-challenge-to-new-address-lost"
+for t in transfer active-migration; do
+  expect "lsquic migrating $t allows its crash and its lost challenge" "$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["our-client-migrating"]["lsquic"][sys.argv[2]]["flaky"]["signature"]; print(sorted(x["kind"] for x in s["signatures"]))' "$here/../../../test-harness/quic-interop/expectations.json" "$t")" "['peer-process-died', 'peer-stayed-on-old-path-after-its-challenge-was-lost']"
+done
+
 # neqo's zerortt against our server (2026-11-26): the client declares its own 0-RTT stream data lost about 5 ms
 # after sending it, before any ACK can arrive, and re-sends it in 1-RTT, so the runner fails it for sending too
 # much there. The fixtures are the real failing run trimmed to the relevant lines; the two negatives change one
