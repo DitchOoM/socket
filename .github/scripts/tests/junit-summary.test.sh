@@ -30,9 +30,11 @@ mkdir -p "$fx/mod-a/build/core-flight/EchoTests" "$fx/mod-a/build/jvm-logs" "$fx
 : >"$fx/mod-a/build/jvm-logs/hs_err_pid123.log"
 : >"$fx/mod-a/build/core-flight/EchoTests/timesOut.client-0.trace"
 : >"$fx/mod-a/build/core-flight/EchoTests/timesOut.quic-loop-0.loop"
+: >"$fx/mod-a/build/core-flight/EchoTests/timesOut.coroutines.txt"
+: >"$fx/mod-a/build/core-flight/EchoTests/timesOut.jobs.txt"
 # The module's manifest (with a line that does not parse), the one Android rebuilds from logcat, and the interop client's.
 {
-  echo '{"test":"EchoTests.timesOut","lane":"jvm:mod-a:jvmTest","files":["mod-a/build/core-flight/EchoTests/timesOut.quic-loop-0.loop","mod-a/build/core-flight/EchoTests/timesOut.client-0.trace"]}'
+  echo '{"test":"EchoTests.timesOut","lane":"jvm:mod-a:jvmTest","files":["mod-a/build/core-flight/EchoTests/timesOut.coroutines.txt","mod-a/build/core-flight/EchoTests/timesOut.jobs.txt","mod-a/build/core-flight/EchoTests/timesOut.quic-loop-0.loop","mod-a/build/core-flight/EchoTests/timesOut.client-0.trace"]}'
   echo '{"test":"EchoTests.tru'
 } >"$fx/mod-a/build/core-flight/manifest.jsonl"
 echo '{"test":"EchoTests.timesOut","lane":"android:mod-b:connectedDebugAndroidTest","files":["core-flight/EchoTests/timesOut.server-1.trace"]}' >"$fx/core-flight/manifest.jsonl"
@@ -74,6 +76,8 @@ expect "unparseable file reported" "$out" "Could not parse"
 expect "json block" "$out" "<summary>machine-readable</summary>"
 expect "flight evidence linked to its artifact" "$out" '- 🔗 flight: [`core-flight-linux-x64`](https://github.com/o/r/actions/runs/9/artifacts/12) · `mod-a/build/core-flight/EchoTests-echoesLarge.trace`'
 expect "a module manifest's loop file is flight evidence" "$out" '- 🔗 flight: [`core-flight-linux-x64`](https://github.com/o/r/actions/runs/9/artifacts/12) · `mod-a/build/core-flight/EchoTests/timesOut.quic-loop-0.loop`'
+expect "a module manifest's coroutine dump is its own kind" "$out" '- 🔗 coroutines: [`core-flight-linux-x64`](https://github.com/o/r/actions/runs/9/artifacts/12) · `mod-a/build/core-flight/EchoTests/timesOut.coroutines.txt`'
+expect "a module manifest's job tree is the coroutines kind" "$out" '- 🔗 coroutines: [`core-flight-linux-x64`](https://github.com/o/r/actions/runs/9/artifacts/12) · `mod-a/build/core-flight/EchoTests/timesOut.jobs.txt`'
 expect "a module manifest's trace is flight evidence" "$out" '- 🔗 flight: [`core-flight-linux-x64`](https://github.com/o/r/actions/runs/9/artifacts/12) · `mod-a/build/core-flight/EchoTests/timesOut.client-0.trace`'
 expect "the Android manifest is read" "$out" '`core-flight/EchoTests/timesOut.server-1.trace`'
 expect "the interop client's manifest is read" "$out" '- 🔗 qlog: '
