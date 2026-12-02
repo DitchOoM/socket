@@ -11,6 +11,7 @@ import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
@@ -227,13 +228,16 @@ class TestFlightsTests {
         val failure =
             assertFailsWith<RecordedFailure> {
                 recordedBlocking {
-                    launch(Dispatchers.Default + CoroutineName("waiting-reader")) { neverArrives(CompletableDeferred()) }
-                    launch(Dispatchers.Default + CoroutineName("ticker")) { while (true) delay(1) }
-                    launch(Dispatchers.Default + CoroutineName("detector")) {
-                        delay(300.milliseconds)
-                        assertIs<Captured.Taken>(captureNow("the reader went silent"))
-                        assertSame(Captured.Earlier, captureNow("a second detection"), "once per body")
-                        throw AssertionError("the reader went silent")
+                    // As a test's body waits for the coroutines it runs: their failure reaches it through the scope.
+                    coroutineScope {
+                        launch(Dispatchers.Default + CoroutineName("waiting-reader")) { neverArrives(CompletableDeferred()) }
+                        launch(Dispatchers.Default + CoroutineName("ticker")) { while (true) delay(1) }
+                        launch(Dispatchers.Default + CoroutineName("detector")) {
+                            delay(300.milliseconds)
+                            assertIs<Captured.Taken>(captureNow("the reader went silent"))
+                            assertSame(Captured.Earlier, captureNow("a second detection"), "once per body")
+                            throw AssertionError("the reader went silent")
+                        }
                     }
                 }
             }
@@ -257,7 +261,10 @@ class TestFlightsTests {
         val resumes = File("$dir.detected.resumes.txt").readText()
         val waiting = blockOf(resumes.substringAfter('\n'), "waiting-reader")
         assertTrue(waiting.first().contains("Active"), "its job still active when taken: $waiting")
-        assertTrue(waiting.last().startsWith("  last: SUSPENDED on DefaultDispatcher-worker-") && "never resumed" in waiting.last(), "$waiting")
+        assertTrue(
+            waiting.last().startsWith("  last: SUSPENDED on DefaultDispatcher-worker-") && "never resumed" in waiting.last(),
+            "$waiting",
+        )
         assertTrue(waiting.dropLast(1).last().contains(" SUSPENDED on "), "its last kept event is the suspension: $waiting")
         assertTrue(waiting.none { " ENDED " in it || "Cancel" in it }, "nothing of the cancellation: $waiting")
 

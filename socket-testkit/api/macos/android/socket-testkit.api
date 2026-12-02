@@ -1147,6 +1147,35 @@ public final class com/ditchoom/socket/testkit/fault/UnitSelector$Range : com/di
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/socket/testkit/flight/BodyCaptureKt {
+	public static final fun captureNow (Ljava/lang/String;)Lcom/ditchoom/socket/testkit/flight/Captured;
+}
+
+public abstract interface class com/ditchoom/socket/testkit/flight/Captured {
+}
+
+public final class com/ditchoom/socket/testkit/flight/Captured$Earlier : com/ditchoom/socket/testkit/flight/Captured {
+	public static final field INSTANCE Lcom/ditchoom/socket/testkit/flight/Captured$Earlier;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/flight/Captured$NoBody : com/ditchoom/socket/testkit/flight/Captured {
+	public static final field INSTANCE Lcom/ditchoom/socket/testkit/flight/Captured$NoBody;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/flight/Captured$Taken : com/ditchoom/socket/testkit/flight/Captured {
+	public final fun component1 ()Lcom/ditchoom/socket/testkit/flight/EvidenceWritten;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEvidence ()Lcom/ditchoom/socket/testkit/flight/EvidenceWritten;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class com/ditchoom/socket/testkit/flight/EvidenceWritten {
 	public abstract fun getNote ()Ljava/lang/String;
 }
@@ -1183,6 +1212,15 @@ public final class com/ditchoom/socket/testkit/flight/RecordedBlockingKt {
 
 public final class com/ditchoom/socket/testkit/flight/RecordedFailure : java/lang/AssertionError {
 	public final fun getEvidence ()Lcom/ditchoom/socket/testkit/flight/EvidenceWritten;
+}
+
+public final class com/ditchoom/socket/testkit/flight/ResumeTrailEvents : kotlin/coroutines/AbstractCoroutineContextElement {
+	public static final field Key Lcom/ditchoom/socket/testkit/flight/ResumeTrailEvents$Key;
+	public fun <init> (I)V
+	public final fun getEvents ()I
+}
+
+public final class com/ditchoom/socket/testkit/flight/ResumeTrailEvents$Key : kotlin/coroutines/CoroutineContext$Key {
 }
 
 public final class com/ditchoom/socket/testkit/flight/TestFlights {

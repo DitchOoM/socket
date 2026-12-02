@@ -70,8 +70,14 @@ class RingTrailTests {
                     val after = assertIs<ResumesDump.Taken>(trail.dump()).text
                     assertEquals(recordedIn(before), recordedIn(after), "nothing recorded after the freeze: $after")
                     val block = after.lines().dropWhile { !(it.startsWith("#") && " waiting " in it) }.takeWhile { it.isNotEmpty() }
-                    assertTrue(block.drop(1).none { " ENDED " in it || it.contains("last: ENDED") }, "its end after the freeze is not kept: $block")
-                    assertTrue(block.any { it.startsWith("  last: SUSPENDED on DefaultDispatcher-worker-") }, "its last before the freeze: $block")
+                    assertTrue(
+                        block.drop(1).none { " ENDED " in it || it.contains("last: ENDED") },
+                        "its end after the freeze is not kept: $block",
+                    )
+                    assertTrue(
+                        block.any { it.startsWith("  last: SUSPENDED on DefaultDispatcher-worker-") },
+                        "its last before the freeze: $block",
+                    )
                 }
             }
         }
@@ -93,7 +99,10 @@ class RingTrailTests {
                         }
                     parked.await()
                     val text = assertIs<ResumesDump.Taken>(trail.dump()).text
-                    assertTrue(text.lines().any { it.startsWith("#") && " late-waiter " in it }, "the unfinished one is named: ${text.take(2_000)}")
+                    assertTrue(
+                        text.lines().any { it.startsWith("#") && " late-waiter " in it },
+                        "the unfinished one is named: ${text.take(2_000)}",
+                    )
                     late.cancelAndJoin()
                 }
             }

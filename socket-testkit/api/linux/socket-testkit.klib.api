@@ -980,6 +980,30 @@ sealed interface com.ditchoom.socket.testkit.fault/UnitSelector { // com.ditchoo
     }
 }
 
+sealed interface com.ditchoom.socket.testkit.flight/Captured { // com.ditchoom.socket.testkit.flight/Captured|null[0]
+    final class Taken : com.ditchoom.socket.testkit.flight/Captured { // com.ditchoom.socket.testkit.flight/Captured.Taken|null[0]
+        final val evidence // com.ditchoom.socket.testkit.flight/Captured.Taken.evidence|{}evidence[0]
+            final fun <get-evidence>(): com.ditchoom.socket.testkit.flight/EvidenceWritten // com.ditchoom.socket.testkit.flight/Captured.Taken.evidence.<get-evidence>|<get-evidence>(){}[0]
+
+        final fun component1(): com.ditchoom.socket.testkit.flight/EvidenceWritten // com.ditchoom.socket.testkit.flight/Captured.Taken.component1|component1(){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.testkit.flight/Captured.Taken.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.testkit.flight/Captured.Taken.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.testkit.flight/Captured.Taken.toString|toString(){}[0]
+    }
+
+    final object Earlier : com.ditchoom.socket.testkit.flight/Captured { // com.ditchoom.socket.testkit.flight/Captured.Earlier|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.testkit.flight/Captured.Earlier.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.testkit.flight/Captured.Earlier.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.testkit.flight/Captured.Earlier.toString|toString(){}[0]
+    }
+
+    final object NoBody : com.ditchoom.socket.testkit.flight/Captured { // com.ditchoom.socket.testkit.flight/Captured.NoBody|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.testkit.flight/Captured.NoBody.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.testkit.flight/Captured.NoBody.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.testkit.flight/Captured.NoBody.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.socket.testkit.flight/EvidenceWritten { // com.ditchoom.socket.testkit.flight/EvidenceWritten|null[0]
     abstract val note // com.ditchoom.socket.testkit.flight/EvidenceWritten.note|{}note[0]
         abstract fun <get-note>(): kotlin/String // com.ditchoom.socket.testkit.flight/EvidenceWritten.note.<get-note>|<get-note>(){}[0]
@@ -1943,6 +1967,15 @@ final class com.ditchoom.socket.testkit.flight/RecordedFailure : kotlin/Assertio
         final fun <get-evidence>(): com.ditchoom.socket.testkit.flight/EvidenceWritten // com.ditchoom.socket.testkit.flight/RecordedFailure.evidence.<get-evidence>|<get-evidence>(){}[0]
 }
 
+final class com.ditchoom.socket.testkit.flight/ResumeTrailEvents : kotlin.coroutines/AbstractCoroutineContextElement { // com.ditchoom.socket.testkit.flight/ResumeTrailEvents|null[0]
+    constructor <init>(kotlin/Int) // com.ditchoom.socket.testkit.flight/ResumeTrailEvents.<init>|<init>(kotlin.Int){}[0]
+
+    final val events // com.ditchoom.socket.testkit.flight/ResumeTrailEvents.events|{}events[0]
+        final fun <get-events>(): kotlin/Int // com.ditchoom.socket.testkit.flight/ResumeTrailEvents.events.<get-events>|<get-events>(){}[0]
+
+    final object Key : kotlin.coroutines/CoroutineContext.Key<com.ditchoom.socket.testkit.flight/ResumeTrailEvents> // com.ditchoom.socket.testkit.flight/ResumeTrailEvents.Key|null[0]
+}
+
 final class com.ditchoom.socket.testkit.flight/TestName { // com.ditchoom.socket.testkit.flight/TestName|null[0]
     constructor <init>(kotlin/String, kotlin/String) // com.ditchoom.socket.testkit.flight/TestName.<init>|<init>(kotlin.String;kotlin.String){}[0]
 
@@ -2417,6 +2450,7 @@ final val com.ditchoom.socket.testkit/scaled // com.ditchoom.socket.testkit/scal
 
 final fun (com.ditchoom.socket.testkit.migration/PoolRecoveryVerdict).com.ditchoom.socket.testkit.migration/forConnection(com.ditchoom.socket.testkit.echo/EchoLivenessVerdict): com.ditchoom.socket.testkit.migration/ConnectionVerdict // com.ditchoom.socket.testkit.migration/forConnection|forConnection@com.ditchoom.socket.testkit.migration.PoolRecoveryVerdict(com.ditchoom.socket.testkit.echo.EchoLivenessVerdict){}[0]
 final fun (com.ditchoom.socket.testkit.migration/PoolRecoveryVerdict).com.ditchoom.socket.testkit.migration/forRun(kotlin/Int, com.ditchoom.socket.testkit.echo/RunLiveness): com.ditchoom.socket.testkit.migration/RunVerdict // com.ditchoom.socket.testkit.migration/forRun|forRun@com.ditchoom.socket.testkit.migration.PoolRecoveryVerdict(kotlin.Int;com.ditchoom.socket.testkit.echo.RunLiveness){}[0]
+final fun com.ditchoom.socket.testkit.flight/captureNow(kotlin/String): com.ditchoom.socket.testkit.flight/Captured // com.ditchoom.socket.testkit.flight/captureNow|captureNow(kotlin.String){}[0]
 final fun com.ditchoom.socket.testkit.skip/recordSkip(kotlin.reflect/KClass<*>, com.ditchoom.socket.testkit.skip/SkipReason, com.ditchoom.socket.testkit.skip/SkipGate = ...) // com.ditchoom.socket.testkit.skip/recordSkip|recordSkip(kotlin.reflect.KClass<*>;com.ditchoom.socket.testkit.skip.SkipReason;com.ditchoom.socket.testkit.skip.SkipGate){}[0]
 final fun com.ditchoom.socket.testkit.skip/recordSkip(kotlin/String, com.ditchoom.socket.testkit.skip/SkipReason, com.ditchoom.socket.testkit.skip/SkipGate = ...) // com.ditchoom.socket.testkit.skip/recordSkip|recordSkip(kotlin.String;com.ditchoom.socket.testkit.skip.SkipReason;com.ditchoom.socket.testkit.skip.SkipGate){}[0]
 final fun com.ditchoom.socket.testkit/networkMonitorScriptFromTrace(kotlin.collections/List<com.ditchoom.socket.testkit.trace/TraceEvent>): com.ditchoom.socket/NetworkMonitorScript // com.ditchoom.socket.testkit/networkMonitorScriptFromTrace|networkMonitorScriptFromTrace(kotlin.collections.List<com.ditchoom.socket.testkit.trace.TraceEvent>){}[0]

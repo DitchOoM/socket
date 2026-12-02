@@ -10,7 +10,7 @@ internal actual fun installCoroutineProbes() = Unit
 
 internal actual fun dumpCoroutines(): CoroutineDump = CoroutineDump.Unavailable("native", "DebugProbes is JVM only")
 
-internal actual fun startResumeTrail(): ResumeTrail = NoTrail("thread context elements are JVM only")
+internal actual fun startResumeTrail(events: Int): ResumeTrail = NoTrail("thread context elements are JVM only")
 
 internal actual fun dumpHeap(
     stem: String,

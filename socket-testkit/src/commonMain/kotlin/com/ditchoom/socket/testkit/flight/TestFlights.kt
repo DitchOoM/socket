@@ -19,6 +19,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicLong
+import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.concurrent.atomics.decrementAndFetch
 import kotlin.concurrent.atomics.fetchAndIncrement
@@ -170,7 +171,7 @@ private const val PLATFORM_TRACE = "platform trace"
 /** How many files a failure message names; a test that ended more connections lists the rest by directory. */
 private const val NAMED_FILES = 8
 
-/** When a test's evidence was written: when its body failed, or while it still ran, [seconds] past its start. */
+/** When a test's evidence was written: when its body failed, or while it still ran. */
 internal sealed interface Moment {
     /** The manifest field that says when, with its trailing comma; none for a failure. */
     fun field(): String
@@ -179,13 +180,38 @@ internal sealed interface Moment {
         override fun field(): String = ""
     }
 
-    class Stalled(
-        val seconds: Long,
-    ) : Moment {
-        override fun field(): String = "\"stalled\":\"+${seconds}s\","
+    /** While the body still ran, [seconds] past its start: [word] names the files and the manifest field. */
+    sealed interface Running : Moment {
+        val seconds: Long
+        val word: String
 
-        /** The first line of each text file a stall writes. */
-        val header: String get() = "stalled at +$seconds s: the test body was still running when this was written\n"
+        /** The first line of each text file it writes. */
+        val header: String
+
+        /** What the log line says happened. */
+        val logged: String
+
+        override fun field(): String = "\"$word\":\"+${seconds}s\","
+    }
+
+    /** The stall watch's bound passed. */
+    class Stalled(
+        override val seconds: Long,
+    ) : Running {
+        override val word: String get() = "stalled"
+        override val header: String get() = "stalled at +$seconds s: the test body was still running when this was written\n"
+        override val logged: String get() = "stalled at +$seconds s and still runs"
+    }
+
+    /** The test found its failure, for [reason], and called [captureNow] before throwing it. */
+    class Detected(
+        override val seconds: Long,
+        val reason: String,
+    ) : Running {
+        override val word: String get() = "detected"
+        override val header: String
+            get() = "detected at +$seconds s ($reason): written where the test found its failure, before the failure cancelled anything\n"
+        override val logged: String get() = "detected its failure at +$seconds s ($reason)"
     }
 }
 
@@ -205,6 +231,7 @@ class RecordedFailure internal constructor(
 internal sealed interface Entry {
     class Outermost(
         val start: KeepStart,
+        val running: Recorded.Running,
     ) : Entry
 
     data object Nested : Entry
@@ -219,6 +246,7 @@ object TestFlights {
     private val open = AtomicInt(0)
     private val unnamed = AtomicInt(0)
     private val begunAt = AtomicLong(0L)
+    private val running = AtomicReference<Recorded>(Recorded.Idle)
 
     /** A test runner's hook: starts keeping for the test about to run. */
     fun begin() {
@@ -283,19 +311,94 @@ object TestFlights {
     }
 
     /**
-     * The watch's timer: [capture]'s body has run [ran], past its bound, and still runs. Writes what a failure would,
-     * named `<method>.stalled.*`, without taking anything kept away from the failure that may follow: the connections
-     * that ended and the loops that stopped so far, every live connection's recording (`live-client-<n>` /
-     * `live-server-<n>`), the coroutines, every thread's stack, the job tree, the resume trail and, on a device, the
-     * heap. Its manifest line carries `"stalled"`, and one log line names the files. Never fails or stops the body.
+     * A failed body's evidence once [seen] shows a detection took its snapshot: the loops that stopped and the
+     * connections that ended, after the detection's files, which the failure names first.
      */
+    private fun failedAfter(
+        test: TestName,
+        seen: Snapshot,
+    ): EvidenceWritten {
+        val detected =
+            when (seen) {
+                is Snapshot.Taken ->
+                    when (val evidence = seen.evidence) {
+                        is EvidenceWritten.Files -> evidence.files
+                        is EvidenceWritten.NoConnections, is EvidenceWritten.Unwritable -> emptyList()
+                    }
+                is Snapshot.NotTaken, is Snapshot.Taking -> emptyList()
+            }
+        if (FlightEvidence.current() is Evidence.Off) {
+            return if (detected.isEmpty()) {
+                EvidenceWritten.NoConnections
+            } else {
+                EvidenceWritten
+                    .Files(
+                        detected,
+                    )
+            }
+        }
+        val kept = FlightEvidence.release()
+        val ended = kept.filterIsInstance<EndedFlight>()
+        val written =
+            writeLoops(test, kept.filterIsInstance<EndedLoop>()).then {
+                writeTraces(test, ended.mapIndexed { n, flight -> TraceFile(nameOf(flight, n), flight.end, flight.events) })
+            }
+        manifest(test, written)
+        return when (written) {
+            is EvidenceWritten.Files -> EvidenceWritten.Files(detected + written.files)
+            is EvidenceWritten.NoConnections -> if (detected.isEmpty()) written else EvidenceWritten.Files(detected)
+            is EvidenceWritten.Unwritable -> written
+        }
+    }
+
+    /** [captureNow]: claims the running body's snapshot, freezes its trail and writes its evidence `detected`. */
+    internal fun captureNow(reason: String): Captured =
+        when (val now = running.load()) {
+            is Recorded.Idle -> Captured.NoBody
+            is Recorded.Running ->
+                when (now.capture.claim()) {
+                    is Claim.Lost -> Captured.Earlier
+                    is Claim.Won -> {
+                        now.capture.trail.freeze()
+                        val evidence =
+                            whileRunning(
+                                now.capture,
+                                Moment.Detected(
+                                    now.capture.begun
+                                        .elapsedNow()
+                                        .inWholeSeconds,
+                                    reason,
+                                ),
+                            )
+                        now.capture.took(evidence)
+                        Captured.Taken(evidence)
+                    }
+                }
+        }
+
+    /** The watch's timer: [capture]'s body has run [ran], past its bound, and still runs; see [whileRunning]. */
     internal fun stalled(
-        capture: StallCapture,
+        capture: BodyCapture,
         ran: Duration,
     ) {
+        whileRunning(capture, Moment.Stalled(ran.inWholeSeconds))
+    }
+
+    /**
+     * Writes what a failure would while [capture]'s body still runs, named `<method>.<word>.*` by [moment], without
+     * taking anything kept away from the failure that may follow: the job tree and the resume trail first, then the
+     * coroutines, every thread's stack and, on a device, the heap; the connections that ended and the loops that stopped
+     * so far, and every live connection's recording (`live-client-<n>` / `live-server-<n>`). Its manifest line carries
+     * the moment, and one log line names the files. Never fails or stops the body.
+     */
+    private fun whileRunning(
+        capture: BodyCapture,
+        moment: Moment.Running,
+    ): EvidenceWritten {
         val test = nameOf(capture.site)
-        val moment = Moment.Stalled(ran.inWholeSeconds)
-        val stem = "${test.method}.stalled"
+        val stem = "${test.method}.${moment.word}"
+        val jobs = JobsDump.Walked(moment.header + jobTreeOf(capture.root).text)
+        val resumes = headed(capture.trail.dump(), moment)
         val kept = FlightEvidence.kept()
         val ended = kept.filterIsInstance<EndedFlight>()
         val traces = ended.mapIndexed { n, flight -> TraceFile(nameOf(flight, n), flight.end, flight.events) } + liveTraces()
@@ -303,8 +406,8 @@ object TestFlights {
         val written =
             writeCoroutines(test, headed(dumpCoroutines(), moment), stem)
                 .then { writeThreads(test, dumpThreads(), moment, stem) }
-                .then { writeJobs(test, JobsDump.Walked(moment.header + jobTreeOf(capture.root).text), stem) }
-                .then { writeResumes(test, headed(capture.trail.dump(), moment), stem) }
+                .then { writeJobs(test, jobs, stem) }
+                .then { writeResumes(test, resumes, stem) }
                 .then { writeHeap(test, stem) }
                 .then { writeLoops(test, kept.filterIsInstance<EndedLoop>(), stem) }
                 .then { writeTraces(test, traces, stem) }
@@ -320,7 +423,8 @@ object TestFlights {
                 is EvidenceWritten.Files -> evidence.paths.joinToString(", ")
                 is EvidenceWritten.NoConnections, is EvidenceWritten.Unwritable -> evidence.note
             }
-        println("core-flight: ${test.testClass}.${test.method} stalled at +${moment.seconds} s and still runs; evidence: $files")
+        println("core-flight: ${test.testClass}.${test.method} ${moment.logged}; evidence: $files")
+        return evidence
     }
 
     /** Every live connection's recording: each asked at once, then read once its holder answered or [LIVE_ANSWER] passed. */
@@ -348,7 +452,7 @@ object TestFlights {
 
     private fun headed(
         dump: CoroutineDump,
-        moment: Moment.Stalled,
+        moment: Moment.Running,
     ): CoroutineDump =
         when (dump) {
             is CoroutineDump.Taken -> CoroutineDump.Taken(moment.header + dump.text)
@@ -357,7 +461,7 @@ object TestFlights {
 
     private fun headed(
         dump: ResumesDump,
-        moment: Moment.Stalled,
+        moment: Moment.Running,
     ): ResumesDump =
         when (dump) {
             is ResumesDump.Taken -> ResumesDump.Taken(moment.header + dump.text)
@@ -368,7 +472,7 @@ object TestFlights {
     private fun writeThreads(
         test: TestName,
         threads: ThreadsDump,
-        moment: Moment.Stalled,
+        moment: Moment.Running,
         stem: String,
     ): EvidenceWritten =
         when (threads) {
@@ -550,26 +654,36 @@ object TestFlights {
         watch: WatchHold,
         body: () -> T,
     ): T {
-        val entry = enter(StallCapture(site, root, trail), watch)
+        val entry = enter(BodyCapture(site, root, trail), watch)
         try {
             return body().also { exit(entry) }
         } catch (failure: Throwable) {
-            throw failedIn(entry, site, root, trail, failure)
+            throw failedIn(entry, failure)
         }
     }
 
     internal fun enter(
-        capture: StallCapture,
+        capture: BodyCapture,
         watch: WatchHold,
     ): Entry =
         if (open.fetchAndIncrement() == 0) {
             val start = FlightEvidence.keep()
             if (start == KeepStart.Started) begunAt.store(epochMillis())
-            watch.hold(StallWatch.arm(capture))
-            Entry.Outermost(start)
+            val now = Recorded.Running(capture)
+            running.store(now)
+            watch.hold(StallWatch.arm(capture), now)
+            Entry.Outermost(start, now)
         } else {
             Entry.Nested
         }
+
+    /** The runner of [body] returned: [captureNow] finds no body until the next one enters. */
+    internal fun left(body: Recorded) {
+        when (body) {
+            is Recorded.Idle -> Unit
+            is Recorded.Running -> running.compareAndSet(body, Recorded.Idle)
+        }
+    }
 
     internal fun exit(entry: Entry) {
         open.decrementAndFetch()
@@ -585,9 +699,6 @@ object TestFlights {
 
     internal fun failedIn(
         entry: Entry,
-        site: Throwable,
-        root: Job,
-        trail: ResumeTrail,
         failure: Throwable,
     ): Throwable {
         if (isTestAbort(failure) || failure is RecordedFailure) {
@@ -597,8 +708,17 @@ object TestFlights {
         open.decrementAndFetch()
         return when (entry) {
             is Entry.Nested -> failure
-            // The body's own coroutine is still running here, and so are the ones it launched: this is where a hang shows.
-            is Entry.Outermost -> RecordedFailure(failure, failed(nameOf(site), dumpCoroutines(), jobTreeOf(root), trail.dump()))
+            is Entry.Outermost -> {
+                val capture = entry.running.capture
+                val test = nameOf(capture.site)
+                val evidence =
+                    when (val claim = capture.claim()) {
+                        // No detection took it: the body's children are cancelled by now, and this is the aftermath.
+                        is Claim.Won -> failed(test, dumpCoroutines(), jobTreeOf(capture.root), capture.trail.dump())
+                        is Claim.Lost -> failedAfter(test, claim.seen)
+                    }
+                RecordedFailure(failure, evidence)
+            }
         }
     }
 
@@ -633,7 +753,7 @@ fun recordedTest(
 ): TestResult {
     installCoroutineProbes()
     val site = Throwable()
-    val trail = startResumeTrail()
+    val trail = startResumeTrail(trailEventsOf(context))
     val watch = WatchHold()
     try {
         return runTest(context + trail.element) { TestFlights.around(site, coroutineContext.job, trail, watch) { body() } }
@@ -650,7 +770,7 @@ fun recordedTest(
 ): TestResult {
     installCoroutineProbes()
     val site = Throwable()
-    val trail = startResumeTrail()
+    val trail = startResumeTrail(trailEventsOf(context))
     val watch = WatchHold()
     try {
         return runTest(context + trail.element, timeout) { TestFlights.around(site, coroutineContext.job, trail, watch) { body() } }
@@ -658,22 +778,6 @@ fun recordedTest(
         watch.end()
     }
 }
-
-/** What [captureNow] came to. */
-sealed interface Captured {
-    /** This call took the running body's evidence: [evidence] names its files. */
-    class Taken internal constructor(
-        val evidence: EvidenceWritten,
-    ) : Captured
-
-    /** An earlier detection or the body's failure took it: a body's evidence is taken once. */
-    data object Earlier : Captured
-
-    /** No recorded body is running. */
-    data object NoBody : Captured
-}
-
-fun captureNow(reason: String): Captured = Captured.NoBody
 
 /** Every thread's stack, where the platform lists them. */
 internal sealed interface ThreadsDump {

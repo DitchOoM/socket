@@ -15,10 +15,7 @@ import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.atomic.AtomicReferenceArray
 import kotlin.coroutines.CoroutineContext
 
-/** How many events a body's ring keeps: the latest ones, each new event overwriting the oldest. */
-internal const val TRAIL_EVENTS = 4096
-
-/** How many coroutines a dump names; the rest are counted on a last line. */
+/** How many coroutines a dump names, the unfinished first; the rest are counted on a last line. */
 private const val MAX_FOLLOWED = 2000
 
 /** How often a dump rereads a coroutine's last event that its thread is writing before it gives up on it. */
@@ -33,16 +30,21 @@ internal enum class Step(
     Ended("ENDED"),
 }
 
-/** The trail for this run: a ring when [setting] is `on`, else nothing, for why. */
-internal fun trailOf(setting: String): ResumeTrail =
-    if (setting == "on") RingTrail(TRAIL_EVENTS) else NoTrail("core.coroutines.dump is not on for this run")
+/** The trail for this run: a ring of [events] when [setting] is `on`, else nothing, for why. */
+internal fun trailOf(
+    setting: String,
+    events: Int,
+): ResumeTrail = if (setting == "on") RingTrail(events) else NoTrail("core.coroutines.dump is not on for this run")
+
+/** Whether a ring still records. */
+private enum class Recording { On, Frozen }
 
 /**
  * The latest [capacity] resumes and suspensions of the coroutines under one recorded body, in a fixed ring. Recording
  * takes no lock and allocates nothing: an event claims a slot from an atomic cursor and writes preallocated atomic
  * arrays. A slot's stamp is its event's sequence number plus one once written and zero while it is being written, so a
  * dump skips a slot caught mid-write. Each coroutine also keeps its own last event, which no number of later events
- * overwrites.
+ * overwrites. Once frozen it records nothing more, so a dump taken after shows the trail as it stood at the freeze.
  */
 internal class RingTrail(
     private val capacity: Int,
@@ -57,6 +59,7 @@ internal class RingTrail(
     private val times = AtomicLongArray(capacity)
     private val ids = AtomicInteger()
     private val followed = ConcurrentLinkedQueue<TrailElement>()
+    private val recording = AtomicReference(Recording.On)
 
     override val element: CoroutineContext = TrailElement(this, nextId())
 
@@ -65,6 +68,8 @@ internal class RingTrail(
     internal fun follow(coroutine: TrailElement) {
         followed.add(coroutine)
     }
+
+    internal fun frozen(): Boolean = recording.get() == Recording.Frozen
 
     /** Records [step] of [coroutine] on the current thread, now; returns when it happened, in nanos since the body began. */
     internal fun record(
@@ -85,7 +90,7 @@ internal class RingTrail(
         return at
     }
 
-    override fun freeze() = Unit
+    override fun freeze() = recording.set(Recording.Frozen)
 
     /** The ring as it stood when the dump began; each coroutine's last event as read after it, so never older than the ring's. */
     override fun dump(): ResumesDump {
@@ -99,19 +104,20 @@ internal class RingTrail(
             val line = eventLine(times.get(slot), Step.entries[steps.get(slot)], threads.get(slot), threadIds.get(slot))
             if (stamps.get(slot) == seq + 1) kept.getOrPut(coroutine) { ArrayList() } += line
         }
-        val all = followed.sortedBy { it.id }
+        // A body that started thousands of coroutines names its unfinished ones, wherever they started, before the ended.
+        val all = followed.map { it to it.last() }.sortedWith(compareBy({ (_, last) -> last.ended() }, { (coroutine, _) -> coroutine.id }))
         if (all.size <= 1) return ResumesDump.Empty
-        val lasts = all.take(MAX_FOLLOWED).map { it.last() }
         val now = System.nanoTime() - begun
         val text = StringBuilder()
         val dropped = if (start == 0L) "none dropped" else "the oldest $start dropped"
-        text.append("resume trail: a ring of $capacity events, $end recorded, $dropped; ")
-        text.append("times since the body began, dumped at ${seconds(now)}\n")
-        for ((n, coroutine) in all.take(MAX_FOLLOWED).withIndex()) {
+        val state = if (frozen()) "frozen" else "recording"
+        text.append("resume trail: a ring of $capacity events, $end recorded, $dropped, $state; ")
+        text.append("times since the body began, dumped at ${seconds(now)}; unfinished coroutines first\n")
+        for ((coroutine, last) in all.take(MAX_FOLLOWED)) {
             val lines = kept[coroutine.id].orEmpty()
-            text.append(coroutine.header(lines.size, lasts[n])).append('\n')
+            text.append(coroutine.header(lines.size, last)).append('\n')
             for (line in lines) text.append("  ").append(line).append('\n')
-            text.append("  ").append(coroutine.lastLine(lasts[n], now)).append('\n')
+            text.append("  ").append(coroutine.lastLine(last, now)).append('\n')
         }
         if (all.size > MAX_FOLLOWED) text.append("+").append(all.size - MAX_FOLLOWED).append(" more coroutines\n")
         return ResumesDump.Taken(text.toString())
@@ -145,6 +151,13 @@ internal sealed interface LastRead {
     /** Its thread kept writing it for every reread. */
     data object Unsettled : LastRead
 }
+
+/** Whether the coroutine's last event was its end; an unread one counts as unfinished. */
+private fun LastRead.ended(): Boolean =
+    when (this) {
+        is LastRead.Settled -> step == Step.Ended
+        is LastRead.Unsettled -> false
+    }
 
 /**
  * One coroutine's place in a [RingTrail]: a copy per coroutine launched under the body, so [id] names one coroutine. A
@@ -195,6 +208,7 @@ internal class TrailElement(
     }
 
     private fun remember(step: Step) {
+        if (trail.frozen()) return
         val thread = Thread.currentThread()
         version.incrementAndGet()
         lastAt = trail.record(id, step, thread)
