@@ -13,8 +13,7 @@ private fun DeadlineQueue.nextDueNanos(now: Long = 0L): Long =
     )
 
 /**
- * [DeadlineQueue], the one implementation behind the JVM's `DeadlineTimer` and Kotlin/Native's
- * `NativeDeadlineTimer`: ordering, disarm and sweep, with the time passed in, so no clock decides anything.
+ * [DeadlineQueue], the one implementation behind every timer thread: ordering, disarm and sweep, with the time passed in, so no clock decides anything.
  * Runs on every target. (The model-checked version of the same protocol is `DeadlineQueueLincheckTest`, JVM only.)
  */
 class DeadlineQueueTests {

@@ -9,8 +9,8 @@ import kotlin.concurrent.Volatile
  *
  * This is the race #441 narrowed but could not close. quiche removes a retired source CID from its
  * table synchronously, inside `recv()`, the instant it processes the peer's RETIRE_CONNECTION_ID;
- * [SharedQuicheServer]'s DCID→driver map only learns of it one cross-coroutine hop later, on the
- * driver's next established wake. Any datagram that arrives inside that hop is still routed into a
+ * a server's DCID routing map only learns of it one cross-coroutine hop later, on the
+ * connection's next established wake. Any datagram that arrives inside that hop is still routed into a
  * quiche that no longer recognises its CID.
  *
  * While gated, the whole CID **readback** answers "nothing to report" — [connRetiredScids] says
@@ -105,7 +105,7 @@ internal class LaggingScidRetirementQuicheApi(
     fun describe(): String = "routing view: gated=$gated, quiche retired=$quicheRetired, recv codes since release=$recvResults"
 
     /**
-     * While gated, report no active source ids at all. [QuicheDriver] treats that as "this backend
+     * While gated, report no active source ids at all. a connection treats that as "this backend
      * has no readback bound" and leaves the routing map exactly as it stands rather than projecting
      * an empty set over it — which is precisely the lagging-map state being held open.
      */

@@ -1,51 +1,41 @@
 package com.ditchoom.socket.quic.trace
 
 import com.ditchoom.socket.testkit.trace.TraceEvent
-import java.io.File
 import java.net.InetAddress
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * This repository is public: nothing committed from a walk (the windows in `resources/walk-traces/` and the fixtures
- * built from them) may name a real address, and one redaction table handles every place an address appears.
+ * This repository is public: nothing committed from a walk (the windows in `resources/walk-traces/`) may name a real address, and one redaction table handles every place an address appears.
  */
 class WalkWindowRedactionTests {
     private class Walk(
         val windowResource: String,
-        val fixtureFile: String,
     )
 
     private val walks =
         listOf(
             Walk(
                 "walk-traces/20260919T153909Z-walk-0912-0915-conn-0007-from-13066795292.trace",
-                "Walk20260912Conn7DeadLinkHandoff.kt",
             ),
             Walk(
                 "walk-traces/20260911T155035Z-walk-2026-09-10-conn-0001-from-1572876724625.trace",
-                "Walk20260910Conn1DeadLinkHandoff.kt",
             ),
             Walk(
                 "walk-traces/20260924T212145Z-walk-0920-leg3-conn-0001-from-25141684665792.trace",
-                "Walk20260920Leg3Conn1DownlinkBlackout.kt",
             ),
             Walk(
                 "walk-traces/20260924T220750Z-walk-0924-short-conn-v4-0001-from-1193636943191.trace",
-                "Walk20260924V4Conn1CellularNotYetPassing.kt",
             ),
             Walk(
                 "walk-traces/20260924T220750Z-walk-0924-short-conn-v4-0002-from-382604493031-to-396000000000.trace",
-                "Walk20260924V4Conn2AbruptHandoff.kt",
             ),
             Walk(
                 "walk-traces/20261101T193304Z-walk-1031-flight-conn-v4-0187-from-2661255539042-to-2680000000000.trace",
-                "Walk20261031V4Conn187LandingHandoff.kt",
             ),
             Walk(
                 "walk-traces/20261101T232429Z-walk-1031-flight-conn-v4-cellular-0165-from-67195738099.trace",
-                "Walk20261031V4CellularConn165DataSuspended.kt",
             ),
         )
 
@@ -54,25 +44,17 @@ class WalkWindowRedactionTests {
         return TraceEvent.parseAll(window.readText().lines())
     }
 
-    private fun Walk.committedFixture(): File =
-        File("src/commonTest/kotlin/com/ditchoom/socket/quic/sim/fixtures/$fixtureFile").also {
-            assertTrue(it.isFile, "run from the module directory: ${it.absolutePath} not found")
-        }
-
     /**
      * This repository is public, so nothing committed from a walk may name a real address — not in a
      * line's text, and not in a path token, whose hex *is* the phone's local address.
      */
     @Test
-    fun everyCommittedWindowAndFixtureCarriesOnlyDocumentationAddresses() {
+    fun everyCommittedWindowCarriesOnlyDocumentationAddresses() {
         for (walk in walks) {
             val events = walk.events()
             val real = events.flatMap(TraceAddressRedaction::addressesIn).filterNot(TraceAddressRedaction::isDocumentation)
             assertEquals(emptyList(), real.distinct(), "${walk.windowResource} names real addresses")
             assertEquals(events, TraceAddressRedaction.redact(events), "${walk.windowResource} is not a redaction fixed point")
-            val text = walk.committedFixture().readText()
-            val inFixture = TraceAddressRedaction.literalsIn(text).filterNot(TraceAddressRedaction::isDocumentation)
-            assertEquals(emptyList(), inFixture.distinct(), "${walk.fixtureFile} names real addresses")
         }
     }
 

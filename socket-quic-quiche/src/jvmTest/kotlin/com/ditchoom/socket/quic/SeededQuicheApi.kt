@@ -7,17 +7,15 @@ import kotlin.time.Duration
 
 /**
  * A [QuicheApi] decorator for a simulated connection on the simulation library: it pins quiche's own random draws
- * (packet-number skips, PATH_CHALLENGE data) around every connection call [CallerClockQuicheApi] pins the clock
- * around, so a run is a function of its seed. A random packet-number skip changes the peer's ACK ranges, and with
+ * (packet-number skips, PATH_CHALLENGE data) around every connection call, so a run is a function of its seed. A random packet-number skip changes the peer's ACK ranges, and with
  * them the size of every ACK that follows.
  *
  * Each call pins a state derived from the connection's seed and from how many calls it has made, so the draws a
  * connection sees depend on its own call sequence: not on the thread, nor on what another connection did in
  * between. [role] keeps a client and its server on one seed from drawing the same sequence. The pin is released
- * before the call returns, because driver coroutines move across pooled threads.
+ * before the call returns, because a connection's turns move across pooled threads.
  *
- * Given to the driver as its api, under its [CallerClockQuicheApi]: the clock is pinned first and released last.
- * [SeededQuicheApiTests] holds the two decorators to the same set of calls.
+ * Given to the connection as its api: the draws are pinned first and released last.
  */
 internal class SeededQuicheApi(
     private val delegate: QuicheApi,

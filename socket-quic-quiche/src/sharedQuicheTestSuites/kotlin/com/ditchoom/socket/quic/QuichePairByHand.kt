@@ -5,7 +5,6 @@ import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.flow.SocketAddress
 import com.ditchoom.buffer.nativeMemoryAccess
-import com.ditchoom.socket.quic.sim.resolve
 import com.ditchoom.socket.udp.UdpSocket
 import kotlin.random.Random
 import kotlin.time.Duration
