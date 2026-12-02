@@ -11,7 +11,6 @@ import com.ditchoom.buffer.flow.ByteStream
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.stream.StreamProcessor
-import com.ditchoom.socket.quic.ReadAtLeast
 import kotlinx.coroutines.CancellationException
 import kotlin.time.Duration
 
@@ -21,7 +20,7 @@ import kotlin.time.Duration
  *
  * A DATA frame's payload is handed out as it arrives: each [Http3Frame.Data] [nextFrame] returns is a piece of one, so
  * a frame larger than a read is read in parts, none copied. Any other frame is returned whole; one larger than
- * [ReadAtLeast.MAX_BYTES] is joined in a buffer of its own.
+ * [LendAtLeast.MAX_BYTES] is joined in a buffer of its own.
  *
  * [nextFrame] returns null at the peer's FIN between frames; a FIN within a frame, or a reset, throws
  * [Http3StreamException]. A connection that ends without the peer's FIN throws the transport's close exception once
@@ -64,17 +63,17 @@ class Http3StreamReader internal constructor(
                     val start = bytes.position()
                     val available = bytes.remaining()
                     if (available == 0) {
-                        wantMore(holding, start, ReadAtLeast.Any)
+                        wantMore(holding, start, LendAtLeast.Any)
                         continue
                     }
                     val typeBytes = VarIntCodec.lengthFromPrefix(bytes[start].toInt())
                     if (available <= typeBytes) {
-                        wantMore(holding, start, ReadAtLeast.moreThan(available))
+                        wantMore(holding, start, LendAtLeast.moreThan(available))
                         continue
                     }
                     val headerBytes = typeBytes + VarIntCodec.lengthFromPrefix(bytes[start + typeBytes].toInt())
                     if (available < headerBytes) {
-                        wantMore(holding, start, ReadAtLeast.moreThan(available))
+                        wantMore(holding, start, LendAtLeast.moreThan(available))
                         continue
                     }
                     val type = bytes.varIntAt(start, typeBytes)
@@ -90,13 +89,13 @@ class Http3StreamReader internal constructor(
                         continue
                     }
                     val whole = headerBytes + length.toInt()
-                    if (whole > ReadAtLeast.MAX_BYTES) {
+                    if (whole > LendAtLeast.MAX_BYTES) {
                         // Memory follows the bytes that arrive, never the length the peer declares.
-                        framing = Framing.Assembling(source.allocate(ReadAtLeast.MAX_BYTES), whole)
+                        framing = Framing.Assembling(source.allocate(LendAtLeast.MAX_BYTES), whole)
                         continue
                     }
                     if (available < whole) {
-                        wantMore(holding, start, ReadAtLeast.of(whole))
+                        wantMore(holding, start, LendAtLeast.of(whole))
                         continue
                     }
                     val frame = decoded(bytes.readBytes(whole))
@@ -106,7 +105,7 @@ class Http3StreamReader internal constructor(
                 is Framing.InData -> {
                     val available = bytes.remaining()
                     if (available == 0) {
-                        wantMore(holding, bytes.position(), ReadAtLeast.Any)
+                        wantMore(holding, bytes.position(), LendAtLeast.Any)
                         continue
                     }
                     val piece = minOf(at.left, available.toLong()).toInt()
@@ -118,7 +117,7 @@ class Http3StreamReader internal constructor(
                 is Framing.Assembling -> {
                     val piece = minOf(at.whole - at.into.position(), bytes.remaining())
                     if (piece == 0) {
-                        wantMore(holding, bytes.position(), ReadAtLeast.Any)
+                        wantMore(holding, bytes.position(), LendAtLeast.Any)
                         continue
                     }
                     val into = grownFor(at.into, piece, at.whole)
@@ -216,7 +215,7 @@ class Http3StreamReader internal constructor(
         val start = bytes.position()
         val available = bytes.remaining()
         val whole = available > 0 && available >= VarIntCodec.lengthFromPrefix(bytes[start].toInt())
-        if (!whole) wantMore(holding, start, ReadAtLeast.moreThan(available))
+        if (!whole) wantMore(holding, start, LendAtLeast.moreThan(available))
         return whole
     }
 
@@ -252,7 +251,7 @@ class Http3StreamReader internal constructor(
         var into = source.allocate(DRAIN_START_BYTES)
         try {
             while (true) {
-                when (val got = source.lend(ReadAtLeast.Any, timeout)) {
+                when (val got = source.lend(LendAtLeast.Any, timeout)) {
                     is Lend.Bytes -> {
                         into = grownFor(into, got.bytes.remaining(), Int.MAX_VALUE)
                         into.write(got.bytes)
@@ -289,7 +288,7 @@ class Http3StreamReader internal constructor(
     private fun wantMore(
         holding: Held.Holding,
         from: Int,
-        atLeast: ReadAtLeast,
+        atLeast: LendAtLeast,
     ) {
         holding.bytes.position(from)
         held =
@@ -313,7 +312,7 @@ class Http3StreamReader internal constructor(
             is Lend.Bytes -> {
                 val kept = holding.bytes.remaining()
                 source.giveBack(holding.bytes)
-                held = Held.Wanting.of(ReadAtLeast.Any, kept)
+                held = Held.Wanting.of(LendAtLeast.Any, kept)
             }
             is Held.Drained -> Unit
         }
@@ -416,16 +415,16 @@ internal sealed interface Held {
 
     /** Nothing: the next lend waits for [atLeast] bytes, [kept] of them already given back unread. */
     class Wanting private constructor(
-        val atLeast: ReadAtLeast,
+        val atLeast: LendAtLeast,
         val kept: Int,
     ) : Held {
         companion object {
-            val ANY = Wanting(ReadAtLeast.Any, 0)
+            val ANY = Wanting(LendAtLeast.Any, 0)
 
             fun of(
-                atLeast: ReadAtLeast,
+                atLeast: LendAtLeast,
                 kept: Int,
-            ): Wanting = if (atLeast == ReadAtLeast.Any && kept == 0) ANY else Wanting(atLeast, kept)
+            ): Wanting = if (atLeast == LendAtLeast.Any && kept == 0) ANY else Wanting(atLeast, kept)
         }
     }
 

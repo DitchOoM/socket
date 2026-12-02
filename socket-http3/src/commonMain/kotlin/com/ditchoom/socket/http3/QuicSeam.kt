@@ -17,6 +17,7 @@ import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.http3.codec.Http3ErrorCode
 import com.ditchoom.socket.http3.codec.Lend
+import com.ditchoom.socket.http3.codec.LendAtLeast
 import com.ditchoom.socket.http3.codec.LendingSource
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicCloseChoice
@@ -167,7 +168,7 @@ internal class H3Stream private constructor(
         }
 
     override suspend fun lend(
-        atLeast: ReadAtLeast,
+        atLeast: LendAtLeast,
         timeout: Duration,
     ): Lend =
         when (receiving) {
@@ -177,12 +178,12 @@ internal class H3Stream private constructor(
 
     private suspend fun lendFrom(
         receive: QuicReceiveStream,
-        atLeast: ReadAtLeast,
+        atLeast: LendAtLeast,
         deadline: Duration,
     ): Lend =
         try {
             // The core answers the lent bytes, or why there are none.
-            when (val got = receive.readNextKeeping(readPolicyFor(deadline), atLeast)) {
+            when (val got = receive.readNextKeeping(readPolicyFor(deadline), ReadAtLeast.of(atLeast.bytes))) {
                 is ReadBuffer -> Lend.Bytes(got)
                 else -> notLent(got as ScopedRead.NoData, deadline)
             }
@@ -214,7 +215,7 @@ internal class H3Stream private constructor(
     /** Reads and drops the stream's bytes, none copied, until the peer finishes or resets it. */
     suspend fun discardToEnd(deadline: Duration) {
         while (true) {
-            when (val lent = lend(ReadAtLeast.Any, deadline)) {
+            when (val lent = lend(LendAtLeast.Any, deadline)) {
                 is Lend.Bytes -> {
                     lent.bytes.position(lent.bytes.limit())
                     giveBack(lent.bytes)
