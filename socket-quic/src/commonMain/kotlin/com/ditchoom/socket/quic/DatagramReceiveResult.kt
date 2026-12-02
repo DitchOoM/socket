@@ -1,7 +1,6 @@
 package com.ditchoom.socket.quic
 
 import com.ditchoom.buffer.ReadBuffer
-import kotlin.jvm.JvmInline
 
 /**
  * Outcome of [QuicScope.receiveDatagram]. Exhaustive — a `when` over it forces callers to handle
@@ -17,14 +16,12 @@ sealed interface DatagramReceiveResult {
      * A datagram arrived. Ownership of [buffer] transfers to the caller, who must release it
      * (`freeNativeMemory()`); for a pooled [com.ditchoom.buffer.BufferFactory] that returns it to the pool.
      */
-    @JvmInline
-    value class Received(
+    data class Received(
         val buffer: ReadBuffer,
     ) : DatagramReceiveResult
 
     /** The connection is gone; no further datagrams will arrive. [error] is the structured close reason. */
-    @JvmInline
-    value class ConnectionClosed(
+    data class ConnectionClosed(
         val error: QuicError,
     ) : DatagramReceiveResult
 }

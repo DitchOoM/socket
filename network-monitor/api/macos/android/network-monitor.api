@@ -142,9 +142,14 @@ public abstract interface class com/ditchoom/socket/CellularStandbyState {
 }
 
 public final class com/ditchoom/socket/CellularStandbyState$Attached : com/ditchoom/socket/CellularStandbyState$Held {
+	public final fun component1 ()I
+	public final fun component2 ()Landroid/net/Network;
+	public final fun component3 ()Lcom/ditchoom/socket/NetworkState;
+	public fun equals (Ljava/lang/Object;)Z
 	public fun getHolders ()I
 	public final fun getLink ()Lcom/ditchoom/socket/NetworkState;
 	public final fun getNetwork ()Landroid/net/Network;
+	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -153,8 +158,12 @@ public abstract interface class com/ditchoom/socket/CellularStandbyState$Held : 
 }
 
 public final class com/ditchoom/socket/CellularStandbyState$Refused : com/ditchoom/socket/CellularStandbyState$Held {
+	public final fun component1 ()I
+	public final fun component2 ()Lcom/ditchoom/socket/CellularStandbyRefusal;
+	public fun equals (Ljava/lang/Object;)Z
 	public fun getHolders ()I
 	public final fun getReason ()Lcom/ditchoom/socket/CellularStandbyRefusal;
+	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -166,7 +175,10 @@ public final class com/ditchoom/socket/CellularStandbyState$Released : com/ditch
 }
 
 public final class com/ditchoom/socket/CellularStandbyState$Requesting : com/ditchoom/socket/CellularStandbyState$Held {
+	public final fun component1 ()I
+	public fun equals (Ljava/lang/Object;)Z
 	public fun getHolders ()I
+	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -689,7 +701,10 @@ public abstract interface class com/ditchoom/socket/RadioNetworkState$Answered :
 }
 
 public final class com/ditchoom/socket/RadioNetworkState$Attached : com/ditchoom/socket/RadioNetworkState$Answered {
+	public final fun component1 ()Landroid/net/Network;
+	public fun equals (Ljava/lang/Object;)Z
 	public final fun getNetwork ()Landroid/net/Network;
+	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 

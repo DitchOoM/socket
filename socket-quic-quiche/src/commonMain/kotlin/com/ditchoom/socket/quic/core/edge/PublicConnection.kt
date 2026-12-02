@@ -157,7 +157,7 @@ internal class CoreQuicConnection(
     override suspend fun close(choice: QuicCloseChoice): QuicCloseOutcome =
         when (val outcome = core.close(coreChoiceOf(choice))) {
             is CloseOutcome.Drained -> QuicCloseOutcome.Drained
-            is CloseOutcome.LimitReached -> QuicCloseOutcome.LimitReached()
+            is CloseOutcome.LimitReached -> QuicCloseOutcome.LimitReached
             is CloseOutcome.Immediate -> QuicCloseOutcome.Immediate
             is CloseOutcome.EndedFirst -> QuicCloseOutcome.EndedFirst(publicEndOf(outcome.end))
             is CloseOutcome.NotAsked -> QuicCloseOutcome.EndedFirst(awaitEnd())

@@ -12,7 +12,7 @@ enum class FlightSide { Client, Server }
 sealed interface KeptRecord
 
 /** One connection's flight recording as it stood when the connection ended, and the name of how it ended. */
-class EndedFlight(
+data class EndedFlight(
     val side: FlightSide,
     val events: List<TraceEvent>,
     val end: String,
@@ -24,18 +24,18 @@ sealed interface LoopStop {
     data object Closed : LoopStop
 
     /** A pass threw [failure], and every connection on the loop ended with it. */
-    class PassFailed(
+    data class PassFailed(
         val failure: Throwable,
     ) : LoopStop
 
     /** The platform refused its thread with [failure]: it never ran a pass. */
-    class ThreadRefused(
+    data class ThreadRefused(
         val failure: Throwable,
     ) : LoopStop
 }
 
 /** The event loop named [name] stopped, for [end]. */
-class EndedLoop(
+data class EndedLoop(
     val name: String,
     val end: LoopStop,
 ) : KeptRecord
@@ -56,7 +56,8 @@ sealed interface Evidence {
     data object Off : Evidence
 
     /** Every connection that ends hands its recording on. */
-    class Keeping internal constructor(
+    @ConsistentCopyVisibility
+    data class Keeping internal constructor(
         internal val kept: KeptFlights,
     ) : Evidence
 }

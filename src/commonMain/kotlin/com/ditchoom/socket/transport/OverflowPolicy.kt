@@ -38,7 +38,7 @@ sealed interface OverflowPolicy<in T> {
      * where the newest message is the one worth keeping. `send` never suspends and never fails under
      * this policy.
      */
-    class DropOldest<T>(
+    data class DropOldest<T>(
         val onOverflow: (T) -> Unit,
     ) : OverflowPolicy<T>
 
@@ -48,7 +48,7 @@ sealed interface OverflowPolicy<in T> {
      * The right shape when the queue is a work backlog whose order matters and the tail is what
      * should be shed. `send` never suspends and never fails under this policy.
      */
-    class DropNewest<T>(
+    data class DropNewest<T>(
         val onOverflow: (T) -> Unit,
     ) : OverflowPolicy<T>
 

@@ -43,7 +43,8 @@ sealed interface EvidenceWritten {
     val note: String
 
     /** The files written, each with what it holds; the note names every stopped loop's end before the files. */
-    class Files internal constructor(
+    @ConsistentCopyVisibility
+    data class Files internal constructor(
         internal val files: List<WrittenFile>,
     ) : EvidenceWritten {
         /** Where each file was written. */
@@ -65,7 +66,8 @@ sealed interface EvidenceWritten {
     }
 
     /** [directory] could not be written. */
-    class Unwritable internal constructor(
+    @ConsistentCopyVisibility
+    data class Unwritable internal constructor(
         val directory: String,
     ) : EvidenceWritten {
         override val note: String get() = "flight recordings: could not write under $directory"

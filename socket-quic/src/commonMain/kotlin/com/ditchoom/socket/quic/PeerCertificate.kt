@@ -23,17 +23,17 @@ class PeerCertificateValidity private constructor(
 ) {
     /** The outcome of [of]. */
     sealed interface Result {
-        class Valid(
+        data class Valid(
             val validity: PeerCertificateValidity,
         ) : Result
 
         /** [requested] is longer than [MAX_PINNED_CERTIFICATE_VALIDITY]. */
-        class ExceedsMaximum(
+        data class ExceedsMaximum(
             val requested: Duration,
         ) : Result
 
         /** [requested] is shorter than one second. */
-        class NotPositive(
+        data class NotPositive(
             val requested: Duration,
         ) : Result
     }
@@ -69,7 +69,7 @@ val PEER_CERTIFICATE_CLOCK_SKEW_ALLOWANCE: Duration = 1.hours
 /** Whether this QUIC stack can mint a [PeerCertificate]; read it from `peerCertificates`. */
 sealed interface PeerCertificateSupport {
     /** The engine supplies the crypto; [mint] mints certificates. */
-    class Available(
+    data class Available(
         private val backend: PeerCertificateBackend,
     ) : PeerCertificateSupport {
         /**

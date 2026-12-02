@@ -22,15 +22,15 @@ sealed class DriverBuffers(
     abstract fun clear()
 
     /** A pool the driver built on a factory that does not pool. */
-    class Owned(
+    data class Owned(
         val pool: BufferPool,
     ) : DriverBuffers(pool) {
         override fun clear() = pool.clear()
     }
 
     /** The caller's factory, whose pooling is the caller's to clear. */
-    class Callers(
-        factory: BufferFactory,
+    data class Callers(
+        val factory: BufferFactory,
     ) : DriverBuffers(factory) {
         override fun clear() = Unit
     }

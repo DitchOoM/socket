@@ -300,9 +300,15 @@ sealed interface com.ditchoom.socket.testkit.echo/EchoPace { // com.ditchoom.soc
         final val schedule // com.ditchoom.socket.testkit.echo/EchoPace.Adaptive.schedule|{}schedule[0]
             final fun <get-schedule>(): kotlin/String // com.ditchoom.socket.testkit.echo/EchoPace.Adaptive.schedule.<get-schedule>|<get-schedule>(){}[0]
 
+        final fun component2(): kotlin.time/Duration // com.ditchoom.socket.testkit.echo/EchoPace.Adaptive.component2|component2(){}[0]
+        final fun component3(): kotlin.time/Duration // com.ditchoom.socket.testkit.echo/EchoPace.Adaptive.component3|component3(){}[0]
         final fun connected(kotlin.time/Duration) // com.ditchoom.socket.testkit.echo/EchoPace.Adaptive.connected|connected(kotlin.time.Duration){}[0]
+        final fun copy(com.ditchoom.socket.testkit.echo/DeviceSignals = ..., kotlin.time/Duration = ..., kotlin.time/Duration = ..., kotlin.time/Duration = ..., kotlin.time/Duration = ..., kotlin.time/Duration = ...): com.ditchoom.socket.testkit.echo/EchoPace.Adaptive // com.ditchoom.socket.testkit.echo/EchoPace.Adaptive.copy|copy(com.ditchoom.socket.testkit.echo.DeviceSignals;kotlin.time.Duration;kotlin.time.Duration;kotlin.time.Duration;kotlin.time.Duration;kotlin.time.Duration){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.testkit.echo/EchoPace.Adaptive.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.testkit.echo/EchoPace.Adaptive.hashCode|hashCode(){}[0]
         final fun next(kotlin.time/Duration): com.ditchoom.socket.testkit.echo/PaceStep // com.ditchoom.socket.testkit.echo/EchoPace.Adaptive.next|next(kotlin.time.Duration){}[0]
         final fun pathChanged(kotlin.time/Duration) // com.ditchoom.socket.testkit.echo/EchoPace.Adaptive.pathChanged|pathChanged(kotlin.time.Duration){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.testkit.echo/EchoPace.Adaptive.toString|toString(){}[0]
         final fun troubled(kotlin.time/Duration) // com.ditchoom.socket.testkit.echo/EchoPace.Adaptive.troubled|troubled(kotlin.time.Duration){}[0]
     }
 
@@ -314,9 +320,14 @@ sealed interface com.ditchoom.socket.testkit.echo/EchoPace { // com.ditchoom.soc
         final val schedule // com.ditchoom.socket.testkit.echo/EchoPace.Fixed.schedule|{}schedule[0]
             final fun <get-schedule>(): kotlin/String // com.ditchoom.socket.testkit.echo/EchoPace.Fixed.schedule.<get-schedule>|<get-schedule>(){}[0]
 
+        final fun component1(): kotlin.time/Duration // com.ditchoom.socket.testkit.echo/EchoPace.Fixed.component1|component1(){}[0]
         final fun connected(kotlin.time/Duration) // com.ditchoom.socket.testkit.echo/EchoPace.Fixed.connected|connected(kotlin.time.Duration){}[0]
+        final fun copy(kotlin.time/Duration = ...): com.ditchoom.socket.testkit.echo/EchoPace.Fixed // com.ditchoom.socket.testkit.echo/EchoPace.Fixed.copy|copy(kotlin.time.Duration){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.testkit.echo/EchoPace.Fixed.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.testkit.echo/EchoPace.Fixed.hashCode|hashCode(){}[0]
         final fun next(kotlin.time/Duration): com.ditchoom.socket.testkit.echo/PaceStep // com.ditchoom.socket.testkit.echo/EchoPace.Fixed.next|next(kotlin.time.Duration){}[0]
         final fun pathChanged(kotlin.time/Duration) // com.ditchoom.socket.testkit.echo/EchoPace.Fixed.pathChanged|pathChanged(kotlin.time.Duration){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.testkit.echo/EchoPace.Fixed.toString|toString(){}[0]
         final fun troubled(kotlin.time/Duration) // com.ditchoom.socket.testkit.echo/EchoPace.Fixed.troubled|troubled(kotlin.time.Duration){}[0]
     }
 
@@ -978,6 +989,10 @@ sealed interface com.ditchoom.socket.testkit.flight/EvidenceWritten { // com.dit
             final fun <get-note>(): kotlin/String // com.ditchoom.socket.testkit.flight/EvidenceWritten.Files.note.<get-note>|<get-note>(){}[0]
         final val paths // com.ditchoom.socket.testkit.flight/EvidenceWritten.Files.paths|{}paths[0]
             final fun <get-paths>(): kotlin.collections/List<kotlin/String> // com.ditchoom.socket.testkit.flight/EvidenceWritten.Files.paths.<get-paths>|<get-paths>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.testkit.flight/EvidenceWritten.Files.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.testkit.flight/EvidenceWritten.Files.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.testkit.flight/EvidenceWritten.Files.toString|toString(){}[0]
     }
 
     final class Unwritable : com.ditchoom.socket.testkit.flight/EvidenceWritten { // com.ditchoom.socket.testkit.flight/EvidenceWritten.Unwritable|null[0]
@@ -985,6 +1000,11 @@ sealed interface com.ditchoom.socket.testkit.flight/EvidenceWritten { // com.dit
             final fun <get-directory>(): kotlin/String // com.ditchoom.socket.testkit.flight/EvidenceWritten.Unwritable.directory.<get-directory>|<get-directory>(){}[0]
         final val note // com.ditchoom.socket.testkit.flight/EvidenceWritten.Unwritable.note|{}note[0]
             final fun <get-note>(): kotlin/String // com.ditchoom.socket.testkit.flight/EvidenceWritten.Unwritable.note.<get-note>|<get-note>(){}[0]
+
+        final fun component1(): kotlin/String // com.ditchoom.socket.testkit.flight/EvidenceWritten.Unwritable.component1|component1(){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.testkit.flight/EvidenceWritten.Unwritable.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.testkit.flight/EvidenceWritten.Unwritable.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.testkit.flight/EvidenceWritten.Unwritable.toString|toString(){}[0]
     }
 
     final object NoConnections : com.ditchoom.socket.testkit.flight/EvidenceWritten { // com.ditchoom.socket.testkit.flight/EvidenceWritten.NoConnections|null[0]

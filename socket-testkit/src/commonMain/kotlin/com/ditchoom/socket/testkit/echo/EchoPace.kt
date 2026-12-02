@@ -41,7 +41,7 @@ public sealed interface EchoPace {
     public fun pathChanged(at: Duration)
 
     /** The rate never changes: the probes' behaviour before adaptive pacing, and every scripted test's. */
-    public class Fixed(
+    public data class Fixed(
         public val interval: Duration,
     ) : EchoPace {
         override val schedule: String get() = "intervalMs=${interval.inWholeMilliseconds}"
@@ -65,7 +65,7 @@ public sealed interface EchoPace {
      * One per lane, all reading the one [device]. Only the lane's own loop calls [next], so the
      * pace's state needs no lock; the device signals are written from platform callbacks.
      */
-    public class Adaptive(
+    public data class Adaptive(
         private val device: DeviceSignals,
         public val fast: Duration = 250.milliseconds,
         public val idle: Duration = 5.seconds,

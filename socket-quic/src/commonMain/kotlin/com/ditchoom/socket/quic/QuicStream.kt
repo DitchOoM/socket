@@ -97,7 +97,7 @@ sealed interface StreamSend {
          * [awaitRoom] and send the rest, or stop. The queue empties as the peer's flow control and the congestion
          * window let the connection send.
          */
-        class WindowFull(
+        data class WindowFull(
             private val room: StreamRoomWait,
         ) : NotSent {
             /**
@@ -114,14 +114,14 @@ sealed interface StreamSend {
         data object Finished : Over
 
         /** The peer asked this side to stop sending, with [code] (STOP_SENDING). */
-        class PeerStopped(
+        data class PeerStopped(
             val code: QuicAppErrorCode,
         ) : Over {
             override fun toString(): String = "PeerStopped($code)"
         }
 
         /** The connection ended, or passed its close point, with [end]. */
-        class ConnectionEnded(
+        data class ConnectionEnded(
             val end: QuicConnectionEnd,
         ) : Over {
             override fun toString(): String = "ConnectionEnded($end)"
@@ -138,7 +138,7 @@ sealed interface StreamRoom {
     data object DeadlinePassed : StreamRoom
 
     /** The direction is over, as [why] says. */
-    class Over(
+    data class Over(
         val why: StreamSend.NotSent.Over,
     ) : StreamRoom {
         override fun toString(): String = "Over($why)"
@@ -188,7 +188,7 @@ sealed interface StreamReceive {
         data object NotReplaySafe : NotReceiving
 
         /** The stream gives no more, as [end] says. */
-        class Ended(
+        data class Ended(
             val end: ScopedRead.End,
         ) : NotReceiving {
             override fun toString(): String = "Ended($end)"
@@ -295,14 +295,14 @@ sealed interface StreamWrite {
     /** Not everything was taken, and the sending direction is over. */
     sealed interface NotWritten : StreamWrite {
         /** The peer asked this side to stop sending, with [code] (STOP_SENDING). */
-        class PeerStopped(
+        data class PeerStopped(
             val code: QuicAppErrorCode,
         ) : NotWritten {
             override fun toString(): String = "PeerStopped($code)"
         }
 
         /** The connection ended, or passed its close point, with [end]. */
-        class ConnectionEnded(
+        data class ConnectionEnded(
             val end: QuicConnectionEnd,
         ) : NotWritten {
             override fun toString(): String = "ConnectionEnded($end)"
@@ -312,7 +312,7 @@ sealed interface StreamWrite {
          * The write's deadline passed after the QUIC stack took [bytesTaken] bytes of it. The direction was reset, so the
          * peer never reads the part as the whole.
          */
-        class DeadlinePassed(
+        data class DeadlinePassed(
             val bytesTaken: Long,
         ) : NotWritten {
             override fun toString(): String = "DeadlinePassed($bytesTaken)"

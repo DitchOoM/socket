@@ -97,7 +97,7 @@ sealed interface QuicResumption {
      * Resuming still skips the certificate exchange. The connection offers [QuicOptions.alpnProtocols],
      * as any other connection does — nothing is written before the protocol is negotiated.
      */
-    class Resume(
+    data class Resume(
         val ticket: QuicSessionTicket,
     ) : QuicResumption
 
@@ -150,7 +150,7 @@ sealed interface QuicResumption {
      * This is the local half of the replay warning above: what is written here must be safe for the
      * server to act on more than once, and racing is one of the ways that happens.
      */
-    class ResumeWithEarlyData(
+    data class ResumeWithEarlyData(
         val ticket: QuicSessionTicket,
         val write: suspend QuicEarlyDataScope.() -> Unit,
     ) : QuicResumption

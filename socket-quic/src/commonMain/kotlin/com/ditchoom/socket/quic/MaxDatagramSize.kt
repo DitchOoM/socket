@@ -1,7 +1,5 @@
 package com.ditchoom.socket.quic
 
-import kotlin.jvm.JvmInline
-
 /**
  * Result of [QuicScope.maxDatagramSize]. Sealed instead of a nullable `Int?` so the
  * "datagrams unavailable" case is explicit and a `when` forces callers to handle it —
@@ -9,8 +7,7 @@ import kotlin.jvm.JvmInline
  */
 sealed interface MaxDatagramSize {
     /** A datagram of up to [bytes] can be sent right now. Tracks the current path MTU. */
-    @JvmInline
-    value class Bytes(
+    data class Bytes(
         val bytes: Int,
     ) : MaxDatagramSize {
         init {

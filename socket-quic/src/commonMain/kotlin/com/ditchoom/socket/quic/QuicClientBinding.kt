@@ -53,7 +53,7 @@ public sealed interface QuicClientBinding {
      *   `:socket-udp`'s `AddressedDatagramChannel.demultiplex()`. It must deliver only
      *   QUIC-classified datagrams; classifying them is the demultiplexer's job, not this one's.
      */
-    public class Shared(
+    public data class Shared(
         public val channel: AddressedDatagramChannel,
     ) : QuicClientBinding
 }

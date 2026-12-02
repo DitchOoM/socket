@@ -32,7 +32,7 @@ sealed interface DatagramSend {
          * still copying their datagrams, with none queued to evict; more sends copying at once than the engine keeps
          * spare memory slots for (64); or the queue's next cell still being emptied by the connection.
          */
-        class QueueFull(
+        data class QueueFull(
             private val room: DatagramRoomWait,
         ) : NotSent {
             /**

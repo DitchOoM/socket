@@ -18,14 +18,14 @@ class Http3TransportException(
 /** Why a QUIC operation HTTP/3 made did not complete. */
 sealed interface Http3TransportFailure {
     /** The QUIC connection ended, as [end] says, before the operation completed. */
-    class ConnectionEnded(
+    data class ConnectionEnded(
         val end: QuicConnectionEnd,
     ) : Http3TransportFailure {
         override fun toString(): String = "ConnectionEnded($end)"
     }
 
     /** The peer asked this side to stop sending on [streamId], with [code] (STOP_SENDING). */
-    class PeerStopped(
+    data class PeerStopped(
         val streamId: Http3StreamId,
         val code: QuicAppErrorCode,
     ) : Http3TransportFailure {
@@ -33,7 +33,7 @@ sealed interface Http3TransportFailure {
     }
 
     /** No bytes arrived on [streamId] within [deadline]; the stream is still open. */
-    class ReadDeadlinePassed(
+    data class ReadDeadlinePassed(
         val streamId: Http3StreamId,
         val deadline: Duration,
     ) : Http3TransportFailure {
@@ -44,7 +44,7 @@ sealed interface Http3TransportFailure {
      * A write on [streamId] passed its deadline after the QUIC stack took [bytesTaken] bytes of it; the sending
      * direction was reset, so the peer never reads the part as the whole.
      */
-    class WriteDeadlinePassed(
+    data class WriteDeadlinePassed(
         val streamId: Http3StreamId,
         val bytesTaken: Long,
     ) : Http3TransportFailure {
@@ -52,14 +52,14 @@ sealed interface Http3TransportFailure {
     }
 
     /** A read on [streamId] after this side stopped reading it (STOP_SENDING) or reset it: nothing more is read. */
-    class ReadingStopped(
+    data class ReadingStopped(
         val streamId: Http3StreamId,
     ) : Http3TransportFailure {
         override fun toString(): String = "ReadingStopped(${streamId.id})"
     }
 
     /** QUIC refused a read on [streamId] as [error] says: another read was out on the stream, say. */
-    class ReadRefused(
+    data class ReadRefused(
         val streamId: Http3StreamId,
         val error: QuicStreamReadError,
     ) : Http3TransportFailure {

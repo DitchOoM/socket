@@ -1018,6 +1018,10 @@ sealed interface com.ditchoom.socket.http3/Http3TransportFailure { // com.ditcho
         final val end // com.ditchoom.socket.http3/Http3TransportFailure.ConnectionEnded.end|{}end[0]
             final fun <get-end>(): com.ditchoom.socket.quic/QuicConnectionEnd // com.ditchoom.socket.http3/Http3TransportFailure.ConnectionEnded.end.<get-end>|<get-end>(){}[0]
 
+        final fun component1(): com.ditchoom.socket.quic/QuicConnectionEnd // com.ditchoom.socket.http3/Http3TransportFailure.ConnectionEnded.component1|component1(){}[0]
+        final fun copy(com.ditchoom.socket.quic/QuicConnectionEnd = ...): com.ditchoom.socket.http3/Http3TransportFailure.ConnectionEnded // com.ditchoom.socket.http3/Http3TransportFailure.ConnectionEnded.copy|copy(com.ditchoom.socket.quic.QuicConnectionEnd){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.http3/Http3TransportFailure.ConnectionEnded.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.http3/Http3TransportFailure.ConnectionEnded.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.socket.http3/Http3TransportFailure.ConnectionEnded.toString|toString(){}[0]
     }
 
@@ -1029,6 +1033,11 @@ sealed interface com.ditchoom.socket.http3/Http3TransportFailure { // com.ditcho
         final val streamId // com.ditchoom.socket.http3/Http3TransportFailure.PeerStopped.streamId|{}streamId[0]
             final fun <get-streamId>(): com.ditchoom.socket.http3.codec/Http3StreamId // com.ditchoom.socket.http3/Http3TransportFailure.PeerStopped.streamId.<get-streamId>|<get-streamId>(){}[0]
 
+        final fun component1(): com.ditchoom.socket.http3.codec/Http3StreamId // com.ditchoom.socket.http3/Http3TransportFailure.PeerStopped.component1|component1(){}[0]
+        final fun component2(): com.ditchoom.socket.quic/QuicAppErrorCode // com.ditchoom.socket.http3/Http3TransportFailure.PeerStopped.component2|component2(){}[0]
+        final fun copy(com.ditchoom.socket.http3.codec/Http3StreamId = ..., com.ditchoom.socket.quic/QuicAppErrorCode = ...): com.ditchoom.socket.http3/Http3TransportFailure.PeerStopped // com.ditchoom.socket.http3/Http3TransportFailure.PeerStopped.copy|copy(com.ditchoom.socket.http3.codec.Http3StreamId;com.ditchoom.socket.quic.QuicAppErrorCode){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.http3/Http3TransportFailure.PeerStopped.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.http3/Http3TransportFailure.PeerStopped.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.socket.http3/Http3TransportFailure.PeerStopped.toString|toString(){}[0]
     }
 
@@ -1040,6 +1049,11 @@ sealed interface com.ditchoom.socket.http3/Http3TransportFailure { // com.ditcho
         final val streamId // com.ditchoom.socket.http3/Http3TransportFailure.ReadDeadlinePassed.streamId|{}streamId[0]
             final fun <get-streamId>(): com.ditchoom.socket.http3.codec/Http3StreamId // com.ditchoom.socket.http3/Http3TransportFailure.ReadDeadlinePassed.streamId.<get-streamId>|<get-streamId>(){}[0]
 
+        final fun component1(): com.ditchoom.socket.http3.codec/Http3StreamId // com.ditchoom.socket.http3/Http3TransportFailure.ReadDeadlinePassed.component1|component1(){}[0]
+        final fun component2(): kotlin.time/Duration // com.ditchoom.socket.http3/Http3TransportFailure.ReadDeadlinePassed.component2|component2(){}[0]
+        final fun copy(com.ditchoom.socket.http3.codec/Http3StreamId = ..., kotlin.time/Duration = ...): com.ditchoom.socket.http3/Http3TransportFailure.ReadDeadlinePassed // com.ditchoom.socket.http3/Http3TransportFailure.ReadDeadlinePassed.copy|copy(com.ditchoom.socket.http3.codec.Http3StreamId;kotlin.time.Duration){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.http3/Http3TransportFailure.ReadDeadlinePassed.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.http3/Http3TransportFailure.ReadDeadlinePassed.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.socket.http3/Http3TransportFailure.ReadDeadlinePassed.toString|toString(){}[0]
     }
 
@@ -1051,6 +1065,11 @@ sealed interface com.ditchoom.socket.http3/Http3TransportFailure { // com.ditcho
         final val streamId // com.ditchoom.socket.http3/Http3TransportFailure.ReadRefused.streamId|{}streamId[0]
             final fun <get-streamId>(): com.ditchoom.socket.http3.codec/Http3StreamId // com.ditchoom.socket.http3/Http3TransportFailure.ReadRefused.streamId.<get-streamId>|<get-streamId>(){}[0]
 
+        final fun component1(): com.ditchoom.socket.http3.codec/Http3StreamId // com.ditchoom.socket.http3/Http3TransportFailure.ReadRefused.component1|component1(){}[0]
+        final fun component2(): com.ditchoom.socket.quic/QuicStreamReadError // com.ditchoom.socket.http3/Http3TransportFailure.ReadRefused.component2|component2(){}[0]
+        final fun copy(com.ditchoom.socket.http3.codec/Http3StreamId = ..., com.ditchoom.socket.quic/QuicStreamReadError = ...): com.ditchoom.socket.http3/Http3TransportFailure.ReadRefused // com.ditchoom.socket.http3/Http3TransportFailure.ReadRefused.copy|copy(com.ditchoom.socket.http3.codec.Http3StreamId;com.ditchoom.socket.quic.QuicStreamReadError){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.http3/Http3TransportFailure.ReadRefused.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.http3/Http3TransportFailure.ReadRefused.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.socket.http3/Http3TransportFailure.ReadRefused.toString|toString(){}[0]
     }
 
@@ -1060,6 +1079,10 @@ sealed interface com.ditchoom.socket.http3/Http3TransportFailure { // com.ditcho
         final val streamId // com.ditchoom.socket.http3/Http3TransportFailure.ReadingStopped.streamId|{}streamId[0]
             final fun <get-streamId>(): com.ditchoom.socket.http3.codec/Http3StreamId // com.ditchoom.socket.http3/Http3TransportFailure.ReadingStopped.streamId.<get-streamId>|<get-streamId>(){}[0]
 
+        final fun component1(): com.ditchoom.socket.http3.codec/Http3StreamId // com.ditchoom.socket.http3/Http3TransportFailure.ReadingStopped.component1|component1(){}[0]
+        final fun copy(com.ditchoom.socket.http3.codec/Http3StreamId = ...): com.ditchoom.socket.http3/Http3TransportFailure.ReadingStopped // com.ditchoom.socket.http3/Http3TransportFailure.ReadingStopped.copy|copy(com.ditchoom.socket.http3.codec.Http3StreamId){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.http3/Http3TransportFailure.ReadingStopped.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.http3/Http3TransportFailure.ReadingStopped.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.socket.http3/Http3TransportFailure.ReadingStopped.toString|toString(){}[0]
     }
 
@@ -1071,6 +1094,11 @@ sealed interface com.ditchoom.socket.http3/Http3TransportFailure { // com.ditcho
         final val streamId // com.ditchoom.socket.http3/Http3TransportFailure.WriteDeadlinePassed.streamId|{}streamId[0]
             final fun <get-streamId>(): com.ditchoom.socket.http3.codec/Http3StreamId // com.ditchoom.socket.http3/Http3TransportFailure.WriteDeadlinePassed.streamId.<get-streamId>|<get-streamId>(){}[0]
 
+        final fun component1(): com.ditchoom.socket.http3.codec/Http3StreamId // com.ditchoom.socket.http3/Http3TransportFailure.WriteDeadlinePassed.component1|component1(){}[0]
+        final fun component2(): kotlin/Long // com.ditchoom.socket.http3/Http3TransportFailure.WriteDeadlinePassed.component2|component2(){}[0]
+        final fun copy(com.ditchoom.socket.http3.codec/Http3StreamId = ..., kotlin/Long = ...): com.ditchoom.socket.http3/Http3TransportFailure.WriteDeadlinePassed // com.ditchoom.socket.http3/Http3TransportFailure.WriteDeadlinePassed.copy|copy(com.ditchoom.socket.http3.codec.Http3StreamId;kotlin.Long){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.http3/Http3TransportFailure.WriteDeadlinePassed.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.http3/Http3TransportFailure.WriteDeadlinePassed.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.socket.http3/Http3TransportFailure.WriteDeadlinePassed.toString|toString(){}[0]
     }
 
@@ -1088,6 +1116,10 @@ sealed interface com.ditchoom.socket.http3/WebTransportConnect { // com.ditchoom
         final val refusal // com.ditchoom.socket.http3/WebTransportConnect.Refused.refusal|{}refusal[0]
             final fun <get-refusal>(): com.ditchoom.socket.http3/WebTransportRefusal // com.ditchoom.socket.http3/WebTransportConnect.Refused.refusal.<get-refusal>|<get-refusal>(){}[0]
 
+        final fun component1(): com.ditchoom.socket.http3/WebTransportRefusal // com.ditchoom.socket.http3/WebTransportConnect.Refused.component1|component1(){}[0]
+        final fun copy(com.ditchoom.socket.http3/WebTransportRefusal = ...): com.ditchoom.socket.http3/WebTransportConnect.Refused // com.ditchoom.socket.http3/WebTransportConnect.Refused.copy|copy(com.ditchoom.socket.http3.WebTransportRefusal){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.http3/WebTransportConnect.Refused.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.http3/WebTransportConnect.Refused.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.socket.http3/WebTransportConnect.Refused.toString|toString(){}[0]
     }
 }

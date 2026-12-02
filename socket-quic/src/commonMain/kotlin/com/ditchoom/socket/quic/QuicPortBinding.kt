@@ -42,7 +42,7 @@ sealed interface QuicPortBinding {
      * short-header packets whose first byte lands in the DTLS and STUN ranges, and no demultiplexer
      * can classify those.
      */
-    class Shared(
+    data class Shared(
         val channel: AddressedDatagramChannel,
     ) : QuicPortBinding
 }
