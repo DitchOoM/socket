@@ -13,6 +13,9 @@ sources are read, both written by something this repository controls or the runn
     with each datagram addressed to our endpoint, and how many of the peer's datagrams a drop-list scenario
     (`droplist --drops_to_server=...`) dropped.
 
+Each connection's "qlog_end" says whether its qlog is "whole" or "truncated" (cut off mid-record, as a process that
+exits before the connection is freed leaves it); a truncated qlog's missing close, FIN or acknowledgement is unknown.
+
 Per connection the qlog also gives what the peer sent in the handshake spaces, how many contiguous Initial
 CRYPTO bytes arrived, when we last heard from it, how the connection ended, what was still in flight then, how
 many PTO expiries passed with nothing sent, the peer-opened streams that never received a FIN, the streams we answered and how fast, when our first stream data
@@ -88,6 +91,27 @@ def qlog_records(path):
                 continue
 
 
+QLOG_WHOLE, QLOG_TRUNCATED = "whole", "truncated"
+
+
+def qlog_end(path):
+    """Whether quiche wrote the qlog out: "whole" when its last record ends with a newline and parses, "truncated" when
+    the file stops mid-record or is empty (the process ended before the connection was freed, which is when quiche
+    flushes it). A truncated qlog's last events are missing: what it does not show (a close, a FIN, an acknowledgement)
+    is unknown, not absent."""
+    with open(path, "rb") as f:
+        text = f.read().decode(errors="replace")
+    records = [r.strip().lstrip("\x1e") for r in text.split("\n")]
+    records = [r for r in records if r]
+    if not text.endswith("\n") or not records:
+        return QLOG_TRUNCATED
+    try:
+        json.loads(records[-1])
+    except json.JSONDecodeError:
+        return QLOG_TRUNCATED
+    return QLOG_WHOLE
+
+
 def acked(ranges, packet_number):
     """Whether a qlog ACK frame's acked_ranges ([[n]] or [[low, high]] entries) cover packet_number."""
     return any(r and r[0] <= packet_number <= r[-1] for r in ranges)
@@ -106,6 +130,7 @@ def contiguous_end(ranges):
 def connection_facts(path, side):
     facts = {
         "qlog": os.path.basename(path),
+        "qlog_end": qlog_end(path),
         "local_initial_max_streams_bidi": 0,
         "remote_disable_active_migration": False,
         "remote_active_connection_id_limit": 0,
