@@ -53,6 +53,7 @@ import com.ditchoom.socket.testkit.trace.FlightEvidence
 import com.ditchoom.socket.testkit.trace.LoopStop
 import com.ditchoom.socket.testkit.trace.TraceEvent
 import com.ditchoom.socket.testkit.trace.TraceSink
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -318,41 +319,69 @@ class SharedClientLoopTests {
     fun aLoopWhosePassThrewFailsTheConnectPlacedOnItWithThatCauseAndIsReplaced() =
         recordedBlocking {
             skipOnMissingNativeLib(SharedClientLoopTests::class) {
-                withEchoServer { port ->
-                    val planted = IllegalStateException("planted in a pass")
-                    val starts =
-                        java.util.concurrent.atomic
-                            .AtomicInteger()
-                    // The first loop's first pass throws, and the loop has stopped before its placement is answered: the
-                    // connect placed on it meets a loop that ended, as a connect does that races a pass's failure.
-                    val loops =
-                        LoopSet(1, stack = testNetStack, starter = { loop, name ->
-                            val first = starts.getAndIncrement() == 0
-                            if (first) loop.port.submit(ThrowingWork(planted))
-                            startLoop(loop, name).also { if (first) awaitStopped(loop) }
-                        })
-                    try {
-                        val failure = assertFailsWith<CoreLoopsClosed> { withContext(Dispatchers.IO) { connect(port, loops) } }
-                        assertSame(planted, failure.cause, "the connect names why its loop ended")
-                        // The recorded body keeps the evidence; reading it releases it, so keeping starts again after.
-                        val recorded = FlightEvidence.release().filterIsInstance<EndedLoop>().single()
-                        FlightEvidence.keep()
-                        assertSame(planted, assertIs<LoopStop.PassFailed>(recorded.end).failure, "the recording names the cause")
+                withEchoServer { port -> passThrewFailsItsConnect(port) }
+            }
+        }
 
-                        val replaced = withContext(Dispatchers.IO) { connect(port, loops) }
-                        val payload = Random(7).nextBytes(PAYLOAD)
-                        assertContentEquals(
-                            payload,
-                            echoOver(replaced.connection.openStream(), payload),
-                            "a fresh loop serves the next connect",
-                        )
-                        replaced.connection.close(QuicError.NoError)
+    /**
+     * Forced order: a loop of another set stops while this test's evidence is kept, as an earlier test's closed set's
+     * loop does when its stop lands after the next test began; the recording read is still this test's own loop's.
+     */
+    @Test
+    fun aLoopOfAnotherSetThatStopsWhileEvidenceIsKeptIsNotReadAsThisTestsLoop() =
+        recordedBlocking {
+            skipOnMissingNativeLib(SharedClientLoopTests::class) {
+                withEchoServer { port ->
+                    val earlier = LoopSet(1, stack = testNetStack)
+                    try {
+                        withContext(Dispatchers.IO) { connect(port, earlier) }
                     } finally {
-                        loops.close()
+                        withTimeout(10.seconds) { earlier.stop().done.awaitAll() }
                     }
+                    passThrewFailsItsConnect(port)
                 }
             }
         }
+
+    private suspend fun passThrewFailsItsConnect(port: Int) {
+        val planted = IllegalStateException("planted in a pass")
+        val starts =
+            java.util.concurrent.atomic
+                .AtomicInteger()
+        val thrown = CompletableDeferred<String>()
+        // The first loop's first pass throws, and the loop has stopped before its placement is answered: the
+        // connect placed on it meets a loop that ended, as a connect does that races a pass's failure.
+        val loops =
+            LoopSet(1, stack = testNetStack, starter = { loop, name ->
+                val first = starts.getAndIncrement() == 0
+                if (first) {
+                    loop.port.submit(ThrowingWork(planted))
+                    thrown.complete(name)
+                }
+                startLoop(loop, name).also { if (first) awaitStopped(loop) }
+            })
+        try {
+            val failure = assertFailsWith<CoreLoopsClosed> { withContext(Dispatchers.IO) { connect(port, loops) } }
+            assertSame(planted, failure.cause, "the connect names why its loop ended")
+            // The recorded body keeps the evidence; reading it releases it, so keeping starts again after. The evidence
+            // is the process's: a loop of another set (an earlier test's, stopping late) may have ended into it too.
+            val name = thrown.await()
+            val recorded = FlightEvidence.release().filterIsInstance<EndedLoop>().single { it.name == name }
+            FlightEvidence.keep()
+            assertSame(planted, assertIs<LoopStop.PassFailed>(recorded.end).failure, "the recording names the cause")
+
+            val replaced = withContext(Dispatchers.IO) { connect(port, loops) }
+            val payload = Random(7).nextBytes(PAYLOAD)
+            assertContentEquals(
+                payload,
+                echoOver(replaced.connection.openStream(), payload),
+                "a fresh loop serves the next connect",
+            )
+            replaced.connection.close(QuicError.NoError)
+        } finally {
+            loops.close()
+        }
+    }
 
     @Test
     fun aConnectionThatEndsLeavesItsLoopAndIsNotPlacedAgainstIt() =
