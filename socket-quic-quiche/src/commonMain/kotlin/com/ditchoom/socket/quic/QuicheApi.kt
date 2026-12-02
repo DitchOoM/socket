@@ -1166,7 +1166,7 @@ sealed interface QuichePeerClose {
 
     /** The peer closed with a transport [error] (type 0x1c), blaming [frame], with a reason phrase [reasonLength] bytes long. */
     data class Transport(
-        val error: QuicError,
+        val error: QuicTransportError,
         val frame: QuicCloseFrameType,
         val reasonLength: Int,
     ) : QuichePeerClose

@@ -375,7 +375,8 @@ internal class StubQuicheApi(
         for (i in 0 until minOf(reason.size, reasonCapacity)) UnsafeMemory.putByte(reasonOut + i, reason[i])
         return when (error) {
             is QuicError.ApplicationError -> QuichePeerClose.Application(QuicAppErrorCode(error.applicationCode), reason.size)
-            else -> QuichePeerClose.Transport(error, peerCloseFrame, reason.size)
+            is QuicTransportError -> QuichePeerClose.Transport(error, peerCloseFrame, reason.size)
+            else -> error("a peer closes with a transport or an application error, not $error")
         }
     }
 

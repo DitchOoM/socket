@@ -1398,15 +1398,15 @@ public final class com/ditchoom/socket/quic/QuicConnectionEnd$ByPeerApplication 
 }
 
 public final class com/ditchoom/socket/quic/QuicConnectionEnd$ByPeerTransport : com/ditchoom/socket/quic/QuicConnectionEnd {
-	public fun <init> (Lcom/ditchoom/socket/quic/QuicError;Lcom/ditchoom/socket/quic/QuicCloseFrameType;Ljava/lang/String;)V
-	public synthetic fun <init> (Lcom/ditchoom/socket/quic/QuicError;Lcom/ditchoom/socket/quic/QuicCloseFrameType;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Lcom/ditchoom/socket/quic/QuicError;
+	public fun <init> (Lcom/ditchoom/socket/quic/QuicTransportError;Lcom/ditchoom/socket/quic/QuicCloseFrameType;Ljava/lang/String;)V
+	public synthetic fun <init> (Lcom/ditchoom/socket/quic/QuicTransportError;Lcom/ditchoom/socket/quic/QuicCloseFrameType;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Lcom/ditchoom/socket/quic/QuicTransportError;
 	public final fun component2 ()Lcom/ditchoom/socket/quic/QuicCloseFrameType;
 	public final fun component3 ()Ljava/lang/String;
-	public final fun copy (Lcom/ditchoom/socket/quic/QuicError;Lcom/ditchoom/socket/quic/QuicCloseFrameType;Ljava/lang/String;)Lcom/ditchoom/socket/quic/QuicConnectionEnd$ByPeerTransport;
-	public static synthetic fun copy$default (Lcom/ditchoom/socket/quic/QuicConnectionEnd$ByPeerTransport;Lcom/ditchoom/socket/quic/QuicError;Lcom/ditchoom/socket/quic/QuicCloseFrameType;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/socket/quic/QuicConnectionEnd$ByPeerTransport;
+	public final fun copy (Lcom/ditchoom/socket/quic/QuicTransportError;Lcom/ditchoom/socket/quic/QuicCloseFrameType;Ljava/lang/String;)Lcom/ditchoom/socket/quic/QuicConnectionEnd$ByPeerTransport;
+	public static synthetic fun copy$default (Lcom/ditchoom/socket/quic/QuicConnectionEnd$ByPeerTransport;Lcom/ditchoom/socket/quic/QuicTransportError;Lcom/ditchoom/socket/quic/QuicCloseFrameType;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/socket/quic/QuicConnectionEnd$ByPeerTransport;
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getError ()Lcom/ditchoom/socket/quic/QuicError;
+	public final fun getError ()Lcom/ditchoom/socket/quic/QuicTransportError;
 	public final fun getFrame ()Lcom/ditchoom/socket/quic/QuicCloseFrameType;
 	public final fun getReason ()Ljava/lang/String;
 	public fun hashCode ()I
@@ -1886,7 +1886,7 @@ public abstract interface class com/ditchoom/socket/quic/QuicError : com/ditchoo
 	public abstract fun getCode ()J
 }
 
-public final class com/ditchoom/socket/quic/QuicError$AeadLimitReached : com/ditchoom/socket/quic/QuicError {
+public final class com/ditchoom/socket/quic/QuicError$AeadLimitReached : com/ditchoom/socket/quic/QuicTransportError {
 	public static final field INSTANCE Lcom/ditchoom/socket/quic/QuicError$AeadLimitReached;
 	public fun describe ()Ljava/lang/String;
 	public fun equals (Ljava/lang/Object;)Z
@@ -1909,10 +1909,10 @@ public final class com/ditchoom/socket/quic/QuicError$ApplicationError : com/dit
 }
 
 public final class com/ditchoom/socket/quic/QuicError$Companion {
-	public final fun fromTransportCode (J)Lcom/ditchoom/socket/quic/QuicError;
+	public final fun fromTransportCode (J)Lcom/ditchoom/socket/quic/QuicTransportError;
 }
 
-public final class com/ditchoom/socket/quic/QuicError$ConnectionIdLimitError : com/ditchoom/socket/quic/QuicError {
+public final class com/ditchoom/socket/quic/QuicError$ConnectionIdLimitError : com/ditchoom/socket/quic/QuicTransportError {
 	public static final field INSTANCE Lcom/ditchoom/socket/quic/QuicError$ConnectionIdLimitError;
 	public fun describe ()Ljava/lang/String;
 	public fun equals (Ljava/lang/Object;)Z
@@ -1921,7 +1921,7 @@ public final class com/ditchoom/socket/quic/QuicError$ConnectionIdLimitError : c
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/socket/quic/QuicError$ConnectionRefused : com/ditchoom/socket/quic/QuicError {
+public final class com/ditchoom/socket/quic/QuicError$ConnectionRefused : com/ditchoom/socket/quic/QuicTransportError {
 	public static final field INSTANCE Lcom/ditchoom/socket/quic/QuicError$ConnectionRefused;
 	public fun describe ()Ljava/lang/String;
 	public fun equals (Ljava/lang/Object;)Z
@@ -1930,7 +1930,7 @@ public final class com/ditchoom/socket/quic/QuicError$ConnectionRefused : com/di
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/socket/quic/QuicError$CryptoBufferExceeded : com/ditchoom/socket/quic/QuicError {
+public final class com/ditchoom/socket/quic/QuicError$CryptoBufferExceeded : com/ditchoom/socket/quic/QuicTransportError {
 	public fun <init> (Ljava/lang/String;)V
 	public final fun component1 ()Ljava/lang/String;
 	public final fun copy (Ljava/lang/String;)Lcom/ditchoom/socket/quic/QuicError$CryptoBufferExceeded;
@@ -1943,7 +1943,7 @@ public final class com/ditchoom/socket/quic/QuicError$CryptoBufferExceeded : com
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/socket/quic/QuicError$CryptoError : com/ditchoom/socket/quic/QuicError {
+public final class com/ditchoom/socket/quic/QuicError$CryptoError : com/ditchoom/socket/quic/QuicTransportError {
 	public fun <init> (I)V
 	public final fun component1 ()I
 	public final fun copy (I)Lcom/ditchoom/socket/quic/QuicError$CryptoError;
@@ -1960,7 +1960,7 @@ public final class com/ditchoom/socket/quic/QuicError$DefaultImpls {
 	public static fun describe (Lcom/ditchoom/socket/quic/QuicError;)Ljava/lang/String;
 }
 
-public final class com/ditchoom/socket/quic/QuicError$FinalSizeError : com/ditchoom/socket/quic/QuicError {
+public final class com/ditchoom/socket/quic/QuicError$FinalSizeError : com/ditchoom/socket/quic/QuicTransportError {
 	public static final field INSTANCE Lcom/ditchoom/socket/quic/QuicError$FinalSizeError;
 	public fun describe ()Ljava/lang/String;
 	public fun equals (Ljava/lang/Object;)Z
@@ -1969,7 +1969,7 @@ public final class com/ditchoom/socket/quic/QuicError$FinalSizeError : com/ditch
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/socket/quic/QuicError$FlowControlError : com/ditchoom/socket/quic/QuicError {
+public final class com/ditchoom/socket/quic/QuicError$FlowControlError : com/ditchoom/socket/quic/QuicTransportError {
 	public static final field INSTANCE Lcom/ditchoom/socket/quic/QuicError$FlowControlError;
 	public fun describe ()Ljava/lang/String;
 	public fun equals (Ljava/lang/Object;)Z
@@ -1978,7 +1978,7 @@ public final class com/ditchoom/socket/quic/QuicError$FlowControlError : com/dit
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/socket/quic/QuicError$FrameEncodingError : com/ditchoom/socket/quic/QuicError {
+public final class com/ditchoom/socket/quic/QuicError$FrameEncodingError : com/ditchoom/socket/quic/QuicTransportError {
 	public static final field INSTANCE Lcom/ditchoom/socket/quic/QuicError$FrameEncodingError;
 	public fun describe ()Ljava/lang/String;
 	public fun equals (Ljava/lang/Object;)Z
@@ -2009,7 +2009,7 @@ public final class com/ditchoom/socket/quic/QuicError$IdleTimeout : com/ditchoom
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/socket/quic/QuicError$InternalError : com/ditchoom/socket/quic/QuicError {
+public final class com/ditchoom/socket/quic/QuicError$InternalError : com/ditchoom/socket/quic/QuicTransportError {
 	public fun <init> (Ljava/lang/String;)V
 	public final fun component1 ()Ljava/lang/String;
 	public final fun copy (Ljava/lang/String;)Lcom/ditchoom/socket/quic/QuicError$InternalError;
@@ -2022,7 +2022,7 @@ public final class com/ditchoom/socket/quic/QuicError$InternalError : com/ditcho
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/socket/quic/QuicError$InvalidToken : com/ditchoom/socket/quic/QuicError {
+public final class com/ditchoom/socket/quic/QuicError$InvalidToken : com/ditchoom/socket/quic/QuicTransportError {
 	public static final field INSTANCE Lcom/ditchoom/socket/quic/QuicError$InvalidToken;
 	public fun describe ()Ljava/lang/String;
 	public fun equals (Ljava/lang/Object;)Z
@@ -2031,7 +2031,7 @@ public final class com/ditchoom/socket/quic/QuicError$InvalidToken : com/ditchoo
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/socket/quic/QuicError$KeyUpdateError : com/ditchoom/socket/quic/QuicError {
+public final class com/ditchoom/socket/quic/QuicError$KeyUpdateError : com/ditchoom/socket/quic/QuicTransportError {
 	public static final field INSTANCE Lcom/ditchoom/socket/quic/QuicError$KeyUpdateError;
 	public fun describe ()Ljava/lang/String;
 	public fun equals (Ljava/lang/Object;)Z
@@ -2040,7 +2040,7 @@ public final class com/ditchoom/socket/quic/QuicError$KeyUpdateError : com/ditch
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/socket/quic/QuicError$NoError : com/ditchoom/socket/quic/QuicError {
+public final class com/ditchoom/socket/quic/QuicError$NoError : com/ditchoom/socket/quic/QuicTransportError {
 	public static final field INSTANCE Lcom/ditchoom/socket/quic/QuicError$NoError;
 	public fun describe ()Ljava/lang/String;
 	public fun equals (Ljava/lang/Object;)Z
@@ -2049,7 +2049,7 @@ public final class com/ditchoom/socket/quic/QuicError$NoError : com/ditchoom/soc
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/socket/quic/QuicError$NoViablePath : com/ditchoom/socket/quic/QuicError {
+public final class com/ditchoom/socket/quic/QuicError$NoViablePath : com/ditchoom/socket/quic/QuicTransportError {
 	public static final field INSTANCE Lcom/ditchoom/socket/quic/QuicError$NoViablePath;
 	public fun describe ()Ljava/lang/String;
 	public fun equals (Ljava/lang/Object;)Z
@@ -2080,7 +2080,7 @@ public final class com/ditchoom/socket/quic/QuicError$ProcessingFailed : com/dit
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/socket/quic/QuicError$ProtocolViolation : com/ditchoom/socket/quic/QuicError {
+public final class com/ditchoom/socket/quic/QuicError$ProtocolViolation : com/ditchoom/socket/quic/QuicTransportError {
 	public static final field INSTANCE Lcom/ditchoom/socket/quic/QuicError$ProtocolViolation;
 	public fun describe ()Ljava/lang/String;
 	public fun equals (Ljava/lang/Object;)Z
@@ -2111,7 +2111,7 @@ public final class com/ditchoom/socket/quic/QuicError$ServerStoppedBeforeCloseSe
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/socket/quic/QuicError$StreamLimitError : com/ditchoom/socket/quic/QuicError {
+public final class com/ditchoom/socket/quic/QuicError$StreamLimitError : com/ditchoom/socket/quic/QuicTransportError {
 	public static final field INSTANCE Lcom/ditchoom/socket/quic/QuicError$StreamLimitError;
 	public fun describe ()Ljava/lang/String;
 	public fun equals (Ljava/lang/Object;)Z
@@ -2120,7 +2120,7 @@ public final class com/ditchoom/socket/quic/QuicError$StreamLimitError : com/dit
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/socket/quic/QuicError$StreamStateError : com/ditchoom/socket/quic/QuicError {
+public final class com/ditchoom/socket/quic/QuicError$StreamStateError : com/ditchoom/socket/quic/QuicTransportError {
 	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1-2h5TKLY ()J
 	public final fun copy-K_xu_kM (J)Lcom/ditchoom/socket/quic/QuicError$StreamStateError;
@@ -2133,7 +2133,7 @@ public final class com/ditchoom/socket/quic/QuicError$StreamStateError : com/dit
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/socket/quic/QuicError$TransportApplicationError : com/ditchoom/socket/quic/QuicError {
+public final class com/ditchoom/socket/quic/QuicError$TransportApplicationError : com/ditchoom/socket/quic/QuicTransportError {
 	public static final field INSTANCE Lcom/ditchoom/socket/quic/QuicError$TransportApplicationError;
 	public fun describe ()Ljava/lang/String;
 	public fun equals (Ljava/lang/Object;)Z
@@ -2142,7 +2142,7 @@ public final class com/ditchoom/socket/quic/QuicError$TransportApplicationError 
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/socket/quic/QuicError$TransportParameterError : com/ditchoom/socket/quic/QuicError {
+public final class com/ditchoom/socket/quic/QuicError$TransportParameterError : com/ditchoom/socket/quic/QuicTransportError {
 	public fun <init> (Ljava/lang/String;)V
 	public final fun component1 ()Ljava/lang/String;
 	public final fun copy (Ljava/lang/String;)Lcom/ditchoom/socket/quic/QuicError$TransportParameterError;
@@ -2155,7 +2155,7 @@ public final class com/ditchoom/socket/quic/QuicError$TransportParameterError : 
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/socket/quic/QuicError$UnknownTransport : com/ditchoom/socket/quic/QuicError {
+public final class com/ditchoom/socket/quic/QuicError$UnknownTransport : com/ditchoom/socket/quic/QuicTransportError {
 	public fun <init> (J)V
 	public final fun component1 ()J
 	public final fun copy (J)Lcom/ditchoom/socket/quic/QuicError$UnknownTransport;
@@ -3213,6 +3213,13 @@ public final class com/ditchoom/socket/quic/QuicTlsConfig {
 	public final fun getSessionTicketKeys ()Lcom/ditchoom/socket/quic/QuicSessionTicketKeys;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/socket/quic/QuicTransportError : com/ditchoom/socket/quic/QuicError {
+}
+
+public final class com/ditchoom/socket/quic/QuicTransportError$DefaultImpls {
+	public static fun describe (Lcom/ditchoom/socket/quic/QuicTransportError;)Ljava/lang/String;
 }
 
 public abstract interface class com/ditchoom/socket/quic/QuicUnreadAtClose {

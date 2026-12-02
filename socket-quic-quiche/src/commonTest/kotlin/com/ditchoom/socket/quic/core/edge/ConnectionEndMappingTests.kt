@@ -29,7 +29,6 @@ import com.ditchoom.socket.quic.core.udp.SocketFault
 import com.ditchoom.socket.quic.core.udp.Thrown
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
@@ -229,10 +228,5 @@ class ConnectionEndMappingTests {
         val close = ConnEnd.ByPeerApplication(QuicAppErrorCode(0xBEEF), "bye")
         assertEquals(QuicConnectionEnd.ByPeerApplication(QuicAppErrorCode(0xBEEF), "bye"), publicEndOf(close))
         assertEquals(QuicCloseReason.ByPeer(QuicError.ApplicationError(0xBEEF)), closeReasonOf(close))
-    }
-
-    @Test
-    fun anApplicationErrorCannotBeATransportClose() {
-        assertFailsWith<IllegalArgumentException> { QuicConnectionEnd.ByPeerTransport(QuicError.ApplicationError(7)) }
     }
 }

@@ -814,14 +814,14 @@ public final class com/ditchoom/socket/quic/QuichePeerClose$NotClosed : com/ditc
 }
 
 public final class com/ditchoom/socket/quic/QuichePeerClose$Transport : com/ditchoom/socket/quic/QuichePeerClose {
-	public fun <init> (Lcom/ditchoom/socket/quic/QuicError;Lcom/ditchoom/socket/quic/QuicCloseFrameType;I)V
-	public final fun component1 ()Lcom/ditchoom/socket/quic/QuicError;
+	public fun <init> (Lcom/ditchoom/socket/quic/QuicTransportError;Lcom/ditchoom/socket/quic/QuicCloseFrameType;I)V
+	public final fun component1 ()Lcom/ditchoom/socket/quic/QuicTransportError;
 	public final fun component2 ()Lcom/ditchoom/socket/quic/QuicCloseFrameType;
 	public final fun component3 ()I
-	public final fun copy (Lcom/ditchoom/socket/quic/QuicError;Lcom/ditchoom/socket/quic/QuicCloseFrameType;I)Lcom/ditchoom/socket/quic/QuichePeerClose$Transport;
-	public static synthetic fun copy$default (Lcom/ditchoom/socket/quic/QuichePeerClose$Transport;Lcom/ditchoom/socket/quic/QuicError;Lcom/ditchoom/socket/quic/QuicCloseFrameType;IILjava/lang/Object;)Lcom/ditchoom/socket/quic/QuichePeerClose$Transport;
+	public final fun copy (Lcom/ditchoom/socket/quic/QuicTransportError;Lcom/ditchoom/socket/quic/QuicCloseFrameType;I)Lcom/ditchoom/socket/quic/QuichePeerClose$Transport;
+	public static synthetic fun copy$default (Lcom/ditchoom/socket/quic/QuichePeerClose$Transport;Lcom/ditchoom/socket/quic/QuicTransportError;Lcom/ditchoom/socket/quic/QuicCloseFrameType;IILjava/lang/Object;)Lcom/ditchoom/socket/quic/QuichePeerClose$Transport;
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getError ()Lcom/ditchoom/socket/quic/QuicError;
+	public final fun getError ()Lcom/ditchoom/socket/quic/QuicTransportError;
 	public final fun getFrame ()Lcom/ditchoom/socket/quic/QuicCloseFrameType;
 	public final fun getReasonLength ()I
 	public fun hashCode ()I
