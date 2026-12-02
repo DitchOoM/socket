@@ -87,7 +87,7 @@
       "handshake": "pass",
       "handshakecorruption": {
         "flaky": {
-          "why": "simulator: every datagram to one of our client's ports corrupted (9 of 9, burst_to_client=3), so the connection hears nothing (run 43562639832); or aioquic's response, sent after our request was acknowledged, is corrupted on every copy (its probes before that carry only HANDSHAKE_DONE and PING, or come 7 s and 14 s apart) until our idle timeout, with nothing of ours in flight (runs 44581373101, 44493515904, 44480518107)",
+          "why": "simulator: every datagram to one of our client's ports corrupted (9 of 9, burst_to_client=3), so the connection hears nothing (run 43562639832); or aioquic's response, sent after our request was acknowledged, is corrupted on every copy (its probes before that carry only HANDSHAKE_DONE and PING, or come 7 s and 14 s apart) until our idle timeout, with nothing of ours in flight (runs 44581373101, 44493515904, 44480518107); or aioquic's flight arrives whole only on its third copy, its anti-amplification limit (3 x 1200 bytes, RFC 9000 §8.1) then holds it silent, and the simulator corrupts all six datagrams carrying our Finished (the first, then every PTO probe of ours, on time) before aioquic discards the connection 10 s after our first datagram; the four carrying only our 1-RTT request arrive and aioquic cannot read them, having no Finished (run 46795825134)",
           "signature": {
             "kind": "any-of",
             "signatures": [
@@ -99,6 +99,11 @@
                 "kind": "peer-move-never-reached-us",
                 "idle_s": 30,
                 "ended_by": "our-idle-timeout"
+              },
+              {
+                "kind": "peer-packets-lost-while-we-probed-on-time",
+                "ended_by": "our-idle-timeout",
+                "idle_s": 30
               }
             ]
           }

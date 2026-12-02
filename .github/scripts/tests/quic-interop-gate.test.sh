@@ -511,7 +511,7 @@ expect "the extractor reads crypto coverage, the request's timeline, PTO expirie
 # we did right on that connection; every negative below is a look-alike in which we did something wrong, and each
 # is first shown to match the symptom alone (the naive check), so the kind is what keeps it red.
 fx="$here/fixtures/quic-interop-handshake"
-for cell in our-server-quinn:our-server:quinn our-server-quiche:our-server:quiche our-server-quiche-answer-lost:our-server:quiche our-server-quiche-request-lost:our-server:quiche our-server-xquic:our-server:xquic our-client-quiche:our-client:quiche our-client-quiche-anti-deadlock:our-client:quiche our-client-kwik:our-client:kwik our-client-s2n-request-lost:our-client:s2n-quic our-client-haproxy:our-client:haproxy; do
+for cell in our-server-quinn:our-server:quinn our-server-quiche:our-server:quiche our-server-quiche-answer-lost:our-server:quiche our-server-quiche-request-lost:our-server:quiche our-server-xquic:our-server:xquic our-client-quiche:our-client:quiche our-client-quiche-anti-deadlock:our-client:quiche our-client-kwik:our-client:kwik our-client-s2n-request-lost:our-client:s2n-quic our-client-haproxy:our-client:haproxy our-client-aioquic-finished-corrupted:our-client:aioquic; do
   IFS=: read -r name direction peer <<<"$cell"
   python3 -I "$extract" "$fx/$name/logs" "$direction" "$peer" "$tmp/fx-$name.json"
   expect_rc "the extractor reads the $name capture" $? 0
@@ -692,6 +692,15 @@ check_conn "the same connection whose response arrived whole" "$xa" "$move" 'c["
 check_conn "the Finished of ours lost on every copy while our probes ran on time (run 45038591312, attempt 2)" "$xf" "$probed" 'assert c["bytes_in_flight_before_close"] > 0 and c["probes_missing_a_space"] == 0 and c["late_probes"] == 0' Matched Matched
 check_conn "that connection is not one where the peer's move was missing: our data was in flight" "$xf" "$move" '' NotMatched NotMatched
 check_conn "that connection with a probe that left a space out" "$xf" "$probed" 'c["probes_missing_a_space"] = 1' NotMatched Matched
+# Run 46795825134, our client against aioquic, handshakecorruption: aioquic's flight arrived whole on its third copy and
+# its anti-amplification limit (3 x 1200 bytes) then held it silent; the simulator corrupted all six datagrams carrying
+# our Finished before aioquic gave up at 10 s, while the four carrying only our 1-RTT request arrived, unreadable to it.
+af="$tmp/fx-our-client-aioquic-finished-corrupted.json"
+check_conn "our Finished to aioquic corrupted on all six copies while our probes ran on time (run 46795825134)" "$af" "$probed" 'assert c["bytes_in_flight_before_close"] > 0 and c["rx_handshake_acks"] == 0 and c["wire"]["peer_sent_after_last_rx"] == 0' Matched Matched
+check_conn "that connection with a probe later than its PTO, doubled per expiry" "$af" "$probed" 'c["late_probes"] = 1' NotMatched Matched
+check_conn "that connection with a probe that left its Handshake space out" "$af" "$probed" 'c["probes_missing_a_space"] = 1' NotMatched Matched
+check_conn "that connection is not one where the peer's move was missing: our Finished was in flight" "$af" "$move" '' NotMatched NotMatched
+expect "aioquic handshakecorruption expects our lost Finished as well" "$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["our-client"]["aioquic"]["handshakecorruption"]["flaky"]["signature"]; print(sorted(x["kind"] for x in s["signatures"]))' "$here/../../../test-harness/quic-interop/expectations.json")" "['peer-move-never-reached-us', 'peer-packets-lost-while-we-probed-on-time', 'sim-lost-every-datagram-to-us']"
 
 # A failed cell is judged on every attempt that failed: a first attempt that shows the signature does not excuse a
 # retry that does not.
