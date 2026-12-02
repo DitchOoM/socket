@@ -281,7 +281,7 @@ interface QuicheApi {
 
     /**
      * Send one datagram from [buf]. Returns the number of bytes written (== [bufLen] on success),
-     * or a negative quiche error code ([QuicheDriver.QUICHE_ERR_DONE] when the send queue is full).
+     * or a negative quiche error code (`QUICHE_ERR_DONE` when the send queue is full).
      */
     fun connDgramSend(
         conn: QuicheConn,
@@ -536,7 +536,7 @@ interface QuicheApi {
      *   re-allocate [buf] to at least `N` bytes and call again (snprintf-style two-pass read).
      *
      * The DER lives in quiche-owned memory valid only for [conn]'s lifetime, so it is copied out here.
-     * quiche is single-threaded — call this only from the driver loop (via [QuicheCmd.PeerCert]).
+     * quiche is single-threaded — call this only from the connection's turn.
      */
     fun connPeerCert(
         conn: QuicheConn,
@@ -549,7 +549,7 @@ interface QuicheApi {
      * 0 = the leaf, then intermediates in the order sent) into the native buffer at [buf]. Same
      * snprintf-style contract as [connPeerCert]; `0` also means [index] is past the end of the chain.
      *
-     * quiche is single-threaded — call this only from the driver loop (via [QuicheCmd.PeerCert]).
+     * quiche is single-threaded — call this only from the connection's turn.
      */
     fun connPeerCertChainAt(
         conn: QuicheConn,
@@ -646,8 +646,8 @@ interface QuicheApi {
      * Connection-level statistics (`quiche_conn_stats`) as a typed [QuicConnStats], or `null` on a
      * backend that has not bound the stats FFI (the interface default — test doubles and not-yet-wired
      * backends are automatically fine, per RFC_DETERMINISTIC_SIMULATION.md §5.1 item 5). Bound on FFM,
-     * JNI/Android, and cinterop (apple + linux). quiche is single-threaded — call only from the driver
-     * loop (drivers route through [QuicheCmd.Stats] / the recorder's timer-wake poll).
+     * JNI/Android, and cinterop (apple + linux). quiche is single-threaded — call only from the connection's
+     * turn.
      */
     fun connStats(conn: QuicheConn): QuicConnStats? = null
 
@@ -694,9 +694,8 @@ interface QuicheApi {
      * (`quiche_conn_set_qlog_path`); [title] and [desc] populate the qlog's `title`/`description`
      * header fields. Returns `true` if qlog was enabled.
      *
-     * Diagnostics only: [QuicheDriver] calls this once per connection — when its capture names a
-     * [com.ditchoom.socket.quic.trace.QlogTarget.File] or `QUIC_QLOG_DIR` is set — on the driver
-     * coroutine right after the connection is created (quiche is single-threaded — it must not be called
+     * Diagnostics only: the core calls this once per connection — when its capture names a
+     * [com.ditchoom.socket.quic.trace.QlogTarget.File] or `QUIC_QLOG_DIR` is set — on the connection's turn right after the connection is created (quiche is single-threaded — it must not be called
      * concurrently with the driver loop). One `.sqlog` file per connection: quiche opens [path] with
      * `create_new`, so a path already on disk is refused (`false`) rather than appended to or overwritten.
      * The interface default is a no-op returning `false`, so test doubles need not implement it; every

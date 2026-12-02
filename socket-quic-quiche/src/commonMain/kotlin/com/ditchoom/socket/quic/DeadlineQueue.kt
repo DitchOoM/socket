@@ -143,8 +143,8 @@ private object NoAction : Runnable {
  * argument: [fireDue] runs, in order of due time and then of arming, every action due at the time it is
  * given.
  *
- * Shared by the JVM's [DeadlineTimer] and Kotlin/Native's `NativeDeadlineTimer`; the thread, the clock and the
- * waiting are theirs, the queue is the same code. Only `kotlin.concurrent.atomics`, `Int` and `Long` are used
+ * Shared by every timer thread; the thread, the clock and the
+ * waiting are the timer's, the queue is the same code. Only `kotlin.concurrent.atomics`, `Int` and `Long` are used
  * outside [StateCell], so it compiles for every target of the module (no pointer-width-dependent type).
  *
  * Arming allocates the [DeadlineNode] and nothing else; disarming allocates nothing. The timer thread's own

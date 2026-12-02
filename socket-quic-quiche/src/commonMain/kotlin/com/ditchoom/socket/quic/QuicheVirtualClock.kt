@@ -7,7 +7,7 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  * libquiche's virtual clock on the calling thread, for a simulation: until [clearThreadVirtualTime], every clock read
  * libquiche makes on this thread returns `nanos` from the library's fixed per-process anchor, so loss detection, PTO,
  * RTT sampling, pacing and congestion run on the caller's time. The value is thread-local: quiche is single-threaded
- * per connection, and [CallerClockQuicheApi] sets it in the same synchronous frame as each connection call.
+ * per connection, and a simulation sets it in the same synchronous frame as each connection call.
  */
 internal interface QuicheVirtualClock {
     fun setThreadVirtualTimeNanos(nanos: Long)

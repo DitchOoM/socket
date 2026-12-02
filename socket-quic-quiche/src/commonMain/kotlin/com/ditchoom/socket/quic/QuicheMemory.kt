@@ -5,7 +5,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.nativeMemoryAccess
 
 /**
- * The native memory one [QuicheCmd] lends to quiche — the address quiche reads or writes, **bound to
+ * The native memory one call lends to quiche — the address quiche reads or writes, **bound to
  * the object whose reachability keeps that memory mapped**.
  *
  * ## Why an address alone is not enough
@@ -105,9 +105,7 @@ internal expect fun reachabilityFence(owner: Any)
  * `requireNativeMemory()` probe at setup, so a `null` here is a broken invariant — a factory that
  * answered the probe natively and then handed out a heap buffer — never a caller's mistake. Hence
  * [checkNotNull] with the invariant spelled out, in contrast to the typed
- * [QuicNativeMemoryRequiredException] that [DriverStreamAdapter.streamWrite] and
- * [DriverDatagramAdapter.send] give a **caller-fed** buffer: exactly those two take a buffer from a
- * public API; every other site is on memory the driver allocated.
+ * [QuicNativeMemoryRequiredException] that a public write gives a **caller-fed** buffer; every other site is on memory the core allocated.
  */
 internal fun PlatformBuffer.driverOwnedNativeAddress(): Long =
     checkNotNull(nativeMemoryAccess) {
@@ -128,8 +126,7 @@ internal fun PlatformBuffer.driverOwnedMemory(): QuicheMemory = QuicheMemory.Bor
 /**
  * The memory a **caller-fed** buffer lends to quiche, starting at the buffer's current position.
  *
- * Returns `null` when the buffer has no native memory, so the two public write paths
- * ([DriverStreamAdapter.streamWrite] and [DriverDatagramAdapter.send]) can raise the typed
+ * Returns `null` when the buffer has no native memory, so a public write path can raise the typed
  * [QuicNativeMemoryRequiredException] they already owe a caller instead of a bare NPE.
  */
 internal fun ReadBuffer.callerFedMemory(): QuicheMemory? =

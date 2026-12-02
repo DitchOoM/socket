@@ -94,7 +94,7 @@ internal fun resolveVerifyPeer(options: QuicOptions): Boolean =
 
 /**
  * The [ReadPolicy] every stream on a connection built from [options] gets — the single source of
- * truth [QuicheDriver.streamReadPolicy] is threaded from at every build site. See
+ * truth every connection build site threads from. See
  * [QuicOptions.persistentStreams].
  */
 internal fun resolveStreamReadPolicy(options: QuicOptions): ReadPolicy =

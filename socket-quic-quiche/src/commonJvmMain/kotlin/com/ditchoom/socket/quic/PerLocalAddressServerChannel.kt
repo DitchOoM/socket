@@ -171,7 +171,7 @@ internal class PerLocalAddressServerChannel private constructor(
 
     /**
      * Representative only: every member shares one port, which is what callers read this for
-     * (`SharedQuicheServer.port`). The per-datagram local address — the one that carries information
+     * (the server's bound port). The per-datagram local address — the one that carries information
      * — rides on [Datagram.localAddress], which is now always known.
      */
     override val localAddress: SocketAddress = members.first().localAddress

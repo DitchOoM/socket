@@ -50,7 +50,7 @@ internal sealed interface HandshakeSettled {
     ) : HandshakeSettled
 }
 
-/** When a server connection's handler starts — see [SharedQuicheServer.connections]. */
+/** When a server connection's handler starts. */
 internal sealed interface HandlerStart {
     /** Neither 0-RTT accepted nor the handshake settled yet. */
     data object NotYet : HandlerStart

@@ -532,7 +532,7 @@ object JniQuicheApi : QuicheApi {
     ): QuicPathStats? {
         // 18-slot layout contract with quiche_jni.c nConnPathStats — see the shim comment there. The
         // array is this thread's own, refilled by every call and read back before anything else can run
-        // on the thread, so the per-flush path-validation poll (QuicheDriver.sendWindow) allocates none.
+        // on the thread, so the per-flush path-validation poll allocates none.
         val out = pathStatsScratch.get()
         if (nConnPathStats(conn.handle, pathIdx, out) < 0) return null
         return QuicPathStats(
@@ -1317,7 +1317,7 @@ object JniQuicheApi : QuicheApi {
     @JvmStatic private external fun nConnOnTimeout(conn: Long)
 
     // Caller-clock (RFC §6.1): thread-local, no conn handle — pins the calling thread's virtual clock in
-    // the patched libquiche. Simulation-only; production never invokes these (RealDriverClock reports Real).
+    // the patched libquiche. Simulation-only; production never invokes these.
     @JvmStatic private external fun nSetVirtualTimeNanos(nanos: Long)
 
     @JvmStatic private external fun nClearVirtualTime()

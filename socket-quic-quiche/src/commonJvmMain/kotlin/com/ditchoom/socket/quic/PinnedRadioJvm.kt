@@ -4,7 +4,7 @@ import com.ditchoom.socket.transport.NetworkKind
 import kotlinx.coroutines.Job
 import kotlin.time.Duration
 
-/** The radios [QuicheEngine] can pin a connection to here: both on Android, none on a desktop JVM. */
+/** The radios a connection can be pinned to here: both on Android, none on a desktop JVM. */
 internal expect val platformPinnableRadios: Set<NetworkKind.Radio>
 
 /**

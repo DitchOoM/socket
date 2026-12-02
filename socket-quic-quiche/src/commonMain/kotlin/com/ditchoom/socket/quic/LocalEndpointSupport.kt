@@ -1,7 +1,7 @@
 package com.ditchoom.socket.quic
 
 /**
- * Whether a [UdpChannelFactory] can bind a caller-chosen local endpoint.
+ * Whether a UDP socket factory can bind a caller-chosen local endpoint.
  *
  * A sealed pair rather than a `Boolean` because the two cases carry different *reasons* and a boolean
  * named `honorsLocalEndpoint` would be one more capability flag of exactly the kind this refactor is
