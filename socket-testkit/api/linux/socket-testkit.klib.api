@@ -1,5 +1,6 @@
 // Klib ABI Dump
 // Targets: [js, linuxArm64, linuxX64, wasmJs]
+// Alias: linux => [linuxArm64, linuxX64]
 // Rendering settings:
 // - Signature version: 2
 // - Show manifest properties: true
@@ -2403,6 +2404,12 @@ final fun com.ditchoom.socket.testkit/testTimeScale(): kotlin/Double // com.ditc
 final fun com.ditchoom.socket.testkit/weakestCapabilityFor(kotlin.collections/List<com.ditchoom.socket/NetworkState>): com.ditchoom.socket/MonitorCapability // com.ditchoom.socket.testkit/weakestCapabilityFor|weakestCapabilityFor(kotlin.collections.List<com.ditchoom.socket.NetworkState>){}[0]
 final suspend fun (com.ditchoom.buffer.flow/ByteSink).com.ditchoom.socket.testkit.echo/writeEcho(com.ditchoom.buffer/ReadBuffer, kotlin.time/Duration): com.ditchoom.socket.testkit.echo/EchoWrite // com.ditchoom.socket.testkit.echo/writeEcho|writeEcho@com.ditchoom.buffer.flow.ByteSink(com.ditchoom.buffer.ReadBuffer;kotlin.time.Duration){}[0]
 
+// Targets: [js, wasmJs]
+final fun com.ditchoom.socket.testkit.flight/recordedTest(kotlin.coroutines/CoroutineContext = ..., kotlin.coroutines/SuspendFunction1<kotlinx.coroutines.test/TestScope, kotlin/Unit>): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.socket.testkit.flight/recordedTest|recordedTest(kotlin.coroutines.CoroutineContext;kotlin.coroutines.SuspendFunction1<kotlinx.coroutines.test.TestScope,kotlin.Unit>){}[0]
+
+// Targets: [js, wasmJs]
+final fun com.ditchoom.socket.testkit.flight/recordedTest(kotlin.coroutines/CoroutineContext = ..., kotlin.time/Duration, kotlin.coroutines/SuspendFunction1<kotlinx.coroutines.test/TestScope, kotlin/Unit>): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.socket.testkit.flight/recordedTest|recordedTest(kotlin.coroutines.CoroutineContext;kotlin.time.Duration;kotlin.coroutines.SuspendFunction1<kotlinx.coroutines.test.TestScope,kotlin.Unit>){}[0]
+
 // Targets: [linux]
 final fun <#A: kotlin/Any?> com.ditchoom.socket.testkit.flight/recordedBlocking(kotlin.coroutines/CoroutineContext = ..., kotlin.coroutines/SuspendFunction1<kotlinx.coroutines/CoroutineScope, #A>): #A // com.ditchoom.socket.testkit.flight/recordedBlocking|recordedBlocking(kotlin.coroutines.CoroutineContext;kotlin.coroutines.SuspendFunction1<kotlinx.coroutines.CoroutineScope,0:0>){0§<kotlin.Any?>}[0]
 
@@ -2411,9 +2418,3 @@ final fun com.ditchoom.socket.testkit.flight/recordedTest(kotlin.coroutines/Coro
 
 // Targets: [linux]
 final fun com.ditchoom.socket.testkit.flight/recordedTest(kotlin.coroutines/CoroutineContext = ..., kotlin.time/Duration, kotlin.coroutines/SuspendFunction1<kotlinx.coroutines.test/TestScope, kotlin/Unit>) // com.ditchoom.socket.testkit.flight/recordedTest|recordedTest(kotlin.coroutines.CoroutineContext;kotlin.time.Duration;kotlin.coroutines.SuspendFunction1<kotlinx.coroutines.test.TestScope,kotlin.Unit>){}[0]
-
-// Targets: [js, wasmJs]
-final fun com.ditchoom.socket.testkit.flight/recordedTest(kotlin.coroutines/CoroutineContext = ..., kotlin.coroutines/SuspendFunction1<kotlinx.coroutines.test/TestScope, kotlin/Unit>): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.socket.testkit.flight/recordedTest|recordedTest(kotlin.coroutines.CoroutineContext;kotlin.coroutines.SuspendFunction1<kotlinx.coroutines.test.TestScope,kotlin.Unit>){}[0]
-
-// Targets: [js, wasmJs]
-final fun com.ditchoom.socket.testkit.flight/recordedTest(kotlin.coroutines/CoroutineContext = ..., kotlin.time/Duration, kotlin.coroutines/SuspendFunction1<kotlinx.coroutines.test/TestScope, kotlin/Unit>): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.socket.testkit.flight/recordedTest|recordedTest(kotlin.coroutines.CoroutineContext;kotlin.time.Duration;kotlin.coroutines.SuspendFunction1<kotlinx.coroutines.test.TestScope,kotlin.Unit>){}[0]
