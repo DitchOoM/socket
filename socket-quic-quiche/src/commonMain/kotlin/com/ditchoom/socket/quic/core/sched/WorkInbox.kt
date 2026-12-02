@@ -34,9 +34,22 @@ internal abstract class InboxItem<T : InboxItem<T>> : InboxLink<T> {
     abstract fun self(): T
 }
 
+/** What a [WorkInbox] does with the items it took once running one of them threw. */
+private enum class AfterThrow {
+    /** A drain: the items not run yet go back, beneath what was pushed since, for the next drain or the shut. */
+    Requeue,
+
+    /** A shut: every item is still told, and a throw goes on after the last. */
+    RunTheRest,
+}
+
+/** Whether running an item returned. */
+private enum class Ran { No, Yes }
+
 /**
  * Many producers, no lock. Producers push onto a stack; a consumer takes the whole stack in one exchange and runs it
- * oldest first. Once shut, a push is refused with the end the inbox was shut with.
+ * oldest first. Once shut, a push is refused with the end the inbox was shut with. An item a run threw on is not run
+ * again; the items taken with it are never dropped ([AfterThrow]).
  */
 @Queue
 internal class WorkInbox<T : InboxItem<T>> {
@@ -54,14 +67,16 @@ internal class WorkInbox<T : InboxItem<T>> {
     /**
      * Runs every item pushed before this call, oldest first; returns how many. Several threads may drain at once: each
      * takes the whole chain it saw with one compare-and-set, so the chains they run are disjoint and no item runs twice.
+     * When a run throws, the items after it go back ahead of what was pushed since and the throw goes on; into an inbox
+     * shut meanwhile, they are run here, as a drain of a shut inbox's items is.
      */
-    fun drain(run: (T) -> Unit): Int = runAll(take(InboxLink.End), run)
+    fun drain(run: (T) -> Unit): Int = runAll(take(InboxLink.End), run, AfterThrow.Requeue)
 
-    /** Consumer only, once. Refuses every later push with [end] and runs what was still queued, oldest first. */
+    /** Consumer only, once. Refuses every later push with [end] and runs what was still queued, oldest first, each whatever another threw. */
     fun shut(
         end: ConnEnd,
         run: (T) -> Unit,
-    ): Int = runAll(take(Shut(end)), run)
+    ): Int = runAll(take(Shut(end)), run, AfterThrow.RunTheRest)
 
     private fun take(replacement: InboxLink<T>): InboxLink<T> {
         while (true) {
@@ -74,25 +89,79 @@ internal class WorkInbox<T : InboxItem<T>> {
     private fun runAll(
         taken: InboxLink<T>,
         run: (T) -> Unit,
+        afterThrow: AfterThrow,
+    ): Int = runOldestFirst(reversed(taken), run, afterThrow)
+
+    private fun runOldestFirst(
+        chain: InboxLink<T>,
+        run: (T) -> Unit,
+        afterThrow: AfterThrow,
     ): Int {
-        var newestFirst = taken
-        var oldestFirst: InboxLink<T> = InboxLink.End
-        while (newestFirst is InboxItem<T>) {
-            val following = newestFirst.next
-            newestFirst.next = oldestFirst
-            oldestFirst = newestFirst
-            newestFirst = following
-        }
+        var oldestFirst = chain
         var count = 0
         while (oldestFirst is InboxItem<T>) {
-            val following = oldestFirst.next
-            oldestFirst.next = InboxLink.End
-            run(oldestFirst.self())
+            val item = oldestFirst
+            oldestFirst = item.next
+            item.next = InboxLink.End
             count++
-            oldestFirst = following
+            var ran = Ran.No
+            try {
+                run(item.self())
+                ran = Ran.Yes
+            } finally {
+                when (ran) {
+                    Ran.Yes -> Unit
+                    Ran.No ->
+                        when (afterThrow) {
+                            AfterThrow.Requeue -> runOldestFirst(requeue(oldestFirst), run, afterThrow)
+                            AfterThrow.RunTheRest -> runOldestFirst(oldestFirst, run, afterThrow)
+                        }
+                }
+            }
         }
         return count
     }
 
+    /**
+     * Puts [oldestFirst], taken and not run, back beneath every item pushed since, so each producer's order holds;
+     * returns what is left to run here: nothing, or, once the inbox was shut, those items and any taken with them.
+     */
+    private fun requeue(oldestFirst: InboxLink<T>): InboxLink<T> {
+        var beneath = reversed(oldestFirst)
+        while (beneath is InboxItem<T>) {
+            when (val seen = head.load()) {
+                is Shut -> return reversed(beneath)
+                is InboxItem<T> -> if (head.compareAndSet(seen, InboxLink.End)) beneath = seen.over(beneath)
+                InboxLink.End -> if (head.compareAndSet(seen, beneath)) return InboxLink.End
+            }
+        }
+        return InboxLink.End
+    }
+
     fun looksEmpty(): Boolean = head.load() !is InboxItem<T>
+}
+
+/** [chain] in the other order, relinked in place. */
+private fun <T : InboxItem<T>> reversed(chain: InboxLink<T>): InboxLink<T> {
+    var rest = chain
+    var done: InboxLink<T> = InboxLink.End
+    while (rest is InboxItem<T>) {
+        val following = rest.next
+        rest.next = done
+        done = rest
+        rest = following
+    }
+    return done
+}
+
+/** This newest-first chain, taken whole, with [beneath] linked under its oldest item; returns its head. */
+private fun <T : InboxItem<T>> InboxItem<T>.over(beneath: InboxLink<T>): InboxItem<T> {
+    var last: InboxItem<T> = this
+    var next = last.next
+    while (next is InboxItem<T>) {
+        last = next
+        next = last.next
+    }
+    last.next = beneath
+    return this
 }
