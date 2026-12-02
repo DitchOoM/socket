@@ -176,10 +176,10 @@ internal class Conn(
         freeWhenNobodyInside()
     }
 
-    /** Any thread: frees quiche's memory once nobody is inside, then runs [then] on the thread that freed. */
+    /** Loop thread, past the last pass: frees quiche's memory once nobody is inside, then runs [then]; a loop inside leaves first. */
     fun release(then: Runnable) {
         turn.requestRelease(then)
-        freeWhenNobodyInside()
+        if (hold == LoopHold.In) finishAsLoop() else freeWhenNobodyInside()
     }
 
     internal fun touchedByLoop() {
