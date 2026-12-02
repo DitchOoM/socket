@@ -6,22 +6,19 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
-import kotlin.test.assertNotEquals
+import kotlin.test.assertSame
 
 /**
  * The source every connection id is drawn from is shared by the server's receive loop (the SCID of each
  * connection it accepts) and by every established connection's driver (its spare ids), which run on
  * different threads. If two draws can return the same bytes, two connections own one id: the server
  * routes it to whichever claimed it last and the other connection's datagrams go to a driver that
- * cannot read them, so its handshake never completes. This is the defect behind the nightly soak's
- * `awaiting-echo=1 ... server[accepted=23]` stall, where one of 24 concurrent connections never got a
- * handler.
+ * cannot read them, so its handshake never completes.
  */
-class ConnectionIdRandomTests {
+class SystemEntropyNativeTests {
     @Test
     fun threadsDrawingConnectionIdsConcurrentlyNeverDrawTheSameId() {
-        val random = connectionIdRandom
+        val entropy = SystemEntropy.shared
         val workers = 16
         val drawsPerWorker = 50_000
         val drawn =
@@ -29,8 +26,8 @@ class ConnectionIdRandomTests {
                 (0 until workers)
                     .map {
                         async(Dispatchers.Default) {
-                            // Two longs, exactly what generateScid() writes: a repeat needs both to repeat.
-                            LongArray(drawsPerWorker * 2) { random.nextLong() }
+                            // Two longs, exactly what a connection id is: a repeat needs both to repeat.
+                            LongArray(drawsPerWorker * 2) { entropy.nextLong() }
                         }
                     }.awaitAll()
             }
@@ -43,18 +40,8 @@ class ConnectionIdRandomTests {
     }
 
     @Test
-    fun theProductionDefaultIsTheOperatingSystemsRandomSource() {
-        // A regression to a generator that predicts its own next draw (Random.Default, a counter, a seed)
-        // is a different type.
-        assertIs<NativeEntropyRandom>(connectionIdRandom)
-    }
-
-    @Test
-    fun twoInstancesDoNotShareTheirDraws() {
-        // State of ours, however seeded, would make two instances repeat each other.
-        val a = (0 until 4).map { connectionIdRandom.nextLong() }
-        val b = (0 until 4).map { connectionIdRandom.nextLong() }
-        assertNotEquals(a, b, "two runs of draws from the default source were identical")
-        assertEquals(8, (a + b).toSet().size, "a draw repeated an earlier one")
+    fun everyOwnerDrawsFromTheOneSystemSource() {
+        // Each native draw is its own system call with no state of ours, so no owner needs a source to itself.
+        assertSame(SystemEntropy.shared, SystemEntropy.unshared())
     }
 }
