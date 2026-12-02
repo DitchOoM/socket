@@ -34,7 +34,7 @@ abstract class NativeQuicInteropClient {
     @Test
     fun runsTheInteropClientWhenAsked() {
         if (getenv("QUIC_INTEROP_CLIENT")?.toKString() != "1") return
-        val code = recordedBlocking(Dispatchers.Default) { runInteropClient(PosixInteropHost) }
+        val code = recordedBlocking(Dispatchers.Default) { runInteropClient(PosixInteropHost).also { freeClientConnections() } }
         fflush(stdout)
         assertEquals(0, code, "the interop client's exit code")
     }

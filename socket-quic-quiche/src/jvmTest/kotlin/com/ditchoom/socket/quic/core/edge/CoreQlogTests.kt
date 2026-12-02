@@ -3,8 +3,11 @@ package com.ditchoom.socket.quic.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.socket.quic.QuicCloseException
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.core.demux.withCoreEchoServer
+import com.ditchoom.socket.quic.core.loop.LoopSet
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
 import com.ditchoom.socket.quic.core.udp.SocketClosed
 import com.ditchoom.socket.quic.network
@@ -103,6 +106,50 @@ class CoreQlogTests {
             }
         }
 
+    /**
+     * The interop client's other shape: a connect whose handshake the server ended raises, the connection lingers in
+     * its draining period, and the client exits the process. Stopping the client's loops before the exit frees it; the
+     * socket's close is held as above, so a stop that returned before the connection was freed leaves a qlog quiche has
+     * not flushed, without the server's CONNECTION_CLOSE.
+     */
+    @Test
+    fun aConnectThePeerEndedHasItsQlogWholeOnceItsLoopsStopped() =
+        recordedBlocking {
+            skipOnMissingNativeLib(CoreQlogTests::class) {
+                val dir = Files.createTempDirectory("core-qlog-failed-connect").toFile()
+                val clientQlog = File(dir, "client.sqlog")
+                val capture =
+                    QuicTraceCapture(
+                        captureFor = { QuicConnectionCapture(sink = TraceSink { }, qlog = QlogTarget.File(clientQlog.absolutePath)) },
+                        qlog = QlogDeclaration.NotBudgeted,
+                    )
+                val read = CountDownLatch(1)
+                val loops = LoopSet(1, stack = testNetStack)
+                withCoreEchoServer { server ->
+                    try {
+                        val failed =
+                            runCatching {
+                                connectCore(
+                                    server.port,
+                                    loops = loops,
+                                    options = coreTestOptions.copy(alpnProtocols = listOf(UNSERVED_ALPN), trace = capture),
+                                    wrapIo = { CloseAfter(it, read) },
+                                )
+                            }.exceptionOrNull()
+                        assertTrue(failed is QuicCloseException, "the server refuses an unserved ALPN: $failed")
+                        loops.closeAndJoin()
+                        assertQlog(clientQlog, "client")
+                        assertTrue(clientQlog.readText().endsWith("\n"), "$clientQlog ends mid-record")
+                        val closeHeard = clientQlog.readLines().any { it.contains(PACKET_RECEIVED) && it.contains(CONNECTION_CLOSE) }
+                        assertTrue(closeHeard, "$clientQlog holds the server's CONNECTION_CLOSE")
+                    } finally {
+                        read.countDown()
+                        loops.close()
+                    }
+                }
+            }
+        }
+
     /** Holds the socket's close until [read] opens, or [HOLD_SECONDS] passed. */
     private class CloseAfter(
         private val inner: DatagramBatchIo,
@@ -163,6 +210,8 @@ class CoreQlogTests {
         /** The longest a held socket close waits: a close that waits for the release meets it every run. */
         const val HOLD_SECONDS = 1L
         const val PACKET_SENT = "\"name\":\"quic:packet_sent\""
+        const val PACKET_RECEIVED = "\"name\":\"quic:packet_received\""
+        const val UNSERVED_ALPN = "not-served"
         const val CONNECTION_CLOSE = "\"frame_type\":\"connection_close\""
     }
 }

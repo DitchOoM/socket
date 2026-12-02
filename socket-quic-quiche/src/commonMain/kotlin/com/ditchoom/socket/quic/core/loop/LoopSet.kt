@@ -36,7 +36,9 @@ import com.ditchoom.socket.quic.core.udp.NativeIo
 import com.ditchoom.socket.quic.core.udp.ReceiveBatch
 import com.ditchoom.socket.quic.core.udp.ReceiveBuffer
 import com.ditchoom.socket.quic.core.udp.SendBatch
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Runnable
+import kotlinx.coroutines.awaitAll
 import kotlin.concurrent.atomics.AtomicArray
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.time.Duration
@@ -128,10 +130,22 @@ internal class LoopSet(
         }
 
     /** Any thread: stops every loop; their connections end, and the set places no more. */
-    fun close() {
+    fun close() = stopLoops { Runnable { } }
+
+    /**
+     * Stops every loop as [close] does, and returns once each started loop has stopped: every connection on it, a lingering
+     * one too, was freed, which wrote out its qlog and key log. For a process that exits next.
+     */
+    suspend fun closeAndJoin() {
+        val stopped = ArrayList<CompletableDeferred<Unit>>(size)
+        stopLoops { CompletableDeferred<Unit>().also(stopped::add).let { done -> Runnable { done.complete(Unit) } } }
+        stopped.awaitAll()
+    }
+
+    private inline fun stopLoops(then: () -> Runnable) {
         for (i in 0 until size) {
             when (val slot = slots.exchangeAt(i, Slot.Closed)) {
-                is Slot.Running -> slot.running.loop.close(Runnable { })
+                is Slot.Running -> slot.running.loop.close(then())
                 is Slot.Unstarted, is Slot.Closed -> Unit
             }
         }
