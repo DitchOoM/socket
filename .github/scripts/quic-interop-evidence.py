@@ -29,7 +29,8 @@ of ours). Its "wire" record says what the peer sent between our last receipt and
 of it reached us unchanged in a space we held keys for, and how many of the peer's packets reached us unchanged while
 we held their space's keys, with no logged receipt while a later packet of that space was read: a packet we should have read and did not. A
 peer report tied to the tuple (the stock quiche client names its local port before it gives up on requests) is
-"peer_gave_up_requests".
+"peer_gave_up_requests". Per test, "peer_new_destinations" lists each address a peer server sent to after its first,
+with whether its first datagram there (its PATH_CHALLENGE at a rebinding or our move) reached the client-side capture.
 
 The output maps test -> {"connections": [...], "exits": {"client": n, "server": n}, "migrations": [...]}. A
 connection, exit or summary the logs do not show is absent, never written as a placeholder. A test the cell's job
@@ -802,6 +803,30 @@ def runner_output(output_txt, side):
     return exits, migrations, runner, by_port(to_us), by_port(to_peer), by_port(from_peer), droplist_from_peer
 
 
+def peer_new_destinations(captures, side):
+    """[{"to", "first_delivered", "datagrams", "last_to"}] of each address the peer server sent to after its first, in
+    the order it first did, read from the server-side capture: whether that first datagram (at a rebinding or our
+    move, the peer's PATH_CHALLENGE) reached us unchanged, how many datagrams the peer sent there, and whether the
+    peer's last datagram went there. [] for a peer client."""
+    if side != "client":
+        return []
+    theirs = PEER_ADDRESS[side]
+    reached = collections.Counter(d[5] for d in captures["client"] if d[1] == theirs)
+    sent = [d for d in captures["server"] if d[1] == theirs]
+    order, first, count = [], {}, collections.Counter()
+    for d in sent:
+        to = f"{d[3]}:{d[4]}"
+        if to not in first:
+            order.append(to)
+            first[to] = d[5]
+        count[to] += 1
+    last_to = f"{sent[-1][3]}:{sent[-1][4]}" if sent else ""
+    return [
+        {"to": to, "first_delivered": reached[first[to]] > 0, "datagrams": count[to], "last_to": to == last_to}
+        for to in order[1:]
+    ]
+
+
 def timer_and_wire(path, side, captures, gave_up):
     """connection_facts plus what our retransmission timer did after our last receipt and, when the captures show
     the connection's 4-tuple, its wire record and the peer's report on it."""
@@ -862,6 +887,7 @@ def evidence(logs, direction, peer):
             "sim_from_peer": from_peer,
             "sim_droplist_from_peer": droplist_from_peer,
             "peer_unanswered_requests": unanswered,
+            "peer_new_destinations": peer_new_destinations(captures, side),
         }
         resumed = resumed_client_losses(os.path.join(test_dir, "output.txt")) if side == "server" else []
         if resumed:

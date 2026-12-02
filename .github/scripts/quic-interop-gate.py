@@ -731,6 +731,65 @@ class PeerChallengeNeverReachedOurOpenConnection:
         return NotMatched()
 
 
+def lost_first_datagrams(test_evidence):
+    """The new addresses the peer server's first datagram to (its PATH_CHALLENGE there) never reached us."""
+    return [d["to"] for d in test_evidence.get("peer_new_destinations", []) if not d["first_delivered"]]
+
+
+class PeerChallengeToNewAddressLost:
+    """The runner failed a rebinding test because a PATH_CHALLENGE of the peer's got no PATH_RESPONSE, while our
+    client exited 0 and answered every challenge that reached it; the server-side capture holds, for at least as many
+    new addresses as there are unanswered challenges, the peer's first datagram there, and the client-side capture
+    does not: the simulator lost it."""
+
+    kind = "peer-challenge-to-new-address-lost"
+
+    def __init__(self, fields):
+        no_fields(self.kind, fields)
+
+    def match(self, test_evidence, peer_role):
+        unanswered = test_evidence.get("runner", {}).get("unanswered_path_challenges", 0)
+        if peer_role != "server" or not unanswered or test_evidence.get("exits", {}).get("client") != 0:
+            return NotMatched()
+        connections = test_evidence.get("connections", [])
+        if not connections or any(c["path_challenges_rx"] != c["path_responses_tx"] for c in connections):
+            return NotMatched()
+        lost = lost_first_datagrams(test_evidence)
+        if len(lost) < unanswered:
+            return NotMatched()
+        answered = sum(c["path_responses_tx"] for c in connections)
+        return Matched(
+            f"the peer's first datagram to {', '.join(lost)} never reached us; the runner saw {unanswered} PATH_CHALLENGE(s) "
+            f"without a response, we answered all {answered} that reached us, our client exited 0"
+        )
+
+
+class PeerStayedOnOldPathAfterItsChallengeWasLost:
+    """Our client's last move: the peer server's first datagram to our new port (its PATH_CHALLENGE) never reached us,
+    its last datagram went to an earlier port, not the one our non-probing packets came from (RFC 9000 §9.3 has it
+    send to the new address), and a connection of ours idled out (idle_s)."""
+
+    kind = "peer-stayed-on-old-path-after-its-challenge-was-lost"
+
+    def __init__(self, fields):
+        self.idle_ms = positive_int(self.kind, fields, "idle_s") * 1000
+
+    def match(self, test_evidence, peer_role):
+        destinations = test_evidence.get("peer_new_destinations", [])
+        if peer_role != "server" or not destinations:
+            return NotMatched()
+        moved_to = destinations[-1]
+        if moved_to["first_delivered"] or moved_to["last_to"]:
+            return NotMatched()
+        for c in test_evidence.get("connections", []):
+            if idled_out(c, self.idle_ms):
+                return Matched(
+                    f"the peer's first datagram to our last port {moved_to['to']} never reached us, it sent "
+                    f"{moved_to['datagrams']} there and its last elsewhere; {c['qlog']} idled out"
+                )
+        return NotMatched()
+
+
 class EndedBy(enum.Enum):
     """How a connection whose peer went missing ended: our idle timer expired (RFC 9000 §10.1), the peer's own
     report names the connection among those it gave up on (we then closed with the rest of the endpoint), or the
@@ -938,6 +997,8 @@ SIGNATURES = {
         PeerRequestNeverArrived,
         PeerServerDidNotChallengeNewPathFirst,
         PeerChallengeNeverReachedOurOpenConnection,
+        PeerChallengeToNewAddressLost,
+        PeerStayedOnOldPathAfterItsChallengeWasLost,
         PeerHandshakePacketsNeverArrived,
         PeerGoneWhileWeProbed,
         PeerClientHelloNeverCompleted,
