@@ -161,6 +161,13 @@ internal class ConnFlight(
             else -> FlightTail.Last(ring.kindAt(held - 1), (now.value - ring.nanosAt(held - 1)).nanoseconds, held, ring.dropped)
         }
 
+    /** Any thread: the operation stages the trail still holds, oldest first, read without the ring. */
+    fun opsNow(): List<TraceEvent> {
+        val records = ArrayList<OpRecord>()
+        ops.trail.read(0L, records)
+        return records.map(::opAt)
+    }
+
     /** Writes every record the ring still holds into [sink]. */
     fun dump(sink: TraceSink) {
         write(0L, sink)

@@ -59,6 +59,7 @@ internal class Conn(
     private val onTimer = Runnable { timerFired() }.also(turn::makeTimer)
     private val serverClose = ServerCloseCell()
     private var hold = LoopHold.Out
+    private val live = liveTicketOf(this, turn.role(), turn.flight())
 
     /** Any thread: whether the connection has ended, and how. */
     fun life(): Life = turn.life()
@@ -288,7 +289,7 @@ internal class Conn(
         if (turn.releaseAsked() == ReleaseAsk.No) return
         when (owner.tryEnter(loopEntrant)) {
             Entry.Busy -> Unit
-            Entry.Entered -> turn.free(clock.live())
+            Entry.Entered -> turn.free(clock.live()).also { live.freed() }
         }
     }
 

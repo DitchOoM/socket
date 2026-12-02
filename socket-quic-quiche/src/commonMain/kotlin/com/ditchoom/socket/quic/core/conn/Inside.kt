@@ -42,6 +42,9 @@ internal class Inside(
 
     fun life(): Life = life.view()
 
+    /** Writes the connection's whole flight recording, ring and operation trail, into [sink]. */
+    fun dumpFlight(sink: TraceSink) = c.flight.dump(sink)
+
     /**
      * The close point of a close with [error]: with no error it is the connection's [ConnLife.noError] choice, else
      * immediate.

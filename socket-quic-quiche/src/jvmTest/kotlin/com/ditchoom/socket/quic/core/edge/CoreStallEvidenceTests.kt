@@ -1,0 +1,69 @@
+package com.ditchoom.socket.quic.core.edge
+
+import com.ditchoom.socket.quic.QuicError
+import com.ditchoom.socket.quic.core.demux.withCoreEchoServer
+import com.ditchoom.socket.quic.core.loop.LoopSet
+import com.ditchoom.socket.quic.core.testing.testNetStack
+import com.ditchoom.socket.quic.skipOnMissingNativeLib
+import com.ditchoom.socket.testkit.flight.recordedBlocking
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import java.io.File
+import java.nio.file.Files
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * A recorded body that runs past its stall bound with a connection open writes that connection's flight ring and
+ * operation trail at both ends, read by whoever holds each end, while the body still runs.
+ */
+class CoreStallEvidenceTests {
+    private val directory = Files.createTempDirectory("core-stalls").toFile()
+    private val settings = listOf("core.flight.dir", "core.flight.root", "core.flight.stall")
+    private val before = settings.associateWith { System.getProperty(it) }
+
+    @BeforeTest
+    fun into() {
+        System.setProperty("core.flight.dir", directory.path)
+        System.setProperty("core.flight.root", directory.path)
+        System.setProperty("core.flight.stall", "1")
+    }
+
+    @AfterTest
+    fun back() {
+        for ((key, value) in before) if (value == null) System.clearProperty(key) else System.setProperty(key, value)
+        directory.deleteRecursively()
+    }
+
+    @Test
+    fun aStalledBodyWritesEachLiveConnectionsRingAtBothEnds() =
+        recordedBlocking {
+            skipOnMissingNativeLib(CoreStallEvidenceTests::class) {
+                withCoreEchoServer { server ->
+                    val loops = LoopSet(1, stack = testNetStack)
+                    try {
+                        val client = withContext(Dispatchers.IO) { connectCore(server.port, loops = loops) }
+                        val manifest = File(directory, "manifest.jsonl")
+                        withTimeout(30.seconds) { while (!manifest.isFile) delay(10.milliseconds) }
+                        val line = manifest.readLines().single()
+                        assertTrue("\"stalled\":\"+1s\"" in line, line)
+                        val written = File(directory, "CoreStallEvidenceTests").listFiles().orEmpty().map { it.name }
+                        for (side in listOf("client", "server")) {
+                            val live = written.single { it.contains(".stalled.live-$side-") }
+                            val text = File(directory, "CoreStallEvidenceTests/$live").readText()
+                            assertTrue("DGRAM_IN" in text && "DGRAM_OUT" in text, "$live holds the ring the connection's holder read: $text")
+                        }
+                        client.connection.close(QuicError.NoError)
+                    } finally {
+                        loops.close()
+                    }
+                }
+            }
+        }
+}
