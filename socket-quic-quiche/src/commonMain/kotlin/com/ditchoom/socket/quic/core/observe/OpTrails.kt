@@ -64,7 +64,7 @@ internal class OpRecord(
     val stage: OpStage,
 )
 
-/** Every record [OpTrail] holds, oldest first. */
+/** Every record [OpTrail] holds, oldest first, up to the first one claimed and not yet published. */
 internal fun OpTrail.records(): List<OpRecord> = ArrayList<OpRecord>(capacity).also { read(0L, it) }
 
 /**

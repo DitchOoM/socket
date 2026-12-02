@@ -20,9 +20,10 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  * w3  the stage's value: a park's bound in nanos, a completion's bytes or stream, a wake's [Landed]
  * ```
  *
- * A writer claims a sequence number, writes the slot it maps to, and publishes the slot by storing the number last; a
- * reader keeps a record only when the slot holds the number it expects before and after reading it, so a torn or
- * overwritten record is skipped, never misread. The oldest record is overwritten when the ring is full.
+ * A writer claims a sequence number, writes the slot it maps to, and publishes the slot by storing the number last. A
+ * reader reads in claim order and stops at the first record claimed and not yet published, so it never shows a stage
+ * without the stages claimed before it, and its next read starts there; a record the ring overwrote is skipped, never
+ * misread. The oldest record is overwritten when the ring is full.
  */
 @Queue
 internal class OpTrail(
@@ -62,8 +63,9 @@ internal class OpTrail(
     fun written(): Long = claimed.load()
 
     /**
-     * Adds to [into] every published record from [from] (a sequence number) up to [written], oldest first; returns the
-     * number read up to. Records overwritten or still being written are skipped. Off the hot path: it allocates.
+     * Adds to [into] the published records from [from] (a sequence number) up to [written], oldest first, stopping at the
+     * first one claimed and not yet published; returns the number read up to, where the next read starts. Records the
+     * ring overwrote are skipped. Off the hot path: it allocates.
      */
     fun read(
         from: Long,
@@ -72,7 +74,10 @@ internal class OpTrail(
         val until = written()
         for (n in maxOf(from, until - capacity, 0L) until until) {
             val at = (n % capacity).toInt() * WORDS
-            if (words.loadAt(at) != n + 1) continue
+            val held = words.loadAt(at)
+            // Below n + 1 the slot still holds an older lap, or is being written: record n is not published yet.
+            if (held < n + 1) return n
+            if (held != n + 1) continue
             val nanos = words.loadAt(at + 1)
             val packed = words.loadAt(at + 2)
             val stream = words.loadAt(at + 3)

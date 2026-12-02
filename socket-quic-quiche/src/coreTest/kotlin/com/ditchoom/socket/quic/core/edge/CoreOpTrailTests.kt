@@ -76,6 +76,8 @@ class CoreOpTrailTests {
                     }
                 stream.write(payload, READ_BOUND)
                 val got = assertIs<ReadResult.Data>(read.await())
+                // The waker writes the wake after the read resumed: the trail shows the completion once it is written.
+                awaitStage<OpStage.Completed>(client, OpKind.Read)
                 val records =
                     client.conn.ops.trail
                         .records()

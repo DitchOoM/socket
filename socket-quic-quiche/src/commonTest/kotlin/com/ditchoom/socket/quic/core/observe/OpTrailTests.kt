@@ -24,12 +24,32 @@ class OpTrailTests {
     }
 
     @Test
-    fun aRecordClaimedAndNotYetWrittenIsSkipped() {
+    fun aReadStopsAtAWakeClaimedAndNotYetWrittenAndTheNextReadTakesItFirst() {
         val trail = OpTrail(8)
-        val write = trail.mark(OpKind.Write)
+        val read = trail.mark(OpKind.Read)
+        // The waker claims its wake, then resumes the caller before it writes the wake.
+        val wake = trail.claim()
+        trail.put(trail.claim(), 20L, FlightKind.OpResume, read, OpThread.Caller.ordinal, 4L, 0L)
+        trail.put(trail.claim(), 30L, FlightKind.OpComplete, read, OpOutcome.Data.ordinal, 4L, 100L)
+
+        val before = ArrayList<OpRecord>()
+        val upTo = trail.read(0L, before)
+        assertEquals(emptyList(), before.map { it.stage })
+        assertEquals(wake, upTo)
+
+        trail.put(wake, 10L, FlightKind.OpWake, read, OpThread.Loop.ordinal, 4L, Landed.First.ordinal.toLong())
+        val after = ArrayList<OpRecord>()
+        trail.read(upTo, after)
+        assertEquals(listOf("Woken", "Resumed", "Completed"), after.map { it.stage::class.simpleName })
+    }
+
+    @Test
+    fun aClaimTheRingHasLappedNoLongerHoldsBackTheRecordsAfterIt() {
+        val trail = OpTrail(4)
+        val open = trail.mark(OpKind.Open)
         trail.claim()
-        trail.put(trail.claim(), 5L, FlightKind.OpResume, write, OpThread.Caller.ordinal, 0L, 0L)
-        assertEquals(1, trail.records().size)
+        repeat(5) { trail.put(trail.claim(), it.toLong(), FlightKind.OpResume, open, OpThread.Loop.ordinal, 0L, 0L) }
+        assertEquals(listOf(1L, 2L, 3L, 4L), trail.records().map { it.nanos })
     }
 
     @Test
