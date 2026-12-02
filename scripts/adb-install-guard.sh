@@ -129,16 +129,21 @@ link_seen_healthy() { # <the newest capture's number when the succeeding command
 }
 
 open_link_loss_capture() { # <exit status> <failed command line>
-  local lock="$DIAG_DIR/.adb-link-loss.lock" n i report=""
-  for i in $(seq 1 100); do mkdir "$lock" 2>/dev/null && break; sleep 0.05; done
+  local lock="$DIAG_DIR/.adb-link-loss.lock" n i report="" held=no
+  for i in $(seq 1 100); do mkdir "$lock" 2>/dev/null && { held=yes; break; }; sleep 0.05; done
   n=$(link_gen)
+  # Another command holds the decision: this failure joins the open drop and opens none of its own.
+  if [ "$held" = no ]; then
+    echo "also ended with status $1 while another command held the drop's lock: $2" >>"$DIAG_DIR/adb-link-loss-$n.txt"
+    return 0
+  fi
   if [ -e "$LINK_OPEN" ]; then
     echo "also ended with status $1: $2" >>"$DIAG_DIR/adb-link-loss-$n.txt"
   elif [ $((n + 1)) -le "$LINK_LOSS_CAPTURES" ]; then
     n=$((n + 1))
     report="$DIAG_DIR/adb-link-loss-$n.txt"
     { echo "adb ended with status $1: $2"; echo "captured $(date -u +%FT%TZ)"; } >"$report"
-    echo "$n" >"$LINK_GEN"
+    echo "$n" >"$LINK_GEN.tmp" && mv -f "$LINK_GEN.tmp" "$LINK_GEN"
     : >"$LINK_OPEN"
   fi
   rmdir "$lock" 2>/dev/null
