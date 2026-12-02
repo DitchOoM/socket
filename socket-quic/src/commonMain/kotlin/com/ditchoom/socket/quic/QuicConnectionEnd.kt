@@ -46,22 +46,22 @@ sealed interface QuicConnectionEnd {
     ) : QuicConnectionEnd
 
     /** The connection's UDP socket failed as [fault] says. */
-    class SocketFailed(
+    data class SocketFailed(
         val fault: QuicSocketFault,
     ) : QuicConnectionEnd
 
     /** Work inside the connection threw [thrown]. */
-    class ProcessingFailed(
+    data class ProcessingFailed(
         val thrown: Throwable,
     ) : QuicConnectionEnd
 
     /** A caller's thread that was inside the connection threw [thrown]. */
-    class CallerFailed(
+    data class CallerFailed(
         val thrown: Throwable,
     ) : QuicConnectionEnd
 
     /** The connection's loop thread threw [thrown]. */
-    class LoopFailed(
+    data class LoopFailed(
         val thrown: Throwable,
     ) : QuicConnectionEnd
 
@@ -179,7 +179,7 @@ sealed interface QuicSendRefusal {
     data object PermissionDenied : QuicSendRefusal
 
     /** An error the library does not name; [thrown] is the platform's own. */
-    class Unnamed(
+    data class Unnamed(
         val thrown: Throwable,
     ) : QuicSendRefusal
 }
@@ -190,27 +190,27 @@ sealed interface QuicSocketFault {
     data object Closed : QuicSocketFault
 
     /** The socket reported closed after an error the library does not name; [thrown] is that error. */
-    class Unnamed(
+    data class Unnamed(
         val thrown: Throwable,
     ) : QuicSocketFault
 
     /** The network changed and no socket could be opened again on the same local address and port. */
-    class ReopenRefused(
+    data class ReopenRefused(
         val thrown: Throwable,
     ) : QuicSocketFault
 
     /** The local address changed and no socket could be opened at the new one. */
-    class MoveRefused(
+    data class MoveRefused(
         val thrown: Throwable,
     ) : QuicSocketFault
 
     /** No socket could be opened at the address asked for; [thrown] is why: the address is in use, or not this host's. */
-    class OpenRefused(
+    data class OpenRefused(
         val thrown: Throwable,
     ) : QuicSocketFault
 
     /** [count] unnamed errors in a row with no datagram taken in between; [thrown] is the last. */
-    class Repeated(
+    data class Repeated(
         val count: Int,
         val thrown: Throwable,
     ) : QuicSocketFault

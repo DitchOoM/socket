@@ -3,7 +3,7 @@ package com.ditchoom.socket.http3
 /** What [Http3Connection.connectWebTransport] answered. */
 sealed interface WebTransportConnect {
     /** No session was opened, for [refusal]; nothing was sent. */
-    class Refused(
+    data class Refused(
         val refusal: WebTransportRefusal,
     ) : WebTransportConnect {
         override fun toString(): String = "Refused($refusal)"

@@ -46,7 +46,7 @@ value class ScopedRead<out R>
             data object PeerFinished : End
 
             /** The peer reset the stream with [code]. */
-            class PeerReset(
+            data class PeerReset(
                 val code: QuicAppErrorCode,
             ) : End {
                 override fun toString(): String = "PeerReset($code)"
@@ -56,7 +56,7 @@ value class ScopedRead<out R>
              * The connection ended with [end] before the peer finished or reset the stream, and every byte the
              * connection held for it was read.
              */
-            class ConnectionEnded(
+            data class ConnectionEnded(
                 val end: QuicConnectionEnd,
             ) : End {
                 override fun toString(): String = "ConnectionEnded($end)"
@@ -67,7 +67,7 @@ value class ScopedRead<out R>
         data object DeadlinePassed : NoData
 
         /** A frame of a typed read broke its rule as [failure] says. The stream was reset and gives no more. */
-        class Broken(
+        data class Broken(
             val failure: QuicFrameFailure,
         ) : NoData {
             override fun toString(): String = "Broken($failure)"
@@ -94,18 +94,18 @@ inline fun <R, T : R> ScopedRead<T>.getOrElse(onNoData: (ScopedRead.NoData) -> R
 /** Why a typed read refused a frame. */
 sealed interface QuicFrameFailure {
     /** The frame declares [declaredBytes], more than the [capBytes] the stream holds to assemble one. */
-    class Oversized(
+    data class Oversized(
         val declaredBytes: Long,
         val capBytes: Long,
     ) : QuicFrameFailure
 
     /** [capBytes] are held and the decoder still cannot tell the frame's size. */
-    class Unsized(
+    data class Unsized(
         val capBytes: Long,
     ) : QuicFrameFailure
 
     /** The decoder rejected the frame's bytes with [rejection]. */
-    class Rejected(
+    data class Rejected(
         val rejection: Exception,
     ) : QuicFrameFailure
 
@@ -113,7 +113,7 @@ sealed interface QuicFrameFailure {
     data object Unframed : QuicFrameFailure
 
     /** The peer finished the stream with [heldBytes] of an incomplete frame. */
-    class Truncated(
+    data class Truncated(
         val heldBytes: Long,
     ) : QuicFrameFailure
 }

@@ -91,7 +91,7 @@ sealed interface StandbyLinkChange {
     data object Asked : StandbyLinkChange
 
     /** The link cannot be held for this connection, for [refusal]; nothing changed. */
-    class Refused(
+    data class Refused(
         val refusal: QuicRefusal,
     ) : StandbyLinkChange
 
@@ -158,7 +158,7 @@ class QuicHandshakeFacts(
 /** The leaf certificate a connection's peer presented in its handshake. */
 sealed interface QuicPeerLeaf {
     /** The peer presented a certificate; [sha256] is the SHA-256 of its leaf's DER encoding. */
-    class Presented(
+    data class Presented(
         val sha256: CertificateHash,
     ) : QuicPeerLeaf {
         override fun toString(): String = "Presented($sha256)"
@@ -173,7 +173,7 @@ sealed interface QuicConnectionLife {
     data object Open : QuicConnectionLife
 
     /** Ended as [end] says; [network] is what the network was doing then, read once as it ended. */
-    class Ended(
+    data class Ended(
         val end: QuicConnectionEnd,
         val network: NetworkAtClose,
     ) : QuicConnectionLife
@@ -185,12 +185,12 @@ sealed interface QuicCloseChoice {
      * Delivers everything written before the close, then closes with no error: as soon as the peer has acknowledged it,
      * and [limit] after the close at the latest. A [limit] that is not positive is reached at once.
      */
-    class Graceful(
+    data class Graceful(
         val limit: Duration = DEFAULT_LIMIT,
     ) : QuicCloseChoice
 
     /** Closes at once with [error]; what was not delivered is abandoned. Cuts short a graceful close that is waiting. */
-    class Immediate(
+    data class Immediate(
         val error: QuicError = QuicError.NoError,
     ) : QuicCloseChoice
 
@@ -206,13 +206,13 @@ sealed interface QuicCloseOutcome {
     data object Drained : QuicCloseOutcome
 
     /** The graceful close's limit passed first: the connection closed then, and what was undelivered is abandoned. */
-    class LimitReached : QuicCloseOutcome
+    data object LimitReached : QuicCloseOutcome
 
     /** The connection closed at once: an immediate close, or one that cut a graceful close short. */
     data object Immediate : QuicCloseOutcome
 
     /** The connection had ended, or was ending, another way: [end] says how. */
-    class EndedFirst(
+    data class EndedFirst(
         val end: QuicConnectionEnd,
     ) : QuicCloseOutcome
 }

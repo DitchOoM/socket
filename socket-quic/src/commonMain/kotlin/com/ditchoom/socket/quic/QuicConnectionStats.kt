@@ -5,7 +5,7 @@ import kotlin.time.Duration
 /** What one statistics read of a connection answered. */
 sealed interface QuicStatsRead {
     /** The connection's counters and its active path's estimates at the moment of the read. */
-    class Read(
+    data class Read(
         val stats: QuicConnectionStats,
     ) : QuicStatsRead
 
@@ -47,7 +47,7 @@ sealed interface QuicSocketDrops {
     data object KernelOnly : QuicSocketDrops
 
     /** A datagram channel the caller lent: what the connection's use of it dropped, by why. */
-    class LentChannel(
+    data class LentChannel(
         /** Received from a source other than the client's one peer. */
         val foreignSource: Long,
         /** Received while every arrival slot held a datagram not yet read. */

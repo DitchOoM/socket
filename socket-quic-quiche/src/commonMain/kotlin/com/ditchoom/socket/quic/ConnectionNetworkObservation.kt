@@ -82,7 +82,7 @@ sealed interface ConnectionNetworkObservation {
      * Measured on [DriverClock], not on wall-clock time, so a simulated or replayed connection reports
      * the same duration the run actually took (RFC_DETERMINISTIC_SIMULATION.md §5, "one clock").
      */
-    class Monitored(
+    data class Monitored(
         private val monitor: NetworkMonitor,
         private val clock: DriverClock,
     ) : ConnectionNetworkObservation {

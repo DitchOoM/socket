@@ -89,7 +89,7 @@ sealed interface SessionOffer {
     }
 
     /** quiche took the ticket. */
-    class Offered(
+    data class Offered(
         override val firstFlight: FirstFlight,
     ) : SessionOffer
 }

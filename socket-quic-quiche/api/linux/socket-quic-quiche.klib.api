@@ -252,6 +252,14 @@ sealed interface com.ditchoom.socket.quic.trace/TraceCapture { // com.ditchoom.s
             final fun <get-recorder>(): com.ditchoom.socket.quic.trace/QuicTraceRecorder // com.ditchoom.socket.quic.trace/TraceCapture.On.recorder.<get-recorder>|<get-recorder>(){}[0]
         final val trafficSecrets // com.ditchoom.socket.quic.trace/TraceCapture.On.trafficSecrets|{}trafficSecrets[0]
             final fun <get-trafficSecrets>(): com.ditchoom.socket.quic.trace/TrafficSecretsLog // com.ditchoom.socket.quic.trace/TraceCapture.On.trafficSecrets.<get-trafficSecrets>|<get-trafficSecrets>(){}[0]
+
+        final fun component1(): com.ditchoom.socket.quic.trace/QuicTraceRecorder // com.ditchoom.socket.quic.trace/TraceCapture.On.component1|component1(){}[0]
+        final fun component2(): com.ditchoom.socket.quic.trace/QlogTarget // com.ditchoom.socket.quic.trace/TraceCapture.On.component2|component2(){}[0]
+        final fun component3(): com.ditchoom.socket.quic.trace/TrafficSecretsLog // com.ditchoom.socket.quic.trace/TraceCapture.On.component3|component3(){}[0]
+        final fun copy(com.ditchoom.socket.quic.trace/QuicTraceRecorder = ..., com.ditchoom.socket.quic.trace/QlogTarget = ..., com.ditchoom.socket.quic.trace/TrafficSecretsLog = ...): com.ditchoom.socket.quic.trace/TraceCapture.On // com.ditchoom.socket.quic.trace/TraceCapture.On.copy|copy(com.ditchoom.socket.quic.trace.QuicTraceRecorder;com.ditchoom.socket.quic.trace.QlogTarget;com.ditchoom.socket.quic.trace.TrafficSecretsLog){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic.trace/TraceCapture.On.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic.trace/TraceCapture.On.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.quic.trace/TraceCapture.On.toString|toString(){}[0]
     }
 
     final object Off : com.ditchoom.socket.quic.trace/TraceCapture { // com.ditchoom.socket.quic.trace/TraceCapture.Off|null[0]
@@ -275,7 +283,11 @@ sealed interface com.ditchoom.socket.quic/ConnectionNetworkObservation { // com.
             final fun <get-atClose>(): com.ditchoom.socket.quic/NetworkAtClose // com.ditchoom.socket.quic/ConnectionNetworkObservation.Monitored.atClose.<get-atClose>|<get-atClose>(){}[0]
 
         final fun collectInto(kotlinx.coroutines/CoroutineScope) // com.ditchoom.socket.quic/ConnectionNetworkObservation.Monitored.collectInto|collectInto(kotlinx.coroutines.CoroutineScope){}[0]
+        final fun copy(com.ditchoom.socket/NetworkMonitor = ..., com.ditchoom.socket.quic/DriverClock = ...): com.ditchoom.socket.quic/ConnectionNetworkObservation.Monitored // com.ditchoom.socket.quic/ConnectionNetworkObservation.Monitored.copy|copy(com.ditchoom.socket.NetworkMonitor;com.ditchoom.socket.quic.DriverClock){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/ConnectionNetworkObservation.Monitored.equals|equals(kotlin.Any?){}[0]
         final fun freeze() // com.ditchoom.socket.quic/ConnectionNetworkObservation.Monitored.freeze|freeze(){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/ConnectionNetworkObservation.Monitored.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.quic/ConnectionNetworkObservation.Monitored.toString|toString(){}[0]
     }
 
     final object Companion { // com.ditchoom.socket.quic/ConnectionNetworkObservation.Companion|null[0]
@@ -322,7 +334,11 @@ sealed interface com.ditchoom.socket.quic/DriverTime { // com.ditchoom.socket.qu
         final fun toString(): kotlin/String // com.ditchoom.socket.quic/DriverTime.Virtual.toString|toString(){}[0]
     }
 
-    final object Real : com.ditchoom.socket.quic/DriverTime // com.ditchoom.socket.quic/DriverTime.Real|null[0]
+    final object Real : com.ditchoom.socket.quic/DriverTime { // com.ditchoom.socket.quic/DriverTime.Real|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/DriverTime.Real.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/DriverTime.Real.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.quic/DriverTime.Real.toString|toString(){}[0]
+    }
 }
 
 sealed interface com.ditchoom.socket.quic/FirstFlight { // com.ditchoom.socket.quic/FirstFlight|null[0]
@@ -353,6 +369,12 @@ sealed interface com.ditchoom.socket.quic/MigrateOutcome { // com.ditchoom.socke
 
         final val dcidSeq // com.ditchoom.socket.quic/MigrateOutcome.Migrated.dcidSeq|{}dcidSeq[0]
             final fun <get-dcidSeq>(): kotlin/Long // com.ditchoom.socket.quic/MigrateOutcome.Migrated.dcidSeq.<get-dcidSeq>|<get-dcidSeq>(){}[0]
+
+        final fun component1(): kotlin/Long // com.ditchoom.socket.quic/MigrateOutcome.Migrated.component1|component1(){}[0]
+        final fun copy(kotlin/Long = ...): com.ditchoom.socket.quic/MigrateOutcome.Migrated // com.ditchoom.socket.quic/MigrateOutcome.Migrated.copy|copy(kotlin.Long){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/MigrateOutcome.Migrated.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/MigrateOutcome.Migrated.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.quic/MigrateOutcome.Migrated.toString|toString(){}[0]
     }
 
     final class Rejected : com.ditchoom.socket.quic/MigrateOutcome { // com.ditchoom.socket.quic/MigrateOutcome.Rejected|null[0]
@@ -360,6 +382,12 @@ sealed interface com.ditchoom.socket.quic/MigrateOutcome { // com.ditchoom.socke
 
         final val code // com.ditchoom.socket.quic/MigrateOutcome.Rejected.code|{}code[0]
             final fun <get-code>(): kotlin/Int // com.ditchoom.socket.quic/MigrateOutcome.Rejected.code.<get-code>|<get-code>(){}[0]
+
+        final fun component1(): kotlin/Int // com.ditchoom.socket.quic/MigrateOutcome.Rejected.component1|component1(){}[0]
+        final fun copy(kotlin/Int = ...): com.ditchoom.socket.quic/MigrateOutcome.Rejected // com.ditchoom.socket.quic/MigrateOutcome.Rejected.copy|copy(kotlin.Int){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/MigrateOutcome.Rejected.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/MigrateOutcome.Rejected.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.quic/MigrateOutcome.Rejected.toString|toString(){}[0]
     }
 }
 
@@ -408,6 +436,12 @@ sealed interface com.ditchoom.socket.quic/PacketSource { // com.ditchoom.socket.
 
         final val key // com.ditchoom.socket.quic/PacketSource.FromPath.key|{}key[0]
             final fun <get-key>(): com.ditchoom.socket.quic/PathKey // com.ditchoom.socket.quic/PacketSource.FromPath.key.<get-key>|<get-key>(){}[0]
+
+        final fun component1(): com.ditchoom.socket.quic/PathKey // com.ditchoom.socket.quic/PacketSource.FromPath.component1|component1(){}[0]
+        final fun copy(com.ditchoom.socket.quic/PathKey = ...): com.ditchoom.socket.quic/PacketSource.FromPath // com.ditchoom.socket.quic/PacketSource.FromPath.copy|copy(com.ditchoom.socket.quic.PathKey){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/PacketSource.FromPath.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/PacketSource.FromPath.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.quic/PacketSource.FromPath.toString|toString(){}[0]
     }
 
     final class FromServerSocket : com.ditchoom.socket.quic/PacketSource { // com.ditchoom.socket.quic/PacketSource.FromServerSocket|null[0]
@@ -417,6 +451,13 @@ sealed interface com.ditchoom.socket.quic/PacketSource { // com.ditchoom.socket.
             final fun <get-onConsumed>(): kotlin/Function0<kotlin/Unit> // com.ditchoom.socket.quic/PacketSource.FromServerSocket.onConsumed.<get-onConsumed>|<get-onConsumed>(){}[0]
         final val recvInfo // com.ditchoom.socket.quic/PacketSource.FromServerSocket.recvInfo|{}recvInfo[0]
             final fun <get-recvInfo>(): com.ditchoom.socket.quic/QuicheRecvInfo // com.ditchoom.socket.quic/PacketSource.FromServerSocket.recvInfo.<get-recvInfo>|<get-recvInfo>(){}[0]
+
+        final fun component1(): com.ditchoom.socket.quic/QuicheRecvInfo // com.ditchoom.socket.quic/PacketSource.FromServerSocket.component1|component1(){}[0]
+        final fun component2(): kotlin/Function0<kotlin/Unit> // com.ditchoom.socket.quic/PacketSource.FromServerSocket.component2|component2(){}[0]
+        final fun copy(com.ditchoom.socket.quic/QuicheRecvInfo = ..., kotlin/Function0<kotlin/Unit> = ...): com.ditchoom.socket.quic/PacketSource.FromServerSocket // com.ditchoom.socket.quic/PacketSource.FromServerSocket.copy|copy(com.ditchoom.socket.quic.QuicheRecvInfo;kotlin.Function0<kotlin.Unit>){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/PacketSource.FromServerSocket.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/PacketSource.FromServerSocket.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.quic/PacketSource.FromServerSocket.toString|toString(){}[0]
     }
 }
 
@@ -524,6 +565,12 @@ sealed interface com.ditchoom.socket.quic/ProbeOutcome { // com.ditchoom.socket.
 
         final val dcidSeq // com.ditchoom.socket.quic/ProbeOutcome.Probed.dcidSeq|{}dcidSeq[0]
             final fun <get-dcidSeq>(): kotlin/Long // com.ditchoom.socket.quic/ProbeOutcome.Probed.dcidSeq.<get-dcidSeq>|<get-dcidSeq>(){}[0]
+
+        final fun component1(): kotlin/Long // com.ditchoom.socket.quic/ProbeOutcome.Probed.component1|component1(){}[0]
+        final fun copy(kotlin/Long = ...): com.ditchoom.socket.quic/ProbeOutcome.Probed // com.ditchoom.socket.quic/ProbeOutcome.Probed.copy|copy(kotlin.Long){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/ProbeOutcome.Probed.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/ProbeOutcome.Probed.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.quic/ProbeOutcome.Probed.toString|toString(){}[0]
     }
 
     final class Rejected : com.ditchoom.socket.quic/ProbeOutcome { // com.ditchoom.socket.quic/ProbeOutcome.Rejected|null[0]
@@ -531,6 +578,12 @@ sealed interface com.ditchoom.socket.quic/ProbeOutcome { // com.ditchoom.socket.
 
         final val code // com.ditchoom.socket.quic/ProbeOutcome.Rejected.code|{}code[0]
             final fun <get-code>(): kotlin/Int // com.ditchoom.socket.quic/ProbeOutcome.Rejected.code.<get-code>|<get-code>(){}[0]
+
+        final fun component1(): kotlin/Int // com.ditchoom.socket.quic/ProbeOutcome.Rejected.component1|component1(){}[0]
+        final fun copy(kotlin/Int = ...): com.ditchoom.socket.quic/ProbeOutcome.Rejected // com.ditchoom.socket.quic/ProbeOutcome.Rejected.copy|copy(kotlin.Int){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/ProbeOutcome.Rejected.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/ProbeOutcome.Rejected.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.quic/ProbeOutcome.Rejected.toString|toString(){}[0]
     }
 }
 
@@ -540,6 +593,12 @@ sealed interface com.ditchoom.socket.quic/PtoCeiling { // com.ditchoom.socket.qu
 
         final val nanos // com.ditchoom.socket.quic/PtoCeiling.At.nanos|{}nanos[0]
             final fun <get-nanos>(): kotlin/Long // com.ditchoom.socket.quic/PtoCeiling.At.nanos.<get-nanos>|<get-nanos>(){}[0]
+
+        final fun component1(): kotlin/Long // com.ditchoom.socket.quic/PtoCeiling.At.component1|component1(){}[0]
+        final fun copy(kotlin/Long = ...): com.ditchoom.socket.quic/PtoCeiling.At // com.ditchoom.socket.quic/PtoCeiling.At.copy|copy(kotlin.Long){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/PtoCeiling.At.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/PtoCeiling.At.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.quic/PtoCeiling.At.toString|toString(){}[0]
     }
 
     final class Growing : com.ditchoom.socket.quic/PtoCeiling { // com.ditchoom.socket.quic/PtoCeiling.Growing|null[0]
@@ -551,6 +610,14 @@ sealed interface com.ditchoom.socket.quic/PtoCeiling { // com.ditchoom.socket.qu
             final fun <get-growth>(): kotlin/Int // com.ditchoom.socket.quic/PtoCeiling.Growing.growth.<get-growth>|<get-growth>(){}[0]
         final val maxNanos // com.ditchoom.socket.quic/PtoCeiling.Growing.maxNanos|{}maxNanos[0]
             final fun <get-maxNanos>(): kotlin/Long // com.ditchoom.socket.quic/PtoCeiling.Growing.maxNanos.<get-maxNanos>|<get-maxNanos>(){}[0]
+
+        final fun component1(): kotlin/Long // com.ditchoom.socket.quic/PtoCeiling.Growing.component1|component1(){}[0]
+        final fun component2(): kotlin/Int // com.ditchoom.socket.quic/PtoCeiling.Growing.component2|component2(){}[0]
+        final fun component3(): kotlin/Long // com.ditchoom.socket.quic/PtoCeiling.Growing.component3|component3(){}[0]
+        final fun copy(kotlin/Long = ..., kotlin/Int = ..., kotlin/Long = ...): com.ditchoom.socket.quic/PtoCeiling.Growing // com.ditchoom.socket.quic/PtoCeiling.Growing.copy|copy(kotlin.Long;kotlin.Int;kotlin.Long){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/PtoCeiling.Growing.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/PtoCeiling.Growing.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.quic/PtoCeiling.Growing.toString|toString(){}[0]
     }
 
     final object None : com.ditchoom.socket.quic/PtoCeiling { // com.ditchoom.socket.quic/PtoCeiling.None|null[0]
@@ -623,6 +690,12 @@ sealed interface com.ditchoom.socket.quic/QuicheCmd { // com.ditchoom.socket.qui
 
         final val open // com.ditchoom.socket.quic/QuicheCmd.AbandonOpen.open|{}open[0]
             final fun <get-open>(): com.ditchoom.socket.quic/QuicheCmd.OpenStream // com.ditchoom.socket.quic/QuicheCmd.AbandonOpen.open.<get-open>|<get-open>(){}[0]
+
+        final fun component1(): com.ditchoom.socket.quic/QuicheCmd.OpenStream // com.ditchoom.socket.quic/QuicheCmd.AbandonOpen.component1|component1(){}[0]
+        final fun copy(com.ditchoom.socket.quic/QuicheCmd.OpenStream = ...): com.ditchoom.socket.quic/QuicheCmd.AbandonOpen // com.ditchoom.socket.quic/QuicheCmd.AbandonOpen.copy|copy(com.ditchoom.socket.quic.QuicheCmd.OpenStream){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/QuicheCmd.AbandonOpen.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/QuicheCmd.AbandonOpen.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuicheCmd.AbandonOpen.toString|toString(){}[0]
     }
 
     final class Close : com.ditchoom.socket.quic/QuicheCmd { // com.ditchoom.socket.quic/QuicheCmd.Close|null[0]
@@ -632,6 +705,13 @@ sealed interface com.ditchoom.socket.quic/QuicheCmd { // com.ditchoom.socket.qui
             final fun <get-error>(): com.ditchoom.socket.quic/QuicError // com.ditchoom.socket.quic/QuicheCmd.Close.error.<get-error>|<get-error>(){}[0]
         final val result // com.ditchoom.socket.quic/QuicheCmd.Close.result|{}result[0]
             final fun <get-result>(): kotlinx.coroutines/CompletableDeferred<kotlin/Unit> // com.ditchoom.socket.quic/QuicheCmd.Close.result.<get-result>|<get-result>(){}[0]
+
+        final fun component1(): com.ditchoom.socket.quic/QuicError // com.ditchoom.socket.quic/QuicheCmd.Close.component1|component1(){}[0]
+        final fun component2(): kotlinx.coroutines/CompletableDeferred<kotlin/Unit> // com.ditchoom.socket.quic/QuicheCmd.Close.component2|component2(){}[0]
+        final fun copy(com.ditchoom.socket.quic/QuicError = ..., kotlinx.coroutines/CompletableDeferred<kotlin/Unit> = ...): com.ditchoom.socket.quic/QuicheCmd.Close // com.ditchoom.socket.quic/QuicheCmd.Close.copy|copy(com.ditchoom.socket.quic.QuicError;kotlinx.coroutines.CompletableDeferred<kotlin.Unit>){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/QuicheCmd.Close.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/QuicheCmd.Close.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuicheCmd.Close.toString|toString(){}[0]
     }
 
     final class DgramRecv : com.ditchoom.socket.quic/QuicheCmd { // com.ditchoom.socket.quic/QuicheCmd.DgramRecv|null[0]
@@ -643,6 +723,14 @@ sealed interface com.ditchoom.socket.quic/QuicheCmd { // com.ditchoom.socket.qui
             final fun <get-bufLen>(): kotlin/Int // com.ditchoom.socket.quic/QuicheCmd.DgramRecv.bufLen.<get-bufLen>|<get-bufLen>(){}[0]
         final val result // com.ditchoom.socket.quic/QuicheCmd.DgramRecv.result|{}result[0]
             final fun <get-result>(): kotlinx.coroutines/CompletableDeferred<com.ditchoom.socket.quic/StreamRecvResult> // com.ditchoom.socket.quic/QuicheCmd.DgramRecv.result.<get-result>|<get-result>(){}[0]
+
+        final fun component1(): com.ditchoom.socket.quic/QuicheMemory // com.ditchoom.socket.quic/QuicheCmd.DgramRecv.component1|component1(){}[0]
+        final fun component2(): kotlin/Int // com.ditchoom.socket.quic/QuicheCmd.DgramRecv.component2|component2(){}[0]
+        final fun component3(): kotlinx.coroutines/CompletableDeferred<com.ditchoom.socket.quic/StreamRecvResult> // com.ditchoom.socket.quic/QuicheCmd.DgramRecv.component3|component3(){}[0]
+        final fun copy(com.ditchoom.socket.quic/QuicheMemory = ..., kotlin/Int = ..., kotlinx.coroutines/CompletableDeferred<com.ditchoom.socket.quic/StreamRecvResult> = ...): com.ditchoom.socket.quic/QuicheCmd.DgramRecv // com.ditchoom.socket.quic/QuicheCmd.DgramRecv.copy|copy(com.ditchoom.socket.quic.QuicheMemory;kotlin.Int;kotlinx.coroutines.CompletableDeferred<com.ditchoom.socket.quic.StreamRecvResult>){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/QuicheCmd.DgramRecv.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/QuicheCmd.DgramRecv.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuicheCmd.DgramRecv.toString|toString(){}[0]
     }
 
     final class DgramSend : com.ditchoom.socket.quic/QuicheCmd { // com.ditchoom.socket.quic/QuicheCmd.DgramSend|null[0]
@@ -654,6 +742,14 @@ sealed interface com.ditchoom.socket.quic/QuicheCmd { // com.ditchoom.socket.qui
             final fun <get-bufLen>(): kotlin/Int // com.ditchoom.socket.quic/QuicheCmd.DgramSend.bufLen.<get-bufLen>|<get-bufLen>(){}[0]
         final val result // com.ditchoom.socket.quic/QuicheCmd.DgramSend.result|{}result[0]
             final fun <get-result>(): kotlinx.coroutines/CompletableDeferred<kotlin/Int> // com.ditchoom.socket.quic/QuicheCmd.DgramSend.result.<get-result>|<get-result>(){}[0]
+
+        final fun component1(): com.ditchoom.socket.quic/QuicheMemory // com.ditchoom.socket.quic/QuicheCmd.DgramSend.component1|component1(){}[0]
+        final fun component2(): kotlin/Int // com.ditchoom.socket.quic/QuicheCmd.DgramSend.component2|component2(){}[0]
+        final fun component3(): kotlinx.coroutines/CompletableDeferred<kotlin/Int> // com.ditchoom.socket.quic/QuicheCmd.DgramSend.component3|component3(){}[0]
+        final fun copy(com.ditchoom.socket.quic/QuicheMemory = ..., kotlin/Int = ..., kotlinx.coroutines/CompletableDeferred<kotlin/Int> = ...): com.ditchoom.socket.quic/QuicheCmd.DgramSend // com.ditchoom.socket.quic/QuicheCmd.DgramSend.copy|copy(com.ditchoom.socket.quic.QuicheMemory;kotlin.Int;kotlinx.coroutines.CompletableDeferred<kotlin.Int>){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/QuicheCmd.DgramSend.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/QuicheCmd.DgramSend.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuicheCmd.DgramSend.toString|toString(){}[0]
     }
 
     final class Migrate : com.ditchoom.socket.quic/QuicheCmd { // com.ditchoom.socket.quic/QuicheCmd.Migrate|null[0]
@@ -663,6 +759,12 @@ sealed interface com.ditchoom.socket.quic/QuicheCmd { // com.ditchoom.socket.qui
             final fun <get-result>(): kotlinx.coroutines/CompletableDeferred<com.ditchoom.socket.quic/MigrationResult> // com.ditchoom.socket.quic/QuicheCmd.Migrate.result.<get-result>|<get-result>(){}[0]
         final val target // com.ditchoom.socket.quic/QuicheCmd.Migrate.target|{}target[0]
             final fun <get-target>(): com.ditchoom.socket.quic/MigrationTarget // com.ditchoom.socket.quic/QuicheCmd.Migrate.target.<get-target>|<get-target>(){}[0]
+
+        final fun component1(): com.ditchoom.socket.quic/MigrationTarget // com.ditchoom.socket.quic/QuicheCmd.Migrate.component1|component1(){}[0]
+        final fun component2(): kotlinx.coroutines/CompletableDeferred<com.ditchoom.socket.quic/MigrationResult> // com.ditchoom.socket.quic/QuicheCmd.Migrate.component2|component2(){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/QuicheCmd.Migrate.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/QuicheCmd.Migrate.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuicheCmd.Migrate.toString|toString(){}[0]
     }
 
     final class OpenStream : com.ditchoom.socket.quic/QuicheCmd { // com.ditchoom.socket.quic/QuicheCmd.OpenStream|null[0]
@@ -672,6 +774,13 @@ sealed interface com.ditchoom.socket.quic/QuicheCmd { // com.ditchoom.socket.qui
             final fun <get-result>(): kotlinx.coroutines/CompletableDeferred<com.ditchoom.socket.quic/StreamSlot> // com.ditchoom.socket.quic/QuicheCmd.OpenStream.result.<get-result>|<get-result>(){}[0]
         final val unidirectional // com.ditchoom.socket.quic/QuicheCmd.OpenStream.unidirectional|{}unidirectional[0]
             final fun <get-unidirectional>(): kotlin/Boolean // com.ditchoom.socket.quic/QuicheCmd.OpenStream.unidirectional.<get-unidirectional>|<get-unidirectional>(){}[0]
+
+        final fun component1(): kotlinx.coroutines/CompletableDeferred<com.ditchoom.socket.quic/StreamSlot> // com.ditchoom.socket.quic/QuicheCmd.OpenStream.component1|component1(){}[0]
+        final fun component2(): kotlin/Boolean // com.ditchoom.socket.quic/QuicheCmd.OpenStream.component2|component2(){}[0]
+        final fun copy(kotlinx.coroutines/CompletableDeferred<com.ditchoom.socket.quic/StreamSlot> = ..., kotlin/Boolean = ...): com.ditchoom.socket.quic/QuicheCmd.OpenStream // com.ditchoom.socket.quic/QuicheCmd.OpenStream.copy|copy(kotlinx.coroutines.CompletableDeferred<com.ditchoom.socket.quic.StreamSlot>;kotlin.Boolean){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/QuicheCmd.OpenStream.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/QuicheCmd.OpenStream.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuicheCmd.OpenStream.toString|toString(){}[0]
     }
 
     final class PeerCert : com.ditchoom.socket.quic/QuicheCmd { // com.ditchoom.socket.quic/QuicheCmd.PeerCert|null[0]
@@ -685,6 +794,15 @@ sealed interface com.ditchoom.socket.quic/QuicheCmd { // com.ditchoom.socket.qui
             final fun <get-position>(): com.ditchoom.socket.quic/PeerCertPosition // com.ditchoom.socket.quic/QuicheCmd.PeerCert.position.<get-position>|<get-position>(){}[0]
         final val result // com.ditchoom.socket.quic/QuicheCmd.PeerCert.result|{}result[0]
             final fun <get-result>(): kotlinx.coroutines/CompletableDeferred<kotlin/Int> // com.ditchoom.socket.quic/QuicheCmd.PeerCert.result.<get-result>|<get-result>(){}[0]
+
+        final fun component1(): com.ditchoom.socket.quic/QuicheMemory // com.ditchoom.socket.quic/QuicheCmd.PeerCert.component1|component1(){}[0]
+        final fun component2(): kotlin/Int // com.ditchoom.socket.quic/QuicheCmd.PeerCert.component2|component2(){}[0]
+        final fun component3(): kotlinx.coroutines/CompletableDeferred<kotlin/Int> // com.ditchoom.socket.quic/QuicheCmd.PeerCert.component3|component3(){}[0]
+        final fun component4(): com.ditchoom.socket.quic/PeerCertPosition // com.ditchoom.socket.quic/QuicheCmd.PeerCert.component4|component4(){}[0]
+        final fun copy(com.ditchoom.socket.quic/QuicheMemory = ..., kotlin/Int = ..., kotlinx.coroutines/CompletableDeferred<kotlin/Int> = ..., com.ditchoom.socket.quic/PeerCertPosition = ...): com.ditchoom.socket.quic/QuicheCmd.PeerCert // com.ditchoom.socket.quic/QuicheCmd.PeerCert.copy|copy(com.ditchoom.socket.quic.QuicheMemory;kotlin.Int;kotlinx.coroutines.CompletableDeferred<kotlin.Int>;com.ditchoom.socket.quic.PeerCertPosition){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/QuicheCmd.PeerCert.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/QuicheCmd.PeerCert.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuicheCmd.PeerCert.toString|toString(){}[0]
     }
 
     final class PeerTransportParamsRead : com.ditchoom.socket.quic/QuicheCmd { // com.ditchoom.socket.quic/QuicheCmd.PeerTransportParamsRead|null[0]
@@ -692,6 +810,12 @@ sealed interface com.ditchoom.socket.quic/QuicheCmd { // com.ditchoom.socket.qui
 
         final val result // com.ditchoom.socket.quic/QuicheCmd.PeerTransportParamsRead.result|{}result[0]
             final fun <get-result>(): kotlinx.coroutines/CompletableDeferred<com.ditchoom.socket.quic/PeerTransportParams> // com.ditchoom.socket.quic/QuicheCmd.PeerTransportParamsRead.result.<get-result>|<get-result>(){}[0]
+
+        final fun component1(): kotlinx.coroutines/CompletableDeferred<com.ditchoom.socket.quic/PeerTransportParams> // com.ditchoom.socket.quic/QuicheCmd.PeerTransportParamsRead.component1|component1(){}[0]
+        final fun copy(kotlinx.coroutines/CompletableDeferred<com.ditchoom.socket.quic/PeerTransportParams> = ...): com.ditchoom.socket.quic/QuicheCmd.PeerTransportParamsRead // com.ditchoom.socket.quic/QuicheCmd.PeerTransportParamsRead.copy|copy(kotlinx.coroutines.CompletableDeferred<com.ditchoom.socket.quic.PeerTransportParams>){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/QuicheCmd.PeerTransportParamsRead.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/QuicheCmd.PeerTransportParamsRead.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuicheCmd.PeerTransportParamsRead.toString|toString(){}[0]
     }
 
     final class RecvPacket : com.ditchoom.socket.quic/QuicheCmd { // com.ditchoom.socket.quic/QuicheCmd.RecvPacket|null[0]
@@ -706,7 +830,14 @@ sealed interface com.ditchoom.socket.quic/QuicheCmd { // com.ditchoom.socket.qui
         final val source // com.ditchoom.socket.quic/QuicheCmd.RecvPacket.source|{}source[0]
             final fun <get-source>(): com.ditchoom.socket.quic/PacketSource // com.ditchoom.socket.quic/QuicheCmd.RecvPacket.source.<get-source>|<get-source>(){}[0]
 
+        final fun component1(): com.ditchoom.buffer/PlatformBuffer // com.ditchoom.socket.quic/QuicheCmd.RecvPacket.component1|component1(){}[0]
+        final fun component2(): kotlin/Int // com.ditchoom.socket.quic/QuicheCmd.RecvPacket.component2|component2(){}[0]
+        final fun component3(): com.ditchoom.socket.quic/PacketSource // com.ditchoom.socket.quic/QuicheCmd.RecvPacket.component3|component3(){}[0]
+        final fun copy(com.ditchoom.buffer/PlatformBuffer = ..., kotlin/Int = ..., com.ditchoom.socket.quic/PacketSource = ...): com.ditchoom.socket.quic/QuicheCmd.RecvPacket // com.ditchoom.socket.quic/QuicheCmd.RecvPacket.copy|copy(com.ditchoom.buffer.PlatformBuffer;kotlin.Int;com.ditchoom.socket.quic.PacketSource){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/QuicheCmd.RecvPacket.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/QuicheCmd.RecvPacket.hashCode|hashCode(){}[0]
         final fun release(com.ditchoom.socket.quic/QuicheCmd.ReleaseDoor) // com.ditchoom.socket.quic/QuicheCmd.RecvPacket.release|release(com.ditchoom.socket.quic.QuicheCmd.ReleaseDoor){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuicheCmd.RecvPacket.toString|toString(){}[0]
     }
 
     final class SourceIdsRead : com.ditchoom.socket.quic/QuicheCmd { // com.ditchoom.socket.quic/QuicheCmd.SourceIdsRead|null[0]
@@ -714,6 +845,12 @@ sealed interface com.ditchoom.socket.quic/QuicheCmd { // com.ditchoom.socket.qui
 
         final val result // com.ditchoom.socket.quic/QuicheCmd.SourceIdsRead.result|{}result[0]
             final fun <get-result>(): kotlinx.coroutines/CompletableDeferred<kotlin.collections/List<kotlin/ByteArray>> // com.ditchoom.socket.quic/QuicheCmd.SourceIdsRead.result.<get-result>|<get-result>(){}[0]
+
+        final fun component1(): kotlinx.coroutines/CompletableDeferred<kotlin.collections/List<kotlin/ByteArray>> // com.ditchoom.socket.quic/QuicheCmd.SourceIdsRead.component1|component1(){}[0]
+        final fun copy(kotlinx.coroutines/CompletableDeferred<kotlin.collections/List<kotlin/ByteArray>> = ...): com.ditchoom.socket.quic/QuicheCmd.SourceIdsRead // com.ditchoom.socket.quic/QuicheCmd.SourceIdsRead.copy|copy(kotlinx.coroutines.CompletableDeferred<kotlin.collections.List<kotlin.ByteArray>>){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/QuicheCmd.SourceIdsRead.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/QuicheCmd.SourceIdsRead.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuicheCmd.SourceIdsRead.toString|toString(){}[0]
     }
 
     final class Stats : com.ditchoom.socket.quic/QuicheCmd { // com.ditchoom.socket.quic/QuicheCmd.Stats|null[0]
@@ -721,6 +858,12 @@ sealed interface com.ditchoom.socket.quic/QuicheCmd { // com.ditchoom.socket.qui
 
         final val result // com.ditchoom.socket.quic/QuicheCmd.Stats.result|{}result[0]
             final fun <get-result>(): kotlinx.coroutines/CompletableDeferred<com.ditchoom.socket.quic/QuicStatsSnapshot> // com.ditchoom.socket.quic/QuicheCmd.Stats.result.<get-result>|<get-result>(){}[0]
+
+        final fun component1(): kotlinx.coroutines/CompletableDeferred<com.ditchoom.socket.quic/QuicStatsSnapshot> // com.ditchoom.socket.quic/QuicheCmd.Stats.component1|component1(){}[0]
+        final fun copy(kotlinx.coroutines/CompletableDeferred<com.ditchoom.socket.quic/QuicStatsSnapshot> = ...): com.ditchoom.socket.quic/QuicheCmd.Stats // com.ditchoom.socket.quic/QuicheCmd.Stats.copy|copy(kotlinx.coroutines.CompletableDeferred<com.ditchoom.socket.quic.QuicStatsSnapshot>){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/QuicheCmd.Stats.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/QuicheCmd.Stats.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuicheCmd.Stats.toString|toString(){}[0]
     }
 
     final class StreamRecv : com.ditchoom.socket.quic/QuicheCmd { // com.ditchoom.socket.quic/QuicheCmd.StreamRecv|null[0]
@@ -732,6 +875,14 @@ sealed interface com.ditchoom.socket.quic/QuicheCmd { // com.ditchoom.socket.qui
             final fun <get-result>(): kotlinx.coroutines/CompletableDeferred<com.ditchoom.socket.quic/StreamRecvResult> // com.ditchoom.socket.quic/QuicheCmd.StreamRecv.result.<get-result>|<get-result>(){}[0]
         final val slot // com.ditchoom.socket.quic/QuicheCmd.StreamRecv.slot|{}slot[0]
             final fun <get-slot>(): com.ditchoom.socket.quic/StreamSlot // com.ditchoom.socket.quic/QuicheCmd.StreamRecv.slot.<get-slot>|<get-slot>(){}[0]
+
+        final fun component1(): com.ditchoom.socket.quic/StreamSlot // com.ditchoom.socket.quic/QuicheCmd.StreamRecv.component1|component1(){}[0]
+        final fun component2(): kotlin/Int // com.ditchoom.socket.quic/QuicheCmd.StreamRecv.component2|component2(){}[0]
+        final fun component3(): kotlinx.coroutines/CompletableDeferred<com.ditchoom.socket.quic/StreamRecvResult> // com.ditchoom.socket.quic/QuicheCmd.StreamRecv.component3|component3(){}[0]
+        final fun copy(com.ditchoom.socket.quic/StreamSlot = ..., kotlin/Int = ..., kotlinx.coroutines/CompletableDeferred<com.ditchoom.socket.quic/StreamRecvResult> = ...): com.ditchoom.socket.quic/QuicheCmd.StreamRecv // com.ditchoom.socket.quic/QuicheCmd.StreamRecv.copy|copy(com.ditchoom.socket.quic.StreamSlot;kotlin.Int;kotlinx.coroutines.CompletableDeferred<com.ditchoom.socket.quic.StreamRecvResult>){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/QuicheCmd.StreamRecv.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/QuicheCmd.StreamRecv.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuicheCmd.StreamRecv.toString|toString(){}[0]
     }
 
     final class StreamSend : com.ditchoom.socket.quic/QuicheCmd { // com.ditchoom.socket.quic/QuicheCmd.StreamSend|null[0]
@@ -747,6 +898,16 @@ sealed interface com.ditchoom.socket.quic/QuicheCmd { // com.ditchoom.socket.qui
             final fun <get-result>(): kotlinx.coroutines/CompletableDeferred<com.ditchoom.socket.quic/StreamSendResult> // com.ditchoom.socket.quic/QuicheCmd.StreamSend.result.<get-result>|<get-result>(){}[0]
         final val streamId // com.ditchoom.socket.quic/QuicheCmd.StreamSend.streamId|{}streamId[0]
             final fun <get-streamId>(): kotlin/Long // com.ditchoom.socket.quic/QuicheCmd.StreamSend.streamId.<get-streamId>|<get-streamId>(){}[0]
+
+        final fun component1(): kotlin/Long // com.ditchoom.socket.quic/QuicheCmd.StreamSend.component1|component1(){}[0]
+        final fun component2(): com.ditchoom.socket.quic/QuicheMemory // com.ditchoom.socket.quic/QuicheCmd.StreamSend.component2|component2(){}[0]
+        final fun component3(): kotlin/Int // com.ditchoom.socket.quic/QuicheCmd.StreamSend.component3|component3(){}[0]
+        final fun component4(): kotlin/Boolean // com.ditchoom.socket.quic/QuicheCmd.StreamSend.component4|component4(){}[0]
+        final fun component5(): kotlinx.coroutines/CompletableDeferred<com.ditchoom.socket.quic/StreamSendResult> // com.ditchoom.socket.quic/QuicheCmd.StreamSend.component5|component5(){}[0]
+        final fun copy(kotlin/Long = ..., com.ditchoom.socket.quic/QuicheMemory = ..., kotlin/Int = ..., kotlin/Boolean = ..., kotlinx.coroutines/CompletableDeferred<com.ditchoom.socket.quic/StreamSendResult> = ...): com.ditchoom.socket.quic/QuicheCmd.StreamSend // com.ditchoom.socket.quic/QuicheCmd.StreamSend.copy|copy(kotlin.Long;com.ditchoom.socket.quic.QuicheMemory;kotlin.Int;kotlin.Boolean;kotlinx.coroutines.CompletableDeferred<com.ditchoom.socket.quic.StreamSendResult>){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/QuicheCmd.StreamSend.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/QuicheCmd.StreamSend.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuicheCmd.StreamSend.toString|toString(){}[0]
     }
 
     final class StreamShutdown : com.ditchoom.socket.quic/QuicheCmd { // com.ditchoom.socket.quic/QuicheCmd.StreamShutdown|null[0]
@@ -760,6 +921,15 @@ sealed interface com.ditchoom.socket.quic/QuicheCmd { // com.ditchoom.socket.qui
             final fun <get-result>(): kotlinx.coroutines/CompletableDeferred<kotlin/Int> // com.ditchoom.socket.quic/QuicheCmd.StreamShutdown.result.<get-result>|<get-result>(){}[0]
         final val streamId // com.ditchoom.socket.quic/QuicheCmd.StreamShutdown.streamId|{}streamId[0]
             final fun <get-streamId>(): kotlin/Long // com.ditchoom.socket.quic/QuicheCmd.StreamShutdown.streamId.<get-streamId>|<get-streamId>(){}[0]
+
+        final fun component1(): kotlin/Long // com.ditchoom.socket.quic/QuicheCmd.StreamShutdown.component1|component1(){}[0]
+        final fun component2(): kotlin/Int // com.ditchoom.socket.quic/QuicheCmd.StreamShutdown.component2|component2(){}[0]
+        final fun component3(): kotlin/Long // com.ditchoom.socket.quic/QuicheCmd.StreamShutdown.component3|component3(){}[0]
+        final fun component4(): kotlinx.coroutines/CompletableDeferred<kotlin/Int> // com.ditchoom.socket.quic/QuicheCmd.StreamShutdown.component4|component4(){}[0]
+        final fun copy(kotlin/Long = ..., kotlin/Int = ..., kotlin/Long = ..., kotlinx.coroutines/CompletableDeferred<kotlin/Int> = ...): com.ditchoom.socket.quic/QuicheCmd.StreamShutdown // com.ditchoom.socket.quic/QuicheCmd.StreamShutdown.copy|copy(kotlin.Long;kotlin.Int;kotlin.Long;kotlinx.coroutines.CompletableDeferred<kotlin.Int>){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/QuicheCmd.StreamShutdown.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/QuicheCmd.StreamShutdown.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuicheCmd.StreamShutdown.toString|toString(){}[0]
     }
 }
 
@@ -775,7 +945,12 @@ sealed interface com.ditchoom.socket.quic/QuicheMemory { // com.ditchoom.socket.
         final val address // com.ditchoom.socket.quic/QuicheMemory.Borrowed.address|{}address[0]
             final fun <get-address>(): kotlin/Long // com.ditchoom.socket.quic/QuicheMemory.Borrowed.address.<get-address>|<get-address>(){}[0]
 
+        final fun component1(): kotlin/Long // com.ditchoom.socket.quic/QuicheMemory.Borrowed.component1|component1(){}[0]
+        final fun copy(kotlin/Long = ..., kotlin/Any = ...): com.ditchoom.socket.quic/QuicheMemory.Borrowed // com.ditchoom.socket.quic/QuicheMemory.Borrowed.copy|copy(kotlin.Long;kotlin.Any){}[0]
         final fun endBorrow() // com.ditchoom.socket.quic/QuicheMemory.Borrowed.endBorrow|endBorrow(){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/QuicheMemory.Borrowed.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/QuicheMemory.Borrowed.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuicheMemory.Borrowed.toString|toString(){}[0]
     }
 
     final object Empty : com.ditchoom.socket.quic/QuicheMemory { // com.ditchoom.socket.quic/QuicheMemory.Empty|null[0]
@@ -913,6 +1088,12 @@ sealed interface com.ditchoom.socket.quic/SessionOffer { // com.ditchoom.socket.
 
         final val firstFlight // com.ditchoom.socket.quic/SessionOffer.Offered.firstFlight|{}firstFlight[0]
             final fun <get-firstFlight>(): com.ditchoom.socket.quic/FirstFlight // com.ditchoom.socket.quic/SessionOffer.Offered.firstFlight.<get-firstFlight>|<get-firstFlight>(){}[0]
+
+        final fun component1(): com.ditchoom.socket.quic/FirstFlight // com.ditchoom.socket.quic/SessionOffer.Offered.component1|component1(){}[0]
+        final fun copy(com.ditchoom.socket.quic/FirstFlight = ...): com.ditchoom.socket.quic/SessionOffer.Offered // com.ditchoom.socket.quic/SessionOffer.Offered.copy|copy(com.ditchoom.socket.quic.FirstFlight){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/SessionOffer.Offered.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/SessionOffer.Offered.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.quic/SessionOffer.Offered.toString|toString(){}[0]
     }
 
     final class Unusable : com.ditchoom.socket.quic/SessionOffer { // com.ditchoom.socket.quic/SessionOffer.Unusable|null[0]
@@ -995,6 +1176,13 @@ sealed interface com.ditchoom.socket.quic/StreamRecvResult { // com.ditchoom.soc
             final fun <get-bytesRead>(): kotlin/Int // com.ditchoom.socket.quic/StreamRecvResult.Data.bytesRead.<get-bytesRead>|<get-bytesRead>(){}[0]
         final val fin // com.ditchoom.socket.quic/StreamRecvResult.Data.fin|{}fin[0]
             final fun <get-fin>(): kotlin/Boolean // com.ditchoom.socket.quic/StreamRecvResult.Data.fin.<get-fin>|<get-fin>(){}[0]
+
+        final fun component1(): kotlin/Int // com.ditchoom.socket.quic/StreamRecvResult.Data.component1|component1(){}[0]
+        final fun component2(): kotlin/Boolean // com.ditchoom.socket.quic/StreamRecvResult.Data.component2|component2(){}[0]
+        final fun copy(kotlin/Int = ..., kotlin/Boolean = ...): com.ditchoom.socket.quic/StreamRecvResult.Data // com.ditchoom.socket.quic/StreamRecvResult.Data.copy|copy(kotlin.Int;kotlin.Boolean){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/StreamRecvResult.Data.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/StreamRecvResult.Data.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.quic/StreamRecvResult.Data.toString|toString(){}[0]
     }
 
     final class Error : com.ditchoom.socket.quic/StreamRecvResult { // com.ditchoom.socket.quic/StreamRecvResult.Error|null[0]
@@ -1002,6 +1190,12 @@ sealed interface com.ditchoom.socket.quic/StreamRecvResult { // com.ditchoom.soc
 
         final val code // com.ditchoom.socket.quic/StreamRecvResult.Error.code|{}code[0]
             final fun <get-code>(): kotlin/Int // com.ditchoom.socket.quic/StreamRecvResult.Error.code.<get-code>|<get-code>(){}[0]
+
+        final fun component1(): kotlin/Int // com.ditchoom.socket.quic/StreamRecvResult.Error.component1|component1(){}[0]
+        final fun copy(kotlin/Int = ...): com.ditchoom.socket.quic/StreamRecvResult.Error // com.ditchoom.socket.quic/StreamRecvResult.Error.copy|copy(kotlin.Int){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/StreamRecvResult.Error.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/StreamRecvResult.Error.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.quic/StreamRecvResult.Error.toString|toString(){}[0]
     }
 
     final class Reset : com.ditchoom.socket.quic/StreamRecvResult { // com.ditchoom.socket.quic/StreamRecvResult.Reset|null[0]
@@ -1009,6 +1203,12 @@ sealed interface com.ditchoom.socket.quic/StreamRecvResult { // com.ditchoom.soc
 
         final val applicationErrorCode // com.ditchoom.socket.quic/StreamRecvResult.Reset.applicationErrorCode|{}applicationErrorCode[0]
             final fun <get-applicationErrorCode>(): com.ditchoom.socket.quic/QuicAppErrorCode // com.ditchoom.socket.quic/StreamRecvResult.Reset.applicationErrorCode.<get-applicationErrorCode>|<get-applicationErrorCode>(){}[0]
+
+        final fun component1(): com.ditchoom.socket.quic/QuicAppErrorCode // com.ditchoom.socket.quic/StreamRecvResult.Reset.component1|component1(){}[0]
+        final fun copy(com.ditchoom.socket.quic/QuicAppErrorCode = ...): com.ditchoom.socket.quic/StreamRecvResult.Reset // com.ditchoom.socket.quic/StreamRecvResult.Reset.copy|copy(com.ditchoom.socket.quic.QuicAppErrorCode){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/StreamRecvResult.Reset.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/StreamRecvResult.Reset.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.quic/StreamRecvResult.Reset.toString|toString(){}[0]
     }
 
     final object ConnectionGone : com.ditchoom.socket.quic/StreamRecvResult { // com.ditchoom.socket.quic/StreamRecvResult.ConnectionGone|null[0]
@@ -1554,7 +1754,15 @@ sealed class com.ditchoom.socket.quic/DriverBuffers : com.ditchoom.buffer/Buffer
     final class Callers : com.ditchoom.socket.quic/DriverBuffers { // com.ditchoom.socket.quic/DriverBuffers.Callers|null[0]
         constructor <init>(com.ditchoom.buffer/BufferFactory) // com.ditchoom.socket.quic/DriverBuffers.Callers.<init>|<init>(com.ditchoom.buffer.BufferFactory){}[0]
 
+        final val factory // com.ditchoom.socket.quic/DriverBuffers.Callers.factory|{}factory[0]
+            final fun <get-factory>(): com.ditchoom.buffer/BufferFactory // com.ditchoom.socket.quic/DriverBuffers.Callers.factory.<get-factory>|<get-factory>(){}[0]
+
         final fun clear() // com.ditchoom.socket.quic/DriverBuffers.Callers.clear|clear(){}[0]
+        final fun component1(): com.ditchoom.buffer/BufferFactory // com.ditchoom.socket.quic/DriverBuffers.Callers.component1|component1(){}[0]
+        final fun copy(com.ditchoom.buffer/BufferFactory = ...): com.ditchoom.socket.quic/DriverBuffers.Callers // com.ditchoom.socket.quic/DriverBuffers.Callers.copy|copy(com.ditchoom.buffer.BufferFactory){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/DriverBuffers.Callers.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/DriverBuffers.Callers.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.quic/DriverBuffers.Callers.toString|toString(){}[0]
     }
 
     final class Owned : com.ditchoom.socket.quic/DriverBuffers { // com.ditchoom.socket.quic/DriverBuffers.Owned|null[0]
@@ -1564,6 +1772,11 @@ sealed class com.ditchoom.socket.quic/DriverBuffers : com.ditchoom.buffer/Buffer
             final fun <get-pool>(): com.ditchoom.buffer.pool/BufferPool // com.ditchoom.socket.quic/DriverBuffers.Owned.pool.<get-pool>|<get-pool>(){}[0]
 
         final fun clear() // com.ditchoom.socket.quic/DriverBuffers.Owned.clear|clear(){}[0]
+        final fun component1(): com.ditchoom.buffer.pool/BufferPool // com.ditchoom.socket.quic/DriverBuffers.Owned.component1|component1(){}[0]
+        final fun copy(com.ditchoom.buffer.pool/BufferPool = ...): com.ditchoom.socket.quic/DriverBuffers.Owned // com.ditchoom.socket.quic/DriverBuffers.Owned.copy|copy(com.ditchoom.buffer.pool.BufferPool){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/DriverBuffers.Owned.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/DriverBuffers.Owned.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.quic/DriverBuffers.Owned.toString|toString(){}[0]
     }
 
     final object Companion { // com.ditchoom.socket.quic/DriverBuffers.Companion|null[0]

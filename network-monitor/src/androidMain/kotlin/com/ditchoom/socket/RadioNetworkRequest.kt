@@ -97,7 +97,8 @@ sealed interface RadioNetworkState {
     sealed interface Answered : RadioNetworkState
 
     /** The platform produced [network] for the request. */
-    class Attached internal constructor(
+    @ConsistentCopyVisibility
+    data class Attached internal constructor(
         val network: Network,
     ) : Answered {
         override fun toString(): String = "Attached($network)"

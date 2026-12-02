@@ -194,7 +194,8 @@ sealed interface CellularStandbyState {
     }
 
     /** The request is registered and the platform has not produced a cellular network for it yet. */
-    class Requesting internal constructor(
+    @ConsistentCopyVisibility
+    data class Requesting internal constructor(
         override val holders: Int,
         internal val registration: StandbyRegistration,
     ) : Held {
@@ -206,7 +207,8 @@ sealed interface CellularStandbyState {
      * same ladder [AndroidNetworkMonitor] publishes. A socket pinned to [network] with
      * `Network.bindSocket` routes over it whatever the default network is.
      */
-    class Attached internal constructor(
+    @ConsistentCopyVisibility
+    data class Attached internal constructor(
         override val holders: Int,
         val network: Network,
         val link: NetworkState,
@@ -216,7 +218,8 @@ sealed interface CellularStandbyState {
     }
 
     /** The platform refused the request, for [reason]. Held until the last holder closes; the next hold asks again. */
-    class Refused internal constructor(
+    @ConsistentCopyVisibility
+    data class Refused internal constructor(
         override val holders: Int,
         val reason: CellularStandbyRefusal,
     ) : Held {

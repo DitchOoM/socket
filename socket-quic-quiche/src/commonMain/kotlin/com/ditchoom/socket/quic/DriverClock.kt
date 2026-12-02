@@ -117,7 +117,7 @@ internal suspend fun <T> boundIfSuspended(
  */
 sealed interface DriverTime {
     /** Production: quiche keeps its own internal `Instant::now()`; nothing is injected. */
-    object Real : DriverTime
+    data object Real : DriverTime
 
     /**
      * Simulation: quiche's internal clock is pinned to [nanos] — a monotonic reading in nanoseconds

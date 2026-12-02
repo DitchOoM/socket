@@ -15,7 +15,7 @@ import com.ditchoom.buffer.ReadBuffer
  */
 sealed interface DatagramReceive<out R> {
     /** [count] datagrams were taken at one resume, every one the connection held then; [value] is what the block made of them. */
-    class Batch<out R>(
+    data class Batch<out R>(
         val value: R,
         val count: Int,
     ) : DatagramReceive<R> {

@@ -436,7 +436,12 @@ data class QlogRetained(
 
 /** Where a connection with a record is in its life. */
 sealed interface QlogLifecycle {
-    enum class Live : QlogLifecycle { Handshaking, Established }
+    /** Still carrying a connection. */
+    sealed interface Live : QlogLifecycle {
+        data object Handshaking : Live
+
+        data object Established : Live
+    }
 
     data class Closed(
         val how: QlogClosed,
@@ -487,7 +492,7 @@ sealed interface QlogRefusal {
 /** What becomes of an admitted or refused [QlogDirectory.open]. */
 sealed interface QlogOpening {
     /** quiche writes [head] first; [evicted] were dropped to make room and are the caller's to delete. */
-    class Admitted(
+    data class Admitted(
         val record: QlogRecord,
         val head: QlogSegment,
         val evicted: List<QlogFile>,

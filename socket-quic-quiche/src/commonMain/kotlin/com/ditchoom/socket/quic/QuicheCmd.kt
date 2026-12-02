@@ -25,7 +25,7 @@ import kotlin.time.Duration
  */
 sealed interface PacketSource {
     /** A client path reader's packet: it arrived on the socket bound to [key]. */
-    class FromPath(
+    data class FromPath(
         val key: PathKey,
     ) : PacketSource
 
@@ -38,7 +38,7 @@ sealed interface PacketSource {
      * packet can still dereference it (the command channel is UNLIMITED, so a lagging driver may hold
      * one long after the source went idle).
      */
-    class FromServerSocket(
+    data class FromServerSocket(
         val recvInfo: QuicheRecvInfo,
         val onConsumed: () -> Unit,
     ) : PacketSource
@@ -58,7 +58,7 @@ sealed interface QuicheCmd {
      * where the datagram entered — and therefore which recv_info tells quiche the truth about it.
      * See [PacketSource].
      */
-    class RecvPacket(
+    data class RecvPacket(
         val buf: PlatformBuffer,
         val len: Int,
         val source: PacketSource,
@@ -124,7 +124,7 @@ sealed interface QuicheCmd {
      * At the peer's stream limit the command stays queued in the driver, behind any open of the same
      * direction already waiting, until a MAX_STREAMS raises the limit; the id is assigned only then.
      */
-    class OpenStream(
+    data class OpenStream(
         val result: CompletableDeferred<StreamSlot>,
         val unidirectional: Boolean = false,
     ) : QuicheCmd
@@ -139,7 +139,7 @@ sealed interface QuicheCmd {
      * back, to the next waiter or the next open — so its id is not burned and the ids the application
      * sees stay contiguous.
      */
-    class AbandonOpen(
+    data class AbandonOpen(
         val open: OpenStream,
     ) : QuicheCmd
 
@@ -147,7 +147,7 @@ sealed interface QuicheCmd {
      * Read up to [bufLen] bytes of [slot]'s stream. The loop takes them into a buffer of its own and queues
      * it on [StreamSlot.pendingData] before answering, so the read that asks holds no buffer while it waits.
      */
-    class StreamRecv(
+    data class StreamRecv(
         val slot: StreamSlot,
         val bufLen: Int,
         val result: CompletableDeferred<StreamRecvResult>,
@@ -157,7 +157,7 @@ sealed interface QuicheCmd {
      * Write data to a QUIC stream from [buf]. [QuicheMemory.Empty] is the FIN-only send
      * (`stream_send(len = 0, fin = true)`), which carries no payload at all.
      */
-    class StreamSend(
+    data class StreamSend(
         val streamId: Long,
         val buf: QuicheMemory,
         val bufLen: Int,
@@ -169,7 +169,7 @@ sealed interface QuicheCmd {
      * Shut down one direction of a stream with an application error code: [direction] 0 = read
      * (sends STOP_SENDING), 1 = write (sends RESET_STREAM). [result] is the quiche return (0 on success).
      */
-    class StreamShutdown(
+    data class StreamShutdown(
         val streamId: Long,
         val direction: Int,
         val errorCode: Long,
@@ -183,7 +183,7 @@ sealed interface QuicheCmd {
      * it, and [buf] is what keeps that memory mapped until it has (see [QuicheMemory]).
      * [QuicheMemory.Empty] is the zero-length datagram, which RFC 9221 allows.
      */
-    class DgramSend(
+    data class DgramSend(
         val buf: QuicheMemory,
         val bufLen: Int,
         val result: CompletableDeferred<Int>,
@@ -195,7 +195,7 @@ sealed interface QuicheCmd {
      * when none is queued, or [StreamRecvResult.Error]. The driver writes into that memory, and [buf]
      * is what keeps it mapped until it has (see [QuicheMemory]).
      */
-    class DgramRecv(
+    data class DgramRecv(
         val buf: QuicheMemory,
         val bufLen: Int,
         val result: CompletableDeferred<StreamRecvResult>,
@@ -209,7 +209,7 @@ sealed interface QuicheCmd {
      * the read is serialized with all other quiche-conn access. [buf] carries the owner for the same
      * reason StreamRecv/DgramRecv do (see [QuicheMemory]).
      */
-    class PeerCert(
+    data class PeerCert(
         val buf: QuicheMemory,
         val bufLen: Int,
         val result: CompletableDeferred<Int>,
@@ -222,7 +222,7 @@ sealed interface QuicheCmd {
      * not bound the stats FFI, and completes with an all-null snapshot if the connection is
      * already torn down (failCommand). Used by [QuicheDriver.stats].
      */
-    class Stats(
+    data class Stats(
         val result: CompletableDeferred<QuicStatsSnapshot>,
     ) : QuicheCmd
 
@@ -235,7 +235,7 @@ sealed interface QuicheCmd {
      * Routed through the channel rather than read directly for the same reason [Stats] is: a read that
      * raced `connSend`/`connRecv` would be concurrent access to a `quiche_conn`, which is UB.
      */
-    class PeerTransportParamsRead(
+    data class PeerTransportParamsRead(
         val result: CompletableDeferred<PeerTransportParams>,
     ) : QuicheCmd
 
@@ -247,7 +247,7 @@ sealed interface QuicheCmd {
      * confinement is also what makes the count-then-read pair exact — nothing can change the set
      * between [QuicheApi.connActiveScids] and [QuicheApi.connReadSourceIds] on this coroutine.
      */
-    class SourceIdsRead(
+    data class SourceIdsRead(
         val result: CompletableDeferred<List<ByteArray>>,
     ) : QuicheCmd
 
@@ -256,7 +256,7 @@ sealed interface QuicheCmd {
      * has no transport code, NO_ERROR on the wire and the error itself recorded as the driver's own
      * verdict so the connection still reports it (see [wireCloseError]).
      */
-    class Close(
+    data class Close(
         val error: QuicError,
         val result: CompletableDeferred<Unit>,
     ) : QuicheCmd
@@ -265,7 +265,8 @@ sealed interface QuicheCmd {
      * Actively migrate the connection to a new local path at [target]. The driver opens the path
      * socket through [via], probes it, and on validation switches the active path (RFC 9000 §9).
      */
-    class Migrate internal constructor(
+    @ConsistentCopyVisibility
+    data class Migrate internal constructor(
         val target: MigrationTarget,
         val result: CompletableDeferred<MigrationResult>,
         internal val via: PathVia,

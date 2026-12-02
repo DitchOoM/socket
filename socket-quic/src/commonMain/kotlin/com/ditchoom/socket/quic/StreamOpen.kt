@@ -38,7 +38,7 @@ value class StreamOpen<out S>
         /** Why no stream was opened. No stream id was spent, and the connection is as it was. */
         sealed interface NotOpened {
             /** The connection ended, or passed its close point, with [end]. */
-            class ConnectionEnded(
+            data class ConnectionEnded(
                 val end: QuicConnectionEnd,
             ) : NotOpened {
                 override fun toString(): String = "ConnectionEnded($end)"

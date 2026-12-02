@@ -79,7 +79,7 @@ sealed interface QuicheMemory {
      * `ByteBuffer` holding its `Cleaner`, a Kotlin/Native buffer holding its `nativeHeap` allocation)
      * and this type must not care which.
      */
-    class Borrowed(
+    data class Borrowed(
         override val address: Long,
         private val owner: Any,
     ) : QuicheMemory {

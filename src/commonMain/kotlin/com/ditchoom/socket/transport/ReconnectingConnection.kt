@@ -233,10 +233,10 @@ class ReconnectingConnection<T>(
      * not a flag the loop must remember to clear per connection: a probe that outlives its connection
      * finds a different connection (or none) held, moves nothing, and so cannot condemn the next one.
      */
-    private class LivenessLost : ConnectionState.Disconnected(SocketIOException("connection liveness lost after network change"))
+    private val livenessLost = SocketIOException("connection liveness lost after network change")
 
     /** True when the slot holds the outcome of a liveness probe that tore the held connection down. */
-    private fun condemnedByLiveness(): Boolean = (slot as? Slot.Down)?.state is LivenessLost
+    private fun condemnedByLiveness(): Boolean = (slot as? Slot.Down)?.state?.t === livenessLost
 
     /**
      * Teardown's once-only latch — see [TeardownOnce] for why a flag cannot do this job: with
@@ -333,7 +333,7 @@ class ReconnectingConnection<T>(
                                 // A liveness probe fired by a network-path change judged THIS connection
                                 // dead and tore it down. The path just changed, so reconnect now rather
                                 // than waiting out a backoff.
-                                release(LivenessLost())
+                                release(ConnectionState.Disconnected(livenessLost))
                                 retryDelay = Duration.ZERO
                                 continue
                             }
@@ -463,7 +463,7 @@ class ReconnectingConnection<T>(
         return scope.launch {
             monitor.pathChanges().collect {
                 if (probe.probe() == Liveness.Result.Dead) {
-                    release(conn, LivenessLost())
+                    release(conn, ConnectionState.Disconnected(livenessLost))
                 }
             }
         }

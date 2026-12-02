@@ -1,7 +1,6 @@
 package com.ditchoom.socket.quic
 
 import com.ditchoom.socket.quic.trace.QuicTraceCapture
-import kotlin.jvm.JvmInline
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -26,8 +25,7 @@ sealed interface Pacing {
     data object Unlimited : Pacing
 
     /** Pacing enabled with an explicit maximum rate. */
-    @JvmInline
-    value class Limited(
+    data class Limited(
         /** Maximum send rate in bytes per second. */
         val maxBytesPerSec: Long,
     ) : Pacing {

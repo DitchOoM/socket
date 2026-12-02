@@ -31,7 +31,7 @@ sealed interface QuicSessionStore {
     data object NotKept : QuicSessionStore
 
     /** Tickets are kept in [memory], the library's own store, on the connection's own thread. */
-    class InMemory(
+    data class InMemory(
         val memory: QuicSessionMemory,
     ) : QuicSessionStore
 
@@ -39,7 +39,7 @@ sealed interface QuicSessionStore {
      * Tickets are kept in the app's [cache]. [QuicSessionCache.take] runs on the connecting coroutine and
      * [QuicSessionCache.keep] and [QuicSessionCache.restore] on a background dispatcher, never on a connection's thread.
      */
-    class Supplied(
+    data class Supplied(
         val cache: QuicSessionCache,
     ) : QuicSessionStore
 

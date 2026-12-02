@@ -22,7 +22,7 @@ sealed interface QuicStreamOrigin {
      *
      * Made by the connection for each stream the peer opened early; [confirmation] is that connection's wait.
      */
-    class Early(
+    data class Early(
         private val confirmation: suspend () -> Unit,
     ) : QuicStreamOrigin {
         /** Suspend until the handshake is confirmed; throws [QuicCloseException] if it fails. */
