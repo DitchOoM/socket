@@ -6,6 +6,11 @@ import com.ditchoom.socket.testkit.trace.FlightEvidence
 import com.ditchoom.socket.testkit.trace.FlightSide
 import com.ditchoom.socket.testkit.trace.LoopStop
 import com.ditchoom.socket.testkit.trace.TraceEvent
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineName
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
 import org.junit.AssumptionViolatedException
 import java.io.File
 import java.nio.file.Files
@@ -110,6 +115,37 @@ class TestFlightsTests {
     fun aFailureWithNoEndedConnectionSaysSo() {
         val failure = assertFailsWith<RecordedFailure> { recordedBlocking { throw IllegalStateException("planted") } }
         assertSame(EvidenceWritten.NoConnections, failure.evidence)
+    }
+
+    @Test
+    fun aHungBodysFailureListsEveryCoroutineItLeftAndWhereEachIsSuspended() {
+        val gate = CompletableDeferred<Unit>()
+        val failure =
+            assertFailsWith<RecordedFailure> {
+                recordedBlocking {
+                    launch(CoroutineName("stuck-reader")) { neverArrives(gate) }
+                    withTimeout(50.milliseconds) { CompletableDeferred<Unit>().await() }
+                }
+            }
+        assertIs<TimeoutCancellationException>(failure.cause)
+        val method = "aHungBodysFailureListsEveryCoroutineItLeftAndWhereEachIsSuspended"
+        val path = "${directory.path}/TestFlightsTests/$method.coroutines.txt"
+        assertEquals(listOf(path), assertIs<EvidenceWritten.Files>(failure.evidence).paths)
+        assertTrue(path in failure.message.orEmpty(), "the failure names the dump: ${failure.message}")
+        val text = File(path).readText()
+        assertTrue("stuck-reader" in text && "neverArrives" in text, "the dump names the suspended coroutine and its frame: $text")
+        assertEquals(
+            listOf(
+                "{\"test\":\"TestFlightsTests.$method\",\"lane\":\"a-job:a-module:jvmTest\"," +
+                    "\"files\":[\"TestFlightsTests/$method.coroutines.txt\"]}",
+            ),
+            File(directory, "manifest.jsonl").readLines(),
+        )
+    }
+
+    private suspend fun neverArrives(gate: CompletableDeferred<Unit>): Int {
+        gate.await()
+        return 1
     }
 
     @Test
