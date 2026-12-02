@@ -373,11 +373,43 @@ class SharedClientLoopTests {
         }
 
     /**
+     * The history line read after the echoes: a connection that already ended (on a slow host, one done early idles out
+     * while the others still echo) or ends during the idle sample is counted as ended, and the others are still read.
+     */
+    @Test
+    fun aConnectionThatEndsBeforeOrWhileItsHistoryIsReadIsCountedAndTheOthersAreRead() =
+        recordedBlocking {
+            skipOnMissingNativeLib(SharedClientLoopTests::class) {
+                withEchoServer { port ->
+                    val loops = LoopSet(1, stack = testNetStack)
+                    try {
+                        val clients = withContext(Dispatchers.IO) { List(3) { connect(port, loops) } }
+                        val payload = Random(8).nextBytes(PAYLOAD)
+                        clients.forEach { assertContentEquals(payload, echoOver(it.connection.openStream(), payload)) }
+                        val (endedBefore, endedDuring, open) = clients
+                        endedBefore.connection.close(QuicError.NoError)
+
+                        val history = historyOf(clients) { endedDuring.connection.close(QuicError.NoError) }
+
+                        assertTrue("1 of 3 connections had ended before their history was read" in history, history)
+                        assertTrue("1 ended during the idle sample" in history, history)
+                        open.connection.close(QuicError.NoError)
+                    } finally {
+                        loops.close()
+                    }
+                }
+            }
+        }
+
+    /**
      * How far back each connection's recordings reach: under this load, the flight ring's records and the operation
      * trail's stages per echo and the seconds their held records span; then, the load over, how many records each writes
      * per second while idle, and so the seconds of silence each holds before it overwrites what came before.
      */
-    private suspend fun historyOf(clients: List<CoreClient>): String {
+    private suspend fun historyOf(
+        clients: List<CoreClient>,
+        idle: suspend () -> Unit = { delay(IDLE_SAMPLE) },
+    ): String {
         val ringSpans = ArrayList<Double>()
         val ringPerEcho = ArrayList<Double>()
         val opSpans = ArrayList<Double>()
@@ -397,7 +429,7 @@ class SharedClientLoopTests {
             opsBefore[i] = trail.written()
             opsPerEcho += opsBefore[i].toDouble() / ECHOES
         }
-        delay(IDLE_SAMPLE)
+        idle()
         val ringIdle = clients.indices.map { (ringWritten(clients[it]) - ringBefore[it]) / IDLE_SAMPLE.inWholeSeconds.toDouble() }
         val opsIdle =
             clients.indices.map {
