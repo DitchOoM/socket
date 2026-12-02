@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic.core.edge
 
+import com.ditchoom.socket.quic.ReadAtLeast
 import java.lang.reflect.Modifier
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -12,6 +13,17 @@ class ReadHoldLayoutTests {
     @Test
     fun aParkedReadsHoldIsThirtyTwoBytes() {
         assertEquals(WAITING_BYTES, shallowSize(ReadHold.Waiting::class.java))
+    }
+
+    @Test
+    fun aWantKeepsItsNeedAndUnreadAtEveryBound() {
+        for (unread in Unread.entries) {
+            for (bytes in intArrayOf(1, 2, ReadAtLeast.MAX_BYTES - 1, ReadAtLeast.MAX_BYTES)) {
+                val want = ReadWant.of(ReadAtLeast.of(bytes), unread)
+                assertEquals(bytes, want.need)
+                assertEquals(unread, want.unread)
+            }
+        }
     }
 
     private fun shallowSize(type: Class<*>): Long {

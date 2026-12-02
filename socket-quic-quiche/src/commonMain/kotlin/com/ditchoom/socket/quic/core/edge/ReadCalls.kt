@@ -14,29 +14,29 @@ import com.ditchoom.socket.quic.core.stream.InHand
 import kotlin.time.Duration
 
 /**
- * A read of [stream] through [lend]: parks until the stream has [need] bytes in one piece, its end, or [bound]; after
- * the connection's end, what it held for the stream. [unread] says what becomes of the bytes the read's block leaves.
+ * A read of [stream] through [lend]: parks until the stream has the bytes it [want]s in one piece, its end, or [bound];
+ * after the connection's end, what it held for the stream.
  */
 internal suspend fun CoreConnection.readNext(
     lend: ReadLend,
     stream: QuicStreamId,
     bound: Duration,
     place: CallerPlace,
-    need: Int,
-    unread: Unread,
+    want: ReadWant,
 ): ReadNext {
     when (lend.now()) {
         is ReadHold.Idle -> Unit
         is ReadHold.Waiting, is ReadHold.Lent, is ReadHold.LentLast, is ReadHold.EndedLent, is ReadHold.EndedKept,
         is ReadHold.Passing, is ReadHold.Leaving, is ReadHold.LeavingLent, is ReadHold.Left, is ReadHold.Spent,
         is ReadHold.SpentLent,
-        -> return lend.notIdle(need)
+        -> return lend.notIdle(want.need)
     }
-    val mark = ops.mark(OpKind.ScopedRead)
+    val id = ops.id()
+    val mark = id.of(OpKind.ScopedRead)
     // No cancellation handler is installed, as one makes every resume allocate: a cancelled caller withdraws here.
     var came = ReadReturn.Cancelled
     try {
-        return lend.parked(bound, place, mark, need, unread).also {
+        return lend.parked(bound, place, id, want).also {
             came = ReadReturn.Answered
             ops.took(mark, stream.id, it)
         }

@@ -4,12 +4,16 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.quic.QuicStreamId
+import com.ditchoom.socket.quic.ReadAtLeast
 import com.ditchoom.socket.quic.ScopedRead
 import com.ditchoom.socket.quic.core.life.ConnEnd
+import com.ditchoom.socket.quic.core.observe.OpId
+import com.ditchoom.socket.quic.core.observe.OpKind
 import com.ditchoom.socket.quic.core.observe.OpMark
 import com.ditchoom.socket.quic.core.stream.Side
 import com.ditchoom.socket.quic.core.stream.StreamTable
 import kotlinx.coroutines.CancellableContinuation
+import kotlin.jvm.JvmInline
 import kotlin.time.Duration
 
 /** What a read of a [ReadInbox] is answered. */
@@ -54,19 +58,44 @@ internal enum class Unread { Dropped, Kept }
 /** Whether a receiver took a stream's reads over, or a read's block still has its bytes. */
 internal enum class Pass { Passed, InRead }
 
+/**
+ * What a read waits for, in one word: [need] bytes in one piece in the low bits, at most [ReadAtLeast.MAX_BYTES] by
+ * construction, and what becomes of the bytes its block leaves ([unread]) above them.
+ */
+@JvmInline
+internal value class ReadWant private constructor(
+    private val word: Int,
+) {
+    val need: Int get() = word and NEED_MASK
+
+    val unread: Unread get() = Unread.entries[word ushr UNREAD_SHIFT]
+
+    companion object {
+        private const val UNREAD_SHIFT = 24
+        private const val NEED_MASK = (1 shl UNREAD_SHIFT) - 1
+
+        fun of(
+            atLeast: ReadAtLeast,
+            unread: Unread,
+        ): ReadWant = ReadWant((unread.ordinal shl UNREAD_SHIFT) or atLeast.bytes)
+    }
+}
+
 /** Who has a [ReadInbox]'s buffer, and whether a read waits. */
 internal sealed interface ReadHold {
     /** The loop has it; no read waits. */
     data object Idle : ReadHold
 
-    /** The loop has it; [caller] waits for [need] bytes in one piece, at most [bound], as the read [mark]. */
+    /** The loop has it; [caller] waits for what it [want]s, at most [bound], as the read [id]. */
     class Waiting(
         val caller: CancellableContinuation<ReadNext>,
         val bound: Duration,
-        val mark: OpMark,
-        val need: Int,
-        val unread: Unread,
-    ) : ReadHold
+        private val id: OpId,
+        val want: ReadWant,
+    ) : ReadHold {
+        /** The read's mark, made where a stage is written. */
+        val mark: OpMark get() = id.of(OpKind.ScopedRead)
+    }
 
     /** A read's block has it. */
     data object Lent : ReadHold
