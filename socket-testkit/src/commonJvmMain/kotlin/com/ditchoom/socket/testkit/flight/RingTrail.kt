@@ -109,7 +109,7 @@ internal class RingTrail(
         val all =
             followed
                 .map { it to it.last() }
-                .sortedWith(compareBy({ (_, last) -> last.ended() }, { (coroutine, last) -> last.order(coroutine.id) }))
+                .sortedWith(compareBy({ (coroutine, last) -> coroutine.ended(last) }, { (coroutine, last) -> last.order(coroutine) }))
         if (all.size <= 1) return ResumesDump.Empty
         val now = System.nanoTime() - begun
         val text = StringBuilder()
@@ -158,19 +158,13 @@ internal sealed interface LastRead {
 
 /**
  * Where a coroutine sorts among its kind: an unfinished one by [id], an ended one by when its thread left it, newest first.
- * Its job completes, and a join on it returns, before that thread leaves it.
+ * Its job completes, and a join on it returns, before that thread leaves it. One ended by its complete job alone, with a
+ * last step other than its end, sorts by that step's stamp.
  */
-private fun LastRead.order(id: Int): Long =
+private fun LastRead.order(coroutine: TrailElement): Long =
     when (this) {
-        is LastRead.Settled -> if (step == Step.Ended) -at else id.toLong()
-        is LastRead.Unsettled -> id.toLong()
-    }
-
-/** Whether the coroutine's last event was its end; an unread one counts as unfinished. */
-private fun LastRead.ended(): Boolean =
-    when (this) {
-        is LastRead.Settled -> step == Step.Ended
-        is LastRead.Unsettled -> false
+        is LastRead.Settled -> if (coroutine.ended(this)) -at else coroutine.id.toLong()
+        is LastRead.Unsettled -> coroutine.id.toLong()
     }
 
 /**
@@ -239,6 +233,21 @@ internal class TrailElement(
         when (overwritingElement) {
             is TrailElement -> overwritingElement.copyForChild()
             else -> overwritingElement
+        }
+
+    /**
+     * Whether the coroutine ended: its last event was its end, or its job is complete, as an undispatched coroutine that
+     * never suspended has, its thread leaving it before its job completes. An unread one counts as unfinished.
+     */
+    fun ended(last: LastRead): Boolean =
+        when (last) {
+            is LastRead.Settled ->
+                last.step == Step.Ended ||
+                    when (val followed = who.get()) {
+                        is Followed.As -> stateOf(followed.job).let { it == JobState.Completed || it == JobState.Cancelled }
+                        is Followed.Jobless, is Followed.NotYet -> false
+                    }
+            is LastRead.Unsettled -> false
         }
 
     fun last(): LastRead {
