@@ -1477,6 +1477,9 @@ allprojects {
 
 // ─── Flight recordings of failed QUIC tests ───────────────────────────────────────────────
 //
+// A recorded body that runs past `core.flight.stall` seconds (180 by default) writes the same evidence while it still
+// runs, named `<method>.stalled.*`, under the `core.coroutines.dump` switch.
+//
 // A failed recorded test (socket-testkit's recordedTest / recordedBlocking) writes the flight recording of each
 // connection it touched under its module's build/core-flight, which every CI lane uploads on failure
 // (`**/build/core-flight/`), and appends a line naming them to build/core-flight/manifest.jsonl. The test process is
@@ -1516,11 +1519,14 @@ allprojects {
             }
         }
     }
+    // A native test's stall watch runs under the same switch, read from the environment.
     tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeTest>().configureEach {
         for ((key, value) in flightSettings(this)) environment("CORE_FLIGHT_${key.uppercase()}", value)
+        if (coroutineDump != "off") environment("CORE_COROUTINES_DUMP", "on")
     }
     tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeSimulatorTest>().configureEach {
         for ((key, value) in flightSettings(this)) environment("SIMCTL_CHILD_CORE_FLIGHT_${key.uppercase()}", value)
+        if (coroutineDump != "off") environment("SIMCTL_CHILD_CORE_COROUTINES_DUMP", "on")
     }
 }
 
