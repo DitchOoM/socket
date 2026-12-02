@@ -458,6 +458,8 @@ public class CoreDefaultsCheck {
         // A platform's standby link (Android's cellular standby), and the feed's clock, which a test drives on virtual time.
         SEAMS.put("StandbyHold", "edge");
         SEAMS.put("FeedTimer", "edge");
+        // Who has a stream's read buffer: its moves, which a test drives in a chosen order and under a model checker.
+        SEAMS.put("ReadHoldCell", "edge");
     }
 
     /** Value classes that live outside core (QuicheHandles.kt, StreamRecvStep.kt, DeadlineQueue.kt). */

@@ -1,0 +1,241 @@
+@file:OptIn(ExperimentalAtomicApi::class)
+
+package com.ditchoom.socket.quic.core.edge
+
+import com.ditchoom.socket.quic.core.observe.Landed
+import com.ditchoom.socket.quic.core.observe.Queue
+import com.ditchoom.socket.quic.core.stream.Retry
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
+
+/**
+ * Who has a stream's read buffer ([ReadHold]): the loop while it is Idle or a read waits, a read's block while it is
+ * Lent. Every move between them is one compare-and-set, and only the holder frees the buffer once it is let go, so the
+ * loop never reads into freed memory and no block reads memory the loop freed. What a move does to the buffer, the
+ * connection or a parked read is the subclass's. Any thread.
+ */
+@Queue
+internal abstract class ReadHoldCell {
+    private val hold = AtomicReference<ReadHold>(ReadHold.Idle)
+
+    fun now(): ReadHold = hold.load()
+
+    /** Moves [from] to [to]; false when another thread moved it first. */
+    protected fun moved(
+        from: ReadHold,
+        to: ReadHold,
+    ): Boolean = hold.compareAndSet(from, to)
+
+    /** How many bytes the buffer keeps for the next read. */
+    protected abstract fun keptCount(): Int
+
+    /** The answer that lends a read the kept bytes. */
+    protected abstract fun showsKept(): ReadNext
+
+    /** Nobody has the buffer any more: it goes back. */
+    protected abstract fun giveBack()
+
+    /** After the connection's end the buffer keeps bytes: the stream is unread, and the buffer freed if the caller lets go. */
+    protected abstract fun keptAtEnd()
+
+    /** A read returned: the stream is read once it owes nothing more. */
+    protected abstract fun readReturned()
+
+    /** The loop has a move of the buffer to make. */
+    protected abstract fun toLoop()
+
+    /** What a read after the end that needs [need] bytes gets once the buffer keeps nothing. */
+    protected abstract fun afterEnd(need: Int): ReadNext
+
+    /** What a read after the end gets when fewer bytes are kept than it needs. */
+    protected abstract fun unmetAfterEnd(): ReadNext
+
+    /** Moves [waiting] to [to] and resumes it with [next]; [Landed.Late] when it moved first. */
+    protected abstract fun woken(
+        waiting: ReadHold.Waiting,
+        to: ReadHold,
+        next: ReadNext,
+    ): Landed
+
+    /** The connection ended while [waiting] parked: moved by [ended], it is answered as a read made after the end. */
+    protected abstract fun wokenAtEnd(waiting: ReadHold.Waiting): Landed
+
+    /** The read's caller was cancelled: a waiting read withdraws; one cancelled as bytes landed keeps them for the next. */
+    fun withdrawn() {
+        while (true) {
+            when (val now = hold.load()) {
+                is ReadHold.Waiting -> if (hold.compareAndSet(now, ReadHold.Idle)) return toLoop()
+                is ReadHold.Lent, is ReadHold.LentLast, is ReadHold.EndedLent, is ReadHold.LeavingLent, is ReadHold.SpentLent,
+                -> return returned()
+                is ReadHold.Idle, is ReadHold.EndedKept, is ReadHold.Passing, is ReadHold.Leaving, is ReadHold.Left,
+                is ReadHold.Spent,
+                -> return
+            }
+        }
+    }
+
+    /** The read's block returned, or its caller never ran it: the buffer is the loop's again, or goes back. */
+    protected fun returned() {
+        while (true) {
+            when (val now = hold.load()) {
+                is ReadHold.Lent -> if (hold.compareAndSet(now, ReadHold.Idle)) break
+                is ReadHold.LentLast ->
+                    if (hold.compareAndSet(now, ReadHold.Idle)) {
+                        toLoop()
+                        break
+                    }
+                is ReadHold.LeavingLent ->
+                    if (hold.compareAndSet(now, ReadHold.Leaving)) {
+                        toLoop()
+                        break
+                    }
+                // The loop reads into the buffer no more once the stream ended: the block's return frees it here.
+                is ReadHold.SpentLent -> if (free(now, now.spent)) break
+                // Nor once the connection ended: what the block left is the next read's, and the stream stays unread.
+                is ReadHold.EndedLent ->
+                    when (ended(now)) {
+                        AtEnd.Kept -> return
+                        AtEnd.Freed -> break
+                        AtEnd.Moved -> Unit
+                    }
+                is ReadHold.Idle, is ReadHold.Waiting, is ReadHold.EndedKept, is ReadHold.Passing, is ReadHold.Leaving,
+                is ReadHold.Left, is ReadHold.Spent,
+                -> break
+            }
+        }
+        readReturned()
+    }
+
+    /** The stream reads no more (a stop): a parked read meets the close, and the buffer goes back with what it kept. */
+    fun letGo() {
+        while (true) {
+            when (val now = hold.load()) {
+                is ReadHold.Idle -> if (hold.compareAndSet(now, ReadHold.Leaving)) break
+                is ReadHold.Waiting -> if (woken(now, ReadHold.Leaving, ReadNext.Closed) == Landed.First) break
+                is ReadHold.Lent, is ReadHold.LentLast, is ReadHold.EndedLent -> if (hold.compareAndSet(now, ReadHold.LeavingLent)) return
+                is ReadHold.EndedKept -> if (free(now, ReadHold.Left)) return
+                is ReadHold.Passing, is ReadHold.Leaving, is ReadHold.LeavingLent, is ReadHold.Left, is ReadHold.Spent,
+                is ReadHold.SpentLent,
+                -> return
+            }
+        }
+        toLoop()
+    }
+
+    /** A receiver takes the stream, unless a block has the bytes: a parked read meets the close, and the loop moves what is kept. */
+    fun passOn(): Pass {
+        while (true) {
+            when (val now = hold.load()) {
+                is ReadHold.Idle, is ReadHold.EndedKept -> if (hold.compareAndSet(now, ReadHold.Passing)) return Pass.Passed
+                is ReadHold.Waiting -> if (woken(now, ReadHold.Passing, ReadNext.Closed) == Landed.First) return Pass.Passed
+                is ReadHold.Lent, is ReadHold.LentLast, is ReadHold.EndedLent, is ReadHold.LeavingLent, is ReadHold.SpentLent,
+                -> return Pass.InRead
+                is ReadHold.Passing, is ReadHold.Leaving, is ReadHold.Left, is ReadHold.Spent -> return Pass.Passed
+            }
+        }
+    }
+
+    /** The receiver [passOn] was for never came to be: the buffer is the loop's again, with what it kept. */
+    fun unpass() {
+        hold.compareAndSet(ReadHold.Passing, ReadHold.Idle)
+    }
+
+    /** A read that needs [need] bytes finds the buffer not the loop's: after the end, what it keeps, then what the end held. */
+    fun notIdle(need: Int): ReadNext {
+        while (true) {
+            when (val now = hold.load()) {
+                is ReadHold.Spent -> return now.answer
+                is ReadHold.Left -> return afterEnd(need)
+                is ReadHold.EndedKept ->
+                    if (keptCount() < need) {
+                        return unmetAfterEnd()
+                    } else if (hold.compareAndSet(now, ReadHold.EndedLent)) {
+                        return showsKept()
+                    }
+                is ReadHold.Leaving, is ReadHold.LeavingLent, is ReadHold.Passing -> return ReadNext.Closed
+                // Idle again since it looked: another read came and went meanwhile.
+                is ReadHold.Waiting, is ReadHold.Lent, is ReadHold.LentLast, is ReadHold.EndedLent, is ReadHold.SpentLent,
+                is ReadHold.Idle,
+                -> return ReadNext.Busy
+            }
+        }
+    }
+
+    /** Answers the parked read with [next], no bytes lent: nothing to free if its caller was cancelled, so a plain resume. */
+    fun answer(next: ReadNext) {
+        when (val now = hold.load()) {
+            is ReadHold.Waiting -> woken(now, ReadHold.Idle, next)
+            is ReadHold.Idle, is ReadHold.Lent, is ReadHold.LentLast, is ReadHold.EndedLent, is ReadHold.EndedKept,
+            is ReadHold.Passing, is ReadHold.LeavingLent, is ReadHold.Leaving, is ReadHold.Left, is ReadHold.Spent,
+            is ReadHold.SpentLent,
+            -> Unit
+        }
+    }
+
+    /**
+     * The stream met [end]: the buffer goes back now, or when the dropping block that has it returns. [Retry.Again]
+     * while bytes are kept, a keeping block has it, or a receiver is taking it: the loop still has it to settle.
+     */
+    fun spent(end: ReadEnd.Ended): Retry {
+        while (true) {
+            when (val now = hold.load()) {
+                is ReadHold.Idle ->
+                    if (keptCount() > 0) {
+                        return Retry.Again
+                    } else if (free(now, end.spent)) {
+                        return Retry.Settled
+                    }
+                is ReadHold.Lent -> if (hold.compareAndSet(now, end.spentLent)) return Retry.Settled
+                is ReadHold.LentLast, is ReadHold.Passing -> return Retry.Again
+                is ReadHold.Waiting, is ReadHold.EndedLent, is ReadHold.EndedKept, is ReadHold.Leaving, is ReadHold.LeavingLent,
+                is ReadHold.Left, is ReadHold.Spent, is ReadHold.SpentLent,
+                -> return Retry.Settled
+            }
+        }
+    }
+
+    /** The stream let go of the buffer, or the receiver taking it ended first, and no block has it: it goes back. */
+    fun leave() {
+        if (!free(ReadHold.Leaving, ReadHold.Left)) free(ReadHold.Passing, ReadHold.Left)
+    }
+
+    /** The connection ended: the buffer keeps what it has for the next read, and a parked read is that read. */
+    fun connectionEnded() {
+        while (true) {
+            when (val now = hold.load()) {
+                is ReadHold.Idle -> if (ended(now) != AtEnd.Moved) return
+                is ReadHold.Leaving, is ReadHold.Passing -> if (free(now, ReadHold.Left)) return
+                is ReadHold.Waiting -> if (wokenAtEnd(now) == Landed.First) return
+                is ReadHold.Lent, is ReadHold.LentLast -> if (endedLent(now)) return
+                is ReadHold.EndedLent, is ReadHold.EndedKept, is ReadHold.LeavingLent, is ReadHold.Left, is ReadHold.Spent,
+                is ReadHold.SpentLent,
+                -> return
+            }
+        }
+    }
+
+    /** Moves [from] to [to], a state in which nobody has the buffer, and gives it back; false when [from] moved first. */
+    protected fun free(
+        from: ReadHold,
+        to: ReadHold,
+    ): Boolean {
+        if (!hold.compareAndSet(from, to)) return false
+        giveBack()
+        return true
+    }
+
+    /** After the connection's end nobody has the buffer: it keeps what it has for the next read, or goes back. */
+    protected fun ended(from: ReadHold): AtEnd {
+        if (keptCount() == 0) return if (free(from, ReadHold.Left)) AtEnd.Freed else AtEnd.Moved
+        if (!hold.compareAndSet(from, ReadHold.EndedKept)) return AtEnd.Moved
+        if (from !is ReadHold.EndedLent) keptAtEnd()
+        return AtEnd.Kept
+    }
+
+    /** The connection ended while a block has the buffer: the end knows of the lend, for what the block may leave. */
+    private fun endedLent(from: ReadHold): Boolean {
+        if (!hold.compareAndSet(from, ReadHold.EndedLent)) return false
+        keptAtEnd()
+        return true
+    }
+}
