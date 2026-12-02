@@ -37,6 +37,9 @@ class StallWatchTests {
         System.setProperty("core.flight.root", directory.path)
         System.setProperty("core.flight.lane", "a-job:a-module:jvmTest")
         System.setProperty("core.flight.stall", "0.3")
+        // The manifest exists before the watch's line does, as it does between the append's create and its write, and
+        // in any lane where an earlier test already failed: only a whole line says the watch has written.
+        File(directory, "manifest.jsonl").createNewFile()
     }
 
     @AfterTest
