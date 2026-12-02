@@ -66,7 +66,8 @@ fi
 # test engine reads that as a failed device query and gives up without saying why. Each probe below
 # answers one question: is the server the same process as before (pid and start time: a restart
 # shows as a young server), does the server still list the device and in what state, does a shell
-# round trip work now, and is the emulator process alive and running. The two adb probes run with
+# round trip work now, is the emulator process alive and running, and were the guest or the runner
+# short of CPU (adbd's threads, CPU pressure, the busiest threads). The two adb probes run with
 # ADB_TRACE=adb,transport, whose output goes to this file only: the engine's own commands run
 # untraced, so its stdout, stderr and exit status are exactly what they were.
 #
@@ -74,6 +75,7 @@ fi
 # background job started before the failing command's status is returned. Every probe is bounded
 # to PROBE_S seconds and its own exit status is written next to its output.
 LINK_LOSS_CAPTURES=3
+LINK_LOSS_SAME_S=3
 PROBE_S=4
 
 PROBE_BYTES=6000
@@ -100,18 +102,42 @@ device_side() {
   done
   probe "device: adbd and shells, load, memory" "$REAL_ADB" "${global[@]}" shell \
     'ps | grep -E "adbd|[^a-z]sh$"; cat /proc/loadavg; grep -E "MemFree|MemAvailable|SwapFree" /proc/meminfo'
+  # A saturated guest leaves adbd's threads runnable and the link's data undrained: CPU pressure since
+  # boot and over the last 10 s, adbd's threads, and the busiest threads say whether it was.
+  # shellcheck disable=SC2016 # the script is for the device's shell
+  probe "device: CPU pressure, adbd threads, busiest threads" "$REAL_ADB" "${global[@]}" shell \
+    'cat /proc/pressure/cpu; ps -T -o TID,STAT,WCHAN,TIME,CMD -p "$(pidof adbd)"; top -b -H -n 1 -m 15'
   probe "device: kernel log, last 80 lines" "$REAL_ADB" "${global[@]}" shell 'dmesg | tail -n 80'
   probe "device: logcat, every buffer, last 200 lines" "$REAL_ADB" "${global[@]}" logcat -d -b all -t 200
 }
 
+# Opens this drop's capture and prints its path, or adds the command to the capture of the same drop
+# (one opened less than LINK_LOSS_SAME_S seconds ago) and prints nothing. One broken link ends every
+# command riding it at once; each of those is a line in one capture, not a capture of its own.
+open_link_loss_capture() { # <exit status> <failed command line>
+  local lock="$DIAG_DIR/.adb-link-loss.lock" at="$DIAG_DIR/.adb-link-loss.at" now last n=1 i report=""
+  for i in $(seq 1 100); do mkdir "$lock" 2>/dev/null && break; sleep 0.05; done
+  now=$(date +%s)
+  last=$(cat "$at" 2>/dev/null || echo 0)
+  if [ $((now - last)) -lt "$LINK_LOSS_SAME_S" ]; then
+    n=$(find "$DIAG_DIR" -maxdepth 1 -name 'adb-link-loss-*.txt' | sed 's/.*-\([0-9]*\)\.txt$/\1/' | sort -n | tail -1)
+    [ -n "$n" ] && echo "also ended with status $1: $2" >>"$DIAG_DIR/adb-link-loss-$n.txt"
+  else
+    while [ -e "$DIAG_DIR/adb-link-loss-$n.txt" ]; do n=$((n + 1)); done
+    if [ "$n" -le "$LINK_LOSS_CAPTURES" ]; then
+      report="$DIAG_DIR/adb-link-loss-$n.txt"
+      { echo "adb ended with status $1: $2"; echo "captured $(date -u +%FT%TZ)"; } >"$report"
+      echo "$now" >"$at"
+    fi
+  fi
+  rmdir "$lock" 2>/dev/null
+  [ -n "$report" ] && echo "$report"
+}
+
 record_link_loss() { # <exit status> <failed command line>
-  local n=1 report
-  while [ -e "$DIAG_DIR/adb-link-loss-$n.txt" ]; do n=$((n + 1)); done
-  [ "$n" -le "$LINK_LOSS_CAPTURES" ] || return 0
-  report="$DIAG_DIR/adb-link-loss-$n.txt"
+  local report
+  report=$(open_link_loss_capture "$1" "$2") || return 0
   {
-    echo "adb ended with status $1: $2"
-    echo "captured $(date -u +%FT%TZ)"
     probe "adb get-state" "$REAL_ADB" "${global[@]}" get-state
     probe "adb devices -l" "$REAL_ADB" devices -l
     probe "adb shell echo ok" "$REAL_ADB" "${global[@]}" shell echo ok
@@ -122,12 +148,17 @@ record_link_loss() { # <exit status> <failed command line>
     # shellcheck disable=SC2016
     probe "emulator processes (pid, state, age, cpu%, rss KiB)" bash -c \
       'for p in $(pgrep -f "[q]emu-system|[e]mulator64"); do ps -o pid=,stat=,etime=,pcpu=,rss=,comm= -p "$p"; done'
+    # The host side of the same question: a runner short of CPU starves the emulator's vCPU threads.
+    # shellcheck disable=SC2016
+    probe "host: load, CPU pressure, emulator threads by CPU" bash -c \
+      'nproc; cat /proc/loadavg; cat /proc/pressure/cpu 2>/dev/null
+       for p in $(pgrep -f "[q]emu-system"); do ps -L -o tid=,stat=,pcpu=,comm= -p "$p" | sort -k3 -nr | head -n 12; done'
     device_side
     probe "adb get-state, traced (adb,transport)" env ADB_TRACE=adb,transport "$REAL_ADB" "${global[@]}" get-state
     probe "adb shell echo ok, traced (adb,transport)" env ADB_TRACE=adb,transport "$REAL_ADB" "${global[@]}" shell echo ok
     # shellcheck disable=SC2016
     PROBE_BYTES=40000 probe "adb server log, tail" bash -c 'tail -n 300 "$1"/adb.*.log 2>&1' _ "${TMPDIR:-/tmp}"
-  } >"$report" 2>&1
+  } >>"$report" 2>&1
 }
 
 # THE ADB JOURNAL
