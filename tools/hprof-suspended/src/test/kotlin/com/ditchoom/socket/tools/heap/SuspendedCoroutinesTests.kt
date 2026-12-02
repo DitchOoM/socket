@@ -93,7 +93,10 @@ class SuspendedCoroutinesTests {
                 val fromDex = assertIs<DebugSite.Found>(sitesOf(listOf(File(out, "classes.dex"))).siteOf(name))
                 val fromClass = assertIs<DebugSite.Found>(LoadedSites(javaClass.classLoader).siteOf(name))
                 assertEquals(fromClass.frameAt(1), fromDex.frameAt(1))
-                assertEquals("com.ditchoom.socket.tools.heap.HeapFixtures.readerParks(HeapFixtures.kt:${lineOf("reader")})", fromDex.frameAt(1))
+                assertEquals(
+                    "com.ditchoom.socket.tools.heap.HeapFixtures.readerParks(HeapFixtures.kt:${lineOf("reader")})",
+                    fromDex.frameAt(1),
+                )
             } finally {
                 out.deleteRecursively()
             }
