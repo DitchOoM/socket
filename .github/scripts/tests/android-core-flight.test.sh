@@ -53,5 +53,58 @@ else
   bad "a run with nothing pulled failed or gathered something"
 fi
 
+# A heap dump: its suspended coroutines listed by the analyzer, given the test APKs, then gzipped for the upload.
+repo="$tmp/heap"
+apk="$repo/socket-quic-quiche/build/outputs/apk/androidTest/debug/socket-quic-quiche-debug-androidTest.apk"
+mkdir -p "$repo/core-flight/EchoTests" "$(dirname "$apk")"
+: >"$apk"
+head -c 100000 /dev/zero >"$repo/core-flight/EchoTests/stalls.hprof"
+echo '{"test":"EchoTests.stalls","lane":"local","files":["core-flight/EchoTests/stalls.hprof"]}' >"$repo/core-flight/manifest.jsonl"
+cat >"$tmp/analyzer" <<'STUB'
+#!/usr/bin/env bash
+printf '%s\n' "$@" >"$ANALYZER_ARGS"
+dir="${1#-PheapDir=}"
+echo 'coroutine "reader" StandaloneCoroutine' >"$dir/EchoTests/stalls.suspended.txt"
+sed -i.bak 's|stalls.hprof"|stalls.hprof","core-flight/EchoTests/stalls.suspended.txt"|' "$dir/manifest.jsonl" && rm -f "$dir/manifest.jsonl.bak"
+STUB
+chmod +x "$tmp/analyzer"
+export ANALYZER_ARGS="$tmp/analyzer-args"
+out=$(cd "$repo" && CORE_FLIGHT_ANALYZER="$tmp/analyzer" && core_flight_analyze_heaps . core-flight 35)
+if [ "$(sed -n 1p "$ANALYZER_ARGS")" = "-PheapDir=$repo/core-flight" ] && [ "$(sed -n 2p "$ANALYZER_ARGS")" = "-PheapClasses=$apk" ]; then
+  ok "the analyzer reads the gathered directory with the test APK as its classes"
+else
+  bad "the analyzer was not given the directory and the APK" "$(cat "$ANALYZER_ARGS" 2>/dev/null)"
+fi
+if [ -f "$repo/core-flight/EchoTests/stalls.suspended.txt" ] && [ -z "$out" ]; then ok "the suspended coroutines are listed beside the dump, quietly"; else bad "no list, or noise" "$out"; fi
+out=$(core_flight_compress_heaps "$repo/core-flight")
+if [ ! -e "$repo/core-flight/EchoTests/stalls.hprof" ] && gzip -t "$repo/core-flight/EchoTests/stalls.hprof.gz" &&
+  [ "$(gzip -dc "$repo/core-flight/EchoTests/stalls.hprof.gz" | wc -c | tr -d ' ')" = "100000" ]; then
+  ok "the dump is gzipped whole"
+else
+  bad "the dump was not gzipped whole" "$(ls -la "$repo/core-flight/EchoTests")"
+fi
+if grep -qF '"files":["core-flight/EchoTests/stalls.hprof.gz","core-flight/EchoTests/stalls.suspended.txt"]' "$repo/core-flight/manifest.jsonl"; then
+  ok "the manifest names the gzipped dump and the list"
+else
+  bad "the manifest is wrong" "$(cat "$repo/core-flight/manifest.jsonl")"
+fi
+if grep -qE '^heap dump: EchoTests/stalls.hprof 100000 bytes, [0-9]+ gzipped$' <<<"$out"; then ok "the raw and gzipped sizes are reported"; else bad "the sizes were not reported" "$out"; fi
+
+# An analyzer that fails is its own annotation, and the step goes on.
+mkdir -p "$tmp/broken/core-flight/T"
+: >"$tmp/broken/core-flight/T/m.hprof"
+if out=$(cd "$tmp/broken" && CORE_FLIGHT_ANALYZER=false && core_flight_analyze_heaps . core-flight 29) &&
+  grep -qF '::error title=Heap dump analyzer failed (API 29)::' <<<"$out"; then
+  ok "a failed analyzer is annotated and does not fail the step"
+else
+  bad "a failed analyzer was not annotated, or failed the step" "$out"
+fi
+
+# No heap dump: the analyzer does not run.
+rm -f "$ANALYZER_ARGS"
+mkdir -p "$tmp/noheap/core-flight"
+(cd "$tmp/noheap" && CORE_FLIGHT_ANALYZER="$tmp/analyzer" && core_flight_analyze_heaps . core-flight 35)
+if [ ! -e "$ANALYZER_ARGS" ]; then ok "without a heap dump the analyzer does not run"; else bad "the analyzer ran without a heap dump"; fi
+
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]
