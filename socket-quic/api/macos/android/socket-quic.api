@@ -249,17 +249,6 @@ public final class com/ditchoom/socket/quic/DatagramSend$Sent : com/ditchoom/soc
 	public fun toString ()Ljava/lang/String;
 }
 
-public abstract interface class com/ditchoom/socket/quic/FinishingWrite : com/ditchoom/buffer/flow/HalfCloseable {
-	public abstract fun writeFullyAndShutdownSend-8Mi8wO0 (Lcom/ditchoom/buffer/ReadBuffer;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
-}
-
-public final class com/ditchoom/socket/quic/FinishingWrite$DefaultImpls {
-	public static fun read (Lcom/ditchoom/socket/quic/FinishingWrite;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static fun write-egxuoLU (Lcom/ditchoom/socket/quic/FinishingWrite;Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static fun writeGathered-OVV_2m0 (Lcom/ditchoom/socket/quic/FinishingWrite;Ljava/util/List;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static fun writeGathered-egxuoLU (Lcom/ditchoom/socket/quic/FinishingWrite;Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-}
-
 public final class com/ditchoom/socket/quic/FlowControl {
 	public static final field Companion Lcom/ditchoom/socket/quic/FlowControl$Companion;
 	public static final field DEFAULT_MAX_CONNECTION_WINDOW J
@@ -922,29 +911,6 @@ public final class com/ditchoom/socket/quic/QuicBufferFactoryKt {
 	public static final fun network (Lcom/ditchoom/buffer/BufferFactory$Companion;)Lcom/ditchoom/buffer/BufferFactory;
 	public static final fun quicBufferFactory (Lcom/ditchoom/socket/TransportConfig;)Lcom/ditchoom/buffer/BufferFactory;
 	public static final fun requireNativeMemory (Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/buffer/BufferFactory;
-}
-
-public final class com/ditchoom/socket/quic/QuicByteStream : com/ditchoom/buffer/flow/ByteStream, com/ditchoom/buffer/flow/HalfCloseable, com/ditchoom/buffer/flow/Resettable, com/ditchoom/socket/transport/MuxIdentified {
-	public synthetic fun <init> (JLcom/ditchoom/buffer/flow/ByteStream;Lcom/ditchoom/socket/quic/QuicStreamOrigin;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (JLcom/ditchoom/buffer/flow/ByteStream;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public fun close (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun getMuxStreamId ()J
-	public final fun getOrigin ()Lcom/ditchoom/socket/quic/QuicStreamOrigin;
-	public fun getReadPolicy ()Lcom/ditchoom/buffer/flow/ReadPolicy;
-	public final fun getStreamId-2h5TKLY ()J
-	public fun getWritePolicy ()Lcom/ditchoom/buffer/flow/WritePolicy;
-	public fun isOpen ()Z
-	public final fun markReplaySafe ()V
-	public fun read (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun read-VtjQ1oo (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun reset (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun shutdownSend (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun write-OVV_2m0 (Lcom/ditchoom/buffer/ReadBuffer;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun write-egxuoLU (Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun writeFullyAndShutdownSend-8Mi8wO0 (Lcom/ditchoom/buffer/ReadBuffer;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun writeFullyAndShutdownSend-8Mi8wO0$default (Lcom/ditchoom/socket/quic/QuicByteStream;Lcom/ditchoom/buffer/ReadBuffer;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public fun writeGathered-OVV_2m0 (Ljava/util/List;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun writeGathered-egxuoLU (Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public abstract interface class com/ditchoom/socket/quic/QuicCandidateLoss {

@@ -207,8 +207,8 @@ data class QuicOptions(
      */
     val keepAliveInterval: Duration? = null,
     /**
-     * Read deadline policy for every stream this connection opens or accepts (`QuicByteStream`'s
-     * no-arg `read()` — the call shape `CodecConnection` and most protocol layers use). Defaults to
+     * Read deadline policy for every stream this connection opens or accepts (the stream's `readPolicy`,
+     * which a read that names no policy uses). Defaults to
      * `false`: each stream's read is bounded to a fixed 15-second deadline per call — the
      * request/response shape.
      *
@@ -380,7 +380,7 @@ data class QuicOptions(
      * **Server-side**: accept 0-RTT from resuming clients, and issue session tickets that permit it
      * (RFC 9001 §4.6.1). 0-RTT data can be replayed (RFC 8446 §8, RFC 9001 §9.2): a stream the client
      * opens early is [QuicStreamOrigin.Early], and its reads wait for the handshake to be confirmed
-     * unless the handler marks it [replay-safe][QuicByteStream.markReplaySafe]. A datagram the client sends
+     * unless the handler marks it [replay-safe][QuicReceiveStream.markReplaySafe]. A datagram the client sends
      * as 0-RTT reaches no receive until the handshake completed, and none of a handshake that never does.
      * The handler itself starts once 0-RTT is accepted, so work it does before reading can run for a
      * replayed handshake too. It starts with the client's certificate the resumed session carries, the

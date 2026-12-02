@@ -24,22 +24,11 @@ import kotlin.time.Duration
 // capability works uniformly across native and browser backings.
 
 /**
- * A single QUIC stream exposed as a [ByteStream].
+ * A test's view of one QUIC stream as a buffer-flow [ByteStream], wrapping [delegate] under [streamId].
  *
- * Wraps a bidirectional or unidirectional QUIC stream. Read/write operations
- * delegate to the underlying QUIC engine (quiche).
- *
- * State guards prevent use-after-close — calling [read] or [write] after [close]
- * throws [QuicStreamClosedException] immediately rather than returning garbage. [write]
- * (but not [read]) also throws after [shutdownSend], which finishes only the send side.
- *
- * The constructor is public so layers built on top of this module (e.g. the HTTP/3
- * client in `:socket-http3`) can wrap a [ByteStream] with a known [streamId] — most
- * usefully to fabricate scripted streams in their tests. Production code obtains
- * instances from a connection, not by constructing them directly.
- *
- * [origin] says whether what arrives on the stream can be a 0-RTT replay. Reads of a
- * [QuicStreamOrigin.Early] stream wait for the handshake to be confirmed unless [markReplaySafe] is called.
+ * [read] or [write] after [close] throws [QuicStreamClosedException]; [write] also throws after [shutdownSend].
+ * [origin] says whether what arrives can be a 0-RTT replay: reads of a [QuicStreamOrigin.Early] stream wait for the
+ * handshake to be confirmed unless [markReplaySafe] is called.
  */
 class QuicByteStream(
     val streamId: QuicStreamId,

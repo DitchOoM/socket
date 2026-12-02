@@ -12,9 +12,6 @@ HSPLcom/ditchoom/socket/quic/CongestionControl$Cubic;->getEnableHystart()Z
 HSPLcom/ditchoom/socket/quic/DatagramStreamConflictPolicy;->$values()[Lcom/ditchoom/socket/quic/DatagramStreamConflictPolicy;
 HSPLcom/ditchoom/socket/quic/DatagramStreamConflictPolicy;-><clinit>()V
 HSPLcom/ditchoom/socket/quic/DatagramStreamConflictPolicy;-><init>(Ljava/lang/String;I)V
-HSPLcom/ditchoom/socket/quic/EarlyReads$Open;-><clinit>()V
-HSPLcom/ditchoom/socket/quic/EarlyReads$Open;-><init>()V
-HSPLcom/ditchoom/socket/quic/EarlyReads$Open;->equals(Ljava/lang/Object;)Z
 HSPLcom/ditchoom/socket/quic/EngineCapabilities;-><init>(ZZZZLjava/util/Set;)V
 HSPLcom/ditchoom/socket/quic/FlowControl;-><init>(JJJJJJLjava/lang/Long;Ljava/lang/Long;)V
 HSPLcom/ditchoom/socket/quic/FlowControl;-><init>(JJJJJJLjava/lang/Long;Ljava/lang/Long;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -39,16 +36,6 @@ HSPLcom/ditchoom/socket/quic/PinnedRadioKt;->requirePinnable(Lcom/ditchoom/socke
 HSPLcom/ditchoom/socket/quic/QuicBufferFactoryKt;->network(Lcom/ditchoom/buffer/BufferFactory$Companion;)Lcom/ditchoom/buffer/BufferFactory;
 HSPLcom/ditchoom/socket/quic/QuicBufferFactoryKt;->quicBufferFactory(Lcom/ditchoom/socket/TransportConfig;)Lcom/ditchoom/buffer/BufferFactory;
 HSPLcom/ditchoom/socket/quic/QuicBufferFactoryKt;->requireNativeMemory(Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/buffer/BufferFactory;
-HSPLcom/ditchoom/socket/quic/QuicByteStream$read$1;-><init>(Lcom/ditchoom/socket/quic/QuicByteStream;Lkotlin/coroutines/Continuation;)V
-HSPLcom/ditchoom/socket/quic/QuicByteStream$read$1;->invokeSuspend(Ljava/lang/Object;)Ljava/lang/Object;
-HSPLcom/ditchoom/socket/quic/QuicByteStream;-><init>(JLcom/ditchoom/buffer/flow/ByteStream;)V
-HSPLcom/ditchoom/socket/quic/QuicByteStream;-><init>(JLcom/ditchoom/buffer/flow/ByteStream;Lcom/ditchoom/socket/quic/QuicStreamOrigin;)V
-HSPLcom/ditchoom/socket/quic/QuicByteStream;-><init>(JLcom/ditchoom/buffer/flow/ByteStream;Lcom/ditchoom/socket/quic/QuicStreamOrigin;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-HSPLcom/ditchoom/socket/quic/QuicByteStream;-><init>(JLcom/ditchoom/buffer/flow/ByteStream;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-HSPLcom/ditchoom/socket/quic/QuicByteStream;->close(Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-HSPLcom/ditchoom/socket/quic/QuicByteStream;->read-VtjQ1oo(JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
-HSPLcom/ditchoom/socket/quic/QuicByteStream;->shutdownSend(Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-HSPLcom/ditchoom/socket/quic/QuicByteStream;->write-OVV_2m0(Lcom/ditchoom/buffer/ReadBuffer;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 HSPLcom/ditchoom/socket/quic/QuicCandidateRace$Unopposed;-><init>(Lcom/ditchoom/socket/quic/QuicEndpoint;)V
 HSPLcom/ditchoom/socket/quic/QuicClientBinding$OwnSocket;-><clinit>()V
 HSPLcom/ditchoom/socket/quic/QuicClientBinding$OwnSocket;-><init>()V
@@ -194,10 +181,7 @@ Lcom/ditchoom/socket/quic/CongestionControl$Reno;
 Lcom/ditchoom/socket/quic/CongestionControl;
 Lcom/ditchoom/socket/quic/DatagramOptions;
 Lcom/ditchoom/socket/quic/DatagramStreamConflictPolicy;
-Lcom/ditchoom/socket/quic/EarlyReads$Open;
-Lcom/ditchoom/socket/quic/EarlyReads;
 Lcom/ditchoom/socket/quic/EngineCapabilities;
-Lcom/ditchoom/socket/quic/FinishingWrite;
 Lcom/ditchoom/socket/quic/FlowControl;
 Lcom/ditchoom/socket/quic/MigrationPolicy$Forbidden;
 Lcom/ditchoom/socket/quic/MigrationPolicy$Pinned;
@@ -213,8 +197,6 @@ Lcom/ditchoom/socket/quic/PeerCertificateSupport;
 Lcom/ditchoom/socket/quic/PinnedRadioKt;
 Lcom/ditchoom/socket/quic/QuicAppErrorCode;
 Lcom/ditchoom/socket/quic/QuicBufferFactoryKt;
-Lcom/ditchoom/socket/quic/QuicByteStream$read$1;
-Lcom/ditchoom/socket/quic/QuicByteStream;
 Lcom/ditchoom/socket/quic/QuicCandidateRace$Unopposed;
 Lcom/ditchoom/socket/quic/QuicCandidateRace;
 Lcom/ditchoom/socket/quic/QuicClientBinding$OwnSocket;
