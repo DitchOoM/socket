@@ -2631,8 +2631,13 @@ jobs:
           [ -n "$SKIP_REASONS" ] && echo "Skip reasons:" && echo "$SKIP_REASONS"
 
           mkdir -p /tmp/quic-audit
+          # No captured log means the test step never ran: the job failed in setup, and the summary says so.
+          TESTS_RAN=true
+          [ -f "$LOG" ] || TESTS_RAN=false
           cat > /tmp/quic-audit/linux-arm64.txt <<EOF
           platform=linux-arm64
+          job=Integration Tests (Linux ARM64)
+          tests_ran=$TESTS_RAN
           launched=true
           ok=$OK
           skip=$SKIP
