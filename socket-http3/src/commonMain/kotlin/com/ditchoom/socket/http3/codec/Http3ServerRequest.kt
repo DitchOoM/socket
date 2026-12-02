@@ -34,8 +34,9 @@ class Http3ServerRequest internal constructor(
     private var bodyDone = false
 
     /**
-     * The next request-body DATA-frame payload, or null at end of body. The returned buffer is
-     * **borrowed** from the reader — read or copy it before the next call. A trailing HEADERS frame is
+     * The next piece of the request body as it arrived, a DATA frame's payload or part of one, or null
+     * at end of body. The returned buffer is **borrowed**: it is the stream's own bytes, not a copy —
+     * read or copy it before the next call. A trailing HEADERS frame is
      * decoded into [trailers] and ends the body (returns null); unknown frames are skipped (RFC 9114 §9).
      */
     suspend fun nextBodyChunk(): ReadBuffer? {

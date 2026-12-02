@@ -3,6 +3,7 @@
 package com.ditchoom.socket.http3
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.flow.ByteStream
 import com.ditchoom.buffer.flow.BytesWritten
@@ -15,6 +16,8 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.http3.codec.Http3ErrorCode
+import com.ditchoom.socket.http3.codec.Lend
+import com.ditchoom.socket.http3.codec.LendingSource
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicCloseChoice
 import com.ditchoom.socket.quic.QuicConnection
@@ -28,6 +31,7 @@ import com.ditchoom.socket.quic.QuicStreamClosedException
 import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.QuicStreamOrigin
 import com.ditchoom.socket.quic.QuicStreamReadException
+import com.ditchoom.socket.quic.ReadAtLeast
 import com.ditchoom.socket.quic.ScopedRead
 import com.ditchoom.socket.quic.StreamOpen
 import com.ditchoom.socket.quic.StreamWrite
@@ -101,7 +105,8 @@ internal enum class BlockEnding {
 
 /**
  * One QUIC stream as HTTP/3 reads and writes it: a [ByteStream] over the stream's two directions, either of which may
- * be absent. A read copies the stream's lent bytes into a [copies] buffer the reader owns, and a write hands the
+ * be absent. A [lend] is the stream's own bytes, parsed in place by an HTTP/3 frame reader; a [read], for the
+ * [ByteStream] readers of instruction streams, copies them into a [copies] buffer the reader owns. A write hands the
  * caller's buffer to QUIC in place. A read or write that does not complete raises [Http3TransportException]; the
  * peer's FIN reads as [ReadResult.End] and its reset as [ReadResult.Reset].
  *
@@ -116,6 +121,7 @@ internal class H3Stream private constructor(
     override val readPolicy: ReadPolicy,
     override val writePolicy: WritePolicy,
 ) : ByteStream,
+    LendingSource,
     HalfCloseable,
     Resettable {
     private val sendSide = AtomicInt(OPEN)
@@ -159,6 +165,77 @@ internal class H3Stream private constructor(
         } catch (refused: QuicStreamReadException) {
             throw Http3TransportException(Http3TransportFailure.ReadRefused(streamId.toHttp3StreamId(), refused.error))
         }
+
+    override suspend fun lend(
+        atLeast: ReadAtLeast,
+        timeout: Duration,
+    ): Lend =
+        when (receiving) {
+            is Receiving.From -> lendFrom(receiving.stream, atLeast, timeout)
+            Receiving.Absent -> Lend.Finished
+        }
+
+    private suspend fun lendFrom(
+        receive: QuicReceiveStream,
+        atLeast: ReadAtLeast,
+        deadline: Duration,
+    ): Lend =
+        try {
+            // The core answers the lent bytes, or why there are none.
+            when (val got = receive.readNextKeeping(readPolicyFor(deadline), atLeast)) {
+                is ReadBuffer -> Lend.Bytes(got)
+                else -> notLent(got as ScopedRead.NoData, deadline)
+            }
+        } catch (stopped: QuicStreamClosedException) {
+            throw Http3TransportException(Http3TransportFailure.ReadingStopped(streamId.toHttp3StreamId()))
+        } catch (refused: QuicStreamReadException) {
+            throw Http3TransportException(Http3TransportFailure.ReadRefused(streamId.toHttp3StreamId(), refused.error))
+        }
+
+    private fun notLent(
+        why: ScopedRead.NoData,
+        deadline: Duration,
+    ): Lend =
+        when (why) {
+            ScopedRead.End.PeerFinished -> {
+                receiveSide.store(LEFT)
+                Lend.Finished
+            }
+            is ScopedRead.End.PeerReset, is ScopedRead.Broken -> {
+                receiveSide.store(LEFT)
+                Lend.Reset
+            }
+            is ScopedRead.End.ConnectionEnded ->
+                Lend.ConnectionGone(Http3TransportException(Http3TransportFailure.ConnectionEnded(why.end)))
+            ScopedRead.DeadlinePassed ->
+                throw Http3TransportException(Http3TransportFailure.ReadDeadlinePassed(streamId.toHttp3StreamId(), deadline))
+        }
+
+    /** Reads and drops the stream's bytes, none copied, until the peer finishes or resets it. */
+    suspend fun discardToEnd(deadline: Duration) {
+        while (true) {
+            when (val lent = lend(ReadAtLeast.Any, deadline)) {
+                is Lend.Bytes -> {
+                    lent.bytes.position(lent.bytes.limit())
+                    giveBack(lent.bytes)
+                }
+                Lend.Finished, Lend.Reset -> return
+                is Lend.ConnectionGone -> throw lent.failure
+            }
+        }
+    }
+
+    override fun giveBack(bytes: ReadBuffer) {
+        when (receiving) {
+            is Receiving.From -> receiving.stream.readKept(bytes)
+            Receiving.Absent -> Unit
+        }
+    }
+
+    override fun allocate(size: Int): PlatformBuffer = copies.allocate(size)
+
+    /** The stream outlives its frame readers; leaving it is [close]'s. */
+    override fun letGo() = Unit
 
     private fun copyOf(lent: ReadBuffer): ReadBuffer {
         val copy = copies.allocate(lent.remaining().coerceAtLeast(1))

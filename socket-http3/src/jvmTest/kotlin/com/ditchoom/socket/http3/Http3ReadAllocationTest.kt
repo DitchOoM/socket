@@ -17,7 +17,7 @@ import com.ditchoom.socket.quic.QuicStreamOrigin
 import com.ditchoom.socket.quic.QuicStreamReceiver
 import com.ditchoom.socket.quic.ReadAtLeast
 import com.ditchoom.socket.quic.StreamReceive
-import kotlinx.coroutines.runBlocking
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import java.lang.management.ManagementFactory
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -34,10 +34,10 @@ class Http3ReadAllocationTest {
     fun aDataChunkIsReadInPlaceWithABoundedAllocation() {
         val stream = LendingStream(dataFrame(PAYLOAD))
         val pool = BufferPool(threadingMode = ThreadingMode.MultiThreaded, factory = BufferFactory.Default)
-        val reader = readerOf(H3Stream.incoming(stream, pool, TransportConfig()), pool)
+        val reader = readerOf(H3Stream.incoming(stream, pool, TransportConfig()))
         val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
         val perChunk =
-            runBlocking {
+            recordedBlocking {
                 repeat(WARM_UP) { readOne(reader) }
                 val before = threads.getThreadAllocatedBytes(Thread.currentThread().threadId())
                 repeat(MEASURED) { readOne(reader) }
@@ -51,8 +51,8 @@ class Http3ReadAllocationTest {
     fun aDataChunkIsTheStreamsOwnBytes() {
         val lent = dataFrame(PAYLOAD)
         val pool = BufferPool(threadingMode = ThreadingMode.MultiThreaded, factory = BufferFactory.Default)
-        val reader = readerOf(H3Stream.incoming(LendingStream(lent), pool, TransportConfig()), pool)
-        runBlocking {
+        val reader = readerOf(H3Stream.incoming(LendingStream(lent), pool, TransportConfig()))
+        recordedBlocking {
             val data = reader.nextFrame()
             assertIs<Http3Frame.Data>(data)
             val first = lent.limit() - PAYLOAD
@@ -102,12 +102,12 @@ class Http3ReadAllocationTest {
         const val PAYLOAD = 1200
         const val WARM_UP = 50_000
         const val MEASURED = 50_000
-        const val MAX_BYTES_PER_CHUNK = 1.0e9
 
-        fun readerOf(
-            stream: H3Stream,
-            pool: BufferPool,
-        ): Http3StreamReader = Http3StreamReader.create(stream, pool)
+        // Measured 400 to 512 as the JIT varies: the frame, its view of the lent bytes and the read's suspend frames.
+        // Half a chunk, so a copy of any chunk fails it.
+        const val MAX_BYTES_PER_CHUNK = 600.0
+
+        fun readerOf(stream: H3Stream): Http3StreamReader = Http3StreamReader(stream)
 
         /** One DATA frame: type 0x00, a two-byte length, then [payload] bytes. */
         fun dataFrame(payload: Int): PlatformBuffer {

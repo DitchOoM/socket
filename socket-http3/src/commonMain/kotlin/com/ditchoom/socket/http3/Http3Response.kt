@@ -55,8 +55,9 @@ class Http3Response internal constructor(
     private val closedSignal = CompletableDeferred<Unit>()
 
     /**
-     * The next DATA-frame payload, or null at end of body. The returned buffer is **borrowed**
-     * from the reader — read or copy it before the next call. A trailing HEADERS frame is
+     * The next piece of the body as it arrived, a DATA frame's payload or part of one, or null at end of
+     * body. The returned buffer is **borrowed**: it is the stream's own bytes, not a copy — read or copy
+     * it before the next call. A trailing HEADERS frame is
      * decoded into [trailers] and ends the body (returns null); unknown frames are skipped
      * (RFC 9114 §9).
      */
@@ -148,11 +149,9 @@ class Http3Response internal constructor(
      * response (e.g. the body is no longer wanted) rather than draining it to completion.
      */
     suspend fun cancel() {
-        try {
-            stream.reset(Http3ErrorCode.REQUEST_CANCELLED)
-        } finally {
-            closedSignal.complete(Unit)
-            reader.release()
-        }
+        // The reader gives the stream back what it holds before the stream is stopped.
+        closedSignal.complete(Unit)
+        reader.release()
+        stream.reset(Http3ErrorCode.REQUEST_CANCELLED)
     }
 }

@@ -236,10 +236,9 @@ class Http3InPlaceReadTests {
 
         fun readerOver(peer: ByteStream): Http3StreamReader = readerOver(FakeReceive(3, peer))
 
-        fun readerOver(receive: QuicReceiveStream): Http3StreamReader =
-            frameReaderOf(H3Stream.incoming(receive, pool, TransportConfig()))
+        fun readerOver(receive: QuicReceiveStream): Http3StreamReader = frameReaderOf(H3Stream.incoming(receive, pool, TransportConfig()))
 
-        fun frameReaderOf(stream: H3Stream): Http3StreamReader = Http3StreamReader.create(stream, pool)
+        fun frameReaderOf(stream: H3Stream): Http3StreamReader = Http3StreamReader(stream)
 
         fun bufferOf(bytes: List<Int>): ReadBuffer {
             val buffer = BufferFactory.Default.allocate(bytes.size.coerceAtLeast(1))
