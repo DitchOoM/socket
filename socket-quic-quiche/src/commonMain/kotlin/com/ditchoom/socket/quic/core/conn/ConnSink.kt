@@ -84,8 +84,8 @@ internal interface ConnSink {
     )
 
     /**
-     * The connection's memory was freed, its qlog and key log flushed with it, and the edge's own frees ran: once, after
-     * [ended], on the thread that freed, whatever a free threw.
+     * quiche freed the connection, its qlog and key log flushed with it: once, after [ended], on the thread that freed,
+     * whatever the free threw. It comes as soon as the close is out; the linger and the edge's own frees may follow.
      */
     fun released()
 }

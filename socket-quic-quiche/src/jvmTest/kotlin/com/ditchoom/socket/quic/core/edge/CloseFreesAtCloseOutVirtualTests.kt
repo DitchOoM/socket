@@ -30,7 +30,8 @@ class CloseFreesAtCloseOutVirtualTests {
             var returned: Returned = Returned.Not
             launch {
                 public.close(QuicCloseChoice.Graceful())
-                returned = Returned.At(pair.now(), pair.client.parts.conn.life(), frees.count)
+                val conn = pair.client.parts.conn
+                returned = Returned.At(pair.now(), conn.life(), frees.count)
             }
             pair.runUntil { returned is Returned.At }
             val at = assertIs<Returned.At>(returned)

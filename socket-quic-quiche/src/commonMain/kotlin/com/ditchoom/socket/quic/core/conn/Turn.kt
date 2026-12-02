@@ -266,8 +266,7 @@ internal class Turn(
         try {
             c.over(now, out, paths, fire)
         } catch (late: Exception) {
-            c.life.settle()
-            c.timer.disarm()
+            c.overFailed()
             Collected.Everything
         }
 
