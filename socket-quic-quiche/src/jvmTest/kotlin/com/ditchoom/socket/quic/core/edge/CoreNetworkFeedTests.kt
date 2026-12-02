@@ -228,9 +228,10 @@ class CoreNetworkFeedTests {
                     socket.assertReplaced(before)
                     assertEquals(bound, socket.local(), "on the same address and port: the path is unchanged")
                     assertTrue(took < 1.seconds, "the echo finished $took after the network came back, not a backed-off timer later")
-                    val recorded = ArrayList<TraceEvent>()
-                    client.connection.dumpFlight(TraceSink { recorded += it })
-                    assertTrue(recorded.any { it is TraceEvent.PathState && it.phase == "Rehomed" }, "the flight recording shows it")
+                    val marks = marksOf(client)
+                    assertTrue("Rehomed" in marks, "the flight recording shows it: $marks")
+                    // The silence declared on the socket the reopen replaced is answered by the reopen: no fresh port is asked.
+                    assertTrue("Rebind" !in marks && "Moved" !in marks, "the reopen raced a rebind to a fresh port: $marks")
                     client.connection.close(QuicError.NoError)
                 }
             }

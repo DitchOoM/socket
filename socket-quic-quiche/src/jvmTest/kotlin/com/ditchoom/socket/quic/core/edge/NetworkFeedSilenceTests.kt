@@ -96,6 +96,28 @@ class NetworkFeedSilenceTests {
             assertEquals(listOf(NetworkChange.Gone, NetworkChange.Usable), target.changes)
         }
 
+    /**
+     * Wi-Fi is offline for a moment, the path is declared silent meanwhile, and another network comes back with the
+     * same address: the socket is reopened there on its port, which answers that silence, so no fresh port is asked for
+     * it. A silence declared after the reopen is the reopened socket's, and is asked about.
+     */
+    @Test
+    fun aSilenceDeclaredWhileOfflineIsAnsweredByTheReopenOnANewNetworkWithTheSameAddress() =
+        feeding { target ->
+            monitor.state.value = NetworkState.Offline
+            settle()
+            target.news.tell(PathNews.Silent)
+            settle()
+            monitor.state.value = NetworkState.Routable(WIFI_AFTER, InternetAccess.Unobserved)
+            settle()
+            assertEquals(1, target.rehomes, "the socket was not reopened on the new network")
+            assertEquals(0, target.rebinds.size, "a fresh port was asked beside the reopen")
+            target.news.tell(PathNews.Answering)
+            target.news.tell(PathNews.Silent)
+            settle()
+            assertEquals(listOf(WIFI_KEY), target.rebinds, "the reopened socket's own silence was dropped")
+        }
+
     private class Monitor : NetworkMonitor {
         override val state = MutableStateFlow<NetworkState>(NetworkState.Routable(WIFI, InternetAccess.Unobserved))
 
@@ -172,6 +194,7 @@ class NetworkFeedSilenceTests {
         const val WIFI_ADDRESS = "192.0.2.10"
         const val CELLULAR_ADDRESS = "198.51.100.20"
         val WIFI = NetworkId.Link(NetworkKind.Wifi, 1L)
+        val WIFI_AFTER = NetworkId.Link(NetworkKind.Wifi, 3L)
         val CELLULAR = NetworkId.Link(NetworkKind.Cellular, 2L)
         val WIFI_KEY = PathKey(4, 0, 0L, 0xC000020AL)
         val CELLULAR_KEY = PathKey(4, 0, 0L, 0xC6336414L)
