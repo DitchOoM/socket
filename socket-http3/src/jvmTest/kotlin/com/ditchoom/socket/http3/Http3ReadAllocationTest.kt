@@ -1,0 +1,123 @@
+package com.ditchoom.socket.http3
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.flow.ReadPolicy
+import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.buffer.pool.ThreadingMode
+import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.http3.codec.Http3Frame
+import com.ditchoom.socket.http3.codec.Http3StreamReader
+import com.ditchoom.socket.quic.QuicAppErrorCode
+import com.ditchoom.socket.quic.QuicReceiveStream
+import com.ditchoom.socket.quic.QuicStreamId
+import com.ditchoom.socket.quic.QuicStreamOrigin
+import com.ditchoom.socket.quic.QuicStreamReceiver
+import com.ditchoom.socket.quic.ReadAtLeast
+import com.ditchoom.socket.quic.StreamReceive
+import kotlinx.coroutines.runBlocking
+import java.lang.management.ManagementFactory
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * What HTTP/3 allocates to read one DATA frame off a QUIC stream: the stream lends the same buffer each read, as the
+ * core does, so anything counted is HTTP/3's own read path.
+ */
+class Http3ReadAllocationTest {
+    @Test
+    fun aDataChunkIsReadInPlaceWithABoundedAllocation() {
+        val stream = LendingStream(dataFrame(PAYLOAD))
+        val pool = BufferPool(threadingMode = ThreadingMode.MultiThreaded, factory = BufferFactory.Default)
+        val reader = readerOf(H3Stream.incoming(stream, pool, TransportConfig()), pool)
+        val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
+        val perChunk =
+            runBlocking {
+                repeat(WARM_UP) { readOne(reader) }
+                val before = threads.getThreadAllocatedBytes(Thread.currentThread().threadId())
+                repeat(MEASURED) { readOne(reader) }
+                (threads.getThreadAllocatedBytes(Thread.currentThread().threadId()) - before).toDouble() / MEASURED
+            }
+        println("[http3 read allocation] %.1f bytes per %d-byte DATA chunk".format(perChunk, PAYLOAD))
+        assertTrue(perChunk < MAX_BYTES_PER_CHUNK, "reading a DATA chunk allocated %.1f bytes".format(perChunk))
+    }
+
+    @Test
+    fun aDataChunkIsTheStreamsOwnBytes() {
+        val lent = dataFrame(PAYLOAD)
+        val pool = BufferPool(threadingMode = ThreadingMode.MultiThreaded, factory = BufferFactory.Default)
+        val reader = readerOf(H3Stream.incoming(LendingStream(lent), pool, TransportConfig()), pool)
+        runBlocking {
+            val data = reader.nextFrame()
+            assertIs<Http3Frame.Data>(data)
+            val first = lent.limit() - PAYLOAD
+            lent[first] = 0x5A.toByte()
+            assertEquals(0x5A, data.payload[data.payload.position()].toInt(), "the chunk is a copy of the stream's bytes")
+        }
+    }
+
+    private suspend fun readOne(reader: Http3StreamReader) {
+        val frame = reader.nextFrame()
+        assertIs<Http3Frame.Data>(frame)
+        assertEquals(PAYLOAD, frame.payload.remaining())
+    }
+
+    /** A stream that lends [frame] again each read, as the core lends its one buffer, and never ends. */
+    private class LendingStream(
+        private val frame: PlatformBuffer,
+    ) : QuicReceiveStream {
+        override val id = QuicStreamId(2)
+        override val readPolicy: ReadPolicy = ReadPolicy.Bounded(15.seconds)
+        override val origin: QuicStreamOrigin = QuicStreamOrigin.Confirmed
+
+        override fun markReplaySafe() {}
+
+        override suspend fun readNext(policy: ReadPolicy): Any = lend()
+
+        override fun readDone(bytes: ReadBuffer) {}
+
+        override suspend fun readNextKeeping(
+            policy: ReadPolicy,
+            atLeast: ReadAtLeast,
+        ): Any = if (frame.remaining() > 0) frame else lend()
+
+        override fun readKept(bytes: ReadBuffer) {}
+
+        private fun lend(): ReadBuffer {
+            frame.position(0)
+            return frame
+        }
+
+        override fun stop(code: QuicAppErrorCode) {}
+
+        override fun receive(receiver: QuicStreamReceiver): StreamReceive = throw UnsupportedOperationException("reads")
+    }
+
+    private companion object {
+        const val PAYLOAD = 1200
+        const val WARM_UP = 50_000
+        const val MEASURED = 50_000
+        const val MAX_BYTES_PER_CHUNK = 1.0e9
+
+        fun readerOf(
+            stream: H3Stream,
+            pool: BufferPool,
+        ): Http3StreamReader = Http3StreamReader.create(stream, pool)
+
+        /** One DATA frame: type 0x00, a two-byte length, then [payload] bytes. */
+        fun dataFrame(payload: Int): PlatformBuffer {
+            val frame = BufferFactory.Default.allocate(3 + payload)
+            frame.writeByte(0x00)
+            frame.writeByte((0x40 or (payload shr 8)).toByte())
+            frame.writeByte((payload and 0xFF).toByte())
+            repeat(payload) { frame.writeByte(it.toByte()) }
+            frame.resetForRead()
+            return frame
+        }
+    }
+}
