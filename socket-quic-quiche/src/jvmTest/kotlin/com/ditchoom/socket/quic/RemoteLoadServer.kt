@@ -1,8 +1,7 @@
 package com.ditchoom.socket.quic
 
-import com.ditchoom.buffer.flow.ReadResult
-import com.ditchoom.buffer.flow.writeFully
-import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.flow.ReadPolicy
+import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.socket.quic.trace.QlogDeclaration
 import com.ditchoom.socket.quic.trace.QlogTarget
 import com.ditchoom.socket.quic.trace.QuicConnectionCapture
@@ -11,8 +10,6 @@ import com.ditchoom.socket.quic.trace.TrafficSecretsLog
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.testkit.trace.TraceSink
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.launch
 import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration.Companion.minutes
@@ -44,11 +41,11 @@ fun main(args: Array<String>) {
         )
     val options = if (args.size > 3) base.copy(trace = perConnectionCapture(File(args[3]))) else base
     recordedBlocking(Dispatchers.IO) {
-        withQuicServer(port = args[2].toInt(), tlsConfig = tls, quicOptions = options) {
-            println("READY port=$port")
+        serveQuic(tls, options, port = args[2].toInt()) { listener ->
+            println("READY port=${listener.port}")
             System.out.flush()
-            connections { sinkOrEcho() }
-        }
+            listener.handleConnections { connection -> connection.handleStreams { serve(it) } }
+        }.getOrElse { error("the load server was not served: $it") }
     }
 }
 
@@ -70,36 +67,27 @@ private fun perConnectionCapture(dir: File): QuicTraceCapture {
     )
 }
 
-private suspend fun QuicScope.sinkOrEcho() {
-    coroutineScope {
-        streams().collect { stream -> launch { serve(stream) } }
+private suspend fun serve(incoming: QuicIncomingStream) {
+    if (incoming !is QuicStream) {
+        (incoming as QuicReceiveStream).readEach { }
+        return
     }
-}
-
-private suspend fun serve(stream: QuicByteStream) {
-    try {
-        var mode = StreamMode.Undecided
-        while (true) {
-            when (val r = stream.read(10.minutes)) {
-                is ReadResult.Data ->
-                    try {
-                        if (mode == StreamMode.Undecided) {
-                            val echo = r.buffer.remaining() > 0 && r.buffer[r.buffer.position()] == 'E'.code.toByte()
-                            mode = if (echo) StreamMode.Echo else StreamMode.Sink
-                        }
-                        if (mode == StreamMode.Echo) stream.writeFully(r.buffer, 30.seconds)
-                    } finally {
-                        r.buffer.freeIfNeeded()
+    val (send, receive) = incoming
+    val policy = ReadPolicy.Bounded(10.minutes)
+    var mode = StreamMode.Undecided
+    while (true) {
+        val noData =
+            receive
+                .read(policy) { chunk ->
+                    if (mode == StreamMode.Undecided) {
+                        val echo = chunk.remaining() > 0 && chunk[chunk.position()] == 'E'.code.toByte()
+                        mode = if (echo) StreamMode.Echo else StreamMode.Sink
                     }
-                ReadResult.End, ReadResult.Reset -> break
-            }
-        }
-        stream.shutdownSend()
-    } catch (_: Exception) {
-        // The client went away.
-    } finally {
-        stream.close()
+                    if (mode == StreamMode.Echo) send.write(chunk, WritePolicy.Bounded(30.seconds))
+                }.fold({ null }, { it })
+        if (noData != null) break
     }
+    send.finish()
 }
 
 private enum class StreamMode { Undecided, Echo, Sink }
