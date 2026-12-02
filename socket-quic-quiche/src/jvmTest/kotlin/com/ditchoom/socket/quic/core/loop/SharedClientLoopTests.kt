@@ -6,19 +6,28 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.buffer.flow.writeFully
+import com.ditchoom.socket.quic.QuicByteStream
 import com.ditchoom.socket.quic.QuicCloseException
 import com.ditchoom.socket.quic.QuicError
+import com.ditchoom.socket.quic.ScopedReadResult
+import com.ditchoom.socket.quic.core.conn.ArmedDeadline
+import com.ditchoom.socket.quic.core.conn.FlightTail
 import com.ditchoom.socket.quic.core.conn.MismatchResponse
+import com.ditchoom.socket.quic.core.conn.QuicheWait
 import com.ditchoom.socket.quic.core.demux.withCoreEchoServer
 import com.ditchoom.socket.quic.core.edge.ConnectDeadline
 import com.ditchoom.socket.quic.core.edge.CoreClient
 import com.ditchoom.socket.quic.core.edge.CoreLoopsClosed
+import com.ditchoom.socket.quic.core.edge.InsideAnswer
+import com.ditchoom.socket.quic.core.edge.ReceivedBytes
 import com.ditchoom.socket.quic.core.edge.coreConnect
 import com.ditchoom.socket.quic.core.edge.coreTestOptions
 import com.ditchoom.socket.quic.core.edge.echoOver
 import com.ditchoom.socket.quic.core.edge.openStream
 import com.ditchoom.socket.quic.core.edge.withEchoServer
 import com.ditchoom.socket.quic.core.life.ConnEnd
+import com.ditchoom.socket.quic.core.observe.CountsSeen
 import com.ditchoom.socket.quic.core.observe.LoopEnd
 import com.ditchoom.socket.quic.core.sched.LoopPort
 import com.ditchoom.socket.quic.core.sched.LoopWork
@@ -28,6 +37,8 @@ import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
 import com.ditchoom.socket.quic.core.udp.ReceiveBatch
 import com.ditchoom.socket.quic.core.udp.ReceiveBatchResult
 import com.ditchoom.socket.quic.loadQuicheApi
+import com.ditchoom.socket.quic.network
+import com.ditchoom.socket.quic.read
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.testkit.trace.EndedLoop
@@ -42,6 +53,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import java.util.concurrent.atomic.AtomicIntegerArray
+import java.util.concurrent.atomic.AtomicLongArray
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.random.Random
 import kotlin.test.Test
@@ -87,12 +99,24 @@ class SharedClientLoopTests {
                         }
                         // Bounded by progress, not by a total: this proves every echo byte-exact on shared loops, and a
                         // host's speed varies (the same run took 67 s and 131 s on API 29 emulators). A hang stops advancing.
+                        val marks = EchoMarks(CONNECTIONS, began)
                         coroutineScope {
                             val watch =
                                 launch(Dispatchers.Default) {
                                     var last = -1
+                                    var ticks = 0L
                                     while (true) {
-                                        delay(STALL_WINDOW_SECONDS.seconds)
+                                        delay(1.seconds)
+                                        // One connection silent while the others advance: named now, before its idle
+                                        // timeout ends it and takes with it where its echo stood.
+                                        when (val silent = marks.silent(SILENT_NANOS, ECHOES, echoed)) {
+                                            is Silence.None -> Unit
+                                            is Silence.Of -> {
+                                                val index = silent.index
+                                                throw marks.named(index, clients[index], echoed.get(index))
+                                            }
+                                        }
+                                        if (++ticks % STALL_WINDOW_SECONDS != 0L) continue
                                         val total = (0 until CONNECTIONS).sumOf { echoed.get(it) }
                                         if (total == last) throw stalled(STALL_WINDOW_SECONDS)
                                         last = total
@@ -106,8 +130,10 @@ class SharedClientLoopTests {
                                             val payload = Random(index).nextBytes(PAYLOAD)
                                             while (echoed.get(index) < ECHOES) {
                                                 val round = echoed.get(index)
-                                                assertContentEquals(payload, echoOver(stream, payload), "connection $index echo $round")
+                                                val back = marks.echo(index, stream, payload)
+                                                assertContentEquals(payload, back, "connection $index echo $round")
                                                 echoed.incrementAndGet(index)
+                                                marks.advanced(index)
                                             }
                                         }
                                     }.awaitAll()
@@ -372,6 +398,9 @@ class SharedClientLoopTests {
         const val NANOS_PER_SECOND = 1_000_000_000L
         const val PAYLOAD = 100
         const val STALL_WINDOW_SECONDS = 20L
+
+        /** Half the connections' 10 s idle timeout: a connection silent this long is named while it is still open. */
+        const val SILENT_NANOS = 5_000_000_000L
         val NOT_PLANTED = IllegalStateException()
     }
 
@@ -393,5 +422,132 @@ class SharedClientLoopTests {
             if (System.nanoTime() > deadline) throw AssertionError("the loop did not stop")
             Thread.sleep(1)
         }
+    }
+}
+
+/** Whether a connection went silent while the others advanced, and which. */
+private sealed interface Silence {
+    data object None : Silence
+
+    class Of(
+        val index: Int,
+    ) : Silence
+}
+
+/**
+ * Where each connection's echo stands, stamped as it goes: the times its write began and returned, its reader started
+ * and its last read returned, and its last completed echo. A connection whose echoes stop while others advance is named
+ * with them and with what the connection says inside.
+ */
+private class EchoMarks(
+    connections: Int,
+    private val began: Long,
+) {
+    private val advanced = AtomicLongArray(connections).also { for (i in 0 until connections) it.set(i, began) }
+    private val writeBegun = AtomicLongArray(connections)
+    private val writeReturned = AtomicLongArray(connections)
+    private val readerStarted = AtomicLongArray(connections)
+    private val readReturned = AtomicLongArray(connections)
+
+    fun advanced(index: Int) = advanced.set(index, System.nanoTime())
+
+    /** The first connection not done that has not advanced for [bound] nanos while another advanced since. */
+    fun silent(
+        bound: Long,
+        echoes: Int,
+        echoed: AtomicIntegerArray,
+    ): Silence {
+        val now = System.nanoTime()
+        val newest = (0 until echoed.length()).maxOf { advanced.get(it) }
+        for (i in 0 until echoed.length()) {
+            if (echoed.get(i) < echoes && now - advanced.get(i) > bound && newest - advanced.get(i) > bound) return Silence.Of(i)
+        }
+        return Silence.None
+    }
+
+    /** [echoOver], stamped. */
+    suspend fun echo(
+        index: Int,
+        stream: QuicByteStream,
+        payload: ByteArray,
+    ): ByteArray {
+        val received = ReceivedBytes(payload.size)
+        coroutineScope {
+            val reader =
+                async {
+                    readerStarted.set(index, System.nanoTime())
+                    while (received.size < payload.size) {
+                        val read = stream.read(10.seconds) { received.add(it) }
+                        readReturned.set(index, System.nanoTime())
+                        if (read !is ScopedReadResult.Data<*>) break
+                    }
+                }
+            writeBegun.set(index, System.nanoTime())
+            stream.writeFully(
+                BufferFactory.network().allocate(payload.size).apply {
+                    writeBytes(payload)
+                    resetForRead()
+                },
+                10.seconds,
+            )
+            writeReturned.set(index, System.nanoTime())
+            reader.await()
+        }
+        return received.toByteArray()
+    }
+
+    /** The silent connection [index], its marks read before its stall report is asked for, since asking runs work inside it. */
+    suspend fun named(
+        index: Int,
+        client: CoreClient,
+        done: Int,
+    ): AssertionError {
+        val now = System.nanoTime()
+
+        fun ago(marks: AtomicLongArray) = marks.get(index).let { if (it == 0L) "never" else "${(now - it) / NANOS_PER_MILLI} ms ago" }
+        val marks =
+            "connection $index silent after $done echoes: last echo ${ago(advanced)}; write began ${ago(writeBegun)}, " +
+                "returned ${ago(writeReturned)}; reader started ${ago(readerStarted)}, last read returned ${ago(readReturned)}; " +
+                "counts before ${countsOf(client.conn.counts.seen())}"
+        val report = client.connection.stallReport(STALL_REPORT_BOUND)
+        return AssertionError(
+            "$marks; stall report ${report.life::class.simpleName}, ${insideOf(report.inside)}, counts after ${countsOf(report.counts)}",
+        )
+    }
+
+    private fun countsOf(seen: CountsSeen) =
+        "[in place ${seen.enteredInPlace}, left for holder ${seen.leftForHolder}, handed to loop ${seen.handedToLoop}, " +
+            "copied ${seen.datagramsCopied}, dropped ${seen.datagramsDropped}]"
+
+    private fun insideOf(inside: InsideAnswer): String =
+        when (inside) {
+            is InsideAnswer.Answered ->
+                "answered: quiche ${waitOf(inside.view.quiche)}, deadline ${deadlineOf(inside.view.deadline)}, " +
+                    "${inside.view.liveStreams} live streams, flight ${tailOf(inside.view.flight)}"
+            is InsideAnswer.NoAnswer -> "no answer from inside within ${inside.waited}"
+            is InsideAnswer.Ended -> "ended ${inside.end::class.simpleName}"
+        }
+
+    private fun waitOf(wait: QuicheWait) =
+        when (wait) {
+            is QuicheWait.Unarmed -> "unarmed"
+            is QuicheWait.Due -> "due in ${wait.after}"
+        }
+
+    private fun deadlineOf(deadline: ArmedDeadline) =
+        when (deadline) {
+            is ArmedDeadline.Unarmed -> "unarmed"
+            is ArmedDeadline.Due -> "due in ${deadline.after}"
+        }
+
+    private fun tailOf(tail: FlightTail) =
+        when (tail) {
+            is FlightTail.Empty -> "empty"
+            is FlightTail.Last -> "last ${tail.kind} ${tail.ago} ago of ${tail.held} held"
+        }
+
+    private companion object {
+        const val NANOS_PER_MILLI = 1_000_000L
+        val STALL_REPORT_BOUND = 2.seconds
     }
 }
