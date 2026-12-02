@@ -1,0 +1,98 @@
+package com.ditchoom.socket.testkit.flight
+
+import com.ditchoom.socket.testkit.trace.EndedFlight
+import com.ditchoom.socket.testkit.trace.FlightEvidence
+import com.ditchoom.socket.testkit.trace.FlightSide
+import com.ditchoom.socket.testkit.trace.LiveAnswer
+import com.ditchoom.socket.testkit.trace.LiveFlight
+import com.ditchoom.socket.testkit.trace.LiveFlights
+import com.ditchoom.socket.testkit.trace.LiveRead
+import com.ditchoom.socket.testkit.trace.TraceEvent
+import kotlinx.coroutines.CoroutineName
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
+import java.io.File
+import java.nio.file.Files
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+
+/** A recorded body that runs past its stall bound has its evidence written while it still runs, once, and is not failed. */
+class StallWatchTests {
+    private val directory = Files.createTempDirectory("stalls").toFile()
+    private val settings = listOf("core.flight.dir", "core.flight.root", "core.flight.lane", "core.flight.stall")
+    private val before = settings.associateWith { System.getProperty(it) }
+
+    @BeforeTest
+    fun into() {
+        System.setProperty("core.flight.dir", directory.path)
+        System.setProperty("core.flight.root", directory.path)
+        System.setProperty("core.flight.lane", "a-job:a-module:jvmTest")
+        System.setProperty("core.flight.stall", "0.3")
+    }
+
+    @AfterTest
+    fun back() {
+        for ((key, value) in before) if (value == null) System.clearProperty(key) else System.setProperty(key, value)
+        directory.deleteRecursively()
+    }
+
+    /** A connection whose holder answers at once, and one whose holder never does. */
+    private class Answering(
+        override val side: FlightSide,
+        private val read: LiveRead,
+    ) : LiveFlight {
+        override fun ask(): LiveAnswer = LiveAnswer { read }
+    }
+
+    @Test
+    fun aHungBodyLeavesItsEvidenceMarkedStalledWhileItStillRuns() {
+        val method = "aHungBodyLeavesItsEvidenceMarkedStalledWhileItStillRuns"
+        val manifest = File(directory, "manifest.jsonl")
+        recordedBlocking {
+            FlightEvidence.add(EndedFlight(FlightSide.Client, listOf(TraceEvent.State(5.milliseconds, "client-closed", null)), "Closed"))
+            LiveFlights.register(
+                Answering(FlightSide.Server, LiveRead.Answered("Open", listOf(TraceEvent.State(7.milliseconds, "ring", null)))),
+            )
+            LiveFlights.register(
+                Answering(FlightSide.Client, LiveRead.Waiting("Open", listOf(TraceEvent.State(9.milliseconds, "ops", null)))),
+            )
+            val hung = launch(CoroutineName("hung-handler")) { awaitCancellation() }
+            // The body is still running: it waits here for the watch's own thread to write.
+            withTimeout(30.seconds) { while (!manifest.isFile) delay(10.milliseconds) }
+
+            val line = manifest.readLines().single()
+            assertTrue(
+                line.startsWith("{\"test\":\"StallWatchTests.$method\",\"lane\":\"a-job:a-module:jvmTest\",\"stalled\":\"+0s\","),
+                line,
+            )
+            val dir = File(directory, "StallWatchTests")
+            val jobs = File(dir, "$method.stalled.jobs.txt").readText()
+            assertTrue(jobs.startsWith("stalled at +0 s: the test body was still running"), jobs)
+            assertTrue("hung-handler StandaloneCoroutine Active" in jobs, jobs)
+            assertTrue(File(dir, "$method.stalled.resumes.txt").readText().startsWith("stalled at +"))
+            assertTrue("\"core-flight-stall-watch\"" in File(dir, "$method.stalled.threads.txt").readText())
+            assertTrue("client-closed" in File(dir, "$method.stalled.client-0.trace").readText())
+            assertTrue("ring" in File(dir, "$method.stalled.live-server-0.trace").readText())
+            assertTrue("ops" in File(dir, "$method.stalled.live-client-1.trace").readText())
+            for (name in listOf("jobs.txt", "resumes.txt", "threads.txt", "client-0.trace", "live-server-0.trace", "live-client-1.trace")) {
+                assertTrue("\"StallWatchTests/$method.stalled.$name\"" in line, "the manifest lists $name: $line")
+            }
+
+            // Once per body: a second bound passes without a second capture.
+            delay(1.seconds)
+            assertEquals(1, manifest.readLines().size)
+            hung.cancel()
+        }
+        // A body that went on to pass writes nothing more, and keeps nothing.
+        assertEquals(1, manifest.readLines().size)
+        assertEquals(emptyList(), FlightEvidence.release())
+        assertEquals(emptyList(), LiveFlights.running())
+    }
+}
