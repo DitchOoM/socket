@@ -2,6 +2,7 @@ package com.ditchoom.socket.testkit.flight
 
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineName
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -145,6 +146,32 @@ class RingTrailTests {
             } finally {
                 lone.shutdown()
                 other.shutdown()
+            }
+        }
+
+    @Test
+    fun anUndispatchedCoroutineThatNeverSuspendedIsListedAsEndedNotUnfinished() =
+        recordedBlocking {
+            val trail = RingTrail(64)
+            withContext(trail.element + Dispatchers.Default) {
+                // Its thread leaves it before its job completes, so its last recorded step is SUSPENDED.
+                launch(CoroutineName("undispatched-done"), start = CoroutineStart.UNDISPATCHED) { }.join()
+                val parked = CompletableDeferred<Unit>()
+                val waiter =
+                    launch(CoroutineName("parked-waiter")) {
+                        parked.complete(Unit)
+                        awaitCancellation()
+                    }
+                parked.await()
+                val text = assertIs<ResumesDump.Taken>(trail.dump()).text
+                val named =
+                    text
+                        .lines()
+                        .filter { it.startsWith("#") }
+                        .map { it.split(' ')[1] }
+                        .filter { it == "undispatched-done" || it == "parked-waiter" }
+                assertEquals(listOf("parked-waiter", "undispatched-done"), named, "the finished one is not unfinished: $text")
+                waiter.cancelAndJoin()
             }
         }
 
