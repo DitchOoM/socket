@@ -112,6 +112,20 @@ internal sealed interface WrittenFile {
         override val holds: String get() = "job tree"
     }
 
+    /** Each coroutine's resumes and suspensions under the test body, and its last one. */
+    class Resumes(
+        override val path: String,
+    ) : WrittenFile {
+        override val holds: String get() = "resume trail"
+    }
+
+    /** The heap of the test's process when the test failed. */
+    class Heap(
+        override val path: String,
+    ) : WrittenFile {
+        override val holds: String get() = "heap dump"
+    }
+
     /** A qlog file or TLS key log the platform wrote while the test ran. */
     class Platform(
         override val path: String,
@@ -184,15 +198,22 @@ object TestFlights {
      * A test runner's hook: [test] failed. Writes what was kept under [flightDirectory] (a `.loop` file per stopped
      * loop, a `.trace` file per ended connection), adds the platform traces the test left (qlog files, the TLS key
      * log), appends the test's line to the manifest, and says where everything is. Where the platform can list coroutines,
-     * a `.coroutines.txt` file holds those alive now.
+     * a `.coroutines.txt` file holds those alive now; a failed recorded body adds its job tree (`.jobs.txt`) and, where
+     * its coroutines were followed, each one's resumes and suspensions (`.resumes.txt`). On a device the process's
+     * first failed tests dump the heap (`.hprof`).
      */
-    fun failed(test: TestName): EvidenceWritten = failed(test, dumpCoroutines(), JobsDump.NoRoot)
+    fun failed(test: TestName): EvidenceWritten =
+        failed(test, dumpCoroutines(), JobsDump.NoRoot, ResumesDump.Unavailable("no recorded body ran"))
 
-    /** [failed], with the [coroutines] a recorded body took inside the test, while its other coroutines were still alive. */
+    /**
+     * [failed], with the [coroutines], [jobs] and [resumes] a recorded body took inside the test, while its other
+     * coroutines were still alive.
+     */
     private fun failed(
         test: TestName,
         coroutines: CoroutineDump,
         jobs: JobsDump,
+        resumes: ResumesDump,
     ): EvidenceWritten {
         // Nothing kept: the test's recorded body already wrote its evidence and its manifest line.
         if (FlightEvidence.current() is Evidence.Off) return EvidenceWritten.NoConnections
@@ -201,15 +222,19 @@ object TestFlights {
         val loops = kept.filterIsInstance<EndedLoop>()
         val platform = platformTracesSince(begunAt.load()).map { WrittenFile.Platform(it) }
         val written =
-            writeCoroutines(test, coroutines).then { writeJobs(test, jobs) }.then {
-                if (kept.isEmpty()) {
-                    EvidenceWritten.NoConnections
-                } else {
-                    writeLoops(test, loops).then {
-                        writeTraces(test, ended.mapIndexed { n, flight -> TraceFile(nameOf(flight, n), flight.end, flight.events) })
+            writeCoroutines(test, coroutines)
+                .then { writeJobs(test, jobs) }
+                .then { writeResumes(test, resumes) }
+                .then { writeHeap(test) }
+                .then {
+                    if (kept.isEmpty()) {
+                        EvidenceWritten.NoConnections
+                    } else {
+                        writeLoops(test, loops).then {
+                            writeTraces(test, ended.mapIndexed { n, flight -> TraceFile(nameOf(flight, n), flight.end, flight.events) })
+                        }
                     }
                 }
-            }
         val evidence =
             when (written) {
                 is EvidenceWritten.Files -> EvidenceWritten.Files(written.files + platform)
@@ -255,6 +280,34 @@ object TestFlights {
                 }
             }
         }
+
+    /** Writes [resumes] as `<method>.resumes.txt` in [test]'s directory under [flightDirectory], when coroutines were followed. */
+    private fun writeResumes(
+        test: TestName,
+        resumes: ResumesDump,
+    ): EvidenceWritten =
+        when (resumes) {
+            is ResumesDump.Empty, is ResumesDump.Unavailable -> EvidenceWritten.NoConnections
+            is ResumesDump.Taken -> {
+                val directory = flightDirectory() + "/" + test.testClass
+                val path = "$directory/${test.method}.resumes.txt"
+                if (makeDirectories(directory) && writeTextFile(path, resumes.text)) {
+                    EvidenceWritten.Files(listOf(WrittenFile.Resumes(path)))
+                } else {
+                    EvidenceWritten.Unwritable(directory)
+                }
+            }
+        }
+
+    /** Dumps the heap as `<method>.hprof` in [test]'s directory under [flightDirectory], where the platform takes one. */
+    private fun writeHeap(test: TestName): EvidenceWritten {
+        val directory = flightDirectory() + "/" + test.testClass
+        if (!makeDirectories(directory)) return EvidenceWritten.Unwritable(directory)
+        return when (val heap = dumpHeap(test, directory)) {
+            is HeapDump.Written -> EvidenceWritten.Files(listOf(WrittenFile.Heap(heap.path)))
+            is HeapDump.NotTaken -> EvidenceWritten.NoConnections
+        }
+    }
 
     /** Writes each of [loops] as `<method>.<loop>.loop` in [test]'s directory under [flightDirectory] and says where. */
     private fun writeLoops(
@@ -340,13 +393,14 @@ object TestFlights {
     internal inline fun <T> around(
         site: Throwable,
         root: Job,
+        trail: ResumeTrail,
         body: () -> T,
     ): T {
         val entry = enter()
         try {
             return body().also { exit(entry) }
         } catch (failure: Throwable) {
-            throw failedIn(entry, site, root, failure)
+            throw failedIn(entry, site, root, trail, failure)
         }
     }
 
@@ -375,6 +429,7 @@ object TestFlights {
         entry: Entry,
         site: Throwable,
         root: Job,
+        trail: ResumeTrail,
         failure: Throwable,
     ): Throwable {
         if (isTestAbort(failure) || failure is RecordedFailure) {
@@ -385,7 +440,7 @@ object TestFlights {
         return when (entry) {
             is Entry.Nested -> failure
             // The body's own coroutine is still running here, and so are the ones it launched: this is where a hang shows.
-            is Entry.Outermost -> RecordedFailure(failure, failed(nameOf(site), dumpCoroutines(), jobTreeOf(root)))
+            is Entry.Outermost -> RecordedFailure(failure, failed(nameOf(site), dumpCoroutines(), jobTreeOf(root), trail.dump()))
         }
     }
 
@@ -420,7 +475,8 @@ fun recordedTest(
 ): TestResult {
     installCoroutineProbes()
     val site = Throwable()
-    return runTest(context) { TestFlights.around(site, coroutineContext.job) { body() } }
+    val trail = startResumeTrail()
+    return runTest(context + trail.element) { TestFlights.around(site, coroutineContext.job, trail) { body() } }
 }
 
 /** [recordedTest] with runTest's [timeout]. */
@@ -431,7 +487,8 @@ fun recordedTest(
 ): TestResult {
     installCoroutineProbes()
     val site = Throwable()
-    return runTest(context, timeout) { TestFlights.around(site, coroutineContext.job) { body() } }
+    val trail = startResumeTrail()
+    return runTest(context + trail.element, timeout) { TestFlights.around(site, coroutineContext.job, trail) { body() } }
 }
 
 /** Where failed tests' flight recordings go on this platform. */

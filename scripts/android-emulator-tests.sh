@@ -642,11 +642,15 @@ fi
 kill "$LOGCAT_PID" 2>/dev/null || true
 wait "$LOGCAT_PID" 2>/dev/null || true
 
-# What failed core tests wrote into the pulled additional test output, one .trace file per connection, under core-flight/.
+# What failed core tests wrote into the pulled additional test output under core-flight/: a .trace file per connection,
+# the coroutine evidence, and the first failed tests' heap dumps, whose suspended coroutines are listed before the dumps
+# are gzipped for the upload.
 if [ "$TEST_EXIT" != "0" ]; then
   # shellcheck source=scripts/android-core-flight.sh
   source "$(dirname "${BASH_SOURCE[0]}")/android-core-flight.sh"
   core_flight_gather . core-flight || true
+  core_flight_analyze_heaps . core-flight "$API_LEVEL" || true
+  core_flight_compress_heaps core-flight || true
 fi
 
 # A process that died is named from the logcat: its package, signal, thread, abort message and the test

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 #
 # Gathers the flight recordings failed instrumented core tests wrote into the Android Gradle plugin's pulled additional
-# test output (sourced by android-emulator-tests.sh; nothing runs on source).
+# test output, lists the coroutines suspended in their heap dumps and compresses the dumps (sourced by
+# android-emulator-tests.sh; nothing runs on source).
 #
 #   core_flight_gather <root> <out-dir>   every module's pulled core-flight/ under <out-dir>, manifests concatenated
 #
@@ -21,5 +22,40 @@ core_flight_gather() { # <root> <out-dir>
     done) || true
     if [ -f "$pulled/manifest.jsonl" ]; then cat "$pulled/manifest.jsonl" >>"$out/manifest.jsonl"; fi
   done < <(find "$root" -maxdepth 8 -path '*/build/outputs/connected_android_test_additional_output/*/core-flight' -type d -print0 2>/dev/null)
-  echo "core flight recordings: $(find "$out" -name '*.trace' 2>/dev/null | wc -l | tr -d ' ') file(s) -> $out"
+  echo "core flight recordings: $(find "$out" -name '*.trace' 2>/dev/null | wc -l | tr -d ' ') trace file(s) among $(find "$out" -type f ! -name manifest.jsonl 2>/dev/null | wc -l | tr -d ' ') file(s) -> $out"
+}
+
+# The analyzer the lane runs over the gathered heap dumps; a test swaps in its own.
+CORE_FLIGHT_ANALYZER="${CORE_FLIGHT_ANALYZER:-./gradlew -q :hprof-suspended:analyzeHeapDumps}"
+
+#   core_flight_analyze_heaps <root> <out-dir> <api>   <method>.suspended.txt beside each gathered .hprof
+#
+# Runs tools/hprof-suspended over <out-dir>, with every test APK under <root> as the source of the continuations' debug
+# metadata. Only when a heap dump was gathered. Its own failure is its own annotation: it never changes the test outcome.
+core_flight_analyze_heaps() { # <root> <out-dir> <api>
+  local root="$1" out="$2" api="$3" apks
+  [ -n "$(find "$out" -name '*.hprof' -type f 2>/dev/null | head -1)" ] || return 0
+  out="$(cd "$out" && pwd)"
+  apks=$(find "$root" -maxdepth 8 -path '*/build/outputs/apk/androidTest/*' -name '*.apk' -type f 2>/dev/null | sort | while IFS= read -r apk; do
+    printf '%s,' "$(cd "$(dirname "$apk")" && pwd)/$(basename "$apk")"
+  done)
+  # shellcheck disable=SC2086 # the analyzer is a command line
+  if ! (cd "$root" && $CORE_FLIGHT_ANALYZER "-PheapDir=$out" "-PheapClasses=${apks%,}") >"$out/heap-analyzer.log" 2>&1; then
+    echo "::error title=Heap dump analyzer failed (API ${api})::The suspended coroutines of the failed tests' heap dumps were not listed; the test failures stand on their own. Analyzer output: core-flight/heap-analyzer.log (artifact core-flight-android-api${api})"
+  fi
+  return 0
+}
+
+#   core_flight_compress_heaps <out-dir>   gzip each gathered .hprof, its manifest lines renamed to match
+core_flight_compress_heaps() { # <out-dir>
+  local out="$1" hprof raw
+  while IFS= read -r -d '' hprof; do
+    raw=$(wc -c <"$hprof" | tr -d ' ')
+    gzip -f "$hprof" || continue
+    echo "heap dump: ${hprof#"$out"/} ${raw} bytes, $(wc -c <"$hprof.gz" | tr -d ' ') gzipped"
+  done < <(find "$out" -name '*.hprof' -type f -print0 2>/dev/null)
+  if [ -f "$out/manifest.jsonl" ]; then
+    sed 's/\.hprof"/.hprof.gz"/g' "$out/manifest.jsonl" >"$out/manifest.jsonl.tmp" && mv "$out/manifest.jsonl.tmp" "$out/manifest.jsonl"
+  fi
+  return 0
 }

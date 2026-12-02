@@ -37,7 +37,7 @@ Machine-readable record (schema 1), the same JSON in the summary block and in js
    "failures": [{"id": "<fully.qualified.Class.method>", "module": str, "task": str, "lane": str,
                  "message_head": str, "artifact": str, "rerun": str, "evidence": [Evidence]}],
    "failures_omitted": int, "evidence": [Evidence], "job_url": str, "run_url": str}
-  Evidence = {"kind": "flight"|"coroutines"|"perfetto"|"jfr"|"qlog"|"keylog"|"crash"|"logcat"|"simulator-log"|"report",
+  Evidence = {"kind": "flight"|"coroutines"|"heap"|"perfetto"|"jfr"|"qlog"|"keylog"|"crash"|"logcat"|"simulator-log"|"report",
               "artifact": str, "artifact_url": str, "path": str}
 A failure's id is what `./gradlew <task> --tests "<id>"` takes; `rerun` is that command.
 
@@ -137,7 +137,8 @@ def collect(root):
 
 
 # kind -> (path pattern, artifact-name keywords); the first that fits wins, so a qlog or crash log under a core-flight
-# directory keeps its own kind, a coroutine dump is its own kind, and flight (a `.trace` or `.loop` file, or any other file under a flight directory) comes last
+# directory keeps its own kind, a coroutine dump (DebugProbes' dump, the job tree, the resume trail, or the suspended
+# coroutines read from a heap dump) and a heap dump are each their own kind, and flight (a `.trace` or `.loop` file, or any other file under a flight directory) comes last
 EVIDENCE = [
     ("perfetto", re.compile(r"perfetto|\.pftrace$|systrace", re.I), ("perfetto", "systrace", "trace")),
     ("jfr", re.compile(r"\.jfr$", re.I), ("jfr",)),
@@ -146,10 +147,11 @@ EVIDENCE = [
     ("crash", re.compile(r"hs_err_pid|replay_pid|tombstone|\.ips$|crash.*\.(log|txt)$", re.I), ("crash", "tombstone", "reports")),
     ("logcat", re.compile(r"logcat", re.I), ("logcat", "android-test-reports", "reports")),
     ("simulator-log", re.compile(r"(simulator|simctl|syslog)[^/]*\.(log|txt)$", re.I), ("simulator", "reports")),
-    ("coroutines", re.compile(r"\.(coroutines|jobs)\.txt$", re.I), ("core-flight", "flight")),
+    ("coroutines", re.compile(r"\.(coroutines|jobs|resumes|suspended)\.txt$", re.I), ("core-flight", "flight")),
+    ("heap", re.compile(r"\.hprof(\.gz)?$", re.I), ("core-flight", "flight")),
     ("flight", re.compile(r"\.(trace|loop)$|flight", re.I), ("core-flight", "flight")),
 ]
-MESSAGE_PATH = re.compile(r"[\w./\\-]+\.(?:trace|loop|jfr|qlog|sqlog|pftrace|keylog|log|txt)\b")
+MESSAGE_PATH = re.compile(r"[\w./\\-]+\.(?:trace|loop|jfr|qlog|sqlog|pftrace|keylog|log|txt|hprof)\b")
 SKIP_DIRS = {".git", "node_modules", ".gradle", ".kotlin", ".idea"}
 MAX_EVIDENCE_FILES = 400
 

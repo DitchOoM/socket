@@ -8,8 +8,10 @@ import com.ditchoom.socket.testkit.trace.LoopStop
 import com.ditchoom.socket.testkit.trace.TraceEvent
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineName
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import org.junit.AssumptionViolatedException
@@ -143,7 +145,8 @@ class TestFlightsTests {
         assertEquals(
             listOf(
                 "{\"test\":\"TestFlightsTests.$method\",\"lane\":\"a-job:a-module:jvmTest\"," +
-                    "\"files\":[\"TestFlightsTests/$method.coroutines.txt\",\"TestFlightsTests/$method.jobs.txt\"]}",
+                    "\"files\":[\"TestFlightsTests/$method.coroutines.txt\",\"TestFlightsTests/$method.jobs.txt\"," +
+                    "\"TestFlightsTests/$method.resumes.txt\"]}",
             ),
             File(directory, "manifest.jsonl").readLines(),
         )
@@ -169,6 +172,73 @@ class TestFlightsTests {
         }
         assertTrue(File(directory, "manifest.jsonl").readText().contains("$method.jobs.txt"))
     }
+
+    @Test
+    fun aHungBodysFailureListsEachCoroutinesResumesWithTheStuckOneLastSuspendedAndNeverResumed() {
+        val failure =
+            assertFailsWith<RecordedFailure> {
+                recordedBlocking {
+                    launch(Dispatchers.Default + CoroutineName("stuck-reader")) { neverArrives(CompletableDeferred()) }
+                    launch(Dispatchers.Default + CoroutineName("ticker")) { while (true) delay(1) }
+                    withTimeout(300.milliseconds) { awaitCancellation() }
+                }
+            }
+        val method = "aHungBodysFailureListsEachCoroutinesResumesWithTheStuckOneLastSuspendedAndNeverResumed"
+        val path = "${directory.path}/TestFlightsTests/$method.resumes.txt"
+        assertTrue(path in assertIs<EvidenceWritten.Files>(failure.evidence).paths, "the trail is listed: ${failure.evidence.note}")
+        assertTrue(path in failure.message.orEmpty(), "the failure names the trail: ${failure.message}")
+        assertTrue(File(directory, "manifest.jsonl").readText().contains("\"TestFlightsTests/$method.resumes.txt\""))
+        val text = File(path).readText()
+        val stuck = blockOf(text, "stuck-reader")
+        val ticker = blockOf(text, "ticker")
+        val stuckLast = stuck.last()
+        assertTrue(stuckLast.startsWith("  last: SUSPENDED on DefaultDispatcher-worker-"), "the stuck one last suspended: $stuck")
+        assertTrue("never resumed" in stuckLast, "the stuck one was never resumed: $stuckLast")
+        assertTrue(stuck.dropLast(1).last().contains(" SUSPENDED on "), "its last kept event is the suspension: $stuck")
+        val stuckAt = secondsOf(stuck.dropLast(1).last())
+        val later = ticker.dropLast(1).filter { " RESUMED on " in it && secondsOf(it) > stuckAt }
+        assertTrue(later.size > 10, "the ticker kept resuming after the stuck one suspended: ${ticker.takeLast(5)}")
+        // The 300 ms the body hung fit in the ring: nothing it recorded was dropped.
+        assertTrue(text.lines().first().contains("none dropped"), "the ring covered the whole hang: ${text.lines().first()}")
+    }
+
+    @Test
+    fun noTrailIsKeptWhenTheTaskLeavesCoroutineDumpsOff() {
+        val before = System.getProperty("core.coroutines.dump")
+        System.clearProperty("core.coroutines.dump")
+        try {
+            val failure =
+                assertFailsWith<RecordedFailure> {
+                    recordedBlocking {
+                        launch(Dispatchers.Default + CoroutineName("stuck-reader")) { awaitCancellation() }
+                        withTimeout(50.milliseconds) { awaitCancellation() }
+                    }
+                }
+            val paths = assertIs<EvidenceWritten.Files>(failure.evidence).paths
+            assertTrue(paths.none { it.endsWith(".resumes.txt") }, "no trail without the switch: $paths")
+        } finally {
+            if (before != null) System.setProperty("core.coroutines.dump", before)
+        }
+    }
+
+    /** The lines of [name]'s block in a resumes file: its header, its events, its `last:` line. */
+    private fun blockOf(
+        text: String,
+        name: String,
+    ): List<String> {
+        val lines = text.lines()
+        val start = lines.indexOfFirst { it.startsWith("#") && it.split(' ').getOrNull(1) == name }
+        assertTrue(start >= 0, "$name has a block: $text")
+        val end = (start + 1 until lines.size).firstOrNull { !lines[it].startsWith("  ") } ?: lines.size
+        return lines.subList(start, end)
+    }
+
+    private fun secondsOf(event: String): Double =
+        event
+            .trim()
+            .removePrefix("+")
+            .substringBefore(' ')
+            .toDouble()
 
     private suspend fun neverArrives(gate: CompletableDeferred<Unit>): Int {
         gate.await()

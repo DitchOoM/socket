@@ -51,3 +51,11 @@ internal actual fun dumpCoroutines(): CoroutineDump =
                 CoroutineDump.Taken(out.toString(Charsets.UTF_8))
             }
     }
+
+/** A ring when the task sets `core.coroutines.dump=on`, read per body so a test can run one without it. */
+internal actual fun startResumeTrail(): ResumeTrail = trailOf(jvmSetting("core.coroutines.dump", "CORE_COROUTINES_DUMP"))
+
+internal actual fun dumpHeap(
+    test: TestName,
+    directory: String,
+): HeapDump = HeapDump.NotTaken("heap dumps are taken on Android devices only")
