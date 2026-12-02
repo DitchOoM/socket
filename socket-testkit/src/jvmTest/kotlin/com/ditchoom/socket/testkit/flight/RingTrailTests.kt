@@ -2,13 +2,21 @@ package com.ditchoom.socket.testkit.flight
 
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineName
+import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.ThreadContextElement
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -108,10 +116,58 @@ class RingTrailTests {
             }
         }
 
+    @Test
+    fun anEndedCoroutineWhoseThreadLeftItLastIsNamedFirstThoughItsJobCompletedFirst() =
+        recordedBlocking {
+            val trail = RingTrail(64)
+            val held = CountDownLatch(1)
+            val lone = Executors.newSingleThreadExecutor()
+            val other = Executors.newSingleThreadExecutor()
+            try {
+                withContext(trail.element + Dispatchers.Default) {
+                    // Its job completes, so the join returns, while its thread is still held inside it.
+                    launch(lone.asCoroutineDispatcher() + CoroutineName("completed-first") + LeaveHeld(held)) { }.join()
+                    launch(other.asCoroutineDispatcher() + CoroutineName("completed-second")) { }.join()
+                    // Each single thread runs these only once it has left the coroutine before.
+                    other.submit { }.get()
+                    held.countDown()
+                    lone.submit { }.get()
+                    val text = assertIs<ResumesDump.Taken>(trail.dump()).text
+                    val named =
+                        text
+                            .lines()
+                            .filter { it.startsWith("#") }
+                            .map { it.split(' ')[1] }
+                            .filter { it.startsWith("completed-") }
+                    val newestLeftFirst = listOf("completed-first", "completed-second")
+                    assertEquals(newestLeftFirst, named, "ended ones are named by when their thread left: $text")
+                }
+            } finally {
+                lone.shutdown()
+                other.shutdown()
+            }
+        }
+
     private fun recordedIn(dump: String): String =
         dump
             .lines()
             .first()
             .substringAfter("events, ")
             .substringBefore(" recorded")
+}
+
+/** Holds the thread leaving a coroutine until [leave] opens, before the trail records the leaving. */
+@OptIn(DelicateCoroutinesApi::class, ExperimentalCoroutinesApi::class)
+private class LeaveHeld(
+    private val leave: CountDownLatch,
+) : AbstractCoroutineContextElement(Key),
+    ThreadContextElement<Unit> {
+    companion object Key : CoroutineContext.Key<LeaveHeld>
+
+    override fun updateThreadContext(context: CoroutineContext) = Unit
+
+    override fun restoreThreadContext(
+        context: CoroutineContext,
+        oldState: Unit,
+    ) = leave.await()
 }

@@ -254,8 +254,9 @@ class TestFlightsTests {
         val failure =
             assertFailsWith<RecordedFailure> {
                 recordedBlocking {
-                    // More ended coroutines than a dump names, one at a time, so each ends after the one before.
-                    for (round in 0 until 2_100) launch(Dispatchers.Default + CoroutineName("round-$round")) { }.join()
+                    // More ended coroutines than a dump names, on the body's one thread: each round's thread leaves it, and so
+                    // records its end, before the body resumes from the join and launches the next.
+                    for (round in 0 until 2_100) launch(CoroutineName("round-$round")) { }.join()
                     withTimeout(50.milliseconds) { awaitCancellation() }
                 }
             }

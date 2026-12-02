@@ -156,7 +156,10 @@ internal sealed interface LastRead {
     data object Unsettled : LastRead
 }
 
-/** Where a coroutine sorts among its kind: an unfinished one by [id], an ended one by its end, newest first. */
+/**
+ * Where a coroutine sorts among its kind: an unfinished one by [id], an ended one by when its thread left it, newest first.
+ * Its job completes, and a join on it returns, before that thread leaves it.
+ */
 private fun LastRead.order(id: Int): Long =
     when (this) {
         is LastRead.Settled -> if (step == Step.Ended) -at else id.toLong()
