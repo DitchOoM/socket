@@ -26,7 +26,19 @@ internal object RecordingToSchedule {
 
         /** No datagram of ours reached the peer, so the clocks cannot be aligned. */
         data object NothingShared : Converted
+
+        /**
+         * The [side] recording holds [record], a datagram whose bytes were overwritten before it was written: it cannot be
+         * matched to the other end's, so no schedule is made from these recordings.
+         */
+        class PayloadOverwritten(
+            val side: Side,
+            val record: TraceEvent.DgramOverwritten,
+        ) : Converted
     }
+
+    /** Which of the two recordings. */
+    enum class Side { Ours, Peer }
 
     private class Datagram(
         val ordinal: Int,
@@ -47,6 +59,10 @@ internal object RecordingToSchedule {
         ourApp: OurApp = OurApp.Ignores,
         idsAtEstablishment: Int = 0,
     ): Converted {
+        val ourGone = ourRecording.filterIsInstance<TraceEvent.DgramOverwritten>()
+        if (ourGone.isNotEmpty()) return Converted.PayloadOverwritten(Side.Ours, ourGone.first())
+        val peerGone = peerRecording.filterIsInstance<TraceEvent.DgramOverwritten>()
+        if (peerGone.isNotEmpty()) return Converted.PayloadOverwritten(Side.Peer, peerGone.first())
         // What our endpoint sent and received after it recorded closing is its linger's (RFC 9000 §10.2.1): copies of its
         // close, and datagrams quiche never saw. The schedule's ClosedByUs stands for all of it.
         val closedState = closedState(ourRecording)

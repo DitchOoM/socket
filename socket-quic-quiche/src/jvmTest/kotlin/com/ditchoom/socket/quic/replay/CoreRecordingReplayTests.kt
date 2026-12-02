@@ -48,6 +48,7 @@ import com.ditchoom.socket.testkit.flight.TestFlights
 import com.ditchoom.socket.testkit.flight.TestName
 import com.ditchoom.socket.testkit.flight.TraceFile
 import com.ditchoom.socket.testkit.flight.recordedBlocking
+import com.ditchoom.socket.testkit.trace.TraceDirection
 import com.ditchoom.socket.testkit.trace.TraceEvent
 import com.ditchoom.socket.testkit.trace.TracePath
 import com.ditchoom.socket.testkit.trace.TraceSink
@@ -436,6 +437,20 @@ class CoreRecordingReplayTests {
         assertIs<RecordedClose.NotYet>(RecordedClose.of(listOf(ack, close)), "the close is recorded before the state")
         assertEquals("bb", assertIs<RecordedClose.Sent>(RecordedClose.of(listOf(ack, close, closing))).hex)
     }
+
+    /** A recording holding a datagram whose bytes were overwritten converts to that typed condition, naming the record. */
+    @Test
+    fun aRecordingWithAnOverwrittenPayloadConvertsToThatConditionNotASchedule() =
+        recordedBlocking {
+            val sent = TraceEvent.DgramOut(1.milliseconds, 2, null, "aabb")
+            val arrived = TraceEvent.DgramIn(2.milliseconds, 2, null, "aabb")
+            val gone = TraceEvent.DgramOverwritten(3.milliseconds, TraceDirection.In, 1200, null)
+            val converted =
+                RecordingToSchedule.convert("overwritten", QuicRole.Client, "h3", listOf(sent), listOf(arrived, gone))
+            val overwritten = assertIs<RecordingToSchedule.Converted.PayloadOverwritten>(converted)
+            assertEquals(RecordingToSchedule.Side.Peer, overwritten.side)
+            assertEquals(gone, overwritten.record)
+        }
 
     /**
      * A replay whose timer fell due after every recorded firing near it ran that timer at a later recorded firing, and its

@@ -156,6 +156,7 @@ Each `TraceEvent` is either a replayable **input** or an observed **observation*
 |-------|----------|------|---------|
 | `DgramOut` | `DGRAM_OUT` | observation | datagram sent (len, path, hex) |
 | `DgramIn` | `DGRAM_IN` | input | datagram received (len, path, hex) |
+| `DgramOverwritten` | `DGRAM_IN_OVERWRITTEN` / `DGRAM_OUT_OVERWRITTEN` | observation | a datagram the core's flight recorder recorded whose payload its shared payload memory overwrote before the trace was written (len, path; no hex) |
 | `State` | `STATE` | observation | `QuicConnectionState` transition (**qualified** class name + detail) |
 | `PathState` | `PATH_STATE` | observation | migration phase + local host/port |
 | `Error` | `ERROR` | input | typed error (**qualified** class name + message) |

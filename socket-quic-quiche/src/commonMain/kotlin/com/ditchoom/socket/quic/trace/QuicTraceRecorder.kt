@@ -44,6 +44,9 @@ import com.ditchoom.socket.transport.Liveness as TransportLiveness
  * t-nanos    := decimal nanoseconds since the recorder's clock origin (monotonic)
  * event      := "DGRAM_OUT" SP len SP path SP hex        ; observation: datagram sent
  *             | "DGRAM_IN"  SP len SP path SP hex        ; input: datagram received
+ *             | ("DGRAM_IN_OVERWRITTEN" | "DGRAM_OUT_OVERWRITTEN") SP len SP path
+ *                                                        ; observation: a recorded datagram whose
+ *                                                        ;   payload was overwritten (core)
  *             | "STATE" SP name [SP detail...]           ; observation: QuicConnectionState
  *             | "PATH_STATE" SP phase SP host SP port    ; observation: QuicPathState (host "-" / port
  *                                                        ;   0 when the state names no endpoint)

@@ -1,6 +1,7 @@
 package com.ditchoom.socket.quic.trace.tools
 
 import com.ditchoom.socket.NetworkState
+import com.ditchoom.socket.testkit.trace.TraceDirection
 import com.ditchoom.socket.testkit.trace.TraceEvent
 import kotlin.test.Test
 import kotlin.test.assertContains
@@ -38,6 +39,7 @@ class TraceDeobfuscatorTest {
             listOf(
                 TraceEvent.State(0L.nanoseconds, "a.b.c", "h3").toString(),
                 TraceEvent.DgramOut(1L.nanoseconds, 2, null, "beef").toString(),
+                TraceEvent.DgramOverwritten(1L.nanoseconds, TraceDirection.In, 1200, null).toString(),
                 TraceEvent.Error(2L.nanoseconds, "x.y.Z", "boom").toString(),
             )
         val out = prefixing.deobfuscateAll(trace)
@@ -45,6 +47,7 @@ class TraceDeobfuscatorTest {
             listOf(
                 TraceEvent.State(0L.nanoseconds, "orig.a.b.c", "h3").toString(),
                 TraceEvent.DgramOut(1L.nanoseconds, 2, null, "beef").toString(),
+                TraceEvent.DgramOverwritten(1L.nanoseconds, TraceDirection.In, 1200, null).toString(),
                 TraceEvent.Error(2L.nanoseconds, "orig.x.y.Z", "boom").toString(),
             ),
             out,
