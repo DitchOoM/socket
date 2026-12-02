@@ -26,13 +26,13 @@ sealed interface LiveRead {
     val events: List<TraceEvent>
 
     /** The connection's holder wrote its whole recording. */
-    class Answered(
+    data class Answered(
         override val state: String,
         override val events: List<TraceEvent>,
     ) : LiveRead
 
     /** The holder has not answered: [events] is what any thread may read without it. */
-    class Waiting(
+    data class Waiting(
         override val state: String,
         override val events: List<TraceEvent>,
     ) : LiveRead

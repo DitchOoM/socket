@@ -5,6 +5,7 @@ package com.ditchoom.socket.quic.core.conn
 import com.ditchoom.socket.quic.QuicRole
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.life.Life
+import com.ditchoom.socket.quic.core.observe.Published
 import com.ditchoom.socket.testkit.trace.FlightSide
 import com.ditchoom.socket.testkit.trace.LiveAnswer
 import com.ditchoom.socket.testkit.trace.LiveFlight
@@ -47,6 +48,7 @@ private class LiveConn(
 }
 
 /** Work that writes the connection's whole recording, ring and op trail, inside it; read from any thread as it stands. */
+@Published
 private class RingAsk(
     state: String,
     private val ops: List<TraceEvent>,

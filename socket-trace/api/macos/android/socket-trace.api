@@ -331,14 +331,28 @@ public abstract interface class com/ditchoom/socket/testkit/trace/LiveRead {
 
 public final class com/ditchoom/socket/testkit/trace/LiveRead$Answered : com/ditchoom/socket/testkit/trace/LiveRead {
 	public fun <init> (Ljava/lang/String;Ljava/util/List;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/util/List;
+	public final fun copy (Ljava/lang/String;Ljava/util/List;)Lcom/ditchoom/socket/testkit/trace/LiveRead$Answered;
+	public static synthetic fun copy$default (Lcom/ditchoom/socket/testkit/trace/LiveRead$Answered;Ljava/lang/String;Ljava/util/List;ILjava/lang/Object;)Lcom/ditchoom/socket/testkit/trace/LiveRead$Answered;
+	public fun equals (Ljava/lang/Object;)Z
 	public fun getEvents ()Ljava/util/List;
 	public fun getState ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/socket/testkit/trace/LiveRead$Waiting : com/ditchoom/socket/testkit/trace/LiveRead {
 	public fun <init> (Ljava/lang/String;Ljava/util/List;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/util/List;
+	public final fun copy (Ljava/lang/String;Ljava/util/List;)Lcom/ditchoom/socket/testkit/trace/LiveRead$Waiting;
+	public static synthetic fun copy$default (Lcom/ditchoom/socket/testkit/trace/LiveRead$Waiting;Ljava/lang/String;Ljava/util/List;ILjava/lang/Object;)Lcom/ditchoom/socket/testkit/trace/LiveRead$Waiting;
+	public fun equals (Ljava/lang/Object;)Z
 	public fun getEvents ()Ljava/util/List;
 	public fun getState ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public abstract interface class com/ditchoom/socket/testkit/trace/LiveTicket {

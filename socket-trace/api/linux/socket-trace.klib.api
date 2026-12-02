@@ -322,6 +322,13 @@ sealed interface com.ditchoom.socket.testkit.trace/LiveRead { // com.ditchoom.so
             final fun <get-events>(): kotlin.collections/List<com.ditchoom.socket.testkit.trace/TraceEvent> // com.ditchoom.socket.testkit.trace/LiveRead.Answered.events.<get-events>|<get-events>(){}[0]
         final val state // com.ditchoom.socket.testkit.trace/LiveRead.Answered.state|{}state[0]
             final fun <get-state>(): kotlin/String // com.ditchoom.socket.testkit.trace/LiveRead.Answered.state.<get-state>|<get-state>(){}[0]
+
+        final fun component1(): kotlin/String // com.ditchoom.socket.testkit.trace/LiveRead.Answered.component1|component1(){}[0]
+        final fun component2(): kotlin.collections/List<com.ditchoom.socket.testkit.trace/TraceEvent> // com.ditchoom.socket.testkit.trace/LiveRead.Answered.component2|component2(){}[0]
+        final fun copy(kotlin/String = ..., kotlin.collections/List<com.ditchoom.socket.testkit.trace/TraceEvent> = ...): com.ditchoom.socket.testkit.trace/LiveRead.Answered // com.ditchoom.socket.testkit.trace/LiveRead.Answered.copy|copy(kotlin.String;kotlin.collections.List<com.ditchoom.socket.testkit.trace.TraceEvent>){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.testkit.trace/LiveRead.Answered.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.testkit.trace/LiveRead.Answered.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.testkit.trace/LiveRead.Answered.toString|toString(){}[0]
     }
 
     final class Waiting : com.ditchoom.socket.testkit.trace/LiveRead { // com.ditchoom.socket.testkit.trace/LiveRead.Waiting|null[0]
@@ -331,6 +338,13 @@ sealed interface com.ditchoom.socket.testkit.trace/LiveRead { // com.ditchoom.so
             final fun <get-events>(): kotlin.collections/List<com.ditchoom.socket.testkit.trace/TraceEvent> // com.ditchoom.socket.testkit.trace/LiveRead.Waiting.events.<get-events>|<get-events>(){}[0]
         final val state // com.ditchoom.socket.testkit.trace/LiveRead.Waiting.state|{}state[0]
             final fun <get-state>(): kotlin/String // com.ditchoom.socket.testkit.trace/LiveRead.Waiting.state.<get-state>|<get-state>(){}[0]
+
+        final fun component1(): kotlin/String // com.ditchoom.socket.testkit.trace/LiveRead.Waiting.component1|component1(){}[0]
+        final fun component2(): kotlin.collections/List<com.ditchoom.socket.testkit.trace/TraceEvent> // com.ditchoom.socket.testkit.trace/LiveRead.Waiting.component2|component2(){}[0]
+        final fun copy(kotlin/String = ..., kotlin.collections/List<com.ditchoom.socket.testkit.trace/TraceEvent> = ...): com.ditchoom.socket.testkit.trace/LiveRead.Waiting // com.ditchoom.socket.testkit.trace/LiveRead.Waiting.copy|copy(kotlin.String;kotlin.collections.List<com.ditchoom.socket.testkit.trace.TraceEvent>){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.testkit.trace/LiveRead.Waiting.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.testkit.trace/LiveRead.Waiting.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.testkit.trace/LiveRead.Waiting.toString|toString(){}[0]
     }
 }
 
