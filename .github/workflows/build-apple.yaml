@@ -83,9 +83,8 @@ jobs:
       # NO `cache: gradle` — the caches are saved explicitly below, and setup-java's gradle cache
       # points at the same ~/.gradle/caches directory, so enabling both stored that tree twice.
       - name: Set up JDK 21
-        uses: actions/setup-java@v6
+        uses: ./.github/actions/setup-jdk
         with:
-          distribution: 'zulu'
           java-version: '21'
 
       # This job is the SINGLE WRITER for the Gradle caches. Every fanned-out consumer uses

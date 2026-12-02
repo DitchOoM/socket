@@ -25,9 +25,8 @@ jobs:
       # Toolchain and Gradle caches first: none of it needs this run's artifacts, so with
       # await-producers it overlaps the wait instead of following it.
       - name: Set up JDK 21
-        uses: actions/setup-java@v6
+        uses: ./.github/actions/setup-jdk
         with:
-          distribution: 'zulu'
           java-version: '21'
 
       # cache-disabled — see docs.yaml for the full reasoning. This job and docs.yaml are the only
@@ -514,9 +513,8 @@ jobs:
           [ -n "$version" ] || { echo "::error::No socket version in the merged maven-local"; exit 1; }
           echo "RESOLVED_VERSION=$version" >> "$GITHUB_ENV"
           echo "MERGED_REPO=$(cygpath -m "$PWD/maven-local-merged")" >> "$GITHUB_ENV"
-      - uses: actions/setup-java@v6
+      - uses: ./.github/actions/setup-jdk
         with:
-          distribution: 'zulu'
           java-version: '21'
       - name: HTTP/3 loopback against the published jar
         run: |
