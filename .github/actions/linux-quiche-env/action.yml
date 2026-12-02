@@ -360,3 +360,32 @@ runs:
           echo "::error::dropped them — check its upload path against this step's download path."
           exit 1
         }
+
+    # The simulation natives of :socket-quic-sim, which the jvmSimTest task of :socket-quic-quiche loads.
+    # Same-run only: a standalone workflow that borrows another run's natives builds these itself when it
+    # runs that task. The markers are touched for the reason the production ones are: the shim task
+    # compares its sources' mtimes with its marker's.
+    - name: Download prebuilt quiche simulation natives
+      if: inputs.natives-run-id == ''
+      uses: actions/download-artifact@v8
+      with:
+        name: quiche-sim-linux-natives
+        path: socket-quic-sim/libs/quiche-sim/linux-x64/lib
+
+    - name: Verify the simulation natives and make their markers authoritative
+      if: inputs.natives-run-id == ''
+      shell: bash
+      run: |
+        set -euo pipefail
+        shopt -s nullglob
+        dir=socket-quic-sim/libs/quiche-sim/linux-x64/lib
+        for f in libquiche_sim.so libquiche_sim_jni.so libquiche_sim_pin.so; do
+          [ -f "$dir/$f" ] || { echo "::error::missing $dir/$f from the quiche-sim-linux-natives artifact"; exit 1; }
+        done
+        markers=("$dir"/.built-* "$dir"/.jni-built-*)
+        if [ ${#markers[@]} -lt 2 ]; then
+          echo "::error::The simulation natives arrived without their build markers: check 'include-hidden-files: true' on the natives job's upload."
+          exit 1
+        fi
+        touch "${markers[@]}"
+        printf 'restored + touched %d simulation marker(s)\n' "${#markers[@]}"

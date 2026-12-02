@@ -236,6 +236,41 @@ jobs:
       # files would arrive WITHOUT their markers and every consumer would silently re-run the
       # ~15-minute cargo build — a green run that quietly costs more than the serial version it
       # replaced. .github/actions/apple-quiche-env fails loudly if the markers ever go missing.
+      # The simulation library of :socket-quic-sim (libquiche_sim, its JNI shim and the entropy pin) for this
+      # host, macos-arm64: what the macOS jvmSimTest lanes load. It is never published and never enters the
+      # artifacts below; it is cached on the same digest and handed on as an artifact of its own. On macOS
+      # the module's own cargo build compiles BoringSSL once per key.
+      - name: Restore quiche simulation natives (macOS arm64)
+        id: restore_sim_natives
+        uses: actions/cache/restore@v6
+        with:
+          path: socket-quic-sim/libs/quiche-sim/macos-arm64
+          key: quiche-sim-macos-arm64-v1-${{ steps.qkey.outputs.digest }}
+
+      - name: Build quiche simulation natives (macOS arm64)
+        run: |
+          set -euo pipefail
+          ./gradlew :socket-quic-sim:stageQuicheSimNatives --no-configuration-cache ${{ inputs.gradle-args }}
+          for f in libquiche_sim.dylib libquiche_sim_jni.dylib libquiche_sim_pin.dylib; do
+            [ -f "socket-quic-sim/libs/quiche-sim/macos-arm64/lib/$f" ] || { echo "::error::missing simulation native $f"; exit 1; }
+          done
+
+      - name: Save quiche simulation natives for this pull request
+        if: ${{ github.event_name == 'pull_request' && steps.restore_sim_natives.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v6
+        with:
+          path: socket-quic-sim/libs/quiche-sim/macos-arm64
+          key: quiche-sim-macos-arm64-v1-${{ steps.qkey.outputs.digest }}
+
+      - name: Upload quiche simulation natives
+        uses: actions/upload-artifact@v7
+        with:
+          name: quiche-sim-macos-natives
+          path: socket-quic-sim/libs/quiche-sim/macos-arm64/lib/
+          include-hidden-files: true
+          retention-days: 1
+          if-no-files-found: error
+
       - name: Upload Apple quiche natives
         id: upload_natives
         continue-on-error: true

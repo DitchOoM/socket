@@ -618,6 +618,34 @@ jobs:
           if-no-files-found: error
           overwrite: true
 
+      # The simulation library of :socket-quic-sim (libquiche_sim, its JNI shim and the entropy pin) for this
+      # host, linux-x64: what the jvmSimTest lanes load. It is never published and never enters the artifacts
+      # above; it is cached on the same digest and handed to the fanned-out jobs as an artifact of its own.
+      # Built here, after the production natives, from the module's own clone (external BoringSSL on Linux,
+      # so this is a quiche compile, not a BoringSSL one).
+      - name: Cache quiche simulation natives (Linux x64)
+        uses: actions/cache@v6
+        with:
+          path: socket-quic-sim/libs/quiche-sim/linux-x64
+          key: quiche-sim-linux-x64-v1-${{ steps.qkey.outputs.digest }}
+
+      - name: Build quiche simulation natives (Linux x64)
+        run: |
+          set -euo pipefail
+          ./gradlew :socket-quic-sim:stageQuicheSimNatives -PlinuxTargets=false --no-configuration-cache
+          for f in libquiche_sim.so libquiche_sim_jni.so libquiche_sim_pin.so; do
+            [ -f "socket-quic-sim/libs/quiche-sim/linux-x64/lib/$f" ] || { echo "::error::missing simulation native $f"; exit 1; }
+          done
+
+      - name: Upload quiche simulation natives
+        uses: actions/upload-artifact@v7
+        with:
+          name: quiche-sim-linux-natives
+          path: socket-quic-sim/libs/quiche-sim/linux-x64/lib/
+          include-hidden-files: true
+          retention-days: 1
+          if-no-files-found: error
+
       - name: Upload Android native libs
         if: always()
         uses: actions/upload-artifact@v7
