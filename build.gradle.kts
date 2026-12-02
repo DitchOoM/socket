@@ -1049,7 +1049,7 @@ project(":socket-quic-quiche") {
             classpath = files(Callable { jvmTestTask.classpath })
             javaLauncher.set(jvmTestTask.javaLauncher)
             jvmArgumentProviders.add(CommandLineArgumentProvider { jvmTestTask.jvmArgs.orEmpty() })
-            systemProperties(jvmTestTask.systemProperties - "quic.recvInfoGuard")
+            systemProperties(jvmTestTask.systemProperties - "quic.recvInfoGuard" - "core.coroutines.dump" - "kotlinx.coroutines.debug")
             doFirst { environment(jvmTestTask.environment - "QUIC_RECVINFO_GUARD") }
             filter {
                 timingSensitive.forEach(::includeTestsMatching)
@@ -1484,6 +1484,9 @@ allprojects {
 // a JVM or Android host test through system properties, a host Kotlin/Native test through the environment, and a
 // simulator test through the same variables passed as SIMCTL_CHILD_.
 val flightJob = providers.environmentVariable("GITHUB_JOB").orElse("local")
+val probeFreeTasks = setOf("coreAllocationTest", "timingSensitiveTest")
+// -PcoroutineDump=off runs every test task without the probes, to time a suite with and without them.
+val coroutineDump = providers.gradleProperty("coroutineDump").getOrElse("on")
 allprojects {
     fun flightSettings(task: Task) =
         mapOf(
@@ -1497,6 +1500,12 @@ allprojects {
         )
     tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
         for ((key, value) in flightSettings(this)) systemProperty("core.flight.$key", value)
+        // A failed recorded test dumps every coroutine (DebugProbes, which allocates per coroutine) and the JVM names
+        // threads after their coroutine. The allocation and timing gates stay off both: they measure the production path.
+        if (name !in probeFreeTasks && coroutineDump != "off") {
+            systemProperty("core.coroutines.dump", "on")
+            systemProperty("kotlinx.coroutines.debug", "on")
+        }
     }
     tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeTest>().configureEach {
         for ((key, value) in flightSettings(this)) environment("CORE_FLIGHT_${key.uppercase()}", value)

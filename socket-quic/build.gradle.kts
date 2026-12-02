@@ -95,6 +95,10 @@ kotlin {
             dependsOn(commonTest.get())
         }
         jvmTest.get().dependsOn(commonJvmTest)
+        jvmTest.dependencies {
+            // recordedTest / recordedBlocking dump every coroutine of a failed test through DebugProbes when it is on the classpath.
+            implementation(libs.kotlinx.coroutines.debug)
+        }
         val androidUnitTest by getting {
             dependsOn(commonJvmTest)
             dependencies {

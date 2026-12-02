@@ -138,6 +138,8 @@ kotlin {
         // The 0-RTT tests bind the server's UDP socket themselves, to drop the client's Handshake packets.
         jvmTest.dependencies {
             implementation(project(":socket-udp"))
+            // recordedTest / recordedBlocking dump every coroutine of a failed test through DebugProbes when it is on the classpath.
+            implementation(libs.kotlinx.coroutines.debug)
         }
         // Android instrumented (on-device) HTTP/3 loopback conformance — the 27-test parity gap vs
         // JVM/Linux/Apple. Android runs the same quiche backing as the JVM; the quiche JNI `.so` merges

@@ -8993,6 +8993,8 @@ kotlin {
         jvmTest.get().kotlin.srcDir("src/coreTest/kotlin")
         findByName("nativeTest")?.kotlin?.srcDir("src/coreTest/kotlin")
         jvmTest.dependencies {
+            // recordedTest / recordedBlocking dump every coroutine of a failed test through DebugProbes when it is on the classpath.
+            implementation(libs.kotlinx.coroutines.debug)
             // A QUIC server this library did not write, for CoreNettyServerMoveTests. Test scope on
             // the JVM only: nothing published depends on Netty.
             val nettyVersion = providers.gradleProperty("nettyVersion").get()

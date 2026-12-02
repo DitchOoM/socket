@@ -1,6 +1,7 @@
 package com.ditchoom.socket.testkit.flight
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
@@ -13,6 +14,7 @@ fun <T> recordedBlocking(
     context: CoroutineContext = EmptyCoroutineContext,
     body: suspend CoroutineScope.() -> T,
 ): T {
+    installCoroutineProbes()
     val site = Throwable()
-    return TestFlights.around(site) { runBlocking(context, body) }
+    return runBlocking(context) { TestFlights.around(site, coroutineContext.job) { body() } }
 }
