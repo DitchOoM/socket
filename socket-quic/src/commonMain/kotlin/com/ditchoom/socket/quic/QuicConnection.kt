@@ -39,6 +39,8 @@ interface QuicConnection {
      * stream was opened, in which case [block] did not run. When [block] returns, a sending direction still open is
      * finished and a receiving direction not read to its end is stopped; when it throws, both are reset with
      * [QuicAbortCodes.handlerFailed] and the exception reaches the caller.
+     *
+     * [block] runs where [handleStreams]' handlers do, under the same rule for blocking work.
      */
     suspend fun <R> openStream(block: suspend (QuicStream) -> R): StreamOpen<R>
 
@@ -55,6 +57,9 @@ interface QuicConnection {
      * When [handler] returns, the stream is completed as [openStream]'s block form completes it; when it throws, the
      * stream is reset with [QuicAbortCodes.handlerFailed], and the other streams and the connection go on. Once the
      * connection ends no stream call waits, and each handler runs to its own return.
+     *
+     * Because a connection's handlers take turns, one that blocks its thread holds up the connection's other streams
+     * until it returns: blocking work goes in `withContext(Dispatchers.IO)`, which lets them run meanwhile.
      *
      * @throws QuicStreamsAlreadyHandledException when another call is handling this connection's streams.
      */
