@@ -185,8 +185,8 @@ internal fun ConnParts.keepClose(
 
 /**
  * Serves a connection that has ended: sends the close it still owes, answers late datagrams with it, repeats it as its
- * linger says, and lets go once the linger is over. Only its own deadline brings it back; quiche's timers no longer
- * drive it.
+ * linger says, and lets go once the linger is over. Once the close is out quiche is freed: the linger answers from its
+ * own copy. Only its own deadline brings it back; quiche's timers no longer drive it.
  */
 internal fun ConnParts.over(
     now: Nanos,
@@ -206,14 +206,23 @@ internal fun ConnParts.over(
         Holding.Ids -> {
             linger.offerWake(timer.sink)
             timer.armOffered(fire)
+            release.quicheDone()
         }
         Holding.Nothing -> {
             life.settle()
             timer.disarm()
+            release.quicheDone()
         }
     }
     flight.toTrace()
     return if (room == Room.Full) Collected.MoreWaiting else Collected.Everything
+}
+
+/** Serving an ended connection threw: nothing more goes out, and quiche is freed. */
+internal fun ConnParts.overFailed() {
+    life.settle()
+    timer.disarm()
+    release.quicheDone()
 }
 
 /** The close an ended connection still owes: quiche writes it now, or has closed without one. */

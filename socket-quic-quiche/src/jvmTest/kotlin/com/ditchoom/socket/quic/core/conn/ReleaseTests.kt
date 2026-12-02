@@ -51,6 +51,38 @@ class ReleaseTests {
     }
 
     @Test
+    fun quicheFreedAtTheCloseIsNotFreedAgainByTheReleaseWhicheverCameFirst() {
+        for (order in QuicheFirst.entries) {
+            val freed = ArrayList<String>()
+            val q = QuicheConnRef(RecordingFrees(freed), QuicheConn(1L))
+            val path = stubClientPaths(q)
+            val sink = RecordingSink()
+            val release = Release(q, Qlog.Unbudgeted, sink)
+            var then = 0
+            when (order) {
+                QuicheFirst.BeforeTheAsk -> {
+                    release.quicheDone()
+                    assertEquals(ReleaseAsk.No, release.asked(), "$order: freeing quiche asks for no release")
+                    release.request { then++ }
+                }
+                QuicheFirst.AfterTheAsk -> {
+                    release.request { then++ }
+                    release.quicheDone()
+                }
+            }
+            assertEquals(listOf("conn"), freed, "$order: quiche alone is freed at the close")
+            assertEquals(1, sink.releases, "$order: the sink hears quiche's free at once")
+            assertEquals(ReleaseAsk.Yes, release.asked(), "$order")
+            release.free(path)
+            release.quicheDone()
+            release.free(path)
+            assertEquals(listOf("conn", "recv", "send"), freed, "$order: the release frees the infos, and quiche never again")
+            assertEquals(1, then, "$order")
+            assertEquals(1, sink.releases, "$order: the sink hears it once")
+        }
+    }
+
+    @Test
     fun aReleaseWhoseEdgeFreesThrewStillTellsItsSinkOnce() =
         recordedBlocking {
             val rig = ConnRig()
@@ -61,4 +93,23 @@ class ReleaseTests {
             rig.conn.release(Runnable { })
             assertEquals(1, rig.sink.releases, "the edge's frees threw: the connection's close would wait on a release never told")
         }
+}
+
+private enum class QuicheFirst { BeforeTheAsk, AfterTheAsk }
+
+/** Records each free of a connection or an info into [freed]. */
+private class RecordingFrees(
+    private val freed: MutableList<String>,
+) : com.ditchoom.socket.quic.QuicheApi by StubQuicheApi() {
+    override fun connFree(conn: QuicheConn) {
+        freed += "conn"
+    }
+
+    override fun recvInfoFree(info: QuicheRecvInfo) {
+        freed += "recv"
+    }
+
+    override fun sendInfoFree(info: QuicheSendInfo) {
+        freed += "send"
+    }
 }

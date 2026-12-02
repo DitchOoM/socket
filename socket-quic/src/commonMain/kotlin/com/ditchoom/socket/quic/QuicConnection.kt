@@ -61,8 +61,8 @@ interface QuicConnection {
     suspend fun handleStreams(handler: suspend (QuicIncomingStream) -> Unit): QuicConnectionEnd
 
     /**
-     * Closes the connection as [choice] says and returns how the close went, once the connection has ended and let go of
-     * what it held: its qlog and key log are written out whole by then, so a process may exit right after. A write, an
+     * Closes the connection as [choice] says and returns how the close went, once the connection has ended and quiche
+     * freed it: its qlog and key log are written out whole by then, so a process may exit right after. A write, an
      * open or a datagram that comes after this call is refused at once.
      */
     suspend fun close(choice: QuicCloseChoice = QuicCloseChoice.Graceful()): QuicCloseOutcome

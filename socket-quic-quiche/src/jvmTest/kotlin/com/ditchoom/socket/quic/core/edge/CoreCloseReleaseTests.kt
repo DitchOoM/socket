@@ -1,11 +1,14 @@
 package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.socket.quic.QuicCloseOutcome
+import com.ditchoom.socket.quic.QuicheApi
+import com.ditchoom.socket.quic.QuicheConn
 import com.ditchoom.socket.quic.core.demux.withCoreEchoServer
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.sched.LoopPort
 import com.ditchoom.socket.quic.core.sched.LoopWork
+import com.ditchoom.socket.quic.core.testing.platformQuicheApi
 import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
 import com.ditchoom.socket.quic.core.udp.SocketClosed
@@ -107,8 +110,8 @@ class CoreCloseReleaseTests {
         recordedBlocking {
             skipOnMissingNativeLib(CoreCloseReleaseTests::class) {
                 withCoreEchoServer { server ->
-                    val held = HeldClose()
-                    val client = withContext(Dispatchers.IO) { connectCore(server.port, wrapIo = held::wrap) }
+                    val held = HeldFree()
+                    val client = withContext(Dispatchers.IO) { connectCore(server.port, api = held.wrap(platformQuicheApi())) }
                     val public = client.connection.public()
                     try {
                         val left = async(Dispatchers.Default, CoroutineStart.UNDISPATCHED) { public.close() }
@@ -117,12 +120,12 @@ class CoreCloseReleaseTests {
                         val returned = withTimeoutOrNull(BOUND) { left.join() }
                         assertTrue(
                             returned != null && left.isCancelled,
-                            "a close its caller left did not return while the release was held",
+                            "a close its caller left did not return while quiche's free was held",
                         )
                     } finally {
                         held.letClose()
                     }
-                    closeReturns("its first caller left it while the release was held") { public.close() }
+                    closeReturns("its first caller left it while quiche's free was held") { public.close() }
                 }
             }
         }
@@ -132,8 +135,8 @@ class CoreCloseReleaseTests {
         recordedBlocking {
             skipOnMissingNativeLib(CoreCloseReleaseTests::class) {
                 withCoreEchoServer { server ->
-                    val held = HeldClose()
-                    val client = withContext(Dispatchers.IO) { connectCore(server.port, wrapIo = held::wrap) }
+                    val held = HeldFree()
+                    val client = withContext(Dispatchers.IO) { connectCore(server.port, api = held.wrap(platformQuicheApi())) }
                     val public = client.connection.public()
                     try {
                         val first = async(Dispatchers.Default, CoroutineStart.UNDISPATCHED) { public.close() }
@@ -167,23 +170,23 @@ class CoreCloseReleaseTests {
         }
     }
 
-    /** Holds a socket's close, on the loop, until [letClose]: the connection is not released before then. */
-    private class HeldClose {
+    /** Holds quiche's free of the connection, on the thread inside, until [letClose]: the close cannot return before then. */
+    private class HeldFree {
         private val entered = CountDownLatch(1)
         private val open = CountDownLatch(1)
 
-        fun wrap(inner: DatagramBatchIo): DatagramBatchIo =
-            object : DatagramBatchIo by inner {
-                override fun close(): SocketClosed {
+        fun wrap(inner: QuicheApi): QuicheApi =
+            object : QuicheApi by inner {
+                override fun connFree(conn: QuicheConn) {
                     entered.countDown()
                     open.await(HOLD_SECONDS, TimeUnit.SECONDS)
-                    return inner.close()
+                    inner.connFree(conn)
                 }
             }
 
         suspend fun awaitEntered() {
             val reached = withContext(Dispatchers.IO) { entered.await(HOLD_SECONDS, TimeUnit.SECONDS) }
-            assertTrue(reached, "the socket's close was never reached")
+            assertTrue(reached, "quiche's free was never reached")
         }
 
         fun letClose() = open.countDown()
