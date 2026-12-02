@@ -698,6 +698,10 @@ public final class com/ditchoom/socket/quic/QuicCoreEntryKt {
 	public static final fun serveQuicOnCore (Lcom/ditchoom/buffer/flow/AddressedDatagramChannel;Lcom/ditchoom/socket/quic/QuicTlsConfig;Lcom/ditchoom/socket/quic/QuicOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
+public final class com/ditchoom/socket/quic/QuicCoreEntry_commonJvmKt {
+	public static final fun getCorePeerCertificates ()Lcom/ditchoom/socket/quic/PeerCertificateSupport;
+}
+
 public final class com/ditchoom/socket/quic/QuicPathStats {
 	public synthetic fun <init> (JZJJJJJJJJJJJJJJJJLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()J
@@ -1254,7 +1258,6 @@ public final class com/ditchoom/socket/quic/QuicheEngine {
 	public final fun bind-zkXUZaI (Lcom/ditchoom/socket/quic/QuicPortBinding;Lcom/ditchoom/socket/quic/QuicTlsConfig;Lcom/ditchoom/socket/quic/QuicOptions;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun connect-x2RqbK4 (Lcom/ditchoom/socket/quic/QuicClientBinding;Lcom/ditchoom/socket/quic/QuicEndpoint;Ljava/lang/String;Lcom/ditchoom/socket/quic/QuicOptions;Lcom/ditchoom/socket/TransportConfig;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun getCapabilities ()Lcom/ditchoom/socket/quic/EngineCapabilities;
-	public final fun getPeerCertificates ()Lcom/ditchoom/socket/quic/PeerCertificateSupport;
 }
 
 public abstract interface class com/ditchoom/socket/quic/QuicheMemory {

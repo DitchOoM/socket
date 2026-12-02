@@ -27,8 +27,6 @@ object QuicheEngine {
             pinnableRadios = applePinnableRadios,
         )
 
-    val peerCertificates: PeerCertificateSupport = PeerCertificateSupport.Available(SecurityFrameworkPeerCertificateBackend)
-
     suspend fun connect(
         binding: QuicClientBinding,
         endpoint: QuicEndpoint,

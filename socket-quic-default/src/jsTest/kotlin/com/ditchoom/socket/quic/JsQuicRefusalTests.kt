@@ -5,7 +5,6 @@ import com.ditchoom.socket.ResolvedAddress
 import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 
 /** JS has no QUIC: every entry point is refused with [QuicRefusal.NoQuicOnThisPlatform], typed, before anything opens. */
@@ -26,14 +25,5 @@ class JsQuicRefusalTests {
         recordedTest {
             val refused = assertIs<QuicServe.Refused>(serveQuic(tls, options))
             assertEquals<QuicRefusal>(QuicRefusal.NoQuicOnThisPlatform, refused.refusal)
-        }
-
-    @Test
-    fun theLegacyEntryPointsRaiseTheRefusal() =
-        recordedTest {
-            val connect = assertFailsWith<QuicRefusedException> { withQuicConnection(local, options) { } }
-            assertEquals<QuicRefusal>(QuicRefusal.NoQuicOnThisPlatform, connect.refusal)
-            val serve = assertFailsWith<QuicRefusedException> { withQuicServer(tlsConfig = tls, quicOptions = options) { } }
-            assertEquals<QuicRefusal>(QuicRefusal.NoQuicOnThisPlatform, serve.refusal)
         }
 }

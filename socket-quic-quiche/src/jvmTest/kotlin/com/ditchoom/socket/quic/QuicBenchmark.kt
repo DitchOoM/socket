@@ -1,7 +1,7 @@
 package com.ditchoom.socket.quic
 
-import com.ditchoom.buffer.flow.ReadResult
-import com.ditchoom.buffer.flow.writeFully
+import com.ditchoom.buffer.flow.ReadPolicy
+import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.Dispatchers
@@ -38,8 +38,9 @@ private const val PARALLEL_STREAMS = 64
 private const val STREAM_BYTES = 4L * 1024 * 1024
 private const val CHUNK = 64 * 1024
 
-/** withQuicConnection's timeout bounds the handshake AND the block; a full-scale workload outlives the 15 s default. */
-private val BLOCK_TIMEOUT = 10.minutes
+/** The connect's timeout bounds the handshake; a loaded runner can outlive the 15 s default. */
+private val CONNECT_TIMEOUT = 10.minutes
+private val IO_TIMEOUT = 60.seconds
 
 fun main(args: Array<String>) {
     require(args.size in 3..4) { "Usage: QuicBenchmark <cert.crt> <cert.key> <out.json> [label]" }
@@ -63,10 +64,10 @@ fun main(args: Array<String>) {
         )
     val results =
         recordedBlocking(Dispatchers.IO) {
-            withQuicServer(port = 0, host = "127.0.0.1", tlsConfig = tls, quicOptions = options) {
-                val serverJob = launch { connections { sinkOrEcho() } }
+            serveQuic(tls, options, port = 0, host = "127.0.0.1") { listener ->
+                val serverJob = launch { listener.handleConnections { connection -> connection.handleStreams { sinkOrEcho(it) } } }
                 try {
-                    val port = port
+                    val port = listener.port
                     linkedMapOf(
                         "bulk_mbps" to bulk(port, options, (BULK_BYTES * scale).toLong()),
                         "streams_mbps" to parallelStreams(port, options, (STREAM_BYTES * scale).toLong()),
@@ -75,7 +76,7 @@ fun main(args: Array<String>) {
                 } finally {
                     serverJob.cancel()
                 }
-            }
+            }.getOrElse { error("the benchmark server was not served: $it") }
         }
     val json =
         buildString {
@@ -92,42 +93,48 @@ fun main(args: Array<String>) {
  * The server: a stream whose first byte is 'E' is echoed (request/response); anything else is drained
  * and answered with FIN alone once its FIN arrives (throughput).
  */
-private suspend fun QuicScope.sinkOrEcho() {
-    coroutineScope {
-        streams().collect { stream ->
-            launch {
-                try {
-                    var echo: Boolean? = null
-                    while (true) {
-                        when (val r = stream.read(60.seconds)) {
-                            is ReadResult.Data ->
-                                try {
-                                    if (echo == null) echo = r.buffer.remaining() > 0 && r.buffer[r.buffer.position()] == 'E'.code.toByte()
-                                    if (echo == true) stream.writeFully(r.buffer, 30.seconds)
-                                } finally {
-                                    r.buffer.freeIfNeeded()
-                                }
-                            ReadResult.End, ReadResult.Reset -> break
-                        }
-                    }
-                    stream.shutdownSend()
-                } catch (_: Exception) {
-                } finally {
-                    stream.close()
-                }
-            }
-        }
+private suspend fun sinkOrEcho(incoming: QuicIncomingStream) {
+    if (incoming !is QuicStream) {
+        (incoming as QuicReceiveStream).readEach { }
+        return
     }
+    val (send, receive) = incoming
+    val policy = ReadPolicy.Bounded(IO_TIMEOUT)
+    var echo: Boolean? = null
+    while (true) {
+        val noData =
+            receive
+                .read(policy) { chunk ->
+                    if (echo == null) echo = chunk.remaining() > 0 && chunk[chunk.position()] == 'E'.code.toByte()
+                    if (echo == true) send.write(chunk, WritePolicy.Bounded(30.seconds))
+                }.fold({ null }, { it })
+        if (noData != null) break
+    }
+    send.finish()
 }
 
+/** Opens a stream or stops the benchmark: a benchmark has nothing to do on a connection that opens none. */
+private suspend fun QuicConnection.openBenchStream(): QuicStream = openStream().getOrElse { error("no stream was opened: $it") }
+
+/** Connects to the benchmark server and runs [block]; a benchmark that cannot connect stops. */
+private suspend fun <R> connected(
+    port: Int,
+    options: QuicOptions,
+    block: suspend (QuicConnection) -> R,
+): R =
+    connectQuic("127.0.0.1", port, options, timeout = CONNECT_TIMEOUT, block = block).getOrElse {
+        error("the benchmark client did not connect: $it")
+    }
+
 /** Send [bytes] on [stream], FIN, and wait for the server's FIN: the transfer is complete when it is acknowledged. */
-private suspend fun QuicScope.push(
-    stream: QuicByteStream,
+private suspend fun push(
+    connection: QuicConnection,
     bytes: Long,
 ) {
+    val (send, receive) = connection.openBenchStream()
     // Filled once and re-sent: a write is zero-copy and leaves the bytes in place, so rewinding is all a
     // resend needs, and the loop measures the transport rather than the filling.
-    val buf = bufferFactory.allocate(CHUNK)
+    val buf = connection.bufferFactory.allocate(CHUNK)
     try {
         repeat(CHUNK) { buf.writeByte('D'.code.toByte()) }
         var left = bytes
@@ -135,20 +142,22 @@ private suspend fun QuicScope.push(
             val n = minOf(left, CHUNK.toLong()).toInt()
             buf.position(0)
             buf.setLimit(n)
-            stream.writeFully(buf, 60.seconds)
+            send.write(buf, WritePolicy.Bounded(IO_TIMEOUT))
             left -= n
         }
     } finally {
         buf.freeIfNeeded()
     }
-    stream.shutdownSend()
-    while (true) {
-        when (val r = stream.read(60.seconds)) {
-            is ReadResult.Data -> r.buffer.freeIfNeeded()
-            ReadResult.End, ReadResult.Reset -> break
-        }
+    send.finish()
+    receive.drain()
+}
+
+/** Reads until the peer's FIN or the stream ends otherwise, discarding the bytes. */
+private suspend fun QuicReceiveStream.drain() {
+    val policy = ReadPolicy.Bounded(IO_TIMEOUT)
+    while (read(policy) { }.fold({ true }, { false })) {
+        // Each chunk is released when the block returns.
     }
-    stream.close()
 }
 
 private fun mbps(
@@ -161,10 +170,10 @@ private suspend fun bulk(
     options: QuicOptions,
     bytes: Long,
 ): Double =
-    withQuicConnection("127.0.0.1", port, options, timeout = BLOCK_TIMEOUT) {
-        push(openStream(), bytes / 8) // warm-up
+    connected(port, options) { connection ->
+        push(connection, bytes / 8) // warm-up
         val start = TimeSource.Monotonic.markNow()
-        push(openStream(), bytes)
+        push(connection, bytes)
         mbps(bytes, start.elapsedNow())
     }
 
@@ -173,10 +182,10 @@ private suspend fun parallelStreams(
     options: QuicOptions,
     perStream: Long,
 ): Double =
-    withQuicConnection("127.0.0.1", port, options, timeout = BLOCK_TIMEOUT) {
-        push(openStream(), perStream) // warm-up
+    connected(port, options) { connection ->
+        push(connection, perStream) // warm-up
         val start = TimeSource.Monotonic.markNow()
-        coroutineScope { (1..PARALLEL_STREAMS).map { async { push(openStream(), perStream) } }.awaitAll() }
+        coroutineScope { (1..PARALLEL_STREAMS).map { async { push(connection, perStream) } }.awaitAll() }
         mbps(perStream * PARALLEL_STREAMS, start.elapsedNow())
     }
 
@@ -185,41 +194,35 @@ private suspend fun requestResponse(
     options: QuicOptions,
     rounds: Int,
 ): Map<String, Double> =
-    withQuicConnection("127.0.0.1", port, options, timeout = BLOCK_TIMEOUT) {
-        suspend fun once(): Long {
-            val start = TimeSource.Monotonic.markNow()
-            val stream = openStream()
-            val buf = bufferFactory.allocate(64)
-            try {
-                buf.writeByte('E'.code.toByte())
-                repeat(63) { buf.writeByte('r'.code.toByte()) }
-                buf.resetForRead()
-                stream.writeFully(buf, 30.seconds)
-            } finally {
-                buf.freeIfNeeded()
-            }
-            stream.shutdownSend()
-            var got = 0
-            while (got < 64) {
-                when (val r = stream.read(30.seconds)) {
-                    is ReadResult.Data ->
-                        try {
-                            got += r.buffer.remaining()
-                        } finally {
-                            r.buffer.freeIfNeeded()
-                        }
-                    ReadResult.End, ReadResult.Reset -> break
+    connected(port, options) { connection ->
+        val request = connection.bufferFactory.allocate(64)
+        try {
+            request.writeByte('E'.code.toByte())
+            repeat(63) { request.writeByte('r'.code.toByte()) }
+
+            suspend fun once(): Long {
+                val start = TimeSource.Monotonic.markNow()
+                val (send, receive) = connection.openBenchStream()
+                request.position(0)
+                request.setLimit(64)
+                send.writeAndFinish(request, WritePolicy.Bounded(30.seconds))
+                var got = 0
+                val policy = ReadPolicy.Bounded(30.seconds)
+                while (got < 64) {
+                    if (receive.read(policy) { got += it.remaining() }.fold({ false }, { true })) break
                 }
+                receive.drain()
+                return start.elapsedNow().inWholeMicroseconds
             }
-            stream.close()
-            return start.elapsedNow().inWholeMicroseconds
+            repeat(rounds / 10) { once() } // warm-up
+            val samples = LongArray(rounds) { once() }.sorted()
+            mapOf(
+                "rr_p50_us" to samples[samples.size / 2].toDouble(),
+                "rr_p99_us" to samples[(samples.size * 99) / 100].toDouble(),
+            )
+        } finally {
+            request.freeIfNeeded()
         }
-        repeat(rounds / 10) { once() } // warm-up
-        val samples = LongArray(rounds) { once() }.sorted()
-        mapOf(
-            "rr_p50_us" to samples[samples.size / 2].toDouble(),
-            "rr_p99_us" to samples[(samples.size * 99) / 100].toDouble(),
-        )
     }
 
 private suspend fun handshakes(
@@ -227,8 +230,8 @@ private suspend fun handshakes(
     options: QuicOptions,
     count: Int,
 ): Double {
-    withQuicConnection("127.0.0.1", port, options, timeout = BLOCK_TIMEOUT) { } // warm-up
+    connected(port, options) { } // warm-up
     val start = TimeSource.Monotonic.markNow()
-    repeat(count) { withQuicConnection("127.0.0.1", port, options, timeout = BLOCK_TIMEOUT) { } }
+    repeat(count) { connected(port, options) { } }
     return count / (start.elapsedNow().inWholeMicroseconds / 1_000_000.0)
 }

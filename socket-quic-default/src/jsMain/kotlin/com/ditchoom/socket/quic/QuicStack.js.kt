@@ -53,30 +53,4 @@ internal actual suspend fun coreServeOver(
     options: QuicOptions,
 ): QuicServe<QuicListener> = QuicServe.Refused(QuicRefusal.NoQuicOnThisPlatform)
 
-internal actual val legacyCapabilities: EngineCapabilities
-    get() = EngineCapabilities(supportsMigration = false, supportsDatagrams = false, supportsServer = false)
-
-internal actual val legacyPeerCertificates: PeerCertificateSupport get() = PeerCertificateSupport.Unavailable
-
-internal actual suspend fun legacyConnect(
-    binding: QuicClientBinding,
-    endpoint: QuicEndpoint,
-    serverName: String,
-    options: QuicOptions,
-    transport: TransportConfig,
-    timeout: Duration,
-): QuicScope = throw QuicRefusedException(QuicRefusal.NoQuicOnThisPlatform)
-
-internal actual suspend fun legacyBind(
-    binding: QuicPortBinding,
-    tls: QuicTlsConfig,
-    options: QuicOptions,
-    timeout: Duration,
-): QuicServer = throw QuicRefusedException(QuicRefusal.NoQuicOnThisPlatform)
-
-internal actual suspend fun legacyBind(
-    binding: QuicPortBinding,
-    certificate: PeerCertificate,
-    options: QuicOptions,
-    timeout: Duration,
-): QuicServer = throw QuicRefusedException(QuicRefusal.NoQuicOnThisPlatform)
+internal actual val stackPeerCertificates: PeerCertificateSupport get() = PeerCertificateSupport.Unavailable
