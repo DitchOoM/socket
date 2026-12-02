@@ -199,9 +199,12 @@ internal class Linger(
 
     /**
      * Writes the answers owed into [out] while it has room, each the close's every datagram; [Room.Full] when some are
-     * still owed. An answer its allowance does not cover is not sent.
+     * still owed. An answer its allowance does not cover is not sent. [now] is when they are written.
      */
-    fun answer(out: SendBatch): Room {
+    fun answer(
+        out: SendBatch,
+        now: Nanos,
+    ): Room {
         val answering =
             when (val w = wire) {
                 is Wire.Answering -> w
@@ -216,7 +219,7 @@ internal class Linger(
                 if (out.room() == Room.Full) return Room.Full
                 val d = answering.datagrams[piece]
                 out.storage.copyFrom(answering.copy, d.offset, out.nextOffset(), d.length)
-                out.commit(d.length, d.target, d.socket)
+                out.commit(d.length, now.value, d.target, d.socket)
                 piece++
             }
             piece = 0

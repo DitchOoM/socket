@@ -99,7 +99,7 @@ class AppleNwLeftConnectionTests {
         batch: SendBatch,
         ticket: SocketTicket,
     ) {
-        batch.commit(SIZE, SendTarget.ConnectedPeer, ticket)
+        batch.commit(SIZE, 0L, SendTarget.ConnectedPeer, ticket)
         assertIs<SendBatchResult.AllTaken>(io.send(batch))
         batch.took(batch.pending)
     }

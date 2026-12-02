@@ -437,6 +437,46 @@ sealed interface TraceEvent {
     }
 
     /**
+     * One datagram this endpoint's socket was asked to take, at the time the socket answered: [outcome] is the
+     * answer's token (`Sent`, or the refusal's, such as `WouldBlock`), [heldFor] how long the datagram had waited in
+     * its send batch since its connection wrote it, and [tag] its last eight bytes in hex (its AEAD tag), which end the
+     * payload of the `DGRAM_OUT` it is. A datagram refused and sent later has one line per answer. Observation.
+     */
+    data class HandOff(
+        override val at: Duration,
+        val len: Int,
+        val outcome: String,
+        val heldFor: Duration,
+        val tag: String,
+    ) : TraceEvent {
+        override fun toString(): String = encodeTraceLine(this)
+    }
+
+    /**
+     * The socket's send gate moved: [state] `Full` when it refused a datagram for want of room, `Open` when it took
+     * one again; [pending] is how many datagrams the refused or taking send held. Observation.
+     */
+    data class SendGate(
+        override val at: Duration,
+        val state: String,
+        val pending: Int,
+    ) : TraceEvent {
+        override fun toString(): String = encodeTraceLine(this)
+    }
+
+    /**
+     * The event loop's wait for its sockets returned, for [cause] (`Readable`, `Writable`, `Woken`, `Deadline`),
+     * after waiting [waited]. Observation.
+     */
+    data class Wake(
+        override val at: Duration,
+        val cause: String,
+        val waited: Duration,
+    ) : TraceEvent {
+        override fun toString(): String = encodeTraceLine(this)
+    }
+
+    /**
      * True for the replayable input-event subset (RFC §2), false for observations.
      *
      * The exhaustive `when` is load-bearing, not stylistic: it is what makes adding a variant a
@@ -453,7 +493,7 @@ sealed interface TraceEvent {
                 // the same shape: a local filesystem fact, not something the far side caused.
                 // DgramOverwritten carries no bytes, so even an arrival has nothing to inject.
                 is DgramOut, is DgramOverwritten, is State, is PathState, is Stats, is StreamLoss, is Migration, is Silence,
-                is QlogRefused, is TrafficSecretsRefused, is Drop, is TimerFired, is Op,
+                is QlogRefused, is TrafficSecretsRefused, is Drop, is TimerFired, is Op, is HandOff, is SendGate, is Wake,
                 -> false
             }
 

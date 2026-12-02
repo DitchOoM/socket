@@ -8,6 +8,7 @@ import com.ditchoom.socket.quic.core.observe.FlightKind
 import com.ditchoom.socket.quic.core.observe.FlightRing
 import com.ditchoom.socket.quic.core.observe.OpRecord
 import com.ditchoom.socket.quic.core.observe.OpTrail
+import com.ditchoom.socket.quic.core.observe.sendAt
 import com.ditchoom.socket.quic.core.time.LoopClock
 import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.core.udp.NativeBytes
@@ -59,6 +60,9 @@ internal class ConnFlight(
     /** Any thread: the stages of the operations callers hand the connection, which this writes among its records. */
     val ops = OpLog(OpTrail(size.ops), clock)
     private val ring = FlightRing(size.records)
+
+    /** Where a caller inside the connection records its in-place sends' answers (`SendPort.sendInPlace`). */
+    val sends: FlightRing get() = ring
     private val path = TracePath(peer.family, peer.port, peer.hi, peer.lo)
     private val peerId = ring.bindAddress(peer.family, peer.port, peer.hi, peer.lo)
     private val toTrace: TraceSink =
@@ -190,7 +194,7 @@ internal class ConnFlight(
                 val total = ring.dropped + ring.size
                 write(traced, toTrace, total - 1, opsTraced)
                 opsTraced = opsRead
-                emitDatagram(kind, ring.size - 1, length, hexOf(bytes, offset, minOf(length, arena.capacity)), toTrace)
+                emitDatagram(kind, ring.size - 1, length, bytes.hex(offset, minOf(length, arena.capacity)), toTrace)
                 traced = total
             }
         }
@@ -233,6 +237,10 @@ internal class ConnFlight(
             }
             if (kind == FlightKind.PacingClockMismatch) {
                 emit.emit(TraceEvent.Error(sinceOrigin(i), PACING_MISMATCH_TYPE, mismatchText(ring.aAt(i))))
+                continue
+            }
+            if (kind == FlightKind.HandOff || kind == FlightKind.SendGate) {
+                emit.emit(ring.sendAt(i, sinceOrigin(i)))
                 continue
             }
             if (kind != FlightKind.DatagramIn && kind != FlightKind.DatagramOut) continue
@@ -279,21 +287,7 @@ internal class ConnFlight(
         )
     }
 
-    private fun hexOf(
-        bytes: NativeBytes,
-        offset: Int,
-        length: Int,
-    ): String {
-        val out = StringBuilder(length * 2)
-        for (k in offset until offset + length) {
-            val b = bytes.byteAt(k)
-            out.append(HEX[b ushr 4]).append(HEX[b and 0xF])
-        }
-        return out.toString()
-    }
-
     private companion object {
-        const val HEX = "0123456789abcdef"
         const val HEX_RADIX = 16
     }
 }

@@ -182,7 +182,7 @@ internal class Demux(
                         }
                 }
             Wire.UnsupportedVersion ->
-                if (length < MIN_INITIAL) counts.runtDropped() else stateless.negotiate(header, datagram, from, to, out)
+                if (length < MIN_INITIAL) counts.runtDropped() else stateless.negotiate(header, datagram, from, to, out, at)
             Wire.Unroutable -> counts.unknownDropped()
         }
     }

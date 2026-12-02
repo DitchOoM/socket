@@ -181,7 +181,7 @@ class AppleNwSecondConnectionTests {
         batch: SendBatch,
         tickets: List<SocketTicket>,
     ) {
-        for (ticket in tickets) batch.commit(SIZE, SendTarget.ConnectedPeer, ticket)
+        for (ticket in tickets) batch.commit(SIZE, 0L, SendTarget.ConnectedPeer, ticket)
         assertIs<SendBatchResult.AllTaken>(io.send(batch))
         // The io's caller takes what it answered taken.
         batch.took(batch.pending)

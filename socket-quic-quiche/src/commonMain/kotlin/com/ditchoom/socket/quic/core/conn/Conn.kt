@@ -33,10 +33,9 @@ import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /**
- * One QUIC connection on one loop: who enters it, and leaving. Whoever holds its [OwnerWord] is inside and the only
- * thread touching its quiche handle: the loop, when a datagram, a deadline or work touches it, or a caller allowed to
- * enter ([CallerPlace.MayEnter]) that finds it free and takes a lane of [socket]; a socket that lends none (see
- * [com.ditchoom.socket.quic.core.sched.SendRule]) is served by the loop alone. Whoever is inside serves it through
+ * One QUIC connection on one loop: who enters it, and leaving. Whoever holds its [OwnerWord] is inside and the only thread touching its quiche handle: the
+ * loop, when a datagram, a deadline or work touches it, or a caller allowed to enter ([CallerPlace.MayEnter]) that finds it free and takes a lane of
+ * [socket]; a socket that lends none (see [com.ditchoom.socket.quic.core.sched.SendRule]) is served by the loop alone. Whoever is inside serves it through
  * [Turn], collects its output and leaves. Any thread hands it work through [submit]. [hold] is the loop's; the flags and [ops] are any thread's.
  */
 @LoopOnly
@@ -50,6 +49,7 @@ internal class Conn(
 ) {
     /** Any thread: the trail of the operations callers hand this connection. */
     val ops: OpLog = turn.flight().ops
+    private val sends = turn.flight().sends
     private val owner = OwnerWord()
     private val callerEntrant = Entrant.caller(CALLER_TOKEN)
     private val serveQueued = AtomicInt(IDLE)
@@ -255,7 +255,7 @@ internal class Conn(
                     is CallerSend -> {
                         val served = turn.serveAsCaller(now, held.batch, onTimer)
                         serverClose.collected(turn.life())
-                        if (held.batch.pending > 0 && socket.sendInPlace(held) == LaneSent.Deferred) lane = LaneTake.None
+                        if (held.batch.pending > 0 && socket.sendInPlace(held, sends, now) == LaneSent.Deferred) lane = LaneTake.None
                         served
                     }
                     is LaneTake.None -> turn.drainAsCaller(now)

@@ -44,7 +44,7 @@ class AppleNwCloseDeliversSendsTests {
         val storage = assertIs<Addressed.Native>(NativeBytes.of(BufferFactory.network().allocate(DATAGRAMS * SIZE))).bytes
         try {
             val batch = SendBatch(storage, BatchLimits(DATAGRAMS, SIZE))
-            repeat(DATAGRAMS) { batch.commit(SIZE, SendTarget.ConnectedPeer) }
+            repeat(DATAGRAMS) { batch.commit(SIZE, 0L, SendTarget.ConnectedPeer) }
             assertIs<SendBatchResult.AllTaken>(io.send(batch))
             io.close()
         } finally {

@@ -148,7 +148,7 @@ class CoreRecordingReplayTests {
                     continue
                 }
                 one.storage.copyFrom(batch.storage, batch.offsetOf(n), 0, batch.lengthOf(n))
-                one.commit(batch.lengthOf(n), batch.targetOf(n))
+                one.commit(batch.lengthOf(n), batch.writtenOf(n), batch.targetOf(n))
                 real.send(one)
                 one.took(one.pending)
             }

@@ -19,6 +19,7 @@ internal class SendBatch(
     private val lengths = IntArray(limits.maxDatagrams)
     private val targets = Array<SendTarget>(limits.maxDatagrams) { SendTarget.ConnectedPeer }
     private val sockets = IntArray(limits.maxDatagrams)
+    private val written = LongArray(limits.maxDatagrams)
     private var committed = 0
     private var taken = 0
 
@@ -29,13 +30,18 @@ internal class SendBatch(
     /** Where the next datagram is written, and how much it may hold. */
     fun nextOffset(): Int = committed * limits.maxDatagramSize
 
-    /** The next datagram, of [length] bytes, goes to [target] from the socket [socket] names. */
+    /**
+     * The next datagram, of [length] bytes and written at [writtenNanos] on the loop's clock, goes to [target] from the
+     * socket [socket] names.
+     */
     fun commit(
         length: Int,
+        writtenNanos: Long,
         target: SendTarget,
         socket: SocketTicket = SocketTicket.FIRST,
     ) {
         lengths[committed] = length
+        written[committed] = writtenNanos
         targets[committed] = target
         sockets[committed] = socket.value
         committed++
@@ -47,6 +53,17 @@ internal class SendBatch(
     fun lengthOf(n: Int): Int = lengths[taken + n]
 
     fun targetOf(n: Int): SendTarget = targets[taken + n]
+
+    /** When the [n]th datagram not yet taken was written into the batch. */
+    fun writtenOf(n: Int): Long = written[taken + n]
+
+    /** The [n]th datagram not yet taken's last eight bytes, its AEAD tag, first byte highest; a shorter one's all. */
+    fun tagOf(n: Int): Long {
+        val end = offsetOf(n) + lengthOf(n)
+        var tag = 0L
+        for (at in maxOf(offsetOf(n), end - TAG_BYTES) until end) tag = (tag shl BYTE_BITS) or storage.byteAt(at).toLong()
+        return tag
+    }
 
     /** The socket the [n]th datagram not yet taken leaves from. */
     fun socketOf(n: Int): SocketTicket = SocketTicket(sockets[taken + n])
@@ -68,3 +85,6 @@ internal class SendBatch(
         }
     }
 }
+
+private const val TAG_BYTES = 8
+private const val BYTE_BITS = 8

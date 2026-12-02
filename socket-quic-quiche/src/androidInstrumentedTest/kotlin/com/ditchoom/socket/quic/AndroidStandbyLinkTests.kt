@@ -99,7 +99,7 @@ class AndroidStandbyLinkTests {
             val opened = assertIs<Beside.Opened>(toReceiver.openBeside(ANY_V4, second, pin))
             val batch = SendBatch(native(DATAGRAM), BatchLimits(1, DATAGRAM))
             batch.storage.putInt(0, MARK)
-            batch.commit(DATAGRAM, SendTarget.ConnectedPeer, second)
+            batch.commit(DATAGRAM, 0L, SendTarget.ConnectedPeer, second)
             assertIs<SendBatchResult.AllTaken>(toReceiver.send(batch))
             val into = ByteBuffer.allocate(DATAGRAM)
             receiver.socket().soTimeout = RECEIVE_MILLIS

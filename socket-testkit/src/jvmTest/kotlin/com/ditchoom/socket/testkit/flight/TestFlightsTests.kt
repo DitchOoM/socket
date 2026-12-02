@@ -5,6 +5,7 @@ import com.ditchoom.socket.testkit.trace.EndedLoop
 import com.ditchoom.socket.testkit.trace.FlightEvidence
 import com.ditchoom.socket.testkit.trace.FlightSide
 import com.ditchoom.socket.testkit.trace.LoopStop
+import com.ditchoom.socket.testkit.trace.LoopTally
 import com.ditchoom.socket.testkit.trace.TraceEvent
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineName
@@ -26,6 +27,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.microseconds
 import kotlin.time.Duration.Companion.milliseconds
 
 /** A recorded body: kept while it runs, written and named only when the outermost one fails. */
@@ -46,6 +48,8 @@ class TestFlightsTests {
         for ((key, value) in before) if (value == null) System.clearProperty(key) else System.setProperty(key, value)
         directory.deleteRecursively()
     }
+
+    private val tally = LoopTally(9, 7, 5, 4, 3, 2, 1)
 
     private fun ended(
         side: FlightSide,
@@ -84,7 +88,7 @@ class TestFlightsTests {
         val failure =
             assertFailsWith<RecordedFailure> {
                 recordedBlocking {
-                    FlightEvidence.add(EndedLoop("quic-loop-0", LoopStop.PassFailed(thrown)))
+                    FlightEvidence.add(EndedLoop("quic-loop-0", LoopStop.PassFailed(thrown), tally, emptyList()))
                     ended(FlightSide.Client, "closed")
                     throw IllegalStateException("planted")
                 }
@@ -107,6 +111,48 @@ class TestFlightsTests {
                     "\"files\":[\"TestFlightsTests/$method.jobs.txt\",\"TestFlightsTests/$method.quic-loop-0.loop\",\"TestFlightsTests/$method.client-0.trace\"]}",
             ),
             File(directory, "manifest.jsonl").readLines(),
+        )
+    }
+
+    /**
+     * A loop's file carries what it counted and its own recording, and a datagram refused by a caller's send and handed
+     * off by the loop's later is one line of the hand-off report, with its write → hand-off gap.
+     */
+    @Test
+    fun aStoppedLoopsFileCarriesItsCountsAndRecordingAndTheHandOffReportJoinsARefusalToItsHandOff() {
+        val refused = TraceEvent.HandOff(36.milliseconds, 286, "WouldBlock", 120.microseconds, "0123456789abcdef")
+        val handed = TraceEvent.HandOff(174.milliseconds, 286, "Sent", 138.milliseconds, "0123456789abcdef")
+        val prompt = TraceEvent.HandOff(40.milliseconds, 39, "Sent", 15.microseconds, "fedcba9876543210")
+        val wake = TraceEvent.Wake(174.milliseconds, "Writable", 137.milliseconds)
+        val gate = TraceEvent.SendGate(36.milliseconds, "Full", 1)
+        assertFailsWith<RecordedFailure> {
+            recordedBlocking {
+                FlightEvidence.add(EndedLoop("quic-loop-0", LoopStop.Closed, tally, listOf(gate, wake, handed, prompt)))
+                FlightEvidence.add(EndedFlight(FlightSide.Server, listOf(refused), "Closed"))
+                throw IllegalStateException("planted")
+            }
+        }
+        val method = "aStoppedLoopsFileCarriesItsCountsAndRecordingAndTheHandOffReportJoinsARefusalToItsHandOff"
+        val loop = File("${directory.path}/TestFlightsTests/$method.quic-loop-0.loop").readLines()
+        assertEquals(
+            listOf(
+                "closed",
+                "counts passes=9 waits=7 received=5 sent=4 refused=3 receiveFailures=2 lanesCut=1",
+                gate.toString(),
+                wake.toString(),
+                handed.toString(),
+                prompt.toString(),
+            ),
+            loop,
+        )
+        assertEquals(
+            listOf(
+                "hand-offs: 2 datagrams, 1 refused before the socket took them, longest write→hand-off 138ms",
+                "286 B tag 0123456789abcdef written→hand-off 138ms Sent [quic-loop-0], refused 1× before: " +
+                    "WouldBlock at 120us [server-0]",
+                "39 B tag fedcba9876543210 written→hand-off 15us Sent [quic-loop-0]",
+            ),
+            File("${directory.path}/TestFlightsTests/$method.handoffs.txt").readLines(),
         )
     }
 

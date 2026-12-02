@@ -98,7 +98,7 @@ internal class OpTrail(
                     // Only operation stages are put here.
                     FlightKind.DatagramIn, FlightKind.DatagramOut, FlightKind.TimerArm, FlightKind.TimerFire,
                     FlightKind.NetworkEvent, FlightKind.QuichePathEvent, FlightKind.ConnEnd, FlightKind.DatagramDropped,
-                    FlightKind.PacingClockMismatch,
+                    FlightKind.PacingClockMismatch, FlightKind.HandOff, FlightKind.SendGate, FlightKind.Wake,
                     -> continue
                 }
             into += OpRecord(nanos, OpMark(packed and OP_MASK), stream, stage)

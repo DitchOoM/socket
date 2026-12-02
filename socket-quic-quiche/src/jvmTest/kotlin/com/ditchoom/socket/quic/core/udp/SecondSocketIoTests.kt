@@ -155,7 +155,7 @@ class SecondSocketIoTests {
                 thread {
                     while (sending.get()) {
                         batch.storage.putInt(0, round)
-                        batch.commit(DATAGRAM, SendTarget.ConnectedPeer, SocketTicket.FIRST)
+                        batch.commit(DATAGRAM, 0L, SendTarget.ConnectedPeer, SocketTicket.FIRST)
                         io.send(batch)
                         batch.took(batch.pending)
                         sent.incrementAndGet()

@@ -34,10 +34,27 @@ sealed interface LoopStop {
     ) : LoopStop
 }
 
-/** The event loop named [name] stopped, for [end]. */
+/** What an event loop counted on its thread, read when it stopped. */
+data class LoopTally(
+    val passes: Long,
+    val waits: Long,
+    val datagramsIn: Long,
+    val datagramsOut: Long,
+    /** Sends the socket refused, each a send that left datagrams in the batch or dropped one. */
+    val sendRefusals: Long,
+    val receiveFailures: Long,
+    val lanesCut: Long,
+)
+
+/**
+ * The event loop named [name] stopped, for [end], having counted [tally]; [events] is its own flight recording: each
+ * wait's wake, and each datagram it handed its sockets and how they answered.
+ */
 data class EndedLoop(
     val name: String,
     val end: LoopStop,
+    val tally: LoopTally,
+    val events: List<TraceEvent>,
 ) : KeptRecord
 
 /** The records kept so far, newest first. */

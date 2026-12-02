@@ -149,7 +149,8 @@ class CarriageFailureTests {
     ) {
         val sink = RecordingSink()
         private val io = FakeIo()
-        private val socket = SendPort(io, rig.loop.port, CallerLanes.None, RecordingWork(), rig.loop.counts, rig.loop.callerCounts)
+        private val socket =
+            SendPort(io, rig.loop.port, CallerLanes.None, RecordingWork(), rig.loop.counts, rig.loop.callerCounts)
         val conn =
             testConn(
                 StubQuicheApi(),

@@ -113,7 +113,7 @@ internal class Endpoint(
     ): Stay {
         noticeSocket(poller, seats)
         val sends = carries()
-        if (sends == Carries.Live) socket.flushWaiting()
+        if (sends == Carries.Live) socket.flushWaiting(seats.flight.ring, now)
         val send = out.batch()
         while (true) {
             val collected =
@@ -123,7 +123,7 @@ internal class Endpoint(
                 }
             if (send.pending > 0) {
                 when (carries()) {
-                    Carries.Live -> traced(TraceSection.SendBatch) { socket.flush(send) }
+                    Carries.Live -> traced(TraceSection.SendBatch) { socket.flush(send, seats.flight.ring, now) }
                     Carries.Dead, Carries.Gone -> send.took(send.pending)
                 }
             }
