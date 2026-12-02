@@ -119,6 +119,13 @@ internal sealed interface WrittenFile {
         override val holds: String get() = "resume trail"
     }
 
+    /** The heap of the test's process when the test failed. */
+    class Heap(
+        override val path: String,
+    ) : WrittenFile {
+        override val holds: String get() = "heap dump"
+    }
+
     /** A qlog file or TLS key log the platform wrote while the test ran. */
     class Platform(
         override val path: String,
@@ -192,7 +199,8 @@ object TestFlights {
      * loop, a `.trace` file per ended connection), adds the platform traces the test left (qlog files, the TLS key
      * log), appends the test's line to the manifest, and says where everything is. Where the platform can list coroutines,
      * a `.coroutines.txt` file holds those alive now; a failed recorded body adds its job tree (`.jobs.txt`) and, where
-     * its coroutines were followed, each one's resumes and suspensions (`.resumes.txt`).
+     * its coroutines were followed, each one's resumes and suspensions (`.resumes.txt`). On a device the process's
+     * first failed tests dump the heap (`.hprof`).
      */
     fun failed(test: TestName): EvidenceWritten =
         failed(test, dumpCoroutines(), JobsDump.NoRoot, ResumesDump.Unavailable("no recorded body ran"))
@@ -214,15 +222,19 @@ object TestFlights {
         val loops = kept.filterIsInstance<EndedLoop>()
         val platform = platformTracesSince(begunAt.load()).map { WrittenFile.Platform(it) }
         val written =
-            writeCoroutines(test, coroutines).then { writeJobs(test, jobs) }.then { writeResumes(test, resumes) }.then {
-                if (kept.isEmpty()) {
-                    EvidenceWritten.NoConnections
-                } else {
-                    writeLoops(test, loops).then {
-                        writeTraces(test, ended.mapIndexed { n, flight -> TraceFile(nameOf(flight, n), flight.end, flight.events) })
+            writeCoroutines(test, coroutines)
+                .then { writeJobs(test, jobs) }
+                .then { writeResumes(test, resumes) }
+                .then { writeHeap(test) }
+                .then {
+                    if (kept.isEmpty()) {
+                        EvidenceWritten.NoConnections
+                    } else {
+                        writeLoops(test, loops).then {
+                            writeTraces(test, ended.mapIndexed { n, flight -> TraceFile(nameOf(flight, n), flight.end, flight.events) })
+                        }
                     }
                 }
-            }
         val evidence =
             when (written) {
                 is EvidenceWritten.Files -> EvidenceWritten.Files(written.files + platform)
@@ -286,6 +298,16 @@ object TestFlights {
                 }
             }
         }
+
+    /** Dumps the heap as `<method>.hprof` in [test]'s directory under [flightDirectory], where the platform takes one. */
+    private fun writeHeap(test: TestName): EvidenceWritten {
+        val directory = flightDirectory() + "/" + test.testClass
+        if (!makeDirectories(directory)) return EvidenceWritten.Unwritable(directory)
+        return when (val heap = dumpHeap(test, directory)) {
+            is HeapDump.Written -> EvidenceWritten.Files(listOf(WrittenFile.Heap(heap.path)))
+            is HeapDump.NotTaken -> EvidenceWritten.NoConnections
+        }
+    }
 
     /** Writes each of [loops] as `<method>.<loop>.loop` in [test]'s directory under [flightDirectory] and says where. */
     private fun writeLoops(
