@@ -7,6 +7,7 @@ import com.ditchoom.socket.quic.core.edge.openStream
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.testkit.flight.recordedBlocking
+import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.async
@@ -67,7 +68,7 @@ class CoreEchoTests {
                 val echoed =
                     (0 until CONNECTIONS)
                         .map { n ->
-                            async(Dispatchers.IO) {
+                            async(Dispatchers.IO + CoroutineName("connection-$n")) {
                                 val client = connectCore(server.port, loops = loops)
                                 try {
                                     val payload = Random(n).nextBytes(1_024)

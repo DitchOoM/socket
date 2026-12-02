@@ -33,6 +33,7 @@ import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.transport.NetworkId
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -239,8 +240,9 @@ class CoreNativeCrossingTests {
         count: Int,
     ) = coroutineScope {
         streams.indices
-            .map { i -> async(Dispatchers.Default) { repeat(count) { roundTrip(streams[i], payloads[i]) } } }
-            .awaitAll()
+            .map { i ->
+                async(Dispatchers.Default + CoroutineName("connection-$i")) { repeat(count) { roundTrip(streams[i], payloads[i]) } }
+            }.awaitAll()
     }
 
     private fun payload(): PlatformBuffer =
