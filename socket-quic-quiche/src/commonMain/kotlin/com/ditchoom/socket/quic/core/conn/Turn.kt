@@ -137,10 +137,7 @@ internal class Turn(
     /** The loop's way in for datagrams: whether one goes to quiche now or is copied into work, and the copy. */
     fun ingress(): Ingress = c.ingress
 
-    /**
-     * Inside, at [now]: the connection's deadline fell due. While unconfirmed, the handshake counts quiche's PTO expiries.
-     * The recording takes [now]: a replay runs quiche's timeout when this host did, however late it woke.
-     */
+    /** Inside, at [now]: the deadline fell due (unconfirmed, the handshake counts PTO expiries); a replay uses [now]. */
     fun expire(now: Nanos) = if (c.life.view() is Life.Open) c.expired(now, paths) else Unit
 
     fun network(
