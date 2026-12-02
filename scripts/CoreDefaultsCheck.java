@@ -34,7 +34,8 @@ import java.util.stream.Stream;
  * a `@SingleOwner` state is held mutably only in the file its annotation names; and R: the test code of every QUIC module
  * enters coroutines only through the flight-recording wrappers, so a failing QUIC test writes and names its
  * connections' recordings; and G: no production source of a published module names a seedable random generator, and
- * no committed API dump has one in a signature or lists a class of the simulation module's seeding API); the
+ * no committed API dump has one in a signature or lists a class of the simulation module's seeding API; and K: every public
+ * variant of a public sealed type in a published module is a `data class` or a `data object`); the
  * default `--rules=legacy` is the seven defaults only, because the old core tree is deleted in a later step.
  * `--selftest` exercises every rule of both sets.
  */
@@ -138,6 +139,13 @@ public class CoreDefaultsCheck {
                 String path = Path.of(root).relativize(file).toString().replace('\\', '/');
                 findings.addAll(ruleGenerator(path, Files.readString(file)));
             }
+            List<Source> variants = dataScope(Path.of(root));
+            if (variants.isEmpty() || !hasPublicSealed(variants)) {
+                System.err.println("CoreDefaultsCheck: rule K found " + variants.size() + " production sources and no public sealed type under "
+                    + root + "; refusing to pass an empty scan");
+                System.exit(1);
+            }
+            findings.addAll(ruleDataVariants(variants));
         } else {
             for (Path file : files) {
                 String piece = pieceOf(file);
@@ -1274,6 +1282,219 @@ public class CoreDefaultsCheck {
         return out;
     }
 
+    /** One class, object or interface declaration: its modifiers, name, supertypes, and whether every enclosing declaration is public too. */
+    record TypeDecl(String path, int line, String mods, String kind, String name, String supers, boolean pub) {
+        boolean has(String modifier) {
+            return Pattern.compile("\\b" + modifier + "\\b").matcher(mods).find();
+        }
+    }
+
+    static final Pattern TYPE_DECL = Pattern.compile(
+        "((?:(?:public|internal|private|protected|data|sealed|abstract|open|enum|value|inline|fun|annotation|expect|actual|companion|inner|const|external)\\s+)*)"
+            + "\\b(class|object|interface)\\s+(\\w+)");
+
+    /** Whether [path] (relative to the repository root, `/`-separated) is a Kotlin production source of a published module. */
+    static boolean inDataScope(String path) {
+        String[] parts = path.split("/");
+        if (UNPUBLISHED.contains(parts[0]) || !path.endsWith(".kt")) return false;
+        int src = parts[0].equals("src") ? 0 : 1;
+        if (parts.length < src + 3 || !parts[src].equals("src")) return false;
+        return parts[src + 1].endsWith("Main");
+    }
+
+    static List<Source> dataScope(Path root) throws IOException {
+        List<Source> out = new ArrayList<>();
+        List<Path> tops = new ArrayList<>();
+        tops.add(root.resolve("src"));
+        try (Stream<Path> modules = Files.list(root)) {
+            for (Path module : modules.filter(Files::isDirectory).sorted().toList()) tops.add(module.resolve("src"));
+        }
+        for (Path top : tops) {
+            if (!Files.isDirectory(top)) continue;
+            try (Stream<Path> walk = Files.walk(top)) {
+                for (Path p : walk.filter(Files::isRegularFile).sorted().toList()) {
+                    String rel = root.relativize(p).toString().replace('\\', '/');
+                    if (inDataScope(rel)) out.add(new Source(rel, Files.readString(p)));
+                }
+            }
+        }
+        return out;
+    }
+
+    /** Every type declaration of a file, in order, each with the visibility its enclosing declarations leave it. */
+    static List<TypeDecl> typeDecls(String path, String source) {
+        String s = strip(source);
+        List<TypeDecl> out = new ArrayList<>();
+        Map<Integer, Matcher> starts = new HashMap<>();
+        for (Matcher found = TYPE_DECL.matcher(s); found.find(); ) starts.put(found.start(), TYPE_DECL.matcher(s).region(found.start(), s.length()));
+        // braces still open: the depth each opened at, and whether the declaration it belongs to is public
+        Deque<int[]> open = new ArrayDeque<>();
+        int depth = 0;
+        int i = 0;
+        int n = s.length();
+        while (i < n) {
+            Matcher m = starts.get(i);
+            if (m != null && m.lookingAt()) {
+                String mods = m.group(1);
+                boolean enclosing = open.stream().allMatch(e -> e[1] == 1);
+                boolean pub = enclosing && !Pattern.compile("\\b(internal|private|protected)\\b").matcher(mods).find();
+                int j = skipBlank(s, m.end());
+                if (j < n && s.charAt(j) == '<') j = skipBlank(s, matchingAngle(s, j) + 1);
+                Matcher ctor = Pattern.compile("\\G(?:(?:public|internal|private|protected)\\s+)?(?:constructor\\s*)?\\(").matcher(s);
+                if (m.group(2).equals("class") && ctor.region(j, n).find()) j = skipBlank(s, matchingParen(s, ctor.end() - 1) + 1);
+                int end = j;
+                String supers = "";
+                if (j < n && s.charAt(j) == ':') {
+                    int e = j + 1;
+                    int d = 0;
+                    while (e < n) {
+                        char ch = s.charAt(e);
+                        if (ch == '(' || ch == '<' || ch == '[') d++;
+                        else if (ch == ')' || ch == '>' || ch == ']') d--;
+                        else if (ch == '{' && d == 0) break;
+                        else if (ch == '\n' && d == 0) {
+                            String before = s.substring(j + 1, e).stripTrailing();
+                            String after = s.substring(e + 1).stripLeading();
+                            if (!before.endsWith(",") && !after.startsWith(",")) break;
+                        }
+                        e++;
+                    }
+                    supers = s.substring(j + 1, e);
+                    end = e;
+                }
+                out.add(new TypeDecl(path, lineOf(s, i), mods, m.group(2), m.group(3), supers, pub));
+                int b = skipBlank(s, end);
+                if (b < n && s.charAt(b) == '{') {
+                    depth++;
+                    open.push(new int[] {depth, pub ? 1 : 0});
+                    i = b + 1;
+                } else i = end;
+                continue;
+            }
+            char c = s.charAt(i);
+            if (c == '{') {
+                depth++;
+                open.push(new int[] {depth, 1});
+            } else if (c == '}') {
+                if (!open.isEmpty() && open.peek()[0] == depth) open.pop();
+                depth--;
+            }
+            i++;
+        }
+        return out;
+    }
+
+    static int skipBlank(String s, int from) {
+        int i = from;
+        while (i < s.length() && Character.isWhitespace(s.charAt(i))) i++;
+        return i;
+    }
+
+    /** The simple names a supertype list names, without arguments, constructor calls or qualifiers. */
+    static Set<String> supertypeNames(String supers) {
+        Set<String> out = new HashSet<>();
+        int d = 0;
+        StringBuilder item = new StringBuilder();
+        for (char c : (supers + ",").toCharArray()) {
+            if (c == '(' || c == '<') d++;
+            if (c == ')' || c == '>') d--;
+            if (c == ',' && d == 0) {
+                String name = item.toString().split(" by ")[0].replaceAll("[(<].*", "").strip();
+                if (!name.isEmpty()) out.add(name.substring(name.lastIndexOf('.') + 1));
+                item.setLength(0);
+            } else item.append(c);
+        }
+        return out;
+    }
+
+    static boolean hasPublicSealed(List<Source> sources) {
+        for (Source s : sources) for (TypeDecl d : typeDecls(s.path(), s.text())) if (d.pub() && d.has("sealed")) return true;
+        return false;
+    }
+
+    static final Pattern THROWABLE = Pattern.compile("Exception|Throwable|\\bError\\b");
+
+    /**
+     * K: a public variant of a public sealed type is a `data class` or a `data object`, so its result has the equality a
+     * caller's `assertEquals` and `when` expect; an enum, a value class and a plain class or object all fail. Failures
+     * that are exceptions are exempt: an exception's identity is its stack, not its fields.
+     */
+    static List<Finding> ruleDataVariants(List<Source> sources) {
+        List<TypeDecl> all = new ArrayList<>();
+        for (Source s : sources) all.addAll(typeDecls(s.path(), s.text()));
+        Map<String, List<TypeDecl>> sealed = new HashMap<>();
+        for (TypeDecl d : all) if (d.pub() && d.has("sealed")) sealed.computeIfAbsent(d.name(), k -> new ArrayList<>()).add(d);
+        List<Finding> out = new ArrayList<>();
+        for (TypeDecl d : all) {
+            if (!d.pub() || d.kind().equals("interface") || d.has("sealed") || d.has("data") || d.has("companion")) continue;
+            Set<String> parents = new HashSet<>(supertypeNames(d.supers()));
+            parents.retainAll(sealed.keySet());
+            if (parents.isEmpty() || THROWABLE.matcher(d.supers()).find() || throwableAncestor(parents, sealed, new HashSet<>())) continue;
+            out.add(new Finding(d.path(), d.line(), "K", d.mods().strip() + " " + d.kind() + " " + d.name()));
+        }
+        return out;
+    }
+
+    static boolean throwableAncestor(Set<String> names, Map<String, List<TypeDecl>> sealed, Set<String> seen) {
+        for (String name : names) {
+            if (!seen.add(name)) continue;
+            for (TypeDecl parent : sealed.get(name)) {
+                if (THROWABLE.matcher(parent.supers()).find()) return true;
+                Set<String> up = new HashSet<>(supertypeNames(parent.supers()));
+                up.retainAll(sealed.keySet());
+                if (throwableAncestor(up, sealed, seen)) return true;
+            }
+        }
+        return false;
+    }
+
+    /** K's planted and clean cases. */
+    static int selfTestDataVariants() {
+        int failures = 0;
+        String path = "socket-quic/src/commonMain/kotlin/com/ditchoom/socket/quic/Outcome.kt";
+        Map<String, String> planted = new java.util.LinkedHashMap<>();
+        planted.put("sealed interface R {\n    class Ended(val why: String) : R\n}", path);
+        planted.put("public sealed interface R {\n    object Done : R\n}", "socket-http3/src/commonMain/kotlin/A.kt");
+        planted.put("sealed class R {\n    class A(val x: Int) : R()\n}", "src/commonMain/kotlin/B.kt");
+        planted.put("sealed interface R {\n    @JvmInline\n    value class Got(val x: Long) : R\n}", "socket-udp/src/commonMain/kotlin/C.kt");
+        planted.put("sealed interface R {\n    enum class Live : R { A, B }\n}", "network-monitor/src/commonMain/kotlin/D.kt");
+        planted.put("sealed interface R {\n    sealed interface Sub : R\n    class Leaf(val x: Int) : Sub\n}", "socket-trace/src/jvmMain/kotlin/E.kt");
+        planted.put("sealed interface R\nclass Elsewhere(val x: Int) : R", "socket-testkit/src/commonMain/kotlin/F.kt");
+        planted.put("sealed interface R {\n    class Wide internal constructor(val x: Int) : R\n}", "socket-quic-quiche/src/appleMain/kotlin/G.kt");
+        for (var entry : planted.entrySet()) {
+            if (ruleDataVariants(List.of(new Source(entry.getValue(), entry.getKey() + "\n"))).isEmpty()) {
+                System.err.println("SELFTEST: a planted K case was not caught: " + entry.getValue() + "\n" + entry.getKey());
+                failures++;
+            }
+        }
+        Map<String, String> clean = new java.util.LinkedHashMap<>();
+        clean.put("sealed interface R {\n    data class Ended(val why: String) : R\n    data object Done : R\n}", path);
+        clean.put("sealed interface R {\n    @ConsistentCopyVisibility\n    data class Held internal constructor(val x: Int) : R\n}", path);
+        clean.put("internal sealed interface R {\n    class Ended(val why: String) : R\n}", path);
+        clean.put("sealed interface R {\n    internal class Ended(val why: String) : R\n    private object Hidden : R\n}", path);
+        clean.put("internal class Box {\n    sealed interface R {\n        class Ended(val why: String) : R\n    }\n}", path);
+        clean.put("sealed class Failure(message: String) : Exception(message) {\n    class Refused(val why: String) : Failure(why)\n}", path);
+        clean.put("sealed interface R {\n    // class Fake(val x: Int) : R\n    /** class Doc : R */\n    val s get() = \"class Str : R\"\n}", path);
+        clean.put("interface Plain\nclass NotAVariant(val x: Int) : Plain", path);
+        clean.put("sealed interface R {\n    class Ended(val why: String) : R\n}", "socket-quic-quiche/src/jvmTest/kotlin/H.kt");
+        clean.put("sealed interface R {\n    class Ended(val why: String) : R\n}", "socket-quic-sim/src/main/kotlin/I.kt");
+        for (var entry : clean.entrySet()) {
+            String p = entry.getValue();
+            List<Finding> found = inDataScope(p) ? ruleDataVariants(List.of(new Source(p, entry.getKey() + "\n"))) : List.of();
+            if (!found.isEmpty()) {
+                System.err.println("SELFTEST: a clean K case was flagged: " + found);
+                failures++;
+            }
+        }
+        if (!hasPublicSealed(List.of(new Source(path, "public sealed interface R\n")))
+            || hasPublicSealed(List.of(new Source(path, "internal sealed interface R\n")))) {
+            System.err.println("SELFTEST: K's empty-scan guard misreads a sealed type");
+            failures++;
+        }
+        if (failures == 0) System.out.println("  rule K: planted " + planted.size() + "/" + planted.size() + ", clean " + clean.size() + "/" + clean.size());
+        return failures;
+    }
+
     // ------------------------------------------------------------------------------------------------------------
     // Self-test. Every "must fire" cell of the design's rule table is a planted case that THAT rule must catch;
     // every "must not fire" cell is a clean case that must pass. Planted cases that depend on where a file lives
@@ -1583,6 +1804,7 @@ public class CoreDefaultsCheck {
         }
         failures += selfTestRecorded();
         failures += selfTestGenerator();
+        failures += selfTestDataVariants();
         if (failures > 0) System.exit(1);
         int legacyCaught = perRule.values().stream().mapToInt(c -> c[1]).sum();
         System.out.println("CoreDefaultsCheck selftest: legacy rules, " + legacyCaught + " planted violations caught, clean code passes");
