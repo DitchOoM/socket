@@ -26,7 +26,8 @@ Layout, always in this order, an empty section omitted:
 Evidence: files under root that explain a failure (flight recordings, Perfetto/systrace, JFR, qlog, keylog,
 hs_err/tombstones, logcat, simulator logs, test reports). A failure lists those whose file name contains its method name, the paths its message names, and the files a core-flight/manifest.jsonl lists for it: one object per line,
 {"test": "Class.method", "lane": "<job>:<task>", "files": [repo-relative path, ...]}, written by a failed test under
-<module>/build/core-flight/, rebuilt from logcat on Android, and under $LOGS/core-flight/ on the interop client; absent
+<module>/build/core-flight/, on Android gathered into core-flight/ from the module's pulled
+build/outputs/connected_android_test_additional_output/, and under $LOGS/core-flight/ on the interop client; absent
 is fine. The rest go under Evidence.
 
 Machine-readable record (schema 1), the same JSON in the summary block and in json-out:
