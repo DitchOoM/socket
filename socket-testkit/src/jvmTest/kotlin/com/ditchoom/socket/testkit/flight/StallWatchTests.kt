@@ -37,6 +37,9 @@ class StallWatchTests {
         System.setProperty("core.flight.root", directory.path)
         System.setProperty("core.flight.lane", "a-job:a-module:jvmTest")
         System.setProperty("core.flight.stall", "0.3")
+        // The manifest exists before the watch's line does, as it does between the append's create and its write, and
+        // in any lane where an earlier test already failed: only a whole line says the watch has written.
+        File(directory, "manifest.jsonl").createNewFile()
     }
 
     @AfterTest
@@ -44,6 +47,9 @@ class StallWatchTests {
         for ((key, value) in before) if (value == null) System.clearProperty(key) else System.setProperty(key, value)
         directory.deleteRecursively()
     }
+
+    /** Whether [manifest] holds a whole line: the watch's append ends with its newline, and the file exists before it. */
+    private fun hasLine(manifest: File): Boolean = manifest.readText().endsWith("\n")
 
     /** A connection whose holder answers at once, and one whose holder never does. */
     private class Answering(
@@ -67,7 +73,7 @@ class StallWatchTests {
             )
             val hung = launch(CoroutineName("hung-handler")) { awaitCancellation() }
             // The body is still running: it waits here for the watch's own thread to write.
-            withTimeout(30.seconds) { while (!manifest.isFile) delay(10.milliseconds) }
+            withTimeout(30.seconds) { while (!hasLine(manifest)) delay(10.milliseconds) }
 
             val line = manifest.readLines().single()
             assertTrue(
@@ -105,7 +111,7 @@ class StallWatchTests {
             val hung = launch(CoroutineName("hung-after-return")) { awaitCancellation() }
             // The body returns at once: runBlocking then waits for both children, and the watch must still be on.
             launch {
-                val seen = withTimeoutOrNull(30.seconds) { while (!manifest.isFile) delay(10.milliseconds) }
+                val seen = withTimeoutOrNull(30.seconds) { while (!hasLine(manifest)) delay(10.milliseconds) }
                 hung.cancel()
                 // A timeout's own exception is a cancellation, which would end this child quietly: fail by name instead.
                 if (seen == null) fail("no stalled evidence while runBlocking waited for its children")
