@@ -122,6 +122,8 @@ jobs:
           gh api "repos/${GITHUB_REPOSITORY}/actions/runs/$RID" \
             --jq '"  built on \(.head_branch) @ \(.head_sha[0:8]), \(.created_at)"'
 
+      # simulation-natives stays at its default: natives are borrowed from another run, which has no simulation
+      # artifact; a jvmSimTest this lane runs builds them itself.
       - uses: ./.github/actions/linux-quiche-env
         with:
           natives-run-id: ${{ steps.natives.outputs.run-id }}

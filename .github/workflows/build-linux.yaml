@@ -1520,6 +1520,8 @@ jobs:
         with:
           konan: "false"
           test-launcher-jdk: ${{ matrix.leg.test-launcher-jdk }}
+          # :socket-quic-quiche:jvmTest is finalized by jvmSimTest, which loads this run's simulation natives.
+          simulation-natives: required
 
       # Harness-backed tests use the in-repo Docker stack (`docker compose up`
       # is wired via Gradle's harnessUp/harnessDown tasks). The TLS server
@@ -2757,6 +2759,9 @@ jobs:
       # linux-quiche-env, NOT setup-linux-fuzz: this lane is a heap-corruption guard, so it has to
       # run against the SHIPPED libquiche_jni.so/libquiche.so, not a locally rebuilt one (#338).
       - uses: ./.github/actions/linux-quiche-env
+        with:
+          # :socket-quic-quiche:jvmTest is finalized by jvmSimTest, which loads this run's simulation natives.
+          simulation-natives: required
 
       # Everything the tests need that is not test execution (see the same step in quiche-jvm): its own
       # limit, so compile time is not spent from the test step's budget. --no-daemon like the test step.
