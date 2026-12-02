@@ -156,7 +156,15 @@ jobs:
         with:
           version: version=v28.3.0
 
-      - uses: actions/download-artifact@v8
+      # Two attempts: the artifact service can reset the connection (ECONNRESET on ListArtifacts).
+      - id: image
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          name: quic-interop-image
+          path: /tmp
+      - if: steps.image.outcome == 'failure'
+        uses: actions/download-artifact@v8
         with:
           name: quic-interop-image
           path: /tmp
@@ -171,7 +179,15 @@ jobs:
       - name: Log in to GHCR for held peer images
         run: echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
 
-      - uses: actions/download-artifact@v8
+      # Two attempts, as for the image above.
+      - id: tshark_debs
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          name: quic-interop-tshark-debs
+          path: /tmp/tshark-debs
+      - if: steps.tshark_debs.outcome == 'failure'
+        uses: actions/download-artifact@v8
         with:
           name: quic-interop-tshark-debs
           path: /tmp/tshark-debs
@@ -392,7 +408,16 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
+      # Two attempts, as for the image above.
+      - id: results
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          pattern: interop-results-*
+          path: interop-results
+          merge-multiple: true
+      - if: steps.results.outcome == 'failure'
+        uses: actions/download-artifact@v8
         with:
           pattern: interop-results-*
           path: interop-results
