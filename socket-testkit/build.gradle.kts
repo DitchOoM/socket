@@ -102,6 +102,14 @@ kotlin {
             // class being absent off-device is a null, not a crash.
             compileOnly("androidx.test:runner:1.7.0")
         }
+        jvmMain.dependencies {
+            // compileOnly: published module. CoroutineDump reads DebugProbes only when a test's classpath carries the
+            // library, so a consumer's runtime never does unless its tests add it.
+            compileOnly(libs.kotlinx.coroutines.debug)
+        }
+        jvmTest.dependencies {
+            implementation(libs.kotlinx.coroutines.debug)
+        }
         commonTest {
             dependencies {
                 implementation(kotlin("test"))

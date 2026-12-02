@@ -81,6 +81,10 @@ kotlin {
                 implementation(project(":socket-testkit"))
             }
         }
+        jvmTest.dependencies {
+            // recordedTest / recordedBlocking dump every coroutine of a failed test through DebugProbes when it is on the classpath.
+            implementation(libs.kotlinx.coroutines.debug)
+        }
         // Shared jvm+android source set: one defaultQuicEngine = QuicheEngine actual + the
         // :socket-quic-quiche backend dependency for both JVM-family targets.
         val commonJvmMain by creating {
