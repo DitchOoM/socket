@@ -187,6 +187,20 @@ if ! await_default_network "$NETWORK_BUDGET_S"; then
 fi
 echo "Emulator (API ${API_LEVEL}) default network: $(adb shell dumpsys connectivity 2>/dev/null | grep -E '^Active default network' || echo 'unknown')"
 
+# Nor on an image with telephony whose modem attached no cellular network (see the file): the standby-link tests
+# pin sockets to it, and without it they can only time out.
+CELLULAR_FILE="emulator-diagnostics/no-cellular-api${API_LEVEL}.txt"
+if [ "$NETWORK_READY" = "1" ]; then
+  # shellcheck source=scripts/android-cellular-attached.sh
+  source "$(dirname "${BASH_SOURCE[0]}")/android-cellular-attached.sh"
+  if CELLULAR=$(cellular_attached_settled "$API_LEVEL" "${EMULATOR_CELLULAR_BUDGET_S:-60}" "$CELLULAR_FILE"); then
+    echo "$CELLULAR"
+  else
+    NETWORK_READY=0
+    echo "::error title=Emulator has no cellular network (API ${API_LEVEL})::$(gh_escape "No test ran. ${CELLULAR}. This is the emulator, not a test result. Capture: ${CELLULAR_FILE}")"
+  fi
+fi
+
 # THE SHARED INPUTS ARE TAKEN HERE, AFTER THE BOOT
 # -------------------------------------------------
 # The natives, the quic-echo jar and the compiled Kotlin come from two jobs that build them once for
