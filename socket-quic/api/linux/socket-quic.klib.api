@@ -1792,23 +1792,39 @@ sealed interface com.ditchoom.socket.quic/QuicConnectionEnd { // com.ditchoom.so
         final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuicConnectionEnd.ByLocal.toString|toString(){}[0]
     }
 
-    final class ByPeer : com.ditchoom.socket.quic/QuicConnectionEnd { // com.ditchoom.socket.quic/QuicConnectionEnd.ByPeer|null[0]
-        constructor <init>(com.ditchoom.socket.quic/QuicError, com.ditchoom.socket.quic/QuicCloseFrameType = ..., kotlin/String = ...) // com.ditchoom.socket.quic/QuicConnectionEnd.ByPeer.<init>|<init>(com.ditchoom.socket.quic.QuicError;com.ditchoom.socket.quic.QuicCloseFrameType;kotlin.String){}[0]
+    final class ByPeerApplication : com.ditchoom.socket.quic/QuicConnectionEnd { // com.ditchoom.socket.quic/QuicConnectionEnd.ByPeerApplication|null[0]
+        constructor <init>(com.ditchoom.socket.quic/QuicAppErrorCode, kotlin/String = ...) // com.ditchoom.socket.quic/QuicConnectionEnd.ByPeerApplication.<init>|<init>(com.ditchoom.socket.quic.QuicAppErrorCode;kotlin.String){}[0]
 
-        final val error // com.ditchoom.socket.quic/QuicConnectionEnd.ByPeer.error|{}error[0]
-            final fun <get-error>(): com.ditchoom.socket.quic/QuicError // com.ditchoom.socket.quic/QuicConnectionEnd.ByPeer.error.<get-error>|<get-error>(){}[0]
-        final val frame // com.ditchoom.socket.quic/QuicConnectionEnd.ByPeer.frame|{}frame[0]
-            final fun <get-frame>(): com.ditchoom.socket.quic/QuicCloseFrameType // com.ditchoom.socket.quic/QuicConnectionEnd.ByPeer.frame.<get-frame>|<get-frame>(){}[0]
-        final val reason // com.ditchoom.socket.quic/QuicConnectionEnd.ByPeer.reason|{}reason[0]
-            final fun <get-reason>(): kotlin/String // com.ditchoom.socket.quic/QuicConnectionEnd.ByPeer.reason.<get-reason>|<get-reason>(){}[0]
+        final val code // com.ditchoom.socket.quic/QuicConnectionEnd.ByPeerApplication.code|{}code[0]
+            final fun <get-code>(): com.ditchoom.socket.quic/QuicAppErrorCode // com.ditchoom.socket.quic/QuicConnectionEnd.ByPeerApplication.code.<get-code>|<get-code>(){}[0]
+        final val reason // com.ditchoom.socket.quic/QuicConnectionEnd.ByPeerApplication.reason|{}reason[0]
+            final fun <get-reason>(): kotlin/String // com.ditchoom.socket.quic/QuicConnectionEnd.ByPeerApplication.reason.<get-reason>|<get-reason>(){}[0]
 
-        final fun component1(): com.ditchoom.socket.quic/QuicError // com.ditchoom.socket.quic/QuicConnectionEnd.ByPeer.component1|component1(){}[0]
-        final fun component2(): com.ditchoom.socket.quic/QuicCloseFrameType // com.ditchoom.socket.quic/QuicConnectionEnd.ByPeer.component2|component2(){}[0]
-        final fun component3(): kotlin/String // com.ditchoom.socket.quic/QuicConnectionEnd.ByPeer.component3|component3(){}[0]
-        final fun copy(com.ditchoom.socket.quic/QuicError = ..., com.ditchoom.socket.quic/QuicCloseFrameType = ..., kotlin/String = ...): com.ditchoom.socket.quic/QuicConnectionEnd.ByPeer // com.ditchoom.socket.quic/QuicConnectionEnd.ByPeer.copy|copy(com.ditchoom.socket.quic.QuicError;com.ditchoom.socket.quic.QuicCloseFrameType;kotlin.String){}[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/QuicConnectionEnd.ByPeer.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/QuicConnectionEnd.ByPeer.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuicConnectionEnd.ByPeer.toString|toString(){}[0]
+        final fun component1(): com.ditchoom.socket.quic/QuicAppErrorCode // com.ditchoom.socket.quic/QuicConnectionEnd.ByPeerApplication.component1|component1(){}[0]
+        final fun component2(): kotlin/String // com.ditchoom.socket.quic/QuicConnectionEnd.ByPeerApplication.component2|component2(){}[0]
+        final fun copy(com.ditchoom.socket.quic/QuicAppErrorCode = ..., kotlin/String = ...): com.ditchoom.socket.quic/QuicConnectionEnd.ByPeerApplication // com.ditchoom.socket.quic/QuicConnectionEnd.ByPeerApplication.copy|copy(com.ditchoom.socket.quic.QuicAppErrorCode;kotlin.String){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/QuicConnectionEnd.ByPeerApplication.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/QuicConnectionEnd.ByPeerApplication.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuicConnectionEnd.ByPeerApplication.toString|toString(){}[0]
+    }
+
+    final class ByPeerTransport : com.ditchoom.socket.quic/QuicConnectionEnd { // com.ditchoom.socket.quic/QuicConnectionEnd.ByPeerTransport|null[0]
+        constructor <init>(com.ditchoom.socket.quic/QuicError, com.ditchoom.socket.quic/QuicCloseFrameType = ..., kotlin/String = ...) // com.ditchoom.socket.quic/QuicConnectionEnd.ByPeerTransport.<init>|<init>(com.ditchoom.socket.quic.QuicError;com.ditchoom.socket.quic.QuicCloseFrameType;kotlin.String){}[0]
+
+        final val error // com.ditchoom.socket.quic/QuicConnectionEnd.ByPeerTransport.error|{}error[0]
+            final fun <get-error>(): com.ditchoom.socket.quic/QuicError // com.ditchoom.socket.quic/QuicConnectionEnd.ByPeerTransport.error.<get-error>|<get-error>(){}[0]
+        final val frame // com.ditchoom.socket.quic/QuicConnectionEnd.ByPeerTransport.frame|{}frame[0]
+            final fun <get-frame>(): com.ditchoom.socket.quic/QuicCloseFrameType // com.ditchoom.socket.quic/QuicConnectionEnd.ByPeerTransport.frame.<get-frame>|<get-frame>(){}[0]
+        final val reason // com.ditchoom.socket.quic/QuicConnectionEnd.ByPeerTransport.reason|{}reason[0]
+            final fun <get-reason>(): kotlin/String // com.ditchoom.socket.quic/QuicConnectionEnd.ByPeerTransport.reason.<get-reason>|<get-reason>(){}[0]
+
+        final fun component1(): com.ditchoom.socket.quic/QuicError // com.ditchoom.socket.quic/QuicConnectionEnd.ByPeerTransport.component1|component1(){}[0]
+        final fun component2(): com.ditchoom.socket.quic/QuicCloseFrameType // com.ditchoom.socket.quic/QuicConnectionEnd.ByPeerTransport.component2|component2(){}[0]
+        final fun component3(): kotlin/String // com.ditchoom.socket.quic/QuicConnectionEnd.ByPeerTransport.component3|component3(){}[0]
+        final fun copy(com.ditchoom.socket.quic/QuicError = ..., com.ditchoom.socket.quic/QuicCloseFrameType = ..., kotlin/String = ...): com.ditchoom.socket.quic/QuicConnectionEnd.ByPeerTransport // com.ditchoom.socket.quic/QuicConnectionEnd.ByPeerTransport.copy|copy(com.ditchoom.socket.quic.QuicError;com.ditchoom.socket.quic.QuicCloseFrameType;kotlin.String){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/QuicConnectionEnd.ByPeerTransport.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/QuicConnectionEnd.ByPeerTransport.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuicConnectionEnd.ByPeerTransport.toString|toString(){}[0]
     }
 
     final class CallerFailed : com.ditchoom.socket.quic/QuicConnectionEnd { // com.ditchoom.socket.quic/QuicConnectionEnd.CallerFailed|null[0]

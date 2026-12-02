@@ -599,19 +599,12 @@ internal object CinteropQuicheApi : QuicheApi, QuicheClockPin, QuicheVirtualCloc
             val copied = minOf(length, reasonCapacity)
             val src = reason.value
             if (copied > 0 && src != null) memcpy(reasonOut.toCPointer<UByteVar>()!!, src, copied.convert())
+            if (isApp.value) return@memScoped QuichePeerClose.Application(QuicAppErrorCode(code.value.toLong()), length)
             val frameType = alloc<ULongVar>()
             val named = quiche_conn_peer_close_frame_type(conn.handle.toCPointer()!!, frameType.ptr)
             val type = frameType.value.toLong()
             val frame = if (named && type != 0L) QuicCloseFrameType.Named(type) else QuicCloseFrameType.NotNamed
-            val error =
-                if (isApp.value) {
-                    QuicError.ApplicationError(
-                        code.value.toLong(),
-                    )
-                } else {
-                    QuicError.fromTransportCode(code.value.toLong())
-                }
-            QuichePeerClose.Closed(error, frame, length)
+            QuichePeerClose.Transport(QuicError.fromTransportCode(code.value.toLong()), frame, length)
         }
 
     /**

@@ -91,7 +91,8 @@ private fun QuicConnectionEnd.thrownForTrace(): Throwable? =
                 is QuicSocketFault.OpenRefused -> fault.thrown
                 is QuicSocketFault.Closed -> null
             }
-        is QuicConnectionEnd.ByPeer, is QuicConnectionEnd.ByLocal, is QuicConnectionEnd.IdleTimeout,
+        is QuicConnectionEnd.ByPeerTransport, is QuicConnectionEnd.ByPeerApplication,
+        is QuicConnectionEnd.ByLocal, is QuicConnectionEnd.IdleTimeout,
         is QuicConnectionEnd.HandshakeTimedOut, is QuicConnectionEnd.HandshakeSendRefused, is QuicConnectionEnd.AccessDenied,
         is QuicConnectionEnd.LoopStopped,
         is QuicConnectionEnd.ServerClosed,

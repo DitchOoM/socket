@@ -43,7 +43,7 @@ class HandshakeClosedOnCompletionConnTests {
         val rig = ConnRig(api)
         rig.pass(0)
         assertEquals(1, rig.sink.established.size, "the server closed right after its handshake: the completion is reported")
-        assertIs<ConnEnd.ByPeer>(rig.sink.ended.single(), "the end: ${rig.sink.ended}")
+        assertIs<ConnEnd.ByPeerApplication>(rig.sink.ended.single(), "the end: ${rig.sink.ended}")
         assertIs<HandshakeFate.Completed>(rig.sink.fates.single())
     }
 

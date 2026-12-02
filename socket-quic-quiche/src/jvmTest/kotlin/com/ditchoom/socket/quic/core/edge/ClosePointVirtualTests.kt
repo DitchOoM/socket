@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.flow.writeFully
+import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicByteStream
 import com.ditchoom.socket.quic.QuicCloseCircumstance
 import com.ditchoom.socket.quic.QuicCloseException
@@ -178,7 +179,7 @@ class ClosePointVirtualTests {
             )
             pair.runUntil { serverSide.end() is EdgeEnd.Ended }
             val end = assertIs<EdgeEnd.Ended>(serverSide.end()).end
-            assertEquals(QuicError.ApplicationError(APP_CODE), assertIs<ConnEnd.ByPeer>(end).error, "the immediate close's error went")
+            assertEquals(QuicAppErrorCode(APP_CODE), assertIs<ConnEnd.ByPeerApplication>(end).code, "the immediate close's error went")
         }
 
     @Test
@@ -204,7 +205,7 @@ class ClosePointVirtualTests {
                 "the server's callers learned of the close ${told / MS} ms after it was sent; the path is ${pair.oneWay} one way",
             )
             val end = assertIs<EdgeEnd.Ended>(serverSide.end()).end
-            assertEquals(QuicError.ApplicationError(APP_CODE), assertIs<ConnEnd.ByPeer>(end).error)
+            assertEquals(QuicAppErrorCode(APP_CODE), assertIs<ConnEnd.ByPeerApplication>(end).code)
             assertEquals(1, pair.server.parts.connections, "the server's connection still holds its ids, draining")
 
             val held = LongArray(1)
@@ -285,7 +286,7 @@ class ClosePointVirtualTests {
             pair.runUntil { pair.heldFrom(End.Server) > flight }
             pair.release(End.Server)
             pair.runUntil { pair.client.connection.end() is EdgeEnd.Ended }
-            assertIs<ConnEnd.ByPeer>(assertIs<EdgeEnd.Ended>(pair.client.connection.end()).end)
+            assertIs<ConnEnd.ByPeerTransport>(assertIs<EdgeEnd.Ended>(pair.client.connection.end()).end)
             assertEquals("test", pair.client.connection.negotiatedAlpn, "the completed handshake was reported")
         }
 

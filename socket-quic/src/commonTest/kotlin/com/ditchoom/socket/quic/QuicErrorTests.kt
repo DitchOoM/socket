@@ -228,7 +228,7 @@ class QuicErrorTests {
         // opposite fixes.
         val byPeer =
             QuicCloseException(
-                QuicConnectionEnd.ByPeer(QuicError.ProtocolViolation, QuicCloseFrameType.NotNamed, ""),
+                QuicConnectionEnd.ByPeerTransport(QuicError.ProtocolViolation, QuicCloseFrameType.NotNamed, ""),
                 QuicCloseCircumstance.Ended,
             )
         val byLocal = QuicCloseException(QuicConnectionEnd.ByLocal(QuicError.ProtocolViolation), QuicCloseCircumstance.Ended)

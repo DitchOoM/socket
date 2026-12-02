@@ -468,9 +468,9 @@ object JniQuicheApi : QuicheApi {
         // 5-slot layout contract with quiche_jni.c nConnPeerClose: is_app, code, named, frame type, reason length.
         val out = LongArray(5)
         if (!nConnPeerClose(conn.handle, reasonOut, reasonCapacity, out)) return QuichePeerClose.NotClosed
-        val error = if (out[0] != 0L) QuicError.ApplicationError(out[1]) else QuicError.fromTransportCode(out[1])
+        if (out[0] != 0L) return QuichePeerClose.Application(QuicAppErrorCode(out[1]), out[4].toInt())
         val frame = if (out[2] != 0L) QuicCloseFrameType.Named(out[3]) else QuicCloseFrameType.NotNamed
-        return QuichePeerClose.Closed(error, frame, out[4].toInt())
+        return QuichePeerClose.Transport(QuicError.fromTransportCode(out[1]), frame, out[4].toInt())
     }
 
     private fun readConnError(

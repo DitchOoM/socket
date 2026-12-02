@@ -110,7 +110,7 @@ class ConnTests {
         rig.conn.submit(Nothing())
         rig.pass(1)
 
-        assertEquals(QuicError.ProtocolViolation, assertIs<ConnEnd.ByPeer>(rig.sink.ended.single()).error)
+        assertEquals(QuicError.ProtocolViolation, assertIs<ConnEnd.ByPeerTransport>(rig.sink.ended.single()).error)
     }
 
     @Test

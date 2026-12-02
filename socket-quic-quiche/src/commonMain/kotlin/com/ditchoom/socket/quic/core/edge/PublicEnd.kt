@@ -63,7 +63,8 @@ internal fun closeReasonOf(end: ConnEnd): QuicCloseReason = publicEndOf(end).clo
 /** The one mapping from how a connection ended to what callers are told: each [ConnEnd] to its [QuicConnectionEnd]. */
 internal fun publicEndOf(end: ConnEnd): QuicConnectionEnd =
     when (end) {
-        is ConnEnd.ByPeer -> QuicConnectionEnd.ByPeer(end.error, end.frame, end.reason)
+        is ConnEnd.ByPeerTransport -> QuicConnectionEnd.ByPeerTransport(end.error, end.frame, end.reason)
+        is ConnEnd.ByPeerApplication -> QuicConnectionEnd.ByPeerApplication(end.code, end.reason)
         is ConnEnd.ByLocal -> QuicConnectionEnd.ByLocal(end.error)
         is ConnEnd.IdleTimeout -> QuicConnectionEnd.IdleTimeout
         is ConnEnd.HandshakeTimedOut -> QuicConnectionEnd.HandshakeTimedOut(publicProgressOf(end.progress))
@@ -99,7 +100,7 @@ internal fun ConnEnd.circumstance(during: QuicCloseCircumstance): QuicCloseCircu
         is ConnEnd.LoopFailed -> QuicCloseCircumstance.LoopThreadFailed
         is ConnEnd.CallerFailed -> QuicCloseCircumstance.CallerThreadFailed
         is ConnEnd.Released -> QuicCloseCircumstance.Released
-        is ConnEnd.ByPeer, is ConnEnd.ByLocal, is ConnEnd.IdleTimeout, is ConnEnd.HandshakeTimedOut,
+        is ConnEnd.ByPeerTransport, is ConnEnd.ByPeerApplication, is ConnEnd.ByLocal, is ConnEnd.IdleTimeout, is ConnEnd.HandshakeTimedOut,
         is ConnEnd.HandshakeSendRefused, is ConnEnd.AccessDenied,
         is ConnEnd.SocketFailed, is ConnEnd.LoopStopped, is ConnEnd.ServerClosed, is ConnEnd.NoErrorRecorded,
         is ConnEnd.NetworkLost, is ConnEnd.LocalAddressGone, is ConnEnd.ServerClosedUnsettled, is ConnEnd.NoUsablePath,

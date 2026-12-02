@@ -2,6 +2,7 @@ package com.ditchoom.socket.quic.core.life
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicCloseFrameType
 import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicError
@@ -48,7 +49,7 @@ class ConnLifeTests {
         api.localError = QuicError.NoError
         assertEquals(QuicError.NoError, assertIs<ConnEnd.ByLocal>(life.quicheEnd()).error)
         api.peerError = QuicError.ProtocolViolation
-        assertIs<ConnEnd.ByPeer>(life.quicheEnd())
+        assertIs<ConnEnd.ByPeerTransport>(life.quicheEnd())
         api.timedOut = true
         assertSame(ConnEnd.IdleTimeout, life.quicheEnd())
     }
@@ -60,9 +61,9 @@ class ConnLifeTests {
             api.peerError = QuicError.ProtocolViolation
             api.peerCloseFrame = QuicCloseFrameType.Named(CRYPTO_FRAME)
             api.peerCloseReason = REFUSED_LIMIT
-            val end = assertIs<ConnEnd.ByPeer>(life.quicheEnd())
+            val end = assertIs<ConnEnd.ByPeerTransport>(life.quicheEnd())
             assertEquals(
-                QuicConnectionEnd.ByPeer(QuicError.ProtocolViolation, QuicCloseFrameType.Named(CRYPTO_FRAME), REFUSED_LIMIT),
+                QuicConnectionEnd.ByPeerTransport(QuicError.ProtocolViolation, QuicCloseFrameType.Named(CRYPTO_FRAME), REFUSED_LIMIT),
                 publicEndOf(end),
             )
         }
@@ -81,10 +82,10 @@ class ConnLifeTests {
     fun aCloseAskedAfterThePeerClosedEndsByPeerAndSendsNothing() {
         api.peerError = QuicError.ProtocolViolation
         life.close(NOW, BY_LOCAL, Nanos(0L))
-        assertEquals(QuicError.ProtocolViolation, assertIs<ConnEnd.ByPeer>(endOf(assertIs<Life.Closing>(life.view()))).error)
+        assertEquals(QuicError.ProtocolViolation, assertIs<ConnEnd.ByPeerTransport>(endOf(assertIs<Life.Closing>(life.view()))).error)
         assertSame(Wire.Draining, life.linger.wire())
         assertEquals(emptyList(), api.closeErrors, "quiche is draining the peer's close: ours is never asked for")
-        assertIs<CloseOutcome.EndedFirst>(assertIs<Ending.First>(life.end(ConnEnd.ByPeer(QuicError.ProtocolViolation))).outcome)
+        assertIs<CloseOutcome.EndedFirst>(assertIs<Ending.First>(life.end(ConnEnd.ByPeerTransport(QuicError.ProtocolViolation))).outcome)
     }
 
     @Test
@@ -115,7 +116,7 @@ class ConnLifeTests {
         life.heard()
         assertEquals(LifeStep.Draining, life.observe(), "the peer's CONNECTION_CLOSE arrived: quiche drains")
         life.drains(Nanos(LINGER))
-        assertIs<Ending.First>(life.end(ConnEnd.ByPeer(QuicError.ApplicationError(3))))
+        assertIs<Ending.First>(life.end(ConnEnd.ByPeerApplication(QuicAppErrorCode(3))))
         assertIs<Life.Lingering>(life.view(), "the ids stay for quiche's draining time")
         assertEquals(Holding.Ids, life.linger.holds())
         life.linger.late(CLOSE_LENGTH)
@@ -196,7 +197,7 @@ class ConnLifeTests {
         api.streamDataUnacknowledged = false
         graceful.flushStep(Nanos(1L))
         val outcome = assertIs<CloseOutcome.EndedFirst>(assertIs<Life.Handed>(graceful.view()).outcome)
-        assertEquals(QuicError.ApplicationError(2), assertIs<ConnEnd.ByPeer>(outcome.end).error)
+        assertEquals(QuicAppErrorCode(2), assertIs<ConnEnd.ByPeerApplication>(outcome.end).code)
         assertEquals(emptyList(), api.closeErrors, "nothing of ours goes to a draining quiche")
         assertIs<Wire.Silent>(graceful.linger.wire())
         assertIs<CloseOutcome.EndedFirst>(assertIs<Ending.First>(graceful.end(BY_LOCAL)).outcome)

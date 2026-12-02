@@ -22,7 +22,7 @@ class NetworkWatchTests {
     fun noUsableNetworkWaitsAndAnIdleTimeoutDuringItIsNetworkLost() {
         assertEquals(NetworkStep.Wait, watch.changed(NetworkChange.Gone))
         assertSame(ConnEnd.NetworkLost, watch.endOf(ConnEnd.IdleTimeout))
-        assertIs<ConnEnd.ByPeer>(watch.endOf(ConnEnd.ByPeer(QuicError.NoError)), "a peer's close says itself")
+        assertIs<ConnEnd.ByPeerTransport>(watch.endOf(ConnEnd.ByPeerTransport(QuicError.NoError)), "a peer's close says itself")
     }
 
     @Test

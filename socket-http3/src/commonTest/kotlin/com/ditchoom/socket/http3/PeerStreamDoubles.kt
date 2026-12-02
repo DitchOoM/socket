@@ -132,7 +132,7 @@ internal sealed interface StreamEnding {
 
     /** The connection ends with the stream unfinished: the read answers the connection's [end]. */
     data class ConnectionGone(
-        val end: QuicConnectionEnd = QuicConnectionEnd.ByPeer(QuicError.NoError),
+        val end: QuicConnectionEnd = QuicConnectionEnd.ByPeerTransport(QuicError.NoError),
     ) : StreamEnding
 
     /** The read that reaches this ending: returns End, or raises the connection's end. */

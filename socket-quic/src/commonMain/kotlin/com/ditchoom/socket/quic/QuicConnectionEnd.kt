@@ -8,12 +8,26 @@ import kotlin.time.Duration
  */
 sealed interface QuicConnectionEnd {
     /**
-     * The peer closed the connection with [error], blaming [frame], and said [reason]: its CONNECTION_CLOSE's reason
-     * phrase (RFC 9000 §19.19), decoded as UTF-8, empty when it sent none.
+     * The peer closed the connection with a transport error (CONNECTION_CLOSE type 0x1c): [error], never a
+     * [QuicError.ApplicationError], blaming [frame], and said [reason]: its reason phrase (RFC 9000 §19.19), decoded as
+     * UTF-8, empty when it sent none.
      */
-    data class ByPeer(
+    data class ByPeerTransport(
         val error: QuicError,
         val frame: QuicCloseFrameType = QuicCloseFrameType.NotNamed,
+        val reason: String = "",
+    ) : QuicConnectionEnd {
+        init {
+            require(error !is QuicError.ApplicationError) { "an application error closes with ByPeerApplication, not a transport close" }
+        }
+    }
+
+    /**
+     * The peer closed the connection with an application error (CONNECTION_CLOSE type 0x1d): [code], and said [reason],
+     * as [ByPeerTransport.reason] does. An application close blames no frame.
+     */
+    data class ByPeerApplication(
+        val code: QuicAppErrorCode,
         val reason: String = "",
     ) : QuicConnectionEnd
 
@@ -112,7 +126,7 @@ sealed interface QuicConnectionEnd {
 
 /** The frame a peer's CONNECTION_CLOSE blamed (RFC 9000 §19.19). */
 sealed interface QuicCloseFrameType {
-    /** No frame: an application close (type 0x1d) names none, and a transport close names 0 when it blames none. */
+    /** A transport close (type 0x1c) names 0 when it blames no frame. */
     data object NotNamed : QuicCloseFrameType
 
     /** A transport close (type 0x1c) blamed a frame of [type]: 0x06, CRYPTO, for something in the handshake. */
@@ -125,7 +139,8 @@ sealed interface QuicCloseFrameType {
 val QuicConnectionEnd.closeReason: QuicCloseReason
     get() =
         when (this) {
-            is QuicConnectionEnd.ByPeer -> QuicCloseReason.ByPeer(error)
+            is QuicConnectionEnd.ByPeerTransport -> QuicCloseReason.ByPeer(error)
+            is QuicConnectionEnd.ByPeerApplication -> QuicCloseReason.ByPeer(QuicError.ApplicationError(code.value))
             is QuicConnectionEnd.ByLocal -> QuicCloseReason.ByLocal(error)
             is QuicConnectionEnd.IdleTimeout -> QuicCloseReason.ByLocal(QuicError.IdleTimeout)
             is QuicConnectionEnd.HandshakeTimedOut -> QuicCloseReason.ByLocal(QuicError.HandshakeTimeout(progress.waited))

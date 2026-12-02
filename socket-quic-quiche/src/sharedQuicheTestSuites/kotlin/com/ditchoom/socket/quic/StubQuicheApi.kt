@@ -373,7 +373,10 @@ internal class StubQuicheApi(
         val error = peerError ?: return QuichePeerClose.NotClosed
         val reason = peerCloseReason.encodeToByteArray()
         for (i in 0 until minOf(reason.size, reasonCapacity)) UnsafeMemory.putByte(reasonOut + i, reason[i])
-        return QuichePeerClose.Closed(error, peerCloseFrame, reason.size)
+        return when (error) {
+            is QuicError.ApplicationError -> QuichePeerClose.Application(QuicAppErrorCode(error.applicationCode), reason.size)
+            else -> QuichePeerClose.Transport(error, peerCloseFrame, reason.size)
+        }
     }
 
     override fun connLocalError(conn: QuicheConn): QuicError? = localError

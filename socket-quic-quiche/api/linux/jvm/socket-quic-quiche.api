@@ -793,16 +793,14 @@ public final class com/ditchoom/socket/quic/QuichePathEventType : java/lang/Enum
 public abstract interface class com/ditchoom/socket/quic/QuichePeerClose {
 }
 
-public final class com/ditchoom/socket/quic/QuichePeerClose$Closed : com/ditchoom/socket/quic/QuichePeerClose {
-	public fun <init> (Lcom/ditchoom/socket/quic/QuicError;Lcom/ditchoom/socket/quic/QuicCloseFrameType;I)V
-	public final fun component1 ()Lcom/ditchoom/socket/quic/QuicError;
-	public final fun component2 ()Lcom/ditchoom/socket/quic/QuicCloseFrameType;
-	public final fun component3 ()I
-	public final fun copy (Lcom/ditchoom/socket/quic/QuicError;Lcom/ditchoom/socket/quic/QuicCloseFrameType;I)Lcom/ditchoom/socket/quic/QuichePeerClose$Closed;
-	public static synthetic fun copy$default (Lcom/ditchoom/socket/quic/QuichePeerClose$Closed;Lcom/ditchoom/socket/quic/QuicError;Lcom/ditchoom/socket/quic/QuicCloseFrameType;IILjava/lang/Object;)Lcom/ditchoom/socket/quic/QuichePeerClose$Closed;
+public final class com/ditchoom/socket/quic/QuichePeerClose$Application : com/ditchoom/socket/quic/QuichePeerClose {
+	public synthetic fun <init> (JILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-sdY0TRY ()J
+	public final fun component2 ()I
+	public final fun copy-mbw6yDs (JI)Lcom/ditchoom/socket/quic/QuichePeerClose$Application;
+	public static synthetic fun copy-mbw6yDs$default (Lcom/ditchoom/socket/quic/QuichePeerClose$Application;JIILjava/lang/Object;)Lcom/ditchoom/socket/quic/QuichePeerClose$Application;
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getError ()Lcom/ditchoom/socket/quic/QuicError;
-	public final fun getFrame ()Lcom/ditchoom/socket/quic/QuicCloseFrameType;
+	public final fun getCode-sdY0TRY ()J
 	public final fun getReasonLength ()I
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -811,6 +809,21 @@ public final class com/ditchoom/socket/quic/QuichePeerClose$Closed : com/ditchoo
 public final class com/ditchoom/socket/quic/QuichePeerClose$NotClosed : com/ditchoom/socket/quic/QuichePeerClose {
 	public static final field INSTANCE Lcom/ditchoom/socket/quic/QuichePeerClose$NotClosed;
 	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/quic/QuichePeerClose$Transport : com/ditchoom/socket/quic/QuichePeerClose {
+	public fun <init> (Lcom/ditchoom/socket/quic/QuicError;Lcom/ditchoom/socket/quic/QuicCloseFrameType;I)V
+	public final fun component1 ()Lcom/ditchoom/socket/quic/QuicError;
+	public final fun component2 ()Lcom/ditchoom/socket/quic/QuicCloseFrameType;
+	public final fun component3 ()I
+	public final fun copy (Lcom/ditchoom/socket/quic/QuicError;Lcom/ditchoom/socket/quic/QuicCloseFrameType;I)Lcom/ditchoom/socket/quic/QuichePeerClose$Transport;
+	public static synthetic fun copy$default (Lcom/ditchoom/socket/quic/QuichePeerClose$Transport;Lcom/ditchoom/socket/quic/QuicError;Lcom/ditchoom/socket/quic/QuicCloseFrameType;IILjava/lang/Object;)Lcom/ditchoom/socket/quic/QuichePeerClose$Transport;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getError ()Lcom/ditchoom/socket/quic/QuicError;
+	public final fun getFrame ()Lcom/ditchoom/socket/quic/QuicCloseFrameType;
+	public final fun getReasonLength ()I
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }

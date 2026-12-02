@@ -287,7 +287,7 @@ class CoreReceiverTests {
                 receive.receive(collected)
                 send.write(bytes(ByteArray(MESSAGE)))
                 val end = assertIs<ScopedRead.End.ConnectionEnded>(withTimeout(WAIT) { collected.end.await() })
-                assertIs<QuicConnectionEnd.ByPeer>(end.end)
+                assertIs<QuicConnectionEnd.ByPeerApplication>(end.end)
                 assertIs<StreamSend.NotSent.ConnectionEnded>(send.trySend(bytes(ByteArray(MESSAGE))))
             }
         }

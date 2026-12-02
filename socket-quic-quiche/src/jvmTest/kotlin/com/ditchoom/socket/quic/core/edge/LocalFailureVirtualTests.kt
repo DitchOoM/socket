@@ -29,7 +29,7 @@ class LocalFailureVirtualTests {
                 .submit(Throws(), CallerPlace.HandToLoop)
             pair.runUntil { serverSide.end() is EdgeEnd.Ended }
             assertIs<ConnEnd.ProcessingFailed>(assertIs<EdgeEnd.Ended>(pair.client.connection.end()).end)
-            val end = assertIs<ConnEnd.ByPeer>(assertIs<EdgeEnd.Ended>(serverSide.end()).end)
+            val end = assertIs<ConnEnd.ByPeerTransport>(assertIs<EdgeEnd.Ended>(serverSide.end()).end)
             assertEquals(INTERNAL_ERROR, end.error.code, "INTERNAL_ERROR, nothing more")
             assertTrue(pair.now() - asked < 1.seconds.inWholeNanoseconds, "told within a round trip: ${(pair.now() - asked) / MS} ms")
         }

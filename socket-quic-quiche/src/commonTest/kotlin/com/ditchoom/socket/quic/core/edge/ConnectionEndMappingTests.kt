@@ -5,8 +5,10 @@ import com.ditchoom.socket.ServerCertificateRejection
 import com.ditchoom.socket.quic.LinkClass
 import com.ditchoom.socket.quic.QuicAccessDenial
 import com.ditchoom.socket.quic.QuicAccessRemedy
+import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicCloseCircumstance
 import com.ditchoom.socket.quic.QuicCloseException
+import com.ditchoom.socket.quic.QuicCloseFrameType
 import com.ditchoom.socket.quic.QuicCloseReason
 import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicEarlyDataChange
@@ -27,6 +29,7 @@ import com.ditchoom.socket.quic.core.udp.SocketFault
 import com.ditchoom.socket.quic.core.udp.Thrown
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
@@ -48,7 +51,7 @@ class ConnectionEndMappingTests {
     /** One of every [ConnEnd]; [variant] numbers them, and a variant missing here fails [everyEndIsCovered]. */
     private val samples: List<ConnEnd> =
         listOf(
-            ConnEnd.ByPeer(QuicError.ProtocolViolation),
+            ConnEnd.ByPeerTransport(QuicError.ProtocolViolation),
             ConnEnd.ByLocal(QuicError.ApplicationError(7)),
             ConnEnd.IdleTimeout,
             ConnEnd.HandshakeTimedOut(progress),
@@ -68,12 +71,14 @@ class ConnectionEndMappingTests {
             ConnEnd.AccessDenied(QuicAccessDenial.AndroidPermissionNotHeld),
             ConnEnd.EarlyDataRejected(QuicEarlyDataRejection.DeclinedByPeer, QuicEarlyDataChange.UnidirectionalStreams(4, 1, 2)),
             ConnEnd.ServerCertificateRefused(ServerCertificateRefusal.Chain(ServerCertificateRejection.RejectedByVerifier("not our key"))),
+            ConnEnd.ByPeerApplication(QuicAppErrorCode(7)),
         )
 
     /** Exhaustive without `else`: a new [ConnEnd] does not compile until it is numbered here and sampled above. */
     private fun variant(end: ConnEnd): Int =
         when (end) {
-            is ConnEnd.ByPeer -> 0
+            is ConnEnd.ByPeerTransport -> 0
+            is ConnEnd.ByPeerApplication -> 20
             is ConnEnd.ByLocal -> 1
             is ConnEnd.IdleTimeout -> 2
             is ConnEnd.HandshakeTimedOut -> 3
@@ -98,7 +103,8 @@ class ConnectionEndMappingTests {
     /** The public variant each end must map to, numbered as [variant] numbers ends. */
     private fun publicVariant(end: QuicConnectionEnd): Int =
         when (end) {
-            is QuicConnectionEnd.ByPeer -> 0
+            is QuicConnectionEnd.ByPeerTransport -> 0
+            is QuicConnectionEnd.ByPeerApplication -> 20
             is QuicConnectionEnd.ByLocal -> 1
             is QuicConnectionEnd.IdleTimeout -> 2
             is QuicConnectionEnd.HandshakeTimedOut -> 3
@@ -206,5 +212,27 @@ class ConnectionEndMappingTests {
         assertEquals(QuicCloseReason.ByLocal(QuicError.NoError), closeReasonOf(ConnEnd.ServerClosed))
         assertEquals(QuicCloseReason.ByLocal(QuicError.NoViablePath), closeReasonOf(ConnEnd.NoUsablePath))
         assertEquals(QuicCloseReason.Unspecified, closeReasonOf(ConnEnd.NetworkLost))
+    }
+
+    @Test
+    fun aPeersTransportCloseKeepsItsFrameTypeAndItsReason() {
+        val close = ConnEnd.ByPeerTransport(QuicError.ProtocolViolation, QuicCloseFrameType.Named(0x06), "crypto")
+        assertEquals(
+            QuicConnectionEnd.ByPeerTransport(QuicError.ProtocolViolation, QuicCloseFrameType.Named(0x06), "crypto"),
+            publicEndOf(close),
+        )
+        assertEquals(QuicCloseReason.ByPeer(QuicError.ProtocolViolation), closeReasonOf(close))
+    }
+
+    @Test
+    fun aPeersApplicationCloseKeepsItsCodeAndItsReasonAndBlamesNoFrame() {
+        val close = ConnEnd.ByPeerApplication(QuicAppErrorCode(0xBEEF), "bye")
+        assertEquals(QuicConnectionEnd.ByPeerApplication(QuicAppErrorCode(0xBEEF), "bye"), publicEndOf(close))
+        assertEquals(QuicCloseReason.ByPeer(QuicError.ApplicationError(0xBEEF)), closeReasonOf(close))
+    }
+
+    @Test
+    fun anApplicationErrorCannotBeATransportClose() {
+        assertFailsWith<IllegalArgumentException> { QuicConnectionEnd.ByPeerTransport(QuicError.ApplicationError(7)) }
     }
 }

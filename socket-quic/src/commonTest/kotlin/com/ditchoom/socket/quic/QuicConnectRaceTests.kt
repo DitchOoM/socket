@@ -129,7 +129,7 @@ class QuicConnectRaceTests {
                 is Answer.Fails -> {
                     delay(answer.after)
                     throw QuicCloseException(
-                        QuicConnectionEnd.ByLocal(QuicError.ConnectionRefused),
+                        QuicConnectionEnd.ByLocal(QuicError.InternalError("no QUIC endpoint at $endpoint")),
                         QuicCloseCircumstance.HandshakeFailed,
                     )
                 }

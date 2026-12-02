@@ -5,6 +5,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.socket.IpFamily
 import com.ditchoom.socket.ResolvedAddress
 import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicCloseChoice
 import com.ditchoom.socket.quic.QuicCloseOutcome
 import com.ditchoom.socket.quic.QuicConnect
@@ -63,7 +64,7 @@ class CoreConnectionEndContractTests {
                 withTimeout(CLOSE_BOUND) { offered.await() }
                 client.close(QuicCloseChoice.Immediate(QuicError.ApplicationError(CLIENT_CODE)))
                 assertEquals<QuicConnectionEnd>(
-                    QuicConnectionEnd.ByPeer(QuicError.ApplicationError(CLIENT_CODE)),
+                    QuicConnectionEnd.ByPeerApplication(QuicAppErrorCode(CLIENT_CODE)),
                     withTimeout(CLOSE_BOUND) { handled.await() },
                 )
                 serving.cancel()
@@ -78,7 +79,7 @@ class CoreConnectionEndContractTests {
                 val serving = launch { listener.handleConnections { } }
                 val connect = connectBlock(listener.port, options) { it.awaitEnd() }
                 val end = assertIs<QuicConnect.Connected<QuicConnectionEnd>>(connect, "$connect").value
-                assertEquals<QuicConnectionEnd>(QuicConnectionEnd.ByPeer(QuicError.NoError), end)
+                assertEquals<QuicConnectionEnd>(QuicConnectionEnd.ByPeerTransport(QuicError.NoError), end)
                 serving.cancel()
             }
         }
@@ -151,7 +152,7 @@ class CoreConnectionEndContractTests {
                         withTimeout(CLOSE_BOUND) { connection.awaitEnd() }
                     }
                 assertEquals<QuicConnectionEnd>(
-                    QuicConnectionEnd.ByPeer(QuicError.NoError),
+                    QuicConnectionEnd.ByPeerTransport(QuicError.NoError),
                     assertIs<QuicConnect.Connected<QuicConnectionEnd>>(connect, "$connect").value,
                 )
                 serving.cancel()

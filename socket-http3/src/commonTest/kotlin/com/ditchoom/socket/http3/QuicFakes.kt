@@ -84,7 +84,7 @@ internal interface PeerSees {
  * [ScopedRead.End.ConnectionEnded] with [end], as the core does.
  */
 internal class PeerConnectionGone(
-    val end: QuicConnectionEnd = QuicConnectionEnd.ByPeer(QuicError.NoError),
+    val end: QuicConnectionEnd = QuicConnectionEnd.ByPeerTransport(QuicError.NoError),
 ) : Exception("connection closed with the stream unfinished")
 
 /**
@@ -307,7 +307,7 @@ internal class FakeQuicConnection(
     override val datagrams: QuicDatagrams get() = throw UnsupportedOperationException("HTTP/3 sends no datagrams")
 
     private companion object {
-        val ENDED: QuicConnectionEnd = QuicConnectionEnd.ByPeer(QuicError.NoError)
+        val ENDED: QuicConnectionEnd = QuicConnectionEnd.ByPeerTransport(QuicError.NoError)
     }
 }
 

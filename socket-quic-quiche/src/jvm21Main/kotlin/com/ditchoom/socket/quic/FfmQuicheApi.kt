@@ -638,13 +638,13 @@ class FfmQuicheApi private constructor(
             val length = reasonLen.get(JAVA_LONG, 0).toInt()
             val copied = minOf(length, reasonCapacity)
             if (copied > 0) MemorySegment.copy(NATIVE, reasonPtr.get(JAVA_LONG, 0), NATIVE, reasonOut, copied.toLong())
+            val code = codeOut.get(JAVA_LONG, 0)
+            if (isApp.get(JAVA_BOOLEAN, 0)) return@use QuichePeerClose.Application(QuicAppErrorCode(code), length)
             val frameType = arena.allocate(JAVA_LONG)
             val named = ConnCalls.hConnPeerCloseFrameType.invokeExact(conn.handle, frameType.address()) as Boolean
             val type = frameType.get(JAVA_LONG, 0)
             val frame = if (named && type != 0L) QuicCloseFrameType.Named(type) else QuicCloseFrameType.NotNamed
-            val code = codeOut.get(JAVA_LONG, 0)
-            val error = if (isApp.get(JAVA_BOOLEAN, 0)) QuicError.ApplicationError(code) else QuicError.fromTransportCode(code)
-            QuichePeerClose.Closed(error, frame, length)
+            QuichePeerClose.Transport(QuicError.fromTransportCode(code), frame, length)
         }
 
     /**

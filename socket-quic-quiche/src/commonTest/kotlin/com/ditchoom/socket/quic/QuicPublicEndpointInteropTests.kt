@@ -92,7 +92,11 @@ class QuicPublicEndpointInteropTests {
                         is QuicConnect.Failed -> {
                             // A server that answered and closed the handshake refused us: that is a failure, not a skip.
                             val end = connect.end
-                            if (end is QuicConnectionEnd.ByPeer) throw AssertionError("$host:$port refused the handshake: $end")
+                            if (end is QuicConnectionEnd.ByPeerTransport ||
+                                end is QuicConnectionEnd.ByPeerApplication
+                            ) {
+                                throw AssertionError("$host:$port refused the handshake: $end")
+                            }
                             println("[QuicPublicEndpointInteropTests] public QUIC SKIP $host:$port — $connect")
                         }
                         // Unreachable / no UDP egress / endpoint down — skip, log.
@@ -120,14 +124,14 @@ class QuicPublicEndpointInteropTests {
         when (why) {
             is StreamOpen.NotOpened.ConnectionEnded -> {
                 val end = why.end
-                if (end is QuicConnectionEnd.ByPeer && end.error == EDGE_CLOSE) PeerClose.ByItsApplication else PeerClose.NotSo
+                if (end is QuicConnectionEnd.ByPeerApplication && end.code == EDGE_CLOSE) PeerClose.ByItsApplication else PeerClose.NotSo
             }
             StreamOpen.NotOpened.DeadlinePassed -> PeerClose.NotSo
         }
 
     private companion object {
         /** The close cloudflare-quic.com's edge sends a connection that has sent it nothing but the handshake. */
-        val EDGE_CLOSE = QuicError.ApplicationError(255)
+        val EDGE_CLOSE = QuicAppErrorCode(255)
 
         /** The control stream and QPACK's two: what an HTTP/3 endpoint must let its peer open (RFC 9114 §6.2). */
         val H3_UNIDIRECTIONAL = QuicStreamLimit(3u)

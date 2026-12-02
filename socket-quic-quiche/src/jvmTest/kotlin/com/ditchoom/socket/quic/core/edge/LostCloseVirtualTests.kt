@@ -3,6 +3,7 @@ package com.ditchoom.socket.quic.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.flow.writeFully
+import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.core.life.CloseChoice
@@ -46,7 +47,7 @@ class LostCloseVirtualTests {
             pair.runUntil(within = IDLE * 2) { serverSide.end() is EdgeEnd.Ended }
             val took = pair.now() - asked
             val end = assertIs<EdgeEnd.Ended>(serverSide.end()).end
-            assertEquals(QuicError.ApplicationError(APP_CODE), assertIs<ConnEnd.ByPeer>(end).error, "the server read a repeat of the close")
+            assertEquals(QuicAppErrorCode(APP_CODE), assertIs<ConnEnd.ByPeerApplication>(end).code, "the server read a repeat of the close")
             assertTrue(took < 1.seconds.inWholeNanoseconds, "the server learned of the close ${took / MS} ms after it was sent")
         }
 
@@ -65,7 +66,7 @@ class LostCloseVirtualTests {
             pair.runUntil { returned }
             pair.runUntil(within = IDLE * 2) { serverSide.end() is EdgeEnd.Ended }
             val took = pair.now() - asked
-            assertIs<ConnEnd.ByPeer>(assertIs<EdgeEnd.Ended>(serverSide.end()).end)
+            assertIs<ConnEnd.ByPeerApplication>(assertIs<EdgeEnd.Ended>(serverSide.end()).end)
             assertTrue(took < 1.seconds.inWholeNanoseconds, "the server learned of the close ${took / MS} ms after it was sent")
         }
 
@@ -127,7 +128,11 @@ class LostCloseVirtualTests {
             pair.runUntil(within = LIMIT * 3) { returned && serverSide.end() is EdgeEnd.Ended }
             assertSame(CloseOutcome.LimitReached, outcome, "the limit ended the close")
             val end = assertIs<EdgeEnd.Ended>(serverSide.end()).end
-            assertEquals(QuicError.NoError, assertIs<ConnEnd.ByPeer>(end).error, "the peer was told: the close at the limit reached it")
+            assertEquals(
+                QuicError.NoError,
+                assertIs<ConnEnd.ByPeerTransport>(end).error,
+                "the peer was told: the close at the limit reached it",
+            )
             assertTrue(pair.now() - asked >= LIMIT.inWholeNanoseconds, "told at the limit, not before")
         }
 
