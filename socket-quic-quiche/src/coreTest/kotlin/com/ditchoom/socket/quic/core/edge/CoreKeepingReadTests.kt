@@ -28,6 +28,7 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertSame
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -220,6 +221,11 @@ class CoreKeepingReadTests {
             assertContentEquals(count(3, 15), receive.keeping { it.takeAll() })
             assertIs<ScopedRead.End.ConnectionEnded>(receive.readKeeping { fail("bytes after the end") }.fold({ it }, { it }))
         }
+
+    @Test
+    fun aStreamsBufferHasRoomForTheMostAReadCanNeed() {
+        assertTrue(LentBytes.ROOM >= ReadAtLeast.MAX_BYTES, "a read may need ${ReadAtLeast.MAX_BYTES} B of a ${LentBytes.ROOM} B buffer")
+    }
 
     /** What the server does next on the one stream the client opened. */
     private sealed interface Send {

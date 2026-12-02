@@ -2873,7 +2873,9 @@ public abstract interface class com/ditchoom/socket/quic/QuicReceiveStream : com
 	public abstract fun getReadPolicy ()Lcom/ditchoom/buffer/flow/ReadPolicy;
 	public abstract fun markReplaySafe ()V
 	public abstract fun readDone (Lcom/ditchoom/buffer/ReadBuffer;)V
+	public abstract fun readKept (Lcom/ditchoom/buffer/ReadBuffer;)V
 	public abstract fun readNext (Lcom/ditchoom/buffer/flow/ReadPolicy;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun readNextKeeping-GdTISRI (Lcom/ditchoom/buffer/flow/ReadPolicy;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun receive (Lcom/ditchoom/socket/quic/QuicStreamReceiver;)Lcom/ditchoom/socket/quic/StreamReceive;
 	public abstract fun stop-yOLykP8 (J)V
 }
@@ -3566,6 +3568,8 @@ public final class com/ditchoom/socket/quic/QuicStreamKt {
 	public static final fun read (Lcom/ditchoom/socket/quic/QuicReceiveStream;Lcom/ditchoom/buffer/flow/ReadPolicy;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun read$default (Lcom/ditchoom/socket/quic/QuicReceiveStream;Lcom/ditchoom/buffer/flow/ReadPolicy;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static final fun readEach (Lcom/ditchoom/socket/quic/QuicReceiveStream;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun readKeeping-_cY0aeY (Lcom/ditchoom/socket/quic/QuicReceiveStream;Lcom/ditchoom/buffer/flow/ReadPolicy;ILkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun readKeeping-_cY0aeY$default (Lcom/ditchoom/socket/quic/QuicReceiveStream;Lcom/ditchoom/buffer/flow/ReadPolicy;ILkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/socket/quic/QuicStreamLimit {
@@ -3776,6 +3780,27 @@ public final class com/ditchoom/socket/quic/QuicWriteTarget$Stream : com/ditchoo
 	public final fun getStreamId ()J
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/quic/ReadAtLeast {
+	public static final field Companion Lcom/ditchoom/socket/quic/ReadAtLeast$Companion;
+	public static final field MAX_BYTES I
+	public static final synthetic fun box-impl (I)Lcom/ditchoom/socket/quic/ReadAtLeast;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (ILjava/lang/Object;)Z
+	public static final fun equals-impl0 (II)Z
+	public final fun getBytes ()I
+	public fun hashCode ()I
+	public static fun hashCode-impl (I)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (I)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()I
+}
+
+public final class com/ditchoom/socket/quic/ReadAtLeast$Companion {
+	public final fun getAny-5Em-rzc ()I
+	public final fun moreThan-3kr3NZk (I)I
+	public final fun of-3kr3NZk (I)I
 }
 
 public abstract interface class com/ditchoom/socket/quic/RttPrior {

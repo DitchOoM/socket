@@ -211,9 +211,11 @@ abstract interface com.ditchoom.socket.quic/QuicReceiveStream : com.ditchoom.soc
 
     abstract fun markReplaySafe() // com.ditchoom.socket.quic/QuicReceiveStream.markReplaySafe|markReplaySafe(){}[0]
     abstract fun readDone(com.ditchoom.buffer/ReadBuffer) // com.ditchoom.socket.quic/QuicReceiveStream.readDone|readDone(com.ditchoom.buffer.ReadBuffer){}[0]
+    abstract fun readKept(com.ditchoom.buffer/ReadBuffer) // com.ditchoom.socket.quic/QuicReceiveStream.readKept|readKept(com.ditchoom.buffer.ReadBuffer){}[0]
     abstract fun receive(com.ditchoom.socket.quic/QuicStreamReceiver): com.ditchoom.socket.quic/StreamReceive // com.ditchoom.socket.quic/QuicReceiveStream.receive|receive(com.ditchoom.socket.quic.QuicStreamReceiver){}[0]
     abstract fun stop(com.ditchoom.socket.quic/QuicAppErrorCode) // com.ditchoom.socket.quic/QuicReceiveStream.stop|stop(com.ditchoom.socket.quic.QuicAppErrorCode){}[0]
     abstract suspend fun readNext(com.ditchoom.buffer.flow/ReadPolicy): kotlin/Any // com.ditchoom.socket.quic/QuicReceiveStream.readNext|readNext(com.ditchoom.buffer.flow.ReadPolicy){}[0]
+    abstract suspend fun readNextKeeping(com.ditchoom.buffer.flow/ReadPolicy, com.ditchoom.socket.quic/ReadAtLeast): kotlin/Any // com.ditchoom.socket.quic/QuicReceiveStream.readNextKeeping|readNextKeeping(com.ditchoom.buffer.flow.ReadPolicy;com.ditchoom.socket.quic.ReadAtLeast){}[0]
 }
 
 abstract interface com.ditchoom.socket.quic/QuicScope : kotlinx.coroutines/CoroutineScope { // com.ditchoom.socket.quic/QuicScope|null[0]
@@ -5124,6 +5126,26 @@ final value class com.ditchoom.socket.quic/QuicStreamLimit { // com.ditchoom.soc
     }
 }
 
+final value class com.ditchoom.socket.quic/ReadAtLeast { // com.ditchoom.socket.quic/ReadAtLeast|null[0]
+    final val bytes // com.ditchoom.socket.quic/ReadAtLeast.bytes|{}bytes[0]
+        final fun <get-bytes>(): kotlin/Int // com.ditchoom.socket.quic/ReadAtLeast.bytes.<get-bytes>|<get-bytes>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/ReadAtLeast.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/ReadAtLeast.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.socket.quic/ReadAtLeast.toString|toString(){}[0]
+
+    final object Companion { // com.ditchoom.socket.quic/ReadAtLeast.Companion|null[0]
+        final const val MAX_BYTES // com.ditchoom.socket.quic/ReadAtLeast.Companion.MAX_BYTES|{}MAX_BYTES[0]
+            final fun <get-MAX_BYTES>(): kotlin/Int // com.ditchoom.socket.quic/ReadAtLeast.Companion.MAX_BYTES.<get-MAX_BYTES>|<get-MAX_BYTES>(){}[0]
+
+        final val Any // com.ditchoom.socket.quic/ReadAtLeast.Companion.Any|{}Any[0]
+            final fun <get-Any>(): com.ditchoom.socket.quic/ReadAtLeast // com.ditchoom.socket.quic/ReadAtLeast.Companion.Any.<get-Any>|<get-Any>(){}[0]
+
+        final fun moreThan(kotlin/Int): com.ditchoom.socket.quic/ReadAtLeast // com.ditchoom.socket.quic/ReadAtLeast.Companion.moreThan|moreThan(kotlin.Int){}[0]
+        final fun of(kotlin/Int): com.ditchoom.socket.quic/ReadAtLeast // com.ditchoom.socket.quic/ReadAtLeast.Companion.of|of(kotlin.Int){}[0]
+    }
+}
+
 final const val com.ditchoom.socket.quic/P256_MAX_SIGNATURE_BYTES // com.ditchoom.socket.quic/P256_MAX_SIGNATURE_BYTES|{}P256_MAX_SIGNATURE_BYTES[0]
     final fun <get-P256_MAX_SIGNATURE_BYTES>(): kotlin/Int // com.ditchoom.socket.quic/P256_MAX_SIGNATURE_BYTES.<get-P256_MAX_SIGNATURE_BYTES>|<get-P256_MAX_SIGNATURE_BYTES>(){}[0]
 final const val com.ditchoom.socket.quic/QUIC_ISSUED_CONN_ID_LEN // com.ditchoom.socket.quic/QUIC_ISSUED_CONN_ID_LEN|{}QUIC_ISSUED_CONN_ID_LEN[0]
@@ -5166,3 +5188,4 @@ final suspend fun <#A: kotlin/Any?> (com.ditchoom.socket.quic/QuicPeer).com.ditc
 final suspend fun <#A: kotlin/Any?> (com.ditchoom.socket.quic/QuicScope).com.ditchoom.socket.quic/runUntilClosed(kotlin.time/Duration, kotlin.coroutines/SuspendFunction1<com.ditchoom.socket.quic/QuicScope, #A>): #A // com.ditchoom.socket.quic/runUntilClosed|runUntilClosed@com.ditchoom.socket.quic.QuicScope(kotlin.time.Duration;kotlin.coroutines.SuspendFunction1<com.ditchoom.socket.quic.QuicScope,0:0>){0§<kotlin.Any?>}[0]
 final suspend inline fun (com.ditchoom.socket.quic/QuicReceiveStream).com.ditchoom.socket.quic/readEach(kotlin/Function1<com.ditchoom.buffer/ReadBuffer, kotlin/Unit>): com.ditchoom.socket.quic/ScopedRead.NoData // com.ditchoom.socket.quic/readEach|readEach@com.ditchoom.socket.quic.QuicReceiveStream(kotlin.Function1<com.ditchoom.buffer.ReadBuffer,kotlin.Unit>){}[0]
 final suspend inline fun <#A: kotlin/Any?> (com.ditchoom.socket.quic/QuicReceiveStream).com.ditchoom.socket.quic/read(com.ditchoom.buffer.flow/ReadPolicy = ..., kotlin/Function1<com.ditchoom.buffer/ReadBuffer, #A>): com.ditchoom.socket.quic/ScopedRead<#A> // com.ditchoom.socket.quic/read|read@com.ditchoom.socket.quic.QuicReceiveStream(com.ditchoom.buffer.flow.ReadPolicy;kotlin.Function1<com.ditchoom.buffer.ReadBuffer,0:0>){0§<kotlin.Any?>}[0]
+final suspend inline fun <#A: kotlin/Any?> (com.ditchoom.socket.quic/QuicReceiveStream).com.ditchoom.socket.quic/readKeeping(com.ditchoom.buffer.flow/ReadPolicy = ..., com.ditchoom.socket.quic/ReadAtLeast = ..., kotlin/Function1<com.ditchoom.buffer/ReadBuffer, #A>): com.ditchoom.socket.quic/ScopedRead<#A> // com.ditchoom.socket.quic/readKeeping|readKeeping@com.ditchoom.socket.quic.QuicReceiveStream(com.ditchoom.buffer.flow.ReadPolicy;com.ditchoom.socket.quic.ReadAtLeast;kotlin.Function1<com.ditchoom.buffer.ReadBuffer,0:0>){0§<kotlin.Any?>}[0]
