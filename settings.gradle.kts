@@ -82,6 +82,8 @@ include(":socket-http3")
 include(":socket-webtransport")
 include(":socket-udp")
 include(":socket-quic-trace-tools")
+include(":hprof-suspended")
+project(":hprof-suspended").projectDir = file("tools/hprof-suspended")
 // Hand-driven iOS handoff probe (not published, not in CI). See ios-probe/build.gradle.kts.
 include(":ios-probe")
 // Benchmarks: never published, never on a production or test classpath. Each module's build file says what it measures.
