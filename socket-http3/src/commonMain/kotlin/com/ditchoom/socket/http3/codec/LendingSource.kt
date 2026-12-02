@@ -7,7 +7,7 @@ import com.ditchoom.buffer.flow.ByteStream
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.stream.StreamProcessor
-import com.ditchoom.socket.quic.ReadAtLeast
+import kotlin.jvm.JvmInline
 import kotlin.time.Duration
 
 /** A stream whose bytes are parsed where they lie: each lend is the stream's own buffer, held until given back. */
@@ -17,7 +17,7 @@ internal interface LendingSource {
      * that says it never will, with what was given back kept. The bytes are held until [giveBack].
      */
     suspend fun lend(
-        atLeast: ReadAtLeast,
+        atLeast: LendAtLeast,
         timeout: Duration,
     ): Lend
 
@@ -29,6 +29,31 @@ internal interface LendingSource {
 
     /** The stream is read no more. */
     fun letGo()
+}
+
+/**
+ * How many bytes a [LendingSource.lend] waits to have in one piece: from one to [MAX_BYTES], so a stream can always
+ * hold them. A frame larger than [MAX_BYTES] is taken in parts.
+ */
+@JvmInline
+internal value class LendAtLeast private constructor(
+    val bytes: Int,
+) {
+    override fun toString(): String = "LendAtLeast($bytes)"
+
+    companion object {
+        /** The most bytes a lend can wait to have in one piece. */
+        const val MAX_BYTES: Int = 16_384
+
+        /** Whatever the stream has. */
+        val Any: LendAtLeast = LendAtLeast(1)
+
+        /** [bytes] of them, held to one at least and [MAX_BYTES] at most. */
+        fun of(bytes: Int): LendAtLeast = LendAtLeast(bytes.coerceIn(1, MAX_BYTES))
+
+        /** One byte more than the [left] a parser left unread, so the next lend brings bytes it was not shown. */
+        fun moreThan(left: Int): LendAtLeast = of(left.coerceAtMost(MAX_BYTES - 1) + 1)
+    }
 }
 
 /** What a [LendingSource.lend] came to. */
@@ -64,7 +89,7 @@ internal class ProcessorSource(
     private val buffers: BufferFactory,
 ) : LendingSource {
     override suspend fun lend(
-        atLeast: ReadAtLeast,
+        atLeast: LendAtLeast,
         timeout: Duration,
     ): Lend {
         while (true) {
