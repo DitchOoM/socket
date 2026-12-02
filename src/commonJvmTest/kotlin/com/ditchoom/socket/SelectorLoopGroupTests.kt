@@ -24,12 +24,15 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.nio.channels.SelectableChannel
 import java.nio.channels.SelectionKey
 import java.nio.channels.Selector
 import java.nio.channels.ServerSocketChannel
 import java.nio.channels.SocketChannel
+import java.util.IdentityHashMap
 import kotlin.coroutines.CoroutineContext
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -38,6 +41,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlin.test.fail
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.nanoseconds
@@ -72,8 +76,6 @@ class SelectorLoopGroupTests {
     private fun listener() = SelectorServerSocket()
 
     private suspend fun parkedOn(socket: ClientSocket) = (socket as BaseClientSocket).parkedWaiters()
-
-    private fun parkedChannels() = SelectorLoopGroup.shared.running().sumOf { it.parkedChannelCount }
 
     /** Runs [block] with a connected pair: the accepted side and a client. */
     private suspend fun usingPair(block: suspend CoroutineScope.(server: ClientSocket, client: ClientSocket) -> Unit) =
@@ -348,19 +350,30 @@ class SelectorLoopGroupTests {
             assertEquals(1, writerOutcomes.get())
         }
 
-    /** After many open/close cycles the shared loops hold no parked entry and no key for the closed sockets. */
+    /**
+     * After many open/close cycles the shared loops hold no parked entry and no key for this test's closed sockets.
+     * Only this test's own channels are counted: other sockets in the JVM may hold registrations on the shared loops.
+     */
     @Test
     fun theLoopsReturnToNothingParkedAfterManyOpenCloseCycles() =
         runBlocking(Dispatchers.IO) {
             withTimeout(120.seconds) {
-                val before = SelectorLoopGroup.shared.running().sumOf { it.registeredKeyCount }
+                val owners = IdentityHashMap<SelectableChannel, String>()
                 repeat(60) {
                     val listener = listener()
                     val flow = listener.bind(0, "127.0.0.1")
+                    listener.boundChannels().forEach { channel -> owners[channel] = "iteration $it's listener" }
                     val accepted = CompletableDeferred<ClientSocket>()
                     val acceptor = launch { flow.collect { accepted.complete(it) } }
                     val client = ClientSocket.connect(listener.port(), "127.0.0.1")
-                    val server = accepted.await()
+                    owners[(client as BaseClientSocket).channel] = "iteration $it's client"
+                    val server =
+                        withTimeoutOrNull(10.seconds) { accepted.await() }
+                            ?: fail(
+                                "iteration $it: the listener on port ${listener.port()} accepted nothing in 10 s, though client " +
+                                    "${client.localPort()} -> ${client.remotePort()} connected to that port",
+                            )
+                    owners[(server as BaseClientSocket).channel] = "iteration $it's accepted socket"
                     client.writeString("a")
                     assertEquals("a", server.readString())
                     // Leave a read waiting on each side when the sockets close, half of the time.
@@ -372,11 +385,17 @@ class SelectorLoopGroupTests {
                     acceptor.cancel()
                     pendingClient?.await()
                 }
-                awaitUntil(10.seconds) {
-                    SelectorLoopGroup.shared.running().all { it.parkedChannelCount == 0 } &&
-                        SelectorLoopGroup.shared.running().sumOf { it.registeredKeyCount } <= before
-                }
+                awaitUntil(10.seconds, state = { "registrations left behind: ${leftBehind(owners)}" }) { leftBehind(owners).isEmpty() }
             }
+        }
+
+    /** Each of [owners]' channels still on a shared loop: its owner, the loop, and how many waiters are parked on it. */
+    private suspend fun leftBehind(owners: IdentityHashMap<SelectableChannel, String>): List<String> =
+        SelectorLoopGroup.shared.running().flatMap { loop ->
+            loop
+                .registeredChannels()
+                .filter { owners.containsKey(it) }
+                .map { "${owners[it]} on ${loop.name} with ${loop.parkedWaiters(it)} parked" }
         }
 
     /**

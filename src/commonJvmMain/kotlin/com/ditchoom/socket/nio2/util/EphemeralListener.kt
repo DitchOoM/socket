@@ -2,13 +2,20 @@ package com.ditchoom.socket.nio2.util
 
 import com.ditchoom.socket.SocketException
 import com.ditchoom.socket.SocketIOException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withTimeout
+import java.io.IOException
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.nio.channels.AsynchronousServerSocketChannel
+import java.nio.channels.ClosedByInterruptException
+import java.nio.channels.NetworkChannel
+import java.nio.channels.ServerSocketChannel
+import java.nio.channels.SocketChannel
 import kotlin.time.Duration.Companion.milliseconds
 
 private const val MAX_EPHEMERAL_ATTEMPTS = 16
@@ -50,15 +57,33 @@ internal suspend fun bindEphemeralListener(
     backlog: Int,
     bind: () -> AsynchronousServerSocketChannel = { AsynchronousServerSocketChannel.open().bind(null, backlog) },
     dial: (AsynchronousServerSocketChannel) -> InetSocketAddress = ::loopbackAddressOf,
-): AsynchronousServerSocketChannel {
+): AsynchronousServerSocketChannel = drawReachable(bind) { it.loopbackReach(dial(it)) }
+
+/**
+ * [bindEphemeralListener] for a blocking plain-NIO listener (`SelectorServerSocket`, `NioServerSocket`): the same
+ * draw and proof, made with blocking calls on [Dispatchers.IO] that a cancelled caller interrupts. The listener is
+ * returned still blocking; its mode is the caller's to set.
+ */
+internal suspend fun bindEphemeralServerChannel(
+    backlog: Int,
+    bind: () -> ServerSocketChannel = { openEphemeralServerChannel(backlog) },
+    dial: (ServerSocketChannel) -> InetSocketAddress = ::loopbackAddressOf,
+): ServerSocketChannel = drawReachable(bind) { candidate -> runInterruptible(Dispatchers.IO) { candidate.loopbackReach(dial(candidate)) } }
+
+/** Draws candidates from [bind] until [prove] says IPv4 loopback reaches one, closing each that is intercepted. */
+private suspend fun <C : NetworkChannel> drawReachable(
+    bind: () -> C,
+    prove: suspend (C) -> LoopbackReach,
+): C {
     repeat(MAX_EPHEMERAL_ATTEMPTS) {
         val candidate = bind()
         val reach =
             try {
-                candidate.loopbackReach(dial(candidate))
+                prove(candidate)
             } catch (e: Throwable) {
-                // A cancelled caller must not be handed, or leak, a candidate.
+                // A cancelled caller must not be handed, or leak, a candidate; its cancellation outranks the failure it caused.
                 candidate.blockingClose()
+                currentCoroutineContext().ensureActive()
                 throw e
             }
         when (reach) {
@@ -92,5 +117,42 @@ internal suspend fun AsynchronousServerSocketChannel.loopbackReach(dial: InetSoc
     }
 }
 
-private fun loopbackAddressOf(listener: AsynchronousServerSocketChannel) =
+/** [loopbackReach] for a blocking plain-NIO listener; an interrupt of the calling thread closes both channels and propagates. */
+internal fun ServerSocketChannel.loopbackReach(dial: InetSocketAddress): LoopbackReach {
+    val client = SocketChannel.open()
+    try {
+        try {
+            client.socket().connect(dial, LOOPBACK_PROOF_TIMEOUT.inWholeMilliseconds.toInt())
+        } catch (e: ClosedByInterruptException) {
+            throw e
+        } catch (e: IOException) {
+            return LoopbackReach.Unverifiable
+        }
+        // The timeout is the adaptor's own: the listener's later accepts are the channel's, which ignore it.
+        val adaptor = socket()
+        adaptor.soTimeout = LOOPBACK_PROOF_TIMEOUT.inWholeMilliseconds.toInt()
+        return try {
+            adaptor.accept().close()
+            LoopbackReach.Reaches
+        } catch (e: java.net.SocketTimeoutException) {
+            LoopbackReach.Intercepted
+        }
+    } finally {
+        client.blockingClose()
+    }
+}
+
+private fun openEphemeralServerChannel(backlog: Int): ServerSocketChannel {
+    val channel = ServerSocketChannel.open()
+    try {
+        // socket().bind, not bind(): ServerSocketChannel.bind needs Android API 24.
+        channel.socket().bind(null, backlog)
+        return channel
+    } catch (e: Throwable) {
+        channel.blockingClose()
+        throw e
+    }
+}
+
+private fun loopbackAddressOf(listener: NetworkChannel) =
     InetSocketAddress(InetAddress.getByName("127.0.0.1"), (listener.localAddress as InetSocketAddress).port)
