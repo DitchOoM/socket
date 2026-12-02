@@ -3,7 +3,7 @@ package com.ditchoom.socket.quic.core.edge
 import com.ditchoom.socket.quic.QuicCloseCircumstance
 import com.ditchoom.socket.quic.QuicCloseException
 import com.ditchoom.socket.quic.core.life.ConnEnd
-import com.ditchoom.socket.quic.core.udp.Thrown
+import com.ditchoom.socket.quic.core.observe.LoopEnd
 import kotlin.test.Test
 import kotlin.test.assertSame
 
@@ -14,7 +14,7 @@ class LoopFailedCauseTests {
     @Test
     fun theThrowableOfAFailedLoopIsTheCauseOfTheCloseExceptionCallersGet() {
         val boom = Boom()
-        val raised = QuicCloseException(publicEndOf(ConnEnd.LoopFailed(Thrown(boom))), QuicCloseCircumstance.LoopThreadFailed)
+        val raised = QuicCloseException(publicEndOf(ConnEnd.LoopFailed(LoopEnd.PassFailed(boom))), QuicCloseCircumstance.LoopThreadFailed)
         assertSame(boom, raised.cause)
     }
 }

@@ -232,7 +232,7 @@ class LoopPassTests {
                     .single(),
                 "the loop stopped and ended its connection, once",
             )
-        assertSame(failure, end.thrown.throwable)
+        assertSame(failure, end.loop.failure)
         rig.loop.port.submit(
             object : LoopWork() {
                 override fun run(port: LoopPort) = Unit

@@ -383,6 +383,47 @@ class SharedClientLoopTests {
         }
     }
 
+    /**
+     * Forced order: the connection already holds its share of a live loop when the loop's pass throws, before the
+     * connection joins it. The connect fails as one placed on a loop that had stopped does, with the pass's cause.
+     */
+    @Test
+    fun aConnectWhoseLoopsPassThrowsAfterItHoldsItsShareFailsWithThatCause() =
+        recordedBlocking {
+            skipOnMissingNativeLib(SharedClientLoopTests::class) {
+                withEchoServer { port ->
+                    val planted = IllegalStateException("planted in a pass")
+                    val held = java.util.concurrent.CountDownLatch(1)
+                    val starts =
+                        java.util.concurrent.atomic
+                            .AtomicInteger()
+                    val thrown = CompletableDeferred<String>()
+                    // The loop's first pass waits on the connect, then throws: the connect has its share by then.
+                    val loops =
+                        LoopSet(1, stack = testNetStack, starter = { loop, name ->
+                            if (starts.getAndIncrement() == 0) {
+                                loop.port.submit(HeldWork(held))
+                                loop.port.submit(ThrowingWork(planted))
+                                thrown.complete(name)
+                            }
+                            startLoop(loop, name)
+                        })
+                    try {
+                        val failure =
+                            assertFailsWith<CoreLoopsClosed> {
+                                withContext(Dispatchers.IO) { connect(port, loops, wrapIo = { io -> io.also { held.countDown() } }) }
+                            }
+                        assertSame(planted, failure.cause, "the connect names why its loop ended")
+                        val name = thrown.await()
+                        FlightEvidence.release().filterIsInstance<EndedLoop>().single { it.name == name }
+                        FlightEvidence.keep()
+                    } finally {
+                        loops.close()
+                    }
+                }
+            }
+        }
+
     @Test
     fun aConnectionThatEndsLeavesItsLoopAndIsNotPlacedAgainstIt() =
         recordedBlocking {
@@ -604,6 +645,17 @@ class SharedClientLoopTests {
         private val planted: Exception,
     ) : LoopWork() {
         override fun run(port: LoopPort) = throw planted
+
+        override fun gone(end: ConnEnd) = Unit
+    }
+
+    /** Loop work that holds its pass until [released] opens, bounded: what is queued after it runs only then. */
+    private class HeldWork(
+        private val released: java.util.concurrent.CountDownLatch,
+    ) : LoopWork() {
+        override fun run(port: LoopPort) {
+            if (!released.await(10, java.util.concurrent.TimeUnit.SECONDS)) throw AssertionError("the connect never held its share")
+        }
 
         override fun gone(end: ConnEnd) = Unit
     }

@@ -90,7 +90,7 @@ internal sealed interface Raised : OpFailure {
         val reason: RouteProbeFailure,
     ) : Raised
 
-    /** The connect met a loop, or a set of loops, that had stopped, for [end]. */
+    /** The connect's loop, or set of loops, stopped for [end] before its handshake completed. */
     class LoopsClosed(
         val end: LoopEnd,
     ) : Raised
