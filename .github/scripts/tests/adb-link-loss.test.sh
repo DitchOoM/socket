@@ -142,6 +142,7 @@ case "\$1 \${2:-}" in
   "get-state") echo device; exit 0 ;;
   "devices -l") echo "emulator-5554 device"; exit 0 ;;
   "shell fine") echo "fine"; exit 0 ;;
+  "shell slowfine") touch "$tmp/slowfine.started"; while [ ! -e "$tmp/slowfine.go" ]; do sleep 0.1; done; exit 0 ;;
   *) echo "unexpected: \$*" >&2; exit 99 ;;
 esac
 EOF2
@@ -157,7 +158,7 @@ else
   bad "the guard changed what the engine sees" "rc=$rc out=$out err=$(cat "$tmp/err")"
 fi
 
-for _ in 1 2 3 4 5 6 7 8 9 10; do
+for _ in $(seq 60); do
   [ -e "$diag/adb-link-loss-1.txt" ] && grep -q 'adb shell echo ok, traced' "$diag/adb-link-loss-1.txt" && break
   sleep 1
 done
@@ -184,7 +185,7 @@ chmod +x "$tmp/adb2"
 "$tmp/adb2" -s emulator-5554 shell lose >/dev/null 2>&1 &
 "$tmp/adb2" -s emulator-5554 shell lose second >/dev/null 2>&1 &
 wait
-for _ in 1 2 3 4 5 6 7 8 9 10; do
+for _ in $(seq 60); do
   grep -q 'adb shell echo ok, traced' "$diag2/adb-link-loss-1.txt" 2>/dev/null && break
   sleep 1
 done
@@ -195,21 +196,48 @@ else
   bad "the same drop made $captures capture(s), or the second command is missing" "$(head -3 "$diag2"/adb-link-loss-*.txt 2>/dev/null)"
 fi
 
-# A drop after the window is a drop of its own.
+# A drop ends when the link is seen healthy again, not after some seconds: a command that succeeds
+# between two failures closes the first drop, however quickly the second follows.
 diag3="$tmp/diag3"
-sed -e "s#@REAL_ADB@#$tmp/adb.real#" -e "s#@DIAG_DIR@#$diag3#" -e "s#^LINK_LOSS_SAME_S=.*#LINK_LOSS_SAME_S=0#" \
+sed -e "s#@REAL_ADB@#$tmp/adb.real#" -e "s#@DIAG_DIR@#$diag3#" \
   -e "s#@STALL_S@#20#" -e "s#@RETRY_S@#20#" "$guard_src" >"$tmp/adb3"
 chmod +x "$tmp/adb3"
 "$tmp/adb3" -s emulator-5554 shell lose >/dev/null 2>&1
-"$tmp/adb3" -s emulator-5554 shell lose >/dev/null 2>&1
-for _ in 1 2 3 4 5 6 7 8 9 10; do
+"$tmp/adb3" -s emulator-5554 shell lose again >/dev/null 2>&1
+"$tmp/adb3" -s emulator-5554 shell fine >/dev/null 2>&1
+"$tmp/adb3" -s emulator-5554 shell lose later >/dev/null 2>&1
+for _ in $(seq 60); do
   [ -e "$diag3/adb-link-loss-2.txt" ] && break
   sleep 1
 done
-if [ -e "$diag3/adb-link-loss-1.txt" ] && [ -e "$diag3/adb-link-loss-2.txt" ]; then
-  ok "drops outside the window each get a capture"
+if [ -e "$diag3/adb-link-loss-2.txt" ] && grep -q 'shell lose later' "$diag3/adb-link-loss-2.txt" &&
+  grep -q 'also ended with status 255: adb -s emulator-5554 shell lose again' "$diag3/adb-link-loss-1.txt" &&
+  [ ! -e "$diag3/adb-link-loss-3.txt" ]; then
+  ok "a failure after the link was seen healthy is a drop of its own; one before it joins the first"
 else
-  bad "a later drop got no capture of its own" "$(ls "$diag3")"
+  bad "drops were grouped by something other than the link coming back" "$(ls "$diag3")"
+fi
+
+# A command that began before the drop and succeeds after it says nothing about the link now.
+diag4="$tmp/diag4"
+sed -e "s#@REAL_ADB@#$tmp/adb.real#" -e "s#@DIAG_DIR@#$diag4#" \
+  -e "s#@STALL_S@#20#" -e "s#@RETRY_S@#20#" "$guard_src" >"$tmp/adb4"
+chmod +x "$tmp/adb4"
+"$tmp/adb4" -s emulator-5554 shell slowfine >/dev/null 2>&1 &
+slow=$!
+for _ in $(seq 50); do [ -e "$tmp/slowfine.started" ] && break; sleep 0.1; done
+"$tmp/adb4" -s emulator-5554 shell lose >/dev/null 2>&1
+touch "$tmp/slowfine.go"
+wait "$slow"
+"$tmp/adb4" -s emulator-5554 shell lose again >/dev/null 2>&1
+for _ in $(seq 60); do
+  grep -q 'adb shell echo ok, traced' "$diag4/adb-link-loss-1.txt" 2>/dev/null && break
+  sleep 1
+done
+if [ "$(find "$diag4" -name 'adb-link-loss-*.txt' | wc -l | tr -d ' ')" = "1" ]; then
+  ok "a success of a command begun before the drop does not end the drop"
+else
+  bad "a command begun before the drop ended it" "$(ls "$diag4")"
 fi
 
 echo "---"

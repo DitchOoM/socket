@@ -75,7 +75,6 @@ fi
 # background job started before the failing command's status is returned. Every probe is bounded
 # to PROBE_S seconds and its own exit status is written next to its output.
 LINK_LOSS_CAPTURES=3
-LINK_LOSS_SAME_S=3
 PROBE_S=4
 
 PROBE_BYTES=6000
@@ -111,24 +110,41 @@ device_side() {
   probe "device: logcat, every buffer, last 200 lines" "$REAL_ADB" "${global[@]}" logcat -d -b all -t 200
 }
 
-# Opens this drop's capture and prints its path, or adds the command to the capture of the same drop
-# (one opened less than LINK_LOSS_SAME_S seconds ago) and prints nothing. One broken link ends every
-# command riding it at once; each of those is a line in one capture, not a capture of its own.
+# A drop is open from its first failing command until a command that began after it succeeds, so how
+# long a capture takes does not matter. Opens this drop's capture and prints its path, or adds the
+# command to the open drop's capture and prints nothing. One broken link ends every command riding it;
+# each of those is a line in one capture, not a capture of its own.
+LINK_GEN="$DIAG_DIR/.adb-link-loss.gen"  # the number of the newest capture
+LINK_OPEN="$DIAG_DIR/.adb-link-loss.open" # present while that capture's drop has not ended
+
+link_gen() { # the newest capture's number, read without a fork
+  local g=0
+  { read -r g <"$LINK_GEN"; } 2>/dev/null || true
+  echo "${g:-0}"
+}
+
+link_seen_healthy() { # <the newest capture's number when the succeeding command began>
+  [ -e "$LINK_OPEN" ] && [ "$(link_gen)" = "$1" ] && rm -f "$LINK_OPEN"
+  return 0
+}
+
 open_link_loss_capture() { # <exit status> <failed command line>
-  local lock="$DIAG_DIR/.adb-link-loss.lock" at="$DIAG_DIR/.adb-link-loss.at" now last n=1 i report=""
-  for i in $(seq 1 100); do mkdir "$lock" 2>/dev/null && break; sleep 0.05; done
-  now=$(date +%s)
-  last=$(cat "$at" 2>/dev/null || echo 0)
-  if [ $((now - last)) -lt "$LINK_LOSS_SAME_S" ]; then
-    n=$(find "$DIAG_DIR" -maxdepth 1 -name 'adb-link-loss-*.txt' | sed 's/.*-\([0-9]*\)\.txt$/\1/' | sort -n | tail -1)
-    [ -n "$n" ] && echo "also ended with status $1: $2" >>"$DIAG_DIR/adb-link-loss-$n.txt"
-  else
-    while [ -e "$DIAG_DIR/adb-link-loss-$n.txt" ]; do n=$((n + 1)); done
-    if [ "$n" -le "$LINK_LOSS_CAPTURES" ]; then
-      report="$DIAG_DIR/adb-link-loss-$n.txt"
-      { echo "adb ended with status $1: $2"; echo "captured $(date -u +%FT%TZ)"; } >"$report"
-      echo "$now" >"$at"
-    fi
+  local lock="$DIAG_DIR/.adb-link-loss.lock" n i report="" held=no
+  for i in $(seq 1 100); do mkdir "$lock" 2>/dev/null && { held=yes; break; }; sleep 0.05; done
+  n=$(link_gen)
+  # Another command holds the decision: this failure joins the open drop and opens none of its own.
+  if [ "$held" = no ]; then
+    echo "also ended with status $1 while another command held the drop's lock: $2" >>"$DIAG_DIR/adb-link-loss-$n.txt"
+    return 0
+  fi
+  if [ -e "$LINK_OPEN" ]; then
+    echo "also ended with status $1: $2" >>"$DIAG_DIR/adb-link-loss-$n.txt"
+  elif [ $((n + 1)) -le "$LINK_LOSS_CAPTURES" ]; then
+    n=$((n + 1))
+    report="$DIAG_DIR/adb-link-loss-$n.txt"
+    { echo "adb ended with status $1: $2"; echo "captured $(date -u +%FT%TZ)"; } >"$report"
+    echo "$n" >"$LINK_GEN.tmp" && mv -f "$LINK_GEN.tmp" "$LINK_GEN"
+    : >"$LINK_OPEN"
   fi
   rmdir "$lock" 2>/dev/null
   [ -n "$report" ] && echo "$report"
@@ -198,12 +214,13 @@ journal() {
 }
 
 run_journaled() {
-  local caller errf start rc child ms
+  local caller errf start rc child ms gen
   caller=$({ tr -d '\n' <"/proc/$PPID/comm"; } 2>/dev/null || echo '?')
   if ! mkdir -p "$DIAG_DIR" 2>/dev/null || ! errf=$(mktemp 2>/dev/null); then
     exec "$REAL_ADB" "$@"
   fi
   start=$(now_ms)
+  gen=$(link_gen)
   # The trap is in place before adb starts: a signal that lands while this shell still forks (the
   # journal's `date`) would otherwise kill the guard and leave adb running. One that arrives before adb
   # has a pid is passed on as soon as it has one.
@@ -225,6 +242,7 @@ run_journaled() {
   ms=$(($(now_ms) - start))
   if [ "$rc" = "0" ]; then
     journal "end   pid=$child rc=0 ${ms}ms"
+    link_seen_healthy "$gen"
   else
     journal "end   pid=$child rc=$rc ${ms}ms FAILED adb $* | stderr: $(head -c 400 "$errf" | tr '\n' ' ')"
     if [ "$rc" = "255" ]; then
