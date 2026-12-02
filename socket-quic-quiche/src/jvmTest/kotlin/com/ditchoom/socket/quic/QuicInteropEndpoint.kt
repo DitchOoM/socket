@@ -486,7 +486,7 @@ private fun runClient(): Int {
     // be validated on the new path.
     loadQuicheApi()
     awaitNetwork(System.getenv("WAIT_FOR").orEmpty())
-    return recordedBlocking(Dispatchers.IO) { runInteropClient(JvmInteropHost) }
+    return recordedBlocking(Dispatchers.IO) { runInteropClient(JvmInteropHost).also { freeClientConnections() } }
 }
 
 /** Polls `host:port` until it accepts a TCP connection: the simulator is up. Returns at once without one. */
