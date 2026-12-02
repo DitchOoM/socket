@@ -96,9 +96,24 @@ internal sealed interface Armed {
 }
 
 /**
+ * A recorded test's watch, held from before its runner starts until the runner returns: the body arms it, and the runner
+ * still waiting for the body's children keeps it armed, since a hang there leaves the body returned and the test running.
+ */
+internal class WatchHold {
+    private val armed = AtomicReference<Armed>(Armed.NotWatched)
+
+    fun hold(watch: Armed) {
+        armed.store(watch)
+    }
+
+    /** The runner returned: the watch ends, unless it already fired. */
+    fun end() = StallWatch.disarm(armed.exchange(Armed.NotWatched))
+}
+
+/**
  * The stall watch of recorded bodies. The outermost body arms it; a timer thread of its own checks it, and once the body
  * has run past its bound writes its evidence while it still runs, once, without touching the body or its dispatcher.
- * The body's exit disarms it. Lock-free: one slot, swapped by compare-and-set.
+ * The runner's return disarms it ([WatchHold]). Lock-free: one slot, swapped by compare-and-set.
  */
 internal object StallWatch {
     private val slot = AtomicReference<Watch>(Watch.Idle)

@@ -113,7 +113,11 @@ class StallWatchTests {
         }
         val line = manifest.readLines().single()
         assertTrue("\"stalled\":\"+0s\"" in line, line)
-        val jobs = File(directory, "StallWatchTests/aBodyThatReturnedWhileItsChildHangsIsStillWatchedUntilItsScopeEnds.stalled.jobs.txt").readText()
+        val jobs =
+            File(
+                directory,
+                "StallWatchTests/aBodyThatReturnedWhileItsChildHangsIsStillWatchedUntilItsScopeEnds.stalled.jobs.txt",
+            ).readText()
         assertTrue("hung-after-return StandaloneCoroutine Active" in jobs, jobs)
     }
 }

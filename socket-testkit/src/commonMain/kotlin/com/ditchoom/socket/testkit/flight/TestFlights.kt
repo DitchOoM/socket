@@ -205,7 +205,6 @@ class RecordedFailure internal constructor(
 internal sealed interface Entry {
     class Outermost(
         val start: KeepStart,
-        val watch: Armed,
     ) : Entry
 
     data object Nested : Entry
@@ -548,9 +547,10 @@ object TestFlights {
         site: Throwable,
         root: Job,
         trail: ResumeTrail,
+        watch: WatchHold,
         body: () -> T,
     ): T {
-        val entry = enter(StallCapture(site, root, trail))
+        val entry = enter(StallCapture(site, root, trail), watch)
         try {
             return body().also { exit(entry) }
         } catch (failure: Throwable) {
@@ -558,11 +558,15 @@ object TestFlights {
         }
     }
 
-    internal fun enter(capture: StallCapture): Entry =
+    internal fun enter(
+        capture: StallCapture,
+        watch: WatchHold,
+    ): Entry =
         if (open.fetchAndIncrement() == 0) {
             val start = FlightEvidence.keep()
             if (start == KeepStart.Started) begunAt.store(epochMillis())
-            Entry.Outermost(start, StallWatch.arm(capture))
+            watch.hold(StallWatch.arm(capture))
+            Entry.Outermost(start)
         } else {
             Entry.Nested
         }
@@ -572,7 +576,7 @@ object TestFlights {
         when (entry) {
             is Entry.Nested -> Unit
             is Entry.Outermost ->
-                when (entry.start.also { StallWatch.disarm(entry.watch) }) {
+                when (entry.start) {
                     KeepStart.Started -> passed()
                     KeepStart.Joined -> Unit
                 }
@@ -594,10 +598,7 @@ object TestFlights {
         return when (entry) {
             is Entry.Nested -> failure
             // The body's own coroutine is still running here, and so are the ones it launched: this is where a hang shows.
-            is Entry.Outermost -> {
-                StallWatch.disarm(entry.watch)
-                RecordedFailure(failure, failed(nameOf(site), dumpCoroutines(), jobTreeOf(root), trail.dump()))
-            }
+            is Entry.Outermost -> RecordedFailure(failure, failed(nameOf(site), dumpCoroutines(), jobTreeOf(root), trail.dump()))
         }
     }
 
@@ -633,7 +634,12 @@ fun recordedTest(
     installCoroutineProbes()
     val site = Throwable()
     val trail = startResumeTrail()
-    return runTest(context + trail.element) { TestFlights.around(site, coroutineContext.job, trail) { body() } }
+    val watch = WatchHold()
+    try {
+        return runTest(context + trail.element) { TestFlights.around(site, coroutineContext.job, trail, watch) { body() } }
+    } finally {
+        watch.end()
+    }
 }
 
 /** [recordedTest] with runTest's [timeout]. */
@@ -645,7 +651,12 @@ fun recordedTest(
     installCoroutineProbes()
     val site = Throwable()
     val trail = startResumeTrail()
-    return runTest(context + trail.element, timeout) { TestFlights.around(site, coroutineContext.job, trail) { body() } }
+    val watch = WatchHold()
+    try {
+        return runTest(context + trail.element, timeout) { TestFlights.around(site, coroutineContext.job, trail, watch) { body() } }
+    } finally {
+        watch.end()
+    }
 }
 
 /** Every thread's stack, where the platform lists them. */
