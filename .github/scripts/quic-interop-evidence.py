@@ -40,7 +40,9 @@ import collections
 import json
 import os
 import re
+import shutil
 import struct
+import subprocess
 import sys
 
 EXIT_LINE = re.compile(r"\b(client|server|sim) exited with code (\d+)")
@@ -49,6 +51,8 @@ TIME_LIMIT = re.compile(r"took longer than (\d+)s")
 UNANSWERED_PATH_CHALLENGE = re.compile(r"PATH_CHALLENGE without a PATH_RESPONSE: \[(.*)\]")
 NO_PATH_CHALLENGE = re.compile(r"First server packet on new path .* did not contain a PATH_CHALLENGE frame")
 EMPTY_DOWNLOAD = re.compile(r"doesn't match\. Original: \d+ bytes, downloaded: 0 bytes")
+DOWNLOADS_VERIFIED = re.compile(r"Check of downloaded files succeeded\.")
+DOWNLOAD_CHECK_FAILED = re.compile(r"Missing files|File size of .* doesn't match|File contents of .* do not match")
 SIM_DATAGRAM = re.compile(r"\b(Forwarding|Corrupting|Dropping) \d+ bytes [\d.]+:(\d+) -> ([\d.]+):(\d+)")
 SIM_DROPLIST = re.compile(r"\bDropping packet \d+ \(\d+ bytes\) from ([\d.]+)")
 OUR_ADDRESS = {"client": "193.167.0.100", "server": "193.167.100.100"}
@@ -774,7 +778,13 @@ def runner_output(output_txt, side):
                     )
                 m = UNANSWERED_PATH_CHALLENGE.search(line)
                 if m:
-                    runner["unanswered_path_challenges"] = len([c for c in m.group(1).split(",") if c.strip()])
+                    data = sorted({challenge_data(c) for c in m.group(1).split(",") if c.strip()})
+                    runner["unanswered_path_challenges"] = len(data)
+                    runner["unanswered_path_challenge_data"] = data
+                if DOWNLOADS_VERIFIED.search(line):
+                    runner["download_checks_passed"] = runner.get("download_checks_passed", 0) + 1
+                if DOWNLOAD_CHECK_FAILED.search(line):
+                    runner["download_checks_failed"] = runner.get("download_checks_failed", 0) + 1
                 if ONE_RTT_OVERRUN.search(line):
                     runner["one_rtt_overrun"] = True
                 if EMPTY_DOWNLOAD.search(line):
@@ -800,6 +810,60 @@ def runner_output(output_txt, side):
                     migrations.append(summary)
     by_port = lambda seen: sorted(seen.values(), key=lambda d: d["port"])
     return exits, migrations, runner, by_port(to_us), by_port(to_peer), by_port(from_peer), droplist_from_peer
+
+
+def challenge_data(text):
+    """A PATH_CHALLENGE/PATH_RESPONSE's 8 bytes as plain lowercase hex, from the runner's 'e4:ba:...' or tshark's
+    field output with or without separators."""
+    return re.sub(r"[^0-9a-f]", "", text.strip().strip("'\"").lower())
+
+
+def path_frames_of(capture, keylog):
+    """[(source address, "challenge" | "response", data)] of every PATH_CHALLENGE and PATH_RESPONSE tshark decrypts
+    in [capture] with [keylog]; None when tshark is absent or fails."""
+    tshark = shutil.which("tshark")
+    if tshark is None:
+        return None
+    try:
+        done = subprocess.run(
+            [tshark, "-n", "-r", capture, "-o", f"tls.keylog_file:{keylog}", "-d", "udp.port==443,quic",
+             "-Y", "quic.path_challenge.data || quic.path_response.data",
+             "-T", "fields", "-E", "separator=/t", "-E", "aggregator=,",
+             "-e", "ip.src", "-e", "quic.path_challenge.data", "-e", "quic.path_response.data"],
+            capture_output=True, text=True, timeout=600, check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if done.returncode != 0:
+        return None
+    frames = []
+    for line in done.stdout.splitlines():
+        fields = line.split("\t")
+        if len(fields) < 3:
+            continue
+        for kind, values in (("challenge", fields[1]), ("response", fields[2])):
+            frames += [(fields[0], kind, challenge_data(v)) for v in values.split(",") if v.strip()]
+    return frames
+
+
+def wire_path_frames(test_dir, side):
+    """The PATH_CHALLENGE data the peer sent on its side of the link, the challenges of its that reached our side,
+    and the PATH_RESPONSE data we sent; None without both captures, a key log, or tshark."""
+    keylog = next((k for k in (os.path.join(test_dir, r, "keys.log") for r in ("client", "server")) if os.path.exists(k)), None)
+    ours = os.path.join(test_dir, "sim", CAPTURE[side])
+    theirs = os.path.join(test_dir, "sim", CAPTURE["server" if side == "client" else "client"])
+    if keylog is None or not (os.path.exists(ours) and os.path.exists(theirs)):
+        return None
+    on_ours, on_theirs = path_frames_of(ours, keylog), path_frames_of(theirs, keylog)
+    if on_ours is None or on_theirs is None:
+        return None
+    # On its own side of the link the peer's address is its own; on ours, everything not from us is the peer's
+    # (the simulator rewrites the rebinding endpoint's address on the far side).
+    return {
+        "peer_sent_challenges": sorted({d for src, kind, d in on_theirs if kind == "challenge" and src == PEER_ADDRESS[side]}),
+        "challenges_reached_us": sorted({d for src, kind, d in on_ours if kind == "challenge" and src != OUR_ADDRESS[side]}),
+        "our_responses": sorted({d for src, kind, d in on_ours if kind == "response" and src == OUR_ADDRESS[side]}),
+    }
 
 
 def timer_and_wire(path, side, captures, gave_up):
@@ -863,6 +927,9 @@ def evidence(logs, direction, peer):
             "sim_droplist_from_peer": droplist_from_peer,
             "peer_unanswered_requests": unanswered,
         }
+        path_frames = wire_path_frames(test_dir, side)
+        if path_frames is not None:
+            tests[test]["wire_path_frames"] = path_frames
         resumed = resumed_client_losses(os.path.join(test_dir, "output.txt")) if side == "server" else []
         if resumed:
             tests[test]["peer_resumed_connections"] = resumed

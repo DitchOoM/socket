@@ -282,11 +282,19 @@
       "multiplexing": "pass",
       "rebind-addr": {
         "flaky": {
-          "why": "peer and simulator: at the address rebind lsquic sends one PATH_CHALLENGE to the new address and keeps sending to the old one, which the simulator drops as an unknown binding; the simulator's full 25-packet queue drops that challenge in front of lsquic's in-flight data, lsquic never repeats it, so it answers our client's on-time probes from the new address only at the old one until our idle timeout (run 46669779684, attempt 1 and retry: one 44-byte datagram to the new address in the server-side capture, none in the client-side one; repeat 2, whose challenge was delivered 63 ms later, passed)",
+          "why": "peer and simulator: at an address rebinding lsquic sends one PATH_CHALLENGE to the new address, keeps sending to the old one, which the simulator drops as an unknown binding, and never repeats the challenge; the simulator's full 25-packet queue can drop it (in the server-side capture, not in the client-side one). Then either lsquic answers our client's on-time probes from the new address only at the old one until our idle timeout (run 46669779684, attempt 1 and retry; repeat 2, whose challenge was delivered 63 ms later, passed), or it validates the path a later probe of ours arrives on, the transfer finishes, and the runner fails the test for the lost challenge alone (run 46800469127: challenge e4baa78cd2f81de2 sent at 0.3 s, lsquic sent us nothing until our probe at 9.8 s, all six challenges that reached us answered, our client exited 0)",
           "signature": {
-            "kind": "peer-packets-lost-while-we-probed-on-time",
-            "ended_by": "our-idle-timeout",
-            "idle_s": 30
+            "kind": "any-of",
+            "signatures": [
+              {
+                "kind": "peer-packets-lost-while-we-probed-on-time",
+                "ended_by": "our-idle-timeout",
+                "idle_s": 30
+              },
+              {
+                "kind": "peer-challenge-lost-before-us"
+              }
+            ]
           }
         }
       },
