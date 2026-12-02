@@ -12,7 +12,6 @@ import com.ditchoom.socket.quic.DatagramReceive
 import com.ditchoom.socket.quic.HandshakeHold
 import com.ditchoom.socket.quic.HandshakeHoldApi
 import com.ditchoom.socket.quic.MigrationPolicy
-import com.ditchoom.socket.quic.QuicConnectionState
 import com.ditchoom.socket.quic.QuicEarlyDataOutcome
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicIncomingStream
@@ -91,7 +90,7 @@ class CoreEarlyEdgeTests {
     private data class SeenDatagram(
         val payload: String,
         val heldAtArrival: Boolean,
-        val state: QuicConnectionState,
+        val state: ConnectionPhase,
     )
 
     @Test
@@ -148,7 +147,7 @@ class CoreEarlyEdgeTests {
                         val late = withTimeout(STEP) { seen.receive() }
                         assertEquals(EARLY_PAYLOAD, late.payload)
                         assertTrue(!late.heldAtArrival, "delivered only once the client's Finished was let through. Saw $late")
-                        assertIs<QuicConnectionState.Established>(late.state, "delivered once the handshake completed. Saw $late")
+                        assertIs<ConnectionPhase.Established>(late.state, "delivered once the handshake completed. Saw $late")
                     } finally {
                         client.connection.close(QuicError.NoError)
                     }
@@ -166,7 +165,7 @@ class CoreEarlyEdgeTests {
                     certificate.withPemFiles { clientTls ->
                         val trusting = { api: QuicheApi -> TrustingApi(api, clientTls.certChainPath) }
                         withHeldServer(serverOptions.copy(verifyPeer = true), trusting) { server, hold ->
-                            val started = Channel<Pair<QuicConnectionState, QuicPeerLeaf>>(Channel.UNLIMITED)
+                            val started = Channel<Pair<ConnectionPhase, QuicPeerLeaf>>(Channel.UNLIMITED)
                             val serving =
                                 serve(server) {
                                     started.send(state.value to settledPublic().handshake.peerLeaf)
@@ -177,7 +176,7 @@ class CoreEarlyEdgeTests {
                                 // The client stays open until its server's handler saw it, so the handler reads it Established.
                                 val (ticket, handedOver) = openedUntil(server.port, presenting) { withTimeout(STEP) { started.receive() } }
                                 val (fullState, fullLeaf) = handedOver
-                                assertIs<QuicConnectionState.Established>(fullState)
+                                assertIs<ConnectionPhase.Established>(fullState)
                                 val full = assertIs<QuicPeerLeaf.Presented>(fullLeaf, "a full handshake reads the client's leaf")
                                 assertEquals(certificate.hash, full.sha256)
                                 hold.holdHandshakes()
@@ -189,7 +188,7 @@ class CoreEarlyEdgeTests {
                                         "0-RTT must be accepted",
                                     )
                                     val (state, leaf) = withTimeout(STEP) { started.receive() }
-                                    assertEquals(QuicConnectionState.Handshaking, state, "handed over at 0-RTT")
+                                    assertEquals(ConnectionPhase.Handshaking, state, "handed over at 0-RTT")
                                     assertTrue(hold.holding)
                                     val early = assertIs<QuicPeerLeaf.Presented>(leaf, "the resumed session carries the client's leaf")
                                     assertEquals(full.sha256, early.sha256, "the same leaf as the full handshake read")
@@ -212,7 +211,7 @@ class CoreEarlyEdgeTests {
             withTimeout(60.seconds) {
                 val defaults = QuicOptions(alpnProtocols = listOf(PROTOCOL), enableEarlyData = true)
                 withHeldServer(defaults) { server, hold ->
-                    val started = Channel<Pair<QuicConnectionState, QuicPeerLeaf>>(Channel.UNLIMITED)
+                    val started = Channel<Pair<ConnectionPhase, QuicPeerLeaf>>(Channel.UNLIMITED)
                     val serving =
                         serve(server) {
                             started.send(state.value to settledPublic().handshake.peerLeaf)
@@ -225,7 +224,7 @@ class CoreEarlyEdgeTests {
                         val client = earlyConnect(server.port, ticket, platformQuicheApi()) { openEarlyStream() }
                         try {
                             val (state, leaf) = withTimeout(STEP) { started.receive() }
-                            assertEquals(QuicConnectionState.Handshaking, state, "handed over at 0-RTT")
+                            assertEquals(ConnectionPhase.Handshaking, state, "handed over at 0-RTT")
                             assertTrue(hold.holding)
                             assertIs<QuicPeerLeaf.NotPresented>(leaf, "the client presented no certificate")
                             hold.release()

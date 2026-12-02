@@ -157,7 +157,7 @@ Each `TraceEvent` is either a replayable **input** or an observed **observation*
 | `DgramOut` | `DGRAM_OUT` | observation | datagram sent (len, path, hex) |
 | `DgramIn` | `DGRAM_IN` | input | datagram received (len, path, hex) |
 | `DgramOverwritten` | `DGRAM_IN_OVERWRITTEN` / `DGRAM_OUT_OVERWRITTEN` | observation | a datagram the core's flight recorder recorded whose payload its shared payload memory overwrote before the trace was written (len, path; no hex) |
-| `State` | `STATE` | observation | `QuicConnectionState` transition (**qualified** class name + detail) |
+| `State` | `STATE` | observation | connection phase change (**qualified** class name + detail) |
 | `PathState` | `PATH_STATE` | observation | migration phase + local host/port |
 | `Error` | `ERROR` | input | typed error (**qualified** class name + message) |
 | `Stats` | `STATS` | observation | quiche path-stats snapshot |
@@ -191,7 +191,7 @@ never `simpleName`. That's what makes the next section work.
 
 On a minified release build (R8 on Android, or ProGuard/R8 over a JVM app), the class names in
 `STATE` and `ERROR` are renamed — a trace line reads `STATE a.b.c` instead of
-`STATE …QuicConnectionState.Established`. There are **no keep-rules to add**: capture uses qualified
+`STATE …ConnectionPhase.Established`. There are **no keep-rules to add**: capture uses qualified
 names precisely so the rename is reversible after the fact, the way a crash reporter symbolicates a
 stack trace. You just need to keep the build's `mapping.txt`.
 

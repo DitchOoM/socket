@@ -60,8 +60,7 @@ sealed interface QuicCloseLinger {
      *
      * The connection keeps running while it lingers: quiche's loss timers stay armed on the driver
      * loop, so a dropped reply datagram is retransmitted exactly as it would be mid-session. The wait
-     * ends the moment the connection reaches
-     * [com.ditchoom.socket.quic.QuicConnectionState.Closed] — in practice the peer's own
+     * ends the moment the connection closes — in practice the peer's own
      * CONNECTION_CLOSE, which is the end-to-end evidence that it read what we sent (a peer that has
      * the reply stops needing us and says so), or an idle timeout.
      *

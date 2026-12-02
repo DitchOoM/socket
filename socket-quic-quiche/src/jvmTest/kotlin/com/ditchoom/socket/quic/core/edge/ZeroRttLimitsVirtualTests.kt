@@ -5,7 +5,6 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.managed
 import com.ditchoom.socket.quic.IncomingStreams
-import com.ditchoom.socket.quic.QuicConnectionState
 import com.ditchoom.socket.quic.QuicEarlyDataOutcome
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicResumption
@@ -72,7 +71,7 @@ class ZeroRttLimitsVirtualTests {
                 }
             val client = pair.reconnect(options(reachedUnder).copy(resumption = resumption))
             launch { runCatching { client.connection.runEarlyData(resumption, client.offer) { client.connection.established() } } }
-            pair.runUntil(within = 5.seconds) { client.connection.state.value is QuicConnectionState.Established }
+            pair.runUntil(within = 5.seconds) { client.connection.state.value is ConnectionPhase.Established }
             outcome = client.connection.resumption
         }
         return outcome

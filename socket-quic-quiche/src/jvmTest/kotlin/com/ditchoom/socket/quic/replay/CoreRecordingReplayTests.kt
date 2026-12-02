@@ -432,7 +432,7 @@ class CoreRecordingReplayTests {
     fun aClientRecordingHasItsCloseOnlyOnceItRecordsClosing() {
         val ack = TraceEvent.DgramOut(1.milliseconds, 39, null, "aa")
         val close = TraceEvent.DgramOut(2.milliseconds, 38, null, "bb")
-        val closing = TraceEvent.State(3.milliseconds, "com.ditchoom.socket.quic.QuicConnectionState.Closed", "local: NoError (0x0)")
+        val closing = TraceEvent.State(3.milliseconds, "com.ditchoom.socket.quic.core.edge.ConnectionPhase.Closed", "local: NoError (0x0)")
         assertIs<RecordedClose.NotYet>(RecordedClose.of(listOf(ack)), "only an acknowledgement is recorded")
         assertIs<RecordedClose.NotYet>(RecordedClose.of(listOf(ack, close)), "the close is recorded before the state")
         assertEquals("bb", assertIs<RecordedClose.Sent>(RecordedClose.of(listOf(ack, close, closing))).hex)

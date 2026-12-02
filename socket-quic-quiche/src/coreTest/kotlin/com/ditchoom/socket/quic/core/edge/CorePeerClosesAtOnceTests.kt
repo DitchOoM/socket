@@ -8,7 +8,6 @@ import com.ditchoom.socket.quic.PeerCertificate
 import com.ditchoom.socket.quic.PlatformChainTrust
 import com.ditchoom.socket.quic.QuicCloseException
 import com.ditchoom.socket.quic.QuicCloseReason
-import com.ditchoom.socket.quic.QuicConnectionState
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicFullHandshakeReason
 import com.ditchoom.socket.quic.QuicResumption
@@ -60,7 +59,7 @@ class CorePeerClosesAtOnceTests {
                 withMintedCoreServer(served, onConnection = { it.close(QuicError.ApplicationError(APP_CODE)) }) { port ->
                     val pinned = coreTestOptions.copy(serverCertificateHashes = listOf(served.hash))
                     val connection = connectCore(port, loops = loops, options = pinned).connection
-                    withTimeout(10.seconds) { connection.state.first { it is QuicConnectionState.Closed } }
+                    withTimeout(10.seconds) { connection.state.first { it is ConnectionPhase.Closed } }
                     val opened = assertFailsWith<QuicCloseException> { connection.openStream() }
                     assertEquals<QuicCloseReason>(QuicCloseReason.ByPeer(QuicError.ApplicationError(APP_CODE)), opened.closeReason)
                     val accepted = assertFailsWith<QuicCloseException> { connection.acceptStream() }

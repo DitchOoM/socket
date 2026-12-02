@@ -5,7 +5,6 @@ import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.socket.quic.QuicCloseCircumstance
 import com.ditchoom.socket.quic.QuicCloseException
 import com.ditchoom.socket.quic.QuicCloseReason
-import com.ditchoom.socket.quic.QuicConnectionState
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.testing.testNetStack
@@ -228,7 +227,7 @@ class CoreCloseTests {
             } catch (closed: QuicCloseException) {
                 closed
             }
-        return Failure(name, thrown.closeReason, thrown.circumstance, connection.state.value is QuicConnectionState.Closed)
+        return Failure(name, thrown.closeReason, thrown.circumstance, connection.state.value is ConnectionPhase.Closed)
     }
 
     private companion object {

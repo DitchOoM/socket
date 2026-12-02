@@ -1997,60 +1997,6 @@ sealed interface com.ditchoom.socket.quic/QuicConnectionLife { // com.ditchoom.s
     }
 }
 
-sealed interface com.ditchoom.socket.quic/QuicConnectionState { // com.ditchoom.socket.quic/QuicConnectionState|null[0]
-    final class Closed : com.ditchoom.socket.quic/QuicConnectionState { // com.ditchoom.socket.quic/QuicConnectionState.Closed|null[0]
-        constructor <init>(com.ditchoom.socket.quic/QuicCloseReason) // com.ditchoom.socket.quic/QuicConnectionState.Closed.<init>|<init>(com.ditchoom.socket.quic.QuicCloseReason){}[0]
-        constructor <init>(com.ditchoom.socket.quic/QuicError?) // com.ditchoom.socket.quic/QuicConnectionState.Closed.<init>|<init>(com.ditchoom.socket.quic.QuicError?){}[0]
-
-        final val error // com.ditchoom.socket.quic/QuicConnectionState.Closed.error|{}error[0]
-            final fun <get-error>(): com.ditchoom.socket.quic/QuicError? // com.ditchoom.socket.quic/QuicConnectionState.Closed.error.<get-error>|<get-error>(){}[0]
-        final val isCleanShutdown // com.ditchoom.socket.quic/QuicConnectionState.Closed.isCleanShutdown|{}isCleanShutdown[0]
-            final fun <get-isCleanShutdown>(): kotlin/Boolean // com.ditchoom.socket.quic/QuicConnectionState.Closed.isCleanShutdown.<get-isCleanShutdown>|<get-isCleanShutdown>(){}[0]
-        final val reason // com.ditchoom.socket.quic/QuicConnectionState.Closed.reason|{}reason[0]
-            final fun <get-reason>(): com.ditchoom.socket.quic/QuicCloseReason // com.ditchoom.socket.quic/QuicConnectionState.Closed.reason.<get-reason>|<get-reason>(){}[0]
-
-        final fun component1(): com.ditchoom.socket.quic/QuicCloseReason // com.ditchoom.socket.quic/QuicConnectionState.Closed.component1|component1(){}[0]
-        final fun copy(com.ditchoom.socket.quic/QuicCloseReason = ...): com.ditchoom.socket.quic/QuicConnectionState.Closed // com.ditchoom.socket.quic/QuicConnectionState.Closed.copy|copy(com.ditchoom.socket.quic.QuicCloseReason){}[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/QuicConnectionState.Closed.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/QuicConnectionState.Closed.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuicConnectionState.Closed.toString|toString(){}[0]
-    }
-
-    final class Established : com.ditchoom.socket.quic/QuicConnectionState { // com.ditchoom.socket.quic/QuicConnectionState.Established|null[0]
-        constructor <init>(kotlin/String, com.ditchoom.socket.quic/QuicResumptionOutcome = ...) // com.ditchoom.socket.quic/QuicConnectionState.Established.<init>|<init>(kotlin.String;com.ditchoom.socket.quic.QuicResumptionOutcome){}[0]
-
-        final val negotiatedAlpn // com.ditchoom.socket.quic/QuicConnectionState.Established.negotiatedAlpn|{}negotiatedAlpn[0]
-            final fun <get-negotiatedAlpn>(): kotlin/String // com.ditchoom.socket.quic/QuicConnectionState.Established.negotiatedAlpn.<get-negotiatedAlpn>|<get-negotiatedAlpn>(){}[0]
-        final val resumption // com.ditchoom.socket.quic/QuicConnectionState.Established.resumption|{}resumption[0]
-            final fun <get-resumption>(): com.ditchoom.socket.quic/QuicResumptionOutcome // com.ditchoom.socket.quic/QuicConnectionState.Established.resumption.<get-resumption>|<get-resumption>(){}[0]
-
-        final fun component1(): kotlin/String // com.ditchoom.socket.quic/QuicConnectionState.Established.component1|component1(){}[0]
-        final fun component2(): com.ditchoom.socket.quic/QuicResumptionOutcome // com.ditchoom.socket.quic/QuicConnectionState.Established.component2|component2(){}[0]
-        final fun copy(kotlin/String = ..., com.ditchoom.socket.quic/QuicResumptionOutcome = ...): com.ditchoom.socket.quic/QuicConnectionState.Established // com.ditchoom.socket.quic/QuicConnectionState.Established.copy|copy(kotlin.String;com.ditchoom.socket.quic.QuicResumptionOutcome){}[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/QuicConnectionState.Established.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/QuicConnectionState.Established.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuicConnectionState.Established.toString|toString(){}[0]
-    }
-
-    final object Draining : com.ditchoom.socket.quic/QuicConnectionState { // com.ditchoom.socket.quic/QuicConnectionState.Draining|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/QuicConnectionState.Draining.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/QuicConnectionState.Draining.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuicConnectionState.Draining.toString|toString(){}[0]
-    }
-
-    final object Handshaking : com.ditchoom.socket.quic/QuicConnectionState { // com.ditchoom.socket.quic/QuicConnectionState.Handshaking|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/QuicConnectionState.Handshaking.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/QuicConnectionState.Handshaking.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuicConnectionState.Handshaking.toString|toString(){}[0]
-    }
-
-    final object Idle : com.ditchoom.socket.quic/QuicConnectionState { // com.ditchoom.socket.quic/QuicConnectionState.Idle|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/QuicConnectionState.Idle.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/QuicConnectionState.Idle.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuicConnectionState.Idle.toString|toString(){}[0]
-    }
-}
-
 sealed interface com.ditchoom.socket.quic/QuicEarlyDataChange { // com.ditchoom.socket.quic/QuicEarlyDataChange|null[0]
     final class ApplicationProtocol : com.ditchoom.socket.quic/QuicEarlyDataChange { // com.ditchoom.socket.quic/QuicEarlyDataChange.ApplicationProtocol|null[0]
         constructor <init>(kotlin/String, kotlin/String) // com.ditchoom.socket.quic/QuicEarlyDataChange.ApplicationProtocol.<init>|<init>(kotlin.String;kotlin.String){}[0]

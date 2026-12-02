@@ -45,7 +45,7 @@ class ResumedStreamLimitsVirtualTests {
             val ticket = assertIs<QuicSessionTicketState.Issued>(QuicSessionMemory.Process.take(firstKey)).ticket
             QuicSessionMemory.Process.keep(QuicSessionKey.of("localhost", pair.server.port, options(uni = 1)), ticket)
             val client = pair.reconnect(options(uni = 1)).connection
-            pair.runUntil { client.state.value is com.ditchoom.socket.quic.QuicConnectionState.Established }
+            pair.runUntil { client.state.value is com.ditchoom.socket.quic.core.edge.ConnectionPhase.Established }
             pair.runFor(pair.oneWay * 4)
 
             var first = false

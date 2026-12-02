@@ -8,7 +8,6 @@ import com.ditchoom.socket.quic.QuicAbortCodes
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicCloseCircumstance
 import com.ditchoom.socket.quic.QuicConnectionEnd
-import com.ditchoom.socket.quic.QuicConnectionState
 import com.ditchoom.socket.quic.QuicReceiveStream
 import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.QuicStreamId
@@ -155,10 +154,8 @@ internal class CoreReceiveStream(
                             }
                         is EdgeEnd.Open ->
                             when (connection.state.value) {
-                                is QuicConnectionState.Established -> now
-                                is QuicConnectionState.Idle, is QuicConnectionState.Handshaking, is QuicConnectionState.Draining,
-                                is QuicConnectionState.Closed,
-                                -> return StreamReceive.NotReceiving.NotReplaySafe
+                                is ConnectionPhase.Established -> now
+                                is ConnectionPhase.Handshaking, is ConnectionPhase.Closed -> return StreamReceive.NotReceiving.NotReplaySafe
                             }
                     }
                 is Reading.Open, is Reading.Reads -> now
@@ -226,7 +223,7 @@ internal class CoreReceiveStream(
 
     /** How the connection stands once the handshake an early stream waits for completed, or the connection ended. */
     private suspend fun confirmed(): EdgeEnd {
-        connection.state.first { it is QuicConnectionState.Established || it is QuicConnectionState.Closed }
+        connection.state.first { it !is ConnectionPhase.Handshaking }
         return connection.end()
     }
 

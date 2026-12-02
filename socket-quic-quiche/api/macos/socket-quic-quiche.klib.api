@@ -762,7 +762,6 @@ final class com.ditchoom.socket.quic.trace/QuicTraceRecorder { // com.ditchoom.s
     constructor <init>(com.ditchoom.socket.testkit.trace/TraceSink, kotlin.time/TimeMark = ...) // com.ditchoom.socket.quic.trace/QuicTraceRecorder.<init>|<init>(com.ditchoom.socket.testkit.trace.TraceSink;kotlin.time.TimeMark){}[0]
 
     final fun closeError(com.ditchoom.socket.quic/QuicError) // com.ditchoom.socket.quic.trace/QuicTraceRecorder.closeError|closeError(com.ditchoom.socket.quic.QuicError){}[0]
-    final fun connectionState(com.ditchoom.socket.quic/QuicConnectionState) // com.ditchoom.socket.quic.trace/QuicTraceRecorder.connectionState|connectionState(com.ditchoom.socket.quic.QuicConnectionState){}[0]
     final fun drop(kotlin/Throwable) // com.ditchoom.socket.quic.trace/QuicTraceRecorder.drop|drop(kotlin.Throwable){}[0]
     final fun error(kotlin/Throwable) // com.ditchoom.socket.quic.trace/QuicTraceRecorder.error|error(kotlin.Throwable){}[0]
     final fun livenessResult(com.ditchoom.socket.transport/Liveness.Result) // com.ditchoom.socket.quic.trace/QuicTraceRecorder.livenessResult|livenessResult(com.ditchoom.socket.transport.Liveness.Result){}[0]

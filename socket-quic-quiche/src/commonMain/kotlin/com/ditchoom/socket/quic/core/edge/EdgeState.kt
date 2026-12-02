@@ -9,7 +9,6 @@ import com.ditchoom.socket.quic.HandlerStart
 import com.ditchoom.socket.quic.HandshakeRecord
 import com.ditchoom.socket.quic.NetworkAtClose
 import com.ditchoom.socket.quic.QuicCloseCircumstance
-import com.ditchoom.socket.quic.QuicConnectionState
 import com.ditchoom.socket.quic.QuicSessionTicket
 import com.ditchoom.socket.quic.QuicSessionTicketState
 import com.ditchoom.socket.quic.QuicStreamId
@@ -82,7 +81,7 @@ internal class EdgeState(
     ticketWait: TicketWait = TicketWait.None,
 ) : ConnSink {
     private val endCell = AtomicReference<EdgeEnd>(EdgeEnd.Open)
-    val state = MutableStateFlow<QuicConnectionState>(QuicConnectionState.Handshaking)
+    val state = MutableStateFlow<ConnectionPhase>(ConnectionPhase.Handshaking)
 
     /** The streams the peer opened, oldest first, by kind. */
     val incoming = IncomingQueues()
@@ -131,7 +130,7 @@ internal class EdgeState(
             is ChainHome.Kept -> home.chain.keep(report.chain)
         }
         settled(facts)
-        publish(QuicConnectionState.Established(facts.alpn, facts.resumption))
+        publish(ConnectionPhase.Established(facts.alpn, facts.resumption))
         start.value = HandlerStart.Now
     }
 
@@ -160,10 +159,8 @@ internal class EdgeState(
     ) {
         val protocol =
             when (val now = state.value) {
-                is QuicConnectionState.Established -> now.negotiatedAlpn
-                is QuicConnectionState.Idle, is QuicConnectionState.Handshaking, is QuicConnectionState.Draining,
-                is QuicConnectionState.Closed,
-                -> return
+                is ConnectionPhase.Established -> now.negotiatedAlpn
+                is ConnectionPhase.Handshaking, is ConnectionPhase.Closed -> return
             }
         if (protocol.isEmpty()) return
         val serialized = bytes.owner
@@ -213,7 +210,7 @@ internal class EdgeState(
         // A caller that took its bytes before the line above found nothing to leave yet: it leaves here.
         inHand.forEachTaken(::returned)
         val reason = closeReasonOf(end)
-        publish(QuicConnectionState.Closed(reason))
+        publish(ConnectionPhase.Closed(reason))
         start.compareAndSet(HandlerStart.NotYet, startAtEnd(handshake))
         wake(ended)
     }
@@ -278,7 +275,7 @@ internal class EdgeState(
             is HandshakeFate.NotCompleted -> HandlerStart.Never
         }
 
-    private fun publish(now: QuicConnectionState) {
+    private fun publish(now: ConnectionPhase) {
         state.value = now
         capture.record { it.connectionState(now) }
     }

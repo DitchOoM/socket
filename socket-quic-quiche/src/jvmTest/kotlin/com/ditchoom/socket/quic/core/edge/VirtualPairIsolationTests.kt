@@ -1,6 +1,5 @@
 package com.ditchoom.socket.quic.core.edge
 
-import com.ditchoom.socket.quic.QuicConnectionState
 import com.ditchoom.socket.quic.QuicFullHandshakeReason
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicResumptionOutcome
@@ -30,7 +29,7 @@ class VirtualPairIsolationTests {
             // Another test's ticket for the port the new server took.
             QuicSessionMemory.Process.keep(QuicSessionKey.of("localhost", pair.server.port, options), ticket)
             val client = pair.reconnect(options).connection
-            pair.runUntil { client.state.value is QuicConnectionState.Established }
+            pair.runUntil { client.state.value is ConnectionPhase.Established }
             assertEquals(QuicResumptionOutcome.FullHandshake(QuicFullHandshakeReason.NoTicketOffered), client.resumption)
         }
 }

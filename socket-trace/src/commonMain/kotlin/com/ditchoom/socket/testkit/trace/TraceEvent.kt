@@ -108,7 +108,7 @@ enum class TraceSilencePhase { None, Building, Declared }
  *    seams, and the round-trip bar holds exactly.
  *  - **Observations** ([DgramOut], [State], [PathState], [Stats]) are the golden trajectory —
  *    never injected, only compared. [State]/[PathState] deliberately carry the *rendered* state
- *    (name + detail strings), not the sealed `QuicConnectionState`, because replay asserts them
+ *    (name + detail strings), not the sealed phase type, because replay asserts them
  *    structurally (Tier A: a stub cannot re-decrypt field ciphertext, so byte-exact state equality
  *    is not the contract — trajectory shape is).
  *
@@ -189,8 +189,8 @@ sealed interface TraceEvent {
     }
 
     /**
-     * A `QuicConnectionState` transition. [name] is the state's **qualified** class name
-     * (`…QuicConnectionState.Handshaking`, `.Established`, `.Closed`, …); [detail] carries the
+     * A connection's phase change. [name] is the phase's **qualified** class name
+     * (`…ConnectionPhase.Handshaking`, `.Established`, `.Closed`); [detail] carries the
      * state's payload rendered one-line (negotiated ALPN, typed close reason via
      * `QuicError.describe()`), or `null`. Observation.
      */

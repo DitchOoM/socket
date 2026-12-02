@@ -196,9 +196,6 @@ HSPLcom/ditchoom/socket/quic/EnvironmentSetting$Unset;->equals(Ljava/lang/Object
 HSPLcom/ditchoom/socket/quic/FirstFlight$Immediate;-><clinit>()V
 HSPLcom/ditchoom/socket/quic/FirstFlight$Immediate;-><init>()V
 HSPLcom/ditchoom/socket/quic/FirstFlight$Immediate;->equals(Ljava/lang/Object;)Z
-HSPLcom/ditchoom/socket/quic/HandlerStart$Companion;-><clinit>()V
-HSPLcom/ditchoom/socket/quic/HandlerStart$Companion;-><init>()V
-HSPLcom/ditchoom/socket/quic/HandlerStart$Companion;->of(Lcom/ditchoom/socket/quic/QuicConnectionState;Lcom/ditchoom/socket/quic/EarlyDataAcceptance;)Lcom/ditchoom/socket/quic/HandlerStart;
 HSPLcom/ditchoom/socket/quic/HandlerStart$NotYet;-><clinit>()V
 HSPLcom/ditchoom/socket/quic/HandlerStart$NotYet;-><init>()V
 HSPLcom/ditchoom/socket/quic/HandlerStart$Now;-><clinit>()V
@@ -444,7 +441,6 @@ HSPLcom/ditchoom/socket/quic/QuicheDriver$awaitEstablished$1;-><init>(Lcom/ditch
 HSPLcom/ditchoom/socket/quic/QuicheDriver$awaitEstablished$1;->invokeSuspend(Ljava/lang/Object;)Ljava/lang/Object;
 HSPLcom/ditchoom/socket/quic/QuicheDriver$awaitEstablished$settled$1$1$1;-><init>(Lkotlin/coroutines/Continuation;)V
 HSPLcom/ditchoom/socket/quic/QuicheDriver$awaitEstablished$settled$1$1$1;->create(Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Lkotlin/coroutines/Continuation;
-HSPLcom/ditchoom/socket/quic/QuicheDriver$awaitEstablished$settled$1$1$1;->invoke(Lcom/ditchoom/socket/quic/QuicConnectionState;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 HSPLcom/ditchoom/socket/quic/QuicheDriver$awaitEstablished$settled$1$1$1;->invoke(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
 HSPLcom/ditchoom/socket/quic/QuicheDriver$awaitEstablished$settled$1$1$1;->invokeSuspend(Ljava/lang/Object;)Ljava/lang/Object;
 HSPLcom/ditchoom/socket/quic/QuicheDriver$awaitEstablished$settled$1$1;-><init>(Lcom/ditchoom/socket/quic/QuicheDriver;Lkotlin/coroutines/Continuation;)V
@@ -734,7 +730,6 @@ HSPLcom/ditchoom/socket/quic/SharedQuicheServer$connections$2$1$invokeSuspend$$i
 HSPLcom/ditchoom/socket/quic/SharedQuicheServer$connections$2$1$invokeSuspend$$inlined$filterIsInstance$1;-><init>(Lkotlinx/coroutines/flow/Flow;)V
 HSPLcom/ditchoom/socket/quic/SharedQuicheServer$connections$2$1$invokeSuspend$$inlined$filterIsInstance$1;->collect(Lkotlinx/coroutines/flow/FlowCollector;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 HSPLcom/ditchoom/socket/quic/SharedQuicheServer$connections$2$1$start$1;-><init>(Ljava/lang/Object;)V
-HSPLcom/ditchoom/socket/quic/SharedQuicheServer$connections$2$1$start$1;->invoke(Lcom/ditchoom/socket/quic/QuicConnectionState;Lcom/ditchoom/socket/quic/EarlyDataAcceptance;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 HSPLcom/ditchoom/socket/quic/SharedQuicheServer$connections$2$1$start$1;->invoke(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
 HSPLcom/ditchoom/socket/quic/SharedQuicheServer$connections$2$1;-><init>(Lcom/ditchoom/socket/quic/QuicheDriver;Lcom/ditchoom/socket/quic/SharedQuicheServer;Lcom/ditchoom/socket/quic/AcceptedConnection;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)V
 HSPLcom/ditchoom/socket/quic/SharedQuicheServer$connections$2$1;->create(Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Lkotlin/coroutines/Continuation;
@@ -943,7 +938,6 @@ Lcom/ditchoom/socket/quic/EnvironmentSetting;
 Lcom/ditchoom/socket/quic/FirstFlight$HeldForEarlyData;
 Lcom/ditchoom/socket/quic/FirstFlight$Immediate;
 Lcom/ditchoom/socket/quic/FirstFlight;
-Lcom/ditchoom/socket/quic/HandlerStart$Companion;
 Lcom/ditchoom/socket/quic/HandlerStart$Decided;
 Lcom/ditchoom/socket/quic/HandlerStart$NotYet;
 Lcom/ditchoom/socket/quic/HandlerStart$Now;

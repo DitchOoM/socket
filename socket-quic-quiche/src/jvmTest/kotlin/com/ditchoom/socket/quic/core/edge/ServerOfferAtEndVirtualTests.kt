@@ -1,6 +1,5 @@
 package com.ditchoom.socket.quic.core.edge
 
-import com.ditchoom.socket.quic.QuicConnectionState
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicheApi
@@ -31,7 +30,7 @@ class ServerOfferAtEndVirtualTests {
             pair.runUntil { pair.heldFrom(End.Server) > 0 }
             pair.hold(End.Client)
             pair.release(End.Server)
-            pair.runUntil { pair.client.connection.state.value is QuicConnectionState.Established }
+            pair.runUntil { pair.client.connection.state.value is ConnectionPhase.Established }
             val finished = pair.heldFrom(End.Client)
             pair.client.connection.closeNow(QuicError.NoError)
             pair.runUntil { pair.heldFrom(End.Client) > finished }

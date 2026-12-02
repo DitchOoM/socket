@@ -13,7 +13,6 @@ import com.ditchoom.socket.quic.MigrationPolicy
 import com.ditchoom.socket.quic.QuicByteStream
 import com.ditchoom.socket.quic.QuicCloseException
 import com.ditchoom.socket.quic.QuicConnection
-import com.ditchoom.socket.quic.QuicConnectionState
 import com.ditchoom.socket.quic.QuicEarlyDataOutcome
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicOptions
@@ -81,10 +80,10 @@ class CoreEarlyDataServerTests {
 
     /** What the server handler saw on one connection. */
     private data class Seen(
-        val stateAtStart: QuicConnectionState,
+        val stateAtStart: ConnectionPhase,
         val origin: QuicStreamOrigin,
         val payload: String,
-        val stateAtRead: QuicConnectionState,
+        val stateAtRead: ConnectionPhase,
         val heldAtRead: Boolean,
     )
 
@@ -121,11 +120,11 @@ class CoreEarlyDataServerTests {
                                 reply
                             }
                         val early = withTimeout(STEP) { seen.receive() }
-                        assertEquals(QuicConnectionState.Handshaking, early.stateAtStart, "the handler starts on arrival. Saw $early")
+                        assertEquals(ConnectionPhase.Handshaking, early.stateAtStart, "the handler starts on arrival. Saw $early")
                         assertIs<QuicStreamOrigin.Early>(early.origin, "the request travelled as 0-RTT. Saw $early")
                         assertEquals(EARLY_PAYLOAD, early.payload)
                         assertEquals(
-                            QuicConnectionState.Handshaking,
+                            ConnectionPhase.Handshaking,
                             early.stateAtRead,
                             "a stream marked replay-safe is read without waiting for confirmation. Saw $early",
                         )
@@ -193,7 +192,7 @@ class CoreEarlyDataServerTests {
             withTimeout(60.seconds) {
                 withHeldServer { server, hold ->
                     val seen = Channel<Seen>(Channel.UNLIMITED)
-                    val accepted = Channel<Pair<QuicConnectionState, QuicStreamOrigin>>(Channel.UNLIMITED)
+                    val accepted = Channel<Pair<ConnectionPhase, QuicStreamOrigin>>(Channel.UNLIMITED)
                     val serving =
                         serve(server) {
                             val stateAtStart = state.value
@@ -213,7 +212,7 @@ class CoreEarlyDataServerTests {
                             earlyReconnect(server.port, ticket) { stream ->
                                 val (stateAtAccept, origin) = withTimeout(STEP) { accepted.receive() }
                                 assertEquals(
-                                    QuicConnectionState.Handshaking,
+                                    ConnectionPhase.Handshaking,
                                     stateAtAccept,
                                     "the handler had the stream before confirmation",
                                 )
@@ -227,9 +226,9 @@ class CoreEarlyDataServerTests {
                                 stream.readToEnd()
                             }
                         val late = withTimeout(STEP) { seen.receive() }
-                        assertEquals(QuicConnectionState.Handshaking, late.stateAtStart, "the handler starts on arrival. Saw $late")
+                        assertEquals(ConnectionPhase.Handshaking, late.stateAtStart, "the handler starts on arrival. Saw $late")
                         assertEquals(EARLY_PAYLOAD, late.payload)
-                        assertIs<QuicConnectionState.Established>(late.stateAtRead, "the read waited for confirmation. Saw $late")
+                        assertIs<ConnectionPhase.Established>(late.stateAtRead, "the read waited for confirmation. Saw $late")
                         assertTrue(!late.heldAtRead, "the read returned only after the Finished was let through. Saw $late")
                         assertEquals("ack:$EARLY_PAYLOAD", reply)
                     } finally {
@@ -290,7 +289,7 @@ class CoreEarlyDataServerTests {
                             abandoned.cancel()
                             assertIs<HandlerOutcome.Closed>(failed, "the handler must see its connection end, typed. Saw $failed")
                             assertEquals(
-                                QuicConnectionState.Handshaking,
+                                ConnectionPhase.Handshaking,
                                 failed.stateAtStart,
                                 "the handler started before the handshake failed",
                             )
@@ -314,17 +313,17 @@ class CoreEarlyDataServerTests {
 
     private sealed interface HandlerOutcome {
         data class Served(
-            val stateAtStart: QuicConnectionState,
+            val stateAtStart: ConnectionPhase,
             val payload: String,
         ) : HandlerOutcome
 
         data class Closed(
-            val stateAtStart: QuicConnectionState,
+            val stateAtStart: ConnectionPhase,
             val error: QuicCloseException,
         ) : HandlerOutcome
 
         data class Cancelled(
-            val stateAtStart: QuicConnectionState,
+            val stateAtStart: ConnectionPhase,
             val cause: CancellationException,
         ) : HandlerOutcome
     }

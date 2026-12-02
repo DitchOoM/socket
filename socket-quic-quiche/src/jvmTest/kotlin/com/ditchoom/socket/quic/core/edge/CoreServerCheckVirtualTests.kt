@@ -7,7 +7,6 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.socket.quic.QuicCloseException
 import com.ditchoom.socket.quic.QuicCloseReason
-import com.ditchoom.socket.quic.QuicConnectionState
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicResumption
@@ -93,7 +92,7 @@ class CoreServerCheckVirtualTests {
             val client = pair.reconnect(refusing)
             assertIs<Offer.Offered>(client.offer, "quiche took the ticket: the request goes as 0-RTT")
             val connect = connectOf(client, refusing)
-            pair.runUntil { client.connection.state.value is QuicConnectionState.Established }
+            pair.runUntil { client.connection.state.value is ConnectionPhase.Established }
             pair.runFor(pair.oneWay * 6)
             answer.complete(Unit)
             pair.runUntil { connect.done() }

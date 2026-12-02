@@ -86,15 +86,6 @@ HSPLcom/ditchoom/socket/quic/QuicConnectionLifetimeKt$runUntilClosed$2;->invoke(
 HSPLcom/ditchoom/socket/quic/QuicConnectionLifetimeKt$runUntilClosed$2;->invoke(Lkotlinx/coroutines/CoroutineScope;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 HSPLcom/ditchoom/socket/quic/QuicConnectionLifetimeKt$runUntilClosed$2;->invokeSuspend(Ljava/lang/Object;)Ljava/lang/Object;
 HSPLcom/ditchoom/socket/quic/QuicConnectionLifetimeKt;->runUntilClosed-dWUq8MI(Lcom/ditchoom/socket/quic/QuicEngineConnection;JLkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-HSPLcom/ditchoom/socket/quic/QuicConnectionState$Established;-><init>(Ljava/lang/String;Lcom/ditchoom/socket/quic/QuicResumptionOutcome;)V
-HSPLcom/ditchoom/socket/quic/QuicConnectionState$Established;->equals(Ljava/lang/Object;)Z
-HSPLcom/ditchoom/socket/quic/QuicConnectionState$Established;->getNegotiatedAlpn()Ljava/lang/String;
-HSPLcom/ditchoom/socket/quic/QuicConnectionState$Established;->getResumption()Lcom/ditchoom/socket/quic/QuicResumptionOutcome;
-HSPLcom/ditchoom/socket/quic/QuicConnectionState$Handshaking;-><clinit>()V
-HSPLcom/ditchoom/socket/quic/QuicConnectionState$Handshaking;-><init>()V
-HSPLcom/ditchoom/socket/quic/QuicConnectionState$Handshaking;->equals(Ljava/lang/Object;)Z
-HSPLcom/ditchoom/socket/quic/QuicConnectionState$Idle;-><clinit>()V
-HSPLcom/ditchoom/socket/quic/QuicConnectionState$Idle;-><init>()V
 HSPLcom/ditchoom/socket/quic/QuicEndpoint$WhenMappings;-><clinit>()V
 HSPLcom/ditchoom/socket/quic/QuicEndpoint;-><init>(Lcom/ditchoom/socket/ResolvedAddress;I)V
 HSPLcom/ditchoom/socket/quic/QuicEndpoint;->getAddress()Lcom/ditchoom/socket/ResolvedAddress;
@@ -245,11 +236,6 @@ Lcom/ditchoom/socket/quic/QuicConnectionLifetimeKt$runUntilClosed$2$watch$1$invo
 Lcom/ditchoom/socket/quic/QuicConnectionLifetimeKt$runUntilClosed$2$watch$1;
 Lcom/ditchoom/socket/quic/QuicConnectionLifetimeKt$runUntilClosed$2;
 Lcom/ditchoom/socket/quic/QuicConnectionLifetimeKt;
-Lcom/ditchoom/socket/quic/QuicConnectionState$Closed;
-Lcom/ditchoom/socket/quic/QuicConnectionState$Established;
-Lcom/ditchoom/socket/quic/QuicConnectionState$Handshaking;
-Lcom/ditchoom/socket/quic/QuicConnectionState$Idle;
-Lcom/ditchoom/socket/quic/QuicConnectionState;
 Lcom/ditchoom/socket/quic/QuicEarlyDataScope;
 Lcom/ditchoom/socket/quic/QuicEndpoint$WhenMappings;
 Lcom/ditchoom/socket/quic/QuicEndpoint;
@@ -308,7 +294,6 @@ PLcom/ditchoom/socket/quic/QuicCloseReason$Graceful;-><init>()V
 PLcom/ditchoom/socket/quic/QuicEngineConnection;->close$default(Lcom/ditchoom/socket/quic/QuicEngineConnection;Lcom/ditchoom/socket/quic/QuicError;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 PLcom/ditchoom/socket/quic/QuicConnectionLifetimeKt$runUntilClosed$1;->invokeSuspend(Ljava/lang/Object;)Ljava/lang/Object;
 PLcom/ditchoom/socket/quic/QuicConnectionLifetimeKt$runUntilClosed$2$watch$1$invokeSuspend$$inlined$filterIsInstance$1$1;->invokeSuspend(Ljava/lang/Object;)Ljava/lang/Object;
-PLcom/ditchoom/socket/quic/QuicConnectionState$Closed;-><init>(Lcom/ditchoom/socket/quic/QuicCloseReason;)V
 PLcom/ditchoom/socket/quic/QuicError$Companion;-><clinit>()V
 PLcom/ditchoom/socket/quic/QuicError$Companion;-><init>()V
 PLcom/ditchoom/socket/quic/QuicError$Companion;->fromTransportCode(J)Lcom/ditchoom/socket/quic/QuicError;
