@@ -186,8 +186,12 @@ internal class FakeIo : DatagramBatchIo {
     var closes = 0
         private set
 
+    /** What [close] throws, if anything; the test may change it. */
+    var closeThrows: Exception? = null
+
     override fun close(): SocketClosed {
         closes++
+        closeThrows?.let { throw it }
         return SocketClosed
     }
 }

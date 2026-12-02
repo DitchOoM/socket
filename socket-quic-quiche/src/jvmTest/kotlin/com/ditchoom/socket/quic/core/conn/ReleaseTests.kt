@@ -5,11 +5,16 @@ import com.ditchoom.socket.quic.QuicheRecvInfo
 import com.ditchoom.socket.quic.QuicheSendInfo
 import com.ditchoom.socket.quic.StubQuicheApi
 import com.ditchoom.socket.quic.core.life.QuicheConnRef
+import com.ditchoom.socket.quic.core.testing.ConnRig
 import com.ditchoom.socket.quic.core.testing.stubClientPaths
+import com.ditchoom.socket.testkit.flight.recordedBlocking
+import kotlinx.coroutines.Runnable
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertSame
 
-/** [Release]: quiche's memory is freed once, and only after it was asked. */
+/** [Release]: quiche's memory is freed once, and only after it was asked; its sink hears it once, whatever the edge's frees threw. */
 class ReleaseTests {
     @Test
     fun aReleaseFreesQuichesMemoryOnceAndOnlyAfterItWasAsked() {
@@ -41,4 +46,16 @@ class ReleaseTests {
         assertEquals(listOf("conn", "recv", "send"), freed)
         assertEquals(1, then)
     }
+
+    @Test
+    fun aReleaseWhoseEdgeFreesThrewStillTellsItsSinkOnce() =
+        recordedBlocking {
+            val rig = ConnRig()
+            rig.pass(0)
+            val planted = IllegalStateException("planted in the edge's frees")
+            val thrown = assertFailsWith<IllegalStateException> { rig.conn.release(Runnable { throw planted }) }
+            assertSame(planted, thrown)
+            rig.conn.release(Runnable { })
+            assertEquals(1, rig.sink.releases, "the edge's frees threw: the connection's close would wait on a release never told")
+        }
 }
