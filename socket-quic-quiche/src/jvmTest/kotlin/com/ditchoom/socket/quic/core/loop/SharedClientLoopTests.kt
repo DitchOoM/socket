@@ -21,6 +21,7 @@ import com.ditchoom.socket.quic.core.edge.CLIENT_FLIGHT
 import com.ditchoom.socket.quic.core.edge.ConnectDeadline
 import com.ditchoom.socket.quic.core.edge.CoreClient
 import com.ditchoom.socket.quic.core.edge.CoreLoopsClosed
+import com.ditchoom.socket.quic.core.edge.FlightDump
 import com.ditchoom.socket.quic.core.edge.InsideAnswer
 import com.ditchoom.socket.quic.core.edge.ReceivedBytes
 import com.ditchoom.socket.quic.core.edge.coreConnect
@@ -373,57 +374,121 @@ class SharedClientLoopTests {
         }
 
     /**
+     * The history line read after the echoes: a connection that already ended (on a slow host, one done early idles out
+     * while the others still echo) or ends during the idle sample is counted as ended, and the others are still read.
+     */
+    @Test
+    fun aConnectionThatEndsBeforeOrWhileItsHistoryIsReadIsCountedAndTheOthersAreRead() =
+        recordedBlocking {
+            skipOnMissingNativeLib(SharedClientLoopTests::class) {
+                withEchoServer { port ->
+                    val loops = LoopSet(1, stack = testNetStack)
+                    try {
+                        val clients = withContext(Dispatchers.IO) { List(3) { connect(port, loops) } }
+                        val payload = Random(8).nextBytes(PAYLOAD)
+                        clients.forEach { assertContentEquals(payload, echoOver(it.connection.openStream(), payload)) }
+                        val (endedBefore, endedDuring, open) = clients
+                        endedBefore.connection.close(QuicError.NoError)
+
+                        val history = historyOf(clients) { endedDuring.connection.close(QuicError.NoError) }
+
+                        assertTrue("1 of 3 connections had ended before their history was read" in history, history)
+                        assertTrue("1 ended during the idle sample" in history, history)
+                        open.connection.close(QuicError.NoError)
+                    } finally {
+                        loops.close()
+                    }
+                }
+            }
+        }
+
+    /**
      * How far back each connection's recordings reach: under this load, the flight ring's records and the operation
      * trail's stages per echo and the seconds their held records span; then, the load over, how many records each writes
      * per second while idle, and so the seconds of silence each holds before it overwrites what came before.
      */
-    private suspend fun historyOf(clients: List<CoreClient>): String {
+    private suspend fun historyOf(
+        clients: List<CoreClient>,
+        idle: suspend () -> Unit = { delay(IDLE_SAMPLE) },
+    ): String {
         val ringSpans = ArrayList<Double>()
         val ringPerEcho = ArrayList<Double>()
         val opSpans = ArrayList<Double>()
         val opsPerEcho = ArrayList<Double>()
-        val ringBefore = LongArray(clients.size)
-        val opsBefore = LongArray(clients.size)
-        for ((i, client) in clients.withIndex()) {
+        val open = ArrayList<HeldBefore>()
+        for (client in clients) {
             val events = ArrayList<TraceEvent>()
-            client.connection.dumpFlight(TraceSink { events += it })
+            when (client.connection.dumpFlight(TraceSink { events += it })) {
+                FlightDump.ConnectionEnded -> continue
+                FlightDump.Written -> Unit
+            }
+            val ring =
+                when (val read = ringWritten(client)) {
+                    is RingRead.Written -> read.records
+                    is RingRead.Ended -> continue
+                }
             val datagrams = events.filter { it !is TraceEvent.Op }
-            ringSpans += (datagrams.last().at - datagrams.first().at).inWholeMilliseconds / MILLIS_PER_SECOND
-            ringBefore[i] = ringWritten(client)
-            ringPerEcho += ringBefore[i].toDouble() / ECHOES
+            if (datagrams.isNotEmpty()) ringSpans += (datagrams.last().at - datagrams.first().at).inWholeMilliseconds / MILLIS_PER_SECOND
+            ringPerEcho += ring.toDouble() / ECHOES
             val trail = client.conn.ops.trail
             val stages = trail.records()
-            opSpans += (stages.last().nanos - stages.first().nanos) / NANOS_PER_SECOND.toDouble()
-            opsBefore[i] = trail.written()
-            opsPerEcho += opsBefore[i].toDouble() / ECHOES
+            if (stages.isNotEmpty()) opSpans += (stages.last().nanos - stages.first().nanos) / NANOS_PER_SECOND.toDouble()
+            val ops = trail.written()
+            opsPerEcho += ops.toDouble() / ECHOES
+            open += HeldBefore(client, ring, ops)
         }
-        delay(IDLE_SAMPLE)
-        val ringIdle = clients.indices.map { (ringWritten(clients[it]) - ringBefore[it]) / IDLE_SAMPLE.inWholeSeconds.toDouble() }
-        val opsIdle =
-            clients.indices.map {
-                (
-                    clients[it]
-                        .conn.ops.trail
-                        .written() - opsBefore[it]
-                ) / IDLE_SAMPLE.inWholeSeconds.toDouble()
+        idle()
+        val ringIdle = ArrayList<Double>()
+        val opsIdle = ArrayList<Double>()
+        var endedIdle = 0
+        for (before in open) {
+            when (val read = ringWritten(before.client)) {
+                is RingRead.Written -> {
+                    ringIdle += (read.records - before.ring) / IDLE_SAMPLE.inWholeSeconds.toDouble()
+                    val trail = before.client.conn.ops.trail
+                    opsIdle += (trail.written() - before.ops) / IDLE_SAMPLE.inWholeSeconds.toDouble()
+                }
+                is RingRead.Ended -> endedIdle++
             }
+        }
 
-        fun spread(of: List<Double>) = "min %.2f, median %.2f, max %.2f".format(of.min(), of.sorted()[of.size / 2], of.max())
-        return "[shared client loops] history per connection: flight ring $CLIENT_RING records, ${spread(ringPerEcho)} records/echo, " +
-            "its held records span ${spread(ringSpans)} s under load, ${spread(ringIdle)} records/s idle; operation trail " +
-            "$TEST_OPS stages, ${spread(opsPerEcho)} stages/echo, its held stages span ${spread(opSpans)} s under load, " +
-            "${spread(opsIdle)} stages/s idle"
+        fun spread(of: List<Double>) =
+            if (of.isEmpty()) "none read" else "min %.2f, median %.2f, max %.2f".format(of.min(), of.sorted()[of.size / 2], of.max())
+        return "[shared client loops] history per connection: ${clients.size - open.size} of ${clients.size} connections had " +
+            "ended before their history was read, $endedIdle ended during the idle sample; flight ring $CLIENT_RING records, " +
+            "${spread(ringPerEcho)} records/echo, its held records span ${spread(ringSpans)} s under load, " +
+            "${spread(ringIdle)} records/s idle; operation trail $TEST_OPS stages, ${spread(opsPerEcho)} stages/echo, " +
+            "its held stages span ${spread(opSpans)} s under load, ${spread(opsIdle)} stages/s idle"
+    }
+
+    /** A connection still open when its history was read, with the records its ring and trail had written by then. */
+    private class HeldBefore(
+        val client: CoreClient,
+        val ring: Long,
+        val ops: Long,
+    )
+
+    /** Every record a connection's flight ring was written, or that it had ended and nothing inside answers. */
+    private sealed interface RingRead {
+        class Written(
+            val records: Long,
+        ) : RingRead
+
+        class Ended(
+            val end: ConnEnd,
+        ) : RingRead
     }
 
     /** Every record [client]'s flight ring was written, read inside its connection. */
-    private suspend fun ringWritten(client: CoreClient): Long =
+    private suspend fun ringWritten(client: CoreClient): RingRead =
         when (val inside = client.connection.stallReport(STALL_BOUND).inside) {
             is InsideAnswer.Answered ->
                 when (val flight = inside.view.flight) {
-                    is FlightTail.Last -> flight.held + flight.overwritten
-                    is FlightTail.Empty -> 0L
+                    is FlightTail.Last -> RingRead.Written(flight.held + flight.overwritten)
+                    is FlightTail.Empty -> RingRead.Written(0L)
                 }
-            is InsideAnswer.NoAnswer, is InsideAnswer.Ended -> throw AssertionError("no answer from inside: $inside")
+            is InsideAnswer.Ended -> RingRead.Ended(inside.end)
+            is InsideAnswer.NoAnswer -> throw AssertionError("no answer from inside: $inside")
         }
 
     private suspend fun connect(
