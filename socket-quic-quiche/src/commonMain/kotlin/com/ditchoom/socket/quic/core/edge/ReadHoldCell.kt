@@ -228,14 +228,23 @@ internal abstract class ReadHoldCell {
     protected fun ended(from: ReadHold): AtEnd {
         if (keptCount() == 0) return if (free(from, ReadHold.Left)) AtEnd.Freed else AtEnd.Moved
         if (!hold.compareAndSet(from, ReadHold.EndedKept)) return AtEnd.Moved
-        if (from !is ReadHold.EndedLent) keptAtEnd()
+        if (from !is ReadHold.EndedLent) known()
         return AtEnd.Kept
     }
 
     /** The connection ended while a block has the buffer: the end knows of the lend, for what the block may leave. */
     private fun endedLent(from: ReadHold): Boolean {
         if (!hold.compareAndSet(from, ReadHold.EndedLent)) return false
-        keptAtEnd()
+        known()
         return true
+    }
+
+    /**
+     * The end tells the connection the buffer keeps bytes, after publishing it: a read that took them all and left the
+     * buffer in between left the unread streams before the end put it there, so it leaves them again.
+     */
+    private fun known() {
+        keptAtEnd()
+        if (hold.load() is ReadHold.Left) readReturned()
     }
 }
