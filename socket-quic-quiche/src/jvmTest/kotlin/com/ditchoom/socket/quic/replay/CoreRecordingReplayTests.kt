@@ -912,6 +912,25 @@ class CoreRecordingReplayTests {
             )
         }
 
+    /**
+     * A kept CI recording (Windows JDK 21 JNI, slow to answer) whose client ran quiche's timeout at 200.92 ms and, in that
+     * turn, read the server's datagram 55 µs later, then wrote the probe 16.5 ms after, as the read held it. The replay's
+     * client takes that read before it writes what its timeout made, so the probe leaves when the recording's did (CI:
+     * "our datagram 4 [OneRtt] is one more than the capture holds" at 200.92 ms; the capture's left at 217.51 ms).
+     */
+    @Test
+    fun aDatagramReadInItsTimersTurnIsTakenBeforeTheProbeIsWritten() =
+        replayTest("aDatagramReadInItsTimersTurnIsTakenBeforeTheProbeIsWritten") {
+            val client = keptRecording("timer-then-read-in-one-turn.client.trace")
+            val fired = client.filterIsInstance<TraceEvent.TimerFired>().single().at
+            val read = client.filterIsInstance<TraceEvent.DgramIn>().first { it.at >= fired }.at
+            assertTrue(
+                client.filterIsInstance<TraceEvent.DgramOut>().none { it.at in fired..read },
+                "the recorded client wrote nothing between its timeout at $fired and its read at $read",
+            )
+            assertFollowedWholeTwice(scheduleOf(Recorded(client, keptRecording("timer-then-read-in-one-turn.server.trace"), 1)))
+        }
+
     private fun keptRecording(name: String): List<TraceEvent> =
         TraceEvent.parseAll(
             assertNotNull(this::class.java.classLoader.getResource("replay-recordings/$name"), "no kept recording $name").readText(),

@@ -612,20 +612,37 @@ private class CaptureReplay(
      * writing it sooner would move every timer armed from it. An action between is taken in the same turn, before the
      * write, as a host whose loop ran the timeout and the application's work in one pass did: our endpoint stays busy
      * until the action is performed.
+     *
+     * A peer datagram the capture's endpoint read within [RECEIVE_PASS] of the timeout, with nothing written between, was
+     * read in the timeout's turn, before its write: our endpoint stays busy until it has read that datagram too, and what
+     * both made is written as an answer to the read is.
      */
     private fun writeWhenCaptured() {
-        val ahead = schedule.steps.drop(stepNext).filterNot { it is Step.PeerSent && it.fate == Fate.Lost }
-        val actions = ahead.takeWhile { it is Step.OursDid }.size
-        val next = ahead.getOrNull(actions)
-        if (next !is Step.OursSent || (actions == 0 && next.at <= now)) return
         val firings =
             when (val timers = schedule.ourTimers) {
                 OurTimers.WhenDue -> return
                 is OurTimers.AsRecorded -> timers.firings
             }
-        if (firings.any { it > now + TIMER_PRECISION && it < next.at }) return
-        if (actions == 0) background(next.at, endpoint = OurEndpoint.Busy) else ourWork = OurEndpoint.Busy
+        val ahead = schedule.steps.drop(stepNext).filterNot { it is Step.PeerSent && it.fate == Fate.Lost }
+        val actions = ahead.takeWhile { it is Step.OursDid }.size
+        when (val next = ahead.getOrNull(actions)) {
+            is Step.OursSent -> {
+                if (actions == 0 && next.at <= now) return
+                if (firings.any { it > now + TIMER_PRECISION && it < next.at }) return
+                if (actions == 0) background(next.at, endpoint = OurEndpoint.Busy) else ourWork = OurEndpoint.Busy
+            }
+            is Step.PeerSent -> if (actions == 0 && readInThisTurn(next.fate)) ourWork = OurEndpoint.Busy
+            is Step.OursDid, null -> Unit
+        }
     }
+
+    /** Whether the capture's endpoint read a peer datagram with [fate] in the turn that runs now. */
+    private fun readInThisTurn(fate: Fate): Boolean =
+        when (fate) {
+            Fate.Lost -> false
+            is Fate.Delivered -> fate.at - now <= RECEIVE_PASS
+            is Fate.Unread -> fate.at - now <= RECEIVE_PASS
+        }
 
     /** quiche's timeout runs once, as the core's does: what it re-arms overdue fires after its probes are sent. */
     private fun fireOurTimer() {
