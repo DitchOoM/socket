@@ -9,6 +9,8 @@ import kotlinx.coroutines.withTimeout
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.nio.channels.AsynchronousServerSocketChannel
+import java.nio.channels.NetworkChannel
+import java.nio.channels.ServerSocketChannel
 import kotlin.time.Duration.Companion.milliseconds
 
 private const val MAX_EPHEMERAL_ATTEMPTS = 16
@@ -92,5 +94,27 @@ internal suspend fun AsynchronousServerSocketChannel.loopbackReach(dial: InetSoc
     }
 }
 
-private fun loopbackAddressOf(listener: AsynchronousServerSocketChannel) =
+/**
+ * Binds a blocking plain-NIO listener on every interface at an ephemeral port, for `SelectorServerSocket` and
+ * `NioServerSocket`. [bind] opens one candidate and [dial] names the address a proof would connect to.
+ */
+internal suspend fun bindEphemeralServerChannel(
+    backlog: Int,
+    bind: () -> ServerSocketChannel = { openEphemeralServerChannel(backlog) },
+    @Suppress("UNUSED_PARAMETER") dial: (ServerSocketChannel) -> InetSocketAddress = ::loopbackAddressOf,
+): ServerSocketChannel = bind()
+
+private fun openEphemeralServerChannel(backlog: Int): ServerSocketChannel {
+    val channel = ServerSocketChannel.open()
+    try {
+        // socket().bind, not bind(): ServerSocketChannel.bind needs Android API 24.
+        channel.socket().bind(null, backlog)
+        return channel
+    } catch (e: Throwable) {
+        channel.blockingClose()
+        throw e
+    }
+}
+
+private fun loopbackAddressOf(listener: NetworkChannel) =
     InetSocketAddress(InetAddress.getByName("127.0.0.1"), (listener.localAddress as InetSocketAddress).port)

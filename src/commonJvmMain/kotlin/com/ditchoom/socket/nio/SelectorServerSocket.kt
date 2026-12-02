@@ -7,6 +7,7 @@ import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.nio.util.SelectorLoop
 import com.ditchoom.socket.nio.util.SelectorLoopGroup
 import com.ditchoom.socket.nio.util.aClose
+import com.ditchoom.socket.nio2.util.bindEphemeralServerChannel
 import com.ditchoom.socket.offTheAndroidMainThread
 import com.ditchoom.socket.wrapJvmException
 import kotlinx.coroutines.Dispatchers
@@ -77,16 +78,27 @@ class SelectorServerSocket(
         backlog: Int,
     ): Flow<ClientSocket> {
         // A named port binds host (default localhost), an unnamed one an ephemeral port on every interface.
-        val socketAddress = if (port > 0) InetSocketAddress(host ?: "localhost", port) else null
         val server =
             withContext(Dispatchers.IO) {
-                val channel = ServerSocketChannel.open()
+                val channel =
+                    try {
+                        if (port >
+                            0
+                        ) {
+                            bindNamed(InetSocketAddress(host ?: "localhost", port), backlog)
+                        } else {
+                            bindEphemeralServerChannel(backlog)
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Throwable) {
+                        throw wrapJvmException(e, host, port)
+                    }
                 try {
-                    channel.socket().bind(socketAddress, backlog)
                     channel.configureBlocking(false)
                     channel
                 } catch (e: Throwable) {
-                    runCatching { channel.close() }
+                    channel.closeQuietly()
                     throw wrapJvmException(e, host, port)
                 }
             }
@@ -152,6 +164,20 @@ class SelectorServerSocket(
                 l.channel.aClose()
                 l.loop.release(l.channel)
             }
+        }
+    }
+
+    private fun bindNamed(
+        address: InetSocketAddress,
+        backlog: Int,
+    ): ServerSocketChannel {
+        val channel = ServerSocketChannel.open()
+        try {
+            channel.socket().bind(address, backlog)
+            return channel
+        } catch (e: Throwable) {
+            channel.closeQuietly()
+            throw e
         }
     }
 
