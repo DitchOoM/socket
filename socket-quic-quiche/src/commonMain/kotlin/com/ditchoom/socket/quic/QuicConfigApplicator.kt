@@ -160,7 +160,7 @@ internal fun applyQuicOptions(
             calls.setInitialMaxStreamsBidi(incoming.bidirectional.streams.toLong())
             calls.setInitialMaxStreamsUni(incoming.unidirectional.streams.toLong())
         }
-        // The legacy QuicScope stacks accept on both sides; the core resolves it by role before it gets here.
+        // The core resolves ByRole by role before it gets here; this arm answers the server default.
         is IncomingStreams.ByRole -> {
             calls.setInitialMaxStreamsBidi(QuicStreamLimit.Default.streams.toLong())
             calls.setInitialMaxStreamsUni(QuicStreamLimit.Default.streams.toLong())

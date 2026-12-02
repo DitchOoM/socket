@@ -67,7 +67,7 @@ internal class HoldState : HandshakeHold {
 }
 
 /**
- * The hold on a server's [AddressedDatagramChannel], wired in through [QuicPortBinding.Shared], the production seam a
+ * The hold on a server's [AddressedDatagramChannel], handed to `serveQuic`, the production seam a
  * demultiplexed port uses. Only the server's reader coroutine calls [receive].
  */
 internal class HandshakeHoldChannel(

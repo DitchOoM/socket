@@ -74,8 +74,8 @@ sealed interface MultiplexedProtocol {
  * **The one obligation on a QUIC endpoint sharing a port**: RFC 9443 §3 requires that it not send
  * the `grease_quic_bit` transport parameter (RFC 9287), because a peer thereby permitted to grease
  * the fixed bit emits short-header packets whose first byte lands in the DTLS/STUN ranges. On a
- * shared socket the QUIC binding enforces this for you rather than trusting a doc comment — see
- * `QuicPortBinding.Shared`.
+ * shared socket `serveQuic` over a channel enforces this for you rather than trusting a doc comment: it runs
+ * with GREASE of the fixed bit off.
  */
 fun classifyMultiplexedDatagram(firstByte: Byte): MultiplexedProtocol =
     when (val b = firstByte.toInt() and 0xFF) {

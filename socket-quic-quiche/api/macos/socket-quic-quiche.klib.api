@@ -504,23 +504,39 @@ sealed interface com.ditchoom.socket.quic/QuicheMemory { // com.ditchoom.socket.
 }
 
 sealed interface com.ditchoom.socket.quic/QuichePeerClose { // com.ditchoom.socket.quic/QuichePeerClose|null[0]
-    final class Closed : com.ditchoom.socket.quic/QuichePeerClose { // com.ditchoom.socket.quic/QuichePeerClose.Closed|null[0]
-        constructor <init>(com.ditchoom.socket.quic/QuicError, com.ditchoom.socket.quic/QuicCloseFrameType, kotlin/Int) // com.ditchoom.socket.quic/QuichePeerClose.Closed.<init>|<init>(com.ditchoom.socket.quic.QuicError;com.ditchoom.socket.quic.QuicCloseFrameType;kotlin.Int){}[0]
+    final class Application : com.ditchoom.socket.quic/QuichePeerClose { // com.ditchoom.socket.quic/QuichePeerClose.Application|null[0]
+        constructor <init>(com.ditchoom.socket.quic/QuicAppErrorCode, kotlin/Int) // com.ditchoom.socket.quic/QuichePeerClose.Application.<init>|<init>(com.ditchoom.socket.quic.QuicAppErrorCode;kotlin.Int){}[0]
 
-        final val error // com.ditchoom.socket.quic/QuichePeerClose.Closed.error|{}error[0]
-            final fun <get-error>(): com.ditchoom.socket.quic/QuicError // com.ditchoom.socket.quic/QuichePeerClose.Closed.error.<get-error>|<get-error>(){}[0]
-        final val frame // com.ditchoom.socket.quic/QuichePeerClose.Closed.frame|{}frame[0]
-            final fun <get-frame>(): com.ditchoom.socket.quic/QuicCloseFrameType // com.ditchoom.socket.quic/QuichePeerClose.Closed.frame.<get-frame>|<get-frame>(){}[0]
-        final val reasonLength // com.ditchoom.socket.quic/QuichePeerClose.Closed.reasonLength|{}reasonLength[0]
-            final fun <get-reasonLength>(): kotlin/Int // com.ditchoom.socket.quic/QuichePeerClose.Closed.reasonLength.<get-reasonLength>|<get-reasonLength>(){}[0]
+        final val code // com.ditchoom.socket.quic/QuichePeerClose.Application.code|{}code[0]
+            final fun <get-code>(): com.ditchoom.socket.quic/QuicAppErrorCode // com.ditchoom.socket.quic/QuichePeerClose.Application.code.<get-code>|<get-code>(){}[0]
+        final val reasonLength // com.ditchoom.socket.quic/QuichePeerClose.Application.reasonLength|{}reasonLength[0]
+            final fun <get-reasonLength>(): kotlin/Int // com.ditchoom.socket.quic/QuichePeerClose.Application.reasonLength.<get-reasonLength>|<get-reasonLength>(){}[0]
 
-        final fun component1(): com.ditchoom.socket.quic/QuicError // com.ditchoom.socket.quic/QuichePeerClose.Closed.component1|component1(){}[0]
-        final fun component2(): com.ditchoom.socket.quic/QuicCloseFrameType // com.ditchoom.socket.quic/QuichePeerClose.Closed.component2|component2(){}[0]
-        final fun component3(): kotlin/Int // com.ditchoom.socket.quic/QuichePeerClose.Closed.component3|component3(){}[0]
-        final fun copy(com.ditchoom.socket.quic/QuicError = ..., com.ditchoom.socket.quic/QuicCloseFrameType = ..., kotlin/Int = ...): com.ditchoom.socket.quic/QuichePeerClose.Closed // com.ditchoom.socket.quic/QuichePeerClose.Closed.copy|copy(com.ditchoom.socket.quic.QuicError;com.ditchoom.socket.quic.QuicCloseFrameType;kotlin.Int){}[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/QuichePeerClose.Closed.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/QuichePeerClose.Closed.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuichePeerClose.Closed.toString|toString(){}[0]
+        final fun component1(): com.ditchoom.socket.quic/QuicAppErrorCode // com.ditchoom.socket.quic/QuichePeerClose.Application.component1|component1(){}[0]
+        final fun component2(): kotlin/Int // com.ditchoom.socket.quic/QuichePeerClose.Application.component2|component2(){}[0]
+        final fun copy(com.ditchoom.socket.quic/QuicAppErrorCode = ..., kotlin/Int = ...): com.ditchoom.socket.quic/QuichePeerClose.Application // com.ditchoom.socket.quic/QuichePeerClose.Application.copy|copy(com.ditchoom.socket.quic.QuicAppErrorCode;kotlin.Int){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/QuichePeerClose.Application.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/QuichePeerClose.Application.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuichePeerClose.Application.toString|toString(){}[0]
+    }
+
+    final class Transport : com.ditchoom.socket.quic/QuichePeerClose { // com.ditchoom.socket.quic/QuichePeerClose.Transport|null[0]
+        constructor <init>(com.ditchoom.socket.quic/QuicError, com.ditchoom.socket.quic/QuicCloseFrameType, kotlin/Int) // com.ditchoom.socket.quic/QuichePeerClose.Transport.<init>|<init>(com.ditchoom.socket.quic.QuicError;com.ditchoom.socket.quic.QuicCloseFrameType;kotlin.Int){}[0]
+
+        final val error // com.ditchoom.socket.quic/QuichePeerClose.Transport.error|{}error[0]
+            final fun <get-error>(): com.ditchoom.socket.quic/QuicError // com.ditchoom.socket.quic/QuichePeerClose.Transport.error.<get-error>|<get-error>(){}[0]
+        final val frame // com.ditchoom.socket.quic/QuichePeerClose.Transport.frame|{}frame[0]
+            final fun <get-frame>(): com.ditchoom.socket.quic/QuicCloseFrameType // com.ditchoom.socket.quic/QuichePeerClose.Transport.frame.<get-frame>|<get-frame>(){}[0]
+        final val reasonLength // com.ditchoom.socket.quic/QuichePeerClose.Transport.reasonLength|{}reasonLength[0]
+            final fun <get-reasonLength>(): kotlin/Int // com.ditchoom.socket.quic/QuichePeerClose.Transport.reasonLength.<get-reasonLength>|<get-reasonLength>(){}[0]
+
+        final fun component1(): com.ditchoom.socket.quic/QuicError // com.ditchoom.socket.quic/QuichePeerClose.Transport.component1|component1(){}[0]
+        final fun component2(): com.ditchoom.socket.quic/QuicCloseFrameType // com.ditchoom.socket.quic/QuichePeerClose.Transport.component2|component2(){}[0]
+        final fun component3(): kotlin/Int // com.ditchoom.socket.quic/QuichePeerClose.Transport.component3|component3(){}[0]
+        final fun copy(com.ditchoom.socket.quic/QuicError = ..., com.ditchoom.socket.quic/QuicCloseFrameType = ..., kotlin/Int = ...): com.ditchoom.socket.quic/QuichePeerClose.Transport // com.ditchoom.socket.quic/QuichePeerClose.Transport.copy|copy(com.ditchoom.socket.quic.QuicError;com.ditchoom.socket.quic.QuicCloseFrameType;kotlin.Int){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/QuichePeerClose.Transport.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/QuichePeerClose.Transport.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuichePeerClose.Transport.toString|toString(){}[0]
     }
 
     final object NotClosed : com.ditchoom.socket.quic/QuichePeerClose { // com.ditchoom.socket.quic/QuichePeerClose.NotClosed|null[0]
@@ -754,7 +770,6 @@ final class com.ditchoom.socket.quic.trace/QuicTraceRecorder { // com.ditchoom.s
     final fun networkCapability(com.ditchoom.socket/MonitorCapability) // com.ditchoom.socket.quic.trace/QuicTraceRecorder.networkCapability|networkCapability(com.ditchoom.socket.MonitorCapability){}[0]
     final fun networkState(com.ditchoom.socket/NetworkState) // com.ditchoom.socket.quic.trace/QuicTraceRecorder.networkState|networkState(com.ditchoom.socket.NetworkState){}[0]
     final fun observe(com.ditchoom.socket/NetworkMonitor, kotlinx.coroutines/CoroutineScope): kotlinx.coroutines/Job // com.ditchoom.socket.quic.trace/QuicTraceRecorder.observe|observe(com.ditchoom.socket.NetworkMonitor;kotlinx.coroutines.CoroutineScope){}[0]
-    final fun pathState(com.ditchoom.socket.quic/QuicPathState) // com.ditchoom.socket.quic.trace/QuicTraceRecorder.pathState|pathState(com.ditchoom.socket.quic.QuicPathState){}[0]
     final fun qlogRefused(kotlin/String) // com.ditchoom.socket.quic.trace/QuicTraceRecorder.qlogRefused|qlogRefused(kotlin.String){}[0]
     final fun record(com.ditchoom.socket.testkit.trace/TraceEvent) // com.ditchoom.socket.quic.trace/QuicTraceRecorder.record|record(com.ditchoom.socket.testkit.trace.TraceEvent){}[0]
     final fun stats(com.ditchoom.socket.quic/QuicPathStats) // com.ditchoom.socket.quic.trace/QuicTraceRecorder.stats|stats(com.ditchoom.socket.quic.QuicPathStats){}[0]

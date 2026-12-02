@@ -6,6 +6,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.quic.IncomingStreams
+import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicByteStream
 import com.ditchoom.socket.quic.QuicCloseException
 import com.ditchoom.socket.quic.QuicConnectionEnd
@@ -103,7 +104,7 @@ class CoreOpenAtLimitVirtualTests {
             launch { server.close(QuicError.ApplicationError(CLOSE_CODE)) }
             pair.runUntil { failure != null }
             val end = assertIs<QuicCloseException>(failure, "a waiting open fails with the close: $failure").end
-            assertEquals(QuicConnectionEnd.ByPeer(QuicError.ApplicationError(CLOSE_CODE)), end)
+            assertEquals(QuicConnectionEnd.ByPeerApplication(QuicAppErrorCode(CLOSE_CODE)), end)
         }
 
     @Test

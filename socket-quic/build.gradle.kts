@@ -10,8 +10,7 @@ plugins {
 
 // :socket-quic is the PURE QUIC API/SPI module. The quiche engine, JNI/FFM/cinterop bindings,
 // native build wiring, and the quiche test suites live in the sibling :socket-quic-quiche module.
-// The default-engine wrappers (withQuicConnection / withQuicServer) and the multiplatform
-// `defaultQuicEngine` live in :socket-quic-default.
+// The default-engine entry points (connectQuic / serveQuic) live in :socket-quic-default.
 //
 // There is exactly ONE engine on every platform: Cloudflare quiche. On Apple, quiche runs the
 // protocol and Network.framework only carries the client's UDP datagrams.

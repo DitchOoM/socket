@@ -72,7 +72,7 @@ data class TracePathStats(
  */
 enum class TraceMigrationTrigger { LinkChanged, PathStoppedAnswering, ReturnFromStandby }
 
-/** How a migration attempt ended — one entry per `MigrationResult` leaf. */
+/** How a migration attempt ended. */
 enum class TraceMigrationOutcome {
     Succeeded,
     ServerConnection,
@@ -206,8 +206,8 @@ sealed interface TraceEvent {
      * A migration/path transition: [phase] is the v1 wire token for the producer's path state
      * (`None`/`Probing`/`Validated`/`Migrated`/`Failed`), and [localHost]/[localPort] the endpoint that
      * state names (`-`/`0` when it names none). Deliberately a token rather than the producer's type:
-     * the recorder translates at its boundary, so `:socket-quic`'s `QuicPathState` can be reshaped
-     * without invalidating a single recorded trace. Observation.
+     * the recorder translates at its boundary, so the producer's path model can be reshaped without
+     * invalidating a single recorded trace. Observation.
      */
     data class PathState(
         override val at: Duration,

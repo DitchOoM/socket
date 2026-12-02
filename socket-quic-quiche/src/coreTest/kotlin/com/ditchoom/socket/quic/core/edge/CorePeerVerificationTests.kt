@@ -62,7 +62,7 @@ class CorePeerVerificationTests {
                                 reasonCapacity: Int,
                             ): QuichePeerClose =
                                 quiche.connPeerClose(conn, reasonOut, reasonCapacity).also { close ->
-                                    if (close is QuichePeerClose.Closed) told.complete(close.error)
+                                    if (close is QuichePeerClose.Transport) told.complete(close.error)
                                 }
                         }
                     withMintedCoreServer(served, api = serverApi, onConnection = { awaitCancellation() }) { port ->

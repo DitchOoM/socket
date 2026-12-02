@@ -49,7 +49,7 @@ class ServerOfferAtEndVirtualTests {
             pair.runFor(pair.oneWay * 6)
             val server = pair.accept()
             val ended = assertIs<EdgeEnd.Ended>(server.end(), "the client's close had landed before the accept")
-            assertIs<ConnEnd.ByPeer>(ended.end)
+            assertIs<ConnEnd.ByPeerApplication>(ended.end)
             assertIs<HandshakeFate.Completed>(ended.handshake)
             assertEquals("test", server.negotiatedAlpn)
         }

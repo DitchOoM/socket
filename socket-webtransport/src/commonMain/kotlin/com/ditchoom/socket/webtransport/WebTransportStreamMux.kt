@@ -12,9 +12,8 @@ import kotlinx.coroutines.CoroutineScope
 
 /**
  * Adapts a [WebTransportSession] to a typed [StreamMux] using a [Codec] — a [TypedMuxView] over
- * [WebTransportByteStreamMux], and the WebTransport counterpart of `QuicStreamMux`, so a library can
- * code once against [StreamMux] and run over QUIC **or** WebTransport
- * (RFC_UNIFIED_ESTABLISHMENT.md §3.4).
+ * [WebTransportByteStreamMux], so a library can code once against [StreamMux] and run over
+ * WebTransport or any other transport that adapts to it (RFC_UNIFIED_ESTABLISHMENT.md §3.4).
  *
  * The raw half ([WebTransportByteStreamMux]) owns stream opening and incoming-flow draining; the
  * view wraps each stream in the tightest typed surface per direction

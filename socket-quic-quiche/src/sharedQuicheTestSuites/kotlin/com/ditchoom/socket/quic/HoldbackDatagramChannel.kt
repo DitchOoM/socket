@@ -24,7 +24,7 @@ import kotlin.time.TimeSource
  * `get_or_create_recv_path_id`. This holds exactly that packet aside and hands it over on a later
  * `receive()`, with its original source address, so it arrives as the network would have delivered it.
  *
- * Wired in via [QuicPortBinding.Shared], the same production seam a demultiplexed port uses, so
+ * Handed to `serveQuic`, the same production seam a demultiplexed port uses, so
  * nothing about the server under test is test-only.
  *
  * Only the server's reader coroutine calls [receive], so the ingress ring and the last-seen CID have

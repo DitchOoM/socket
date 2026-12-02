@@ -23,7 +23,7 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
 /**
- * A core connection's [com.ditchoom.socket.quic.QuicScope.unreadAtClose] tracks the connection: open while it is,
+ * A core connection's `unreadAtClose` tracks the connection: open while it is,
  * and settled once it ends, so `runUntilEnded` cancels a block on a connection the peer closed promptly instead of
  * waiting out its linger.
  */

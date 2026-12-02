@@ -54,7 +54,7 @@ import com.ditchoom.socket.testkit.trace.TraceSink as NeutralTraceSink
  * @property recordNetworkObservations record the connection's network observations (NET / NET_CAP) into
  *   the trace alongside its QUIC traffic. The monitor recorded is **the connection's own** — the one
  *   [com.ditchoom.socket.quic.QuicOptions.networkMonitor] resolves — so a captured trace, an automatic
- *   migration, and [com.ditchoom.socket.quic.QuicScope.networkAtClose] all describe the same
+ *   migration, and [com.ditchoom.socket.quic.NetworkAtClose] all describe the same
  *   observation stream. A second, independent monitor field here would let a caller hand two fields
  *   two different monitors and get a trace that indexed a stream nothing else had seen.
  *

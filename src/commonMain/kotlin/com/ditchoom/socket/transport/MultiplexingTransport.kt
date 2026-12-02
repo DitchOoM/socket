@@ -25,13 +25,12 @@ import com.ditchoom.socket.TransportConfig
  *     }
  *
  * // application picks the transport
- * serve(QuicMultiplexingTransport(QuicOptions(alpnProtocols = listOf("myproto"))), "h", 443)
  * serve(WebTransportMultiplexingTransport(path = "/myproto"), "h", 443)
  * ```
  *
  * **Scoped by design.** [StreamMux] does not own the connection lifecycle — the transport scope does
  * (see its docs). So the primitive is the scoped [withMux]: the connection lives for the block and all
- * streams are force-closed when it returns, exactly like `withQuicMux { }`. A single-stream protocol
+ * streams are force-closed when it returns. A single-stream protocol
  * that does not need multiplexing should use [Transport] instead (and gets TCP too).
  *
  * TCP deliberately does **not** implement this: TCP has no multiplexing, and a stubbed mux would be a

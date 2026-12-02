@@ -95,61 +95,6 @@ class ResourceLeakTests {
             serverSide.close()
         }
 
-    // --- QuicScope lifecycle ---
-
-    @Test
-    fun connection_openAndCloseStream_noLeaks() =
-        recordedTest {
-            val factory = TrackingBufferFactory()
-            val conn = MockQuicConnection()
-            val stream = conn.openStream()
-            val peerStream = conn.peerStreams[stream.streamId]!!
-
-            factory.allocate(3).use { buf ->
-                buf.writeBytes("hey".encodeToByteArray())
-                buf.resetForRead()
-                stream.write(buf, 5.seconds)
-            }
-
-            val result = peerStream.read(5.seconds)
-            assertIs<ReadResult.Data>(result)
-            result.buffer.freeIfNeeded()
-
-            stream.close()
-            peerStream.close()
-            conn.close()
-
-            factory.assertNoLeaks()
-        }
-
-    @Test
-    fun connection_multipleStreams_allClosed_noLeaks() =
-        recordedTest {
-            val conn = MockQuicConnection()
-            val factory = TrackingBufferFactory()
-
-            val streams = (0 until 3).map { conn.openStream() }
-            val peerStreams = streams.map { conn.peerStreams[it.streamId]!! }
-
-            streams.forEach { it.close() }
-            peerStreams.forEach { it.close() }
-            conn.close()
-
-            factory.assertNoLeaks()
-        }
-
-    @Test
-    fun connection_closeForcefully_streamsStillCloseable() =
-        recordedTest {
-            val conn = MockQuicConnection()
-            val stream = conn.openStream()
-
-            conn.close(QuicError.InternalError("forced"))
-            stream.close() // idempotent, should not throw
-
-            assertIs<QuicConnectionState.Closed>(conn.state.value)
-        }
-
     // --- TrackingBufferFactory self-tests ---
 
     @Test

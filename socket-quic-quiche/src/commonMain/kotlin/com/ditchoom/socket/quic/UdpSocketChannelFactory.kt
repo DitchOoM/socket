@@ -134,11 +134,9 @@ internal open class UdpSocketChannelFactory(
      * `(source, peer)` is already held by another socket. Every path on a migrating connection connects
      * to the **same** peer, and a path stays open until it is retired, so each migration draws against
      * the ports its own predecessors hold. The collision does not surface from `bind` — it surfaces
-     * from `connect`, as `EADDRINUSE`, which the driver reports as
-     * `MigrationResult.Unmoved.Failed.LocalPathUnavailable`. That leaf reads as "this host has no local
-     * path to offer" when the truth is "we drew one colliding port and never looked again": a transient
-     * condition wearing a terminal type, and a migration failed for no reason on a connection that had
-     * every reason to succeed.
+     * from `connect`, as `EADDRINUSE`, which would read as "this host has no local path to offer" when the
+     * truth is "we drew one colliding port and never looked again": a transient condition wearing a terminal
+     * failure, and a migration failed for no reason on a connection that had every reason to succeed.
      *
      * Binding the specific source address lets the kernel exclude exactly the ports already used
      * against it; with thousands of sockets connected to one peer an unnamed bind fails hundreds of

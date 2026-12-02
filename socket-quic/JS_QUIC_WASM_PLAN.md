@@ -1,8 +1,8 @@
 # JS QUIC via WebAssembly — design note / feasibility assessment
 
-Status: **deferred — not implemented.** Today `withQuicConnection` / `withQuicServer` on
-the JS and wasmJs targets throw `UnsupportedOperationException` (see
-`src/jsMain/.../WithQuicConnection.js.kt`), and `JsQuicGapTests` positively assert that
+Status: **deferred — not implemented.** Today `connectQuic` / `serveQuic` on
+the JS and wasmJs targets answer `QuicRefusal.NoQuicOnThisPlatform` (see
+`:socket-quic-default`'s `QuicStack.js.kt`), and its `JsQuicRefusalTests` positively assert that
 contract. This note records the viable path, **what's actually blocked**, and why — so the
 next attempt starts from evidence rather than optimism.
 

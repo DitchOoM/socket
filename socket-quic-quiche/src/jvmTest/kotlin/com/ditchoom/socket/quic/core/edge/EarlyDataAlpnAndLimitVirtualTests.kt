@@ -86,7 +86,7 @@ class EarlyDataAlpnAndLimitVirtualTests {
             launch { runCatching { client.connection.runEarlyData(resumption, client.offer) { client.connection.established() } } }
             pair.runUntil { client.connection.end() is EdgeEnd.Ended }
             val ended = assertIs<EdgeEnd.Ended>(client.connection.end())
-            assertIs<ConnEnd.ByPeer>(
+            assertIs<ConnEnd.ByPeerTransport>(
                 ended.end,
                 "the offer was the session's protocol alone, so a server speaking another closes the handshake over it; " +
                     "an offer of both would reach a completed handshake whose early data is rejected instead",

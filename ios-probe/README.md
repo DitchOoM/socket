@@ -71,7 +71,7 @@ Then walk somewhere the signal *dies*.
 ## Reading the result
 
 The log lands in the app's Documents directory (`quic-handoff-probe.log`, reachable from the Files
-app — `UIFileSharingEnabled`). Each migration attempt records the `QuicPathState` leaf that resolved
+app — `UIFileSharingEnabled`). Each migration attempt records the path state that resolved
 it, and each connection ends with a verdict:
 
 - `PASS` — a probe went unanswered **and** the connection still migrated afterwards: #447 fixed in

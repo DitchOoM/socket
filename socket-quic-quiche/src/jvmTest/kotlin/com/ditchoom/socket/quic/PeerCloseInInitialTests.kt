@@ -28,7 +28,7 @@ class PeerCloseInInitialTests {
 
                 val (read, reason) = pair.peerClose(pair.client)
                 assertEquals(
-                    QuichePeerClose.Closed(QuicError.ProtocolViolation, QuicCloseFrameType.Named(CRYPTO_FRAME), REASON.length),
+                    QuichePeerClose.Transport(QuicError.ProtocolViolation, QuicCloseFrameType.Named(CRYPTO_FRAME), REASON.length),
                     read,
                 )
                 assertEquals(REASON, reason)

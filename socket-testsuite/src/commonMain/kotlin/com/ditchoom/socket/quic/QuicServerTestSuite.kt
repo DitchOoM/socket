@@ -655,12 +655,12 @@ abstract class QuicServerTestSuite {
 
     /**
      * How a peer's connection ended when the remote closed the whole CONNECTION with an application error code (RFC
-     * 9000 §19.19, CONNECTION_CLOSE frame type 0x1d): [QuicConnectionEnd.ByPeer] with that code. Which side closed is
+     * 9000 §19.19, CONNECTION_CLOSE frame type 0x1d): [QuicConnectionEnd.ByPeerApplication] with that code. Which side closed is
      * half the contract: a connection the remote ended must not read as one this side ended.
      */
     protected open fun assertConnectionCloseErrorObservedByPeer(observed: QuicConnectionEnd) {
         assertEquals<QuicConnectionEnd>(
-            QuicConnectionEnd.ByPeer(QuicError.ApplicationError(CONNECTION_CLOSE_APP_CODE)),
+            QuicConnectionEnd.ByPeerApplication(QuicAppErrorCode(CONNECTION_CLOSE_APP_CODE)),
             observed,
             "the peer's CONNECTION_CLOSE must round-trip as a typed QuicError attributed to the peer",
         )
@@ -838,7 +838,7 @@ abstract class QuicServerTestSuite {
                                 .openStream { (send, receive) ->
                                     assertIs<StreamWrite.Written>(send.writeText("ping", Finish.Yes))
                                     val end = withTimeout(15.seconds) { connection.awaitEnd() }
-                                    assertIs<QuicConnectionEnd.ByPeer>(end, "the server closed the connection")
+                                    assertIs<QuicConnectionEnd.ByPeerTransport>(end, "the server closed the connection")
                                     val (reply, why) = receive.readToEnd(BOUNDED_READ)
                                     assertEquals("ping", reply, "the reply read after the peer's close (it ended: $why)")
                                 }.orFail()

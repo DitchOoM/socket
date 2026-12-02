@@ -1,9 +1,8 @@
 package com.ditchoom.socket.quic
 
 /**
- * Result of [QuicScope.maxDatagramSize]. Sealed instead of a nullable `Int?` so the
- * "datagrams unavailable" case is explicit and a `when` forces callers to handle it —
- * consistent with [DatagramReceiveResult] / [QuicError] / [MigrationResult].
+ * The largest datagram a connection can send now. Sealed instead of a nullable `Int?` so the "datagrams unavailable"
+ * case is explicit and a `when` forces callers to handle it.
  */
 sealed interface MaxDatagramSize {
     /** A datagram of up to [bytes] can be sent right now. Tracks the current path MTU. */

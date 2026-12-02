@@ -6,176 +6,154 @@ title: Connections & Streams
 # Connections & Streams
 
 A QUIC connection is a multiplexing fabric: you open as many streams as you need over it, and each
-stream is an independent, ordered, reliable byte channel (`QuicByteStream`). The connection also
-carries unreliable datagrams.
+stream is an independent, ordered, reliable byte channel. The connection also carries unreliable
+datagrams. No outcome of a connect, open, read or write is an exception: each answers a typed result
+you `fold` or `when` over.
 
 ## Client
 
-`withQuicConnection` opens a connection, runs your block with a `QuicScope` receiver, and closes the
-connection on exit:
+`connectQuic` opens a connection and answers a `QuicConnect`: `Connected` once the handshake
+completed, or `Refused` / `Failed` with why there is none. The block form runs your block on the
+connection and closes it when the block returns:
 
 ```kotlin
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.use
-import com.ditchoom.socket.quic.ScopedReadResult
-import com.ditchoom.socket.quic.read
-import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.socket.quic.*
 
-val reply = withQuicConnection(
-    hostname = "example.com",
-    port = 443,
-    quicOptions = QuicOptions(alpnProtocols = listOf("h3")),
-    timeout = 15.seconds,
-) {
-    val stream = openStream()
+val connected = connectQuic("example.com", 443, QuicOptions(alpnProtocols = listOf("h3"))) { connection ->
+    connection.openStream { stream ->
+        // Write: the queue holds a copy, so you keep `out` and free it. Allocate from the connection's
+        // `bufferFactory` and let `use { }` free it on every exit path.
+        connection.bufferFactory.allocate(11).use { out ->
+            out.writeString("hello quic!", Charset.UTF8)
+            out.resetForRead()
+            stream.send.writeAndFinish(out) // the bytes and our FIN, in one packet when they fit
+        }
 
-    // Write — buffers are written zero-copy; you retain ownership, so free it when done.
-    // Allocate from the scope's `bufferFactory` and let `use { }` free it even if write() throws.
-    bufferFactory.allocate(11).use { out ->
-        out.writeString("hello quic!", Charset.UTF8)
-        out.resetForRead()
-        stream.write(out, 5.seconds)
+        // Read the response. The scoped read gives the block the bytes and releases the buffer on
+        // every exit path, so the free is not yours to remember.
+        stream.receive.read { it.readString(it.remaining(), Charset.UTF8) }
+            .fold({ text -> text }, { noData -> "no response: $noData" })
     }
-
-    // We won't send anything more — half-close the write side (FIN); the read side stays open.
-    stream.shutdownSend()
-
-    // Read the response. The scoped read gives the block the bytes and releases the buffer on
-    // every exit path — exception and cancellation included — so the free is not yours to remember.
-    val text = when (val r = stream.read(5.seconds) { it.readString(it.remaining(), Charset.UTF8) }) {
-        is ScopedReadResult.Data -> r.value
-        ScopedReadResult.End, ScopedReadResult.Reset -> ""
-    }
-    stream.close() // optional here — the scope would reclaim it — but sends a prompt FIN.
-    text
+}
+when (connected) {
+    is QuicConnect.Connected -> println(connected.value) // the block's value: StreamOpen<String>
+    is QuicConnect.Refused -> println("not opened: ${connected.refusal}")
+    is QuicConnect.Failed -> println("handshake failed: ${connected.end}")
 }
 ```
 
+Without a block, `connectQuic(host, port, options)` answers the `QuicConnection` itself; close it with
+`connection.close()`.
+
 ## Server
 
-`withQuicServer` binds a UDP socket and dispatches each accepted connection to a handler running on
-its own `QuicScope`. Pass `port = 0` for an OS-assigned ephemeral port (read it back from `port`).
+`serveQuic` binds a UDP socket and answers a `QuicServe`: `Serving` with the `QuicListener`, or
+`Refused` / `Failed` with why nothing is served. Pass `port = 0` for an OS-assigned ephemeral port
+(read it back from `listener.port`). The block form closes the listener when the block returns.
 
 ```kotlin
-withQuicServer(
+serveQuic(
+    tls = QuicTlsConfig(certChainPath = "cert.pem", privKeyPath = "key.pem"),
+    options = QuicOptions(alpnProtocols = listOf("h3")),
     port = 4433,
-    tlsConfig = QuicTlsConfig(certChainPath = "cert.pem", privKeyPath = "key.pem"),
-    quicOptions = QuicOptions(alpnProtocols = listOf("h3")),
-) {
-    connections {
-        // `this` is the per-connection QuicScope. Accept a peer-opened stream and echo it.
-        // A server connection is long-lived and may handle many streams, so release each one as
-        // you finish it — `try/finally` guarantees the close even if the body throws.
-        val stream = acceptStream()
-        try {
-            // Echo, zero-copy and leak-free: write takes no ownership of the buffer, and the read
-            // scope releases it on the way out.
-            stream.read(5.seconds) { bytes -> stream.write(bytes, 5.seconds) }
-        } finally {
-            stream.close()
+) { listener ->
+    // One handler per connection, placed by the library; returns once the listener is closed.
+    listener.handleConnections { connection ->
+        // One handler per peer-opened stream; returns how the connection ended.
+        connection.handleStreams { incoming ->
+            if (incoming is QuicStream) {
+                // Echo, leak-free: `write` copies out of the buffer, and the read releases it on the way out.
+                incoming.receive.read { bytes -> incoming.send.write(bytes) }
+            }
         }
     }
 }
 ```
 
-`connections { … }` handles multiple connections concurrently — each invocation is a fresh scope.
-You can also collect `streams(): Flow<QuicByteStream>` to react to every peer-opened stream.
+`listener.accept()` is the other way to take connections, one at a time: use `accept()` or
+`handleConnections`, not both.
 
-## The `QuicByteStream` Lifecycle
+## Streams
 
-A stream has independent send and receive sides. The methods map directly onto QUIC frames:
+A stream has independent send and receive sides, `QuicStream.send` and `QuicStream.receive`. The
+methods map directly onto QUIC frames:
 
 | Call | Effect |
 |------|--------|
-| `write(buffer, timeout)` | Send bytes (zero-copy; you retain ownership of `buffer`). |
-| `read(timeout): ReadResult` | Receive the next chunk. `Data` carries a buffer; `End` is the peer's FIN; `Reset` is a peer abort. |
-| `shutdownSend()` | Half-close the **send** side only (FIN). The read side stays open — this is the request/response pattern. Idempotent. |
-| `reset(errorCode)` | Abort **both** directions (`RESET_STREAM` + `STOP_SENDING`) with an application error code. Idempotent. |
-| `close()` | Graceful close (FIN). Idempotent. |
+| `send.write(buffer)` | Send every remaining byte, suspending while the send queue is full. You keep `buffer`. |
+| `send.trySend(buffer)` | Queue what fits and return at once, never suspending. |
+| `send.writeAndFinish(buffer)` / `send.finish()` | Send, then half-close the **send** side only (FIN). The receive side stays open: the request/response pattern. |
+| `send.reset(code)` | Abandon the send side (`RESET_STREAM`) with an application error code. |
+| `receive.read { bytes -> … }` | Run your block on the next chunk. Answers `ScopedRead`: your block's value, or why there was no data (`PeerFinished`, `PeerReset`, `ConnectionEnded`, `DeadlinePassed`). |
+| `receive.readEach { bytes -> … }` | Run your block on every chunk until there is no more data, and answer why. |
+| `receive.stop(code)` | Stop reading and tell the peer to stop sending (`STOP_SENDING`). |
 
-`writeGathered(buffers, timeout)` does a scatter-gather write of several buffers as one operation.
+A write that is not `StreamWrite.Written` ends the send side: every later write answers the same
+`NotWritten` at once, so you may write without looking and read `finish()`'s answer.
 
-Each stream carries a `streamId: QuicStreamId` whose bits tell you `isClientInitiated` /
+Each stream carries an `id: QuicStreamId` whose bits tell you `isClientInitiated` /
 `isServerInitiated` and `isBidirectional` / `isUnidirectional` (RFC 9000 §2.1).
 
 ### Unidirectional streams
 
-`openUniStream()` opens a send-only stream. By convention you write a stream-type prefix as the
-first bytes, then `close()` sends the FIN. (Not all platforms support locally-opened uni streams;
-unsupported ones throw `UnsupportedOperationException`.)
+`connection.openSendStream()` opens a stream this side only sends on. By convention you write a
+stream-type prefix as the first bytes, then `finish()` sends the FIN. A peer-opened unidirectional
+stream reaches `handleStreams` as a `QuicReceiveStream`.
 
 ## Datagrams (RFC 9221)
 
-Unreliable datagrams are off by default — enable them by setting `QuicOptions.datagrams`. Each whole
-buffer is one datagram; there is no retransmission, and oversized buffers are rejected.
+Unreliable datagrams are off by default: enable them by setting `QuicOptions.datagrams`. Each whole
+buffer is one datagram; there is no retransmission, and a datagram larger than the path allows is
+refused.
 
 ```kotlin
 val opts = QuicOptions(alpnProtocols = listOf("h3"), datagrams = DatagramOptions())
 
-withQuicConnection("example.com", 443, opts) {
-    // Send.
-    bufferFactory.allocate(4).use { dgram ->
+connectQuic("example.com", 443, opts) { connection ->
+    // Send: never suspends and never throws; the answer says whether it was queued.
+    connection.bufferFactory.allocate(4).use { dgram ->
         dgram.writeString("ping", Charset.UTF8)
         dgram.resetForRead()
-        sendDatagram(dgram)
+        connection.datagrams.send(dgram)
     }
 
-    // Receive — the buffer's ownership transfers to you.
-    when (val r = receiveDatagram()) {
-        is DatagramReceiveResult.Received -> r.buffer.freeIfNeeded()
-        is DatagramReceiveResult.ConnectionClosed -> { /* r.error: QuicError */ }
-    }
+    // Receive: your block sees each datagram in place, valid only during the call.
+    connection.datagrams.receiveEach { dgram -> println(dgram.readString(dgram.remaining(), Charset.UTF8)) }
 }
 ```
 
-`maxDatagramSize()` reports the current sendable size (`MaxDatagramSize.Bytes(n)` or `Unavailable`),
-and `datagrams(): Flow<ReadBuffer>` is a flow form of the receive loop.
+`datagrams.receive { batch -> … }` hands your block every datagram the connection holds at once.
 
 ## Buffers: `BufferFactory.network()`
 
-Closing a stream is about *promptness* — the connection scope reclaims it on exit anyway (see
-[the overview](./intro#who-closes-what)). The thing you must not drop is a **buffer**: it isn't owned
-by the scope. Allocate it inside `use { }`, and free the `ReadBuffer` you get back from `read()`.
+Closing a stream is about *promptness*: a connection's open streams are reset or completed when its
+block ends (see [the overview](./intro#who-closes-what)). The thing you must not drop is a **buffer**:
+it isn't owned by the connection. Allocate it inside `use { }`.
 
-Allocate from the scope's `bufferFactory`, not a global. Every QUIC backend hands buffer addresses
-straight to native code — quiche over FFM/JNI on JVM/Android, quiche cinterop on Linux and Apple —
-so QUIC buffers must be **native memory**. `bufferFactory` defaults to `BufferFactory.network()`, the
-factory that guarantees this on every platform:
+Allocate from the connection's `bufferFactory`, not a global. Every QUIC backend hands buffer
+addresses straight to native code (quiche over FFM/JNI on JVM/Android, quiche cinterop on Linux and
+Apple), so the buffers handed to the datagram queue must be **native memory**. `bufferFactory`
+defaults to `BufferFactory.network()`, the factory that guarantees this on every platform:
 
 ```kotlin
 import com.ditchoom.socket.quic.network
 
-// The QUIC default — what `QuicScope.bufferFactory` returns unless you override it.
+// The QUIC default: what `QuicConnection.bufferFactory` returns unless you override it.
 val factory = BufferFactory.network()
 ```
 
-To override (JVM only — native always requires `network()`), pass
-`ConnectionOptions(bufferFactory = …)` to `withQuicConnection`. Whatever the connection ends up with
-is what `bufferFactory` reports inside the block, so `bufferFactory.allocate(n).use { }` always
-matches the connection.
+To override, pass `TransportConfig(bufferFactory = …)` to `connectQuic`. Whatever the connection ends
+up with is what `connection.bufferFactory` reports, so `connection.bufferFactory.allocate(n).use { }`
+always matches the connection.
 
-### The requirement is a capability, not a platform fact
-
-The connection **declares** what its writes need, as `capabilities: QuicCapabilities` on the scope:
-
-```kotlin
-withQuicConnection(host, port, quicOptions) {
-    // true on every quiche backend — the engine reads the buffer's raw address
-    val factory = if (capabilities.requiresNativeMemoryBuffers) bufferFactory else BufferFactory.Default
-    factory.allocate(n).use { out -> /* … */ stream.write(out) }
-}
-```
-
-Code that allocates elsewhere — a codec's own pool, a helper written against `BufferFactory.Default`
-— reads this once and branches once. It matters because a heap buffer only *looks* like a platform
-detail: the JVM's `BufferFactory.Default` allocates direct memory, Linux Kotlin/Native's allocates a
-managed `ByteArray`, and `BufferFactory.managed()` is heap everywhere, JVM included. A write that
-violates the declaration fails **by type**, before anything is enqueued, with a
-`QuicNativeMemoryRequiredException` (an `IllegalArgumentException` — a call-site bug, not a peer
-event) whose message names the stream, the buffer, the declared capability, and where to allocate
-from. The stream and connection are unaffected; a correctly allocated write can follow. The same
-holds for `datagramChannel().send`, whose own `DatagramCapabilities.requiresNativeMemoryBuffers`
-restates the connection's answer.
+A buffer without native memory fails **by type**, before anything is enqueued, with a
+`QuicNativeMemoryRequiredException` (an `IllegalArgumentException`: a call-site bug, not a peer
+event) whose message names the buffer, where it was headed, and where to allocate from. The
+connection is unaffected; a correctly allocated write can follow. A heap buffer only *looks* like a
+platform detail: the JVM's `BufferFactory.Default` allocates direct memory, Linux Kotlin/Native's
+allocates a managed `ByteArray`, and `BufferFactory.managed()` is heap everywhere, JVM included.
 
 ## Server Certificate Trust
 
@@ -204,40 +182,38 @@ val options = QuicOptions(
 ```
 
 Verifiers are **additive**. With `verifyPeer` on, they are consulted only for a chain the platform
-already accepted, so they can narrow trust but never widen it. The first rejection throws
-`ServerCertificateRejectedException` (an `SSLSocketException`) whose `rejection` says why
-(`RejectedByVerifier`, `UntrustedBySystem`, …), and the connection is closed before any application
-data is sent. A resumed connection's trust was settled by the connection that issued its ticket.
+already accepted, so they can narrow trust but never widen it. The first rejection ends the
+connect as `QuicConnect.Failed` with `QuicConnectionEnd.ServerCertificateRefused`, whose `refusal`
+says why, and the server is told with the TLS alert the refusal calls for; the connection is never
+handed to your block, so no application data is sent. A resumed connection's trust was settled by the connection that issued its ticket.
 
 ## Error Handling
 
-QUIC errors mirror the core `socket` sealed hierarchy:
+A connect, an open, a read, a write and a datagram send answer a typed result rather than throw:
+`QuicConnect`, `StreamOpen`, `ScopedRead`, `StreamWrite`, `DatagramSend`. A result that ends because
+the connection did carries the `QuicConnectionEnd` it ended with, a sealed type you `when` over:
+`ByPeer`, `ByLocal`, `IdleTimeout`, `HandshakeTimedOut`, `ServerCertificateRefused`, and so on.
+`connection.awaitEnd()` suspends until the connection has ended and answers the same.
 
-- **`QuicCloseException`** (a `SocketClosedException`) — the whole **connection** ended: peer close,
-  idle timeout, handshake failure. Carries a structured `quicError: QuicError`.
-- **`QuicStreamException`** — a single **stream** was aborted by the peer (`STOP_SENDING` or
-  `RESET_STREAM`); the connection stays healthy. Inspect `abort: QuicStreamAbort` for the peer's
-  application error code.
-- **`ServerCertificateRejectedException`** (an `SSLSocketException`) — the server's certificate chain
-  was refused by the device trust store or by one of your `serverCertVerifiers`; see
-  [Server Certificate Trust](#server-certificate-trust).
-- **`QuicNativeMemoryRequiredException`** (an `IllegalArgumentException`) — **your** write handed the
-  connection a buffer without native memory where `capabilities.requiresNativeMemoryBuffers` holds.
-  Not a peer event: nothing was sent, the stream is untouched; fix the allocation (see
-  [Buffers](#the-requirement-is-a-capability-not-a-platform-fact)). `target` says whether it was a
-  stream write or a datagram send.
+Exceptions are for a call-site bug or a failure the library did not name:
+
+- **`QuicCloseException`** (a `SocketClosedException`): an operation was made on a connection that
+  had ended. `end` is how it ended and `circumstance` what this side was doing.
+- **`QuicNativeMemoryRequiredException`** (an `IllegalArgumentException`): **your** write handed the
+  connection a buffer without native memory. Not a peer event: nothing was sent, the stream is
+  untouched; fix the allocation (see [Buffers](#buffers-bufferfactorynetwork)). `target` says whether
+  it was a stream write or a datagram send.
+- **`QuicStreamClosedException`**: a call on a stream direction this side already ended.
 
 ```kotlin
-try {
-    stream.write(buf, 5.seconds)
-} catch (e: QuicStreamException) {
-    // Just this stream died — e.abort.applicationErrorCode tells you why.
-} catch (e: QuicCloseException) {
-    // The connection is gone — e.quicError is the reason.
+when (val written = stream.send.write(buf)) {
+    StreamWrite.Written -> Unit
+    is StreamWrite.NotWritten.PeerStopped -> { /* written.code: the peer's STOP_SENDING code */ }
+    is StreamWrite.NotWritten.ConnectionEnded -> { /* written.end: how the connection ended */ }
+    is StreamWrite.NotWritten.DeadlinePassed -> { /* the direction was reset */ }
 }
 ```
 
 ## Next Steps
 
-- [Typed Stream Multiplexing](./stream-mux) — codec-typed messages instead of raw buffers
 - [HTTP/3 & WebTransport](../http3/intro) — protocols built on this stream model

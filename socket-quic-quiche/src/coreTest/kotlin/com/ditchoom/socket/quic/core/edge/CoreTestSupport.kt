@@ -7,6 +7,7 @@ import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.socket.quic.IncomingStreams
 import com.ditchoom.socket.quic.QuicByteStream
+import com.ditchoom.socket.quic.QuicCloseCircumstance
 import com.ditchoom.socket.quic.QuicCloseException
 import com.ditchoom.socket.quic.QuicCloseReason
 import com.ditchoom.socket.quic.QuicConnectionEnd
@@ -153,7 +154,7 @@ internal suspend fun <R> CoreConnection.runUntilEnded(
                     val reason = closed.reason
                     if (reason is QuicCloseReason.ByLocal && reason.error is QuicError.ApplicationError) return@launch
                     withTimeoutOrNull(linger) { unreadAtClose.filterIsInstance<QuicUnreadAtClose.AllRead>().first() }
-                    val close = QuicCloseException(closed.reason, "connection closed while its block was running")
+                    val close = closeOf(edge.closed.await().end, QuicCloseCircumstance.Ended)
                     diedFirst.complete(close)
                     body.cancel(CancellationException("connection closed", close))
                 }

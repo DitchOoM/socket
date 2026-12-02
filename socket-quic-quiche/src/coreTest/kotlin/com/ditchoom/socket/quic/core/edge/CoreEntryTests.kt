@@ -366,7 +366,7 @@ class CoreEntryTests {
         recordedBlocking {
             serving(serverOptions.copy(alpnProtocols = listOf("other"))) { listener ->
                 val failed = assertIs<QuicConnect.Failed>(connect(listener.port, clientOptions))
-                val end = assertIs<QuicConnectionEnd.ByPeer>(failed.end, "the server refused the protocol: ${failed.end}")
+                val end = assertIs<QuicConnectionEnd.ByPeerTransport>(failed.end, "the server refused the protocol: ${failed.end}")
                 assertEquals<QuicError>(QuicError.CryptoError(ALERT_NO_APPLICATION_PROTOCOL), end.error)
             }
             mint().use { pinned ->

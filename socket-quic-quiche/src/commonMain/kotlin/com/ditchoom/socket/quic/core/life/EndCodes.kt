@@ -9,7 +9,7 @@ internal enum class EndKind { Normal, Abnormal }
 /** The code a flight record stores for this end. */
 internal fun ConnEnd.flightCode(): Int =
     when (this) {
-        is ConnEnd.ByPeer -> 1
+        is ConnEnd.ByPeerTransport, is ConnEnd.ByPeerApplication -> 1
         is ConnEnd.ByLocal -> 2
         is ConnEnd.IdleTimeout -> 3
         is ConnEnd.HandshakeTimedOut -> 4
@@ -34,7 +34,8 @@ internal fun ConnEnd.flightCode(): Int =
 /** The wire error this end carries, as a number, for the flight record; zero when it carries none. */
 internal fun ConnEnd.errorCode(): Long =
     when (this) {
-        is ConnEnd.ByPeer -> error.code
+        is ConnEnd.ByPeerTransport -> error.code
+        is ConnEnd.ByPeerApplication -> code.value
         is ConnEnd.ByLocal -> error.code
         is ConnEnd.ServerCertificateRefused -> QuicError.CryptoError(refusal.tlsAlert).code
         is ConnEnd.IdleTimeout, is ConnEnd.HandshakeTimedOut, is ConnEnd.HandshakeSendRefused, is ConnEnd.AccessDenied,
@@ -48,7 +49,8 @@ internal fun ConnEnd.errorCode(): Long =
 /** A close both sides agreed on with no error is normal; every other end is kept. */
 internal fun ConnEnd.kind(): EndKind =
     when (this) {
-        is ConnEnd.ByPeer -> if (error is QuicError.NoError) EndKind.Normal else EndKind.Abnormal
+        is ConnEnd.ByPeerTransport -> if (error is QuicError.NoError) EndKind.Normal else EndKind.Abnormal
+        is ConnEnd.ByPeerApplication -> EndKind.Abnormal
         is ConnEnd.ByLocal -> if (error is QuicError.NoError) EndKind.Normal else EndKind.Abnormal
         is ConnEnd.IdleTimeout, is ConnEnd.HandshakeTimedOut, is ConnEnd.HandshakeSendRefused, is ConnEnd.AccessDenied,
         is ConnEnd.SocketFailed, is ConnEnd.ProcessingFailed,

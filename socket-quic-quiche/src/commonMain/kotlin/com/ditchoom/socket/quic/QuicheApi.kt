@@ -622,7 +622,7 @@ interface QuicheApi {
     fun connPeerError(conn: QuicheConn): QuicError? = null
 
     /**
-     * What the peer's CONNECTION_CLOSE said: its error, the frame it blamed and the length of its reason phrase, whose
+     * What the peer's CONNECTION_CLOSE said: its error, the frame it blamed (a transport close only) and the length of its reason phrase, whose
      * first [reasonCapacity] bytes are copied to [reasonOut]. Reads `quiche_conn_peer_error` and the patched-in
      * `quiche_conn_peer_close_frame_type`. Call only from the driver loop.
      */
@@ -1164,10 +1164,16 @@ sealed interface QuichePeerClose {
     /** The peer has not closed the connection. */
     data object NotClosed : QuichePeerClose
 
-    /** The peer closed with [error], blaming [frame], with a reason phrase [reasonLength] bytes long. */
-    data class Closed(
+    /** The peer closed with a transport [error] (type 0x1c), blaming [frame], with a reason phrase [reasonLength] bytes long. */
+    data class Transport(
         val error: QuicError,
         val frame: QuicCloseFrameType,
+        val reasonLength: Int,
+    ) : QuichePeerClose
+
+    /** The peer closed with an application [code] (type 0x1d), with a reason phrase [reasonLength] bytes long. */
+    data class Application(
+        val code: QuicAppErrorCode,
         val reasonLength: Int,
     ) : QuichePeerClose
 }

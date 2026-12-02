@@ -166,7 +166,7 @@ class CloseEdgeVirtualTests {
             pair.release(End.Server)
             pair.runUntil { pair.client.connection.end() is EdgeEnd.Ended }
             assertIs<QuicSessionTicketState.Issued>(pair.client.connection.sessionTicket.value, "the ticket was kept")
-            assertIs<ConnEnd.ByPeer>(assertIs<EdgeEnd.Ended>(pair.client.connection.end()).end)
+            assertIs<ConnEnd.ByPeerApplication>(assertIs<EdgeEnd.Ended>(pair.client.connection.end()).end)
         }
 
     /** quiche's path statistics fail once quiche drains: the report of a handshake that completed in the closing batch throws. */

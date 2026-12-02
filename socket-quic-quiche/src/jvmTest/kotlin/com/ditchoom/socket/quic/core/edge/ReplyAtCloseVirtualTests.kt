@@ -36,7 +36,7 @@ class ReplyAtCloseVirtualTests {
             }
             val client = pair.client.connection
             pair.runUntil { client.end() is EdgeEnd.Ended }
-            assertIs<ConnEnd.ByPeer>(assertIs<EdgeEnd.Ended>(client.end()).end, "the server's close ended the client")
+            assertIs<ConnEnd.ByPeerTransport>(assertIs<EdgeEnd.Ended>(client.end()).end, "the server's close ended the client")
             assertIs<QuicUnreadAtClose.Unread>(client.unreadAtClose.value, "the reply is still the client's to read")
             var read = ByteArray(0)
             var done = false

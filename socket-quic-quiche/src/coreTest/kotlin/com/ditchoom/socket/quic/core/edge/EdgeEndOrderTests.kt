@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.socket.quic.HandlerStart
 import com.ditchoom.socket.quic.HandshakeRecord
 import com.ditchoom.socket.quic.LeafCert
+import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicCloseException
 import com.ditchoom.socket.quic.QuicCloseReason
 import com.ditchoom.socket.quic.QuicConnectionState
@@ -55,7 +56,7 @@ class EdgeEndOrderTests {
     fun anEndThatCarriesACompletedHandshakeStartsItsHandlerAndKeepsWhatTheHandshakeSettled() {
         val edge = EdgeState(BufferFactory.network().allocate(ALPN), TraceCapture.Off, TicketHome.NotKept, ChainHome.NotKept)
         val facts = HandshakeFacts("test", NOT_OFFERED, LeafCert.NotPresented)
-        val end = ConnEnd.ByPeer(QuicError.ApplicationError(7L))
+        val end = ConnEnd.ByPeerApplication(QuicAppErrorCode(7L))
         edge.ended(end, HeldReads(emptyMap(), emptyMap()), CloseOutcome.NotAsked, HandshakeFate.Completed(facts))
         assertEquals<HandlerStart>(HandlerStart.Now, edge.start.value, "a server offers a connection whose handshake completed")
         assertEquals("test", assertIs<HandshakeRecord.Settled>(edge.handshake.value).negotiatedAlpn)
@@ -64,7 +65,7 @@ class EdgeEndOrderTests {
     @Test
     fun anEndThatCarriesNoCompletedHandshakeStartsNoHandler() {
         val edge = EdgeState(BufferFactory.network().allocate(ALPN), TraceCapture.Off, TicketHome.NotKept, ChainHome.NotKept)
-        val end = ConnEnd.ByPeer(QuicError.ApplicationError(7L))
+        val end = ConnEnd.ByPeerApplication(QuicAppErrorCode(7L))
         edge.ended(end, HeldReads(emptyMap(), emptyMap()), CloseOutcome.NotAsked, HandshakeFate.NotCompleted)
         assertEquals<HandlerStart>(HandlerStart.Never, edge.start.value)
     }

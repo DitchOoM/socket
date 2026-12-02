@@ -60,15 +60,15 @@ val capture = QuicTraceCapture(
     networkMonitor = NetworkMonitor.open(),
 )
 
-withQuicConnection(
-    hostname = "example.com",
+connectQuic(
+    host = "example.com",
     port = 443,
-    quicOptions = QuicOptions(alpnProtocols = listOf("h3"), trace = capture),
+    options = QuicOptions(alpnProtocols = listOf("h3"), trace = capture),
     timeout = 15.seconds,
-) {
-    val stream = openStream()
-    // … normal QUIC usage; every datagram, state change, error, and stats snapshot is recorded …
-    stream.close()
+) { connection ->
+    connection.openStream { stream ->
+        // … normal QUIC usage; every datagram, state change, error, and stats snapshot is recorded …
+    }
 }
 out.flush()
 ```
@@ -100,8 +100,8 @@ val capture = QuicTraceCapture(
     },
 )
 
-withQuicServer(port = 4433, tlsConfig = tlsConfig, quicOptions = quicOptions.copy(trace = capture)) {
-    connections { /* … */ }
+serveQuic(tlsConfig, quicOptions.copy(trace = capture), port = 4433) { listener ->
+    listener.handleConnections { connection -> /* … */ }
 }
 ```
 
@@ -244,4 +244,3 @@ If you build from this repository, the same tool is wired as a Gradle task:
 ## Next Steps
 
 - [Connections & Streams](./connection) — the stream model you're tracing
-- [Typed Stream Multiplexing](./stream-mux) — codec-typed messages over the same connection

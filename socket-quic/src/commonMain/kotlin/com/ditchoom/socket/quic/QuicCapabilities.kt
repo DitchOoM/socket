@@ -2,13 +2,12 @@ package com.ditchoom.socket.quic
 
 /**
  * What a live QUIC connection's **data plane** requires of the buffers a caller hands it — the
- * per-connection counterpart of [EngineCapabilities] (what an engine can do, before any connection
- * exists) and the QUIC analogue of buffer-flow's `DatagramCapabilities`, whose
- * `requiresNativeMemoryBuffers` this mirrors field-for-field.
+ * QUIC analogue of buffer-flow's `DatagramCapabilities`, whose `requiresNativeMemoryBuffers` this mirrors
+ * field-for-field.
  *
- * Read it **once**, inside the [QuicScope] block, before choosing a
- * [com.ditchoom.buffer.BufferFactory] for outbound data; the same code then allocates correctly on
- * every platform because the answer differs per backend, not per call site.
+ * Choose a [com.ditchoom.buffer.BufferFactory] for outbound data from the connection's own
+ * [QuicConnection.bufferFactory]; the same code then allocates correctly on every platform because the answer
+ * differs per backend, not per call site.
  *
  * Like `DatagramCapabilities`, the one field here inverts the usual reading of a capability: it is a
  * requirement whose **presence** constrains the caller, not a feature whose absence degrades. A
@@ -29,9 +28,9 @@ data class QuicCapabilities(
      * `BufferFactory.Default` buffers therefore gets a working JVM app and a first-byte failure on
      * Linux unless it honours this flag.
      *
-     * When `true`, [QuicByteStream.write] and `datagramChannel().send` reject a buffer without native
+     * When `true`, a stream write and `datagramChannel().send` reject a buffer without native
      * memory with a [QuicNativeMemoryRequiredException] **before** anything is enqueued; the stream
-     * and the connection are unaffected. Allocate from [QuicScope.bufferFactory] (which is
+     * and the connection are unaffected. Allocate from [QuicConnection.bufferFactory] (which is
      * `BufferFactory.network()` unless `TransportConfig.bufferFactory` overrode it) or
      * `BufferFactory.deterministic()`, and free the buffer once the write returns.
      *

@@ -514,7 +514,12 @@ internal class QuichePairByHand private constructor(
         val buf: PlatformBuffer = bufferFactory.allocate(MAX_DATAGRAM)
         try {
             val close = at(lead(conn)) { api.connPeerClose(conn, buf.nativeMemoryAccess!!.nativeAddress.toLong(), MAX_DATAGRAM) }
-            val length = (close as? QuichePeerClose.Closed)?.reasonLength ?: 0
+            val length =
+                when (close) {
+                    is QuichePeerClose.Transport -> close.reasonLength
+                    is QuichePeerClose.Application -> close.reasonLength
+                    is QuichePeerClose.NotClosed -> 0
+                }
             buf.position(0)
             return close to buf.readString(length, Charset.UTF8)
         } finally {

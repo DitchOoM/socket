@@ -45,6 +45,11 @@ jobs:
           set -euo pipefail
           java scripts/EntryPointIsolationCheck.java --selftest
           java scripts/EntryPointIsolationCheck.java .
+      - name: No production source or ABI dump names a deleted 4.x type
+        run: |
+          set -euo pipefail
+          java scripts/DeletedFourXNamesCheck.java --selftest
+          java scripts/DeletedFourXNamesCheck.java .
       - name: HTTP3 codec layer names no QUIC type
         run: |
           set -euo pipefail

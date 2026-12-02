@@ -8,7 +8,6 @@ import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.QuicCloseReason
 import com.ditchoom.socket.quic.QuicConnectionState
 import com.ditchoom.socket.quic.QuicError
-import com.ditchoom.socket.quic.QuicPathState
 import com.ditchoom.socket.quic.QuicPathStats
 import com.ditchoom.socket.testkit.trace.TraceEvent
 import com.ditchoom.socket.testkit.trace.TracePath
@@ -46,7 +45,7 @@ import com.ditchoom.socket.transport.Liveness as TransportLiveness
  *                                                        ; observation: a recorded datagram whose
  *                                                        ;   payload was overwritten (core)
  *             | "STATE" SP name [SP detail...]           ; observation: QuicConnectionState
- *             | "PATH_STATE" SP phase SP host SP port    ; observation: QuicPathState (host "-" / port
+ *             | "PATH_STATE" SP phase SP host SP port    ; observation: path state (host "-" / port
  *                                                        ;   0 when the state names no endpoint)
  *             | "ERROR" SP type SP message...            ; input: typed error (class name + message)
  *             | "STATS" SP f1 .. f18                     ; observation: QuicPathStats snapshot, in
@@ -122,29 +121,6 @@ class QuicTraceRecorder(
                 else -> null
             }
         record(TraceEvent.State(now(), state::class.qualifiedName ?: "Unknown", detail))
-    }
-
-    /**
-     * Record a [QuicPathState] (migration) transition (PATH_STATE).
-     *
-     * The v1 wire tokens are frozen — `None`/`Probing`/`Validated`/`Migrated`/`Failed` — and this is the
-     * boundary that translates onto them, exactly as `PathKey.toTracePath()` translates the path types a
-     * few lines below. Keeping the translation here is what lets `:socket-quic` reshape its path model
-     * without invalidating a single recorded trace: `Original` writes `None`, and a state that names no
-     * endpoint writes the `-`/`0` pair.
-     */
-    fun pathState(state: QuicPathState) {
-        val (token, endpoint) =
-            when (state) {
-                QuicPathState.Original -> "None" to null
-                is QuicPathState.Probing -> "Probing" to state.endpoint
-                is QuicPathState.Validated -> "Validated" to state.endpoint
-                is QuicPathState.Migrated -> "Migrated" to state.endpoint
-                is QuicPathState.Failed -> "Failed" to null
-            }
-        // The `?.`/`?:` is the wire-format adapter, not a meaning-bearing nullable: v1 already spells
-        // "names no endpoint" as `-`/`0`, and typing it away here would churn every golden fixture.
-        record(TraceEvent.PathState(now(), token, endpoint?.host, endpoint?.port ?: 0))
     }
 
     /** Record that the active path answered, ending any silent run (SILENCE None). */

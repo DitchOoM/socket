@@ -71,7 +71,7 @@ class CorePublicSurfaceTests {
                 assertIs<QuicConnectionLife.Open>(client.life())
                 assertIs<QuicCloseOutcome.Drained>(client.close())
                 assertIs<QuicConnectionEnd.ByLocal>(assertIs<QuicConnectionLife.Ended>(client.life()).end)
-                assertIs<QuicConnectionEnd.ByPeer>(withTimeout(WAIT) { serverEnd.await() }, "handleStreams returns the end")
+                assertIs<QuicConnectionEnd.ByPeerTransport>(withTimeout(WAIT) { serverEnd.await() }, "handleStreams returns the end")
             }
         }
 
@@ -200,14 +200,14 @@ class CorePublicSurfaceTests {
                 send.write(bytes(payload()))
                 val why = withTimeout(WAIT) { receive.readEach { } }
                 val end = assertIs<ScopedRead.End.ConnectionEnded>(why).end
-                assertEquals(QuicError.ApplicationError(CLOSE_CODE), assertIs<QuicConnectionEnd.ByPeer>(end).error)
+                assertEquals(QuicAppErrorCode(CLOSE_CODE), assertIs<QuicConnectionEnd.ByPeerApplication>(end).code)
                 val refused = assertIs<StreamWrite.NotWritten.ConnectionEnded>(send.write(bytes(payload())))
-                assertIs<QuicConnectionEnd.ByPeer>(refused.end)
+                assertIs<QuicConnectionEnd.ByPeerApplication>(refused.end)
                 assertSame<StreamWrite>(refused, send.finish())
-                assertIs<QuicConnectionEnd.ByPeer>(withTimeout(WAIT) { client.awaitEnd() })
+                assertIs<QuicConnectionEnd.ByPeerApplication>(withTimeout(WAIT) { client.awaitEnd() })
                 assertIs<QuicCloseOutcome.EndedFirst>(client.close())
                 val notOpened = client.openStream().fold({ throw AssertionError("opened on an ended connection") }, { it })
-                assertIs<QuicConnectionEnd.ByPeer>(assertIs<StreamOpen.NotOpened.ConnectionEnded>(notOpened).end)
+                assertIs<QuicConnectionEnd.ByPeerApplication>(assertIs<StreamOpen.NotOpened.ConnectionEnded>(notOpened).end)
                 var ran = 0
                 assertIs<StreamOpen.NotOpened.ConnectionEnded>(client.openSendStream { ran++ }.fold({ null }, { it }))
                 assertEquals(0, ran, "the block of an open that made no stream does not run")

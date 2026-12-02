@@ -3,6 +3,7 @@ package com.ditchoom.socket.quic.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.flow.writeFully
+import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicCloseLinger
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicOptions
@@ -50,7 +51,7 @@ class CloseLingerVirtualTests {
             )
             pair.runUntil { serverSide.end() is EdgeEnd.Ended }
             val end = assertIs<EdgeEnd.Ended>(serverSide.end()).end
-            assertEquals(QuicError.NoError, assertIs<ConnEnd.ByPeer>(end).error, "the server read the client's close")
+            assertEquals(QuicError.NoError, assertIs<ConnEnd.ByPeerTransport>(end).error, "the server read the client's close")
         }
 
     @Test
@@ -149,7 +150,7 @@ class CloseLingerVirtualTests {
             pair.runUntil { serverSide.end() is EdgeEnd.Ended }
             assertTrue(got[0] < BULK, "the lost bytes were never resent: ${got[0]} of $BULK arrived")
             val end = assertIs<EdgeEnd.Ended>(serverSide.end()).end
-            assertEquals(QuicError.ApplicationError(APP_CODE), assertIs<ConnEnd.ByPeer>(end).error)
+            assertEquals(QuicAppErrorCode(APP_CODE), assertIs<ConnEnd.ByPeerApplication>(end).code)
         }
 
     @Test
@@ -167,7 +168,11 @@ class CloseLingerVirtualTests {
             assertEquals(QuicError.NoError, assertIs<ConnEnd.ByLocal>(end).error)
             pair.runUntil { serverSide.end() is EdgeEnd.Ended }
             val peer = assertIs<EdgeEnd.Ended>(serverSide.end()).end
-            assertEquals(QuicError.NoError, assertIs<ConnEnd.ByPeer>(peer).error, "the server read the close from the moved socket")
+            assertEquals(
+                QuicError.NoError,
+                assertIs<ConnEnd.ByPeerTransport>(peer).error,
+                "the server read the close from the moved socket",
+            )
         }
 
     @Test

@@ -77,7 +77,7 @@ sealed interface QuicPeer {
 /**
  * Which endpoint a connection was dialled at, and what became of the candidates that lost.
  *
- * Handed to the block of the [QuicPeer] form of `withQuicConnection`: for a peer-to-peer connect the
+ * Handed to the block of the [QuicPeer] form of `connectQuic`: for a peer-to-peer connect the
  * winning candidate *is* the result — it is the pair that was nominated, and the one a caller reports
  * back to its signalling server.
  */

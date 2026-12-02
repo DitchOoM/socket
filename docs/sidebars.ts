@@ -21,7 +21,6 @@ const sidebars: SidebarsConfig = {
       items: [
         'quic/intro',
         'quic/connection',
-        'quic/stream-mux',
         'quic/trace-capture',
       ],
     },

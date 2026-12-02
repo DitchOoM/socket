@@ -137,7 +137,7 @@ internal fun clientAlpnOffer(options: QuicOptions): List<String> =
     when (options.resumption) {
         QuicResumption.None, is QuicResumption.Resume -> options.alpnProtocols
         is QuicResumption.ResumeWithEarlyData ->
-            throw UnsupportedOperationException("0-RTT is sent by connectQuic; withQuicConnection sends none")
+            throw UnsupportedOperationException("0-RTT is sent by connectQuic; this offer carries none")
     }
 
 /**

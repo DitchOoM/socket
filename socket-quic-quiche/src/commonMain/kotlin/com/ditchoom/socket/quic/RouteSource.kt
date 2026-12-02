@@ -45,9 +45,8 @@ internal sealed interface RouteSource {
 /**
  * Why the route probe could not name the source address for a migration path.
  *
- * Carried by [UnresolvedRouteSourceException] into
- * `MigrationResult.Unmoved.Failed.LocalPathUnavailable(cause)`, so a caller that wants to know *why* a
- * path could not be opened gets a member to inspect rather than a message to parse.
+ * Carried by [UnresolvedRouteSourceException], so a caller that wants to know *why* a path could not be opened gets a
+ * member to inspect rather than a message to parse.
  *
  * **Why "the socket could not be created", "the connect was refused" and "the host has no route" are
  * one member and not three.** They are one member *here* because this layer cannot tell them apart:

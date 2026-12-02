@@ -22,7 +22,10 @@ internal sealed interface PeerEnd {
 internal fun QuicheConnRef.peerEnd(factory: BufferFactory): PeerEnd =
     when (val close = api.connPeerClose(handle, 0L, 0)) {
         is QuichePeerClose.NotClosed -> PeerEnd.NotClosed
-        is QuichePeerClose.Closed -> PeerEnd.Closed(ConnEnd.ByPeer(close.error, close.frame, reasonOf(close.reasonLength, factory)))
+        is QuichePeerClose.Transport ->
+            PeerEnd.Closed(ConnEnd.ByPeerTransport(close.error, close.frame, reasonOf(close.reasonLength, factory)))
+        is QuichePeerClose.Application ->
+            PeerEnd.Closed(ConnEnd.ByPeerApplication(close.code, reasonOf(close.reasonLength, factory)))
     }
 
 private fun QuicheConnRef.reasonOf(
