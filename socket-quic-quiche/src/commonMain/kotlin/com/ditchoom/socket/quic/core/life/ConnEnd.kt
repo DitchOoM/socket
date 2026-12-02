@@ -6,6 +6,7 @@ import com.ditchoom.socket.quic.QuicCloseFrameType
 import com.ditchoom.socket.quic.QuicEarlyDataChange
 import com.ditchoom.socket.quic.QuicEarlyDataRejection
 import com.ditchoom.socket.quic.QuicError
+import com.ditchoom.socket.quic.QuicTransportError
 import com.ditchoom.socket.quic.ServerCertificateRefusal
 import com.ditchoom.socket.quic.core.udp.SendRefusal
 import com.ditchoom.socket.quic.core.udp.SocketFault
@@ -21,7 +22,7 @@ internal sealed interface ConnEnd {
 
     /** The peer's transport CONNECTION_CLOSE (type 0x1c): its [error], the [frame] it blamed and its [reason] phrase. */
     class ByPeerTransport(
-        val error: QuicError,
+        val error: QuicTransportError,
         val frame: QuicCloseFrameType = QuicCloseFrameType.NotNamed,
         val reason: String = "",
     ) : ByPeer

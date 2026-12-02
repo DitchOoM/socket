@@ -521,19 +521,19 @@ sealed interface com.ditchoom.socket.quic/QuichePeerClose { // com.ditchoom.sock
     }
 
     final class Transport : com.ditchoom.socket.quic/QuichePeerClose { // com.ditchoom.socket.quic/QuichePeerClose.Transport|null[0]
-        constructor <init>(com.ditchoom.socket.quic/QuicError, com.ditchoom.socket.quic/QuicCloseFrameType, kotlin/Int) // com.ditchoom.socket.quic/QuichePeerClose.Transport.<init>|<init>(com.ditchoom.socket.quic.QuicError;com.ditchoom.socket.quic.QuicCloseFrameType;kotlin.Int){}[0]
+        constructor <init>(com.ditchoom.socket.quic/QuicTransportError, com.ditchoom.socket.quic/QuicCloseFrameType, kotlin/Int) // com.ditchoom.socket.quic/QuichePeerClose.Transport.<init>|<init>(com.ditchoom.socket.quic.QuicTransportError;com.ditchoom.socket.quic.QuicCloseFrameType;kotlin.Int){}[0]
 
         final val error // com.ditchoom.socket.quic/QuichePeerClose.Transport.error|{}error[0]
-            final fun <get-error>(): com.ditchoom.socket.quic/QuicError // com.ditchoom.socket.quic/QuichePeerClose.Transport.error.<get-error>|<get-error>(){}[0]
+            final fun <get-error>(): com.ditchoom.socket.quic/QuicTransportError // com.ditchoom.socket.quic/QuichePeerClose.Transport.error.<get-error>|<get-error>(){}[0]
         final val frame // com.ditchoom.socket.quic/QuichePeerClose.Transport.frame|{}frame[0]
             final fun <get-frame>(): com.ditchoom.socket.quic/QuicCloseFrameType // com.ditchoom.socket.quic/QuichePeerClose.Transport.frame.<get-frame>|<get-frame>(){}[0]
         final val reasonLength // com.ditchoom.socket.quic/QuichePeerClose.Transport.reasonLength|{}reasonLength[0]
             final fun <get-reasonLength>(): kotlin/Int // com.ditchoom.socket.quic/QuichePeerClose.Transport.reasonLength.<get-reasonLength>|<get-reasonLength>(){}[0]
 
-        final fun component1(): com.ditchoom.socket.quic/QuicError // com.ditchoom.socket.quic/QuichePeerClose.Transport.component1|component1(){}[0]
+        final fun component1(): com.ditchoom.socket.quic/QuicTransportError // com.ditchoom.socket.quic/QuichePeerClose.Transport.component1|component1(){}[0]
         final fun component2(): com.ditchoom.socket.quic/QuicCloseFrameType // com.ditchoom.socket.quic/QuichePeerClose.Transport.component2|component2(){}[0]
         final fun component3(): kotlin/Int // com.ditchoom.socket.quic/QuichePeerClose.Transport.component3|component3(){}[0]
-        final fun copy(com.ditchoom.socket.quic/QuicError = ..., com.ditchoom.socket.quic/QuicCloseFrameType = ..., kotlin/Int = ...): com.ditchoom.socket.quic/QuichePeerClose.Transport // com.ditchoom.socket.quic/QuichePeerClose.Transport.copy|copy(com.ditchoom.socket.quic.QuicError;com.ditchoom.socket.quic.QuicCloseFrameType;kotlin.Int){}[0]
+        final fun copy(com.ditchoom.socket.quic/QuicTransportError = ..., com.ditchoom.socket.quic/QuicCloseFrameType = ..., kotlin/Int = ...): com.ditchoom.socket.quic/QuichePeerClose.Transport // com.ditchoom.socket.quic/QuichePeerClose.Transport.copy|copy(com.ditchoom.socket.quic.QuicTransportError;com.ditchoom.socket.quic.QuicCloseFrameType;kotlin.Int){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/QuichePeerClose.Transport.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/QuichePeerClose.Transport.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuichePeerClose.Transport.toString|toString(){}[0]

@@ -1811,19 +1811,19 @@ sealed interface com.ditchoom.socket.quic/QuicConnectionEnd { // com.ditchoom.so
     }
 
     final class ByPeerTransport : com.ditchoom.socket.quic/QuicConnectionEnd { // com.ditchoom.socket.quic/QuicConnectionEnd.ByPeerTransport|null[0]
-        constructor <init>(com.ditchoom.socket.quic/QuicError, com.ditchoom.socket.quic/QuicCloseFrameType = ..., kotlin/String = ...) // com.ditchoom.socket.quic/QuicConnectionEnd.ByPeerTransport.<init>|<init>(com.ditchoom.socket.quic.QuicError;com.ditchoom.socket.quic.QuicCloseFrameType;kotlin.String){}[0]
+        constructor <init>(com.ditchoom.socket.quic/QuicTransportError, com.ditchoom.socket.quic/QuicCloseFrameType = ..., kotlin/String = ...) // com.ditchoom.socket.quic/QuicConnectionEnd.ByPeerTransport.<init>|<init>(com.ditchoom.socket.quic.QuicTransportError;com.ditchoom.socket.quic.QuicCloseFrameType;kotlin.String){}[0]
 
         final val error // com.ditchoom.socket.quic/QuicConnectionEnd.ByPeerTransport.error|{}error[0]
-            final fun <get-error>(): com.ditchoom.socket.quic/QuicError // com.ditchoom.socket.quic/QuicConnectionEnd.ByPeerTransport.error.<get-error>|<get-error>(){}[0]
+            final fun <get-error>(): com.ditchoom.socket.quic/QuicTransportError // com.ditchoom.socket.quic/QuicConnectionEnd.ByPeerTransport.error.<get-error>|<get-error>(){}[0]
         final val frame // com.ditchoom.socket.quic/QuicConnectionEnd.ByPeerTransport.frame|{}frame[0]
             final fun <get-frame>(): com.ditchoom.socket.quic/QuicCloseFrameType // com.ditchoom.socket.quic/QuicConnectionEnd.ByPeerTransport.frame.<get-frame>|<get-frame>(){}[0]
         final val reason // com.ditchoom.socket.quic/QuicConnectionEnd.ByPeerTransport.reason|{}reason[0]
             final fun <get-reason>(): kotlin/String // com.ditchoom.socket.quic/QuicConnectionEnd.ByPeerTransport.reason.<get-reason>|<get-reason>(){}[0]
 
-        final fun component1(): com.ditchoom.socket.quic/QuicError // com.ditchoom.socket.quic/QuicConnectionEnd.ByPeerTransport.component1|component1(){}[0]
+        final fun component1(): com.ditchoom.socket.quic/QuicTransportError // com.ditchoom.socket.quic/QuicConnectionEnd.ByPeerTransport.component1|component1(){}[0]
         final fun component2(): com.ditchoom.socket.quic/QuicCloseFrameType // com.ditchoom.socket.quic/QuicConnectionEnd.ByPeerTransport.component2|component2(){}[0]
         final fun component3(): kotlin/String // com.ditchoom.socket.quic/QuicConnectionEnd.ByPeerTransport.component3|component3(){}[0]
-        final fun copy(com.ditchoom.socket.quic/QuicError = ..., com.ditchoom.socket.quic/QuicCloseFrameType = ..., kotlin/String = ...): com.ditchoom.socket.quic/QuicConnectionEnd.ByPeerTransport // com.ditchoom.socket.quic/QuicConnectionEnd.ByPeerTransport.copy|copy(com.ditchoom.socket.quic.QuicError;com.ditchoom.socket.quic.QuicCloseFrameType;kotlin.String){}[0]
+        final fun copy(com.ditchoom.socket.quic/QuicTransportError = ..., com.ditchoom.socket.quic/QuicCloseFrameType = ..., kotlin/String = ...): com.ditchoom.socket.quic/QuicConnectionEnd.ByPeerTransport // com.ditchoom.socket.quic/QuicConnectionEnd.ByPeerTransport.copy|copy(com.ditchoom.socket.quic.QuicTransportError;com.ditchoom.socket.quic.QuicCloseFrameType;kotlin.String){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/QuicConnectionEnd.ByPeerTransport.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/QuicConnectionEnd.ByPeerTransport.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuicConnectionEnd.ByPeerTransport.toString|toString(){}[0]
@@ -2243,7 +2243,7 @@ sealed interface com.ditchoom.socket.quic/QuicError : com.ditchoom.buffer.flow/D
         final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuicError.ApplicationError.toString|toString(){}[0]
     }
 
-    final class CryptoBufferExceeded : com.ditchoom.socket.quic/QuicError { // com.ditchoom.socket.quic/QuicError.CryptoBufferExceeded|null[0]
+    final class CryptoBufferExceeded : com.ditchoom.socket.quic/QuicTransportError { // com.ditchoom.socket.quic/QuicError.CryptoBufferExceeded|null[0]
         constructor <init>(kotlin/String) // com.ditchoom.socket.quic/QuicError.CryptoBufferExceeded.<init>|<init>(kotlin.String){}[0]
 
         final val code // com.ditchoom.socket.quic/QuicError.CryptoBufferExceeded.code|{}code[0]
@@ -2258,7 +2258,7 @@ sealed interface com.ditchoom.socket.quic/QuicError : com.ditchoom.buffer.flow/D
         final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuicError.CryptoBufferExceeded.toString|toString(){}[0]
     }
 
-    final class CryptoError : com.ditchoom.socket.quic/QuicError { // com.ditchoom.socket.quic/QuicError.CryptoError|null[0]
+    final class CryptoError : com.ditchoom.socket.quic/QuicTransportError { // com.ditchoom.socket.quic/QuicError.CryptoError|null[0]
         constructor <init>(kotlin/Int) // com.ditchoom.socket.quic/QuicError.CryptoError.<init>|<init>(kotlin.Int){}[0]
 
         final val code // com.ditchoom.socket.quic/QuicError.CryptoError.code|{}code[0]
@@ -2288,7 +2288,7 @@ sealed interface com.ditchoom.socket.quic/QuicError : com.ditchoom.buffer.flow/D
         final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuicError.HandshakeTimeout.toString|toString(){}[0]
     }
 
-    final class InternalError : com.ditchoom.socket.quic/QuicError { // com.ditchoom.socket.quic/QuicError.InternalError|null[0]
+    final class InternalError : com.ditchoom.socket.quic/QuicTransportError { // com.ditchoom.socket.quic/QuicError.InternalError|null[0]
         constructor <init>(kotlin/String) // com.ditchoom.socket.quic/QuicError.InternalError.<init>|<init>(kotlin.String){}[0]
 
         final val code // com.ditchoom.socket.quic/QuicError.InternalError.code|{}code[0]
@@ -2333,7 +2333,7 @@ sealed interface com.ditchoom.socket.quic/QuicError : com.ditchoom.buffer.flow/D
         final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuicError.SendRejected.toString|toString(){}[0]
     }
 
-    final class StreamStateError : com.ditchoom.socket.quic/QuicError { // com.ditchoom.socket.quic/QuicError.StreamStateError|null[0]
+    final class StreamStateError : com.ditchoom.socket.quic/QuicTransportError { // com.ditchoom.socket.quic/QuicError.StreamStateError|null[0]
         constructor <init>(com.ditchoom.socket.quic/QuicStreamId) // com.ditchoom.socket.quic/QuicError.StreamStateError.<init>|<init>(com.ditchoom.socket.quic.QuicStreamId){}[0]
 
         final val code // com.ditchoom.socket.quic/QuicError.StreamStateError.code|{}code[0]
@@ -2348,7 +2348,7 @@ sealed interface com.ditchoom.socket.quic/QuicError : com.ditchoom.buffer.flow/D
         final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuicError.StreamStateError.toString|toString(){}[0]
     }
 
-    final class TransportParameterError : com.ditchoom.socket.quic/QuicError { // com.ditchoom.socket.quic/QuicError.TransportParameterError|null[0]
+    final class TransportParameterError : com.ditchoom.socket.quic/QuicTransportError { // com.ditchoom.socket.quic/QuicError.TransportParameterError|null[0]
         constructor <init>(kotlin/String) // com.ditchoom.socket.quic/QuicError.TransportParameterError.<init>|<init>(kotlin.String){}[0]
 
         final val code // com.ditchoom.socket.quic/QuicError.TransportParameterError.code|{}code[0]
@@ -2363,7 +2363,7 @@ sealed interface com.ditchoom.socket.quic/QuicError : com.ditchoom.buffer.flow/D
         final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuicError.TransportParameterError.toString|toString(){}[0]
     }
 
-    final class UnknownTransport : com.ditchoom.socket.quic/QuicError { // com.ditchoom.socket.quic/QuicError.UnknownTransport|null[0]
+    final class UnknownTransport : com.ditchoom.socket.quic/QuicTransportError { // com.ditchoom.socket.quic/QuicError.UnknownTransport|null[0]
         constructor <init>(kotlin/Long) // com.ditchoom.socket.quic/QuicError.UnknownTransport.<init>|<init>(kotlin.Long){}[0]
 
         final val code // com.ditchoom.socket.quic/QuicError.UnknownTransport.code|{}code[0]
@@ -2376,7 +2376,7 @@ sealed interface com.ditchoom.socket.quic/QuicError : com.ditchoom.buffer.flow/D
         final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuicError.UnknownTransport.toString|toString(){}[0]
     }
 
-    final object AeadLimitReached : com.ditchoom.socket.quic/QuicError { // com.ditchoom.socket.quic/QuicError.AeadLimitReached|null[0]
+    final object AeadLimitReached : com.ditchoom.socket.quic/QuicTransportError { // com.ditchoom.socket.quic/QuicError.AeadLimitReached|null[0]
         final val code // com.ditchoom.socket.quic/QuicError.AeadLimitReached.code|{}code[0]
             final fun <get-code>(): kotlin/Long // com.ditchoom.socket.quic/QuicError.AeadLimitReached.code.<get-code>|<get-code>(){}[0]
 
@@ -2386,10 +2386,10 @@ sealed interface com.ditchoom.socket.quic/QuicError : com.ditchoom.buffer.flow/D
     }
 
     final object Companion { // com.ditchoom.socket.quic/QuicError.Companion|null[0]
-        final fun fromTransportCode(kotlin/Long): com.ditchoom.socket.quic/QuicError // com.ditchoom.socket.quic/QuicError.Companion.fromTransportCode|fromTransportCode(kotlin.Long){}[0]
+        final fun fromTransportCode(kotlin/Long): com.ditchoom.socket.quic/QuicTransportError // com.ditchoom.socket.quic/QuicError.Companion.fromTransportCode|fromTransportCode(kotlin.Long){}[0]
     }
 
-    final object ConnectionIdLimitError : com.ditchoom.socket.quic/QuicError { // com.ditchoom.socket.quic/QuicError.ConnectionIdLimitError|null[0]
+    final object ConnectionIdLimitError : com.ditchoom.socket.quic/QuicTransportError { // com.ditchoom.socket.quic/QuicError.ConnectionIdLimitError|null[0]
         final val code // com.ditchoom.socket.quic/QuicError.ConnectionIdLimitError.code|{}code[0]
             final fun <get-code>(): kotlin/Long // com.ditchoom.socket.quic/QuicError.ConnectionIdLimitError.code.<get-code>|<get-code>(){}[0]
 
@@ -2398,7 +2398,7 @@ sealed interface com.ditchoom.socket.quic/QuicError : com.ditchoom.buffer.flow/D
         final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuicError.ConnectionIdLimitError.toString|toString(){}[0]
     }
 
-    final object ConnectionRefused : com.ditchoom.socket.quic/QuicError { // com.ditchoom.socket.quic/QuicError.ConnectionRefused|null[0]
+    final object ConnectionRefused : com.ditchoom.socket.quic/QuicTransportError { // com.ditchoom.socket.quic/QuicError.ConnectionRefused|null[0]
         final val code // com.ditchoom.socket.quic/QuicError.ConnectionRefused.code|{}code[0]
             final fun <get-code>(): kotlin/Long // com.ditchoom.socket.quic/QuicError.ConnectionRefused.code.<get-code>|<get-code>(){}[0]
 
@@ -2407,7 +2407,7 @@ sealed interface com.ditchoom.socket.quic/QuicError : com.ditchoom.buffer.flow/D
         final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuicError.ConnectionRefused.toString|toString(){}[0]
     }
 
-    final object FinalSizeError : com.ditchoom.socket.quic/QuicError { // com.ditchoom.socket.quic/QuicError.FinalSizeError|null[0]
+    final object FinalSizeError : com.ditchoom.socket.quic/QuicTransportError { // com.ditchoom.socket.quic/QuicError.FinalSizeError|null[0]
         final val code // com.ditchoom.socket.quic/QuicError.FinalSizeError.code|{}code[0]
             final fun <get-code>(): kotlin/Long // com.ditchoom.socket.quic/QuicError.FinalSizeError.code.<get-code>|<get-code>(){}[0]
 
@@ -2416,7 +2416,7 @@ sealed interface com.ditchoom.socket.quic/QuicError : com.ditchoom.buffer.flow/D
         final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuicError.FinalSizeError.toString|toString(){}[0]
     }
 
-    final object FlowControlError : com.ditchoom.socket.quic/QuicError { // com.ditchoom.socket.quic/QuicError.FlowControlError|null[0]
+    final object FlowControlError : com.ditchoom.socket.quic/QuicTransportError { // com.ditchoom.socket.quic/QuicError.FlowControlError|null[0]
         final val code // com.ditchoom.socket.quic/QuicError.FlowControlError.code|{}code[0]
             final fun <get-code>(): kotlin/Long // com.ditchoom.socket.quic/QuicError.FlowControlError.code.<get-code>|<get-code>(){}[0]
 
@@ -2425,7 +2425,7 @@ sealed interface com.ditchoom.socket.quic/QuicError : com.ditchoom.buffer.flow/D
         final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuicError.FlowControlError.toString|toString(){}[0]
     }
 
-    final object FrameEncodingError : com.ditchoom.socket.quic/QuicError { // com.ditchoom.socket.quic/QuicError.FrameEncodingError|null[0]
+    final object FrameEncodingError : com.ditchoom.socket.quic/QuicTransportError { // com.ditchoom.socket.quic/QuicError.FrameEncodingError|null[0]
         final val code // com.ditchoom.socket.quic/QuicError.FrameEncodingError.code|{}code[0]
             final fun <get-code>(): kotlin/Long // com.ditchoom.socket.quic/QuicError.FrameEncodingError.code.<get-code>|<get-code>(){}[0]
 
@@ -2443,7 +2443,7 @@ sealed interface com.ditchoom.socket.quic/QuicError : com.ditchoom.buffer.flow/D
         final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuicError.IdleTimeout.toString|toString(){}[0]
     }
 
-    final object InvalidToken : com.ditchoom.socket.quic/QuicError { // com.ditchoom.socket.quic/QuicError.InvalidToken|null[0]
+    final object InvalidToken : com.ditchoom.socket.quic/QuicTransportError { // com.ditchoom.socket.quic/QuicError.InvalidToken|null[0]
         final val code // com.ditchoom.socket.quic/QuicError.InvalidToken.code|{}code[0]
             final fun <get-code>(): kotlin/Long // com.ditchoom.socket.quic/QuicError.InvalidToken.code.<get-code>|<get-code>(){}[0]
 
@@ -2452,7 +2452,7 @@ sealed interface com.ditchoom.socket.quic/QuicError : com.ditchoom.buffer.flow/D
         final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuicError.InvalidToken.toString|toString(){}[0]
     }
 
-    final object KeyUpdateError : com.ditchoom.socket.quic/QuicError { // com.ditchoom.socket.quic/QuicError.KeyUpdateError|null[0]
+    final object KeyUpdateError : com.ditchoom.socket.quic/QuicTransportError { // com.ditchoom.socket.quic/QuicError.KeyUpdateError|null[0]
         final val code // com.ditchoom.socket.quic/QuicError.KeyUpdateError.code|{}code[0]
             final fun <get-code>(): kotlin/Long // com.ditchoom.socket.quic/QuicError.KeyUpdateError.code.<get-code>|<get-code>(){}[0]
 
@@ -2461,7 +2461,7 @@ sealed interface com.ditchoom.socket.quic/QuicError : com.ditchoom.buffer.flow/D
         final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuicError.KeyUpdateError.toString|toString(){}[0]
     }
 
-    final object NoError : com.ditchoom.socket.quic/QuicError { // com.ditchoom.socket.quic/QuicError.NoError|null[0]
+    final object NoError : com.ditchoom.socket.quic/QuicTransportError { // com.ditchoom.socket.quic/QuicError.NoError|null[0]
         final val code // com.ditchoom.socket.quic/QuicError.NoError.code|{}code[0]
             final fun <get-code>(): kotlin/Long // com.ditchoom.socket.quic/QuicError.NoError.code.<get-code>|<get-code>(){}[0]
 
@@ -2470,7 +2470,7 @@ sealed interface com.ditchoom.socket.quic/QuicError : com.ditchoom.buffer.flow/D
         final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuicError.NoError.toString|toString(){}[0]
     }
 
-    final object NoViablePath : com.ditchoom.socket.quic/QuicError { // com.ditchoom.socket.quic/QuicError.NoViablePath|null[0]
+    final object NoViablePath : com.ditchoom.socket.quic/QuicTransportError { // com.ditchoom.socket.quic/QuicError.NoViablePath|null[0]
         final val code // com.ditchoom.socket.quic/QuicError.NoViablePath.code|{}code[0]
             final fun <get-code>(): kotlin/Long // com.ditchoom.socket.quic/QuicError.NoViablePath.code.<get-code>|<get-code>(){}[0]
 
@@ -2488,7 +2488,7 @@ sealed interface com.ditchoom.socket.quic/QuicError : com.ditchoom.buffer.flow/D
         final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuicError.ProcessingFailed.toString|toString(){}[0]
     }
 
-    final object ProtocolViolation : com.ditchoom.socket.quic/QuicError { // com.ditchoom.socket.quic/QuicError.ProtocolViolation|null[0]
+    final object ProtocolViolation : com.ditchoom.socket.quic/QuicTransportError { // com.ditchoom.socket.quic/QuicError.ProtocolViolation|null[0]
         final val code // com.ditchoom.socket.quic/QuicError.ProtocolViolation.code|{}code[0]
             final fun <get-code>(): kotlin/Long // com.ditchoom.socket.quic/QuicError.ProtocolViolation.code.<get-code>|<get-code>(){}[0]
 
@@ -2506,7 +2506,7 @@ sealed interface com.ditchoom.socket.quic/QuicError : com.ditchoom.buffer.flow/D
         final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuicError.ServerStoppedBeforeCloseSent.toString|toString(){}[0]
     }
 
-    final object StreamLimitError : com.ditchoom.socket.quic/QuicError { // com.ditchoom.socket.quic/QuicError.StreamLimitError|null[0]
+    final object StreamLimitError : com.ditchoom.socket.quic/QuicTransportError { // com.ditchoom.socket.quic/QuicError.StreamLimitError|null[0]
         final val code // com.ditchoom.socket.quic/QuicError.StreamLimitError.code|{}code[0]
             final fun <get-code>(): kotlin/Long // com.ditchoom.socket.quic/QuicError.StreamLimitError.code.<get-code>|<get-code>(){}[0]
 
@@ -2515,7 +2515,7 @@ sealed interface com.ditchoom.socket.quic/QuicError : com.ditchoom.buffer.flow/D
         final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuicError.StreamLimitError.toString|toString(){}[0]
     }
 
-    final object TransportApplicationError : com.ditchoom.socket.quic/QuicError { // com.ditchoom.socket.quic/QuicError.TransportApplicationError|null[0]
+    final object TransportApplicationError : com.ditchoom.socket.quic/QuicTransportError { // com.ditchoom.socket.quic/QuicError.TransportApplicationError|null[0]
         final val code // com.ditchoom.socket.quic/QuicError.TransportApplicationError.code|{}code[0]
             final fun <get-code>(): kotlin/Long // com.ditchoom.socket.quic/QuicError.TransportApplicationError.code.<get-code>|<get-code>(){}[0]
 
@@ -3227,6 +3227,8 @@ sealed interface com.ditchoom.socket.quic/QuicStreamSide { // com.ditchoom.socke
         final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuicStreamSide.Write.toString|toString(){}[0]
     }
 }
+
+sealed interface com.ditchoom.socket.quic/QuicTransportError : com.ditchoom.socket.quic/QuicError // com.ditchoom.socket.quic/QuicTransportError|null[0]
 
 sealed interface com.ditchoom.socket.quic/QuicUnreadAtClose { // com.ditchoom.socket.quic/QuicUnreadAtClose|null[0]
     final class Unread : com.ditchoom.socket.quic/QuicUnreadAtClose { // com.ditchoom.socket.quic/QuicUnreadAtClose.Unread|null[0]

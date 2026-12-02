@@ -17,7 +17,7 @@ sealed interface QuicError : DatagramCloseReason {
     val code: Long
 
     // Transport errors (RFC 9000 §20.1)
-    data object NoError : QuicError {
+    data object NoError : QuicTransportError {
         override val code: Long = 0x0
     }
 
@@ -28,51 +28,51 @@ sealed interface QuicError : DatagramCloseReason {
 
     data class InternalError(
         val detail: String,
-    ) : QuicError {
+    ) : QuicTransportError {
         override val code: Long = 0x1
     }
 
-    data object ConnectionRefused : QuicError {
+    data object ConnectionRefused : QuicTransportError {
         override val code: Long = 0x2
     }
 
-    data object FlowControlError : QuicError {
+    data object FlowControlError : QuicTransportError {
         override val code: Long = 0x3
     }
 
-    data object StreamLimitError : QuicError {
+    data object StreamLimitError : QuicTransportError {
         override val code: Long = 0x4
     }
 
     data class StreamStateError(
         val streamId: QuicStreamId,
-    ) : QuicError {
+    ) : QuicTransportError {
         override val code: Long = 0x5
     }
 
-    data object FinalSizeError : QuicError {
+    data object FinalSizeError : QuicTransportError {
         override val code: Long = 0x6
     }
 
-    data object FrameEncodingError : QuicError {
+    data object FrameEncodingError : QuicTransportError {
         override val code: Long = 0x7
     }
 
     data class TransportParameterError(
         val detail: String,
-    ) : QuicError {
+    ) : QuicTransportError {
         override val code: Long = 0x8
     }
 
-    data object ConnectionIdLimitError : QuicError {
+    data object ConnectionIdLimitError : QuicTransportError {
         override val code: Long = 0x9
     }
 
-    data object ProtocolViolation : QuicError {
+    data object ProtocolViolation : QuicTransportError {
         override val code: Long = 0xA
     }
 
-    data object InvalidToken : QuicError {
+    data object InvalidToken : QuicTransportError {
         override val code: Long = 0xB
     }
 
@@ -84,25 +84,25 @@ sealed interface QuicError : DatagramCloseReason {
      * application can use a type-0x1d frame. Distinct from [ApplicationError], which carries
      * an application-protocol-defined close code sent in a type-0x1d frame.
      */
-    data object TransportApplicationError : QuicError {
+    data object TransportApplicationError : QuicTransportError {
         override val code: Long = 0xC
     }
 
     data class CryptoBufferExceeded(
         val detail: String,
-    ) : QuicError {
+    ) : QuicTransportError {
         override val code: Long = 0xD
     }
 
-    data object KeyUpdateError : QuicError {
+    data object KeyUpdateError : QuicTransportError {
         override val code: Long = 0xE
     }
 
-    data object AeadLimitReached : QuicError {
+    data object AeadLimitReached : QuicTransportError {
         override val code: Long = 0xF
     }
 
-    data object NoViablePath : QuicError {
+    data object NoViablePath : QuicTransportError {
         override val code: Long = 0x10
     }
 
@@ -114,12 +114,12 @@ sealed interface QuicError : DatagramCloseReason {
      */
     data class UnknownTransport(
         override val code: Long,
-    ) : QuicError
+    ) : QuicTransportError
 
     /** TLS alert mapped to QUIC crypto error (0x100 + alert code). */
     data class CryptoError(
         val tlsAlert: Int,
-    ) : QuicError {
+    ) : QuicTransportError {
         override val code: Long = 0x100L + tlsAlert
     }
 
@@ -207,7 +207,7 @@ sealed interface QuicError : DatagramCloseReason {
     fun describe(): String = "$this (0x${code.toString(16)})"
 
     companion object {
-        fun fromTransportCode(code: Long): QuicError =
+        fun fromTransportCode(code: Long): QuicTransportError =
             when (code) {
                 0x0L -> NoError
                 0x1L -> InternalError("transport error 0x1")
@@ -231,3 +231,10 @@ sealed interface QuicError : DatagramCloseReason {
             }
     }
 }
+
+/**
+ * An error a transport CONNECTION_CLOSE (type 0x1c) can carry: a code from RFC 9000 §20.1, a TLS alert, or a code this
+ * library does not name. Never a [QuicError.ApplicationError], which travels in a type-0x1d frame.
+ */
+@OptIn(ExperimentalDatagramApi::class)
+sealed interface QuicTransportError : QuicError

@@ -8,19 +8,14 @@ import kotlin.time.Duration
  */
 sealed interface QuicConnectionEnd {
     /**
-     * The peer closed the connection with a transport error (CONNECTION_CLOSE type 0x1c): [error], never a
-     * [QuicError.ApplicationError], blaming [frame], and said [reason]: its reason phrase (RFC 9000 §19.19), decoded as
-     * UTF-8, empty when it sent none.
+     * The peer closed the connection with a transport error (CONNECTION_CLOSE type 0x1c): [error], blaming [frame], and
+     * said [reason]: its reason phrase (RFC 9000 §19.19), decoded as UTF-8, empty when it sent none.
      */
     data class ByPeerTransport(
-        val error: QuicError,
+        val error: QuicTransportError,
         val frame: QuicCloseFrameType = QuicCloseFrameType.NotNamed,
         val reason: String = "",
-    ) : QuicConnectionEnd {
-        init {
-            require(error !is QuicError.ApplicationError) { "an application error closes with ByPeerApplication, not a transport close" }
-        }
-    }
+    ) : QuicConnectionEnd
 
     /**
      * The peer closed the connection with an application error (CONNECTION_CLOSE type 0x1d): [code], and said [reason],
