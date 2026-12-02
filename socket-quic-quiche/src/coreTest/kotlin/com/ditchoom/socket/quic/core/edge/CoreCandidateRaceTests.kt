@@ -1,5 +1,8 @@
+@file:OptIn(ExperimentalDatagramApi::class)
+
 package com.ditchoom.socket.quic.core.edge
 
+import com.ditchoom.buffer.flow.ExperimentalDatagramApi
 import com.ditchoom.socket.ConnectPacing
 import com.ditchoom.socket.HostResolver
 import com.ditchoom.socket.IpFamily
@@ -8,6 +11,7 @@ import com.ditchoom.socket.Resolution
 import com.ditchoom.socket.ResolvedAddress
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.quic.MigrationPolicy
+import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.QuicCandidateLoss
 import com.ditchoom.socket.quic.QuicCandidateRace
 import com.ditchoom.socket.quic.QuicCloseChoice
@@ -27,10 +31,14 @@ import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.testing.platformTlsConfig
 import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.serveQuicOnCore
+import com.ditchoom.socket.quic.toPathKey
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.testkit.trace.EndedFlight
 import com.ditchoom.socket.testkit.trace.FlightEvidence
 import com.ditchoom.socket.testkit.trace.FlightSide
+import com.ditchoom.socket.testkit.trace.TraceEvent
+import com.ditchoom.socket.testkit.trace.TracePath
+import com.ditchoom.socket.udp.UdpSocket
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
@@ -115,14 +123,25 @@ class CoreCandidateRaceTests {
                     )
                 val race = assertIs<QuicCandidateRace.Raced>(connected.race, "two candidates were offered, so this was a race")
                 assertIs<QuicCandidateLoss.Abandoned>(race.lost.single(), "the blackhole was still handshaking when loopback won")
-                val ended = withTimeoutOrNull(ABANDON_BOUND) { while (endedClients() == 0) delay(10) }
+                val blackhole = UdpSocket.resolve(BLACKHOLE, listener.port).toPathKey()
+                val ended = withTimeoutOrNull(ABANDON_BOUND) { while (!endedSendingTo(blackhole)) delay(10) }
                 assertTrue(ended != null, "the abandoned candidate's connection was still open $ABANDON_BOUND after the race")
                 connected.value.close(QuicCloseChoice.Immediate())
             }
         }
 
-    /** Client connections that ended since the test began. */
-    private fun endedClients(): Int = FlightEvidence.kept().count { it is EndedFlight && it.side == FlightSide.Client }
+    /**
+     * A client connection that sent to [peer] ended since the test began: this test's own, as the evidence also keeps
+     * whatever another test's connection hands it on ending while this one runs.
+     */
+    private fun endedSendingTo(peer: PathKey): Boolean {
+        val path = TracePath(peer.family, peer.port, peer.hi, peer.lo)
+        return FlightEvidence.kept().any { kept ->
+            kept is EndedFlight &&
+                kept.side == FlightSide.Client &&
+                kept.events.any { (it is TraceEvent.DgramOut && it.path == path) || (it is TraceEvent.DgramOverwritten && it.path == path) }
+        }
+    }
 
     @Test
     fun aSimultaneousRaceAgainstTwoLivePeersKeepsOneAndClosesTheOther() =

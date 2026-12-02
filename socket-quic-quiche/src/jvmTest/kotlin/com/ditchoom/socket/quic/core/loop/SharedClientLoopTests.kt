@@ -53,6 +53,7 @@ import com.ditchoom.socket.testkit.trace.FlightEvidence
 import com.ditchoom.socket.testkit.trace.LoopStop
 import com.ditchoom.socket.testkit.trace.TraceEvent
 import com.ditchoom.socket.testkit.trace.TraceSink
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -347,19 +348,25 @@ class SharedClientLoopTests {
         val starts =
             java.util.concurrent.atomic
                 .AtomicInteger()
+        val thrown = CompletableDeferred<String>()
         // The first loop's first pass throws, and the loop has stopped before its placement is answered: the
         // connect placed on it meets a loop that ended, as a connect does that races a pass's failure.
         val loops =
             LoopSet(1, stack = testNetStack, starter = { loop, name ->
                 val first = starts.getAndIncrement() == 0
-                if (first) loop.port.submit(ThrowingWork(planted))
+                if (first) {
+                    loop.port.submit(ThrowingWork(planted))
+                    thrown.complete(name)
+                }
                 startLoop(loop, name).also { if (first) awaitStopped(loop) }
             })
         try {
             val failure = assertFailsWith<CoreLoopsClosed> { withContext(Dispatchers.IO) { connect(port, loops) } }
             assertSame(planted, failure.cause, "the connect names why its loop ended")
-            // The recorded body keeps the evidence; reading it releases it, so keeping starts again after.
-            val recorded = FlightEvidence.release().filterIsInstance<EndedLoop>().single()
+            // The recorded body keeps the evidence; reading it releases it, so keeping starts again after. The evidence
+            // is the process's: a loop of another set (an earlier test's, stopping late) may have ended into it too.
+            val name = thrown.await()
+            val recorded = FlightEvidence.release().filterIsInstance<EndedLoop>().single { it.name == name }
             FlightEvidence.keep()
             assertSame(planted, assertIs<LoopStop.PassFailed>(recorded.end).failure, "the recording names the cause")
 
