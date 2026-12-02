@@ -9,6 +9,7 @@ import com.ditchoom.socket.testkit.trace.TraceEvent
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import org.junit.AssumptionViolatedException
@@ -143,6 +144,27 @@ class TestFlightsTests {
         )
     }
 
+    @Test
+    fun aHungBodysFailureListsItsJobTreeWithEachNamedChildActive() {
+        val failure =
+            assertFailsWith<RecordedFailure> {
+                recordedBlocking {
+                    launch(CoroutineName("reader")) { awaitCancellation() }
+                    launch(CoroutineName("writer")) { awaitCancellation() }
+                    withTimeout(50.milliseconds) { awaitCancellation() }
+                }
+            }
+        val method = "aHungBodysFailureListsItsJobTreeWithEachNamedChildActive"
+        val path = "${directory.path}/TestFlightsTests/$method.jobs.txt"
+        assertTrue(path in assertIs<EvidenceWritten.Files>(failure.evidence).paths, "the jobs file is listed: ${failure.evidence.note}")
+        assertTrue(path in failure.message.orEmpty(), "the failure names the jobs file: ${failure.message}")
+        val lines = File(path).readLines()
+        for (name in listOf("reader", "writer")) {
+            assertTrue(lines.any { name in it && "Active" in it }, "$name is listed Active: $lines")
+        }
+        assertTrue(File(directory, "manifest.jsonl").readText().contains("$method.jobs.txt"))
+    }
+
     private suspend fun neverArrives(gate: CompletableDeferred<Unit>): Int {
         gate.await()
         return 1
@@ -191,9 +213,11 @@ class TestFlightsTests {
                     throw IllegalStateException("planted")
                 }
             }
-        val path = assertIs<EvidenceWritten.Files>(failure.evidence).paths.single()
-        assertEquals("${directory.path}/TestFlightsTests/aRecordedTestFailureNamesItsFiles.client-0.trace", path)
-        assertTrue(File(path).isFile)
+        // runTest's own timeout watchdog is a suspended coroutine, so its dump is listed beside the trace.
+        val paths = assertIs<EvidenceWritten.Files>(failure.evidence).paths
+        val prefix = "${directory.path}/TestFlightsTests/aRecordedTestFailureNamesItsFiles"
+        assertEquals(listOf("$prefix.coroutines.txt", "$prefix.client-0.trace"), paths)
+        for (path in paths) assertTrue(File(path).isFile)
     }
 
     @Test
