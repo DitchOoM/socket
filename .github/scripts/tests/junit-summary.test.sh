@@ -32,12 +32,16 @@ mkdir -p "$fx/mod-a/build/core-flight/EchoTests" "$fx/mod-a/build/jvm-logs" "$fx
 : >"$fx/mod-a/build/core-flight/EchoTests/timesOut.quic-loop-0.loop"
 : >"$fx/mod-a/build/core-flight/EchoTests/timesOut.coroutines.txt"
 : >"$fx/mod-a/build/core-flight/EchoTests/timesOut.jobs.txt"
+: >"$fx/mod-a/build/core-flight/EchoTests/timesOut.resumes.txt"
+: >"$fx/core-flight/EchoTests/timesOut.server-1.trace"
+: >"$fx/core-flight/EchoTests/timesOut.hprof.gz"
+: >"$fx/core-flight/EchoTests/timesOut.suspended.txt"
 # The module's manifest (with a line that does not parse), the one Android rebuilds from logcat, and the interop client's.
 {
-  echo '{"test":"EchoTests.timesOut","lane":"jvm:mod-a:jvmTest","files":["mod-a/build/core-flight/EchoTests/timesOut.coroutines.txt","mod-a/build/core-flight/EchoTests/timesOut.jobs.txt","mod-a/build/core-flight/EchoTests/timesOut.quic-loop-0.loop","mod-a/build/core-flight/EchoTests/timesOut.client-0.trace"]}'
+  echo '{"test":"EchoTests.timesOut","lane":"jvm:mod-a:jvmTest","files":["mod-a/build/core-flight/EchoTests/timesOut.coroutines.txt","mod-a/build/core-flight/EchoTests/timesOut.jobs.txt","mod-a/build/core-flight/EchoTests/timesOut.resumes.txt","mod-a/build/core-flight/EchoTests/timesOut.quic-loop-0.loop","mod-a/build/core-flight/EchoTests/timesOut.client-0.trace"]}'
   echo '{"test":"EchoTests.tru'
 } >"$fx/mod-a/build/core-flight/manifest.jsonl"
-echo '{"test":"EchoTests.timesOut","lane":"android:mod-b:connectedDebugAndroidTest","files":["core-flight/EchoTests/timesOut.server-1.trace"]}' >"$fx/core-flight/manifest.jsonl"
+echo '{"test":"EchoTests.timesOut","lane":"android:mod-b:connectedDebugAndroidTest","files":["core-flight/EchoTests/timesOut.hprof.gz","core-flight/EchoTests/timesOut.suspended.txt","core-flight/EchoTests/timesOut.server-1.trace"]}' >"$fx/core-flight/manifest.jsonl"
 echo '{"test":"EchoTests.timesOut","lane":"interop:client","files":["logs/core-flight/timesOut.qlog"]}' >"$fx/logs/core-flight/manifest.jsonl"
 printf '%s\n' '{"name":"test-reports-jvm","id":11}' '{"name":"core-flight-linux-x64","id":12}' '{"name":"core-flight-macos-arm64","id":14}' '{"name":"native-crash-linux","id":13}' >"$tmp/artifacts.jsonl"
 run=https://github.com/o/r/actions/runs/9
@@ -78,6 +82,10 @@ expect "flight evidence linked to its artifact" "$out" '- 🔗 flight: [`core-fl
 expect "a module manifest's loop file is flight evidence" "$out" '- 🔗 flight: [`core-flight-linux-x64`](https://github.com/o/r/actions/runs/9/artifacts/12) · `mod-a/build/core-flight/EchoTests/timesOut.quic-loop-0.loop`'
 expect "a module manifest's coroutine dump is its own kind" "$out" '- 🔗 coroutines: [`core-flight-linux-x64`](https://github.com/o/r/actions/runs/9/artifacts/12) · `mod-a/build/core-flight/EchoTests/timesOut.coroutines.txt`'
 expect "a module manifest's job tree is the coroutines kind" "$out" '- 🔗 coroutines: [`core-flight-linux-x64`](https://github.com/o/r/actions/runs/9/artifacts/12) · `mod-a/build/core-flight/EchoTests/timesOut.jobs.txt`'
+expect "a module manifest's resume trail is the coroutines kind" "$out" '- 🔗 coroutines: [`core-flight-linux-x64`](https://github.com/o/r/actions/runs/9/artifacts/12) · `mod-a/build/core-flight/EchoTests/timesOut.resumes.txt`'
+expect "an Android heap dump is the heap kind" "$out" '- 🔗 heap: '
+expect "the heap dump's file" "$out" '`core-flight/EchoTests/timesOut.hprof.gz`'
+expect "the suspended coroutines read from a heap dump are the coroutines kind" "$out" '- 🔗 coroutines: [`core-flight-linux-x64`](https://github.com/o/r/actions/runs/9/artifacts/12) · `core-flight/EchoTests/timesOut.suspended.txt`'
 expect "a module manifest's trace is flight evidence" "$out" '- 🔗 flight: [`core-flight-linux-x64`](https://github.com/o/r/actions/runs/9/artifacts/12) · `mod-a/build/core-flight/EchoTests/timesOut.client-0.trace`'
 expect "the Android manifest is read" "$out" '`core-flight/EchoTests/timesOut.server-1.trace`'
 expect "the interop client's manifest is read" "$out" '- 🔗 qlog: '
