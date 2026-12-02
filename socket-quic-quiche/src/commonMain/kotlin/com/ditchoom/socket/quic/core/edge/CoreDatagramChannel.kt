@@ -241,7 +241,7 @@ internal class CoreDatagramChannel(
                     raise(Raised.FactoryNotNative(buffer), QuicCloseCircumstance.Ended)
                 }
             }
-        val op = DatagramReceiveOp(ReceiveAnswer.Arrived(buffer), address, DATAGRAM_ROOM, conn, context)
+        val op = DatagramReceiveOp(ReceiveAnswer.Arrived(buffer), address, conn, context)
         conn.ops.submitted(op.mark, 0L) { conn.placed(op, connection.placeOf(context)) }
         return when (val answer = op.answer()) {
             is ReceiveAnswer.Arrived -> SingleDatagramReceive.Received(answer.buffer)

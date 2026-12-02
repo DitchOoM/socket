@@ -8,6 +8,7 @@ import com.ditchoom.socket.quic.QuicDatagramRefused
 import com.ditchoom.socket.quic.core.conn.CallerPlace
 import com.ditchoom.socket.quic.core.conn.Conn
 import com.ditchoom.socket.quic.core.conn.ConnWork
+import com.ditchoom.socket.quic.core.conn.DATAGRAM_ROOM
 import com.ditchoom.socket.quic.core.conn.DatagramWaiter
 import com.ditchoom.socket.quic.core.conn.Datagrams
 import com.ditchoom.socket.quic.core.conn.Inside
@@ -17,6 +18,7 @@ import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.observe.Confined
 import com.ditchoom.socket.quic.core.observe.Landed
 import com.ditchoom.socket.quic.core.observe.OpKind
+import com.ditchoom.socket.quic.core.observe.OpMark
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import kotlin.coroutines.CoroutineContext
@@ -56,14 +58,19 @@ private enum class Memory { Held, Given }
 internal class DatagramReceiveOp(
     private val into: ReceiveAnswer.Arrived,
     override val address: Long,
-    override val capacity: Int,
     private val conn: Conn,
     private val caller: CoroutineContext,
 ) : ConnWork(),
     DatagramWaiter {
+    /** Every receive's buffer holds [DATAGRAM_ROOM]. */
+    override val capacity: Int get() = DATAGRAM_ROOM
+
     private val hand = Hand<ReceiveAnswer>()
     private var memory = Memory.Held
-    internal val mark = conn.ops.mark(OpKind.DatagramReceive)
+    private val id = conn.ops.id()
+
+    /** This operation's mark in its connection's trail. */
+    internal val mark: OpMark get() = id.of(OpKind.DatagramReceive)
 
     /** The receive's answer; a caller cancelled meanwhile frees what arrived and raises. */
     suspend fun answer(): ReceiveAnswer {

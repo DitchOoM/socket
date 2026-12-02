@@ -11,6 +11,7 @@ import com.ditchoom.socket.quic.core.conn.Inside
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.observe.Confined
 import com.ditchoom.socket.quic.core.observe.OpKind
+import com.ditchoom.socket.quic.core.observe.OpMark
 import com.ditchoom.socket.quic.core.stream.QUICHE_ERR_DONE
 import com.ditchoom.socket.quic.core.stream.QUICHE_ERR_STREAM_STOPPED
 import com.ditchoom.socket.quic.core.stream.Retry
@@ -37,7 +38,10 @@ internal sealed interface WriteSource {
         val buffer: ReadBuffer,
         val address: Long,
         val end: WriteEnd,
-    ) : WriteSource
+    ) : WriteSource {
+        /** Where [buffer] stood when the caller handed it over: what quiche took is how far it moved from here. */
+        val start = buffer.position()
+    }
 
     data object FinOnly : WriteSource
 }
@@ -66,16 +70,13 @@ internal class WriteOp(
     Waiter,
     Bounded {
     internal val hand = Hand<WriteAnswer>()
-    internal val mark = conn.ops.mark(OpKind.Write)
+    private val id = conn.ops.id()
+
+    /** This operation's mark in its connection's trail. */
+    internal val mark: OpMark get() = id.of(OpKind.Write)
+
     private var lease: Lease = Lease.None
     private var fin = Fin.Open
-
-    /** Where the source stood when the caller handed it over: what quiche took is how far it moved from here. */
-    private val start =
-        when (source) {
-            is WriteSource.Bytes -> source.buffer.position()
-            is WriteSource.FinOnly -> 0
-        }
 
     // ---- the caller's side ----
 
@@ -129,7 +130,7 @@ internal class WriteOp(
 
     private fun taken(): Int =
         when (source) {
-            is WriteSource.Bytes -> source.buffer.position() - start
+            is WriteSource.Bytes -> source.buffer.position() - source.start
             is WriteSource.FinOnly -> 0
         }
 

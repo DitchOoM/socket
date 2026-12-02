@@ -16,6 +16,7 @@ import com.ditchoom.socket.quic.core.conn.Receipt
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.observe.Confined
 import com.ditchoom.socket.quic.core.observe.OpKind
+import com.ditchoom.socket.quic.core.observe.OpMark
 import com.ditchoom.socket.quic.outsideTheBatch
 import kotlin.time.Duration
 
@@ -106,7 +107,10 @@ internal class BatchOp(
     BatchWaiter {
     /** The caller awaits the answer here, in its own frame: [Hand.await] is inline. */
     val hand = Hand<BatchAnswer>()
-    val mark = conn.ops.mark(OpKind.DatagramBatch)
+    private val id = conn.ops.id()
+
+    /** This operation's mark in its connection's trail. */
+    val mark: OpMark get() = id.of(OpKind.DatagramBatch)
 
     /** The cancelling thread: an open receive is answered Cancelled, and taken back from the box. */
     fun cancelled() {

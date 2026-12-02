@@ -11,6 +11,7 @@ import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.observe.Confined
 import com.ditchoom.socket.quic.core.observe.Landed
 import com.ditchoom.socket.quic.core.observe.OpKind
+import com.ditchoom.socket.quic.core.observe.OpMark
 import com.ditchoom.socket.quic.core.stream.Opened
 import com.ditchoom.socket.quic.core.stream.Retry
 import com.ditchoom.socket.quic.core.stream.SendRefusal
@@ -56,7 +57,11 @@ internal class OpenOp(
     Waiter,
     Bounded {
     internal val hand = Hand<OpenAnswer>()
-    internal val mark = conn.ops.mark(OpKind.Open)
+    private val id = conn.ops.id()
+
+    /** This operation's mark in its connection's trail. */
+    internal val mark: OpMark get() = id.of(OpKind.Open)
+
     private var lease: Lease = Lease.None
 
     /** The id of the stream opened, written before [OpenAnswer.Opened] lands and read by the caller after. */
