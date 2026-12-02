@@ -12,10 +12,12 @@ import com.ditchoom.socket.quic.QuicCloseException
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.ScopedReadResult
 import com.ditchoom.socket.quic.core.conn.ArmedDeadline
+import com.ditchoom.socket.quic.core.conn.FlightSize
 import com.ditchoom.socket.quic.core.conn.FlightTail
 import com.ditchoom.socket.quic.core.conn.MismatchResponse
 import com.ditchoom.socket.quic.core.conn.QuicheWait
 import com.ditchoom.socket.quic.core.demux.withCoreEchoServer
+import com.ditchoom.socket.quic.core.edge.CLIENT_FLIGHT
 import com.ditchoom.socket.quic.core.edge.ConnectDeadline
 import com.ditchoom.socket.quic.core.edge.CoreClient
 import com.ditchoom.socket.quic.core.edge.CoreLoopsClosed
@@ -29,6 +31,8 @@ import com.ditchoom.socket.quic.core.edge.withEchoServer
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.observe.CountsSeen
 import com.ditchoom.socket.quic.core.observe.LoopEnd
+import com.ditchoom.socket.quic.core.observe.pendingTrails
+import com.ditchoom.socket.quic.core.observe.records
 import com.ditchoom.socket.quic.core.sched.LoopPort
 import com.ditchoom.socket.quic.core.sched.LoopWork
 import com.ditchoom.socket.quic.core.testing.LoopScheduling
@@ -44,6 +48,8 @@ import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.testkit.trace.EndedLoop
 import com.ditchoom.socket.testkit.trace.FlightEvidence
 import com.ditchoom.socket.testkit.trace.LoopStop
+import com.ditchoom.socket.testkit.trace.TraceEvent
+import com.ditchoom.socket.testkit.trace.TraceSink
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -145,6 +151,7 @@ class SharedClientLoopTests {
                                 "${(System.nanoTime() - began) / NANOS_PER_MILLI} ms; " +
                                 "scheduling ${LoopScheduling.since(scheduled)}",
                         )
+                        println(historyOf(clients))
                         // Together: each close waits out its closing period (three PTOs), which one after another
                         // took 4 s of the test on an API 29 emulator.
                         withContext(Dispatchers.Default) {
@@ -357,6 +364,60 @@ class SharedClientLoopTests {
             }
         }
 
+    /**
+     * How far back each connection's recordings reach: under this load, the flight ring's records and the operation
+     * trail's stages per echo and the seconds their held records span; then, the load over, how many records each writes
+     * per second while idle, and so the seconds of silence each holds before it overwrites what came before.
+     */
+    private suspend fun historyOf(clients: List<CoreClient>): String {
+        val ringSpans = ArrayList<Double>()
+        val ringPerEcho = ArrayList<Double>()
+        val opSpans = ArrayList<Double>()
+        val opsPerEcho = ArrayList<Double>()
+        val ringBefore = LongArray(clients.size)
+        val opsBefore = LongArray(clients.size)
+        for ((i, client) in clients.withIndex()) {
+            val events = ArrayList<TraceEvent>()
+            client.connection.dumpFlight(TraceSink { events += it })
+            val datagrams = events.filter { it !is TraceEvent.Op }
+            ringSpans += (datagrams.last().at - datagrams.first().at).inWholeMilliseconds / MILLIS_PER_SECOND
+            ringBefore[i] = ringWritten(client)
+            ringPerEcho += ringBefore[i].toDouble() / ECHOES
+            val trail = client.conn.ops.trail
+            val stages = trail.records()
+            opSpans += (stages.last().nanos - stages.first().nanos) / NANOS_PER_SECOND.toDouble()
+            opsBefore[i] = trail.written()
+            opsPerEcho += opsBefore[i].toDouble() / ECHOES
+        }
+        delay(IDLE_SAMPLE)
+        val ringIdle = clients.indices.map { (ringWritten(clients[it]) - ringBefore[it]) / IDLE_SAMPLE.inWholeSeconds.toDouble() }
+        val opsIdle =
+            clients.indices.map {
+                (
+                    clients[it]
+                        .conn.ops.trail
+                        .written() - opsBefore[it]
+                ) / IDLE_SAMPLE.inWholeSeconds.toDouble()
+            }
+
+        fun spread(of: List<Double>) = "min %.2f, median %.2f, max %.2f".format(of.min(), of.sorted()[of.size / 2], of.max())
+        return "[shared client loops] history per connection: flight ring $CLIENT_RING records, ${spread(ringPerEcho)} records/echo, " +
+            "its held records span ${spread(ringSpans)} s under load, ${spread(ringIdle)} records/s idle; operation trail " +
+            "$TEST_OPS stages, ${spread(opsPerEcho)} stages/echo, its held stages span ${spread(opSpans)} s under load, " +
+            "${spread(opsIdle)} stages/s idle"
+    }
+
+    /** Every record [client]'s flight ring was written, read inside its connection. */
+    private suspend fun ringWritten(client: CoreClient): Long =
+        when (val inside = client.connection.stallReport(STALL_BOUND).inside) {
+            is InsideAnswer.Answered ->
+                when (val flight = inside.view.flight) {
+                    is FlightTail.Last -> flight.held + flight.overwritten
+                    is FlightTail.Empty -> 0L
+                }
+            is InsideAnswer.NoAnswer, is InsideAnswer.Ended -> throw AssertionError("no answer from inside: $inside")
+        }
+
     private suspend fun connect(
         port: Int,
         loops: LoopSet,
@@ -375,6 +436,7 @@ class SharedClientLoopTests {
             writePolicy = WritePolicy.Bounded(20.seconds),
             wrapIo = wrapIo,
             loops = loops,
+            flight = FlightSize(CLIENT_RING, ops = TEST_OPS),
         )
 
     /** The real socket's io, until a failure is planted: then its next receive throws it. */
@@ -397,6 +459,19 @@ class SharedClientLoopTests {
         const val NANOS_PER_MILLI = 1_000_000L
         const val NANOS_PER_SECOND = 1_000_000_000L
         const val PAYLOAD = 100
+        const val MILLIS_PER_SECOND = 1_000.0
+        val STALL_BOUND = 2.seconds
+
+        val IDLE_SAMPLE = 3.seconds
+
+        /** Production's client flight ring, which these connections use. */
+        val CLIENT_RING = CLIENT_FLIGHT.records
+
+        /**
+         * The operation trail of these connections: production's holds about 25 echoes, a fraction of a second here; this
+         * holds 10 s of echoes at the API 29-35 emulators' rate (8 to 15 echoes a second a connection, 9 stages each).
+         */
+        const val TEST_OPS = 4096
         const val STALL_WINDOW_SECONDS = 20L
 
         /** Half the connections' 10 s idle timeout: a connection silent this long is named while it is still open. */
@@ -509,9 +584,13 @@ private class EchoMarks(
             "connection $index silent after $done echoes: last echo ${ago(advanced)}; write began ${ago(writeBegun)}, " +
                 "returned ${ago(writeReturned)}; reader started ${ago(readerStarted)}, last read returned ${ago(readReturned)}; " +
                 "counts before ${countsOf(client.conn.counts.seen())}"
+        // The trail is read from here, without entering the connection: every operation not finished, with the stages it reached.
+        val ops = client.conn.ops
+        val pending = pendingTrails(ops.trail.records(), ops.now())
         val report = client.connection.stallReport(STALL_REPORT_BOUND)
         return AssertionError(
-            "$marks; stall report ${report.life::class.simpleName}, ${insideOf(report.inside)}, counts after ${countsOf(report.counts)}",
+            "$marks; pending operations: ${pending.ifEmpty { listOf("none") }.joinToString(" | ")}; " +
+                "stall report ${report.life::class.simpleName}, ${insideOf(report.inside)}, counts after ${countsOf(report.counts)}",
         )
     }
 
