@@ -26,4 +26,25 @@ class ReadHoldCellTests {
         assertEquals(0, hold.endBeforeBytes.load())
         assertEquals(0, hold.seenTwice.load())
     }
+
+    @Test
+    fun aReadThatTakesEveryKeptByteBeforeTheEndsNoticeLeavesTheStreamRead() {
+        val hold = HoldModel()
+        hold.holds(10)
+        hold.between = { hold.read(10) }
+        hold.end()
+        assertIs<ReadHold.Left>(hold.now())
+        assertEquals(0, hold.unread.load(), "every kept byte was read, yet the stream is left unread")
+    }
+
+    @Test
+    fun aBlockThatTakesEveryByteAndReturnsBeforeTheEndsNoticeLeavesTheStreamRead() {
+        val hold = HoldModel()
+        hold.holds(10)
+        hold.lendsToBlock()
+        hold.between = { hold.blockReturns(10) }
+        hold.end()
+        assertIs<ReadHold.Left>(hold.now())
+        assertEquals(0, hold.unread.load(), "every lent byte was read, yet the stream is left unread")
+    }
 }
