@@ -387,7 +387,7 @@ JNIEXPORT jint JNICALL JNI_FN(nConnSourceId)(
  * Returns JNI_FALSE when no close frame applies (still open / we closed first). On JNI_TRUE
  * it writes out[0]=is_app (1/0) and out[1]=code (the uint64 wire code, reinterpreted as jlong)
  * so JniQuicheApi can map it to QuicError.ApplicationError vs QuicError.fromTransportCode.
- * Mirrors FfmQuicheApi.readConnError; the reason string is intentionally ignored (errors stay typed).
+ * Mirrors FfmQuicheApi.readConnError; the peer's reason phrase is read by nConnPeerClose.
  */
 JNIEXPORT jboolean JNICALL JNI_FN(nConnError)(
     JNIEnv *env, jclass cls, jlong conn, jboolean peer, jlongArray out) {
@@ -403,6 +403,34 @@ JNIEXPORT jboolean JNICALL JNI_FN(nConnError)(
     vals[0] = (jlong)(is_app ? 1 : 0);
     vals[1] = (jlong)code;
     (*env)->SetLongArrayRegion(env, out, 0, 2, vals);
+    return JNI_TRUE;
+}
+
+/*
+ * What the peer's CONNECTION_CLOSE said besides its code. JNI_FALSE while the peer has not closed. On JNI_TRUE the
+ * first reason_cap bytes of its reason phrase are copied to reason_out, and out[0] = is_app (1/0), out[1] = its code,
+ * out[2] = 1 when it named a frame type, out[3] = that type, out[4] = the phrase's whole length. A contract with
+ * JniQuicheApi.connPeerClose.
+ */
+JNIEXPORT jboolean JNICALL JNI_FN(nConnPeerClose)(
+    JNIEnv *env, jclass cls, jlong conn, jlong reason_out, jint reason_cap, jlongArray out) {
+    bool is_app = false;
+    uint64_t code = 0;
+    const uint8_t *reason = NULL;
+    size_t reason_len = 0;
+    const quiche_conn *c = (const quiche_conn *)(uintptr_t)conn;
+    if (!quiche_conn_peer_error(c, &is_app, &code, &reason, &reason_len)) return JNI_FALSE;
+    size_t copied = reason_len < (size_t)reason_cap ? reason_len : (size_t)reason_cap;
+    if (copied > 0) memcpy((void *)(uintptr_t)reason_out, reason, copied);
+    uint64_t frame_type = 0;
+    bool named = quiche_conn_peer_close_frame_type(c, &frame_type) && frame_type != 0;
+    jlong vals[5];
+    vals[0] = (jlong)(is_app ? 1 : 0);
+    vals[1] = (jlong)code;
+    vals[2] = (jlong)(named ? 1 : 0);
+    vals[3] = (jlong)frame_type;
+    vals[4] = (jlong)reason_len;
+    (*env)->SetLongArrayRegion(env, out, 0, 5, vals);
     return JNI_TRUE;
 }
 

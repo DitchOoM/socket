@@ -2,6 +2,7 @@
 
 package com.ditchoom.socket.quic.core.life
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.core.observe.Published
 import com.ditchoom.socket.quic.core.observe.SingleOwner
@@ -91,6 +92,7 @@ internal class ConnLife(
     private val q: QuicheConnRef,
     val linger: Linger,
     val noError: CloseChoice,
+    private val factory: BufferFactory,
 ) {
     private val life = AtomicReference<Life>(Life.Running)
 
@@ -129,8 +131,10 @@ internal class ConnLife(
             is Life.Running, is Life.Over -> Unit
         }
         if (timedOut) return ConnEnd.IdleTimeout
-        val peer = q.api.connPeerError(q.handle)
-        if (peer != null) return ConnEnd.ByPeer(peer)
+        when (val peer = q.peerEnd(factory)) {
+            is PeerEnd.Closed -> return peer.end
+            is PeerEnd.NotClosed -> Unit
+        }
         val local = q.api.connLocalError(q.handle) ?: return ConnEnd.NoErrorRecorded
         // quiche closes with NO_VIABLE_PATH when it has no path left to send on, and sends nothing.
         if (local is QuicError.NoViablePath) return ConnEnd.NoUsablePath
@@ -142,8 +146,10 @@ internal class ConnLife(
      * error (a TLS alert raised in the handshake it ran while writing), else [otherwise]. Asked once, at the refusal.
      */
     fun refusedEnd(otherwise: ConnEnd): ConnEnd {
-        val peer = q.api.connPeerError(q.handle)
-        if (peer != null) return ConnEnd.ByPeer(peer)
+        when (val peer = q.peerEnd(factory)) {
+            is PeerEnd.Closed -> return peer.end
+            is PeerEnd.NotClosed -> Unit
+        }
         val local = q.api.connLocalError(q.handle) ?: return otherwise
         return if (local is QuicError.NoViablePath) ConnEnd.NoUsablePath else ConnEnd.ByLocal(local)
     }
@@ -228,10 +234,11 @@ internal class ConnLife(
         val outcome =
             when (flushing.waits) {
                 DrainUntil.PeerDone -> CloseOutcome.Drained
-                DrainUntil.Acknowledged -> {
-                    val peer = q.api.connPeerError(q.handle)
-                    CloseOutcome.EndedFirst(if (peer != null) ConnEnd.ByPeer(peer) else ConnEnd.NoErrorRecorded)
-                }
+                DrainUntil.Acknowledged ->
+                    when (val peer = q.peerEnd(factory)) {
+                        is PeerEnd.Closed -> CloseOutcome.EndedFirst(peer.end)
+                        is PeerEnd.NotClosed -> CloseOutcome.EndedFirst(ConnEnd.NoErrorRecorded)
+                    }
             }
         life.store(Life.Handed(flushing.end, outcome))
     }

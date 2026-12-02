@@ -1,6 +1,7 @@
 package com.ditchoom.socket.quic.core.life
 
 import com.ditchoom.socket.quic.QuicAccessDenial
+import com.ditchoom.socket.quic.QuicCloseFrameType
 import com.ditchoom.socket.quic.QuicEarlyDataChange
 import com.ditchoom.socket.quic.QuicEarlyDataRejection
 import com.ditchoom.socket.quic.QuicError
@@ -14,8 +15,11 @@ import com.ditchoom.socket.quic.core.udp.Thrown
  * `Throwable.cause`. [Thrown] and [SocketFault] live in `udp`, below `life`, because a socket's end is one of these.
  */
 internal sealed interface ConnEnd {
+    /** The peer's CONNECTION_CLOSE: its [error], the [frame] it blamed and its [reason] phrase. */
     class ByPeer(
         val error: QuicError,
+        val frame: QuicCloseFrameType = QuicCloseFrameType.NotNamed,
+        val reason: String = "",
     ) : ConnEnd
 
     /** `close()` by the application. */

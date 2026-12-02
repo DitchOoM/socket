@@ -616,11 +616,41 @@ class FfmQuicheApi private constructor(
 
     override fun connLocalError(conn: QuicheConn): QuicError? = readConnError(ConnCalls.hConnLocalError, conn)
 
+    override fun connPeerClose(
+        conn: QuicheConn,
+        reasonOut: Long,
+        reasonCapacity: Int,
+    ): QuichePeerClose =
+        Arena.ofConfined().use { arena ->
+            val isApp = arena.allocate(JAVA_BOOLEAN)
+            val codeOut = arena.allocate(JAVA_LONG)
+            val reasonPtr = arena.allocate(JAVA_LONG) // const uint8_t **reason
+            val reasonLen = arena.allocate(JAVA_LONG)
+            val present =
+                ConnCalls.hConnPeerError.invokeExact(
+                    conn.handle,
+                    isApp.address(),
+                    codeOut.address(),
+                    reasonPtr.address(),
+                    reasonLen.address(),
+                ) as Boolean
+            if (!present) return@use QuichePeerClose.NotClosed
+            val length = reasonLen.get(JAVA_LONG, 0).toInt()
+            val copied = minOf(length, reasonCapacity)
+            if (copied > 0) MemorySegment.copy(NATIVE, reasonPtr.get(JAVA_LONG, 0), NATIVE, reasonOut, copied.toLong())
+            val frameType = arena.allocate(JAVA_LONG)
+            val named = ConnCalls.hConnPeerCloseFrameType.invokeExact(conn.handle, frameType.address()) as Boolean
+            val type = frameType.get(JAVA_LONG, 0)
+            val frame = if (named && type != 0L) QuicCloseFrameType.Named(type) else QuicCloseFrameType.NotNamed
+            val code = codeOut.get(JAVA_LONG, 0)
+            val error = if (isApp.get(JAVA_BOOLEAN, 0)) QuicError.ApplicationError(code) else QuicError.fromTransportCode(code)
+            QuichePeerClose.Closed(error, frame, length)
+        }
+
     /**
      * Shared decode for `quiche_conn_{peer,local}_error`: returns the typed [QuicError] when the C call
-     * reports a close (true), else null. The reason-phrase out-params are bound but ignored — the close
-     * reason is the sealed [QuicError], not a free-form string (RFC 9000 §19.19 reason phrases are
-     * advisory). `is_app` selects the application vs transport mapping.
+     * reports a close (true), else null. `is_app` selects the application vs transport mapping; the peer's
+     * reason phrase is read by [connPeerClose].
      */
     private fun readConnError(
         handle: MethodHandle,

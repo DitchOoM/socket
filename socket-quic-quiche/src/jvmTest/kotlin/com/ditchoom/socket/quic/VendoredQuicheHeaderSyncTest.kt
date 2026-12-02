@@ -159,7 +159,7 @@ private val TYPES_AND_MACROS =
  * pin), the `early_data_reason` export (`patchQuicheEarlyDataReasonFfi`), the send-side
  * acknowledgement export (`patchQuicheStreamDataUnacknowledgedFfi`), the peer certificate chain
  * export (`patchQuichePeerCertChainFfi`) the handshake-confirmed export (`patchQuicheHandshakeConfirmedFfi`) and the receive-gap
- * counter (`patchQuicheRecvGapCounter`).
+ * counter (`patchQuicheRecvGapCounter`) and the peer close's frame type (`patchQuichePeerCloseFrameTypeFfi`).
  */
 private val OURS =
     setOf(
@@ -183,4 +183,5 @@ private val OURS =
         "quiche_conn_take_new_token",
         "quiche_conn_send_new_token",
         "quiche_conn_set_peer_address_validated",
+        "quiche_conn_peer_close_frame_type",
     )

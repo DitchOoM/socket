@@ -460,6 +460,19 @@ object JniQuicheApi : QuicheApi {
 
     override fun connLocalError(conn: QuicheConn): QuicError? = readConnError(conn, peer = false)
 
+    override fun connPeerClose(
+        conn: QuicheConn,
+        reasonOut: Long,
+        reasonCapacity: Int,
+    ): QuichePeerClose {
+        // 5-slot layout contract with quiche_jni.c nConnPeerClose: is_app, code, named, frame type, reason length.
+        val out = LongArray(5)
+        if (!nConnPeerClose(conn.handle, reasonOut, reasonCapacity, out)) return QuichePeerClose.NotClosed
+        val error = if (out[0] != 0L) QuicError.ApplicationError(out[1]) else QuicError.fromTransportCode(out[1])
+        val frame = if (out[2] != 0L) QuicCloseFrameType.Named(out[3]) else QuicCloseFrameType.NotNamed
+        return QuichePeerClose.Closed(error, frame, out[4].toInt())
+    }
+
     private fun readConnError(
         conn: QuicheConn,
         peer: Boolean,
@@ -1166,6 +1179,15 @@ object JniQuicheApi : QuicheApi {
     private external fun nConnError(
         conn: Long,
         peer: Boolean,
+        out: LongArray,
+    ): Boolean
+
+    // Not @FastNative: writes the result through a JNI array region (SetLongArrayRegion).
+    @JvmStatic
+    private external fun nConnPeerClose(
+        conn: Long,
+        reasonOut: Long,
+        reasonCapacity: Int,
         out: LongArray,
     ): Boolean
 

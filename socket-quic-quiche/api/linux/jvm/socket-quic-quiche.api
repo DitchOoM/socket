@@ -200,6 +200,7 @@ public final class com/ditchoom/socket/quic/JniQuicheApi : com/ditchoom/socket/q
 	public fun connPathStats-7TBY80c (JJ)Lcom/ditchoom/socket/quic/QuicPathStats;
 	public fun connPeerCert-RTtnfzo (JJI)I
 	public fun connPeerCertChainAt-rezszl0 (JIJI)I
+	public fun connPeerClose-RTtnfzo (JJI)Lcom/ditchoom/socket/quic/QuichePeerClose;
 	public fun connPeerError-ObL0uzk (J)Lcom/ditchoom/socket/quic/QuicError;
 	public fun connPeerStreamsLeftBidi-ObL0uzk (J)J
 	public fun connPeerStreamsLeftUni-ObL0uzk (J)J
@@ -774,6 +775,7 @@ public abstract interface class com/ditchoom/socket/quic/QuicheApi {
 	public fun connPathStats-7TBY80c (JJ)Lcom/ditchoom/socket/quic/QuicPathStats;
 	public abstract fun connPeerCert-RTtnfzo (JJI)I
 	public abstract fun connPeerCertChainAt-rezszl0 (JIJI)I
+	public abstract fun connPeerClose-RTtnfzo (JJI)Lcom/ditchoom/socket/quic/QuichePeerClose;
 	public fun connPeerError-ObL0uzk (J)Lcom/ditchoom/socket/quic/QuicError;
 	public abstract fun connPeerStreamsLeftBidi-ObL0uzk (J)J
 	public abstract fun connPeerStreamsLeftUni-ObL0uzk (J)J
@@ -1111,6 +1113,31 @@ public final class com/ditchoom/socket/quic/QuichePathEventType : java/lang/Enum
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/socket/quic/QuichePathEventType;
 	public static fun values ()[Lcom/ditchoom/socket/quic/QuichePathEventType;
+}
+
+public abstract interface class com/ditchoom/socket/quic/QuichePeerClose {
+}
+
+public final class com/ditchoom/socket/quic/QuichePeerClose$Closed : com/ditchoom/socket/quic/QuichePeerClose {
+	public fun <init> (Lcom/ditchoom/socket/quic/QuicError;Lcom/ditchoom/socket/quic/QuicCloseFrameType;I)V
+	public final fun component1 ()Lcom/ditchoom/socket/quic/QuicError;
+	public final fun component2 ()Lcom/ditchoom/socket/quic/QuicCloseFrameType;
+	public final fun component3 ()I
+	public final fun copy (Lcom/ditchoom/socket/quic/QuicError;Lcom/ditchoom/socket/quic/QuicCloseFrameType;I)Lcom/ditchoom/socket/quic/QuichePeerClose$Closed;
+	public static synthetic fun copy$default (Lcom/ditchoom/socket/quic/QuichePeerClose$Closed;Lcom/ditchoom/socket/quic/QuicError;Lcom/ditchoom/socket/quic/QuicCloseFrameType;IILjava/lang/Object;)Lcom/ditchoom/socket/quic/QuichePeerClose$Closed;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getError ()Lcom/ditchoom/socket/quic/QuicError;
+	public final fun getFrame ()Lcom/ditchoom/socket/quic/QuicCloseFrameType;
+	public final fun getReasonLength ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/quic/QuichePeerClose$NotClosed : com/ditchoom/socket/quic/QuichePeerClose {
+	public static final field INSTANCE Lcom/ditchoom/socket/quic/QuichePeerClose$NotClosed;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/socket/quic/QuicheRecvInfo {

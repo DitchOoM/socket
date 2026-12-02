@@ -211,7 +211,7 @@ private fun composed(
     val parts =
         ConnParts(
             role = side.role(),
-            life = ConnLife(q, Linger(memory.factory, counts), rules.close),
+            life = ConnLife(q, Linger(memory.factory, counts), rules.close, memory.factory),
             handshake = Handshake(q, rules.handshake, clock.now().value, memory.alpn, side.chainSource(), memory.factory),
             streams = StreamTable(q, StreamIo(q, rules.writeCut), side.role(), memory.shared.drains, side.earlyCopy()),
             timer = ConnTimer(q, port, WakeSink(), counts.timer),
