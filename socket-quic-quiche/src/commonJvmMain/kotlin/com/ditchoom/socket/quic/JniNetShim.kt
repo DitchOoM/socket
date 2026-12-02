@@ -3,7 +3,7 @@ package com.ditchoom.socket.quic
 /** [NetShim] over JNI (`src/jni/qnet_jni.c` in `libquiche_jni`): JDK 17–21 and Android. */
 internal object JniNetShim : NetShim {
     init {
-        NativeLibLoader.load("quiche_jni")
+        NativeLibLoader.load()
     }
 
     override val binding: NetBinding get() = NetBinding.Jni

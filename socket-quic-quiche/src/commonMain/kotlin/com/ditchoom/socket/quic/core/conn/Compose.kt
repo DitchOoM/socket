@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.QuicRole
 import com.ditchoom.socket.quic.SendTarget
+import com.ditchoom.socket.quic.SystemEntropy
 import com.ditchoom.socket.quic.core.life.ConnLife
 import com.ditchoom.socket.quic.core.life.Linger
 import com.ditchoom.socket.quic.core.life.QuicheConnRef
@@ -34,7 +35,6 @@ import com.ditchoom.socket.quic.core.udp.NativeBytes
 import com.ditchoom.socket.quic.core.udp.SockAddr
 import com.ditchoom.socket.quic.trace.TraceCapture
 import com.ditchoom.socket.quic.trace.recordOr
-import kotlin.random.Random
 
 /** The memory one connection is built with: what its loop's connections share, and its own ALPN scratch. */
 internal class ConnMemory(
@@ -54,7 +54,7 @@ internal sealed interface ConnSide {
      * [chain] says; its path's silence is watched as [silence] says; its 0-RTT bytes are kept for a replay as [early] says.
      */
     class Client(
-        val ids: Random,
+        val ids: SystemEntropy,
         val offer: Offer,
         val scratch: FixedPool<SessionScratch>,
         val kept: KeptTicket,

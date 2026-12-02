@@ -9,6 +9,7 @@ import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicTlsConfig
 import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.QuicheConfig
+import com.ditchoom.socket.quic.SystemEntropy
 import com.ditchoom.socket.quic.UdpBatching
 import com.ditchoom.socket.quic.core.conn.FlightArena
 import com.ditchoom.socket.quic.core.conn.LoopMemory
@@ -67,7 +68,6 @@ import com.ditchoom.socket.quic.core.udp.ReceiveBuffer
 import com.ditchoom.socket.quic.core.udp.SendBatch
 import com.ditchoom.socket.quic.core.udp.SocketBuffers
 import com.ditchoom.socket.quic.encodeToNative
-import com.ditchoom.socket.quic.newConnectionIdRandom
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.channels.Channel
@@ -188,7 +188,7 @@ internal class ServerSetup(
         val local = localKey.encodeToNative(factory)
         moved(SetupOwner.Addressed(memory, poller, quicheConfig, socketIo.io, local))
         // The loop alone draws from it: a shared source's lock would let a client thread hold up the receive phase.
-        val ids = newConnectionIdRandom()
+        val ids = SystemEntropy.unshared()
         val tokens = Tokens.of(config, factory, ids)
         val hold =
             MemoryHold<LoopEnd>(

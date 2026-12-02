@@ -5,10 +5,10 @@ package com.ditchoom.socket.quic.core.path
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.socket.quic.LowestOwnId
 import com.ditchoom.socket.quic.OwnIdRoom
+import com.ditchoom.socket.quic.SystemEntropy
 import com.ditchoom.socket.quic.core.life.QuicheConnRef
 import com.ditchoom.socket.quic.core.life.SpareId
 import com.ditchoom.socket.quic.core.observe.Confined
-import kotlin.random.Random
 
 /** What the last push-out of a client's own ids came to, for the flight recording. */
 internal enum class Push {
@@ -44,7 +44,7 @@ internal enum class PushTurn { Allowed, Held }
 internal class OwnIds(
     private val q: QuicheConnRef,
     private val issuer: IdIssuer,
-    private val random: Random,
+    private val random: SystemEntropy,
     factory: BufferFactory,
 ) {
     private val retired = RetiredReader(factory)

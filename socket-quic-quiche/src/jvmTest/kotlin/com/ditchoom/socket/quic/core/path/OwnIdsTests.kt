@@ -7,8 +7,8 @@ import com.ditchoom.socket.quic.OwnIdFacts
 import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.QuicheConn
 import com.ditchoom.socket.quic.StubQuicheApi
+import com.ditchoom.socket.quic.SystemEntropy
 import com.ditchoom.socket.quic.core.life.QuicheConnRef
-import kotlin.random.Random
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -20,7 +20,8 @@ import kotlin.test.assertEquals
  */
 class OwnIdsTests {
     private val quiche = ScriptedIds()
-    private val own = OwnIds(QuicheConnRef(quiche, QuicheConn(1L)), IdIssuer(BufferFactory.Default), Random(7), BufferFactory.Default)
+    private val own =
+        OwnIds(QuicheConnRef(quiche, QuicheConn(1L)), IdIssuer(BufferFactory.Default), SystemEntropy.shared, BufferFactory.Default)
 
     @AfterTest
     fun free() = own.free()

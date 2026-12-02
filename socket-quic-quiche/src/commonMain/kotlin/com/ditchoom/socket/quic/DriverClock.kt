@@ -75,7 +75,7 @@ interface DriverClock {
      * quiche's own internal `Instant::now()` reads (loss/PTO/RTT/pacing/congestion) see the same clock
      * the rest of the driver does. This is the Kotlin half of the caller-clock patch (RFC §6.1): the
      * patched libquiche routes all 72 internal clock reads through a per-thread virtual clock that this
-     * value drives via [QuicheApi.setThreadVirtualTimeNanos].
+     * value drives via [QuicheVirtualClock.setThreadVirtualTimeNanos].
      *
      * Production returns [DriverTime.Real] — nothing is pushed, quiche keeps its own wall clock, and the
      * decorator that would sync it is never even installed (zero cost, zero behaviour change). A
@@ -111,40 +111,6 @@ internal suspend fun <T> boundIfSuspended(
     }
 
 /**
- * Which source quiche's C library draws its randomness from for a connection — packet-number skips and
- * PATH_CHALLENGE data. Sealed for the same reason as [DriverTime].
- *
- * **Deterministic simulation only, and internal on purpose.** RFC 9000 §8.2.1 requires PATH_CHALLENGE
- * data to be unpredictable, and quiche's packet-number skips exist so a peer cannot guess them; a seeded
- * stream makes both predictable. Nothing in a published build can construct [Seeded]: only a clock that
- * implements the internal [QuicheEntropySource] — the test sources' sim clock — ever returns one.
- */
-internal sealed interface QuicheEntropy {
-    /** Production: quiche draws from BoringSSL's `RAND_bytes`; nothing is injected. */
-    object Os : QuicheEntropy
-
-    /**
-     * Simulation: quiche's draws follow [seed], pinned through [pin] — the loaded backend's binding of the
-     * caller-entropy FFI. Each connection derives its own stream from [seed] (see [CallerClockQuicheApi]),
-     * so a client and a server on one seed still draw differently.
-     */
-    data class Seeded(
-        val seed: Long,
-        val pin: QuicheRandomPin,
-    ) : QuicheEntropy
-}
-
-/**
- * A [DriverClock] that also decides [QuicheEntropy]. Read once, when the driver installs
- * [CallerClockQuicheApi]; a clock that does not implement it — every production clock — leaves quiche on
- * BoringSSL. Without a seeded source a simulation is not a function of its seed: a random packet-number
- * skip changes the peer's ACK ranges, and with them the size of every ACK that follows.
- */
-internal interface QuicheEntropySource {
-    fun quicheEntropy(): QuicheEntropy
-}
-
-/**
  * Which clock quiche's C library should read for a connection operation. A sealed choice, not a nullable
  * `Long?`, so "use the real wall clock" (production) and "use this exact virtual instant" (sim) are two
  * distinct, exhaustively-handled cases — never an overloaded sentinel.
@@ -156,7 +122,7 @@ sealed interface DriverTime {
     /**
      * Simulation: quiche's internal clock is pinned to [nanos] — a monotonic reading in nanoseconds
      * measured from libquiche's fixed per-process anchor (absolute value is irrelevant; quiche only ever
-     * subtracts two readings). Pushed via [QuicheApi.setThreadVirtualTimeNanos] on the same thread and in
+     * subtracts two readings). Pushed via [QuicheVirtualClock.setThreadVirtualTimeNanos] on the same thread and in
      * the same synchronous frame as the quiche call, so no thread hop or virtual-time advance can slip
      * between the push and the read.
      */

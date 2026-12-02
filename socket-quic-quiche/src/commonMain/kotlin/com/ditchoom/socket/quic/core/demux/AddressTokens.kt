@@ -4,10 +4,9 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.QUIC_ISSUED_CONN_ID_LEN
-import com.ditchoom.socket.quic.connectionIdRandom
+import com.ditchoom.socket.quic.SystemEntropy
 import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.sha256Into
-import kotlin.random.Random
 
 /** What [AddressTokens.check] concluded about the token an Initial carried. */
 internal sealed interface TokenCheck {
@@ -51,7 +50,7 @@ internal sealed interface TokenCheck {
  */
 internal class AddressTokens(
     factory: BufferFactory,
-    private val random: Random = connectionIdRandom,
+    private val random: SystemEntropy = SystemEntropy.shared,
     private val lifetimeNanos: Long,
     private val futureLifetimeNanos: Long = lifetimeNanos,
 ) {

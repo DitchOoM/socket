@@ -2,6 +2,7 @@ package com.ditchoom.socket.quic.replay
 
 import com.ditchoom.socket.quic.CinteropQuicheApi
 import com.ditchoom.socket.quic.MigrationSimEnv
+import com.ditchoom.socket.quic.SimDraws
 import com.ditchoom.socket.udp.SocketAddressCodec
 import com.ditchoom.socket.udp.linuxSockAddrLayout
 import platform.posix.F_OK
@@ -22,6 +23,6 @@ class LinuxCaptureReplayTests : CaptureReplayTestSuite() {
             certChainPath = certPath("cert.crt"),
             privKeyPath = certPath("cert.key"),
             codec = SocketAddressCodec(linuxSockAddrLayout),
-            randomPin = CinteropQuicheApi,
+            draws = SimDraws.Unseedable,
         )
 }

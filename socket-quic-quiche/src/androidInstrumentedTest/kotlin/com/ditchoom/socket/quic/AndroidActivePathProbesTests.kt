@@ -14,6 +14,6 @@ class AndroidActivePathProbesTests : ActivePathProbesTestSuite() {
             certChainPath = AndroidTestCerts.tlsConfig.certChainPath,
             privKeyPath = AndroidTestCerts.tlsConfig.privKeyPath,
             codec = SocketAddressCodec(hostOsSockAddrLayout()),
-            randomPin = loadQuicheRandomPin(),
+            draws = SimDraws.Unseedable,
         )
 }

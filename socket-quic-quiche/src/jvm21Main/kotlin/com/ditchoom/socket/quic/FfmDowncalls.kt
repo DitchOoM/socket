@@ -745,7 +745,7 @@ internal object PathCalls {
     val hPathEventFree: MethodHandle = FfmLibrary.downcall("quiche_path_event_free", FunctionDescriptor.ofVoid(JAVA_LONG))
 }
 
-/** Caller-clock and caller-entropy downcalls of the patched libquiche; deterministic simulation only. */
+/** Clock downcalls of the patched libquiche: the simulation clock and the loop's monotonic pin. */
 internal object SimulationCalls {
     // Caller-clock (RFC §6.1): thread-local virtual clock in the patched libquiche. Simulation-only.
     @JvmField
@@ -758,13 +758,6 @@ internal object SimulationCalls {
     @JvmField
     val hPinMonotonicTimeNanos: MethodHandle =
         FfmLibrary.downcall("quiche_pin_monotonic_time_nanos", FunctionDescriptor.of(JAVA_INT, JAVA_LONG))
-
-    // Caller-entropy: thread-local seeded random stream in the patched libquiche. Simulation-only.
-    @JvmField
-    val hSetThreadRandomState: MethodHandle = FfmLibrary.downcall("quiche_set_thread_random_state", FunctionDescriptor.ofVoid(JAVA_LONG))
-
-    @JvmField
-    val hClearThreadRandomState: MethodHandle = FfmLibrary.downcall("quiche_clear_thread_random_state", FunctionDescriptor.ofVoid())
 }
 
 /** C-runtime downcalls for the caller-owned info structs. */

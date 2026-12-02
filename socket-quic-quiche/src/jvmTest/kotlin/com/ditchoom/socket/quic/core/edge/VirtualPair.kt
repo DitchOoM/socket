@@ -15,6 +15,7 @@ import com.ditchoom.socket.quic.QuicheConn
 import com.ditchoom.socket.quic.QuicheRecvInfo
 import com.ditchoom.socket.quic.SendTarget
 import com.ditchoom.socket.quic.StandbyLink
+import com.ditchoom.socket.quic.clearThreadVirtualTime
 import com.ditchoom.socket.quic.core.demux.ServerConfig
 import com.ditchoom.socket.quic.core.loop.Loop
 import com.ditchoom.socket.quic.core.testing.VirtualClock
@@ -42,6 +43,7 @@ import com.ditchoom.socket.quic.replay.conditions.LOCALHOST
 import com.ditchoom.socket.quic.replay.conditions.ReplayClient
 import com.ditchoom.socket.quic.replay.conditions.replayClient
 import com.ditchoom.socket.quic.replay.conditions.replayServer
+import com.ditchoom.socket.quic.setThreadVirtualTimeNanos
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.transport.NetworkId
 import com.ditchoom.socket.transport.NetworkKind

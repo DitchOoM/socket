@@ -17,6 +17,7 @@ import com.ditchoom.socket.quic.QuicSessionId
 import com.ditchoom.socket.quic.QuicTlsConfig
 import com.ditchoom.socket.quic.QuicWireConnectionId
 import com.ditchoom.socket.quic.QuicheApi
+import com.ditchoom.socket.quic.SystemEntropy
 import com.ditchoom.socket.quic.applyQuicOptions
 import com.ditchoom.socket.quic.core.conn.ClientSession
 import com.ditchoom.socket.quic.core.conn.FlightArena
@@ -80,7 +81,7 @@ import com.ditchoom.socket.quic.core.udp.SendBatch
 import com.ditchoom.socket.quic.core.udp.SocketBuffers
 import com.ditchoom.socket.quic.core.udp.toPathKey
 import com.ditchoom.socket.quic.encodeAlpnList
-import com.ditchoom.socket.quic.generateScid
+import com.ditchoom.socket.quic.testScid
 import com.ditchoom.socket.quic.toNativeSockAddr
 import com.ditchoom.socket.transport.NetworkId
 import kotlinx.coroutines.CoroutineScope
@@ -192,7 +193,7 @@ internal fun replayClient(
             writeByte(0)
             resetForRead()
         }
-    val scid = generateScid(factory, Random(seed))
+    val scid = testScid(factory, Random(seed))
     val hex = (scid.position() until scid.limit()).joinToString("") { "%02x".format(scid.get(it)) }
     val handle =
         api.connect(
@@ -253,8 +254,7 @@ internal fun replayClient(
             SendsAccess.NeverDenied,
             clock,
             Readiness.EveryPass,
-            // Not the stream the client's first id came from: the ids it hands out must differ from it.
-            Random(seed.inv()),
+            SystemEntropy.shared,
             offer,
             plan.home,
             planned.kept,

@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.QuicError
+import com.ditchoom.socket.quic.SystemEntropy
 import com.ditchoom.socket.quic.core.edge.connectCore
 import com.ditchoom.socket.quic.core.edge.echoOver
 import com.ditchoom.socket.quic.core.edge.openStream
@@ -126,7 +127,7 @@ class CoreServerStatelessTests {
     @Test
     fun aTokenIsCheckedAgainstItsPeerItsConnectionIdItsKeyAndItsLifetime() {
         val factory = BufferFactory.Default
-        val tokens = AddressTokens(factory, Random(1), lifetimeNanos = 1_000L)
+        val tokens = AddressTokens(factory, SystemEntropy.shared, lifetimeNanos = 1_000L)
         val peer = PathKey(family = 4, port = 5_000, hi = 0L, lo = 0x7f000001L)
         val original = CidRead().apply { set(1L, 2L, 3L, 20) }
         val newCid = CidRead().apply { set(10L, 20L, 0L, 16) }
@@ -148,7 +149,7 @@ class CoreServerStatelessTests {
         assertSame(TokenCheck.Malformed, tokens.check(token, length - 1, 200L, newCid, peer), "a truncated token")
         assertSame(TokenCheck.Malformed, tokens.check(token, 10, 200L, newCid, peer), "a runt token")
 
-        val elsewhere = AddressTokens(factory, Random(2), lifetimeNanos = 1_000L)
+        val elsewhere = AddressTokens(factory, SystemEntropy.unshared(), lifetimeNanos = 1_000L)
         assertSame(TokenCheck.Forged, elsewhere.check(token, length, 200L, newCid, peer), "another server's key")
 
         for (i in 0 until length) {
@@ -163,7 +164,7 @@ class CoreServerStatelessTests {
     @Test
     fun aTokenSurvivesBeingReadBackFromAnotherBuffer() {
         val factory = BufferFactory.Default
-        val tokens = AddressTokens(factory, Random(1), lifetimeNanos = 1_000_000L)
+        val tokens = AddressTokens(factory, SystemEntropy.shared, lifetimeNanos = 1_000_000L)
         val peer = PathKey(family = 6, port = 1, hi = 0x20010db800000000L, lo = 1L)
         val newCid = CidRead().apply { set(7L, 8L, 0L, 16) }
         val minted = factory.allocate(256)

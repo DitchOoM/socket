@@ -777,23 +777,15 @@ class FfmQuicheApi private constructor(
         HotCalls.hOnTimeout.invokeExact(conn.handle)
     }
 
-    override fun setThreadVirtualTimeNanos(nanos: Long) {
-        SimulationCalls.hSetVirtualTimeNanos.invokeExact(nanos)
-    }
-
-    override fun clearThreadVirtualTime() {
-        SimulationCalls.hClearVirtualTime.invokeExact()
-    }
-
-    /** This backend's caller-entropy binding. Internal: deterministic simulation only — see [QuicheEntropy]. */
-    internal val randomPin: QuicheRandomPin =
-        object : QuicheRandomPin {
-            override fun setThreadRandomState(state: Long) {
-                SimulationCalls.hSetThreadRandomState.invokeExact(state)
+    /** This backend's virtual clock: a simulation pins libquiche to its own instant. */
+    internal val virtualClock: QuicheVirtualClock =
+        object : QuicheVirtualClock {
+            override fun setThreadVirtualTimeNanos(nanos: Long) {
+                SimulationCalls.hSetVirtualTimeNanos.invokeExact(nanos)
             }
 
-            override fun clearThreadRandomState() {
-                SimulationCalls.hClearThreadRandomState.invokeExact()
+            override fun clearThreadVirtualTime() {
+                SimulationCalls.hClearVirtualTime.invokeExact()
             }
         }
 
@@ -810,6 +802,7 @@ class FfmQuicheApi private constructor(
 
     init {
         QuicheClockPins.bind(this, clockPin)
+        QuicheVirtualClocks.loaded(virtualClock)
     }
 
     override fun connSendAckEliciting(conn: QuicheConn): Int = (HotCalls.hSendAckEliciting.invokeExact(conn.handle) as Long).toInt()

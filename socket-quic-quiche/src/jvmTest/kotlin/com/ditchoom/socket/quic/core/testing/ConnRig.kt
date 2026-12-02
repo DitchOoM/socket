@@ -9,6 +9,7 @@ import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.QuicheConn
 import com.ditchoom.socket.quic.SendTarget
 import com.ditchoom.socket.quic.StubQuicheApi
+import com.ditchoom.socket.quic.SystemEntropy
 import com.ditchoom.socket.quic.core.conn.AccessGuard
 import com.ditchoom.socket.quic.core.conn.Arrival
 import com.ditchoom.socket.quic.core.conn.ChainSource
@@ -79,7 +80,6 @@ import com.ditchoom.socket.transport.NetworkId
 import com.ditchoom.socket.transport.NetworkKind
 import kotlinx.coroutines.Runnable
 import java.nio.channels.DatagramChannel
-import kotlin.random.Random
 
 /** What a connection told its sink. */
 internal class RecordingSink : ConnSink {
@@ -176,7 +176,7 @@ internal fun testConn(
         q = QuicheConnRef(api, QuicheConn(1L)),
         side =
             ConnSide.Client(
-                Random(1),
+                SystemEntropy.shared,
                 Offer.NoTicket,
                 FixedPool(1) {
                     SessionScratch(it, nativeBytes(ClientSession.TICKET_BYTES))
@@ -286,7 +286,7 @@ internal fun stubClientPaths(
             SinglePath(q, SockAddr(0L, 0), SockAddr(0L, 0), target),
             BufferFactory.Default,
             IdIssuer(BufferFactory.Default),
-            Random(1),
+            SystemEntropy.shared,
             { info, made -> q.freeInfo(info, made) },
             NO_MOVES,
             PathSilence(q, QUIET_RULE),

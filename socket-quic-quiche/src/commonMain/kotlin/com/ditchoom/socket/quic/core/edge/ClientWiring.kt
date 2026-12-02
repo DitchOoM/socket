@@ -7,7 +7,7 @@ import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicSessionId
 import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.QuicheConn
-import com.ditchoom.socket.quic.connectionIdRandom
+import com.ditchoom.socket.quic.SystemEntropy
 import com.ditchoom.socket.quic.core.conn.FlightSize
 import com.ditchoom.socket.quic.core.conn.HandshakeRule
 import com.ditchoom.socket.quic.core.conn.KeptTicket
@@ -26,7 +26,6 @@ import com.ditchoom.socket.quic.trace.TraceCapture
 import com.ditchoom.socket.quic.traceRecorderFor
 import com.ditchoom.socket.transport.NetworkId
 import kotlinx.coroutines.CoroutineScope
-import kotlin.random.Random
 
 /** The quiche handle a connect made, kept with what it needs to be built on the loop. */
 internal class ClientWiring(
@@ -55,7 +54,7 @@ internal class ClientWiring(
      */
     val readiness: Readiness = Readiness.Polled,
     /** Where the ids the connection hands its peer for a new path are drawn from. */
-    val ids: Random = connectionIdRandom,
+    val ids: SystemEntropy = SystemEntropy.shared,
     /** The session ticket offered before the first flight, and whether that flight waits for 0-RTT. */
     val offer: Offer = Offer.NoTicket,
     /** Where the ticket the server issues is kept for the next connection to it. */

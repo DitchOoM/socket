@@ -894,6 +894,54 @@ project(":socket-quic-quiche") {
             "*Deadline*Tests",
             "*Wakeup*Tests",
         )
+    // Tests that seed quiche's own random draws (packet-number skips, PATH_CHALLENGE data) need the simulation library,
+    // `libquiche_sim` of :socket-quic-sim: the published library has no way to seed a draw. They run in a JVM of their
+    // own whose classpath puts that module's image first, so the engine binds the simulation library there and nowhere
+    // else; every other Test task runs the library that ships. A class belongs here when a test of it seeds quiche:
+    //   * JvmMigrationSimTests: the migration simulations on the 4.x driver (`withMigrationSim`), whose assertions
+    //     are on datagram counts, sizes and timings that a random packet-number skip changes;
+    //   * replay.conditions: the condition replays (`ConditionReplay`), which replay a recorded walk and compare it
+    //     step by step;
+    //   * SimLibrarySeedsQuicheTests: the simulation library's own proof that a pinned state decides a draw.
+    // A seeded test left out of this list fails in jvmTest with SimLibraryAbsentException, which says why.
+    val seededTests =
+        listOf(
+            "com.ditchoom.socket.quic.SimLibrarySeedsQuicheTests",
+            "com.ditchoom.socket.quic.JvmMigrationSimTests",
+            "com.ditchoom.socket.quic.replay.conditions.*",
+        )
+    tasks.register<Test>("jvmSimTest") {
+        description = "Runs the tests that seed quiche's random draws, on the simulation library"
+        group = "verification"
+        dependsOn("compileTestKotlinJvm")
+        testLogging {
+            events("passed", "skipped", "failed")
+            exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+            showStandardStreams = true
+        }
+        // A filter that stops matching (a renamed class) must fail here, not leave a green task that ran nothing.
+        val ran = AtomicLong()
+        addTestListener(
+            object : TestListener {
+                override fun beforeSuite(suite: TestDescriptor) = Unit
+
+                override fun beforeTest(testDescriptor: TestDescriptor) = Unit
+
+                override fun afterTest(
+                    testDescriptor: TestDescriptor,
+                    result: TestResult,
+                ) = Unit
+
+                override fun afterSuite(
+                    suite: TestDescriptor,
+                    result: TestResult,
+                ) {
+                    if (suite.parent == null) ran.set(result.testCount)
+                }
+            },
+        )
+        doLast { check(ran.get() > 0) { "jvmSimTest ran no test: its filter matches no class" } }
+    }
     tasks.register<Test>("timingSensitiveTest") {
         description = "Runs the wall-clock timing gates alone, after every other Test task"
         group = "verification"
@@ -947,7 +995,22 @@ project(":socket-quic-quiche") {
         }
         dependencies.add("jvmTestImplementation", "org.junit.vintage:junit-vintage-engine:5.11.4")
         dependencies.add("jvmTestImplementation", "org.junit.platform:junit-platform-launcher:1.11.4")
-        for (name in listOf("jvmTest", "lincheckTest", "mainThreadSafetyTest", "coreAllocationTest", "timingSensitiveTest")) {
+        // The seeding API on the test compile classpath; the image (the names class and the natives) only on
+        // jvmSimTest's runtime classpath. Both are test configurations: nothing published reaches :socket-quic-sim.
+        dependencies.add("jvmTestImplementation", project(":socket-quic-sim"))
+        val jvmSimTestImage =
+            configurations.create("jvmSimTestImage") {
+                isCanBeConsumed = false
+                isCanBeResolved = true
+                attributes {
+                    attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage::class.java, "socket-quic-sim-image"))
+                }
+            }
+        dependencies.add(
+            jvmSimTestImage.name,
+            dependencies.project(mapOf("path" to ":socket-quic-sim", "configuration" to "simImageElements")),
+        )
+        for (name in listOf("jvmTest", "lincheckTest", "mainThreadSafetyTest", "coreAllocationTest", "timingSensitiveTest", "jvmSimTest")) {
             tasks.named<Test>(name) { useJUnitPlatform() }
         }
         val jvmTestTask = tasks.named<Test>("jvmTest").get()
@@ -993,15 +1056,33 @@ project(":socket-quic-quiche") {
                 excludeTestsMatching("com.ditchoom.socket.quic.core.*AllocationTests")
             }
         }
+        // jvmTest's own conditions, with the simulation image ahead of everything and without the published natives.
+        val publishedNatives =
+            layout.buildDirectory
+                .dir("generated-native-resources/jvmMain")
+                .get()
+                .asFile
+        val simHost = org.jetbrains.kotlin.konan.target.HostManager.hostIsMac || System.getProperty("os.name") == "Linux"
+        tasks.named<Test>("jvmSimTest") {
+            onlyIf("simulation natives exist for macOS and Linux hosts only") { simHost }
+            testClassesDirs = jvmTestTask.testClassesDirs
+            classpath = files(jvmSimTestImage) + files(Callable { jvmTestTask.classpath.filter { it != publishedNatives } })
+            javaLauncher.set(jvmTestTask.javaLauncher)
+            jvmArgumentProviders.add(CommandLineArgumentProvider { jvmTestTask.jvmArgs.orEmpty() })
+            systemProperties(jvmTestTask.systemProperties)
+            doFirst { environment(jvmTestTask.environment) }
+            filter { seededTests.forEach(::includeTestsMatching) }
+        }
         tasks.named<Test>("jvmTest") {
             filter {
                 excludeTestsMatching("*Lincheck*")
                 excludeTestsMatching("*MainThreadSafety*")
                 excludeTestsMatching("com.ditchoom.socket.quic.core.*AllocationTests")
                 timingSensitive.forEach(::excludeTestsMatching)
+                seededTests.forEach(::excludeTestsMatching)
                 isFailOnNoMatchingTests = false
             }
-            finalizedBy("coreAllocationTest", "timingSensitiveTest")
+            finalizedBy("coreAllocationTest", "timingSensitiveTest", "jvmSimTest")
         }
     }
 }
@@ -1751,4 +1832,52 @@ plugins.withType<org.jetbrains.kotlin.gradle.targets.js.yarn.YarnPlugin> {
 }
 plugins.withType<org.jetbrains.kotlin.gradle.targets.wasm.yarn.WasmYarnPlugin> {
     the<org.jetbrains.kotlin.gradle.targets.wasm.yarn.WasmYarnRootEnvSpec>().useProjectYarn()
+}
+
+// :socket-quic-sim (the simulation flavour of quiche, whose random draws a test can seed) is never published, and
+// nothing published may depend on it. `checkSimNeverPublished` fails when the simulation module applies a publishing
+// plugin, or when a module with a publication reaches it through project dependencies on any configuration that is
+// not a test configuration, directly or through other modules. It is part of `check`, and every task that publishes
+// to a Maven repository or to Maven Local runs it first.
+val simModulePath = ":socket-quic-sim"
+val testConfigurationName = Regex("^test|Test")
+val simPublicationProblems = mutableListOf<String>()
+gradle.projectsEvaluated {
+    // Each module's project dependencies outside its test configurations, with the configuration that declares each.
+    val edges =
+        allprojects.associate { p ->
+            p.path to
+                p.configurations
+                    .filterNot { testConfigurationName.containsMatchIn(it.name) }
+                    .flatMap { c -> c.dependencies.withType<ProjectDependency>().map { it.path to c.name } }
+        }
+    if (project(simModulePath).plugins.hasPlugin("maven-publish")) {
+        simPublicationProblems += "$simModulePath applies a publishing plugin"
+    }
+    for (published in allprojects.filter { it.plugins.hasPlugin("maven-publish") && it.path != simModulePath }) {
+        val reached = linkedMapOf(published.path to published.path)
+        val queue = ArrayDeque(listOf(published.path))
+        while (queue.isNotEmpty()) {
+            val at = queue.removeFirst()
+            for ((to, configuration) in edges[at].orEmpty()) {
+                if (to in reached) continue
+                reached[to] = "${reached.getValue(at)} -[$configuration]-> $to"
+                queue += to
+            }
+        }
+        reached[simModulePath]?.let { simPublicationProblems += "a published module reaches the simulation module: $it" }
+    }
+}
+val checkSimNeverPublished =
+    tasks.register("checkSimNeverPublished") {
+        group = "verification"
+        description = "Fails if anything published can reach :socket-quic-sim outside a test configuration"
+        val problems = simPublicationProblems
+        doLast {
+            if (problems.isNotEmpty()) throw GradleException(problems.joinToString("\n", "checkSimNeverPublished:\n"))
+        }
+    }
+tasks.matching { it.name == "check" }.configureEach { dependsOn(checkSimNeverPublished) }
+allprojects {
+    tasks.withType<AbstractPublishToMaven>().configureEach { dependsOn(checkSimNeverPublished) }
 }

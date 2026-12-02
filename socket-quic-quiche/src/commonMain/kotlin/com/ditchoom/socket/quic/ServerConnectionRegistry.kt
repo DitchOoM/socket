@@ -313,7 +313,7 @@ internal class ServerConnectionRegistry<K>(
      * connection's datagrams to a driver that cannot read them, for as long as either lives. Each such
      * id is reported to [contested] and left with its first owner. (A second claim is only possible when
      * two ids were drawn equal, which is what a source of randomness shared across threads without
-     * synchronisation does: see [connectionIdRandom].)
+     * synchronisation does: see [SystemEntropy].)
      */
     private fun claimIds(
         projection: RouteProjection,

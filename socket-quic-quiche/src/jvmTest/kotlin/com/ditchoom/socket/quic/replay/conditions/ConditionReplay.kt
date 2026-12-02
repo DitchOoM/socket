@@ -9,6 +9,7 @@ import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.QuicheConn
 import com.ditchoom.socket.quic.ScopedReadResult
+import com.ditchoom.socket.quic.clearThreadVirtualTime
 import com.ditchoom.socket.quic.core.edge.ClientFeed
 import com.ditchoom.socket.quic.core.edge.CoreServer
 import com.ditchoom.socket.quic.core.edge.EdgeEnd
@@ -23,9 +24,10 @@ import com.ditchoom.socket.quic.core.path.PathNews
 import com.ditchoom.socket.quic.core.testing.VirtualClock
 import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.core.udp.toPathKey
+import com.ditchoom.socket.quic.jvmSimRandomPin
 import com.ditchoom.socket.quic.loadQuicheApi
-import com.ditchoom.socket.quic.loadQuicheRandomPin
 import com.ditchoom.socket.quic.read
+import com.ditchoom.socket.quic.setThreadVirtualTimeNanos
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.testkit.trace.TraceEvent
 import com.ditchoom.socket.testkit.trace.TraceSink
@@ -86,7 +88,7 @@ internal class ConditionReplay(
     fun run(): Replayed =
         recordedBlocking {
             val api = loadQuicheApi()
-            val pin = loadQuicheRandomPin()
+            val pin = jvmSimRandomPin()
             api.setThreadVirtualTimeNanos(ORIGIN)
             pin.setThreadRandomState(seed)
             try {

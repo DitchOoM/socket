@@ -4,11 +4,11 @@ package com.ditchoom.socket.quic.core.path
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.socket.quic.QuicheRecvInfo
+import com.ditchoom.socket.quic.SystemEntropy
 import com.ditchoom.socket.quic.core.life.QuicheConnRef
 import com.ditchoom.socket.quic.core.observe.Confined
 import com.ditchoom.socket.quic.core.time.Span
 import com.ditchoom.socket.quic.core.udp.SocketTicket
-import kotlin.random.Random
 
 /**
  * What a client's moves spend, and the asks that spend it: the spare ids handed to the peer and read back retired, the
@@ -19,7 +19,7 @@ import kotlin.random.Random
 internal class MoveCosts(
     private val q: QuicheConnRef,
     ids: IdIssuer,
-    random: Random,
+    random: SystemEntropy,
     factory: BufferFactory,
     private val free: (QuicheRecvInfo, Made) -> Unit,
     private val ask: (SocketAsk) -> Unit,

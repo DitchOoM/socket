@@ -57,14 +57,31 @@ internal fun migrationSimOptions(
     )
 
 /**
+ * Whether this platform can make a simulated connection's quiche draw its own random bytes (packet-number skips,
+ * PATH_CHALLENGE data) from the run's seed. A run is a function of its seed only where those draws follow it.
+ */
+internal sealed interface SimDraws {
+    /** No simulation library is built for this platform: quiche's draws are BoringSSL's, and no seeded run starts. */
+    object Unseedable : SimDraws
+
+    /** [over] is the api a simulated connection's driver calls, for the run's seed and the connection's role. */
+    class Seeded(
+        val over: (api: QuicheApi, seed: Long, role: QuicRole) -> QuicheApi,
+    ) : SimDraws
+}
+
+/** A seeded simulation was started on a platform whose quiche cannot be seeded. */
+internal class SimNotSeedableException : IllegalStateException("this platform has no simulation quiche library to seed")
+
+/**
  * What a simulated run takes from the platform rather than the scenario: the `libquiche` binding to drive, this
- * target's test certificates, the C `sockaddr` layout its OS uses, and the binding's caller-entropy pin (which
- * seeds quiche's own random draws from the sim's seed).
+ * target's test certificates, the C `sockaddr` layout its OS uses, and how quiche's own random draws follow the
+ * sim's seed.
  */
 internal class MigrationSimEnv(
     val api: QuicheApi,
     val certChainPath: String,
     val privKeyPath: String,
     val codec: SocketAddressCodec,
-    val randomPin: QuicheRandomPin,
+    val draws: SimDraws,
 )

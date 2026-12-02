@@ -6,11 +6,11 @@ import com.ditchoom.socket.quic.DEFAULT_PATH_LATENCY
 import com.ditchoom.socket.quic.MigrateOutcome
 import com.ditchoom.socket.quic.ProbeOutcome
 import com.ditchoom.socket.quic.QuichePairByHand
+import com.ditchoom.socket.quic.SystemEntropy
 import com.ditchoom.socket.quic.core.life.QuicheConnRef
 import com.ditchoom.socket.quic.jvmMigrationSimEnv
 import com.ditchoom.socket.quic.migrationSimOptions
 import com.ditchoom.socket.testkit.flight.recordedTest
-import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -54,7 +54,7 @@ class OwnIdsPairTests {
     }
 
     private fun ownIds(pair: QuichePairByHand) =
-        OwnIds(QuicheConnRef(env.api, pair.client), IdIssuer(BufferFactory.Default), Random(3), BufferFactory.Default)
+        OwnIds(QuicheConnRef(env.api, pair.client), IdIssuer(BufferFactory.Default), SystemEntropy.shared, BufferFactory.Default)
 
     /** The client probes the path from [endpoint], it validates, and the client migrates there. */
     private fun land(

@@ -7,6 +7,7 @@ import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.PeerMigrationPermission
 import com.ditchoom.socket.quic.ProbeOutcome
 import com.ditchoom.socket.quic.QuicheRecvInfo
+import com.ditchoom.socket.quic.SystemEntropy
 import com.ditchoom.socket.quic.connPeerMigrationPermission
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.life.Life
@@ -18,7 +19,6 @@ import com.ditchoom.socket.quic.core.time.RttPrior
 import com.ditchoom.socket.quic.core.time.WakeSink
 import com.ditchoom.socket.quic.core.udp.SocketPin
 import com.ditchoom.socket.quic.core.udp.SocketTicket
-import kotlin.random.Random
 
 /**
  * A client's paths. A move is made before it breaks: the new endpoint's socket opens beside the carrying one and its path
@@ -33,7 +33,7 @@ internal class ClientPaths(
     val opened: SinglePath,
     private val factory: BufferFactory,
     ids: IdIssuer,
-    random: Random,
+    random: SystemEntropy,
     free: (QuicheRecvInfo, Made) -> Unit,
     ask: (SocketAsk) -> Unit,
     val silence: PathSilence,
