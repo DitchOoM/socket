@@ -6,7 +6,6 @@ import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.DecodeException
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.WireSize
-import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.socket.TransportConfig
@@ -172,12 +171,15 @@ class Http3ServerConnection internal constructor(
         // Read at once even when it arrived as 0-RTT: the control and QPACK streams carry this connection's
         // own state, which an early request's field section may need.
         stream.markReplaySafe()
+        // The type prefix and a control stream's frames are read in place by one reader; what it leaves stays with the
+        // stream for the QPACK readers, which join chunks in the processor.
+        val frames = Http3StreamReader(stream)
         val processor = StreamProcessor.create(pool, ByteOrder.BIG_ENDIAN)
         try {
-            when (readStreamType(stream, processor)) {
+            when (readStreamType(stream, frames)) {
                 Http3StreamType.CONTROL ->
                     claimCriticalStream(CriticalStreamType.CONTROL) {
-                        handleControl(Http3StreamReader(stream, processor))
+                        handleControl(frames)
                     }
                 // The client's QPACK encoder stream drives our decoder's dynamic table (RFC 9204 §4.3).
                 Http3StreamType.QPACK_ENCODER ->
@@ -198,6 +200,7 @@ class Http3ServerConnection internal constructor(
                 else -> drain(stream)
             }
         } finally {
+            frames.release()
             processor.release()
         }
     }
@@ -216,10 +219,10 @@ class Http3ServerConnection internal constructor(
      */
     private suspend fun readStreamType(
         stream: H3Stream,
-        processor: StreamProcessor,
+        frames: Http3StreamReader,
     ): Long =
         try {
-            Http3StreamReader(stream, processor).nextVarInt(config.readPolicy.toDeadline())
+            frames.nextVarInt(config.readPolicy.toDeadline())
         } catch (e: Http3TransportException) {
             abandonIfStalled(stream, config.readPolicy.toDeadline(), e)
             throw e
@@ -480,7 +483,7 @@ class Http3ServerConnection internal constructor(
         // An early request's HEADERS are read at once — whether it may run before the handshake is
         // confirmed depends on what they say ([replaySafety]); what runs on it is held below until then.
         stream.markReplaySafe()
-        val reader = Http3StreamReader.create(stream, pool)
+        val reader = Http3StreamReader(stream)
         try {
             val first = readRequestHeaders(reader)
             val streamId = stream.streamId.toHttp3StreamId()
@@ -787,14 +790,7 @@ class Http3ServerConnection internal constructor(
      * reaching this function directly — GREASE, a reserved type, WebTransport with WebTransport disabled —
      * really may end whenever the client likes.
      */
-    private suspend fun drain(stream: H3Stream) {
-        while (true) {
-            when (val result = stream.read(Duration.INFINITE)) {
-                is ReadResult.Data -> result.buffer.freeIfNeeded()
-                ReadResult.End, ReadResult.Reset -> return
-            }
-        }
-    }
+    private suspend fun drain(stream: H3Stream) = stream.discardToEnd(Duration.INFINITE)
 
     /**
      * [drain] a stream that is **critical** — a QPACK instruction stream on a static-only server, where

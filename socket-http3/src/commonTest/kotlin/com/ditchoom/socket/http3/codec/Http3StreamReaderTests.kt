@@ -237,20 +237,18 @@ class Http3StreamReaderTests {
         }
 
     @Test
-    fun recycling_mergedCopyFromSplitFrame_returnsToPoolOnNextCall() =
+    fun splitDataFrame_arrivesInThePiecesTheReadsCut() =
         recordedTest {
             val pool = pool()
-            // The frame straddles two chunks, so the processor merges into a pool-acquired copy.
+            // The DATA frame straddles two chunks: its payload is handed out as each part arrives, never joined.
             val bytes = frameBytes(dataFrame(0x61, 0x62, 0x63))
             val stream = ScriptedByteStream(listOf(dataChunk(bytes.take(3)), dataChunk(bytes.drop(3)), ReadResult.End))
             val r = Http3StreamReader(stream, StreamProcessor.create(pool, ByteOrder.BIG_ENDIAN))
 
-            val data = r.nextFrame()
-            assertIs<Http3Frame.Data>(data)
-            assertEquals(listOf(0x61, 0x62, 0x63), data.payload.toIntList())
-
+            assertEquals(listOf(0x61), assertIs<Http3Frame.Data>(r.nextFrame()).payload.toIntList())
+            assertEquals(listOf(0x62, 0x63), assertIs<Http3Frame.Data>(r.nextFrame()).payload.toIntList())
             assertNull(r.nextFrame())
-            assertEquals(1, pool.stats().currentPoolSize)
+            assertEquals(0, pool.stats().poolMisses, "a piece was joined into a pooled copy")
         }
 
     @Test

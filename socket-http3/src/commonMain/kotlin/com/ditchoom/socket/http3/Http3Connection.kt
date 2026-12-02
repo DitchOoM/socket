@@ -8,7 +8,6 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.flow.ByteStream
-import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.stream.StreamProcessor
@@ -403,7 +402,7 @@ class Http3Connection private constructor(
 
     /** Read a response off a request [stream]: the first HEADERS frame gives status + headers; body streams. */
     private suspend fun readResponse(stream: H3Stream): Http3Response {
-        val reader = Http3StreamReader.create(stream, pool)
+        val reader = Http3StreamReader(stream)
         // PUSH_PROMISE on a request stream is decoded against this stream's id (RFC 9204 stream context).
         val onPushPromise: suspend (Http3Frame.PushPromise) -> Unit = { onPushPromiseFrame(it, stream.streamId.toHttp3StreamId()) }
         try {
@@ -654,10 +653,11 @@ class Http3Connection private constructor(
      * [Http3ServerConnection.readStreamType] is the same read on the other role.
      */
     private suspend fun route(stream: H3Stream) {
-        // One processor, shared so bytes buffered while reading the type prefix carry into the
-        // control/QPACK handler that continues on the same stream.
+        // The type prefix and a control stream's frames are read in place by one reader; what it leaves stays with the
+        // stream for the QPACK readers, which join chunks in the processor.
+        val frames = Http3StreamReader(stream)
         val processor = StreamProcessor.create(pool, ByteOrder.BIG_ENDIAN)
-        // A push stream's handler owns the processor and the stream, so the generic finally must not touch them.
+        // A push stream's handler owns the frame reader and the stream, so the generic finally must not touch them.
         var handlerOwnsStream = false
         try {
             // A server opens no bidirectional stream in HTTP/3 (RFC 9114 §6.1); one that does is discarded.
@@ -667,10 +667,10 @@ class Http3Connection private constructor(
             // both roles: without a bound, a peer that opens a unidirectional stream and never says what
             // it is would park this handler for the life of the connection. Its expiry lands in the
             // transport-failure arm below, which names it and tells the peer.
-            when (Http3StreamReader(stream, processor).nextVarInt(config.readPolicy.toDeadline())) {
+            when (frames.nextVarInt(config.readPolicy.toDeadline())) {
                 Http3StreamType.CONTROL ->
                     claimCriticalStream(CriticalStreamType.CONTROL) {
-                        handleControl(Http3StreamReader(stream, processor))
+                        handleControl(frames)
                     }
                 // The peer's QPACK encoder stream drives our decoder's dynamic table (RFC 9204 §4.3).
                 Http3StreamType.QPACK_ENCODER ->
@@ -683,10 +683,10 @@ class Http3Connection private constructor(
                         readPeerDecoderInstructions(stream, processor)
                     }
                 // A server-initiated push stream (RFC 9114 §4.6): the handler reads it and parks until
-                // the pushed response is consumed, releasing the processor + closing the stream itself.
+                // the pushed response is consumed, releasing the frame reader + closing the stream itself.
                 Http3StreamType.PUSH -> {
                     handlerOwnsStream = true
-                    handlePushStream(stream, processor)
+                    handlePushStream(stream, frames)
                 }
                 // Reserved/GREASE streams, and WebTransport's, which this release does not serve, carry data
                 // we ignore; drain to keep flow control flowing.
@@ -702,8 +702,9 @@ class Http3Connection private constructor(
             // stream's fault: escaping would fail every sibling handler with it.
             abandonIfStalled(stream, config.readPolicy.toDeadline(), e)
         } finally {
+            processor.release()
             if (!handlerOwnsStream) {
-                processor.release()
+                frames.release()
                 stream.close()
             }
         }
@@ -962,14 +963,7 @@ class Http3Connection private constructor(
      * [route] gives each of the three a reader unconditionally. The server's drain is the one that has to
      * care, because a static-only server has no pump for the QPACK streams to hand them to.
      */
-    private suspend fun drain(stream: ByteStream) {
-        while (true) {
-            when (val result = stream.read(Duration.INFINITE)) {
-                is ReadResult.Data -> result.buffer.freeIfNeeded()
-                ReadResult.End, ReadResult.Reset -> return
-            }
-        }
-    }
+    private suspend fun drain(stream: H3Stream) = stream.discardToEnd(Duration.INFINITE)
 
     // --- Server push handlers (RFC 9114 §4.6) ---
 
@@ -1060,19 +1054,18 @@ class Http3Connection private constructor(
      * router; the stream header's remaining field is the Push ID. After validating it and reading the
      * pushed response's HEADERS, complete the matching push's response, then park until that response
      * is closed — keeping the stream open so its body streams lazily. This coroutine (not the router)
-     * owns releasing the [processor] and closing the [stream]; ownership passes to the [Http3Response]
-     * once it is built (it releases the shared processor on close), so we only release it ourselves on
-     * an early failure.
+     * owns releasing the [frames] reader and closing the [stream]; the reader passes to the [Http3Response]
+     * once it is built (it releases the reader on close), so we only release it ourselves on an early failure.
      */
     private suspend fun handlePushStream(
         stream: H3Stream,
-        processor: StreamProcessor,
+        frames: Http3StreamReader,
     ) {
         var entry: PushEntry? = null
-        var responseOwnsProcessor = false
+        var responseOwnsReader = false
         var streamOwner = PushStreamOwner.Handler
         try {
-            val pushId = Http3StreamReader(stream, processor).nextVarInt(config.readPolicy.toDeadline())
+            val pushId = frames.nextVarInt(config.readPolicy.toDeadline())
             validatePushId(pushId)
             maybeExtendMaxPushId(pushId)
             entry = pushMutex.withLock { pushEntries.getOrPut(pushId) { PushEntry() }.also { it.pushStream = stream } }
@@ -1081,8 +1074,8 @@ class Http3Connection private constructor(
                 return
             }
             // A push stream carries a response message but never a PUSH_PROMISE (onPushPromise = null).
-            val response = readResponseHead(stream, Http3StreamReader(stream, processor), onPushPromise = null)
-            responseOwnsProcessor = true
+            val response = readResponseHead(stream, frames, onPushPromise = null)
+            responseOwnsReader = true
             entry.responseDeferred.complete(response)
             when (awaitClosedOrEnded(response)) {
                 PushPark.Closed -> Unit
@@ -1114,7 +1107,7 @@ class Http3Connection private constructor(
             val ex = e as? Http3StreamException ?: Http3StreamException(Http3Violation.PushStreamError(e))
             entry?.let { if (!it.responseDeferred.isCompleted) it.responseDeferred.completeExceptionally(ex) }
         } finally {
-            if (!responseOwnsProcessor) processor.release()
+            if (!responseOwnsReader) frames.release()
             when (streamOwner) {
                 PushStreamOwner.Handler -> stream.close()
                 PushStreamOwner.Response -> Unit
