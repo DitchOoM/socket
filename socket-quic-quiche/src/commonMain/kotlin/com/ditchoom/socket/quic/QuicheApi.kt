@@ -457,7 +457,7 @@ interface QuicheApi {
      * space (`quiche_conn_recv_gaps`, a patched-in export): a loss or a reorder, RFC 9000 §13.2.1's
      * immediate-ACK trigger. A gap of one is not counted: quiche itself skips single numbers. Monotonic over the connection's life, over all packet-number
      * spaces. The receive-side loss evidence [connLossEvidence] cannot give: that counts packets this
-     * endpoint sent. Read once per loop turn by [AckCadenceMemory], so every backend answers without
+     * endpoint sent. Read once per loop turn by the ACK hold (`AckHoldReads`), so every backend answers without
      * allocating. **No default**, like [connLossEvidence]. Same threading contract as [connStats].
      */
     fun connRecvGaps(conn: QuicheConn): Long
@@ -642,7 +642,7 @@ interface QuicheApi {
     fun connStats(conn: QuicheConn): QuicConnStats? = null
 
     /**
-     * What the loop's ACK cadence reads once per turn ([AckCadenceMemory]): the connection's `lost`
+     * What the loop's ACK cadence reads once per turn (`AckHoldReads`): the connection's `lost`
      * plus `retrans` counters from `quiche_conn_stats`, summed over every path, or 0 on a backend that has
      * not bound the stats FFI. The same numbers as [connStats], but answered without building a
      * [QuicConnStats], because this runs on the receive hot path: JNI and FFM read a per-thread scratch,

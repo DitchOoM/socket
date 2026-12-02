@@ -136,7 +136,6 @@ import kotlinx.cinterop.BooleanVar
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.CPointerVar
-import kotlinx.cinterop.NativePtr
 import kotlinx.cinterop.UByteVar
 import kotlinx.cinterop.UIntVar
 import kotlinx.cinterop.ULongVar
@@ -172,8 +171,6 @@ internal object CinteropQuicheApi : QuicheApi, QuicheClockPin, QuicheVirtualCloc
         QuicheClockPins.bind(this, this)
         QuicheVirtualClocks.loaded(this)
     }
-
-    private fun Long.toNativePtr(): NativePtr = requireNotNull(this.toCPointer<ByteVar>()) { "null pointer" }.rawValue
 
     // --- Config ---
 

@@ -912,22 +912,6 @@ final class com.ditchoom.socket.quic/QuicPathStats { // com.ditchoom.socket.quic
     final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuicPathStats.toString|toString(){}[0]
 }
 
-final class com.ditchoom.socket.quic/QuicStatsSnapshot { // com.ditchoom.socket.quic/QuicStatsSnapshot|null[0]
-    constructor <init>(com.ditchoom.socket.quic/QuicConnStats?, com.ditchoom.socket.quic/QuicPathStats?) // com.ditchoom.socket.quic/QuicStatsSnapshot.<init>|<init>(com.ditchoom.socket.quic.QuicConnStats?;com.ditchoom.socket.quic.QuicPathStats?){}[0]
-
-    final val connStats // com.ditchoom.socket.quic/QuicStatsSnapshot.connStats|{}connStats[0]
-        final fun <get-connStats>(): com.ditchoom.socket.quic/QuicConnStats? // com.ditchoom.socket.quic/QuicStatsSnapshot.connStats.<get-connStats>|<get-connStats>(){}[0]
-    final val pathStats // com.ditchoom.socket.quic/QuicStatsSnapshot.pathStats|{}pathStats[0]
-        final fun <get-pathStats>(): com.ditchoom.socket.quic/QuicPathStats? // com.ditchoom.socket.quic/QuicStatsSnapshot.pathStats.<get-pathStats>|<get-pathStats>(){}[0]
-
-    final fun component1(): com.ditchoom.socket.quic/QuicConnStats? // com.ditchoom.socket.quic/QuicStatsSnapshot.component1|component1(){}[0]
-    final fun component2(): com.ditchoom.socket.quic/QuicPathStats? // com.ditchoom.socket.quic/QuicStatsSnapshot.component2|component2(){}[0]
-    final fun copy(com.ditchoom.socket.quic/QuicConnStats? = ..., com.ditchoom.socket.quic/QuicPathStats? = ...): com.ditchoom.socket.quic/QuicStatsSnapshot // com.ditchoom.socket.quic/QuicStatsSnapshot.copy|copy(com.ditchoom.socket.quic.QuicConnStats?;com.ditchoom.socket.quic.QuicPathStats?){}[0]
-    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/QuicStatsSnapshot.equals|equals(kotlin.Any?){}[0]
-    final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/QuicStatsSnapshot.hashCode|hashCode(){}[0]
-    final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuicStatsSnapshot.toString|toString(){}[0]
-}
-
 final class com.ditchoom.socket.quic/StreamSendResult { // com.ditchoom.socket.quic/StreamSendResult|null[0]
     constructor <init>(kotlin/Int, com.ditchoom.socket.quic/QuicAppErrorCode? = ...) // com.ditchoom.socket.quic/StreamSendResult.<init>|<init>(kotlin.Int;com.ditchoom.socket.quic.QuicAppErrorCode?){}[0]
 

@@ -1203,7 +1203,7 @@ fun patchQuicheStreamDataUnacknowledgedFfi(sourceDir: File) {
  * fills a hole is not counted again: only the packet that jumped ahead is. A gap of one missing number is
  * deliberately not counted: quiche's own optimistic-ACK defence skips one packet number every few tens of
  * packets (`PktNumManager`, 2 x the initial window plus a random part of the congestion window), so every
- * quiche peer produces gaps of exactly one on a clean path, and counting them held the cadence in its
+ * quiche peer produces gaps of exactly one on a clean path, and counting them kept the ACK hold in its
  * careful mode on 64 % of turns with no loss at all (measured in the sim). A swap of two neighbouring
  * packets is a gap of one too, so mild reordering does not count either: the same threshold the ACK
  * frequency extension defaults to for its Reordering Threshold. Marker-guarded and loud in both directions: a re-run returns, a moved
@@ -7261,7 +7261,7 @@ afterEvaluate {
         // By default this task resolves `loadQuicheApi()` to the base commonJvmMain
         // JNI loader: the java21/FFM compilation output is deliberately NOT on the
         // Test runtime classpath, so the base `QuicheApiLoaderKt` (→ JniQuicheApi)
-        // is the only one present. That means `:socket-quic:jvmTest` exercises the
+        // is the only one present. That means `:socket-quic-quiche:jvmTest` exercises the
         // *JNI* backend on every JDK — including the JDK 21 CI job — NOT FFM.
         //
         // Passing `-PquicheJvmBackend=ffm` prepends the java21 (FFM) compilation

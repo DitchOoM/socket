@@ -86,48 +86,6 @@ internal class SendHalf(
     }
 
     /**
-     * One [write] with its answer as a value: [buffer] moved past what quiche took. This and the other settled calls
-     * are inline, so the public stream's call is the one suspend frame.
-     */
-    suspend inline fun writeSettled(
-        buffer: ReadBuffer,
-        deadline: Duration,
-    ): WriteAnswer {
-        writable()
-        val address = addressOf(buffer)
-        if (buffer.remaining() == 0) return WriteAnswer.Written
-        return connection.submitted(id, WriteSource.Bytes(buffer, address, WriteEnd.More), deadline).settled()
-    }
-
-    /** [writeAndFinish] with its answer as a value. */
-    suspend inline fun finishSettled(
-        buffer: ReadBuffer,
-        deadline: Duration,
-    ): WriteAnswer {
-        val address = addressOf(buffer)
-        return finishingSettled(
-            if (buffer.remaining() == 0) WriteSource.FinOnly else WriteSource.Bytes(buffer, address, WriteEnd.Finish),
-            deadline,
-        )
-    }
-
-    /** Our FIN alone, with its answer as a value. */
-    suspend inline fun finSettled(): WriteAnswer = finishingSettled(WriteSource.FinOnly, deadlineOf(writePolicy))
-
-    internal suspend inline fun finishingSettled(
-        source: WriteSource,
-        deadline: Duration,
-    ): WriteAnswer {
-        startFinishing()
-        val op = connection.submitted(id, source, deadline)
-        try {
-            return op.settled()
-        } finally {
-            settled(op.fin())
-        }
-    }
-
-    /**
      * Ends this half with our FIN. A half already finished or reset is left as it is; one whose finishing write is out
      * gets its FIN once that write answers, unless the write ended the half itself.
      */
@@ -155,13 +113,6 @@ internal class SendHalf(
     /** A write may go: this half is open, else the write raises. */
     internal fun writable() {
         if (use.load() != Sending.Open) raise(Raised.StreamClosed(id, QuicStreamSide.Write), QuicCloseCircumstance.Ended)
-    }
-
-    /** A finishing write may go: this half moves from open to finishing, else the write raises. */
-    internal fun startFinishing() {
-        if (!use.compareAndSet(Sending.Open, Sending.Finishing)) {
-            raise(Raised.StreamClosed(id, QuicStreamSide.Write), QuicCloseCircumstance.Ended)
-        }
     }
 
     /** This half after a finishing write answered; a [finish] that came meanwhile left the FIN to it, which goes now. */
