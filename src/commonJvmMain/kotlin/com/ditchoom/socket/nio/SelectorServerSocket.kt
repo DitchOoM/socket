@@ -66,6 +66,13 @@ class SelectorServerSocket(
                     .takeIf { it > 0 } ?: -1
         }
 
+    /** The listening channel once bound, none before: for a test that must find its registration on a loop. */
+    internal fun boundChannels(): List<ServerSocketChannel> =
+        when (val l = listener.get()) {
+            Listener.Unbound -> emptyList()
+            is Listener.Bound -> listOf(l.channel)
+        }
+
     override fun isListening() =
         when (val l = listener.get()) {
             Listener.Unbound -> false

@@ -79,6 +79,9 @@ abstract class BaseClientSocket(
             is Readiness.OnLoop -> r.loop.parkedWaiters(socket)
         }
 
+    /** The channel this socket reads and writes, for a test that must find its registrations on a loop. */
+    internal val channel: SocketChannel get() = socket
+
     override fun toString() =
         "${super.toString()} readiness=${readiness::class.simpleName} blockingReadPending=${inFlightBlockingRead != null}"
 
