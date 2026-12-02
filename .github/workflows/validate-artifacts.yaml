@@ -303,8 +303,10 @@ jobs:
         uses: actions/checkout@v7
         with:
           # The wrapper too, so validation runs the Gradle this project pins, not the runner's own.
+          # setup-jdk too: its post step runs from the workspace this checkout replaces.
           sparse-checkout: |
             .ci/validate-resolution
+            .github/actions/setup-jdk
             .github/scripts/gradle-retry.sh
             gradle/libs.versions.toml
             gradle/wrapper/
