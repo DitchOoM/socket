@@ -2,6 +2,7 @@ package com.ditchoom.socket.quic.core.conn
 
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.QuicError
+import com.ditchoom.socket.quic.QuicRole
 import com.ditchoom.socket.quic.core.life.CloseChoice
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.life.Ending
@@ -181,6 +182,8 @@ internal class Turn(
     fun lingerView(now: Nanos) = LingerView(now, c.life.view(), c.life.linger.wire(), c.timer.armed(now))
 
     fun flight(): ConnFlight = c.flight
+
+    fun role(): QuicRole = c.role
 
     /** Inside: the connection ends with [end], once ([ending], then [ended]); what quiche held for reads goes with it. */
     fun finish(

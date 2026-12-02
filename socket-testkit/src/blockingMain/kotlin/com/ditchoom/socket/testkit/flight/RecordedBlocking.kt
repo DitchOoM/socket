@@ -17,5 +17,10 @@ fun <T> recordedBlocking(
     installCoroutineProbes()
     val site = Throwable()
     val trail = startResumeTrail()
-    return runBlocking(context + trail.element) { TestFlights.around(site, coroutineContext.job, trail) { body() } }
+    val watch = WatchHold()
+    try {
+        return runBlocking(context + trail.element) { TestFlights.around(site, coroutineContext.job, trail, watch) { body() } }
+    } finally {
+        watch.end()
+    }
 }

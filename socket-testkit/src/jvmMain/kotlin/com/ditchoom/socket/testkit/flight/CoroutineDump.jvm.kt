@@ -56,6 +56,10 @@ internal actual fun dumpCoroutines(): CoroutineDump =
 internal actual fun startResumeTrail(): ResumeTrail = trailOf(jvmSetting("core.coroutines.dump", "CORE_COROUTINES_DUMP"))
 
 internal actual fun dumpHeap(
-    test: TestName,
+    stem: String,
     directory: String,
 ): HeapDump = HeapDump.NotTaken("heap dumps are taken on Android devices only")
+
+/** `core.flight.stall` / `CORE_FLIGHT_STALL` seconds, under the `core.coroutines.dump` switch. */
+internal actual fun stallBound(): StallBound =
+    stallBoundOf(jvmSetting("core.coroutines.dump", "CORE_COROUTINES_DUMP"), jvmSetting("core.flight.stall", "CORE_FLIGHT_STALL"))

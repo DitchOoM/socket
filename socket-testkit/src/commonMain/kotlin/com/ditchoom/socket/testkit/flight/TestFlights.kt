@@ -8,6 +8,8 @@ import com.ditchoom.socket.testkit.trace.Evidence
 import com.ditchoom.socket.testkit.trace.FlightEvidence
 import com.ditchoom.socket.testkit.trace.FlightSide
 import com.ditchoom.socket.testkit.trace.KeepStart
+import com.ditchoom.socket.testkit.trace.LiveFlights
+import com.ditchoom.socket.testkit.trace.LiveRead
 import com.ditchoom.socket.testkit.trace.LoopStop
 import com.ditchoom.socket.testkit.trace.TraceEvent
 import kotlinx.coroutines.Job
@@ -24,7 +26,10 @@ import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.time.Clock
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.ExperimentalTime
+import kotlin.time.TimeSource
 
 /** The test a failure's recordings are filed under: a directory per [testClass], a file prefix per [method]. */
 class TestName(
@@ -119,6 +124,13 @@ internal sealed interface WrittenFile {
         override val holds: String get() = "resume trail"
     }
 
+    /** Every thread's stack when the test stalled. */
+    class Threads(
+        override val path: String,
+    ) : WrittenFile {
+        override val holds: String get() = "thread stacks"
+    }
+
     /** The heap of the test's process when the test failed. */
     class Heap(
         override val path: String,
@@ -157,6 +169,31 @@ private const val PLATFORM_TRACE = "platform trace"
 
 /** How many files a failure message names; a test that ended more connections lists the rest by directory. */
 private const val NAMED_FILES = 8
+
+/** When a test's evidence was written: when its body failed, or while it still ran, [seconds] past its start. */
+internal sealed interface Moment {
+    /** The manifest field that says when, with its trailing comma; none for a failure. */
+    fun field(): String
+
+    data object Failed : Moment {
+        override fun field(): String = ""
+    }
+
+    class Stalled(
+        val seconds: Long,
+    ) : Moment {
+        override fun field(): String = "\"stalled\":\"+${seconds}s\","
+
+        /** The first line of each text file a stall writes. */
+        val header: String get() = "stalled at +$seconds s: the test body was still running when this was written\n"
+    }
+}
+
+/** How long the watch waits for the threads that hold live connections to write their recordings. */
+private val LIVE_ANSWER: Duration = 2.seconds
+
+/** How often the watch looks for those answers. */
+private val LIVE_POLL: Duration = 20.milliseconds
 
 /** A test failure whose flight recordings were written: [evidence] names them, and [cause] is the failure itself. */
 class RecordedFailure internal constructor(
@@ -245,16 +282,119 @@ object TestFlights {
         return evidence
     }
 
+    /**
+     * The watch's timer: [capture]'s body has run [ran], past its bound, and still runs. Writes what a failure would,
+     * named `<method>.stalled.*`, without taking anything kept away from the failure that may follow: the connections
+     * that ended and the loops that stopped so far, every live connection's recording (`live-client-<n>` /
+     * `live-server-<n>`), the coroutines, every thread's stack, the job tree, the resume trail and, on a device, the
+     * heap. Its manifest line carries `"stalled"`, and one log line names the files. Never fails or stops the body.
+     */
+    internal fun stalled(
+        capture: StallCapture,
+        ran: Duration,
+    ) {
+        val test = nameOf(capture.site)
+        val moment = Moment.Stalled(ran.inWholeSeconds)
+        val stem = "${test.method}.stalled"
+        val kept = FlightEvidence.kept()
+        val ended = kept.filterIsInstance<EndedFlight>()
+        val traces = ended.mapIndexed { n, flight -> TraceFile(nameOf(flight, n), flight.end, flight.events) } + liveTraces()
+        val platform = platformTracesSince(begunAt.load()).map { WrittenFile.Platform(it) }
+        val written =
+            writeCoroutines(test, headed(dumpCoroutines(), moment), stem)
+                .then { writeThreads(test, dumpThreads(), moment, stem) }
+                .then { writeJobs(test, JobsDump.Walked(moment.header + jobTreeOf(capture.root).text), stem) }
+                .then { writeResumes(test, headed(capture.trail.dump(), moment), stem) }
+                .then { writeHeap(test, stem) }
+                .then { writeLoops(test, kept.filterIsInstance<EndedLoop>(), stem) }
+                .then { writeTraces(test, traces, stem) }
+        val evidence =
+            when (written) {
+                is EvidenceWritten.Files -> EvidenceWritten.Files(written.files + platform)
+                is EvidenceWritten.NoConnections -> if (platform.isEmpty()) written else EvidenceWritten.Files(platform)
+                is EvidenceWritten.Unwritable -> written
+            }
+        manifest(test, evidence, moment)
+        val files =
+            when (evidence) {
+                is EvidenceWritten.Files -> evidence.paths.joinToString(", ")
+                is EvidenceWritten.NoConnections, is EvidenceWritten.Unwritable -> evidence.note
+            }
+        println("core-flight: ${test.testClass}.${test.method} stalled at +${moment.seconds} s and still runs; evidence: $files")
+    }
+
+    /** Every live connection's recording: each asked at once, then read once its holder answered or [LIVE_ANSWER] passed. */
+    private fun liveTraces(): List<TraceFile> {
+        val asked = LiveFlights.running().map { it to it.ask() }
+        val until = TimeSource.Monotonic.markNow() + LIVE_ANSWER
+        while (asked.any { (_, answer) -> answer.read() is LiveRead.Waiting } && until.hasNotPassedNow()) pauseWatchThread(LIVE_POLL)
+        return asked.mapIndexed { n, (flight, answer) ->
+            val side =
+                when (flight.side) {
+                    FlightSide.Client -> "client"
+                    FlightSide.Server -> "server"
+                }
+            when (val read = answer.read()) {
+                is LiveRead.Answered -> TraceFile("live-$side-$n", "live, ${read.state}", read.events)
+                is LiveRead.Waiting ->
+                    TraceFile(
+                        "live-$side-$n",
+                        "live, ${read.state}; its holder did not answer within $LIVE_ANSWER: op trail only",
+                        read.events,
+                    )
+            }
+        }
+    }
+
+    private fun headed(
+        dump: CoroutineDump,
+        moment: Moment.Stalled,
+    ): CoroutineDump =
+        when (dump) {
+            is CoroutineDump.Taken -> CoroutineDump.Taken(moment.header + dump.text)
+            is CoroutineDump.Empty, is CoroutineDump.Unavailable -> dump
+        }
+
+    private fun headed(
+        dump: ResumesDump,
+        moment: Moment.Stalled,
+    ): ResumesDump =
+        when (dump) {
+            is ResumesDump.Taken -> ResumesDump.Taken(moment.header + dump.text)
+            is ResumesDump.Empty, is ResumesDump.Unavailable -> dump
+        }
+
+    /** Writes [threads] as `<stem>.threads.txt` in [test]'s directory under [flightDirectory], where the platform lists them. */
+    private fun writeThreads(
+        test: TestName,
+        threads: ThreadsDump,
+        moment: Moment.Stalled,
+        stem: String,
+    ): EvidenceWritten =
+        when (threads) {
+            is ThreadsDump.Unavailable -> EvidenceWritten.NoConnections
+            is ThreadsDump.Taken -> {
+                val directory = flightDirectory() + "/" + test.testClass
+                val path = "$directory/$stem.threads.txt"
+                if (makeDirectories(directory) && writeTextFile(path, moment.header + threads.text)) {
+                    EvidenceWritten.Files(listOf(WrittenFile.Threads(path)))
+                } else {
+                    EvidenceWritten.Unwritable(directory)
+                }
+            }
+        }
+
     /** Writes [coroutines] as `<method>.coroutines.txt` in [test]'s directory under [flightDirectory], when there are any. */
     private fun writeCoroutines(
         test: TestName,
         coroutines: CoroutineDump,
+        stem: String = test.method,
     ): EvidenceWritten =
         when (coroutines) {
             is CoroutineDump.Empty, is CoroutineDump.Unavailable -> EvidenceWritten.NoConnections
             is CoroutineDump.Taken -> {
                 val directory = flightDirectory() + "/" + test.testClass
-                val path = "$directory/${test.method}.coroutines.txt"
+                val path = "$directory/$stem.coroutines.txt"
                 if (makeDirectories(directory) && writeTextFile(path, coroutines.text)) {
                     EvidenceWritten.Files(listOf(WrittenFile.Coroutines(path)))
                 } else {
@@ -267,12 +407,13 @@ object TestFlights {
     private fun writeJobs(
         test: TestName,
         jobs: JobsDump,
+        stem: String = test.method,
     ): EvidenceWritten =
         when (jobs) {
             is JobsDump.NoRoot -> EvidenceWritten.NoConnections
             is JobsDump.Walked -> {
                 val directory = flightDirectory() + "/" + test.testClass
-                val path = "$directory/${test.method}.jobs.txt"
+                val path = "$directory/$stem.jobs.txt"
                 if (makeDirectories(directory) && writeTextFile(path, jobs.text)) {
                     EvidenceWritten.Files(listOf(WrittenFile.Jobs(path)))
                 } else {
@@ -285,12 +426,13 @@ object TestFlights {
     private fun writeResumes(
         test: TestName,
         resumes: ResumesDump,
+        stem: String = test.method,
     ): EvidenceWritten =
         when (resumes) {
             is ResumesDump.Empty, is ResumesDump.Unavailable -> EvidenceWritten.NoConnections
             is ResumesDump.Taken -> {
                 val directory = flightDirectory() + "/" + test.testClass
-                val path = "$directory/${test.method}.resumes.txt"
+                val path = "$directory/$stem.resumes.txt"
                 if (makeDirectories(directory) && writeTextFile(path, resumes.text)) {
                     EvidenceWritten.Files(listOf(WrittenFile.Resumes(path)))
                 } else {
@@ -300,10 +442,13 @@ object TestFlights {
         }
 
     /** Dumps the heap as `<method>.hprof` in [test]'s directory under [flightDirectory], where the platform takes one. */
-    private fun writeHeap(test: TestName): EvidenceWritten {
+    private fun writeHeap(
+        test: TestName,
+        stem: String = test.method,
+    ): EvidenceWritten {
         val directory = flightDirectory() + "/" + test.testClass
         if (!makeDirectories(directory)) return EvidenceWritten.Unwritable(directory)
-        return when (val heap = dumpHeap(test, directory)) {
+        return when (val heap = dumpHeap(stem, directory)) {
             is HeapDump.Written -> EvidenceWritten.Files(listOf(WrittenFile.Heap(heap.path)))
             is HeapDump.NotTaken -> EvidenceWritten.NoConnections
         }
@@ -313,12 +458,13 @@ object TestFlights {
     private fun writeLoops(
         test: TestName,
         loops: List<EndedLoop>,
+        stem: String = test.method,
     ): EvidenceWritten {
         val directory = flightDirectory() + "/" + test.testClass
         if (!makeDirectories(directory)) return EvidenceWritten.Unwritable(directory)
         val files = ArrayList<WrittenFile>(loops.size)
         for (loop in loops) {
-            val path = "$directory/${test.method}.${loop.name}.loop"
+            val path = "$directory/$stem.${loop.name}.loop"
             if (!writeTextFile(path, loopFileOf(loop.end))) return EvidenceWritten.Unwritable(directory)
             files += WrittenFile.Loop(path, loop.name, loop.end)
         }
@@ -346,6 +492,7 @@ object TestFlights {
     private fun manifest(
         test: TestName,
         evidence: EvidenceWritten,
+        moment: Moment = Moment.Failed,
     ) {
         val files =
             when (evidence) {
@@ -354,7 +501,7 @@ object TestFlights {
             }
         val line =
             "{\"test\":${json("${test.testClass}.${test.method}")},\"lane\":${json(flightLane())}," +
-                "\"files\":[${files.joinToString(",") { json(it) }}]}\n"
+                moment.field() + "\"files\":[${files.joinToString(",") { json(it) }}]}\n"
         if (makeDirectories(flightDirectory())) appendText(flightDirectory() + "/" + MANIFEST, line)
     }
 
@@ -374,12 +521,18 @@ object TestFlights {
     fun writeTraces(
         test: TestName,
         traces: List<TraceFile>,
+    ): EvidenceWritten = writeTraces(test, traces, test.method)
+
+    private fun writeTraces(
+        test: TestName,
+        traces: List<TraceFile>,
+        stem: String,
     ): EvidenceWritten {
         val directory = flightDirectory() + "/" + test.testClass
         if (!makeDirectories(directory)) return EvidenceWritten.Unwritable(directory)
         val files = ArrayList<WrittenFile>(traces.size)
         for (trace in traces) {
-            val path = "$directory/${test.method}.${trace.label}.trace"
+            val path = "$directory/$stem.${trace.label}.trace"
             if (!writeTextFile(path, linesOf(trace.events))) return EvidenceWritten.Unwritable(directory)
             files += WrittenFile.Trace(path, trace.holds)
         }
@@ -394,9 +547,10 @@ object TestFlights {
         site: Throwable,
         root: Job,
         trail: ResumeTrail,
+        watch: WatchHold,
         body: () -> T,
     ): T {
-        val entry = enter()
+        val entry = enter(StallCapture(site, root, trail), watch)
         try {
             return body().also { exit(entry) }
         } catch (failure: Throwable) {
@@ -404,10 +558,14 @@ object TestFlights {
         }
     }
 
-    internal fun enter(): Entry =
+    internal fun enter(
+        capture: StallCapture,
+        watch: WatchHold,
+    ): Entry =
         if (open.fetchAndIncrement() == 0) {
             val start = FlightEvidence.keep()
             if (start == KeepStart.Started) begunAt.store(epochMillis())
+            watch.hold(StallWatch.arm(capture))
             Entry.Outermost(start)
         } else {
             Entry.Nested
@@ -476,7 +634,12 @@ fun recordedTest(
     installCoroutineProbes()
     val site = Throwable()
     val trail = startResumeTrail()
-    return runTest(context + trail.element) { TestFlights.around(site, coroutineContext.job, trail) { body() } }
+    val watch = WatchHold()
+    try {
+        return runTest(context + trail.element) { TestFlights.around(site, coroutineContext.job, trail, watch) { body() } }
+    } finally {
+        watch.end()
+    }
 }
 
 /** [recordedTest] with runTest's [timeout]. */
@@ -488,8 +651,30 @@ fun recordedTest(
     installCoroutineProbes()
     val site = Throwable()
     val trail = startResumeTrail()
-    return runTest(context + trail.element, timeout) { TestFlights.around(site, coroutineContext.job, trail) { body() } }
+    val watch = WatchHold()
+    try {
+        return runTest(context + trail.element, timeout) { TestFlights.around(site, coroutineContext.job, trail, watch) { body() } }
+    } finally {
+        watch.end()
+    }
 }
+
+/** Every thread's stack, where the platform lists them. */
+internal sealed interface ThreadsDump {
+    class Taken(
+        val text: String,
+    ) : ThreadsDump
+
+    class Unavailable(
+        val reason: String,
+    ) : ThreadsDump
+}
+
+/** Every thread's stack now. */
+internal expect fun dumpThreads(): ThreadsDump
+
+/** Pauses the stall watch's own thread for [pause]. */
+internal expect fun pauseWatchThread(pause: Duration)
 
 /** Where failed tests' flight recordings go on this platform. */
 internal expect fun flightDirectory(): String
