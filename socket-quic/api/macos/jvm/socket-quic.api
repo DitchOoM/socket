@@ -3633,39 +3633,6 @@ public final class com/ditchoom/socket/quic/ScopedReadKt {
 	public static final fun getOrElse-MyzGgvs (Ljava/lang/Object;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
 }
 
-public abstract interface class com/ditchoom/socket/quic/ScopedReadResult {
-}
-
-public final class com/ditchoom/socket/quic/ScopedReadResult$Data : com/ditchoom/socket/quic/ScopedReadResult {
-	public fun <init> (Ljava/lang/Object;)V
-	public final fun component1 ()Ljava/lang/Object;
-	public final fun copy (Ljava/lang/Object;)Lcom/ditchoom/socket/quic/ScopedReadResult$Data;
-	public static synthetic fun copy$default (Lcom/ditchoom/socket/quic/ScopedReadResult$Data;Ljava/lang/Object;ILjava/lang/Object;)Lcom/ditchoom/socket/quic/ScopedReadResult$Data;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getValue ()Ljava/lang/Object;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/socket/quic/ScopedReadResult$End : com/ditchoom/socket/quic/ScopedReadResult {
-	public static final field INSTANCE Lcom/ditchoom/socket/quic/ScopedReadResult$End;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/socket/quic/ScopedReadResult$Reset : com/ditchoom/socket/quic/ScopedReadResult {
-	public static final field INSTANCE Lcom/ditchoom/socket/quic/ScopedReadResult$Reset;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/socket/quic/ScopedReadResultKt {
-	public static final fun read (Lcom/ditchoom/buffer/flow/ByteStream;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static final fun read-dWUq8MI (Lcom/ditchoom/buffer/flow/ByteStream;JLkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-}
-
 public abstract interface class com/ditchoom/socket/quic/SendEnd {
 }
 

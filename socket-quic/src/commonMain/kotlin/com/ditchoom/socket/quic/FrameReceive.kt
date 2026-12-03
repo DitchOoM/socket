@@ -39,7 +39,7 @@ suspend inline fun <T, R> QuicReceiveStream.receive(
 }
 
 /** The stream's next whole frame as an owned value of [codec], which finds the frame's end too; see [receive]. */
-suspend fun <T> QuicReceiveStream.receive(
+suspend inline fun <T> QuicReceiveStream.receive(
     codec: Codec<T>,
     maxFrameBytes: Int,
     policy: ReadPolicy = readPolicy,
