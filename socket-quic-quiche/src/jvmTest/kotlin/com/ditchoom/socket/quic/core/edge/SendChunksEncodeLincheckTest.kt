@@ -90,6 +90,12 @@ class EncodeModelEncoder(
         value: EncodeValue,
         context: EncodeContext,
     ): WireSize = if (stated) WireSize.Exact(value.bytes.size) else WireSize.BackPatch
+
+    /** The value's own size, so a fresh chunk is the model's smallest and the next value meets its end. */
+    override fun sizeHint(
+        value: EncodeValue,
+        context: EncodeContext,
+    ): Int = value.bytes.size
 }
 
 /** What the model's failing encoder throws: its own. */
@@ -193,7 +199,11 @@ abstract class SendChunksEncodeModel(
                 LoopReach.OnePast -> waiting + 1
             }
         for (at in from until from + reading) {
-            if (at >= cell.capacity) violations.incrementAndGet() else handed += cell[at]
+            if (at >= cell.capacity) {
+                violations.incrementAndGet()
+            } else {
+                handed += cell[at]
+            }
         }
         q.took(waiting)
         return true
