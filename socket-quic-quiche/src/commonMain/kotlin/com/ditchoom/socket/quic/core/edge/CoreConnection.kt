@@ -72,7 +72,8 @@ internal class CoreConnection(
     /** Whether its standby link can be changed while it runs. */
     private val standby: StandbyDoor = StandbyDoor.Shut,
 ) : CoroutineScope by scope,
-    OutboxHost {
+    OutboxHost,
+    InboxHost {
     val state: StateFlow<ConnectionPhase> = edge.state
     val unreadAtClose: StateFlow<QuicUnreadAtClose> = edge.unread
     val sessionTicket: StateFlow<QuicSessionTicketState> = edge.ticket
@@ -146,6 +147,8 @@ internal class CoreConnection(
     /** Any thread: [work] runs inside, on the loop: a stream's send queue or receiver handing the stream back. */
     override fun handToLoop(work: ConnWork) = conn.submit(work, CallerPlace.HandToLoop)
 
+    override fun receiverLeft() = handlers.left()
+
     /** Hands [work] to the connection from a caller at [place]: run in place when the caller may enter. */
     internal fun submit(
         work: ConnWork,
@@ -173,8 +176,7 @@ internal class CoreConnection(
         code: QuicAppErrorCode,
     ) = conn.submit(ResetSendWork(stream, code), CallerPlace.HandToLoop)
 
-    /** Tells the peer to stop sending on [stream] with [code]; what still arrives is dropped. */
-    internal fun stopReading(
+    override fun stopReading(
         stream: QuicStreamId,
         code: QuicAppErrorCode,
     ) {
