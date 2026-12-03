@@ -102,8 +102,8 @@ internal class Endpoint(
     }
 
     /**
-     * Sends what lanes still hold, then serves the connection and sends its output, leaving the connection only after
-     * that send. Once the connection has ended the socket closes as [SocketClose] says.
+     * Sends what lanes still hold, then serves the connection and sends its output, leaving the connection only once
+     * that output is sent or dropped ([serveAndSend]). Once the connection has ended the socket closes as [SocketClose] says.
      */
     fun serve(
         poller: Poller,
@@ -115,19 +115,15 @@ internal class Endpoint(
         val sends = carries()
         if (sends == Carries.Live) socket.flushWaiting(seats.flight.ring, now)
         val send = out.batch()
-        while (true) {
-            val collected = route.turn(send)
-            if (send.pending > 0) {
-                when (carries()) {
-                    Carries.Live -> traced(TraceSection.SendBatch) { socket.flush(send, seats.flight.ring, now) }
-                    Carries.Dead, Carries.Gone -> send.took(send.pending)
-                }
+        route.serveAndSend(send) {
+            when (carries()) {
+                Carries.Live -> traced(TraceSection.SendBatch) { socket.flush(send, seats.flight.ring, now) }
+                Carries.Dead, Carries.Gone -> send.took(send.pending)
             }
-            // Only now may a caller enter and send: what the loop wrote is on the wire ahead of it.
-            val left = route.sent()
-            if ((collected != Collected.MoreWaiting && left != Collected.MoreWaiting) || send.pending > 0) break
         }
         out.served()
+        // No spare could keep what the socket refused: dropped, it holds no connection, and one with work again is served now.
+        if (send.pending == 0 && route.sent() == Collected.MoreWaiting) port.poke()
         when (val now = seat.carriage()) {
             // Past the close point nothing the left socket holds matters: its drain ends.
             is Carriage.Draining -> if (!route.runs()) step(BesideEvent.DrainOver(now.left.ticket), poller, seats)

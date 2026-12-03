@@ -29,7 +29,10 @@ internal enum class LoopHold {
     /** Inside, serving. */
     In,
 
-    /** Inside, its serve done: what it wrote waits in the pass's batch, and the loop leaves once the batch was sent. */
+    /**
+     * Inside, its serve done: what it wrote waits in the batch, this pass's or, refused by a full socket, the one kept
+     * until the socket is writable; the loop leaves once all of it was sent or dropped.
+     */
     Sending,
 }
 
