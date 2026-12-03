@@ -150,7 +150,7 @@ internal const val OUTBOX_CAPACITY = 65_536
  */
 internal const val OUTBOX_LENT_CAPACITY = 16 * OUTBOX_CAPACITY
 
-/** The smallest chunk the queue takes from the pool for copied bytes: later small sends join it. */
+/** The smallest chunk the queue takes from the pool for copied bytes or a value: later small sends join it. */
 internal const val OUTBOX_COPY_CHUNK = 16_384
 
 /** The free chunk slots a waiting sender is woken for. */

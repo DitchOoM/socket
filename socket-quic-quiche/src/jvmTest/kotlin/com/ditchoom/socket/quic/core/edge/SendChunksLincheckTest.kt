@@ -70,6 +70,10 @@ abstract class SendChunksModel(
         }
 
         override fun addressOf(chunk: PlatformBuffer): Long = (chunk as Piece).id shl SHIFT
+
+        override fun fresh(size: Int): PlatformBuffer = error("this model hands its chunks over and copies; it encodes none")
+
+        override fun asksFinAt(at: Long) = Unit
     }
 
     @Operation(nonParallelGroup = "sender")

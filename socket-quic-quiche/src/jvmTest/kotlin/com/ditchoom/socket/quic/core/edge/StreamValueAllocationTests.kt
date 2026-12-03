@@ -15,7 +15,8 @@ import kotlin.test.fail
 
 /**
  * What a value sent on a stream allocates on the sender's thread: a small value is encoded in place into the open chunk
- * of the stream's send queue, so a send that joins it allocates nothing. Pinned at 0 B, the least of [ROUNDS] rounds.
+ * of the stream's send queue, so a send that joins it allocates nothing. A round of [PER_ROUND] sends fills a third of a
+ * chunk, so most rounds take no fresh one: the least of [ROUNDS] rounds is pinned at 0 B.
  */
 class StreamValueAllocationTests {
     private val loops = LoopSet(1, stack = testNetStack)
@@ -34,13 +35,14 @@ class StreamValueAllocationTests {
                 val client = connectCore(server.port, loops = loops).connection.public()
                 val (send, _) = client.openStream().getOrElse { fail("no stream was opened: $it") }
                 val value = "v".repeat(SMALL)
-                repeat(WARM_UP) { sent(send, value) }
                 val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
                 val self = Thread.currentThread().id
+                val counter = Allocated { threads.getThreadAllocatedBytes(self) }
+                repeat(WARM_UP) { sent(send, value, counter) }
                 val rounds =
                     LongArray(ROUNDS) {
                         var allocated = 0L
-                        repeat(PER_ROUND) { allocated += sent(send, value) { threads.getThreadAllocatedBytes(self) } }
+                        repeat(PER_ROUND) { allocated += sent(send, value, counter) }
                         allocated
                     }
                 println("[stream value send allocation] $PER_ROUND sends of $SMALL B: ${rounds.joinToString()} B")
@@ -49,16 +51,21 @@ class StreamValueAllocationTests {
             }
         }
 
+    /** The bytes the sending thread allocated so far, read as a primitive: a `() -> Long` would box each reading. */
+    private fun interface Allocated {
+        fun now(): Long
+    }
+
     /** Sends [value] whole, waiting for room as it must; answers what [counter] counted across the send that took it. */
     private suspend fun sent(
         send: QuicSendStream,
         value: String,
-        counter: () -> Long = { 0L },
+        counter: Allocated,
     ): Long {
         while (true) {
-            val before = counter()
+            val before = counter.now()
             val sent = send.trySend(value, Framed)
-            val after = counter()
+            val after = counter.now()
             when (sent) {
                 StreamSend.Sent -> return after - before
                 is StreamSend.NotSent.WindowFull -> sent.awaitRoom()
@@ -71,7 +78,7 @@ class StreamValueAllocationTests {
         const val GATE = 0L
         const val SMALL = 48
         const val WARM_UP = 5_000
-        const val ROUNDS = 8
-        const val PER_ROUND = 500
+        const val ROUNDS = 16
+        const val PER_ROUND = 100
     }
 }

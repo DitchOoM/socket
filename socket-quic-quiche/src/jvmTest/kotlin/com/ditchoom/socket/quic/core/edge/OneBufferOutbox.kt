@@ -4,7 +4,9 @@ package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
+import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.quic.InternalQuicApi
 import com.ditchoom.socket.quic.LentBuffer
@@ -199,5 +201,44 @@ internal class OneBufferOutbox(
 
     private companion object {
         const val INITIAL = 1_024
+    }
+}
+
+/**
+ * [SendOutbox.place] as a [SendOutbox.lend] and a [SendOutbox.handOver]: encodes [value] into lent memory, through a
+ * [PastEndWriter], and hands it over whole. A value larger than the memory first lent is encoded once more into memory
+ * of the size it needs. What [encoder] throws frees the memory and is rethrown unchanged.
+ */
+internal fun <T> SendOutbox.placeLent(
+    value: T,
+    encoder: Encoder<T>,
+    end: WriteEnd,
+): Placed {
+    val context = EncodeContext.Empty
+    var size =
+        when (val wire = encoder.wireSize(value, context)) {
+            is WireSize.Exact -> if (wire.bytes > VALUE_MAX_BYTES) return Placed.TooLarge(wire.bytes) else wire.bytes
+            is WireSize.BackPatch -> encoder.sizeHint(value, context).coerceIn(1, VALUE_MAX_BYTES)
+        }
+    while (true) {
+        val lent = lend(maxOf(size, 1))
+        val bytes = lent.bytes
+        bytes.resetForWrite()
+        val room = minOf(bytes.capacity, VALUE_MAX_BYTES)
+        val writer = PastEndWriter(bytes, room)
+        freedIfThrown({ bytes.freeIfNeeded() }) { encoder.encode(writer, value, context) }
+        val needed = writer.needed()
+        if (needed <= room) {
+            writer.flip()
+            val queued = handOver(lent, end)
+            when (queued) {
+                is Queued.All -> Unit
+                is Queued.Part, is Queued.Ended -> bytes.freeIfNeeded()
+            }
+            return queued
+        }
+        bytes.freeIfNeeded()
+        if (needed > VALUE_MAX_BYTES) return Placed.TooLarge(needed)
+        size = needed
     }
 }

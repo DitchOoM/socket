@@ -4,7 +4,9 @@ package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
+import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.quic.InternalQuicApi
 import com.ditchoom.socket.quic.LentBuffer
@@ -18,10 +20,12 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /**
  * A [SendOutbox] of chunks of pool memory in order. A [LentBuffer] handed over is queued whole as its own chunk, with no
- * copy; copied bytes join the queue's own chunk while it is the last, else a new one. The loop hands quiche each chunk's
+ * copy; copied bytes join the queue's own chunk while it is the last, else a new one; a value is encoded in place, into
+ * that chunk when it fits, else into a fresh one ([SendChunks.encodeIn]). The loop hands quiche each chunk's
  * bytes in place, in order, then our FIN when it was asked for, and returns every chunk to the pool once quiche took it.
- * The sender owns the tail, the loop the head. Bounded: past [OUTBOX_CAPACITY] queued bytes for a copy,
- * [OUTBOX_LENT_CAPACITY] for a hand-over, or [SEND_SLOTS] chunks, a send is told [StreamSend.NotSent.WindowFull].
+ * The sender owns the tail, the loop the head. Bounded: past [OUTBOX_CAPACITY] queued bytes for a copy or a value,
+ * [OUTBOX_LENT_CAPACITY] for a hand-over, or [SEND_SLOTS] chunks, a send is told [StreamSend.NotSent.WindowFull]. A value
+ * is taken whole while the queue is under its bound, so it passes the bound by at most one value.
  */
 @Queue
 internal class StreamOutbox(
@@ -42,6 +46,16 @@ internal class StreamOutbox(
 
     /** Every chunk was checked for an address when it was queued. */
     override fun addressOf(chunk: PlatformBuffer): Long = checkedAddress(stream, chunk)
+
+    override fun fresh(size: Int): PlatformBuffer =
+        host.bufferFactory.allocate(maxOf(size, OUTBOX_COPY_CHUNK)).also {
+            nativeOrFreed(it)
+            it.resetForWrite()
+        }
+
+    override fun asksFinAt(at: Long) {
+        state.compareAndSet(OutboxState.Open, OutboxState.FinishAsked(at))
+    }
 
     // ---- the sender ----
 
@@ -107,7 +121,29 @@ internal class StreamOutbox(
         value: T,
         encoder: Encoder<T>,
         end: WriteEnd,
-    ): Placed = placeLent(value, encoder, end)
+    ): Placed {
+        val stated = encoder.wireSize(value, EncodeContext.Empty)
+        when (stated) {
+            is WireSize.Exact -> if (stated.bytes > VALUE_MAX_BYTES) return Placed.TooLarge(stated.bytes)
+            is WireSize.BackPatch -> Unit
+        }
+        when (val open = refusal(host)) {
+            is Queued.Ended -> return open
+            is SendOpen.Takes -> Unit
+        }
+        when (enter(SENDER)) {
+            GateEntry.In -> Unit
+            GateEntry.Closed -> return closedRefusal(host)
+        }
+        val placed =
+            try {
+                if (queued() >= OUTBOX_CAPACITY) Queued.Part else encodeIn(value, encoder, end, stated)
+            } finally {
+                leaveFreeing(SENDER)
+            }
+        if (placed === Queued.All) schedule()
+        return placed
+    }
 
     override fun handOver(
         lent: LentBuffer,

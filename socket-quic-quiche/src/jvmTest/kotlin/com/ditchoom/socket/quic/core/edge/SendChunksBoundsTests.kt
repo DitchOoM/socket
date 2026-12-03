@@ -17,6 +17,10 @@ class SendChunksBoundsTests {
         override fun free(chunk: PlatformBuffer) = Unit
 
         override fun addressOf(chunk: PlatformBuffer): Long = 0L
+
+        override fun fresh(size: Int): PlatformBuffer = BufferFactory.managed().allocate(size)
+
+        override fun asksFinAt(at: Long) = Unit
     }
 
     @Test
