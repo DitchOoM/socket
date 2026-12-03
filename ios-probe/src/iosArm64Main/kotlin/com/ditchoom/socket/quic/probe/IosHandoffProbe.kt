@@ -60,7 +60,9 @@ import com.ditchoom.socket.testkit.walk.ConnectFailure
 import com.ditchoom.socket.testkit.walk.DiskFree
 import com.ditchoom.socket.testkit.walk.LaneRadio
 import com.ditchoom.socket.testkit.walk.LaneWatch
+import com.ditchoom.socket.testkit.walk.ReconnectBackoff
 import com.ditchoom.socket.testkit.walk.StallBounds
+import com.ditchoom.socket.testkit.walk.WaitEnd
 import com.ditchoom.socket.testkit.walk.WalkLane
 import com.ditchoom.socket.testkit.walk.WalkTargets
 import com.ditchoom.socket.testkit.walk.WalkTargetsParse
@@ -480,7 +482,7 @@ object IosHandoffProbe {
                 keepAliveInterval = 5.seconds,
                 migration = lane.radio.migration,
             )
-        var retryDelayMs = RECONNECT_MIN_MS
+        val reconnect = ReconnectBackoff(signals, ::now)
         while (NSDate().timeIntervalSince1970 < deadline) {
             val attempt = probe.watch.nextAttempt()
             val attemptStarted = NSDate().timeIntervalSince1970
@@ -597,12 +599,15 @@ object IosHandoffProbe {
                 // Back off while attempts die young — a flight in airplane mode is hours of "no
                 // route", and a family the network does not carry is a whole walk of it; a fixed 3 s
                 // retry would be thousands of connects for nothing. The failures are the measurement,
-                // so each is still logged. A connection that lived resets the delay.
-                val livedMs = ((NSDate().timeIntervalSince1970 - attemptStarted) * 1000).toLong()
-                retryDelayMs = if (livedMs < SHORT_LIVED_MS) minOf(retryDelayMs * 2, RECONNECT_MAX_MS) else RECONNECT_MIN_MS
-                emit("RECONNECTING in ${retryDelayMs / 1000}s (last attempt lived ${livedMs}ms)")
-                probe.watch.backingOff(retryDelayMs.milliseconds)
-                delay(retryDelayMs)
+                // so each is still logged. Right after the device's network changes the retry is
+                // fast, and a change mid-wait ends the wait: see [ReconnectBackoff].
+                val wait = reconnect.next(lived = (NSDate().timeIntervalSince1970 - attemptStarted).seconds)
+                emit(wait.line)
+                probe.watch.backingOff(wait.delay)
+                when (val end = reconnect.wait(wait)) {
+                    WaitEnd.Elapsed -> Unit
+                    is WaitEnd.NetworkChanged -> emit(end.line)
+                }
             }
         }
         probe.watch.walkOver()
@@ -1199,12 +1204,6 @@ private val STALL_BOUNDS = StallBounds.forConnect(echoSilence = 120.seconds, han
 
 /** The watchdogs' clock: monotonic, so a wall-clock correction is not read as a phase overrunning. */
 private val PROBE_CLOCK = TimeSource.Monotonic.markNow()
-
-private const val RECONNECT_MIN_MS = 3_000L
-private const val RECONNECT_MAX_MS = 60_000L
-
-/** An attempt that ended sooner than this did not get a usable connection; back off before the next. */
-private const val SHORT_LIVED_MS = 30_000L
 
 /** This process's resident set, from Mach, so a leak shows as a trend across heartbeats. */
 @OptIn(ExperimentalForeignApi::class)

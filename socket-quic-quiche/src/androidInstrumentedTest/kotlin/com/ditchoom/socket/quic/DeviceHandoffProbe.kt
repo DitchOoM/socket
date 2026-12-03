@@ -68,7 +68,9 @@ import com.ditchoom.socket.testkit.walk.ConnectFailure
 import com.ditchoom.socket.testkit.walk.DiskFree
 import com.ditchoom.socket.testkit.walk.LaneRadio
 import com.ditchoom.socket.testkit.walk.LaneWatch
+import com.ditchoom.socket.testkit.walk.ReconnectBackoff
 import com.ditchoom.socket.testkit.walk.StallBounds
+import com.ditchoom.socket.testkit.walk.WaitEnd
 import com.ditchoom.socket.testkit.walk.WalkLane
 import com.ditchoom.socket.testkit.walk.WalkTargets
 import com.ditchoom.socket.testkit.walk.WalkTargetsParse
@@ -391,7 +393,7 @@ class DeviceHandoffProbe {
                     migration = lane.radio.migration,
                     standbyLink = standbyLink,
                 )
-            var retryDelayMs = RECONNECT_MIN_MS
+            val reconnect = ReconnectBackoff(signals, ::now)
             while (System.currentTimeMillis() < deadline) {
                 val attempt = probe.watch.nextAttempt()
                 val attemptStarted = System.currentTimeMillis()
@@ -510,13 +512,15 @@ class DeviceHandoffProbe {
                     // Back off while attempts die young — a flight in airplane mode is hours of
                     // "network unreachable", and a family the network does not carry is a whole walk of
                     // it; a fixed 3 s retry would be thousands of connects for nothing. The failures
-                    // are the measurement, so each is still logged. A connection that lived resets the
-                    // delay, so the first retry after a real handoff is still prompt.
-                    val lived = System.currentTimeMillis() - attemptStarted
-                    retryDelayMs = if (lived < SHORT_LIVED_MS) minOf(retryDelayMs * 2, RECONNECT_MAX_MS) else RECONNECT_MIN_MS
-                    laneEmit("RECONNECTING in ${retryDelayMs / 1000}s (last attempt lived ${lived}ms)")
-                    probe.watch.backingOff(retryDelayMs.milliseconds)
-                    delay(retryDelayMs)
+                    // are the measurement, so each is still logged. Right after the device's network
+                    // changes the retry is fast, and a change mid-wait ends the wait: see [ReconnectBackoff].
+                    val wait = reconnect.next(lived = (System.currentTimeMillis() - attemptStarted).milliseconds)
+                    laneEmit(wait.line)
+                    probe.watch.backingOff(wait.delay)
+                    when (val end = reconnect.wait(wait)) {
+                        WaitEnd.Elapsed -> Unit
+                        is WaitEnd.NetworkChanged -> laneEmit(end.line)
+                    }
                 }
             }
             probe.watch.walkOver()
@@ -1544,11 +1548,6 @@ private class SignificantMotion(
     }
 }
 
-private const val RECONNECT_MIN_MS = 3_000L
-private const val RECONNECT_MAX_MS = 60_000L
-
-/** An attempt that ended sooner than this did not get a usable connection; back off before the next. */
-private const val SHORT_LIVED_MS = 30_000L
 private const val STATUS_MIN_INTERVAL_MS = 1_000L
 
 /** `VmRSS`/`VmSize` of this process, straight from `/proc`, so a leak shows as a trend across heartbeats. */

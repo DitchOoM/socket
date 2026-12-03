@@ -206,7 +206,7 @@ class LaneWatchTests {
             assertIs<LaneWatch.Beat.Overdue>(beats[0])
             val stalled = assertIs<LaneWatch.Beat.Stalled>(beats[1], "$beats")
             assertEquals(
-                "STALL-SUSPECTED phase=Backoff attempt=0 waited=120s bound=10s — expected attempt 1 when the 0s backoff ended; " +
+                "STALL-SUSPECTED phase=Backoff attempt=0 waited=120s bound=10s — expected attempt 1 when the 125ms backoff ended; " +
                     "none started. Dumping the last 256 trace events.",
                 stalled.line(ringSize = 256),
             )
