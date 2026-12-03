@@ -1,4 +1,4 @@
-@file:OptIn(NativeRuntimeApi::class, ExperimentalStdlibApi::class)
+@file:OptIn(NativeRuntimeApi::class, ExperimentalStdlibApi::class, kotlin.experimental.ExperimentalNativeApi::class)
 
 package com.ditchoom.socket.quic.core.edge
 
@@ -28,6 +28,15 @@ private object HeapAccountGate : AllocationGate {
         gate: CoreGate,
         rig: Rig,
     ) {
+        // The pins are the release binary's counts; a debug binary allocates several times as many objects for the same
+        // code, so it is not judged. Any runner of a debug test binary (Gradle or the binary run directly) sees this.
+        if (kotlin.native.Platform.isDebugBinary) {
+            println(
+                "SKIPPED-VACUOUS: ${gate.label}: a debug binary is not the code the pins were taken on " +
+                    "(nativeAllocationGate runs the release one)",
+            )
+            return
+        }
         repeat(WARM_ROUNDS) { repeat(rig.ops) { rig.op() } }
         val interval = GC.regularGCInterval
         val least = GC.minHeapBytes
