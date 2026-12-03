@@ -163,7 +163,6 @@ abstract interface com.ditchoom.socket.quic/QuicDatagramBatch { // com.ditchoom.
 
 abstract interface com.ditchoom.socket.quic/QuicDatagramSender { // com.ditchoom.socket.quic/QuicDatagramSender|null[0]
     abstract fun send(com.ditchoom.buffer/ReadBuffer): com.ditchoom.socket.quic/DatagramSend // com.ditchoom.socket.quic/QuicDatagramSender.send|send(com.ditchoom.buffer.ReadBuffer){}[0]
-    abstract fun send(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer/ReadBuffer): com.ditchoom.socket.quic/DatagramSend // com.ditchoom.socket.quic/QuicDatagramSender.send|send(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.ReadBuffer){}[0]
 }
 
 abstract interface com.ditchoom.socket.quic/QuicDatagrams : com.ditchoom.socket.quic/QuicDatagramSender { // com.ditchoom.socket.quic/QuicDatagrams|null[0]
@@ -3769,6 +3768,12 @@ sealed interface com.ditchoom.socket.quic/StreamWrite { // com.ditchoom.socket.q
             final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/StreamWrite.NotWritten.PeerStopped.equals|equals(kotlin.Any?){}[0]
             final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/StreamWrite.NotWritten.PeerStopped.hashCode|hashCode(){}[0]
             final fun toString(): kotlin/String // com.ditchoom.socket.quic/StreamWrite.NotWritten.PeerStopped.toString|toString(){}[0]
+        }
+
+        final object Finished : com.ditchoom.socket.quic/StreamWrite.NotWritten { // com.ditchoom.socket.quic/StreamWrite.NotWritten.Finished|null[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/StreamWrite.NotWritten.Finished.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/StreamWrite.NotWritten.Finished.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.socket.quic/StreamWrite.NotWritten.Finished.toString|toString(){}[0]
         }
     }
 

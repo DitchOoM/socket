@@ -115,16 +115,6 @@ interface QuicDatagramSender {
      * several threads at once.
      */
     fun send(payload: ReadBuffer): DatagramSend
-
-    /**
-     * Queues [prefix]'s remaining bytes then [payload]'s as one datagram, joined in the one copy into the queue; a
-     * [DatagramSend.NotSent.TooLarge] reports the room left for [payload]. Neither is ever moved, so one prefix or payload
-     * may be sent by several threads at once.
-     */
-    fun send(
-        prefix: ReadBuffer,
-        payload: ReadBuffer,
-    ): DatagramSend
 }
 
 /**

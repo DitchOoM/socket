@@ -206,7 +206,8 @@ Exceptions are for a call-site bug or a failure the library did not name:
   connection a buffer without native memory. Not a peer event: nothing was sent, the stream is
   untouched; fix the allocation (see [Buffers](#buffers-bufferfactorynetwork)). `target` says whether
   it was a stream write or a datagram send.
-- **`QuicStreamClosedException`**: a call on a stream direction this side already ended.
+- **`QuicStreamClosedException`**: a read on a stream this side stopped or closed. A write after this side finished the
+  direction is a value, `StreamWrite.NotWritten.Finished`.
 
 ```kotlin
 when (val written = stream.send.write(buf)) {
@@ -214,6 +215,7 @@ when (val written = stream.send.write(buf)) {
     is StreamWrite.NotWritten.PeerStopped -> { /* written.code: the peer's STOP_SENDING code */ }
     is StreamWrite.NotWritten.ConnectionEnded -> { /* written.end: how the connection ended */ }
     is StreamWrite.NotWritten.DeadlinePassed -> { /* the direction was reset */ }
+    StreamWrite.NotWritten.Finished -> { /* this side already finished or reset the direction */ }
 }
 ```
 

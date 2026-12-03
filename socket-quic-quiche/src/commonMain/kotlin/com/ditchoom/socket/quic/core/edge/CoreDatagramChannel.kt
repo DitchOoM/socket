@@ -117,9 +117,10 @@ internal class CoreDatagramChannel(
     /**
      * Queues [prefix]'s remaining bytes then [payload]'s as one datagram, joined in the one copy into the queue; a
      * [DatagramSend.NotSent.TooLarge] reports the room left for [payload]. Neither is ever moved, so one prefix or payload
-     * may be sent by several threads at once.
+     * may be sent by several threads at once. The core's two-buffer offer: not public API, and no module above this one
+     * sends a prefixed datagram today.
      */
-    override fun send(
+    internal fun sendPrefixed(
         prefix: ReadBuffer,
         payload: ReadBuffer,
     ): DatagramSend = queue(prefix, prefix.remaining(), payload)
