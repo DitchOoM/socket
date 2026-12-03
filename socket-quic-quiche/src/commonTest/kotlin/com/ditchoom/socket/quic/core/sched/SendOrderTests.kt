@@ -50,20 +50,20 @@ class SendOrderTests {
     /** The loop's send of the lane is refused, then the socket has room again before the loop sends its own batch. */
     @Test
     fun theLoopsBatchLeavesBehindALaneTheSocketRefusedEvenOnceItHasRoom() {
-        deferredLane()
+        val lane = deferredLane()
         port.runWork()
         assertEquals(Flushed.Full, socket.flushWaiting(flight, now))
         room = Room.Open
         val batch = batchWith(2)
         assertEquals(Flushed.Sent, socket.flush(batch, flight, now))
-        assertEquals(listOf(1, 0), taken, "the lane's datagrams first, then the loop's")
+        assertEquals(listOf(lane, 0), taken, "the lane's datagrams first, then the loop's")
         assertEquals(false, socket.hasWaiting(), "no lane waits")
     }
 
     /** The loop has not yet taken the lane its caller handed over: its batch waits rather than leave first. */
     @Test
     fun theLoopsBatchWaitsForALaneHandedOverButNotYetTaken() {
-        deferredLane()
+        val lane = deferredLane()
         room = Room.Open
         val batch = batchWith(2)
         assertEquals(Flushed.Full, socket.flush(batch, flight, now), "a lane on its way to the loop goes first")
@@ -71,13 +71,13 @@ class SendOrderTests {
         assertEquals(2, batch.pending)
         port.runWork()
         assertEquals(Flushed.Sent, socket.flush(batch, flight, now))
-        assertEquals(listOf(1, 0), taken)
+        assertEquals(listOf(lane, 0), taken)
     }
 
     /** A second caller of the connection finds room the first one's lane did not: its datagrams go behind that lane. */
     @Test
     fun aSecondLaneGoesBehindTheFirstWhenTheSocketRegainsRoom() {
-        deferredLane()
+        val first = deferredLane()
         room = Room.Open
         val second = assertIs<CallerSend>(socket.takeLane())
         second.batch.commit(100, 0L, SendTarget.ConnectedPeer)
@@ -85,17 +85,18 @@ class SendOrderTests {
         assertEquals(emptyList(), taken)
         port.runWork()
         assertEquals(Flushed.Sent, socket.flushWaiting(flight, now))
-        assertEquals(listOf(1, 2), taken, "the lanes leave in the order they were handed over")
+        assertEquals(listOf(first, second.batch.lane), taken, "the lanes leave in the order they were handed over")
         assertEquals(false, socket.hasWaiting(), "no lane waits")
         assertEquals(2, lanes.pool.available())
     }
 
-    /** A lane whose socket refused it for want of room, handed to the loop. */
-    private fun deferredLane() {
+    /** A lane whose socket refused it for want of room, handed to the loop; its number. */
+    private fun deferredLane(): Int {
         val lane = assertIs<CallerSend>(socket.takeLane())
         repeat(2) { lane.batch.commit(100, 0L, SendTarget.ConnectedPeer) }
         room = Room.Full
         assertEquals(LaneSent.Deferred, socket.sendInPlace(lane, flight, now))
+        return lane.batch.lane
     }
 
     private enum class Room { Open, Full }

@@ -3,7 +3,6 @@ package com.ditchoom.socket.quic.core.sched
 import com.ditchoom.socket.quic.core.observe.CallerCounts
 import com.ditchoom.socket.quic.core.observe.FlightRing
 import com.ditchoom.socket.quic.core.observe.GateState
-import com.ditchoom.socket.quic.core.observe.HandOffOutcome
 import com.ditchoom.socket.quic.core.observe.LoopCounts
 import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
@@ -16,17 +15,6 @@ import com.ditchoom.socket.quic.core.udp.SocketFault
 import com.ditchoom.socket.quic.core.udp.SocketProbe
 import com.ditchoom.socket.quic.core.udp.UdpError
 
-/** How a flush ended. */
-internal enum class Flushed {
-    Sent,
-
-    /** The socket is full: wait until it is writable. */
-    Full,
-
-    /** The socket died; the rest was dropped. */
-    Dead,
-}
-
 private enum class Who { Loop, Caller }
 
 /**
@@ -35,8 +23,10 @@ private enum class Who { Loop, Caller }
  * end moves its health to Dead once and hands the loop one preallocated [died] work.
  *
  * Threads other than the loop send in place from a lane of their own ([takeLane], [sendInPlace]); when the socket
- * is full the lane goes to the loop, which sends it from [flushWaiting]. The loop uses [flush], [flushWaiting],
- * [adopt] and [receiveFailed]; every other function is for any thread.
+ * is full the lane goes to the loop, which sends it from [flushWaiting]. A connection's datagrams leave in the order it
+ * wrote them, so in packet-number order: nothing is sent while a lane handed over earlier still holds datagrams
+ * ([LanesOwed]), the loop's batch and a later caller's lane alike. The loop uses [flush], [flushWaiting], [adopt] and
+ * [receiveFailed]; every other function is for any thread.
  *
  * Each send records, in the flight ring of the thread sending (the loop's, or the connection a caller is inside), every
  * datagram's answer ([FlightRing.handOff]) and each move of the send gate ([FlightRing.sendGate]): a refusal for want
@@ -59,6 +49,7 @@ internal class SendPort(
     val ledger = SendLedger()
     private val gate = LaneGate()
     private val waiting = WaitingLanes()
+    private val owed = LanesOwed()
     private val handOffs: Array<AdoptLane> =
         when (lanes) {
             is CallerLanes.None -> emptyArray()
@@ -132,25 +123,43 @@ internal class SendPort(
                 return LaneSent.Cut
             }
         }
-        val flushed = drive(lane.batch, Who.Caller, flight, now.value)
+        val flushed =
+            when (owed.ahead()) {
+                LanesAhead.None -> drive(lane.batch, Who.Caller, flight, now.value)
+                // An earlier lane of this connection may wait: this one goes behind it, whatever room the socket has.
+                LanesAhead.Waiting -> Flushed.Full
+            }
         lastOut(gate.leaveSend())
         return when (flushed) {
             Flushed.Sent -> LaneSent.Sent
             Flushed.Dead -> LaneSent.SocketDied
             Flushed.Full -> {
                 callerCounts.deferred()
+                owed.handedOver()
                 port.submit(handOffs[lane.index])
                 LaneSent.Deferred
             }
         }
     }
 
-    /** Loop thread: sends [batch], recorded in the loop's [flight] at [now], its pass's time. */
+    /**
+     * Loop thread: sends what lanes still hold, then [batch] once no lane holds datagrams ahead of it ([Flushed.Full]
+     * while one does); recorded in the loop's [flight] at [now], its pass's time.
+     */
     fun flush(
         batch: SendBatch,
         flight: FlightRing,
         now: Nanos,
-    ): Flushed = drive(batch, Who.Loop, flight, now.value)
+    ): Flushed =
+        when (val lanes = flushWaiting(flight, now)) {
+            Flushed.Full -> lanes
+            Flushed.Dead -> lanes.also { batch.took(batch.pending) }
+            Flushed.Sent ->
+                when (owed.ahead()) {
+                    LanesAhead.None -> drive(batch, Who.Loop, flight, now.value)
+                    LanesAhead.Waiting -> Flushed.Full
+                }
+        }
 
     /**
      * Loop thread: sends what lanes still hold, oldest lane first, until the socket is full again; recorded in [flight]
@@ -166,6 +175,7 @@ internal class SendPort(
             val result = drive(lane.batch, Who.Loop, flight, now.value)
             if (result == Flushed.Full) return result
             waiting.removeOldest()
+            owed.finished()
             returnLane(lane)
             if (result == Flushed.Dead) return result
         }
@@ -174,8 +184,8 @@ internal class SendPort(
     /** Loop thread, from [AdoptLane]: [lane] holds datagrams to send when the socket can take them. */
     fun adopt(lane: CallerSend) = waiting.add(lane)
 
-    /** Whether lanes wait for a writable socket. */
-    fun hasWaiting(): Boolean = !waiting.isEmpty
+    /** Whether lanes handed to the loop, taken by it or on their way, still hold datagrams for the socket. */
+    fun hasWaiting(): Boolean = owed.ahead() == LanesAhead.Waiting
 
     /** Loop thread: a receive failed with [error]. */
     fun receiveFailed(error: UdpError): SocketHealth {
@@ -197,12 +207,12 @@ internal class SendPort(
             val before = batch.pending
             when (val result = io.send(batch)) {
                 is SendBatchResult.AllTaken -> {
-                    handedOff(batch, before, flight, now)
+                    room.handedOff(batch, before, flight, now)
                     sent(who, before)
                     batch.took(before)
                 }
                 is SendBatchResult.Partial -> {
-                    handedOff(batch, result.taken, flight, now)
+                    room.handedOff(batch, result.taken, flight, now)
                     flight.handOff(
                         maxOf(now, batch.writtenOf(result.taken)),
                         outcomeOf(result.why),
@@ -232,24 +242,6 @@ internal class SendPort(
             }
         }
         return Flushed.Sent
-    }
-
-    /**
-     * The first [count] pending datagrams of [batch] were taken at [now], each recorded no earlier than its write; the
-     * first of them opens a closed gate.
-     */
-    private fun handedOff(
-        batch: SendBatch,
-        count: Int,
-        flight: FlightRing,
-        now: Long,
-    ) {
-        if (count == 0) return
-        if (room.open() == GateMove.Moved) flight.sendGate(now, GateState.Open, batch.pending)
-        for (n in 0 until count) {
-            val written = batch.writtenOf(n)
-            flight.handOff(maxOf(now, written), HandOffOutcome.Sent, batch.lengthOf(n), batch.tagOf(n), written)
-        }
     }
 
     private fun sent(
