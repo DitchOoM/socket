@@ -167,6 +167,8 @@ internal suspend fun withLiveQuicConnection(
                     when (connected.end) {
                         // The handshake's own bound ran out: the same wedge, before any byte moved.
                         is QuicConnectionEnd.HandshakeTimedOut -> lastWedge = connected
+                        // The connect's bound ran out before it sent anything: a loaded host, retried the same.
+                        is QuicConnectionEnd.NeverSent -> lastWedge = connected
                         else -> throw AssertionError("$reason: $connected")
                     }
             }

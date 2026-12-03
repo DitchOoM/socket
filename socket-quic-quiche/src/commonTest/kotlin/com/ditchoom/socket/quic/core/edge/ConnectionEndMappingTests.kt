@@ -15,6 +15,7 @@ import com.ditchoom.socket.quic.QuicEarlyDataChange
 import com.ditchoom.socket.quic.QuicEarlyDataRejection
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicHandshakeReached
+import com.ditchoom.socket.quic.QuicPreSendHold
 import com.ditchoom.socket.quic.QuicRttSample
 import com.ditchoom.socket.quic.QuicSendRefusal
 import com.ditchoom.socket.quic.QuicSocketFault
@@ -34,6 +35,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 class ConnectionEndMappingTests {
     private val boom = IllegalStateException("boom")
@@ -72,6 +74,7 @@ class ConnectionEndMappingTests {
             ConnEnd.EarlyDataRejected(QuicEarlyDataRejection.DeclinedByPeer, QuicEarlyDataChange.UnidirectionalStreams(4, 1, 2)),
             ConnEnd.ServerCertificateRefused(ServerCertificateRefusal.Chain(ServerCertificateRejection.RejectedByVerifier("not our key"))),
             ConnEnd.ByPeerApplication(QuicAppErrorCode(7)),
+            ConnEnd.NeverSent(10.seconds, QuicPreSendHold.SetupQueued(9.seconds)),
         )
 
     /** Exhaustive without `else`: a new [ConnEnd] does not compile until it is numbered here and sampled above. */
@@ -79,6 +82,7 @@ class ConnectionEndMappingTests {
         when (end) {
             is ConnEnd.ByPeerTransport -> 0
             is ConnEnd.ByPeerApplication -> 20
+            is ConnEnd.NeverSent -> 21
             is ConnEnd.ByLocal -> 1
             is ConnEnd.IdleTimeout -> 2
             is ConnEnd.HandshakeTimedOut -> 3
@@ -105,6 +109,7 @@ class ConnectionEndMappingTests {
         when (end) {
             is QuicConnectionEnd.ByPeerTransport -> 0
             is QuicConnectionEnd.ByPeerApplication -> 20
+            is QuicConnectionEnd.NeverSent -> 21
             is QuicConnectionEnd.ByLocal -> 1
             is QuicConnectionEnd.IdleTimeout -> 2
             is QuicConnectionEnd.HandshakeTimedOut -> 3
@@ -200,6 +205,17 @@ class ConnectionEndMappingTests {
         val loop = assertIs<QuicConnectionEnd.LoopFailed>(publicEndOf(ConnEnd.LoopFailed(LoopEnd.PassFailed(boom))))
         assertSame(boom, loop.thrown)
         assertSame(boom, (endedWith(ConnEnd.LoopFailed(LoopEnd.PassFailed(boom)), QuicCloseCircumstance.Ended)).cause)
+    }
+
+    @Test
+    fun aConnectThatNeverSentIsNotAHandshakeTimeoutAndItsCloseNamesWhatHeldIt() {
+        val held = QuicPreSendHold.InSetup(queued = 7.seconds)
+        val end = ConnEnd.NeverSent(10.seconds, held)
+        assertEquals(QuicConnectionEnd.NeverSent(10.seconds, held), publicEndOf(end))
+        assertEquals(QuicCloseReason.ByLocal(QuicError.NeverSent(10.seconds, held)), closeReasonOf(end))
+        val message = endedWith(end, QuicCloseCircumstance.HandshakeFailed).message.orEmpty()
+        assertTrue("NeverSent(waited=10s, held=InSetup(queued=7s))" in message, message)
+        assertTrue("HandshakeTimeout" !in message, message)
     }
 
     @Test

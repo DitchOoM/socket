@@ -192,7 +192,10 @@ handed to your block, so no application data is sent. A resumed connection's tru
 A connect, an open, a read, a write and a datagram send answer a typed result rather than throw:
 `QuicConnect`, `StreamOpen`, `ScopedRead`, `StreamWrite`, `DatagramSend`. A result that ends because
 the connection did carries the `QuicConnectionEnd` it ended with, a sealed type you `when` over:
-`ByPeer`, `ByLocal`, `IdleTimeout`, `HandshakeTimedOut`, `ServerCertificateRefused`, and so on.
+`ByPeer`, `ByLocal`, `IdleTimeout`, `HandshakeTimedOut`, `NeverSent`, `ServerCertificateRefused`, and so on.
+A connect whose timeout passes before its handshake sent anything ends `NeverSent`, not `HandshakeTimedOut`: its
+`waited` says how long it waited, and its `held` the step that still held it, such as `SetupQueued(queued)` when it was
+still queued behind other connects' setups.
 `connection.awaitEnd()` suspends until the connection has ended and answers the same.
 
 Exceptions are for a call-site bug or a failure the library did not name:

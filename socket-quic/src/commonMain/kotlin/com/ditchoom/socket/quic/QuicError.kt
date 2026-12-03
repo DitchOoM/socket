@@ -167,6 +167,18 @@ sealed interface QuicError : DatagramCloseReason {
     }
 
     /**
+     * The connect's establishment bound passed after [waited] before its handshake sent anything, while [held] still
+     * held it: no packet left for the peer. A *local* decision with no transport [code] (-1), kept distinct from
+     * [HandshakeTimeout], where the handshake was sent and ran out of time.
+     */
+    data class NeverSent(
+        val waited: Duration,
+        val held: QuicPreSendHold,
+    ) : QuicError {
+        override val code: Long = -1
+    }
+
+    /**
      * The server this connection belonged to stopped before the connection's CONNECTION_CLOSE was handed to the
      * network: a thread inside the connection still held it when the server's shutdown bound passed.
      *

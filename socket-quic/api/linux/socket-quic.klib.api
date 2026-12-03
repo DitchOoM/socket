@@ -2016,6 +2016,22 @@ sealed interface com.ditchoom.socket.quic/QuicConnectionEnd { // com.ditchoom.so
         final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuicConnectionEnd.LoopFailed.toString|toString(){}[0]
     }
 
+    final class NeverSent : com.ditchoom.socket.quic/QuicConnectionEnd { // com.ditchoom.socket.quic/QuicConnectionEnd.NeverSent|null[0]
+        constructor <init>(kotlin.time/Duration, com.ditchoom.socket.quic/QuicPreSendHold) // com.ditchoom.socket.quic/QuicConnectionEnd.NeverSent.<init>|<init>(kotlin.time.Duration;com.ditchoom.socket.quic.QuicPreSendHold){}[0]
+
+        final val held // com.ditchoom.socket.quic/QuicConnectionEnd.NeverSent.held|{}held[0]
+            final fun <get-held>(): com.ditchoom.socket.quic/QuicPreSendHold // com.ditchoom.socket.quic/QuicConnectionEnd.NeverSent.held.<get-held>|<get-held>(){}[0]
+        final val waited // com.ditchoom.socket.quic/QuicConnectionEnd.NeverSent.waited|{}waited[0]
+            final fun <get-waited>(): kotlin.time/Duration // com.ditchoom.socket.quic/QuicConnectionEnd.NeverSent.waited.<get-waited>|<get-waited>(){}[0]
+
+        final fun component1(): kotlin.time/Duration // com.ditchoom.socket.quic/QuicConnectionEnd.NeverSent.component1|component1(){}[0]
+        final fun component2(): com.ditchoom.socket.quic/QuicPreSendHold // com.ditchoom.socket.quic/QuicConnectionEnd.NeverSent.component2|component2(){}[0]
+        final fun copy(kotlin.time/Duration = ..., com.ditchoom.socket.quic/QuicPreSendHold = ...): com.ditchoom.socket.quic/QuicConnectionEnd.NeverSent // com.ditchoom.socket.quic/QuicConnectionEnd.NeverSent.copy|copy(kotlin.time.Duration;com.ditchoom.socket.quic.QuicPreSendHold){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/QuicConnectionEnd.NeverSent.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/QuicConnectionEnd.NeverSent.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuicConnectionEnd.NeverSent.toString|toString(){}[0]
+    }
+
     final class ProcessingFailed : com.ditchoom.socket.quic/QuicConnectionEnd { // com.ditchoom.socket.quic/QuicConnectionEnd.ProcessingFailed|null[0]
         constructor <init>(kotlin/Throwable) // com.ditchoom.socket.quic/QuicConnectionEnd.ProcessingFailed.<init>|<init>(kotlin.Throwable){}[0]
 
@@ -2363,6 +2379,24 @@ sealed interface com.ditchoom.socket.quic/QuicError : com.ditchoom.buffer.flow/D
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/QuicError.InternalError.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/QuicError.InternalError.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuicError.InternalError.toString|toString(){}[0]
+    }
+
+    final class NeverSent : com.ditchoom.socket.quic/QuicError { // com.ditchoom.socket.quic/QuicError.NeverSent|null[0]
+        constructor <init>(kotlin.time/Duration, com.ditchoom.socket.quic/QuicPreSendHold) // com.ditchoom.socket.quic/QuicError.NeverSent.<init>|<init>(kotlin.time.Duration;com.ditchoom.socket.quic.QuicPreSendHold){}[0]
+
+        final val code // com.ditchoom.socket.quic/QuicError.NeverSent.code|{}code[0]
+            final fun <get-code>(): kotlin/Long // com.ditchoom.socket.quic/QuicError.NeverSent.code.<get-code>|<get-code>(){}[0]
+        final val held // com.ditchoom.socket.quic/QuicError.NeverSent.held|{}held[0]
+            final fun <get-held>(): com.ditchoom.socket.quic/QuicPreSendHold // com.ditchoom.socket.quic/QuicError.NeverSent.held.<get-held>|<get-held>(){}[0]
+        final val waited // com.ditchoom.socket.quic/QuicError.NeverSent.waited|{}waited[0]
+            final fun <get-waited>(): kotlin.time/Duration // com.ditchoom.socket.quic/QuicError.NeverSent.waited.<get-waited>|<get-waited>(){}[0]
+
+        final fun component1(): kotlin.time/Duration // com.ditchoom.socket.quic/QuicError.NeverSent.component1|component1(){}[0]
+        final fun component2(): com.ditchoom.socket.quic/QuicPreSendHold // com.ditchoom.socket.quic/QuicError.NeverSent.component2|component2(){}[0]
+        final fun copy(kotlin.time/Duration = ..., com.ditchoom.socket.quic/QuicPreSendHold = ...): com.ditchoom.socket.quic/QuicError.NeverSent // com.ditchoom.socket.quic/QuicError.NeverSent.copy|copy(kotlin.time.Duration;com.ditchoom.socket.quic.QuicPreSendHold){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/QuicError.NeverSent.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/QuicError.NeverSent.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuicError.NeverSent.toString|toString(){}[0]
     }
 
     final class PlatformError : com.ditchoom.socket.quic/QuicError { // com.ditchoom.socket.quic/QuicError.PlatformError|null[0]
@@ -2745,6 +2779,57 @@ sealed interface com.ditchoom.socket.quic/QuicPeerLeaf { // com.ditchoom.socket.
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/QuicPeerLeaf.NotPresented.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/QuicPeerLeaf.NotPresented.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuicPeerLeaf.NotPresented.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.socket.quic/QuicPreSendHold { // com.ditchoom.socket.quic/QuicPreSendHold|null[0]
+    sealed interface SetupLane : com.ditchoom.socket.quic/QuicPreSendHold { // com.ditchoom.socket.quic/QuicPreSendHold.SetupLane|null[0]
+        abstract val queued // com.ditchoom.socket.quic/QuicPreSendHold.SetupLane.queued|{}queued[0]
+            abstract fun <get-queued>(): kotlin.time/Duration // com.ditchoom.socket.quic/QuicPreSendHold.SetupLane.queued.<get-queued>|<get-queued>(){}[0]
+    }
+
+    final class InSetup : com.ditchoom.socket.quic/QuicPreSendHold.SetupLane { // com.ditchoom.socket.quic/QuicPreSendHold.InSetup|null[0]
+        constructor <init>(kotlin.time/Duration) // com.ditchoom.socket.quic/QuicPreSendHold.InSetup.<init>|<init>(kotlin.time.Duration){}[0]
+
+        final val queued // com.ditchoom.socket.quic/QuicPreSendHold.InSetup.queued|{}queued[0]
+            final fun <get-queued>(): kotlin.time/Duration // com.ditchoom.socket.quic/QuicPreSendHold.InSetup.queued.<get-queued>|<get-queued>(){}[0]
+
+        final fun component1(): kotlin.time/Duration // com.ditchoom.socket.quic/QuicPreSendHold.InSetup.component1|component1(){}[0]
+        final fun copy(kotlin.time/Duration = ...): com.ditchoom.socket.quic/QuicPreSendHold.InSetup // com.ditchoom.socket.quic/QuicPreSendHold.InSetup.copy|copy(kotlin.time.Duration){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/QuicPreSendHold.InSetup.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/QuicPreSendHold.InSetup.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuicPreSendHold.InSetup.toString|toString(){}[0]
+    }
+
+    final class SetupQueued : com.ditchoom.socket.quic/QuicPreSendHold.SetupLane { // com.ditchoom.socket.quic/QuicPreSendHold.SetupQueued|null[0]
+        constructor <init>(kotlin.time/Duration) // com.ditchoom.socket.quic/QuicPreSendHold.SetupQueued.<init>|<init>(kotlin.time.Duration){}[0]
+
+        final val queued // com.ditchoom.socket.quic/QuicPreSendHold.SetupQueued.queued|{}queued[0]
+            final fun <get-queued>(): kotlin.time/Duration // com.ditchoom.socket.quic/QuicPreSendHold.SetupQueued.queued.<get-queued>|<get-queued>(){}[0]
+
+        final fun component1(): kotlin.time/Duration // com.ditchoom.socket.quic/QuicPreSendHold.SetupQueued.component1|component1(){}[0]
+        final fun copy(kotlin.time/Duration = ...): com.ditchoom.socket.quic/QuicPreSendHold.SetupQueued // com.ditchoom.socket.quic/QuicPreSendHold.SetupQueued.copy|copy(kotlin.time.Duration){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/QuicPreSendHold.SetupQueued.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/QuicPreSendHold.SetupQueued.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuicPreSendHold.SetupQueued.toString|toString(){}[0]
+    }
+
+    final object OpeningSocket : com.ditchoom.socket.quic/QuicPreSendHold { // com.ditchoom.socket.quic/QuicPreSendHold.OpeningSocket|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/QuicPreSendHold.OpeningSocket.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/QuicPreSendHold.OpeningSocket.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuicPreSendHold.OpeningSocket.toString|toString(){}[0]
+    }
+
+    final object ResolvingName : com.ditchoom.socket.quic/QuicPreSendHold { // com.ditchoom.socket.quic/QuicPreSendHold.ResolvingName|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/QuicPreSendHold.ResolvingName.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/QuicPreSendHold.ResolvingName.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuicPreSendHold.ResolvingName.toString|toString(){}[0]
+    }
+
+    final object TraceFactory : com.ditchoom.socket.quic/QuicPreSendHold { // com.ditchoom.socket.quic/QuicPreSendHold.TraceFactory|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/QuicPreSendHold.TraceFactory.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/QuicPreSendHold.TraceFactory.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuicPreSendHold.TraceFactory.toString|toString(){}[0]
     }
 }
 
