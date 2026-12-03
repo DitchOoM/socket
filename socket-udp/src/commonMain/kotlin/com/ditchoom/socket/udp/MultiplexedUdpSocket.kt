@@ -122,8 +122,11 @@ interface MultiplexedUdpSocket {
  * val mux = socket.demultiplex(scope, relays = TurnRelays(setOf(turnServer)))
  *
  * launch { mux.datagrams.collect { iceAgent.onDatagram(it.protocol, it.datagram) } }
- * withQuicServer(binding = QuicPortBinding.Shared(mux.quic), tlsConfig = tls, quicOptions = options) {
- *     connectionsByAlpn("h3" to { serveHttp3(...) }, "my-proto" to { ... })
+ * serveQuic(mux.quic, tls, options).getOrElse { error("not serving: $it") }.handleConnections { connection ->
+ *     when (connection.handshake.negotiatedAlpn) {
+ *         "h3" -> serveHttp3(connection)
+ *         else -> serveMyProtocol(connection)
+ *     }
  * }
  * ```
  *

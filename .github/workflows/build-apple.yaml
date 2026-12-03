@@ -57,7 +57,7 @@ env:
   # ahead of its toolchain setup.
   ORG_GRADLE_PROJECT_version: ${{ inputs.version }}
   # Loaded macOS runners occasionally take >10s for a QUIC handshake that is normally <1s (this is a
-  # real-network establishment test, not the deterministic ManualDriverClock sim tier), tripping the
+  # real-network establishment test, not a deterministic virtual-time test), tripping the
   # fixed test deadlines and flaking the release. Scale every `.scaled` test budget
   # (TestHelpers.testTimeScale, clamped 1..10) by 3x so a slow runner simply gets more wall-clock
   # without weakening any assertion or timing ratio. Left unset on Linux/local (scale = 1). See
@@ -83,9 +83,8 @@ jobs:
       # NO `cache: gradle` — the caches are saved explicitly below, and setup-java's gradle cache
       # points at the same ~/.gradle/caches directory, so enabling both stored that tree twice.
       - name: Set up JDK 21
-        uses: actions/setup-java@v6
+        uses: ./.github/actions/setup-jdk
         with:
-          distribution: 'zulu'
           java-version: '21'
 
       # This job is the SINGLE WRITER for the Gradle caches. Every fanned-out consumer uses
@@ -236,6 +235,41 @@ jobs:
       # files would arrive WITHOUT their markers and every consumer would silently re-run the
       # ~15-minute cargo build — a green run that quietly costs more than the serial version it
       # replaced. .github/actions/apple-quiche-env fails loudly if the markers ever go missing.
+      # The simulation library of :socket-quic-sim (libquiche_sim, its JNI shim and the entropy pin) for this
+      # host, macos-arm64: what the macOS jvmSimTest lanes load. It is never published and never enters the
+      # artifacts below; it is cached on the same digest and handed on as an artifact of its own. On macOS
+      # the module's own cargo build compiles BoringSSL once per key.
+      - name: Restore quiche simulation natives (macOS arm64)
+        id: restore_sim_natives
+        uses: actions/cache/restore@v6
+        with:
+          path: socket-quic-sim/libs/quiche-sim/macos-arm64
+          key: quiche-sim-macos-arm64-v1-${{ steps.qkey.outputs.digest }}
+
+      - name: Build quiche simulation natives (macOS arm64)
+        run: |
+          set -euo pipefail
+          ./gradlew :socket-quic-sim:stageQuicheSimNatives --no-configuration-cache ${{ inputs.gradle-args }}
+          for f in libquiche_sim.dylib libquiche_sim_jni.dylib libquiche_sim_pin.dylib; do
+            [ -f "socket-quic-sim/libs/quiche-sim/macos-arm64/lib/$f" ] || { echo "::error::missing simulation native $f"; exit 1; }
+          done
+
+      - name: Save quiche simulation natives for this pull request
+        if: ${{ github.event_name == 'pull_request' && steps.restore_sim_natives.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v6
+        with:
+          path: socket-quic-sim/libs/quiche-sim/macos-arm64
+          key: quiche-sim-macos-arm64-v1-${{ steps.qkey.outputs.digest }}
+
+      - name: Upload quiche simulation natives
+        uses: actions/upload-artifact@v7
+        with:
+          name: quiche-sim-macos-natives
+          path: socket-quic-sim/libs/quiche-sim/macos-arm64/lib/
+          include-hidden-files: true
+          retention-days: 1
+          if-no-files-found: error
+
       - name: Upload Apple quiche natives
         id: upload_natives
         continue-on-error: true
@@ -306,15 +340,14 @@ jobs:
   # Task names are UNQUALIFIED (no leading colon) so Gradle runs them in every subproject that has
   # them — a leading-colon `:macosArm64Test` would run only the ROOT project's test and silently skip
   # socket-quic-quiche / socket-http3 / socket-webtransport (a false green). The full QUIC suites are:
-  #   - socket-quic-quiche AppleQuicheEngineLoopbackTest (quiche client over NW-UDP <-> dual-stack
+  #   - socket-quic-quiche AppleCoreClientRideTests (quiche client over NW-UDP <-> dual-stack
   #     IPv6 POSIX server)
   #   - socket-http3 AppleHttp3LoopbackTest (the HTTP/3 stack)
-  #   - socket-webtransport AppleWebTransportTest (the WebTransport server stack)
   # macosArm64Test is NOT here — it runs in integration-macos-arm64 from the prebuilt .kexe the
   # `link` job uploads. iosSimulatorArm64Test runs the quiche loopback for real (it embeds its certs,
   # so it works standalone); the H3/WebTransport suites self-skip on the standalone sim (no
   # testcerts/ cwd). tvOS/watchOS have no quiche target
-  # → UnsupportedQuicEngine, so their QUIC suites skip cleanly.
+  # (every connect and serve is refused), so their QUIC suites skip cleanly.
   # NOT continue-on-error: a real Apple test failure must stay red.
   kn-tests:
     name: "K/N ${{ matrix.shard.name }}"
@@ -340,24 +373,25 @@ jobs:
           # the three simulator shards, which still legitimately skip.
           #
           # ⚠️ The reason is NOT the one this comment used to give, and the difference decides when
-          # the flag can be set. Re-measured from the markers in run 31890681923, the 115 skips split
+          # the flag can be set. Re-measured from the markers in run 31890681923, the 61 skips split
           # into TWO causes, not one:
           #
-          #   simulator-lacks-fixtures        93  AppleHttp3LoopbackTest (31 x 3 lanes)
-          #   simulator-lacks-network-services 22  AppleWebTransportTest (5 x 3) + QuicHarnessIntegrationTests (7, iOS)
+          #   simulator-lacks-fixtures        54  AppleHttp3LoopbackTest (18 x 3 lanes)
+          #   simulator-lacks-network-services 7  QuicHarnessIntegrationTests (7, iOS)
           #
-          # #359 fixed the first 93 by exporting each module's testcerts/ into the sandbox by
-          # absolute path (see the root build.gradle.kts). It cannot fix the other 22: those suites
-          # skip because `simctl spawn --standalone` runs outside launchd_sim, so the network daemons
+          # #359 fixed the first 54 by exporting each module's testcerts/ into the sandbox by
+          # absolute path (see the root build.gradle.kts). It cannot fix the other 7: that suite
+          # skips because `simctl spawn --standalone` runs outside launchd_sim, so the network daemons
           # a connection needs are unreachable wherever the certs are. That is #81, and it needs a
           # booted-mode lane (`standalone = false`), not a fixture.
           #
-          # So setting requireAllTests: "1" here today would convert 22 correct, documented skips into
+          # So setting requireAllTests: "1" here today would convert 7 correct, documented skips into
           # a permanently red lane — the SkipGate docs' exact "a gate that cannot be satisfied is not
           # a gate". It goes on when #81 lands and the inventory reads zero, and not before.
           # Booted, not standalone: the shard boots an iPhone simulator and the tests spawn into it,
           # so the network daemons the WebTransport and QUIC-harness suites need are reachable.
-          # requireAllTests stays off until this shard's skip inventory reads zero.
+          # requireAllTests stays off until this shard's skip inventory reads zero: "" on every shard
+          # below, written out so the switch is visible and defined where SOCKET_REQUIRE_ALL_TESTS reads it.
           #
           # The iOS simulator suite is TWO shards that together run exactly what one task did,
           # `iosSimulatorArm64Test` over every module. The quiche module (about 7 of the ~11 minutes of
@@ -366,6 +400,7 @@ jobs:
           # editing this matrix. Measured (run 43900949614): one shard took 45 minutes, 27 of them
           # compiling and linking ten test binaries one after another, and was the run's critical path.
           - name: "iOS simulator (quiche)"
+            requireAllTests: ""
             tasks: ":socket-quic-quiche:iosSimulatorArm64Test"
             ring: "sample"
             linkFirst: ":socket-quic-quiche:linkDebugTestIosSimulatorArm64"
@@ -374,6 +409,7 @@ jobs:
             prCache: "ios-sim-quiche"
             prCacheSave: "1"
           - name: "iOS simulator"
+            requireAllTests: ""
             tasks: "iosSimulatorArm64Test -x :socket-quic-quiche:iosSimulatorArm64Test"
             ring: "sample"
             linkFirst: "linkDebugTestIosSimulatorArm64 -x :socket-quic-quiche:linkDebugTestIosSimulatorArm64"
@@ -384,27 +420,32 @@ jobs:
             prCache: "ios-sim"
             prCacheSave: "1"
           # tvOS and watchOS split apart: together they were 791-833s, the second-longest lane.
-          # Neither has a quiche target (→ UnsupportedQuicEngine), so their QUIC suites skip
+          # Neither has a quiche target (QUIC is refused there), so their QUIC suites skip
           # cleanly and what remains is mostly compile time, which parallelises well.
           - name: "tvOS simulator"
+            requireAllTests: ""
             tasks: "tvosSimulatorArm64Test"
             prCache: "ios-sim"
           - name: "watchOS simulator"
+            requireAllTests: ""
             tasks: "watchosSimulatorArm64Test"
             prCache: "ios-sim"
           # ktlint gets its OWN lane. It is ~400s
           # of work in its own right (measured: the ILP32 lane went 414s -> 813s the moment ktlint
           # landed on it). It depends on no native artifact and no test, so it parallelises freely.
           - name: "ktlint"
+            requireAllTests: ""
             tasks: "ktlintCheck"
           # Binary-compatibility gate: compares every published module's public ABI against the
           # committed api/macos/ dumps (JVM, Android, JS, Wasm and every Apple klib). Linux klibs are
           # not declared on macOS; build-linux.yaml's abi-linux job checks them against api/linux/.
           - name: "ABI (binary compatibility)"
+            requireAllTests: ""
             tasks: "checkKotlinAbi"
           # Compile (can't run — no device) the test sources for the Apple *device* targets that
           # nothing else covers. Cheap: compile only, no link, no run.
           - name: "device-target compile (ILP32 guard)"
+            requireAllTests: ""
             tasks: "compileTestKotlinWatchosDeviceArm64 compileTestKotlinTvosArm64 compileTestKotlinIosArm64"
             prCache: "ios-sim"
     steps:
@@ -557,9 +598,20 @@ jobs:
             **/build/reports/tests/
             **/build/test-results/
             **/build/core-flight/
+            **/build/jvm-logs/
             build/reports/ktlint/
           retention-days: 7
           if-no-files-found: ignore
+
+      # Last step, after the artifact uploads, so the summary can link what they stored.
+      - name: Test summary
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/test-summary
+        with:
+          title: "K/N ${{ matrix.shard.name }}"
+          artifact: test-reports-apple-kn-${{ strategy.job-index }}
+          status: ${{ job.status }}
+          skip-inventory: "false"
 
   # ── Stage 2b: JVM quiche suites (JNI and FFM backends, plus FFM on a JDK 25 launcher) ───────
   # :socket-quic-quiche on the JVM — the only place FFM-on-macOS and the IS_BSD sockaddr decode run.
@@ -579,7 +631,10 @@ jobs:
     needs: natives
     if: ${{ !inputs.natives-only }}
     runs-on: macos-26
-    timeout-minutes: 30
+    # 40: the sum of the separately limited parts (setup, compile 12, tests 20) plus the capture and
+    # upload steps that follow them; a job limit at or below that sum would fire before the step
+    # limits and take the capture with it.
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
@@ -614,8 +669,10 @@ jobs:
         with:
           konan: "false"
           test-launcher-jdk: ${{ matrix.backend.test-launcher-jdk }}
+          # :socket-quic-quiche:jvmTest is finalized by jvmSimTest, which loads this run's simulation natives.
+          simulation-natives: required
 
-      # `streamSurvivesActiveMigrationToLoopbackAlias` migrates to a different local **address**
+      # `CoreActiveMoveEchoTests.aStreamEchoesAcrossAMoveToALoopbackAlias` migrates to a different local **address**
       # rather than a different port — the case closest to a real Wi-Fi↔cellular handoff, and the
       # only JVM-lane test that covers it. Linux binds all of 127.0.0.0/8 by default so it runs
       # there; macOS binds only 127.0.0.1, so on this lane the test skipped and the platform where
@@ -647,9 +704,10 @@ jobs:
               s.close()
           PY
 
-      # The step compiles every JVM module from cold (each backend lane is its own job), then runs
-      # the suite. The limit fires faster than the job timeout and names the step; a genuine hang is
-      # bounded by timeout-minutes: 30 at job level.
+      # Everything the tests need that is not test execution: every JVM module's main and test
+      # classes (each backend lane is its own job, so this compiles from cold) and the staged quiche
+      # natives. It has its own limit, so a slow runner's compile time cannot spend the test step's
+      # budget below. The test step reruns the same tasks and finds them up to date.
       #
       # -PappleTargets=false: this lane builds and runs JVM code only, so no module declares the
       # Apple K/N targets. With them declared, :socket-http3's KSP codec generation (which runs on
@@ -658,6 +716,12 @@ jobs:
       # source sets, so the graph grew by every Apple cinterop, commonizeCInterop,
       # commonizeNativeDistribution and a K/N toolchain download (this job restores no ~/.konan),
       # all ahead of the first test. The K/N, link and publish jobs leave the property unset.
+      - name: Compile the JVM tests and stage the natives (${{ matrix.backend.name }})
+        timeout-minutes: 12
+        run: >-
+          .github/scripts/gradle-retry.sh :socket-quic-quiche:jvmTestClasses :socket-quic-quiche:stageQuicheNativeResources
+          ${{ matrix.backend.args }} -PappleTargets=false --no-configuration-cache ${{ inputs.gradle-args }}
+
       # Marker for the capture window, and a watchdog that jcmd-dumps the Gradle test worker at 15
       # minutes. It does NOT kill: this step's own 20-minute timeout ends it and leaves the job its
       # last 10 minutes for the capture, so the stacks are taken before that kill.
@@ -674,16 +738,32 @@ jobs:
           mode: start
           enabled: ${{ matrix.backend.jfr }}
 
+      # The runner's cores, memory, load and VM type at both ends of the test step, beside the JVM logs
+      # (see .github/scripts/runner-facts.sh), so a stall in between can be weighed against the host.
+      - name: Runner facts (start)
+        continue-on-error: true
+        shell: bash
+        run: bash .github/scripts/runner-facts.sh start build/jvm-logs/runner-facts.txt
+      # Only executes tests. Its output also goes through gradle-test-progress.py, which keeps a
+      # time-stamped copy so a run that reaches the limit is reported as still progressing (last test
+      # event seconds old) or silent (a test that never ended); see apple-failure-capture.sh.
       - name: Run socket-quic-quiche JVM tests (${{ matrix.backend.name }})
         timeout-minutes: 20
         env:
           # This lane builds its own natives, so nothing in SkipReason can legitimately fire here —
           # and its first inventory confirmed zero. A skip now means the artifact plumbing broke.
           SOCKET_REQUIRE_ALL_TESTS: "1"
-        run: >-
-          .github/scripts/gradle-retry.sh :socket-quic-quiche:jvmTest ${{ matrix.backend.args }} -PappleTargets=false --continue
-          --no-configuration-cache ${{ inputs.gradle-args }}
+        run: |
+          set -o pipefail
+          .github/scripts/gradle-retry.sh :socket-quic-quiche:jvmTest ${{ matrix.backend.args }} -PappleTargets=false --continue \
+            --no-configuration-cache ${{ inputs.gradle-args }} 2>&1 |
+            python3 -I .github/scripts/gradle-test-progress.py stamp "$RUNNER_TEMP/gradle-test-step.log"
 
+      - name: Runner facts (end)
+        if: always()
+        continue-on-error: true
+        shell: bash
+        run: bash .github/scripts/runner-facts.sh end build/jvm-logs/runner-facts.txt
       # This lane builds its own natives, so a `native-library-unavailable` skip here means the
       # artifact plumbing broke — the case that used to erase ~38 test classes from a green run.
       - uses: ./.github/actions/skip-inventory
@@ -721,10 +801,33 @@ jobs:
             **/build/reports/tests/
             **/build/test-results/
             **/build/core-flight/
+            **/build/jvm-logs/
             **/hs_err_pid*.log
             **/replay_pid*.log
           retention-days: 7
           if-no-files-found: ignore
+
+      # Every gated count and allocation, whatever the outcome: perf-trend.py (review.yaml's perf-trend job) compares
+      # them with earlier runs. Written by the tests' PerfGates; absent when coreAllocationTest did not run.
+      - name: Upload perf gates
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: perf-gates-apple-${{ matrix.backend.slug }}
+          path: socket-quic-quiche/build/perf-gates/
+          retention-days: 30
+          if-no-files-found: ignore
+
+      # Last step, after the artifact uploads, so the summary can link what they stored.
+      - name: Test summary
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/test-summary
+        with:
+          title: "JVM quiche (${{ matrix.backend.name }})"
+          artifact: test-reports-apple-jvm-${{ matrix.backend.slug }}
+          status: ${{ job.status }}
+          skip-inventory: "false"
 
   # ── Stage 2c: link the macosArm64 test binaries for the integration job ──────────────────────
   link:

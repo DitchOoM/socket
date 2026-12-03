@@ -22,6 +22,18 @@ inputs:
     description: "Token for a cross-run artifact download. Only read when `natives-run-id` is set."
     required: false
     default: ""
+  simulation-natives:
+    description: >-
+      Whether this job runs the quiche tests that load the simulation library of :socket-quic-sim
+      (`:socket-quic-quiche:jvmTest`, which is finalized by `jvmSimTest`, or `jvmSimTest` itself).
+      `required` downloads the `quiche-sim-macos-natives` artifact this run's `natives` job uploaded, verifies it and
+      makes its markers authoritative; the calling job must therefore list `natives` in its `needs`.
+      `not-needed` (the default) fetches nothing: a job that only builds or links must not wait for,
+      or fail on, an artifact it never reads. Any other value fails the job here. When
+      `natives-run-id` is set the simulation natives are never downloaded (they are per-run), and a
+      job that runs the simulation tests builds them itself.
+    required: false
+    default: "not-needed"
   test-launcher-jdk:
     description: >-
       A second JDK to install alongside 21, for a lane whose Test task runs on another launcher: `25`
@@ -47,6 +59,16 @@ runs:
   steps:
     # Fails ahead of this action's setup when build-apple.yaml's workflow-level pin did not resolve.
     # build.gradle.kts would refuse the first Gradle call anyway; this says so minutes sooner.
+    - name: Validate the simulation-natives input
+      shell: bash
+      env:
+        SIMULATION_NATIVES: ${{ inputs.simulation-natives }}
+      run: |
+        case "$SIMULATION_NATIVES" in
+          required|not-needed) echo "simulation-natives: $SIMULATION_NATIVES" ;;
+          *) echo "::error::simulation-natives must be 'required' or 'not-needed', got '$SIMULATION_NATIVES'"; exit 1 ;;
+        esac
+
     - name: Assert the run's version is pinned
       shell: bash
       run: |
@@ -73,15 +95,13 @@ runs:
     - name: Set up JDK ${{ inputs.test-launcher-jdk }} (test launcher)
       id: launcher_jdk
       if: inputs.test-launcher-jdk != ''
-      uses: actions/setup-java@v5
+      uses: ./.github/actions/setup-jdk
       with:
-        distribution: 'zulu'
         java-version: ${{ inputs.test-launcher-jdk }}
 
     - name: Set up JDK 21
-      uses: actions/setup-java@v5
+      uses: ./.github/actions/setup-jdk
       with:
-        distribution: 'zulu'
         java-version: '21'
 
     - name: Name the test-launcher JDK for Gradle
@@ -155,14 +175,37 @@ runs:
 
     # The five Apple libquiche.a / dylib / JNI shim sets built once by `natives`. Restored to the
     # exact paths the Gradle build and the K/N `-force_load` link expect.
-    - name: Download prebuilt Apple quiche natives
+    - name: Download prebuilt Apple quiche natives (this run)
+      id: natives-download
+      if: inputs.natives-run-id == ''
+      continue-on-error: true
       uses: actions/download-artifact@v8
       with:
         name: quiche-apple-natives
         path: socket-quic-quiche/libs/quiche
-        # Both empty in the default same-run case, which is what the action does without them.
+
+    - name: Download prebuilt Apple quiche natives (another run)
+      id: natives-download-run
+      if: inputs.natives-run-id != ''
+      continue-on-error: true
+      uses: actions/download-artifact@v8
+      with:
+        name: quiche-apple-natives
+        path: socket-quic-quiche/libs/quiche
         run-id: ${{ inputs.natives-run-id }}
         github-token: ${{ inputs.github-token }}
+
+    # The action gives up at once on an edge 403, and on a Not Found the artifact service can answer for an
+    # artifact it listed seconds after the upload finalized (run 44967402750). Retried here.
+    - name: Retry the natives download
+      if: steps.natives-download.outcome == 'failure' || steps.natives-download-run.outcome == 'failure'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token || github.token }}
+        ARTIFACT_RUN_ID: ${{ inputs.natives-run-id }}
+      run: |
+        "$GITHUB_WORKSPACE/.github/scripts/artifact-download-retry.sh" \
+          quiche-apple-natives socket-quic-quiche/libs/quiche
 
     # ⚠️ Load-bearing, and the reason this whole fan-out works at all.
     #
@@ -215,3 +258,31 @@ runs:
           if [ ! -f "$f" ]; then echo "::error::missing $f"; missing=1; else echo "ok: $f"; fi
         done
         [ "$missing" = 0 ] || { echo "::error::Apple quiche static libs missing from the artifact."; exit 1; }
+
+    # The simulation natives of :socket-quic-sim, which the jvmSimTest task of :socket-quic-quiche loads.
+    # Same-run only: a standalone workflow that borrows another run's natives builds these itself when it
+    # runs that task. The markers are touched for the reason the production ones are.
+    - name: Download prebuilt quiche simulation natives
+      if: inputs.simulation-natives == 'required' && inputs.natives-run-id == ''
+      uses: actions/download-artifact@v8
+      with:
+        name: quiche-sim-macos-natives
+        path: socket-quic-sim/libs/quiche-sim/macos-arm64/lib
+
+    - name: Verify the simulation natives and make their markers authoritative
+      if: inputs.simulation-natives == 'required' && inputs.natives-run-id == ''
+      shell: bash
+      run: |
+        set -euo pipefail
+        shopt -s nullglob
+        dir=socket-quic-sim/libs/quiche-sim/macos-arm64/lib
+        for f in libquiche_sim.dylib libquiche_sim_jni.dylib libquiche_sim_pin.dylib; do
+          [ -f "$dir/$f" ] || { echo "::error::missing $dir/$f from the quiche-sim-macos-natives artifact"; exit 1; }
+        done
+        markers=("$dir"/.built-* "$dir"/.jni-built-*)
+        if [ ${#markers[@]} -lt 2 ]; then
+          echo "::error::The simulation natives arrived without their build markers: check 'include-hidden-files: true' on the natives job's upload."
+          exit 1
+        fi
+        touch "${markers[@]}"
+        printf 'restored + touched %d simulation marker(s)\n' "${#markers[@]}"

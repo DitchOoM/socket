@@ -13,6 +13,11 @@ import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.buffer.stream.StreamProcessor
+import com.ditchoom.socket.http3.codec.HandwrittenHttp3FrameCodec
+import com.ditchoom.socket.http3.codec.Http3Frame
+import com.ditchoom.socket.http3.codec.Http3FrameType
+import com.ditchoom.socket.http3.codec.Http3Setting
+import com.ditchoom.socket.http3.codec.Http3SettingId
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -132,7 +137,15 @@ class Http3FrameCodecTests {
     fun settings_webTransport_roundTrip() {
         // The WebTransport SETTINGS use large code points (0x33, and 4-byte varints for
         // WEBTRANSPORT_MAX_SESSIONS / ENABLE_WEBTRANSPORT) — exercise the codec on those ids.
-        val settings = Http3Frame.Settings(webTransportSettings(WebTransportOptions(maxSessions = 17)))
+        val settings =
+            Http3Frame.Settings(
+                listOf(
+                    Http3Setting(Http3SettingId.ENABLE_CONNECT_PROTOCOL, 1L),
+                    Http3Setting(Http3SettingId.H3_DATAGRAM, 1L),
+                    Http3Setting(Http3SettingId.ENABLE_WEBTRANSPORT, 1L),
+                    Http3Setting(Http3SettingId.WEBTRANSPORT_MAX_SESSIONS, 17L),
+                ),
+            )
         val bytes = encodeFrame(settings)
         val decoded = HandwrittenHttp3FrameCodec.decode(bufferOf(*bytes.toIntArray()), DecodeContext.Empty)
         assertEquals(settings, decoded)

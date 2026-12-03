@@ -3,7 +3,7 @@ package com.ditchoom.socket.quic
 import kotlin.time.Duration
 
 /**
- * How long [QuicScope.openStream] / [QuicScope.openUniStream] wait when the peer's stream limit is
+ * How long [QuicConnection.openStream] / [QuicConnection.openSendStream] wait when the peer's stream limit is
  * reached — the open-side sibling of [com.ditchoom.buffer.flow.ReadPolicy] /
  * [com.ditchoom.buffer.flow.WritePolicy], in the same `Bounded(deadline) | UntilClosed` shape, set once
  * on [QuicOptions.streamOpenPolicy] rather than passed per call.

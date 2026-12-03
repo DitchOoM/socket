@@ -32,9 +32,8 @@ runs:
     # time per run under a `setup-java-Linux-x64-gradle-*` key (measured 265MB). Same removal
     # build-linux.yaml / linux-quiche-env already made.
     - name: Set up JDK 21
-      uses: actions/setup-java@v5
+      uses: ./.github/actions/setup-jdk
       with:
-        distribution: 'zulu'
         java-version: '21'
 
     # RESTORE-ONLY, and the key is copied byte-for-byte from the `Restore Gradle build outputs` step

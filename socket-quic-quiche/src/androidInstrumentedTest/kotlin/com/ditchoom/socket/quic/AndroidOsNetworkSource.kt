@@ -4,11 +4,14 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.telephony.ServiceState
+import android.telephony.SubscriptionManager
 import android.telephony.TelephonyCallback
 import android.telephony.TelephonyManager
 import com.ditchoom.socket.listNetworkInterfaces
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.testkit.osnet.CellularBearer
 import com.ditchoom.socket.testkit.osnet.CellularData
+import com.ditchoom.socket.testkit.osnet.CellularLine
 import com.ditchoom.socket.testkit.osnet.CellularRegistration
 import com.ditchoom.socket.testkit.osnet.CellularRoaming
 import com.ditchoom.socket.testkit.osnet.CellularSignal
@@ -17,7 +20,6 @@ import com.ditchoom.socket.testkit.osnet.OsNetworkReading
 import com.ditchoom.socket.testkit.osnet.OsNetworkSource
 import com.ditchoom.socket.testkit.osnet.SimState
 import com.ditchoom.socket.testkit.osnet.osLinksFrom
-import kotlinx.coroutines.runBlocking
 
 /**
  * What Android will say about this device's network beyond the ladder — the radio, and the links
@@ -109,7 +111,7 @@ class AndroidOsNetworkSource(
                     Radio.Absent -> CellularStatus.NotReported
                     is Radio.Present -> readCellular(radio.manager)
                 },
-            links = runCatching { osLinksFrom(runBlocking { listNetworkInterfaces() }) }.getOrElse { emptyList() },
+            links = runCatching { osLinksFrom(recordedBlocking { listNetworkInterfaces() }) }.getOrElse { emptyList() },
         )
 
     private fun readCellular(manager: TelephonyManager): CellularStatus =
@@ -123,6 +125,7 @@ class AndroidOsNetworkSource(
                 runCatching { if (manager.isNetworkRoaming) CellularRoaming.Roaming else CellularRoaming.Home }
                     .getOrElse { CellularRoaming.NotReported },
             bearer = runCatching { bearerOf(manager.dataNetworkType) }.getOrElse { CellularBearer.NotReported },
+            dataLine = runCatching { defaultDataLine() }.getOrElse { CellularLine.NotReported },
         )
 
     /** The platform's telephony push, kept in its own class so the API-31 type is only ever loaded above it. */
@@ -202,4 +205,11 @@ private fun bearerOf(raw: Int): CellularBearer =
         TelephonyManager.NETWORK_TYPE_LTE -> CellularBearer.Lte
         TelephonyManager.NETWORK_TYPE_NR -> CellularBearer.Nr
         else -> CellularBearer.Other("NETWORK_TYPE_$raw")
+    }
+
+/** The default data subscription, by its subscription id. */
+private fun defaultDataLine(): CellularLine =
+    when (val subscriptionId = SubscriptionManager.getDefaultDataSubscriptionId()) {
+        SubscriptionManager.INVALID_SUBSCRIPTION_ID -> CellularLine.None
+        else -> CellularLine.Service(subscriptionId.toString())
     }

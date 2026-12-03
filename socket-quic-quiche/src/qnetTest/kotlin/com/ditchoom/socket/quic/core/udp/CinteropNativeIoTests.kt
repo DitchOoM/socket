@@ -25,7 +25,7 @@ class CinteropNativeIoTests {
         val client = open(loopback, SocketPeer.Connected(server.second))
         val batch = SendBatch(native(BATCH * DATAGRAM), BatchLimits(BATCH, DATAGRAM))
         val sizes = listOf(1200, 1200, 700, 1200)
-        sizes.forEach { batch.commit(it, SendTarget.ConnectedPeer) }
+        sizes.forEach { batch.commit(it, 0L, SendTarget.ConnectedPeer) }
         assertEquals(SendBatchResult.AllTaken, client.first.send(batch))
         val buffers = List(BATCH) { ReceiveBuffer(it, native(DATAGRAM)) }
         val receive = ReceiveBatch(FixedPool(BATCH) { buffers[it] }, BatchLimits(BATCH, DATAGRAM))

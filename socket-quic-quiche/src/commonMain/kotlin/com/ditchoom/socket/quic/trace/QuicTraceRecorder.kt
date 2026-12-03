@@ -4,47 +4,31 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.socket.MonitorCapability
 import com.ditchoom.socket.NetworkMonitor
 import com.ditchoom.socket.NetworkState
-import com.ditchoom.socket.quic.DriverClock
-import com.ditchoom.socket.quic.MigrationResult
-import com.ditchoom.socket.quic.MigrationTrigger
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.QuicCloseReason
-import com.ditchoom.socket.quic.QuicConnectionState
 import com.ditchoom.socket.quic.QuicError
-import com.ditchoom.socket.quic.QuicPathState
 import com.ditchoom.socket.quic.QuicPathStats
-import com.ditchoom.socket.quic.RealDriverClock
-import com.ditchoom.socket.quic.SendOutcome
-import com.ditchoom.socket.quic.SendTarget
-import com.ditchoom.socket.quic.UdpChannel
+import com.ditchoom.socket.quic.core.edge.ConnectionPhase
 import com.ditchoom.socket.testkit.trace.TraceEvent
-import com.ditchoom.socket.testkit.trace.TraceMigrationOutcome
-import com.ditchoom.socket.testkit.trace.TraceMigrationTrigger
 import com.ditchoom.socket.testkit.trace.TracePath
 import com.ditchoom.socket.testkit.trace.TracePathStats
-import com.ditchoom.socket.testkit.trace.TraceSilencePhase
 import com.ditchoom.socket.testkit.trace.TraceSink
-import com.ditchoom.socket.udp.DatagramSendException
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
 import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 import com.ditchoom.socket.transport.Liveness as TransportLiveness
 
 /**
  * Opt-in capture tap for a quiche-backed QUIC connection — the W3 `TraceRecorder` of
- * RFC_DETERMINISTIC_SIMULATION.md §5/§5.1. Enable by setting `QuicheDriverTuning.recorder`; when
- * set, the driver wraps its `UdpChannel`s in a recording decorator ([wrap]), mirrors its
- * state/pathState transitions into the trace, and polls quiche path-stats on its existing timer
- * wake. Connectivity ([observe]) and liveness ([wrap]) taps are caller-wired, since those seams
- * live above the driver.
+ * RFC_DETERMINISTIC_SIMULATION.md §5/§5.1. A connection with a recorder wraps its UDP channels in a recording
+ * decorator (`wrap`), mirrors its state transitions into the trace, and polls quiche path-stats on its timer wake. Connectivity
+ * ([observe]) and liveness ([wrap]) taps are caller-wired, since those seams live above the connection.
  *
- * All timestamps come from ONE clock — the [DriverClock] passed here, which must be the same
- * instance the driver runs on ([com.ditchoom.socket.quic.QuicheDriverTuning.clock]) so trace
- * stamps and driver timers can never skew (RFC §5 "one clock").
+ * All timestamps are offsets from one [origin], a monotonic mark; a replay passes its own clock's mark.
  *
  * ## Trace line grammar (version `v1`)
  *
@@ -56,8 +40,11 @@ import com.ditchoom.socket.transport.Liveness as TransportLiveness
  * t-nanos    := decimal nanoseconds since the recorder's clock origin (monotonic)
  * event      := "DGRAM_OUT" SP len SP path SP hex        ; observation: datagram sent
  *             | "DGRAM_IN"  SP len SP path SP hex        ; input: datagram received
- *             | "STATE" SP name [SP detail...]           ; observation: QuicConnectionState
- *             | "PATH_STATE" SP phase SP host SP port    ; observation: QuicPathState (host "-" / port
+ *             | ("DGRAM_IN_OVERWRITTEN" | "DGRAM_OUT_OVERWRITTEN") SP len SP path
+ *                                                        ; observation: a recorded datagram whose
+ *                                                        ;   payload was overwritten (core)
+ *             | "STATE" SP name [SP detail...]           ; observation: connection phase
+ *             | "PATH_STATE" SP phase SP host SP port    ; observation: path state (host "-" / port
  *                                                        ;   0 when the state names no endpoint)
  *             | "ERROR" SP type SP message...            ; input: typed error (class name + message)
  *             | "STATS" SP f1 .. f18                     ; observation: QuicPathStats snapshot, in
@@ -74,6 +61,9 @@ import com.ditchoom.socket.transport.Liveness as TransportLiveness
  *                                                                       ;   could not be opened
  *             | "TIMER_FIRED"                                           ; observation: the host ran
  *                                                                       ;   quiche's timeout (core)
+ *             | "OP" SP stage SP operation SP id SP stream SP detail SP value
+ *                                                                       ; observation: one stage of a
+ *                                                                       ;   caller's operation (core)
  * path       := "-" | family ":" port ":" hi-hex ":" lo-hex             ; PathKey
  * netstate   := "Unknown" | "Offline" | "LinkLocal" SP netid | "Routable" SP netid SP internet
  * internet   := "Unobserved" | "Confirmed" | "Pending" | "Limited" | "Blocked:CaptivePortal" | "Blocked:Suspended"
@@ -90,12 +80,10 @@ import com.ditchoom.socket.transport.Liveness as TransportLiveness
  */
 class QuicTraceRecorder(
     private val sink: TraceSink,
-    clock: DriverClock = RealDriverClock,
+    private val origin: TimeMark = TimeSource.Monotonic.markNow(),
 ) {
-    private val origin: TimeMark = clock.markNow()
-
     /** Offset from the recorder's single clock origin — a Duration, matching [TraceEvent.at]. */
-    private fun now(): Duration = origin.elapsedNow()
+    internal fun now(): Duration = origin.elapsedNow()
 
     /**
      * Waits (suspending, bounded) until what was recorded so far has reached the application's sink,
@@ -112,85 +100,26 @@ class QuicTraceRecorder(
     }
 
     /**
-     * Record a `QuicConnectionState` transition (STATE). [TraceEvent.State.name] is the state's
+     * Record a connection's phase change (STATE). [TraceEvent.State.name] is the phase's
      * **qualified** class name so an obfuscated Android-release trace retraces against `mapping.txt`.
      */
-    fun connectionState(state: QuicConnectionState) {
+    internal fun connectionState(state: ConnectionPhase) {
         val detail =
             when (state) {
-                is QuicConnectionState.Established -> state.negotiatedAlpn
+                is ConnectionPhase.Handshaking -> null
+                is ConnectionPhase.Established -> state.negotiatedAlpn
                 // Name the side and keep "unexplained" distinct from "graceful" — the trace is the
                 // artifact someone reads after the fact, and collapsing those two is what made the
                 // API-35 teardown undiagnosable.
-                is QuicConnectionState.Closed ->
+                is ConnectionPhase.Closed ->
                     when (val r = state.reason) {
                         is QuicCloseReason.ByPeer -> "peer: ${r.error.describe()}"
                         is QuicCloseReason.ByLocal -> "local: ${r.error.describe()}"
                         QuicCloseReason.Graceful -> "graceful"
                         QuicCloseReason.Unspecified -> "unspecified"
                     }
-                else -> null
             }
         record(TraceEvent.State(now(), state::class.qualifiedName ?: "Unknown", detail))
-    }
-
-    /**
-     * Record a [QuicPathState] (migration) transition (PATH_STATE).
-     *
-     * The v1 wire tokens are frozen — `None`/`Probing`/`Validated`/`Migrated`/`Failed` — and this is the
-     * boundary that translates onto them, exactly as `PathKey.toTracePath()` translates the path types a
-     * few lines below. Keeping the translation here is what lets `:socket-quic` reshape its path model
-     * without invalidating a single recorded trace: `Original` writes `None`, and a state that names no
-     * endpoint writes the `-`/`0` pair.
-     */
-    fun pathState(state: QuicPathState) {
-        val (token, endpoint) =
-            when (state) {
-                QuicPathState.Original -> "None" to null
-                is QuicPathState.Probing -> "Probing" to state.endpoint
-                is QuicPathState.Validated -> "Validated" to state.endpoint
-                is QuicPathState.Migrated -> "Migrated" to state.endpoint
-                is QuicPathState.Failed -> "Failed" to null
-            }
-        // The `?.`/`?:` is the wire-format adapter, not a meaning-bearing nullable: v1 already spells
-        // "names no endpoint" as `-`/`0`, and typing it away here would churn every golden fixture.
-        record(TraceEvent.PathState(now(), token, endpoint?.host, endpoint?.port ?: 0))
-    }
-
-    /** Record an auto-migration attempt, what woke it, and how it ended (MIGRATION). */
-    internal fun migrationAttempt(
-        trigger: MigrationTrigger,
-        attempt: Int,
-        outcome: MigrationResult,
-    ) {
-        val triggerToken =
-            when (trigger) {
-                MigrationTrigger.LinkChanged -> TraceMigrationTrigger.LinkChanged
-                MigrationTrigger.PathStoppedAnswering -> TraceMigrationTrigger.PathStoppedAnswering
-                is MigrationTrigger.StandbyReturnDue -> TraceMigrationTrigger.ReturnFromStandby
-            }
-        record(TraceEvent.Migration(now(), triggerToken, attempt, outcome.toTraceOutcome()))
-    }
-
-    /** Record that the active path answered, ending any silent run (SILENCE None). */
-    internal fun silenceCleared() {
-        record(TraceEvent.Silence(now(), TraceSilencePhase.None, expiries = 0, elapsed = Duration.ZERO))
-    }
-
-    /** Record a growing run of unanswered loss-detection expiries (SILENCE Building). */
-    internal fun silenceBuilding(
-        expiries: Long,
-        elapsed: Duration,
-    ) {
-        record(TraceEvent.Silence(now(), TraceSilencePhase.Building, expiries, elapsed))
-    }
-
-    /** Record that the threshold was met and the path declared silent (SILENCE Declared). */
-    internal fun silenceDeclared(
-        expiries: Long,
-        elapsed: Duration,
-    ) {
-        record(TraceEvent.Silence(now(), TraceSilencePhase.Declared, expiries, elapsed))
     }
 
     /**
@@ -270,17 +199,6 @@ class QuicTraceRecorder(
     fun trafficSecretsRefused(path: String) {
         record(TraceEvent.TrafficSecretsRefused(now(), path))
     }
-
-    /**
-     * Decorate a [UdpChannel] so every datagram through it is recorded (DGRAM_OUT / DGRAM_IN with
-     * [path] as the PathKey, when known) and every non-cancellation IO failure is recorded typed
-     * (ERROR) before rethrowing. The driver wraps its per-path channels here — the single
-     * platform-neutral choke point of RFC §5.1 item 1.
-     */
-    fun wrap(
-        channel: UdpChannel,
-        path: PathKey? = null,
-    ): UdpChannel = RecordingUdpChannel(channel, this, path)
 
     /** Decorate a [TransportLiveness] so every probe outcome is recorded (LIVENESS). */
     fun wrap(liveness: TransportLiveness): TransportLiveness =
@@ -366,92 +284,3 @@ class QuicTraceRecorder(
             }
     }
 }
-
-/**
- * The recording [UdpChannel] decorator: transparent pass-through plus DGRAM_OUT on every
- * successful send, DGRAM_IN on every non-empty receive, and a typed ERROR on IO failure
- * (cancellation passes through unrecorded — it is lifecycle, not a network event).
- */
-private class RecordingUdpChannel(
-    private val delegate: UdpChannel,
-    private val recorder: QuicTraceRecorder,
-    private val path: PathKey?,
-) : UdpChannel {
-    override suspend fun receive(buffer: PlatformBuffer): Int {
-        val received =
-            try {
-                delegate.receive(buffer)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                recorder.error(e)
-                throw e
-            }
-        if (received > 0) recorder.datagram(out = false, buffer = buffer, len = received, path = path)
-        return received
-    }
-
-    override suspend fun send(
-        buffer: PlatformBuffer,
-        len: Int,
-        target: SendTarget,
-    ): SendOutcome {
-        // A send now reports its failure instead of raising it, so the recorder branches on the
-        // outcome rather than catching. DatagramSendException is constructed only on the failure
-        // path, purely to give the recorder the Throwable its trace format takes — the structured
-        // reason stays the typed DatagramSendError carried by the outcome.
-        val outcome = delegate.send(buffer, len, target)
-        return when (outcome) {
-            is SendOutcome.Sent -> {
-                val destination = (target as? SendTarget.ServerReply)?.to ?: path
-                recorder.datagram(out = true, buffer = buffer, len = len, path = destination)
-                outcome
-            }
-            is SendOutcome.Failed -> {
-                recorder.error(DatagramSendException(outcome.error))
-                outcome
-            }
-            is SendOutcome.Stalled -> {
-                // Unreachable through this decorator: the bound lives in `QuicheDriver.flushOutgoing`
-                // and wraps the call to *this* send, so a stalled send never returns through here —
-                // the driver records it directly. The branch exists because the outcome is exhaustive
-                // by design: a future site that bounds a send *below* the driver is made to decide
-                // what the trace says rather than inheriting silence from an `else`.
-                recorder.error(SendStalledException(outcome.after))
-                outcome
-            }
-        }
-    }
-
-    override fun close() = delegate.close()
-}
-
-/**
- * A send that never answered, rendered as a [Throwable] purely so the trace format — which carries
- * errors as throwables — can record one. Never thrown, and never a control-flow signal: the
- * structured value stays [SendOutcome.Stalled].
- */
-internal class SendStalledException(
-    after: Duration,
-) : RuntimeException("send did not answer within $after")
-
-/** Exhaustive by construction: a new [MigrationResult] leaf is a compile error here. */
-@Suppress("DEPRECATION") // HandshakeNotConfirmed: never returned, still a leaf.
-private fun MigrationResult.toTraceOutcome(): TraceMigrationOutcome =
-    when (this) {
-        is MigrationResult.Succeeded -> TraceMigrationOutcome.Succeeded
-        MigrationResult.Unmoved.Impossible.ServerConnection -> TraceMigrationOutcome.ServerConnection
-        MigrationResult.Unmoved.Impossible.PolicyForbids -> TraceMigrationOutcome.PolicyForbids
-        MigrationResult.Unmoved.Impossible.PeerForbids -> TraceMigrationOutcome.PeerForbids
-        MigrationResult.Unmoved.Impossible.BackendCannotMigrate -> TraceMigrationOutcome.BackendCannotMigrate
-        MigrationResult.Unmoved.Impossible.ConnectionClosed -> TraceMigrationOutcome.ConnectionClosed
-        MigrationResult.Unmoved.Failed.HandshakeNotConfirmed -> TraceMigrationOutcome.HandshakeNotConfirmed
-        MigrationResult.Unmoved.Failed.EndpointNotSelectable -> TraceMigrationOutcome.EndpointNotSelectable
-        MigrationResult.Unmoved.Failed.AlreadyInProgress -> TraceMigrationOutcome.AlreadyInProgress
-        MigrationResult.Unmoved.Failed.NoSpareConnectionId -> TraceMigrationOutcome.NoSpareConnectionId
-        is MigrationResult.Unmoved.Failed.LocalPathUnavailable -> TraceMigrationOutcome.LocalPathUnavailable
-        is MigrationResult.Unmoved.Failed.LocalPathOpenTimedOut -> TraceMigrationOutcome.LocalPathOpenTimedOut
-        is MigrationResult.Unmoved.Failed.ProbeRejected -> TraceMigrationOutcome.ProbeRejected
-        MigrationResult.Unmoved.Failed.PathNotValidated -> TraceMigrationOutcome.PathNotValidated
-        is MigrationResult.Unmoved.Failed.SwitchRejected -> TraceMigrationOutcome.SwitchRejected
-    }

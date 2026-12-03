@@ -36,9 +36,8 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Setup JDK
-        uses: actions/setup-java@v6
+        uses: ./.github/actions/setup-jdk
         with:
-          distribution: 'zulu'
           java-version: '21'
 
       # cache-disabled, plus an explicit read-only restore below.

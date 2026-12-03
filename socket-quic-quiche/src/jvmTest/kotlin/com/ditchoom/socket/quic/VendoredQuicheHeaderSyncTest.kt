@@ -155,23 +155,23 @@ private val TYPES_AND_MACROS =
     )
 
 /**
- * Declarations this repository adds on purpose, absent upstream: the caller-clock (with its monotonic pin) and
- * caller-entropy patches' FFI, the `early_data_reason` export (`patchQuicheEarlyDataReasonFfi`), the send-side
+ * Declarations this repository adds on purpose, absent upstream: the caller-clock patch's FFI (with its monotonic
+ * pin), the `early_data_reason` export (`patchQuicheEarlyDataReasonFfi`), the send-side
  * acknowledgement export (`patchQuicheStreamDataUnacknowledgedFfi`), the peer certificate chain
  * export (`patchQuichePeerCertChainFfi`) the handshake-confirmed export (`patchQuicheHandshakeConfirmedFfi`) and the receive-gap
- * counter (`patchQuicheRecvGapCounter`).
+ * counter (`patchQuicheRecvGapCounter`) and the peer close's frame type (`patchQuichePeerCloseFrameTypeFfi`).
  */
 private val OURS =
     setOf(
         "quiche_set_virtual_time_nanos",
         "quiche_clear_virtual_time",
         "quiche_pin_monotonic_time_nanos",
-        "quiche_set_thread_random_state",
-        "quiche_clear_thread_random_state",
         "quiche_conn_early_data_reason",
+        "quiche_conn_reset_streams_on_early_data_reject",
         "quiche_conn_stream_data_unacknowledged",
         "quiche_conn_peer_cert_chain_at",
         "quiche_conn_is_handshake_confirmed",
+        "quiche_conn_socket_own_ids",
         "quiche_conn_probe_now",
         "quiche_conn_requeue_path",
         "quiche_conn_probe_path_with",
@@ -183,4 +183,5 @@ private val OURS =
         "quiche_conn_take_new_token",
         "quiche_conn_send_new_token",
         "quiche_conn_set_peer_address_validated",
+        "quiche_conn_peer_close_frame_type",
     )

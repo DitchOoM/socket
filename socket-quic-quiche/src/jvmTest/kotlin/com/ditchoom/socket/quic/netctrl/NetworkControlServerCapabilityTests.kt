@@ -277,8 +277,8 @@ class NetworkControlServerCapabilityTests {
             "the error must carry the device's own words: ${error.message}",
         )
         assertTrue(
-            shell.ran.none { it.startsWith("tc ") },
-            "no tc command may be attempted when there is no interface to apply it to: ${shell.ran}",
+            shell.ran.none { it.startsWith("tc ") && it != NetworkControlServer.TC_NETEM_QUERY },
+            "no tc change may be attempted when there is no interface to apply it to: ${shell.ran}",
         )
         assertTrue(server.trackedForTest().isEmpty(), "nothing applied, so nothing to undo")
     }
@@ -330,7 +330,78 @@ class NetworkControlServerCapabilityTests {
         )
     }
 
+    /** A device without netem is answered before any latency is asked for, and no `tc` change is attempted. */
+    @Test
+    fun aDeviceWithoutNetemReportsLatencyUnavailableBeforeAnyTcChange() {
+        val shell = NetemLessShell()
+        val server = serverWith(shell)
+
+        val capability =
+            assertIs<NetCtrlResponse.ImpairmentUnavailable>(server.dispatchForTest(NetCtrlCommand.QueryLatencyImpairment()))
+        assertTrue("# CONFIG_NET_SCH_NETEM is not set" in capability.why, "the reason must be the device's own words: ${capability.why}")
+        val error = assertIs<NetCtrlResponse.Error>(server.dispatchForTest(NetCtrlCommand.AddLatency(500)))
+        assertEquals(capability.why, error.message)
+        assertTrue(
+            shell.ran.none { it.startsWith("tc qdisc add dev radio0") },
+            "no tc change may run on a device without netem: ${shell.ran}",
+        )
+        assertTrue(server.trackedForTest().isEmpty(), "nothing applied, so nothing to undo")
+        assertIs<NetCtrlResponse.ImpairmentAvailable>(
+            server.dispatchForTest(NetCtrlCommand.QueryImpairment()),
+            "root still works: only latency is missing",
+        )
+    }
+
+    @Test
+    fun aRootedDeviceWithNetemReportsLatencyAvailable() {
+        val shell = ScriptedShell(rootAvailable = true)
+        val server = serverWith(shell)
+
+        repeat(2) { assertIs<NetCtrlResponse.ImpairmentAvailable>(server.dispatchForTest(NetCtrlCommand.QueryLatencyImpairment())) }
+        assertEquals(1, shell.ran.count { it == NetworkControlServer.KERNEL_NETEM_QUERY }, "netem is decided once: ${shell.ran}")
+    }
+
+    @Test
+    fun anUnrootedDeviceReportsLatencyUnavailableForWantOfRoot() {
+        val server = serverWith(ScriptedShell(rootAvailable = false))
+
+        val capability =
+            assertIs<NetCtrlResponse.ImpairmentUnavailable>(server.dispatchForTest(NetCtrlCommand.QueryLatencyImpairment()))
+        assertTrue(SU_MISSING in capability.why, "root is the first thing missing: ${capability.why}")
+    }
+
+    /** Either the kernel or `tc` saying there is no netem is enough; a config that cannot be read says nothing. */
+    @Test
+    fun netemSupportReadsTheKernelConfigAndTc() {
+        val noConfig = ShellOutcome.Failed(1, "gzip: /proc/config.gz: No such file or directory")
+        assertEquals(NetemSupport.Present, NetworkControlServer.netemSupportOf(noConfig, ShellOutcome.Failed(1, TC_NETEM_USAGE)))
+        assertEquals(
+            NetemSupport.Present,
+            NetworkControlServer.netemSupportOf(ShellOutcome.Ran("CONFIG_NET_SCH_NETEM=y"), ShellOutcome.Failed(1, TC_NETEM_USAGE)),
+        )
+        val tcOnly = NetworkControlServer.netemSupportOf(noConfig, ShellOutcome.Failed(255, TC_WITHOUT_NETEM_API28))
+        assertEquals(
+            NetemSupport.Absent("the device's tc has no netem qdisc: `Android does not support qdisc 'netem'`"),
+            tcOnly,
+        )
+    }
+
     private fun serverWith(shell: DeviceShell) = NetworkControlServer(port = 0, adbSerial = null, shell = shell)
+
+    /** A rooted API 28 emulator, whose kernel and `tc` both lack netem; their answers are verbatim. */
+    private class NetemLessShell : DeviceShell {
+        val ran = mutableListOf<String>()
+
+        override fun run(shellCommand: String): ShellOutcome {
+            ran += shellCommand
+            return when (shellCommand) {
+                NetworkControlServer.KERNEL_NETEM_QUERY -> ShellOutcome.Ran("# CONFIG_NET_SCH_NETEM is not set")
+                NetworkControlServer.TC_NETEM_QUERY -> ShellOutcome.Failed(255, TC_WITHOUT_NETEM_API28)
+                NetworkControlServer.EGRESS_ROUTE_QUERY -> ShellOutcome.Ran(ROUTE_GET_API29)
+                else -> ShellOutcome.Ran("")
+            }
+        }
+    }
 
     /**
      * A device that either serves privileged commands or has no `su`, and records what it was asked.
@@ -381,5 +452,8 @@ class NetworkControlServerCapabilityTests {
 
         const val SU_MISSING = "su: inaccessible or not found"
         const val ROUTE_GET_API29 = "8.8.8.8 via 10.0.2.2 dev radio0 src 10.0.2.16 uid 0"
+        const val TC_WITHOUT_NETEM_API28 =
+            "Android does not support qdisc 'netem'\nUsage: tc qdisc [ add | del | replace | change | show ] dev STRING"
+        const val TC_NETEM_USAGE = "Usage: ... netem [ limit PACKETS ]"
     }
 }

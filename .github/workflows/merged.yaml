@@ -171,6 +171,12 @@ jobs:
     if: needs.check-release.outputs.flow != 'skip'
     runs-on: ubuntu-latest
     steps:
+      # The scripts that explain a platform whose job failed before its tests ran.
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+
       - name: Download all QUIC audit artifacts
         uses: actions/download-artifact@v8
         with:
@@ -183,6 +189,8 @@ jobs:
         continue-on-error: true
 
       - name: Build interop matrix
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           shopt -s nullglob
           FILES=(/tmp/quic-audit/*.txt)
@@ -210,6 +218,8 @@ jobs:
           for f in "${FILES[@]}"; do
             platform=$(grep '^platform=' "$f" | cut -d= -f2)
             launched=$(grep '^launched=' "$f" | cut -d= -f2)
+            tests_ran=$(grep '^tests_ran=' "$f" | cut -d= -f2)
+            job=$(grep '^job=' "$f" | cut -d= -f2-)
             applicable=$(grep '^applicable=' "$f" | cut -d= -f2)
             ok=$(grep '^ok=' "$f" | cut -d= -f2)
             skip=$(grep '^skip=' "$f" | cut -d= -f2)
@@ -224,6 +234,21 @@ jobs:
 
             if [ "$ok" -gt 0 ]; then
               status="✅ exercised"
+            elif [ "$tests_ran" = "false" ] && [ -n "$job" ] \
+              && setup=$("$GITHUB_WORKSPACE/.github/scripts/job-setup-failure.sh" "$job") && [ -n "$setup" ]; then
+              # The platform's job failed before any test ran: say so, with the job's own error.
+              status="❌ platform setup failed"
+              FAILED=1
+              {
+                echo ""
+                echo "<details open><summary>$platform — setup failed before any test ran</summary>"
+                echo ""
+                echo '```'
+                echo "$job: $setup"
+                echo '```'
+                echo "</details>"
+              } >> "$REASONS_OUT"
+              echo "::error::$platform: $job — $setup"
             elif [ "$applicable" = "false" ]; then
               # The quiche QuicHarnessIntegrationTests doesn't run on this lane at all
               # (JS has no QUIC implementation). `ok=0,skip=0` is structural, not a silently
@@ -336,9 +361,8 @@ jobs:
       # the 10GB Actions cache cap. This job builds two pure-JVM jars; it does not need to be a
       # cache writer at all.
       - name: Set up JDK 21
-        uses: actions/setup-java@v6
+        uses: ./.github/actions/setup-jdk
         with:
-          distribution: 'zulu'
           java-version: '21'
 
       # :socket-testsuite:controllerJar is pure-JVM, but configuring the project pulls in

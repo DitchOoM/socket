@@ -10,12 +10,13 @@ import com.ditchoom.socket.quic.core.conn.MismatchResponse
 import com.ditchoom.socket.quic.core.demux.withCoreEchoServer
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.testing.platformQuicheApi
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.network
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -32,14 +33,14 @@ import kotlin.time.Duration.Companion.seconds
  * connects occupies one dispatcher worker and not one each.
  */
 class CoreSetupLaneTests {
-    private val loops = LoopSet(2)
+    private val loops = LoopSet(2, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
 
     @Test
     fun concurrentConnectsRunTheirSetupOneAtATime() =
-        runBlocking {
+        recordedBlocking {
             withCoreEchoServer { server ->
                 val inSetup = AtomicInteger()
                 val most = AtomicInteger()
@@ -62,7 +63,7 @@ class CoreSetupLaneTests {
 
     @Test
     fun aCallerOnAMainDispatcherIsNeverBlockedByTheSetupOfItsConnects() =
-        runBlocking {
+        recordedBlocking {
             withCoreEchoServer { server ->
                 val mainThreads = ConcurrentLinkedQueue<Thread>()
                 val main = Executors.newSingleThreadExecutor { Thread(it, "core-main").also(mainThreads::add) }
@@ -103,7 +104,7 @@ class CoreSetupLaneTests {
             options = coreTestOptions,
             factory = BufferFactory.network(),
             api = platformQuicheApi(),
-            timeout = 10.seconds,
+            deadline = ConnectDeadline.after(10.seconds),
             readPolicy = ReadPolicy.Bounded(10.seconds),
             writePolicy = WritePolicy.Bounded(10.seconds),
             loops = loops,

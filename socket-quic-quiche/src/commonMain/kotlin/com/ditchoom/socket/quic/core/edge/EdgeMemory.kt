@@ -16,11 +16,17 @@ internal class EdgeMemory(
     private val factory: BufferFactory,
 ) {
     private val owned = ArrayList<NativeBytes>()
-    private val claims = ArrayList<MemoryHold.Claim>()
+    private val claims = ArrayList<MemoryHold<*>.Claim>()
+    private val releases = ArrayList<() -> Unit>()
 
     /** Releases [claim], taken by the caller, with the rest of this memory. */
-    fun releasing(claim: MemoryHold.Claim) {
+    fun releasing(claim: MemoryHold<*>.Claim) {
         claims.add(claim)
+    }
+
+    /** Runs [release], which lets go of a platform request the connection holds (a pinned radio's), with the rest. */
+    fun alsoReleases(release: () -> Unit) {
+        releases.add(release)
     }
 
     fun native(size: Int): NativeBytes {
@@ -49,5 +55,7 @@ internal class EdgeMemory(
         owned.clear()
         for (claim in claims) claim.release()
         claims.clear()
+        for (release in releases) release()
+        releases.clear()
     }
 }

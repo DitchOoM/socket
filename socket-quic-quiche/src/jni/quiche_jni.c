@@ -387,7 +387,7 @@ JNIEXPORT jint JNICALL JNI_FN(nConnSourceId)(
  * Returns JNI_FALSE when no close frame applies (still open / we closed first). On JNI_TRUE
  * it writes out[0]=is_app (1/0) and out[1]=code (the uint64 wire code, reinterpreted as jlong)
  * so JniQuicheApi can map it to QuicError.ApplicationError vs QuicError.fromTransportCode.
- * Mirrors FfmQuicheApi.readConnError; the reason string is intentionally ignored (errors stay typed).
+ * Mirrors FfmQuicheApi.readConnError; the peer's reason phrase is read by nConnPeerClose.
  */
 JNIEXPORT jboolean JNICALL JNI_FN(nConnError)(
     JNIEnv *env, jclass cls, jlong conn, jboolean peer, jlongArray out) {
@@ -403,6 +403,34 @@ JNIEXPORT jboolean JNICALL JNI_FN(nConnError)(
     vals[0] = (jlong)(is_app ? 1 : 0);
     vals[1] = (jlong)code;
     (*env)->SetLongArrayRegion(env, out, 0, 2, vals);
+    return JNI_TRUE;
+}
+
+/*
+ * What the peer's CONNECTION_CLOSE said besides its code. JNI_FALSE while the peer has not closed. On JNI_TRUE the
+ * first reason_cap bytes of its reason phrase are copied to reason_out, and out[0] = is_app (1/0), out[1] = its code,
+ * out[2] = 1 when it named a frame type, out[3] = that type, out[4] = the phrase's whole length. A contract with
+ * JniQuicheApi.connPeerClose.
+ */
+JNIEXPORT jboolean JNICALL JNI_FN(nConnPeerClose)(
+    JNIEnv *env, jclass cls, jlong conn, jlong reason_out, jint reason_cap, jlongArray out) {
+    bool is_app = false;
+    uint64_t code = 0;
+    const uint8_t *reason = NULL;
+    size_t reason_len = 0;
+    const quiche_conn *c = (const quiche_conn *)(uintptr_t)conn;
+    if (!quiche_conn_peer_error(c, &is_app, &code, &reason, &reason_len)) return JNI_FALSE;
+    size_t copied = reason_len < (size_t)reason_cap ? reason_len : (size_t)reason_cap;
+    if (copied > 0) memcpy((void *)(uintptr_t)reason_out, reason, copied);
+    uint64_t frame_type = 0;
+    bool named = quiche_conn_peer_close_frame_type(c, &frame_type) && frame_type != 0;
+    jlong vals[5];
+    vals[0] = (jlong)(is_app ? 1 : 0);
+    vals[1] = (jlong)code;
+    vals[2] = (jlong)(named ? 1 : 0);
+    vals[3] = (jlong)frame_type;
+    vals[4] = (jlong)reason_len;
+    (*env)->SetLongArrayRegion(env, out, 0, 5, vals);
     return JNI_TRUE;
 }
 
@@ -472,6 +500,22 @@ JNIEXPORT jint JNICALL JNI_FN(nConnPathStats)(
 }
 
 /*
+ * nConnActivePathProbes: the active path's index in the top 16 bits and its total_pto_count in the low 48, packed in
+ * one jlong (QuicheApi.connActivePathProbes), or -1 when no path is active. One crossing and no Java array, so a
+ * timer wake that samples the path allocates nothing on either side.
+ */
+JNIEXPORT jlong JNICALL JNI_FN(nConnActivePathProbes)(JNIEnv *env, jclass cls, jlong conn) {
+    quiche_path_stats stats;
+    for (size_t index = 0;; index++) {
+        memset(&stats, 0, sizeof(stats));
+        if (quiche_conn_path_stats((const quiche_conn *)(uintptr_t)conn, index, &stats) < 0) return (jlong)-1;
+        if (stats.active) {
+            return (jlong)(((uint64_t)index << 48) | ((uint64_t)stats.total_pto_count & 0xFFFFFFFFFFFFULL));
+        }
+    }
+}
+
+/*
  * nConnPeerTransportParams slots (13), in quiche_transport_params declaration order:
  *   peer_max_idle_timeout, peer_max_udp_payload_size, peer_initial_max_data,
  *   peer_initial_max_stream_data_bidi_local, peer_initial_max_stream_data_bidi_remote,
@@ -538,6 +582,34 @@ JNIEXPORT jlong JNICALL JNI_FN(nConnDgramRecv)(
     return (jlong)quiche_conn_dgram_recv(
         (quiche_conn *)(uintptr_t)conn,
         (uint8_t *)(uintptr_t)buf, (size_t)buf_len);
+}
+
+/* Every queued datagram matches: dgram_purge_outgoing drops them all. */
+static bool purge_every_dgram(uint8_t *buf, size_t len) {
+    (void)buf;
+    (void)len;
+    return true;
+}
+
+/* The datagrams quiche's send queue holds, not yet written into a packet. */
+JNIEXPORT jlong JNICALL JNI_FN(nConnDgramSendQueueLen)(JNIEnv *env, jclass cls, jlong conn) {
+    (void)env; (void)cls;
+    return (jlong)quiche_conn_dgram_send_queue_len((quiche_conn *)(uintptr_t)conn);
+}
+
+/* Drops every datagram quiche's send queue holds; returns how many it held. */
+JNIEXPORT jlong JNICALL JNI_FN(nConnDgramPurgeOutgoing)(JNIEnv *env, jclass cls, jlong conn) {
+    (void)env; (void)cls;
+    quiche_conn *c = (quiche_conn *)(uintptr_t)conn;
+    ssize_t held = quiche_conn_dgram_send_queue_len(c);
+    quiche_conn_dgram_purge_outgoing(c, purge_every_dgram);
+    return (jlong)held;
+}
+
+/* The datagrams quiche's receive queue holds, not yet read. */
+JNIEXPORT jlong JNICALL JNI_FN(nConnDgramRecvQueueLen)(JNIEnv *env, jclass cls, jlong conn) {
+    (void)env; (void)cls;
+    return (jlong)quiche_conn_dgram_recv_queue_len((quiche_conn *)(uintptr_t)conn);
 }
 
 JNIEXPORT jlong JNICALL JNI_FN(nConnDgramRecvFrontLen)(JNIEnv *env, jclass cls, jlong conn) {
@@ -616,6 +688,10 @@ JNIEXPORT jint JNICALL JNI_FN(nConnEarlyDataReason)(JNIEnv *env, jclass cls, jlo
     return (jint)quiche_conn_early_data_reason((const quiche_conn *)(uintptr_t)conn);
 }
 
+JNIEXPORT void JNICALL JNI_FN(nConnResetStreamsOnEarlyDataReject)(JNIEnv *env, jclass cls, jlong conn) {
+    quiche_conn_reset_streams_on_early_data_reject((quiche_conn *)(uintptr_t)conn);
+}
+
 JNIEXPORT jboolean JNICALL JNI_FN(nConnIsHandshakeConfirmed)(JNIEnv *env, jclass cls, jlong conn) {
     return (jboolean)quiche_conn_is_handshake_confirmed((const quiche_conn *)(uintptr_t)conn);
 }
@@ -649,16 +725,6 @@ JNIEXPORT void JNICALL JNI_FN(nClearVirtualTime)(JNIEnv *env, jclass cls) {
 /* Monotonic pin: production. The loop's one clock read per pass becomes libquiche's clock on this thread. */
 JNIEXPORT jint JNICALL JNI_FN(nPinMonotonicTimeNanos)(JNIEnv *env, jclass cls, jlong nanos) {
     return (jint)quiche_pin_monotonic_time_nanos((uint64_t)nanos);
-}
-
-/* Caller-entropy: pin/release this thread's seeded random stream in the patched libquiche. Thread-local,
-   no conn handle. Simulation-only — never called on production paths. */
-JNIEXPORT void JNICALL JNI_FN(nSetThreadRandomState)(JNIEnv *env, jclass cls, jlong state) {
-    quiche_set_thread_random_state((uint64_t)state);
-}
-
-JNIEXPORT void JNICALL JNI_FN(nClearThreadRandomState)(JNIEnv *env, jclass cls) {
-    quiche_clear_thread_random_state();
 }
 
 JNIEXPORT jlong JNICALL JNI_FN(nConnSendAckEliciting)(JNIEnv *env, jclass cls, jlong conn) {
@@ -886,6 +952,12 @@ JNIEXPORT jint JNICALL JNI_FN(nConnDrainRetiredScids)(
    nothing to notice (DitchOoM/socket#437, #395, #447). */
 JNIEXPORT jint JNICALL JNI_FN(nConnActiveScids)(JNIEnv *env, jclass cls, jlong conn) {
     return (jint)quiche_conn_active_scids((quiche_conn *)(uintptr_t)conn);
+}
+
+/* The facts a client's push-out of its own ids is decided on (patched-in quiche_conn_socket_own_ids), packed in
+   one jlong: see quiche.h. */
+JNIEXPORT jlong JNICALL JNI_FN(nConnOwnIds)(JNIEnv *env, jclass cls, jlong conn) {
+    return (jlong)quiche_conn_socket_own_ids((const quiche_conn *)(uintptr_t)conn);
 }
 
 /* Copies quiche's CURRENT source connection IDs into `out` as `max_ids` slots of

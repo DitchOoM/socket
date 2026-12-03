@@ -1,0 +1,129 @@
+package com.ditchoom.socket.quic.core.edge
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.managed
+import com.ditchoom.socket.quic.MigrationPolicy
+import com.ditchoom.socket.quic.PinnedRadioRefusal
+import com.ditchoom.socket.quic.QuicOptions
+import com.ditchoom.socket.quic.QuicRefusal
+import com.ditchoom.socket.quic.QuicResumption
+import com.ditchoom.socket.quic.QuicSessionTicket
+import com.ditchoom.socket.quic.StandbyLink
+import com.ditchoom.socket.quic.StreamOpenPolicy
+import com.ditchoom.socket.quic.Tracing
+import com.ditchoom.socket.quic.trace.QlogDeclaration
+import com.ditchoom.socket.quic.trace.QuicTraceCapture
+import com.ditchoom.socket.transport.NetworkKind
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * What the core does with every value of each option it decides. Each option's values are listed by an exhaustive `when`,
+ * so a value added to one fails to compile here until its test names the verdict.
+ */
+class OptionVerdictTests {
+    private val base = QuicOptions(alpnProtocols = listOf("test"))
+
+    private fun refusalOf(verdict: OptionVerdict): QuicRefusal =
+        when (verdict) {
+            is OptionVerdict.Refused -> verdict.refusal
+            is OptionVerdict.Honoured -> throw AssertionError("expected a refusal, was honoured")
+        }
+
+    private fun assertHonoured(verdict: OptionVerdict) = assertEquals(OptionVerdict.Honoured, verdict)
+
+    @Test
+    fun theDefaultOptionsAreHonoured() = assertHonoured(verdictOn(base, StandbySource.None))
+
+    @Test
+    fun everyMigrationPolicyIsDecided() {
+        for (policy in listOf(
+            MigrationPolicy.Forbidden,
+            MigrationPolicy.Manual,
+            MigrationPolicy.Automatic,
+            MigrationPolicy.Pinned(NetworkKind.Cellular),
+        )) {
+            val unpinnable = verdictOn(base.copy(migration = policy), StandbySource.None, RadioSource.None)
+            val pinnable = verdictOn(base.copy(migration = policy), StandbySource.None, PINS_EVERY_RADIO)
+            when (policy) {
+                MigrationPolicy.Forbidden, MigrationPolicy.Manual, MigrationPolicy.Automatic -> {
+                    assertHonoured(unpinnable)
+                    assertHonoured(pinnable)
+                }
+                is MigrationPolicy.Pinned -> {
+                    assertEquals(QuicRefusal.RadioNotPinnable(policy.radio, PinnedRadioRefusal.EngineCannotPin), refusalOf(unpinnable))
+                    assertHonoured(pinnable)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun everyResumptionIsDecidedAndEarlyDataIsRefusedForASessionProtocolTheOptionsDoNotList() {
+        val ticket = QuicSessionTicket.restore(BufferFactory.managed().allocate(1).also { it.resetForRead() }, "session")
+        for (resumption in listOf(QuicResumption.None, QuicResumption.Resume(ticket), QuicResumption.ResumeWithEarlyData(ticket) { })) {
+            val listed = verdictOn(base.copy(alpnProtocols = listOf("other", "session"), resumption = resumption), StandbySource.None)
+            val unlisted = verdictOn(base.copy(alpnProtocols = listOf("other"), resumption = resumption), StandbySource.None)
+            when (resumption) {
+                is QuicResumption.None, is QuicResumption.Resume -> {
+                    assertHonoured(listed)
+                    assertHonoured(unlisted)
+                }
+                is QuicResumption.ResumeWithEarlyData -> {
+                    assertHonoured(listed)
+                    assertEquals(QuicRefusal.EarlyDataProtocolNotOffered("session", listOf("other")), refusalOf(unlisted))
+                }
+            }
+        }
+    }
+
+    @Test
+    fun everyStreamOpenPolicyIsDecided() {
+        for (policy in listOf(StreamOpenPolicy.UntilClosed, StreamOpenPolicy.Bounded(5.seconds))) {
+            val verdict = verdictOn(base.copy(streamOpenPolicy = policy), StandbySource.None)
+            when (policy) {
+                StreamOpenPolicy.UntilClosed, is StreamOpenPolicy.Bounded -> assertHonoured(verdict)
+            }
+        }
+    }
+
+    /**
+     * Keeping a standby link is honoured only by a connection that moves on its own, where the runtime holds one and the
+     * platform has not refused it; anywhere else it is refused typed, as a change asked later is.
+     */
+    @Test
+    fun everyStandbyLinkIsDecidedWhateverTheMigrationPolicy() {
+        val holdable = StandbySource.Holdable { throw AssertionError("a verdict takes no hold") }
+        val refusedHere = StandbySource.Holdable({ Standing.Refused(QuicRefusal.StandbyLinkNotHeld) }) { throw AssertionError("no hold") }
+        for (migration in listOf(MigrationPolicy.Automatic, MigrationPolicy.Manual, MigrationPolicy.Forbidden)) {
+            for (link in listOf(StandbyLink.OnDemand, StandbyLink.KeepCellularReady)) {
+                val options = base.copy(standbyLink = link, migration = migration)
+                for (source in listOf(StandbySource.None, holdable, refusedHere)) {
+                    val verdict = verdictOn(options, source)
+                    val honoured = link == StandbyLink.OnDemand || (migration == MigrationPolicy.Automatic && source === holdable)
+                    if (honoured) {
+                        assertHonoured(verdict)
+                    } else {
+                        assertEquals(QuicRefusal.StandbyLinkNotHeld, refusalOf(verdict), "$link under $migration on $source")
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun everyQlogDeclarationIsDecidedWithoutAskingTheFactory() {
+        for (declaration in listOf(QlogDeclaration.NotBudgeted, QlogDeclaration.Budgeted)) {
+            val trace =
+                QuicTraceCapture(captureFor = { throw AssertionError("a declaration is judged without the factory") }, qlog = declaration)
+            assertHonoured(verdictOn(base.copy(trace = Tracing.Captured(trace)), StandbySource.None))
+        }
+    }
+
+    private companion object {
+        /** A runtime that pins either radio; a verdict asks it for none. */
+        val PINS_EVERY_RADIO =
+            RadioSource.Pinnable(setOf(NetworkKind.Wifi, NetworkKind.Cellular)) { throw AssertionError("a verdict asks no radio") }
+    }
+}

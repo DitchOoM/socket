@@ -8,15 +8,13 @@ plugins {
     signing
 }
 
-// :socket-quic-default is the multiplatform default-engine bundle (v6 Phase 2b.4). It owns the
-// public lifecycle entrypoints (withQuicConnection / withQuicServer / withQuicMux) and the
-// `expect val defaultQuicEngine` that selects a backend per platform:
-//   jvm / android / linux → :socket-quic-quiche (QuicheEngine)
-//   macos / ios           → :socket-quic-quiche (QuicheEngine; NWConnection client, POSIX server)
-//   tvos / watchos        → :socket-quic        (UnsupportedQuicEngine — no quiche target)
-//   js / wasmJs           → :socket-quic        (UnsupportedQuicEngine)
-// The backend modules expose their engine as public SPI; this module wires them together so a
-// consumer can `implementation(":socket-quic-default")` and call withQuic* on any target.
+// :socket-quic-default is the multiplatform default QUIC bundle. It owns the public entry points
+// (connectQuic / serveQuic) and selects the stack per platform:
+//   jvm / android / linux → :socket-quic-quiche
+//   macos / ios           → :socket-quic-quiche (NWConnection client, POSIX server)
+//   tvos / watchos        → no quiche target: a connect or serve answers a typed refusal
+//   js / wasmJs           → no quiche target: a connect or serve answers a typed refusal
+// A consumer can `implementation(":socket-quic-default")` and call connectQuic/serveQuic on any target.
 
 // K/N targets: Apple on a macOS host, Linux on a Linux host, unless `-PappleTargets=false` /
 // `-PlinuxTargets=false` (see the root build.gradle.kts).
@@ -77,7 +75,13 @@ kotlin {
                 implementation(kotlin("test"))
                 implementation(libs.kotlinx.coroutines.core)
                 implementation(libs.kotlinx.coroutines.test)
+                // recordedTest: a failing test writes and names its connections' flight recordings.
+                implementation(project(":socket-testkit"))
             }
+        }
+        jvmTest.dependencies {
+            // recordedTest / recordedBlocking dump every coroutine of a failed test through DebugProbes when it is on the classpath.
+            implementation(libs.kotlinx.coroutines.debug)
         }
         // Shared jvm+android source set: one defaultQuicEngine = QuicheEngine actual + the
         // :socket-quic-quiche backend dependency for both JVM-family targets.

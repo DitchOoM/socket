@@ -9,35 +9,33 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
-import com.ditchoom.buffer.flow.writeFully
+import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.quic.FlowControl
+import com.ditchoom.socket.quic.IdleTimeout
+import com.ditchoom.socket.quic.IncomingStreams
 import com.ditchoom.socket.quic.MigrationPolicy
-import com.ditchoom.socket.quic.QuicByteStream
-import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicOptions
-import com.ditchoom.socket.quic.ScopedRead
-import com.ditchoom.socket.quic.core.conn.MismatchResponse
-import com.ditchoom.socket.quic.core.edge.coreConnect
-import com.ditchoom.socket.quic.loadQuicheApi
+import com.ditchoom.socket.quic.QuicPeer
+import com.ditchoom.socket.quic.QuicStream
+import com.ditchoom.socket.quic.QuicStreamLimit
+import com.ditchoom.socket.quic.connectQuicOnCore
+import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.read
-import com.ditchoom.socket.quic.withQuicConnection
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.runBlocking
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import kotlin.concurrent.thread
-import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
  * 64-byte echo round trips from this device to a `RemoteLoadServer`, over M connections each driven by a
- * thread of its own, on either engine: `client=core` (run-to-completion core, shared loops) or
- * `client=legacy` (the driver-per-connection engine behind `withQuicConnection`). Runs only with the
- * `remoteHost` argument; results go to logcat (tag CoreRemoteLoad).
+ * thread of its own, on the run-to-completion core (shared loops) through `connectQuic`'s block form. Runs only
+ * with the `remoteHost` argument; results go to logcat (tag CoreRemoteLoad).
  *
  * Arguments: remoteHost, remotePort, client, counts (default "1,64"), warmupS (3), measureS (10).
  */
@@ -61,7 +59,7 @@ class CoreRemoteLoad {
         }
     }
 
-    private enum class Engine { CORE, LEGACY }
+    private enum class Engine { CORE }
 
     private fun run(
         engine: Engine,
@@ -73,43 +71,22 @@ class CoreRemoteLoad {
     ) {
         val stop = CompletableDeferred<Unit>()
         val streams =
-            List(m) {
-                val ready = CompletableDeferred<QuicByteStream>()
-                thread(name = "load-conn-$it", isDaemon = true) {
+            List(m) { index ->
+                val ready = CompletableDeferred<QuicStream>()
+                thread(name = "load-conn-$index", isDaemon = true) {
                     try {
-                        runBlocking(Dispatchers.IO) {
-                            when (engine) {
-                                Engine.CORE -> {
-                                    val client =
-                                        coreConnect(
-                                            mismatch = MismatchResponse.Fail,
-                                            host = host,
-                                            port = port,
-                                            serverName = "localhost",
-                                            options = OPTIONS,
-                                            factory = BufferFactory.network(),
-                                            api = loadQuicheApi(),
-                                            timeout = 24.hours,
-                                            readPolicy = ReadPolicy.Bounded(30.seconds),
-                                            writePolicy = WritePolicy.Bounded(30.seconds),
-                                        )
-                                    ready.complete(client.connection.openStream())
-                                    stop.await()
-                                    client.connection.close(QuicError.NoError)
-                                }
-                                Engine.LEGACY ->
-                                    withQuicConnection(host, port, OPTIONS, timeout = 24.hours) {
-                                        ready.complete(openStream())
-                                        stop.await()
-                                    }
-                            }
+                        recordedBlocking(Dispatchers.IO) {
+                            connectQuicOnCore(QuicPeer.Named(host, port), OPTIONS, TransportConfig(), 30.seconds) { connection ->
+                                ready.complete(connection.openStream().getOrElse { error("no stream was opened: $it") })
+                                stop.await()
+                            }.getOrElse { ready.completeExceptionally(IllegalStateException("connection $index did not connect: $it")) }
                         }
                     } catch (t: Throwable) {
                         ready.completeExceptionally(t)
                     }
                 }
                 ready
-            }.map { runBlocking { it.await() } }
+            }.map { recordedBlocking { it.await() } }
         try {
             measure(engine, m, streams, warmupS, measureS)
         } finally {
@@ -120,7 +97,7 @@ class CoreRemoteLoad {
     private fun measure(
         engine: Engine,
         m: Int,
-        streams: List<QuicByteStream>,
+        streams: List<QuicStream>,
         warmupS: Long,
         measureS: Long,
     ) {
@@ -145,7 +122,7 @@ class CoreRemoteLoad {
         val workers =
             streams.mapIndexed { i, stream ->
                 thread(name = "load-app-$i") {
-                    runBlocking {
+                    recordedBlocking {
                         val factory = BufferFactory.network()
                         val request = factory.allocate(64)
                         while (true) {
@@ -155,11 +132,11 @@ class CoreRemoteLoad {
                             request.writeByte('E'.code.toByte())
                             repeat(63) { request.writeByte('r'.code.toByte()) }
                             request.resetForRead()
-                            stream.writeFully(request, 30.seconds)
+                            stream.send.write(request, WritePolicy.Bounded(30.seconds))
                             var got = 0
                             while (got < 64) {
-                                val r = stream.read(30.seconds) { got += it.remaining() }
-                                if (r !is ScopedRead.Data<*>) error("stream ended after $got of 64 bytes")
+                                val r = stream.receive.read(ReadPolicy.Bounded(30.seconds)) { got += it.remaining() }
+                                r.fold({ }, { error("stream ended after $got of 64 bytes: $it") })
                             }
                             val dt = System.nanoTime() - t0
                             if (t0 >= warmEnd && counts[i] < MAX_SAMPLES) latencies[i][counts[i]++] = dt
@@ -215,15 +192,15 @@ class CoreRemoteLoad {
             QuicOptions(
                 alpnProtocols = listOf("bench"),
                 verifyPeer = false,
-                idleTimeout = 10.minutes,
+                idleTimeout = IdleTimeout.After(10.minutes),
                 migration = MigrationPolicy.Forbidden,
                 flowControl =
                     FlowControl(
                         initialMaxData = 64L * 1024 * 1024,
                         initialMaxStreamDataBidiLocal = 16L * 1024 * 1024,
                         initialMaxStreamDataBidiRemote = 16L * 1024 * 1024,
-                        initialMaxStreamsBidi = 1_000_000,
                     ),
+                incomingStreams = IncomingStreams.Accept(bidirectional = QuicStreamLimit(1_000_000u)),
             )
     }
 }

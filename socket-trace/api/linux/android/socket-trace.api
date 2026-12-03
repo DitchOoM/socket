@@ -82,6 +82,34 @@ public final class com/ditchoom/socket/testkit/osnet/CellularData : java/lang/En
 	public static fun values ()[Lcom/ditchoom/socket/testkit/osnet/CellularData;
 }
 
+public abstract interface class com/ditchoom/socket/testkit/osnet/CellularLine {
+}
+
+public final class com/ditchoom/socket/testkit/osnet/CellularLine$None : com/ditchoom/socket/testkit/osnet/CellularLine {
+	public static final field INSTANCE Lcom/ditchoom/socket/testkit/osnet/CellularLine$None;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/osnet/CellularLine$NotReported : com/ditchoom/socket/testkit/osnet/CellularLine {
+	public static final field INSTANCE Lcom/ditchoom/socket/testkit/osnet/CellularLine$NotReported;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/osnet/CellularLine$Service : com/ditchoom/socket/testkit/osnet/CellularLine {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Lcom/ditchoom/socket/testkit/osnet/CellularLine$Service;
+	public static synthetic fun copy$default (Lcom/ditchoom/socket/testkit/osnet/CellularLine$Service;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/socket/testkit/osnet/CellularLine$Service;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getId ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/socket/testkit/osnet/CellularRegistration : java/lang/Enum {
 	public static final field EmergencyOnly Lcom/ditchoom/socket/testkit/osnet/CellularRegistration;
 	public static final field InService Lcom/ditchoom/socket/testkit/osnet/CellularRegistration;
@@ -137,17 +165,20 @@ public final class com/ditchoom/socket/testkit/osnet/CellularStatus$NotReported 
 }
 
 public final class com/ditchoom/socket/testkit/osnet/CellularStatus$Reported : com/ditchoom/socket/testkit/osnet/CellularStatus {
-	public fun <init> (Lcom/ditchoom/socket/testkit/osnet/SimState;Lcom/ditchoom/socket/testkit/osnet/CellularRegistration;Lcom/ditchoom/socket/testkit/osnet/CellularData;Lcom/ditchoom/socket/testkit/osnet/CellularRoaming;Lcom/ditchoom/socket/testkit/osnet/CellularBearer;)V
+	public fun <init> (Lcom/ditchoom/socket/testkit/osnet/SimState;Lcom/ditchoom/socket/testkit/osnet/CellularRegistration;Lcom/ditchoom/socket/testkit/osnet/CellularData;Lcom/ditchoom/socket/testkit/osnet/CellularRoaming;Lcom/ditchoom/socket/testkit/osnet/CellularBearer;Lcom/ditchoom/socket/testkit/osnet/CellularLine;)V
+	public synthetic fun <init> (Lcom/ditchoom/socket/testkit/osnet/SimState;Lcom/ditchoom/socket/testkit/osnet/CellularRegistration;Lcom/ditchoom/socket/testkit/osnet/CellularData;Lcom/ditchoom/socket/testkit/osnet/CellularRoaming;Lcom/ditchoom/socket/testkit/osnet/CellularBearer;Lcom/ditchoom/socket/testkit/osnet/CellularLine;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Lcom/ditchoom/socket/testkit/osnet/SimState;
 	public final fun component2 ()Lcom/ditchoom/socket/testkit/osnet/CellularRegistration;
 	public final fun component3 ()Lcom/ditchoom/socket/testkit/osnet/CellularData;
 	public final fun component4 ()Lcom/ditchoom/socket/testkit/osnet/CellularRoaming;
 	public final fun component5 ()Lcom/ditchoom/socket/testkit/osnet/CellularBearer;
-	public final fun copy (Lcom/ditchoom/socket/testkit/osnet/SimState;Lcom/ditchoom/socket/testkit/osnet/CellularRegistration;Lcom/ditchoom/socket/testkit/osnet/CellularData;Lcom/ditchoom/socket/testkit/osnet/CellularRoaming;Lcom/ditchoom/socket/testkit/osnet/CellularBearer;)Lcom/ditchoom/socket/testkit/osnet/CellularStatus$Reported;
-	public static synthetic fun copy$default (Lcom/ditchoom/socket/testkit/osnet/CellularStatus$Reported;Lcom/ditchoom/socket/testkit/osnet/SimState;Lcom/ditchoom/socket/testkit/osnet/CellularRegistration;Lcom/ditchoom/socket/testkit/osnet/CellularData;Lcom/ditchoom/socket/testkit/osnet/CellularRoaming;Lcom/ditchoom/socket/testkit/osnet/CellularBearer;ILjava/lang/Object;)Lcom/ditchoom/socket/testkit/osnet/CellularStatus$Reported;
+	public final fun component6 ()Lcom/ditchoom/socket/testkit/osnet/CellularLine;
+	public final fun copy (Lcom/ditchoom/socket/testkit/osnet/SimState;Lcom/ditchoom/socket/testkit/osnet/CellularRegistration;Lcom/ditchoom/socket/testkit/osnet/CellularData;Lcom/ditchoom/socket/testkit/osnet/CellularRoaming;Lcom/ditchoom/socket/testkit/osnet/CellularBearer;Lcom/ditchoom/socket/testkit/osnet/CellularLine;)Lcom/ditchoom/socket/testkit/osnet/CellularStatus$Reported;
+	public static synthetic fun copy$default (Lcom/ditchoom/socket/testkit/osnet/CellularStatus$Reported;Lcom/ditchoom/socket/testkit/osnet/SimState;Lcom/ditchoom/socket/testkit/osnet/CellularRegistration;Lcom/ditchoom/socket/testkit/osnet/CellularData;Lcom/ditchoom/socket/testkit/osnet/CellularRoaming;Lcom/ditchoom/socket/testkit/osnet/CellularBearer;Lcom/ditchoom/socket/testkit/osnet/CellularLine;ILjava/lang/Object;)Lcom/ditchoom/socket/testkit/osnet/CellularStatus$Reported;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getBearer ()Lcom/ditchoom/socket/testkit/osnet/CellularBearer;
 	public final fun getData ()Lcom/ditchoom/socket/testkit/osnet/CellularData;
+	public final fun getDataLine ()Lcom/ditchoom/socket/testkit/osnet/CellularLine;
 	public final fun getRegistration ()Lcom/ditchoom/socket/testkit/osnet/CellularRegistration;
 	public final fun getRoaming ()Lcom/ditchoom/socket/testkit/osnet/CellularRoaming;
 	public final fun getSim ()Lcom/ditchoom/socket/testkit/osnet/SimState;
@@ -225,6 +256,251 @@ public final class com/ditchoom/socket/testkit/osnet/SimState : java/lang/Enum {
 	public static fun values ()[Lcom/ditchoom/socket/testkit/osnet/SimState;
 }
 
+public final class com/ditchoom/socket/testkit/trace/EndedFlight : com/ditchoom/socket/testkit/trace/KeptRecord {
+	public fun <init> (Lcom/ditchoom/socket/testkit/trace/FlightSide;Ljava/util/List;Ljava/lang/String;)V
+	public final fun component1 ()Lcom/ditchoom/socket/testkit/trace/FlightSide;
+	public final fun component2 ()Ljava/util/List;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun copy (Lcom/ditchoom/socket/testkit/trace/FlightSide;Ljava/util/List;Ljava/lang/String;)Lcom/ditchoom/socket/testkit/trace/EndedFlight;
+	public static synthetic fun copy$default (Lcom/ditchoom/socket/testkit/trace/EndedFlight;Lcom/ditchoom/socket/testkit/trace/FlightSide;Ljava/util/List;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/socket/testkit/trace/EndedFlight;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEnd ()Ljava/lang/String;
+	public final fun getEvents ()Ljava/util/List;
+	public final fun getSide ()Lcom/ditchoom/socket/testkit/trace/FlightSide;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/trace/EndedLoop : com/ditchoom/socket/testkit/trace/KeptRecord {
+	public fun <init> (Ljava/lang/String;Lcom/ditchoom/socket/testkit/trace/LoopStop;Lcom/ditchoom/socket/testkit/trace/LoopTally;Ljava/util/List;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Lcom/ditchoom/socket/testkit/trace/LoopStop;
+	public final fun component3 ()Lcom/ditchoom/socket/testkit/trace/LoopTally;
+	public final fun component4 ()Ljava/util/List;
+	public final fun copy (Ljava/lang/String;Lcom/ditchoom/socket/testkit/trace/LoopStop;Lcom/ditchoom/socket/testkit/trace/LoopTally;Ljava/util/List;)Lcom/ditchoom/socket/testkit/trace/EndedLoop;
+	public static synthetic fun copy$default (Lcom/ditchoom/socket/testkit/trace/EndedLoop;Ljava/lang/String;Lcom/ditchoom/socket/testkit/trace/LoopStop;Lcom/ditchoom/socket/testkit/trace/LoopTally;Ljava/util/List;ILjava/lang/Object;)Lcom/ditchoom/socket/testkit/trace/EndedLoop;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEnd ()Lcom/ditchoom/socket/testkit/trace/LoopStop;
+	public final fun getEvents ()Ljava/util/List;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getTally ()Lcom/ditchoom/socket/testkit/trace/LoopTally;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/socket/testkit/trace/Evidence {
+}
+
+public final class com/ditchoom/socket/testkit/trace/Evidence$Keeping : com/ditchoom/socket/testkit/trace/Evidence {
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/trace/Evidence$Off : com/ditchoom/socket/testkit/trace/Evidence {
+	public static final field INSTANCE Lcom/ditchoom/socket/testkit/trace/Evidence$Off;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/trace/FlightEvidence {
+	public static final field INSTANCE Lcom/ditchoom/socket/testkit/trace/FlightEvidence;
+	public final fun add (Lcom/ditchoom/socket/testkit/trace/KeptRecord;)V
+	public final fun current ()Lcom/ditchoom/socket/testkit/trace/Evidence;
+	public final fun keep ()Lcom/ditchoom/socket/testkit/trace/KeepStart;
+	public final fun kept ()Ljava/util/List;
+	public final fun release ()Ljava/util/List;
+}
+
+public final class com/ditchoom/socket/testkit/trace/FlightSide : java/lang/Enum {
+	public static final field Client Lcom/ditchoom/socket/testkit/trace/FlightSide;
+	public static final field Server Lcom/ditchoom/socket/testkit/trace/FlightSide;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/socket/testkit/trace/FlightSide;
+	public static fun values ()[Lcom/ditchoom/socket/testkit/trace/FlightSide;
+}
+
+public final class com/ditchoom/socket/testkit/trace/HandOffReport {
+	public static final field INSTANCE Lcom/ditchoom/socket/testkit/trace/HandOffReport;
+	public final fun of (Ljava/util/List;I)Ljava/lang/String;
+	public static synthetic fun of$default (Lcom/ditchoom/socket/testkit/trace/HandOffReport;Ljava/util/List;IILjava/lang/Object;)Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/socket/testkit/trace/KeepStart {
+}
+
+public final class com/ditchoom/socket/testkit/trace/KeepStart$Joined : com/ditchoom/socket/testkit/trace/KeepStart {
+	public static final field INSTANCE Lcom/ditchoom/socket/testkit/trace/KeepStart$Joined;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/trace/KeepStart$Started : com/ditchoom/socket/testkit/trace/KeepStart {
+	public static final field INSTANCE Lcom/ditchoom/socket/testkit/trace/KeepStart$Started;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/socket/testkit/trace/KeptRecord {
+}
+
+public abstract interface class com/ditchoom/socket/testkit/trace/LiveAnswer {
+	public abstract fun read ()Lcom/ditchoom/socket/testkit/trace/LiveRead;
+}
+
+public abstract interface class com/ditchoom/socket/testkit/trace/LiveFlight {
+	public abstract fun ask ()Lcom/ditchoom/socket/testkit/trace/LiveAnswer;
+	public abstract fun getSide ()Lcom/ditchoom/socket/testkit/trace/FlightSide;
+}
+
+public final class com/ditchoom/socket/testkit/trace/LiveFlights {
+	public static final field INSTANCE Lcom/ditchoom/socket/testkit/trace/LiveFlights;
+	public final fun register (Lcom/ditchoom/socket/testkit/trace/LiveFlight;)Lcom/ditchoom/socket/testkit/trace/LiveTicket;
+	public final fun running ()Ljava/util/List;
+	public final fun start ()V
+	public final fun state ()Lcom/ditchoom/socket/testkit/trace/LiveWatch;
+	public final fun stop ()V
+}
+
+public abstract interface class com/ditchoom/socket/testkit/trace/LiveRead {
+	public abstract fun getEvents ()Ljava/util/List;
+	public abstract fun getState ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/trace/LiveRead$Answered : com/ditchoom/socket/testkit/trace/LiveRead {
+	public fun <init> (Ljava/lang/String;Ljava/util/List;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/util/List;
+	public final fun copy (Ljava/lang/String;Ljava/util/List;)Lcom/ditchoom/socket/testkit/trace/LiveRead$Answered;
+	public static synthetic fun copy$default (Lcom/ditchoom/socket/testkit/trace/LiveRead$Answered;Ljava/lang/String;Ljava/util/List;ILjava/lang/Object;)Lcom/ditchoom/socket/testkit/trace/LiveRead$Answered;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getEvents ()Ljava/util/List;
+	public fun getState ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/trace/LiveRead$Waiting : com/ditchoom/socket/testkit/trace/LiveRead {
+	public fun <init> (Ljava/lang/String;Ljava/util/List;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/util/List;
+	public final fun copy (Ljava/lang/String;Ljava/util/List;)Lcom/ditchoom/socket/testkit/trace/LiveRead$Waiting;
+	public static synthetic fun copy$default (Lcom/ditchoom/socket/testkit/trace/LiveRead$Waiting;Ljava/lang/String;Ljava/util/List;ILjava/lang/Object;)Lcom/ditchoom/socket/testkit/trace/LiveRead$Waiting;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getEvents ()Ljava/util/List;
+	public fun getState ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/socket/testkit/trace/LiveTicket {
+	public abstract fun freed ()V
+}
+
+public final class com/ditchoom/socket/testkit/trace/LiveTicket$Unwatched : com/ditchoom/socket/testkit/trace/LiveTicket {
+	public static final field INSTANCE Lcom/ditchoom/socket/testkit/trace/LiveTicket$Unwatched;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun freed ()V
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/socket/testkit/trace/LiveWatch {
+}
+
+public final class com/ditchoom/socket/testkit/trace/LiveWatch$Off : com/ditchoom/socket/testkit/trace/LiveWatch {
+	public static final field INSTANCE Lcom/ditchoom/socket/testkit/trace/LiveWatch$Off;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/trace/LiveWatch$On : com/ditchoom/socket/testkit/trace/LiveWatch {
+	public static final field INSTANCE Lcom/ditchoom/socket/testkit/trace/LiveWatch$On;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/socket/testkit/trace/LoopStop {
+}
+
+public final class com/ditchoom/socket/testkit/trace/LoopStop$Closed : com/ditchoom/socket/testkit/trace/LoopStop {
+	public static final field INSTANCE Lcom/ditchoom/socket/testkit/trace/LoopStop$Closed;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/trace/LoopStop$PassFailed : com/ditchoom/socket/testkit/trace/LoopStop {
+	public fun <init> (Ljava/lang/Throwable;)V
+	public final fun component1 ()Ljava/lang/Throwable;
+	public final fun copy (Ljava/lang/Throwable;)Lcom/ditchoom/socket/testkit/trace/LoopStop$PassFailed;
+	public static synthetic fun copy$default (Lcom/ditchoom/socket/testkit/trace/LoopStop$PassFailed;Ljava/lang/Throwable;ILjava/lang/Object;)Lcom/ditchoom/socket/testkit/trace/LoopStop$PassFailed;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFailure ()Ljava/lang/Throwable;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/trace/LoopStop$ThreadRefused : com/ditchoom/socket/testkit/trace/LoopStop {
+	public fun <init> (Ljava/lang/Throwable;)V
+	public final fun component1 ()Ljava/lang/Throwable;
+	public final fun copy (Ljava/lang/Throwable;)Lcom/ditchoom/socket/testkit/trace/LoopStop$ThreadRefused;
+	public static synthetic fun copy$default (Lcom/ditchoom/socket/testkit/trace/LoopStop$ThreadRefused;Ljava/lang/Throwable;ILjava/lang/Object;)Lcom/ditchoom/socket/testkit/trace/LoopStop$ThreadRefused;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFailure ()Ljava/lang/Throwable;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/trace/LoopTally {
+	public fun <init> (JJJJJJJ)V
+	public final fun component1 ()J
+	public final fun component2 ()J
+	public final fun component3 ()J
+	public final fun component4 ()J
+	public final fun component5 ()J
+	public final fun component6 ()J
+	public final fun component7 ()J
+	public final fun copy (JJJJJJJ)Lcom/ditchoom/socket/testkit/trace/LoopTally;
+	public static synthetic fun copy$default (Lcom/ditchoom/socket/testkit/trace/LoopTally;JJJJJJJILjava/lang/Object;)Lcom/ditchoom/socket/testkit/trace/LoopTally;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDatagramsIn ()J
+	public final fun getDatagramsOut ()J
+	public final fun getLanesCut ()J
+	public final fun getPasses ()J
+	public final fun getReceiveFailures ()J
+	public final fun getSendRefusals ()J
+	public final fun getWaits ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/trace/Recording {
+	public fun <init> (Ljava/lang/String;Ljava/util/List;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/util/List;
+	public final fun copy (Ljava/lang/String;Ljava/util/List;)Lcom/ditchoom/socket/testkit/trace/Recording;
+	public static synthetic fun copy$default (Lcom/ditchoom/socket/testkit/trace/Recording;Ljava/lang/String;Ljava/util/List;ILjava/lang/Object;)Lcom/ditchoom/socket/testkit/trace/Recording;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEvents ()Ljava/util/List;
+	public final fun getLabel ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/trace/TraceDirection : java/lang/Enum {
+	public static final field In Lcom/ditchoom/socket/testkit/trace/TraceDirection;
+	public static final field Out Lcom/ditchoom/socket/testkit/trace/TraceDirection;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/socket/testkit/trace/TraceDirection;
+	public static fun values ()[Lcom/ditchoom/socket/testkit/trace/TraceDirection;
+}
+
 public abstract interface class com/ditchoom/socket/testkit/trace/TraceEvent {
 	public static final field Companion Lcom/ditchoom/socket/testkit/trace/TraceEvent$Companion;
 	public abstract fun getAt-UwyO8pc ()J
@@ -277,6 +553,24 @@ public final class com/ditchoom/socket/testkit/trace/TraceEvent$DgramOut : com/d
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/socket/testkit/trace/TraceEvent$DgramOverwritten : com/ditchoom/socket/testkit/trace/TraceEvent {
+	public synthetic fun <init> (JLcom/ditchoom/socket/testkit/trace/TraceDirection;ILcom/ditchoom/socket/testkit/trace/TracePath;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-UwyO8pc ()J
+	public final fun component2 ()Lcom/ditchoom/socket/testkit/trace/TraceDirection;
+	public final fun component3 ()I
+	public final fun component4 ()Lcom/ditchoom/socket/testkit/trace/TracePath;
+	public final fun copy-rnQQ1Ag (JLcom/ditchoom/socket/testkit/trace/TraceDirection;ILcom/ditchoom/socket/testkit/trace/TracePath;)Lcom/ditchoom/socket/testkit/trace/TraceEvent$DgramOverwritten;
+	public static synthetic fun copy-rnQQ1Ag$default (Lcom/ditchoom/socket/testkit/trace/TraceEvent$DgramOverwritten;JLcom/ditchoom/socket/testkit/trace/TraceDirection;ILcom/ditchoom/socket/testkit/trace/TracePath;ILjava/lang/Object;)Lcom/ditchoom/socket/testkit/trace/TraceEvent$DgramOverwritten;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt-UwyO8pc ()J
+	public final fun getDirection ()Lcom/ditchoom/socket/testkit/trace/TraceDirection;
+	public final fun getLen ()I
+	public final fun getPath ()Lcom/ditchoom/socket/testkit/trace/TracePath;
+	public fun hashCode ()I
+	public fun isInput ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/socket/testkit/trace/TraceEvent$Drop : com/ditchoom/socket/testkit/trace/TraceEvent {
 	public synthetic fun <init> (JLjava/lang/String;Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1-UwyO8pc ()J
@@ -304,6 +598,26 @@ public final class com/ditchoom/socket/testkit/trace/TraceEvent$Error : com/ditc
 	public fun getAt-UwyO8pc ()J
 	public final fun getMessage ()Ljava/lang/String;
 	public final fun getType ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun isInput ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/trace/TraceEvent$HandOff : com/ditchoom/socket/testkit/trace/TraceEvent {
+	public synthetic fun <init> (JILjava/lang/String;JLjava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-UwyO8pc ()J
+	public final fun component2 ()I
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4-UwyO8pc ()J
+	public final fun component5 ()Ljava/lang/String;
+	public final fun copy-jBbl2E0 (JILjava/lang/String;JLjava/lang/String;)Lcom/ditchoom/socket/testkit/trace/TraceEvent$HandOff;
+	public static synthetic fun copy-jBbl2E0$default (Lcom/ditchoom/socket/testkit/trace/TraceEvent$HandOff;JILjava/lang/String;JLjava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/socket/testkit/trace/TraceEvent$HandOff;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt-UwyO8pc ()J
+	public final fun getHeldFor-UwyO8pc ()J
+	public final fun getLen ()I
+	public final fun getOutcome ()Ljava/lang/String;
+	public final fun getTag ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun isInput ()Z
 	public fun toString ()Ljava/lang/String;
@@ -383,6 +697,30 @@ public final class com/ditchoom/socket/testkit/trace/TraceEvent$NetGap : com/dit
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/socket/testkit/trace/TraceEvent$Op : com/ditchoom/socket/testkit/trace/TraceEvent {
+	public synthetic fun <init> (JLjava/lang/String;Ljava/lang/String;IJLjava/lang/String;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-UwyO8pc ()J
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()I
+	public final fun component5 ()J
+	public final fun component6 ()Ljava/lang/String;
+	public final fun component7 ()J
+	public final fun copy-ABIMYHs (JLjava/lang/String;Ljava/lang/String;IJLjava/lang/String;J)Lcom/ditchoom/socket/testkit/trace/TraceEvent$Op;
+	public static synthetic fun copy-ABIMYHs$default (Lcom/ditchoom/socket/testkit/trace/TraceEvent$Op;JLjava/lang/String;Ljava/lang/String;IJLjava/lang/String;JILjava/lang/Object;)Lcom/ditchoom/socket/testkit/trace/TraceEvent$Op;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt-UwyO8pc ()J
+	public final fun getDetail ()Ljava/lang/String;
+	public final fun getId ()I
+	public final fun getOperation ()Ljava/lang/String;
+	public final fun getStage ()Ljava/lang/String;
+	public final fun getStreamId ()J
+	public final fun getValue ()J
+	public fun hashCode ()I
+	public fun isInput ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/socket/testkit/trace/TraceEvent$OsNet : com/ditchoom/socket/testkit/trace/TraceEvent {
 	public synthetic fun <init> (JLcom/ditchoom/socket/testkit/osnet/OsNetworkFacts;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1-UwyO8pc ()J
@@ -424,6 +762,22 @@ public final class com/ditchoom/socket/testkit/trace/TraceEvent$QlogRefused : co
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt-UwyO8pc ()J
 	public final fun getPath ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun isInput ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/trace/TraceEvent$SendGate : com/ditchoom/socket/testkit/trace/TraceEvent {
+	public synthetic fun <init> (JLjava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-UwyO8pc ()J
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()I
+	public final fun copy-KLykuaI (JLjava/lang/String;I)Lcom/ditchoom/socket/testkit/trace/TraceEvent$SendGate;
+	public static synthetic fun copy-KLykuaI$default (Lcom/ditchoom/socket/testkit/trace/TraceEvent$SendGate;JLjava/lang/String;IILjava/lang/Object;)Lcom/ditchoom/socket/testkit/trace/TraceEvent$SendGate;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt-UwyO8pc ()J
+	public final fun getPending ()I
+	public final fun getState ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun isInput ()Z
 	public fun toString ()Ljava/lang/String;
@@ -516,6 +870,22 @@ public final class com/ditchoom/socket/testkit/trace/TraceEvent$TrafficSecretsRe
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt-UwyO8pc ()J
 	public final fun getPath ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun isInput ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/trace/TraceEvent$Wake : com/ditchoom/socket/testkit/trace/TraceEvent {
+	public synthetic fun <init> (JLjava/lang/String;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-UwyO8pc ()J
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3-UwyO8pc ()J
+	public final fun copy-GfyngbY (JLjava/lang/String;J)Lcom/ditchoom/socket/testkit/trace/TraceEvent$Wake;
+	public static synthetic fun copy-GfyngbY$default (Lcom/ditchoom/socket/testkit/trace/TraceEvent$Wake;JLjava/lang/String;JILjava/lang/Object;)Lcom/ditchoom/socket/testkit/trace/TraceEvent$Wake;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt-UwyO8pc ()J
+	public final fun getCause ()Ljava/lang/String;
+	public final fun getWaited-UwyO8pc ()J
 	public fun hashCode ()I
 	public fun isInput ()Z
 	public fun toString ()Ljava/lang/String;

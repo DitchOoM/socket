@@ -1,0 +1,157 @@
+package com.ditchoom.socket.quic.core.edge
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.managed
+import com.ditchoom.socket.quic.LincheckBudget
+import com.ditchoom.socket.quic.core.conn.HeldDatagram
+import com.ditchoom.socket.quic.core.conn.HeldDatagrams
+import com.ditchoom.socket.quic.core.conn.LentAtEnd
+import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
+import org.jetbrains.lincheck.datastructures.Operation
+import org.jetbrains.lincheck.datastructures.Validate
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.test.Test
+
+/**
+ * The datagram memory of a connection's end, model checked as its parties use it. The datagrams held at the end
+ * ([HeldDatagrams]) are taken by the one receiver, one at a time ([takeOne]) or a batch at a time ([takeBatch]), while
+ * the caller's close frees what is left ([freeAll]). The slots a batch was lent ([LentBatch]) are read by the
+ * receiver's block, which then returns ([blockReturns]), while the connection ends ([connectionEnds]) and frees them
+ * only if the block already returned. The audit after each: every buffer is freed exactly once, and none is read after
+ * it was freed.
+ */
+class DatagramsAtEndLincheckTest {
+    private val held = Array(HELD) { Counted() }
+    private val heldDatagrams = HeldDatagrams(held.toList(), IntArray(HELD) { LENGTH })
+    private val slots = Array(LENT) { Counted() }
+    private val batch = LentBatch().apply { slots.forEach { add(it, LENGTH) } }
+    private val readAfterFree = AtomicInteger()
+
+    init {
+        batch.lease.lent()
+    }
+
+    @Operation(nonParallelGroup = "receiver")
+    fun takeOne() {
+        when (val taken = heldDatagrams.takeOne()) {
+            is HeldDatagram.Taken -> read(taken.buffer).also { taken.buffer.freeNativeMemory() }
+            is HeldDatagram.NoneLeft -> Unit
+        }
+    }
+
+    @Operation(nonParallelGroup = "receiver")
+    fun takeBatch() {
+        val taken = ArrayList<PlatformBuffer>()
+        heldDatagrams.takeUpTo(2) { buffer, _ -> taken += buffer }
+        taken.forEach(::read)
+        taken.forEach { it.freeNativeMemory() }
+    }
+
+    /** The lent batch's block reads what it was lent, then returns. */
+    @Operation(nonParallelGroup = "receiver")
+    fun blockReturns() {
+        val count = batch.show()
+        for (at in 0 until count) read(batch[at])
+        batch.hide()
+    }
+
+    @Operation(nonParallelGroup = "closer")
+    fun freeAll() = heldDatagrams.freeAll()
+
+    /** The connection ends: it frees the lent slots unless the receiver's block still holds them. */
+    @Operation(nonParallelGroup = "connection")
+    fun connectionEnds() {
+        when (batch.lease.ended()) {
+            LentAtEnd.ConnectionFrees -> slots.forEach { it.freeNativeMemory() }
+            LentAtEnd.ReceiverFrees -> Unit
+        }
+    }
+
+    @Validate
+    fun validate() {
+        freeAll()
+        check(readAfterFree.get() == 0) { "a datagram was read after its memory was freed" }
+        check(held.all { it.frees.get() == 1 }) { "a held datagram was not freed exactly once: ${held.map { it.frees.get() }}" }
+    }
+
+    private fun read(buffer: ReadBuffer) {
+        if ((buffer as Counted).frees.get() != 0) readAfterFree.incrementAndGet()
+    }
+
+    /** Once both the block and the end ran: each lent slot was freed exactly once. */
+    @Operation(nonParallelGroup = "audit")
+    fun auditSlots(): Boolean = slots.all { it.frees.get() == 1 }
+
+    @Test
+    fun everyDatagramOfTheEndIsFreedOnceAndNeverReadAfterItsFree() {
+        ModelCheckingOptions()
+            .sequentialSpecification(DatagramsAtEndSpec::class.java)
+            .addCustomScenario {
+                parallel {
+                    thread {
+                        actor(DatagramsAtEndLincheckTest::takeOne)
+                        actor(DatagramsAtEndLincheckTest::takeBatch)
+                        actor(DatagramsAtEndLincheckTest::takeOne)
+                    }
+                    thread { actor(DatagramsAtEndLincheckTest::freeAll) }
+                }
+            }.addCustomScenario {
+                parallel {
+                    thread { actor(DatagramsAtEndLincheckTest::blockReturns) }
+                    thread { actor(DatagramsAtEndLincheckTest::connectionEnds) }
+                }
+                post { actor(DatagramsAtEndLincheckTest::auditSlots) }
+            }.addCustomScenario {
+                parallel {
+                    thread {
+                        actor(DatagramsAtEndLincheckTest::blockReturns)
+                        actor(DatagramsAtEndLincheckTest::takeBatch)
+                        actor(DatagramsAtEndLincheckTest::takeBatch)
+                    }
+                    thread { actor(DatagramsAtEndLincheckTest::connectionEnds) }
+                    thread { actor(DatagramsAtEndLincheckTest::freeAll) }
+                }
+                post { actor(DatagramsAtEndLincheckTest::auditSlots) }
+            }.threads(3)
+            .actorsPerThread(3)
+            .actorsAfter(1)
+            // Only the scenarios above: a generated one could free the lent slots with no block run, which no connection does.
+            .iterations(0)
+            .invocationsPerIteration(LincheckBudget.scaled(5_000))
+            .check(this::class)
+    }
+
+    /** A heap buffer that counts its frees; the model checker follows only what goes through the buffer API. */
+    private class Counted(
+        inner: PlatformBuffer = BufferFactory.managed().allocate(LENGTH),
+    ) : PlatformBuffer by inner {
+        val frees = AtomicInteger()
+
+        override fun freeNativeMemory() {
+            frees.incrementAndGet()
+        }
+    }
+
+    private companion object {
+        const val HELD = 4
+        const val LENT = 2
+        const val LENGTH = 4
+    }
+}
+
+/** What every operation promises to a caller: nothing observable but that the audit holds. */
+class DatagramsAtEndSpec {
+    fun takeOne() = Unit
+
+    fun takeBatch() = Unit
+
+    fun blockReturns() = Unit
+
+    fun freeAll() = Unit
+
+    fun connectionEnds() = Unit
+
+    fun auditSlots(): Boolean = true
+}

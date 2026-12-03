@@ -67,6 +67,19 @@ check "the install failure is kept" "1" "$(failed_adb_commands journal.txt | gre
 check "another probe that exits 1 is kept" "1" "$(failed_adb_commands journal.txt | grep -c 'pm list packages')"
 check "a missing journal yields nothing" "0" "$(failed_adb_commands missing-journal.txt | wc -l | tr -d ' ')"
 
+# Tracked paths as `git ls-files` prints them: the root project's test, a module with sources and
+# resources, a Java-only module, and a module whose test set holds only resources.
+tracked="src/androidInstrumentedTest/kotlin/com/ditchoom/socket/LoopbackEchoInstrumentedTest.kt
+socket-quic-quiche/src/androidInstrumentedTest/AndroidManifest.xml
+socket-quic-quiche/src/androidInstrumentedTest/kotlin/com/ditchoom/socket/quic/AndroidQuicTests.kt
+socket-quic-quiche/src/androidInstrumentedTest/resources/certs/cert.crt
+socket-legacy/src/androidInstrumentedTest/java/com/ditchoom/LegacyTest.java
+socket-webtransport/src/androidInstrumentedTest/resources/certs/cert.crt
+socket-webtransport/src/androidInstrumentedTest/resources/certs/cert.key"
+check "modules with test sources are listed, the root as '.', a resources-only set is not" \
+  ". socket-legacy socket-quic-quiche" \
+  "$(modules_with_instrumented_tests <<<"$tracked" | tr '\n' ' ' | sed 's/ $//')"
+
 echo "---"
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]

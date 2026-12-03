@@ -6,6 +6,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.buffer.managed
+import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.QuicByteStream
 import com.ditchoom.socket.quic.QuicEarlyDataOutcome
 import com.ditchoom.socket.quic.QuicEarlyDataRejection
@@ -17,8 +18,9 @@ import com.ditchoom.socket.quic.QuicSessionStore
 import com.ditchoom.socket.quic.QuicSessionTicket
 import com.ditchoom.socket.quic.QuicSessionTicketKeys
 import com.ditchoom.socket.quic.QuicSessionTicketState
+import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.QuicStreamOrigin
-import com.ditchoom.socket.quic.ScopedRead
+import com.ditchoom.socket.quic.ScopedReadResult
 import com.ditchoom.socket.quic.read
 import com.ditchoom.socket.quic.replay.conditions.REPLAY_DEADLINE
 import kotlinx.coroutines.CompletableDeferred
@@ -45,7 +47,7 @@ class CoreResumptionVirtualTests {
         QuicOptions(
             alpnProtocols = listOf("test"),
             verifyPeer = false,
-            idleTimeout = 30.seconds,
+            idleTimeout = IdleTimeout.After(30.seconds),
             enablePmtuDiscovery = false,
             enableEarlyData = true,
             // Each test offers the tickets it means to: a fresh connection here is one that offers none.
@@ -190,18 +192,17 @@ class CoreResumptionVirtualTests {
         /** A resumption whose 0-RTT block writes the request and hands its stream to [stream]. */
         class Early(
             override val options: QuicOptions,
-            val stream: CompletableDeferred<QuicByteStream>,
+            val stream: CompletableDeferred<QuicStream>,
         ) : Request
     }
 
     /** Resumes [ticket] with the request written as 0-RTT. */
     private fun early(ticket: QuicSessionTicket): Request.Early {
-        val written = CompletableDeferred<QuicByteStream>()
+        val written = CompletableDeferred<QuicStream>()
         val resumption =
             QuicResumption.ResumeWithEarlyData(ticket) {
-                val stream = openStream()
-                stream.writeFully(text(REQUEST), REPLAY_DEADLINE)
-                stream.shutdownSend()
+                val stream = openStream().orFail()
+                stream.send.sendAndFinish(text(REQUEST), REPLAY_DEADLINE)
                 written.complete(stream)
             }
         return Request.Early(options.copy(resumption = resumption), written)
@@ -226,16 +227,21 @@ class CoreResumptionVirtualTests {
         val timed = CompletableDeferred<Timed>()
         launch {
             connection.runEarlyData(request.options.resumption, client.offer) { connection.established() }
-            val stream =
+            val reply =
                 when (request) {
-                    is Request.Early -> request.stream.await()
+                    is Request.Early ->
+                        request.stream
+                            .await()
+                            .receive
+                            .readText(REPLAY_DEADLINE)
                     is Request.Fresh ->
-                        connection.openStream().also {
-                            it.writeFully(text(REQUEST), REPLAY_DEADLINE)
-                            it.shutdownSend()
-                        }
+                        connection
+                            .openStream()
+                            .also {
+                                it.writeFully(text(REQUEST), REPLAY_DEADLINE)
+                                it.shutdownSend()
+                            }.readText()
                 }
-            val reply = stream.readText()
             timed.complete(Timed(pair.now() - started, reply, connection.resumption))
         }
         pair.runUntil(within = 10.seconds) { timed.isCompleted }
@@ -246,8 +252,8 @@ class CoreResumptionVirtualTests {
         val out = StringBuilder()
         while (true) {
             when (val chunk = read(REPLAY_DEADLINE) { it.readString(it.remaining(), Charset.UTF8) }) {
-                is ScopedRead.Data -> out.append(chunk.value)
-                ScopedRead.End, ScopedRead.Reset -> return out.toString()
+                is ScopedReadResult.Data -> out.append(chunk.value)
+                ScopedReadResult.End, ScopedReadResult.Reset -> return out.toString()
             }
         }
     }

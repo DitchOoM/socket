@@ -1,0 +1,8 @@
+12-01 22:02:25.515  2699  2712 I TestRunner: started: airplaneModeToggle(com.ditchoom.socket.quic.AndroidQuicMigrationTests)
+12-01 22:02:25.816   538   645 D BluetoothSystemServer: BluetoothManagerService: 12-01 22:02:25.814 	Package [android] requested to [Disable]. 	Reason is AIRPLANE_MODE
+12-01 22:02:26.117   538   645 D BluetoothSystemServer: BluetoothManagerService: handleDisable: Sending off request.
+12-01 22:02:26.119  1009  1009 I AdapterState: TURNING_OFF : entered 
+12-01 22:02:26.440   538   645 D BluetoothSystemServer: BluetoothManagerService: unbindAndFinish(): mAdapter=[Binder=42585722, createdAt=12-01 21:58:08.700] isBinding=false
+12-01 22:02:26.475   538  1356 I ActivityManager: Process com.android.bluetooth (pid 1009) has died: fg  SVC 
+12-01 22:02:26.476   370   370 E android.hardware.bluetooth.service.default: Bluetooth remote service has died
+12-01 22:02:30.882  2699  2712 I TestRunner: finished: airplaneModeToggle(com.ditchoom.socket.quic.AndroidQuicMigrationTests)

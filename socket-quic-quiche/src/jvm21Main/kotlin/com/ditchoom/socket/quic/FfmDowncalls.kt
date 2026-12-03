@@ -7,6 +7,18 @@ import java.lang.foreign.ValueLayout.JAVA_BOOLEAN
 import java.lang.foreign.ValueLayout.JAVA_INT
 import java.lang.foreign.ValueLayout.JAVA_LONG
 import java.lang.invoke.MethodHandle
+import java.lang.invoke.MethodHandles
+import java.lang.invoke.MethodType
+
+/** The predicate of `dgram_purge_outgoing` that every datagram matches. */
+internal object PurgeEvery {
+    @JvmStatic
+    @Suppress("UNUSED_PARAMETER")
+    fun matches(
+        buf: Long,
+        len: Long,
+    ): Boolean = true
+}
 
 /**
  * Per-datagram and per-stream downcalls. Each handle is `static final`, so C2 compiles the call as a direct native
@@ -26,6 +38,10 @@ internal object HotCalls {
             "quiche_conn_dgram_recv",
             FunctionDescriptor.of(JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG),
         )
+
+    @JvmField
+    val hConnDgramRecvQueueLen: MethodHandle =
+        FfmLibrary.downcall("quiche_conn_dgram_recv_queue_len", FunctionDescriptor.of(JAVA_LONG, JAVA_LONG))
 
     @JvmField
     val hConnDgramRecvFrontLen: MethodHandle =
@@ -173,6 +189,27 @@ internal object HotCalls {
 /** Connection setup, teardown and inspection downcalls. */
 internal object ConnCalls {
     @JvmField
+    val hConnDgramSendQueueLen: MethodHandle =
+        FfmLibrary.downcall("quiche_conn_dgram_send_queue_len", FunctionDescriptor.of(JAVA_LONG, JAVA_LONG))
+
+    @JvmField
+    val hConnDgramPurgeOutgoing: MethodHandle =
+        // void quiche_conn_dgram_purge_outgoing(quiche_conn *conn, bool (*f)(uint8_t *, size_t))
+        FfmLibrary.downcall("quiche_conn_dgram_purge_outgoing", FunctionDescriptor.ofVoid(JAVA_LONG, JAVA_LONG))
+
+    /** A C predicate every queued datagram matches, so [hConnDgramPurgeOutgoing] drops them all. */
+    @JvmField
+    val purgeEveryDgram: Long =
+        FfmLibrary.upcall(
+            MethodHandles.lookup().findStatic(
+                PurgeEvery::class.java,
+                "matches",
+                MethodType.methodType(Boolean::class.javaPrimitiveType, Long::class.javaPrimitiveType, Long::class.javaPrimitiveType),
+            ),
+            FunctionDescriptor.of(JAVA_BOOLEAN, JAVA_LONG, JAVA_LONG),
+        )
+
+    @JvmField
     val hConnect: MethodHandle =
         FfmLibrary.downcall(
             "quiche_connect",
@@ -222,6 +259,11 @@ internal object ConnCalls {
     val hEarlyDataReason: MethodHandle =
         // uint32_t quiche_conn_early_data_reason(const quiche_conn *conn) — patched-in export
         FfmLibrary.downcall("quiche_conn_early_data_reason", FunctionDescriptor.of(JAVA_INT, JAVA_LONG))
+
+    @JvmField
+    val hResetStreamsOnEarlyDataReject: MethodHandle =
+        // void quiche_conn_reset_streams_on_early_data_reject(quiche_conn *conn) — patched-in export
+        FfmLibrary.downcall("quiche_conn_reset_streams_on_early_data_reject", FunctionDescriptor.ofVoid(JAVA_LONG))
 
     @JvmField
     val hSetHandshakePtoCeiling: MethodHandle =
@@ -286,6 +328,11 @@ internal object ConnCalls {
             "quiche_conn_peer_error",
             FunctionDescriptor.of(JAVA_BOOLEAN, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG),
         )
+
+    @JvmField
+    val hConnPeerCloseFrameType: MethodHandle =
+        // bool quiche_conn_peer_close_frame_type(const quiche_conn *conn, uint64_t *out) — patched-in export
+        FfmLibrary.downcall("quiche_conn_peer_close_frame_type", FunctionDescriptor.of(JAVA_BOOLEAN, JAVA_LONG, JAVA_LONG))
 
     @JvmField
     val hConnLocalError: MethodHandle =
@@ -637,6 +684,10 @@ internal object PathCalls {
     @JvmField
     val hConnActiveScids: MethodHandle = FfmLibrary.downcall("quiche_conn_active_scids", FunctionDescriptor.of(JAVA_LONG, JAVA_LONG))
 
+    // uint64_t quiche_conn_socket_own_ids(const quiche_conn *conn) — patched-in export
+    @JvmField
+    val hConnOwnIds: MethodHandle = FfmLibrary.downcall("quiche_conn_socket_own_ids", FunctionDescriptor.of(JAVA_LONG, JAVA_LONG))
+
     @JvmField
     val hConnSourceIds: MethodHandle = FfmLibrary.downcall("quiche_conn_source_ids", FunctionDescriptor.of(JAVA_LONG, JAVA_LONG))
 
@@ -699,7 +750,7 @@ internal object PathCalls {
     val hPathEventFree: MethodHandle = FfmLibrary.downcall("quiche_path_event_free", FunctionDescriptor.ofVoid(JAVA_LONG))
 }
 
-/** Caller-clock and caller-entropy downcalls of the patched libquiche; deterministic simulation only. */
+/** Clock downcalls of the patched libquiche: the simulation clock and the loop's monotonic pin. */
 internal object SimulationCalls {
     // Caller-clock (RFC §6.1): thread-local virtual clock in the patched libquiche. Simulation-only.
     @JvmField
@@ -712,13 +763,6 @@ internal object SimulationCalls {
     @JvmField
     val hPinMonotonicTimeNanos: MethodHandle =
         FfmLibrary.downcall("quiche_pin_monotonic_time_nanos", FunctionDescriptor.of(JAVA_INT, JAVA_LONG))
-
-    // Caller-entropy: thread-local seeded random stream in the patched libquiche. Simulation-only.
-    @JvmField
-    val hSetThreadRandomState: MethodHandle = FfmLibrary.downcall("quiche_set_thread_random_state", FunctionDescriptor.ofVoid(JAVA_LONG))
-
-    @JvmField
-    val hClearThreadRandomState: MethodHandle = FfmLibrary.downcall("quiche_clear_thread_random_state", FunctionDescriptor.ofVoid())
 }
 
 /** C-runtime downcalls for the caller-owned info structs. */
@@ -733,7 +777,7 @@ internal object LibcCalls {
     // Not `Arena.ofAuto()` fields: an auto arena releases only once the *arena* is unreachable —
     // per-arena, not per-segment — and this singleton is process-wide on purpose (dlclosing libquiche
     // crashes BoringSSL's pthread TLS destructors), so nothing would ever be released: one recv_info
-    // and one send_info per connection, plus one more recv_info per migration, and `SharedQuicheServer`
+    // and one send_info per connection, plus one more recv_info per migration, and the server
     // caches recv_info per unique *peer source address*, so a public endpoint would leak per client
     // address.
     //

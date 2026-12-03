@@ -6,27 +6,43 @@ import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.DecodeException
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.WireSize
-import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.buffer.pool.BufferPool
-import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.socket.TransportConfig
-import com.ditchoom.socket.quic.QuicByteStream
-import com.ditchoom.socket.quic.QuicCloseException
-import com.ditchoom.socket.quic.QuicScope
-import com.ditchoom.socket.quic.QuicStreamException
-import com.ditchoom.socket.quic.QuicStreamId
+import com.ditchoom.socket.http3.codec.CriticalStreamGuard
+import com.ditchoom.socket.http3.codec.CriticalStreamType
+import com.ditchoom.socket.http3.codec.DecoderStreamWrite
+import com.ditchoom.socket.http3.codec.Http3ErrorCode
+import com.ditchoom.socket.http3.codec.Http3Frame
+import com.ditchoom.socket.http3.codec.Http3FrameContext
+import com.ditchoom.socket.http3.codec.Http3ReplaySafety
+import com.ditchoom.socket.http3.codec.Http3ServerRequest
+import com.ditchoom.socket.http3.codec.Http3Setting
+import com.ditchoom.socket.http3.codec.Http3SettingId
+import com.ditchoom.socket.http3.codec.Http3StreamException
+import com.ditchoom.socket.http3.codec.Http3StreamId
+import com.ditchoom.socket.http3.codec.Http3StreamReader
+import com.ditchoom.socket.http3.codec.Http3StreamType
+import com.ditchoom.socket.http3.codec.Http3Violation
+import com.ditchoom.socket.http3.codec.QpackDecoder
+import com.ditchoom.socket.http3.codec.QpackDecoderInstruction
+import com.ditchoom.socket.http3.codec.QpackDecoderStream
+import com.ditchoom.socket.http3.codec.QpackEncoder
+import com.ditchoom.socket.http3.codec.QpackEncoderInstruction
+import com.ditchoom.socket.http3.codec.QpackFieldSectionCodec
+import com.ditchoom.socket.http3.codec.QpackHeaderField
+import com.ditchoom.socket.http3.codec.QpackInstructionReader
+import com.ditchoom.socket.http3.codec.QpackScratchPoolKey
+import com.ditchoom.socket.http3.codec.QpackStream
+import com.ditchoom.socket.http3.codec.rejectIfReservedHttp2Frame
+import com.ditchoom.socket.http3.codec.wireType
+import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicStreamOrigin
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 import kotlin.concurrent.Volatile
 import kotlin.time.Duration
 
@@ -49,29 +65,18 @@ import kotlin.time.Duration
  * support and is unimplemented; the client push API in [Http3Connection.pushes] is independent.
  */
 class Http3ServerConnection internal constructor(
-    private val scope: QuicScope,
+    private val scope: CoroutineScope,
+    private val link: QuicLink,
     private val config: TransportConfig,
     private val qpackCapacity: Long,
     private val onRequest: suspend Http3ServerExchange.() -> Unit,
-    // WebTransport participation (RFC 9220 + RFC 9297). Null disables it; non-null advertises the WT
-    // SETTINGS on the server control stream so clients see [Http3Settings.webTransportSupported].
-    private val webTransport: WebTransportOptions? = null,
-    // Handles incoming Extended CONNECT (`:protocol=webtransport`) requests when [webTransport] is
-    // enabled — accept() or reject() the session inside. Null ⇒ every WebTransport CONNECT is refused.
-    private val onWebTransport: (suspend WebTransportServerExchange.() -> Unit)? = null,
     // Which requests that arrived as 0-RTT run before the handshake is confirmed; the rest wait for it.
     private val replaySafety: Http3ReplaySafety = Http3ReplaySafety.SafeMethods,
 ) {
-    // MultiThreaded: per-stream handler coroutines allocate from this pool concurrently.
-    private val pool = BufferPool(threadingMode = ThreadingMode.MultiThreaded, factory = config.bufferFactory)
+    private val pool = link.pool
 
     // The one place this connection puts bytes on a stream — see Http3StreamWriter.
     private val streamWriter = Http3StreamWriter(pool, config)
-
-    // The per-connection WebTransport engine (session table, stream/datagram demux, capsule protocol).
-    // Null when WebTransport was not enabled for this server.
-    private val webTransportMux: WebTransportMux? =
-        if (webTransport != null) WebTransportMux(scope, pool, config) else null
 
     // Declared before [serverDecoder] because that initializer takes it. Reads `qpackDecoderStream`
     // (assigned later, when the uni stream opens) only inside `write`, which cannot run until the
@@ -86,8 +91,8 @@ class Http3ServerConnection internal constructor(
 
     @Volatile
     private var serverEncoder: QpackEncoder? = null
-    private var qpackEncoderStream: QuicByteStream? = null
-    private var qpackDecoderStream: QuicByteStream? = null
+    private var qpackEncoderStream: H3Stream? = null
+    private var qpackDecoderStream: H3Stream? = null
     private val encoderStreamWriteMutex = Mutex()
     // No decoderStreamWriteMutex: [decoderAcks] owns that stream's lock. See [QpackDecoderStream].
 
@@ -114,61 +119,68 @@ class Http3ServerConnection internal constructor(
     @Volatile
     private var connectionError: Http3StreamException? = null
 
-    /** Run the HTTP/3 server role over [scope] (one accepted QUIC connection). Returns when it closes. */
-    suspend fun serve() {
-        writeControlStreamHeader(scope.openUniStream())
-        if (qpackCapacity > 0) {
-            qpackEncoderStream = scope.openUniStream().also { writeStreamType(it, Http3StreamType.QPACK_ENCODER) }
-            qpackDecoderStream = scope.openUniStream().also { writeStreamType(it, Http3StreamType.QPACK_DECODER) }
-        }
-        // WebTransport datagram demux (RFC 9297): a no-op when QUIC datagrams aren't enabled.
-        webTransportMux?.startDatagramLoop()
-        servePeerStreams()
-    }
-
-    /** [serve]'s router: one launched handler per client-initiated stream, for the connection's life. */
-    private suspend fun servePeerStreams() {
-        scope.streams().collect { stream ->
-            scope.launch {
-                try {
-                    // A connection this server has already aborted (RFC 9114 §8) serves nothing more. The
-                    // CONNECTION_CLOSE is what ends the connection, but until the peer has acted on it
-                    // streams keep arriving, and taking one would mean decoding it against QPACK state we
-                    // have already declared broken — a request whose field section references the dynamic
-                    // table then blocks on a Required Insert Count nothing will ever raise, and the client
-                    // waits for a response that cannot come. Answer with the connection's own code
-                    // instead, so the failure the client sees is the one that actually happened.
-                    connectionError?.let { return@launch stream.resetQuietly(it.errorCode) }
-                    if (stream.streamId.isUnidirectional) handleUniStream(stream) else handleRequest(stream)
-                } catch (_: Http3StreamException) {
-                    // A single stream failing must not take the connection down.
-                } catch (_: QuicStreamException) {
-                    // Peer STOP_SENDING / RESET_STREAM on this one stream (e.g. a client cancelling a
-                    // request mid-response) — stream-scoped; the connection keeps serving other streams.
-                } catch (_: QuicCloseException) {
-                    // The connection ended under this stream's handler — a read parked on a stream the
-                    // client never finished reports the close, not end-of-stream. That is the connection's
-                    // lifetime finishing: [serve] observes it through the streams flow completing. Escaping
-                    // [scope]'s supervisor would report it as an uncaught failure instead.
-                }
+    /**
+     * Runs the HTTP/3 server role over its connection, and returns how the connection ended once it has. A connection
+     * that ends before the server's own streams are open (a client that closed right after its handshake) ends the
+     * role as any end does.
+     */
+    suspend fun serve(): QuicConnectionEnd {
+        try {
+            writeControlStreamHeader(link.openUniStream())
+            if (qpackCapacity > 0) {
+                qpackEncoderStream = link.openUniStream().also { writeStreamType(it, Http3StreamType.QPACK_ENCODER) }
+                qpackDecoderStream = link.openUniStream().also { writeStreamType(it, Http3StreamType.QPACK_DECODER) }
+            }
+        } catch (e: Http3TransportException) {
+            when (e.failure) {
+                is Http3TransportFailure.ConnectionEnded -> return e.failure.end
+                is Http3TransportFailure.PeerStopped,
+                is Http3TransportFailure.ReadDeadlinePassed,
+                is Http3TransportFailure.WriteDeadlinePassed,
+                Http3TransportFailure.OpenDeadlinePassed,
+                is Http3TransportFailure.ReadingStopped,
+                is Http3TransportFailure.ReadRefused,
+                is Http3TransportFailure.SenderBusy,
+                -> throw e
             }
         }
+        return link.handleStreams { stream -> serveStream(stream) }
     }
 
-    private suspend fun handleUniStream(stream: QuicByteStream) {
-        // Read at once even when it arrived as 0-RTT: the control and QPACK streams carry this connection's
-        // own state, which an early request's field section may need, and a WebTransport stream reaches
-        // no application until its session's CONNECT — never replay-safe — has been accepted.
-        stream.markReplaySafe()
-        val processor = StreamProcessor.create(pool, ByteOrder.BIG_ENDIAN)
-        // A peer-initiated unidirectional WebTransport stream outlives this call — the mux owns the
-        // processor + stream lifetime, so the generic finally must not release the processor.
-        var muxOwnsStream = false
+    /** One client-initiated stream, for its life: a request on a bidirectional stream, else a unidirectional one. */
+    private suspend fun serveStream(stream: H3Stream) {
         try {
-            when (readStreamType(stream, processor)) {
+            // A connection this server has already aborted (RFC 9114 §8) serves nothing more. The
+            // CONNECTION_CLOSE is what ends the connection, but until the peer has acted on it
+            // streams keep arriving, and taking one would mean decoding it against QPACK state we
+            // have already declared broken — a request whose field section references the dynamic
+            // table then blocks on a Required Insert Count nothing will ever raise, and the client
+            // waits for a response that cannot come. Answer with the connection's own code
+            // instead, so the failure the client sees is the one that actually happened.
+            connectionError?.let { return stream.resetQuietly(it.errorCode) }
+            if (stream.streamId.isUnidirectional) handleUniStream(stream) else handleRequest(stream)
+        } catch (_: Http3StreamException) {
+            // A single stream failing must not take the connection down.
+        } catch (_: Http3TransportException) {
+            // The client stopped this one stream (a request cancelled mid-response), or the connection
+            // ended under its handler: the stream's or the connection's own end, never the connection's
+            // failure. [serve] observes the end when every handler has returned.
+        }
+    }
+
+    private suspend fun handleUniStream(stream: H3Stream) {
+        // Read at once even when it arrived as 0-RTT: the control and QPACK streams carry this connection's
+        // own state, which an early request's field section may need.
+        stream.markReplaySafe()
+        // The type prefix and a control stream's frames are read in place by one reader; what it leaves stays with the
+        // stream for the QPACK readers, which join chunks in the processor.
+        val frames = Http3StreamReader(stream)
+        val processor = StreamProcessor.create(pool, ByteOrder.BIG_ENDIAN)
+        try {
+            when (readStreamType(stream, frames)) {
                 Http3StreamType.CONTROL ->
                     claimCriticalStream(CriticalStreamType.CONTROL) {
-                        handleControl(Http3StreamReader(stream, processor))
+                        handleControl(frames)
                     }
                 // The client's QPACK encoder stream drives our decoder's dynamic table (RFC 9204 §4.3).
                 Http3StreamType.QPACK_ENCODER ->
@@ -185,16 +197,12 @@ class Http3ServerConnection internal constructor(
                             drainCriticalStream(stream, CriticalStreamType.QPACK_DECODER)
                         }
                     }
-                // A peer-initiated unidirectional WebTransport stream (draft-ietf-webtrans-http3 §4.1).
-                WebTransportWire.WT_UNI_STREAM_TYPE ->
-                    webTransportMux?.let {
-                        muxOwnsStream = true
-                        it.acceptIncomingUni(stream, processor)
-                    } ?: drain(stream)
+                // Reserved/GREASE streams, and WebTransport's, which this release does not serve.
                 else -> drain(stream)
             }
         } finally {
-            if (!muxOwnsStream) processor.release()
+            frames.release()
+            processor.release()
         }
     }
 
@@ -211,15 +219,14 @@ class Http3ServerConnection internal constructor(
      * that line, bound nothing.
      */
     private suspend fun readStreamType(
-        stream: QuicByteStream,
-        processor: StreamProcessor,
+        stream: H3Stream,
+        frames: Http3StreamReader,
     ): Long =
         try {
-            Http3StreamReader(stream, processor).nextVarInt(config.readPolicy.toDeadline())
-        } catch (e: TimeoutCancellationException) {
-            // BEFORE any CancellationException handling — see handleRequest. abandonStalledStream checks the
-            // job first, so a parent's withTimeout cancelling us is rethrown as the cancellation it is.
-            throw abandonStalledStream(stream, config.readPolicy.toDeadline(), e)
+            frames.nextVarInt(config.readPolicy.toDeadline())
+        } catch (e: Http3TransportException) {
+            abandonIfStalled(stream, config.readPolicy.toDeadline(), e)
+            throw e
         }
 
     /**
@@ -227,7 +234,7 @@ class Http3ServerConnection internal constructor(
      * the server's counterpart of [Http3Connection.readPeerEncoderInstructions].
      */
     private suspend fun readClientEncoderInstructions(
-        stream: QuicByteStream,
+        stream: H3Stream,
         processor: StreamProcessor,
         decoder: QpackDecoder,
     ) = readCriticalQpackStream(QpackStream.ENCODER) {
@@ -257,7 +264,7 @@ class Http3ServerConnection internal constructor(
      * server's counterpart of [Http3Connection.readPeerDecoderInstructions].
      */
     private suspend fun readClientDecoderInstructions(
-        stream: QuicByteStream,
+        stream: H3Stream,
         processor: StreamProcessor,
     ) = readCriticalQpackStream(QpackStream.DECODER) {
         val reader = QpackInstructionReader.decoder(stream, processor)
@@ -297,23 +304,22 @@ class Http3ServerConnection internal constructor(
     ) {
         try {
             body()
-        } catch (e: TimeoutCancellationException) {
-            // BEFORE any CancellationException handling — TimeoutCancellation IS a CancellationException,
-            // and serve()'s `launch` child completing with one is cancelled rather than failed, so the
-            // parent is never told: the pump would vanish, nothing logged, and the decoder's table desync
-            // from the client's encoder. Note a generic `catch (t: Throwable)` would not help — the
-            // cancellation arm claims it first.
-            //
-            // Unreachable while the pumps read with no deadline, and deliberately kept anyway: if a
-            // deadline ever reaches this loop again, a critical QPACK stream dying must be a typed
-            // connection abort (RFC 9204 §4.2) rather than something the connection survives blind.
-            //
-            // But not on the type alone: a parent's withTimeout cancels this child WITH its own
-            // TimeoutCancellationException, and aborting on that would send QPACK_*_STREAM_ERROR to a
-            // client that did nothing wrong. The job tells them apart — a read deadline leaves this
-            // coroutine active, a cancellation does not, and that one stays the cancellation it is.
-            currentCoroutineContext().ensureActive()
-            abortConnection(Http3StreamException(Http3Violation.QpackPumpDeadlineExpired(qpackStream, e)))
+        } catch (e: Http3TransportException) {
+            // A pump reads with no deadline, so none can pass; were one to reach this loop, a critical QPACK stream
+            // dying must be a typed connection abort (RFC 9204 §4.2), not something the connection survives blind.
+            // The connection ending, or the client stopping the stream, is [serveStream]'s to take.
+            when (e.failure) {
+                is Http3TransportFailure.ReadDeadlinePassed ->
+                    abortConnection(Http3StreamException(Http3Violation.QpackPumpDeadlineExpired(qpackStream, e)))
+                is Http3TransportFailure.ConnectionEnded,
+                is Http3TransportFailure.PeerStopped,
+                is Http3TransportFailure.WriteDeadlinePassed,
+                Http3TransportFailure.OpenDeadlinePassed,
+                is Http3TransportFailure.ReadingStopped,
+                is Http3TransportFailure.ReadRefused,
+                is Http3TransportFailure.SenderBusy,
+                -> throw e
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Http3StreamException) {
@@ -362,7 +368,7 @@ class Http3ServerConnection internal constructor(
             }
         } catch (e: CancellationException) {
             throw e
-        } catch (e: QuicCloseException) {
+        } catch (e: Http3TransportException) {
             // The connection ended with the control stream still open — the connection's close, not a
             // control-stream violation. [servePeerStreams] ends this reader.
             throw e
@@ -445,8 +451,8 @@ class Http3ServerConnection internal constructor(
      * same reason [claimCriticalStream] aborts. Not [abandonStalledStream] either: nothing stalled, and
      * STOP_SENDING is meaningless on a stream the client has already closed.
      *
-     * The connection ending under the reader never reaches here: that read throws the connection's
-     * [QuicCloseException], which [servePeerStreams] takes as the connection's end (see
+     * The connection ending under the reader never reaches here: that read raises the connection's end
+     * as an [Http3TransportException], which [serveStream] takes as the connection's end (see
      * [CriticalStreamGuard.peerClosed]).
      */
     private suspend fun criticalStreamClosed(type: CriticalStreamType) {
@@ -456,7 +462,7 @@ class Http3ServerConnection internal constructor(
     /**
      * Record a fatal connection-level violation (RFC 9114 §8) and close the connection exactly once,
      * sending a CONNECTION_CLOSE carrying [Http3StreamException.errorCode] as the application error code
-     * ([QuicScope.closeWithError]). Idempotent — a second violation, or a close that fails because the
+     * ([QuicLink.closeWithError]). Idempotent — a second violation, or a close that fails because the
      * connection is already gone, is ignored.
      */
     private suspend fun abortConnection(error: Http3StreamException) {
@@ -465,7 +471,7 @@ class Http3ServerConnection internal constructor(
             connectionError = error
         }
         try {
-            scope.closeWithError(error.errorCode)
+            link.closeWithError(error.errorCode)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Throwable) {
@@ -475,36 +481,20 @@ class Http3ServerConnection internal constructor(
     }
 
     /** Read one request off a client bidi [stream], run [onRequest], then drain the body + FIN. */
-    private suspend fun handleRequest(stream: QuicByteStream) {
+    private suspend fun handleRequest(stream: H3Stream) {
         // An early request's HEADERS are read at once — whether it may run before the handshake is
         // confirmed depends on what they say ([replaySafety]); what runs on it is held below until then.
         stream.markReplaySafe()
-        // Explicit processor so a WebTransport bidirectional stream's buffered prefix can be handed to
-        // the mux (Http3StreamReader.create would hide the processor).
-        val processor = StreamProcessor.create(pool, ByteOrder.BIG_ENDIAN)
-        val reader = Http3StreamReader(stream, processor)
-        // An accepted WebTransport session (CONNECT stream) or a demultiplexed WebTransport bidirectional
-        // stream keeps the reader/processor alive past this call, so the generic finally must not release it.
-        var handlerOwnsReader = false
+        val reader = Http3StreamReader(stream)
         try {
-            // A peer-initiated WebTransport bidirectional stream (draft-ietf-webtrans-http3 §4.2) starts
-            // with the 0x41 signal, not a HEADERS frame — demultiplex it before request parsing.
-            val mux = webTransportMux
-            if (mux != null &&
-                reader.peekVarInt(config.readPolicy.toDeadline()) == WebTransportWire.WT_BIDI_STREAM_SIGNAL
-            ) {
-                handlerOwnsReader = true
-                mux.acceptIncomingBidi(stream, processor)
-                return
-            }
             val first = readRequestHeaders(reader)
-            val streamId = stream.streamId
+            val streamId = stream.streamId.toHttp3StreamId()
             val fields = decodeSection(first.encodedFieldSection, streamId)
-            // Extended CONNECT (RFC 9220): a CONNECT carrying `:protocol` is routed to WebTransport,
-            // not the normal request handler.
+            // Extended CONNECT (RFC 9220): this server advertises no SETTINGS_ENABLE_CONNECT_PROTOCOL, and
+            // serves no protocol over CONNECT, WebTransport included: it answers 501 and ends the stream.
             if (pseudoOrNull(fields, ":method") == "CONNECT" && pseudoOrNull(fields, ":protocol") != null) {
                 awaitHandshakeConfirmed(stream)
-                handlerOwnsReader = handleWebTransport(stream, reader, fields)
+                refuseExtendedConnect(stream)
                 return
             }
             val request =
@@ -520,7 +510,7 @@ class Http3ServerConnection internal constructor(
                     decodeFields = { decodeSection(it, streamId) },
                 )
             val response =
-                Http3ServerResponse(stream, pool, config, streamId) { sectionFields, sid -> encodeSection(sectionFields, sid) }
+                Http3ServerResponse(stream, pool, config) { sectionFields -> encodeSection(sectionFields, streamId) }
             val exchange =
                 Http3ServerExchange(request, response) { spec, respond -> pushResource(stream, spec, respond) }
             if (!replaySafety.isReplaySafe(request)) awaitHandshakeConfirmed(stream)
@@ -543,37 +533,27 @@ class Http3ServerConnection internal constructor(
                 }
                 runCatching { response.finish() }
             }
-        } catch (e: TimeoutCancellationException) {
-            // BEFORE the CancellationException arm, which would otherwise claim it: TimeoutCancellation IS
-            // a CancellationException, and serve()'s `launch` child completing with one is cancelled
-            // rather than failed. So the WebTransport peek above, or readRequestHeaders waiting for
-            // HEADERS that never come, expiring would make this child vanish with the reader released and
-            // nothing else: no name, nothing told to the client, its half of the stream open until the
-            // connection ends. The deadline itself is right — a client that opens a
-            // stream and says nothing must not be waited on forever (unlike the idle-by-design QPACK pumps)
-            // — so it stays; this arm gives its expiry a name and tells the client (RESET_STREAM +
-            // STOP_SENDING carrying H3_REQUEST_CANCELLED, RFC 9114 §4.1.1). One stream's stall is not the
-            // connection's: swallow, exactly as serve() does for a stream error.
-            //
-            // Not on the type alone: a parent's withTimeout cancels this child WITH its own
-            // TimeoutCancellationException. abandonStalledStream checks the job first and rethrows a
-            // cancellation as the cancellation it is.
-            abandonStalledStream(stream, config.readPolicy.toDeadline(), e)
+        } catch (e: Http3TransportException) {
+            // readRequestHeaders waiting for HEADERS that never come: a client that opens a stream and says
+            // nothing must not be waited on forever. The stall is named and told to the client (RESET_STREAM +
+            // STOP_SENDING carrying H3_REQUEST_CANCELLED, RFC 9114 §4.1.1); one stream's stall is not the
+            // connection's. Any other transport failure is the stream's or the connection's own end.
+            abandonIfStalled(stream, config.readPolicy.toDeadline(), e)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Http3StreamException) {
             reactToRequestError(stream, e)
             throw e
         } finally {
-            if (!handlerOwnsReader) reader.release()
+            reader.release()
         }
     }
 
     /**
-     * Hold a request that arrived as 0-RTT until the handshake is confirmed (RFC 8470 §3); throws the
-     * connection's [QuicCloseException] if the handshake fails instead.
+     * Hold a request that arrived as 0-RTT until the handshake is confirmed (RFC 8470 §3); raises the
+     * connection's end if the handshake fails instead.
      */
-    private suspend fun awaitHandshakeConfirmed(stream: QuicByteStream) {
+    private suspend fun awaitHandshakeConfirmed(stream: H3Stream) {
         when (val origin = stream.origin) {
             QuicStreamOrigin.Confirmed -> Unit
             is QuicStreamOrigin.Early -> origin.awaitConfirmation()
@@ -602,89 +582,14 @@ class Http3ServerConnection internal constructor(
         }
     }
 
-    /**
-     * Handle an Extended CONNECT for WebTransport (RFC 9220): refuse unless WebTransport is enabled,
-     * the registered [onWebTransport] handler accepts it, and the session limit isn't exceeded.
-     * Returns true if a session was accepted (the caller must keep the stream reader alive); false
-     * if the CONNECT was rejected (a response was sent and the reader can be released).
-     */
-    private suspend fun handleWebTransport(
-        stream: QuicByteStream,
-        reader: Http3StreamReader,
-        fields: List<QpackHeaderField>,
-    ): Boolean {
-        val handler = onWebTransport
-        val limit = webTransport?.maxSessions ?: 0L
-        if (handler == null || limit <= 0 || pseudoOrNull(fields, ":protocol") != WEBTRANSPORT_PROTOCOL) {
-            sendWebTransportResponse(stream, 501, fin = true)
-            return false
-        }
-        if ((webTransportMux?.activeCount()?.toLong() ?: 0L) >= limit) {
-            // RFC 9220: refuse beyond the advertised WEBTRANSPORT_MAX_SESSIONS.
-            sendWebTransportResponse(stream, 429, fin = true)
-            return false
-        }
-        var acceptedSession: WebTransportSession? = null
-        var decided = false
-        val exchange =
-            WebTransportServerExchange(
-                authority = pseudoOrNull(fields, ":authority") ?: "",
-                path = pseudoOrNull(fields, ":path") ?: "",
-                headers = fields.filterNot { it.name.startsWith(":") },
-                doAccept = {
-                    decided = true
-                    acceptWebTransport(stream, reader).also { acceptedSession = it }
-                },
-                doReject = { status ->
-                    decided = true
-                    sendWebTransportResponse(stream, status, fin = true)
-                },
-            )
+    /** Answers an Extended CONNECT with `501` and ends the stream's sending direction with the response. */
+    private suspend fun refuseExtendedConnect(stream: H3Stream) {
+        val section = encodeSection(listOf(QpackHeaderField(":status", "501")), stream.streamId.toHttp3StreamId())
         try {
-            handler.invoke(exchange)
-        } finally {
-            // A handler that returns without deciding implicitly rejects.
-            if (!decided) runCatching { sendWebTransportResponse(stream, 404, fin = true) }
-        }
-        return acceptedSession != null
-    }
-
-    /** Accept a WebTransport session: register it, then send 200 (no FIN — the CONNECT stream stays open). */
-    private suspend fun acceptWebTransport(
-        stream: QuicByteStream,
-        reader: Http3StreamReader,
-    ): WebTransportSession {
-        val mux = webTransportMux ?: error("WebTransport accepted without an enabled mux")
-        // Table the session BEFORE the 200 can be observed by the client. The client may open a
-        // WebTransport stream the instant it sees the 200 (draft-ietf-webtrans-http3 §4.2); if that
-        // stream reaches our demux before the session is registered, the demux treats it as orphaned and
-        // resets it. Registering first makes the session visible no later than the response itself.
-        val pending = mux.register(stream)
-        try {
-            sendWebTransportResponse(stream, 200, fin = false)
-        } catch (e: Throwable) {
-            // The CONNECT response never reached the peer — untable the half-open session.
-            withContext(NonCancellable) { pending.abandon() }
-            throw e
-        }
-        // The CONNECT stream stays open; its capsule loop owns the reader and ends the session on FIN
-        // or a WT_CLOSE_SESSION capsule.
-        return pending.establish(reader)
-    }
-
-    /** Send a CONNECT response carrying just `:status`; [fin] half-closes the send side (reject path). */
-    private suspend fun sendWebTransportResponse(
-        stream: QuicByteStream,
-        status: Int,
-        fin: Boolean,
-    ) {
-        val section = encodeSection(listOf(QpackHeaderField(":status", status.toString())), stream.streamId)
-        try {
-            writeFrame(stream, Http3Frame.Headers(section))
+            streamWriter.writeFinalFrame(stream, Http3Frame.Headers(section))
         } finally {
             section.freeIfNeeded()
         }
-        if (fin) stream.shutdownSend()
     }
 
     /**
@@ -698,7 +603,7 @@ class Http3ServerConnection internal constructor(
      * Best-effort — a failure because the stream/connection is already gone is ignored.
      */
     private suspend fun reactToRequestError(
-        stream: QuicByteStream,
+        stream: H3Stream,
         error: Http3StreamException,
     ) {
         try {
@@ -719,7 +624,7 @@ class Http3ServerConnection internal constructor(
     /** Encode a field section through the dynamic encoder (when present) or the static codec. */
     private suspend fun encodeSection(
         fields: List<QpackHeaderField>,
-        streamId: QuicStreamId,
+        streamId: Http3StreamId,
     ): ReadBuffer {
         val encoder = serverEncoder
         return if (encoder != null) {
@@ -736,7 +641,7 @@ class Http3ServerConnection internal constructor(
     /** Decode a field section through the dynamic decoder (when present) or the static codec. */
     private suspend fun decodeSection(
         section: ReadBuffer,
-        streamId: QuicStreamId,
+        streamId: Http3StreamId,
     ): List<QpackHeaderField> {
         val decoder = serverDecoder
         return if (decoder != null) {
@@ -770,7 +675,7 @@ class Http3ServerConnection internal constructor(
      * concurrent push bodies and the main response share the dynamic encoder safely.
      */
     private suspend fun pushResource(
-        requestStream: QuicByteStream,
+        requestStream: H3Stream,
         spec: PushPromiseSpec,
         respond: suspend Http3ServerResponse.() -> Unit,
     ): Boolean {
@@ -788,7 +693,7 @@ class Http3ServerConnection internal constructor(
                 addAll(spec.promisedHeaders)
             }
         // PUSH_PROMISE rides the request stream; its field section uses that stream's QPACK context.
-        val section = encodeSection(promiseFields, requestStream.streamId)
+        val section = encodeSection(promiseFields, requestStream.streamId.toHttp3StreamId())
         try {
             writeFrame(requestStream, Http3Frame.PushPromise(pushId, section))
         } catch (e: CancellationException) {
@@ -801,10 +706,10 @@ class Http3ServerConnection internal constructor(
 
         scope.launch {
             try {
-                val pushStream = scope.openUniStream()
+                val pushStream = link.openUniStream()
                 writePushStreamHeader(pushStream, pushId)
                 val pushResponse =
-                    Http3ServerResponse(pushStream, pool, config, pushStream.streamId) { fields, sid -> encodeSection(fields, sid) }
+                    Http3ServerResponse(pushStream, pool, config) { fields -> encodeSection(fields, pushStream.streamId.toHttp3StreamId()) }
                 pushResponse.respond()
                 pushResponse.finish()
             } catch (e: CancellationException) {
@@ -818,7 +723,7 @@ class Http3ServerConnection internal constructor(
 
     /** Push stream header (RFC 9114 §4.6): the `0x01` stream-type prefix followed by the Push ID. */
     private suspend fun writePushStreamHeader(
-        stream: QuicByteStream,
+        stream: H3Stream,
         pushId: Long,
     ) {
         streamWriter.writeVarInts(stream, Http3StreamType.PUSH, pushId)
@@ -826,25 +731,24 @@ class Http3ServerConnection internal constructor(
 
     /** Encode [frame] into a pooled buffer and write the whole frame to [stream]. */
     private suspend fun writeFrame(
-        stream: QuicByteStream,
+        stream: H3Stream,
         frame: Http3Frame,
     ) = streamWriter.writeFrame(stream, frame)
 
     /** Control stream: the type prefix `0x00` immediately followed by the SETTINGS frame. */
-    private suspend fun writeControlStreamHeader(control: QuicByteStream) {
+    private suspend fun writeControlStreamHeader(control: H3Stream) {
         val entries =
             mutableListOf(
                 Http3Setting(Http3SettingId.QPACK_MAX_TABLE_CAPACITY, qpackCapacity),
                 Http3Setting(Http3SettingId.QPACK_BLOCKED_STREAMS, if (qpackCapacity > 0) BLOCKED_STREAMS else 0L),
             )
-        webTransport?.let { entries += webTransportSettings(it) }
         val settings = Http3Frame.Settings(entries)
         streamWriter.writeVarInts(control, Http3StreamType.CONTROL)
         streamWriter.writeFrame(control, settings)
     }
 
     private suspend fun writeStreamType(
-        stream: QuicByteStream,
+        stream: H3Stream,
         type: Long,
     ) = streamWriter.writeVarInts(stream, type)
 
@@ -874,10 +778,9 @@ class Http3ServerConnection internal constructor(
      * *by design*. A conformant client opens both QPACK streams whatever capacity either side advertised
      * (RFC 9204 §4.2) and, having advertised `QPACK_MAX_TABLE_CAPACITY: 0`, then never sends an
      * instruction on them; a reserved stream may carry nothing at all. Under
-     * [TransportConfig.readPolicy] that ordinary silence would expire as a `TimeoutCancellationException`,
-     * which — being a `CancellationException` — completes [serve]'s `launch` child as *cancelled rather
-     * than failed*: the drain would vanish with nothing logged, and the window it exists to keep open
-     * would fill and stay full. Liveness here belongs to the connection's idle timeout.
+     * [TransportConfig.readPolicy] that ordinary silence would pass the read's deadline, the drain would
+     * end, and the window it exists to keep open would fill and stay full. Liveness here belongs to the
+     * connection's idle timeout.
      *
      * Ending is therefore the client's to decide, and a FIN or a RESET_STREAM returns normally. Note this
      * is deliberately **not** [abandonStalledStream]'s arm — that names a stall and sends STOP_SENDING,
@@ -889,14 +792,7 @@ class Http3ServerConnection internal constructor(
      * reaching this function directly — GREASE, a reserved type, WebTransport with WebTransport disabled —
      * really may end whenever the client likes.
      */
-    private suspend fun drain(stream: QuicByteStream) {
-        while (true) {
-            when (val result = stream.read(Duration.INFINITE)) {
-                is ReadResult.Data -> result.buffer.freeIfNeeded()
-                ReadResult.End, ReadResult.Reset -> return
-            }
-        }
-    }
+    private suspend fun drain(stream: H3Stream) = stream.discardToEnd(Duration.INFINITE)
 
     /**
      * [drain] a stream that is **critical** — a QPACK instruction stream on a static-only server, where
@@ -918,7 +814,7 @@ class Http3ServerConnection internal constructor(
      * come out of [drain] the same way and both land here.
      */
     private suspend fun drainCriticalStream(
-        stream: QuicByteStream,
+        stream: H3Stream,
         type: CriticalStreamType,
     ) {
         drain(stream)

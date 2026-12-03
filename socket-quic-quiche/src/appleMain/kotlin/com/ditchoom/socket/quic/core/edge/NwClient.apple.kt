@@ -5,13 +5,17 @@ import com.ditchoom.socket.quic.NetworkRefusal
 import com.ditchoom.socket.quic.NwConnection
 import com.ditchoom.socket.quic.NwCreated
 import com.ditchoom.socket.quic.PathKey
+import com.ditchoom.socket.quic.QuicAccessDenial
 import com.ditchoom.socket.quic.QuicCloseCircumstance
 import com.ditchoom.socket.quic.core.ready.PollHandle
 import com.ditchoom.socket.quic.core.ready.SocketRef
+import com.ditchoom.socket.quic.core.ready.SocketRefs
 import com.ditchoom.socket.quic.core.udp.NwIo
 import com.ditchoom.socket.quic.core.udp.NwLife
 import com.ditchoom.socket.quic.core.udp.NwSettled
 import com.ditchoom.socket.quic.core.udp.NwVerdict
+import com.ditchoom.socket.quic.core.udp.NwWithheld
+import com.ditchoom.socket.quic.core.udp.nwInterface
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 
@@ -37,28 +41,16 @@ internal actual class NwSocket(
 internal actual suspend fun NwConnector.connect(
     host: String,
     port: Int,
+    pin: FirstPin,
 ): StackSocket.Network {
     val connection =
-        when (val created = NwConnection.create(host, port)) {
+        when (val created = NwConnection.create(host, port, pin.socketPin().nwInterface())) {
             is NwCreated.Created -> created.connection
             is NwCreated.Refused ->
                 raise(Raised.NetworkRefused(NetworkRefusal(NetworkErrorDomain.Unreported, 0)), QuicCloseCircumstance.HandshakeFailed)
         }
     val life = NwLife()
-    val verdict =
-        suspendCancellableCoroutine { waiting ->
-            connection.start { state, domain, code, path ->
-                when (val settled = life.changed(state, domain, code, path)) {
-                    is NwSettled.First -> waiting.resume(settled.verdict)
-                    is NwSettled.Not -> Unit
-                }
-            }
-            waiting.invokeOnCancellation {
-                life.cancelled()
-                connection.cancel()
-            }
-        }
-    return when (verdict) {
+    return when (val verdict = connection.verdict(life)) {
         is NwVerdict.Ready -> {
             val wildcard = PathKey(4, 0, 0L, 0L)
             val peer = connection.remote(wildcard)
@@ -66,10 +58,39 @@ internal actual suspend fun NwConnector.connect(
         }
         is NwVerdict.Refused -> {
             connection.cancel()
-            raise(Raised.NetworkRefused(verdict.refusal), QuicCloseCircumstance.HandshakeFailed)
+            when (val withheld = verdict.withheld) {
+                is NwWithheld.Access ->
+                    raise(Raised.AccessDenied(QuicAccessDenial.AppleSettings(withheld.access)), QuicCloseCircumstance.HandshakeFailed)
+                is NwWithheld.None -> raise(pin.nwRefused(verdict.refusal), QuicCloseCircumstance.HandshakeFailed)
+            }
         }
     }
 }
+
+/**
+ * Starts this connection and suspends until Network.framework says it is ready or refuses it, as [life] records. A
+ * caller's cancellation cancels the connection.
+ */
+internal suspend fun NwConnection.verdict(life: NwLife): NwVerdict =
+    suspendCancellableCoroutine { waiting ->
+        start { change ->
+            when (val settled = life.changed(change)) {
+                is NwSettled.First -> waiting.resume(settled.verdict)
+                is NwSettled.Not -> Unit
+            }
+        }
+        waiting.invokeOnCancellation {
+            life.cancelled()
+            cancel()
+        }
+    }
+
+/** A connection Network.framework refused for [refusal]: under a pin, the radio offering no path. */
+private fun FirstPin.nwRefused(refusal: NetworkRefusal): Raised =
+    when (this) {
+        is FirstPin.Default -> Raised.NetworkRefused(refusal)
+        is FirstPin.Radio -> noPath(refusal)
+    }
 
 internal actual fun closeNwSocket(socket: NwSocket) {
     socket.life.cancelled()
@@ -82,5 +103,5 @@ internal actual fun nwSocketIo(
 ): SocketIo {
     val io = with(socket.socket) { NwIo(connection, life, peer, host, port, wake) }
     io.start()
-    return SocketIo(io, SocketRef { PollHandle.NotPolled })
+    return SocketIo(io, SocketRefs(SocketRef { PollHandle.NotPolled }, SocketRef { PollHandle.NotPolled }))
 }

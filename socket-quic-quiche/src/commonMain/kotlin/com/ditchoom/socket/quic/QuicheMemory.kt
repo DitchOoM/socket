@@ -1,11 +1,10 @@
 package com.ditchoom.socket.quic
 
 import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.nativeMemoryAccess
 
 /**
- * The native memory one [QuicheCmd] lends to quiche — the address quiche reads or writes, **bound to
+ * The native memory one call lends to quiche — the address quiche reads or writes, **bound to
  * the object whose reachability keeps that memory mapped**.
  *
  * ## Why an address alone is not enough
@@ -79,7 +78,7 @@ sealed interface QuicheMemory {
      * `ByteBuffer` holding its `Cleaner`, a Kotlin/Native buffer holding its `nativeHeap` allocation)
      * and this type must not care which.
      */
-    class Borrowed(
+    data class Borrowed(
         override val address: Long,
         private val owner: Any,
     ) : QuicheMemory {
@@ -98,21 +97,17 @@ sealed interface QuicheMemory {
 internal expect fun reachabilityFence(owner: Any)
 
 /**
- * The memory a buffer the **driver** allocated for itself lends to quiche — the UDP send buffer,
- * packet buffers from the receive pool, the stream-read pool, sockaddr / CID / token scratch.
+ * The raw address of a buffer the **driver** allocated for itself — the UDP send buffer, packet
+ * buffers from the receive pool, sockaddr / CID / token scratch, the stream-read pool.
  *
- * Mirrors [driverOwnedNativeAddress]'s invariant: every factory a driver is built from passed
- * `TransportConfig.quicBufferFactory()`'s `requireNativeMemory()` probe at setup, so a buffer with no
- * native memory here is a broken invariant, never a caller's mistake.
+ * Every factory a driver is built from passed `TransportConfig.quicBufferFactory()`'s
+ * `requireNativeMemory()` probe at setup, so a `null` here is a broken invariant — a factory that
+ * answered the probe natively and then handed out a heap buffer — never a caller's mistake. Hence
+ * [checkNotNull] with the invariant spelled out, in contrast to the typed
+ * [QuicNativeMemoryRequiredException] that a public write gives a **caller-fed** buffer; every other site is on memory the core allocated.
  */
-internal fun PlatformBuffer.driverOwnedMemory(): QuicheMemory = QuicheMemory.Borrowed(driverOwnedNativeAddress(), this)
-
-/**
- * The memory a **caller-fed** buffer lends to quiche, starting at the buffer's current position.
- *
- * Returns `null` when the buffer has no native memory, so the two public write paths
- * ([DriverStreamAdapter.streamWrite] and [DriverDatagramAdapter.send]) can raise the typed
- * [QuicNativeMemoryRequiredException] they already owe a caller instead of a bare NPE.
- */
-internal fun ReadBuffer.callerFedMemory(): QuicheMemory? =
-    nativeMemoryAccess?.let { QuicheMemory.Borrowed(it.nativeAddress + position(), this) }
+internal fun PlatformBuffer.driverOwnedNativeAddress(): Long =
+    checkNotNull(nativeMemoryAccess) {
+        "driver-owned ${this::class.simpleName} has no native memory: the connection's BufferFactory " +
+            "passed requireNativeMemory() at setup and then allocated a heap buffer — a factory that lies to the probe"
+    }.nativeAddress

@@ -21,11 +21,15 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.flow.ReadPolicy
+import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.CellularStandby
 import com.ditchoom.socket.NetworkMonitor
+import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.installAndroidApplicationContext
 import com.ditchoom.socket.quic.trace.QlogBudget
+import com.ditchoom.socket.quic.trace.QlogDeclaration
 import com.ditchoom.socket.quic.trace.QlogDirectory
 import com.ditchoom.socket.quic.trace.QlogTarget
 import com.ditchoom.socket.quic.trace.QuicConnectionCapture
@@ -47,7 +51,7 @@ import com.ditchoom.socket.testkit.echo.EchoWrite
 import com.ditchoom.socket.testkit.echo.RunLiveness
 import com.ditchoom.socket.testkit.echo.SessionEnd
 import com.ditchoom.socket.testkit.echo.StreamReply
-import com.ditchoom.socket.testkit.echo.writeEcho
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.testkit.migration.PoolProbeHistory
 import com.ditchoom.socket.testkit.migration.PoolRecoveryVerdict
 import com.ditchoom.socket.testkit.migration.forConnection
@@ -64,20 +68,21 @@ import com.ditchoom.socket.testkit.walk.ConnectFailure
 import com.ditchoom.socket.testkit.walk.DiskFree
 import com.ditchoom.socket.testkit.walk.LaneRadio
 import com.ditchoom.socket.testkit.walk.LaneWatch
+import com.ditchoom.socket.testkit.walk.ReconnectBackoff
 import com.ditchoom.socket.testkit.walk.StallBounds
+import com.ditchoom.socket.testkit.walk.WaitEnd
 import com.ditchoom.socket.testkit.walk.WalkLane
+import com.ditchoom.socket.testkit.walk.WalkPath
 import com.ditchoom.socket.testkit.walk.WalkTargets
 import com.ditchoom.socket.testkit.walk.WalkTargetsParse
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import org.junit.AssumptionViolatedException
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -111,7 +116,7 @@ import kotlin.time.TimeSource
  * adb -s <serial> shell am instrument -w \
  *   -e class com.ditchoom.socket.quic.DeviceHandoffProbe \
  *   -e probeHost 192.0.2.1,2001:db8::1 -e probePort 44433 -e probeMinutes 12 \
- *   com.ditchoom.socket.quic.quiche.test/androidx.test.runner.AndroidJUnitRunner
+ *   com.ditchoom.socket.quic.quiche.test/com.ditchoom.socket.quic.HeapCheckedTestRunner
  * ```
  *
  * `probeHost` is a comma-separated list, one lane per host, all running at once: each lane keeps its
@@ -325,7 +330,7 @@ class DeviceHandoffProbe {
         // process is not an app; without it the process default would be the POLLING monitor and the
         // OS ladder would be recorded on a 5 s cadence instead of on the platform's own callbacks.
         NetworkMonitor.installAndroidApplicationContext(ctx)
-        val monitor = runBlocking { NetworkMonitor.shared() }
+        val monitor = recordedBlocking { NetworkMonitor.shared() }
         val osSource = AndroidOsNetworkSource(ctx)
         // The device's network changes and movement, which every lane's echo pace reads.
         val signals = DeviceSignals()
@@ -351,42 +356,47 @@ class DeviceHandoffProbe {
                     alpnProtocols = listOf("test"),
                     verifyPeer = false,
                     trace =
-                        QuicTraceCapture(
-                            captureFor = {
-                                val connection = traceFiles.next(lane)
-                                // The network the device is already on, so a fixture cut from this
-                                // connection starts from it rather than from whatever changed later.
-                                osNet.seed(connection.sink)
-                                probe.trace.value = connection.sink
-                                // Tee: the lane's ring keeps the cross-connection tail its watchdog needs,
-                                // the file keeps this connection's own replayable trace. The qlog rides
-                                // along unchanged; its directory reports every segment, drop and refusal as
-                                // a line of this lane.
-                                connection.copy(
-                                    sink =
-                                        TraceSink { event ->
-                                            probe.ring.emit(event)
-                                            connection.sink.emit(event)
-                                            // The qlog directory reports its own events; a key log has only this one.
-                                            if (event is TraceEvent.TrafficSecretsRefused) {
-                                                laneEmit(
-                                                    "TRAFFIC-SECRETS-REFUSED path=${event.path}",
-                                                )
-                                            }
-                                        },
-                                )
-                            },
-                            // The connectivity stream is half of every migration question — which
-                            // trigger fired, and whether the platform had even noticed the link yet.
-                            recordNetworkObservations = true,
+                        Tracing.Captured(
+                            QuicTraceCapture(
+                                captureFor = {
+                                    val connection = traceFiles.next(lane)
+                                    // The network the device is already on, so a fixture cut from this
+                                    // connection starts from it rather than from whatever changed later.
+                                    osNet.seed(connection.sink)
+                                    probe.trace.value = connection.sink
+                                    // Tee: the lane's ring keeps the cross-connection tail its watchdog needs,
+                                    // the file keeps this connection's own replayable trace. The qlog rides
+                                    // along unchanged; its directory reports every segment, drop and refusal as
+                                    // a line of this lane.
+                                    connection.copy(
+                                        sink =
+                                            TraceSink { event ->
+                                                probe.ring.emit(event)
+                                                connection.sink.emit(event)
+                                                // The qlog directory reports its own events; a key log has only this one.
+                                                if (event is TraceEvent.TrafficSecretsRefused) {
+                                                    laneEmit(
+                                                        "TRAFFIC-SECRETS-REFUSED path=${event.path}",
+                                                    )
+                                                }
+                                                // The core's own path marks, read as the earlier walks' PATH states.
+                                                if (event is TraceEvent.PathState) probe.pathFeed.value(WalkPath.of(event))
+                                            },
+                                    )
+                                },
+                                qlog = QlogDeclaration.NotBudgeted,
+                                // The connectivity stream is half of every migration question — which
+                                // trigger fired, and whether the platform had even noticed the link yet.
+                                recordNetworkObservations = true,
+                            ),
                         ),
                     // Keepalive keeps an idle connection honest.
-                    idleTimeout = IDLE_TIMEOUT,
-                    keepAliveInterval = 5.seconds,
+                    idleTimeout = IdleTimeout.After(IDLE_TIMEOUT),
+                    keepAlive = KeepAlivePolicy.Every(5.seconds),
                     migration = lane.radio.migration,
                     standbyLink = standbyLink,
                 )
-            var retryDelayMs = RECONNECT_MIN_MS
+            val reconnect = ReconnectBackoff(signals, ::now)
             while (System.currentTimeMillis() < deadline) {
                 val attempt = probe.watch.nextAttempt()
                 val attemptStarted = System.currentTimeMillis()
@@ -400,82 +410,94 @@ class DeviceHandoffProbe {
                 val connect = ConnectAttempt()
                 val outcome: AttemptOutcome =
                     try {
-                        // NOTE: this `timeout` bounds the ENTIRE scope block, not just the connect —
-                        // measured, the first run of this probe tore the connection down every 15s with
-                        // `TimeoutCancellationException: Timed out waiting for 15000 ms` while echoes were
-                        // flowing fine. So it has to cover the whole walk, not the handshake.
-                        val established =
-                            withQuicConnection(target.host, target.port, options, timeout = (minutes + 2).minutes) {
-                                laneEmit("CONNECTED session=${identity.session} wire=${identity.wire} alpn=$negotiatedAlpn")
+                        // `timeout` bounds the handshake only: the connection's block runs for as long as the walk does.
+                        val connected =
+                            connectQuicOnCore(
+                                QuicPeer.Named(target.host, target.port),
+                                options,
+                                TransportConfig(),
+                                IDLE_TIMEOUT,
+                            ) { connection ->
+                                laneEmit(
+                                    "CONNECTED session=${connection.identity.session} wire=${connection.identity.wire} alpn=${connection.handshake.negotiatedAlpn}",
+                                )
                                 // What is still owed when it ends is what failed on it, and how long it went
                                 // without an answered echo is its own verdict.
                                 val session = connect.established(at = now())
 
-                                val stream = openStream()
-                                var lastWire = identity.wire
+                                val stream = connection.openStream().getOrElse { error("no stream was opened: $it") }
                                 probe.watch.connected()
                                 val pace = EchoPace.Adaptive(signals, fast = echoIntervalMs.milliseconds)
 
-                                // A DEDICATED collector rather than a poll inside the echo loop. Phase 4 bounds
-                                // an unanswered path probe at ~3s (RFC 9000 §8.2.4), so a whole Probing ->
-                                // Failed -> Probing sequence can fall between two samples of a poll and go
-                                // UNCOUNTED — which would make a working fix look broken, because the acceptance
-                                // criterion here is "N handoffs produce N migration attempts". StateFlow still
-                                // conflates, but now at collector speed.
-                                launch {
-                                    pathState.collect {
-                                        laneEmit("PATH $it")
-                                        pace.pathChanged(now())
-                                        status.onPath(lane, it.toString())
-                                        ledger.onPath(it)
-                                    }
-                                }
-
-                                val loop =
-                                    EchoLoop(
-                                        stream = QuicEchoStream(stream),
-                                        session = session,
-                                        pace = pace,
-                                        clock = ::now,
-                                        emit = laneEmit,
-                                        // The typed reason, side included: "we sent a frame the peer rejected" and
-                                        // "the peer sent us one" are opposite bugs, and a device log is all we get
-                                        // from a real handoff (#437).
-                                        closedBy = ::connectionClosedBy,
-                                    ) { event ->
-                                        when (event) {
-                                            // A wire CID that rotates while the session id holds is exactly what a
-                                            // successful migration looks like.
-                                            is EchoLoopEvent.Round ->
-                                                if (identity.wire != lastWire) {
-                                                    laneEmit("WIRE-CID-ROTATED session=${identity.session} wire=${identity.wire}")
-                                                    lastWire = identity.wire
-                                                }
-                                            is EchoLoopEvent.Read -> status.onRead(lane, event.read)
-                                            is EchoLoopEvent.IntegrityBroken -> status.onBroken(lane, event.atByte)
-                                            is EchoLoopEvent.Progress -> probe.watch.progressed(event.exchanges)
-                                            is EchoLoopEvent.WriteTimedOut -> status.onWriteTimeout(lane, event.owedBytes)
-                                            is EchoLoopEvent.Overdue -> status.onOverdue(lane)
-                                            is EchoLoopEvent.Failed -> status.onFailure(lane, event.owedBytes)
+                                // A DEDICATED collector rather than a poll inside the echo loop: a whole
+                                // Probing -> Failed -> Probing sequence can fall between two samples of a poll and go
+                                // UNCOUNTED, which would make a working fix look broken, because the acceptance
+                                // criterion here is "N handoffs produce N migration attempts". The feed is a queue,
+                                // so nothing is conflated.
+                                coroutineScope {
+                                    val paths = Channel<WalkPath>(Channel.UNLIMITED)
+                                    probe.pathFeed.value = { paths.trySend(it) }
+                                    val collector =
+                                        launch {
+                                            for (path in paths) {
+                                                if (path is WalkPath.Unrelated) continue
+                                                laneEmit("PATH $path")
+                                                pace.pathChanged(now())
+                                                status.onPath(lane, path.toString())
+                                                ledger.onPath(path)
+                                            }
                                         }
+
+                                    val loop =
+                                        EchoLoop(
+                                            stream = QuicEchoStream(stream, connection.bufferFactory),
+                                            session = session,
+                                            pace = pace,
+                                            clock = ::now,
+                                            emit = laneEmit,
+                                            // The typed reason, side included: "we sent a frame the peer rejected" and
+                                            // "the peer sent us one" are opposite bugs, and a device log is all we get
+                                            // from a real handoff (#437).
+                                            closedBy = ::connectionClosedBy,
+                                        ) { event ->
+                                            when (event) {
+                                                // A move shows as its PATH Migrated mark: the identity's wire id is the one the
+                                                // connection began on.
+                                                is EchoLoopEvent.Round -> Unit
+                                                is EchoLoopEvent.Read -> status.onRead(lane, event.read)
+                                                is EchoLoopEvent.IntegrityBroken -> status.onBroken(lane, event.atByte)
+                                                is EchoLoopEvent.Progress -> probe.watch.progressed(event.exchanges)
+                                                is EchoLoopEvent.WriteTimedOut -> status.onWriteTimeout(lane, event.owedBytes)
+                                                is EchoLoopEvent.Overdue -> status.onOverdue(lane)
+                                                is EchoLoopEvent.Failed -> status.onFailure(lane, event.owedBytes)
+                                            }
+                                        }
+                                    when (val end = loop.run(until = minutes.minutes)) {
+                                        EchoLoopEnd.WalkOver -> Unit
+                                        is EchoLoopEnd.Left -> status.onEnded(lane, "${end.step.end.label} — reconnecting")
+                                        is EchoLoopEnd.ConnectionClosed ->
+                                            status.onEnded(lane, "connection dead (${end.reason}) — reconnecting")
                                     }
-                                when (val end = loop.run(until = minutes.minutes)) {
-                                    EchoLoopEnd.WalkOver -> Unit
-                                    is EchoLoopEnd.Left -> status.onEnded(lane, "${end.step.end.label} — reconnecting")
-                                    is EchoLoopEnd.ConnectionClosed ->
-                                        status.onEnded(lane, "connection dead (${end.reason}) — reconnecting")
+                                    collector.cancel()
                                 }
                                 session
                             }
-                        laneEmit("SCOPE-EXITED cleanly")
-                        AttemptOutcome.Established(established.close(fallback = SessionEnd.WalkOver, at = now()))
+                        when (connected) {
+                            is QuicConnect.Connected -> {
+                                laneEmit("SCOPE-EXITED cleanly")
+                                AttemptOutcome.Established(connected.value.close(fallback = SessionEnd.WalkOver, at = now()))
+                            }
+                            is QuicConnect.NotConnected -> {
+                                laneEmit("CONNECTION-ENDED err=${connected::class.simpleName} msg=$connected")
+                                connect.failed(connectFailure(connected), SessionEnd.ConnectionDead, at = now())
+                            }
+                        }
                     } catch (e: Throwable) {
                         laneEmit("CONNECTION-ENDED err=${e::class.simpleName} msg=${e.message}")
-                        // A connection that ends cancels its scope and surfaces here, typed: the connection died
-                        // under the session, which is not the scope failing.
-                        val sessionEnd = if (e is QuicCloseException) SessionEnd.ConnectionDead else SessionEnd.ScopeFailed
-                        connect.failed(connectFailure(e), sessionEnd, at = now())
+                        // The block threw: the scope failed under the session, which is not the connection dying.
+                        connect.failed(ConnectFailure.Threw(e::class.simpleName ?: "Throwable"), SessionEnd.ScopeFailed, at = now())
                     }
+                probe.pathFeed.value = NoPathFeed
                 probe.trace.value = Discarded
                 probe.attempts.absorb(outcome)
                 when (outcome) {
@@ -493,19 +515,21 @@ class DeviceHandoffProbe {
                     // Back off while attempts die young — a flight in airplane mode is hours of
                     // "network unreachable", and a family the network does not carry is a whole walk of
                     // it; a fixed 3 s retry would be thousands of connects for nothing. The failures
-                    // are the measurement, so each is still logged. A connection that lived resets the
-                    // delay, so the first retry after a real handoff is still prompt.
-                    val lived = System.currentTimeMillis() - attemptStarted
-                    retryDelayMs = if (lived < SHORT_LIVED_MS) minOf(retryDelayMs * 2, RECONNECT_MAX_MS) else RECONNECT_MIN_MS
-                    laneEmit("RECONNECTING in ${retryDelayMs / 1000}s (last attempt lived ${lived}ms)")
-                    probe.watch.backingOff(retryDelayMs.milliseconds)
-                    delay(retryDelayMs)
+                    // are the measurement, so each is still logged. Right after the device's network
+                    // changes the retry is fast, and a change mid-wait ends the wait: see [ReconnectBackoff].
+                    val wait = reconnect.next(lived = (System.currentTimeMillis() - attemptStarted).milliseconds)
+                    laneEmit(wait.line)
+                    probe.watch.backingOff(wait.delay)
+                    when (val end = reconnect.wait(wait)) {
+                        WaitEnd.Elapsed -> Unit
+                        is WaitEnd.NetworkChanged -> laneEmit(end.line)
+                    }
                 }
             }
             probe.watch.walkOver()
         }
 
-        runBlocking(Dispatchers.IO) {
+        recordedBlocking(Dispatchers.IO) {
             // A heartbeat once a minute, whatever the connections are doing: the process's own memory
             // (the #538 walk died of a native leak nothing logged until the OOM), the battery, and the
             // transport the device is on. Over a multi-day run this is the trend line the echo lines
@@ -595,6 +619,9 @@ private class ProbeLane(
      * file of a connection that already ended would date-stamp a dead record.
      */
     val trace = MutableStateFlow(Discarded)
+
+    /** Where the core's path marks go right now: this lane's live connection's queue, or [NoPathFeed] between connections. */
+    val pathFeed = MutableStateFlow(NoPathFeed)
 
     // The in-memory tail the lane's stall watchdog dumps inline — see [RingTraceSink]. It is NOT the
     // record of the walk: it holds about a minute and is drained only when the echo loop stops.
@@ -836,15 +863,15 @@ private class ProbeStatus(
  *   thirty clean migrations proves #445 and says *nothing* about #447, while reading as if it had
  *   validated both. Field rates: ~18% for #445, #447 seen once.
  *
- * So the ledger records, per attempt, which [QuicPathState] leaf resolved it, and then answers the
+ * So the ledger records, per attempt, which path state resolved it, and then answers the
  * one question the deterministic suites cannot answer for a real network: **after a probe really
  * died, could this connection still migrate?**
  *
- * The verdict keys on [MigrationResult.Unmoved.Failed.NoSpareConnectionId] rather than on "a later
+ * The verdict keys on the `NoSpareConnectionId` failure rather than on "a later
  * attempt reached `Probing`", for the same reason [FailedProbeConnectionIdTestSuite] does not assert
  * "attempt N reports PathNotValidated": which failure a given attempt reports is timing, but whether
  * the connection can *ever* migrate again is not. It is also the conflation-robust signal —
- * `pathState` is a `StateFlow`, so a `Probing` can be conflated away, whereas `NoSpareConnectionId`
+ * the path feed is a `StateFlow`, so a `Probing` can be conflated away, whereas `NoSpareConnectionId`
  * is emitted *instead of* probing and is therefore never the state that got skipped.
  *
  * A run in which no probe ever went unanswered is reported **inconclusive**, out loud. That is the
@@ -888,40 +915,45 @@ private class MigrationLedger(
     private var noSpareAfterUnanswered = 0
 
     @Synchronized
-    fun onPath(state: QuicPathState) {
+    fun onPath(state: WalkPath) {
         when (state) {
-            QuicPathState.Original -> Unit
-            is QuicPathState.Probing -> {
+            WalkPath.Unrelated -> Unit
+            is WalkPath.Probing -> {
+                // A move is probed once per attempt: the mark that opens it can be told twice (the network change and the move).
+                val fresh = attempt !is Attempt.InFlight
                 openAttempt()
-                if (unanswered > 0) probedAfterUnanswered++
+                if (fresh && unanswered > 0) probedAfterUnanswered++
             }
             // The probe was ANSWERED, even though the active path has not switched yet — and being
             // answered is the whole question after a probe has gone unanswered.
-            is QuicPathState.Validated -> markAnswered()
-            is QuicPathState.Migrated -> {
+            is WalkPath.Validated -> markAnswered()
+            is WalkPath.Migrated -> {
                 openAttempt()
                 markAnswered()
                 succeeded++
                 close("Succeeded")
             }
-            is QuicPathState.Failed -> {
+            is WalkPath.Failed -> {
                 openAttempt()
-                val leaf = state.result::class.simpleName ?: "Unknown"
                 when (state.result) {
-                    MigrationResult.Unmoved.Failed.PathNotValidated -> unanswered++
-                    MigrationResult.Unmoved.Failed.NoSpareConnectionId ->
+                    is WalkPath.Unmoved.PathNotValidated -> unanswered++
+                    is WalkPath.Unmoved.NoSpareConnectionId ->
                         if (unanswered > 0) noSpareAfterUnanswered++
-                    else -> Unit
+                    is WalkPath.Unmoved.Other -> Unit
                 }
-                close(leaf)
+                close(state.result.leaf)
             }
+            // The carrying path answered first: an attempt already probing ends where it started; none opens for it.
+            WalkPath.GaveUp -> close("GaveUp")
+            // Printed by the lane as it came; the ledger cannot say what it does to a move.
+            is WalkPath.Unknown -> Unit
         }
     }
 
     /**
      * A terminal state with no `Probing` in front of it still counts as an attempt: `StateFlow`
-     * conflates, and the failures that never probe at all ([MigrationResult.Unmoved.Failed
-     * .NoSpareConnectionId] above all) are resolved before a probe is ever armed.
+     * conflates, and the failures that never probe at all (the `NoSpareConnectionId` failure
+     * above all) are resolved before a probe is ever armed.
      */
     private fun openAttempt() {
         if (attempt is Attempt.InFlight) return
@@ -1041,54 +1073,94 @@ private class MigrationTotals {
     }
 }
 
-/** Why a connect that never completed its handshake failed; the route probe's refusal is named, anything else by its type. */
-private fun connectFailure(e: Throwable): ConnectFailure =
-    if (generateSequence(e) { it.cause }.any { it is UnresolvedRouteSourceException }) {
-        ConnectFailure.UnresolvedRoute
-    } else {
-        ConnectFailure.Threw(e::class.simpleName ?: "Throwable")
+/** Why a connect that never completed its handshake failed; no usable route is named, anything else by its type. */
+private fun connectFailure(connect: QuicConnect.NotConnected): ConnectFailure =
+    when (connect) {
+        is QuicConnect.Failed ->
+            when (connect.end) {
+                QuicConnectionEnd.NoUsablePath -> ConnectFailure.UnresolvedRoute
+                else -> ConnectFailure.Threw(connect.end::class.simpleName ?: "QuicConnectionEnd")
+            }
+        is QuicConnect.Refused -> ConnectFailure.Threw("Refused(${connect.refusal})")
     }
 
-/** A [QuicCloseException] is the connection closing under the stream; anything else fails one exchange. */
+/** The connection ended under a stream call: the exchange cannot go on, and the connection is gone. */
+private class ConnectionEndedUnderStream(
+    val end: QuicConnectionEnd,
+) : Exception("the connection ended: $end")
+
+/** A stream the peer reset or that broke fails one exchange; the connection may carry the next. */
+private class ExchangeFailed(
+    detail: String,
+) : Exception(detail)
+
+/** The connection's own account of how it ended: the typed close reason when it has one, else the end itself. */
+private fun endText(end: QuicConnectionEnd): String =
+    end.closeReason.let { reason -> if (reason == QuicCloseReason.Unspecified) end.toString() else reason.describe() }
+
+/** A [ConnectionEndedUnderStream] is the connection closing under the stream; anything else fails one exchange. */
 private fun connectionClosedBy(e: Throwable): EchoFailure =
-    if (e is QuicCloseException) EchoFailure.ConnectionClosed(e.closeReason.describe()) else EchoFailure.Exchange
+    if (e is ConnectionEndedUnderStream) EchoFailure.ConnectionClosed(endText(e.end)) else EchoFailure.Exchange
+
+/** Nothing listens for path marks: the lane has no connection open. */
+private val NoPathFeed: (WalkPath) -> Unit = { }
 
 /** The probe's QUIC stream as the [EchoLoop] sees it. */
 private class QuicEchoStream(
-    private val stream: QuicByteStream,
+    private val stream: QuicStream,
+    private val factory: BufferFactory,
 ) : EchoStream {
     override suspend fun write(
         payload: String,
         deadline: Duration,
     ): EchoWrite {
-        // Write takes no ownership, so this one IS ours to free — and on a multi-hour walk a
+        // The write copies what it is given, so this one IS ours to free — and on a multi-hour walk a
         // 10-byte-per-round leak is still a leak.
-        val out = BufferFactory.Default.allocate(payload.length)
+        val out = factory.allocate(payload.length)
         try {
             out.writeString(payload, Charset.UTF8)
             out.resetForRead()
-            // Never a bare write: a partial one dropped this record's tail on the 10-26 walk.
-            return stream.writeEcho(out, deadline)
+            val total = out.remaining()
+            // Never a bare write: a partial one dropped this record's tail on the 10-26 walk. The stream's own
+            // bounded write says how far it got when the deadline wins.
+            return when (val written = stream.send.write(out, WritePolicy.Bounded(deadline))) {
+                StreamWrite.Written -> EchoWrite.Written
+                is StreamWrite.NotWritten.DeadlinePassed ->
+                    if (written.bytesTaken ==
+                        0L
+                    ) {
+                        EchoWrite.TimedOut
+                    } else {
+                        EchoWrite.Torn(written.bytesTaken.toInt(), total - written.bytesTaken.toInt())
+                    }
+                is StreamWrite.NotWritten.ConnectionEnded -> throw ConnectionEndedUnderStream(written.end)
+                is StreamWrite.NotWritten.PeerStopped -> throw ExchangeFailed("the peer stopped the stream: $written")
+                StreamWrite.NotWritten.Finished -> throw ExchangeFailed("the probe wrote after it finished the stream")
+                StreamWrite.NotWritten.SenderBusy -> throw ExchangeFailed("the probe wrote while another write was sending on the stream")
+            }
         } finally {
             out.freeIfNeeded()
         }
     }
 
     // Scoped read (#538): the echoed bytes are decoded inside the block and the buffer is released on
-    // the way out.
+    // the way out. The deadline is where "late" begins, not where an exchange fails: the reply is still
+    // owed and is judged when it arrives.
     override suspend fun read(deadline: Duration): StreamReply =
-        try {
-            when (val resp = stream.read(deadline) { it.readString(it.remaining(), Charset.UTF8) }) {
-                is ScopedRead.Data -> StreamReply.Echoed(resp.value)
-                ScopedRead.End -> StreamReply.PeerEnded
-                ScopedRead.Reset -> StreamReply.PeerReset
-            }
-        } catch (e: TimeoutCancellationException) {
-            // The deadline is where "late" begins, not where an exchange fails: the reply is still
-            // owed and is judged when it arrives.
-            currentCoroutineContext().ensureActive()
-            StreamReply.StillOwed
-        }
+        stream.receive
+            .read(ReadPolicy.Bounded(deadline)) { it.readString(it.remaining(), Charset.UTF8) }
+            .fold(
+                { StreamReply.Echoed(it) },
+                { noData ->
+                    when (noData) {
+                        ScopedRead.End.PeerFinished -> StreamReply.PeerEnded
+                        is ScopedRead.End.PeerReset -> StreamReply.PeerReset
+                        is ScopedRead.End.ConnectionEnded -> throw ConnectionEndedUnderStream(noData.end)
+                        ScopedRead.DeadlinePassed -> StreamReply.StillOwed
+                        is ScopedRead.Broken -> throw ExchangeFailed("the stream broke: $noData")
+                    }
+                },
+            )
 }
 
 /**
@@ -1417,11 +1489,6 @@ private class SignificantMotion(
     }
 }
 
-private const val RECONNECT_MIN_MS = 3_000L
-private const val RECONNECT_MAX_MS = 60_000L
-
-/** An attempt that ended sooner than this did not get a usable connection; back off before the next. */
-private const val SHORT_LIVED_MS = 30_000L
 private const val STATUS_MIN_INTERVAL_MS = 1_000L
 
 /** `VmRSS`/`VmSize` of this process, straight from `/proc`, so a leak shows as a trend across heartbeats. */

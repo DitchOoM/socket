@@ -1,0 +1,10 @@
+12-01 22:01:37.093  1724  1764 E storaged: getDiskStats failed with result NOT_SUPPORTED and size 0
+12-01 22:01:38.423  3284  3285 W IPCThreadState: Calling IPCThreadState::self() during shutdown is dangerous, expect a crash.
+--------- beginning of crash
+12-01 22:01:38.426  3284  3285 F libc    : Fatal signal 11 (SIGSEGV), code 1 (SEGV_MAPERR), fault addr 0x130 in tid 3285 (Binder:3284_1), pid 3284 (cmd)
+12-01 22:01:38.606  3290  3290 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-01 22:01:38.651  3290  3290 W app_process: Unexpected CPU variant for X86 using defaults: x86_64
+12-01 22:01:38.654  3290  3290 I app_process: The ClassLoaderContext is a special shared library.
+12-01 22:01:38.675  3290  3290 D AndroidRuntime: Calling main entry com.android.commands.content.Content
+12-01 22:01:38.680  1859  1943 D ActivityManager: Raise procstate to external provider: ProcessRecord{4bc5ac9 2363:android.process.media/u0a10}
+12-01 22:01:38.692  3290  3290 D AndroidRuntime: Shutting down VM

@@ -4,11 +4,14 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.QuicError
+import com.ditchoom.socket.quic.SystemEntropy
 import com.ditchoom.socket.quic.core.edge.connectCore
 import com.ditchoom.socket.quic.core.edge.echoOver
+import com.ditchoom.socket.quic.core.edge.openStream
 import com.ditchoom.socket.quic.core.loop.LoopSet
+import com.ditchoom.socket.quic.core.testing.testNetStack
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import java.net.InetSocketAddress
 import java.nio.ByteBuffer
@@ -29,14 +32,14 @@ class CoreServerStatelessTests {
     val noLeak: org.junit.rules.TestRule = NoServerLoopLeft()
 
     /** Client loops of this class's own, so connections it leaves ending never share a thread with another test's. */
-    private val loops = LoopSet(2)
+    private val loops = LoopSet(2, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
 
     @Test
     fun anInitialOfAnUnsupportedVersionGetsAVersionNegotiationListingQuichesVersionsAndNoConnection() =
-        runBlocking {
+        recordedBlocking {
             withCoreEchoServer { server ->
                 val dcid = Random(1).nextBytes(16)
                 val scid = Random(2).nextBytes(8)
@@ -59,7 +62,7 @@ class CoreServerStatelessTests {
 
     @Test
     fun aRuntInitialOfAnUnsupportedVersionIsDroppedUnanswered() =
-        runBlocking {
+        recordedBlocking {
             withCoreEchoServer { server ->
                 val runt = initial(version = 0x1a2a3a4a, dcid = Random(1).nextBytes(8), scid = Random(2).nextBytes(8), size = 600)
                 DatagramChannel.open().use { socket ->
@@ -73,7 +76,7 @@ class CoreServerStatelessTests {
 
     @Test
     fun aClientCompletesTheHandshakeThroughRetry() =
-        runBlocking {
+        recordedBlocking {
             withCoreEchoServer(ServerConfig(addressValidation = AddressValidation.Retry())) { server ->
                 val client = connectCore(server.port, loops = loops)
                 try {
@@ -89,7 +92,7 @@ class CoreServerStatelessTests {
 
     @Test
     fun anInitialWithAForgedRetryTokenIsDroppedAndCreatesNoConnection() =
-        runBlocking {
+        recordedBlocking {
             withCoreEchoServer(ServerConfig(addressValidation = AddressValidation.Retry())) { server ->
                 // A Retry token says so in its first byte; one that fails its check is dropped (RFC 9000 §8.1.2).
                 val token = Random(3).nextBytes(45).also { it[0] = 0x52 }
@@ -106,7 +109,7 @@ class CoreServerStatelessTests {
 
     @Test
     fun anInitialWithATokenThatIsNotARetryTokenIsAnsweredWithRetryAsIfItHadNone() =
-        runBlocking {
+        recordedBlocking {
             withCoreEchoServer(ServerConfig(addressValidation = AddressValidation.Retry())) { server ->
                 // RFC 9000 §8.1.3: an unusable NEW_TOKEN token (another server's, a lost key's) must not cost the connection.
                 val token = Random(3).nextBytes(45).also { it[0] = 0x4E }
@@ -124,7 +127,7 @@ class CoreServerStatelessTests {
     @Test
     fun aTokenIsCheckedAgainstItsPeerItsConnectionIdItsKeyAndItsLifetime() {
         val factory = BufferFactory.Default
-        val tokens = AddressTokens(factory, Random(1), lifetimeNanos = 1_000L)
+        val tokens = AddressTokens(factory, SystemEntropy.shared, lifetimeNanos = 1_000L)
         val peer = PathKey(family = 4, port = 5_000, hi = 0L, lo = 0x7f000001L)
         val original = CidRead().apply { set(1L, 2L, 3L, 20) }
         val newCid = CidRead().apply { set(10L, 20L, 0L, 16) }
@@ -146,7 +149,7 @@ class CoreServerStatelessTests {
         assertSame(TokenCheck.Malformed, tokens.check(token, length - 1, 200L, newCid, peer), "a truncated token")
         assertSame(TokenCheck.Malformed, tokens.check(token, 10, 200L, newCid, peer), "a runt token")
 
-        val elsewhere = AddressTokens(factory, Random(2), lifetimeNanos = 1_000L)
+        val elsewhere = AddressTokens(factory, SystemEntropy.unshared(), lifetimeNanos = 1_000L)
         assertSame(TokenCheck.Forged, elsewhere.check(token, length, 200L, newCid, peer), "another server's key")
 
         for (i in 0 until length) {
@@ -161,7 +164,7 @@ class CoreServerStatelessTests {
     @Test
     fun aTokenSurvivesBeingReadBackFromAnotherBuffer() {
         val factory = BufferFactory.Default
-        val tokens = AddressTokens(factory, Random(1), lifetimeNanos = 1_000_000L)
+        val tokens = AddressTokens(factory, SystemEntropy.shared, lifetimeNanos = 1_000_000L)
         val peer = PathKey(family = 6, port = 1, hi = 0x20010db800000000L, lo = 1L)
         val newCid = CidRead().apply { set(7L, 8L, 0L, 16) }
         val minted = factory.allocate(256)

@@ -5,7 +5,6 @@ import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.flow.SocketAddress
 import com.ditchoom.buffer.nativeMemoryAccess
-import com.ditchoom.socket.quic.sim.resolve
 import com.ditchoom.socket.udp.UdpSocket
 import kotlin.random.Random
 import kotlin.time.Duration
@@ -119,9 +118,9 @@ internal class QuichePairByHand private constructor(
         clientAddrs.map { api.recvInfoNew(it.address, it.length, serverAddr.address, serverAddr.length) }
     private val sendInfo = api.sendInfoNew()
     private val seqOut = bufferFactory.allocate(8)
-    private val eventLocal = bufferFactory.allocate(QuicheDriver.SOCKADDR_STORAGE_SIZE)
+    private val eventLocal = bufferFactory.allocate(SOCKADDR_STORAGE_SIZE)
     private val eventLocalLen = bufferFactory.allocate(4)
-    private val eventPeer = bufferFactory.allocate(QuicheDriver.SOCKADDR_STORAGE_SIZE)
+    private val eventPeer = bufferFactory.allocate(SOCKADDR_STORAGE_SIZE)
     private val eventPeerLen = bufferFactory.allocate(4)
     private val cidRandom = Random(CID_SEED)
     private var now: Duration = Duration.ZERO
@@ -146,7 +145,7 @@ internal class QuichePairByHand private constructor(
             buf.freeNativeMemory()
         }
         val serverName = simNullTerminated("localhost", bufferFactory)
-        val clientScid = generateScid(bufferFactory, Random(CLIENT_SEED))
+        val clientScid = testScid(bufferFactory, Random(CLIENT_SEED))
         val primary = clientAddrs.first()
         client =
             at {
@@ -164,7 +163,7 @@ internal class QuichePairByHand private constructor(
             }
         serverName.freeNativeMemory()
         clientScid.freeNativeMemory()
-        val serverScid = generateScid(bufferFactory, Random(SERVER_SEED))
+        val serverScid = testScid(bufferFactory, Random(SERVER_SEED))
         server =
             at {
                 api.accept(
@@ -296,10 +295,10 @@ internal class QuichePairByHand private constructor(
     private val sendEnds = mutableMapOf<QuicheConn, Int>()
 
     /**
-     * What [conn]'s last `quiche_conn_send` in [sends] answered: [QuicheDriver.QUICHE_ERR_DONE] when it had
+     * What [conn]'s last `quiche_conn_send` in [sends] answered: [QUICHE_ERR_DONE] when it had
      * nothing more to send, any other negative code when quiche refused to send at all.
      */
-    fun lastSendEnd(conn: QuicheConn): Int = sendEnds[conn] ?: QuicheDriver.QUICHE_ERR_DONE
+    fun lastSendEnd(conn: QuicheConn): Int = sendEnds[conn] ?: QUICHE_ERR_DONE
 
     /** What one `quiche_conn_send` gave: a datagram and the time quiche's pacer wants it on the wire, or nothing. */
     sealed interface Written {
@@ -412,27 +411,48 @@ internal class QuichePairByHand private constructor(
         atMost: Int = Int.MAX_VALUE,
     ) {
         var issued = 0
-        while (issued++ < atMost && at(lead(conn)) { api.connScidsLeft(conn) } > 0L) {
-            val scid = generateScid(bufferFactory, cidRandom)
-            val token = bufferFactory.allocate(QuicheDriver.STATELESS_RESET_TOKEN_LEN)
-            repeat(QuicheDriver.STATELESS_RESET_TOKEN_LEN) { token.writeByte(cidRandom.nextInt(256).toByte()) }
-            token.resetForRead()
-            val rc =
-                at(lead(conn)) {
-                    api.connNewScid(
-                        conn,
-                        scid.nativeMemoryAccess!!.nativeAddress.toLong(),
-                        QUIC_ISSUED_CONN_ID_LEN,
-                        token.nativeMemoryAccess!!.nativeAddress.toLong(),
-                        true,
-                        seqOut.nativeMemoryAccess!!.nativeAddress.toLong(),
-                    )
-                }
-            scid.freeNativeMemory()
-            token.freeNativeMemory()
-            check(rc >= 0) { "quiche_conn_new_scid answered $rc" }
-        }
+        while (issued++ < atMost && at(lead(conn)) { api.connScidsLeft(conn) } > 0L) issueCid(conn)
     }
+
+    /**
+     * [conn] issues its peer one more connection ID. With none left to issue, quiche makes room by raising the frame's
+     * Retire Prior To past [conn]'s oldest id still in use, which the peer must retire (RFC 9000 §5.1.2).
+     */
+    fun issueCid(conn: QuicheConn) {
+        val rc = newScid(conn, retireIfNeeded = true)
+        check(rc >= 0) { "quiche_conn_new_scid answered $rc" }
+    }
+
+    /** [conn] hands quiche one more connection ID with [retireIfNeeded], answering quiche's return code. */
+    fun newScid(
+        conn: QuicheConn,
+        retireIfNeeded: Boolean,
+    ): Int {
+        val scid = testScid(bufferFactory, cidRandom)
+        val token = bufferFactory.allocate(STATELESS_RESET_TOKEN_LEN)
+        repeat(STATELESS_RESET_TOKEN_LEN) { token.writeByte(cidRandom.nextInt(256).toByte()) }
+        token.resetForRead()
+        val rc =
+            at(lead(conn)) {
+                api.connNewScid(
+                    conn,
+                    scid.nativeMemoryAccess!!.nativeAddress.toLong(),
+                    QUIC_ISSUED_CONN_ID_LEN,
+                    token.nativeMemoryAccess!!.nativeAddress.toLong(),
+                    retireIfNeeded,
+                    seqOut.nativeMemoryAccess!!.nativeAddress.toLong(),
+                )
+            }
+        scid.freeNativeMemory()
+        token.freeNativeMemory()
+        return rc
+    }
+
+    /** What quiche reports of [conn]'s own source ids ([QuicheApi.connOwnIds]). */
+    fun ownIds(conn: QuicheConn): OwnIdFacts = at(lead(conn)) { api.connOwnIds(conn) }
+
+    /** How many source ids [conn] holds ([QuicheApi.connActiveScids]). */
+    fun activeScids(conn: QuicheConn): Int = at(lead(conn)) { api.connActiveScids(conn) }
 
     /** The client probes the path from its [endpoint] to the server. */
     fun probe(endpoint: Int): ProbeOutcome =
@@ -489,6 +509,24 @@ internal class QuichePairByHand private constructor(
         }
     }
 
+    /** The peer's CONNECTION_CLOSE as [conn]'s quiche read it, and its reason phrase decoded as UTF-8. */
+    fun peerClose(conn: QuicheConn): Pair<QuichePeerClose, String> {
+        val buf: PlatformBuffer = bufferFactory.allocate(MAX_DATAGRAM)
+        try {
+            val close = at(lead(conn)) { api.connPeerClose(conn, buf.nativeMemoryAccess!!.nativeAddress.toLong(), MAX_DATAGRAM) }
+            val length =
+                when (close) {
+                    is QuichePeerClose.Transport -> close.reasonLength
+                    is QuichePeerClose.Application -> close.reasonLength
+                    is QuichePeerClose.NotClosed -> 0
+                }
+            buf.position(0)
+            return close to buf.readString(length, Charset.UTF8)
+        } finally {
+            buf.freeNativeMemory()
+        }
+    }
+
     /** Source connection IDs [conn] may still issue to its peer. */
     fun scidsLeft(conn: QuicheConn): Long = at(lead(conn)) { api.connScidsLeft(conn) }
 
@@ -501,6 +539,39 @@ internal class QuichePairByHand private constructor(
             val st = at(lead(conn)) { api.connPathStats(conn, idx) }
             "[$idx state=${st?.validationState} active=${st?.active} sent=${st?.sent} lost=${st?.lost} retrans=${st?.retrans}]"
         }
+
+    /** [conn]'s first path as quiche reports it: its congestion window, its PMTU, the bytes it sent. */
+    fun firstPath(conn: QuicheConn): QuicPathStats = at(lead(conn)) { api.connPathStats(conn, 0) } ?: error("the connection has no path")
+
+    /** The longest DATAGRAM frame payload [conn] says it can send now; 0 when it can send none. */
+    fun datagramRoom(conn: QuicheConn): Int = at(lead(conn)) { api.connDgramMaxWritableBytes(conn) }.coerceAtLeast(0)
+
+    /** [conn] queues a DATAGRAM frame of [length] bytes; quiche's answer. */
+    fun datagramSend(
+        conn: QuicheConn,
+        length: Int,
+    ): Int {
+        val buf = bufferFactory.allocate(length)
+        return try {
+            repeat(length) { buf.writeByte(it.toByte()) }
+            at(lead(conn)) { api.connDgramSend(conn, buf.nativeMemoryAccess!!.nativeAddress.toLong(), length) }
+        } finally {
+            buf.freeNativeMemory()
+        }
+    }
+
+    /** The length of the DATAGRAM frame payload [conn] reads now; 0 when none arrived. */
+    fun datagramReceived(conn: QuicheConn): Int {
+        val buf = bufferFactory.allocate(MAX_DATAGRAM)
+        return try {
+            when (val r = at(lead(conn)) { api.connDgramRecv(conn, buf.nativeMemoryAccess!!.nativeAddress.toLong(), MAX_DATAGRAM) }) {
+                is StreamRecvResult.Data -> r.bytesRead
+                else -> 0
+            }
+        } finally {
+            buf.freeNativeMemory()
+        }
+    }
 
     /** Drain [conn]'s path events, each with the client endpoint it concerns. */
     fun pathEvents(conn: QuicheConn): List<String> =
@@ -617,6 +688,8 @@ internal class QuichePairByHand private constructor(
         private const val CID_SEED = 0x434944L
         private const val MAX_DATAGRAM = 1500
         private const val READ_CHUNK = 65536
+        private const val SOCKADDR_STORAGE_SIZE = 128
+        private const val STATELESS_RESET_TOKEN_LEN = 16
         private const val MAX_SETTLE_ROUNDS = 64
     }
 }

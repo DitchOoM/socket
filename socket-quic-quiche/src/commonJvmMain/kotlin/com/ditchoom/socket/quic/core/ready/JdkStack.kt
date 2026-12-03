@@ -6,9 +6,8 @@ import java.nio.channels.Selector
 import java.util.function.Consumer
 
 /** The JVM: [NetStack.Native] wherever `qnet` has a poller (macOS, Linux, Android), [NetStack.Jdk] on Windows. */
-internal actual val netStackOfThisRuntime: NetStack by lazy {
+internal actual fun SetupLaneProof.loadNetStack(): NetStack =
     if (isWindows()) jdkStackOfThisRuntime() else NetStack.Native(loadNetShim(), MILLISECOND)
-}
 
 /**
  * The JDK stack with the key scan this runtime supports (`Selector.select(Consumer)` where it exists, Android from API

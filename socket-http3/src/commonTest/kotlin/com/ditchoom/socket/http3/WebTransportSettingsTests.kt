@@ -1,14 +1,15 @@
 package com.ditchoom.socket.http3
 
+import com.ditchoom.socket.http3.codec.Http3Setting
+import com.ditchoom.socket.http3.codec.Http3SettingId
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
  * Phase 0 — pure, deterministic tests for WebTransport SETTINGS (no I/O): the [Http3Settings]
- * capability accessors and the [webTransportSettings] advertisement builder.
+ * capability accessors.
  */
 class WebTransportSettingsTests {
     private fun settings(vararg pairs: Pair<Long, Long>): Http3Settings = Http3Settings(pairs.map { Http3Setting(it.first, it.second) })
@@ -67,38 +68,5 @@ class WebTransportSettingsTests {
                 Http3SettingId.WEBTRANSPORT_MAX_SESSIONS to 0L,
             ).webTransportSupported,
         )
-    }
-
-    @Test
-    fun webTransportSettings_advertisesTheFourEntries() {
-        val entries = webTransportSettings(WebTransportOptions(maxSessions = 5))
-        assertEquals(
-            mapOf(
-                Http3SettingId.ENABLE_CONNECT_PROTOCOL to 1L,
-                Http3SettingId.H3_DATAGRAM to 1L,
-                Http3SettingId.ENABLE_WEBTRANSPORT to 1L,
-                Http3SettingId.WEBTRANSPORT_MAX_SESSIONS to 5L,
-            ),
-            entries.associate { it.identifier to it.value },
-        )
-    }
-
-    @Test
-    fun webTransportSettings_initiateOnly_advertisesZeroSessionsButStaysCapable() {
-        // maxSessions = 0 (initiate-only) still advertises connect-protocol + datagrams, so the
-        // peer can open sessions toward us even though we accept none inbound.
-        val entries = webTransportSettings(WebTransportOptions(maxSessions = 0))
-        val peer = Http3Settings(entries)
-        assertTrue(peer.enableConnectProtocol)
-        assertTrue(peer.h3DatagramEnabled)
-        assertEquals(0L, peer.wtMaxSessions)
-        // Our own webTransportSupported view of *that* peer is false (it accepts no sessions),
-        // which is the correct gate for whether we may initiate toward it.
-        assertFalse(peer.webTransportSupported)
-    }
-
-    @Test
-    fun webTransportOptions_rejectsNegativeMaxSessions() {
-        assertFailsWith<IllegalArgumentException> { WebTransportOptions(maxSessions = -1) }
     }
 }

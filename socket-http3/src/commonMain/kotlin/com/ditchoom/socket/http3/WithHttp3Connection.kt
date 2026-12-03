@@ -1,9 +1,18 @@
 package com.ditchoom.socket.http3
 
 import com.ditchoom.socket.TransportConfig
-import com.ditchoom.socket.quic.DatagramStreamConflictPolicy
+import com.ditchoom.socket.http3.codec.Http3ErrorCode
+import com.ditchoom.socket.quic.IncomingStreams
+import com.ditchoom.socket.quic.QuicAbortCodes
+import com.ditchoom.socket.quic.QuicAppErrorCode
+import com.ditchoom.socket.quic.QuicConnect
+import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicOptions
-import com.ditchoom.socket.quic.withQuicConnection
+import com.ditchoom.socket.quic.QuicStreamLimit
+import com.ditchoom.socket.quic.connectQuic
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -11,39 +20,64 @@ import kotlin.time.Duration.Companion.seconds
 const val HTTP3_ALPN: String = "h3"
 
 /**
- * HTTP/3 structurally requires inbound (peer-initiated) streams — the peer's control and QPACK
- * encoder/decoder streams are unidirectional and server-initiated — so every HTTP/3 connection runs
- * with [DatagramStreamConflictPolicy.PreferStreams], regardless of what the caller passed. No current
- * engine has a datagram/inbound-stream conflict (quiche carries both on every platform), so this
- * changes no behaviour today. Applied at the [withHttp3Connection]/[withHttp3Server] boundary so every
- * HTTP/3 and WebTransport path — including callers that build their own [QuicOptions] — gets it.
+ * A client's options for HTTP/3: the server may open its control, QPACK and push streams, which are
+ * unidirectional, and no bidirectional stream, which an HTTP/3 server never opens (RFC 9114 §6); and a
+ * stream the library resets itself carries an HTTP/3 code. A caller's own [IncomingStreams.Accept] and
+ * [QuicAbortCodes] are kept.
  */
-@Suppress("DEPRECATION") // DatagramStreamConflictPolicy is deprecated; this normalizer goes with it at 5.0.
-internal fun QuicOptions.forHttp3(): QuicOptions =
-    if (datagramStreamConflictPolicy == DatagramStreamConflictPolicy.PreferStreams) {
-        this
-    } else {
-        copy(datagramStreamConflictPolicy = DatagramStreamConflictPolicy.PreferStreams)
+internal fun QuicOptions.forHttp3Client(): QuicOptions =
+    withHttp3AbortCodes().let {
+        when (it.incomingStreams) {
+            is IncomingStreams.Accept -> it
+            IncomingStreams.ByRole, IncomingStreams.Refuse ->
+                it.copy(incomingStreams = IncomingStreams.Accept(bidirectional = QuicStreamLimit(0u)))
+        }
     }
 
 /**
- * Open an HTTP/3 connection to [hostname]:[port] and run [block] with the bootstrapped
- * [Http3Connection] (RFC 9114).
+ * A server's options for HTTP/3: clients may open request streams and their control and QPACK streams, and
+ * a stream the library resets itself carries an HTTP/3 code. A caller's own [IncomingStreams.Accept] and
+ * [QuicAbortCodes] are kept.
+ */
+internal fun QuicOptions.forHttp3Server(): QuicOptions =
+    withHttp3AbortCodes().let {
+        when (it.incomingStreams) {
+            is IncomingStreams.Accept -> it
+            IncomingStreams.ByRole, IncomingStreams.Refuse -> it.copy(incomingStreams = IncomingStreams.Accept())
+        }
+    }
+
+/**
+ * The library's own stream resets in HTTP/3's code space (RFC 9114 §8.1): a handler that threw is
+ * `H3_INTERNAL_ERROR`, a write cut short `H3_REQUEST_CANCELLED`, a refused frame `H3_FRAME_ERROR`, and a
+ * direction left unread `H3_NO_ERROR`. QUIC's defaults are not HTTP/3 codes.
+ */
+private fun QuicOptions.withHttp3AbortCodes(): QuicOptions =
+    if (abortCodes == QuicAbortCodes()) copy(abortCodes = HTTP3_ABORT_CODES) else this
+
+private val HTTP3_ABORT_CODES =
+    QuicAbortCodes(
+        handlerFailed = QuicAppErrorCode(Http3ErrorCode.INTERNAL_ERROR),
+        writeCut = QuicAppErrorCode(Http3ErrorCode.REQUEST_CANCELLED),
+        brokenFrame = QuicAppErrorCode(Http3ErrorCode.FRAME_ERROR),
+        leftUnread = QuicAppErrorCode(Http3ErrorCode.NO_ERROR),
+    )
+
+/**
+ * Connects to [hostname]:[port] over QUIC with the `h3` ALPN, bootstraps HTTP/3 (RFC 9114) and runs
+ * [block] with the [Http3Connection]; answers [block]'s value, or why no connection was made, as
+ * [connectQuic] does. No outcome of the connect is an exception.
  *
- * Wraps [withQuicConnection] + [Http3Connection.bootstrap]: establishes QUIC over TLS 1.3 with
- * the `h3` ALPN, opens the client control + QPACK encoder/decoder unidirectional streams and
- * sends the client SETTINGS, then hands you the connection to issue [Http3Connection.request]s.
- * The QUIC connection, its streams, and the peer-stream router are all torn down when [block]
- * returns (normally or exceptionally) — the block boundary is the connection lifetime.
+ * Bootstrapping opens the client control + QPACK encoder/decoder unidirectional streams and sends the
+ * client SETTINGS. The QUIC connection closes when [block] ends: gracefully after a return, at once
+ * after a throw.
  *
- * [quicOptions] defaults to the `h3` ALPN; override it to tune transport parameters, but keep
- * `"h3"` in [QuicOptions.alpnProtocols] or the server won't negotiate HTTP/3.
+ * [quicOptions] defaults to the `h3` ALPN; keep `"h3"` in [QuicOptions.alpnProtocols] or the server
+ * won't negotiate HTTP/3. The server may open unidirectional streams whatever
+ * [QuicOptions.incomingStreams] says, unless it says [IncomingStreams.Accept]: HTTP/3 needs them.
  *
  * Server push (RFC 9114 §4.6) is opt-in via [maxPushId] (default -1 = disabled): set it >= 0 to send
  * MAX_PUSH_ID and consume server pushes through [Http3Connection.pushes].
- *
- * @throws com.ditchoom.socket.SocketConnectionException if the QUIC/TLS handshake fails.
- * @throws UnsupportedOperationException on platforms without QUIC (e.g. JS today).
  */
 suspend fun <R> withHttp3Connection(
     hostname: String,
@@ -52,9 +86,39 @@ suspend fun <R> withHttp3Connection(
     connectionOptions: TransportConfig = TransportConfig(),
     timeout: Duration = 15.seconds,
     maxPushId: Long = -1,
-    webTransport: WebTransportOptions? = null,
+    block: suspend Http3Connection.() -> R,
+): QuicConnect<R> =
+    connectQuic(hostname, port, quicOptions.forHttp3Client(), connectionOptions, timeout) { connection ->
+        connection.withHttp3(connectionOptions, maxPushId, block)
+    }
+
+/**
+ * Bootstraps the HTTP/3 client role (RFC 9114) over [this] connection and runs [block] with it. HTTP/3
+ * handles every stream the peer opens on the connection, so the connection is HTTP/3's from here: it
+ * closes when [block] ends, gracefully after a return and at once after a throw. Connect with
+ * [IncomingStreams.Accept] for unidirectional streams, or the server's control stream never arrives.
+ *
+ * @throws com.ditchoom.socket.quic.QuicStreamsAlreadyHandledException when another call handles the
+ *   connection's streams.
+ */
+suspend fun <R> QuicConnection.withHttp3(
+    connectionOptions: TransportConfig = TransportConfig(),
+    maxPushId: Long = -1,
+    block: suspend Http3Connection.() -> R,
+): R = runHttp3Client(QuicLink(this, connectionOptions), connectionOptions, maxPushId, block)
+
+/** The client role over [link], whose connection closes when [block] ends. */
+internal suspend fun <R> runHttp3Client(
+    link: QuicLink,
+    connectionOptions: TransportConfig,
+    maxPushId: Long,
     block: suspend Http3Connection.() -> R,
 ): R =
-    withQuicConnection(hostname, port, quicOptions.forHttp3(), connectionOptions, timeout) {
-        Http3Connection.bootstrap(this, connectionOptions, maxPushId, webTransport).block()
+    coroutineScope {
+        var ending = BlockEnding.Threw
+        try {
+            Http3Connection.bootstrap(this, link, connectionOptions, maxPushId).block().also { ending = BlockEnding.Returned }
+        } finally {
+            withContext(NonCancellable) { link.close(ending) }
+        }
     }

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+<testsuite name="com.ditchoom.AndroidTests" tests="2" failures="0" errors="0" skipped="1" time="2.0">
+  <testcase name="ok" classname="com.ditchoom.AndroidTests" time="1.0"/>
+  <testcase name="assumed" classname="com.ditchoom.AndroidTests" time="0.0"><skipped/></testcase>
+</testsuite>
+</testsuites>

@@ -7,20 +7,29 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.flow.ByteStream
+import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.ReadResult
+import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.ServerSocket
 import com.ditchoom.socket.allocate
 import com.ditchoom.socket.connect
-import com.ditchoom.socket.quic.FlowControl
+import com.ditchoom.socket.quic.IdleTimeout
+import com.ditchoom.socket.quic.IncomingStreams
 import com.ditchoom.socket.quic.MigrationPolicy
-import com.ditchoom.socket.quic.QuicByteStream
+import com.ditchoom.socket.quic.QuicIncomingStream
 import com.ditchoom.socket.quic.QuicOptions
+import com.ditchoom.socket.quic.QuicReceiveStream
+import com.ditchoom.socket.quic.QuicStream
+import com.ditchoom.socket.quic.QuicStreamLimit
 import com.ditchoom.socket.quic.QuicTlsConfig
-import com.ditchoom.socket.quic.withQuicConnection
-import com.ditchoom.socket.quic.withQuicServer
+import com.ditchoom.socket.quic.connectQuic
+import com.ditchoom.socket.quic.getOrElse
+import com.ditchoom.socket.quic.read
+import com.ditchoom.socket.quic.readEach
+import com.ditchoom.socket.quic.serveQuic
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -74,13 +83,13 @@ class MainActivity : Activity() {
             val tcpRequest = filled(BufferFactory.Default, 64, ECHO)
             try {
                 roundTrip(client, tcpRequest)
-                withQuicServer(port = 0, host = "127.0.0.1", tlsConfig = tlsConfig(), quicOptions = OPTIONS) {
-                    val quicEcho = launch { connections { coroutineScope { streams().collect { launch { echo(it) } } } } }
+                serveQuic(tlsConfig(), OPTIONS, port = 0, host = "127.0.0.1") { listener ->
+                    val quicEcho = launch { listener.handleConnections { connection -> connection.handleStreams { echoQuic(it) } } }
                     try {
-                        withQuicConnection("127.0.0.1", port, OPTIONS, timeout = 30.seconds) {
-                            val stream = openStream()
-                            val small = filled(bufferFactory, 64, ECHO)
-                            val large = filled(bufferFactory, 1024, ECHO)
+                        connectQuic("127.0.0.1", listener.port, OPTIONS, timeout = 30.seconds) { connection ->
+                            val stream = connection.openStream().getOrElse { error("no stream was opened: $it") }
+                            val small = filled(connection.bufferFactory, 64, ECHO)
+                            val large = filled(connection.bufferFactory, 1024, ECHO)
                             try {
                                 roundTrip(stream, small)
                                 firstRequestsDone()
@@ -88,27 +97,23 @@ class MainActivity : Activity() {
                                     roundTrip(client, tcpRequest)
                                     roundTrip(stream, small)
                                     roundTrip(stream, large)
-                                    val s = openStream()
-                                    try {
-                                        small.position(0)
-                                        s.writeFully(small, TIMEOUT)
-                                        s.shutdownSend()
-                                        drain(s, Int.MAX_VALUE)
-                                    } finally {
-                                        s.close()
-                                    }
+                                    connection
+                                        .openStream { (send, receive) ->
+                                            small.position(0)
+                                            send.writeAndFinish(small, WritePolicy.Bounded(TIMEOUT))
+                                            receive.drain(Int.MAX_VALUE)
+                                        }.getOrElse { error("no stream was opened: $it") }
                                 }
                             } finally {
                                 small.freeIfNeeded()
                                 large.freeIfNeeded()
-                                stream.shutdownSend()
-                                stream.close()
+                                stream.send.finish()
                             }
-                        }
+                        }.getOrElse { error("the QUIC connection was not made: $it") }
                     } finally {
                         quicEcho.cancel()
                     }
-                }
+                }.getOrElse { error("the QUIC server was not served: $it") }
             } finally {
                 tcpRequest.freeIfNeeded()
                 client.close()
@@ -130,12 +135,37 @@ class MainActivity : Activity() {
                     ReadResult.End, ReadResult.Reset -> break
                 }
             }
-            (peer as? QuicByteStream)?.shutdownSend()
         } catch (_: Exception) {
             // The other side went away at the end of the workload.
         } finally {
             peer.close()
         }
+    }
+
+    /** A QUIC stream the peer opened: echoed to its FIN, then finished by the library when this returns. */
+    private suspend fun echoQuic(incoming: QuicIncomingStream) {
+        when (incoming) {
+            is QuicReceiveStream -> incoming.readEach { }
+            is QuicStream -> incoming.receive.readEach { incoming.send.write(it, WritePolicy.Bounded(TIMEOUT)) }
+        }
+    }
+
+    private suspend fun roundTrip(
+        stream: QuicStream,
+        request: PlatformBuffer,
+    ) {
+        request.position(0)
+        stream.send.write(request, WritePolicy.Bounded(TIMEOUT))
+        check(stream.receive.drain(request.limit()) == request.limit()) { "short echo" }
+    }
+
+    private suspend fun QuicReceiveStream.drain(expected: Int): Int {
+        var got = 0
+        val policy = ReadPolicy.Bounded(TIMEOUT)
+        while (got < expected) {
+            if (read(policy) { got += it.remaining() }.fold({ false }, { true })) return got
+        }
+        return got
     }
 
     private suspend fun roundTrip(
@@ -196,9 +226,9 @@ class MainActivity : Activity() {
             QuicOptions(
                 alpnProtocols = listOf("bench"),
                 verifyPeer = false,
-                idleTimeout = 30.seconds,
+                idleTimeout = IdleTimeout.After(30.seconds),
                 migration = MigrationPolicy.Forbidden,
-                flowControl = FlowControl(initialMaxStreamsBidi = 1_000),
+                incomingStreams = IncomingStreams.Accept(bidirectional = QuicStreamLimit(1_000u)),
             )
     }
 }

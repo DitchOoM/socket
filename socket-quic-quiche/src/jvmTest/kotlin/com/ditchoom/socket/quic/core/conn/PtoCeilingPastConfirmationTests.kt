@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic.core.conn
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.socket.quic.LinkClass
 import com.ditchoom.socket.quic.PtoCeiling
 import com.ditchoom.socket.quic.QuicStreamId
@@ -13,7 +14,8 @@ import com.ditchoom.socket.quic.core.testing.nativeBytes
 import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.core.udp.SockAddr
 import com.ditchoom.socket.quic.jvmMigrationSimEnv
-import kotlinx.coroutines.test.runTest
+import com.ditchoom.socket.quic.network
+import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -100,7 +102,7 @@ class PtoCeilingPastConfirmationTests {
         val client =
             Client(
                 pair,
-                pair.onClock(pair.client) { Handshake(q, rule, 0L, nativeBytes(255)) },
+                pair.onClock(pair.client) { Handshake(q, rule, 0L, nativeBytes(255), ChainSource.NotAsked, BufferFactory.network()) },
                 SinglePath(q, SockAddr(0L, 0), SockAddr(0L, 0), SendTarget.ConnectedPeer),
             )
         val first = pair.sends(pair.client)
@@ -157,11 +159,11 @@ class PtoCeilingPastConfirmationTests {
 
     @Test
     fun aRequestLostAfterConfirmationIsResentWithinTheFirstCeilingOnAnUnknownLink() =
-        runTest { resentWithinTheFirstCeiling(LinkClass.Unknown) }
+        recordedTest { resentWithinTheFirstCeiling(LinkClass.Unknown) }
 
     /** Wi-Fi's handshake sat through four expiries, which grew its ceiling past quiche's own PTO. */
     @Test
-    fun aRequestLostAfterConfirmationIsResentWithinTheFirstCeilingOnWifi() = runTest { resentWithinTheFirstCeiling(LinkClass.Wifi) }
+    fun aRequestLostAfterConfirmationIsResentWithinTheFirstCeilingOnWifi() = recordedTest { resentWithinTheFirstCeiling(LinkClass.Wifi) }
 
     /**
      * The server acknowledging a request is the first RTT sample in the application space: quiche releases the ceiling,
@@ -169,7 +171,7 @@ class PtoCeilingPastConfirmationTests {
      */
     @Test
     fun theFirstApplicationSampleReleasesTheCeiling() =
-        runTest {
+        recordedTest {
             val client = confirmedAfterAnInflatedSample()
             try {
                 val pair = client.pair
@@ -192,7 +194,7 @@ class PtoCeilingPastConfirmationTests {
      */
     @Test
     fun aHeldAcknowledgementStillReleasesTheCeiling() =
-        runTest {
+        recordedTest {
             val client = confirmedAfterAnInflatedSample()
             try {
                 val pair = client.pair

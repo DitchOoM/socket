@@ -1,0 +1,19 @@
+sim     | Forwarding 1200 bytes 193.167.0.100:33084 -> 193.167.100.100:443, corrupted 105/358 (29.3%)
+sim     | Corrupting 1200 bytes 193.167.100.100:443 -> 193.167.0.100:33084 offset 33 0x76 -> 0x89, corrupted 54/200 (27.0%)
+sim     | Corrupting 1200 bytes 193.167.100.100:443 -> 193.167.0.100:33084 offset 33 0x70 -> 0xfb, corrupted 55/201 (27.4%)
+sim     | Packets: 491 Packets: 564 Packets: 492 Packets: 565 Forwarding 1200 bytes 193.167.100.100:443 -> 193.167.0.100:33084, corrupted 55/202 (27.2%)
+sim     | Corrupting 1200 bytes 193.167.0.100:33084 -> 193.167.100.100:443 offset 49 0xa0 -> 0x17, corrupted 106/360 (29.4%)
+sim     | Forwarding 59 bytes 193.167.0.100:33084 -> 193.167.100.100:443, corrupted 106/361 (29.4%)
+sim     | Packets: 493 Packets: 566 Packets: 494 Packets: 568 Corrupting 114 bytes 193.167.0.100:33084 -> 193.167.100.100:443 offset 46 0x2a -> 0x6c, corrupted 107/362 (29.6%)
+sim     | Forwarding 59 bytes 193.167.0.100:33084 -> 193.167.100.100:443, corrupted 107/363 (29.5%)
+sim     | Packets: 495 Packets: 569 Packets: 570 Corrupting 114 bytes 193.167.0.100:33084 -> 193.167.100.100:443 offset 27 0x82 -> 0xb2, corrupted 108/364 (29.7%)
+sim     | Corrupting 114 bytes 193.167.0.100:33084 -> 193.167.100.100:443 offset 23 0x69 -> 0x38, corrupted 109/365 (29.9%)
+sim     | Forwarding 59 bytes 193.167.0.100:33084 -> 193.167.100.100:443, corrupted 109/366 (29.8%)
+sim     | Packets: 496 Packets: 571 Packets: 576 Corrupting 114 bytes 193.167.0.100:33084 -> 193.167.100.100:443 offset 46 0x88 -> 0x9d, corrupted 110/367 (30.0%)
+sim     | Corrupting 114 bytes 193.167.0.100:33084 -> 193.167.100.100:443 offset 49 0xa2 -> 0x44, corrupted 111/368 (30.2%)
+sim     | Forwarding 59 bytes 193.167.0.100:33084 -> 193.167.100.100:443, corrupted 111/369 (30.1%)
+sim     | Packets: 497 Packets: 577 Packets: 579 Packets: 580 Packets: 581 Forwarding 114 bytes 193.167.0.100:33084 -> 193.167.100.100:443, corrupted 111/370 (30.0%)
+sim     | Forwarding 114 bytes 193.167.0.100:33084 -> 193.167.100.100:443, corrupted 111/371 (29.9%)
+sim     | Forwarding 59 bytes 193.167.0.100:33084 -> 193.167.100.100:443, corrupted 111/372 (29.8%)
+client exited with code 1
+2026-12-02 02:49:29,074 Container exits: b'\x1b[Kclient exited with code 1'

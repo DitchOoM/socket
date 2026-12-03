@@ -12,10 +12,8 @@ import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.socket.TransportConfig
-import com.ditchoom.socket.quic.FinishingWrite
-import com.ditchoom.socket.quic.QuicByteStream
-import com.ditchoom.socket.quic.QuicStreamId
-import kotlinx.coroutines.test.runTest
+import com.ditchoom.socket.http3.codec.QpackFieldSectionCodec
+import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -38,7 +36,7 @@ class Http3ServerResponseSendTests {
 
     private class RecordingStream :
         ByteStream,
-        FinishingWrite {
+        PeerSees {
         val sends = mutableListOf<Sent>()
         override val isOpen: Boolean = true
         override val readPolicy: ReadPolicy = ReadPolicy.Bounded(15.seconds)
@@ -56,41 +54,38 @@ class Http3ServerResponseSendTests {
             return BytesWritten(n)
         }
 
-        override suspend fun writeFullyAndShutdownSend(
-            buffer: ReadBuffer,
-            deadline: Duration,
+        override fun written(
+            bytes: ReadBuffer,
+            fin: Boolean,
         ) {
-            val n = buffer.remaining()
-            buffer.position(buffer.position() + n)
-            sends += Sent.BytesAndFin(n)
+            val n = bytes.remaining()
+            bytes.position(bytes.position() + n)
+            sends += if (fin) Sent.BytesAndFin(n) else Sent.Bytes(n)
         }
 
-        override suspend fun shutdownSend() {
+        override fun finished() {
             sends += Sent.Fin
         }
 
         override suspend fun close() = Unit
     }
 
-    private fun response(stream: RecordingStream): Http3ServerResponse {
-        val id = QuicStreamId(0)
-        return Http3ServerResponse(
-            QuicByteStream(id, stream),
+    private fun response(stream: RecordingStream): Http3ServerResponse =
+        Http3ServerResponse(
+            H3Stream.both(FakeStream(0, stream), BufferFactory.Default, TransportConfig()),
             BufferPool(factory = BufferFactory.Default),
             TransportConfig(),
-            id,
-        ) { fields, _ ->
+        ) { fields ->
             val size = (QpackFieldSectionCodec.wireSize(fields, EncodeContext.Empty) as WireSize.Exact).bytes
             BufferFactory.Default.allocate(size).also {
                 QpackFieldSectionCodec.encode(it, fields, EncodeContext.Empty)
                 it.resetForRead()
             }
         }
-    }
 
     @Test
     fun aResponseWithoutABodyIsOneWriteThatAlsoEndsTheStream() =
-        runTest {
+        recordedTest {
             val stream = RecordingStream()
             val response = response(stream)
 
@@ -103,7 +98,7 @@ class Http3ServerResponseSendTests {
 
     @Test
     fun aResponseWithABodyEndsTheStreamWithItsDataFrame() =
-        runTest {
+        recordedTest {
             val stream = RecordingStream()
             val response = response(stream)
             val body = BufferFactory.Default.allocate(5)
@@ -121,7 +116,7 @@ class Http3ServerResponseSendTests {
 
     @Test
     fun aStreamedResponseStillEndsWithAFinOfItsOwn() =
-        runTest {
+        recordedTest {
             val stream = RecordingStream()
             val response = response(stream)
 

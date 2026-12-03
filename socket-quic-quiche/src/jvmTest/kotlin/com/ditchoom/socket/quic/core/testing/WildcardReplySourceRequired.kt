@@ -1,7 +1,6 @@
 package com.ditchoom.socket.quic.core.testing
 
 import com.ditchoom.socket.quic.core.ready.WildcardReplySource
-import com.ditchoom.socket.quic.core.ready.netStackOfThisRuntime
 import com.ditchoom.socket.quic.core.ready.wildcardReplySource
 import com.ditchoom.socket.testkit.skip.SkipGate
 import com.ditchoom.socket.testkit.skip.SkipReason
@@ -14,7 +13,7 @@ import kotlin.reflect.KClass
  * wildcard server's reply source: the JDK stack, which Windows runs because `qnet` has no Windows build.
  */
 internal fun assumeWildcardRepliesLeaveFromArrival(site: KClass<*>) {
-    when (netStackOfThisRuntime.wildcardReplySource) {
+    when (testNetStack.wildcardReplySource) {
         WildcardReplySource.FromArrival -> Unit
         WildcardReplySource.KernelChooses -> {
             recordSkip(

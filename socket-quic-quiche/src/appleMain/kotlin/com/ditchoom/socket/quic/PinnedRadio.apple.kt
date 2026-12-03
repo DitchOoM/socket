@@ -13,9 +13,6 @@ import com.ditchoom.socket.udp.UdpConnectException
 import com.ditchoom.socket.udp.UdpSocket
 import com.ditchoom.socket.udp.connect
 
-/** Network.framework confines an `NWConnection` to either radio's interface type. */
-internal val applePinnableRadios: Set<NetworkKind.Radio> = setOf(NetworkKind.Wifi, NetworkKind.Cellular)
-
 /** The interface type an `NWConnection` pinned to this radio requires. */
 internal val NetworkKind.Radio.nwRequirement: NwRequiredInterface
     get() =
@@ -31,27 +28,6 @@ internal fun pinnedTo(radio: NetworkKind.Radio): ConnectedUdpOpener {
         UdpSocket.connect(remoteHost, remotePort, localHost, localPort, receiveBufferSize, bufferFactory, requirement)
     }
 }
-
-/**
- * What a client connect under [policy] reports when its primary socket would not open with [refusal].
- * A pinned connection whose radio offers no path says so as [PinnedRadioUnavailable.NoPath]: NW
- * reports an absent interface as an unsatisfied path, which [UdpSocket.connect] types as
- * [UdpConnectError.Unreachable].
- */
-internal fun primaryPathFailure(
-    policy: MigrationPolicy,
-    endpoint: QuicEndpoint,
-    refusal: UdpConnectException,
-): Exception =
-    when (policy) {
-        is MigrationPolicy.Pinned ->
-            when (refusal.error) {
-                is UdpConnectError.Unreachable -> PinnedRadioUnavailableException(policy.radio, PinnedRadioUnavailable.NoPath(refusal))
-                is UdpConnectError.Denied -> PinnedRadioUnavailableException(policy.radio, PinnedRadioUnavailable.NotPermitted(refusal))
-                else -> connectFailure(endpoint, refusal)
-            }
-        MigrationPolicy.Forbidden, MigrationPolicy.Manual, MigrationPolicy.Automatic -> connectFailure(endpoint, refusal)
-    }
 
 /**
  * The typed connect failure for a primary socket NW would not open. Only [UdpConnectError] says why,

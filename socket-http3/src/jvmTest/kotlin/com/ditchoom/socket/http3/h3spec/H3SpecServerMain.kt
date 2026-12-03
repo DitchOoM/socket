@@ -4,14 +4,14 @@ package com.ditchoom.socket.http3.h3spec
 
 import com.ditchoom.socket.http3.withHttp3Server
 import com.ditchoom.socket.quic.QuicTlsConfig
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.runBlocking
 
 /**
  * A standalone HTTP/3 server that boots the PRODUCTION [withHttp3Server] for the external **h3spec**
  * conformance client (github.com/kazu-yamamoto/h3spec) to probe. h3spec sends fixed malformed / edge
  * HTTP/3 and asserts the server closes the connection with the RFC 9114 §8.1 error code the spec
- * mandates — the external proof of the Phase-0 / STEP-1 typed [com.ditchoom.socket.http3.Http3Violation]
+ * mandates — the external proof of the Phase-0 / STEP-1 typed [com.ditchoom.socket.http3.codec.Http3Violation]
  * enforcement (control-stream framing, SETTINGS rules, reserved-HTTP2 frames, request framing).
  *
  * Launched by the Gradle `:socket-http3:h3specServer` task (which puts the quiche native lib on the
@@ -33,7 +33,7 @@ fun main() {
     val keyPath = System.getenv("H3SPEC_KEY") ?: "testcerts/cert.key"
     val qpackCapacity = System.getenv("H3SPEC_QPACK_CAPACITY")?.toLongOrNull() ?: 0L
 
-    runBlocking {
+    recordedBlocking {
         withHttp3Server(
             port = requestedPort,
             tlsConfig = QuicTlsConfig(certChainPath = certPath, privKeyPath = keyPath),

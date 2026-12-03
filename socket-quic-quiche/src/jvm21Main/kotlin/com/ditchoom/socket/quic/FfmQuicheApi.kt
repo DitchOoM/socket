@@ -295,7 +295,7 @@ class FfmQuicheApi private constructor(
             StreamRecvResult.Data(raw.toInt(), fin)
         } else if (raw == QUICHE_ERR_DONE) {
             StreamRecvResult.Done
-        } else if (raw.toInt() == QuicheDriver.QUICHE_ERR_STREAM_RESET) {
+        } else if (raw.toInt() == QUICHE_ERR_STREAM_RESET) {
             StreamRecvResult.Reset(QuicAppErrorCode(out.errorCode.get(JAVA_LONG, 0)))
         } else {
             StreamRecvResult.Error(raw.toInt())
@@ -320,7 +320,7 @@ class FfmQuicheApi private constructor(
             ) as Long
         return if (raw >= 0) {
             StreamRecvStep.data(raw.toInt(), out.fin.get(JAVA_BOOLEAN, 0))
-        } else if (raw.toInt() == QuicheDriver.QUICHE_ERR_STREAM_RESET) {
+        } else if (raw.toInt() == QUICHE_ERR_STREAM_RESET) {
             StreamRecvStep.reset(QuicAppErrorCode(out.errorCode.get(JAVA_LONG, 0)))
         } else {
             StreamRecvStep.error(raw.toInt())
@@ -348,7 +348,7 @@ class FfmQuicheApi private constructor(
             ).toInt()
         // quiche fills out_error_code only on STREAM_STOPPED / STREAM_RESET, and it is read only then.
         val errorCode =
-            if (result == QuicheDriver.QUICHE_ERR_STREAM_STOPPED || result == QuicheDriver.QUICHE_ERR_STREAM_RESET) {
+            if (result == QUICHE_ERR_STREAM_STOPPED || result == QUICHE_ERR_STREAM_RESET) {
                 QuicAppErrorCode(errOut.get(JAVA_LONG, 0))
             } else {
                 null
@@ -616,11 +616,41 @@ class FfmQuicheApi private constructor(
 
     override fun connLocalError(conn: QuicheConn): QuicError? = readConnError(ConnCalls.hConnLocalError, conn)
 
+    override fun connPeerClose(
+        conn: QuicheConn,
+        reasonOut: Long,
+        reasonCapacity: Int,
+    ): QuichePeerClose =
+        Arena.ofConfined().use { arena ->
+            val isApp = arena.allocate(JAVA_BOOLEAN)
+            val codeOut = arena.allocate(JAVA_LONG)
+            val reasonPtr = arena.allocate(JAVA_LONG) // const uint8_t **reason
+            val reasonLen = arena.allocate(JAVA_LONG)
+            val present =
+                ConnCalls.hConnPeerError.invokeExact(
+                    conn.handle,
+                    isApp.address(),
+                    codeOut.address(),
+                    reasonPtr.address(),
+                    reasonLen.address(),
+                ) as Boolean
+            if (!present) return@use QuichePeerClose.NotClosed
+            val length = reasonLen.get(JAVA_LONG, 0).toInt()
+            val copied = minOf(length, reasonCapacity)
+            if (copied > 0) MemorySegment.copy(NATIVE, reasonPtr.get(JAVA_LONG, 0), NATIVE, reasonOut, copied.toLong())
+            val code = codeOut.get(JAVA_LONG, 0)
+            if (isApp.get(JAVA_BOOLEAN, 0)) return@use QuichePeerClose.Application(QuicAppErrorCode(code), length)
+            val frameType = arena.allocate(JAVA_LONG)
+            val named = ConnCalls.hConnPeerCloseFrameType.invokeExact(conn.handle, frameType.address()) as Boolean
+            val type = frameType.get(JAVA_LONG, 0)
+            val frame = if (named && type != 0L) QuicCloseFrameType.Named(type) else QuicCloseFrameType.NotNamed
+            QuichePeerClose.Transport(QuicError.fromTransportCode(code), frame, length)
+        }
+
     /**
      * Shared decode for `quiche_conn_{peer,local}_error`: returns the typed [QuicError] when the C call
-     * reports a close (true), else null. The reason-phrase out-params are bound but ignored — the close
-     * reason is the sealed [QuicError], not a free-form string (RFC 9000 §19.19 reason phrases are
-     * advisory). `is_app` selects the application vs transport mapping.
+     * reports a close (true), else null. `is_app` selects the application vs transport mapping; the peer's
+     * reason phrase is read by [connPeerClose].
      */
     private fun readConnError(
         handle: MethodHandle,
@@ -689,12 +719,17 @@ class FfmQuicheApi private constructor(
         return if (raw < 0) NO_DATAGRAM_ROOM else raw.toInt()
     }
 
-    override fun hasReadableDgram(conn: QuicheConn): Boolean = (HotCalls.hConnDgramRecvFrontLen.invokeExact(conn.handle) as Long) >= 0
-
-    override fun connDgramMaxWritableLen(conn: QuicheConn): MaxDatagramSize {
-        val raw = HotCalls.hConnDgramMaxWritableLen.invokeExact(conn.handle) as Long
-        return if (raw < 0) MaxDatagramSize.Unavailable else MaxDatagramSize.Bytes(raw.toInt())
+    override fun connDgramPurgeOutgoing(conn: QuicheConn): Int {
+        val held = ConnCalls.hConnDgramSendQueueLen.invokeExact(conn.handle) as Long
+        ConnCalls.hConnDgramPurgeOutgoing.invokeExact(conn.handle, ConnCalls.purgeEveryDgram)
+        return held.toInt()
     }
+
+    override fun connDgramSendQueueLen(conn: QuicheConn): Int = (ConnCalls.hConnDgramSendQueueLen.invokeExact(conn.handle) as Long).toInt()
+
+    override fun connDgramRecvQueueLen(conn: QuicheConn): Int = (HotCalls.hConnDgramRecvQueueLen.invokeExact(conn.handle) as Long).toInt()
+
+    override fun hasReadableDgram(conn: QuicheConn): Boolean = (HotCalls.hConnDgramRecvFrontLen.invokeExact(conn.handle) as Long) >= 0
 
     override fun connIsEstablished(conn: QuicheConn): Boolean = HotCalls.hIsEstablished.invokeExact(conn.handle) as Boolean
 
@@ -744,6 +779,10 @@ class FfmQuicheApi private constructor(
 
     override fun connEarlyDataReason(conn: QuicheConn): Int = ConnCalls.hEarlyDataReason.invokeExact(conn.handle) as Int
 
+    override fun connResetStreamsOnEarlyDataReject(conn: QuicheConn) {
+        ConnCalls.hResetStreamsOnEarlyDataReject.invokeExact(conn.handle)
+    }
+
     override fun connStreamDataUnacknowledged(conn: QuicheConn): Boolean =
         HotCalls.hStreamDataUnacknowledged.invokeExact(conn.handle) as Boolean
 
@@ -763,23 +802,15 @@ class FfmQuicheApi private constructor(
         HotCalls.hOnTimeout.invokeExact(conn.handle)
     }
 
-    override fun setThreadVirtualTimeNanos(nanos: Long) {
-        SimulationCalls.hSetVirtualTimeNanos.invokeExact(nanos)
-    }
-
-    override fun clearThreadVirtualTime() {
-        SimulationCalls.hClearVirtualTime.invokeExact()
-    }
-
-    /** This backend's caller-entropy binding. Internal: deterministic simulation only — see [QuicheEntropy]. */
-    internal val randomPin: QuicheRandomPin =
-        object : QuicheRandomPin {
-            override fun setThreadRandomState(state: Long) {
-                SimulationCalls.hSetThreadRandomState.invokeExact(state)
+    /** This backend's virtual clock: a simulation pins libquiche to its own instant. */
+    internal val virtualClock: QuicheVirtualClock =
+        object : QuicheVirtualClock {
+            override fun setThreadVirtualTimeNanos(nanos: Long) {
+                SimulationCalls.hSetVirtualTimeNanos.invokeExact(nanos)
             }
 
-            override fun clearThreadRandomState() {
-                SimulationCalls.hClearThreadRandomState.invokeExact()
+            override fun clearThreadVirtualTime() {
+                SimulationCalls.hClearVirtualTime.invokeExact()
             }
         }
 
@@ -796,6 +827,7 @@ class FfmQuicheApi private constructor(
 
     init {
         QuicheClockPins.bind(this, clockPin)
+        QuicheVirtualClocks.loaded(virtualClock)
     }
 
     override fun connSendAckEliciting(conn: QuicheConn): Int = (HotCalls.hSendAckEliciting.invokeExact(conn.handle) as Long).toInt()
@@ -969,6 +1001,8 @@ class FfmQuicheApi private constructor(
     }
 
     override fun connActiveScids(conn: QuicheConn): Int = (PathCalls.hConnActiveScids.invokeExact(conn.handle) as Long).toInt()
+
+    override fun connOwnIds(conn: QuicheConn): OwnIdFacts = OwnIdFacts(PathCalls.hConnOwnIds.invokeExact(conn.handle) as Long)
 
     override fun connReadSourceIds(
         conn: QuicheConn,
@@ -1375,6 +1409,16 @@ class FfmQuicheApi private constructor(
         return NO_RTT_NANOS
     }
 
+    override fun connActivePathProbes(conn: QuicheConn): Long {
+        val out = outParams.get().pathStats
+        var index = 0L
+        while (HotCalls.hConnPathStats.invokeExact(conn.handle, index, out.address()) as Int >= 0) {
+            if (out.get(JAVA_BOOLEAN, 280)) return activePathProbesOf(index, out.get(JAVA_LONG, 320))
+            index++
+        }
+        return NO_ACTIVE_PATH
+    }
+
     companion object {
         /**
          * One immortal global-scope segment spanning the whole address space (`NULL.reinterpret(MAX)`), so
@@ -1409,7 +1453,7 @@ class FfmQuicheApi private constructor(
         // `TransportParams` (patchQuicheTransportParamsRepr in build.gradle.kts). Upstream omits it, and
         // repr(Rust) sinks the 1-byte bool to offset 96 while sizeof stays 104 — so a stale libquiche
         // makes this read peer_active_conn_id_limit as the bool and silently disables migration.
-        // `PeerTransportParamsLayoutTestSuite` asserts the neighbour fields against configured values, which
+        // `CoreBackendBindingTests` asserts the neighbour fields against configured values, which
         // is the only thing that catches it (a size assertion cannot).
         private const val TRANSPORT_PARAMS_SIZE = 104L
         private const val TRANSPORT_PARAMS_DISABLE_ACTIVE_MIGRATION_OFFSET = 80L

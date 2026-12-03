@@ -1,18 +1,40 @@
 package com.ditchoom.socket.quic.core.life
 
+import com.ditchoom.socket.quic.QuicAccessDenial
+import com.ditchoom.socket.quic.QuicAppErrorCode
+import com.ditchoom.socket.quic.QuicCloseFrameType
+import com.ditchoom.socket.quic.QuicEarlyDataChange
+import com.ditchoom.socket.quic.QuicEarlyDataRejection
 import com.ditchoom.socket.quic.QuicError
+import com.ditchoom.socket.quic.QuicPreSendHold
+import com.ditchoom.socket.quic.QuicTransportError
+import com.ditchoom.socket.quic.ServerCertificateRefusal
+import com.ditchoom.socket.quic.core.observe.LoopEnd
 import com.ditchoom.socket.quic.core.udp.SendRefusal
 import com.ditchoom.socket.quic.core.udp.SocketFault
 import com.ditchoom.socket.quic.core.udp.Thrown
+import kotlin.time.Duration
 
 /**
  * How a connection ended. Every failure a caller receives carries one, as a required field; nothing reads
  * `Throwable.cause`. [Thrown] and [SocketFault] live in `udp`, below `life`, because a socket's end is one of these.
  */
 internal sealed interface ConnEnd {
-    class ByPeer(
-        val error: QuicError,
-    ) : ConnEnd
+    /** The peer's CONNECTION_CLOSE, of one kind or the other. */
+    sealed interface ByPeer : ConnEnd
+
+    /** The peer's transport CONNECTION_CLOSE (type 0x1c): its [error], the [frame] it blamed and its [reason] phrase. */
+    class ByPeerTransport(
+        val error: QuicTransportError,
+        val frame: QuicCloseFrameType = QuicCloseFrameType.NotNamed,
+        val reason: String = "",
+    ) : ByPeer
+
+    /** The peer's application CONNECTION_CLOSE (type 0x1d): its [code] and its [reason] phrase. */
+    class ByPeerApplication(
+        val code: QuicAppErrorCode,
+        val reason: String = "",
+    ) : ByPeer
 
     /** `close()` by the application. */
     class ByLocal(
@@ -25,10 +47,26 @@ internal sealed interface ConnEnd {
         val progress: HandshakeProgress,
     ) : ConnEnd
 
+    /** A client's deadline passed after [waited] before its handshake sent anything, with [held] still holding it. */
+    class NeverSent(
+        val waited: Duration,
+        val held: QuicPreSendHold,
+    ) : ConnEnd
+
     /** The handshake hit its bound with every datagram refused by the network: nothing was sent. [refusal] is the last. */
     class HandshakeSendRefused(
         val progress: HandshakeProgress,
         val refusal: SendRefusal,
+    ) : ConnEnd
+
+    /** A client refused its server's certificate once the handshake completed, for [refusal]. */
+    class ServerCertificateRefused(
+        val refusal: ServerCertificateRefusal,
+    ) : ConnEnd
+
+    /** A client's handshake ended at once because the system withholds network access from the app, as [denial] says. */
+    class AccessDenied(
+        val denial: QuicAccessDenial,
     ) : ConnEnd
 
     class SocketFailed(
@@ -45,8 +83,9 @@ internal sealed interface ConnEnd {
         val thrown: Thrown,
     ) : ConnEnd
 
+    /** Its loop failed, as [loop] says. */
     class LoopFailed(
-        val thrown: Thrown,
+        val loop: LoopEnd.Failed,
     ) : ConnEnd
 
     /** Its owner stopped the loop. */
@@ -71,4 +110,10 @@ internal sealed interface ConnEnd {
 
     /** No path the connection could send on was left: every one it had failed, or none it moved to was validated. */
     data object NoUsablePath : ConnEnd
+
+    /** A client's server rejected its 0-RTT for [reason] and changed what its early bytes relied on ([change]): not replayed. */
+    class EarlyDataRejected(
+        val reason: QuicEarlyDataRejection,
+        val change: QuicEarlyDataChange,
+    ) : ConnEnd
 }

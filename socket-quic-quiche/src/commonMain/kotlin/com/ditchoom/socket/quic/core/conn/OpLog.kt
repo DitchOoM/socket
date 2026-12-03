@@ -1,0 +1,113 @@
+package com.ditchoom.socket.quic.core.conn
+
+import com.ditchoom.socket.quic.core.observe.FlightKind
+import com.ditchoom.socket.quic.core.observe.Landed
+import com.ditchoom.socket.quic.core.observe.OpEndWhy
+import com.ditchoom.socket.quic.core.observe.OpId
+import com.ditchoom.socket.quic.core.observe.OpKind
+import com.ditchoom.socket.quic.core.observe.OpMark
+import com.ditchoom.socket.quic.core.observe.OpOutcome
+import com.ditchoom.socket.quic.core.observe.OpPlace
+import com.ditchoom.socket.quic.core.observe.OpTrail
+import com.ditchoom.socket.quic.core.observe.Published
+import com.ditchoom.socket.quic.core.observe.TraceSection
+import com.ditchoom.socket.quic.core.observe.threadRole
+import com.ditchoom.socket.quic.core.observe.traced
+import com.ditchoom.socket.quic.core.time.ClockBase
+import com.ditchoom.socket.quic.core.time.LoopClock
+import com.ditchoom.socket.quic.core.time.monotonicNanos
+import kotlin.time.Duration
+
+/** Where an [OpLog] reads its time. */
+internal enum class OpClock {
+    /** The platform's monotonic clock, which the loop's clock counts on: read directly, not through the loop's clock seam. */
+    Platform,
+
+    /** The loop's own clock, such as a test's virtual time. */
+    Loop,
+}
+
+/**
+ * Writes the stages of a connection's operations into its [trail], each one record: submitted, parked, woken, resumed,
+ * then completed or ended. Any thread; allocates nothing. A stage whose outcome is known only after work it starts
+ * ([submitted], [woken]) claims its record first, so the stages that work records come after it. A stage is stamped on
+ * the loop's timeline ([now]); a loop clock on the platform's clock is read directly, so the stages add no reading of
+ * the loop's clock seam.
+ */
+@Published
+internal class OpLog(
+    val trail: OpTrail,
+    private val clock: LoopClock,
+) {
+    private val time =
+        when (clock.base()) {
+            is ClockBase.Libquiche -> OpClock.Platform
+            is ClockBase.Own -> OpClock.Loop
+        }
+
+    /** The time a stage written now is stamped with, on the loop's timeline. */
+    fun now(): Long =
+        when (time) {
+            OpClock.Platform -> monotonicNanos()
+            OpClock.Loop -> clock.now().value
+        }
+
+    /** A new operation's id, for an operation object that knows its kind. */
+    fun id(): OpId = trail.id()
+
+    /** A new operation of [kind]. */
+    fun mark(kind: OpKind): OpMark = trail.mark(kind)
+
+    /** Hands [mark] on [stream] to the connection by [submit], which says where it went. */
+    inline fun submitted(
+        mark: OpMark,
+        stream: Long,
+        submit: () -> OpPlace,
+    ) {
+        val n = trail.claim()
+        val at = now()
+        trail.put(n, at, FlightKind.OpSubmit, mark, submit().ordinal, stream, 0L)
+    }
+
+    /** Inside: [mark] waits, its deadline [bound] from now. */
+    fun parked(
+        mark: OpMark,
+        stream: Long,
+        bound: Duration,
+    ) = trail.put(trail.claim(), now(), FlightKind.OpPark, mark, 0, stream, bound.inWholeNanoseconds)
+
+    /** Lands [mark]'s answer by [land], which resumes a waiting caller and says whether the answer was the first. */
+    inline fun woken(
+        mark: OpMark,
+        stream: Long,
+        land: () -> Landed,
+    ): Landed {
+        val n = trail.claim()
+        val at = now()
+        val by = threadRole()
+        return traced(
+            TraceSection.OpWake,
+        ) { land() }.also { trail.put(n, at, FlightKind.OpWake, mark, by.ordinal, stream, it.ordinal.toLong()) }
+    }
+
+    /** The caller of [mark] runs on with its answer. */
+    fun resumed(
+        mark: OpMark,
+        stream: Long,
+    ) = trail.put(trail.claim(), now(), FlightKind.OpResume, mark, threadRole().ordinal, stream, 0L)
+
+    /** [mark] gave its caller [outcome]; [value] is its bytes, or the stream an open made. */
+    fun completed(
+        mark: OpMark,
+        stream: Long,
+        outcome: OpOutcome,
+        value: Long,
+    ) = trail.put(trail.claim(), now(), FlightKind.OpComplete, mark, outcome.ordinal, stream, value)
+
+    /** [mark] ended without its result, for [why]. */
+    fun ended(
+        mark: OpMark,
+        stream: Long,
+        why: OpEndWhy,
+    ) = trail.put(trail.claim(), now(), FlightKind.OpEnd, mark, why.ordinal, stream, 0L)
+}

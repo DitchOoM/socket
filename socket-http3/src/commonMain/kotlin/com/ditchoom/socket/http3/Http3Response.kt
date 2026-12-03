@@ -3,7 +3,16 @@ package com.ditchoom.socket.http3
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
-import com.ditchoom.socket.quic.QuicByteStream
+import com.ditchoom.socket.http3.codec.Http3ErrorCode
+import com.ditchoom.socket.http3.codec.Http3Frame
+import com.ditchoom.socket.http3.codec.Http3FrameContext
+import com.ditchoom.socket.http3.codec.Http3FrameType
+import com.ditchoom.socket.http3.codec.Http3StreamException
+import com.ditchoom.socket.http3.codec.Http3StreamReader
+import com.ditchoom.socket.http3.codec.Http3Violation
+import com.ditchoom.socket.http3.codec.QpackHeaderField
+import com.ditchoom.socket.http3.codec.rejectIfReservedHttp2Frame
+import com.ditchoom.socket.http3.codec.wireType
 import kotlinx.coroutines.CompletableDeferred
 import kotlin.time.Duration
 
@@ -22,7 +31,7 @@ import kotlin.time.Duration
 class Http3Response internal constructor(
     val status: Int,
     val headers: List<QpackHeaderField>,
-    private val stream: QuicByteStream,
+    private val stream: H3Stream,
     private val reader: Http3StreamReader,
     private val pool: BufferPool,
     private val readTimeout: Duration,
@@ -46,8 +55,9 @@ class Http3Response internal constructor(
     private val closedSignal = CompletableDeferred<Unit>()
 
     /**
-     * The next DATA-frame payload, or null at end of body. The returned buffer is **borrowed**
-     * from the reader — read or copy it before the next call. A trailing HEADERS frame is
+     * The next piece of the body as it arrived, a DATA frame's payload or part of one, or null at end of
+     * body. The returned buffer is **borrowed**: it is the stream's own bytes, not a copy — read or copy
+     * it before the next call. A trailing HEADERS frame is
      * decoded into [trailers] and ends the body (returns null); unknown frames are skipped
      * (RFC 9114 §9).
      */
@@ -139,11 +149,9 @@ class Http3Response internal constructor(
      * response (e.g. the body is no longer wanted) rather than draining it to completion.
      */
     suspend fun cancel() {
-        try {
-            stream.reset(Http3ErrorCode.REQUEST_CANCELLED)
-        } finally {
-            closedSignal.complete(Unit)
-            reader.release()
-        }
+        // The reader gives the stream back what it holds before the stream is stopped.
+        closedSignal.complete(Unit)
+        reader.release()
+        stream.reset(Http3ErrorCode.REQUEST_CANCELLED)
     }
 }

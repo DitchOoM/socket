@@ -1,6 +1,6 @@
 package com.ditchoom.socket.quic.core.edge
 
-import com.ditchoom.socket.quic.QuicConnectionState
+import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicFullHandshakeReason
 import com.ditchoom.socket.quic.QuicOptions
@@ -22,7 +22,7 @@ class CoreHandshakeOutcomeAfterCloseTests {
         QuicOptions(
             alpnProtocols = listOf("test"),
             verifyPeer = false,
-            idleTimeout = 30.seconds,
+            idleTimeout = IdleTimeout.After(30.seconds),
             enablePmtuDiscovery = false,
         )
 
@@ -31,9 +31,9 @@ class CoreHandshakeOutcomeAfterCloseTests {
         VirtualPair.with(options) { pair ->
             val serverSide = pair.accept()
             launch { serverSide.close(QuicError.NoError) }
-            pair.runUntil { pair.client.connection.state.value is QuicConnectionState.Closed }
+            pair.runUntil { pair.client.connection.state.value is ConnectionPhase.Closed }
             val connection = pair.client.connection
-            assertIs<QuicConnectionState.Closed>(connection.state.value)
+            assertIs<ConnectionPhase.Closed>(connection.state.value)
             assertEquals(
                 QuicResumptionOutcome.FullHandshake(QuicFullHandshakeReason.NoTicketOffered),
                 connection.resumption,

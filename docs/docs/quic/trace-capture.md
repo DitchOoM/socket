@@ -37,12 +37,13 @@ decode a persisted trace back into events, and `parse(e.toString()) == e` holds 
 
 ## Enabling capture on a client
 
-Set `QuicOptions.trace` to a `QuicTraceCapture`. The engine then wraps the connection's UDP channels
+Set `QuicOptions.trace` to `Tracing.Captured(capture)` (it is `Tracing.Off` by default). The engine then wraps the connection's UDP channels
 in a recording decorator and mirrors state/error/stats transitions onto your sink.
 
 ```kotlin
 import com.ditchoom.socket.NetworkMonitor
 import com.ditchoom.socket.quic.QuicOptions
+import com.ditchoom.socket.quic.Tracing
 import com.ditchoom.socket.quic.trace.QuicTraceCapture
 import com.ditchoom.socket.quic.trace.TraceEvent
 import com.ditchoom.socket.quic.trace.TraceSink
@@ -60,15 +61,15 @@ val capture = QuicTraceCapture(
     networkMonitor = NetworkMonitor.open(),
 )
 
-withQuicConnection(
-    hostname = "example.com",
+connectQuic(
+    host = "example.com",
     port = 443,
-    quicOptions = QuicOptions(alpnProtocols = listOf("h3"), trace = capture),
+    options = QuicOptions(alpnProtocols = listOf("h3"), trace = Tracing.Captured(capture)),
     timeout = 15.seconds,
-) {
-    val stream = openStream()
-    // … normal QUIC usage; every datagram, state change, error, and stats snapshot is recorded …
-    stream.close()
+) { connection ->
+    connection.openStream { stream ->
+        // … normal QUIC usage; every datagram, state change, error, and stats snapshot is recorded …
+    }
 }
 out.flush()
 ```
@@ -100,8 +101,8 @@ val capture = QuicTraceCapture(
     },
 )
 
-withQuicServer(port = 4433, tlsConfig = tlsConfig, quicOptions = quicOptions.copy(trace = capture)) {
-    connections { /* … */ }
+serveQuic(tlsConfig, quicOptions.copy(trace = Tracing.Captured(capture)), port = 4433) { listener ->
+    listener.handleConnections { connection -> /* … */ }
 }
 ```
 
@@ -156,7 +157,8 @@ Each `TraceEvent` is either a replayable **input** or an observed **observation*
 |-------|----------|------|---------|
 | `DgramOut` | `DGRAM_OUT` | observation | datagram sent (len, path, hex) |
 | `DgramIn` | `DGRAM_IN` | input | datagram received (len, path, hex) |
-| `State` | `STATE` | observation | `QuicConnectionState` transition (**qualified** class name + detail) |
+| `DgramOverwritten` | `DGRAM_IN_OVERWRITTEN` / `DGRAM_OUT_OVERWRITTEN` | observation | a datagram the core's flight recorder recorded whose payload its shared payload memory overwrote before the trace was written (len, path; no hex) |
+| `State` | `STATE` | observation | connection phase change (**qualified** class name + detail) |
 | `PathState` | `PATH_STATE` | observation | migration phase + local host/port |
 | `Error` | `ERROR` | input | typed error (**qualified** class name + message) |
 | `Stats` | `STATS` | observation | quiche path-stats snapshot |
@@ -190,7 +192,7 @@ never `simpleName`. That's what makes the next section work.
 
 On a minified release build (R8 on Android, or ProGuard/R8 over a JVM app), the class names in
 `STATE` and `ERROR` are renamed — a trace line reads `STATE a.b.c` instead of
-`STATE …QuicConnectionState.Established`. There are **no keep-rules to add**: capture uses qualified
+`STATE …ConnectionPhase.Established`. There are **no keep-rules to add**: capture uses qualified
 names precisely so the rename is reversible after the fact, the way a crash reporter symbolicates a
 stack trace. You just need to keep the build's `mapping.txt`.
 
@@ -234,7 +236,7 @@ If you build from this repository, the same tool is wired as a Gradle task:
 
 ## End-to-end
 
-1. **Capture** — set `QuicOptions.trace = QuicTraceCapture(…)` and persist each `event.toString()`.
+1. **Capture** — set `QuicOptions.trace = Tracing.Captured(QuicTraceCapture(…))` and persist each `event.toString()`.
 2. **Ship** the app minified (R8/ProGuard) and archive its `mapping.txt`. `STATE`/`ERROR` names land
    obfuscated in traces from the field.
 3. **Retrace** offline — feed the captured trace + `mapping.txt` to `TraceDeobfuscator` (or the
@@ -243,4 +245,3 @@ If you build from this repository, the same tool is wired as a Gradle task:
 ## Next Steps
 
 - [Connections & Streams](./connection) — the stream model you're tracing
-- [Typed Stream Multiplexing](./stream-mux) — codec-typed messages over the same connection

@@ -3,6 +3,7 @@ package com.ditchoom.socket.quic.replay
 import com.ditchoom.socket.quic.AppleTestCerts
 import com.ditchoom.socket.quic.CinteropQuicheApi
 import com.ditchoom.socket.quic.MigrationSimEnv
+import com.ditchoom.socket.quic.SimDraws
 import com.ditchoom.socket.udp.SocketAddressCodec
 import com.ditchoom.socket.udp.appleSockAddrLayout
 
@@ -14,6 +15,6 @@ class AppleCaptureReplayTests : CaptureReplayTestSuite() {
             certChainPath = AppleTestCerts.tlsConfig.certChainPath,
             privKeyPath = AppleTestCerts.tlsConfig.privKeyPath,
             codec = SocketAddressCodec(appleSockAddrLayout),
-            randomPin = CinteropQuicheApi,
+            draws = SimDraws.Unseedable,
         )
 }

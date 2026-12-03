@@ -5,14 +5,16 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.flow.ReadPolicy
+import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.quic.netctrl.NetCtrlResponse
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.testkit.skip.SkipGate
 import com.ditchoom.socket.testkit.skip.SkipReason
 import com.ditchoom.socket.testkit.skip.recordSkip
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.fail
 import org.junit.Assume.assumeTrue
@@ -20,7 +22,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -45,7 +47,7 @@ class AndroidQuicMigrationTests {
         QuicOptions(
             alpnProtocols = listOf("test"),
             verifyPeer = false,
-            idleTimeout = 10.seconds,
+            idleTimeout = IdleTimeout.After(10.seconds),
         )
 
     private var networkControl: NetworkControl? = null
@@ -106,8 +108,16 @@ class AndroidQuicMigrationTests {
 
     private suspend fun <R> withServerConnection(
         options: QuicOptions = testQuicOptions,
-        block: suspend QuicScope.() -> R,
-    ): R = withQuicConnection(server.host, server.port, options, timeout = 15.seconds, block = block)
+        block: suspend (QuicConnection) -> R,
+    ): R =
+        connectQuicOnCore(QuicPeer.Named(server.host, server.port), options, TransportConfig(), 15.seconds, block)
+            .getOrElse { throw AssertionError("not connected to the harness: $it") }
+
+    /** One bidirectional stream of [connection] for [block]. */
+    private suspend fun <R> withStream(
+        connection: QuicConnection,
+        block: suspend (QuicStream) -> R,
+    ): R = connection.openStream(block).getOrElse { throw AssertionError("no stream: $it") }
 
     /**
      * Each UDP-block test asserts its premise before its conclusion: the block dropped this app's
@@ -123,119 +133,130 @@ class AndroidQuicMigrationTests {
     }
 
     /**
-     * [NetworkControl.addLatency], or a counted skip when the device's kernel has no `netem` qdisc. The
-     * API 24 emulator image ships without it (`Android does not support qdisc 'netem'`), which is a
-     * property of that system image, not of the code under test, and no lane setting can add it, the same
-     * shape as the unrooted-device skip in [checkPrerequisites]. Matched narrowly: any other control
-     * failure still fails the test.
+     * A counted skip when the host answers that this device cannot delay its packets: the API 28 image's kernel and
+     * `tc` have no `netem` qdisc, a property of that image that no lane setting can add. Asked before any `tc`
+     * command runs, so a missing qdisc is never a failed impairment.
      */
-    private fun addLatencyOrSkip(ms: Int) {
-        try {
-            control.addLatency(ms)
-        } catch (e: RuntimeException) {
-            val message = e.message.orEmpty()
-            if (!message.contains("does not support qdisc 'netem'")) throw e
-            recordSkip(
-                AndroidQuicMigrationTests::class,
-                SkipReason.HostBehaviourDiffers(message),
-                SkipGate.HostCannotProvideIt("a device kernel with the netem qdisc for latency impairment"),
-            )
-            assumeTrue(message, false)
+    private fun skipUnlessLatencyCanBeAdded() {
+        when (val capability = control.queryLatencyImpairment()) {
+            is NetCtrlResponse.ImpairmentAvailable -> Unit
+            is NetCtrlResponse.ImpairmentUnavailable -> {
+                recordSkip(
+                    AndroidQuicMigrationTests::class,
+                    SkipReason.HostBehaviourDiffers(capability.why),
+                    SkipGate.HostCannotProvideIt("a device kernel and tc with the netem qdisc for latency impairment"),
+                )
+                assumeTrue(capability.why, false)
+            }
+            else ->
+                fail(
+                    "the control server answered QueryLatencyImpairment with $capability — it can only be " +
+                        "ImpairmentAvailable or ImpairmentUnavailable, so this is a host/device version skew",
+                )
         }
     }
 
-    private suspend fun QuicByteStream.send(payload: String) {
+    private suspend fun QuicStream.sendText(payload: String) {
         val out = BufferFactory.Default.allocate(payload.length)
-        out.writeString(payload, Charset.UTF8)
-        out.resetForRead()
-        write(out, 5.seconds)
+        try {
+            out.writeString(payload, Charset.UTF8)
+            out.resetForRead()
+            assertEquals<StreamWrite>(StreamWrite.Written, send.write(out, WritePolicy.Bounded(5.seconds)), "'$payload' was not written")
+        } finally {
+            out.freeNativeMemory()
+        }
     }
 
-    private suspend fun QuicByteStream.receive(deadline: Duration): ScopedRead<String> =
-        read(deadline) {
-            it.readString(it.remaining(), Charset.UTF8)
-        }
+    private suspend fun QuicStream.receiveText(deadline: Duration): ScopedRead<String> =
+        receive.read(ReadPolicy.Bounded(deadline)) { it.readString(it.remaining(), Charset.UTF8) }
 
-    private suspend fun QuicByteStream.assertEchoes(payload: String) {
-        send(payload)
-        assertEquals(ScopedRead.Data(payload), receive(5.seconds))
+    private suspend fun QuicStream.assertEchoes(payload: String) {
+        sendText(payload)
+        assertEquals(payload, receiveText(5.seconds).getOrElse { throw AssertionError("no echo of '$payload': $it") })
     }
 
     /** Nothing may come back while the block holds: the echo of what was sent during it is dropped. */
-    private suspend fun QuicByteStream.assertNothingArrivesFor(window: Duration) {
-        val arrived = withTimeoutOrNull(window) { receive(window * 10) }
-        if (arrived != null) fail("the peer answered through the UDP block: $arrived")
+    private suspend fun QuicStream.assertNothingArrivesFor(window: Duration) {
+        receiveText(window).fold(
+            { arrived -> fail("the peer answered through the UDP block: $arrived") },
+            { why -> if (why != ScopedRead.DeadlinePassed) fail("the stream ended during the block: $why") },
+        )
     }
 
     @Test
     fun connectionSurvivesTemporaryNetworkLoss() =
-        runBlocking(Dispatchers.IO) {
+        recordedBlocking(Dispatchers.IO) {
             // Keep-alive PINGs are what the block drops here; the connection must outlive them.
-            withServerConnection(testQuicOptions.copy(keepAliveInterval = 500.milliseconds)) {
-                val stream = openStream()
-                stream.assertEchoes("before")
-                control.blockUdp()
-                stream.assertNothingArrivesFor(2.seconds)
-                assertTheBlockDroppedTheAppsDatagrams()
-                control.unblockUdp()
-                stream.assertEchoes("after")
+            withServerConnection(testQuicOptions.copy(keepAlive = KeepAlivePolicy.Every(500.milliseconds))) { connection ->
+                withStream(connection) { stream ->
+                    stream.assertEchoes("before")
+                    control.blockUdp()
+                    stream.assertNothingArrivesFor(2.seconds)
+                    assertTheBlockDroppedTheAppsDatagrams()
+                    control.unblockUdp()
+                    stream.assertEchoes("after")
+                }
             }
         }
 
     @Test
     fun connectionTimesOutOnProlongedLoss() =
-        runBlocking(Dispatchers.IO) {
-            // Keep-alive would hold an unimpaired connection open indefinitely, so an idle-out is the block's doing.
-            val options = testQuicOptions.copy(idleTimeout = 3.seconds, keepAliveInterval = 500.milliseconds)
-            val closed =
-                assertFailsWith<QuicCloseException> {
-                    withServerConnection(options) {
-                        val stream = openStream()
+        recordedBlocking(Dispatchers.IO) {
+            // Keep-alive would hold an unimpaired connection open indefinitely, so an idle-out is the block's doing. A
+            // connection that moves on its own would answer the silent path with a fresh port first; the idle timeout is
+            // what this test holds, so it does not move.
+            val options =
+                testQuicOptions.copy(
+                    idleTimeout = IdleTimeout.After(3.seconds),
+                    keepAlive = KeepAlivePolicy.Every(500.milliseconds),
+                    migration = MigrationPolicy.Forbidden,
+                )
+            val ended =
+                withServerConnection(options) { connection ->
+                    withStream(connection) { stream ->
                         stream.assertEchoes("before")
                         control.blockUdp()
-                        stream.send("during")
-                        fail("the echo of a write made during the block arrived: ${stream.receive(30.seconds)}")
+                        stream.sendText("during")
+                        stream.receiveText(30.seconds).fold(
+                            { throw AssertionError("the echo of a write made during the block arrived: $it") },
+                            { it },
+                        )
                     }
                 }
             assertTheBlockDroppedTheAppsDatagrams()
-            assertEquals(QuicCloseReason.ByLocal(QuicError.IdleTimeout), closed.closeReason)
+            assertEquals<QuicConnectionEnd>(QuicConnectionEnd.IdleTimeout, assertIs<ScopedRead.End.ConnectionEnded>(ended).end)
         }
 
     @Test
     fun dataFlowResumesAfterNetworkRecovery() =
-        runBlocking(Dispatchers.IO) {
-            withServerConnection {
-                val stream = openStream()
-                stream.assertEchoes("part1")
-                control.blockUdp()
-                stream.send("part2")
-                stream.assertNothingArrivesFor(1.seconds)
-                assertTheBlockDroppedTheAppsDatagrams()
-                control.unblockUdp()
-                // Retransmission carries part2 once the block lifts, and its echo arrives.
-                assertEquals(ScopedRead.Data("part2"), stream.receive(10.seconds))
-                stream.close()
+        recordedBlocking(Dispatchers.IO) {
+            withServerConnection { connection ->
+                withStream(connection) { stream ->
+                    stream.assertEchoes("part1")
+                    control.blockUdp()
+                    stream.sendText("part2")
+                    stream.assertNothingArrivesFor(1.seconds)
+                    assertTheBlockDroppedTheAppsDatagrams()
+                    control.unblockUdp()
+                    // Retransmission carries part2 once the block lifts, and its echo arrives.
+                    assertEquals("part2", stream.receiveText(10.seconds).getOrElse { throw AssertionError("no echo of part2: $it") })
+                }
             }
         }
 
     @Test
     fun connectionWithHighLatency() =
-        runBlocking(Dispatchers.IO) {
-            // Probed before connecting, so a missing capability skips outside the connection's block.
-            addLatencyOrSkip(500)
-            control.removeLatency()
-            withServerConnection {
+        recordedBlocking(Dispatchers.IO) {
+            // Asked before connecting, so a missing capability skips outside the connection's block.
+            skipUnlessLatencyCanBeAdded()
+            withServerConnection { connection ->
                 control.addLatency(500)
                 delay(1.seconds)
-
-                val stream = openStream()
-                val buf = BufferFactory.Default.allocate(4)
-                buf.writeString("test", Charset.UTF8)
-                buf.resetForRead()
-                stream.write(buf, 10.seconds)
-
-                stream.close()
-                control.removeLatency()
+                try {
+                    withStream(connection) { stream -> stream.assertEchoes("test") }
+                } finally {
+                    control.removeLatency()
+                }
             }
         }
 
@@ -245,16 +266,15 @@ class AndroidQuicMigrationTests {
      */
     @Test
     fun airplaneModeToggle() =
-        runBlocking(Dispatchers.IO) {
+        recordedBlocking(Dispatchers.IO) {
             DeviceNetworkWatch(InstrumentationRegistry.getInstrumentation().targetContext, server).use { device ->
                 try {
+                    // The outage may end the connection; the block runs on to its return either way.
                     withServerConnection {
                         control.airplaneModeOn(recoveryDelayMs = AIRPLANE_RECOVERY_DELAY.inWholeMilliseconds)
                         device.awaitAirplaneMode(AirplaneMode.On, bound = 5.seconds)
                         device.awaitAirplaneMode(AirplaneMode.Off, bound = AIRPLANE_RECOVERY_DELAY + 10.seconds)
                     }
-                } catch (_: QuicCloseException) {
-                    // The outage ended the connection.
                 } finally {
                     device.awaitAirplaneMode(AirplaneMode.Off, bound = AIRPLANE_RECOVERY_DELAY + 10.seconds)
                     device.awaitRouteToHarness(bound = 30.seconds)

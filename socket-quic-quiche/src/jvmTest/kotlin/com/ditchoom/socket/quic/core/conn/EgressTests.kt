@@ -7,6 +7,7 @@ import com.ditchoom.socket.quic.core.life.QuicheConnRef
 import com.ditchoom.socket.quic.core.observe.ConnCounts
 import com.ditchoom.socket.quic.core.testing.nativeBytes
 import com.ditchoom.socket.quic.core.testing.stubClientPaths
+import com.ditchoom.socket.quic.core.time.MonotonicClock
 import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.core.udp.BatchLimits
 import com.ditchoom.socket.quic.core.udp.SendBatch
@@ -21,14 +22,15 @@ class EgressTests {
     private val api = StubQuicheApi()
     private val q = QuicheConnRef(api, QuicheConn(1L))
     private val path = stubClientPaths(q)
-    private val flight = ConnFlight(FlightSize(16), FlightArena(nativeBytes(8192)), PathKey(4, 1, 0L, 1L), TraceCapture.Off, 0L)
+    private val flight =
+        ConnFlight(FlightSize(16), FlightArena(nativeBytes(8192)), PathKey(4, 1, 0L, 1L), TraceCapture.Off, 0L, MonotonicClock)
 
     @Test
     fun aWriteTakesWhatQuicheHasAndRecordsEachDatagram() {
         val out = SendBatch(nativeBytes(4 * 1500), BatchLimits(4, 1500))
         api.connSendQueue.addAll(listOf(100, 200))
 
-        assertEquals(Wrote.All, Egress(q, ConnCounts(), { Nanos(0) }).write(out, path, flight))
+        assertEquals(Wrote.All, Egress(q, ConnCounts(), { Nanos(0) }).write(out, path, flight, Datagrams.Off))
 
         assertEquals(2, out.pending)
         assertEquals(listOf(100, 200), List(2) { out.lengthOf(it) })
@@ -42,7 +44,7 @@ class EgressTests {
         val out = SendBatch(nativeBytes(2 * 1500), BatchLimits(2, 1500))
         api.connSendQueue.addAll(listOf(100, 100, 100))
 
-        assertEquals(Wrote.BatchFull, Egress(q, ConnCounts(), { Nanos(0) }).write(out, path, flight))
+        assertEquals(Wrote.BatchFull, Egress(q, ConnCounts(), { Nanos(0) }).write(out, path, flight, Datagrams.Off))
         assertEquals(2, out.pending)
     }
 }

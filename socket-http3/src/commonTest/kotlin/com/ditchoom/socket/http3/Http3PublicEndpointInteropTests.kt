@@ -4,9 +4,11 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.http3.codec.Http3Request
 import com.ditchoom.socket.quic.QuicOptions
+import com.ditchoom.socket.quic.getOrElse
+import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlin.test.Test
 import kotlin.test.assertTrue
@@ -43,7 +45,7 @@ class Http3PublicEndpointInteropTests {
     fun getsFromPublicHttp3Endpoints_orSkips() =
         // Longer than every endpoint's budget plus its cancellation grace, so this test's own verdict
         // (which phase stalled, and whether it ignored cancellation) always lands before runTest's.
-        runTest(timeout = (ENDPOINT_BUDGET + PublicEndpointAttempt.CANCEL_GRACE) * endpoints.size + 10.seconds) {
+        recordedTest(timeout = (ENDPOINT_BUDGET + PublicEndpointAttempt.CANCEL_GRACE) * endpoints.size + 10.seconds) {
             withContext(Dispatchers.Default) {
                 var validated = 0
                 for ((host, port) in endpoints) {
@@ -73,7 +75,7 @@ class Http3PublicEndpointInteropTests {
                                     enter("close")
                                     response.close()
                                 }
-                            }
+                            }.getOrElse { why -> throw PublicEndpointAttempt.UnreachableEndpoint("$host:$port not connected: $why") }
                         }
                     when (outcome) {
                         is PublicEndpointAttempt.Outcome.Done -> {

@@ -4,9 +4,8 @@ package com.ditchoom.socket.quic
  * Marks a declaration as part of the QUIC **driver seam** — public only so the platform source sets and
  * the test doubles in this module can reach it, never as a supported consumer API.
  *
- * These types (`UdpChannel`, `UdpChannelFactory`, `SendOutcome`, `NewPath`, `QuicheDriver`,
- * `MigrationCapability`) sit between quiche and the platform datapaths. They change whenever the driver's
- * internals change, with no deprecation cycle and no semver protection.
+ * These types (`SendOutcome`, `LocalEndpointSupport` and the other UDP seam types) sit between quiche and the platform
+ * datapaths. They change whenever the core's internals change, with no deprecation cycle and no semver protection.
  *
  * Their visibility was an omission rather than a decision: a `git grep` across the consumer applications
  * (1786 tracked Kotlin files) found **zero** references to any of them. This annotation records that

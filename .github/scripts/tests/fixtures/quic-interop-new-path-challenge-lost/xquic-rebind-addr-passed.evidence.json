@@ -1,0 +1,87 @@
+{
+ "connections": [
+  {
+   "bytes_in_flight_at_end": 78,
+   "bytes_in_flight_before_close": 78,
+   "dropped_0rtt_packets": 0,
+   "end_ms": 9501.485,
+   "fin_sent_streams": 1,
+   "first_stream_ack_ms": 295.827,
+   "first_stream_tx_ms": 201.215,
+   "handshake_done_rx_ms": 204.233,
+   "last_rx_ms": 9496.786,
+   "late_probes": 0,
+   "local_closes": [
+    {
+     "code": 0,
+     "space": "transport"
+    }
+   ],
+   "local_initial_max_streams_bidi": 100,
+   "longest_wait_in_flight_ms": 78.51499999999999,
+   "max_stream_copies": 1,
+   "max_streams_bidi_sent": 0,
+   "our_streams_unfinished": 0,
+   "path_challenges_rx": 4,
+   "path_challenges_tx": 0,
+   "path_responses_rx": 0,
+   "path_responses_tx": 4,
+   "peer_bidi_streams_opened": 0,
+   "peer_closes": [],
+   "peer_gave_up_requests": 0,
+   "peer_resets": [],
+   "peer_source_cid_lengths": [
+    12
+   ],
+   "peer_unasked_retirements": 0,
+   "peer_unfinished_streams": 0,
+   "probes_missing_a_space": 0,
+   "pto_expiries_after_last_tx": 0,
+   "qlog": "quiche-client-5d03ac7b7567c7408b876d86e8bcb200.sqlog",
+   "remote_active_connection_id_limit": 8,
+   "remote_disable_active_migration": false,
+   "rx_0rtt_packets": 0,
+   "rx_handshake_acks": 0,
+   "rx_handshake_crypto": 4,
+   "rx_initial_acks": 1,
+   "rx_initial_crypto": 1,
+   "rx_initial_crypto_end": 90,
+   "rx_initial_unlogged": 0,
+   "rx_packets": 8976,
+   "tx_after_last_rx": 2,
+   "tx_crypto": 2,
+   "wire": {
+    "ours_delivered_after_last_rx": 0,
+    "ours_sent_after_last_rx": 0,
+    "peer_delivered_after_last_rx": 0,
+    "peer_packets_unread": 0,
+    "peer_sent_after_last_rx": 0,
+    "port": 45038
+   }
+  }
+ ],
+ "exits": {
+  "client": 0
+ },
+ "migrations": [],
+ "peer_new_destinations": [
+  {
+   "datagrams": 5055,
+   "first_delivered": true,
+   "last_to": false,
+   "to": "193.167.0.224:59022"
+  },
+  {
+   "datagrams": 3759,
+   "first_delivered": true,
+   "last_to": true,
+   "to": "193.167.0.71:39968"
+  }
+ ],
+ "peer_unanswered_requests": 0,
+ "runner": {},
+ "sim_droplist_from_peer": 0,
+ "sim_from_peer": [],
+ "sim_to_peer": [],
+ "sim_to_us": []
+}

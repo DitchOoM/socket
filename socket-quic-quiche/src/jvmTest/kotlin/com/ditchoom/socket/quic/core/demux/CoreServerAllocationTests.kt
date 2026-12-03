@@ -5,11 +5,13 @@ import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.core.edge.connectCore
+import com.ditchoom.socket.quic.core.edge.openStream
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.testing.allocationSamples
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.core.testing.withDescriptorsAbove127
 import com.ditchoom.socket.quic.network
-import kotlinx.coroutines.runBlocking
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import org.junit.Rule
 import java.lang.management.ManagementFactory
 import kotlin.test.AfterTest
@@ -33,14 +35,14 @@ class CoreServerAllocationTests {
     val noLeak: org.junit.rules.TestRule = NoServerLoopLeft()
 
     /** Client loops of this class's own, so connections it leaves ending never share a thread with another test's. */
-    private val loops = LoopSet(2)
+    private val loops = LoopSet(2, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
 
     @Test
     fun theServerLoopAllocatesLittlePerEcho() =
-        runBlocking {
+        recordedBlocking {
             withDescriptorsAbove127 {
                 withCoreEchoServer(factory = BufferFactory.network()) { server ->
                     val client = connectCore(server.port, loops = loops, factory = BufferFactory.network())

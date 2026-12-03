@@ -5,27 +5,57 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.flow.writeFully
+import com.ditchoom.socket.quic.IdleTimeout
+import com.ditchoom.socket.quic.IncomingStreams
 import com.ditchoom.socket.quic.QuicByteStream
+import com.ditchoom.socket.quic.QuicCloseCircumstance
+import com.ditchoom.socket.quic.QuicCloseException
+import com.ditchoom.socket.quic.QuicCloseReason
+import com.ditchoom.socket.quic.QuicConnectionEnd
+import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicOptions
-import com.ditchoom.socket.quic.ScopedRead
+import com.ditchoom.socket.quic.QuicSessionStore
+import com.ditchoom.socket.quic.QuicUnreadAtClose
+import com.ditchoom.socket.quic.RouteSource
+import com.ditchoom.socket.quic.ScopedReadResult
+import com.ditchoom.socket.quic.ServerCertificateRefusal
+import com.ditchoom.socket.quic.UdpSocketChannelFactory
 import com.ditchoom.socket.quic.core.conn.ClientTokens
 import com.ditchoom.socket.quic.core.conn.FlightSize
 import com.ditchoom.socket.quic.core.conn.MismatchResponse
-import com.ditchoom.socket.quic.core.loop.LoopSet
+import com.ditchoom.socket.quic.core.loop.Loops
 import com.ditchoom.socket.quic.core.testing.platformQuicheApi
 import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.read
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
+/** The idle timeout of [coreTestOptions]. */
+internal val CORE_TEST_IDLE = 10.seconds
+
 /** The options every core test connects with. */
-internal val coreTestOptions = QuicOptions(alpnProtocols = listOf("test"), verifyPeer = false, idleTimeout = 10.seconds)
+internal val coreTestOptions =
+    QuicOptions(alpnProtocols = listOf("test"), verifyPeer = false, idleTimeout = IdleTimeout.After(CORE_TEST_IDLE))
+
+/** [coreTestOptions] for a client whose server opens streams to it: a client refuses them by default. */
+internal val acceptingClientOptions = coreTestOptions.copy(incomingStreams = IncomingStreams.Accept())
 
 /** The prefix of the loop threads' names, as [coreConnect] starts them. */
 internal const val LOOP_THREAD = "quic-core-client"
@@ -33,11 +63,13 @@ internal const val LOOP_THREAD = "quic-core-client"
 internal suspend fun connectCore(
     port: Int,
     host: String = "127.0.0.1",
-    loops: LoopSet = LoopSet.shared,
+    loops: Loops = Loops.Shared,
     factory: BufferFactory = BufferFactory.network(),
     api: com.ditchoom.socket.quic.QuicheApi = platformQuicheApi(),
     options: QuicOptions = coreTestOptions,
     tokens: ClientTokens = ClientTokens.NotKept,
+    timeout: Duration = 10.seconds,
+    routeSource: suspend (UdpSocketChannelFactory) -> RouteSource = { it.routeSourceAddress() },
     wrapIo: (DatagramBatchIo) -> DatagramBatchIo = { it },
 ): CoreClient =
     coreConnect(
@@ -45,16 +77,18 @@ internal suspend fun connectCore(
         host = host,
         port = port,
         serverName = "localhost",
-        options = options,
+        // A test's own store stays; the process's default would offer another test's ticket on a reused port.
+        options = if (options.sessionStore === QuicSessionStore.Default) options.copy(sessionStore = QuicSessionStore.NotKept) else options,
         factory = factory,
         api = api,
-        timeout = 10.seconds,
+        deadline = ConnectDeadline.after(timeout),
         readPolicy = ReadPolicy.Bounded(10.seconds),
         writePolicy = WritePolicy.Bounded(10.seconds),
         wrapIo = wrapIo,
         loops = loops,
         flight = TEST_FLIGHT,
         tokens = tokens,
+        routeSource = routeSource,
     )
 
 /** The flight recording of a test's client connection: a server connection's size. */
@@ -67,10 +101,11 @@ internal suspend fun echoOver(
 ): ByteArray {
     val received = ReceivedBytes(payload.size)
     coroutineScope {
+        // `connection-3-reader` beside its writer `connection-3`, so a dump joins the two.
         val reader =
-            async {
+            async(CoroutineName("${coroutineContext[CoroutineName]?.name ?: "echo"}-reader")) {
                 while (received.size < payload.size) {
-                    if (stream.read(10.seconds) { received.add(it) } !is ScopedRead.Data<*>) break
+                    if (stream.read(10.seconds) { received.add(it) } !is ScopedReadResult.Data<*>) break
                 }
             }
         stream.writeFully(
@@ -105,3 +140,50 @@ internal class ReceivedBytes(
 }
 
 internal suspend fun <T> onIo(block: suspend CoroutineScope.() -> T): T = withContext(Dispatchers.IO, block)
+
+/**
+ * Runs [block] on this connection for no longer than it lives. When the connection ends first, [block] is cancelled once
+ * nothing the connection received is left to read (or after [linger]) and this throws a [QuicCloseException] with the
+ * close's reason; what [block] returns or throws itself wins, and so does the caller's own cancellation. An end this
+ * side asked for with an application error is not the connection dying: [block] unwinds on its own.
+ */
+internal suspend fun <R> CoreConnection.runUntilEnded(
+    linger: Duration,
+    block: suspend CoreConnection.() -> R,
+): R {
+    val diedFirst = CompletableDeferred<QuicCloseException>()
+    val returned = CompletableDeferred<R>()
+    return try {
+        coroutineScope {
+            val body = async(start = CoroutineStart.UNDISPATCHED) { block().also { returned.complete(it) } }
+            val watch =
+                launch {
+                    val closed = state.filterIsInstance<ConnectionPhase.Closed>().first()
+                    val reason = closed.reason
+                    if (reason is QuicCloseReason.ByLocal && reason.error is QuicError.ApplicationError) return@launch
+                    withTimeoutOrNull(linger) { unreadAtClose.filterIsInstance<QuicUnreadAtClose.AllRead>().first() }
+                    val close = closeOf(edge.closed.await().end, QuicCloseCircumstance.Ended)
+                    diedFirst.complete(close)
+                    body.cancel(CancellationException("connection closed", close))
+                }
+            try {
+                body.await()
+            } finally {
+                watch.cancel()
+            }
+        }
+    } catch (e: CancellationException) {
+        currentCoroutineContext().ensureActive()
+        if (returned.isCompleted) return returned.await()
+        if (diedFirst.isCompleted) throw diedFirst.await()
+        throw e
+    }
+}
+
+/** The refusal [connect] failed with: its connection ended as a server whose certificate the client's check refused. */
+internal suspend inline fun refusedBy(crossinline connect: suspend () -> Any?): ServerCertificateRefusal =
+    kotlin.test
+        .assertIs<QuicConnectionEnd.ServerCertificateRefused>(
+            kotlin.test.assertFailsWith<QuicCloseException> { connect() }.end,
+            "the check's refusal, with its reason",
+        ).refusal

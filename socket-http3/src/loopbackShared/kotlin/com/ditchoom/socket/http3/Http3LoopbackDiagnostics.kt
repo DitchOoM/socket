@@ -1,6 +1,6 @@
 package com.ditchoom.socket.http3
 
-import com.ditchoom.socket.quic.QuicCloseException
+import com.ditchoom.socket.http3.codec.Http3StreamException
 import com.ditchoom.socket.quic.describe
 import com.ditchoom.socket.testkit.trace.TraceEvent
 import com.ditchoom.socket.testkit.trace.TraceSink
@@ -13,7 +13,7 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  *
  * WHY: `productionServerRole_dynamicQpackRoundTrip[AndroidHttp3LoopbackTest]` failed on the API-35
  * emulator lane (run 31027926910, job 92381028321) as
- * `QuicCloseException: connection closed` thrown from `JvmQuicConnection.open` — the client's
+ * a connection-closed failure thrown from the stream open — the client's
  * connection was already gone when the test opened its next request stream. The typed
  * [com.ditchoom.socket.quic.QuicError] on that exception was the `NoError` fallback, so the record
  * said only "closed", never "why": idle timeout, a peer CONNECTION_CLOSE, or a torn-down scope all
@@ -101,19 +101,19 @@ class Http3LoopbackDiagnostics {
     /**
      * A connection-level close the [Http3LoopbackServer] absorbed as its terminal condition.
      *
-     * The server role ends when the peer closes the connection, so a [QuicCloseException] raised on a
-     * stream mid-flight is normal termination rather than a failure — see the catch in
+     * The server role ends when the peer closes the connection, so the connection's end raised on a
+     * stream mid-flight ([Http3TransportFailure.ConnectionEnded]) is normal termination rather than a failure — see the catch in
      * [Http3LoopbackServer.serve]. It is recorded rather than discarded because the typed
-     * [com.ditchoom.socket.quic.QuicError] is the only thing separating the abort a test *asked* for
+     * [com.ditchoom.socket.quic.QuicConnectionEnd] is the only thing separating the abort a test *asked* for
      * (`ApplicationError(0x105)`, H3_FRAME_UNEXPECTED, from a client rejecting a malformed frame
      * sequence) from one it did not (an idle timeout, a transport error). Swallowing it untyped would
      * repeat the #291 gap the stream-level recorder above exists to close.
      */
-    private val connectionCloses = AtomicReference(emptyList<Pair<String, QuicCloseException>>())
+    private val connectionCloses = AtomicReference(emptyList<Pair<String, Http3TransportException>>())
 
     fun recordConnectionClose(
         side: String,
-        close: QuicCloseException,
+        close: Http3TransportException,
     ) {
         while (true) {
             val current = connectionCloses.load()
@@ -135,7 +135,7 @@ class Http3LoopbackDiagnostics {
      * coroutine machinery's uncaught handler, and `kotlinx-coroutines-test` then fails the test at the
      * END of `runTest`, after the body has already passed and `runHttp3LoopbackTest`'s catch has been
      * skipped. That is how `malformedFrameSequenceFromServer_abortsConnection` failed twice on the
-     * API-29 lane on 2026-08-20 with the bare `QuicCloseException` and the job log saying
+     * API-29 lane on 2026-08-20 with the bare connection close and the job log saying
      * `(no H3Loopback report …)`: the report machinery existed and was never reached. The launch now
      * carries a handler that records here, and the runner checks this after a passing body.
      */
@@ -205,8 +205,8 @@ class Http3LoopbackDiagnostics {
             // The typed QUIC reason the failure carries, side included — `Unspecified` here means the
             // connection state held no reason when the exception was minted, and the STATE / ERROR
             // lines in the trace below are then the only place the real cause appears.
-            (listOf(cause) + causeChain(cause)).filterIsInstance<QuicCloseException>().firstOrNull()?.let {
-                appendLine("typed QUIC reason: ${it.closeReason.describe()}")
+            (listOf(cause) + causeChain(cause)).filterIsInstance<Http3TransportException>().firstOrNull()?.let {
+                appendLine("typed QUIC reason: ${it.failure}")
             }
             appendLine(
                 "last step reached: " +
@@ -230,13 +230,13 @@ class Http3LoopbackDiagnostics {
             }
             // Normal termination when a test asked the peer to abort; the typed reason is what says so.
             connectionCloses.load().forEach { (side, e) ->
-                appendLine("$side absorbed a connection close (server role ended): ${e.closeReason.describe()}")
+                appendLine("$side absorbed a connection close (server role ended): ${e.failure}")
             }
             uncaught.load().forEach { (side, t) ->
                 appendLine("$side harness coroutine died UNCAUGHT (never reached the test body): ${typeName(t)}: ${t.message}")
                 causeChain(t).forEach { appendLine("  caused by: ${typeName(it)}: ${it.message}") }
-                (listOf(t) + causeChain(t)).filterIsInstance<QuicCloseException>().firstOrNull()?.let {
-                    appendLine("  typed QUIC reason: ${it.closeReason.describe()}")
+                (listOf(t) + causeChain(t)).filterIsInstance<Http3TransportException>().firstOrNull()?.let {
+                    appendLine("  typed QUIC reason: ${it.failure}")
                 }
             }
             val captured = events.load()

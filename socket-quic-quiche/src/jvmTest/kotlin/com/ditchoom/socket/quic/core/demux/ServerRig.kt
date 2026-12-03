@@ -8,16 +8,19 @@ import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.QuicheConfig
 import com.ditchoom.socket.quic.SendTarget
 import com.ditchoom.socket.quic.StubQuicheApi
+import com.ditchoom.socket.quic.SystemEntropy
 import com.ditchoom.socket.quic.core.conn.Conn
 import com.ditchoom.socket.quic.core.conn.FlightSize
 import com.ditchoom.socket.quic.core.loop.Endpoint
 import com.ditchoom.socket.quic.core.loop.OwnBatch
 import com.ditchoom.socket.quic.core.loop.Readiness
 import com.ditchoom.socket.quic.core.loop.Route
+import com.ditchoom.socket.quic.core.observe.LoopEnd
 import com.ditchoom.socket.quic.core.observe.ServerCounts
 import com.ditchoom.socket.quic.core.pool.FixedPool
 import com.ditchoom.socket.quic.core.pool.MemoryHold
 import com.ditchoom.socket.quic.core.ready.SocketRef
+import com.ditchoom.socket.quic.core.ready.SocketRefs
 import com.ditchoom.socket.quic.core.sched.CallerLanes
 import com.ditchoom.socket.quic.core.sched.CallerSend
 import com.ditchoom.socket.quic.core.sched.Entrant
@@ -77,7 +80,12 @@ internal class BoundedIo(
         if (waiting.size >= kernelBuffer) kernelDrops++ else waiting.addLast(Arrival(bytes, from))
     }
 
+    /** Runs at each send, on the sending thread: a test holds a caller inside its connection here. */
+    @Volatile
+    var onSend: () -> Unit = {}
+
     override fun send(batch: SendBatch): SendBatchResult {
+        onSend()
         for (n in 0 until batch.pending) {
             val storage = batch.storage.owner
             storage.setLimit(batch.offsetOf(n) + batch.lengthOf(n))
@@ -114,9 +122,6 @@ internal class BoundedIo(
 
     override fun reopen(): Reopened = Reopened.SameEndpoint
 
-    override fun moveTo(bind: com.ditchoom.socket.quic.PathKey): com.ditchoom.socket.quic.core.udp.Moved =
-        com.ditchoom.socket.quic.core.udp.Moved.Unsupported
-
     override fun close(): SocketClosed {
         events.add(CLOSED)
         return SocketClosed
@@ -140,6 +145,8 @@ internal class ServerRig(
     val tokens: Tokens = Tokens.None,
     /** Lanes for threads other than the loop: with none, no caller ever enters a connection. */
     lanes: Int = 0,
+    /** Peers whose address the server cannot encode: an Initial from one is refused at admission. */
+    unencodable: Set<PathKey> = emptySet(),
 ) {
     val clock = VirtualClock()
     val io = BoundedIo(kernelBuffer)
@@ -184,12 +191,24 @@ internal class ServerRig(
         )
     private val hooks =
         ServerHooks(
-            encode = { Encoding.Encoded(sockAddr()) },
+            encode = { if (it in unencodable) Encoding.Unencodable else Encoding.Encoded(sockAddr()) },
             open = { peer, build ->
                 accepted += peer
                 val sink = RecordingSink()
                 sinks += sink
-                Opened(build.build(sink, com.ditchoom.socket.quic.trace.TraceCapture.Off).also { conns += it }, Runnable { })
+                Opened(
+                    build
+                        .build(
+                            sink,
+                            com.ditchoom.socket.quic.trace.TraceCapture.Off,
+                            com.ditchoom.socket.quic
+                                .QuicSessionId("rig"),
+                        ).also {
+                            conns +=
+                                it
+                        },
+                    Runnable { },
+                )
             },
         )
     val admission =
@@ -197,24 +216,26 @@ internal class ServerRig(
             api,
             bounds,
             InitialBacklog(backlog) { ChunkMade.Made(nativeBytes(InitialBacklog.CHUNK_BYTES)) },
+            EarlyHold { ChunkMade.Made(nativeBytes(EarlyHold.BYTES)) },
             parts,
             hooks,
-            MemoryHold(Runnable { }),
-            kotlin.random.Random(1),
+            MemoryHold<LoopEnd>(Runnable { }),
+            SystemEntropy.shared,
             counts,
         )
     val demux =
         Demux(
             admission,
-            Stateless(api, tokens, kotlin.random.Random(2), LOCAL, counts),
+            Stateless(api, tokens, SystemEntropy.shared, LOCAL, counts),
             DemuxScratch(nativeBytes(DemuxScratch.FIELDS_BYTES), nativeBytes(256), nativeBytes(256), nativeBytes(16)),
             loop.port,
             clock,
             counts,
+            CoreTestRules.close,
         )
     val endpoint =
         Endpoint(
-            SocketRef(DatagramChannel.open()),
+            SocketRefs(SocketRef(DatagramChannel.open()), SocketRef(DatagramChannel.open())),
             io,
             socket,
             Route.Demux(demux, OwnBatch(SendBatch(nativeBytes(64 * 1500), BatchLimits(64, 1500)))),

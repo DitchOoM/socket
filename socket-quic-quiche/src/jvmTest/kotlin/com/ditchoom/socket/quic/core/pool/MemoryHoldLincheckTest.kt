@@ -11,11 +11,11 @@ import kotlin.test.Test
 /**
  * [MemoryHold] with a loop's founding claim and one connection's claim, each released twice from racing threads, and a
  * late acquire. The audit: the memory is freed exactly once, never while a claim that was not released still holds it,
- * and a claim acquired before the free keeps it held.
+ * a claim acquired before the free keeps it held, and an acquire after it is told why the loop let go.
  */
 class MemoryHoldLincheckTest {
     private val freed = AtomicInteger()
-    private val hold = MemoryHold(Runnable { freed.incrementAndGet() })
+    private val hold = MemoryHold<String>(Runnable { freed.incrementAndGet() })
     private val connection = (hold.acquire() as Hold.Held).claim
     private val violations = AtomicInteger()
     private val loopLetGo = AtomicInteger()
@@ -35,7 +35,7 @@ class MemoryHoldLincheckTest {
 
     private fun loopReleases() {
         loopLetGo.set(1)
-        hold.founding.release()
+        hold.founding.release(STOPPED)
     }
 
     private fun connectionReleases() {
@@ -50,7 +50,7 @@ class MemoryHoldLincheckTest {
                 if (freed.get() != 0) violations.incrementAndGet()
                 held.claim.release()
             }
-            is Hold.AlreadyFreed -> Unit
+            is Hold.AlreadyFreed -> if (held.why !== STOPPED) violations.incrementAndGet()
         }
     }
 
@@ -71,6 +71,11 @@ class MemoryHoldLincheckTest {
             .iterations(LincheckBudget.scaled(30))
             .invocationsPerIteration(LincheckBudget.scaled(3_000))
             .check(this::class)
+    }
+
+    private companion object {
+        /** Why the loop let go: what a late acquire must be told. */
+        const val STOPPED = "stopped"
     }
 }
 

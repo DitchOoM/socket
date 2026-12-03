@@ -72,7 +72,7 @@ data class TracePathStats(
  */
 enum class TraceMigrationTrigger { LinkChanged, PathStoppedAnswering, ReturnFromStandby }
 
-/** How a migration attempt ended — one entry per `MigrationResult` leaf. */
+/** How a migration attempt ended. */
 enum class TraceMigrationOutcome {
     Succeeded,
     ServerConnection,
@@ -91,6 +91,9 @@ enum class TraceMigrationOutcome {
     SwitchRejected,
 }
 
+/** Which way a datagram crossed this endpoint: arrived, or sent. */
+enum class TraceDirection { In, Out }
+
 /** Where a silent run stands: no run, growing, or verdict published. */
 enum class TraceSilencePhase { None, Building, Declared }
 
@@ -105,7 +108,7 @@ enum class TraceSilencePhase { None, Building, Declared }
  *    seams, and the round-trip bar holds exactly.
  *  - **Observations** ([DgramOut], [State], [PathState], [Stats]) are the golden trajectory —
  *    never injected, only compared. [State]/[PathState] deliberately carry the *rendered* state
- *    (name + detail strings), not the sealed `QuicConnectionState`, because replay asserts them
+ *    (name + detail strings), not the sealed phase type, because replay asserts them
  *    structurally (Tier A: a stub cannot re-decrypt field ciphertext, so byte-exact state equality
  *    is not the contract — trajectory shape is).
  *
@@ -145,6 +148,20 @@ sealed interface TraceEvent {
     }
 
     /**
+     * A datagram that crossed the `UdpChannel` seam in [direction], recorded with its time, length and path, whose
+     * payload a flight recorder's shared payload memory overwrote before the trace was written. Observation: with no
+     * bytes there is nothing to inject or match, so replay reads it as a recording it cannot rebuild.
+     */
+    data class DgramOverwritten(
+        override val at: Duration,
+        val direction: TraceDirection,
+        val len: Int,
+        val path: TracePath?,
+    ) : TraceEvent {
+        override fun toString(): String = encodeTraceLine(this)
+    }
+
+    /**
      * Bytes quiche delivered to this endpoint that the application will never receive (STREAM_LOSS).
      *
      * WHY this exists: by the time the transport hands a chunk up, quiche has already advanced the
@@ -172,8 +189,8 @@ sealed interface TraceEvent {
     }
 
     /**
-     * A `QuicConnectionState` transition. [name] is the state's **qualified** class name
-     * (`…QuicConnectionState.Handshaking`, `.Established`, `.Closed`, …); [detail] carries the
+     * A connection's phase change. [name] is the phase's **qualified** class name
+     * (`…ConnectionPhase.Handshaking`, `.Established`, `.Closed`); [detail] carries the
      * state's payload rendered one-line (negotiated ALPN, typed close reason via
      * `QuicError.describe()`), or `null`. Observation.
      */
@@ -189,8 +206,8 @@ sealed interface TraceEvent {
      * A migration/path transition: [phase] is the v1 wire token for the producer's path state
      * (`None`/`Probing`/`Validated`/`Migrated`/`Failed`), and [localHost]/[localPort] the endpoint that
      * state names (`-`/`0` when it names none). Deliberately a token rather than the producer's type:
-     * the recorder translates at its boundary, so `:socket-quic`'s `QuicPathState` can be reshaped
-     * without invalidating a single recorded trace. Observation.
+     * the recorder translates at its boundary, so the producer's path model can be reshaped without
+     * invalidating a single recorded trace. Observation.
      */
     data class PathState(
         override val at: Duration,
@@ -399,6 +416,67 @@ sealed interface TraceEvent {
     }
 
     /**
+     * One stage of an operation a caller handed this endpoint's connection: [stage] is the stage's wire token
+     * (`SUBMITTED`, `PARKED`, `WOKEN`, `RESUMED`, `COMPLETED`, `ENDED`), [operation] the operation's kind (`Read`, `Write`,
+     * ...) and [id] its id within the connection, so one operation's stages join. [streamId] is its stream, 0 for an
+     * operation of the connection. [detail] is the stage's own token (where a submit went, which thread woke or resumed,
+     * the outcome, why it ended) and [value] its number (a park's bound in nanoseconds, a completion's bytes).
+     * Tokens, like [PathState.phase], so the producer's types can be reshaped without invalidating a trace.
+     * Observation: what this endpoint's own callers and threads did; replay neither injects nor matches it.
+     */
+    data class Op(
+        override val at: Duration,
+        val stage: String,
+        val operation: String,
+        val id: Int,
+        val streamId: Long,
+        val detail: String,
+        val value: Long,
+    ) : TraceEvent {
+        override fun toString(): String = encodeTraceLine(this)
+    }
+
+    /**
+     * One datagram this endpoint's socket was asked to take, at the time the socket answered: [outcome] is the
+     * answer's token (`Sent`, or the refusal's, such as `WouldBlock`), [heldFor] how long the datagram had waited in
+     * its send batch since its connection wrote it, and [tag] its last eight bytes in hex (its AEAD tag), which end the
+     * payload of the `DGRAM_OUT` it is. A datagram refused and sent later has one line per answer. Observation.
+     */
+    data class HandOff(
+        override val at: Duration,
+        val len: Int,
+        val outcome: String,
+        val heldFor: Duration,
+        val tag: String,
+    ) : TraceEvent {
+        override fun toString(): String = encodeTraceLine(this)
+    }
+
+    /**
+     * The socket's send gate moved: [state] `Full` when it refused a datagram for want of room, `Open` when it took
+     * one again; [pending] is how many datagrams the refused or taking send held. Observation.
+     */
+    data class SendGate(
+        override val at: Duration,
+        val state: String,
+        val pending: Int,
+    ) : TraceEvent {
+        override fun toString(): String = encodeTraceLine(this)
+    }
+
+    /**
+     * The event loop's wait for its sockets returned, for [cause] (`Readable`, `Writable`, `Woken`, `Deadline`),
+     * after waiting [waited]. Observation.
+     */
+    data class Wake(
+        override val at: Duration,
+        val cause: String,
+        val waited: Duration,
+    ) : TraceEvent {
+        override fun toString(): String = encodeTraceLine(this)
+    }
+
+    /**
      * True for the replayable input-event subset (RFC §2), false for observations.
      *
      * The exhaustive `when` is load-bearing, not stylistic: it is what makes adding a variant a
@@ -413,8 +491,9 @@ sealed interface TraceEvent {
                 // already received. Replay drives the transport from the far side, so feeding one back
                 // in would be replaying our own reaction, not the input that caused it. QlogRefused is
                 // the same shape: a local filesystem fact, not something the far side caused.
-                is DgramOut, is State, is PathState, is Stats, is StreamLoss, is Migration, is Silence,
-                is QlogRefused, is TrafficSecretsRefused, is Drop, is TimerFired,
+                // DgramOverwritten carries no bytes, so even an arrival has nothing to inject.
+                is DgramOut, is DgramOverwritten, is State, is PathState, is Stats, is StreamLoss, is Migration, is Silence,
+                is QlogRefused, is TrafficSecretsRefused, is Drop, is TimerFired, is Op, is HandOff, is SendGate, is Wake,
                 -> false
             }
 

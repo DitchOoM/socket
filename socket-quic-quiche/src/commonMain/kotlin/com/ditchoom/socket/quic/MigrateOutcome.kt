@@ -11,12 +11,12 @@ package com.ditchoom.socket.quic
  */
 sealed interface MigrateOutcome {
     /** quiche accepted the switch; [dcidSeq] is the DCID sequence number now active on the new path. */
-    class Migrated(
+    data class Migrated(
         val dcidSeq: Long,
     ) : MigrateOutcome
 
     /** quiche refused (`quiche_conn_migrate` < 0). [code] is the raw quiche error. */
-    class Rejected(
+    data class Rejected(
         val code: Int,
     ) : MigrateOutcome
 }

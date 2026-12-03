@@ -6,15 +6,16 @@ import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.socket.quic.core.conn.MismatchResponse
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.testing.platformQuicheApi
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
 import com.ditchoom.socket.quic.core.udp.SendBatch
 import com.ditchoom.socket.quic.core.udp.SendBatchResult
 import com.ditchoom.socket.quic.network
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import java.net.DatagramSocket
 import java.net.InetAddress
@@ -32,14 +33,14 @@ import kotlin.time.Duration.Companion.seconds
  * buffer is freed twice, nor while the loop still sends from it.
  */
 class CoreConnectMemoryOwnerTests {
-    private val loops = LoopSet(1)
+    private val loops = LoopSet(1, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
 
     @Test
     fun aConnectCancelledAfterItsConnectionStartedLeavesEachBufferToTheLoopWhichFreesItOnce() =
-        runBlocking {
+        recordedBlocking {
             // A peer that never answers: only the cancelled connect can end the connection.
             DatagramSocket(0, InetAddress.getLoopbackAddress()).use { silent ->
                 val factory = FreeCountingFactory(BufferFactory.network())
@@ -55,7 +56,7 @@ class CoreConnectMemoryOwnerTests {
                             options = coreTestOptions,
                             factory = factory,
                             api = platformQuicheApi(),
-                            timeout = 60.seconds,
+                            deadline = ConnectDeadline.after(60.seconds),
                             readPolicy = ReadPolicy.Bounded(10.seconds),
                             writePolicy = WritePolicy.Bounded(10.seconds),
                             wrapIo = { io -> FirstSendHeld(io, loopThread, cancelled) },
@@ -72,9 +73,8 @@ class CoreConnectMemoryOwnerTests {
                 val unfreed = factory.unfreedAfter(10.seconds)
                 val buffers = factory.edgeBuffers()
                 assertTrue(buffers.isNotEmpty(), "the connect took its memory through the counting factory")
-                assertEquals(emptyList(), unfreed.map { it.capacity }, "edge buffers never freed, by capacity")
-                val twice = buffers.filter { it.frees.get() != 1 }.map { it.capacity to it.frees.get() }
-                assertEquals(emptyList(), twice, "edge buffers not freed exactly once, as (capacity, frees)")
+                assertEquals(emptyList(), unfreed.map { it.toString() }, "edge buffers never freed")
+                assertEquals(emptyList(), factory.notFreedOnce().map { it.toString() }, "edge buffers not freed exactly once")
                 val offLoop =
                     buffers
                         .map { it.firstFreedOn.get() }

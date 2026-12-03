@@ -10,9 +10,9 @@ import com.ditchoom.socket.quic.core.testing.allocationSamples
 import com.ditchoom.socket.quic.core.testing.loopGateOfThisStack
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainCoroutineDispatcher
-import kotlinx.coroutines.runBlocking
 import java.lang.management.ManagementFactory
 import java.time.Instant
 import java.util.concurrent.CompletableFuture
@@ -34,7 +34,7 @@ import kotlin.time.Duration.Companion.seconds
 class LoopRunOpsAllocationTests {
     @Test
     fun anEchoWhoseCallsTheLoopRunsAllocatesNothingOnTheLoop() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(LoopRunOpsAllocationTests::class) {
                 CoreQuicAllocationTests().withClosingEchoServer { port ->
                     val client = connectCore(port, factory = BufferFactory.network())
@@ -73,7 +73,9 @@ class LoopRunOpsAllocationTests {
                 .first { it.name == client.loop.name }
                 // id, not threadId() (JDK 19): the allocation lanes include JDK 17.
                 .id
-        val handedBefore = client.conn.counts.handedToLoop
+        // A call that finds the loop inside is left for it: on a main dispatcher no caller ever holds the connection.
+        val handedBefore = client.conn.counts.handedToLoop + client.conn.counts.leftForHolder
+        val inPlaceBefore = client.conn.counts.enteredInPlace
         val recording = jdk.jfr.Recording()
         recording.enable("jdk.ObjectAllocationSample").with("throttle", "off").withStackTrace()
         recording.start()
@@ -82,8 +84,10 @@ class LoopRunOpsAllocationTests {
         repeat(MEASURED) { echo(stream, payload) }
         val loop = (threads.getThreadAllocatedBytes(loopId) - before).toDouble() / MEASURED
         recording.stop()
-        val handed = client.conn.counts.handedToLoop - handedBefore
+        val handed = client.conn.counts.handedToLoop + client.conn.counts.leftForHolder - handedBefore
         if (handed < MEASURED) fail("the loop must run the calls: $handed handed to it in $MEASURED echoes")
+        val inPlace = client.conn.counts.enteredInPlace - inPlaceBefore
+        if (inPlace != 0L) fail("a main-dispatcher caller never enters: $inPlace entries in $MEASURED echoes")
         return loop to sites(recording, from, client.loop.name)
     }
 

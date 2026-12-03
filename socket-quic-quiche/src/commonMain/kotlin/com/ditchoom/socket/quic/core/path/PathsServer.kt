@@ -9,11 +9,13 @@ import com.ditchoom.socket.quic.QuichePathEventType
 import com.ditchoom.socket.quic.QuicheRecvInfo
 import com.ditchoom.socket.quic.ReplySource
 import com.ditchoom.socket.quic.SendTarget
+import com.ditchoom.socket.quic.core.life.PeerAddress
 import com.ditchoom.socket.quic.core.life.QuicheConnRef
 import com.ditchoom.socket.quic.core.life.RetiredId
 import com.ditchoom.socket.quic.core.life.SpareId
 import com.ditchoom.socket.quic.core.observe.Confined
 import com.ditchoom.socket.quic.core.observe.Published
+import com.ditchoom.socket.quic.core.udp.SocketTicket
 import com.ditchoom.socket.quic.decodePathKey
 import com.ditchoom.socket.quic.encodeToNative
 import kotlin.concurrent.atomics.AtomicInt
@@ -100,7 +102,7 @@ internal class ServerPaths(
     val retired: IdsRetired,
     private val free: (QuicheRecvInfo, Made) -> Unit,
 ) {
-    private val firstTo = Outgoing.To(first.target)
+    private val firstTo = Outgoing.To(first.target, SocketTicket.FIRST)
     private val fixed = Sorting.Fixed(firstTo)
     private val peers = ArrayList<PeerAddr>(1)
     private var events: EventMemory = EventMemory.None
@@ -108,6 +110,10 @@ internal class ServerPaths(
 
     /** The index of the peer address the last datagram came from. */
     private var latest = 0
+
+    /** The datagrams the peer sent here in all, and how many it had when the ids it retired were last looked for. */
+    private var arrived = 0L
+    private var lookedAt = 0L
 
     init {
         peers.add(PeerAddr(peerKey, q.api.decodePathKey(first.peer.address), first.recvInfo, firstTo, Made.ByEdge))
@@ -121,6 +127,7 @@ internal class ServerPaths(
 
     /** What quiche is told about a datagram that came from [from]: a peer address not seen before is followed. */
     fun recvInfo(from: PathKey): RecvFrom {
+        arrived++
         for (i in peers.indices) {
             if (peers[i].from == from) {
                 latest = i
@@ -130,7 +137,7 @@ internal class ServerPaths(
         if (peers.size == MAX_PEERS && !evictOne()) return RecvFrom.TooManyAddresses
         val sockAddr = from.encodeToNative(factory)
         val recvInfo = q.api.recvInfoNew(sockAddr.address, sockAddr.length, first.local.address, first.local.length)
-        val target = Outgoing.To(SendTarget.ServerReply(to = from, from = ReplySource.Recorded(localKey)))
+        val target = Outgoing.To(SendTarget.ServerReply(to = from, from = ReplySource.Recorded(localKey)), SocketTicket.FIRST)
         val peer = PeerAddr(from, q.api.decodePathKey(sockAddr.address), recvInfo, target, Made.Here(sockAddr))
         peer.checking(PeerCheck.Validating)
         peers.add(peer)
@@ -157,9 +164,12 @@ internal class ServerPaths(
         for (id in spare) ids.issue(q, id)
     }
 
-    /** Reads the ids the peer retired, for the loop to stop routing, and quiche's path events while a peer address is validated. */
+    /**
+     * Reads the ids the peer retired, for the loop to stop routing, once datagrams arrived since the last look (a
+     * RETIRE_CONNECTION_ID comes in one), and quiche's path events while a peer address is validated.
+     */
     fun step() {
-        val gone = if (peers.size == 1) emptyList() else retiredIds.read(q)
+        val gone = if (arrived == lookedAt) emptyList() else retiredIds.read(q).also { lookedAt = arrived }
         if (gone.isNotEmpty()) {
             retired.add(gone)
             // What the peer let go quiche may issue again: the loop routes new ids before they are handed over.
@@ -174,8 +184,8 @@ internal class ServerPaths(
         while (true) {
             val type =
                 when (val news = scratch.next(q)) {
-                    is PathNews.Event -> news.type
-                    is PathNews.Drained -> return
+                    is EventNext.Event -> news.type
+                    is EventNext.Drained -> return
                 }
             val settles =
                 type == QuichePathEventType.Validated || type == QuichePathEventType.FailedValidation || type == QuichePathEventType.Closed
@@ -206,6 +216,9 @@ internal class ServerPaths(
         }
         return false
     }
+
+    /** Whether the peer's address is validated: not while a new address of its is (RFC 9000 §8.1, §9.3). */
+    fun address(): PeerAddress = if (validating()) PeerAddress.Unvalidated else PeerAddress.Validated
 
     private fun validating(): Boolean {
         for (i in peers.indices) if (peers[i].check == PeerCheck.Validating) return true

@@ -7,13 +7,12 @@ import com.ditchoom.buffer.flow.ByteStream
 import com.ditchoom.buffer.flow.BytesWritten
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.ReadResult
-import com.ditchoom.buffer.flow.Resettable
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.PoolStats
-import com.ditchoom.socket.quic.QuicCloseException
-import com.ditchoom.socket.quic.QuicCloseReason
-import com.ditchoom.socket.quic.QuicStreamException
+import com.ditchoom.socket.http3.codec.Http3ErrorCode
+import com.ditchoom.socket.quic.QuicConnectionEnd
+import com.ditchoom.socket.quic.QuicError
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
@@ -24,18 +23,19 @@ import kotlin.time.Duration.Companion.seconds
 // Test doubles for a peer-initiated stream that misbehaves after its first bytes, shared by the client
 // (Http3ConnectionTests) and server (Http3ServerConnectionTests) suites: the router hands such a stream
 // on by its prefix, and what the handler then does with it — resets it, closes it, leaks what it was
-// buffering — is the behaviour under test (#477, #496); or that goes quiet for longer than a read deadline and
-// then speaks again, which is ordinary for a QPACK stream and must not kill its reader (#472, #495).
+// buffering — is the behaviour under test; or that goes quiet for longer than a read deadline and then
+// speaks again, which is ordinary for a QPACK stream and must not kill its reader. Each double is a
+// buffer-flow ByteStream the 5.0 fakes in QuicFakes present as a QuicReceiveStream / QuicStream.
 
 /** The peer's view of a stream this endpoint was handed: what, if anything, the endpoint did to it. */
 internal sealed interface Disposition {
     /** Still open at both ends. */
     data object Open : Disposition
 
-    /** [ByteStream.close] — on QUIC a send-side FIN only; the peer's half stays open. */
+    /** Closed with nothing to report: STOP_SENDING carrying `H3_NO_ERROR`, or the endpoint's FIN. */
     data object Closed : Disposition
 
-    /** [Resettable.reset] — RESET_STREAM + STOP_SENDING carrying [errorCode]; the peer learns it was abandoned. */
+    /** RESET_STREAM or STOP_SENDING carrying [errorCode]: the peer learns the stream was abandoned. */
     data class Reset(
         val errorCode: Long,
     ) : Disposition
@@ -46,18 +46,16 @@ internal sealed interface ThenPeer {
     /** Says nothing: every read parks until its deadline and expires with `TimeoutCancellationException`. */
     data object StaysSilent : ThenPeer
 
-    /** Aborts the stream: the read throws [failure], as the QUIC leaf does when the peer sends RESET_STREAM. */
-    data class Aborts(
-        val failure: QuicStreamException,
-    ) : ThenPeer
+    /** Resets the stream: the read answers the peer's RESET_STREAM. */
+    data object Resets : ThenPeer
 }
 
 /**
  * Delivers [prefix] on the first read (when non-empty), then does what [then] says — by default stalls:
- * every later read parks until its deadline and expires with `TimeoutCancellationException`, exactly as
- * `QuicheDriver`'s read leaf does (`withTimeout(timeout)`). A scripted double that ignored the deadline
- * could not reproduce a deadline defect at all. Under `runTest` the stall is virtual time. The first of
- * [close]/[reset] wins — it is the one the peer sees.
+ * every later read parks until its deadline, which the 5.0 fake answers as the core does, with
+ * `DeadlinePassed`. A scripted double that ignored the deadline could not reproduce a deadline defect at
+ * all. Under `runTest` the stall is virtual time. The first stop, reset or close wins — it is the one the
+ * peer sees.
  *
  * The prefix travels as one chunk allocated from [chunks] **up front**, so a test can hand the stream a
  * [BufferPool]'s buffer and count it out of that pool before the endpoint under test even exists: once
@@ -68,7 +66,7 @@ internal class StalledStream(
     chunks: BufferFactory = BufferFactory.Default,
     private val then: ThenPeer = ThenPeer.StaysSilent,
 ) : ByteStream,
-    Resettable {
+    PeerSees {
     private val script = ArrayDeque<ReadResult>()
     var disposition: Disposition = Disposition.Open
         private set
@@ -90,7 +88,7 @@ internal class StalledStream(
         script.removeFirstOrNull()?.let { return it }
         return when (val then = then) {
             ThenPeer.StaysSilent -> withTimeout(deadline) { awaitCancellation() }
-            is ThenPeer.Aborts -> throw then.failure
+            ThenPeer.Resets -> ReadResult.Reset
         }
     }
 
@@ -107,30 +105,41 @@ internal class StalledStream(
         if (disposition is Disposition.Open) disposition = Disposition.Closed
     }
 
-    override suspend fun reset(errorCode: Long) {
-        if (disposition is Disposition.Open) disposition = Disposition.Reset(errorCode)
+    override fun stopped(code: Long) {
+        if (disposition is Disposition.Open) {
+            disposition =
+                if (code == Http3ErrorCode.NO_ERROR) Disposition.Closed else Disposition.Reset(code)
+        }
+    }
+
+    override fun reset(code: Long) {
+        if (disposition is Disposition.Open) disposition = Disposition.Reset(code)
+    }
+
+    override fun finished() {
+        if (disposition is Disposition.Open) disposition = Disposition.Closed
     }
 }
 
 /**
  * How a scripted peer stream's reads end, in the transport's terms: [ReadResult.End] is the peer's FIN
- * and nothing else, and a connection that goes away under a stream the peer never finished throws the
- * connection's [QuicCloseException] from the read.
+ * and nothing else, and a connection that goes away under a stream the peer never finished answers the
+ * connection's end from the read ([PeerConnectionGone], which the 5.0 fake answers as `ConnectionEnded`).
  */
 internal sealed interface StreamEnding {
     /** The peer FINs the stream: the read returns [ReadResult.End]. */
     data object PeerFin : StreamEnding
 
-    /** The connection ends with the stream unfinished: the read throws the connection's close. */
+    /** The connection ends with the stream unfinished: the read answers the connection's [end]. */
     data class ConnectionGone(
-        val reason: QuicCloseReason = QuicCloseReason.Graceful,
+        val end: QuicConnectionEnd = QuicConnectionEnd.ByPeerTransport(QuicError.NoError),
     ) : StreamEnding
 
-    /** The read that reaches this ending: returns End, or throws the connection's close. */
+    /** The read that reaches this ending: returns End, or raises the connection's end. */
     fun read(): ReadResult =
         when (this) {
             PeerFin -> ReadResult.End
-            is ConnectionGone -> throw QuicCloseException(reason, "connection closed with the stream unfinished")
+            is ConnectionGone -> throw PeerConnectionGone(end)
         }
 }
 
@@ -168,8 +177,8 @@ internal class OpenCriticalStream(
     override val readPolicy: ReadPolicy = ReadPolicy.Bounded(15.seconds)
     override val writePolicy: WritePolicy = WritePolicy.Bounded(15.seconds)
 
-    // Honours the deadline the way QuicheDriver's read leaf does (withTimeout), so a reader that wrongly
-    // armed one on a critical stream still fails here rather than being quietly tolerated.
+    // Honours the deadline, so a reader that wrongly armed one on a critical stream still fails here rather
+    // than being quietly tolerated.
     override suspend fun read(deadline: Duration): ReadResult =
         withTimeout(deadline) {
             script.removeFirstOrNull() ?: run {
@@ -209,8 +218,8 @@ internal fun BufferPool.outstanding(): Int = stats().let { (it.poolMisses - it.c
 /**
  * Delivers [first], then stays silent for [silence] before delivering [afterSilence], then ends.
  *
- * Unlike a scripted double this **honours the deadline**, the way `QuicheDriver`'s read leaf does
- * (`withTimeout(timeout)`) — a double that ignored it could not reproduce a deadline defect at all.
+ * Unlike a scripted double this **honours the deadline** — a double that ignored it could not reproduce a
+ * deadline defect at all.
  * Under `runTest` the silence is virtual time, so the test is deterministic and instant.
  *
  * [readToEnd] is the reader's survival witness: it turns true on the read that lies on the far side of

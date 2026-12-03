@@ -9,8 +9,8 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlin.test.fail
@@ -23,7 +23,7 @@ import kotlin.time.Duration.Companion.seconds
 class CoreFirstReadSizeTests {
     @Test
     fun aFirstReadWithEightyKibibytesQueuedAsksForTheInitialChunkEvenFromAnOversizedBuffer() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(CoreFirstReadSizeTests::class) {
                 withEchoServer { port ->
                     val client = connectCore(port, factory = Oversized(BufferFactory.network()))

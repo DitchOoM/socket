@@ -7,6 +7,7 @@ import com.ditchoom.buffer.flow.SocketAddress
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.socket.quic.ApiQuicConfigCalls
 import com.ditchoom.socket.quic.EncodedSockAddr
+import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.LinkClass
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.QUIC_ISSUED_CONN_ID_LEN
@@ -17,13 +18,14 @@ import com.ditchoom.socket.quic.QuicSessionId
 import com.ditchoom.socket.quic.QuicTlsConfig
 import com.ditchoom.socket.quic.QuicWireConnectionId
 import com.ditchoom.socket.quic.QuicheApi
+import com.ditchoom.socket.quic.SystemEntropy
 import com.ditchoom.socket.quic.applyQuicOptions
-import com.ditchoom.socket.quic.clientAlpnOffer
 import com.ditchoom.socket.quic.core.conn.ClientSession
 import com.ditchoom.socket.quic.core.conn.FlightArena
 import com.ditchoom.socket.quic.core.conn.LoopMemory
 import com.ditchoom.socket.quic.core.conn.MismatchResponse
 import com.ditchoom.socket.quic.core.conn.Offer
+import com.ditchoom.socket.quic.core.conn.SendsAccess
 import com.ditchoom.socket.quic.core.conn.SessionScratch
 import com.ditchoom.socket.quic.core.demux.ServerConfig
 import com.ditchoom.socket.quic.core.edge.ClientParts
@@ -34,14 +36,17 @@ import com.ditchoom.socket.quic.core.edge.DatagramSize
 import com.ditchoom.socket.quic.core.edge.EdgeMemory
 import com.ditchoom.socket.quic.core.edge.JdkSocket
 import com.ditchoom.socket.quic.core.edge.LoopDriver
+import com.ditchoom.socket.quic.core.edge.NetworkSight
 import com.ditchoom.socket.quic.core.edge.SocketBound
 import com.ditchoom.socket.quic.core.edge.StackSocket
+import com.ditchoom.socket.quic.core.edge.StandbySource
 import com.ditchoom.socket.quic.core.edge.TEST_FLIGHT
 import com.ditchoom.socket.quic.core.edge.addressOf
 import com.ditchoom.socket.quic.core.edge.clientHandshakeRule
 import com.ditchoom.socket.quic.core.edge.coreServe
 import com.ditchoom.socket.quic.core.edge.coreTlsConfig
 import com.ditchoom.socket.quic.core.edge.offerPlanned
+import com.ditchoom.socket.quic.core.edge.offeredAlpn
 import com.ditchoom.socket.quic.core.edge.sessionPlan
 import com.ditchoom.socket.quic.core.life.QuicheConnRef
 import com.ditchoom.socket.quic.core.loop.JdkViewsMade
@@ -53,12 +58,20 @@ import com.ditchoom.socket.quic.core.loop.Readiness
 import com.ditchoom.socket.quic.core.loop.RunningLoop
 import com.ditchoom.socket.quic.core.loop.SpareMade
 import com.ditchoom.socket.quic.core.loop.jdkViewsOf
+import com.ditchoom.socket.quic.core.path.Silence
 import com.ditchoom.socket.quic.core.pool.FixedPool
 import com.ditchoom.socket.quic.core.pool.MemoryHold
 import com.ditchoom.socket.quic.core.ready.jdkStackOfThisRuntime
+import com.ditchoom.socket.quic.core.sched.CallerLanes
 import com.ditchoom.socket.quic.core.sched.CallerSend
+import com.ditchoom.socket.quic.core.sched.HandlerPool
+import com.ditchoom.socket.quic.core.sched.HandlerThreads
+import com.ditchoom.socket.quic.core.sched.PoolSlot
+import com.ditchoom.socket.quic.core.sched.SendRule
 import com.ditchoom.socket.quic.core.testing.FakePoller
 import com.ditchoom.socket.quic.core.testing.VirtualClock
+import com.ditchoom.socket.quic.core.testing.testNetStack
+import com.ditchoom.socket.quic.core.time.LoopClock
 import com.ditchoom.socket.quic.core.time.WaitResolution
 import com.ditchoom.socket.quic.core.udp.BatchLimits
 import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
@@ -69,14 +82,16 @@ import com.ditchoom.socket.quic.core.udp.SendBatch
 import com.ditchoom.socket.quic.core.udp.SocketBuffers
 import com.ditchoom.socket.quic.core.udp.toPathKey
 import com.ditchoom.socket.quic.encodeAlpnList
-import com.ditchoom.socket.quic.generateScid
+import com.ditchoom.socket.quic.testScid
 import com.ditchoom.socket.quic.toNativeSockAddr
+import com.ditchoom.socket.transport.NetworkId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.SupervisorJob
 import java.net.InetSocketAddress
 import java.nio.channels.DatagramChannel
 import kotlin.random.Random
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 
 /** The replayed client: the parts a connect builds, on a loop the replay drives on its virtual clock. */
@@ -98,7 +113,7 @@ internal fun replayOptions(conditions: Conditions): QuicOptions =
     QuicOptions(
         alpnProtocols = listOf(ALPN),
         verifyPeer = false,
-        idleTimeout = conditions.idleTimeout,
+        idleTimeout = IdleTimeout.After(conditions.idleTimeout),
         handshakePacing = conditions.handshakePacing,
     )
 
@@ -127,6 +142,9 @@ internal suspend fun replayServer(
         config = config,
         // Like the replay's client, no discovery: its probe on a moved path delays the first echo past the walks' bounds.
         datagramSize = DatagramSize.Configured,
+        // Callers send in place on every host, as on the replay's client and its one lane: a replay runs the same anywhere.
+        sends = SendRule.InPlace,
+        stack = testNetStack,
     )
 
 /**
@@ -142,6 +160,9 @@ internal fun replayClient(
     serverPort: Int,
     seed: Long,
     link: LinkClass,
+    openedOn: NetworkId = NetworkId.Unidentified,
+    standby: StandbySource = StandbySource.None,
+    sight: (LoopClock) -> NetworkSight = { NetworkSight.Unobserved },
 ): ReplayClient {
     val memory = EdgeMemory(factory)
     val limits = BatchLimits(maxDatagrams = BATCH, maxDatagramSize = DATAGRAM)
@@ -153,7 +174,7 @@ internal fun replayClient(
             poller = FakePoller(),
             clock = clock,
             receive = ReceiveBatch(FixedPool(BATCH) { buffers[it] }, limits),
-            freeOnStop = Runnable { },
+            freeOnStop = { },
         )
     val peerInet = InetSocketAddress(LOCALHOST, serverPort)
     val channel = DatagramChannel.open()
@@ -161,9 +182,9 @@ internal fun replayClient(
     channel.configureBlocking(false)
     val local = channel.localAddress as InetSocketAddress
     val config = api.configNew(QUIC_V1)
-    encodeAlpnList(clientAlpnOffer(options), factory).let { api.configSetApplicationProtos(config, addressOf(it), it.remaining()) }
+    encodeAlpnList(offeredAlpn(options), factory).let { api.configSetApplicationProtos(config, addressOf(it), it.remaining()) }
     applyQuicOptions(options, ApiQuicConfigCalls(api, config), QuicRole.Client)
-    val handshake = clientHandshakeRule(options, link)
+    val handshake = clientHandshakeRule(options, link, Duration.INFINITE)
     handshake.applyTo(api, config)
     val peer = encoded(peerInet, factory)
     val localAddress = encoded(local, factory)
@@ -173,7 +194,7 @@ internal fun replayClient(
             writeByte(0)
             resetForRead()
         }
-    val scid = generateScid(factory, Random(seed))
+    val scid = testScid(factory, Random(seed))
     val hex = (scid.position() until scid.limit()).joinToString("") { "%02x".format(scid.get(it)) }
     val handle =
         api.connect(
@@ -200,6 +221,7 @@ internal fun replayClient(
         ClientWiring(
             api,
             handle,
+            QuicSessionId("replay"),
             options,
             memory,
             RunningLoop(
@@ -209,10 +231,18 @@ internal fun replayClient(
                 MemoryHold(Runnable { }),
                 WaitResolution(1_000_000L),
                 LoopSend(replayBatch(memory)) { SpareMade.Made(replayBatch(memory)) },
-                FixedPool(
-                    1,
-                ) { CallerSend(it, SendBatch(memory.native(DATAGRAM * LANE_DATAGRAMS), BatchLimits(LANE_DATAGRAMS, DATAGRAM), lane = 1)) },
+                CallerLanes.Of(
+                    FixedPool(
+                        1,
+                    ) {
+                        CallerSend(
+                            it,
+                            SendBatch(memory.native(DATAGRAM * LANE_DATAGRAMS), BatchLimits(LANE_DATAGRAMS, DATAGRAM), lane = 1),
+                        )
+                    },
+                ),
                 FixedPool(1) { SessionScratch(it, memory.native(ClientSession.TICKET_BYTES)) },
+                PoolSlot(HandlerThreads.ByLoopCaller, "condition-replay-handler", HandlerPool.DEFAULT_STALL_BOUND),
             ),
             StackSocket.Jdk(JdkSocket(channel), loopIo, SocketBound(local.toPathKey(), GrantedBuffers(SocketBuffers.Default, 0, 0))),
             { io },
@@ -222,15 +252,20 @@ internal fun replayClient(
             scope,
             TEST_FLIGHT,
             handshake,
+            SendsAccess.NeverDenied,
             clock,
             Readiness.EveryPass,
-            // Not the stream the client's first id came from: the ids it hands out must differ from it.
-            Random(seed.inv()),
+            SystemEntropy.shared,
             offer,
             plan.home,
             planned.kept,
             plan.tokens,
             MismatchResponse.Fail,
+            // The scripted monitor's network changes, and the replay migrates: the path's silence is judged.
+            silence = Silence.On,
+            openedOn = openedOn,
+            standby = standby,
+            sight = sight(clock),
         )
     val parts = ClientParts(wiring, peer, localAddress)
     val connection =

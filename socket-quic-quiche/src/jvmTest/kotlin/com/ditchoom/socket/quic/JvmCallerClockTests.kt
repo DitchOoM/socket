@@ -60,7 +60,7 @@ class JvmCallerClockTests {
         serverNameBuf.writeString(serverName, Charset.UTF8)
         serverNameBuf.writeByte(0)
         serverNameBuf.resetForRead()
-        val scid = generateScid(bufferFactory, Random(42))
+        val scid = testScid(bufferFactory, Random(42))
         val connectPeer = peerAddr.toNativeSockAddr(bufferFactory)
         val connectLocal = localAddr.toNativeSockAddr(bufferFactory)
 

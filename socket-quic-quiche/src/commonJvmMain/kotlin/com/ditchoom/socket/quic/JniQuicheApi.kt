@@ -19,7 +19,7 @@ import kotlin.time.Duration.Companion.nanoseconds
  */
 object JniQuicheApi : QuicheApi {
     init {
-        NativeLibLoader.load("quiche_jni")
+        NativeLibLoader.load()
     }
 
     // --- Config ---
@@ -209,7 +209,7 @@ object JniQuicheApi : QuicheApi {
             QUICHE_ERR_DONE -> StreamRecvResult.Done
             // The C shim wrote the 8 bytes straight to native memory (it only has the raw address, not the
             // buffer object); read them back big-endian by absolute index.
-            QuicheDriver.QUICHE_ERR_STREAM_RESET.toLong() -> StreamRecvResult.Reset(QuicAppErrorCode(scratch.readErrorCode()))
+            QUICHE_ERR_STREAM_RESET.toLong() -> StreamRecvResult.Reset(QuicAppErrorCode(scratch.readErrorCode()))
             else -> StreamRecvResult.Error(raw.toInt())
         }
     }
@@ -227,7 +227,7 @@ object JniQuicheApi : QuicheApi {
         if (lower63 <= bufLen.toLong()) return StreamRecvStep.data(lower63.toInt(), raw < 0)
         return when (raw) {
             QUICHE_ERR_DONE -> StreamRecvStep.error(StreamRecvStep.QUICHE_ERR_DONE_CODE)
-            QuicheDriver.QUICHE_ERR_STREAM_RESET.toLong() -> StreamRecvStep.reset(QuicAppErrorCode(scratch.readErrorCode()))
+            QUICHE_ERR_STREAM_RESET.toLong() -> StreamRecvStep.reset(QuicAppErrorCode(scratch.readErrorCode()))
             else -> StreamRecvStep.error(raw.toInt())
         }
     }
@@ -244,7 +244,7 @@ object JniQuicheApi : QuicheApi {
         val scratch = errorCodeScratch.get()
         val result = nConnStreamSend(conn.handle, streamId.id, buf, bufLen, fin, scratch.nativeMemoryAccess!!.nativeAddress.toLong())
         val code =
-            if (result == QuicheDriver.QUICHE_ERR_STREAM_STOPPED || result == QuicheDriver.QUICHE_ERR_STREAM_RESET) {
+            if (result == QUICHE_ERR_STREAM_STOPPED || result == QUICHE_ERR_STREAM_RESET) {
                 // The C shim wrote the 8 bytes straight to native memory; it only has the raw address, not
                 // the buffer object, so it can't (and shouldn't) touch the JVM-side read/write cursor.
                 QuicAppErrorCode(scratch.readErrorCode())
@@ -389,12 +389,13 @@ object JniQuicheApi : QuicheApi {
         return if (raw < 0) NO_DATAGRAM_ROOM else raw.toInt()
     }
 
-    override fun hasReadableDgram(conn: QuicheConn): Boolean = nConnDgramRecvFrontLen(conn.handle) >= 0
+    override fun connDgramPurgeOutgoing(conn: QuicheConn): Int = nConnDgramPurgeOutgoing(conn.handle).toInt()
 
-    override fun connDgramMaxWritableLen(conn: QuicheConn): MaxDatagramSize {
-        val raw = nConnDgramMaxWritableLen(conn.handle)
-        return if (raw < 0) MaxDatagramSize.Unavailable else MaxDatagramSize.Bytes(raw.toInt())
-    }
+    override fun connDgramSendQueueLen(conn: QuicheConn): Int = nConnDgramSendQueueLen(conn.handle).toInt()
+
+    override fun connDgramRecvQueueLen(conn: QuicheConn): Int = nConnDgramRecvQueueLen(conn.handle).toInt()
+
+    override fun hasReadableDgram(conn: QuicheConn): Boolean = nConnDgramRecvFrontLen(conn.handle) >= 0
 
     override fun connIsEstablished(conn: QuicheConn): Boolean = nConnIsEstablished(conn.handle)
 
@@ -444,6 +445,8 @@ object JniQuicheApi : QuicheApi {
 
     override fun connEarlyDataReason(conn: QuicheConn): Int = nConnEarlyDataReason(conn.handle)
 
+    override fun connResetStreamsOnEarlyDataReject(conn: QuicheConn) = nConnResetStreamsOnEarlyDataReject(conn.handle)
+
     override fun connStreamDataUnacknowledged(conn: QuicheConn): Boolean = nConnStreamDataUnacknowledged(conn.handle)
 
     override fun connRecvGaps(conn: QuicheConn): Long = nConnRecvGaps(conn.handle)
@@ -451,6 +454,19 @@ object JniQuicheApi : QuicheApi {
     override fun connPeerError(conn: QuicheConn): QuicError? = readConnError(conn, peer = true)
 
     override fun connLocalError(conn: QuicheConn): QuicError? = readConnError(conn, peer = false)
+
+    override fun connPeerClose(
+        conn: QuicheConn,
+        reasonOut: Long,
+        reasonCapacity: Int,
+    ): QuichePeerClose {
+        // 5-slot layout contract with quiche_jni.c nConnPeerClose: is_app, code, named, frame type, reason length.
+        val out = LongArray(5)
+        if (!nConnPeerClose(conn.handle, reasonOut, reasonCapacity, out)) return QuichePeerClose.NotClosed
+        if (out[0] != 0L) return QuichePeerClose.Application(QuicAppErrorCode(out[1]), out[4].toInt())
+        val frame = if (out[2] != 0L) QuicCloseFrameType.Named(out[3]) else QuicCloseFrameType.NotNamed
+        return QuichePeerClose.Transport(QuicError.fromTransportCode(out[1]), frame, out[4].toInt())
+    }
 
     private fun readConnError(
         conn: QuicheConn,
@@ -511,7 +527,7 @@ object JniQuicheApi : QuicheApi {
     ): QuicPathStats? {
         // 18-slot layout contract with quiche_jni.c nConnPathStats — see the shim comment there. The
         // array is this thread's own, refilled by every call and read back before anything else can run
-        // on the thread, so the per-flush path-validation poll (QuicheDriver.sendWindow) allocates none.
+        // on the thread, so the per-flush path-validation poll allocates none.
         val out = pathStatsScratch.get()
         if (nConnPathStats(conn.handle, pathIdx, out) < 0) return null
         return QuicPathStats(
@@ -575,16 +591,12 @@ object JniQuicheApi : QuicheApi {
 
     override fun connOnTimeout(conn: QuicheConn) = nConnOnTimeout(conn.handle)
 
-    override fun setThreadVirtualTimeNanos(nanos: Long) = nSetVirtualTimeNanos(nanos)
+    /** This backend's virtual clock: a simulation pins libquiche to its own instant. */
+    internal val virtualClock: QuicheVirtualClock =
+        object : QuicheVirtualClock {
+            override fun setThreadVirtualTimeNanos(nanos: Long) = nSetVirtualTimeNanos(nanos)
 
-    override fun clearThreadVirtualTime() = nClearVirtualTime()
-
-    /** This backend's caller-entropy binding. Internal: deterministic simulation only — see [QuicheEntropy]. */
-    internal val randomPin: QuicheRandomPin =
-        object : QuicheRandomPin {
-            override fun setThreadRandomState(state: Long) = nSetThreadRandomState(state)
-
-            override fun clearThreadRandomState() = nClearThreadRandomState()
+            override fun clearThreadVirtualTime() = nClearVirtualTime()
         }
 
     /** This backend's clock pin: a loop pins libquiche to the instant it read for its pass. */
@@ -598,6 +610,7 @@ object JniQuicheApi : QuicheApi {
 
     init {
         QuicheClockPins.bind(this, clockPin)
+        QuicheVirtualClocks.loaded(virtualClock)
     }
 
     override fun connSendAckEliciting(conn: QuicheConn): Int = nConnSendAckEliciting(conn.handle).toInt()
@@ -717,6 +730,8 @@ object JniQuicheApi : QuicheApi {
     ): Int = nConnDrainRetiredScids(conn.handle, out, maxIds)
 
     override fun connActiveScids(conn: QuicheConn): Int = nConnActiveScids(conn.handle)
+
+    override fun connOwnIds(conn: QuicheConn): OwnIdFacts = OwnIdFacts(nConnOwnIds(conn.handle))
 
     override fun connReadSourceIds(
         conn: QuicheConn,
@@ -896,6 +911,8 @@ object JniQuicheApi : QuicheApi {
         }
         return NO_RTT_NANOS
     }
+
+    override fun connActivePathProbes(conn: QuicheConn): Long = nConnActivePathProbes(conn.handle)
 
     private const val QUICHE_ERR_DONE = -1L
 
@@ -1162,6 +1179,15 @@ object JniQuicheApi : QuicheApi {
 
     // Not @FastNative: writes the result through a JNI array region (SetLongArrayRegion).
     @JvmStatic
+    private external fun nConnPeerClose(
+        conn: Long,
+        reasonOut: Long,
+        reasonCapacity: Int,
+        out: LongArray,
+    ): Boolean
+
+    // Not @FastNative: writes the result through a JNI array region (SetLongArrayRegion).
+    @JvmStatic
     private external fun nConnStats(
         conn: Long,
         out: LongArray,
@@ -1209,6 +1235,17 @@ object JniQuicheApi : QuicheApi {
     @FastNative
     @JvmStatic
     private external fun nConnDgramRecvFrontLen(conn: Long): Long
+
+    @FastNative
+    @JvmStatic
+    private external fun nConnDgramRecvQueueLen(conn: Long): Long
+
+    @JvmStatic
+    private external fun nConnDgramPurgeOutgoing(conn: Long): Long
+
+    @FastNative
+    @JvmStatic
+    private external fun nConnDgramSendQueueLen(conn: Long): Long
 
     @FastNative
     @JvmStatic
@@ -1262,6 +1299,8 @@ object JniQuicheApi : QuicheApi {
 
     @JvmStatic private external fun nConnEarlyDataReason(conn: Long): Int
 
+    @JvmStatic private external fun nConnResetStreamsOnEarlyDataReject(conn: Long)
+
     @JvmStatic private external fun nConnStreamDataUnacknowledged(conn: Long): Boolean
 
     @JvmStatic private external fun nConnRecvGaps(conn: Long): Long
@@ -1273,20 +1312,18 @@ object JniQuicheApi : QuicheApi {
     @JvmStatic private external fun nConnOnTimeout(conn: Long)
 
     // Caller-clock (RFC §6.1): thread-local, no conn handle — pins the calling thread's virtual clock in
-    // the patched libquiche. Simulation-only; production never invokes these (RealDriverClock reports Real).
+    // the patched libquiche. Simulation-only; production never invokes these.
     @JvmStatic private external fun nSetVirtualTimeNanos(nanos: Long)
 
     @JvmStatic private external fun nClearVirtualTime()
 
     @JvmStatic private external fun nPinMonotonicTimeNanos(nanos: Long): Int
 
-    @JvmStatic private external fun nSetThreadRandomState(state: Long)
-
-    @JvmStatic private external fun nClearThreadRandomState()
-
     @JvmStatic private external fun nConnSendAckEliciting(conn: Long): Long
 
     @JvmStatic private external fun nConnProbeNow(conn: Long): Long
+
+    @JvmStatic private external fun nConnActivePathProbes(conn: Long): Long
 
     @JvmStatic private external fun nConnRequeuePath(
         conn: Long,
@@ -1396,6 +1433,8 @@ object JniQuicheApi : QuicheApi {
     ): Int
 
     @JvmStatic private external fun nConnActiveScids(conn: Long): Int
+
+    @JvmStatic private external fun nConnOwnIds(conn: Long): Long
 
     @JvmStatic private external fun nConnReadSourceIds(
         conn: Long,

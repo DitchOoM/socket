@@ -12,6 +12,7 @@ import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.stream.Nobody
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
@@ -19,7 +20,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
@@ -173,7 +173,7 @@ class WriteCancellationTests {
     }
 
     private fun withClient(body: suspend (CoreClient) -> Unit) =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(WriteCancellationTests::class) {
                 withEchoServer { port -> body(connectCore(port, factory = BufferFactory.network())) }
             }

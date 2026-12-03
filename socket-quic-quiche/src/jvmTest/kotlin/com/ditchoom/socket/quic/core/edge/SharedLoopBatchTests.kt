@@ -3,14 +3,16 @@ package com.ditchoom.socket.quic.core.edge
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.core.demux.withCoreEchoServer
 import com.ditchoom.socket.quic.core.loop.LoopSet
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
 import com.ditchoom.socket.quic.core.udp.SendBatch
 import com.ditchoom.socket.quic.core.udp.SendBatchResult
 import com.ditchoom.socket.quic.core.udp.UdpError
+import com.ditchoom.socket.testkit.flight.recordedBlocking
+import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.runBlocking
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.random.Random
@@ -25,7 +27,7 @@ import kotlin.test.assertTrue
  * socket nor overwrites them: every socket sends only its own connection's datagrams, and every byte arrives.
  */
 class SharedLoopBatchTests {
-    private val loops = LoopSet(1)
+    private val loops = LoopSet(1, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -63,7 +65,7 @@ class SharedLoopBatchTests {
 
     @Test
     fun aSocketThatRefusesKeepsItsDatagramsOutOfTheBatchItsLoopSharesWithTheNextConnection() =
-        runBlocking {
+        recordedBlocking {
             withCoreEchoServer { server ->
                 val refusing = ArrayList<Refusing>()
                 val clients =
@@ -76,8 +78,11 @@ class SharedLoopBatchTests {
                     val payloads = List(CONNECTIONS) { Random(it).nextBytes(PAYLOAD) }
                     val echoed =
                         clients.indices
-                            .map { i -> async(Dispatchers.Default) { echoOver(clients[i].connection.openStream(), payloads[i]) } }
-                            .awaitAll()
+                            .map { i ->
+                                async(
+                                    Dispatchers.Default + CoroutineName("connection-$i"),
+                                ) { echoOver(clients[i].connection.openStream(), payloads[i]) }
+                            }.awaitAll()
                     for (i in clients.indices) assertContentEquals(payloads[i], echoed[i], "connection $i's bytes all came back")
                     assertTrue(refusing.filterIndexed { i, _ -> i % 2 == 0 }.all { it.refused.get() > 0 }, "the refusing sockets refused")
                     for (i in refusing.indices) {

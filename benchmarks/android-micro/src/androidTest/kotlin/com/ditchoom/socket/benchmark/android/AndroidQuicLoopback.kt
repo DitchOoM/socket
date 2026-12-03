@@ -1,28 +1,36 @@
 package com.ditchoom.socket.benchmark.android
 
 import androidx.test.platform.app.InstrumentationRegistry
-import com.ditchoom.buffer.flow.ReadResult
-import com.ditchoom.buffer.flow.writeFully
-import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.flow.ReadPolicy
+import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.socket.quic.FlowControl
+import com.ditchoom.socket.quic.IdleTimeout
+import com.ditchoom.socket.quic.IncomingStreams
 import com.ditchoom.socket.quic.JniQuicheApi
 import com.ditchoom.socket.quic.MigrationPolicy
-import com.ditchoom.socket.quic.QuicByteStream
+import com.ditchoom.socket.quic.QuicConnection
+import com.ditchoom.socket.quic.QuicIncomingStream
 import com.ditchoom.socket.quic.QuicOptions
-import com.ditchoom.socket.quic.QuicScope
+import com.ditchoom.socket.quic.QuicReceiveStream
+import com.ditchoom.socket.quic.QuicSendStream
+import com.ditchoom.socket.quic.QuicStream
+import com.ditchoom.socket.quic.QuicStreamLimit
 import com.ditchoom.socket.quic.QuicTlsConfig
+import com.ditchoom.socket.quic.ScopedRead
+import com.ditchoom.socket.quic.connectQuic
+import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.loadQuicheApi
-import com.ditchoom.socket.quic.withQuicConnection
-import com.ditchoom.socket.quic.withQuicServer
+import com.ditchoom.socket.quic.read
+import com.ditchoom.socket.quic.readEach
+import com.ditchoom.socket.quic.serveQuic
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import java.io.File
 import kotlin.concurrent.thread
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
@@ -34,29 +42,28 @@ internal val IO_TIMEOUT: Duration = 30.seconds
 /**
  * One in-process QUIC server on 127.0.0.1 and one client connection to it, held open across a
  * benchmark so it measures steady-state stream traffic, not handshakes. The Android twin of
- * benchmarks/jvm's QuicLoopback: the scoped withQuicServer/withQuicConnection blocks park on their own
- * thread, and the connected [QuicScope] escapes to the benchmark thread.
+ * benchmarks/jvm's QuicLoopback: the scoped serveQuic/connectQuic blocks park on their own
+ * thread, and the connected [QuicConnection] escapes to the benchmark thread.
  */
 internal class AndroidQuicLoopback : AutoCloseable {
-    private val ready = CompletableDeferred<QuicScope>()
+    private val ready = CompletableDeferred<QuicConnection>()
     private val stop = CompletableDeferred<Unit>()
 
     private val runner =
         thread(name = "quic-loopback", isDaemon = true) {
             try {
                 runBlocking(Dispatchers.IO) {
-                    withQuicServer(port = 0, host = "127.0.0.1", tlsConfig = tlsConfig(), quicOptions = OPTIONS) {
-                        val serverJob = launch { connections { sinkOrEcho() } }
+                    serveQuic(tlsConfig(), OPTIONS, port = 0, host = "127.0.0.1") { listener ->
+                        val serverJob = launch { listener.handleConnections { connection -> connection.handleStreams { sinkOrEcho(it) } } }
                         try {
-                            // The timeout bounds the handshake AND the whole block, which lives as long as the benchmark.
-                            withQuicConnection("127.0.0.1", port, OPTIONS, timeout = 24.hours) {
-                                ready.complete(this)
+                            connectQuic("127.0.0.1", listener.port, OPTIONS, timeout = IO_TIMEOUT) { connection ->
+                                ready.complete(connection)
                                 stop.await()
-                            }
+                            }.getOrElse { ready.completeExceptionally(IllegalStateException("the loopback client did not connect: $it")) }
                         } finally {
                             serverJob.cancel()
                         }
-                    }
+                    }.getOrElse { ready.completeExceptionally(IllegalStateException("the loopback server was not served: $it")) }
                 }
             } catch (t: Throwable) {
                 ready.completeExceptionally(t)
@@ -64,7 +71,7 @@ internal class AndroidQuicLoopback : AutoCloseable {
         }
 
     /** The client side of the connection. */
-    val client: QuicScope = runBlocking { ready.await() }
+    val client: QuicConnection = runBlocking { ready.await() }
 
     override fun close() {
         stop.complete(Unit)
@@ -76,15 +83,15 @@ internal class AndroidQuicLoopback : AutoCloseable {
             QuicOptions(
                 alpnProtocols = listOf("bench"),
                 verifyPeer = false,
-                idleTimeout = 10.minutes,
+                idleTimeout = IdleTimeout.After(10.minutes),
                 migration = MigrationPolicy.Forbidden,
                 flowControl =
                     FlowControl(
                         initialMaxData = 64L * 1024 * 1024,
                         initialMaxStreamDataBidiLocal = 16L * 1024 * 1024,
                         initialMaxStreamDataBidiRemote = 16L * 1024 * 1024,
-                        initialMaxStreamsBidi = 1_000_000,
                     ),
+                incomingStreams = IncomingStreams.Accept(bidirectional = QuicStreamLimit(1_000_000u)),
             )
 
         /** quiche reads the certificate from a path, so the bundled resource is copied out first. */
@@ -110,64 +117,57 @@ internal fun assertJniBackend() {
     check(api === JniQuicheApi) { "expected the JNI quiche backend on Android, got ${api::class.java.name}" }
 }
 
-private suspend fun QuicScope.sinkOrEcho() {
-    coroutineScope {
-        streams().collect { stream -> launch { serveStream(stream) } }
-    }
-}
-
-private suspend fun serveStream(stream: QuicByteStream) {
-    try {
-        var echo: Boolean? = null
-        while (true) {
-            when (val r = stream.read(10.minutes)) {
-                is ReadResult.Data ->
-                    try {
-                        if (echo == null) echo = r.buffer.remaining() > 0 && r.buffer[r.buffer.position()] == ECHO_MARKER
-                        if (echo == true) stream.writeFully(r.buffer, IO_TIMEOUT)
-                    } finally {
-                        r.buffer.freeIfNeeded()
+/**
+ * Serves one incoming stream: a stream whose first byte is [ECHO_MARKER] is echoed chunk by chunk, any other is drained,
+ * and either is finished once the client's FIN arrives.
+ */
+private suspend fun sinkOrEcho(incoming: QuicIncomingStream) {
+    val policy = ReadPolicy.Bounded(10.minutes)
+    when (incoming) {
+        is QuicReceiveStream -> incoming.readEach { }
+        is QuicStream -> {
+            var echo = false
+            var first = true
+            while (true) {
+                val read =
+                    incoming.receive.read(policy) { chunk ->
+                        if (first) {
+                            first = false
+                            echo = chunk.remaining() > 0 && chunk[chunk.position()] == ECHO_MARKER
+                        }
+                        if (echo) incoming.send.write(chunk, WritePolicy.Bounded(IO_TIMEOUT))
                     }
-                ReadResult.End, ReadResult.Reset -> break
+                if (read.fold({ false }, { true })) break
             }
         }
-        stream.shutdownSend()
-    } catch (_: Exception) {
-        // The client went away (teardown).
-    } finally {
-        stream.close()
     }
 }
 
-/** Reads until [expected] bytes have arrived; returns the count (fewer only if the peer ended first). */
-internal suspend fun QuicByteStream.readExactly(expected: Int): Int {
+/** Opens a stream or stops the benchmark: a benchmark has nothing to do on a connection that opens none. */
+internal suspend fun QuicConnection.openBenchStream(): QuicStream = openStream().getOrElse { error("no stream was opened: $it") }
+
+/** One write bounded by [IO_TIMEOUT], the bound the byte-stream benchmarks wrote with. */
+internal suspend fun QuicSendStream.writeBounded(buffer: ReadBuffer) = write(buffer, WritePolicy.Bounded(IO_TIMEOUT))
+
+/** The last write of a stream, with its FIN, bounded by [IO_TIMEOUT]. */
+internal suspend fun QuicSendStream.writeAndFinishBounded(buffer: ReadBuffer) = writeAndFinish(buffer, WritePolicy.Bounded(IO_TIMEOUT))
+
+/** Reads until [expected] bytes have arrived; a stream that ends or stalls first stops the benchmark. */
+internal suspend fun QuicReceiveStream.readExactly(expected: Int): Int {
     var got = 0
+    val policy = ReadPolicy.Bounded(IO_TIMEOUT)
     while (got < expected) {
-        when (val r = read(IO_TIMEOUT)) {
-            is ReadResult.Data ->
-                try {
-                    got += r.buffer.remaining()
-                } finally {
-                    r.buffer.freeIfNeeded()
-                }
-            ReadResult.End, ReadResult.Reset -> return got
-        }
+        read(policy) { got += it.remaining() }.fold({ }, { error("the stream ended after $got of $expected bytes: $it") })
     }
     return got
 }
 
-/** Reads until the peer's FIN; returns how many bytes arrived before it. */
-internal suspend fun QuicByteStream.readToEnd(): Int {
+/** Reads until the peer's FIN and returns how many bytes arrived before it; a reset or a stall stops the benchmark. */
+internal suspend fun QuicReceiveStream.readToEnd(): Int {
     var got = 0
+    val policy = ReadPolicy.Bounded(IO_TIMEOUT)
     while (true) {
-        when (val r = read(IO_TIMEOUT)) {
-            is ReadResult.Data ->
-                try {
-                    got += r.buffer.remaining()
-                } finally {
-                    r.buffer.freeIfNeeded()
-                }
-            ReadResult.End, ReadResult.Reset -> return got
-        }
+        val read = read(policy) { got += it.remaining() }
+        read.fold({ }, { end -> if (end == ScopedRead.End.PeerFinished) return got else error("the stream did not end in a FIN: $end") })
     }
 }

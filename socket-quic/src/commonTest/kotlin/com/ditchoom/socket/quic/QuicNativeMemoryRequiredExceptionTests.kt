@@ -9,25 +9,19 @@ import kotlin.test.assertTrue
 
 /**
  * The typed rejection a write produces for a buffer without native memory (#502) must say, in its
- * message, everything a caller needs to fix the call site: which write, the declared capability, and
- * where to allocate from. The live end-to-end proof — that every quiche backend actually throws it —
- * is `QuicServerTestSuite.writeRejectsABufferWithoutNativeMemoryAsTheCapabilitySays`; this pins the
- * message composition on every target this module builds, browsers included.
+ * message, everything a caller needs to fix the call site: which write and where to allocate from. This
+ * pins the message composition on every target this module builds, browsers included.
  */
 class QuicNativeMemoryRequiredExceptionTests {
-    private val required = QuicCapabilities(requiresNativeMemoryBuffers = true)
-
     @Test
-    fun streamRejectionNamesTheStreamTheCapabilityAndTheFix() {
+    fun streamRejectionNamesTheStreamAndTheFix() {
         val buffer = BufferFactory.managed().allocate(3)
-        val e = QuicNativeMemoryRequiredException.forBuffer(QuicWriteTarget.Stream(4), buffer, required)
+        val e = QuicNativeMemoryRequiredException.forBuffer(QuicWriteTarget.Stream(4), buffer)
         assertIs<IllegalArgumentException>(e, "a caller-contract violation, not a peer event")
         assertEquals(QuicWriteTarget.Stream(4), e.target)
-        assertEquals(required, e.capabilities)
         val message = e.message ?: ""
-        assertTrue(message.contains("QuicByteStream.write on stream 4"), message)
-        assertTrue(message.contains("requiresNativeMemoryBuffers=true"), message)
-        assertTrue(message.contains("QuicScope.bufferFactory"), message)
+        assertTrue(message.contains("a write on stream 4"), message)
+        assertTrue(message.contains("QuicConnection.bufferFactory"), message)
         assertTrue(message.contains("BufferFactory.deterministic()"), message)
         assertTrue(message.contains("Nothing was sent"), message)
         val bufferType = buffer::class.simpleName ?: "ReadBuffer"
@@ -37,14 +31,8 @@ class QuicNativeMemoryRequiredExceptionTests {
     @Test
     fun datagramRejectionNamesTheDatagramSend() {
         val buffer = BufferFactory.managed().allocate(3)
-        val e = QuicNativeMemoryRequiredException.forBuffer(QuicWriteTarget.Datagram, buffer, required)
+        val e = QuicNativeMemoryRequiredException.forBuffer(QuicWriteTarget.Datagram, buffer)
         assertEquals(QuicWriteTarget.Datagram, e.target)
         assertTrue((e.message ?: "").contains("datagramChannel().send"), e.message)
-    }
-
-    @Test
-    fun noneIsARealClaimThatAnyBufferIsAccepted() {
-        assertEquals(false, QuicCapabilities.None.requiresNativeMemoryBuffers)
-        assertEquals(QuicCapabilities(), QuicCapabilities.None)
     }
 }

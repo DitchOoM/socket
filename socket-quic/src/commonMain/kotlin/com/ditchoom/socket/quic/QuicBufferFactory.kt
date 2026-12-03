@@ -17,8 +17,8 @@ import com.ditchoom.socket.TransportConfig
  * datagrams — so the read/write hot paths need native memory, not a managed heap buffer that would
  * force a copy at the boundary. `network()` is one process-wide, lock-free [ThreadingMode.MultiThreaded]
  * [BufferPool] seeded from [BufferFactory.Default] (from [BufferFactory.deterministic] where Default is not
- * native memory). It is the default for [withQuicConnection]/[withQuicServer] and is what
- * [QuicScope.bufferFactory] reports.
+ * native memory). It is the default for `connectQuic` and `serveQuic` and is what [QuicConnection.bufferFactory]
+ * reports.
  *
  * A buffer from it is the caller's: `freeNativeMemory()`, from any thread, returns it to the pool, and one
  * never freed is reclaimed by the garbage collector like any [BufferFactory.Default] buffer. The pool rounds a
@@ -30,18 +30,18 @@ import com.ditchoom.socket.TransportConfig
  * ```kotlin
  * val pool = BufferPool(ThreadingMode.MultiThreaded, maxPoolSize = 512, defaultBufferSize = 4096)
  * val factory = pool.counting() // metrics: factory.allocationCount
- * withQuicConnection(host, port, quicOptions, TransportConfig(bufferFactory = factory)) { … }
+ * connectQuic(host, port, quicOptions, TransportConfig(bufferFactory = factory)) { connection -> … }
  * ```
  *
- * Allocate your own send buffers and datagrams from [QuicScope.bufferFactory] (which is this, unless
+ * Allocate your own send buffers and datagrams from [QuicConnection.bufferFactory] (which is this, unless
  * you overrode [TransportConfig.bufferFactory]) so they share the connection's allocation strategy:
  *
  * ```kotlin
- * withQuicConnection(host, port, quicOptions) {
- *     bufferFactory.allocate(11).use { out ->
+ * connectQuic(host, port, quicOptions) { connection ->
+ *     connection.bufferFactory.allocate(11).use { out ->
  *         out.writeString("hello quic!", Charset.UTF8)
  *         out.resetForRead()
- *         stream.write(out)
+ *         stream.send.write(out)
  *     }
  * }
  * ```

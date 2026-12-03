@@ -83,7 +83,17 @@ kotlin {
             // production modules can use it without this harness. `api`: testkit users keep seeing
             // those types exactly as before.
             api(project(":socket-trace"))
+            // recordedTest wraps runTest; recordedBlocking wraps runBlocking.
+            api(libs.kotlinx.coroutines.core)
+            api(libs.kotlinx.coroutines.test)
         }
+        // recordedBlocking: every target that can block a thread (not JS or Wasm).
+        val blockingMain by creating { dependsOn(commonMain.get()) }
+        // The JVM and Android share how a failed test's files are written and how its stack names it.
+        val commonJvmMain by creating { dependsOn(blockingMain) }
+        jvmMain.get().dependsOn(commonJvmMain)
+        androidMain.get().dependsOn(commonJvmMain)
+        nativeMain.get().dependsOn(blockingMain)
         androidMain.dependencies {
             // compileOnly, NOT implementation: this module is published, and an instrumented-test
             // registry has no business on a consumer's runtime classpath. TestSkip.android.kt reads
@@ -91,6 +101,14 @@ kotlin {
             // has into a zygote-forked test process — see the KDoc there — and guards the call so the
             // class being absent off-device is a null, not a crash.
             compileOnly("androidx.test:runner:1.7.0")
+        }
+        jvmMain.dependencies {
+            // compileOnly: published module. CoroutineDump reads DebugProbes only when a test's classpath carries the
+            // library, so a consumer's runtime never does unless its tests add it.
+            compileOnly(libs.kotlinx.coroutines.debug)
+        }
+        jvmTest.dependencies {
+            implementation(libs.kotlinx.coroutines.debug)
         }
         commonTest {
             dependencies {

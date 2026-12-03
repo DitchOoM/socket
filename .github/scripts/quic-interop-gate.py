@@ -15,7 +15,8 @@ Expectations (test-harness/quic-interop/expectations.json) map direction -> peer
   "pass"                         must succeed
   "unsupported"                  one side does not implement it
   {"known-failure": <reason>}    fails today, for the stated reason
-  {"flaky": <reason>}            passes, or fails for the stated reason
+  {"flaky": <reason>}            passes, or fails for the stated reason; a proven flaky reason may add
+                                 "pass-signature": {"kind": ...}, and then a pass must match it too
 where <reason> is {"why": "<why>", "signature": {"kind": ..., ...}} (proven: a failure must match the
 signature in the cell's evidence, written by quic-interop-evidence.py; a failure that does not is a REGRESSION;
 SIGNATURES lists the kinds and what each checks) or "<why>" (unproven: any failure is accepted). Unproven is a
@@ -29,6 +30,8 @@ expectation is NEW. REGRESSION, NEW and MISSING always fail the gate; STALE fail
 
 Subcommands:
   retry <expectations> <direction> <peer> <runner.json>   tests to run once more: expected to pass, did not
+  ran <runner.json>                                       exits 1 when every test was skipped (the runner found the
+                                                          peer not compliant): the cell did not run, so it is no result
   judge <expectations> <results-dir> [--stale=warn|fail] [--record=<file>]
 """
 import enum
@@ -43,6 +46,13 @@ CELL_FILE = re.compile(r"((?:[a-z0-9]+-)*our-(?:client-migrating|client|server-r
 STREAM_LIMIT_ERROR = 0x4
 FRAME_ENCODING_ERROR = 0x7
 SIGNAL_EXIT_BASE = 128
+
+
+def qlog_whole(c):
+    """Whether the connection's qlog was written out whole, so what it does not show did not happen and its last event
+    is the connection's end. A truncated one (quic-interop-evidence.py's "qlog_end") proves no absence and no end time;
+    evidence written before the marker existed carries none and is judged as it always was."""
+    return c.get("qlog_end", "whole") == "whole"
 
 
 class ExpectationError(Exception):
@@ -127,6 +137,71 @@ class MigrationRefusedPeerForbids:
         return NotMatched()
 
 
+class MigrationOutOfIdsPeerRetiredNothing:
+    """Our client made one move fewer than the peer's active_connection_id_limit, then answered its next move with
+    NoSpareConnectionId: the peer never retired an id of ours unasked, so the client counts every path it left as
+    still held by the peer (the original one too) and the limit as reached."""
+
+    kind = "migration-out-of-ids-peer-retired-nothing"
+
+    def __init__(self, fields):
+        no_fields(self.kind, fields)
+
+    def match(self, test_evidence, peer_role):
+        connections = test_evidence.get("connections", [])
+        if not connections or any(c["peer_unasked_retirements"] for c in connections):
+            return NotMatched()
+        limits = {c["remote_active_connection_id_limit"] for c in connections}
+        for m in test_evidence.get("migrations", []):
+            if m.get("first_unmoved") == "NoSpareConnectionId" and {m["succeeded"] + 1} == limits:
+                return Matched(
+                    f"no unasked RETIRE_CONNECTION_ID from the peer; {m['succeeded']} moves, then NoSpareConnectionId "
+                    f"at its active_connection_id_limit {m['succeeded'] + 1}"
+                )
+        return NotMatched()
+
+
+class MigrationPeerRetiredUnasked:
+    """A pass signature: every move succeeded on a connection whose peer retired an id of ours that no Retire Prior
+    To of ours asked for, which tells our client the peer frees the paths it leaves."""
+
+    kind = "migration-peer-retired-unasked"
+
+    def __init__(self, fields):
+        no_fields(self.kind, fields)
+
+    def match(self, test_evidence, peer_role):
+        retired = sum(c["peer_unasked_retirements"] for c in test_evidence.get("connections", []))
+        moved = [m for m in test_evidence.get("migrations", []) if m["attempted"] > 0 and m["succeeded"] == m["attempted"]]
+        if retired and moved:
+            return Matched(f"the peer retired {retired} id(s) of ours unasked; {moved[0]['succeeded']} of {moved[0]['attempted']} moves")
+        return NotMatched()
+
+
+class MigrationPeerNeverAnsweredPathChallenge:
+    """Our client's first move was never carried (the typed result Hung) on a connection that stayed open, the peer
+    closing nothing, while we sent at least min_challenges PATH_CHALLENGEs on the new path and not one
+    PATH_RESPONSE came back: the peer, which kept sending on the old path, left every probe unanswered."""
+
+    kind = "migration-peer-never-answered-path-challenge"
+
+    def __init__(self, fields):
+        if set(fields) != {"min_challenges"}:
+            raise ExpectationError(f"{self.kind} takes exactly min_challenges, got {sorted(fields)}")
+        self.min_challenges = positive_int(self.kind, {"min_challenges": fields["min_challenges"]}, "min_challenges")
+
+    def match(self, test_evidence, peer_role):
+        hung = [m for m in test_evidence.get("migrations", []) if m.get("first_unmoved") == "Hung"]
+        for c in test_evidence.get("connections", []):
+            unanswered = c.get("path_challenges_tx", 0) >= self.min_challenges and c.get("path_responses_rx", 0) == 0
+            if hung and unanswered and not c["peer_closes"]:
+                return Matched(
+                    f"{c['qlog']}: {c['path_challenges_tx']} PATH_CHALLENGEs of ours, no PATH_RESPONSE; "
+                    f"the first move was Hung ({hung[0]['succeeded']} of {hung[0]['attempted']} moves)"
+                )
+        return NotMatched()
+
+
 NOT_ESTABLISHED = "Failed to establish connection"
 SMALLEST_SERVER_HELLO = 90
 MIN_INITIAL_DATAGRAM = 1200
@@ -159,7 +234,7 @@ class PeerSilentUntilOurTimeout:
 
     def match(self, test_evidence, peer_role):
         for c in test_evidence.get("connections", []):
-            if "last_rx_ms" not in c or "end_ms" not in c or c["bytes_in_flight_at_end"] != 0:
+            if not qlog_whole(c) or "last_rx_ms" not in c or "end_ms" not in c or c["bytes_in_flight_at_end"] != 0:
                 continue
             if c["longest_wait_in_flight_ms"] > self.our_wait_ms:
                 continue
@@ -201,7 +276,8 @@ class PeerAckedInitialsWithoutServerHello:
     def match(self, test_evidence, peer_role):
         for c in test_evidence.get("connections", []):
             if (
-                not c["local_closes"]
+                qlog_whole(c)
+                and not c["local_closes"]
                 and "close_reason" not in c
                 and c["rx_initial_crypto"] == 0
                 and c["rx_handshake_crypto"] == 0
@@ -242,6 +318,26 @@ class PeerResetDuplicatedRequest:
                 if r["final_size"] == 0 and r["our_copies"] > 1:
                     return Matched(f"{c['qlog']}: reset of stream {r['stream_id']} after {r['our_copies']} copies of its request")
         return NotMatched()
+
+
+class PeerBackendClosedIdleRequest:
+    """The peer server reset request streams of ours with final size 0, and its log shows exactly as many requests
+    that its frontend read whole and its backend closed with no response, each after the backend had been idle at
+    least idle_s since the exchange before: the backend closed its idle keep-alive connection under the request."""
+
+    kind = "peer-backend-closed-idle-request"
+
+    def __init__(self, fields):
+        self.idle_ms = positive_int(self.kind, fields, "idle_s") * 1000
+
+    def match(self, test_evidence, peer_role):
+        resets = [r for c in test_evidence.get("connections", []) for r in c["peer_resets"] if r["final_size"] == 0]
+        dropped = test_evidence.get("peer_backend_unanswered", [])
+        idle = all(d.get("backend_idle_ms", 0) >= self.idle_ms for d in dropped)
+        if peer_role != "server" or not resets or len(dropped) != len(resets) or not idle:
+            return NotMatched()
+        shown = ", ".join(f"{d['path']} after {d['backend_idle_ms'] / 1000:.2f} s idle" for d in dropped)
+        return Matched(f"{len(resets)} reset(s) with final size 0; the peer's backend closed, unanswered: {shown}")
 
 
 class PeerCountedExtraHandshake:
@@ -412,7 +508,7 @@ class PeerServerHelloStoppedShort:
         for c in test_evidence.get("connections", []):
             short = 0 < c.get("rx_initial_crypto_end", 0) < SMALLEST_SERVER_HELLO
             unread = c["rx_handshake_crypto"] == 0 and c["rx_handshake_acks"] == 0
-            if short and unread and not c["local_closes"] and "close_reason" not in c and c["rx_initial_acks"] >= self.min_acks:
+            if short and unread and qlog_whole(c) and not c["local_closes"] and "close_reason" not in c and c["rx_initial_acks"] >= self.min_acks:
                 return Matched(
                     f"{c['qlog']}: the ServerHello stopped at byte {c['rx_initial_crypto_end']}; "
                     f"{c['rx_initial_acks']} Initial acknowledgements, no close"
@@ -437,7 +533,7 @@ class PeerNeverAckedEarlyRequest:
     def match(self, test_evidence, peer_role):
         for c in test_evidence.get("connections", []):
             facts = ("handshake_done_rx_ms", "first_stream_tx_ms", "last_rx_ms", "end_ms")
-            if any(f not in c for f in facts) or "first_stream_ack_ms" in c:
+            if not qlog_whole(c) or any(f not in c for f in facts) or "first_stream_ack_ms" in c:
                 continue
             early = c["handshake_done_rx_ms"] - c["first_stream_tx_ms"]
             silent = c["end_ms"] - c["last_rx_ms"]
@@ -467,7 +563,7 @@ class PeerGaveUpWhileWeWereAmplificationLimited:
             return NotMatched()
         for c in test_evidence.get("connections", []):
             budget = c["bytes_in_flight_at_end"] >= AMPLIFICATION_FACTOR * MIN_INITIAL_DATAGRAM
-            if c["rx_packets"] == 0 and budget and c.get("pto_expiries_after_last_tx", 0) > 0:
+            if qlog_whole(c) and c["rx_packets"] == 0 and budget and c.get("pto_expiries_after_last_tx", 0) > 0:
                 return Matched(
                     f"{c['qlog']}: {c['bytes_in_flight_at_end']} bytes in flight on the client's first datagram alone, "
                     f"{c['pto_expiries_after_last_tx']} PTO expiries with nothing sent; the simulator dropped "
@@ -494,6 +590,37 @@ class PeerLeftADownloadEmpty:
         return NotMatched()
 
 
+class PeerHandshakeTimedOutHearingNothing:
+    """The peer's client exited 0 while the runner found downloads missing, exactly as many as our connections on which
+    the lsquic client's own log shows its handshake timer expiring with no packet received, while we had read its
+    ClientHello and answered it, sent it at least min_sent datagrams, read every packet of its that reached us and
+    probed on time carrying every space: nothing of ours reached it before it gave up, and it dropped those files
+    and reported success."""
+
+    kind = "peer-handshake-timed-out-hearing-nothing"
+
+    def __init__(self, fields):
+        self.min_sent = positive_int(self.kind, fields, "min_sent")
+
+    def match(self, test_evidence, peer_role):
+        missing = test_evidence.get("runner", {}).get("missing_downloads", 0)
+        if peer_role != "client" or not missing or test_evidence.get("exits", {}).get(peer_role) != 0:
+            return NotMatched()
+        unheard = [
+            c for c in test_evidence.get("connections", [])
+            if any(t["received"] == 0 for t in c.get("peer_handshake_timeouts", []))
+            and "wire" in c and c["wire"]["ours_sent"] >= self.min_sent and c["wire"]["peer_packets_unread"] == 0
+            and c["rx_initial_crypto"] > 0 and c["tx_crypto"] > 0 and "first_request_ms" not in c
+            and c["late_probes"] == 0 and c["probes_missing_a_space"] == 0
+        ]
+        if len(unheard) == missing:
+            return Matched(
+                f"{missing} download(s) missing; the peer's handshake timer expired with no packet received on "
+                f"{', '.join(c['qlog'] for c in unheard)}, where we sent {', '.join(str(c['wire']['ours_sent']) for c in unheard)} datagram(s), every probe on time"
+            )
+        return NotMatched()
+
+
 class PeerLeftARequestUnfinished:
     """The peer's own report says it gave up on requests after its idle timeout, and on every connection of ours the
     requests that never got an answer are exactly the streams the peer opened and began but never finished (data
@@ -510,7 +637,7 @@ class PeerLeftARequestUnfinished:
         connections = test_evidence.get("connections", [])
         unfinished = [c.get("peer_unfinished_streams", 0) for c in connections]
         accounted = bool(connections) and all(
-            n > 0 and not c["local_closes"] and c["fin_sent_streams"] + n == c["peer_bidi_streams_opened"]
+            n > 0 and qlog_whole(c) and not c["local_closes"] and c["fin_sent_streams"] + n == c["peer_bidi_streams_opened"]
             for c, n in zip(connections, unfinished)
         )
         if unanswered and accounted:
@@ -572,7 +699,7 @@ class PeerGoneWhileWeProbed:
 
     def match(self, test_evidence, peer_role):
         for c in test_evidence.get("connections", []):
-            if "last_rx_ms" not in c or "end_ms" not in c or c["bytes_in_flight_at_end"] == 0:
+            if not qlog_whole(c) or "last_rx_ms" not in c or "end_ms" not in c or c["bytes_in_flight_at_end"] == 0:
                 continue
             silent = c["end_ms"] - c["last_rx_ms"]
             if silent >= self.silence_ms and c["tx_after_last_rx"] >= self.min_probes:
@@ -639,6 +766,119 @@ class PeerServerDidNotChallengeNewPathFirst:
         return NotMatched()
 
 
+class PeerChallengeNeverReachedOurOpenConnection:
+    """The runner failed a rebinding test because a PATH_CHALLENGE of the peer's got no PATH_RESPONSE, while our
+    client finished every request, exited 0 and closed with NO_ERROR, and answered every challenge that reached the
+    connection while it was open: the unanswered one was addressed to a connection we had already closed."""
+
+    kind = "peer-challenge-never-reached-our-open-connection"
+
+    def __init__(self, fields):
+        no_fields(self.kind, fields)
+
+    def match(self, test_evidence, peer_role):
+        unanswered = test_evidence.get("runner", {}).get("unanswered_path_challenges", 0)
+        if peer_role != "server" or not unanswered or test_evidence.get("exits", {}).get("client") != 0:
+            return NotMatched()
+        for c in test_evidence.get("connections", []):
+            closed = bool(c["local_closes"]) and all(close["code"] == 0 for close in c["local_closes"])
+            if closed and c["our_streams_unfinished"] == 0 and c["path_challenges_rx"] == c["path_responses_tx"]:
+                return Matched(
+                    f"{c['qlog']}: the runner saw {unanswered} PATH_CHALLENGE(s) without a response; we answered all "
+                    f"{c['path_responses_tx']} that reached us and had closed with NO_ERROR, our client exited 0"
+                )
+        return NotMatched()
+
+
+class PeerChallengeLostBeforeUs:
+    """The runner failed a rebinding test only because a PATH_CHALLENGE of the peer's got no PATH_RESPONSE, while our
+    client exited 0 with every download verified: the decrypted captures show each unanswered challenge on the peer's
+    side of the link and never on ours (the simulator lost it), every challenge that did reach our side was answered
+    from it, and the peer sent at least one challenge that reached us (it was validating paths, RFC 9000 §8.2)."""
+
+    kind = "peer-challenge-lost-before-us"
+
+    def __init__(self, fields):
+        no_fields(self.kind, fields)
+
+    def match(self, test_evidence, peer_role):
+        runner = test_evidence.get("runner", {})
+        unanswered = runner.get("unanswered_path_challenge_data", [])
+        frames = test_evidence.get("wire_path_frames")
+        verified = runner.get("download_checks_passed", 0) > 0 and runner.get("download_checks_failed", 0) == 0
+        if peer_role != "server" or not unanswered or frames is None or not verified:
+            return NotMatched()
+        if test_evidence.get("exits", {}).get("client") != 0:
+            return NotMatched()
+        sent, reached, answered = (set(frames[k]) for k in ("peer_sent_challenges", "challenges_reached_us", "our_responses"))
+        lost = all(c in sent and c not in reached for c in unanswered)
+        if lost and reached and reached <= answered:
+            return Matched(
+                f"the runner's unanswered challenge(s) {', '.join(unanswered)} are on the peer's side of the link and "
+                f"never on ours; we answered all {len(reached)} challenge(s) that reached us; our client exited 0"
+            )
+        return NotMatched()
+
+
+def lost_first_datagrams(test_evidence):
+    """The new addresses the peer server's first datagram to (its PATH_CHALLENGE there) never reached us."""
+    return [d["to"] for d in test_evidence.get("peer_new_destinations", []) if not d["first_delivered"]]
+
+
+class PeerChallengeToNewAddressLost:
+    """The runner failed a rebinding test because a PATH_CHALLENGE of the peer's got no PATH_RESPONSE, while our
+    client exited 0 and answered every challenge that reached it; the server-side capture holds, for at least as many
+    new addresses as there are unanswered challenges, the peer's first datagram there, and the client-side capture
+    does not: the simulator lost it."""
+
+    kind = "peer-challenge-to-new-address-lost"
+
+    def __init__(self, fields):
+        no_fields(self.kind, fields)
+
+    def match(self, test_evidence, peer_role):
+        unanswered = test_evidence.get("runner", {}).get("unanswered_path_challenges", 0)
+        if peer_role != "server" or not unanswered or test_evidence.get("exits", {}).get("client") != 0:
+            return NotMatched()
+        connections = test_evidence.get("connections", [])
+        if not connections or any(c["path_challenges_rx"] != c["path_responses_tx"] for c in connections):
+            return NotMatched()
+        lost = lost_first_datagrams(test_evidence)
+        if len(lost) < unanswered:
+            return NotMatched()
+        answered = sum(c["path_responses_tx"] for c in connections)
+        return Matched(
+            f"the peer's first datagram to {', '.join(lost)} never reached us; the runner saw {unanswered} PATH_CHALLENGE(s) "
+            f"without a response, we answered all {answered} that reached us, our client exited 0"
+        )
+
+
+class PeerStayedOnOldPathAfterItsChallengeWasLost:
+    """Our client's last move: the peer server's first datagram to our new port (its PATH_CHALLENGE) never reached us,
+    its last datagram went to an earlier port, not the one our non-probing packets came from (RFC 9000 §9.3 has it
+    send to the new address), and a connection of ours idled out (idle_s)."""
+
+    kind = "peer-stayed-on-old-path-after-its-challenge-was-lost"
+
+    def __init__(self, fields):
+        self.idle_ms = positive_int(self.kind, fields, "idle_s") * 1000
+
+    def match(self, test_evidence, peer_role):
+        destinations = test_evidence.get("peer_new_destinations", [])
+        if peer_role != "server" or not destinations:
+            return NotMatched()
+        moved_to = destinations[-1]
+        if moved_to["first_delivered"] or moved_to["last_to"]:
+            return NotMatched()
+        for c in test_evidence.get("connections", []):
+            if idled_out(c, self.idle_ms):
+                return Matched(
+                    f"the peer's first datagram to our last port {moved_to['to']} never reached us, it sent "
+                    f"{moved_to['datagrams']} there and its last elsewhere; {c['qlog']} idled out"
+                )
+        return NotMatched()
+
+
 class EndedBy(enum.Enum):
     """How a connection whose peer went missing ended: our idle timer expired (RFC 9000 §10.1), the peer's own
     report names the connection among those it gave up on (we then closed with the rest of the endpoint), or the
@@ -660,7 +900,7 @@ def failed_here(c, peer_role):
     request of ours never got a whole response; at our server no request ever arrived, or the peer's own report
     names it among those it gave up on."""
     if peer_role == "server":
-        return c.get("close_reason") == NOT_ESTABLISHED or c["our_streams_unfinished"] > 0
+        return c.get("close_reason") == NOT_ESTABLISHED or (qlog_whole(c) and c["our_streams_unfinished"] > 0)
     return "first_request_ms" not in c or c.get("peer_gave_up_requests", 0) > 0
 
 
@@ -670,9 +910,17 @@ def answered_every_request(c):
     return c["fin_sent_streams"] + c.get("peer_unfinished_streams", 0) >= c["peer_bidi_streams_opened"]
 
 
+def heard_ms(c):
+    """When our idle timer last restarted on a receipt (RFC 9000 §10.1): our last receipt, or the connection's start
+    for one that never heard the peer."""
+    return c.get("last_rx_ms", 0.0)
+
+
 def idled_out(c, idle_ms):
-    """We closed silently (no CONNECTION_CLOSE) no sooner than our idle timeout after our last receipt."""
-    return not c["local_closes"] and "last_rx_ms" in c and "end_ms" in c and c["end_ms"] - c["last_rx_ms"] >= idle_ms
+    """We closed silently (no CONNECTION_CLOSE) no sooner than our idle timeout after we last heard the peer; a
+    connection that never heard it counts only when the wire shows the peer sent to it."""
+    sent_to_us = "last_rx_ms" in c or ("wire" in c and c["wire"]["peer_sent_after_last_rx"] > 0)
+    return qlog_whole(c) and not c["local_closes"] and sent_to_us and "end_ms" in c and c["end_ms"] - heard_ms(c) >= idle_ms
 
 
 class Ending:
@@ -694,7 +942,7 @@ class Ending:
         if self.ended_by is EndedBy.OUR_IDLE_TIMEOUT:
             return idled_out(c, self.idle_ms)
         if self.ended_by is EndedBy.PEER_CLOSED:
-            return bool(c["peer_closes"]) and all(close["code"] == 0 for close in c["peer_closes"]) and not c["local_closes"]
+            return bool(c["peer_closes"]) and all(close["code"] == 0 for close in c["peer_closes"]) and qlog_whole(c) and not c["local_closes"]
         return c.get("peer_gave_up_requests", 0) > 0 and quiet_close
 
 
@@ -718,7 +966,7 @@ class PeerMoveNeverReachedUs:
                 return Matched(
                     f"{c['qlog']}: everything of ours acknowledged, the next move the peer's; it sent "
                     f"{c['wire']['peer_sent_after_last_rx']} datagram(s) after our last receipt and none reached us; "
-                    f"ended: {self.ending.ended_by.value} {(c['end_ms'] - c['last_rx_ms']) / 1000:.1f} s after it"
+                    f"ended: {self.ending.ended_by.value} {(c['end_ms'] - heard_ms(c)) / 1000:.1f} s after it"
                 )
         return NotMatched()
 
@@ -745,6 +993,33 @@ class PeerPacketsLostWhileWeProbedOnTime:
                     f"and carrying every space's data; the peer sent {c['wire']['peer_sent_after_last_rx']} datagram(s) "
                     f"after it and none reached us; ended: {self.ending.ended_by.value}"
                 )
+        return NotMatched()
+
+
+class PeerResentZeroRttItDeclaredLost:
+    """The runner failed the peer's client for sending too much in 1-RTT packets (it re-sent its early request data
+    there), and the client had declared its own 0-RTT STREAM data lost, on the connection it resumed, before the
+    first acknowledgement of the application space reached it, while our server had received 0-RTT packets and
+    dropped none: the data was not lost, the client's loss timer fired on a guessed RTT (RFC 9002 §6.2.2) before
+    any ACK could arrive."""
+
+    kind = "peer-resent-0rtt-it-declared-lost"
+
+    def __init__(self, fields):
+        no_fields(self.kind, fields)
+
+    def match(self, test_evidence, peer_role):
+        if not test_evidence.get("runner", {}).get("one_rtt_overrun"):
+            return NotMatched()
+        resumed = [r for r in test_evidence.get("peer_resumed_connections", []) if r["lost_stream_before_first_ack"] > 0]
+        connections = test_evidence.get("connections", [])
+        received = sum(c.get("rx_0rtt_packets", 0) for c in connections)
+        dropped = sum(c.get("dropped_0rtt_packets", 0) for c in connections)
+        if resumed and received > 0 and dropped == 0:
+            return Matched(
+                f"the client declared {resumed[0]['lost_stream_before_first_ack']} STREAM tokens of its 0-RTT data lost "
+                f"before any ACK; we received {received} 0-RTT packets and dropped none"
+            )
         return NotMatched()
 
 
@@ -796,14 +1071,19 @@ SIGNATURES = {
     s.kind: s
     for s in (
         PeerExceededStreamLimit,
+        PeerChallengeLostBeforeUs,
         PeerProcessDied,
         MigrationRefusedPeerForbids,
+        MigrationOutOfIdsPeerRetiredNothing,
+        MigrationPeerRetiredUnasked,
+        MigrationPeerNeverAnsweredPathChallenge,
         FrameEncodingErrorFromZeroLengthCidPeer,
         PeerSilentUntilOurTimeout,
         PeerNeverResentServerHello,
         PeerAckedInitialsWithoutServerHello,
         PeerFinishedNeverArrived,
         PeerResetDuplicatedRequest,
+        PeerBackendClosedIdleRequest,
         PeerCountedExtraHandshake,
         PeerUsedFewerConnections,
         RunnerTimeLimitWhileWeAnswered,
@@ -812,9 +1092,13 @@ SIGNATURES = {
         SimLostEveryDatagramToThePeer,
         SimLostEveryDatagramFromThePeer,
         PeerLeftADownloadEmpty,
+        PeerHandshakeTimedOutHearingNothing,
         PeerLeftARequestUnfinished,
         PeerRequestNeverArrived,
         PeerServerDidNotChallengeNewPathFirst,
+        PeerChallengeNeverReachedOurOpenConnection,
+        PeerChallengeToNewAddressLost,
+        PeerStayedOnOldPathAfterItsChallengeWasLost,
         PeerHandshakePacketsNeverArrived,
         PeerGoneWhileWeProbed,
         PeerClientHelloNeverCompleted,
@@ -825,25 +1109,34 @@ SIGNATURES = {
         PeerGaveUpWhileWeWereAmplificationLimited,
         PeerMoveNeverReachedUs,
         PeerPacketsLostWhileWeProbedOnTime,
+        PeerResentZeroRttItDeclaredLost,
         AnyOf,
     )
 }
 
 
+def signature_of(raw):
+    fields = dict(raw)
+    kind = fields.pop("kind", "")
+    if kind not in SIGNATURES:
+        raise ExpectationError(f"unknown signature kind {kind!r}; known: {sorted(SIGNATURES)}")
+    return SIGNATURES[kind](fields)
+
+
 class Reason:
-    """Why a cell is a known failure or flaky; proven when it carries a signature."""
+    """Why a cell is a known failure or flaky; proven when it carries a signature. A flaky reason may also carry a
+    pass signature: then a pass is accepted only when the evidence shows it."""
 
     def __init__(self, raw):
+        self.pass_signature = None
         if isinstance(raw, str):
             self.why, self.signature = raw, None
             return
-        if not isinstance(raw, dict) or set(raw) != {"why", "signature"}:
-            raise ExpectationError(f"a reason is a string or {{why, signature}}, got {raw!r}")
-        fields = dict(raw["signature"])
-        kind = fields.pop("kind", "")
-        if kind not in SIGNATURES:
-            raise ExpectationError(f"unknown signature kind {kind!r}; known: {sorted(SIGNATURES)}")
-        self.why, self.signature = raw["why"], SIGNATURES[kind](fields)
+        if not isinstance(raw, dict) or set(raw) - {"pass-signature"} != {"why", "signature"}:
+            raise ExpectationError(f"a reason is a string or {{why, signature[, pass-signature]}}, got {raw!r}")
+        self.why, self.signature = raw["why"], signature_of(raw["signature"])
+        if "pass-signature" in raw:
+            self.pass_signature = signature_of(raw["pass-signature"])
 
 
 def runner_results(path):
@@ -885,7 +1178,10 @@ def expectation(exp, direction, peer, test):
     if isinstance(value, str):
         return value, Reason("")
     (kind, raw), = value.items()
-    return kind, Reason(raw)
+    reason = Reason(raw)
+    if reason.pass_signature is not None and kind != "flaky":
+        raise ExpectationError(f"{direction} {peer} {test}: only a flaky cell takes a pass-signature")
+    return kind, reason
 
 
 def peer_role(direction):
@@ -913,6 +1209,21 @@ def cmd_retry(args):
     return 0
 
 
+def cmd_ran(args):
+    (results_path,) = args
+    actual = list(runner_results(results_path).values())
+    if any(r != "skipped" for r in actual):
+        return 0
+    print(f"no test ran: {len(actual)} of {len(actual)} skipped")
+    return 1
+
+
+def retry_results(results_dir, direction, peer):
+    """{test: result} of the one retry the cell's job ran, empty when it ran none."""
+    path = os.path.join(results_dir, f"{direction}__{peer}.retry")
+    return runner_results(path) if os.path.exists(path) else {}
+
+
 def load_cells(results_dir):
     """{(direction, peer, test): (result, detail)} with a passing retry turning a failure into 'retried'."""
     cells = {}
@@ -922,8 +1233,7 @@ def load_cells(results_dir):
             continue
         direction, peer = m.groups()
         first = runner_results(os.path.join(results_dir, name))
-        retry_path = os.path.join(results_dir, f"{direction}__{peer}.retry")
-        retried = runner_results(retry_path) if os.path.exists(retry_path) else {}
+        retried = retry_results(results_dir, direction, peer)
         for test, result in first.items():
             if result == "failed" and retried.get(test) == "succeeded":
                 cells[(direction, peer, test)] = ("retried", "failed once, passed on retry")
@@ -936,16 +1246,43 @@ def load_cells(results_dir):
     return cells
 
 
-def judge_failure(kind, reason, test_evidence, role):
-    """(verdict, accepted, note) for a failed cell expected to fail (known-failure) or allowed to (flaky)."""
+def failed_attempts(test_evidence, retry_result):
+    """[(label, evidence)] for every attempt of a failed cell that failed: the first, and the retry when it failed too
+    (its evidence is test_evidence["retry"], absent when the extractor was not given the retry's logs)."""
+    attempts = [("attempt 1", test_evidence)]
+    if retry_result == "failed":
+        attempts.append(("attempt 2", (test_evidence or {}).get("retry")))
+    return attempts
+
+
+def judge_failure(kind, reason, attempts, role):
+    """(verdict, accepted, note) for a failed cell expected to fail (known-failure) or allowed to (flaky). Every
+    failed attempt must show the signature: one that does not is a regression, however the others look."""
     if reason.signature is None:
         return f"{kind} (unproven)", True, reason.why
+    shown = []
+    for label, evidence in attempts:
+        if evidence is None:
+            what = f"evidence of {label}" if len(attempts) > 1 else "evidence"
+            return "REGRESSION", False, f"no {what} to check the {reason.signature.kind} signature against"
+        result = reason.signature.match(evidence, role)
+        if not isinstance(result, Matched):
+            which = f" in {label}" if len(attempts) > 1 else ""
+            return "REGRESSION", False, f"failed{which}, but not as {reason.signature.kind}: {reason.why}"
+        shown.append(result.shown)
+    if len(attempts) == 1:
+        return f"{kind} (signature)", True, shown[0]
+    return f"{kind} (signature)", True, "; ".join(f"{label}: {text}" for (label, _), text in zip(attempts, shown))
+
+
+def judge_pass(reason, test_evidence, role):
+    """(verdict, accepted, note) for a passed flaky cell whose reason carries a pass signature."""
     if test_evidence is None:
-        return "REGRESSION", False, f"no evidence to check the {reason.signature.kind} signature against"
-    result = reason.signature.match(test_evidence, role)
+        return "REGRESSION", False, f"no evidence to check the {reason.pass_signature.kind} pass signature against"
+    result = reason.pass_signature.match(test_evidence, role)
     if isinstance(result, Matched):
-        return f"{kind} (signature)", True, result.shown
-    return "REGRESSION", False, f"failed, but not as {reason.signature.kind}: {reason.why}"
+        return "flaky (pass signature)", True, result.shown
+    return "REGRESSION", False, f"passed, but not as {reason.pass_signature.kind}: {reason.why}"
 
 
 def judge_cell(kind, result):
@@ -977,6 +1314,31 @@ def recorded(result, previous_kind, previous_raw):
     return {"known-failure": "TODO: root cause"}
 
 
+def cell_symbol(verdict, accepted, result, kind):
+    """One matrix cell: ❌ fails the gate, ⏭️ the peer does not support the test, ⚠️ accepted but not a plain pass
+    (known failure, flaky, fingerprinted, passed on retry, stale), ✅ a plain pass."""
+    if not accepted:
+        return "❌"
+    if result == "unsupported":
+        return "⏭️"
+    if result == "failed" or kind in ("known-failure", "flaky") or verdict != "ok":
+        return "⚠️"
+    return "✅"
+
+
+def print_matrix(symbols):
+    """A peer x test table per direction."""
+    for direction in sorted({d for d, _, _ in symbols}):
+        tests = sorted({t for d, _, t in symbols if d == direction})
+        print(f"#### {direction}")
+        print()
+        print("| Peer | " + " | ".join(tests) + " |")
+        print("| --- | " + " | ".join(":---:" for _ in tests) + " |")
+        for peer in sorted({p for d, p, _ in symbols if d == direction}):
+            print(f"| {peer} | " + " | ".join(symbols.get((direction, peer, t), "") for t in tests) + " |")
+        print()
+
+
 def cmd_judge(args):
     stale = "warn"
     record = ""
@@ -1000,20 +1362,26 @@ def cmd_judge(args):
     ran_rows = {(d, p) for d, p, _ in cells}
 
     rows = []
+    symbols = {}
     failing = 0
     for (direction, peer, test), (result, detail) in sorted(cells.items()):
         kind, reason = expectation(exp, direction, peer, test)
         note = reason.why or detail
+        # The active-migration pseudo-test is judged on the transfer it ran in.
+        ran = "transfer" if test == MIGRATION_TEST else test
+        test_evidence = evidence.get((direction, peer), {}).get(ran)
         if kind in ("known-failure", "flaky") and result == "failed":
-            # The active-migration pseudo-test is judged on the transfer it ran in.
-            ran = "transfer" if test == MIGRATION_TEST else test
-            verdict, accepted, note = judge_failure(kind, reason, evidence.get((direction, peer), {}).get(ran), peer_role(direction))
+            attempts = failed_attempts(test_evidence, retry_results(results_dir, direction, peer).get(test))
+            verdict, accepted, note = judge_failure(kind, reason, attempts, peer_role(direction))
+        elif kind == "flaky" and reason.pass_signature is not None and result in ("succeeded", "retried"):
+            verdict, accepted, note = judge_pass(reason, test_evidence, peer_role(direction))
         else:
             verdict, accepted = judge_cell(kind, result)
         if verdict == "STALE" and stale == "warn":
             accepted = True
         if not accepted:
             failing += 1
+        symbols[(direction, peer, test)] = cell_symbol(verdict, accepted, result, kind)
         rows.append((verdict, direction, peer, test, result, kind, note))
     lanes = {d.split("our-")[0] for d, _ in ran_rows}
     for direction in sorted(exp):
@@ -1034,11 +1402,17 @@ def cmd_judge(args):
         for kind, reason in [expectation(exp, direction, peer, test)]
         if kind in ("known-failure", "flaky") and reason.signature is None
     ]
-    print("## QUIC interop gate")
+    print(f"## {'❌' if failing else '✅'} QUIC interop gate — {'%d failing' % failing if failing else 'all cells as expected'}")
     print()
     print(f"{len(cells)} cells; {failing} failing the gate; stale expectations {'fail' if stale == 'fail' else 'warn'}; "
           f"{len(unproven)} unproven expectations (any failure accepted).")
     print()
+    if symbols:
+        print("### Matrix")
+        print()
+        print_matrix(symbols)
+        print("✅ passed · ❌ fails the gate · ⏭️ peer does not support it · ⚠️ accepted, not a plain pass (known failure, flaky, fingerprinted, retried)")
+        print()
     if noteworthy:
         print("| Verdict | Direction | Peer | Test | Result | Expected | Note |")
         print("| --- | --- | --- | --- | --- | --- | --- |")
@@ -1072,10 +1446,10 @@ def cmd_judge(args):
 
 
 def main(argv):
-    if len(argv) < 2 or argv[1] not in ("retry", "judge"):
+    if len(argv) < 2 or argv[1] not in ("retry", "ran", "judge"):
         print(__doc__, file=sys.stderr)
         return 2
-    return {"retry": cmd_retry, "judge": cmd_judge}[argv[1]](argv[2:])
+    return {"retry": cmd_retry, "ran": cmd_ran, "judge": cmd_judge}[argv[1]](argv[2:])
 
 
 if __name__ == "__main__":

@@ -1,0 +1,290 @@
+package com.ditchoom.socket.quic
+
+import android.content.pm.PackageManager
+import android.net.ConnectivityManager
+import android.net.LinkProperties
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
+import android.os.SystemClock
+import androidx.test.platform.app.InstrumentationRegistry
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.socket.quic.core.edge.OptionVerdict
+import com.ditchoom.socket.quic.core.edge.StandbySource
+import com.ditchoom.socket.quic.core.edge.standbySourceOfThisRuntime
+import com.ditchoom.socket.quic.core.edge.verdictOn
+import com.ditchoom.socket.quic.core.udp.Addressed
+import com.ditchoom.socket.quic.core.udp.BatchLimits
+import com.ditchoom.socket.quic.core.udp.Beside
+import com.ditchoom.socket.quic.core.udp.NativeBytes
+import com.ditchoom.socket.quic.core.udp.NativeIo
+import com.ditchoom.socket.quic.core.udp.NativeOpened
+import com.ditchoom.socket.quic.core.udp.NativeSocket
+import com.ditchoom.socket.quic.core.udp.SendBatch
+import com.ditchoom.socket.quic.core.udp.SendBatchResult
+import com.ditchoom.socket.quic.core.udp.SocketPeer
+import com.ditchoom.socket.quic.core.udp.SocketPin
+import com.ditchoom.socket.quic.core.udp.SocketTicket
+import com.ditchoom.socket.quic.core.udp.handleOf
+import com.ditchoom.socket.testkit.flight.recordedBlocking
+import com.ditchoom.socket.testkit.skip.SkipGate
+import com.ditchoom.socket.testkit.skip.SkipReason
+import com.ditchoom.socket.testkit.skip.recordSkip
+import com.ditchoom.socket.transport.NetworkId
+import com.ditchoom.socket.transport.NetworkKind
+import org.junit.Assume.assumeTrue
+import java.net.Inet4Address
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.nio.channels.DatagramChannel
+import java.time.Instant
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertNotEquals
+import kotlin.test.assertTrue
+
+/**
+ * The standby link on a device, on either stack: the core holds Android's cellular standby, and a `qnet` socket is
+ * pinned to the cellular network's handle (`android_setsocknetwork`) before it binds and connects. On an emulator the
+ * cellular network is the radio's mock, attached beside Wi-Fi by `ConnectivityManager.requestNetwork`.
+ */
+class AndroidStandbyLinkTests {
+    private val shim by lazy { loadNetShim() }
+    private val owned = ArrayList<NativeBytes>()
+    private val closing = ArrayList<AutoCloseable>()
+
+    @AfterTest
+    fun freeAll() {
+        closing.asReversed().forEach { it.close() }
+        owned.forEach { it.free() }
+    }
+
+    @Test
+    fun theStandbyLinkIsHeldOnEitherStack(): Unit =
+        recordedBlocking {
+            val options = QuicOptions(alpnProtocols = listOf("test"), standbyLink = StandbyLink.KeepCellularReady)
+            assertIs<StandbySource.Holdable>(standbySourceOfThisRuntime)
+            assertIs<OptionVerdict.Honoured>(verdictOn(options))
+        }
+
+    /** A second socket pinned to cellular opens, connects and sends, and leaves from the cellular network's address. */
+    @Test
+    fun aQnetSocketPinnedToTheCellularNetworkSendsAndLeavesFromIt(): Unit =
+        recordedBlocking {
+            val (network, link) = cellular()
+            val cellularV4 = link.linkAddresses.map { it.address }.filterIsInstance<Inet4Address>()
+            if (cellularV4.isEmpty()) {
+                val why = "the cellular network ${link.interfaceName} has no IPv4 address: ${link.linkAddresses}"
+                recordSkip(
+                    AndroidStandbyLinkTests::class,
+                    SkipReason.HostBehaviourDiffers(why),
+                    SkipGate.HostCannotProvideIt("an IPv4 address on the cellular network"),
+                )
+                assumeTrue(why, false)
+            }
+            val pin = SocketPin.Network(NetworkId.Link(NetworkKind.Cellular, network.networkHandle), handleOf(network))
+
+            // Sends: a receiver on the device's own cellular address hears the pinned socket.
+            val receiver = DatagramChannel.open().also { closing += it }
+            receiver.bind(InetSocketAddress(cellularV4.first(), 0))
+            val toReceiver = client(receiver.localAddress as InetSocketAddress)
+            val second = SocketTicket.FIRST.next()
+            val opened = assertIs<Beside.Opened>(toReceiver.openBeside(ANY_V4, second, pin))
+            val batch = SendBatch(native(DATAGRAM), BatchLimits(1, DATAGRAM))
+            batch.storage.putInt(0, MARK)
+            batch.commit(DATAGRAM, 0L, SendTarget.ConnectedPeer, second)
+            assertIs<SendBatchResult.AllTaken>(toReceiver.send(batch))
+            val into = ByteBuffer.allocate(DATAGRAM)
+            receiver.socket().soTimeout = RECEIVE_MILLIS
+            val from = receiver.socket().let { s -> java.net.DatagramPacket(into.array(), DATAGRAM).also { s.receive(it) } }
+            assertEquals(opened.local.port, from.port, "the datagram came from another socket")
+            assertEquals(MARK, into.order(ByteOrder.nativeOrder()).getInt(0))
+
+            // Leaves from cellular: toward an address off the device, the pinned socket's route is cellular's, whatever
+            // the default network is.
+            val offDevice = client(InetSocketAddress(InetAddress.getByName(TEST_NET_V4), DISCARD_PORT))
+            val pinned = assertIs<Beside.Opened>(offDevice.openBeside(ANY_V4, second, pin)).local
+            val pinnedAddress = InetAddress.getByAddress(v4Bytes(pinned.lo))
+            assertTrue(pinnedAddress in cellularV4, "the pinned socket left from $pinnedAddress, not cellular's $cellularV4")
+            val connectivity = connectivity()
+            if (connectivity.activeNetwork != network) {
+                val unpinned = assertIs<Beside.Opened>(offDevice.openBeside(ANY_V4, second.next(), SocketPin.Default)).local
+                assertNotEquals(pinned.lo, unpinned.lo, "the default route leaves from cellular too: the pin proves nothing here")
+            }
+        }
+
+    /**
+     * A move onto the pinned network on a family the connection's peer is not of (an IPv4 socket for an IPv6 peer, whose
+     * connect the kernel refuses with EAFNOSUPPORT) is refused at once as a typed refusal, not a wait, and leaves no
+     * descriptor: the connection stays on its socket.
+     */
+    @Test
+    fun aPinnedSocketOfTheOtherFamilyThanThePeerIsRefusedTypedAtOnce(): Unit =
+        recordedBlocking {
+            val (network, _) = cellular()
+            val pin = SocketPin.Network(NetworkId.Link(NetworkKind.Cellular, network.networkHandle), handleOf(network))
+            val toV6 = client(PathKey(6, DISCARD_PORT, TEST_NET_V6_HI, 1L), ANY_V6)
+            val started = System.nanoTime()
+            val refused = assertIs<Beside.Refused>(toV6.openBeside(ANY_V4, SocketTicket.FIRST.next(), pin))
+            val tookMillis = (System.nanoTime() - started) / 1_000_000
+            assertEquals(SocketRefusal.EAfNoSupport, assertIs<NativeSocketRefusal>(refused.thrown.throwable).refusal)
+            assertEquals(toV6.descriptor(), toV6.secondDescriptor(), "a descriptor was left for a refused move")
+            assertTrue(tookMillis < ONCE_MILLIS, "the refusal took $tookMillis ms")
+        }
+
+    /** A handle the platform will not pin to (no such network) is refused typed, and no socket is opened for it. */
+    @Test
+    fun aHandleThePlatformRefusesToPinIsAPinRefusal(): Unit =
+        recordedBlocking {
+            val toReceiver = client(InetSocketAddress(InetAddress.getByName(TEST_NET_V4), DISCARD_PORT))
+            val pin =
+                SocketPin.Network(
+                    NetworkId.Link(NetworkKind.Cellular, UNKNOWN_HANDLE),
+                    com.ditchoom.socket.quic.core.udp.PinHandle
+                        .NetworkHandle(UNKNOWN_HANDLE),
+                )
+            val refused = assertIs<Beside.Refused>(toReceiver.openBeside(ANY_V4, SocketTicket.FIRST.next(), pin))
+            assertEquals(SocketRefusal.EPinRefused, assertIs<NativeSocketRefusal>(refused.thrown.throwable).refusal)
+            assertEquals(toReceiver.descriptor(), toReceiver.secondDescriptor(), "a descriptor was left for a refused pin")
+        }
+
+    /**
+     * The cellular network the radio attaches, held for the test: the platform's answer to a request for one, within
+     * [ATTACH_SECONDS]. An image without telephony is a counted skip. When none attaches, the failure lists every network
+     * the platform reported while waiting, with its transports, interface and when.
+     */
+    private fun cellular(): Pair<Network, LinkProperties> {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        if (!context.packageManager.hasSystemFeature(PackageManager.FEATURE_TELEPHONY)) {
+            val why = "this device has no telephony (${PackageManager.FEATURE_TELEPHONY}), so no cellular network to pin to"
+            recordSkip(
+                AndroidStandbyLinkTests::class,
+                SkipReason.TransportUnavailable(why),
+                SkipGate.HostCannotProvideIt("a cellular radio"),
+            )
+            assumeTrue(why, false)
+        }
+        val connectivity = connectivity()
+        val requestedAt = Instant.now()
+        val since = SystemClock.elapsedRealtime()
+        val seen = ConcurrentLinkedQueue<String>()
+        val watcher =
+            object : ConnectivityManager.NetworkCallback() {
+                override fun onCapabilitiesChanged(
+                    network: Network,
+                    networkCapabilities: NetworkCapabilities,
+                ) {
+                    seen += "+${SystemClock.elapsedRealtime() - since} ms network $network ${transportsOf(networkCapabilities)}"
+                }
+
+                override fun onLinkPropertiesChanged(
+                    network: Network,
+                    linkProperties: LinkProperties,
+                ) {
+                    seen += "+${SystemClock.elapsedRealtime() - since} ms network $network on ${linkProperties.interfaceName}"
+                }
+
+                override fun onLost(network: Network) {
+                    seen += "+${SystemClock.elapsedRealtime() - since} ms network $network lost"
+                }
+            }
+        connectivity.registerNetworkCallback(NetworkRequest.Builder().build(), watcher)
+        closing += AutoCloseable { connectivity.unregisterNetworkCallback(watcher) }
+        val attached = LinkedBlockingQueue<Network>()
+        val callback =
+            object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    attached.offer(network)
+                }
+            }
+        val request =
+            NetworkRequest
+                .Builder()
+                .addTransportType(NetworkCapabilities.TRANSPORT_CELLULAR)
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .build()
+        connectivity.requestNetwork(request, callback)
+        closing += AutoCloseable { connectivity.unregisterNetworkCallback(callback) }
+        val network =
+            attached.poll(ATTACH_SECONDS, TimeUnit.SECONDS) ?: throw AssertionError(
+                "no cellular network attached within ${ATTACH_SECONDS}s of the request at $requestedAt, on a device with " +
+                    "telephony. The platform reported: ${seen.ifEmpty { listOf("no network at all") }.joinToString("; ")}",
+            )
+        val link = connectivity.getLinkProperties(network) ?: throw AssertionError("the cellular network $network has no link properties")
+        return network to link
+    }
+
+    private fun transportsOf(capabilities: NetworkCapabilities): List<String> =
+        TRANSPORTS
+            .filter {
+                capabilities.hasTransport(it.first)
+            }.map { it.second }
+
+    private fun connectivity(): ConnectivityManager =
+        InstrumentationRegistry.getInstrumentation().targetContext.getSystemService(ConnectivityManager::class.java)
+
+    /** A `qnet` client socket on the default route, connected to the IPv4 [peer]. */
+    private fun client(peer: InetSocketAddress): NativeIo = client(PathKey(4, peer.port, 0L, v4Long(peer.address as Inet4Address)), ANY_V4)
+
+    /** A `qnet` client socket on the default route, bound to [bind]'s family and connected to [peer]. */
+    private fun client(
+        peer: PathKey,
+        bind: PathKey,
+    ): NativeIo {
+        val socket =
+            assertIs<NativeOpened.Opened>(
+                NativeSocket.open(
+                    shim,
+                    native(NativeSocket.SPEC_BYTES),
+                    bind,
+                    SocketPeer.Connected(peer),
+                    1 shl 20,
+                    1 shl 20,
+                    UdpBatching.OneDatagramPerCall,
+                    1,
+                ),
+            ).socket
+        return NativeIo(shim, socket, listOf(native(NativeIo.SEND_RECORD)), native(NativeIo.RECV_RECORD * NativeIo.MAX_RECEIVE))
+            .also { io -> closing += AutoCloseable { io.close() } }
+    }
+
+    private fun native(size: Int): NativeBytes =
+        assertIs<Addressed.Native>(NativeBytes.of(BufferFactory.network().allocate(size))).bytes.also { owned.add(it) }
+
+    private fun v4Long(address: Inet4Address): Long = ByteBuffer.wrap(address.address).int.toLong() and 0xFFFF_FFFFL
+
+    private fun v4Bytes(lo: Long): ByteArray = ByteBuffer.allocate(4).putInt(lo.toInt()).array()
+
+    private companion object {
+        val ANY_V4 = PathKey(4, 0, 0L, 0L)
+        val ANY_V6 = PathKey(6, 0, 0L, 0L)
+        const val DATAGRAM = 64
+        const val MARK = 0x5EED
+        const val RECEIVE_MILLIS = 5_000
+        const val ATTACH_SECONDS = 30L
+        val TRANSPORTS =
+            listOf(
+                NetworkCapabilities.TRANSPORT_CELLULAR to "CELLULAR",
+                NetworkCapabilities.TRANSPORT_WIFI to "WIFI",
+                NetworkCapabilities.TRANSPORT_ETHERNET to "ETHERNET",
+                NetworkCapabilities.TRANSPORT_BLUETOOTH to "BLUETOOTH",
+                NetworkCapabilities.TRANSPORT_VPN to "VPN",
+            )
+        const val ONCE_MILLIS = 2_000L
+
+        /** RFC 5737 / RFC 3849 documentation addresses: routed by a default route, answered by nobody. */
+        const val TEST_NET_V4 = "192.0.2.1"
+        const val TEST_NET_V6_HI = 0x2001_0DB8_0000_0000L
+        const val DISCARD_PORT = 9
+
+        /** A handle no network has: netId 0xFFFF in Android's handle encoding. */
+        const val UNKNOWN_HANDLE = 0x0000_FFFF_0FAC_ADEL
+    }
+}

@@ -40,6 +40,17 @@ internal fun encodeTraceLine(event: TraceEvent): String =
                 append(' ')
                 append(event.payloadHex)
             }
+            is TraceEvent.DgramOverwritten -> {
+                append(
+                    when (event.direction) {
+                        TraceDirection.In -> "DGRAM_IN_OVERWRITTEN "
+                        TraceDirection.Out -> "DGRAM_OUT_OVERWRITTEN "
+                    },
+                )
+                append(event.len)
+                append(' ')
+                append(encodeTracePath(event.path))
+            }
             is TraceEvent.State -> {
                 append("STATE ")
                 append(event.name)
@@ -141,6 +152,32 @@ internal fun encodeTraceLine(event: TraceEvent): String =
                 append(flattenLine(event.path))
             }
             is TraceEvent.TimerFired -> append("TIMER_FIRED")
+            is TraceEvent.Op -> {
+                append("OP ")
+                append(event.stage).append(' ')
+                append(event.operation).append(' ')
+                append(event.id).append(' ')
+                append(event.streamId).append(' ')
+                append(event.detail).append(' ')
+                append(event.value)
+            }
+            is TraceEvent.HandOff -> {
+                append("HANDOFF ")
+                append(event.len).append(' ')
+                append(event.outcome).append(' ')
+                append(event.heldFor.inWholeNanoseconds).append(' ')
+                append(event.tag)
+            }
+            is TraceEvent.SendGate -> {
+                append("SEND_GATE ")
+                append(event.state).append(' ')
+                append(event.pending)
+            }
+            is TraceEvent.Wake -> {
+                append("WAKE ")
+                append(event.cause).append(' ')
+                append(event.waited.inWholeNanoseconds)
+            }
         }
     }
 
@@ -167,6 +204,13 @@ internal fun decodeTraceLine(line: String): TraceEvent {
             } else {
                 TraceEvent.DgramIn(at, len, path, hex)
             }
+        }
+        // `v1` still: a datagram whose payload was overwritten is a line kind of its own, so a DGRAM_IN/DGRAM_OUT line
+        // always carries its bytes and a reader predating these fails the unknown-event branch below.
+        "DGRAM_IN_OVERWRITTEN", "DGRAM_OUT_OVERWRITTEN" -> {
+            val (lenStr, pathStr) = fields.split(' ', limit = 2)
+            val direction = if (eventName == "DGRAM_IN_OVERWRITTEN") TraceDirection.In else TraceDirection.Out
+            TraceEvent.DgramOverwritten(at, direction, lenStr.toInt(), decodeTracePath(pathStr))
         }
         "STATE" -> {
             val sp = fields.indexOf(' ')
@@ -265,6 +309,29 @@ internal fun decodeTraceLine(line: String): TraceEvent {
         "TRAFFIC_SECRETS_REFUSED" -> TraceEvent.TrafficSecretsRefused(at, fields)
         // `v1` still: TIMER_FIRED is a new line kind in the existing version, as QLOG_REFUSED was; it has no fields.
         "TIMER_FIRED" -> TraceEvent.TimerFired(at)
+        // `v1` still: OP is a new line kind in the existing version, as TIMER_FIRED was. A reader predating it fails the
+        // unknown-event branch below rather than mis-parsing.
+        "OP" -> {
+            val f = fields.split(' ')
+            require(f.size == 6) { "OP expects 6 fields, got ${f.size}: $line" }
+            TraceEvent.Op(at, f[0], f[1], f[2].toInt(), f[3].toLong(), f[4], f[5].toLong())
+        }
+        // `v1` still: HANDOFF, SEND_GATE and WAKE are new line kinds in the existing version, as OP was.
+        "HANDOFF" -> {
+            val f = fields.split(' ')
+            require(f.size == 4) { "HANDOFF expects 4 fields, got ${f.size}: $line" }
+            TraceEvent.HandOff(at, f[0].toInt(), f[1], f[2].toLong().nanoseconds, f[3])
+        }
+        "SEND_GATE" -> {
+            val f = fields.split(' ')
+            require(f.size == 2) { "SEND_GATE expects 2 fields, got ${f.size}: $line" }
+            TraceEvent.SendGate(at, f[0], f[1].toInt())
+        }
+        "WAKE" -> {
+            val f = fields.split(' ')
+            require(f.size == 2) { "WAKE expects 2 fields, got ${f.size}: $line" }
+            TraceEvent.Wake(at, f[0], f[1].toLong().nanoseconds)
+        }
         else -> throw IllegalArgumentException("unknown trace event '$eventName': $line")
     }
 }

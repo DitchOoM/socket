@@ -44,8 +44,13 @@ internal class FrameScratch(
         value: T,
         context: EncodeContext,
     ): Encoded {
+        // A value whose own size does not fit is made room for before it is written: a buffer's seek past its limit is
+        // not reported as an overflow on every platform, so a write is never left to find the limit.
+        val hint = encoder.sizeHint(value, context)
+        while (hint > room()) if (!grow(hint)) return Encoded.TooLarge
         while (true) {
             storage.resetForWrite()
+            storage.setLimit(room())
             val fitted =
                 overflowing(overflow = { false }) {
                     encoder.encode(storage, value, context)
@@ -62,8 +67,11 @@ internal class FrameScratch(
         length = 0
     }
 
+    /** The bytes a frame may take: the storage, never past the bound, however much more the factory gave. */
+    private fun room(): Int = minOf(storage.capacity, bound)
+
     private fun grow(hint: Int): Boolean {
-        val current = storage.capacity
+        val current = room()
         if (current >= bound) return false
         val bigger = allocate(minOf(maxOf(current * 2, hint), bound))
         storage.freeNativeMemory()
@@ -75,7 +83,7 @@ internal class FrameScratch(
     /** Frees the native memory. Nothing sends from it afterwards. */
     fun freeStorage() = storage.freeNativeMemory()
 
-    private fun allocate(size: Int): PlatformBuffer = factory.allocate(size).also { it.setLimit(it.capacity) }
+    private fun allocate(size: Int): PlatformBuffer = factory.allocate(size).also { it.setLimit(minOf(it.capacity, bound)) }
 
     private fun addressOf(buffer: PlatformBuffer): Long =
         when (val at = NativeBytes.addressOf(buffer)) {

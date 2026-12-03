@@ -202,9 +202,8 @@ jobs:
       # even narrower token than merged.yaml's). Keys stay byte-identical to build-linux.yaml's, or
       # the warmed entry stops hitting on PR runs.
       - name: Set up JDK 21
-        uses: actions/setup-java@v6
+        uses: ./.github/actions/setup-jdk
         with:
-          distribution: 'zulu'
           java-version: '21'
 
       - name: Cache Gradle build outputs
@@ -493,9 +492,8 @@ jobs:
       # ~/.gradle/caches the explicit step below saves, so enabling both stores it twice, and this
       # repo is at the 10GB Actions cache cap.
       - name: Set up JDK 21
-        uses: actions/setup-java@v6
+        uses: ./.github/actions/setup-jdk
         with:
-          distribution: 'zulu'
           java-version: '21'
 
       # The single writer of `konan-macos-*` and `gradle-macos-kn-*`, the two entries every Apple
@@ -583,6 +581,15 @@ jobs:
       - name: Warm the Kotlin dependency graph
         continue-on-error: true
         run: ./gradlew resolveAllDependencies --no-configuration-cache
+
+      # The Apple twin of the Linux job's plugin-classpath warm: review.yaml's Apple K/N link gate configures
+      # .ci/consumer-smoke, whose classpath (Kotlin's plugin alone) settles on kotlinx-coroutines-core-jvm 1.8.0
+      # and error_prone_annotations 2.27.0, which the main build's conflict resolution replaces (1.9.0, 2.36.0).
+      # Neither jar was in `gradle-macos-kn-`, so every Apple link gate fetched both from Central (job
+      # 138223363838: 429 on both). `buildEnvironment` resolves that classpath and none of socket's artifacts.
+      - name: Warm the consumer-smoke build's plugin classpath
+        continue-on-error: true
+        run: ./gradlew -p .ci/consumer-smoke buildEnvironment -PsocketVersion=0.0.0 -PmavenRepoPath=/tmp/none --no-daemon
 
       # Every module's macOS arm64 main + test compilation, which is what build-apple's K/N shards and
       # the docs/review jobs restore klibs for, and the first K/N compiler run, which fills ~/.konan

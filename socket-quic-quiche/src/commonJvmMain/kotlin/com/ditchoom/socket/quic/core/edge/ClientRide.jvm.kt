@@ -12,4 +12,5 @@ internal actual class NwConnector private constructor(
 internal actual suspend fun NwConnector.connect(
     host: String,
     port: Int,
+    pin: FirstPin,
 ): StackSocket.Network = never()

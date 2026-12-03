@@ -4,7 +4,6 @@ package com.ditchoom.socket.quic
 
 import com.ditchoom.socket.quic.quiche.QUICHE_PROTOCOL_VERSION
 import com.ditchoom.socket.quic.quiche.quiche_accept
-import com.ditchoom.socket.quic.quiche.quiche_clear_thread_random_state
 import com.ditchoom.socket.quic.quiche.quiche_clear_virtual_time
 import com.ditchoom.socket.quic.quiche.quiche_config_discover_pmtu
 import com.ditchoom.socket.quic.quiche.quiche_config_enable_dgram
@@ -44,9 +43,12 @@ import com.ditchoom.socket.quic.quiche.quiche_conn_application_proto
 import com.ditchoom.socket.quic.quiche.quiche_conn_available_dcids
 import com.ditchoom.socket.quic.quiche.quiche_conn_close
 import com.ditchoom.socket.quic.quiche.quiche_conn_dgram_max_writable_len
+import com.ditchoom.socket.quic.quiche.quiche_conn_dgram_purge_outgoing
 import com.ditchoom.socket.quic.quiche.quiche_conn_dgram_recv
 import com.ditchoom.socket.quic.quiche.quiche_conn_dgram_recv_front_len
+import com.ditchoom.socket.quic.quiche.quiche_conn_dgram_recv_queue_len
 import com.ditchoom.socket.quic.quiche.quiche_conn_dgram_send
+import com.ditchoom.socket.quic.quiche.quiche_conn_dgram_send_queue_len
 import com.ditchoom.socket.quic.quiche.quiche_conn_early_data_reason
 import com.ditchoom.socket.quic.quiche.quiche_conn_free
 import com.ditchoom.socket.quic.quiche.quiche_conn_handshake_pto_ceiling_held
@@ -66,6 +68,7 @@ import com.ditchoom.socket.quic.quiche.quiche_conn_path_event_next
 import com.ditchoom.socket.quic.quiche.quiche_conn_path_stats
 import com.ditchoom.socket.quic.quiche.quiche_conn_peer_cert
 import com.ditchoom.socket.quic.quiche.quiche_conn_peer_cert_chain_at
+import com.ditchoom.socket.quic.quiche.quiche_conn_peer_close_frame_type
 import com.ditchoom.socket.quic.quiche.quiche_conn_peer_error
 import com.ditchoom.socket.quic.quiche.quiche_conn_peer_streams_left_bidi
 import com.ditchoom.socket.quic.quiche.quiche_conn_peer_streams_left_uni
@@ -77,6 +80,7 @@ import com.ditchoom.socket.quic.quiche.quiche_conn_readable
 import com.ditchoom.socket.quic.quiche.quiche_conn_recv
 import com.ditchoom.socket.quic.quiche.quiche_conn_recv_gaps
 import com.ditchoom.socket.quic.quiche.quiche_conn_requeue_path
+import com.ditchoom.socket.quic.quiche.quiche_conn_reset_streams_on_early_data_reject
 import com.ditchoom.socket.quic.quiche.quiche_conn_retire_dcid
 import com.ditchoom.socket.quic.quiche.quiche_conn_retired_scid_iter
 import com.ditchoom.socket.quic.quiche.quiche_conn_retired_scids
@@ -91,6 +95,7 @@ import com.ditchoom.socket.quic.quiche.quiche_conn_set_peer_address_validated
 import com.ditchoom.socket.quic.quiche.quiche_conn_set_qlog_path
 import com.ditchoom.socket.quic.quiche.quiche_conn_set_session
 import com.ditchoom.socket.quic.quiche.quiche_conn_set_token
+import com.ditchoom.socket.quic.quiche.quiche_conn_socket_own_ids
 import com.ditchoom.socket.quic.quiche.quiche_conn_source_id
 import com.ditchoom.socket.quic.quiche.quiche_conn_source_ids
 import com.ditchoom.socket.quic.quiche.quiche_conn_stats
@@ -122,7 +127,6 @@ import com.ditchoom.socket.quic.quiche.quiche_pin_monotonic_time_nanos
 import com.ditchoom.socket.quic.quiche.quiche_recv_info
 import com.ditchoom.socket.quic.quiche.quiche_retry
 import com.ditchoom.socket.quic.quiche.quiche_send_info
-import com.ditchoom.socket.quic.quiche.quiche_set_thread_random_state
 import com.ditchoom.socket.quic.quiche.quiche_set_virtual_time_nanos
 import com.ditchoom.socket.quic.quiche.quiche_stats
 import com.ditchoom.socket.quic.quiche.quiche_stream_iter_free
@@ -132,7 +136,6 @@ import kotlinx.cinterop.BooleanVar
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.CPointerVar
-import kotlinx.cinterop.NativePtr
 import kotlinx.cinterop.UByteVar
 import kotlinx.cinterop.UIntVar
 import kotlinx.cinterop.ULongVar
@@ -147,6 +150,7 @@ import kotlinx.cinterop.ptr
 import kotlinx.cinterop.rawValue
 import kotlinx.cinterop.reinterpret
 import kotlinx.cinterop.sizeOf
+import kotlinx.cinterop.staticCFunction
 import kotlinx.cinterop.toCPointer
 import kotlinx.cinterop.toKString
 import kotlinx.cinterop.value
@@ -162,12 +166,11 @@ import kotlin.time.Duration.Companion.nanoseconds
  * The only platform-specific read is the sockaddr family byte layout, [readSockAddrFamily].
  * All `memScoped` blocks use stack allocation — fast, no GC pressure.
  */
-internal object CinteropQuicheApi : QuicheApi, QuicheRandomPin, QuicheClockPin {
+internal object CinteropQuicheApi : QuicheApi, QuicheClockPin, QuicheVirtualClock {
     init {
         QuicheClockPins.bind(this, this)
+        QuicheVirtualClocks.loaded(this)
     }
-
-    private fun Long.toNativePtr(): NativePtr = requireNotNull(this.toCPointer<ByteVar>()) { "null pointer" }.rawValue
 
     // --- Config ---
 
@@ -405,7 +408,7 @@ internal object CinteropQuicheApi : QuicheApi, QuicheRandomPin, QuicheClockPin {
                 ).toInt()
             // quiche fills out_error_code only on STREAM_STOPPED / STREAM_RESET.
             val peerCode =
-                if (result == QuicheDriver.QUICHE_ERR_STREAM_STOPPED || result == QuicheDriver.QUICHE_ERR_STREAM_RESET) {
+                if (result == QUICHE_ERR_STREAM_STOPPED || result == QUICHE_ERR_STREAM_RESET) {
                     QuicAppErrorCode(errorCode.value.toLong())
                 } else {
                     null
@@ -577,10 +580,34 @@ internal object CinteropQuicheApi : QuicheApi, QuicheRandomPin, QuicheClockPin {
 
     override fun connLocalError(conn: QuicheConn): QuicError? = readConnError(conn, peer = false)
 
+    override fun connPeerClose(
+        conn: QuicheConn,
+        reasonOut: Long,
+        reasonCapacity: Int,
+    ): QuichePeerClose =
+        memScoped {
+            val isApp = alloc<BooleanVar>()
+            val code = alloc<ULongVar>()
+            val reason = alloc<CPointerVar<UByteVar>>()
+            val reasonLen = alloc<ULongVar>()
+            val present = quiche_conn_peer_error(conn.handle.toCPointer()!!, isApp.ptr, code.ptr, reason.ptr, reasonLen.ptr)
+            if (!present) return@memScoped QuichePeerClose.NotClosed
+            val length = reasonLen.value.toInt()
+            val copied = minOf(length, reasonCapacity)
+            val src = reason.value
+            if (copied > 0 && src != null) memcpy(reasonOut.toCPointer<UByteVar>()!!, src, copied.convert())
+            if (isApp.value) return@memScoped QuichePeerClose.Application(QuicAppErrorCode(code.value.toLong()), length)
+            val frameType = alloc<ULongVar>()
+            val named = quiche_conn_peer_close_frame_type(conn.handle.toCPointer()!!, frameType.ptr)
+            val type = frameType.value.toLong()
+            val frame = if (named && type != 0L) QuicCloseFrameType.Named(type) else QuicCloseFrameType.NotNamed
+            QuichePeerClose.Transport(QuicError.fromTransportCode(code.value.toLong()), frame, length)
+        }
+
     /**
      * Shared decode for `quiche_conn_{peer,local}_error`: the typed [QuicError] when the C call reports a
-     * close, else null. The reason-phrase out-params are read but ignored — the close reason is the
-     * sealed [QuicError], not a free-form string. `is_app` selects the application vs transport mapping.
+     * close, else null. `is_app` selects the application vs transport mapping; the peer's reason phrase is
+     * read by [connPeerClose].
      */
     private fun readConnError(
         conn: QuicheConn,
@@ -750,12 +777,17 @@ internal object CinteropQuicheApi : QuicheApi, QuicheRandomPin, QuicheClockPin {
         return if (raw < 0) NO_DATAGRAM_ROOM else raw.toInt()
     }
 
-    override fun hasReadableDgram(conn: QuicheConn): Boolean = quiche_conn_dgram_recv_front_len(conn.handle.toCPointer()!!) >= 0
-
-    override fun connDgramMaxWritableLen(conn: QuicheConn): MaxDatagramSize {
-        val raw = quiche_conn_dgram_max_writable_len(conn.handle.toCPointer()!!)
-        return if (raw < 0) MaxDatagramSize.Unavailable else MaxDatagramSize.Bytes(raw.toInt())
+    override fun connDgramPurgeOutgoing(conn: QuicheConn): Int {
+        val held = quiche_conn_dgram_send_queue_len(conn.handle.toCPointer()!!)
+        quiche_conn_dgram_purge_outgoing(conn.handle.toCPointer()!!, staticCFunction { _, _ -> true })
+        return held.toInt()
     }
+
+    override fun connDgramSendQueueLen(conn: QuicheConn): Int = quiche_conn_dgram_send_queue_len(conn.handle.toCPointer()!!).toInt()
+
+    override fun connDgramRecvQueueLen(conn: QuicheConn): Int = quiche_conn_dgram_recv_queue_len(conn.handle.toCPointer()!!).toInt()
+
+    override fun hasReadableDgram(conn: QuicheConn): Boolean = quiche_conn_dgram_recv_front_len(conn.handle.toCPointer()!!) >= 0
 
     override fun connIsEstablished(conn: QuicheConn): Boolean = quiche_conn_is_established(conn.handle.toCPointer()!!)
 
@@ -808,6 +840,9 @@ internal object CinteropQuicheApi : QuicheApi, QuicheRandomPin, QuicheClockPin {
 
     override fun connEarlyDataReason(conn: QuicheConn): Int = quiche_conn_early_data_reason(conn.handle.toCPointer()!!).toInt()
 
+    override fun connResetStreamsOnEarlyDataReject(conn: QuicheConn) =
+        quiche_conn_reset_streams_on_early_data_reject(conn.handle.toCPointer()!!)
+
     override fun connStreamDataUnacknowledged(conn: QuicheConn): Boolean =
         quiche_conn_stream_data_unacknowledged(conn.handle.toCPointer()!!)
 
@@ -835,11 +870,6 @@ internal object CinteropQuicheApi : QuicheApi, QuicheRandomPin, QuicheClockPin {
         if (quiche_pin_monotonic_time_nanos(nanos.convert()) == PINNED) PinAnswer.Pinned else PinAnswer.Unsupported
 
     override fun unpin() = quiche_clear_virtual_time()
-
-    // Caller-entropy: thread-local seeded random stream in the patched libquiche. Simulation-only.
-    override fun setThreadRandomState(state: Long) = quiche_set_thread_random_state(state.convert())
-
-    override fun clearThreadRandomState() = quiche_clear_thread_random_state()
 
     override fun connSendAckEliciting(conn: QuicheConn): Int = quiche_conn_send_ack_eliciting(conn.handle.toCPointer()!!).toInt()
 
@@ -1125,6 +1155,8 @@ internal object CinteropQuicheApi : QuicheApi, QuicheRandomPin, QuicheClockPin {
     }
 
     override fun connActiveScids(conn: QuicheConn): Int = quiche_conn_active_scids(conn.handle.toCPointer()!!).toInt()
+
+    override fun connOwnIds(conn: QuicheConn): OwnIdFacts = OwnIdFacts(quiche_conn_socket_own_ids(conn.handle.toCPointer()!!).toLong())
 
     override fun connReadSourceIds(
         conn: QuicheConn,
@@ -1436,6 +1468,17 @@ internal object CinteropQuicheApi : QuicheApi, QuicheRandomPin, QuicheClockPin {
                 index++
             }
             NO_RTT_NANOS
+        }
+
+    override fun connActivePathProbes(conn: QuicheConn): Long =
+        memScoped {
+            val out = alloc<quiche_path_stats>()
+            var index = 0L
+            while (quiche_conn_path_stats(conn.handle.toCPointer()!!, index.convert(), out.ptr) >= 0) {
+                if (out.active) return@memScoped activePathProbesOf(index, out.total_pto_count.toLong())
+                index++
+            }
+            NO_ACTIVE_PATH
         }
 
     private const val QUICHE_ERR_DONE = -1

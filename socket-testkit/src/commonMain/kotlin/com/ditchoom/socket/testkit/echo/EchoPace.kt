@@ -1,5 +1,9 @@
 package com.ditchoom.socket.testkit.echo
 
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlin.concurrent.Volatile
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -41,7 +45,7 @@ public sealed interface EchoPace {
     public fun pathChanged(at: Duration)
 
     /** The rate never changes: the probes' behaviour before adaptive pacing, and every scripted test's. */
-    public class Fixed(
+    public data class Fixed(
         public val interval: Duration,
     ) : EchoPace {
         override val schedule: String get() = "intervalMs=${interval.inWholeMilliseconds}"
@@ -65,7 +69,7 @@ public sealed interface EchoPace {
      * One per lane, all reading the one [device]. Only the lane's own loop calls [next], so the
      * pace's state needs no lock; the device signals are written from platform callbacks.
      */
-    public class Adaptive(
+    public data class Adaptive(
         private val device: DeviceSignals,
         public val fast: Duration = 250.milliseconds,
         public val idle: Duration = 5.seconds,
@@ -153,17 +157,32 @@ public sealed interface PaceStep {
  * changed, and when it last moved. Written from platform callbacks on any thread, on the walk clock.
  */
 public class DeviceSignals {
-    @Volatile public var networkChangedAt: Duration = EchoPace.NEVER
-        private set
+    private val changes = MutableStateFlow(NetworkChanges(count = 0, lastAt = EchoPace.NEVER))
+
+    /** Every change of the device's network so far; a waiter suspends on it to wake at the next one. */
+    public val networkChanges: StateFlow<NetworkChanges> = changes.asStateFlow()
+
+    public val networkChangedAt: Duration get() = changes.value.lastAt
 
     @Volatile public var movedAt: Duration = EchoPace.NEVER
         private set
 
     public fun networkChanged(at: Duration) {
-        networkChangedAt = at
+        changes.update { NetworkChanges(it.count + 1, at) }
     }
 
     public fun moved(at: Duration) {
         movedAt = at
     }
 }
+
+/**
+ * How many times the device's network has changed, and when it last did. [count] tells two readings
+ * apart even when two changes land on the same clock reading; [lastAt] is before every clock reading
+ * while [count] is 0.
+ */
+@ConsistentCopyVisibility
+public data class NetworkChanges internal constructor(
+    val count: Long,
+    val lastAt: Duration,
+)

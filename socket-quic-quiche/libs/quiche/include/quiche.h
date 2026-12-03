@@ -1304,17 +1304,17 @@ void quiche_clear_virtual_time(void);
 // released by quiche_clear_virtual_time. Returns 1 when pinned; 0 on Apple and Windows, where nothing is pinned.
 int quiche_pin_monotonic_time_nanos(uint64_t nanos);
 
-// socket-caller-entropy: pin / release this thread's seeded random stream, so a simulation's quiche draws (packet-number skips, path-challenge data) follow its seed. Backed by the
-// marker-guarded source patch in socket-quic-quiche/build.gradle.kts (patchQuicheForCallerEntropy).
-// Simulation-only; unset in production.
-void quiche_set_thread_random_state(uint64_t state);
-void quiche_clear_thread_random_state(void);
-
 // socket-early-data-reason: BoringSSL's ssl_early_data_reason_t for the connection — why 0-RTT was
 // accepted or not (0 until the handshake has progressed far enough to know). quiche's Rust API has it
 // (`Connection::early_data_reason`) and its C API does not; the export is added by the marker-guarded
 // source patch in socket-quic-quiche/build.gradle.kts (patchQuicheEarlyDataReasonFfi).
 uint32_t quiche_conn_early_data_reason(const quiche_conn *conn);
+
+// socket-rejected-early-data-is-dropped: a client whose server rejects its 0-RTT keeps none of it — the
+// application-space packets in flight are discarded and every stream it opened is forgotten, so the caller
+// replays what it wrote (RFC 9001 §4.6.2). Call before the first send. Added by the marker-guarded source
+// patch in socket-quic-quiche/build.gradle.kts (patchQuicheRejectedEarlyDataIsDropped).
+void quiche_conn_reset_streams_on_early_data_reject(quiche_conn *conn);
 
 // socket-stream-data-unacknowledged: whether any stream still has data, or a FIN, this endpoint wrote
 // and the peer has not acknowledged — what a graceful close waits for. Added by the marker-guarded source
@@ -1336,6 +1336,16 @@ void quiche_conn_peer_cert_chain_at(const quiche_conn *conn, size_t index, const
 // HANDSHAKE_DONE arrives, one round trip after quiche_conn_is_established turns true. Added by the
 // marker-guarded source patch in socket-quic-quiche/build.gradle.kts (patchQuicheHandshakeConfirmedFfi).
 bool quiche_conn_is_handshake_confirmed(const quiche_conn *conn);
+
+// socket-peer-close-frame-type: the frame type the peer's transport CONNECTION_CLOSE (0x1c) blamed, into *out;
+// false for an application close (0x1d) and while the peer has not closed. Added by the marker-guarded source
+// patch in socket-quic-quiche/build.gradle.kts (patchQuichePeerCloseFrameTypeFfi).
+bool quiche_conn_peer_close_frame_type(const quiche_conn *conn, uint64_t *out);
+
+// Patched-in export (socket-own-ids): our id the active path receives on (bits 0-19, known when bit 60 is
+// set), the lowest id Retire Prior To asks for next (bits 20-39, known when bit 61 is set), our ids no path
+// uses and no Retire Prior To covers (bits 40-55), and whether quiche holds as many of our ids as it can (bit 62).
+uint64_t quiche_conn_socket_own_ids(const quiche_conn *conn);
 
 // socket-probe-now: the path is usable again after an outage: sends what a PTO would, now — up to two probe
 // packets with the oldest unacknowledged data, past the congestion window, or a PING. Counts no PTO and

@@ -4,6 +4,7 @@ import com.ditchoom.socket.quic.EncodedSockAddr
 import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.QuicheConfig
 import com.ditchoom.socket.quic.core.loop.Loop
+import com.ditchoom.socket.quic.core.observe.LoopEnd
 import com.ditchoom.socket.quic.core.pool.MemoryHold
 import com.ditchoom.socket.quic.core.ready.Poller
 import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
@@ -58,7 +59,7 @@ internal sealed interface SetupOwner {
     class Held(
         val poller: Poller,
         val socket: DatagramBatchIo,
-        val hold: MemoryHold,
+        val hold: MemoryHold<LoopEnd>,
     ) : SetupOwner
 
     /** The loop owns the poller, and its memory hold the memory and the config; the setup still closes the socket. */
@@ -110,13 +111,13 @@ internal fun SetupOwner.endFailed(api: QuicheApi) {
         is SetupOwner.Held -> {
             socket.close()
             poller.close()
-            hold.founding.release()
+            hold.founding.release(LoopEnd.Closed)
         }
         is SetupOwner.Built -> {
-            loop.stopHere()
+            loop.stopHere(LoopEnd.Closed)
             socket.close()
         }
-        is SetupOwner.Placed -> loop.stopHere()
+        is SetupOwner.Placed -> loop.stopHere(LoopEnd.Closed)
         is SetupOwner.Started -> loop.close(Runnable { })
         is SetupOwner.Served -> Unit
     }

@@ -11,12 +11,8 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.deterministic
-import com.ditchoom.buffer.flow.ByteSource
 import com.ditchoom.buffer.flow.DatagramReadResult
 import com.ditchoom.buffer.flow.ExperimentalDatagramApi
-import com.ditchoom.buffer.flow.HalfCloseable
-import com.ditchoom.buffer.flow.ReadResult
-import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.data.readString
 import com.ditchoom.data.writeString
@@ -29,20 +25,18 @@ import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.allocate
 import com.ditchoom.socket.connect
 import com.ditchoom.socket.http3.HTTP3_ALPN
-import com.ditchoom.socket.http3.Http3Request
+import com.ditchoom.socket.http3.codec.Http3Request
 import com.ditchoom.socket.http3.withHttp3Connection
 import com.ditchoom.socket.http3.withHttp3Server
 import com.ditchoom.socket.listNetworkInterfaces
 import com.ditchoom.socket.open
 import com.ditchoom.socket.shared
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.udp.UdpSocket
-import com.ditchoom.socket.webtransport.Http3WebTransportConfig
-import com.ditchoom.socket.webtransport.webTransportSupport
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.junit.Before
@@ -66,8 +60,6 @@ import kotlin.test.assertIs
 import kotlin.test.fail
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.socket.http3.WebTransportOptions as Http3WebTransportOptions
-import com.ditchoom.socket.webtransport.connect as connectWebTransport
 
 /**
  * Every public operation, called from the real Android main thread, must suspend rather than block it.
@@ -85,9 +77,7 @@ import com.ditchoom.socket.webtransport.connect as connectWebTransport
  */
 @RunWith(AndroidJUnit4::class)
 class AndroidMainThreadSafetyTests {
-    private val quicOptions = QuicOptions(alpnProtocols = listOf("main-thread"), verifyPeer = false, idleTimeout = 10.seconds)
-    private val h3Options = QuicOptions(alpnProtocols = listOf(HTTP3_ALPN), verifyPeer = false, idleTimeout = 10.seconds)
-    private val wtOptions = h3Options.copy(datagrams = DatagramOptions())
+    private val h3Options = QuicOptions(alpnProtocols = listOf(HTTP3_ALPN), verifyPeer = false, idleTimeout = IdleTimeout.After(10.seconds))
     private val transport = TransportConfig(bufferFactory = BufferFactory.deterministic())
     private lateinit var tls: QuicTlsConfig
 
@@ -187,44 +177,6 @@ class AndroidMainThreadSafetyTests {
         }
 
     @Test
-    fun quicServerAndClientStreamRoundTrip() =
-        onMainThread {
-            withQuicServer(port = 0, tlsConfig = tls, quicOptions = quicOptions) {
-                val echo =
-                    launch {
-                        connections {
-                            val stream = acceptStream()
-                            val data = stream.read(5.seconds)
-                            if (data is ReadResult.Data) {
-                                try {
-                                    stream.writeFully(text("echo:"), 5.seconds)
-                                    stream.writeFully(data.buffer, 5.seconds)
-                                } finally {
-                                    data.buffer.freeIfNeeded()
-                                }
-                            }
-                            stream.close()
-                        }
-                    }
-                try {
-                    withQuicConnection("localhost", port, quicOptions, timeout = 10.seconds) {
-                        val stream = openStream()
-                        stream.writeFully(text("hello"), 5.seconds)
-                        val reply = StringBuilder()
-                        while (reply.length < "echo:hello".length) {
-                            val read = stream.read(5.seconds) { it.readString(it.remaining(), Charset.UTF8) }
-                            reply.append(assertIs<ScopedRead.Data<String>>(read).value)
-                        }
-                        assertEquals("echo:hello", reply.toString())
-                        stream.close()
-                    }
-                } finally {
-                    echo.cancel()
-                }
-            }
-        }
-
-    @Test
     fun http3ServerAndRequest() =
         onMainThread {
             withHttp3Server(
@@ -243,40 +195,9 @@ class AndroidMainThreadSafetyTests {
                         } finally {
                             response.close()
                         }
-                    }
+                    }.getOrElse { fail("not connected: $it") }
                 assertEquals(204, status)
-            }
-        }
-
-    @Test
-    fun webTransportSessionBidiRoundTrip() =
-        onMainThread {
-            withHttp3Server(
-                port = 0,
-                tlsConfig = tls,
-                quicOptions = wtOptions,
-                connectionOptions = transport,
-                webTransport = Http3WebTransportOptions(maxSessions = 4),
-                onWebTransport = {
-                    val session = accept()
-                    val stream = session.incomingBidiStreams.first()
-                    val message = stream.readUtf8()
-                    stream.write(text("echo:$message"))
-                    stream.close()
-                },
-                onRequest = { response.send(404) },
-            ) {
-                val session =
-                    webTransportSupport().connectWebTransport("https://localhost:$port/wt", Http3WebTransportConfig(wtOptions, transport))
-                try {
-                    val stream = session.openBidiStream()
-                    stream.write(text("hello"))
-                    (stream as HalfCloseable).shutdownSend()
-                    assertEquals("echo:hello", stream.readUtf8())
-                } finally {
-                    session.close()
-                }
-            }
+            }.getOrElse { fail("not serving: $it") }
         }
 
     private fun text(s: String): PlatformBuffer =
@@ -284,19 +205,6 @@ class AndroidMainThreadSafetyTests {
             writeString(s, Charset.UTF8)
             resetForRead()
         }
-
-    private suspend fun ByteSource.readUtf8(): String {
-        val sb = StringBuilder()
-        while (true) {
-            when (val result = read()) {
-                is ReadResult.Data -> {
-                    sb.append(result.buffer.readString(result.buffer.remaining(), Charset.UTF8))
-                    result.buffer.freeIfNeeded()
-                }
-                ReadResult.End, ReadResult.Reset -> return sb.toString()
-            }
-        }
-    }
 
     /**
      * Runs [block] on the Android main thread under a StrictMode policy that detects everything, and
@@ -312,7 +220,7 @@ class AndroidMainThreadSafetyTests {
         val mainHandler = Handler(Looper.getMainLooper())
         val main = Executor { mainHandler.post(it) }.asCoroutineDispatcher()
         val violations = ConcurrentLinkedQueue<Throwable>()
-        runBlocking {
+        recordedBlocking {
             withContext(main) {
                 if (Looper.myLooper() != Looper.getMainLooper()) fail("not on the main thread")
                 val previous = StrictMode.getThreadPolicy()

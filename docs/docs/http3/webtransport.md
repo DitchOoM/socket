@@ -89,8 +89,7 @@ while the server binds, as owner-only files that are deleted as soon as the bind
 
 A session opens streams just like raw QUIC, but scoped to the session. Bidirectional streams are
 `WebTransportStream` (read + write); unidirectional ones split into `WebTransportSendStream` and
-`WebTransportReceiveStream`. They use the same `read(): ReadResult` / `write(buffer)` surface as
-`QuicByteStream`.
+`WebTransportReceiveStream`. They use buffer-flow's `read(): ReadResult` / `write(buffer)` surface.
 
 ```kotlin
 import com.ditchoom.buffer.Charset

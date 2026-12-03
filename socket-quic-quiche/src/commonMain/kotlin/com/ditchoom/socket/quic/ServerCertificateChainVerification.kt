@@ -16,8 +16,12 @@ import kotlin.time.TimeMark
 // A real certificate is a few KiB and a real chain three or four deep; the caps only stop a hostile peer
 // from making this client allocate without bound. Over either, the connect fails closed.
 private const val INITIAL_CERT_CAPACITY = 4096
-private const val MAX_CERT_CAPACITY = 1 shl 16 // 64 KiB
-private const val MAX_CHAIN_LENGTH = 16
+
+/** The largest certificate a client reads from its server: 64 KiB. */
+internal const val MAX_CERT_CAPACITY = 1 shl 16
+
+/** The most certificates a client reads from its server's chain. */
+internal const val MAX_CHAIN_LENGTH = 16
 
 /** Where the server's chain is validated against a trust store. */
 internal sealed interface PlatformChainTrust {
@@ -47,6 +51,11 @@ internal class HandshakeBudget(
 ) {
     fun remaining(): Duration = (total - started.elapsedNow()).coerceAtLeast(Duration.ZERO)
 }
+
+/** The server's certificate chain was still being checked when the handshake's budget of [total] ran out. */
+internal class ServerCheckOutlastedHandshake(
+    val total: Duration,
+) : RuntimeException("QUIC handshake did not complete within $total: the server's certificate chain was still being checked")
 
 /** A platform trust store's answer for one chain. */
 internal sealed interface SystemTrustVerdict {
@@ -98,10 +107,7 @@ internal suspend fun verifyServerCertificateChain(
                 true
             }
         if (judged == null) {
-            throw QuicCloseException(
-                QuicCloseReason.ByLocal(QuicError.HandshakeTimeout(budget.total)),
-                "QUIC handshake did not complete within ${budget.total}: the server's certificate chain was still being checked",
-            )
+            throw ServerCheckOutlastedHandshake(budget.total)
         }
     } catch (t: Throwable) {
         runCatching { closeConnection() }

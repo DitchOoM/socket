@@ -45,9 +45,8 @@ internal sealed interface RouteSource {
 /**
  * Why the route probe could not name the source address for a migration path.
  *
- * Carried by [UnresolvedRouteSourceException] into
- * `MigrationResult.Unmoved.Failed.LocalPathUnavailable(cause)`, so a caller that wants to know *why* a
- * path could not be opened gets a member to inspect rather than a message to parse.
+ * Carried by [UnresolvedRouteSourceException], so a caller that wants to know *why* a path could not be opened gets a
+ * member to inspect rather than a message to parse.
  *
  * **Why "the socket could not be created", "the connect was refused" and "the host has no route" are
  * one member and not three.** They are one member *here* because this layer cannot tell them apart:
@@ -114,8 +113,7 @@ sealed interface RouteProbeFailure {
 
 /**
  * Thrown when the route source could not be resolved and the caller named no source of its own — by
- * [UdpChannelFactory.openPath] for a migration path, and by `UdpSocketChannelFactory.openPrimaryChannel`
- * for the socket a connection starts on. Carries the typed
+ * a migration path's open, and by `UdpSocketChannelFactory.openPrimaryChannel` for the socket a connection starts on. Carries the typed
  * [reason]; catch-and-inspect rather than catch-and-parse.
  *
  * **Why this fails the path open instead of falling back to an unnamed bind.** An unnamed bind against
@@ -128,8 +126,7 @@ sealed interface RouteProbeFailure {
  * `LocalPathUnavailable` with a cause that names neither the probe nor the reason.
  *
  * Failing costs the caller nothing it had: migration is optional and retryable, the connection keeps
- * living on the path it is on, and `AutoMigrationWiring` already classifies `LocalPathUnavailable` as
- * retryable-without-new-information, so the reactor asks again. What it gains is that the answer names
+ * living on the path it is on, and `LocalPathUnavailable` is retryable without new information, so the caller can ask again. What it gains is that the answer names
  * the actual failure the first time it happens.
  *
  * That last paragraph is the *migration* argument and it does not transfer to a connect, which has no

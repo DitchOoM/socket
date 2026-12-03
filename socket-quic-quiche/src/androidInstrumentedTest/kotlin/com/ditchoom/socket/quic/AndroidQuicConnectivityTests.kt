@@ -1,11 +1,11 @@
 package com.ditchoom.socket.quic
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
-import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.runBlocking
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -44,94 +44,83 @@ class AndroidQuicConnectivityTests {
         QuicOptions(
             alpnProtocols = listOf("test"),
             verifyPeer = false,
-            idleTimeout = 10.seconds,
+            idleTimeout = IdleTimeout.After(10.seconds),
         )
 
     /**
      * Resolve the harness address and prove something answers there, or record a typed skip.
      *
-     * This used to be `try { connect() } catch (_: Throwable) { assumeTrue(…, false) }`, which
-     * reported every one of those causes — no harness started, no route from this device, a broken
-     * JNI native — as the same invisible green tick. Each now names itself, and `recordSkip`'s gate
-     * decides which of them is allowed to be a skip at all.
+     * Each cause names itself — no harness started, no route from this device, a broken JNI native — and `recordSkip`'s
+     * gate decides which of them is allowed to be a skip at all.
      */
     @Before
     fun checkServerReachable() {
         val harness = HarnessEndpoints.quicEcho.addressOrSkip(AndroidQuicConnectivityTests::class)
         server = harness.endpoint
-        try {
-            runBlocking(Dispatchers.IO) {
-                withQuicConnection(server.host, server.port, testQuicOptions, timeout = 5.seconds) {}
-            }
-        } catch (t: Throwable) {
-            // A native that will not load is not an unreachable harness, and the fix for it is not a
-            // routing fix. Distinguishing them is the whole point of the sealed SkipReason — and this
-            // lane packages the .so into the test APK, so it is an error here, not a skip.
-            if (generateSequence(t) { it.cause }.any { it is UnsatisfiedLinkError }) throw t
-            harness.skipUnanswered(AndroidQuicConnectivityTests::class, t)
+        // A connect answers an unanswered harness as a value; a native that will not load raises, and is an error here,
+        // not a skip: this lane packages the .so into the test APK.
+        when (
+            val probe =
+                recordedBlocking(
+                    Dispatchers.IO,
+                ) { connectQuicOnCore(peer(), testQuicOptions, TransportConfig(), 5.seconds) { } }
+        ) {
+            is QuicConnect.Connected -> Unit
+            is QuicConnect.NotConnected -> harness.skipUnanswered(AndroidQuicConnectivityTests::class, NotAnswered(probe))
         }
     }
 
+    private fun peer() = QuicPeer.Named(server.host, server.port)
+
     @Test
     fun connectToLocalServer() =
-        runBlocking(Dispatchers.IO) {
-            withQuicConnection(server.host, server.port, testQuicOptions, timeout = 10.seconds) {
-                // If we reach here, handshake completed successfully
-            }
+        recordedBlocking(Dispatchers.IO) {
+            val connect = connectQuicOnCore(peer(), testQuicOptions, TransportConfig(), 10.seconds) { it.handshake.negotiatedAlpn }
+            assertEquals("test", assertIs<QuicConnect.Connected<String>>(connect, "$connect").value)
         }
 
     @Test
     fun echoOverQuic() =
-        runBlocking(Dispatchers.IO) {
-            withQuicConnection(server.host, server.port, testQuicOptions, timeout = 10.seconds) {
-                val stream = openStream()
-                val sendBuf = BufferFactory.Default.allocate(5)
-                sendBuf.writeString("hello", Charset.UTF8)
-                sendBuf.resetForRead()
-                stream.write(sendBuf, 5.seconds)
-
-                val response = stream.read(5.seconds) { it.remaining() }
-                assertIs<ScopedRead.Data<Int>>(response)
-
-                stream.close()
-            }
+        recordedBlocking(Dispatchers.IO) {
+            val connect =
+                connectQuicOnCore(peer(), testQuicOptions, TransportConfig(), 10.seconds) { connection ->
+                    connection
+                        .openStream { (send, receive) ->
+                            val out = connection.bufferFactory.allocate(5)
+                            try {
+                                out.writeString("hello", Charset.UTF8)
+                                out.resetForRead()
+                                assertEquals<StreamWrite>(StreamWrite.Written, send.writeAndFinish(out, WritePolicy.Bounded(5.seconds)))
+                            } finally {
+                                out.freeNativeMemory()
+                            }
+                            val echoed = StringBuilder()
+                            val end = receive.readEach { echoed.append(it.readString(it.remaining(), Charset.UTF8)) }
+                            assertEquals<ScopedRead.NoData>(ScopedRead.End.PeerFinished, end)
+                            echoed.toString()
+                        }.getOrElse { throw AssertionError("no stream: $it") }
+                }
+            assertEquals("hello", assertIs<QuicConnect.Connected<String>>(connect, "$connect").value)
         }
 
-    private suspend fun QuicByteStream.echoOnce(payload: String): String {
-        val out = BufferFactory.Default.allocate(payload.length)
-        out.writeString(payload, Charset.UTF8)
-        out.resetForRead()
-        write(out, 5.seconds)
-        // Scoped read (#538): decode inside the block, buffer released on the way out — read
-        // transfers ownership and no collector will reclaim what a pool never gets back.
-        val resp = read(5.seconds) { it.readString(it.remaining(), Charset.UTF8) }
-        return if (resp is ScopedRead.Data) resp.value else "no_data"
-    }
-
     /**
-     * Active connection migration (RFC 9000 §9) on the Android/JNI runtime — the real-device
-     * counterpart of the JVM/K-N loopback tests, and the first test that actually calls
-     * [QuicScope.migrate] on Android (the [AndroidQuicMigrationTests] suite only does passive
-     * resilience). [migrate] rebinds a fresh local 4-tuple (new ephemeral source port) to the
-     * same docker quic-echo server, exercising the JNI `connNewScid`, client path-routing decode,
-     * and `connMigrate`. The echo server has server-side path routing (PR #63) so it validates
-     * the new path; we assert migration succeeds and the stream still round-trips.
+     * Active connection migration (RFC 9000 §9) on the Android/JNI runtime, the real-device counterpart of
+     * `CoreActiveMoveEchoTests.aStreamEchoesAcrossAMoveToAFreshPort`, which runs the same [echoAcrossAMove]: the
+     * connection's parts on its loop move it onto a fresh local port toward the same docker quic-echo server, exercising
+     * the JNI socket opening, path probing and the server's path routing; the stream must still round-trip.
      */
     @Test
     fun streamSurvivesActiveMigration() =
-        runBlocking(Dispatchers.IO) {
-            withQuicConnection(server.host, server.port, testQuicOptions, timeout = 10.seconds) {
-                val stream = openStream()
-                assertEquals("before", stream.echoOnce("before"))
-
-                val result = migrate(MigrationTarget.FreshLocalEndpoint)
-                assertIs<MigrationResult.Succeeded>(result)
-                // FreshLocalEndpoint names no host and no port, so the reported endpoint can only have
-                // come from the socket the platform actually bound.
-                assertTrue(result.localEndpoint.port in 1..65535, "got ${result.localEndpoint}")
-
-                assertEquals("after", stream.echoOnce("after"), "stream did not round-trip after migration")
-                stream.close()
-            }
+        recordedBlocking(Dispatchers.IO) {
+            val echo = echoAcrossAMove(server.host, server.port, testQuicOptions, ::wildcardOf)
+            assertEquals("before", echo.before)
+            assertIs<MoveOutcome.Moved>(echo.outcome, echo.outcome.describe())
+            assertTrue(echo.outcome.port in 1..65535, "moved to ${echo.outcome.describe()}")
+            assertEquals("after", echo.after, "stream did not round-trip after migration")
         }
 }
+
+/** A harness connect that answered [answer], as the cause a skip names. */
+internal class NotAnswered(
+    val answer: QuicConnect.NotConnected,
+) : Exception("$answer")

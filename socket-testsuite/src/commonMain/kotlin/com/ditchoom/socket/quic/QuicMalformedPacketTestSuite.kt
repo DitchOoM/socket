@@ -1,31 +1,22 @@
 package com.ditchoom.socket.quic
 
-import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Charset
-import com.ditchoom.buffer.deterministic
-import com.ditchoom.buffer.flow.ReadResult
-import com.ditchoom.buffer.flow.writeFully
-import com.ditchoom.buffer.freeIfNeeded
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * Shared **malformed-packet / parser fuzz** test suite (issue #87, suite #4). Feeds a fixed set of
- * truncated / garbage / wrong-version / over-long-CID / oversized datagrams to the server's UDP port and
- * asserts the server's header-parse (`headerInfo`) + driver recv path survives — both before any
- * connection and while a legitimate connection is live. High value given the K/N sockaddr / cinterop
- * SIGABRT history: a single un-checked parse on the recv path takes down the whole process, so "the
- * server still works after the blast" is a real crash check, not a no-op.
+ * Shared **malformed-packet / parser fuzz** test suite. Feeds a fixed set of truncated / garbage / wrong-version /
+ * over-long-CID / oversized datagrams to the server's UDP port and asserts the server's header parse and receive path
+ * survive — both before any connection and while a legitimate connection is live. A single unchecked parse on the
+ * receive path takes down the whole process, so "the server still works after the blast" is a real crash check.
  *
- * Same 3-tier shape as the other suites: commonTest abstract + per-platform [testTlsConfig] and a
- * [sendRawDatagram] primitive (a plain UDP send, no QUIC); Android has a self-contained parallel copy
- * (`AndroidQuicMalformedPacketTests`).
+ * Each platform supplies [testTlsConfig] and a [sendRawDatagram] primitive (a plain UDP send, no QUIC).
  *
- * **Determinism.** The malformed datagrams are a fixed, hand-written list — not random fuzzing — and the
- * assertion is an exact echo round-trip after the blast. A crash (SIGABRT/SIGSEGV) takes the whole test
- * binary down; a parse that wrongly created/corrupted connection state would fail the post-blast echo.
+ * **Determinism.** The malformed datagrams are a fixed, hand-written list — not random fuzzing — and the assertion is an
+ * exact echo round-trip after the blast. A crash takes the whole test binary down; a parse that wrongly created or
+ * corrupted connection state fails the post-blast echo.
  */
 abstract class QuicMalformedPacketTestSuite {
     abstract fun testTlsConfig(): QuicTlsConfig
@@ -43,7 +34,7 @@ abstract class QuicMalformedPacketTestSuite {
         QuicOptions(
             alpnProtocols = listOf("test"),
             verifyPeer = false,
-            idleTimeout = 10.seconds,
+            idleTimeout = IdleTimeout.After(10.seconds),
         )
 
     // ---- tests -------------------------------------------------------------------------------------
@@ -51,31 +42,34 @@ abstract class QuicMalformedPacketTestSuite {
     /** Blast malformed datagrams at the server, then a legitimate client must still connect and echo. */
     @Test
     fun serverSurvivesMalformedDatagramsThenServesLegitClient() =
-        // Budget covers several withLiveQuicConnection attempts: the legit client can itself come up
-        // drain-storm-wedged on the macos-26 CI loopback — a false negative unrelated to the malformed
-        // blast — so retry a fresh client until one round-trips. If ALL attempts fail the server genuinely
-        // stopped serving (the real regression this test guards), and the helper throws.
+        // Budget covers several withLiveQuicConnection attempts: the legit client can itself come up wedged on a
+        // virtualized macOS loopback, unrelated to the blast, so a fresh client is retried until one round-trips. If ALL
+        // attempts fail the server genuinely stopped serving, and the helper throws.
         runQuicTest(timeout = 50.seconds) {
             wrapTestBody {
-                withQuicServer(port = 0, tlsConfig = testTlsConfig(), quicOptions = options) {
-                    val serverJob = launch { echoEveryStream() }
+                withListener(testTlsConfig(), options) { listener ->
+                    val serving = launch { listener.handleConnections { it.handleStreams(::echoStream) } }
                     try {
-                        for (datagram in MALFORMED_DATAGRAMS) sendRawDatagram(port, datagram)
+                        for (datagram in MALFORMED_DATAGRAMS) sendRawDatagram(listener.port, datagram)
 
                         withLiveQuicConnection(
                             "127.0.0.1",
-                            port,
+                            listener.port,
                             options,
                             timeout = 10.seconds.scaled,
                             reason = "server did not serve a legit client after malformed datagrams",
-                        ) { confirmLive ->
-                            val stream = openStream()
-                            if (stream.echoOnce("alive") != "alive") retryConnection()
+                        ) { connection, confirmLive ->
+                            val alive =
+                                connection
+                                    .openStream { (send, receive) ->
+                                        send.writeText("alive")
+                                        receive.readText(BOUNDED_READ).fold({ it }, { "no_data:$it" })
+                                    }.orFail()
+                            if (alive != "alive") retryConnection(alive)
                             confirmLive()
-                            stream.close()
                         }
                     } finally {
-                        serverJob.cancel()
+                        serving.cancel()
                     }
                 }
             }
@@ -86,77 +80,42 @@ abstract class QuicMalformedPacketTestSuite {
     fun liveConnectionSurvivesMalformedDatagrams() =
         runQuicTest {
             wrapTestBody {
-                withQuicServer(port = 0, tlsConfig = testTlsConfig(), quicOptions = options) {
-                    val serverJob = launch { echoEveryStream() }
+                withListener(testTlsConfig(), options) { listener ->
+                    val serving = launch { listener.handleConnections { it.handleStreams(::echoStream) } }
                     try {
-                        // Trace-capturing + scaled establishment: this connect has flaked on loaded macOS
-                        // CI runners (awaitEstablished timing out ~10s while normally <1s). The helper
-                        // scales the budget by QUIC_TEST_TIME_SCALE and, if it still fails, dumps the QUIC
-                        // trace into the exception so the next occurrence is diagnosable, not opaque.
+                        // Trace-capturing + scaled establishment: a failed connect carries its packet trace.
                         withTracedQuicConnection(
                             "127.0.0.1",
-                            port,
+                            listener.port,
                             options,
                             timeout = 10.seconds,
                             label = "liveConnectionSurvivesMalformedDatagrams",
-                        ) {
-                            val stream = openStream()
-                            assertEquals("before", stream.echoOnce("before"), "echo failed before the blast")
+                        ) { connection ->
+                            connection
+                                .openStream { (send, receive) ->
+                                    assertIs<StreamWrite.Written>(send.writeText("before"))
+                                    assertEquals(
+                                        "before",
+                                        receive.readExactly("before".length, BOUNDED_READ),
+                                        "echo failed before the blast",
+                                    )
 
-                            for (datagram in MALFORMED_DATAGRAMS) sendRawDatagram(port, datagram)
+                                    for (datagram in MALFORMED_DATAGRAMS) sendRawDatagram(listener.port, datagram)
 
-                            assertEquals("after", stream.echoOnce("after"), "live connection broke after malformed datagrams")
-                            stream.close()
+                                    assertIs<StreamWrite.Written>(send.writeText("after"))
+                                    assertEquals(
+                                        "after",
+                                        receive.readExactly("after".length, BOUNDED_READ),
+                                        "live connection broke after malformed datagrams",
+                                    )
+                                }.orFail()
                         }
                     } finally {
-                        serverJob.cancel()
+                        serving.cancel()
                     }
                 }
             }
         }
-
-    // ---- helpers -----------------------------------------------------------------------------------
-
-    private suspend fun QuicServer.echoEveryStream() {
-        connections {
-            val stream = acceptStream()
-            while (true) {
-                val data = stream.read(8.seconds)
-                if (data is ReadResult.Data) {
-                    try {
-                        stream.writeFully(data.buffer, 5.seconds)
-                    } finally {
-                        // read transfers ownership; write is zero-copy and takes none — without this
-                        // free every echoed chunk leaks, and accumulated echo leaks were the #401
-                        // corruption's primer. writeFully because a QUIC write may be partial.
-                        data.buffer.freeIfNeeded()
-                    }
-                } else {
-                    break
-                }
-            }
-            stream.close()
-        }
-    }
-
-    private suspend fun QuicByteStream.echoOnce(payload: String): String {
-        val out = BufferFactory.deterministic().allocate(payload.length)
-        out.writeString(payload, Charset.UTF8)
-        out.resetForRead()
-        try {
-            write(out, 5.seconds)
-        } finally {
-            out.freeNativeMemory()
-        }
-        val resp = read(5.seconds)
-        return if (resp is ReadResult.Data) {
-            val s = resp.buffer.readString(resp.buffer.remaining(), Charset.UTF8)
-            resp.buffer.freeIfNeeded()
-            s
-        } else {
-            "no_data"
-        }
-    }
 
     companion object {
         /**

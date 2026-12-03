@@ -12,6 +12,7 @@ import com.ditchoom.buffer.flow.DatagramSendOptions
 import com.ditchoom.buffer.flow.ExperimentalDatagramApi
 import com.ditchoom.buffer.flow.LocalAddress
 import com.ditchoom.buffer.flow.SocketAddress
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.udp.ERRNO_NOT_SURFACED
 import com.ditchoom.socket.udp.MAX_UDP_DATAGRAM_SIZE
 import com.ditchoom.socket.udp.SocketAddressCodec
@@ -23,7 +24,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
@@ -32,6 +32,9 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.milliseconds
+
+/** The receive buffer the probes' sockets are opened with: one datagram. */
+private const val RECEIVE_BUFFER_SIZE = 1350
 
 /**
  * Concurrent route probes never share a 4-tuple, without a lock.
@@ -102,7 +105,7 @@ class RouteProbeConcurrencyTests {
 
     @Test
     fun probesAliveTogetherAimAtDistinctPortsNeverThePeers() =
-        runBlocking {
+        recordedBlocking {
             for (peerPort in listOf(PEER_PORT, 9, 20_000, 20_007, 24_096)) {
                 val peer = UdpSocket.resolve("127.0.0.1", peerPort)
                 val opener = OverlapCountingOpener(peer.port)
@@ -131,7 +134,7 @@ class RouteProbeConcurrencyTests {
 
     @Test
     fun manyConcurrentRealProbesAllResolveOnLoopback() =
-        runBlocking {
+        recordedBlocking {
             for (host in listOf("127.0.0.1", "::1")) {
                 val peer = UdpSocket.resolve(host, PEER_PORT)
                 val factory = factoryFor(peer, ConnectedUdpOpener.Platform)
@@ -143,7 +146,8 @@ class RouteProbeConcurrencyTests {
                 assertEquals(
                     emptyList(),
                     lost,
-                    "$host: ${lost.size} of ${outcomes.size} probes failed: " + lost.take(3).joinToString { it.reason.describe() },
+                    "$host: ${lost.size} of ${outcomes.size} probes failed: " + lost.take(3).joinToString { it.reason.describe() } +
+                        lost.take(1).joinToString { it.refusalTrace() },
                 )
             }
         }
@@ -160,7 +164,7 @@ class RouteProbeConcurrencyTests {
      */
     @Test
     fun aRealProbeStormLosesNoDraws() =
-        runBlocking {
+        recordedBlocking {
             val peer = UdpSocket.resolve("127.0.0.1", PEER_PORT)
             val factory = factoryFor(peer, ConnectedUdpOpener.Platform)
             val each = realProbesEach()
@@ -179,8 +183,38 @@ class RouteProbeConcurrencyTests {
                 emptyList(),
                 lost,
                 "${lost.size} of ${outcomes.size} route probes lost their draw (#547): " +
-                    lost.take(3).joinToString { it.reason.describe() },
+                    lost.take(3).joinToString { it.reason.describe() } + lost.take(1).joinToString { it.refusalTrace() + udpTable() },
             )
+        }
+
+    /**
+     * On Windows, how many UDP endpoints this process and the host hold, and the excluded port ranges:
+     * whether a `WSAENOBUFS` refusal was the dynamic port range running out or something else. Read only
+     * after a loss.
+     */
+    private fun udpTable(): String {
+        if (!System.getProperty("os.name").orEmpty().startsWith("Windows")) return ""
+        val pid = ProcessHandle.current().pid().toString()
+        val endpoints = run("netstat", "-ano", "-p", "UDP").lines().filter { it.trim().startsWith("UDP") }
+        val ours = endpoints.count { it.trim().split(Regex("\\s+")).lastOrNull() == pid }
+        return "\nUDP endpoints: this process $ours, host ${endpoints.size}\n" +
+            run("netsh", "int", "ipv4", "show", "dynamicport", "udp") +
+            run("netsh", "int", "ipv4", "show", "excludedportrange", "udp")
+    }
+
+    private fun run(vararg command: String): String =
+        runCatching {
+            val process = ProcessBuilder(*command).redirectErrorStream(true).start()
+            val output = process.inputStream.bufferedReader().readText()
+            process.waitFor(30, java.util.concurrent.TimeUnit.SECONDS)
+            output
+        }.getOrElse { "${command.joinToString(" ")} failed: $it\n" }
+
+    /** The first refusal's whole chain, the JDK's exception and the `Net` frame that raised it included. */
+    private fun RouteSource.Unresolved.refusalTrace(): String =
+        when (reason) {
+            is RouteProbeFailure.ProbeRefused -> "\n" + reason.cause.stackTraceToString()
+            is RouteProbeFailure.SourceAddressUnknown, is RouteProbeFailure.SourceAddressUnnamed -> ""
         }
 
     /** Refuses the first [refusals] probes with [refusal], then serves. */
@@ -212,7 +246,7 @@ class RouteProbeConcurrencyTests {
      */
     @Test
     fun aProbeThatCollidesIsRedrawn() =
-        runBlocking {
+        recordedBlocking {
             val opener = RefusingOpener(refusals = 2, refusal = ::collision)
             val source = factoryFor(UdpSocket.resolve("127.0.0.1", PEER_PORT), opener).routeSourceAddress()
 
@@ -223,7 +257,7 @@ class RouteProbeConcurrencyTests {
     /** The redraw is bounded, and the refusal it ends in carries every collision. */
     @Test
     fun aProbeThatCollidesOnEveryDrawIsRefusedCarryingEveryCollision() =
-        runBlocking {
+        recordedBlocking {
             val opener = RefusingOpener(refusals = Int.MAX_VALUE, refusal = ::collision)
             val source = factoryFor(UdpSocket.resolve("127.0.0.1", PEER_PORT), opener).routeSourceAddress()
 
@@ -236,7 +270,7 @@ class RouteProbeConcurrencyTests {
     /** Every other refusal is the environment — no descriptor, a sandbox, no route — and is not redrawn. */
     @Test
     fun aRefusalThatIsNotACollisionIsNotRedrawn() =
-        runBlocking {
+        recordedBlocking {
             val opener = RefusingOpener(refusals = 1) { UdpConnectException(UdpConnectError.Unreachable(ERRNO_NOT_SURFACED)) }
             val source = factoryFor(UdpSocket.resolve("127.0.0.1", PEER_PORT), opener).routeSourceAddress()
 
@@ -254,7 +288,7 @@ class RouteProbeConcurrencyTests {
         codec = SocketAddressCodec(hostOsSockAddrLayout()),
         bufferFactory = BufferFactory.Default,
         recvBufferFactory = BufferFactory.Default,
-        receiveBufferSize = QuicheDriver.MAX_DATAGRAM_SIZE,
+        receiveBufferSize = RECEIVE_BUFFER_SIZE,
         localEndpointSupport = LocalEndpointSupport.Bindable,
         openChannel = opener,
     )

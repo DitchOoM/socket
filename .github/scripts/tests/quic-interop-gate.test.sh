@@ -61,6 +61,8 @@ runner "$tmp/ok/our-server__gone.json" handshake:succeeded
 out="$(python3 "$script" judge "$tmp/exp.json" "$tmp/ok")"
 expect_rc "as expected passes" $? 0
 expect "as expected says zero failing" "$out" "0 failing the gate"
+expect "heading carries the verdict" "$out" "## ✅ QUIC interop gate — all cells as expected"
+expect "matrix: pass, known failure, unsupported" "$out" "| peer | ✅ | ⏭️ | ✅ | ⚠️ |"
 
 # A regression, and the retry list names it.
 mkdir "$tmp/reg"
@@ -70,6 +72,8 @@ out="$(python3 "$script" retry "$tmp/exp.json" our-client peer "$tmp/reg/our-cli
 expect "retry lists only the expected pass that failed" "$out" "transfer"
 out="$(python3 "$script" judge "$tmp/exp.json" "$tmp/reg")"
 expect_rc "a regression fails" $? 1
+expect "regression heading" "$out" "## ❌ QUIC interop gate — 1 failing"
+expect "matrix marks the regression" "$out" "| peer | ✅ | ⏭️ | ❌ | ⚠️ |"
 expect "a regression is named" "$out" "| REGRESSION | our-client | peer | transfer | failed | pass |"
 
 # The retry passed: accepted and reported.
@@ -77,6 +81,20 @@ runner "$tmp/reg/our-client__peer.retry" transfer:succeeded
 out="$(python3 "$script" judge "$tmp/exp.json" "$tmp/reg")"
 expect_rc "a passing retry is accepted" $? 0
 expect "a passing retry is reported" "$out" "| passed on retry | our-client | peer | transfer | retried | pass |"
+
+# A run in which every test was skipped (the peer's image never pulled, so the runner found it not compliant) is the cell
+# failing to run, not a result. A test the peer declares unsupported is a verdict: a run of only those ran.
+mkdir "$tmp/ran"
+runner "$tmp/ran/skipped.json" handshake:null transfer:null
+out="$(python3 "$script" ran "$tmp/ran/skipped.json")"
+expect_rc "a run in which every test was skipped did not run" $? 1
+expect "the skipped tests are counted" "$out" "no test ran: 2 of 2 skipped"
+runner "$tmp/ran/unsupported.json" handshake:unsupported transfer:unsupported
+python3 "$script" ran "$tmp/ran/unsupported.json" >/dev/null
+expect_rc "a run of only unsupported tests ran" $? 0
+runner "$tmp/ran/one.json" handshake:failed transfer:null
+python3 "$script" ran "$tmp/ran/one.json" >/dev/null
+expect_rc "a run with one verdict ran" $? 0
 
 # A known failure that passes is stale: a warning, or a failure with --stale=fail.
 mkdir "$tmp/stale"
@@ -195,6 +213,48 @@ sed 's/"signal": "SIGSEGV"/"signal": "SIGWHAT"/' "$tmp/sig-exp.json" >"$tmp/bad-
 python3 "$script" judge "$tmp/bad-exp.json" "$tmp/sig" >/dev/null 2>"$tmp/bad.err"
 expect_rc "an unknown signal stops the gate" $? 1
 
+# A flaky cell with a pass signature accepts each of its two outcomes only with the cause the evidence shows: out of
+# ids at the peer's limit when the peer retired nothing unasked, every move when it retired one unasked.
+cat >"$tmp/moves-exp.json" <<'EOF2'
+{"our-client-migrating": {"m": {"transfer": "pass",
+  "active-migration": {"flaky": {"why": "peer: retires unasked or not",
+    "signature": {"kind": "migration-out-of-ids-peer-retired-nothing"},
+    "pass-signature": {"kind": "migration-peer-retired-unasked"}}}}}}
+EOF2
+moves_conn() { # <peer unasked retirements>
+  printf '{"qlog":"q.sqlog","remote_active_connection_id_limit":5,"peer_unasked_retirements":%s}' "$1"
+}
+moves_case() { # <name> <summary> <migrations json> <retirements> <expected rc> <line>
+  rm -rf "$tmp/moves" && mkdir "$tmp/moves"
+  runner "$tmp/moves/our-client-migrating__m.json" transfer:succeeded
+  echo "$2" >"$tmp/moves/our-client-migrating__m.summary"
+  evidence "$tmp/moves/our-client-migrating__m.evidence.json" our-client-migrating m transfer \
+    "{\"connections\":[$(moves_conn "$4")],\"exits\":{},\"migrations\":[$3]}"
+  out="$(python3 "$script" judge "$tmp/moves-exp.json" "$tmp/moves" --stale=fail)"
+  expect_rc "$1" $? "$5"
+  expect "$1 (shown)" "$out" "$6"
+}
+four='MIGRATION-SUMMARY attempted=6 succeeded=4 consecutive=4 firstUnmoved=move 5: NoSpareConnectionId attempts=5'
+four_json='{"attempted":6,"succeeded":4,"first_unmoved":"NoSpareConnectionId"}'
+six='MIGRATION-SUMMARY attempted=6 succeeded=6 consecutive=6 firstUnmoved=none'
+six_json='{"attempted":6,"succeeded":6}'
+moves_case "four moves with no retirement is the failure fingerprint" "$four" "$four_json" 0 0 \
+  "| flaky (signature) | our-client-migrating | m | active-migration | failed | flaky | no unasked RETIRE_CONNECTION_ID from the peer; 4 moves, then NoSpareConnectionId at its active_connection_id_limit 5 |"
+moves_case "four moves after an unasked retirement is a regression" "$four" "$four_json" 1 1 \
+  "| REGRESSION | our-client-migrating | m | active-migration | failed | flaky | failed, but not as migration-out-of-ids-peer-retired-nothing"
+moves_case "every move after an unasked retirement is the pass fingerprint" "$six" "$six_json" 1 0 \
+  "| flaky (pass signature) | our-client-migrating | m | active-migration | succeeded | flaky | the peer retired 1 id(s) of ours unasked; 6 of 6 moves |"
+moves_case "every move with no retirement is a regression" "$six" "$six_json" 0 1 \
+  "| REGRESSION | our-client-migrating | m | active-migration | succeeded | flaky | passed, but not as migration-peer-retired-unasked"
+moves_case "a third outcome is a regression" \
+  'MIGRATION-SUMMARY attempted=6 succeeded=2 consecutive=2 firstUnmoved=move 3: PathNotValidated attempts=1' \
+  '{"attempted":6,"succeeded":2,"first_unmoved":"PathNotValidated"}' 0 1 \
+  "| REGRESSION | our-client-migrating | m | active-migration | failed | flaky | failed, but not as migration-out-of-ids-peer-retired-nothing"
+sed 's/"flaky": {"why"/"known-failure": {"why"/' "$tmp/moves-exp.json" >"$tmp/bad-exp.json"
+python3 "$script" judge "$tmp/bad-exp.json" "$tmp/moves" >/dev/null 2>"$tmp/bad.err"
+expect_rc "a pass signature on a known failure stops the gate" $? 1
+expect "the misplaced pass signature is named" "$(cat "$tmp/bad.err")" "only a flaky cell takes a pass-signature"
+
 # A FRAME_ENCODING_ERROR close counts only against a peer whose source connection id is zero-length.
 cat >"$tmp/cid-exp.json" <<'EOF2'
 {"our-server": {"k": {"handshake": {"known-failure": {"why": "peer: sends NEW_CONNECTION_ID with a zero-length id", "signature": {"kind": "frame-encoding-error-from-zero-length-cid-peer"}}}}}}
@@ -251,6 +311,21 @@ python3 -I "$extract" "$tmp/logs2" our-server x "$tmp/ev2.json"
 ev="$(python3 -c 'import json,sys; t=json.load(open(sys.argv[1]))["tests"]["multiplexing"]; print(t["connections"][0]["peer_unfinished_streams"], t["peer_unanswered_requests"])' "$tmp/ev2.json")"
 expect "a finished, a reset and a continued stream are not unfinished; one never finished is" "$ev" "1 1"
 
+# A qlog quiche never finished writing (the process exited before the connection was freed, which is when quiche
+# flushes it) is told apart: its last record is cut mid-line, or nothing was written at all.
+ev="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["tests"]["multiplexing"]["connections"][0]["qlog_end"])' "$tmp/ev.json")"
+expect "a qlog whose last record ends whole is whole" "$ev" "whole"
+d3="$tmp/logs3/x_ditchoom/transfer"
+mkdir -p "$d3/client/qlog"
+{
+  printf '\x1e{"time":1.0,"name":"quic:packet_sent","data":{"frames":[{"frame_type":"stream","stream_id":0,"offset":0,"fin":true}]}}\n'
+  printf '\x1e{"time":3.415,"name":"quic:packet_received","data":{"header":{"packet_type":"1RTT","packet_number":3},"frames":[{"frame_type":"new_connection_id","sequence_nu'
+} >"$d3/client/qlog/quiche-client-1.sqlog"
+: >"$d3/client/qlog/quiche-client-2.sqlog"
+python3 -I "$extract" "$tmp/logs3" our-client x "$tmp/ev3.json"
+ev="$(python3 -c 'import json,sys; print(" ".join(c["qlog_end"] for c in json.load(open(sys.argv[1]))["tests"]["transfer"]["connections"]))' "$tmp/ev3.json")"
+expect "a qlog cut mid-record and an empty one are truncated" "$ev" "truncated truncated"
+
 # The handshake-family kinds: each matches the evidence that shows its failure and nothing else.
 hconn() { # <qlog> <extra facts json, without braces>
   printf '{"qlog":"%s","local_initial_max_streams_bidi":100,"max_streams_bidi_sent":0,"peer_bidi_streams_opened":0,"local_closes":[],"remote_disable_active_migration":false,"rx_packets":5,"rx_initial_crypto":1,"rx_initial_acks":1,"rx_handshake_crypto":1,"rx_handshake_acks":1,"bytes_in_flight_at_end":0,"longest_wait_in_flight_ms":2000,"tx_crypto":1,"fin_sent_streams":1,"peer_resets":[]%s}' "$1" "${2:+,$2}"
@@ -275,6 +350,7 @@ check_kind "a peer silent with nothing of ours in flight" "$silent" our-client "
 check_kind "silence while our data was in flight is not the peer's" "$silent" our-client "{\"connections\":[$(hconn a '"last_rx_ms":3400,"end_ms":33400' | sed 's/"bytes_in_flight_at_end":0/"bytes_in_flight_at_end":84/')]}" NotMatched
 check_kind "silence after our own long probe wait is not the peer's" "$silent" our-client "{\"connections\":[$(hconn a '"last_rx_ms":3400,"end_ms":33400' | sed 's/"longest_wait_in_flight_ms":2000/"longest_wait_in_flight_ms":25000/')]}" NotMatched
 check_kind "a short silence is not the signature" "$silent" our-client "{\"connections\":[$(hconn a '"last_rx_ms":30000,"end_ms":33400')]}" NotMatched
+check_kind "a truncated qlog's last event is not the connection's end" "$silent" our-client "{\"connections\":[$(hconn a '"last_rx_ms":3400,"end_ms":33400,"qlog_end":"truncated"')]}" NotMatched
 # Run 43918562845, our client against quinn, handshakeloss: the handshake completed, our request was acknowledged, and
 # quinn's response never arrived; the client idled out 30 s after the one packet it heard at 24.2 s.
 check_kind "a completed handshake whose response never arrived" "$silent" our-client "{\"connections\":[$(hconn a '"last_rx_ms":24193.554,"end_ms":54212.759,"tx_after_last_rx":1,"longest_wait_in_flight_ms":3964.4')]}" Matched
@@ -316,6 +392,17 @@ check_kind "a connection that answered is not the signature" "$lostpeer" our-ser
 empty='{"kind":"peer-left-a-download-empty"}'
 check_kind "an empty download while we answered every connection" "$empty" our-server "{\"connections\":[$(hconn a),$(hconn b)],\"exits\":{\"client\":0},\"runner\":{\"empty_downloads\":1}}" Matched
 check_kind "an unanswered connection is not the signature" "$empty" our-server "{\"connections\":[$(hconn a),$(hconn b | sed 's/"fin_sent_streams":1/"fin_sent_streams":0/')],\"exits\":{\"client\":0},\"runner\":{\"empty_downloads\":1}}" NotMatched
+# Run 46735687126, our client's active migration against nginx: five 1200-byte PATH_CHALLENGEs over 6.5 s, no
+# PATH_RESPONSE, the first move Hung while nginx went on sending to the old path.
+nopath='{"kind":"migration-peer-never-answered-path-challenge","min_challenges":3}'
+hung='"migrations":[{"attempted":1,"succeeded":0,"first_unmoved":"Hung"}]'
+check_kind "probes nginx never answered, the move Hung" "$nopath" our-client-migrating "{\"connections\":[$(hconn a '"peer_closes":[],"path_challenges_tx":5,"path_responses_rx":0')],$hung}" Matched
+check_kind "a PATH_RESPONSE that came back is not the signature" "$nopath" our-client-migrating "{\"connections\":[$(hconn a '"peer_closes":[],"path_challenges_tx":5,"path_responses_rx":1')],$hung}" NotMatched
+check_kind "fewer probes than the minimum is not the signature" "$nopath" our-client-migrating "{\"connections\":[$(hconn a '"peer_closes":[],"path_challenges_tx":2,"path_responses_rx":0')],$hung}" NotMatched
+check_kind "a move refused rather than hung is not the signature" "$nopath" our-client-migrating "{\"connections\":[$(hconn a '"peer_closes":[],"path_challenges_tx":5,"path_responses_rx":0')],\"migrations\":[{\"attempted\":1,\"succeeded\":0,\"first_unmoved\":\"PathNotValidated\"}]}" NotMatched
+check_kind "a peer that closed is not the signature" "$nopath" our-client-migrating "{\"connections\":[$(hconn a '"peer_closes":[{"space":"transport","code":0}],"path_challenges_tx":5,"path_responses_rx":0')],$hung}" NotMatched
+expect "nginx active-migration expects the unanswered-challenge signature" "$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["our-client-migrating"]["nginx"]["active-migration"]["flaky"]["signature"]; print(s["kind"])' "$here/../../../test-harness/quic-interop/expectations.json")" "migration-peer-never-answered-path-challenge"
+expect "xquic handshakecorruption expects the empty-download signature as well" "$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["our-server"]["xquic"]["handshakecorruption"]["flaky"]["signature"]; print(sorted(x["kind"] for x in s["signatures"]))' "$here/../../../test-harness/quic-interop/expectations.json")" "['peer-left-a-download-empty', 'runner-time-limit-while-we-answered']"
 # Run 44402991044, our-server-raised-streams against the stock quiche client: 1999 requests opened, 1992 answered, the
 # other 7 began as short STREAM frames (3 bytes, no FIN: the client's send said Done) and were never finished; the
 # client logged "completed 1992/1999 requests" after its idle timeout and exited 254.
@@ -440,7 +527,7 @@ expect "the extractor reads crypto coverage, the request's timeline, PTO expirie
 # we did right on that connection; every negative below is a look-alike in which we did something wrong, and each
 # is first shown to match the symptom alone (the naive check), so the kind is what keeps it red.
 fx="$here/fixtures/quic-interop-handshake"
-for cell in our-server-quinn:our-server:quinn our-server-quiche:our-server:quiche our-server-quiche-answer-lost:our-server:quiche our-server-quiche-request-lost:our-server:quiche our-server-xquic:our-server:xquic our-client-quiche:our-client:quiche our-client-quiche-anti-deadlock:our-client:quiche our-client-kwik:our-client:kwik our-client-s2n-request-lost:our-client:s2n-quic our-client-haproxy:our-client:haproxy; do
+for cell in our-server-quinn:our-server:quinn our-server-quiche:our-server:quiche our-server-quiche-answer-lost:our-server:quiche our-server-quiche-request-lost:our-server:quiche our-server-xquic:our-server:xquic our-client-quiche:our-client:quiche our-client-quiche-anti-deadlock:our-client:quiche our-client-kwik:our-client:kwik our-client-s2n-request-lost:our-client:s2n-quic our-client-haproxy:our-client:haproxy our-client-aioquic-finished-corrupted:our-client:aioquic our-server-lsquic-handshake-timeout:our-server:lsquic; do
   IFS=: read -r name direction peer <<<"$cell"
   python3 -I "$extract" "$fx/$name/logs" "$direction" "$peer" "$tmp/fx-$name.json"
   expect_rc "the extractor reads the $name capture" $? 0
@@ -480,6 +567,7 @@ check_conn "a client that went quiet before any Handshake ACK (its anti-deadlock
 check_conn "a datagram of the peer's that reached us unchanged after our last receipt" "$quinn" "$move" 'c["wire"]["peer_delivered_after_last_rx"] = 1' NotMatched Matched
 check_conn "a packet of the peer's that reached us and was never read" "$haproxy" "$move" 'c["wire"]["peer_packets_unread"] = 1' NotMatched Matched
 check_conn "a connection our server closed itself instead of idling out" "$quinn" "$move" 'c["local_closes"] = [{"space": "transport", "code": 0}]' NotMatched Matched
+check_conn "a truncated qlog shows no close, which proves none was sent" "$quinn" "$move" 'c["qlog_end"] = "truncated"' NotMatched Matched
 check_conn "a sibling connection whose request arrived and was answered" "$quinn" "$move" 'c["first_request_ms"] = 3300.0; c["fin_sent_streams"] = 1' NotMatched Matched
 check_conn "a connection the captures do not tie to its 4-tuple" "$quinn" "$move" 'del c["wire"]' NotMatched Matched
 check_conn "data of ours still in flight is not the peer's move" "$quinn" "$move" 'c["bytes_in_flight_at_end"] = c["bytes_in_flight_before_close"] = 1200' NotMatched NotMatched
@@ -502,6 +590,66 @@ check_conn "the stock quiche client's request lost twice, then only its acknowle
 # expiry quiche logged, and before confirmation only Handshake sends arm the timer. Stock quiche: with nothing in
 # flight and no Handshake ACK yet, the anti-deadlock timer runs from our last receipt (§6.2.2.1).
 check_conn "the xquic client's request lost three times, then nothing for 30 s and an exit 0 (run 44700038452)" "$tmp/fx-our-server-xquic.json" "$move" '' Matched Matched
+# Run 46885923950: the simulator lost 5 of one lsquic connection's 7 Initials and all 6 of our answers before its 10 s
+# handshake timer expired; lsquic dropped that file and exited 0. Our probes after the second ClientHello copy keep
+# the backoff its receipt (no ACK) did not reset (RFC 9002 §6.2.1, A.6), so they are on time.
+lsq="$tmp/fx-our-server-lsquic-handshake-timeout.json"
+unheard='{"kind":"peer-handshake-timed-out-hearing-nothing","min_sent":5}'
+lsq_case() { # <name> <python statements on c, the test's only connection, and test> <expected>
+  expect "$1" "$(python3 - "$script" "$lsq" "$unheard" "$2" "$1" <<'PY'
+import importlib.util, json, sys
+spec = importlib.util.spec_from_file_location("gate", sys.argv[1])
+gate = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(gate)
+evidence = json.load(open(sys.argv[2]))
+test = evidence["tests"]["handshakeloss"]
+c = test["connections"][0]
+exec(sys.argv[4])
+raw = json.loads(sys.argv[3])
+kind = raw.pop("kind")
+print(f"{sys.argv[5]}: {type(gate.SIGNATURES[kind](raw).match(test, gate.peer_role(evidence['direction']))).__name__}")
+PY
+)" "$1: $3"
+}
+lsq_case "lsquic's handshake timer expired on a connection none of our 9 datagrams reached in time (run 46885923950)" 'assert c["late_probes"] == 0 and c["peer_handshake_timeouts"] == [{"received": 0}] and c["wire"]["ours_sent"] == 9 and test["runner"]["missing_downloads"] == 1' Matched
+lsq_case "a connection on which the peer heard a packet of ours is not the signature" 'c["peer_handshake_timeouts"] = [{"received": 1}]' NotMatched
+lsq_case "a connection the peer's log names no handshake timeout on is not the signature" 'c["peer_handshake_timeouts"] = []' NotMatched
+lsq_case "a probe of ours later than its PTO, doubled per expiry, is not the signature" 'c["late_probes"] = 1' NotMatched
+lsq_case "a probe that left out a space is not the signature" 'c["probes_missing_a_space"] = 1' NotMatched
+lsq_case "a ClientHello we never answered is not the signature" 'c["tx_crypto"] = 0' NotMatched
+lsq_case "a packet of the peer's that reached us unread is not the signature" 'c["wire"]["peer_packets_unread"] = 1' NotMatched
+lsq_case "fewer datagrams of ours than min_sent is not the signature" 'c["wire"]["ours_sent"] = 4' NotMatched
+lsq_case "a connection whose request arrived is not the signature" 'c["first_request_ms"] = 3000.0' NotMatched
+lsq_case "more files missing than connections the peer never heard is not the signature" 'test["runner"]["missing_downloads"] = 2' NotMatched
+lsq_case "a client that exited with an error is not the signature" 'test["exits"]["client"] = 1' NotMatched
+# The receipt with an ACK resets the backoff: the same probes are then late.
+rm -rf "$tmp/lsq-ack" && cp -R "$fx/our-server-lsquic-handshake-timeout" "$tmp/lsq-ack"
+python3 - "$(find "$tmp/lsq-ack" -name '*.sqlog')" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path).read()
+receipt = '"packet_number":4,'
+at = text.index(receipt)
+frames = text.index('"frames":[', at) + len('"frames":[')
+open(path, "w").write(text[:frames] + '{"frame_type":"ack","acked_ranges":[[0,0]]},' + text[frames:])
+PY
+python3 -I "$extract" "$tmp/lsq-ack/logs" our-server lsquic "$tmp/lsq-ack.json"
+expect "a receipt carrying an ACK resets the backoff, so the same probes are late" "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["tests"]["handshakeloss"]["connections"][0]["late_probes"])' "$tmp/lsq-ack.json")" "2"
+# The checked-in lsquic handshakeloss entry keeps that failure green, and a look-alike our probes caused red.
+python3 - "$here/../../../test-harness/quic-interop/expectations.json" "$tmp/lsq-exp.json" <<'PY'
+import json, sys
+entry = json.load(open(sys.argv[1]))["our-server"]["lsquic"]["handshakeloss"]
+json.dump({"our-server": {"lsquic": {"handshakeloss": entry}}}, open(sys.argv[2], "w"))
+PY
+mkdir "$tmp/lsq"
+runner "$tmp/lsq/our-server__lsquic.json" handshakeloss:failed
+cp "$lsq" "$tmp/lsq/our-server__lsquic.evidence.json"
+out="$(python3 "$script" judge "$tmp/lsq-exp.json" "$tmp/lsq" --stale=fail)"
+expect_rc "the checked-in lsquic handshakeloss entry keeps the handshake timeout green" $? 0
+expect "the handshake timeout is shown as a proven flaky" "$out" "| flaky (signature) | our-server | lsquic | handshakeloss | failed | flaky |"
+cp "$tmp/lsq-ack.json" "$tmp/lsq/our-server__lsquic.evidence.json"
+python3 "$script" judge "$tmp/lsq-exp.json" "$tmp/lsq" --stale=fail >/dev/null
+expect_rc "the same failure with late probes of ours fails the gate" $? 1
 # Run 44694699576 (#912), s2n-quic against our server, both attempts (their captures are 0.9 MB each: s2n reuses one
 # port for every connection; the extracted evidence is the fixture).
 check_conn "s2n-quic's request lost, its probes only its Finished, our HANDSHAKE_DONE lost three times" "$fx/our-server-s2n-confirmation-lost.evidence.json" "$probed" '' Matched Matched
@@ -511,6 +659,33 @@ check_conn "data of ours in flight before our close is not the peer's move" "$fx
 # Run 44712666803 (#991): every copy of our request to s2n-quic and every acknowledgement it sent back were lost.
 check_conn "our request to s2n-quic lost on all five PTO copies (run 44712666803)" "$tmp/fx-our-client-s2n-request-lost.json" "$probed" '' Matched Matched
 check_conn "the same connection with our request held back a doubling" "$tmp/fx-our-client-s2n-request-lost.json" "$probed" 'c["late_probes"] = 1' NotMatched Matched
+# Run 46684214820, our client against kwik, rebind-port: the core paces a probe's packets (RFC 9002 §7.7), so at a
+# long smoothed RTT the Handshake and 1-RTT packets answering one expiry leave about 3 ms apart. They are one burst.
+paced_probe() { # <ms between the probe's packets>
+  python3 - "$extract" "$1" <<'PY'
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("evidence", sys.argv[1])
+ev = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(ev)
+gap = float(sys.argv[2])
+def sent(t, space, pn, frames): return {"time": t, "name": "quic:packet_sent", "data": {"header": {"packet_type": space, "packet_number": pn}, "frames": frames}}
+crypto = [{"frame_type": "crypto", "offset": 0, "length": 36}]
+stream = [{"frame_type": "stream", "stream_id": 0, "offset": 0, "length": 20, "fin": True}]
+records = [
+    sent(100.0, "initial", 0, [{"frame_type": "crypto", "offset": 0, "length": 250}]),
+    {"time": 200.0, "name": "quic:packet_received", "data": {"header": {"packet_type": "initial", "packet_number": 0}, "frames": [{"frame_type": "ack", "acked_ranges": [[0, 0]]}]}},
+    sent(201.0, "handshake", 2, crypto),
+    sent(201.5, "1RTT", 4, stream),
+    {"time": 1200.0, "name": "quic:recovery_metrics_updated", "data": {"pto_count": 1}},
+    sent(1200.5, "handshake", 5, crypto),
+    sent(1200.5 + gap, "handshake", 6, crypto),
+    sent(1200.5 + 2 * gap, "1RTT", 7, stream),
+]
+print(ev.probe_facts(records, "client")[0])
+PY
+}
+expect "a probe paced 3 ms apart carries every space" "$(paced_probe 3)" "0"
+expect "two sends 20 ms apart are two bursts, the first without the 1-RTT data" "$(paced_probe 20)" "1"
 # Run 44695470583's nginx connection ran 61 s (4 MB of captures); its extracted evidence is the fixture.
 check_conn "nginx's ServerHello in 6 of 400 probes, all corrupted, then its NO_ERROR close (run 44695470583)" "$fx/our-client-nginx.evidence.json" '{"kind":"peer-packets-lost-while-we-probed-on-time","ended_by":"peer-closed"}' 'assert c["late_probes"] == 0 and c["wire"]["peer_packets_unread"] == 0' Matched Matched
 check_conn "kwik never sending HANDSHAKE_DONE nor its lost answer while we re-sent our Finished on time (run 44690803861)" "$tmp/fx-our-client-kwik.json" "$probed" 'assert c["late_probes"] == 0, c["late_probes"]' Matched Matched
@@ -575,10 +750,412 @@ probing="$(hconn a '"tx_after_last_rx":15,"wire":{"port":39352,"peer_sent_after_
 check_kind "our probes lost on the probing connection's port (run 43947308066)" "$idled" our-server "{\"connections\":[$probing],\"peer_unanswered_requests\":1,\"sim_to_peer\":[{\"port\":39352,\"datagrams\":9,\"delivered\":2}]}" Matched
 check_kind "datagrams lost on another connection's port are not the signature" "$idled" our-server "{\"connections\":[$probing],\"peer_unanswered_requests\":1,\"sim_to_peer\":[{\"port\":40001,\"datagrams\":9,\"delivered\":2}]}" NotMatched
 check_kind "a probing connection the captures do not tie to a port is not the signature" "$idled" our-server "{\"connections\":[$(hconn a '"tx_after_last_rx":15')],\"peer_unanswered_requests\":1,\"sim_to_peer\":[{\"port\":39352,\"datagrams\":9,\"delivered\":2}]}" NotMatched
+# xquic's response, sent three times on its inflated PTO and lost each time: our request was acknowledged and our
+# client holds HANDSHAKE_DONE, so the next move is the peer's (two real connections, trimmed to the failing one).
+xa="$fx/our-client-xquic-response-lost-a.evidence.json"
+xb="$fx/our-client-xquic-response-lost-b.evidence.json"
+xf="$fx/our-client-xquic-finished-lost.evidence.json"
+xt="$fx/our-client-xquic-two-attempts.evidence.json"
+check_conn "xquic's response lost on all three of its PTO sends, our request acknowledged (run 45038591312)" "$xa" "$move" 'assert c["bytes_in_flight_before_close"] == 0 and "handshake_done_rx_ms" in c and c["our_streams_unfinished"] == 1 and c["wire"]["peer_delivered_after_last_rx"] == 0 and c["wire"]["peer_packets_unread"] == 0' Matched Matched
+check_conn "xquic's response lost again on a connection of the same shape (run 45037712761)" "$xb" "$move" 'assert c["bytes_in_flight_before_close"] == 0 and "handshake_done_rx_ms" in c' Matched Matched
+check_conn "the same connection with data of ours still in flight before our close" "$xa" "$move" 'c["bytes_in_flight_at_end"] = c["bytes_in_flight_before_close"] = 1200' NotMatched NotMatched
+check_conn "the same connection with a datagram of the peer's that reached us after our last receipt" "$xa" "$move" 'c["wire"]["peer_delivered_after_last_rx"] = 1' NotMatched Matched
+check_conn "the same connection with a packet of the peer's that reached us and was never read" "$xb" "$move" 'c["wire"]["peer_packets_unread"] = 1' NotMatched Matched
+check_conn "the same connection before HANDSHAKE_DONE and any Handshake ACK reached us" "$xa" "$move" 'del c["handshake_done_rx_ms"]; c["rx_handshake_acks"] = 0' NotMatched Matched
+check_conn "the same connection closed by us instead of idling out" "$xa" "$move" 'c["local_closes"] = [{"space": "transport", "code": 0}]' NotMatched Matched
+check_conn "the same connection ended before our idle timeout" "$xa" "$move" 'c["end_ms"] = c["last_rx_ms"] + 29000' NotMatched NotMatched
+check_conn "the same connection whose response arrived whole" "$xa" "$move" 'c["our_streams_unfinished"] = 0' NotMatched Matched
+# Its second attempt: all eight copies of our Finished lost while our 1-RTT datagrams arrived, our probes on time.
+check_conn "the Finished of ours lost on every copy while our probes ran on time (run 45038591312, attempt 2)" "$xf" "$probed" 'assert c["bytes_in_flight_before_close"] > 0 and c["probes_missing_a_space"] == 0 and c["late_probes"] == 0' Matched Matched
+check_conn "that connection is not one where the peer's move was missing: our data was in flight" "$xf" "$move" '' NotMatched NotMatched
+check_conn "that connection with a probe that left a space out" "$xf" "$probed" 'c["probes_missing_a_space"] = 1' NotMatched Matched
+# Run 46795825134, our client against aioquic, handshakecorruption: aioquic's flight arrived whole on its third copy and
+# its anti-amplification limit (3 x 1200 bytes) then held it silent; the simulator corrupted all six datagrams carrying
+# our Finished before aioquic gave up at 10 s, while the four carrying only our 1-RTT request arrived, unreadable to it.
+af="$tmp/fx-our-client-aioquic-finished-corrupted.json"
+check_conn "our Finished to aioquic corrupted on all six copies while our probes ran on time (run 46795825134)" "$af" "$probed" 'assert c["bytes_in_flight_before_close"] > 0 and c["rx_handshake_acks"] == 0 and c["wire"]["peer_sent_after_last_rx"] == 0' Matched Matched
+check_conn "that connection with a probe later than its PTO, doubled per expiry" "$af" "$probed" 'c["late_probes"] = 1' NotMatched Matched
+check_conn "that connection with a probe that left its Handshake space out" "$af" "$probed" 'c["probes_missing_a_space"] = 1' NotMatched Matched
+check_conn "that connection is not one where the peer's move was missing: our Finished was in flight" "$af" "$move" '' NotMatched NotMatched
+expect "aioquic handshakecorruption expects our lost Finished as well" "$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["our-client"]["aioquic"]["handshakecorruption"]["flaky"]["signature"]; print(sorted(x["kind"] for x in s["signatures"]))' "$here/../../../test-harness/quic-interop/expectations.json")" "['peer-move-never-reached-us', 'peer-packets-lost-while-we-probed-on-time', 'sim-lost-every-datagram-to-us']"
+
+# A failed cell is judged on every attempt that failed: a first attempt that shows the signature does not excuse a
+# retry that does not.
+both='{"kind":"any-of","signatures":[{"kind":"peer-move-never-reached-us","ended_by":"our-idle-timeout","idle_s":30},{"kind":"peer-packets-lost-while-we-probed-on-time","ended_by":"our-idle-timeout","idle_s":30}]}'
+attempts_case() { # <name> <signature json> <evidence file> <retry result or none> <python on e and t, or empty> <row text> <exit>
+  rm -rf "$tmp/att" && mkdir "$tmp/att"
+  printf '{"our-client":{"xq":{"handshakecorruption":{"flaky":{"why":"peer and simulator: lost","signature":%s}}}}}' "$2" >"$tmp/att-exp.json"
+  runner "$tmp/att/our-client__xq.json" handshakecorruption:failed
+  [ "$4" = none ] || runner "$tmp/att/our-client__xq.retry" "handshakecorruption:$4"
+  python3 - "$3" "$5" "$tmp/att/our-client__xq.evidence.json" <<'PY'
+import json, sys
+e = json.load(open(sys.argv[1]))
+e["peer"] = "xq"
+t = e["tests"]["handshakecorruption"]
+exec(sys.argv[2])
+json.dump(e, open(sys.argv[3], "w"))
+PY
+  local out rc
+  out="$(python3 "$script" judge "$tmp/att-exp.json" "$tmp/att")"
+  rc=$?
+  expect_rc "$1: exit" "$rc" "$7"
+  expect "$1" "$out" "$6"
+}
+move_only='{"kind":"peer-move-never-reached-us","ended_by":"our-idle-timeout","idle_s":30}'
+attempts_case "one failed attempt that shows the signature is accepted" "$move_only" "$xa" none '' \
+  "| flaky (signature) | our-client | xq | handshakecorruption | failed | flaky | quiche-client-b3343f80e8af00001784df4e5e4c4627.sqlog: everything of ours acknowledged" 0
+attempts_case "one failed attempt that does not show the signature is a regression" "$move_only" "$xa" none 't["connections"][0]["wire"]["peer_delivered_after_last_rx"] = 1' \
+  "| REGRESSION | our-client | xq | handshakecorruption | failed | flaky | failed, but not as peer-move-never-reached-us" 1
+attempts_case "two failed attempts that each show a listed signature are accepted" "$both" "$xt" failed '' \
+  "attempt 1: peer-move-never-reached-us: quiche-client-b3343f80e8af00001784df4e5e4c4627.sqlog" 0
+attempts_case "each attempt's own signature is named" "$both" "$xt" failed '' \
+  "attempt 2: peer-packets-lost-while-we-probed-on-time: quiche-client-7893e318b57de01a3a725eaba6620052.sqlog" 0
+attempts_case "a second attempt the signature does not show is a regression though the first shows it" "$move_only" "$xt" failed '' \
+  "| REGRESSION | our-client | xq | handshakecorruption | failed | flaky | failed in attempt 2, but not as peer-move-never-reached-us" 1
+attempts_case "a first attempt the signature does not show is a regression though the second shows it" "$move_only" "$xt" failed \
+  'e["tests"]["handshakecorruption"] = dict(t["retry"], retry=t)' \
+  "| REGRESSION | our-client | xq | handshakecorruption | failed | flaky | failed in attempt 1, but not as peer-move-never-reached-us" 1
+attempts_case "a failed retry with no evidence of it is a regression" "$both" "$xa" failed '' \
+  "| REGRESSION | our-client | xq | handshakecorruption | failed | flaky | no evidence of attempt 2 to check the any-of signature against" 1
+attempts_case "a retry that passed leaves the first attempt's failure as flaky" "$move_only" "$xt" succeeded '' \
+  "| flaky | our-client | xq | handshakecorruption | retried | flaky |" 0
+# The checked-in expectation for xquic's handshakecorruption accepts the two real response-lost connections and
+# nothing that is not the peer's move.
+real_cell() { # <name> <evidence file> <python on e and t> <row text>
+  rm -rf "$tmp/real" && mkdir "$tmp/real"
+  runner "$tmp/real/our-client__xquic.json" handshakecorruption:failed
+  python3 - "$2" "$3" "$tmp/real/our-client__xquic.evidence.json" <<'PY'
+import json, sys
+e = json.load(open(sys.argv[1]))
+t = e["tests"]["handshakecorruption"]
+exec(sys.argv[2])
+json.dump(e, open(sys.argv[3], "w"))
+PY
+  expect "$1" "$(python3 "$script" judge "$here/../../../test-harness/quic-interop/expectations.json" "$tmp/real")" "$4"
+}
+row="| flaky (signature) | our-client | xquic | handshakecorruption | failed | flaky |"
+reg="| REGRESSION | our-client | xquic | handshakecorruption | failed | flaky |"
+real_cell "the expectation accepts the first real connection" "$xa" '' "$row"
+real_cell "the expectation accepts the second real connection" "$xb" '' "$row"
+real_cell "the expectation rejects data of ours in flight" "$xa" 't["connections"][0]["bytes_in_flight_before_close"] = 1200' "$reg"
+real_cell "the expectation rejects a peer datagram that arrived after our last receipt" "$xb" 't["connections"][0]["wire"]["peer_delivered_after_last_rx"] = 1' "$reg"
+real_cell "the expectation rejects a client that never held HANDSHAKE_DONE nor a Handshake ACK" "$xa" 'c = t["connections"][0]; del c["handshake_done_rx_ms"]; c["rx_handshake_acks"] = 0' "$reg"
+real_cell "the expectation rejects the Finished-lost connection of the second attempt" "$xf" '' "$reg"
+
+# The extractor keeps the retry's own record beside the first attempt's, and nothing when there was none.
+python3 -I "$extract" "$tmp/logs2" our-client p "$tmp/ev-retry.json" "$tmp/logs2"
+expect_rc "the extractor reads a retry's logs" $? 0
+expect "the retry's record has the shape of the first attempt's" "$(python3 -c 'import json,sys; t=json.load(open(sys.argv[1]))["tests"]["handshake"]; r=t["retry"]; print(sorted(set(t)-{"retry"}) == sorted(r), len(r["connections"]) == len(t["connections"]), "retry" in r)' "$tmp/ev-retry.json")" "True True False"
+python3 -I "$extract" "$tmp/logs2" our-client p "$tmp/ev-noretry.json" "$tmp/no-such-retry-logs"
+expect "a test with no retry has no retry record" "$(python3 -c 'import json,sys; print(any("retry" in t for t in json.load(open(sys.argv[1]))["tests"].values()))' "$tmp/ev-noretry.json")" "False"
+python3 -I "$extract" "$tmp/logs2" our-client p "$tmp/ev-plain.json"
+expect "the four-argument form is unchanged" "$(python3 -c 'import json,sys; print(any("retry" in t for t in json.load(open(sys.argv[1]))["tests"].values()))' "$tmp/ev-plain.json")" "False"
+
 bad="$(python3 "$script" judge <(echo '{"our-client":{"p":{"handshakeloss":{"flaky":{"why":"x","signature":{"kind":"peer-packets-lost-while-we-probed-on-time","ended_by":"peer-gave-up","idle_s":30}}}}}}') "$tmp/ok" 2>&1 >/dev/null)"
 expect "peer-gave-up takes no idle_s" "$bad" "takes exactly ['ended_by']"
 bad="$(python3 "$script" judge <(echo '{"our-client":{"p":{"handshakeloss":{"flaky":{"why":"x","signature":{"kind":"peer-packets-lost-while-we-probed-on-time","ended_by":"whenever"}}}}}}') "$tmp/ok" 2>&1 >/dev/null)"
 expect "ended_by is a closed set" "$bad" "ended_by is one of ['our-idle-timeout', 'peer-gave-up', 'peer-closed']"
+
+# Run 45430954348, our client against kwik, rebind-port. Attempt 1: the transfer finished at the simulator's last
+# rebinding, our client closed with NO_ERROR from the new port, kwik answered that CONNECTION_CLOSE with a
+# PATH_CHALLENGE (its qlog: close received at 10384 ms, challenge sent at 10385 ms) and the runner failed the test
+# for a challenge without a response. Attempt 2: the rebinding dropped the 15 datagrams in flight to us, we had
+# nothing of ours in flight to send, and kwik retransmitted to the old port for 30 s until our idle timeout.
+rebind="$here/fixtures/quic-interop-rebind-kwik"
+unchallenged='{"kind":"peer-challenge-never-reached-our-open-connection"}'
+closed="$rebind/closed-before-the-challenge.evidence.json"
+check_kind "a challenge that came after our close" "$unchallenged" our-client "$(cat "$closed")" Matched
+check_kind "a challenge we received and did not answer is ours" "$unchallenged" our-client "$(sed 's/"path_responses_tx": 2/"path_responses_tx": 1/' "$closed")" NotMatched
+check_kind "a client that failed is not the signature" "$unchallenged" our-client "$(sed 's/"client": 0/"client": 1/' "$closed")" NotMatched
+check_kind "a close with an error is not the signature" "$unchallenged" our-client "$(sed 's/"code": 0,/"code": 10,/' "$closed")" NotMatched
+check_kind "a connection we never closed is not the signature" "$unchallenged" our-client "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); d["connections"][0]["local_closes"]=[]; print(json.dumps(d))' "$closed")" NotMatched
+check_kind "no unanswered challenge is not the signature" "$unchallenged" our-client "$(sed 's/"unanswered_path_challenges": 1/"unanswered_path_challenges": 0/' "$closed")" NotMatched
+check_kind "a request of ours left unfinished is not the signature" "$unchallenged" our-client "$(sed 's/"our_streams_unfinished": 0/"our_streams_unfinished": 1/' "$closed")" NotMatched
+stalled='{"kind":"peer-move-never-reached-us","ended_by":"our-idle-timeout","idle_s":30}'
+check_kind "a flight lost to the rebinding, then 30 s of silence" "$stalled" our-client "$(cat "$rebind/stalled-after-rebind.evidence.json")" Matched
+expect "kwik rebind-port allows the challenge after our close and a rebinding inside its handshake, not our silence" "$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["our-client"]["kwik"]["rebind-port"]["flaky"]["signature"]; print(sorted(x["kind"] for x in s["signatures"]))' "$here/../../../test-harness/quic-interop/expectations.json")" "['peer-challenge-never-reached-our-open-connection', 'peer-packets-lost-while-we-probed-on-time']"
+
+# Run 46834558231, our client against kwik, on a runner that answered every test more slowly than the passing run's
+# (kwik's first answer 240 ms after our first Initial there, 170 ms in run 46822512714): the simulator's first
+# rebinding (1 s after its own start) fell 249 to 336 ms after our first Initial, inside kwik's handshake, and kwik
+# sent its handshake flight and every re-send to our old address, which the simulator drops as an unknown binding.
+# rebind-addr, both attempts: kwik's first Initial reached us, nothing after it; rebind-port: the rebinding came just
+# before kwik's first answer, so nothing of kwik's ever reached us (its 14 datagrams all went to our old port). Our
+# client probed on time from the new address until its idle timeout.
+inside="$rebind/rebind-inside-handshake.evidence.json"
+before="$rebind/rebind-before-first-answer.evidence.json"
+check_kind "a rebinding inside the peer's handshake, its flight sent to our old address" "$probed" our-client "$(cat "$inside")" Matched
+check_kind "a rebinding before the peer's first answer, nothing of its reaching us" "$probed" our-client "$(cat "$before")" Matched
+never() { python3 -c 'import json,sys; t=json.load(open(sys.argv[1])); c=t["connections"][0]; exec(sys.argv[2]); print(json.dumps(t))' "$before" "$1"; }
+check_kind "a connection that never heard a peer that never sent to it is not the signature" "$probed" our-client "$(never 'c["wire"]["peer_sent_after_last_rx"] = 0')" NotMatched
+check_kind "a never-heard connection the captures do not tie to its 4-tuple is not the signature" "$probed" our-client "$(never 'del c["wire"]')" NotMatched
+check_kind "a never-heard connection that ended before its idle timeout is not the signature" "$probed" our-client "$(never 'c["end_ms"] = 29000.0')" NotMatched
+check_kind "a never-heard connection whose probe came late is not the signature" "$probed" our-client "$(never 'c["late_probes"] = 1')" NotMatched
+check_kind "a never-heard connection that closed itself is not the signature" "$probed" our-client "$(never 'c["local_closes"] = [{"space": "transport", "code": 0}]')" NotMatched
+check_kind "a never-heard connection with nothing of ours in flight is not the probing kind" "$probed" our-client "$(never 'c["bytes_in_flight_before_close"] = 0')" NotMatched
+check_kind "a never-heard connection is never the peer's move" "$stalled" our-client "$(cat "$before")" NotMatched
+expect "kwik rebind-addr allows a rebinding inside its handshake" "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["our-client"]["kwik"]["rebind-addr"]["flaky"]["signature"])' "$here/../../../test-harness/quic-interop/expectations.json")" "{'kind': 'peer-packets-lost-while-we-probed-on-time', 'ended_by': 'our-idle-timeout', 'idle_s': 30}"
+
+# Run 46800469127, our client against lsquic, rebind-addr: at the first address rebinding lsquic sent one
+# PATH_CHALLENGE (e4baa78cd2f81de2) to the new address; it is in the server-side capture and not in the client-side
+# one, and lsquic never repeated it. Our client probed from the new address while lsquic kept sending to the old one
+# until 9.8 s, when it validated the path our probe arrived on; we answered all six challenges that reached us, the
+# download finished, we closed with NO_ERROR and exited 0. The runner failed the test for the lost challenge alone.
+lost="$here/fixtures/quic-interop-rebind-lsquic/challenge-lost-before-us.evidence.json"
+lostkind='{"kind":"peer-challenge-lost-before-us"}'
+mutate() { python3 -c 'import json,sys; t=json.load(open(sys.argv[1])); exec(sys.argv[2]); print(json.dumps(t))' "$lost" "$1"; }
+check_kind "a challenge on the peer's side of the link that never reached ours" "$lostkind" our-client "$(cat "$lost")" Matched
+check_kind "the same failure is not the idle-timeout kind (the connection recovered and finished)" '{"kind":"peer-packets-lost-while-we-probed-on-time","ended_by":"our-idle-timeout","idle_s":30}' our-client "$(cat "$lost")" NotMatched
+check_kind "an unanswered challenge that reached us is ours" "$lostkind" our-client "$(mutate 't["wire_path_frames"]["challenges_reached_us"].append("e4baa78cd2f81de2")')" NotMatched
+check_kind "a challenge that reached us without our response is ours" "$lostkind" our-client "$(mutate 't["wire_path_frames"]["our_responses"].remove("c5d48ec938121895")')" NotMatched
+check_kind "a challenge the peer's side never shows is not lost by the simulator" "$lostkind" our-client "$(mutate 't["wire_path_frames"]["peer_sent_challenges"].remove("e4baa78cd2f81de2")')" NotMatched
+check_kind "no challenge reaching us at all is not the signature" "$lostkind" our-client "$(mutate 't["wire_path_frames"]["challenges_reached_us"] = []')" NotMatched
+check_kind "a client that failed is not the signature" "$lostkind" our-client "$(mutate 't["exits"]["client"] = 1')" NotMatched
+check_kind "a failed download check is not the signature" "$lostkind" our-client "$(mutate 't["runner"]["download_checks_failed"] = 1')" NotMatched
+check_kind "no decrypted captures (tshark absent) is not the signature" "$lostkind" our-client "$(mutate 'del t["wire_path_frames"]')" NotMatched
+check_kind "our server is not the signature's role" "$lostkind" our-server "$(cat "$lost")" NotMatched
+expect "lsquic rebind-addr allows the lost challenge and the stall it causes, nothing else" "$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["our-client"]["lsquic"]["rebind-addr"]["flaky"]["signature"]; print(sorted(x["kind"] for x in s["signatures"]))' "$here/../../../test-harness/quic-interop/expectations.json")" "['peer-challenge-lost-before-us', 'peer-packets-lost-while-we-probed-on-time']"
+
+# The extractor reads the runner's unanswered challenge data and download checks, and, through tshark, the path
+# frames on each side of the link (a stand-in tshark answers per capture).
+d5="$tmp/logs5/lsquic_ditchoom/rebind-addr"
+mkdir -p "$d5/sim" "$d5/client" "$tmp/fake-bin"
+: >"$d5/sim/trace_node_left.pcap"; : >"$d5/sim/trace_node_right.pcap"; : >"$d5/client/keys.log"
+{
+  printf "Check of downloaded files succeeded.\n"
+  printf "PATH_CHALLENGE without a PATH_RESPONSE: ['e4:ba:a7:8c:d2:f8:1d:e2']\n"
+  printf "Container exits: b'client exited with code 0'\n"
+} >"$d5/output.txt"
+cat >"$tmp/fake-bin/tshark" <<'SH'
+#!/bin/sh
+for a in "$@"; do case "$a" in
+  *trace_node_right.pcap) printf '193.167.100.100\te4baa78cd2f81de2\t\n193.167.100.100\tbb:25:af:2d:d8:75:1b:13\t\n193.167.0.71\t\tbb25af2dd8751b13\n' ;;
+  *trace_node_left.pcap) printf '193.167.100.100\tbb25af2dd8751b13\t\n193.167.0.100\t\tbb25af2dd8751b13\n' ;;
+esac; done
+SH
+chmod +x "$tmp/fake-bin/tshark"
+PATH="$tmp/fake-bin:$PATH" python3 -I "$extract" "$tmp/logs5" our-client lsquic "$tmp/ev5.json"
+ev="$(python3 -c 'import json,sys; t=json.load(open(sys.argv[1]))["tests"]["rebind-addr"]; print(t["runner"]["unanswered_path_challenge_data"], t["runner"]["download_checks_passed"], t["wire_path_frames"])' "$tmp/ev5.json")"
+expect "the extractor reads challenge data on each side of the link" "$ev" "['e4baa78cd2f81de2'] 1 {'challenges_reached_us': ['bb25af2dd8751b13'], 'our_responses': ['bb25af2dd8751b13'], 'peer_sent_challenges': ['bb25af2dd8751b13', 'e4baa78cd2f81de2']}"
+mkdir -p "$tmp/no-tshark"
+py="$(command -v python3)"
+PATH="$tmp/no-tshark" "$py" -I "$extract" "$tmp/logs5" our-client lsquic "$tmp/ev6.json"
+ev="$(python3 -c 'import json,sys; print("wire_path_frames" in json.load(open(sys.argv[1]))["tests"]["rebind-addr"])' "$tmp/ev6.json")"
+expect "without tshark the path frames are absent, never empty" "$ev" "False"
+
+# The extractor counts the challenges that reached our connection and the responses it sent, and the runner's
+# verdict on a challenge that got no response.
+d="$tmp/logs3/p_ditchoom/rebind-port"
+mkdir -p "$d/client/qlog"
+{
+  printf '{"time":10,"name":"quic:packet_received","data":{"header":{"packet_type":"1RTT"},"frames":[{"frame_type":"path_challenge"}]}}\n'
+  printf '{"time":11,"name":"quic:packet_sent","data":{"header":{"packet_type":"1RTT"},"frames":[{"frame_type":"path_response"}]}}\n'
+  printf '{"time":20,"name":"quic:packet_received","data":{"header":{"packet_type":"1RTT"},"frames":[{"frame_type":"path_challenge"},{"frame_type":"stream","stream_id":1}]}}\n'
+  printf '{"time":21,"name":"quic:packet_sent","data":{"header":{"packet_type":"1RTT"},"frames":[{"frame_type":"path_response"}]}}\n'
+  printf '{"time":30,"name":"quic:packet_sent","data":{"header":{"packet_type":"1RTT"},"frames":[{"frame_type":"connection_close","error_space":"transport","error_code":0}]}}\n'
+} >"$d/client/qlog/quiche-client-4.sqlog"
+printf "2026-11-24 16:14:55,150 PATH_CHALLENGE without a PATH_RESPONSE: ['ea:66:37:ec:24:d1:0e:f3']\nclient exited with code 0\n" >"$d/output.txt"
+python3 -I "$extract" "$tmp/logs3" our-client p "$tmp/ev3.json"
+expect_rc "the extractor reads a rebinding test" $? 0
+ev="$(python3 -c 'import json,sys; t=json.load(open(sys.argv[1]))["tests"]["rebind-port"]; c=t["connections"][0]; print(c["path_challenges_rx"], c["path_responses_tx"], t["runner"], t["exits"])' "$tmp/ev3.json")"
+expect "the extractor counts challenges, responses and the runner's unanswered challenge" "$ev" "2 2 {'unanswered_path_challenge_data': ['ea6637ec24d10ef3'], 'unanswered_path_challenges': 1} {'client': 0}"
+
+# The extractor reads, from the server-side capture, each new address the peer server sent to and whether its first
+# datagram there reached the client-side capture. Here the peer's first datagram to the rebound address is lost and
+# its second is delivered.
+d="$tmp/logs4/p_ditchoom/rebind-addr"
+mkdir -p "$d/sim"
+python3 - "$d/sim" <<'PY'
+import socket, struct, sys
+
+def capture(path, datagrams):
+    shb = struct.pack("<IIIHHq", 0x0A0D0D0A, 28, 0x1A2B3C4D, 1, 0, -1) + struct.pack("<I", 28)
+    idb = struct.pack("<IIHHI", 1, 20, 1, 0, 0) + struct.pack("<I", 20)
+    blocks = [shb, idb]
+    for at, (src, sport), (dst, dport), payload in datagrams:
+        udp = struct.pack(">HHHH", sport, dport, 8 + len(payload), 0) + payload
+        ip = struct.pack(">BBHHHBBH4s4s", 0x45, 0, 20 + len(udp), 0, 0, 64, 17, 0, socket.inet_aton(src), socket.inet_aton(dst))
+        frame = b"\0" * 12 + b"\x08\x00" + ip + udp
+        padded = frame + b"\0" * (-len(frame) % 4)
+        length = 32 + len(padded)
+        blocks.append(struct.pack("<IIIIIII", 6, length, 0, at >> 32, at & 0xFFFFFFFF, len(frame), len(frame)) + padded + struct.pack("<I", length))
+    with open(path, "wb") as f:
+        f.write(b"".join(blocks))
+
+server, client, rebound = ("193.167.100.100", 443), ("193.167.0.100", 1000), ("193.167.0.224", 2000)
+capture(f"{sys.argv[1]}/trace_node_right.pcap", [(1, server, client, b"\x40old"), (2, server, rebound, b"\x40challenge"), (3, server, rebound, b"\x40data")])
+capture(f"{sys.argv[1]}/trace_node_left.pcap", [(1, server, client, b"\x40old"), (4, server, client, b"\x40data")])
+PY
+python3 -I "$extract" "$tmp/logs4" our-client p "$tmp/ev4.json"
+expect_rc "the extractor reads both captures of a rebinding test" $? 0
+ev="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["tests"]["rebind-addr"]["peer_new_destinations"])' "$tmp/ev4.json")"
+expect "the extractor finds the peer's lost first datagram to the rebound address" "$ev" "[{'datagrams': 2, 'first_delivered': False, 'last_to': True, 'to': '193.167.0.224:2000'}]"
+
+# Run 46805783156, our client against xquic, rebind-addr, both attempts: at the first rebinding, inside xquic's slow
+# start, the simulator's full 25-packet queue drops xquic's first PATH_CHALLENGE to the new address (the server-side
+# capture has it, the client-side one does not); xquic challenges again 0.7 s later, our client answers that and
+# every other challenge, and the runner fails the test for the lost one. The passing run before it (46800469127) is
+# the negative: no unanswered challenge, every first datagram delivered.
+lost="$here/fixtures/quic-interop-new-path-challenge-lost"
+tonew='{"kind":"peer-challenge-to-new-address-lost"}'
+xq="$lost/xquic-rebind-addr.evidence.json"
+check_kind "the peer's first datagram to a rebound address lost" "$tonew" our-client "$(cat "$xq")" Matched
+check_kind "a passing rebinding is not the signature" "$tonew" our-client "$(cat "$lost/xquic-rebind-addr-passed.evidence.json")" NotMatched
+check_kind "a challenge we received and did not answer is ours" "$tonew" our-client "$(sed 's/"path_responses_tx": 6/"path_responses_tx": 5/' "$xq")" NotMatched
+check_kind "a client that failed is not the challenge-lost signature" "$tonew" our-client "$(sed 's/"client": 0/"client": 1/' "$xq")" NotMatched
+check_kind "a delivered first datagram is not the signature" "$tonew" our-client "$(sed 's/"first_delivered": false/"first_delivered": true/' "$xq")" NotMatched
+check_kind "the signature is about the peer server" "$tonew" our-server "$(cat "$xq")" NotMatched
+
+# Run 46834558231, our client against picoquic, rebind-port and rebind-addr: the first rebinding fell 369 and 381 ms
+# after our first Initial, inside picoquic's slow start (45 datagrams to us in the 25 ms before it; 17 in the passing
+# run 46822512714, where it fell at 558 and 599 ms), and the simulator's full 25-packet queue dropped picoquic's
+# PATH_CHALLENGE to the new address, sent 0.1 ms after our first datagram from it. picoquic validated the path with
+# later challenges, our client answered both that reached it, downloaded every file and exited 0. The passing run's
+# rebind-port is the negative.
+pq="$lost/picoquic-rebind-port.evidence.json"
+check_kind "picoquic's first datagram to a rebound port lost" "$tonew" our-client "$(cat "$pq")" Matched
+check_kind "picoquic's passing rebinding is not the signature" "$tonew" our-client "$(cat "$lost/picoquic-rebind-port-passed.evidence.json")" NotMatched
+check_kind "a picoquic challenge we received and did not answer is ours" "$tonew" our-client "$(sed 's/"path_responses_tx": 2/"path_responses_tx": 1/' "$pq")" NotMatched
+check_kind "a picoquic rebinding our client failed is not the signature" "$tonew" our-client "$(sed 's/"client": 0/"client": 1/' "$pq")" NotMatched
+for t in rebind-addr rebind-port; do
+  expect "picoquic $t expects its lost challenge" "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["our-client"]["picoquic"][sys.argv[2]]["flaky"]["signature"]["kind"])' "$here/../../../test-harness/quic-interop/expectations.json" "$t")" "peer-challenge-to-new-address-lost"
+done
+
+# Run 46805783156, our client against lsquic, our-client-migrating: four moves succeeded; at the fourth, lsquic's
+# PATH_CHALLENGE to our new port (its first datagram there) was lost in the simulator and never repeated, lsquic sent
+# one more datagram there (its PATH_RESPONSE) and kept sending to the old port, and our client idled out.
+ls="$lost/lsquic-migrating-transfer.evidence.json"
+stayed='{"kind":"peer-stayed-on-old-path-after-its-challenge-was-lost","idle_s":30}'
+check_kind "a peer that stayed on the old path after its challenge was lost" "$stayed" our-client-migrating "$(cat "$ls")" Matched
+check_kind "a delivered challenge is not the signature" "$stayed" our-client-migrating "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); d["peer_new_destinations"][-1]["first_delivered"]=True; print(json.dumps(d))' "$ls")" NotMatched
+check_kind "a peer that followed our move is not the signature" "$stayed" our-client-migrating "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); d["peer_new_destinations"][-1]["last_to"]=True; print(json.dumps(d))' "$ls")" NotMatched
+check_kind "a connection that did not idle out is not the signature" "$stayed" our-client-migrating "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); c=d["connections"][0]; c["end_ms"]=c["last_rx_ms"]+5000; print(json.dumps(d))' "$ls")" NotMatched
+expect "xquic rebind-addr expects its lost challenge" "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["our-client"]["xquic"]["rebind-addr"]["flaky"]["signature"]["kind"])' "$here/../../../test-harness/quic-interop/expectations.json")" "peer-challenge-to-new-address-lost"
+for t in transfer active-migration; do
+  expect "lsquic migrating $t allows its crash and its lost challenge" "$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["our-client-migrating"]["lsquic"][sys.argv[2]]["flaky"]["signature"]; print(sorted(x["kind"] for x in s["signatures"]))' "$here/../../../test-harness/quic-interop/expectations.json" "$t")" "['peer-process-died', 'peer-stayed-on-old-path-after-its-challenge-was-lost']"
+done
+
+# Run 46834558231, our client against haproxy, handshakecorruption: haproxy reset our request (final size 0), which it
+# received once and whole; its log shows its frontend reading GET /pink-full-mittens and its lighttpd backend closing
+# with no response, 6.0 s after the exchange before had closed (lighttpd closes a keep-alive connection idle 5 s). In
+# the same run's handshakeloss the one reset request came 5.36 s after the exchange before; the 45 answered ones came
+# at most 4.53 s after theirs.
+hb="$here/fixtures/quic-interop-haproxy-backend/handshakecorruption.evidence.json"
+idlekind='{"kind":"peer-backend-closed-idle-request","idle_s":5}'
+backend() { python3 -c 'import json,sys; t=json.load(open(sys.argv[1])); exec(sys.argv[2]); print(json.dumps(t))' "$hb" "$1"; }
+check_kind "a request the peer's backend closed under it after idling" "$idlekind" our-client "$(cat "$hb")" Matched
+check_kind "the duplicate kind does not explain a request sent once" '{"kind":"peer-reset-duplicated-request"}' our-client "$(cat "$hb")" NotMatched
+check_kind "a backend idle for less than idle_s is not the signature" "$idlekind" our-client "$(backend 't["peer_backend_unanswered"][0]["backend_idle_ms"] = 4530.0')" NotMatched
+check_kind "a backend close with no idle time known is not the signature" "$idlekind" our-client "$(backend 'del t["peer_backend_unanswered"][0]["backend_idle_ms"]')" NotMatched
+check_kind "a reset the peer's log does not account for is not the signature" "$idlekind" our-client "$(backend 't["peer_backend_unanswered"] = []')" NotMatched
+check_kind "more resets than backend closes is not the signature" "$idlekind" our-client "$(backend 't["connections"][0]["peer_resets"].append({"final_size": 0, "our_copies": 1, "stream_id": 4})')" NotMatched
+check_kind "a backend close with no reset is not the signature" "$idlekind" our-client "$(backend 'for c in t["connections"]: c["peer_resets"] = []')" NotMatched
+check_kind "a reset after part of the answer is not the signature" "$idlekind" our-client "$(backend 'for c in t["connections"]:
+    for r in c["peer_resets"]: r["final_size"] = 1024')" NotMatched
+check_kind "our server is not the signature's role" "$idlekind" our-server "$(cat "$hb")" NotMatched
+bad="$(python3 "$script" judge <(echo '{"our-client":{"p":{"handshakeloss":{"flaky":{"why":"x","signature":{"kind":"peer-backend-closed-idle-request"}}}}}}') "$tmp/ok" 2>&1 >/dev/null)"
+expect "the backend kind takes its idle_s" "$bad" "peer-backend-closed-idle-request takes exactly a positive integer idle_s"
+for t in handshakecorruption handshakeloss; do
+  expect "haproxy $t allows its backend's idle close" "$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["our-client"]["haproxy"][sys.argv[2]]["flaky"]["signature"]; print("peer-backend-closed-idle-request" in [x["kind"] for x in s["signatures"]])' "$here/../../../test-harness/quic-interop/expectations.json" "$t")" "True"
+done
+
+# The extractor reads, from a haproxy server's log, each request its backend closed with no response and how long the
+# backend had idled before it: a reply is not listed, and the first request has no idle time.
+d="$tmp/logs7/haproxy_ditchoom/handshakeloss"
+mkdir -p "$d/server"
+cat >"$d/server/log.txt" <<'LOG'
+<0>2026-12-02T07:56:20.000000+00:00 [00|quic|2|x.c:1] trace
+00000000:fe.clireq[fc80:ffffffff]: GET /first HTTP/1.0
+00000000:be.closed[ffff:0012]
+<0>2026-12-02T07:56:21.000000+00:00 [00|quic|2|x.c:1] trace
+00000001:fe.clireq[fc80:ffffffff]: GET /answered HTTP/1.0
+00000001:be.srvrep[fc80:0012]: HTTP/1.0 200 OK
+<0>2026-12-02T07:56:21.500000+00:00 [00|quic|2|x.c:1] trace
+00000001:be.closed[ffff:0012]
+<0>2026-12-02T07:56:26.860000+00:00 [00|quic|2|x.c:1] trace
+00000002:fe.clireq[fc80:ffffffff]: GET /dropped HTTP/1.0
+00000002:be.srvcls[ffff:0012]
+00000002:be.closed[ffff:0012]
+LOG
+python3 -I "$extract" "$tmp/logs7" our-client haproxy "$tmp/ev7.json"
+expect "the extractor lists the requests the peer's backend closed unanswered" "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["tests"]["handshakeloss"]["peer_backend_unanswered"])' "$tmp/ev7.json")" "[{'path': '/first'}, {'backend_idle_ms': 5360.0, 'path': '/dropped'}]"
+
+# neqo's zerortt against our server (2026-11-26): the client declares its own 0-RTT stream data lost about 5 ms
+# after sending it, before any ACK can arrive, and re-sends it in 1-RTT, so the runner fails it for sending too
+# much there. The fixtures are the real failing run trimmed to the relevant lines; the two negatives change one
+# fact each (no early Lost line; a 0-RTT packet our server dropped), and both still carry the runner's symptom.
+zr="$here/fixtures/quic-interop-zerortt-neqo"
+zrkind='{"kind":"peer-resent-0rtt-it-declared-lost"}'
+for v in failing no-early-lost server-dropped-0rtt; do
+  python3 -I "$extract" "$zr/$v/logs" our-server neqo "$tmp/zr-$v.json"
+  expect_rc "the extractor reads the zerortt $v capture" $? 0
+done
+ev="$(python3 -c 'import json,sys; t=json.load(open(sys.argv[1]))["tests"]["zerortt"]; c=t["connections"][0]; print(t["runner"], t["peer_resumed_connections"], c["rx_0rtt_packets"], c["dropped_0rtt_packets"])' "$tmp/zr-failing.json")"
+expect "the extractor reads the runner's verdict, the client's losses before its first ACK and our 0-RTT receipts" "$ev" "{'one_rtt_overrun': True} [{'connection': '58028b24b8e2d20c', 'lost_stream_before_first_ack': 6}] 2 0"
+ev="$(python3 -c 'import json,sys; t=json.load(open(sys.argv[1]))["tests"]["zerortt"]; print(t["runner"], t["peer_resumed_connections"], t["connections"][0]["dropped_0rtt_packets"])' "$tmp/zr-no-early-lost.json")"
+expect "no Lost line means none before the first ACK" "$ev" "{'one_rtt_overrun': True} [{'connection': '58028b24b8e2d20c', 'lost_stream_before_first_ack': 0}] 0"
+ev="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["tests"]["zerortt"]["connections"][0]["dropped_0rtt_packets"])' "$tmp/zr-server-dropped-0rtt.json")"
+expect "the extractor counts the 0-RTT packet our server dropped" "$ev" "1"
+zr_case() { # <name> <fixture> <expected>
+  expect "$1" "$(python3 - "$script" "$zrkind" "$tmp/zr-$2.json" "$1" <<'PY'
+import importlib.util, json, sys
+spec = importlib.util.spec_from_file_location("gate", sys.argv[1])
+gate = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(gate)
+raw = json.loads(sys.argv[2])
+kind = raw.pop("kind")
+test = json.load(open(sys.argv[3]))["tests"]["zerortt"]
+print(f"{sys.argv[4]}: {type(gate.SIGNATURES[kind](raw).match(test, 'client')).__name__}")
+PY
+)" "$1: $3"
+}
+zr_case "a client that re-sent 0-RTT data it declared lost, with every 0-RTT packet received" failing Matched
+zr_case "a runner failure with no early Lost line is not the signature" no-early-lost NotMatched
+zr_case "a 0-RTT packet our server dropped is not the signature" server-dropped-0rtt NotMatched
+# The checked-in expectation: a matching failure and a pass are green, any other failure is red.
+python3 - "$here/../../../test-harness/quic-interop/expectations.json" "$tmp/zr-exp.json" <<'PY'
+import json, sys
+entry = json.load(open(sys.argv[1]))["our-server"]["neqo"]["zerortt"]
+json.dump({"our-server": {"neqo": {"zerortt": entry}}}, open(sys.argv[2], "w"))
+PY
+mkdir "$tmp/zr"
+runner "$tmp/zr/our-server__neqo.json" zerortt:failed
+cp "$tmp/zr-failing.json" "$tmp/zr/our-server__neqo.evidence.json"
+out="$(python3 "$script" judge "$tmp/zr-exp.json" "$tmp/zr" --stale=fail)"
+expect_rc "the checked-in zerortt expectation keeps the matching failure green" $? 0
+expect "the matching failure is shown as a proven flaky" "$out" "| flaky (signature) | our-server | neqo | zerortt | failed | flaky |"
+runner "$tmp/zr/our-server__neqo.json" zerortt:succeeded
+out="$(python3 "$script" judge "$tmp/zr-exp.json" "$tmp/zr" --stale=fail)"
+expect_rc "the checked-in zerortt expectation keeps a pass green" $? 0
+runner "$tmp/zr/our-server__neqo.json" zerortt:failed
+for v in no-early-lost server-dropped-0rtt; do
+  cp "$tmp/zr-$v.json" "$tmp/zr/our-server__neqo.evidence.json"
+  out="$(python3 "$script" judge "$tmp/zr-exp.json" "$tmp/zr" --stale=fail)"
+  expect_rc "a zerortt failure shown as $v fails the gate" $? 1
+  expect "a zerortt failure shown as $v is a regression" "$out" "| REGRESSION | our-server | neqo | zerortt | failed | flaky | failed, but not as peer-resent-0rtt-it-declared-lost"
+done
+
+# keyupdate: the peer's client starts key updates against our server, a non-gating cell until a run measures it
+# (an unproven flaky entry accepts either outcome); as a client our endpoint answers unsupported (quiche never starts
+# an update). The checked-in expectations carry both for every peer.
+mkdir "$tmp/ku"
+printf '%s' '{"our-client": {"peer": {"handshake": "pass", "keyupdate": "unsupported"}}, "our-server": {"peer": {"handshake": "pass", "keyupdate": {"flaky": "unproven: not yet measured"}}}}' >"$tmp/ku-exp.json"
+runner "$tmp/ku/our-client__peer.json" handshake:succeeded keyupdate:unsupported
+runner "$tmp/ku/our-server__peer.json" handshake:succeeded keyupdate:failed
+out="$(python3 "$script" judge "$tmp/ku-exp.json" "$tmp/ku" --stale=fail)"
+expect_rc "a failing keyupdate cell does not gate" $? 0
+expect "a failing keyupdate cell is shown as flaky" "$out" "| flaky (unproven) | our-server | peer | keyupdate | failed | flaky |"
+runner "$tmp/ku/our-server__peer.json" handshake:succeeded keyupdate:succeeded
+out="$(python3 "$script" judge "$tmp/ku-exp.json" "$tmp/ku" --stale=fail)"
+expect_rc "a passing keyupdate cell does not gate" $? 0
+runner "$tmp/ku/our-server__peer.json" handshake:failed keyupdate:failed
+out="$(python3 "$script" judge "$tmp/ku-exp.json" "$tmp/ku")"
+expect_rc "keyupdate flakiness does not excuse a failing handshake" $? 1
+checked_in="$here/../../../test-harness/quic-interop/expectations.json"
+for dir in our-client our-server; do
+  jq -e --arg d "$dir" '.[$d] | to_entries | all(.value | has("keyupdate"))' "$checked_in" >/dev/null
+  expect_rc "every checked-in $dir peer carries a keyupdate expectation" $? 0
+done
 
 echo "quic-interop-gate: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

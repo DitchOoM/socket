@@ -90,7 +90,7 @@ class RecvSendInfoReleaseTest {
         val addresses = mutableListOf<Long>()
         repeat(CYCLES) { i ->
             // A distinct peer per cycle, matching the per-connection / per-peer-source-address shape
-            // the driver and SharedQuicheServer actually allocate with.
+            // the core allocates with.
             val from = InetSocketAddress("127.0.0.1", 40000 + i).toNativeSockAddr(bufferFactory)
             val to = InetSocketAddress("127.0.0.1", 50000 + i).toNativeSockAddr(bufferFactory)
             try {

@@ -281,7 +281,7 @@ interface QuicheApi {
 
     /**
      * Send one datagram from [buf]. Returns the number of bytes written (== [bufLen] on success),
-     * or a negative quiche error code ([QuicheDriver.QUICHE_ERR_DONE] when the send queue is full).
+     * or a negative quiche error code (`QUICHE_ERR_DONE` when the send queue is full).
      */
     fun connDgramSend(
         conn: QuicheConn,
@@ -311,31 +311,33 @@ interface QuicheApi {
     ): StreamRecvStep = StreamRecvStep.of(connDgramRecv(conn, buf, bufLen))
 
     /**
-     * [connDgramMaxWritableLen] as a primitive: the bytes one datagram may carry now, or [NO_DATAGRAM_ROOM] when
-     * datagrams cannot be sent.
+     * The payload one [connDgramSend] can carry on the current path, or [NO_DATAGRAM_ROOM] when datagrams cannot be
+     * sent: datagrams are off locally, or the peer never advertised `max_datagram_frame_size`. (Wraps
+     * `dgram_max_writable_len`.)
      */
-    fun connDgramMaxWritableBytes(conn: QuicheConn): Int =
-        when (val max = connDgramMaxWritableLen(conn)) {
-            is MaxDatagramSize.Bytes -> max.bytes
-            is MaxDatagramSize.Unavailable -> NO_DATAGRAM_ROOM
-        }
+    fun connDgramMaxWritableBytes(conn: QuicheConn): Int
+
+    /**
+     * Drops every datagram quiche's send queue holds, none of which is sent; returns how many. (Wraps
+     * `dgram_send_queue_len` and `dgram_purge_outgoing`.)
+     */
+    fun connDgramPurgeOutgoing(conn: QuicheConn): Int
+
+    /** The datagrams quiche's send queue holds, not yet written into a packet. (Wraps `dgram_send_queue_len`.) */
+    fun connDgramSendQueueLen(conn: QuicheConn): Int
+
+    /** The datagrams quiche's receive queue holds, not yet read. (Wraps `dgram_recv_queue_len`.) */
+    fun connDgramRecvQueueLen(conn: QuicheConn): Int
 
     /** True when at least one datagram is queued for receive. (Wraps `dgram_recv_front_len`.) */
     fun hasReadableDgram(conn: QuicheConn): Boolean
-
-    /**
-     * Maximum payload one [connDgramSend] can carry on the current path, as a [MaxDatagramSize]:
-     * [MaxDatagramSize.Bytes] when sendable, or [MaxDatagramSize.Unavailable] when the peer never
-     * advertised `max_datagram_frame_size`. Backends normalize quiche's negative/none into the sealed type.
-     */
-    fun connDgramMaxWritableLen(conn: QuicheConn): MaxDatagramSize
 
     fun connIsEstablished(conn: QuicheConn): Boolean
 
     /**
      * Whether the handshake is confirmed (RFC 9001 §4.1.2; `quiche_conn_is_handshake_confirmed`, a
-     * patched-in export). A server confirms when it completes; a client when HANDSHAKE_DONE arrives, one
-     * round trip after [connIsEstablished] turns true.
+     * patched-in export). A server confirms when it completes; a client when HANDSHAKE_DONE arrives or the
+     * server acknowledges one of its 1-RTT packets, one round trip after [connIsEstablished] turns true.
      */
     fun connIsHandshakeConfirmed(conn: QuicheConn): Boolean
 
@@ -437,6 +439,13 @@ interface QuicheApi {
     fun connEarlyDataReason(conn: QuicheConn): Int
 
     /**
+     * A client whose server rejects its 0-RTT keeps none of it: its packets in flight are discarded and every stream it
+     * opened is forgotten, for the caller to replay (`quiche_conn_reset_streams_on_early_data_reject`, a patched-in
+     * export). Before the first send.
+     */
+    fun connResetStreamsOnEarlyDataReject(conn: QuicheConn)
+
+    /**
      * Whether any stream still has data, or a FIN, this endpoint wrote and the peer has not acknowledged
      * (`quiche_conn_stream_data_unacknowledged`, a patched-in export). A send side the peer stopped, or
      * this endpoint shut down, owes nothing. What a graceful close waits for.
@@ -448,38 +457,10 @@ interface QuicheApi {
      * space (`quiche_conn_recv_gaps`, a patched-in export): a loss or a reorder, RFC 9000 §13.2.1's
      * immediate-ACK trigger. A gap of one is not counted: quiche itself skips single numbers. Monotonic over the connection's life, over all packet-number
      * spaces. The receive-side loss evidence [connLossEvidence] cannot give: that counts packets this
-     * endpoint sent. Read once per loop turn by [AckCadenceMemory], so every backend answers without
+     * endpoint sent. Read once per loop turn by the ACK hold (`AckHoldReads`), so every backend answers without
      * allocating. **No default**, like [connLossEvidence]. Same threading contract as [connStats].
      */
     fun connRecvGaps(conn: QuicheConn): Long
-
-    /**
-     * Pin libquiche's internal clock for the **calling thread** to [nanos] — a monotonic reading in
-     * nanoseconds from libquiche's fixed per-process anchor (RFC §6.1 caller-clock patch). While set,
-     * every internal `Instant::now()` in the patched libquiche (loss/PTO/RTT/pacing/congestion — 72
-     * sites) returns this virtual instant instead of the real wall clock, making QUIC Tier-A simulation
-     * bit-exact. The value is thread-local: quiche is single-threaded per connection in our usage, so
-     * the driver pushes it in the same synchronous frame as each connection call ([CallerClockQuicheApi]).
-     *
-     * Simulation-only. Production never calls this — [RealDriverClock] reports [DriverTime.Real], so the
-     * syncing decorator is never installed and libquiche keeps its own wall clock (zero cost, no
-     * behaviour change). Requires the caller-clock source patch applied by the build (marker-guarded in
-     * `build.gradle.kts`); on an unpatched libquiche the underlying C symbol would be absent.
-     *
-     * The interface default is a **no-op**: a Tier-A sim over a *test-double* [QuicheApi] models time in
-     * Kotlin and has no libquiche clock to pin, and only the four real backends (FFM, JNI/Android,
-     * cinterop apple + linux) — which override this — reach the patched C symbol. This mirrors the
-     * default-for-test-doubles convention already used by [connStats]/[connPeerError]/[connSetQlogPath].
-     */
-    fun setThreadVirtualTimeNanos(nanos: Long) {}
-
-    /**
-     * Release the calling thread's virtual-clock pin set by [setThreadVirtualTimeNanos], restoring the
-     * real wall clock for subsequent internal `Instant::now()` reads on this thread. Called when a
-     * simulated connection closes so a pooled OS thread never leaks virtual time into later work.
-     * Default no-op for the same reason as [setThreadVirtualTimeNanos]; overridden by the real backends.
-     */
-    fun clearThreadVirtualTime() {}
 
     /**
      * Returns the timeout duration until the next quiche timer fires, or `null` if no timeout is set.
@@ -545,7 +526,7 @@ interface QuicheApi {
      *   re-allocate [buf] to at least `N` bytes and call again (snprintf-style two-pass read).
      *
      * The DER lives in quiche-owned memory valid only for [conn]'s lifetime, so it is copied out here.
-     * quiche is single-threaded — call this only from the driver loop (via [QuicheCmd.PeerCert]).
+     * quiche is single-threaded — call this only from the connection's turn.
      */
     fun connPeerCert(
         conn: QuicheConn,
@@ -558,7 +539,7 @@ interface QuicheApi {
      * 0 = the leaf, then intermediates in the order sent) into the native buffer at [buf]. Same
      * snprintf-style contract as [connPeerCert]; `0` also means [index] is past the end of the chain.
      *
-     * quiche is single-threaded — call this only from the driver loop (via [QuicheCmd.PeerCert]).
+     * quiche is single-threaded — call this only from the connection's turn.
      */
     fun connPeerCertChainAt(
         conn: QuicheConn,
@@ -621,14 +602,25 @@ interface QuicheApi {
      * C API's `is_app` flag + numeric code into the sealed hierarchy — application closes (frame 0x1d) →
      * [QuicError.ApplicationError]; transport closes (frame 0x1c) → [QuicError.fromTransportCode] (which
      * folds the 0x100..0x1ff range into [QuicError.CryptoError]). No stringly errors: the wire code
-     * becomes an exhaustive [QuicError]. Used to populate [QuicConnectionState.Closed.reason] so a remote
-     * close surfaces its real reason instead of [QuicError.NoError].
+     * becomes an exhaustive [QuicError], so a remote close surfaces its real reason instead of
+     * [QuicError.NoError].
      *
      * quiche is single-threaded — call only from the driver loop. Bound on every real backend (FFM,
      * JNI/Android, cinterop); the interface default returns `null` only for test doubles that don't model
      * a close reason.
      */
     fun connPeerError(conn: QuicheConn): QuicError? = null
+
+    /**
+     * What the peer's CONNECTION_CLOSE said: its error, the frame it blamed (a transport close only) and the length of its reason phrase, whose
+     * first [reasonCapacity] bytes are copied to [reasonOut]. Reads `quiche_conn_peer_error` and the patched-in
+     * `quiche_conn_peer_close_frame_type`. Call only from the driver loop.
+     */
+    fun connPeerClose(
+        conn: QuicheConn,
+        reasonOut: Long,
+        reasonCapacity: Int,
+    ): QuichePeerClose
 
     /**
      * Our local CONNECTION_CLOSE reason as a typed [QuicError], or `null` if we have not closed locally.
@@ -644,13 +636,13 @@ interface QuicheApi {
      * Connection-level statistics (`quiche_conn_stats`) as a typed [QuicConnStats], or `null` on a
      * backend that has not bound the stats FFI (the interface default — test doubles and not-yet-wired
      * backends are automatically fine, per RFC_DETERMINISTIC_SIMULATION.md §5.1 item 5). Bound on FFM,
-     * JNI/Android, and cinterop (apple + linux). quiche is single-threaded — call only from the driver
-     * loop (drivers route through [QuicheCmd.Stats] / the recorder's timer-wake poll).
+     * JNI/Android, and cinterop (apple + linux). quiche is single-threaded — call only from the connection's
+     * turn.
      */
     fun connStats(conn: QuicheConn): QuicConnStats? = null
 
     /**
-     * What the loop's ACK cadence reads once per turn ([AckCadenceMemory]): the connection's `lost`
+     * What the loop's ACK cadence reads once per turn (`AckHoldReads`): the connection's `lost`
      * plus `retrans` counters from `quiche_conn_stats`, summed over every path, or 0 on a backend that has
      * not bound the stats FFI. The same numbers as [connStats], but answered without building a
      * [QuicConnStats], because this runs on the receive hot path: JNI and FFM read a per-thread scratch,
@@ -692,9 +684,8 @@ interface QuicheApi {
      * (`quiche_conn_set_qlog_path`); [title] and [desc] populate the qlog's `title`/`description`
      * header fields. Returns `true` if qlog was enabled.
      *
-     * Diagnostics only: [QuicheDriver] calls this once per connection — when its capture names a
-     * [com.ditchoom.socket.quic.trace.QlogTarget.File] or `QUIC_QLOG_DIR` is set — on the driver
-     * coroutine right after the connection is created (quiche is single-threaded — it must not be called
+     * Diagnostics only: the core calls this once per connection — when its capture names a
+     * [com.ditchoom.socket.quic.trace.QlogTarget.File] or `QUIC_QLOG_DIR` is set — on the connection's turn right after the connection is created (quiche is single-threaded — it must not be called
      * concurrently with the driver loop). One `.sqlog` file per connection: quiche opens [path] with
      * `create_new`, so a path already on disk is refused (`false`) rather than appended to or overwritten.
      * The interface default is a no-op returning `false`, so test doubles need not implement it; every
@@ -873,6 +864,12 @@ interface QuicheApi {
      * Defaults to 0 — the [connStats]/[connPeerError] default-for-test-doubles convention.
      */
     fun connActiveScids(conn: QuicheConn): Int = 0
+
+    /**
+     * What a client's push-out of its own source ids is decided on, read from quiche (`quiche_conn_socket_own_ids`, a
+     * patched-in export): see [OwnIdFacts]. Defaults to [OwnIdFacts.UNKNOWN], which pushes nothing.
+     */
+    fun connOwnIds(conn: QuicheConn): OwnIdFacts = OwnIdFacts.UNKNOWN
 
     /**
      * Copy quiche's **current** source connection IDs into [out], returning how many were yielded.
@@ -1100,7 +1097,37 @@ interface QuicheApi {
             if (stats.active) return stats.rtt.inWholeNanoseconds
         }
     }
+
+    /**
+     * The connection's active path as one Long: its index in quiche's path table in the top 16 bits and its
+     * `total_pto_count` in the low 48 ([activePathProbesOf]), or [NO_ACTIVE_PATH] when no path is active. The real
+     * backends allocate nothing; this default, for test doubles, reads [connPathStats]. Same threading contract as
+     * [connStats].
+     */
+    fun connActivePathProbes(conn: QuicheConn): Long {
+        var index = 0L
+        while (true) {
+            val stats = connPathStats(conn, index) ?: return NO_ACTIVE_PATH
+            if (stats.active) return activePathProbesOf(index, stats.totalPtoCount)
+            index++
+        }
+    }
 }
+
+/** What [QuicheApi.connActivePathProbes] answers when no path is active. */
+internal const val NO_ACTIVE_PATH = -1L
+
+/** The low 48 bits of [QuicheApi.connActivePathProbes]: the active path's PTO expiries. */
+internal const val ACTIVE_PATH_PROBES_MASK = 0xFFFF_FFFF_FFFFL
+
+/** The shift that puts the active path's index in the top 16 bits of [QuicheApi.connActivePathProbes]. */
+internal const val ACTIVE_PATH_INDEX_SHIFT = 48
+
+/** [QuicheApi.connActivePathProbes]'s packing of the active path at [index] with [probes] PTO expiries. */
+internal fun activePathProbesOf(
+    index: Long,
+    probes: Long,
+): Long = (index shl ACTIVE_PATH_INDEX_SHIFT) or (probes and ACTIVE_PATH_PROBES_MASK)
 
 /** What [QuicheApi.connActivePathRttNanos] answers when the connection has no active path. */
 const val NO_RTT_NANOS = -1L
@@ -1121,3 +1148,22 @@ const val NO_DATAGRAM_ROOM = -1
  */
 
 const val RETIRED_SCID_SLOT_BYTES = 1 + QUIC_MAX_CONN_ID_LEN
+
+/** What [QuicheApi.connPeerClose] read of the peer's CONNECTION_CLOSE. */
+sealed interface QuichePeerClose {
+    /** The peer has not closed the connection. */
+    data object NotClosed : QuichePeerClose
+
+    /** The peer closed with a transport [error] (type 0x1c), blaming [frame], with a reason phrase [reasonLength] bytes long. */
+    data class Transport(
+        val error: QuicTransportError,
+        val frame: QuicCloseFrameType,
+        val reasonLength: Int,
+    ) : QuichePeerClose
+
+    /** The peer closed with an application [code] (type 0x1d), with a reason phrase [reasonLength] bytes long. */
+    data class Application(
+        val code: QuicAppErrorCode,
+        val reasonLength: Int,
+    ) : QuichePeerClose
+}

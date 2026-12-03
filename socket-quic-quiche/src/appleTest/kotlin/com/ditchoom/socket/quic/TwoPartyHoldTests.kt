@@ -1,9 +1,9 @@
 package com.ditchoom.socket.quic
 
+import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlin.concurrent.AtomicInt
 import kotlin.test.Test
@@ -28,7 +28,7 @@ class TwoPartyHoldTests {
 
     @Test
     fun twoPartiesLettingGoAtOnceReleaseExactlyOnce() =
-        runTest {
+        recordedTest {
             withContext(Dispatchers.Default) {
                 repeat(20_000) {
                     val released = AtomicInt(0)

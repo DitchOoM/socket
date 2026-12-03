@@ -4,7 +4,7 @@ package com.ditchoom.socket.quic
  * Apple K/Native member of [QuicDatagramTestSuite] — the Apple counterpart of [JvmQuicDatagramTests],
  * [LinuxQuicDatagramTests] and `AndroidQuicDatagramTests` (issue #289). Before this, `appleTest` held no
  * member of any shared `Quic*TestSuite` at all, so the RFC 9221 datagram round-trip — and the Apple
- * client's `DriverDatagramAdapter` under it — had never been executed on macOS or iOS.
+ * client's datagram path under it — had never been executed on macOS or iOS.
  *
  * The suite bodies are entirely backend-neutral, so there is nothing Apple-specific to assert beyond the
  * wiring: cert resolution comes from the shared [AppleTestCerts], which materializes the embedded PEM

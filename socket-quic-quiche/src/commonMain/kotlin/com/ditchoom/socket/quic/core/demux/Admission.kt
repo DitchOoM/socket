@@ -6,6 +6,7 @@ import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.QuicheConn
 import com.ditchoom.socket.quic.ReplySource
 import com.ditchoom.socket.quic.SendTarget
+import com.ditchoom.socket.quic.SystemEntropy
 import com.ditchoom.socket.quic.core.conn.ConnAddress
 import com.ditchoom.socket.quic.core.life.QuicheConnRef
 import com.ditchoom.socket.quic.core.life.SpareId
@@ -17,7 +18,6 @@ import com.ditchoom.socket.quic.core.pool.MemoryHold
 import com.ditchoom.socket.quic.core.udp.ArrivedOn
 import com.ditchoom.socket.quic.core.udp.NativeBytes
 import com.ditchoom.socket.quic.core.udp.SockAddr
-import kotlin.random.Random
 
 /** Whether an admission chunk left Initials that this pass may still start. */
 internal enum class Admitted { Done, More }
@@ -57,10 +57,12 @@ internal class Admission(
     private val api: QuicheApi,
     private val bounds: AdmissionBounds,
     val backlog: InitialBacklog,
+    /** The 0-RTT that came with the held Initials. */
+    val early: EarlyHold,
     private val parts: ServerParts,
     private val hooks: ServerHooks,
-    private val hold: MemoryHold,
-    private val random: Random,
+    private val hold: MemoryHold<*>,
+    private val random: SystemEntropy,
     private val counts: ServerCounts,
 ) {
     /** Handshakes begun and not finished; any thread that is inside one of them counts it down. */
@@ -80,8 +82,12 @@ internal class Admission(
     /** A fresh random id and reset token for an accepted connection to hand its peer. */
     fun spareId(): SpareId = SpareId(random.nextLong(), random.nextLong(), random.nextLong(), random.nextLong())
 
-    /** Holds the Initial at [datagram] for the next admission chunk, or drops it when a bound is reached. */
+    /**
+     * Holds the Initial at [datagram], whose destination id is [cid], for the next admission chunk, or drops it when a
+     * bound is reached. A held Initial's 0-RTT may wait with it ([early]).
+     */
     fun hold(
+        cid: CidRead,
         datagram: NativeBytes,
         length: Int,
         from: PathKey,
@@ -89,10 +95,24 @@ internal class Admission(
     ) {
         if (full()) return counts.admissionDropped()
         when (backlog.hold(datagram, length, from, to)) {
-            Held.Yes -> counts.backlogHeld()
+            Held.Yes -> counts.backlogHeld().also { early.expect(cid) }
             Held.Full -> counts.backlogDropped()
         }
     }
+
+    /** Holds 0-RTT for no connection with the held Initial its id names; drops it as unknown otherwise. */
+    fun holdEarly(
+        cid: CidRead,
+        datagram: NativeBytes,
+        length: Int,
+        from: PathKey,
+    ) = when (early.hold(cid, datagram, length, from)) {
+        EarlyHeld.Yes -> Unit
+        EarlyHeld.No -> counts.unknownDropped()
+    }
+
+    /** A held Initial whose id is [cid] left the backlog: the 0-RTT it held and nothing took is dropped. */
+    fun settled(cid: CidRead) = repeat(early.settle(cid)) { counts.unknownDropped() }
 
     fun chunkBegins() {
         chunkEnd = minOf(bounds.perPass, startedThisPass + CHUNK)
@@ -102,7 +122,10 @@ internal class Admission(
     fun mayTakeMore(): Boolean = backlog.size > 0 && startedThisPass < chunkEnd && !full()
 
     /** After a chunk: whether this pass may still start more. */
-    fun afterChunk(): Admitted = if (backlog.size > 0 && startedThisPass < bounds.perPass && !full()) Admitted.More else Admitted.Done
+    fun afterChunk(): Admitted {
+        if (backlog.size == 0) repeat(early.clear()) { counts.unknownDropped() }
+        return if (backlog.size > 0 && startedThisPass < bounds.perPass && !full()) Admitted.More else Admitted.Done
+    }
 
     /** Whether held Initials wait for a later pass that may start them: this pass's count or receive time ran out. */
     fun owesPass(): Boolean = backlog.size > 0 && !full()

@@ -3,6 +3,8 @@ package com.ditchoom.socket.http3
 import com.ditchoom.socket.quic.PeerCertificateChain
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.ServerCertVerifier
+import com.ditchoom.socket.quic.Tracing
+import com.ditchoom.socket.testkit.flight.recordedTest
 import com.ditchoom.socket.testkit.trace.TraceEvent
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -12,7 +14,6 @@ import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.CoroutineContext
 import kotlin.test.Test
@@ -26,7 +27,7 @@ import kotlin.time.Duration.Companion.seconds
 class PublicEndpointAttemptTests {
     @Test
     fun aFinishedExchangeIsDoneWithItsValue() =
-        runTest {
+        recordedTest {
             withContext(Dispatchers.Default) {
                 val outcome =
                     PublicEndpointAttempt.run("e", 5.seconds) {
@@ -40,7 +41,7 @@ class PublicEndpointAttemptTests {
 
     @Test
     fun aFailedPhaseIsUnreachableAndNamesThePhase() =
-        runTest {
+        recordedTest {
             withContext(Dispatchers.Default) {
                 val outcome =
                     PublicEndpointAttempt.run("e", 5.seconds) {
@@ -54,7 +55,7 @@ class PublicEndpointAttemptTests {
 
     @Test
     fun aStallThatHonoursCancellationIsUnreachableAndNamesThePhase() =
-        runTest {
+        recordedTest {
             withContext(Dispatchers.Default) {
                 val outcome =
                     PublicEndpointAttempt.run("e", 100.milliseconds, cancelGrace = 5.seconds) {
@@ -68,7 +69,7 @@ class PublicEndpointAttemptTests {
 
     @Test
     fun anAttemptWhosePoolIsBusyStillNamesThePhaseItStalledIn() =
-        runTest {
+        recordedTest {
             withContext(Dispatchers.Default) {
                 val outcome =
                     PublicEndpointAttempt.run("e", 100.milliseconds, cancelGrace = 5.seconds, dispatcher = LateDispatcher) {
@@ -95,7 +96,7 @@ class PublicEndpointAttemptTests {
 
     @Test
     fun aStallThatIgnoresCancellationIsCalledOut() =
-        runTest {
+        recordedTest {
             withContext(Dispatchers.Default) {
                 val outcome =
                     PublicEndpointAttempt.run("e", 100.milliseconds, cancelGrace = 200.milliseconds) {
@@ -115,13 +116,16 @@ class PublicEndpointAttemptTests {
      */
     @Test
     fun aStalledHandshakeNamesTheWaitItWasIn() =
-        runTest {
+        recordedTest {
             withContext(Dispatchers.Default) {
                 suspend fun stalledAfter(events: List<TraceEvent>): String {
                     val outcome =
                         PublicEndpointAttempt.run("e", 200.milliseconds, cancelGrace = 5.seconds) {
                             enter("handshake")
-                            val sink = observing(QuicOptions(alpnProtocols = listOf("h3"))).trace!!.captureFor().sink
+                            val sink =
+                                assertIs<Tracing.Captured>(
+                                    observing(QuicOptions(alpnProtocols = listOf("h3"))).trace,
+                                ).capture.captureFor().sink
                             events.forEach { sink.emit(it) }
                             awaitCancellation()
                         }
@@ -129,7 +133,7 @@ class PublicEndpointAttemptTests {
                 }
                 val out = TraceEvent.DgramOut(1.milliseconds, 1200, null, "")
                 val inbound = TraceEvent.DgramIn(2.milliseconds, 1200, null, "")
-                val established = TraceEvent.State(3.milliseconds, "com.ditchoom.socket.quic.QuicConnectionState.Established", null)
+                val established = TraceEvent.State(3.milliseconds, "com.ditchoom.socket.quic.core.edge.ConnectionPhase.Established", null)
 
                 assertTrue("no datagram recorded" in stalledAfter(emptyList()))
                 assertTrue("2 datagram(s) sent and none received" in stalledAfter(listOf(out, out)))
@@ -140,7 +144,7 @@ class PublicEndpointAttemptTests {
 
     @Test
     fun aConsultedVerifierMeansTheChainWasAccepted() =
-        runTest {
+        recordedTest {
             withContext(Dispatchers.Default) {
                 val outcome =
                     PublicEndpointAttempt.run("e", 200.milliseconds, cancelGrace = 5.seconds) {

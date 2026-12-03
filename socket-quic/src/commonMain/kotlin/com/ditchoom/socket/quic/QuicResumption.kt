@@ -16,8 +16,8 @@ import com.ditchoom.buffer.managed
  * application protocol, and it is the ticket — never a caller-supplied string — that names the
  * protocol a [QuicResumption.ResumeWithEarlyData] connection offers.
  *
- * Obtain one from [QuicScope.sessionTicket]; offer it with [QuicResumption.Resume] or
- * [QuicResumption.ResumeWithEarlyData].
+ * A connection hands each ticket its server issues to a [QuicSessionStore.Supplied] cache's [QuicSessionCache.keep];
+ * offer it with [QuicResumption.Resume] or [QuicResumption.ResumeWithEarlyData].
  */
 class QuicSessionTicket private constructor(
     /** The application protocol (RFC 7301 ALPN) this session speaks. */
@@ -74,15 +74,15 @@ sealed interface QuicSessionTicketState {
  * Which session a client connection offers the server. See [QuicOptions.resumption].
  *
  * A reconnect — after a path is lost for good, or any network change the connection cannot migrate
- * across — offers the ticket the previous connection received:
+ * across — offers the ticket the previous connection received, which the app's [QuicSessionCache] kept:
  *
  * ```kotlin
  * val resumption =
- *     when (val last = previous.sessionTicket.value) {
+ *     when (val last = cache.take(server)) {
  *         QuicSessionTicketState.NotIssued -> QuicResumption.None
  *         is QuicSessionTicketState.Issued -> QuicResumption.ResumeWithEarlyData(last.ticket) { hello() }
  *     }
- * withQuicConnection(host, port, options.copy(resumption = resumption)) { … }
+ * connectQuic(peer, options.copy(resumption = resumption)) { connection -> … }
  * ```
  */
 sealed interface QuicResumption {
@@ -97,7 +97,7 @@ sealed interface QuicResumption {
      * Resuming still skips the certificate exchange. The connection offers [QuicOptions.alpnProtocols],
      * as any other connection does — nothing is written before the protocol is negotiated.
      */
-    class Resume(
+    data class Resume(
         val ticket: QuicSessionTicket,
     ) : QuicResumption
 
@@ -115,17 +115,25 @@ sealed interface QuicResumption {
      * [QuicSessionTicket.protocol], the one the session speaks — instead of
      * [QuicOptions.alpnProtocols]. There is no protocol to pass and no list to widen, so early bytes
      * cannot be read under a protocol other than the one they were written for: not when the server
-     * accepts 0-RTT, and not when it declines and the engine sends them again after the handshake
-     * (which is what it does instead of resetting the streams as RFC 9001 §4.6.2 has a client do).
+     * accepts 0-RTT, and not when it declines and they are replayed after the handshake.
      * [QuicOptions.alpnProtocols] must still list that protocol — it is what the caller says this
-     * connection may speak — or the connect fails with [EarlyDataProtocolNotOfferedException] before
-     * anything is sent.
+     * connection may speak — or the connect answers [QuicConnect.Refused] with
+     * [QuicRefusal.EarlyDataProtocolNotOffered] before anything is opened.
      *
-     * [write] runs before [withQuicConnection]'s block. Its writes are queued, not sent, until it
+     * [write] runs before the connection is handed out. Its writes are queued, not sent, until it
      * returns — so it must not wait on the peer; a read, or a write the session's remembered flow
      * control cannot take whole, releases the first flight at that point. On the connection that
-     * results the bytes reach the server exactly once: if the server does not accept 0-RTT they are
-     * sent again after the handshake instead of early, and [QuicScope.resumption] says which happened.
+     * results the bytes reach the server exactly once, and [write] runs once.
+     *
+     * ## When the server rejects 0-RTT
+     * The streams the rejected 0-RTT opened are reset (RFC 9001 §4.6.2). The connection keeps a copy of
+     * the bytes [write] wrote, never [write] itself, and replays them on the same streams in 1-RTT,
+     * under the limits the server now grants and paced by its flow control, when the server kept the
+     * protocol, the stream limits the bytes need and its datagram size; it frees the copy once the
+     * server accepted 0-RTT or the replay is handed over. When the server changed what they relied on,
+     * nothing is replayed and the connect answers [QuicConnect.Failed] with
+     * [QuicConnectionEnd.EarlyDataRejected], whose [QuicEarlyDataChange] says what changed.
+     * [QuicHandshakeFacts.resumption] says which happened.
      *
      * ## ⚠️ One connect is not one attempt
      * A connect races its peer's candidate endpoints ([QuicPeer]), and each attempt is its own
@@ -134,47 +142,37 @@ sealed interface QuicResumption {
      *
      *  - hold no state of its own, and read no one-shot source — a `Channel`, a single-use stream, a
      *    counter — because every attempt reads the same one;
-     *  - publish nothing to the outer block. A `CompletableDeferred` completed inside [write] is
+     *  - publish nothing to the connection's block. A `CompletableDeferred` completed inside [write] is
      *    completed by whichever attempt reached it first, which need not be the one that won, so the
      *    block would be handed a stream on a connection that is already closed. Open the streams the
-     *    main block needs in the main block; what [write] opens belongs to its own attempt.
+     *    connection's block needs there; what [write] opens belongs to its own attempt.
      *
      * This is the local half of the replay warning above: what is written here must be safe for the
      * server to act on more than once, and racing is one of the ways that happens.
      */
-    class ResumeWithEarlyData(
+    data class ResumeWithEarlyData(
         val ticket: QuicSessionTicket,
         val write: suspend QuicEarlyDataScope.() -> Unit,
     ) : QuicResumption
 }
 
 /**
- * A [QuicResumption.ResumeWithEarlyData] connection offers exactly [sessionProtocol], the protocol its
- * session speaks, and [offered] — the caller's [QuicOptions.alpnProtocols] — does not list it. Raised
- * before the connection opens a socket: the two are known as soon as connect has both, and narrowing to
- * a protocol the caller never offered would speak a protocol it did not ask for.
+ * What a [QuicResumption.ResumeWithEarlyData] block can do: open streams and write to them. Opens wait and answer as
+ * [QuicConnection]'s do; a stream opened here belongs to the block's attempt, and ends with its connection.
  */
-class EarlyDataProtocolNotOfferedException(
-    val sessionProtocol: String,
-    val offered: List<String>,
-) : IllegalArgumentException(
-        "0-RTT resumes a session speaking '$sessionProtocol', which this connection's application protocols $offered do not include",
-    )
-
-/** What a [QuicResumption.ResumeWithEarlyData] block can do: open streams and write to them. */
 interface QuicEarlyDataScope {
-    /** The connection's [QuicScope.bufferFactory]. */
+    /** The connection's [QuicConnection.bufferFactory]. */
     val bufferFactory: BufferFactory
 
-    /** Open a bidirectional stream; what is written to it here may travel as 0-RTT. */
-    suspend fun openStream(): QuicByteStream
+    /** Opens a bidirectional stream; what is written to it here may travel as 0-RTT. */
+    suspend fun openStream(): StreamOpen<QuicStream>
 
-    /** Open a unidirectional stream; what is written to it here may travel as 0-RTT. */
-    suspend fun openUniStream(): QuicByteStream
+    /** Opens a stream this side only sends on; what is written to it here may travel as 0-RTT. */
+    suspend fun openSendStream(): StreamOpen<QuicSendStream>
 }
 
 /**
- * How a connection's handshake used a session ticket — read from [QuicScope.resumption] on either end.
+ * How a connection's handshake used a session ticket — read from [QuicHandshakeFacts.resumption] on either end.
  * Whether the session was resumed is the one fact both ends always know; the rest is what TLS reports
  * from this endpoint's side.
  */
@@ -184,7 +182,7 @@ sealed interface QuicResumptionOutcome {
         val earlyData: QuicEarlyDataOutcome,
     ) : QuicResumptionOutcome
 
-    /** The handshake was full, for [reason]. Any 0-RTT data was discarded by the server and sent again afterwards. */
+    /** The handshake was full, for [reason]. Any 0-RTT data was discarded by the server and replayed in 1-RTT. */
     data class FullHandshake(
         val reason: QuicFullHandshakeReason,
     ) : QuicResumptionOutcome
@@ -221,7 +219,7 @@ sealed interface QuicEarlyDataOutcome {
     /** The server accepted 0-RTT: what the client wrote as early data was processed before the handshake completed. */
     data object Accepted : QuicEarlyDataOutcome
 
-    /** 0-RTT was not accepted, for [reason]. Early data, if any was written, was sent after the handshake. */
+    /** 0-RTT was not accepted, for [reason]. Early data, if any was written, was replayed in 1-RTT. */
     data class NotAccepted(
         val reason: QuicEarlyDataRejection,
     ) : QuicEarlyDataOutcome
@@ -260,4 +258,36 @@ sealed interface QuicEarlyDataRejection {
     data class Unrecognized(
         val code: Int,
     ) : QuicEarlyDataRejection
+}
+
+/**
+ * What a server that rejected 0-RTT changed since its ticket that the client's early bytes relied on, so they were not
+ * replayed (RFC 9000 §7.4.1, RFC 9001 §4.6.2). Carried by [QuicConnectionEnd.EarlyDataRejected].
+ */
+sealed interface QuicEarlyDataChange {
+    /** The server negotiated [negotiated], not the [remembered] protocol the bytes were written for. */
+    data class ApplicationProtocol(
+        val remembered: String,
+        val negotiated: String,
+    ) : QuicEarlyDataChange
+
+    /** The server grants [granted] bidirectional streams; the early bytes were written on [opened]. */
+    data class BidirectionalStreams(
+        val remembered: Long,
+        val granted: Long,
+        val opened: Long,
+    ) : QuicEarlyDataChange
+
+    /** The server grants [granted] unidirectional streams; the early bytes were written on [opened]. */
+    data class UnidirectionalStreams(
+        val remembered: Long,
+        val granted: Long,
+        val opened: Long,
+    ) : QuicEarlyDataChange
+
+    /** The server takes DATAGRAM frames of at most [granted] bytes, fewer than the [remembered]; 0 is none (RFC 9221 §3). */
+    data class DatagramFrameSize(
+        val remembered: Long,
+        val granted: Long,
+    ) : QuicEarlyDataChange
 }

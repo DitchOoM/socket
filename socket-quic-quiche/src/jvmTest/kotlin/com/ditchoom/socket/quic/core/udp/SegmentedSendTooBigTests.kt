@@ -126,7 +126,7 @@ class SegmentedSendTooBigTests {
     ) {
         val at = nextOffset()
         for (b in 0 until length step 8) storage.putLong(at + minOf(b, length - 8), index * 0x0101010101010101L)
-        commit(length, SendTarget.ConnectedPeer)
+        commit(length, 0L, SendTarget.ConnectedPeer)
     }
 
     private fun receiveAll(

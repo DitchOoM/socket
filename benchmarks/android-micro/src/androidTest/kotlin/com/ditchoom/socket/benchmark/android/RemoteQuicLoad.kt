@@ -6,15 +6,19 @@ import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.buffer.flow.writeFully
+import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.socket.quic.QuicConnect
+import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicOptions
-import com.ditchoom.socket.quic.QuicScope
+import com.ditchoom.socket.quic.Tracing
+import com.ditchoom.socket.quic.connectQuic
+import com.ditchoom.socket.quic.getOrElse
+import com.ditchoom.socket.quic.trace.QlogDeclaration
 import com.ditchoom.socket.quic.trace.QlogTarget
 import com.ditchoom.socket.quic.trace.QuicConnectionCapture
 import com.ditchoom.socket.quic.trace.QuicTraceCapture
 import com.ditchoom.socket.quic.trace.TrafficSecretsLog
-import com.ditchoom.socket.quic.withQuicConnection
 import com.ditchoom.socket.testkit.trace.TraceSink
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -25,7 +29,6 @@ import org.junit.runner.RunWith
 import java.io.File
 import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.concurrent.thread
-import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -90,14 +93,14 @@ class RemoteQuicLoad {
         val stop = CompletableDeferred<Unit>()
         val clients =
             List(m) { i ->
-                val ready = CompletableDeferred<QuicScope>()
+                val ready = CompletableDeferred<QuicConnection>()
                 thread(name = "load-conn-$i", isDaemon = true) {
                     try {
                         runBlocking(Dispatchers.IO) {
-                            withQuicConnection(host, port, AndroidQuicLoopback.OPTIONS, timeout = 24.hours) {
-                                ready.complete(this)
+                            connectQuic(host, port, AndroidQuicLoopback.OPTIONS, timeout = IO_TIMEOUT) { connection ->
+                                ready.complete(connection)
                                 stop.await()
-                            }
+                            }.getOrElse { ready.completeExceptionally(IllegalStateException("connection $i did not connect: $it")) }
                         }
                     } catch (t: Throwable) {
                         ready.completeExceptionally(t)
@@ -134,20 +137,30 @@ class RemoteQuicLoad {
             val t0 = System.nanoTime()
             val outcome =
                 try {
-                    runBlocking(Dispatchers.IO) {
-                        withQuicConnection(host, port, capture.options(AndroidQuicLoopback.OPTIONS), timeout = timeoutS.seconds) {
-                            val stream = openStream()
-                            val req = request64()
-                            try {
-                                stream.writeFully(req, timeoutS.seconds)
-                                stream.readExactly(64)
-                            } finally {
-                                stream.close()
-                                req.freeIfNeeded()
+                    val connect =
+                        runBlocking(Dispatchers.IO) {
+                            connectQuic(
+                                host,
+                                port,
+                                capture.options(AndroidQuicLoopback.OPTIONS),
+                                timeout = timeoutS.seconds,
+                            ) { connection ->
+                                val req = connection.request64()
+                                try {
+                                    connection
+                                        .openStream { (send, receive) ->
+                                            send.write(req, WritePolicy.Bounded(timeoutS.seconds))
+                                            receive.readExactly(64)
+                                        }.getOrElse { error("no stream was opened: $it") }
+                                } finally {
+                                    req.freeIfNeeded()
+                                }
                             }
                         }
+                    when (connect) {
+                        is QuicConnect.Connected -> HandshakeOutcome.Completed(System.nanoTime() - t0)
+                        is QuicConnect.NotConnected -> HandshakeOutcome.Failed(System.nanoTime() - t0, connect.toString().take(120))
                     }
-                    HandshakeOutcome.Completed(System.nanoTime() - t0)
                 } catch (t: Throwable) {
                     HandshakeOutcome.Failed(System.nanoTime() - t0, t.toString().take(120))
                 }
@@ -206,14 +219,17 @@ class RemoteQuicLoad {
         fun options(base: QuicOptions): QuicOptions =
             base.copy(
                 trace =
-                    QuicTraceCapture(
-                        captureFor = {
-                            QuicConnectionCapture(
-                                sink = TraceSink { lines.add(it.toString()) },
-                                qlog = QlogTarget.File(qlog.absolutePath),
-                                trafficSecrets = TrafficSecretsLog.File(keys.absolutePath),
-                            )
-                        },
+                    Tracing.Captured(
+                        QuicTraceCapture(
+                            captureFor = {
+                                QuicConnectionCapture(
+                                    sink = TraceSink { lines.add(it.toString()) },
+                                    qlog = QlogTarget.File(qlog.absolutePath),
+                                    trafficSecrets = TrafficSecretsLog.File(keys.absolutePath),
+                                )
+                            },
+                            qlog = QlogDeclaration.NotBudgeted,
+                        ),
                     ),
             )
 
@@ -232,36 +248,32 @@ class RemoteQuicLoad {
         val close: suspend () -> Unit,
     )
 
-    private suspend fun longLivedOp(scope: QuicScope): LatencyOp {
-        val stream = scope.openStream()
+    private suspend fun longLivedOp(scope: QuicConnection): LatencyOp {
+        val stream = scope.openBenchStream()
         val req = scope.request64()
         return LatencyOp(
             op = {
                 req.position(0)
-                stream.writeFully(req, IO_TIMEOUT)
-                stream.readExactly(64)
+                stream.send.writeBounded(req)
+                stream.receive.readExactly(64)
             },
             close = {
-                stream.shutdownSend()
-                stream.close()
+                stream.send.finish()
                 req.freeIfNeeded()
             },
         )
     }
 
-    private suspend fun streamPerRequestOp(scope: QuicScope): LatencyOp {
+    private suspend fun streamPerRequestOp(scope: QuicConnection): LatencyOp {
         val req = scope.request64()
         return LatencyOp(
             op = {
-                val stream = scope.openStream()
-                try {
-                    req.position(0)
-                    stream.writeFully(req, IO_TIMEOUT)
-                    stream.shutdownSend()
-                    stream.readToEnd()
-                } finally {
-                    stream.close()
-                }
+                scope
+                    .openStream { (send, receive) ->
+                        req.position(0)
+                        send.writeAndFinishBounded(req)
+                        receive.readToEnd()
+                    }.getOrElse { error("no stream was opened: $it") }
             },
             close = { req.freeIfNeeded() },
         )
@@ -270,10 +282,10 @@ class RemoteQuicLoad {
     private fun latencyPhase(
         label: String,
         m: Int,
-        clients: List<QuicScope>,
+        clients: List<QuicConnection>,
         warmupS: Long,
         measureS: Long,
-        setup: suspend (QuicScope) -> LatencyOp,
+        setup: suspend (QuicConnection) -> LatencyOp,
     ) {
         val phase = Phase(warmupS, measureS)
         val lat = Array(m) { LongArray(MAX_SAMPLES_PER_CONNECTION) }
@@ -323,7 +335,7 @@ class RemoteQuicLoad {
 
     private fun bulkPhase(
         m: Int,
-        clients: List<QuicScope>,
+        clients: List<QuicConnection>,
         warmupS: Long,
         measureS: Long,
     ) {
@@ -336,18 +348,16 @@ class RemoteQuicLoad {
                         val chunk = scope.bufferFactory.allocate(CHUNK)
                         repeat(CHUNK) { chunk.writeByte('D'.code.toByte()) }
                         while (!phase.done()) {
-                            val stream = scope.openStream()
-                            try {
-                                repeat(BULK_BYTES / CHUNK) {
-                                    chunk.position(0)
-                                    chunk.setLimit(CHUNK)
-                                    stream.writeFully(chunk, IO_TIMEOUT)
-                                }
-                                stream.shutdownSend()
-                                stream.readToEnd()
-                            } finally {
-                                stream.close()
-                            }
+                            scope
+                                .openStream { (send, receive) ->
+                                    repeat(BULK_BYTES / CHUNK) {
+                                        chunk.position(0)
+                                        chunk.setLimit(CHUNK)
+                                        send.writeBounded(chunk)
+                                    }
+                                    send.finish()
+                                    receive.readToEnd()
+                                }.getOrElse { error("no stream was opened: $it") }
                             if (phase.measuring()) bytes[i] += BULK_BYTES.toLong()
                         }
                         chunk.freeIfNeeded()
@@ -376,7 +386,7 @@ class RemoteQuicLoad {
         report("IDLE M=%3d cpu %.1f ms/s (%.3f cores)".format(m, (c1 - c0).toDouble() / measureS, (c1 - c0) / 1000.0 / measureS))
     }
 
-    private fun QuicScope.request64(): PlatformBuffer {
+    private fun QuicConnection.request64(): PlatformBuffer {
         val buffer = bufferFactory.allocate(64)
         buffer.writeByte(ECHO_MARKER)
         repeat(63) { buffer.writeByte('r'.code.toByte()) }

@@ -19,6 +19,7 @@ internal fun udpErrorOf(refusal: SocketRefusal): UdpError =
         SocketRefusal.EBadF -> UdpError.SocketClosed
         SocketRefusal.EIo, SocketRefusal.EAddrInUse, SocketRefusal.EAfNoSupport,
         SocketRefusal.ENoMem, SocketRefusal.EInval, SocketRefusal.ENoProtoOpt,
-        SocketRefusal.ENoSys, SocketRefusal.EPipe, SocketRefusal.Unmapped,
+        SocketRefusal.ENoSys, SocketRefusal.EPipe, SocketRefusal.EUnpinnable,
+        SocketRefusal.EPinRefused, SocketRefusal.Unmapped,
         -> UdpError.Unnamed(Thrown(NativeSocketRefusal(refusal)))
     }

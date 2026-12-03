@@ -19,10 +19,14 @@ internal sealed interface HandshakeRecord {
     /** The handshake has not completed. */
     data object Pending : HandshakeRecord
 
-    /** The handshake completed with [negotiatedAlpn], and used a session ticket as [resumption] says. */
+    /**
+     * The handshake completed with [negotiatedAlpn], used a session ticket as [resumption] says, and the peer presented
+     * [leaf].
+     */
     data class Settled(
         val negotiatedAlpn: String,
         val resumption: QuicResumptionOutcome,
+        val leaf: LeafCert,
     ) : HandshakeRecord
 }
 
@@ -46,7 +50,7 @@ internal sealed interface HandshakeSettled {
     ) : HandshakeSettled
 }
 
-/** When a server connection's handler starts — see [SharedQuicheServer.connections]. */
+/** When a server connection's handler starts. */
 internal sealed interface HandlerStart {
     /** Neither 0-RTT accepted nor the handshake settled yet. */
     data object NotYet : HandlerStart
@@ -59,20 +63,4 @@ internal sealed interface HandlerStart {
 
     /** The connection closed before either: there is nothing to serve. */
     data object Never : Decided
-
-    companion object {
-        fun of(
-            state: QuicConnectionState,
-            earlyData: EarlyDataAcceptance,
-        ): HandlerStart =
-            when (state) {
-                is QuicConnectionState.Established -> Now
-                QuicConnectionState.Idle, QuicConnectionState.Handshaking ->
-                    when (earlyData) {
-                        is EarlyDataAcceptance.Accepted -> Now
-                        EarlyDataAcceptance.None -> NotYet
-                    }
-                QuicConnectionState.Draining, is QuicConnectionState.Closed -> Never
-            }
-    }
 }

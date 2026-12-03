@@ -63,6 +63,9 @@ internal class NetworkControl(
      */
     fun queryImpairment(): NetCtrlResponse = sendCommand(NetCtrlCommand.QueryImpairment())
 
+    /** Whether [addLatency] can work on this device, asked before it runs: the host's answer, as [queryImpairment]'s. */
+    fun queryLatencyImpairment(): NetCtrlResponse = sendCommand(NetCtrlCommand.QueryLatencyImpairment())
+
     /** Drop this app's outbound UDP until [unblockUdp]; [udpDrops] says how much it has dropped. */
     fun blockUdp() {
         sendCommand(NetCtrlCommand.BlockUdp(uid = Process.myUid()))

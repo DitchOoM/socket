@@ -2,7 +2,7 @@ package com.ditchoom.socket.quic
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.nativeMemoryAccess
-import kotlinx.coroutines.test.runTest
+import com.ditchoom.socket.testkit.flight.recordedTest
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.nio.file.Files
@@ -26,7 +26,7 @@ class QuicheApiCallSurfaceTests {
     private val factory = BufferFactory.network()
 
     // Not the 120 s default: the assertion cannot pass against a zeroed struct.
-    private val options = migrationSimOptions(idleTimeout = 77.seconds)
+    private val options = migrationSimOptions(idleTimeout = IdleTimeout.After(77.seconds))
 
     private fun readNative(call: (address: Long, capacity: Int) -> Int): ByteArray {
         val buf = factory.allocate(CAPACITY)
@@ -47,7 +47,7 @@ class QuicheApiCallSurfaceTests {
 
     @Test
     fun everyReadbackAnswersWhatTheConnectionFixed() =
-        runTest {
+        recordedTest {
             val dir = Files.createTempDirectory("quiche-call-surface").toFile()
             val qlog = File(dir, "client.sqlog")
             val keylog = File(dir, "client.keys")
@@ -91,7 +91,7 @@ class QuicheApiCallSurfaceTests {
                     val params = assertIs<PeerTransportParams.Negotiated>(api.connPeerTransportParams(pair.client))
                     assertEquals(77_000L, params.maxIdleTimeoutMillis, "server max_idle_timeout")
                     assertEquals(options.flowControl.initialMaxData, params.initialMaxData, "server initial_max_data")
-                    assertEquals(options.flowControl.initialMaxStreamsBidi, params.initialMaxStreamsBidi, "server initial_max_streams_bidi")
+                    assertEquals(QuicStreamLimit.Default.streams.toLong(), params.initialMaxStreamsBidi, "server initial_max_streams_bidi")
                     assertEquals(options.activeConnectionIdLimit, params.activeConnIdLimit, "server active_connection_id_limit")
                     assertEquals(false, params.disableActiveMigration, "Manual migration policy permits migration")
                     assertEquals(-1L, params.maxDatagramFrameSize, "datagrams are off")

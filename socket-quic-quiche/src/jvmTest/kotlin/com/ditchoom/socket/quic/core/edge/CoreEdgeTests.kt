@@ -5,22 +5,23 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.flow.writeFully
+import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.QuicByteStream
 import com.ditchoom.socket.quic.QuicCloseCircumstance
 import com.ditchoom.socket.quic.QuicCloseException
 import com.ditchoom.socket.quic.QuicCloseReason
-import com.ditchoom.socket.quic.QuicConnectionState
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicStreamClosedException
 import com.ditchoom.socket.quic.QuicStreamSide
-import com.ditchoom.socket.quic.QuicTlsConfig
-import com.ditchoom.socket.quic.ScopedRead
+import com.ditchoom.socket.quic.ScopedReadResult
 import com.ditchoom.socket.quic.core.conn.MismatchResponse
+import com.ditchoom.socket.quic.core.demux.echoStream
+import com.ditchoom.socket.quic.core.demux.withCoreStreamServer
 import com.ditchoom.socket.quic.loadQuicheApi
 import com.ditchoom.socket.quic.read
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
-import com.ditchoom.socket.quic.withQuicServer
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
@@ -28,7 +29,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import kotlin.random.Random
@@ -42,7 +42,7 @@ import kotlin.time.Duration.Companion.seconds
 
 /** The public stream and connection API on the run-to-completion core, against today's server over a real socket. */
 class CoreEdgeTests {
-    private val options = QuicOptions(alpnProtocols = listOf("test"), verifyPeer = false, idleTimeout = 10.seconds)
+    private val options = QuicOptions(alpnProtocols = listOf("test"), verifyPeer = false, idleTimeout = IdleTimeout.After(10.seconds))
 
     @Test
     fun smallAndLargeEchoesAreByteExact() =
@@ -85,7 +85,7 @@ class CoreEdgeTests {
     fun closeReportsALocalGracefulClose() =
         withCoreClient(closeAtEnd = false) { connection ->
             connection.close(QuicError.NoError)
-            assertEquals(QuicConnectionState.Closed(QuicCloseReason.ByLocal(QuicError.NoError)), connection.state.value)
+            assertEquals(ConnectionPhase.Closed(QuicCloseReason.ByLocal(QuicError.NoError)), connection.state.value)
         }
 
     @Test
@@ -115,21 +115,21 @@ class CoreEdgeTests {
 
     @Test
     fun aHandshakeTheClientRejectsRaisesTheHandshakeFailedCircumstanceWithTheCloseReason() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(CoreEdgeTests::class) {
-                withQuicServer(port = 0, tlsConfig = tlsConfig(), quicOptions = options) {
+                withCoreStreamServer(options = options, onStream = {}) { server ->
                     val failure =
                         assertFailsWith<QuicCloseException> {
                             withContext(Dispatchers.IO) {
                                 coreConnect(
                                     mismatch = MismatchResponse.Fail,
                                     host = "127.0.0.1",
-                                    port = port,
+                                    port = server.port,
                                     serverName = "localhost",
                                     options = options.copy(verifyPeer = true),
                                     factory = BufferFactory.Default,
                                     api = loadQuicheApi(),
-                                    timeout = 10.seconds,
+                                    deadline = ConnectDeadline.after(10.seconds),
                                     readPolicy = ReadPolicy.Bounded(10.seconds),
                                     writePolicy = WritePolicy.Bounded(10.seconds),
                                 )
@@ -150,7 +150,7 @@ class CoreEdgeTests {
             val reader =
                 async {
                     while (received.size() < payload.size) {
-                        if (stream.read(10.seconds) { received.write(it.readByteArray(it.remaining())) } !is ScopedRead.Data<*>) break
+                        if (stream.read(10.seconds) { received.write(it.readByteArray(it.remaining())) } !is ScopedReadResult.Data<*>) break
                     }
                 }
             stream.writeFully(bytes(payload), 10.seconds)
@@ -163,38 +163,25 @@ class CoreEdgeTests {
         serverHolds: Boolean = false,
         closeAtEnd: Boolean = true,
         body: suspend kotlinx.coroutines.CoroutineScope.(CoreConnection) -> Unit,
-    ) = runBlocking {
+    ) = recordedBlocking {
         skipOnMissingNativeLib(CoreEdgeTests::class) {
-            withQuicServer(port = 0, tlsConfig = tlsConfig(), quicOptions = options) {
-                val release = CompletableDeferred<Unit>()
-                val server =
-                    launch(Dispatchers.IO) {
-                        connections {
-                            while (true) {
-                                val stream = acceptStream()
-                                launch {
-                                    if (serverHolds) release.await()
-                                    // The client closing the connection ends the echo; it is not a failure of the server.
-                                    try {
-                                        while (stream.read(10.seconds) { stream.writeFully(it, 10.seconds) } is ScopedRead.Data<*>) Unit
-                                    } catch (closed: com.ditchoom.socket.quic.QuicCloseException) {
-                                        Unit
-                                    }
-                                }
-                            }
-                        }
-                    }
+            val release = CompletableDeferred<Unit>()
+            val serve: suspend (QuicByteStream) -> Unit = { stream ->
+                if (serverHolds) release.await()
+                echoStream(stream)
+            }
+            withCoreStreamServer(options = options, onStream = serve) { server ->
                 withContext(Dispatchers.IO) {
                     val connection =
                         coreConnect(
                             mismatch = MismatchResponse.Fail,
                             host = "127.0.0.1",
-                            port = port,
+                            port = server.port,
                             serverName = "localhost",
                             options = options,
                             factory = BufferFactory.Default,
                             api = loadQuicheApi(),
-                            timeout = 10.seconds,
+                            deadline = ConnectDeadline.after(10.seconds),
                             readPolicy = ReadPolicy.Bounded(10.seconds),
                             writePolicy = WritePolicy.Bounded(10.seconds),
                         ).connection
@@ -205,7 +192,6 @@ class CoreEdgeTests {
                         if (closeAtEnd) connection.close(QuicError.NoError)
                     }
                 }
-                server.cancel()
             }
         }
     }
@@ -215,8 +201,6 @@ class CoreEdgeTests {
             writeBytes(payload)
             resetForRead()
         }
-
-    private fun tlsConfig(): QuicTlsConfig = coreTlsConfig()
 }
 
 private suspend fun <T> coroutineScopeOf(block: suspend kotlinx.coroutines.CoroutineScope.() -> T): T =

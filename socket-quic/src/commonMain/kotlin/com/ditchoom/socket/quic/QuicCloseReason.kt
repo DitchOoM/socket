@@ -1,7 +1,7 @@
 package com.ditchoom.socket.quic
 
 /**
- * Why a QUIC connection reached [QuicConnectionState.Closed] — as a value, never as an absence.
+ * Why a QUIC connection closed, coarsely — as a value, never as an absence. [QuicConnectionEnd] says exactly how.
  *
  * ## Why a value, not a nullable error
  * A nullable `error: QuicError?` where `null` means "clean shutdown" does two unrelated jobs: it means
@@ -42,11 +42,12 @@ sealed interface QuicCloseReason {
     /**
      * **We** closed the connection with [error] — quiche aborted locally (handshake/TLS failure,
      * protocol violation), the connection idled out ([QuicError.IdleTimeout]), or the caller's
-     * establishment bound elapsed with the handshake still in flight ([QuicError.HandshakeTimeout]), or
+     * establishment bound elapsed with the handshake still in flight ([QuicError.HandshakeTimeout]) or before it sent
+     * anything ([QuicError.NeverSent]), or
      * the server stopped before the connection's CONNECTION_CLOSE was sent
      * ([QuicError.ServerStoppedBeforeCloseSent]).
      *
-     * Those two timeouts are deliberately modelled here rather than as their own top-level cases: each
+     * Those timeouts are deliberately modelled here rather than as their own top-level cases: each
      * is a local decision with no wire code, and its [QuicError] already names it, so giving it a
      * second name would put the same fact in two places.
      */

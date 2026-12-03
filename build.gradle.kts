@@ -3,6 +3,7 @@ import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
 import java.net.URI
 import java.security.MessageDigest
 import java.util.concurrent.Callable
+import java.util.concurrent.atomic.AtomicLong
 
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
@@ -487,6 +488,8 @@ kotlin {
                     "ReadEndsTruthfullyTests",
                     // Spins up a TCP server and dials it from a stranger and a client.
                     "AcceptLogTests",
+                    // Spins up a TCP server and writes a foreign ReadBuffer to it.
+                    "ForeignReadBufferWriteTests",
                     // These two bind TCP listeners / dial TCP; the range check beside them runs everywhere.
                     "RefusedPortTests.noEphemeralListenerIsHandedTheRefusedPort",
                     "RefusedPortTests.aConnectToTheRefusedPortFailsFast",
@@ -842,7 +845,7 @@ project(":socket-udp") {
 // (quiche-*-v8, quiche-cargo-target-v3, quiche-apple-v3), so one test-dependency line there would make
 // every CI lane rebuild quiche from source once. The task takes jvmTest's compiled classes and runtime
 // classpath as they stand BEFORE that module's own afterEvaluate stages the quiche natives onto it, and
-// none of jvmTest's native-build dependencies: what it checks is plain Kotlin state (StreamSlot), so it
+// none of jvmTest's native-build dependencies: what it checks is plain Kotlin state (the deadline queue), so it
 // needs no JNI library and no cargo build.
 project(":socket-quic-quiche") {
     tasks.register<Test>("lincheckTest") {
@@ -867,7 +870,7 @@ project(":socket-quic-quiche") {
         }
     }
     // The core's allocation gates measure the production path: they run in their own JVM without the CI-only
-    // recv_info lifecycle guard (QUIC_RECVINFO_GUARD), whose map lookup boxes a Long per received datagram.
+    // recv_info lifecycle guard (QUIC_RECVINFO_GUARD), a diagnostic wrapper on the receive path.
     tasks.register<Test>("coreAllocationTest") {
         description = "Runs the core allocation gates on the production QuicheApi, without diagnostic wrappers"
         group = "verification"
@@ -877,6 +880,100 @@ project(":socket-quic-quiche") {
             exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
             showStandardStreams = true
         }
+    }
+    // Gates that time the core against the wall clock (the datagram drop gate's full-speed reader, the lost-wakeup and
+    // deadline tests) run in a JVM of their own after every other Test task in the build: no thread a thousand earlier
+    // tests left behind, no other worker JVM, competes for the runner's 3 vCPUs. OpDeadlineAllocationTests matches the
+    // names but stays in coreAllocationTest: an allocation gate runs without the CI-only recv_info guard.
+    val timingSensitive =
+        listOf(
+            "com.ditchoom.socket.quic.core.edge.DatagramBatchReceiveCountsTests",
+            // Measures the process's native footprint across ten thousand reads against the wall clock.
+            "com.ditchoom.socket.quic.core.edge.CoreStreamReadMemorySoakTests",
+            // The stall probe's own tests time a sleep, a spin and full collections against its 1 ms sampler.
+            "com.ditchoom.socket.quic.core.testing.StallProbeTests",
+            "com.ditchoom.socket.quic.core.testing.ProcessCpuTests",
+            "*Deadline*Tests",
+            "*Wakeup*Tests",
+        )
+    // Tests that seed quiche's own random draws (packet-number skips, PATH_CHALLENGE data) need the simulation library,
+    // `libquiche_sim` of :socket-quic-sim: the published library has no way to seed a draw. They run in a JVM of their
+    // own whose classpath puts that module's image first, so the engine binds the simulation library there and nowhere
+    // else; every other Test task runs the library that ships. A class belongs here when a test of it seeds quiche:
+    //   * replay.conditions: the condition replays (`ConditionReplay`), which replay a recorded walk and compare it
+    //     step by step;
+    //   * SimLibrarySeedsQuicheTests: the simulation library's own proof that a pinned state decides a draw.
+    // A seeded test left out of this list fails in jvmTest with SimLibraryAbsentException, which says why.
+    val seededTests =
+        listOf(
+            "com.ditchoom.socket.quic.SimLibrarySeedsQuicheTests",
+            "com.ditchoom.socket.quic.replay.conditions.*",
+        )
+    tasks.register<Test>("jvmSimTest") {
+        description = "Runs the tests that seed quiche's random draws, on the simulation library"
+        group = "verification"
+        dependsOn("compileTestKotlinJvm")
+        testLogging {
+            events("passed", "skipped", "failed")
+            exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+            showStandardStreams = true
+        }
+        // A filter that stops matching (a renamed class) must fail here, not leave a green task that ran nothing.
+        val ran = AtomicLong()
+        addTestListener(
+            object : TestListener {
+                override fun beforeSuite(suite: TestDescriptor) = Unit
+
+                override fun beforeTest(testDescriptor: TestDescriptor) = Unit
+
+                override fun afterTest(
+                    testDescriptor: TestDescriptor,
+                    result: TestResult,
+                ) = Unit
+
+                override fun afterSuite(
+                    suite: TestDescriptor,
+                    result: TestResult,
+                ) {
+                    if (suite.parent == null) ran.set(result.testCount)
+                }
+            },
+        )
+        doLast { check(ran.get() > 0) { "jvmSimTest ran no test: its filter matches no class" } }
+    }
+    tasks.register<Test>("timingSensitiveTest") {
+        description = "Runs the wall-clock timing gates alone, after every other Test task"
+        group = "verification"
+        dependsOn("compileTestKotlinJvm", "prepareQuicheNativeLib", "stageQuicheNativeResources")
+        maxParallelForks = 1
+        mustRunAfter(rootProject.allprojects.map { p -> p.tasks.withType<Test>().matching { it.name != name || p != project } })
+        testLogging {
+            events("passed", "skipped", "failed")
+            exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+            showStandardStreams = true
+        }
+        // A filter that stops matching (a renamed class) must fail here, not leave a green task that ran nothing.
+        val ran = AtomicLong()
+        addTestListener(
+            object : TestListener {
+                override fun beforeSuite(suite: TestDescriptor) = Unit
+
+                override fun beforeTest(testDescriptor: TestDescriptor) = Unit
+
+                override fun afterTest(
+                    testDescriptor: TestDescriptor,
+                    result: TestResult,
+                ) = Unit
+
+                override fun afterSuite(
+                    suite: TestDescriptor,
+                    result: TestResult,
+                ) {
+                    if (suite.parent == null) ran.set(result.testCount)
+                }
+            },
+        )
+        doLast { check(ran.get() > 0) { "timingSensitiveTest ran no test: its filter matches no class" } }
     }
     afterEvaluate {
         dependencies.add("jvmTestImplementation", libs.lincheck)
@@ -897,7 +994,22 @@ project(":socket-quic-quiche") {
         }
         dependencies.add("jvmTestImplementation", "org.junit.vintage:junit-vintage-engine:5.11.4")
         dependencies.add("jvmTestImplementation", "org.junit.platform:junit-platform-launcher:1.11.4")
-        for (name in listOf("jvmTest", "lincheckTest", "mainThreadSafetyTest", "coreAllocationTest")) {
+        // The seeding API on the test compile classpath; the image (the names class and the natives) only on
+        // jvmSimTest's runtime classpath. Both are test configurations: nothing published reaches :socket-quic-sim.
+        dependencies.add("jvmTestImplementation", project(":socket-quic-sim"))
+        val jvmSimTestImage =
+            configurations.create("jvmSimTestImage") {
+                isCanBeConsumed = false
+                isCanBeResolved = true
+                attributes {
+                    attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage::class.java, "socket-quic-sim-image"))
+                }
+            }
+        dependencies.add(
+            jvmSimTestImage.name,
+            dependencies.project(mapOf("path" to ":socket-quic-sim", "configuration" to "simImageElements")),
+        )
+        for (name in listOf("jvmTest", "lincheckTest", "mainThreadSafetyTest", "coreAllocationTest", "timingSensitiveTest", "jvmSimTest")) {
             tasks.named<Test>(name) { useJUnitPlatform() }
         }
         val jvmTestTask = tasks.named<Test>("jvmTest").get()
@@ -922,16 +1034,54 @@ project(":socket-quic-quiche") {
             javaLauncher.set(jvmTestTask.javaLauncher)
             jvmArgumentProviders.add(CommandLineArgumentProvider { jvmTestTask.jvmArgs.orEmpty() })
             doFirst { environment(jvmTestTask.environment - "QUIC_RECVINFO_GUARD") }
+            // Assertions turn on coroutine debug mode, which names each coroutine's thread per step: not the production path.
+            systemProperty("kotlinx.coroutines.debug", "off")
+            // Extra JVM flags for a diagnostic run, e.g. -PallocTestJvmArgs=-XX:-UseTLAB for an exact per-object breakdown
+            // or -PallocTestJvmArgs=-XX:-DoEscapeAnalysis to see what the JIT removes.
+            providers.gradleProperty("allocTestJvmArgs").orNull?.let { extra -> jvmArgs(extra.split(" ")) }
             filter { includeTestsMatching("com.ditchoom.socket.quic.core.*AllocationTests") }
+        }
+        // jvmTest's own conditions but the recv_info guard, a diagnostic wrapper whose own work would be timed with the core's;
+        // the allocation gates among the names stay in coreAllocationTest.
+        tasks.named<Test>("timingSensitiveTest") {
+            testClassesDirs = jvmTestTask.testClassesDirs
+            classpath = files(Callable { jvmTestTask.classpath })
+            javaLauncher.set(jvmTestTask.javaLauncher)
+            jvmArgumentProviders.add(CommandLineArgumentProvider { jvmTestTask.jvmArgs.orEmpty() })
+            systemProperties(jvmTestTask.systemProperties - "quic.recvInfoGuard" - "core.coroutines.dump" - "kotlinx.coroutines.debug")
+            doFirst { environment(jvmTestTask.environment - "QUIC_RECVINFO_GUARD") }
+            filter {
+                timingSensitive.forEach(::includeTestsMatching)
+                excludeTestsMatching("com.ditchoom.socket.quic.core.*AllocationTests")
+            }
+        }
+        // jvmTest's own conditions, with the simulation image ahead of everything and without the published natives.
+        val publishedNatives =
+            layout.buildDirectory
+                .dir("generated-native-resources/jvmMain")
+                .get()
+                .asFile
+        val simHost = org.jetbrains.kotlin.konan.target.HostManager.hostIsMac || System.getProperty("os.name") == "Linux"
+        tasks.named<Test>("jvmSimTest") {
+            onlyIf("simulation natives exist for macOS and Linux hosts only") { simHost }
+            testClassesDirs = jvmTestTask.testClassesDirs
+            classpath = files(jvmSimTestImage) + files(Callable { jvmTestTask.classpath.filter { it != publishedNatives } })
+            javaLauncher.set(jvmTestTask.javaLauncher)
+            jvmArgumentProviders.add(CommandLineArgumentProvider { jvmTestTask.jvmArgs.orEmpty() })
+            systemProperties(jvmTestTask.systemProperties)
+            doFirst { environment(jvmTestTask.environment) }
+            filter { seededTests.forEach(::includeTestsMatching) }
         }
         tasks.named<Test>("jvmTest") {
             filter {
                 excludeTestsMatching("*Lincheck*")
                 excludeTestsMatching("*MainThreadSafety*")
                 excludeTestsMatching("com.ditchoom.socket.quic.core.*AllocationTests")
+                timingSensitive.forEach(::excludeTestsMatching)
+                seededTests.forEach(::excludeTestsMatching)
                 isFailOnNoMatchingTests = false
             }
-            finalizedBy("coreAllocationTest")
+            finalizedBy("coreAllocationTest", "timingSensitiveTest", "jvmSimTest")
         }
     }
 }
@@ -1115,6 +1265,37 @@ allprojects {
     }
 }
 
+// Every JVM test worker logs its safepoints and collections to build/jvm-logs/, size-capped, so a stall can be
+// explained afterwards: a pause covering it, or none. CI uploads the directory with a failed run's reports, and
+// StallProbe (socket-quic-quiche's jvmTest) reads its own worker's safepoint log. `-PjvmLogs=false` turns it off.
+// The path is relative to the worker's directory: -Xlog splits its option on ':', so a Windows drive letter breaks it.
+val jvmLogs =
+    providers.gradleProperty("jvmLogs").orElse("true").get().let {
+        it.toBooleanStrictOrNull() ?: error("-PjvmLogs must be true or false, got '$it'")
+    }
+if (jvmLogs) {
+    allprojects {
+        tasks.withType<Test>().configureEach {
+            val logs = layout.buildDirectory.dir("jvm-logs")
+            val worker = this
+            doFirst { logs.get().asFile.mkdirs() }
+            jvmArgumentProviders.add(
+                CommandLineArgumentProvider {
+                    val dir =
+                        worker.workingDir
+                            .toPath()
+                            .relativize(logs.get().asFile.toPath())
+                            .toString()
+                            .replace('\\', '/')
+                    listOf("safepoint*", "gc*").map { tags ->
+                        "-Xlog:$tags:file=$dir/${tags.trimEnd('*')}-%p.log:uptime,level,tags:filecount=2,filesize=4m"
+                    }
+                },
+            )
+        }
+    }
+}
+
 // ─── -PjvmTestLauncher=<n>: every module's jvmTest runs on a JDK <n> launcher ──────────────────
 //
 // The build and the toolchain stay on JDK 21 (the FFM bindings are compiled with it); only the forked
@@ -1290,6 +1471,61 @@ allprojects {
             standalone.set(false)
             environment("SIMCTL_CHILD_QUIC_SIM_BOOTED", "1")
         }
+    }
+}
+
+// ─── Flight recordings of failed QUIC tests ───────────────────────────────────────────────
+//
+// A recorded body that runs past `core.flight.stall` seconds (180 by default) writes the same evidence while it still
+// runs, named `<method>.stalled.*`, under the `core.coroutines.dump` switch.
+//
+// A failed recorded test (socket-testkit's recordedTest / recordedBlocking) writes the flight recording of each
+// connection it touched under its module's build/core-flight, which every CI lane uploads on failure
+// (`**/build/core-flight/`), and appends a line naming them to build/core-flight/manifest.jsonl. The test process is
+// told the directory, the repository root (the manifest's paths are relative to it) and its lane (`$GITHUB_JOB:<task>`):
+// a JVM or Android host test through system properties, a host Kotlin/Native test through the environment, and a
+// simulator test through the same variables passed as SIMCTL_CHILD_.
+val flightJob = providers.environmentVariable("GITHUB_JOB").orElse("local")
+val probeFreeTasks = setOf("coreAllocationTest", "timingSensitiveTest")
+// -PcoroutineDump=off runs every test task without the probes, to time a suite with and without them.
+val coroutineDump = providers.gradleProperty("coroutineDump").getOrElse("on")
+allprojects {
+    fun flightSettings(task: Task) =
+        mapOf(
+            "dir" to
+                layout.buildDirectory
+                    .dir("core-flight")
+                    .get()
+                    .asFile.path,
+            "root" to rootDir.path,
+            "lane" to "${flightJob.get()}:${task.path}",
+        )
+    tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+        for ((key, value) in flightSettings(this)) systemProperty("core.flight.$key", value)
+        // A failed recorded test dumps every coroutine (DebugProbes, which allocates per coroutine) and the JVM names
+        // threads after their coroutine. The allocation and timing gates stay off both: they measure the production path.
+        if (name !in probeFreeTasks && coroutineDump != "off") {
+            systemProperty("core.coroutines.dump", "on")
+            systemProperty("kotlinx.coroutines.debug", "on")
+        }
+    }
+    // An instrumented test process inherits the device's environment, so the resume trail's switch reaches it as an
+    // instrumentation argument. No benchmark module runs a recorded body, so none of their timings carry the trail.
+    pluginManager.withPlugin("com.android.library") {
+        if (coroutineDump != "off") {
+            extensions.configure<com.android.build.api.dsl.LibraryExtension> {
+                defaultConfig.testInstrumentationRunnerArguments["core.coroutines.dump"] = "on"
+            }
+        }
+    }
+    // A native test's stall watch runs under the same switch, read from the environment.
+    tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeTest>().configureEach {
+        for ((key, value) in flightSettings(this)) environment("CORE_FLIGHT_${key.uppercase()}", value)
+        if (coroutineDump != "off") environment("CORE_COROUTINES_DUMP", "on")
+    }
+    tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeSimulatorTest>().configureEach {
+        for ((key, value) in flightSettings(this)) environment("SIMCTL_CHILD_CORE_FLIGHT_${key.uppercase()}", value)
+        if (coroutineDump != "off") environment("SIMCTL_CHILD_CORE_COROUTINES_DUMP", "on")
     }
 }
 
@@ -1619,4 +1855,52 @@ plugins.withType<org.jetbrains.kotlin.gradle.targets.js.yarn.YarnPlugin> {
 }
 plugins.withType<org.jetbrains.kotlin.gradle.targets.wasm.yarn.WasmYarnPlugin> {
     the<org.jetbrains.kotlin.gradle.targets.wasm.yarn.WasmYarnRootEnvSpec>().useProjectYarn()
+}
+
+// :socket-quic-sim (the simulation flavour of quiche, whose random draws a test can seed) is never published, and
+// nothing published may depend on it. `checkSimNeverPublished` fails when the simulation module applies a publishing
+// plugin, or when a module with a publication reaches it through project dependencies on any configuration that is
+// not a test configuration, directly or through other modules. It is part of `check`, and every task that publishes
+// to a Maven repository or to Maven Local runs it first.
+val simModulePath = ":socket-quic-sim"
+val testConfigurationName = Regex("^test|Test")
+val simPublicationProblems = mutableListOf<String>()
+gradle.projectsEvaluated {
+    // Each module's project dependencies outside its test configurations, with the configuration that declares each.
+    val edges =
+        allprojects.associate { p ->
+            p.path to
+                p.configurations
+                    .filterNot { testConfigurationName.containsMatchIn(it.name) }
+                    .flatMap { c -> c.dependencies.withType<ProjectDependency>().map { it.path to c.name } }
+        }
+    if (project(simModulePath).plugins.hasPlugin("maven-publish")) {
+        simPublicationProblems += "$simModulePath applies a publishing plugin"
+    }
+    for (published in allprojects.filter { it.plugins.hasPlugin("maven-publish") && it.path != simModulePath }) {
+        val reached = linkedMapOf(published.path to published.path)
+        val queue = ArrayDeque(listOf(published.path))
+        while (queue.isNotEmpty()) {
+            val at = queue.removeFirst()
+            for ((to, configuration) in edges[at].orEmpty()) {
+                if (to in reached) continue
+                reached[to] = "${reached.getValue(at)} -[$configuration]-> $to"
+                queue += to
+            }
+        }
+        reached[simModulePath]?.let { simPublicationProblems += "a published module reaches the simulation module: $it" }
+    }
+}
+val checkSimNeverPublished =
+    tasks.register("checkSimNeverPublished") {
+        group = "verification"
+        description = "Fails if anything published can reach :socket-quic-sim outside a test configuration"
+        val problems = simPublicationProblems
+        doLast {
+            if (problems.isNotEmpty()) throw GradleException(problems.joinToString("\n", "checkSimNeverPublished:\n"))
+        }
+    }
+tasks.matching { it.name == "check" }.configureEach { dependsOn(checkSimNeverPublished) }
+allprojects {
+    tasks.withType<AbstractPublishToMaven>().configureEach { dependsOn(checkSimNeverPublished) }
 }

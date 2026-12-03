@@ -17,7 +17,7 @@ import com.ditchoom.socket.quic.core.udp.Thrown
 import com.ditchoom.socket.quic.core.udp.UdpError
 import com.ditchoom.socket.quic.loadQuicheApi
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
-import kotlinx.coroutines.runBlocking
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -42,7 +42,7 @@ class CoreRefusedSendsTests {
                 options = coreTestOptions.copy(handshakePolicy = HandshakePolicy.Bounded(500.milliseconds)),
                 factory = BufferFactory.Default,
                 api = loadQuicheApi(),
-                timeout = 5.seconds,
+                deadline = ConnectDeadline.after(5.seconds),
                 readPolicy = ReadPolicy.Bounded(5.seconds),
                 writePolicy = WritePolicy.Bounded(5.seconds),
                 wrapIo = { RefusesEverySend(it, why) },
@@ -55,7 +55,7 @@ class CoreRefusedSendsTests {
 
     @Test
     fun aHandshakeWhoseEverySendWasRefusedCarriesTheRefusal() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(CoreRefusedSendsTests::class) {
                 val end = assertIs<QuicConnectionEnd.HandshakeSendRefused>(connectEnd(UdpError.PermissionDenied))
                 assertEquals(QuicSendRefusal.PermissionDenied, end.refusal)
@@ -64,7 +64,7 @@ class CoreRefusedSendsTests {
 
     @Test
     fun anUnnamedRefusalKeepsItsNativeCode() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(CoreRefusedSendsTests::class) {
                 val end =
                     assertIs<QuicConnectionEnd.HandshakeSendRefused>(

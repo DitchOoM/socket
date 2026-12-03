@@ -1,9 +1,8 @@
 package com.ditchoom.socket.testsuite.harness
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
-import com.ditchoom.buffer.Default
-import com.ditchoom.buffer.flow.ReadResult
+import com.ditchoom.buffer.flow.ReadPolicy
+import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.data.readBuffer
 import com.ditchoom.data.writeString
@@ -13,10 +12,14 @@ import com.ditchoom.socket.SocketClosedException
 import com.ditchoom.socket.SocketTimeoutException
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.connect
+import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.QuicOptions
+import com.ditchoom.socket.quic.StreamWrite
+import com.ditchoom.socket.quic.connectQuic
+import com.ditchoom.socket.quic.getOrElse
+import com.ditchoom.socket.quic.read
 import com.ditchoom.socket.quic.runQuicTest
 import com.ditchoom.socket.quic.scaled
-import com.ditchoom.socket.quic.withQuicConnection
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
@@ -25,6 +28,7 @@ import kotlinx.coroutines.yield
 import kotlin.test.Test
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
@@ -176,22 +180,16 @@ abstract class NetworkHarnessTestSuite {
         }
 
     /**
-     * The [NetworkHarnessScope.quicEcho] accessor resolves the QUIC/UDP echo server and a stream
-     * round-trips. `verifyPeer = false` accepts the harness's self-signed peer cert directly — this
-     * exercises the QUIC client API surface, not cert validation (mirrors `QuicHarnessIntegrationTests`).
+     * The [NetworkHarnessScope.quicEcho] accessor resolves the QUIC/UDP echo server and a stream round-trips.
+     * `verifyPeer = false` accepts the harness's self-signed peer cert directly — this exercises the QUIC client API
+     * surface, not cert validation.
      *
-     * Skip-safe: no `quic-echo` scenario (e.g. a fixture without the UDP server) → the block no-ops.
-     * Where the harness is reachable the native quiche binding is present (the echo server is quiche
-     * itself), so no native-missing guard is needed here.
+     * Skip-safe: no `quic-echo` scenario (e.g. a fixture without the UDP server) → the block no-ops. Where the harness
+     * is reachable the native quiche binding is present (the echo server is quiche itself), so no native-missing guard
+     * is needed here.
      *
-     * The send buffer is allocated **per the connection's declared
-     * [com.ditchoom.socket.quic.QuicScope.capabilities]** — the #502 contract. Where
-     * `requiresNativeMemoryBuffers` holds (every quiche backend, on every platform) it comes from the
-     * scope's own `bufferFactory`; otherwise the portable `BufferFactory.Default` is fine. This is
-     * the test that found #502: its first Linux-native run (PR #501) got past the handshake and died
-     * on the first `stream.write()` of a `BufferFactory.Default` buffer with a `NullPointerException`
-     * from the driver's `nativeMemoryAccess!!`, and until the capability existed it had to skip on
-     * Kotlin/Native. It runs everywhere now; that a heap buffer is *rejected by type* rather than
+     * The send buffer comes from the connection's own [com.ditchoom.socket.quic.QuicConnection.bufferFactory], whose
+     * native memory every QUIC write requires on every platform; that a heap buffer is *rejected by type* rather than
      * crashing is [com.ditchoom.socket.quic.QuicServerTestSuite]'s to prove on every backend.
      */
     @Test
@@ -207,39 +205,31 @@ abstract class NetworkHarnessTestSuite {
                     // Confirm the accessor points at the same endpoint the manifest resolved.
                     assertTrue(quicEcho() == ep, "quicEcho() must resolve the manifest's quic-echo endpoint")
                     val payload = "w6-quic-echo"
-                    withQuicConnection(
-                        hostname = ep.host,
-                        port = ep.port,
-                        // ALPN must match QuicEchoTestServer.alpnProtocols ("test").
-                        quicOptions = QuicOptions(alpnProtocols = listOf("test"), verifyPeer = false, idleTimeout = 10.seconds),
-                        timeout = 10.seconds.scaled,
-                    ) {
-                        val stream = openStream()
-                        // Allocate as the connection says, not as the platform happens to: the scope's
-                        // factory is native-memory-backed wherever that is required, and Default is the
-                        // portable choice wherever it is not. Freed after the write — write is zero-copy
-                        // and takes no ownership.
-                        val sendFactory = if (capabilities.requiresNativeMemoryBuffers) bufferFactory else BufferFactory.Default
-                        val sendBuf = sendFactory.allocate(payload.length)
-                        try {
-                            sendBuf.writeString(payload, Charset.UTF8)
-                            sendBuf.resetForRead()
-                            stream.write(sendBuf, 5.seconds.scaled)
-                        } finally {
-                            sendBuf.freeIfNeeded()
+                    val connect =
+                        connectQuic(
+                            ep.host,
+                            ep.port,
+                            // ALPN must match QuicEchoTestServer.alpnProtocols ("test").
+                            QuicOptions(alpnProtocols = listOf("test"), verifyPeer = false, idleTimeout = IdleTimeout.After(10.seconds)),
+                            timeout = 10.seconds.scaled,
+                        ) { connection ->
+                            connection
+                                .openStream { (send, receive) ->
+                                    val sendBuf = connection.bufferFactory.allocate(payload.length)
+                                    try {
+                                        sendBuf.writeString(payload, Charset.UTF8)
+                                        sendBuf.resetForRead()
+                                        assertIs<StreamWrite.Written>(send.write(sendBuf, WritePolicy.Bounded(5.seconds.scaled)))
+                                    } finally {
+                                        sendBuf.freeIfNeeded()
+                                    }
+                                    receive
+                                        .read(ReadPolicy.Bounded(5.seconds.scaled)) { it.readString(it.remaining(), Charset.UTF8) }
+                                        .getOrElse { throw AssertionError("quic-echo returned no data: $it") }
+                                }.getOrElse { throw AssertionError("no stream opened: $it") }
                         }
-                        val response = stream.read(5.seconds.scaled)
-                        assertTrue(response is ReadResult.Data, "quic-echo returned no data")
-                        // read transfers ownership; the pooled chunk goes back once decoded.
-                        val echoed =
-                            try {
-                                response.buffer.readString(response.buffer.remaining(), Charset.UTF8)
-                            } finally {
-                                response.buffer.freeIfNeeded()
-                            }
-                        assertTrue(echoed.startsWith(payload), "expected echo of '$payload', got '$echoed'")
-                        stream.close()
-                    }
+                    val echoed = connect.getOrElse { throw AssertionError("not connected to quic-echo: $it") }
+                    assertTrue(echoed.startsWith(payload), "expected echo of '$payload', got '$echoed'")
                 }
             if (!ran) println("[NetworkHarnessTestSuite] harness down — quicEchoAccessor test skipped")
         }

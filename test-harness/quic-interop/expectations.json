@@ -87,7 +87,7 @@
       "handshake": "pass",
       "handshakecorruption": {
         "flaky": {
-          "why": "simulator: every datagram to one of our client's ports corrupted (9 of 9, burst_to_client=3), so the connection hears nothing (run 43562639832); or aioquic's response, sent after our request was acknowledged, is corrupted on every copy (its probes before that carry only HANDSHAKE_DONE and PING, or come 7 s and 14 s apart) until our idle timeout, with nothing of ours in flight (runs 44581373101, 44493515904, 44480518107)",
+          "why": "simulator: every datagram to one of our client's ports corrupted (9 of 9, burst_to_client=3), so the connection hears nothing (run 43562639832); or aioquic's response, sent after our request was acknowledged, is corrupted on every copy (its probes before that carry only HANDSHAKE_DONE and PING, or come 7 s and 14 s apart) until our idle timeout, with nothing of ours in flight (runs 44581373101, 44493515904, 44480518107); or aioquic's flight arrives whole only on its third copy, its anti-amplification limit (3 x 1200 bytes, RFC 9000 §8.1) then holds it silent, and the simulator corrupts all six datagrams carrying our Finished (the first, then every PTO probe of ours, on time) before aioquic discards the connection 10 s after our first datagram; the four carrying only our 1-RTT request arrive and aioquic cannot read them, having no Finished (run 46795825134)",
           "signature": {
             "kind": "any-of",
             "signatures": [
@@ -99,6 +99,11 @@
                 "kind": "peer-move-never-reached-us",
                 "idle_s": 30,
                 "ended_by": "our-idle-timeout"
+              },
+              {
+                "kind": "peer-packets-lost-while-we-probed-on-time",
+                "ended_by": "our-idle-timeout",
+                "idle_s": 30
               }
             ]
           }
@@ -106,9 +111,17 @@
       },
       "handshakeloss": "pass",
       "ipv6": "pass",
+      "keyupdate": "unsupported",
       "longrtt": "pass",
       "multiplexing": "pass",
-      "rebind-addr": "pass",
+      "rebind-addr": {
+        "flaky": {
+          "why": "peer: as rebind-port; the runner fails the test when aioquic's first packet to our client's new address carries no PATH_CHALLENGE, a check of the server's own packets; our client answers both challenges, downloads every file and exits 0 (run 46695618655, attempt 1, retry and repeat 2)",
+          "signature": {
+            "kind": "peer-server-did-not-challenge-new-path-first"
+          }
+        }
+      },
       "rebind-port": {
         "flaky": {
           "why": "peer: the runner fails the test when aioquic's first packet to our client's new port carries no PATH_CHALLENGE, a check of the server's own packets; our client downloads every file and exits 0 (run 43947308066, both attempts)",
@@ -132,6 +145,7 @@
       "handshakecorruption": "unsupported",
       "handshakeloss": "unsupported",
       "ipv6": "pass",
+      "keyupdate": "unsupported",
       "longrtt": "pass",
       "multiplexing": "pass",
       "rebind-addr": {
@@ -154,7 +168,7 @@
       "handshake": "pass",
       "handshakecorruption": {
         "flaky": {
-          "why": "peer: haproxy resets a request stream (final size 0) when a duplicate of the request arrives with the original before its handshake completes; RFC 9000 §2.2 has a receiver discard duplicates (run 43609318908: 1 reset in 76 duplicates); or haproxy acknowledges our Handshake PINGs (our anti-deadlock duty ends, RFC 9002 §6.2.2.1) and every Handshake datagram it sends is corrupted; its next retransmission comes 0.65 s after our 30 s idle timeout (run 44546515447)",
+          "why": "peer: haproxy resets a request stream (final size 0) when a duplicate of the request arrives with the original before its handshake completes; RFC 9000 §2.2 has a receiver discard duplicates (run 43609318908: 1 reset in 76 duplicates); or haproxy acknowledges our Handshake PINGs (our anti-deadlock duty ends, RFC 9002 §6.2.2.1) and every Handshake datagram it sends is corrupted; its next retransmission comes 0.65 s after our 30 s idle timeout (run 44546515447); or haproxy's lighttpd backend closes the keep-alive connection it has held idle 5 s as a request arrives, and haproxy resets that request (final size 0) unanswered: its log shows the request read whole and its backend closing with no response 6.0 s after the exchange before (run 46834558231: GET /pink-full-mittens, sent once); build-haproxy-qns.yaml fixes that race in the image it builds, and the kind stays for runs against the earlier image",
           "signature": {
             "kind": "any-of",
             "signatures": [
@@ -165,6 +179,10 @@
                 "kind": "peer-move-never-reached-us",
                 "idle_s": 30,
                 "ended_by": "our-idle-timeout"
+              },
+              {
+                "kind": "peer-backend-closed-idle-request",
+                "idle_s": 5
               }
             ]
           }
@@ -172,13 +190,23 @@
       },
       "handshakeloss": {
         "flaky": {
-          "why": "peer: haproxy resets a request stream (final size 0) when a duplicate of the request arrives with the original before its handshake completes; RFC 9000 §2.2 has a receiver discard duplicates (run 43609318908: 1 reset in 76 duplicates)",
+          "why": "peer: haproxy resets a request stream (final size 0) when a duplicate of the request arrives with the original before its handshake completes; RFC 9000 §2.2 has a receiver discard duplicates (run 43609318908: 1 reset in 76 duplicates); or haproxy's lighttpd backend closes the keep-alive connection it has held idle 5 s as a request arrives, and haproxy resets that request (final size 0) unanswered: its log shows the request read whole and its backend closing with no response 5.36 s after the exchange before, while the 45 answered requests came at most 4.53 s after theirs (run 46834558231); build-haproxy-qns.yaml fixes that race in the image it builds, and the kind stays for runs against the earlier image",
           "signature": {
-            "kind": "peer-reset-duplicated-request"
+            "kind": "any-of",
+            "signatures": [
+              {
+                "kind": "peer-reset-duplicated-request"
+              },
+              {
+                "kind": "peer-backend-closed-idle-request",
+                "idle_s": 5
+              }
+            ]
           }
         }
       },
       "ipv6": "pass",
+      "keyupdate": "unsupported",
       "longrtt": "pass",
       "multiplexing": "pass",
       "rebind-addr": {
@@ -225,10 +253,45 @@
       },
       "handshakeloss": "pass",
       "ipv6": "pass",
+      "keyupdate": "unsupported",
       "longrtt": "pass",
       "multiplexing": "pass",
-      "rebind-addr": "pass",
-      "rebind-port": "pass",
+      "rebind-addr": {
+        "flaky": {
+          "why": "peer and simulator, by where the rebinding falls: the simulator's first rebinding comes 1 s after its own start, and on a slower runner (run 46834558231, both attempts: kwik's first answer took 240 ms, 170 ms in the passing run 46822512714) it fell 297 and 267 ms after our first Initial, inside kwik's handshake; kwik never follows an address change before its handshake completes (RFC 9000 §9) and sent its Handshake flight and every re-send to our old address, which the simulator drops as an unknown binding, while our client probed on time from the new one until its idle timeout; or the transfer ends at a rebinding, as in rebind-port (run 47141647613): the simulator's third rebinding (11 s) fell between the download's last packet (our qlog 10495.6 ms) and our CONNECTION_CLOSE on the wire, so the close, NO_ERROR, left from the new address; kwik started validating it (its log: migration at 16:01:29.507, close at 29.510) and its PATH_CHALLENGE reached our side at 29.528, 36 ms after our close, which no closing connection answers (RFC 9000 §10.2.1); our client answered both earlier challenges and exited 0 with the download verified. The close left 54 ms after quiche wrote it (qlog 10500.9 ms, wire 29.4918): every cell's first close in a fresh endpoint process runs the connection's end on cold code on the loop thread before the batch carrying the close is sent (15 to 80 ms on the runner across peers, before and after the alpha01 send changes, run 47107028375 too; about 24 ms cold and 1 ms warm on a workstation)",
+          "signature": {
+            "kind": "any-of",
+            "signatures": [
+              {
+                "kind": "peer-packets-lost-while-we-probed-on-time",
+                "ended_by": "our-idle-timeout",
+                "idle_s": 30
+              },
+              {
+                "kind": "peer-challenge-never-reached-our-open-connection"
+              }
+            ]
+          }
+        }
+      },
+      "rebind-port": {
+        "flaky": {
+          "why": "peer and simulator, by where the rebinding falls (run 45430954348, one failure in seven runs): the transfer ends at a rebinding, our client closes with NO_ERROR from the new port, and kwik answers that CONNECTION_CLOSE with a PATH_CHALLENGE (its qlog: close received at 10384 ms, challenge sent at 10385 ms) that no closed connection answers, which the runner fails; RFC 9000 §10.2.2 lets a draining endpoint send nothing; or the rebinding falls inside kwik's handshake (its first answer took 250 ms): kwik never follows an address change before its handshake completes (RFC 9000 §9) and re-sends its handshake flight only to the old port, which the simulator drops as an unknown binding, while our client probes on time from the new one until its idle timeout (run 46684214820, attempt 1 and repeat 2: 13 and 10 datagrams to the old port, none to the new; run 46834558231: the rebinding came just before kwik's first answer, so none of its 14 datagrams reached us)",
+          "signature": {
+            "kind": "any-of",
+            "signatures": [
+              {
+                "kind": "peer-challenge-never-reached-our-open-connection"
+              },
+              {
+                "kind": "peer-packets-lost-while-we-probed-on-time",
+                "ended_by": "our-idle-timeout",
+                "idle_s": 30
+              }
+            ]
+          }
+        }
+      },
       "resumption": "pass",
       "retry": "pass",
       "transfer": "pass",
@@ -244,9 +307,27 @@
       "handshakecorruption": "pass",
       "handshakeloss": "pass",
       "ipv6": "pass",
+      "keyupdate": "unsupported",
       "longrtt": "pass",
       "multiplexing": "pass",
-      "rebind-addr": "pass",
+      "rebind-addr": {
+        "flaky": {
+          "why": "peer and simulator: at an address rebinding lsquic sends one PATH_CHALLENGE to the new address, keeps sending to the old one, which the simulator drops as an unknown binding, and never repeats the challenge; the simulator's full 25-packet queue can drop it (in the server-side capture, not in the client-side one). Then either lsquic answers our client's on-time probes from the new address only at the old one until our idle timeout (run 46669779684, attempt 1 and retry; repeat 2, whose challenge was delivered 63 ms later, passed), or it validates the path a later probe of ours arrives on, the transfer finishes, and the runner fails the test for the lost challenge alone (run 46800469127: challenge e4baa78cd2f81de2 sent at 0.3 s, lsquic sent us nothing until our probe at 9.8 s, all six challenges that reached us answered, our client exited 0)",
+          "signature": {
+            "kind": "any-of",
+            "signatures": [
+              {
+                "kind": "peer-packets-lost-while-we-probed-on-time",
+                "ended_by": "our-idle-timeout",
+                "idle_s": 30
+              },
+              {
+                "kind": "peer-challenge-lost-before-us"
+              }
+            ]
+          }
+        }
+      },
       "rebind-port": "pass",
       "resumption": "pass",
       "retry": "pass",
@@ -263,25 +344,49 @@
       "handshakecorruption": "pass",
       "handshakeloss": "pass",
       "ipv6": "pass",
+      "keyupdate": "unsupported",
       "longrtt": "pass",
       "multiplexing": "pass",
       "rebind-addr": {
         "flaky": {
-          "why": "peer and simulator: at the address rebind msquic sends its one PATH_CHALLENGE to the new address 0.1 ms after the simulator creates the binding, and it is not delivered; msquic only retries challenges to the old address, which the simulator drops as an unknown binding, so the new address is never validated and msquic's anti-amplification limit stops the transfer (run 43553738743, both attempts; captures on both sides)",
+          "why": "peer and simulator: at the address rebind msquic sends its one PATH_CHALLENGE to the new address 0.1 ms after the simulator creates the binding, and it is not delivered; msquic only retries challenges to the old address, which the simulator drops as an unknown binding, so the new address is never validated and msquic's anti-amplification limit stops the transfer (run 43553738743, both attempts; captures on both sides); or the transfer completes, our client exits 0 having closed with NO_ERROR, and the runner fails the test because msquic's first packets on the new paths carried no PATH_CHALLENGE, a check of the server's own packets (run 44974848777: 2 such paths, every download whole); on the core our client's awaiting-peer probe keeps a PING in flight through that silence, so the same failure reads as probes on time until our idle timeout (run 46684214820: no PATH_CHALLENGE in our client's qlog)",
           "signature": {
-            "kind": "peer-silent-until-our-timeout",
-            "silence_s": 25,
-            "our_wait_s": 8
+            "kind": "any-of",
+            "signatures": [
+              {
+                "kind": "peer-silent-until-our-timeout",
+                "silence_s": 25,
+                "our_wait_s": 8
+              },
+              {
+                "kind": "peer-server-did-not-challenge-new-path-first"
+              },
+              {
+                "kind": "peer-packets-lost-while-we-probed-on-time",
+                "ended_by": "our-idle-timeout",
+                "idle_s": 30
+              }
+            ]
           }
         }
       },
       "rebind-port": {
         "flaky": {
-          "why": "peer and simulator: as rebind-addr; msquic's one PATH_CHALLENGE to the rebound port is not delivered and its retries go to the old port, which the simulator drops as an unknown binding (run 43556869462, both attempts; no challenge frame reaches the client)",
+          "why": "peer and simulator: as rebind-addr; msquic's one PATH_CHALLENGE to the rebound port is not delivered and its retries go to the old port, which the simulator drops as an unknown binding (run 43556869462, both attempts; no challenge frame reaches the client); on the core our client's awaiting-peer probe keeps a PING in flight through that silence, so the same failure reads as probes on time until our idle timeout (run 46684214820: no PATH_CHALLENGE in our client's qlog)",
           "signature": {
-            "kind": "peer-silent-until-our-timeout",
-            "silence_s": 25,
-            "our_wait_s": 8
+            "kind": "any-of",
+            "signatures": [
+              {
+                "kind": "peer-silent-until-our-timeout",
+                "silence_s": 25,
+                "our_wait_s": 8
+              },
+              {
+                "kind": "peer-packets-lost-while-we-probed-on-time",
+                "ended_by": "our-idle-timeout",
+                "idle_s": 30
+              }
+            ]
           }
         }
       },
@@ -302,6 +407,7 @@
       "handshakecorruption": "pass",
       "handshakeloss": "pass",
       "ipv6": "pass",
+      "keyupdate": "unsupported",
       "longrtt": "pass",
       "multiplexing": "pass",
       "rebind-addr": {
@@ -328,6 +434,7 @@
       "handshakecorruption": "pass",
       "handshakeloss": "pass",
       "ipv6": "pass",
+      "keyupdate": "unsupported",
       "longrtt": "pass",
       "multiplexing": "pass",
       "rebind-addr": "pass",
@@ -365,6 +472,7 @@
       },
       "handshakeloss": "pass",
       "ipv6": "pass",
+      "keyupdate": "unsupported",
       "longrtt": "pass",
       "multiplexing": "pass",
       "rebind-addr": {
@@ -388,6 +496,7 @@
       "handshakecorruption": "pass",
       "handshakeloss": "pass",
       "ipv6": "pass",
+      "keyupdate": "unsupported",
       "longrtt": "pass",
       "multiplexing": "pass",
       "rebind-addr": "pass",
@@ -414,10 +523,25 @@
       "handshakecorruption": "pass",
       "handshakeloss": "pass",
       "ipv6": "pass",
+      "keyupdate": "unsupported",
       "longrtt": "pass",
       "multiplexing": "pass",
-      "rebind-addr": "pass",
-      "rebind-port": "pass",
+      "rebind-addr": {
+        "flaky": {
+          "why": "peer and simulator: as rebind-port; the first rebinding fell 381 ms after our first Initial, inside picoquic's slow start, and the simulator's full queue dropped its PATH_CHALLENGE to the new address (run 46834558231, attempt 1; its retry passed)",
+          "signature": {
+            "kind": "peer-challenge-to-new-address-lost"
+          }
+        }
+      },
+      "rebind-port": {
+        "flaky": {
+          "why": "peer and simulator: the first rebinding fell inside picoquic's slow start (369 ms after our first Initial, 45 datagrams to us in the 25 ms before it; the client's start-up time varies by runner, and the rebinding comes 1 s after the simulator's start), and the simulator's full 25-packet queue dropped picoquic's PATH_CHALLENGE to the new port (in the server-side capture, not the client-side one); picoquic validated the path with later challenges, our client answered both that reached it, downloaded the file and exited 0, and the runner fails any challenge without a response (run 46834558231)",
+          "signature": {
+            "kind": "peer-challenge-to-new-address-lost"
+          }
+        }
+      },
       "resumption": "pass",
       "retry": "pass",
       "transfer": "pass",
@@ -485,6 +609,7 @@
         }
       },
       "ipv6": "pass",
+      "keyupdate": "unsupported",
       "longrtt": "pass",
       "multiplexing": "pass",
       "rebind-addr": "pass",
@@ -534,6 +659,7 @@
         }
       },
       "ipv6": "pass",
+      "keyupdate": "unsupported",
       "longrtt": "pass",
       "multiplexing": "pass",
       "rebind-addr": {
@@ -591,6 +717,7 @@
         }
       },
       "ipv6": "pass",
+      "keyupdate": "unsupported",
       "longrtt": "pass",
       "multiplexing": "pass",
       "rebind-addr": "pass",
@@ -610,6 +737,7 @@
       "handshakecorruption": "pass",
       "handshakeloss": "pass",
       "ipv6": "pass",
+      "keyupdate": "unsupported",
       "longrtt": "pass",
       "multiplexing": "pass",
       "rebind-addr": "pass",
@@ -648,6 +776,7 @@
         }
       },
       "ipv6": "pass",
+      "keyupdate": "unsupported",
       "longrtt": "pass",
       "multiplexing": "pass",
       "rebind-addr": "pass",
@@ -664,7 +793,16 @@
       "blackhole": "pass",
       "goodput": "pass",
       "handshake": "pass",
-      "handshakecorruption": "pass",
+      "handshakecorruption": {
+        "flaky": {
+          "why": "peer and simulator: our request is delivered and acknowledged, the xquic server sends its response three times on its inflated PTO (5.5 s, 11.4 s, 23.2 s after the request) and the simulator loses all three; our client, every packet of its own acknowledged and HANDSHAKE_DONE received (RFC 9002 6.2.2.1 leaves the next move to the server), hears nothing more and idles out 30 s after its last receipt",
+          "signature": {
+            "kind": "peer-move-never-reached-us",
+            "ended_by": "our-idle-timeout",
+            "idle_s": 30
+          }
+        }
+      },
       "handshakeloss": {
         "flaky": {
           "why": "peer and simulator: one lost ACK of ours made the xquic server take its first RTT sample from our probe 3 s later, so its next probe timeouts were 10 s and 20 s; its one re-send of the Handshake flight inside our 30 s handshake limit was lost, and our client, every packet of its own acknowledged and nothing in flight (RFC 9002 6.2.2.1 leaves the next move to the server), heard nothing from 4.4 s until its timeout at 34.4 s (run 44433727770, both attempts; server log: PTO 10.2 s then 20.4 s, re-sends at 14.3 s and 34.7 s)",
@@ -676,9 +814,17 @@
         }
       },
       "ipv6": "pass",
+      "keyupdate": "unsupported",
       "longrtt": "pass",
       "multiplexing": "pass",
-      "rebind-addr": "pass",
+      "rebind-addr": {
+        "flaky": {
+          "why": "peer and simulator: the first rebinding fell inside xquic's slow start (281 and 333 ms after our first Initial; the client's start-up time varies by runner, and the rebinding comes 1 s after the simulator's start), and the simulator's full 25-packet queue dropped xquic's first PATH_CHALLENGE to the new address (in the server-side capture, not the client-side one); xquic challenged again 0.7 s later, our client answered that and every other challenge and downloaded the file, and the runner fails any challenge without a response (run 46805783156, attempt 1 and retry)",
+          "signature": {
+            "kind": "peer-challenge-to-new-address-lost"
+          }
+        }
+      },
       "rebind-port": "pass",
       "resumption": "pass",
       "retry": "pass",
@@ -722,19 +868,37 @@
     "lsquic": {
       "active-migration": {
         "flaky": {
-          "why": "peer: the lsquic server crashed (SIGSEGV, exit 139) right after our first move in one run; passed in the other",
+          "why": "peer: the lsquic server crashed (SIGSEGV, exit 139) right after our first move in one run; passed in the other; or peer and simulator: at our fourth move lsquic's one PATH_CHALLENGE to our new port was lost in the simulator's full queue and never repeated, lsquic sent its PATH_RESPONSE there and kept sending to the old port although our non-probing packets came from the new one (RFC 9000 §9.3 has it send to the new address), so our client, its old socket read for three PTOs after the move, idled out (run 46805783156; lsquic's log: path 0 never validated, 7 consecutive RTOs on path 1)",
           "signature": {
-            "kind": "peer-process-died",
-            "signal": "SIGSEGV"
+            "kind": "any-of",
+            "signatures": [
+              {
+                "kind": "peer-process-died",
+                "signal": "SIGSEGV"
+              },
+              {
+                "kind": "peer-stayed-on-old-path-after-its-challenge-was-lost",
+                "idle_s": 30
+              }
+            ]
           }
         }
       },
       "transfer": {
         "flaky": {
-          "why": "peer: the lsquic server crashed (SIGSEGV, exit 139) right after our first move in one run; passed in the other",
+          "why": "peer: the lsquic server crashed (SIGSEGV, exit 139) right after our first move in one run; passed in the other; or peer and simulator: at our fourth move lsquic's one PATH_CHALLENGE to our new port was lost in the simulator's full queue and never repeated, lsquic sent its PATH_RESPONSE there and kept sending to the old port although our non-probing packets came from the new one (RFC 9000 §9.3 has it send to the new address), so our client, its old socket read for three PTOs after the move, idled out (run 46805783156; lsquic's log: path 0 never validated, 7 consecutive RTOs on path 1)",
           "signature": {
-            "kind": "peer-process-died",
-            "signal": "SIGSEGV"
+            "kind": "any-of",
+            "signatures": [
+              {
+                "kind": "peer-process-died",
+                "signal": "SIGSEGV"
+              },
+              {
+                "kind": "peer-stayed-on-old-path-after-its-challenge-was-lost",
+                "idle_s": 30
+              }
+            ]
           }
         }
       }
@@ -748,9 +912,7 @@
       }
     },
     "mvfst": {
-      "active-migration": {
-        "known-failure": "unclassified: four moves, then NoSpareConnectionId at mvfst limit 5 from the #904 prediction (mvfst retires nothing unasked); whether mvfst could hold a fifth path is untested"
-      },
+      "active-migration": "pass",
       "transfer": "pass"
     },
     "neqo": {
@@ -759,7 +921,13 @@
     },
     "nginx": {
       "active-migration": {
-        "known-failure": "unclassified: move 1 fails path validation in both runs (nginx limit 2)"
+        "flaky": {
+          "why": "peer: nginx answers none of our PATH_CHALLENGEs on a new path until its download is nearly sent. Five 1200-byte probes (1.6, 2.6, 3.6, 5.7 and 8.1 s, each with a connection id nginx issued, each in the server-side capture) get no PATH_RESPONSE and no datagram to the new port, then the move is Hung while nginx keeps sending to the old path. When its first answer comes (8.15 s in run 46669779684, which moved four of four) it comes at the same connection age whether the move began at 1.4 s or 7.5 s (the 4.x client, run 46598672679), so it is nginx's, not the move's; one of four core runs passed (46669779684 passed; 46667112271, 46655435595 and 46735687126 are the same Hung), and the 4.x client's move 1 failed in both its runs",
+          "signature": {
+            "kind": "migration-peer-never-answered-path-challenge",
+            "min_challenges": 3
+          }
+        }
       },
       "transfer": "pass"
     },
@@ -809,6 +977,9 @@
       "handshakecorruption": "pass",
       "handshakeloss": "pass",
       "ipv6": "pass",
+      "keyupdate": {
+        "flaky": "unproven: not yet measured. The peer client starts key updates against our server; the cell is non-gating until a run records its result and a failure signature"
+      },
       "longrtt": "pass",
       "multiplexing": "pass",
       "rebind-addr": "pass",
@@ -828,6 +999,7 @@
       "handshakecorruption": "unsupported",
       "handshakeloss": "unsupported",
       "ipv6": "unsupported",
+      "keyupdate": "unsupported",
       "longrtt": "unsupported",
       "multiplexing": "unsupported",
       "rebind-addr": "unsupported",
@@ -847,6 +1019,9 @@
       "handshakecorruption": "unsupported",
       "handshakeloss": "unsupported",
       "ipv6": "pass",
+      "keyupdate": {
+        "flaky": "unproven: not yet measured. The peer client starts key updates against our server; the cell is non-gating until a run records its result and a failure signature"
+      },
       "longrtt": "pass",
       "multiplexing": "pass",
       "rebind-addr": "pass",
@@ -873,6 +1048,9 @@
       "handshakecorruption": "pass",
       "handshakeloss": "pass",
       "ipv6": "pass",
+      "keyupdate": {
+        "flaky": "unproven: not yet measured. The peer client starts key updates against our server; the cell is non-gating until a run records its result and a failure signature"
+      },
       "longrtt": {
         "flaky": {
           "why": "peer: in this test kwik's client uses a zero-length source connection id and still sends NEW_CONNECTION_ID frames (five, with connection id length 0, in its first 1-RTT packet); RFC 9000 §19.15 makes that a FRAME_ENCODING_ERROR, which our server closes with. kwik's other tests use 8-byte ids and pass; in longrtt the transfer sometimes completes before our close reaches it (failed in run 43671782277, passed in 43674919594)",
@@ -918,7 +1096,7 @@
       },
       "handshakeloss": {
         "flaky": {
-          "why": "peer: lsquic acknowledges our handshake flight but re-sends its lost Finished 1.8, 2.8 and 16.4 s apart; or exits 0 leaving a download empty while we answered every connection (runs 43604040594, 43609318908)",
+          "why": "peer: lsquic acknowledges our handshake flight but re-sends its lost Finished 1.8, 2.8 and 16.4 s apart; or exits 0 leaving a download empty while we answered every connection (runs 43604040594, 43609318908); or its 10 s handshake timer expires on a connection that received none of our answers (the simulator lost 5 of its 7 Initials and all 7 of our datagrams before it, our probes on time), and it exits 0 without that file (run 46885923950)",
           "signature": {
             "kind": "any-of",
             "signatures": [
@@ -927,12 +1105,17 @@
               },
               {
                 "kind": "peer-left-a-download-empty"
+              },
+              {
+                "kind": "peer-handshake-timed-out-hearing-nothing",
+                "min_sent": 5
               }
             ]
           }
         }
       },
       "ipv6": "pass",
+      "keyupdate": "unsupported",
       "longrtt": "pass",
       "multiplexing": "pass",
       "rebind-addr": "pass",
@@ -960,6 +1143,9 @@
       "handshakecorruption": "pass",
       "handshakeloss": "pass",
       "ipv6": "pass",
+      "keyupdate": {
+        "flaky": "unproven: not yet measured. The peer client starts key updates against our server; the cell is non-gating until a run records its result and a failure signature"
+      },
       "longrtt": "pass",
       "multiplexing": "pass",
       "rebind-addr": "pass",
@@ -993,6 +1179,7 @@
         }
       },
       "ipv6": "pass",
+      "keyupdate": "unsupported",
       "longrtt": "pass",
       "multiplexing": "pass",
       "rebind-addr": {
@@ -1016,6 +1203,9 @@
       "handshakecorruption": "pass",
       "handshakeloss": "pass",
       "ipv6": "pass",
+      "keyupdate": {
+        "flaky": "unproven: not yet measured. The peer client starts key updates against our server; the cell is non-gating until a run records its result and a failure signature"
+      },
       "longrtt": "pass",
       "multiplexing": "pass",
       "rebind-addr": "pass",
@@ -1025,7 +1215,14 @@
       "transfer": "pass",
       "transfercorruption": "pass",
       "transferloss": "pass",
-      "zerortt": "pass"
+      "zerortt": {
+        "flaky": {
+          "why": "neqo's client declares its own 0-RTT STREAM data lost about 5 ms after sending it, on a guessed RTT and before any ACK can arrive, then re-sends it in 1-RTT; the runner fails it for sending too much in 1-RTT packets while our server received every 0-RTT packet",
+          "signature": {
+            "kind": "peer-resent-0rtt-it-declared-lost"
+          }
+        }
+      }
     },
     "ngtcp2": {
       "amplificationlimit": "pass",
@@ -1035,6 +1232,9 @@
       "handshakecorruption": "pass",
       "handshakeloss": "pass",
       "ipv6": "pass",
+      "keyupdate": {
+        "flaky": "unproven: not yet measured. The peer client starts key updates against our server; the cell is non-gating until a run records its result and a failure signature"
+      },
       "longrtt": "pass",
       "multiplexing": "pass",
       "rebind-addr": "pass",
@@ -1054,6 +1254,9 @@
       "handshakecorruption": "pass",
       "handshakeloss": "pass",
       "ipv6": "pass",
+      "keyupdate": {
+        "flaky": "unproven: not yet measured. The peer client starts key updates against our server; the cell is non-gating until a run records its result and a failure signature"
+      },
       "longrtt": "pass",
       "multiplexing": "pass",
       "rebind-addr": "pass",
@@ -1073,6 +1276,9 @@
       "handshakecorruption": "pass",
       "handshakeloss": "pass",
       "ipv6": "pass",
+      "keyupdate": {
+        "flaky": "unproven: not yet measured. The peer client starts key updates against our server; the cell is non-gating until a run records its result and a failure signature"
+      },
       "longrtt": "pass",
       "multiplexing": "pass",
       "rebind-addr": "pass",
@@ -1155,6 +1361,7 @@
         }
       },
       "ipv6": "pass",
+      "keyupdate": "unsupported",
       "longrtt": "pass",
       "multiplexing": "pass",
       "rebind-addr": "pass",
@@ -1223,6 +1430,9 @@
         }
       },
       "ipv6": "pass",
+      "keyupdate": {
+        "flaky": "unproven: not yet measured. The peer client starts key updates against our server; the cell is non-gating until a run records its result and a failure signature"
+      },
       "longrtt": "pass",
       "multiplexing": "pass",
       "rebind-addr": "pass",
@@ -1242,6 +1452,9 @@
       "handshakecorruption": "pass",
       "handshakeloss": "pass",
       "ipv6": "pass",
+      "keyupdate": {
+        "flaky": "unproven: not yet measured. The peer client starts key updates against our server; the cell is non-gating until a run records its result and a failure signature"
+      },
       "longrtt": "pass",
       "multiplexing": "pass",
       "rebind-addr": "pass",
@@ -1297,6 +1510,7 @@
         }
       },
       "ipv6": "pass",
+      "keyupdate": "unsupported",
       "longrtt": "pass",
       "multiplexing": "pass",
       "rebind-addr": "pass",
@@ -1315,10 +1529,18 @@
       "handshake": "pass",
       "handshakecorruption": {
         "flaky": {
-          "why": "peer: the xquic client waits about 10 s on each stream-close and draining timer, so 50 connections outlast the runner's 300 s while our server answers each request in milliseconds (run 43553738743)",
+          "why": "peer: the xquic client waits about 10 s on each stream-close and draining timer, so 50 connections outlast the runner's 300 s while our server answers each request in milliseconds (run 43553738743); or the simulator corrupts every one of our answer's data-carrying copies (four of four 1055 and 1200-byte packets, sent 1, 2, 4 and 8 s after the request, the RFC 9002 PTOs of a connection that never got an RTT sample), the client sends nothing while it waits, idles out 30 s after its last receipt and exits 0 with that download empty, while our server answered on every connection (run 46735687126; the other 49 connections of that run, 282 s in all, finished)",
           "signature": {
-            "kind": "runner-time-limit-while-we-answered",
-            "answer_ms": 5000
+            "kind": "any-of",
+            "signatures": [
+              {
+                "kind": "runner-time-limit-while-we-answered",
+                "answer_ms": 5000
+              },
+              {
+                "kind": "peer-left-a-download-empty"
+              }
+            ]
           }
         }
       },
@@ -1342,6 +1564,9 @@
         }
       },
       "ipv6": "pass",
+      "keyupdate": {
+        "flaky": "unproven: not yet measured. The peer client starts key updates against our server; the cell is non-gating until a run records its result and a failure signature"
+      },
       "longrtt": "pass",
       "multiplexing": {
         "known-failure": {

@@ -206,10 +206,99 @@ fun RustToolchain.requireTarget(target: String) {
 
 // --- quiche build infrastructure ---
 
+/** Which quiche a native build produces. */
+sealed interface QuicheFlavour {
+    /** The file-name stem of the engine library; its JNI shim is `<stem>_jni`. */
+    val stem: String
+
+    /** The published library. Its source carries no way to steer a random draw. */
+    object Production : QuicheFlavour {
+        override val stem = "quiche"
+    }
+
+    /**
+     * The simulation library of [owner], which is never published: the same source and patches plus
+     * [patchQuicheForSimEntropy], compiled with `--cfg socket_sim` from a clone and a cargo target directory of
+     * [owner]'s own, under file names no published artifact uses.
+     */
+    class Sim(
+        val owner: Project,
+    ) : QuicheFlavour {
+        override val stem = "quiche_sim"
+    }
+}
+
+/** Where this flavour's natives for [platform] (`<os>-<arch>`) are written. */
+fun QuicheFlavour.libsDir(platform: String): File =
+    when (this) {
+        QuicheFlavour.Production -> projectDir.resolve("libs/quiche/$platform")
+        is QuicheFlavour.Sim -> owner.projectDir.resolve("libs/quiche-sim/$platform")
+    }
+
+/** The directory holding this flavour's quiche clone and, inside it, its cargo target directory. */
+fun QuicheFlavour.cloneParent(): File =
+    when (this) {
+        QuicheFlavour.Production -> quicheBuildDir.get().asFile
+        is QuicheFlavour.Sim ->
+            owner.layout.buildDirectory
+                .dir("quiche")
+                .get()
+                .asFile
+    }
+
+/** What this flavour adds to every rustc invocation of its quiche build. */
+fun QuicheFlavour.rustCfg(): String =
+    when (this) {
+        QuicheFlavour.Production -> ""
+        is QuicheFlavour.Sim -> " --cfg socket_sim --check-cfg=cfg(socket_sim)"
+    }
+
+/** The word this flavour puts in its task names and build markers. */
+fun QuicheFlavour.label(): String =
+    when (this) {
+        QuicheFlavour.Production -> ""
+        is QuicheFlavour.Sim -> "Sim"
+    }
+
+/** The names only the simulation library may contain: the entropy pin, its state, its generator and the marker. */
+val quicheSimOnlyNames =
+    listOf(
+        "quiche_set_thread_random_state",
+        "quiche_clear_thread_random_state",
+        "SOCKET_RANDOM_STATE",
+        "socket_splitmix64",
+        "socket_quiche_sim_build",
+    )
+
+/**
+ * Fails unless [library] is what [flavour] says: a production library with none of [quicheSimOnlyNames] in its
+ * bytes, or a simulation library exporting the marker. Runs on each library as it is built, so a tree patched
+ * for the other flavour cannot leave a library under this one's name.
+ */
+fun requireFlavour(
+    library: File,
+    flavour: QuicheFlavour,
+) {
+    val bytes = String(library.readBytes(), Charsets.ISO_8859_1)
+    when (flavour) {
+        QuicheFlavour.Production -> {
+            val found = quicheSimOnlyNames.filter { it in bytes }
+            if (found.isNotEmpty()) {
+                throw GradleException("${library.absolutePath} is a production quiche library but contains $found")
+            }
+        }
+        is QuicheFlavour.Sim ->
+            if ("socket_quiche_sim_build" !in bytes) {
+                throw GradleException("${library.absolutePath} is a simulation quiche library without its marker symbol")
+            }
+    }
+}
+
 fun downloadQuicheSource(
     buildDir: File,
     version: String,
     @Suppress("UNUSED_PARAMETER") sha256: String,
+    flavour: QuicheFlavour = QuicheFlavour.Production,
 ): File {
     val sourceDir = File(buildDir, "quiche-$version")
 
@@ -270,9 +359,13 @@ fun downloadQuicheSource(
     // fails loudly if a quiche bump adds an un-clocked time read. Simulation-only; production keeps the real
     // clock (nothing sets the thread-local).
     patchQuicheForCallerClock(sourceDir)
-    // Let a simulation drive quiche's own random draws (packet-number skipping, path-challenge data) from
-    // a seed, as the caller clock drives its time. Idempotent, fails loudly on drift. See the KDoc.
-    patchQuicheForCallerEntropy(sourceDir)
+    // Only the simulation library can have its own random draws (packet-number skips, path-challenge data)
+    // driven from a seed. A production tree is never given that code, and the code is compiled only under a
+    // cfg the production build never sets.
+    when (flavour) {
+        QuicheFlavour.Production -> Unit
+        is QuicheFlavour.Sim -> patchQuicheForSimEntropy(sourceDir)
+    }
     // Give Apple targets a real `quiche_send_info.at` (upstream writes zero there). Applied after the caller
     // clock so it reads `crate::now()`. Idempotent, fails loudly on drift. See the KDoc.
     patchQuichePacingTimeOnApple(sourceDir)
@@ -297,6 +390,10 @@ fun downloadQuicheSource(
     // path table and refuse every new 4-tuple for the rest of the connection. Idempotent, fails loudly on
     // drift. See the KDoc.
     patchQuicheServerReleasesAbandonedPaths(sourceDir)
+    // Let a server retire the connection id of a validated path its peer left without a probe (a NAT rebinding), once
+    // the path it moved to validates. Applied after patchQuicheServerReleasesAbandonedPaths, whose function it extends.
+    // Idempotent, fails loudly on drift. See the KDoc.
+    patchQuicheServerReleasesLeftPaths(sourceDir)
     // Make a packet whose DCID quiche has already retired a DROP instead of a fatal InvalidState, so a
     // reordered in-flight packet from a path the peer just migrated away from cannot kill a healthy
     // connection (#437 residue). Idempotent, fails loudly on drift OR on an upstream fix. See the KDoc.
@@ -317,6 +414,15 @@ fun downloadQuicheSource(
     // Handshake one, so a peer that has already confirmed and discarded its Handshake keys can read it.
     // Idempotent, fails loudly on drift OR on an upstream fix. See the KDoc.
     patchQuicheCloseBeforeConfirmationAlsoInOneRtt(sourceDir)
+    // A closing connection picks a handshake packet number space only for the ACK it owes there, so a PTO probe, lost
+    // frames or CRYPTO data it will never send cannot take every packet and keep its CONNECTION_CLOSE from leaving.
+    // Applied after patchQuicheCloseBeforeConfirmationAlsoInOneRtt, whose edits share write_pkt_type. Idempotent, fails
+    // loudly on drift. See the KDoc.
+    patchQuicheClosingSendsNoProbes(sourceDir)
+    // An unvalidated server pads each datagram carrying an Initial to 1200 bytes and charges the padding against its
+    // anti-amplification budget, waiting for more client bytes when the budget cannot pay for it. Idempotent, fails
+    // loudly on drift. See the KDoc.
+    patchQuicheInitialPaddingWithinAmplificationBudget(sourceDir)
     // Export `Connection::early_data_reason` through the C FFI, the one 0-RTT fact the C API lacks:
     // whether the server accepted early data. Idempotent, fails loudly if upstream exports it itself.
     patchQuicheEarlyDataReasonFfi(sourceDir)
@@ -388,6 +494,10 @@ fun downloadQuicheSource(
     // RTT sample after confirmation, so retransmit gaps follow the caller's prior and growth rule until the
     // connection has a sample of its own. Idempotent, fails loudly on drift. See the KDoc.
     patchQuicheHandshakePtoCeiling(sourceDir)
+    // A client confirms its handshake when the peer acknowledges a 1-RTT packet (RFC 9001 §4.1.2), no send arms the
+    // Application Data PTO before confirmation, and a PTO with no space to probe counts nothing. Applied after
+    // patchQuicheHandshakePtoCeiling, whose PTO edits share the recovery functions. Idempotent, fails loudly on drift.
+    patchQuicheOneRttAckConfirms(sourceDir)
     // A path already validated is never failed by PATH_CHALLENGEs counted lost, and a connection left with no path
     // closes with NO_VIABLE_PATH instead of no error. Applied after patchQuicheRetireDcidNoRelink, whose edit of
     // the same branch it guards. Idempotent, fails loudly on drift. See the KDoc.
@@ -406,11 +516,27 @@ fun downloadQuicheSource(
     // NEW_TOKEN on both sides (RFC 9000 §8.1.3): a client keeps and sends tokens, a server sends them and lifts the
     // anti-amplification limit for a client that presented a valid one. Idempotent, fails loudly on drift. See the KDoc.
     patchQuicheNewTokenFfi(sourceDir)
+    // A resumed client takes the peer's stream limits from the handshake, not the larger of them and the ticket's, unless
+    // its early data was accepted (RFC 9000 §7.4.1). Idempotent, fails loudly on drift. See the KDoc.
+    patchQuicheResumedStreamLimitsFromTheHandshake(sourceDir)
+    // A client whose 0-RTT was rejected keeps none of its streams, when the connection asks (RFC 9001 §4.6.2): the core
+    // replays what it wrote. Idempotent, fails loudly on drift. See the KDoc.
+    patchQuicheRejectedEarlyDataIsDropped(sourceDir)
+    // A new_scid refused at capacity raises no Retire Prior To. Idempotent, fails loudly on drift. See the KDoc.
+    patchQuicheNewScidChecksCapacityFirst(sourceDir)
+    // What a client's push-out of its own ids is decided on, read from quiche. Idempotent, fails loudly on drift.
+    patchQuicheOwnIdsFfi(sourceDir)
+    // A path sends its first PMTU probe once it has sent twenty probes' worth of bytes, and until then recovery counts
+    // the 1200-byte datagrams it sends. Idempotent, fails loudly on drift. See the KDoc.
+    patchQuichePmtudWaitsForBulk(sourceDir)
+    // Export the frame type a peer's transport CONNECTION_CLOSE blamed, which quiche parses and drops. Idempotent,
+    // fails loudly on drift OR on an upstream export. See the KDoc.
+    patchQuichePeerCloseFrameTypeFfi(sourceDir)
 
     // Name the patch set this tree now carries. The tree outlives the run (CI caches it with a
     // prefix fallback), so a reader that compiles it outside these tasks checks this stamp rather
     // than trusting whatever a restore left behind.
-    sourceDir.resolve(quicheSourceDigestStamp).writeText(quichePatchDigest)
+    sourceDir.resolve(quicheSourceDigestStamp).writeText(quichePatchDigest + flavour.label())
 
     return sourceDir
 }
@@ -426,6 +552,11 @@ val quicheSourceDigestStamp = ".socket-patch-digest"
  * Here `at` is written as the host's `CLOCK_UPTIME_RAW` reading (nanoseconds; `mach_absolute_time` converted, the
  * clock `System.nanoTime` reads on macOS) plus how far `at` is from quiche's own now, so a caller compares it with
  * its own monotonic clock directly. No assumption is made about `Instant`'s layout. Windows keeps upstream's zero.
+ *
+ * quiche's now is read first and the host clock after it, so a thread descheduled between the two reads moves `at`
+ * later by that pause, never earlier: `at` stays between the caller's clock readings around the write, which is how
+ * the core judges the first datagram to be on its clock. Read the other way round, the pause moved `at` before the
+ * write began, and the core judged that connection to be on another clock. The Windows conversion reads in this order too.
  *
  * Marker-guarded and loud in both directions: a re-run returns, a moved anchor throws, and an upstream that
  * converts the Apple instant itself throws, telling you to delete this patch.
@@ -457,10 +588,11 @@ fun patchQuichePacingTimeOnApple(sourceDir: File) {
         |// $marker: the instant as CLOCK_UPTIME_RAW nanoseconds, the clock a host's monotonic reads on Apple.
         |#[cfg(any(target_os = "macos", target_os = "ios"))]
         |fn std_time_to_c(time: &Instant, out: &mut timespec) {
+        |    // quiche's now before the host's: a pause between them makes `at` later, never earlier than the write.
+        |    let now = crate::now();
         |    let mut base: timespec = unsafe { std::mem::zeroed() };
         |    unsafe { libc::clock_gettime(libc::CLOCK_UPTIME_RAW, &mut base) };
         |    let base_nanos = base.tv_sec as i128 * 1_000_000_000 + base.tv_nsec as i128;
-        |    let now = crate::now();
         |    let ahead = match time.checked_duration_since(now) {
         |        Some(d) => d.as_nanos() as i128,
         |        None => -(now.saturating_duration_since(*time).as_nanos() as i128),
@@ -487,7 +619,7 @@ fun patchQuichePacingTimeOnApple(sourceDir: File) {
  * every Windows lane) and nothing was paced there.
  *
  * Here `at` is written as `QueryPerformanceCounter` scaled to nanoseconds, the reading `System.nanoTime` takes on
- * Windows, plus how far `at` is from quiche's own now, as the Apple conversion does.
+ * Windows, plus how far `at` is from quiche's own now, read in the order the Apple conversion reads them.
  *
  * Marker-guarded and loud in both directions: a re-run returns, a moved anchor throws, and an upstream that converts
  * the Windows instant itself throws, telling you to delete this patch.
@@ -526,12 +658,11 @@ fun patchQuichePacingTimeOnWindows(sourceDir: File) {
         |    }
         |    let mut count: i64 = 0;
         |    let mut frequency: i64 = 0;
-        |    unsafe {
-        |        QueryPerformanceCounter(&mut count);
-        |        QueryPerformanceFrequency(&mut frequency);
-        |    }
-        |    let base_nanos = if frequency > 0 { count as i128 * 1_000_000_000 / frequency as i128 } else { 0 };
+        |    unsafe { QueryPerformanceFrequency(&mut frequency) };
+        |    // quiche's now before the host's: a pause between them makes `at` later, never earlier than the write.
         |    let now = crate::now();
+        |    unsafe { QueryPerformanceCounter(&mut count) };
+        |    let base_nanos = if frequency > 0 { count as i128 * 1_000_000_000 / frequency as i128 } else { 0 };
         |    let ahead = match time.checked_duration_since(now) {
         |        Some(d) => d.as_nanos() as i128,
         |        None => -(now.saturating_duration_since(*time).as_nanos() as i128),
@@ -546,29 +677,26 @@ fun patchQuichePacingTimeOnWindows(sourceDir: File) {
 }
 
 /**
- * Make quiche's own random draws **caller-seedable**, the entropy half of the caller clock
- * ([patchQuicheForCallerClock]). Without it a simulation is not a function of its seed: quiche skips a
- * packet number at a random point in every congestion window (`PktNumSpace::arm_skip_counter`, its
- * optimistic-ACK defence), the skip changes the peer's ACK ranges and therefore the size of every ACK
- * that follows, and from there loss draws, timers and the whole run diverge. Measured: one seed of the
- * migration sim left the wire differently on 11 of 12 runs, first at a 53- vs 55-byte ACK.
+ * Gives the simulation library a seedable `rand_bytes`, the one function every draw quiche makes itself goes
+ * through: packet-number skips, PATH_CHALLENGE data, a connection id and a first byte. A skipped packet number
+ * changes the peer's ACK ranges and so the size of every ACK after it, so a simulation whose draws differ is not a
+ * function of its seed.
  *
- * Every draw quiche makes goes through `rand::rand_bytes`, so that one function changes: it reads a
- * thread-local splitmix64 state when the calling thread has set one, else BoringSSL's `RAND_bytes`
- * exactly as before. `CallerClockQuicheApi` pins a state before each connection call and clears it after,
- * deriving it from the connection's seed and how many calls that connection has made — so the draws a
- * connection sees depend on its own call sequence, not on which thread ran it or what another connection
- * did in between.
- * Production never sets it. TLS randomness is BoringSSL's own and is untouched: ciphertext still differs
- * run to run, which changes no packet's size, timing or fate.
+ * With `--cfg socket_sim`, `rand_bytes` reads a thread-local splitmix64 state when the calling thread has pinned
+ * one and BoringSSL's `RAND_bytes` otherwise, and `ffi.rs` exports the pin, its release and the marker
+ * `socket_quiche_sim_build`. Without the cfg every added item is compiled out and `rand_bytes` is upstream's.
+ * TLS randomness is BoringSSL's own in both.
  *
- * Marker-guarded; the anchor is upstream's whole `rand_bytes`, so a quiche bump that changes it throws.
+ * Applied to a [QuicheFlavour.Sim] tree only, where it also renames the Linux soname to the simulation
+ * library's file name. Marker-guarded; the anchor is upstream's whole `rand_bytes`, so a quiche bump that
+ * changes it throws.
  */
-fun patchQuicheForCallerEntropy(sourceDir: File) {
-    val marker = "socket-caller-entropy"
+fun patchQuicheForSimEntropy(sourceDir: File) {
+    val marker = "socket-sim-entropy"
     val randRs = sourceDir.resolve("quiche/src/rand.rs")
     val ffiRs = sourceDir.resolve("quiche/src/ffi.rs")
-    if (!randRs.exists() || !ffiRs.exists()) return
+    val buildRs = sourceDir.resolve("quiche/src/build.rs")
+    if (!randRs.exists() || !ffiRs.exists() || !buildRs.exists()) return
     if (ffiRs.readText().contains(marker)) return
     val anchor =
         """
@@ -582,24 +710,28 @@ fun patchQuicheForCallerEntropy(sourceDir: File) {
     if (randText.split(anchor).size != 2) {
         throw GradleException(
             "$marker: upstream `rand_bytes` not found exactly once in quiche/src/rand.rs — a quiche bump " +
-                "changed how quiche draws randomness. Re-fit patchQuicheForCallerEntropy.",
+                "changed how quiche draws randomness. Re-fit patchQuicheForSimEntropy.",
         )
     }
     val replacement =
         """
         |// $marker: a seeded splitmix64 stream when the calling thread has pinned one, else BoringSSL.
+        |#[cfg(socket_sim)]
         |thread_local! {
         |    static SOCKET_RANDOM_STATE: std::cell::Cell<Option<u64>> = std::cell::Cell::new(None);
         |}
         |
+        |#[cfg(socket_sim)]
         |pub(crate) fn set_thread_random_state(state: u64) {
         |    SOCKET_RANDOM_STATE.with(|c| c.set(Some(state)));
         |}
         |
+        |#[cfg(socket_sim)]
         |pub(crate) fn clear_thread_random_state() {
         |    SOCKET_RANDOM_STATE.with(|c| c.set(None));
         |}
         |
+        |#[cfg(socket_sim)]
         |fn socket_splitmix64(state: &mut u64) -> u64 {
         |    *state = state.wrapping_add(0x9E37_79B9_7F4A_7C15);
         |    let mut z = *state;
@@ -608,6 +740,7 @@ fun patchQuicheForCallerEntropy(sourceDir: File) {
         |    z ^ (z >> 31)
         |}
         |
+        |#[cfg(socket_sim)]
         |pub fn rand_bytes(buf: &mut [u8]) {
         |    let seeded = SOCKET_RANDOM_STATE.with(|c| match c.get() {
         |        Some(mut state) => {
@@ -626,24 +759,45 @@ fun patchQuicheForCallerEntropy(sourceDir: File) {
         |        }
         |    }
         |}
+        |
+        |#[cfg(not(socket_sim))]
+        |$anchor
         """.trimMargin()
     randRs.writeText(randText.replace(anchor, replacement))
     val export =
         """
         |
-        |// $marker: pin / release this thread's seeded random stream (see rand.rs). Simulation-only.
+        |// $marker: pin and release this thread's seeded random stream (see rand.rs), and the symbol that
+        |// marks a simulation library.
+        |#[cfg(socket_sim)]
         |#[no_mangle]
         |pub extern "C" fn quiche_set_thread_random_state(state: u64) {
         |    crate::rand::set_thread_random_state(state);
         |}
         |
+        |#[cfg(socket_sim)]
         |#[no_mangle]
         |pub extern "C" fn quiche_clear_thread_random_state() {
         |    crate::rand::clear_thread_random_state();
         |}
+        |
+        |#[cfg(socket_sim)]
+        |#[no_mangle]
+        |pub extern "C" fn socket_quiche_sim_build() -> u32 {
+        |    1
+        |}
         """.trimMargin()
     ffiRs.appendText("\n" + export + "\n")
-    logger.lifecycle("Patched quiche source: caller-seedable rand_bytes")
+    val productionSoname = "-Wl,-soname,libquiche.so"
+    val buildText = buildRs.readText()
+    if (buildText.split(productionSoname).size != 2) {
+        throw GradleException(
+            "$marker: `$productionSoname` not found exactly once in quiche/src/build.rs; " +
+                "patchQuicheBuildRsForUnversionedSoname no longer sets it. Re-fit patchQuicheForSimEntropy.",
+        )
+    }
+    buildRs.writeText(buildText.replace(productionSoname, "-Wl,-soname,libquiche_sim.so"))
+    logger.lifecycle("Patched quiche source: simulation entropy pin behind cfg(socket_sim)")
 }
 
 /**
@@ -660,7 +814,7 @@ fun patchQuicheForCallerEntropy(sourceDir: File) {
  * It takes two losses: the receiver's ACK of the data and the sender's FIN-only packet. The sender
  * then declares both lost and retransmits them as one frame (offset 0, all the data, FIN set), every
  * byte of which the reader already has. Reproduced deterministically by
- * `MigrationSimTestSuite.aFinRetransmittedWithBytesTheReaderAlreadyConsumedEndsTheStream`, and seen as
+ * `QuichePatchStreamTests.aFinRetransmittedWithBytesTheReaderAlreadyConsumedEndsTheStream`, and seen as
  * a request that never ended on an 800 ms / 30 % loss sim path.
  *
  * The edit: such a frame is reduced to its empty FIN-carrying tail at the read offset — exactly the
@@ -696,7 +850,7 @@ fun patchQuicheDuplicateDataFinIsKept(sourceDir: File) {
                 "quiche bump moved or reshaped it — possibly fixing this upstream, which is the outcome we " +
                 "want. If a fully-duplicate frame carrying the FIN now leaves the stream readable at its end: " +
                 "DELETE this patch and its call site, and KEEP the regression guard " +
-                "MigrationSimTestSuite.aFinRetransmittedWithBytesTheReaderAlreadyConsumedEndsTheStream. " +
+                "QuichePatchStreamTests.aFinRetransmittedWithBytesTheReaderAlreadyConsumedEndsTheStream. " +
                 "Otherwise re-fit the anchor and re-verify with that guard before shipping.",
         )
     }
@@ -863,6 +1017,85 @@ fun patchQuicheHandshakeConfirmedFfi(sourceDir: File) {
 }
 
 /**
+ * Export `quiche_conn_peer_close_frame_type`: the frame type a peer's transport CONNECTION_CLOSE (0x1c) blamed
+ * (RFC 9000 §19.19). quiche parses it and drops it, so a server that refuses a transport parameter in the handshake
+ * (frame 0x06, CRYPTO) reads, through the C API, the same as any other protocol violation. Answers false for an
+ * application close (0x1d), which names no frame, and while the peer has not closed.
+ *
+ * Three edits: a field on `Connection`, set where the frame is read, and the export. Marker-guarded and loud in both
+ * directions: a re-run returns, a moved anchor throws, and an upstream that exports the frame type throws, telling
+ * you to delete this patch.
+ */
+fun patchQuichePeerCloseFrameTypeFfi(sourceDir: File) {
+    val marker = "socket-peer-close-frame-type"
+    val libRs = sourceDir.resolve("quiche/src/lib.rs")
+    val ffiRs = sourceDir.resolve("quiche/src/ffi.rs")
+    if (!libRs.exists() || !ffiRs.exists()) return
+    if (ffiRs.readText().contains(marker)) return
+    if (ffiRs.readText().contains("fn quiche_conn_peer_close_frame_type")) {
+        throw GradleException(
+            "$marker: quiche's ffi.rs already exports quiche_conn_peer_close_frame_type — DELETE " +
+                "patchQuichePeerCloseFrameTypeFfi and check the upstream signature against libs/quiche/include/quiche.h.",
+        )
+    }
+
+    fun replaceOnce(
+        file: File,
+        anchor: String,
+        replacement: String,
+    ) {
+        val text = file.readText()
+        if (text.split(anchor).size != 2) {
+            throw GradleException(
+                "$marker: `$anchor` not found exactly once in ${file.name} — a quiche bump moved it. Re-fit " +
+                    "patchQuichePeerCloseFrameTypeFfi, or delete it if quiche now keeps the frame type.",
+            )
+        }
+        file.writeText(text.replace(anchor, replacement))
+    }
+
+    val field = "    peer_error: Option<ConnectionError>,\n"
+    replaceOnce(
+        libRs,
+        field,
+        field + "\n    /// $marker: the frame type the peer's transport CONNECTION_CLOSE blamed.\n" +
+            "    pub(crate) socket_peer_close_frame_type: Option<u64>,\n",
+    )
+    val init = "            peer_error: None,\n"
+    replaceOnce(libRs, init, init + "\n            socket_peer_close_frame_type: None,\n")
+    val read =
+        "            frame::Frame::ConnectionClose {\n" +
+            "                error_code, reason, ..\n" +
+            "            } => {\n"
+    replaceOnce(
+        libRs,
+        read,
+        "            frame::Frame::ConnectionClose {\n" +
+            "                error_code, frame_type, reason,\n" +
+            "            } => {\n" +
+            "                self.socket_peer_close_frame_type = Some(frame_type);\n",
+    )
+    val export =
+        """
+        |
+        |// $marker: the frame type the peer's transport CONNECTION_CLOSE blamed; false for an application close or none.
+        |#[no_mangle]
+        |pub extern "C" fn quiche_conn_peer_close_frame_type(conn: &Connection, out: *mut u64) -> bool {
+        |    match (&conn.peer_error, conn.socket_peer_close_frame_type) {
+        |        (Some(err), Some(frame_type)) if !err.is_app => {
+        |            unsafe { *out = frame_type };
+        |            true
+        |        },
+        |
+        |        _ => false,
+        |    }
+        |}
+        """.trimMargin()
+    ffiRs.appendText("\n" + export + "\n")
+    logger.lifecycle("Patched quiche source: quiche_conn_peer_close_frame_type FFI export")
+}
+
+/**
  * Export `quiche_conn_stream_data_unacknowledged`: whether any stream on the connection still has data,
  * or a FIN, that this endpoint wrote and the peer has not acknowledged. A send side the peer stopped, or
  * this endpoint shut down, owes nothing.
@@ -970,7 +1203,7 @@ fun patchQuicheStreamDataUnacknowledgedFfi(sourceDir: File) {
  * fills a hole is not counted again: only the packet that jumped ahead is. A gap of one missing number is
  * deliberately not counted: quiche's own optimistic-ACK defence skips one packet number every few tens of
  * packets (`PktNumManager`, 2 x the initial window plus a random part of the congestion window), so every
- * quiche peer produces gaps of exactly one on a clean path, and counting them held the cadence in its
+ * quiche peer produces gaps of exactly one on a clean path, and counting them kept the ACK hold in its
  * careful mode on 64 % of turns with no loss at all (measured in the sim). A swap of two neighbouring
  * packets is a gap of one too, so mild reordering does not count either: the same threshold the ACK
  * frequency extension defaults to for its Reordering Threshold. Marker-guarded and loud in both directions: a re-run returns, a moved
@@ -1066,8 +1299,8 @@ fun patchQuicheRecvGapCounter(sourceDir: File) {
  *    graceful close there is nothing left to wait for.
  *
  * Either way the peer reads the whole stream and never its end. Reproduced by
- * `MigrationSimTestSuite.aFinWrittenWhileAnEarlierRangeAwaitsRetransmissionIsStillSent` and
- * `aReplyEndsWithItsFinWhenTheServerClosesRightAfterWritingIt`.
+ * `QuichePatchStreamTests.aFinWrittenWhileAnEarlierRangeAwaitsRetransmissionIsStillSent` and
+ * `QuichePatchStreamTests.aFinLostBehindAcknowledgedDataIsSentAgain`.
  *
  * The edits: `SendBuf` gains `socket_fin_sent` (set when `emit` puts the FIN on a frame, cleared when the
  * ACK handler's loss arm sees a frame carrying it lost) and `socket_fin_acked` (set when the ACK handler
@@ -1193,7 +1426,10 @@ fun patchQuicheFinIsSentUntilAcknowledged(sourceDir: File) {
  * data the server cannot read yet: Finished, request, Finished, request, each interval double the last.
  * The quic-interop-runner's `handshakeloss` against quic-go: the lost Finished went out again 1, 5 and
  * 21 s later, quic-go dropped the handshake at 10 s, and the client idled out at 30 s. Reproduced by
- * `MigrationSimTestSuite.aLostFinishedIsSentAgainAtEveryPtoUntilTheHandshakeIsConfirmed`.
+ * `QuichePatchHandshakeTests.aPingInFlightDoesNotTakeAPtoFromTheLostFinished`: with a request in flight, a
+ * Handshake PTO probe re-sends the request too ([patchQuicheHandshakeProbeCarriesAppData]) and hides the
+ * split, so the test puts an ack-eliciting PING, which no probe re-sends, in flight instead.
+ * `aLostFinishedIsSentAgainAtEveryPtoUntilTheHandshakeIsConfirmed` stays green without this patch.
  *
  * A server confirms when it completes, so only a client's timing changes. Nothing is stranded meanwhile:
  * with no Handshake data in flight the server's own PTO re-sends HANDSHAKE_DONE, and its arrival
@@ -1213,7 +1449,7 @@ fun patchQuichePtoWaitsForConfirmation(sourceDir: File) {
             "$marker: `completed: self.is_established(),` not found exactly once in quiche's lib.rs — a quiche " +
                 "bump moved it, or upstream now gates the Application Data PTO on confirmation. If so, DELETE " +
                 "patchQuichePtoWaitsForConfirmation and KEEP " +
-                "MigrationSimTestSuite.aLostFinishedIsSentAgainAtEveryPtoUntilTheHandshakeIsConfirmed; otherwise " +
+                "QuichePatchHandshakeTests.aLostFinishedIsSentAgainAtEveryPtoUntilTheHandshakeIsConfirmed; otherwise " +
                 "re-fit the anchor.",
         )
     }
@@ -1240,6 +1476,12 @@ fun patchQuichePtoWaitsForConfirmation(sourceDir: File) {
  *
  * A packet that decrypts under the derived keys proves the peer holds them, so reading it before
  * confirmation weakens nothing.
+ *
+ * No unit test can guard this: quiche never starts a key update, so no pair of our own can send a packet in
+ * the flipped phase. The only guards are the interop gate's non-gating cells of our client against quinn,
+ * `handshakeloss` and `handshakecorruption` (test-harness/quic-interop/expectations.json); the gate's
+ * `keyupdate` cell runs the other direction (a peer's client updating against our server) and does not
+ * exercise this read.
  *
  * **Idempotent and loud in both directions** (the [patchQuicheForCallerClock] discipline).
  */
@@ -1286,7 +1528,7 @@ fun patchQuichePeerKeyUpdateReadBeforeConfirmation(sourceDir: File) {
  *    lost, the runner counted two handshakes for one connection.
  *  - A lost Finished likewise reached quic-go once per PTO, too rarely to beat its 10 s handshake limit.
  * RFC 9002 §6.2.4 has a probe carry unacknowledged data when there is any, and lets both probes carry
- * the same data. Reproduced by `MigrationSimTestSuite.bothProbesOfAPtoCarryALostClientHello` and
+ * the same data. Reproduced by `QuichePatchHandshakeTests.bothProbesOfAPtoCarryALostClientHello` and
  * `bothProbesOfAPtoCarryALostFinished`.
  *
  * The edit: just before `send_single` builds its CRYPTO frame, a probe (`loss_probes(epoch) > 0`) in a
@@ -1307,7 +1549,7 @@ fun patchQuicheHandshakeProbesCarryCrypto(sourceDir: File) {
             "$marker: the CRYPTO frame block of send_single was not found exactly once in quiche's lib.rs — a " +
                 "quiche bump moved it. Re-fit patchQuicheHandshakeProbesCarryCrypto (or delete it if quiche's " +
                 "PTO probes now all carry unacknowledged CRYPTO data) and re-verify with " +
-                "MigrationSimTestSuite.bothProbesOfAPtoCarryALostClientHello.",
+                "QuichePatchHandshakeTests.bothProbesOfAPtoCarryALostClientHello.",
         )
     }
     libRs.writeText(
@@ -1363,8 +1605,8 @@ fun patchQuicheHandshakeProbesCarryCrypto(sourceDir: File) {
  * re-sent its ClientHello at 106 ms and PING probes at 0.3, 0.7, 1.3, 2 and 4 s, each answered by an ACK
  * alone; the server's first PTO (1 s) re-sent only the ServerHello, lost again, and its second (2 s) only
  * the Handshake packets, which arrived and could not be decrypted. quic-go abandons a handshake at 10 s.
- * Reproduced by `MigrationSimTestSuite.aRepeatedClientHelloBringsTheServersLostFlightAgainAtOnce` and
- * `aServerPtoResendsTheWholeLostFlightNotOneSpaceOfIt`.
+ * Reproduced by `QuichePatchHandshakeTests.aRepeatedClientHelloBringsTheServersLostFlightAgainAtOnce` and
+ * `QuichePatchHandshakeTests.aServerPtoResendsTheWholeLostFlightNotOneSpaceOfIt`.
  *
  * Each space re-sends at most `SOCKET_FLIGHT_RESEND_CHUNK` bytes from its oldest unacknowledged offset —
  * one packet's worth, the bytes the peer is missing first — so a large certificate chain does not turn a
@@ -1390,8 +1632,8 @@ fun patchQuicheLostFlightIsResentWhole(sourceDir: File) {
                     "Re-fit patchQuicheLostFlightIsResentWhole (or delete it if quiche now re-sends its " +
                     "unacknowledged handshake CRYPTO data on a repeated ClientHello and coalesces every handshake " +
                     "space into its PTO probes) and re-verify with " +
-                    "MigrationSimTestSuite.aRepeatedClientHelloBringsTheServersLostFlightAgainAtOnce and " +
-                    "aServerPtoResendsTheWholeLostFlightNotOneSpaceOfIt. Anchor:\n$anchor",
+                    "QuichePatchHandshakeTests.aRepeatedClientHelloBringsTheServersLostFlightAgainAtOnce and " +
+                    "QuichePatchHandshakeTests.aServerPtoResendsTheWholeLostFlightNotOneSpaceOfIt. Anchor:\n$anchor",
             )
         }
         text = text.replace(anchor, replacement)
@@ -1521,7 +1763,7 @@ fun patchQuicheLostFlightIsResentWhole(sourceDir: File) {
  * 1, 3, 7 and 15 s, and quic-go's three acknowledgements of them were lost as well. quic-go re-sent only
  * its Finished, which the confirmed server could no longer read, and the connection idled out at 30 s.
  * RFC 9002 §6.2.4 has a probe carry new or previously sent data when there is any. Reproduced by
- * `MigrationSimTestSuite.everyServerPtoProbeCarriesAnUnacknowledgedHandshakeDone`.
+ * `QuichePatchHandshakeTests.everyServerPtoProbeCarriesAnUnacknowledgedHandshakeDone`.
  *
  * **Idempotent and loud** (the [patchQuicheForCallerClock] discipline).
  */
@@ -1545,7 +1787,7 @@ fun patchQuicheHandshakeDoneRidesEveryProbe(sourceDir: File) {
             "$marker: the HANDSHAKE_DONE block of send_single was not found exactly once in quiche's lib.rs — a " +
                 "quiche bump moved it. Re-fit patchQuicheHandshakeDoneRidesEveryProbe (or delete it if quiche's " +
                 "PTO probes now carry an unacknowledged HANDSHAKE_DONE) and re-verify with " +
-                "MigrationSimTestSuite.everyServerPtoProbeCarriesAnUnacknowledgedHandshakeDone.",
+                "QuichePatchHandshakeTests.everyServerPtoProbeCarriesAnUnacknowledgedHandshakeDone.",
         )
     }
     libRs.writeText(
@@ -1579,7 +1821,7 @@ fun patchQuicheHandshakeDoneRidesEveryProbe(sourceDir: File) {
  * quic-go (run 43559668153) the Finished went out again 8 s after it was lost, after quic-go's 5 s
  * handshake limit; against s2n-quic (run 43604040594) a request waited 25 s after HANDSHAKE_DONE, and the
  * read deadline fired first. Reproduced by
- * `MigrationSimTestSuite.theClientsPtoBackoffStartsAgainWhenItDiscardsItsHandshakeKeys`.
+ * `QuichePatchHandshakeTests.theClientsPtoBackoffStartsAgainWhenItDiscardsItsHandshakeKeys`.
  *
  * The edit adds `self.pto_count = 0` before the timer is re-armed, in both recovery implementations.
  *
@@ -1603,7 +1845,7 @@ fun patchQuichePtoBackoffResetsOnKeyDiscard(sourceDir: File) {
                 "$marker: the end of on_pkt_num_space_discarded was not found exactly once in ${file.name} — a " +
                     "quiche bump moved it, or upstream now resets the PTO backoff there. If so, DELETE " +
                     "patchQuichePtoBackoffResetsOnKeyDiscard and KEEP " +
-                    "MigrationSimTestSuite.theClientsPtoBackoffStartsAgainWhenItDiscardsItsHandshakeKeys; otherwise " +
+                    "QuichePatchHandshakeTests.theClientsPtoBackoffStartsAgainWhenItDiscardsItsHandshakeKeys; otherwise " +
                     "re-fit the anchor.",
             )
         }
@@ -1633,7 +1875,7 @@ fun patchQuichePtoBackoffResetsOnKeyDiscard(sourceDir: File) {
  * `handshakeloss` with our client against s2n-quic, quinn and rama (runs 43559668153, 43556869462,
  * 43569919260): the server confirmed, HANDSHAKE_DONE was lost, the client sent eight Handshake-only probes
  * over 19 s, and the read deadline or idle timeout fired. Reproduced by
- * `MigrationSimTestSuite.aHandshakeProbeCarriesTheRequestTheConfirmedServerNeverGot`.
+ * `QuichePatchHandshakeTests.aHandshakeProbeCarriesTheRequestTheConfirmedServerNeverGot`.
  *
  * The edits: `RecoveryOps` gains `socket_requeue_oldest_unacked_data`, which queues the frames of the
  * space's oldest packet carrying data that is neither acknowledged nor lost, unless frames are already
@@ -1665,7 +1907,7 @@ fun patchQuicheHandshakeProbeCarriesAppData(sourceDir: File) {
                 "$marker: `${anchor.trim().lines().first()}` not found exactly once in ${file.name} — a quiche " +
                     "bump moved it. Re-fit patchQuicheHandshakeProbeCarriesAppData, or delete it if quiche's " +
                     "Handshake PTO probes now carry the client's unacknowledged 1-RTT data. Either way keep " +
-                    "MigrationSimTestSuite.aHandshakeProbeCarriesTheRequestTheConfirmedServerNeverGot.",
+                    "QuichePatchHandshakeTests.aHandshakeProbeCarriesTheRequestTheConfirmedServerNeverGot.",
             )
         }
         file.writeText(text.replace(anchor, replacement))
@@ -1762,7 +2004,7 @@ fun patchQuicheHandshakeProbeCarriesAppData(sourceDir: File) {
  * whole datagram, request included (quic-interop-runner `handshakeloss`, our client against the quiche server,
  * run 43612995827). [patchQuicheCloseBeforeConfirmationAlsoInOneRtt] sends its 1-RTT CONNECTION_CLOSE copy
  * alone for the same reason. Reproduced by
- * `MigrationSimTestSuite.aHandshakeProbeCarriesTheRequestTheConfirmedServerNeverGot`.
+ * `QuichePatchHandshakeTests.aHandshakeProbeCarriesTheRequestTheConfirmedServerNeverGot`.
  *
  * The edit: the coalescing loop of `send_on_path` stops after a Handshake packet while an unconfirmed client
  * has Application Data frames queued for retransmission, so the next `send` call writes them alone.
@@ -1781,7 +2023,7 @@ fun patchQuicheProbeAppDataInItsOwnDatagram(sourceDir: File) {
             "$marker: the close-before-confirmation break in send_on_path's coalescing loop was not found exactly " +
                 "once in quiche's lib.rs — a quiche bump or a change to patchQuicheCloseBeforeConfirmationAlsoInOneRtt " +
                 "moved it. Re-fit patchQuicheProbeAppDataInItsOwnDatagram and re-verify with " +
-                "MigrationSimTestSuite.aHandshakeProbeCarriesTheRequestTheConfirmedServerNeverGot.",
+                "QuichePatchHandshakeTests.aHandshakeProbeCarriesTheRequestTheConfirmedServerNeverGot.",
         )
     }
     libRs.writeText(
@@ -1814,9 +2056,11 @@ fun patchQuicheProbeAppDataInItsOwnDatagram(sourceDir: File) {
  * outage is resent only once its acknowledgement arrives, a round trip late (`WalkConditionReplayTests`).
  *
  * RFC 9002 §6.2.4: probe packets MUST NOT be blocked by the congestion controller, and are at most two; this sends
- * exactly that, early, on the application's evidence instead of the timer's. It neither counts a PTO nor declares
- * any packet lost, so the congestion controller and the PTO backoff are untouched; the probes' acknowledgements
- * then drive ordinary loss detection for the rest. Both recovery implementations (`congestion` and `gcongestion`).
+ * exactly that, early, on the application's evidence instead of the timer's. With no packet number space allowed to
+ * probe (an unconfirmed client whose only data in flight is 1-RTT) it sets no probes. It neither counts a PTO nor
+ * declares any packet lost, so the congestion controller and the PTO backoff are untouched; the probes'
+ * acknowledgements then drive ordinary loss detection for the rest. Both recovery implementations (`congestion` and
+ * `gcongestion`).
  *
  * Marker-guarded and loud in both directions: a re-run returns, a moved anchor throws, and an upstream that exports
  * the same throws, telling you to delete this patch.
@@ -1869,7 +2113,11 @@ fun patchQuicheProbeNowFfi(sourceDir: File) {
         |        if self.bytes_in_flight.get() == 0 {
         |            return;
         |        }
-        |        let (_, e) = self.pto_time_and_space(handshake_status, now);
+        |        // No space may probe while the Application Data space waits for confirmation (RFC 9002 §6.2.1).
+        |        let e = match self.pto_time_and_space(handshake_status, now) {
+        |            (Some(_), e) => e,
+        |            (None, _) => return,
+        |        };
         |        let epoch = &mut self.epochs[e];
         |        epoch.loss_probes = MAX_PTO_PROBES_COUNT;
         |        if !epoch.lost_frames_pto.is_empty() {
@@ -1897,7 +2145,11 @@ fun patchQuicheProbeNowFfi(sourceDir: File) {
         |        if self.bytes_in_flight.get() == 0 {
         |            return;
         |        }
-        |        let (_, e) = self.pto_time_and_space(handshake_status, now);
+        |        // No space may probe while the Application Data space waits for confirmation (RFC 9002 §6.2.1).
+        |        let e = match self.pto_time_and_space(handshake_status, now) {
+        |            (Some(_), e) => e,
+        |            (None, _) => return,
+        |        };
         |        let epoch = &mut self.epochs[e];
         |        epoch.loss_probes = MAX_PTO_PROBES_COUNT;
         |        if !epoch.lost_frames_pto.is_empty() {
@@ -2231,6 +2483,173 @@ fun patchQuicheHandshakePtoCeiling(sourceDir: File) {
 }
 
 /**
+ * A client confirms its handshake when the peer acknowledges a packet it sent with 1-RTT keys (RFC 9001 §4.1.2),
+ * exactly as HANDSHAKE_DONE confirms it, and a PTO that finds no packet number space allowed to probe counts nothing.
+ *
+ * **Why.** [patchQuichePtoWaitsForConfirmation] holds a client's Application Data PTO until confirmation, which was
+ * HANDSHAKE_DONE alone. A peer that acknowledges the Finished in the Handshake space empties that space, and with its
+ * HANDSHAKE_DONE lost no space was left to probe. `send_single` built its own `HandshakeStatus` from
+ * `handshake_completed`, so each 1-RTT send still armed an Application PTO; when it fired, the recovery read
+ * `handshake_status()`, found no space, and probed Initial, whose keys are gone: a PTO counted, nothing sent, the timer
+ * cleared, and the client silent until its idle timeout (quic-interop-runner `handshakeloss`, our client against
+ * xquic). Reproduced by `OneRttAckConfirmsTests`.
+ *
+ * The edits:
+ *  - a connection records the first packet number it sends in a short header (`SocketFirstOneRtt`). An
+ *    Application-space ACK whose largest acknowledged packet is at or past it acknowledges a 1-RTT packet, not only
+ *    0-RTT ones, and confirms an unconfirmed client: `handshake_confirmed`, and the Handshake keys dropped, which
+ *    re-arms the timers with the Application Data PTO.
+ *  - `send_single` passes `handshake_status()` to recovery, so no send arms the Application Data PTO before
+ *    confirmation (RFC 9002 §6.2.1).
+ *  - `on_loss_detection_timeout`, in both recovery implementations, re-arms and returns without counting a PTO or
+ *    setting probes when `pto_time_and_space` finds no space; [patchQuicheProbeNowFfi]'s `socket_probe_now` returns.
+ *
+ * A 1-RTT acknowledgement proves the server has the client's Finished: a server does not process 1-RTT packets before
+ * its handshake completes (RFC 9001 §5.7), and completing confirms it.
+ *
+ * **Idempotent and loud** (the [patchQuicheForCallerClock] discipline).
+ */
+fun patchQuicheOneRttAckConfirms(sourceDir: File) {
+    val marker = "socket-one-rtt-ack-confirms"
+    val src = sourceDir.resolve("quiche/src")
+    val libRs = src.resolve("lib.rs")
+    val legacyRs = src.resolve("recovery/congestion/recovery.rs")
+    val gcongestionRs = src.resolve("recovery/gcongestion/recovery.rs")
+    if (listOf(libRs, legacyRs, gcongestionRs).any { !it.exists() }) return
+    if (libRs.readText().contains(marker)) return
+
+    fun replaceOnce(
+        file: File,
+        anchor: String,
+        replacement: String,
+    ) {
+        val text = file.readText()
+        if (text.split(anchor).size != 2) {
+            throw GradleException(
+                "$marker: `${anchor.trim().lines().first()}` not found exactly once in ${file.relativeTo(src)} — a " +
+                    "quiche bump moved it, or upstream now confirms a client's handshake on a 1-RTT acknowledgement. " +
+                    "Re-fit or delete patchQuicheOneRttAckConfirms, and keep OneRttAckConfirmsTests.",
+            )
+        }
+        file.writeText(text.replace(anchor, replacement))
+    }
+
+    val connectionDecl = "/// A QUIC connection.\npub struct Connection<F = DefaultBufFactory>\n"
+    replaceOnce(
+        libRs,
+        connectionDecl,
+        """
+        |// $marker: the first packet number a connection sent in a short header.
+        |#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        |enum SocketFirstOneRtt {
+        |    NotSent,
+        |    Sent(u64),
+        |}
+        |
+        |impl SocketFirstOneRtt {
+        |    fn on_sent(self, pn: u64) -> Self {
+        |        match self {
+        |            SocketFirstOneRtt::NotSent => SocketFirstOneRtt::Sent(pn),
+        |            sent => sent,
+        |        }
+        |    }
+        |
+        |    // Whether an Application-space ACK up to `largest_acked` acknowledges a 1-RTT packet, not only 0-RTT ones.
+        |    fn acked_by(self, largest_acked: u64) -> bool {
+        |        match self {
+        |            SocketFirstOneRtt::NotSent => false,
+        |            SocketFirstOneRtt::Sent(first) => largest_acked >= first,
+        |        }
+        |    }
+        |}
+        |
+        |
+        """.trimMargin() + connectionDecl,
+    )
+    val field = "    /// Whether the connection handshake has been completed.\n    handshake_completed: bool,\n"
+    replaceOnce(libRs, field, field + "\n    // $marker\n    socket_first_one_rtt: SocketFirstOneRtt,\n")
+    val init = "            handshake_completed: false,\n"
+    replaceOnce(libRs, init, init + "\n            socket_first_one_rtt: SocketFirstOneRtt::NotSent,\n")
+    replaceOnce(
+        libRs,
+        """
+        |        self.next_pkt_num += 1;
+        |
+        |        let handshake_status = recovery::HandshakeStatus {
+        |            has_handshake_keys: self.crypto_ctx[packet::Epoch::Handshake]
+        |                .has_keys(),
+        |            peer_verified_address: self.peer_verified_initial_address,
+        |            completed: self.handshake_completed,
+        |        };
+        |
+        """.trimMargin(),
+        """
+        |        self.next_pkt_num += 1;
+        |
+        |        // $marker
+        |        if pkt_type == Type::Short {
+        |            self.socket_first_one_rtt = self.socket_first_one_rtt.on_sent(pn);
+        |        }
+        |
+        |        // $marker: the status every other recovery call reads, so no send arms the
+        |        // Application Data PTO before confirmation (RFC 9002 §6.2.1).
+        |        let handshake_status = self.handshake_status();
+        |
+        """.trimMargin(),
+    )
+    val ackEnd =
+        """
+        |                    self.lost_count += lost_packets;
+        |                    self.lost_bytes += lost_bytes as u64;
+        |                    self.acked_bytes += acked_bytes as u64;
+        |                    self.spurious_lost_count += spurious_losses;
+        |                }
+        |
+        """.trimMargin()
+    replaceOnce(
+        libRs,
+        ackEnd + "            },\n",
+        ackEnd +
+            """
+            |
+            |                // $marker: an acknowledged 1-RTT packet confirms a client's handshake
+            |                // (RFC 9001 §4.1.2), as HANDSHAKE_DONE does.
+            |                if !self.is_server &&
+            |                    !self.handshake_confirmed &&
+            |                    epoch == packet::Epoch::Application &&
+            |                    self.socket_first_one_rtt.acked_by(largest_acked)
+            |                {
+            |                    self.peer_verified_initial_address = true;
+            |                    self.handshake_confirmed = true;
+            |                    self.drop_epoch_state(packet::Epoch::Handshake, now);
+            |                }
+            |            },
+            |
+            """.trimMargin(),
+    )
+    val probeSpace = "            let (_, e) = self.pto_time_and_space(handshake_status, now);\n\n            e\n"
+    val noSpace =
+        """
+        |            // $marker: no space may probe (the Application Data space waits for
+        |            // confirmation, RFC 9002 §6.2.1): no PTO is counted and no probe is set.
+        |            match self.pto_time_and_space(handshake_status, now) {
+        |                (Some(_), e) => e,
+        |                (None, _) => {
+        |                    self.set_loss_detection_timer(handshake_status, now);
+        |                    return OnLossDetectionTimeoutOutcome {
+        |                        lost_packets: 0,
+        |                        lost_bytes: 0,
+        |                    };
+        |                },
+        |            }
+        |
+        """.trimMargin()
+    replaceOnce(legacyRs, probeSpace, noSpace)
+    replaceOnce(gcongestionRs, probeSpace, noSpace)
+    logger.lifecycle("Patched quiche source: an acknowledged 1-RTT packet confirms a client's handshake")
+}
+
+/**
  * Export `quiche_conn_requeue_path`: every frame a path still owes the peer (in packets neither acknowledged nor
  * declared lost, and lost frames not yet resent) is queued for retransmission on the active path, now.
  *
@@ -2551,6 +2970,246 @@ fun patchQuicheProbeReplacesLeftPath(sourceDir: File) {
 }
 
 /**
+ * quiche applies the transport parameters a session ticket remembers when a client offers the ticket, then the server's
+ * handshake parameters through `update_peer_max_streams_bidi/uni`, which keep the larger value: a client that resumed
+ * with a ticket from a server that granted more streams opened more than the server it reached grants. RFC 9000 §7.4.1:
+ * the remembered values serve 0-RTT only, the client uses the new ones when the server rejects 0-RTT, and a server that
+ * accepts it must not reduce them, so with 0-RTT accepted the larger value is the new one. The other parameters quiche
+ * applies from a ticket are assigned from the handshake's already: `initial_max_data`, the stream data limits (new
+ * streams read `peer_transport_params`), `active_connection_id_limit` and `max_datagram_frame_size`.
+ */
+fun patchQuicheResumedStreamLimitsFromTheHandshake(sourceDir: File) {
+    val marker = "socket-resumed-stream-limits-from-the-handshake"
+    val libRs = sourceDir.resolve("quiche/src/lib.rs")
+    val streamRs = sourceDir.resolve("quiche/src/stream/mod.rs")
+    if (!libRs.exists() || !streamRs.exists()) return
+    if (libRs.readText().contains(marker)) return
+
+    fun replaceOnce(
+        file: File,
+        anchor: String,
+        replacement: String,
+    ) {
+        val text = file.readText()
+        if (text.split(anchor).size != 2) {
+            throw GradleException(
+                "$marker: `${anchor.trim().take(80)}` not found exactly once in ${file.name}: a quiche bump moved it. " +
+                    "Re-fit patchQuicheResumedStreamLimitsFromTheHandshake, or delete it if quiche applies the handshake's limits.",
+            )
+        }
+        file.writeText(text.replace(anchor, replacement))
+    }
+
+    replaceOnce(
+        streamRs,
+        "    pub fn update_peer_max_streams_uni(&mut self, v: u64) {\n",
+        """
+        |    // $marker: the peer's stream limits as its handshake parameters state them.
+        |    pub fn socket_set_peer_max_streams(&mut self, bidi: u64, uni: u64) {
+        |        self.peer_max_streams_bidi = bidi;
+        |        self.peer_max_streams_uni = uni;
+        |    }
+        |
+        |    pub fn update_peer_max_streams_uni(&mut self, v: u64) {
+        |
+        """.trimMargin(),
+    )
+    replaceOnce(
+        libRs,
+        "        self.process_peer_transport_params(peer_params)?;\n\n        self.parsed_peer_transport_params = true;\n",
+        """
+        |        // $marker: the handshake's stream limits replace a ticket's unless 0-RTT was accepted.
+        |        let socket_limits = (peer_params.initial_max_streams_bidi, peer_params.initial_max_streams_uni);
+        |        self.process_peer_transport_params(peer_params)?;
+        |        if self.handshake.early_data_reason() != SOCKET_EARLY_DATA_ACCEPTED {
+        |            self.streams.socket_set_peer_max_streams(socket_limits.0, socket_limits.1);
+        |        }
+        |
+        |        self.parsed_peer_transport_params = true;
+        |
+        """.trimMargin(),
+    )
+    // The server's early-data context carries the limits 0-RTT relies on, where quiche set the constant "quiche": a ticket
+    // issued under other limits then has its 0-RTT rejected (RFC 9001 §4.6.2), so a server never accepts 0-RTT with
+    // limits lower than the ones the client remembers (RFC 9000 §7.4.1).
+    replaceOnce(
+        libRs,
+        "    fn encode_transport_params(&mut self) -> Result<()> {\n        self.handshake.set_quic_transport_params(\n" +
+            "            &self.local_transport_params,\n            self.is_server,\n        )\n    }\n",
+        """
+        |    fn encode_transport_params(&mut self) -> Result<()> {
+        |        if self.is_server {
+        |            // $marker: the limits a client's 0-RTT relies on, in the early-data context.
+        |            let p = &self.local_transport_params;
+        |            let mut context = b"quiche".to_vec();
+        |            for v in [
+        |                p.initial_max_data,
+        |                p.initial_max_stream_data_bidi_local,
+        |                p.initial_max_stream_data_bidi_remote,
+        |                p.initial_max_stream_data_uni,
+        |                p.initial_max_streams_bidi,
+        |                p.initial_max_streams_uni,
+        |                p.active_conn_id_limit,
+        |                p.max_datagram_frame_size.map_or(0, |d| d + 1),
+        |            ] {
+        |                context.extend_from_slice(&v.to_be_bytes());
+        |            }
+        |            self.handshake.set_quic_early_data_context(&context)?;
+        |        }
+        |        self.handshake.set_quic_transport_params(
+        |            &self.local_transport_params,
+        |            self.is_server,
+        |        )
+        |    }
+        |
+        """.trimMargin(),
+    )
+    libRs.appendText(
+        """
+        |
+        |// $marker: BoringSSL's `ssl_early_data_accepted`.
+        |const SOCKET_EARLY_DATA_ACCEPTED: u32 = 2;
+        |
+        """.trimMargin(),
+    )
+}
+
+/**
+ * A client whose server rejected its 0-RTT keeps nothing of it (RFC 9001 §4.6.2: the client resets the state of all
+ * streams). quiche sends 0-RTT and 1-RTT in one packet number space (`Type::ZeroRTT => Epoch::Application` in packet.rs)
+ * and, on BoringSSL's `SSL_ERROR_EARLY_DATA_REJECTED`, only resets the TLS state (tls/mod.rs): the 0-RTT packets stay
+ * in flight, are declared lost once 1-RTT packets are acknowledged, and their STREAM frames are retransmitted in 1-RTT
+ * (`next_lost_frame` → `stream.send.retransmit` in `send_single`), so the early bytes reach the server under whatever
+ * it now negotiated. Here, at the reject, the client discards its application-space packets in flight (all 0-RTT: it has
+ * no 1-RTT keys yet), forgets every stream it opened together with its flow-control spend, so a stream it opens again
+ * is fresh under the handshake's limits, and takes the negotiated ALPN, so the caller can judge a replay at once.
+ *
+ * Inert unless the connection asked for it with `quiche_conn_reset_streams_on_early_data_reject`: a caller that
+ * does not replay what it wrote keeps quiche's re-send. Applied after [patchQuicheResumedStreamLimitsFromTheHandshake],
+ * whose `SOCKET_EARLY_DATA_ACCEPTED` it reads. Marker-guarded, loud on drift and on an upstream export.
+ */
+fun patchQuicheRejectedEarlyDataIsDropped(sourceDir: File) {
+    val marker = "socket-rejected-early-data-is-dropped"
+    val src = sourceDir.resolve("quiche/src")
+    val libRs = src.resolve("lib.rs")
+    val streamRs = src.resolve("stream/mod.rs")
+    val ffiRs = src.resolve("ffi.rs")
+    if (!libRs.exists() || !streamRs.exists() || !ffiRs.exists()) return
+    if (libRs.readText().contains(marker)) return
+    if (ffiRs.readText().contains("fn quiche_conn_reset_streams_on_early_data_reject")) {
+        throw GradleException("$marker: ffi.rs already exports quiche_conn_reset_streams_on_early_data_reject. DELETE this patch.")
+    }
+
+    fun insertBefore(
+        file: File,
+        anchor: String,
+        insert: String,
+    ) {
+        val text = file.readText()
+        if (text.split(anchor).size != 2) {
+            throw GradleException(
+                "$marker: `${anchor.trim().lines().first()}` not found exactly once in ${file.name}: a quiche bump or an " +
+                    "earlier patch moved it. Re-fit patchQuicheRejectedEarlyDataIsDropped and re-run EarlyDataReplayVirtualTests.",
+            )
+        }
+        file.writeText(text.replace(anchor, insert + anchor))
+    }
+
+    insertBefore(
+        streamRs,
+        "    fn tx_buffered_actual(&self) -> usize {\n",
+        """
+        |    // $marker: every stream this side opened is forgotten, as if never opened.
+        |    pub fn socket_drop_local_streams(&mut self, is_server: bool) {
+        |        let local: Vec<u64> =
+        |            self.streams.keys().copied().filter(|id| is_local(*id, is_server)).collect();
+        |        for id in local {
+        |            if let Some(stream) = self.streams.remove(&id) {
+        |                let key = Arc::clone(&stream.priority_key);
+        |                self.remove_readable(&key);
+        |                self.remove_writable(&key);
+        |                self.remove_flushable(&key);
+        |            }
+        |            self.almost_full.remove(&id);
+        |            self.blocked.remove(&id);
+        |            self.reset.remove(&id);
+        |            self.stopped.remove(&id);
+        |        }
+        |        self.local_opened_streams_bidi = 0;
+        |        self.local_opened_streams_uni = 0;
+        |        self.tx_buffered = self.tx_buffered_actual();
+        |    }
+        |
+        |
+        """.trimMargin(),
+    )
+    insertBefore(
+        libRs,
+        "    did_retry: bool,\n",
+        "    // $marker: whether a rejected 0-RTT resets every stream this client opened.\n    socket_drop_rejected_early_data: bool,\n\n",
+    )
+    insertBefore(libRs, "            did_retry: false,\n", "            socket_drop_rejected_early_data: false,\n")
+    insertBefore(
+        libRs,
+        "        let mut ex_data = tls::ExData {\n            application_protos: &self.application_protos,\n",
+        "        // $marker: whether this call starts in 0-RTT.\n        let socket_was_early = !self.is_server && self.handshake.is_in_early_data();\n\n",
+    )
+    insertBefore(
+        libRs,
+        "            return Ok(());\n        }\n\n        self.handshake_completed = self.handshake.is_completed();\n",
+        "            self.socket_on_early_data_reject(socket_was_early, now);\n\n",
+    )
+    insertBefore(
+        libRs,
+        "    fn drop_epoch_state(&mut self, epoch: packet::Epoch, now: Instant) {\n",
+        """
+        |    /// $marker: the caller replays what it wrote in 0-RTT, so a reject resets every stream it opened.
+        |    pub fn socket_reset_streams_on_early_data_reject(&mut self) {
+        |        self.socket_drop_rejected_early_data = true;
+        |    }
+        |
+        |    // $marker: the server rejected the 0-RTT this call began in: none of it is kept.
+        |    fn socket_on_early_data_reject(&mut self, was_early: bool, now: Instant) {
+        |        if !self.socket_drop_rejected_early_data ||
+        |            !was_early ||
+        |            self.handshake.is_in_early_data() ||
+        |            self.handshake.early_data_reason() == SOCKET_EARLY_DATA_ACCEPTED
+        |        {
+        |            return;
+        |        }
+        |        let handshake_status = self.handshake_status();
+        |        for (_, p) in self.paths.iter_mut() {
+        |            p.recovery.on_pkt_num_space_discarded(
+        |                packet::Epoch::Application,
+        |                handshake_status,
+        |                now,
+        |            );
+        |        }
+        |        self.streams.socket_drop_local_streams(self.is_server);
+        |        self.tx_data = 0;
+        |        self.last_tx_data = 0;
+        |        self.blocked_limit = None;
+        |        self.alpn = self.handshake.alpn_protocol().to_vec();
+        |        self.update_tx_cap();
+        |    }
+        |
+        |
+        """.trimMargin(),
+    )
+    ffiRs.appendText(
+        "\n" +
+            """
+            |// $marker: a rejected 0-RTT resets every stream this client opened; the caller replays them.
+            |#[no_mangle]
+            |pub extern "C" fn quiche_conn_reset_streams_on_early_data_reject(conn: &mut Connection) {
+            |    conn.socket_reset_streams_on_early_data_reject();
+            |}
+            """.trimMargin() + "\n",
+    )
+    logger.lifecycle("Patched quiche source: a rejected 0-RTT keeps none of its streams")
+}
+
+/**
  * NEW_TOKEN (RFC 9000 §8.1.3, §19.7) on both sides, with the token's format and crypto left to the application.
  * quiche 0.30 parses and checks the frame (non-empty, 1-RTT only, never from a client) but a client drops it ("TODO:
  * implement stateless retry"), a server never sends one, and the C API can neither put a token in a client's Initial
@@ -2568,6 +3227,7 @@ fun patchQuicheProbeReplacesLeftPath(sourceDir: File) {
  * Marker-guarded and loud in both directions: a re-run returns, a moved anchor throws, and an upstream that exports
  * any of the four throws, telling you to delete this patch.
  */
+
 fun patchQuicheNewTokenFfi(sourceDir: File) {
     val marker = "socket-new-token"
     val src = sourceDir.resolve("quiche/src")
@@ -2895,7 +3555,7 @@ fun patchQuicheValidatedPathSurvivesProbeLoss(sourceDir: File) {
  * 42326957428 before this change, 42363016612): the request reached the server at 5 s and was dropped,
  * the handshake completed at 17.6 s, quinn's next PTO fell at 30 s, and its 30 s idle timeout fired
  * first. Against quic-go (run 42345499750) the same dropped request left the client waiting on a PTO it
- * never armed. Reproduced by `MigrationSimTestSuite.aRequestThatArrivesBeforeTheFinishedIsServedOnceItDoes`.
+ * never armed. Reproduced by `QuichePatchHandshakeTests.aRequestThatArrivesBeforeTheFinishedIsServedOnceItDoes`.
  *
  * The edit: the existing 0-RTT buffer (`undecryptable_pkts`, `MAX_UNDECRYPTABLE_PACKETS` entries) also takes
  * a server's short-header packets while it is not established; at completion only the 0-RTT entries are
@@ -2920,7 +3580,7 @@ fun patchQuicheEarlyOneRttIsBuffered(sourceDir: File) {
                 "$marker: an anchor was not found exactly once in quiche's lib.rs — a quiche bump moved it. " +
                     "Re-fit patchQuicheEarlyOneRttIsBuffered (or delete it if quiche now buffers 1-RTT packets " +
                     "that arrive before its handshake completes) and re-verify with " +
-                    "MigrationSimTestSuite.aRequestThatArrivesBeforeTheFinishedIsServedOnceItDoes. Anchor:\n$anchor",
+                    "QuichePatchHandshakeTests.aRequestThatArrivesBeforeTheFinishedIsServedOnceItDoes. Anchor:\n$anchor",
             )
         }
         text = text.replace(anchor, replacement)
@@ -3014,7 +3674,7 @@ fun patchQuicheEarlyOneRttIsBuffered(sourceDir: File) {
  * dropped a client's. When only the datagram carrying the ServerHello was lost, the server had to send its
  * whole Handshake flight again after a PTO. In the quic-interop-runner the server's Handshake data reached
  * our client intact 1.1 s before the ServerHello and was dropped, and the handshake failed. Reproduced by
- * `MigrationSimTestSuite.aClientReadsTheHandshakePacketsThatArrivedBeforeTheServerHello`.
+ * `QuichePatchHandshakeTests.aClientReadsTheHandshakePacketsThatArrivedBeforeTheServerHello`.
  *
  * The edit, on [patchQuicheEarlyOneRttIsBuffered]'s buffer (`undecryptable_pkts`): a client that is not
  * established and has no Handshake key keeps a Handshake packet, first come, while fewer than
@@ -3044,7 +3704,7 @@ fun patchQuicheClientKeepsEarlyHandshakePackets(sourceDir: File) {
                 "$marker: an anchor was not found exactly once in quiche's lib.rs — a quiche bump (or a change to " +
                     "patchQuicheEarlyOneRttIsBuffered) moved it. Re-fit patchQuicheClientKeepsEarlyHandshakePackets " +
                     "(or delete it if quiche now buffers a client's early Handshake packets) and re-verify with " +
-                    "MigrationSimTestSuite.aClientReadsTheHandshakePacketsThatArrivedBeforeTheServerHello. Anchor:\n$anchor",
+                    "QuichePatchHandshakeTests.aClientReadsTheHandshakePacketsThatArrivedBeforeTheServerHello. Anchor:\n$anchor",
             )
         }
         text = text.replace(anchor, replacement)
@@ -3157,8 +3817,8 @@ fun patchQuicheClientKeepsEarlyHandshakePackets(sourceDir: File) {
  * coalesced as Handshake + 1-RTT (RFC 9000 §10.2.3). Our server had confirmed and discarded its
  * Handshake keys, so the Handshake packet was undecryptable, the 1-RTT packet behind it was dropped too,
  * and the server never saw the close: it retransmitted until its idle timeout. Reproduced by
- * `MigrationSimTestSuite.aOneRttPacketBehindAnUndecryptableHandshakePacketIsStillRead` and
- * `aCloseBehindAnUndecryptableHandshakePacketClosesTheConnection`.
+ * `QuichePatchHandshakeTests.aOneRttPacketBehindAnUndecryptableHandshakePacketIsStillRead` and
+ * `QuichePatchHandshakeTests.aCloseBehindAnUndecryptableHandshakePacketClosesTheConnection`.
  *
  * The edit: in `recv`'s `Err(Error::Done)` arm, re-read the unprotected long header of the packet that
  * failed (header protection covers neither the type bits nor the Length) and, for an Initial, 0-RTT or
@@ -3197,7 +3857,7 @@ fun patchQuicheCoalescedPacketsAfterAnUndecryptableOne(sourceDir: File) {
             "$marker: the `Err(Error::Done)` arm of Connection::recv was not found exactly once in quiche's " +
                 "lib.rs — a quiche bump changed it. If upstream now skips an unprocessable coalesced packet by " +
                 "its Length (RFC 9000 §12.2), DELETE patchQuicheCoalescedPacketsAfterAnUndecryptableOne and KEEP " +
-                "MigrationSimTestSuite.aOneRttPacketBehindAnUndecryptableHandshakePacketIsStillRead; otherwise " +
+                "QuichePatchHandshakeTests.aOneRttPacketBehindAnUndecryptableHandshakePacketIsStillRead; otherwise " +
                 "re-fit the anchor.",
         )
     }
@@ -3416,6 +4076,9 @@ fun patchQuicheBuildRsForBoringCrate(sourceDir: File) {
  *
  * Only one call site (`recv_single`), so the widened disposition cannot leak into another path.
  *
+ * Reproduced by `QuichePatchRetiredIdDropTests.aPacketBearingARetiredIdFromAnAddressTheServerDoesNotHoldIsDroppedAndBothEndsStayOpen`
+ * (red with this patch and [patchQuicheRetiredScidStillReceivedOnAHeldPath], which rewrites the same lookup, left out).
+ *
  * Idempotent and loud in both directions (the [patchQuicheForCallerClock] discipline).
  */
 fun patchQuicheRetiredCidRecvIsDrop(sourceDir: File) {
@@ -3480,60 +4143,37 @@ fun patchQuicheRetiredCidRecvIsDrop(sourceDir: File) {
  * packets from quinn.
  *
  * quiche moves a lost packet's frames into the queue only when it next builds a packet, so the loss
- * writer is the one both traces hit: edit 2 re-queues only an ID that is still live. Edit 1 covers the
- * window after that move: the frames are queued, a congestion window just cut by the loss has no room to
- * send them, and the retirement arrives while they wait — a retirement drops the number from the queue.
- * RFC 9000 §19.15/§19.16: a retired ID is never used again, so advertising it again is pointless as well
- * as fatal here.
+ * writer is the one both traces hit: it re-queues only an ID that is still live. RFC 9000 §19.15/§19.16: a
+ * retired ID is never used again, so advertising it again is pointless as well as fatal here.
  *
- * Regression guards, outliving this patch, in `MigrationSimTestSuite` — each edit reverted alone turns
- * its guard red (`quiche_conn_send` answering -6, InvalidState):
- *  - edit 2: `theClientKeepsSendingAfterThePeerRetiresIdsItHadQueuedToAdvertiseAgain` (the `handshakeloss`
- *    order) and `theClientKeepsSendingWhenAPacketAdvertisingIdsThePeerAlreadyRetiredIsSentAgain` (the
- *    `handshakecorruption` order);
- *  - edit 1: `theClientKeepsSendingWhenThePeerRetiresIdsQueuedBehindAFullCongestionWindow`.
+ * A second edit, which took a retired ID's number out of the queue in `retire_scid`, is not carried: it
+ * matters only when the frames stay queued because the congestion window left after a loss is narrower than
+ * a NEW_CONNECTION_ID frame, and with the window cut as quiche cuts it, the narrowest a pair can stage is
+ * 532 bytes, so no test could ever go red without it.
+ *
+ * Regression guards in `QuichePatchCidRetirementTests`: with this patch reverted alone these go red
+ * (`quiche_conn_send` answering -6, InvalidState):
+ * `theClientKeepsSendingAfterThePeerRetiresIdsItHadQueuedToAdvertiseAgain` (the `handshakeloss` order),
+ * `theClientKeepsSendingWhenAPacketAdvertisingIdsThePeerAlreadyRetiredIsSentAgain` (the `handshakecorruption`
+ * order) and `theClientKeepsSendingWhenThePeerRetiresIdsQueuedBehindAFullCongestionWindow`.
  * Upstream at the time of writing has the same code. Idempotent and loud in both directions (the
  * [patchQuicheForCallerClock] discipline).
  */
 fun patchQuicheRetiredScidIsNotAdvertised(sourceDir: File) {
     val marker = "socket-retired-scid-is-not-advertised"
     val libRs = sourceDir.resolve("quiche/src/lib.rs")
-    val cidRs = sourceDir.resolve("quiche/src/cid.rs")
-    if (!libRs.exists() || !cidRs.exists()) return
+    if (!libRs.exists()) return
 
     fun missingAnchor(what: String): Nothing =
         throw GradleException(
             "$marker: $what was not found. A quiche bump moved or reshaped it — possibly fixing this " +
                 "upstream (a retired source connection id left queued for NEW_CONNECTION_ID makes every " +
                 "send() fail with InvalidState). If upstream fixed it: DELETE this patch and its call site, " +
-                "and KEEP the MigrationSimTestSuite.theClientKeepsSending* tests, the regression guards. " +
+                "and KEEP the QuichePatchCidRetirementTests.theClientKeepsSending* tests, the regression guards. " +
                 "Otherwise re-fit the anchor and re-run those tests before shipping.",
         )
 
-    // Edit 1 (cid.rs): a retirement takes the id's number out of the advertise queue — every copy, since a
-    // NEW_CONNECTION_ID lost twice is queued twice.
-    val cidText = cidRs.readText()
-    if (!cidText.contains(marker)) {
-        val anchor =
-            """
-            |            // Notifies the application.
-            |            self.retired_scids.push_back(e.cid);
-            """.trimMargin()
-        if (cidText.split(anchor).size != 2) missingAnchor("the retired-scid notification in retire_scid (quiche/src/cid.rs)")
-        val replacement =
-            """
-            |            // $marker: the peer has retired this id, so it must
-            |            // never be advertised again. Leaving its number queued makes send_single's
-            |            // get_new_connection_id_frame_for(seq)? fail every send() with InvalidState.
-            |            self.advertise_new_scid_seqs.retain(|s| *s != seq);
-            |
-            |            // Notifies the application.
-            |            self.retired_scids.push_back(e.cid);
-            """.trimMargin()
-        cidRs.writeText(cidText.replaceFirst(anchor, replacement))
-    }
-
-    // Edit 2 (lib.rs): a lost NEW_CONNECTION_ID is sent again only for an id that is still live — the peer
+    // A lost NEW_CONNECTION_ID is sent again only for an id that is still live — the peer
     // may have retired it after receiving the very packet we have now declared lost.
     val libText = libRs.readText()
     if (!libText.contains(marker)) {
@@ -3560,6 +4200,250 @@ fun patchQuicheRetiredScidIsNotAdvertised(sourceDir: File) {
 }
 
 /**
+ * Make `new_scid` with retire_if_needed refuse at quiche's capacity BEFORE it raises Retire Prior To.
+ *
+ * **The defect.** cid.rs `new_scid` sets `retire_prior_to = lowest_usable_scid_seq + 1` and only then inserts the id,
+ * and the insert fails `IdLimit` once quiche holds `2 * limit - 1` of our ids (the most it tracks while the peer has not
+ * yet retired what Retire Prior To asked for). The refused id leaves Retire Prior To raised with no id issued: the next
+ * NEW_CONNECTION_ID asks the peer to retire an id we did not mean to give up (the carrying path's), and a second refusal
+ * can raise it past every live id, after which the peer's RETIRE_CONNECTION_ID fails `retire_scid`'s
+ * `lowest_usable_scid_seq()?` with InvalidState and quiche closes the connection.
+ *
+ * Regression guards in `QuichePatchNewScidCapacityTests`, red with this patch reverted. Upstream at the time of writing
+ * has the same code. Idempotent and loud in both directions.
+ */
+fun patchQuicheNewScidChecksCapacityFirst(sourceDir: File) {
+    val marker = "socket-new-scid-capacity-first"
+    val cidRs = sourceDir.resolve("quiche/src/cid.rs")
+    if (!cidRs.exists()) return
+    val text = cidRs.readText()
+    if (text.contains(marker)) return
+    val anchor =
+        """
+        |            // We need to retire the lowest one.
+        |            self.retire_prior_to = self.lowest_usable_scid_seq()? + 1;
+        """.trimMargin()
+    if (text.split(anchor).size != 2) {
+        throw GradleException(
+            "$marker: the Retire Prior To raise in cid.rs new_scid was not found exactly once. A quiche bump moved it — " +
+                "possibly fixing this upstream (a new_scid refused at capacity leaving Retire Prior To raised). If upstream " +
+                "checks the capacity first: DELETE this patch and its call site, and KEEP QuichePatchNewScidCapacityTests. " +
+                "Otherwise re-fit the anchor and re-run those tests.",
+        )
+    }
+    val replacement =
+        """
+        |            // $marker: at the capacity of ids quiche tracks, refuse before
+        |            // raising Retire Prior To, so a refused id asks the peer for nothing.
+        |            if self.scids.len() >= self.scids.capacity {
+        |                return Err(Error::IdLimit);
+        |            }
+        |
+        """.trimMargin() + "\n" + anchor
+    cidRs.writeText(text.replaceFirst(anchor, replacement))
+    logger.lifecycle("Patched quiche source: new_scid refuses at capacity before raising Retire Prior To")
+}
+
+/**
+ * Export `quiche_conn_socket_own_ids`: what a client decides a push-out of its own source ids on, read from quiche rather
+ * than mirrored. One `u64`: the sequence of our id the active path receives on (bits 0-19, known when bit 60 is set), the
+ * lowest id Retire Prior To would ask for next (bits 20-39, known when bit 61 is set), how many of our ids no path uses
+ * and no Retire Prior To covers (bits 40-55), and whether quiche holds as many of our ids as it can (bit 62). A sequence
+ * past 20 bits reads as not known.
+ *
+ * Two edits: `socket_spare_scids` and `socket_scids_full` on cid.rs `ConnectionIdentifiers`, and the export. Idempotent and
+ * loud in both directions.
+ */
+fun patchQuicheOwnIdsFfi(sourceDir: File) {
+    val marker = "socket-own-ids"
+    val cidRs = sourceDir.resolve("quiche/src/cid.rs")
+    val ffiRs = sourceDir.resolve("quiche/src/ffi.rs")
+    if (!cidRs.exists() || !ffiRs.exists()) return
+    val cidText = cidRs.readText()
+    if (!cidText.contains(marker)) {
+        val anchor = "    pub fn available_scids(&self) -> usize {"
+        if (cidText.split(anchor).size != 2) {
+            throw GradleException("$marker: `$anchor` not found exactly once in quiche/src/cid.rs — re-fit patchQuicheOwnIdsFfi.")
+        }
+        val helpers =
+            """
+            |    /// $marker: our ids no path uses and no Retire Prior To covers.
+            |    pub fn socket_spare_scids(&self) -> usize {
+            |        self.scids
+            |            .iter()
+            |            .filter(|e| e.path_id.is_none() && e.seq >= self.retire_prior_to)
+            |            .count()
+            |    }
+            |
+            |    /// $marker: whether quiche holds as many of our ids as it can.
+            |    pub fn socket_scids_full(&self) -> bool {
+            |        self.scids.len() >= self.scids.capacity
+            |    }
+            |
+            """.trimMargin() + "\n" + anchor
+        cidRs.writeText(cidText.replaceFirst(anchor, helpers))
+    }
+    val ffiText = ffiRs.readText()
+    if (!ffiText.contains(marker)) {
+        if (ffiText.contains("quiche_conn_socket_own_ids")) {
+            throw GradleException("$marker: ffi.rs already exports quiche_conn_socket_own_ids. DELETE patchQuicheOwnIdsFfi.")
+        }
+        val export =
+            """
+            |
+            |// $marker: the facts a client's push-out of its own ids is decided on, packed.
+            |#[no_mangle]
+            |pub extern "C" fn quiche_conn_socket_own_ids(conn: &Connection) -> u64 {
+            |    const SEQ_MASK: u64 = (1 << 20) - 1;
+            |    let mut packed: u64 = 0;
+            |    if let Some(seq) = conn.paths.get_active().ok().and_then(|p| p.active_scid_seq) {
+            |        if seq <= SEQ_MASK {
+            |            packed |= seq | (1 << 60);
+            |        }
+            |    }
+            |    if let Ok(seq) = conn.ids.lowest_usable_scid_seq() {
+            |        if seq <= SEQ_MASK {
+            |            packed |= (seq << 20) | (1 << 61);
+            |        }
+            |    }
+            |    packed |= (std::cmp::min(conn.ids.socket_spare_scids(), 0xFFFF) as u64) << 40;
+            |    if conn.ids.socket_scids_full() {
+            |        packed |= 1 << 62;
+            |    }
+            |    packed
+            |}
+            """.trimMargin()
+        ffiRs.appendText("\n" + export + "\n")
+    }
+    logger.lifecycle("Patched quiche source: quiche_conn_socket_own_ids FFI export")
+}
+
+/**
+ * A path with PMTU discovery sends its first probe once it has sent twenty times its largest probe size (27000 bytes
+ * at 1350), rather than as soon as the handshake is confirmed; until then quiche sizes that path's datagrams, its
+ * congestion window and its DATAGRAM-frame room by the 1200 bytes it sends.
+ *
+ * **Why.** Upstream probes every connection at confirmation: 1350 bytes of padding a short exchange never earns back,
+ * and on a server the first 1-RTT datagram, ahead of HANDSHAKE_DONE and the session ticket. The quic-interop-runner's
+ * `zerortt` allows a client 5000 bytes of 1-RTT payload over two connections; two probes alone are 2688 of them.
+ * Its second connection sends 15.9 kB in all, so the threshold stands well clear of it, and by construction a probe is
+ * at most a twentieth of what its path has sent. The count is the path's own `sent_bytes`, so it covers streams,
+ * DATAGRAM frames and acknowledgements alike, and a path migrated to earns its probe again.
+ *
+ * Three edits. pmtud.rs: `Pmtud` holds `released`, which `should_probe` requires and `release_after` sets from the
+ * path's sent bytes. lib.rs `send_on_path`: each send offers the path's count, and while probing waits sets recovery's
+ * datagram size to the current PMTU. Upstream sets it to the probe size from handshake completion, which only suits a
+ * probe about to leave: held there, the window would count datagrams larger than the path sends and
+ * `dgram_max_writable_len` would promise room no packet has.
+ *
+ * What is unchanged: a probe is still padding, the datagram size still grows only when a probe is acknowledged, and a
+ * lost probe is still retried and searched below as upstream does.
+ *
+ * Regression guards: `QuichePatchPmtudTests`. Idempotent and loud on drift.
+ */
+fun patchQuichePmtudWaitsForBulk(sourceDir: File) {
+    val marker = "socket-pmtud-waits-for-bulk"
+    val pmtudRs = sourceDir.resolve("quiche/src/pmtud.rs")
+    val libRs = sourceDir.resolve("quiche/src/lib.rs")
+    if (!pmtudRs.exists() || !libRs.exists()) return
+    val pmtudText = pmtudRs.readText()
+    val libText = libRs.readText()
+    if (pmtudText.contains(marker) && libText.contains(marker)) return
+
+    fun String.patched(
+        file: String,
+        anchor: String,
+        replacement: String,
+    ): String {
+        if (split(anchor).size != 2) {
+            throw GradleException(
+                "$marker: `${anchor.trim().lineSequence().first()}` not found exactly once in quiche/src/$file — a quiche " +
+                    "bump moved it, or upstream now defers its PMTU probes. Re-fit or DELETE patchQuichePmtudWaitsForBulk; " +
+                    "KEEP QuichePatchPmtudTests.",
+            )
+        }
+        return replace(anchor, replacement)
+    }
+
+    val threshold = "const MIN_PLPMTU: usize = crate::MIN_CLIENT_INITIAL_LEN;\n"
+    val field = "    max_probes: u8,\n}\n"
+    val gate = "        !self.in_flight &&\n            self.pmtu.is_none() &&\n"
+    val methods = "    /// Sets the PMTUD probe size.\n"
+    pmtudRs.writeText(
+        pmtudText
+            .patched(
+                "pmtud.rs",
+                threshold,
+                threshold +
+                    """
+                    |
+                    |/// $marker: a path probes once it has sent this many times its largest
+                    |/// probe size, so a probe is at most a twentieth of what the path sent.
+                    |const PROBE_AFTER_PROBES: u64 = 20;
+                    """.trimMargin() + "\n",
+            ).patched(
+                "pmtud.rs",
+                field,
+                """
+                |    max_probes: u8,
+                |
+                |    /// $marker: whether the path has sent enough for probing to start.
+                |    released: bool,
+                |}
+                """.trimMargin() + "\n",
+            ).patched(
+                "pmtud.rs",
+                gate,
+                "        self.released &&\n            !self.in_flight &&\n            self.pmtu.is_none() &&\n",
+            ).patched(
+                "pmtud.rs",
+                methods,
+                """
+                |    /// $marker: probing starts once the path has sent `sent_bytes`.
+                |    pub fn release_after(&mut self, sent_bytes: u64) {
+                |        if sent_bytes >=
+                |            PROBE_AFTER_PROBES * self.maximum_supported_mtu as u64
+                |        {
+                |            self.released = true;
+                |        }
+                |    }
+                |
+                |    /// $marker: whether probing has started.
+                |    pub fn is_released(&self) -> bool {
+                |        self.released
+                |    }
+                |
+                """.trimMargin() + "\n" + methods,
+            ),
+    )
+    val send =
+        "        // Increase the maximum datagram size for a PMTUD probe.\n" +
+            "        if let Some(pmtud) = send_path.pmtud.as_mut() {\n"
+    libRs.writeText(
+        libText.patched(
+            "lib.rs",
+            send,
+            send +
+                """
+                |            // $marker: probing starts once the path has sent bulk; until
+                |            // then recovery counts the datagrams the path sends.
+                |            pmtud.release_after(send_path.sent_bytes);
+                |            if !pmtud.is_released() &&
+                |                send_path.recovery.max_datagram_size() !=
+                |                    pmtud.get_current_mtu()
+                |            {
+                |                send_path
+                |                    .recovery
+                |                    .pmtud_update_max_datagram_size(pmtud.get_current_mtu());
+                |            }
+                |
+                """.trimMargin() + "\n",
+        ),
+    )
+    logger.lifecycle("Patched quiche source: a path's PMTU probes wait until it has sent bulk")
+}
+
+/**
  * Make removing an id that is not in quiche's connection-id set answer "not there" (`Ok(None)`) before
  * it asks whether the set is down to its last id.
  *
@@ -3581,7 +4465,7 @@ fun patchQuicheRetiredScidIsNotAdvertised(sourceDir: File) {
  * `ok_or(InvalidState)` instead of `OutOfIdentifiers`, which the driver treats the same (best-effort).
  *
  * Regression guard, outliving this patch:
- * `MigrationSimTestSuite.aRepeatedRetirementOfAnIdTheClientAlreadyRetiredLeavesItOpen`. Upstream at the
+ * `QuichePatchCidRetirementTests.aRepeatedRetirementOfAnIdTheClientAlreadyRetiredLeavesItOpen`. Upstream at the
  * time of writing has the same code. Idempotent and loud in both directions.
  */
 fun patchQuicheRepeatedRetirementIsIgnored(sourceDir: File) {
@@ -3610,7 +4494,7 @@ fun patchQuicheRepeatedRetirementIsIgnored(sourceDir: File) {
             "$marker: BoundedConnectionIdSeqs::remove in quiche/src/cid.rs was not found. A quiche bump moved " +
                 "or reshaped it — possibly fixing this upstream (a repeated RETIRE_CONNECTION_ID with one id " +
                 "left closes the connection with PROTOCOL_VIOLATION). If upstream fixed it: DELETE this patch " +
-                "and its call site, and KEEP MigrationSimTestSuite.aRepeatedRetirementOfAnIdTheClientAlreadyRetiredLeavesItOpen. " +
+                "and its call site, and KEEP QuichePatchCidRetirementTests.aRepeatedRetirementOfAnIdTheClientAlreadyRetiredLeavesItOpen. " +
                 "Otherwise re-fit the anchor and re-run that test before shipping.",
         )
     }
@@ -3649,7 +4533,7 @@ fun patchQuicheRepeatedRetirementIsIgnored(sourceDir: File) {
  * decrypt: the server never learns the connection ended and keeps it — and every handler on it — until
  * its idle timeout. Measured on JVM loopback under load (`quiche_conn_peer_error` still null 5 s after
  * the client closed, the server retransmitting into the void) and reproduced deterministically by
- * `MigrationSimTestSuite.aClientThatClosesBeforeItsHandshakeIsConfirmedStillClosesTheServer`.
+ * `QuichePatchHandshakeTests.aClientThatClosesBeforeItsHandshakeIsConfirmedStillClosesTheServer`.
  *
  * RFC 9000 §10.2.3 allows exactly this: prior to confirmation "another CONNECTION_CLOSE frame MAY be sent
  * in a packet that uses a lower packet protection level". Sending both covers both peers: one that has
@@ -3681,7 +4565,7 @@ fun patchQuicheCloseBeforeConfirmationAlsoInOneRtt(sourceDir: File) {
                 "socket-close-before-confirmation: an anchor was not found exactly once in quiche's lib.rs. A " +
                     "quiche bump moved or reshaped the close path — possibly sending a pre-confirmation " +
                     "CONNECTION_CLOSE at 1-RTT upstream, which is the outcome we want. If so, DELETE this patch " +
-                    "and KEEP MigrationSimTestSuite.aClientThatClosesBeforeItsHandshakeIsConfirmedStillClosesTheServer; " +
+                    "and KEEP QuichePatchHandshakeTests.aClientThatClosesBeforeItsHandshakeIsConfirmedStillClosesTheServer; " +
                     "otherwise re-fit the anchor and re-verify with that test. Anchor:\n$anchor",
             )
         }
@@ -3825,6 +4709,182 @@ fun patchQuicheCloseBeforeConfirmationAlsoInOneRtt(sourceDir: File) {
 }
 
 /**
+ * Patch quiche so a closing connection chooses a handshake packet number space (Initial or Handshake) only for the
+ * ACK it owes there.
+ *
+ * A closing endpoint sends only its CONNECTION_CLOSE (RFC 9000 §10.2.1): `send_single` writes no CRYPTO frame, no
+ * retransmission and no PING while closing, and in a handshake space a closing connection's packet carries at most an
+ * ACK. `write_pkt_type` still chose such a space for CRYPTO data waiting, for frames counted lost or for a PTO probe
+ * owed. A probe is paid off only by an ack-eliciting packet, which an ACK is not, so a client that closed with an
+ * application error while its Handshake probe was owed answered every `send` with another ACK-only Handshake packet,
+ * each a datagram of its own, and its 1-RTT close never left: it sent as fast as it was driven until its idle timeout,
+ * and the server, which had discarded its Handshake keys, ended on its own idle timer. With nothing owed but CRYPTO
+ * data the packet was empty, `send` answered done, and the close never left either.
+ *
+ * The edit: in `write_pkt_type`'s scan of the spaces, a closing connection takes a handshake space only when an ACK
+ * is owed in it, and otherwise moves on to the 1-RTT space its application close rides. A transport close is chosen
+ * before the scan and is untouched.
+ *
+ * Reproduced by `QuichePatchHandshakeTests.aClientThatClosesWhileAHandshakeProbeIsOwedSendsItsCloseAndStops`.
+ *
+ * **Idempotent and loud on drift** (the [patchQuicheForCallerClock] discipline): the marker returns early, and a
+ * moved anchor throws rather than silently no-opping.
+ */
+fun patchQuicheClosingSendsNoProbes(sourceDir: File) {
+    val libRs = sourceDir.resolve("quiche/src/lib.rs")
+    if (!libRs.exists()) return
+
+    val text = libRs.readText()
+    if (text.contains("socket-closing-sends-no-probes")) return // already patched
+
+    val anchor =
+        """
+        |            // Only send packets in a space when we have the send keys for it.
+        |            if crypto_ctx.crypto_seal.is_none() {
+        |                continue;
+        |            }
+        |
+        |            // We are ready to send data for this packet number space.
+        """.trimMargin()
+    if (text.split(anchor).size != 2) {
+        throw GradleException(
+            "socket-closing-sends-no-probes: the anchor was not found exactly once in quiche's lib.rs. A quiche bump " +
+                "reshaped write_pkt_type's scan of the packet number spaces. Re-fit the anchor and re-verify with " +
+                "QuichePatchHandshakeTests.aClientThatClosesWhileAHandshakeProbeIsOwedSendsItsCloseAndStops. Anchor:\n$anchor",
+        )
+    }
+    val replacement =
+        """
+        |            // Only send packets in a space when we have the send keys for it.
+        |            if crypto_ctx.crypto_seal.is_none() {
+        |                continue;
+        |            }
+        |
+        |            // socket-closing-sends-no-probes: a closing connection writes only an ACK in a handshake space, so
+        |            // only an ACK owed there chooses it; CRYPTO data, lost frames and probes would take every packet.
+        |            if self.local_error.is_some() && epoch != packet::Epoch::Application {
+        |                if pkt_space.ready() {
+        |                    return Ok(Type::from_epoch(epoch));
+        |                }
+        |
+        |                continue;
+        |            }
+        |
+        |            // We are ready to send data for this packet number space.
+        """.trimMargin()
+    libRs.writeText(text.replace(anchor, replacement))
+    logger.lifecycle("Patched quiche source: a closing connection chooses a handshake space only for the ACK it owes")
+}
+
+/**
+ * Patch quiche so an unvalidated server pads every datagram that carries an Initial packet to 1200 bytes within its
+ * anti-amplification budget, and charges that padding against the budget.
+ *
+ * Before it validates the client's address a server sends at most three times the bytes it received (RFC 9000 §8.1);
+ * quiche keeps what is left of that as the path's `max_send_bytes`. A datagram carrying an ack-eliciting Initial packet
+ * is at least 1200 bytes (RFC 9000 §14.1). `send_on_path` caps a datagram at the budget, but only `send_single`
+ * subtracts from it, and only the bytes of the packets it writes. The zeros `send_on_path` then appends to reach 1200
+ * bytes were sent and never charged: a server whose flight and PTO probes were lost sent 4.5 times what it received in
+ * the quic-interop-runner `handshakeloss` test against lsquic. And with less than 1200 bytes of budget left it still
+ * wrote an Initial datagram, padded only as far as the budget reached.
+ *
+ * The edits, in `send_on_path`: an unvalidated server with less than 1200 bytes of budget sends nothing when its next
+ * packet is an Initial, and waits for the client's next datagram to raise the budget; the padding it appends is
+ * subtracted from `max_send_bytes`, and the budget running out there is counted as `send_single` counts it. A datagram
+ * that starts with at least 1200 bytes of budget always pads to 1200.
+ *
+ * Reproduced by `QuichePatchHandshakeTests.anUnvalidatedServerPadsItsInitialDatagramsWithinThreeTimesWhatItReceived`.
+ *
+ * **Idempotent and loud on drift** (the [patchQuicheForCallerClock] discipline): the marker returns early, and a
+ * moved anchor throws rather than silently no-opping.
+ */
+fun patchQuicheInitialPaddingWithinAmplificationBudget(sourceDir: File) {
+    val libRs = sourceDir.resolve("quiche/src/lib.rs")
+    if (!libRs.exists()) return
+
+    var text = libRs.readText()
+    val marker = "socket-initial-padding-within-amplification"
+    if (text.contains(marker)) return // already patched
+
+    fun edit(
+        anchor: String,
+        replacement: String,
+        what: String,
+    ) {
+        if (text.split(anchor).size != 2) {
+            throw GradleException(
+                "$marker: the anchor was not found exactly once in quiche's lib.rs. A quiche bump reshaped " +
+                    "send_on_path's $what. Re-fit the anchor and re-verify with " +
+                    "QuichePatchHandshakeTests.anUnvalidatedServerPadsItsInitialDatagramsWithinThreeTimesWhatItReceived. " +
+                    "Anchor:\n$anchor",
+            )
+        }
+        text = text.replace(anchor, replacement)
+    }
+
+    edit(
+        """
+        |        if !send_path.verified_peer_address && self.is_server {
+        |            left = cmp::min(left, send_path.max_send_bytes);
+        |        }
+        """.trimMargin(),
+        """
+        |        if !send_path.verified_peer_address && self.is_server {
+        |            left = cmp::min(left, send_path.max_send_bytes);
+        |        }
+        |
+        |        // socket-initial-padding-within-amplification: a datagram carrying an Initial is padded to 1200 bytes, so
+        |        // an unvalidated server whose budget cannot pay for that waits for the client's next datagram.
+        |        if !send_path.verified_peer_address &&
+        |            self.is_server &&
+        |            left < MIN_CLIENT_INITIAL_LEN &&
+        |            matches!(self.write_pkt_type(send_pid), Ok(Type::Initial))
+        |        {
+        |            self.last_tx_data = self.tx_data;
+        |
+        |            return Err(Error::Done);
+        |        }
+        """.trimMargin(),
+        "amplification limit",
+    )
+    edit(
+        """
+        |            // Fill padding area with null bytes, to avoid leaking information
+        |            // in case the application reuses the packet buffer.
+        |            out[done..done + pad_len].fill(0);
+        |
+        |            done += pad_len;
+        |        }
+        """.trimMargin(),
+        """
+        |            // Fill padding area with null bytes, to avoid leaking information
+        |            // in case the application reuses the packet buffer.
+        |            out[done..done + pad_len].fill(0);
+        |
+        |            done += pad_len;
+        |
+        |            // socket-initial-padding-within-amplification: the padding leaves in the datagram, so it is charged
+        |            // against the anti-amplification budget as the packets' own bytes are.
+        |            let path = self.paths.get_mut(send_pid)?;
+        |            let had_send_budget = path.max_send_bytes > 0;
+        |            path.max_send_bytes = path.max_send_bytes.saturating_sub(pad_len);
+        |            if self.is_server &&
+        |                !path.verified_peer_address &&
+        |                had_send_budget &&
+        |                path.max_send_bytes == 0
+        |            {
+        |                self.amplification_limited_count =
+        |                    self.amplification_limited_count.saturating_add(1);
+        |            }
+        |        }
+        """.trimMargin(),
+        "Initial padding",
+    )
+    libRs.writeText(text)
+    logger.lifecycle("Patched quiche source: an unvalidated server pads its Initial datagrams within its amplification budget")
+}
+
+/**
  * Receive a packet that bears a source connection id the peer has retired when it arrives on a 4-tuple
  * quiche still holds, instead of dropping it.
  *
@@ -3839,7 +4899,7 @@ fun patchQuicheCloseBeforeConfirmationAlsoInOneRtt(sourceDir: File) {
  * follows from it: no path is created for such a packet and no id is linked. A retired id on a new
  * 4-tuple is still dropped, and every packet still has to decrypt.
  *
- * Reproduced by `MigrationSimTestSuite.packetsOnASlowerLeftPathAreReceivedAfterThePeerRetiresTheirConnectionId`.
+ * Reproduced by `QuichePatchCidRetirementTests.packetsOnASlowerLeftPathAreReceivedAfterThePeerRetiresTheirConnectionId`.
  * Applied after [patchQuicheRetiredCidRecvIsDrop] and [patchQuicheRetiredScidIsNotAdvertised], whose edits
  * its anchors include. Marker-guarded and loud: a re-run returns, a moved anchor throws.
  */
@@ -3861,7 +4921,7 @@ fun patchQuicheRetiredScidStillReceivedOnAHeldPath(sourceDir: File) {
                 "$marker: `${anchor.trim().lines().first()}` not found exactly once in ${file.name}: a quiche bump " +
                     "moved it. Re-fit patchQuicheRetiredScidStillReceivedOnAHeldPath, or delete it if quiche now " +
                     "receives a packet bearing a just-retired id on a path it holds. Either way keep " +
-                    "MigrationSimTestSuite.packetsOnASlowerLeftPathAreReceivedAfterThePeerRetiresTheirConnectionId.",
+                    "QuichePatchCidRetirementTests.packetsOnASlowerLeftPathAreReceivedAfterThePeerRetiresTheirConnectionId.",
             )
         }
         file.writeText(text.replace(anchor, replacement))
@@ -3944,15 +5004,11 @@ fun patchQuicheRetiredScidStillReceivedOnAHeldPath(sourceDir: File) {
  * on the active path, because `send_single` already drains lost frames from **every** path.
  *
  * Reproducer / regression guard:
- * `QuicActiveMigrationTestSuite.streamBytesRemainAnInOrderPrefixAcrossAMigration`. Before the patch it
- * wedged for the full test budget in 11 of 200 local runs; after it, 0 of 200 (same binary, the patch
- * toggled by env var so both arms shared one build).
+ * `QuichePatchOrphanPathLossTests`, one test per recovery implementation. On virtual time it is
+ * deterministic: without the patch the server reads 20 of 245 bytes and the stream stays wedged.
  *
- * Both recovery implementations are patched: `congestion` (CUBIC/RENO, quiche's default and what this
- * library ships) and `gcongestion` (BBR2, reachable through the public `CongestionControl.Bbr2`). The
- * congestion arm is the one covered by the measurement above; the gcongestion arm is the same edit
- * against the same early return and is carried so selecting BBR2 does not silently reintroduce the
- * defect.
+ * Both recovery implementations are patched, each with its own arm of that test: `congestion` (CUBIC/RENO,
+ * quiche's default) and `gcongestion` (BBR2, this library's default `CongestionControl.Bbr2`).
  *
  * Upstream-reportable like the `TransportParams` repr bug and the DCID re-linking; carried here until
  * then. **Idempotent and loud in both directions** (the [patchQuicheForCallerClock] discipline): the
@@ -3970,15 +5026,14 @@ fun patchQuicheOrphanPathLoss(sourceDir: File) {
                 "ACK that acknowledges nothing a path sent never advances that path's largest_acked_packet, " +
                 "so a migrated-from path can never declare its in-flight packets lost). If upstream fixed it: " +
                 "DELETE this patch and its call site, and KEEP the regression guard " +
-                "(QuicActiveMigrationTestSuite.streamBytesRemainAnInOrderPrefixAcrossAMigration), which " +
+                "(QuichePatchOrphanPathLossTests), which " +
                 "outlives the patch. Otherwise re-fit the anchor and re-verify with that test — it reproduces " +
-                "the stall at roughly 1 run in 18 on a loopback macOS build, so a single green run proves " +
-                "nothing. See https://github.com/DitchOoM/socket/issues/393",
+                "the stall deterministically on virtual time. See https://github.com/DitchOoM/socket/issues/393",
         )
 
     val marker = "socket-orphan-path-loss"
 
-    // ── Edit 1 (congestion/recovery.rs): CUBIC/RENO — quiche's default, and what this library ships.
+    // ── Edit 1 (congestion/recovery.rs): CUBIC/RENO — quiche's default.
     val legacyText = legacyRs.readText()
     if (!legacyText.contains(marker)) {
         val anchor =
@@ -4122,7 +5177,7 @@ fun patchQuicheOrphanPathLoss(sourceDir: File) {
  * the path it was sent on and none is retransmitted. A frame whose packet did arrive is sent again, which
  * the peer discards as a duplicate. Which paths are evicted, and when, is unchanged.
  *
- * Reproduced by `MigrationSimTestSuite.streamDataInFlightOnAnEvictedPathIsStillDelivered`. Marker-guarded
+ * Reproduced by `QuichePatchEvictedPathTests.streamDataInFlightOnAnEvictedPathIsStillDelivered`. Marker-guarded
  * and loud: a re-run returns, a moved anchor throws.
  */
 fun patchQuicheEvictedPathFramesRequeued(sourceDir: File) {
@@ -4145,7 +5200,7 @@ fun patchQuicheEvictedPathFramesRequeued(sourceDir: File) {
                 "$marker: `${anchor.trim().lines().first()}` not found exactly once in ${file.name} — a quiche " +
                     "bump moved it. Re-fit patchQuicheEvictedPathFramesRequeued, or delete it if quiche now keeps " +
                     "a path with frames in flight or retransmits them when it evicts the path. Either way keep " +
-                    "MigrationSimTestSuite.streamDataInFlightOnAnEvictedPathIsStillDelivered.",
+                    "QuichePatchEvictedPathTests.streamDataInFlightOnAnEvictedPathIsStillDelivered.",
             )
         }
         file.writeText(text.replace(anchor, replacement))
@@ -4306,7 +5361,7 @@ fun patchQuicheEvictedPathFramesRequeued(sourceDir: File) {
  *  - The DCID refill loop skips such paths, or it would hand the retired slot straight back.
  * A new challenge on the path's 4-tuple (a NAT reusing the port) makes it answerable again.
  *
- * Reproduced by `MigrationSimTestSuite.lateChallengesFromAbandonedProbesLeaveTheServerRoomForANewPath`.
+ * Reproduced by `QuichePatchEvictedPathTests.lateChallengesFromAbandonedProbesLeaveTheServerRoomForANewPath`.
  * Applied after [patchQuicheRetireDcidNoRelink], whose refill filter it extends. Marker-guarded and loud:
  * a re-run returns, a moved anchor throws.
  */
@@ -4329,7 +5384,7 @@ fun patchQuicheServerReleasesAbandonedPaths(sourceDir: File) {
                     "bump or a change to patchQuicheRetireDcidNoRelink moved it. Re-fit " +
                     "patchQuicheServerReleasesAbandonedPaths, or delete it if quiche now releases a path its peer " +
                     "abandoned. Either way keep " +
-                    "MigrationSimTestSuite.lateChallengesFromAbandonedProbesLeaveTheServerRoomForANewPath.",
+                    "QuichePatchEvictedPathTests.lateChallengesFromAbandonedProbesLeaveTheServerRoomForANewPath.",
             )
         }
         file.writeText(text.replace(anchor, replacement))
@@ -4403,6 +5458,110 @@ fun patchQuicheServerReleasesAbandonedPaths(sourceDir: File) {
         """.trimMargin(),
     )
     logger.lifecycle("Patched quiche source: a server retires the connection id of a path its peer abandoned")
+}
+
+/**
+ * Make a server retire the connection ID of a validated path its peer has left, once the path it moved to validates.
+ *
+ * A peer whose address changes without a probe — a NAT rebinding, the client unaware — sends its next packet from a
+ * new 4-tuple, and the server moves onto that path before validating it (RFC 9000 §9.3). [patchQuicheRetireDcidNoRelink]
+ * retires the old path's ID only on a move onto a VALIDATED path, since an unvalidated one may fail and fall back to the
+ * old path. Nothing retires it once the new path validates: the old path stays validated, not active, and holding one of
+ * the peer's IDs for the rest of the connection. Each rebinding spends one, and after `active_conn_id_limit - 1` of
+ * them the server has none spare, so the peer can no longer probe a path: its moves fail.
+ *
+ * The edits, server-only:
+ *  - `Path::socket_left_by_peer`: not the designated-active path, validated, no challenge left to answer, and either
+ *    the peer retired the ID it reached us with there, or it now reaches the active path with that same ID — a peer's
+ *    probe of a new path uses a fresh ID (RFC 9000 §9.5), so a path sharing the active path's ID is one it left.
+ *  - `socket_release_abandoned_paths` (from [patchQuicheServerReleasesAbandonedPaths]) also retires the destination ID
+ *    of every such path, but only while the active path is validated: until then the old path is the fallback.
+ * The refill loop already skips a validated path that is not active, so the retirement sticks.
+ *
+ * Reproduced by `NatRebindIdTests.aPeerRebindingAgainAndAgainLeavesNoConnectionIdOnThePathsItLeft`. Applied after
+ * [patchQuicheServerReleasesAbandonedPaths], whose function it extends. Marker-guarded and loud: a re-run returns, a
+ * moved anchor throws.
+ */
+fun patchQuicheServerReleasesLeftPaths(sourceDir: File) {
+    val marker = "socket-server-releases-left-paths"
+    val libRs = sourceDir.resolve("quiche/src/lib.rs")
+    val pathRs = sourceDir.resolve("quiche/src/path.rs")
+    if (!libRs.exists() || !pathRs.exists()) return
+    if (pathRs.readText().contains(marker)) return
+
+    fun replaceOnce(
+        file: File,
+        anchor: String,
+        replacement: String,
+    ) {
+        val text = file.readText()
+        if (text.split(anchor).size != 2) {
+            throw GradleException(
+                "$marker: `${anchor.trim().lines().first()}` not found exactly once in ${file.name} — a quiche bump or " +
+                    "a change to patchQuicheServerReleasesAbandonedPaths moved it. Re-fit " +
+                    "patchQuicheServerReleasesLeftPaths, or delete it if quiche now retires the ID of a path its peer " +
+                    "left. Either way keep NatRebindIdTests.aPeerRebindingAgainAndAgainLeavesNoConnectionIdOnThePathsItLeft.",
+            )
+        }
+        file.writeText(text.replace(anchor, replacement))
+    }
+
+    replaceOnce(
+        pathRs,
+        "    /// Returns whether the path is unused.\n",
+        """
+        |    // $marker: a validated path the peer has left — not the designated-active
+        |    // path, no challenge left to answer, and the peer either retired the ID
+        |    // it reached us with here or now reaches the active path with it.
+        |    pub fn socket_left_by_peer(&self, active_scid_seq: Option<u64>) -> bool {
+        |        !self.active &&
+        |            self.validated() &&
+        |            self.received_challenges.is_empty() &&
+        |            (self.active_scid_seq.is_none() ||
+        |                self.active_scid_seq == active_scid_seq)
+        |    }
+        |
+        |    /// Returns whether the path is unused.
+        |
+        """.trimMargin(),
+    )
+    replaceOnce(
+        libRs,
+        "        let abandoned: Vec<u64> = self\n" +
+            "            .paths\n" +
+            "            .iter()\n" +
+            "            .filter(|(_, p)| p.socket_abandoned_by_peer())\n" +
+            "            .filter_map(|(_, p)| p.active_dcid_seq)\n" +
+            "            .collect();\n",
+        """
+        |        let mut abandoned: Vec<u64> = self
+        |            .paths
+        |            .iter()
+        |            .filter(|(_, p)| p.socket_abandoned_by_peer())
+        |            .filter_map(|(_, p)| p.active_dcid_seq)
+        |            .collect();
+        |
+        |        // $marker: once the active path validates, the paths the
+        |        // peer left are no fallback; their IDs go back to the peer.
+        |        let active = self
+        |            .paths
+        |            .iter()
+        |            .find(|(_, p)| p.socket_designated_active())
+        |            .filter(|(_, p)| p.validated())
+        |            .map(|(_, p)| (p.active_scid_seq, p.active_dcid_seq));
+        |        if let Some((active_scid, active_dcid)) = active {
+        |            abandoned.extend(
+        |                self.paths
+        |                    .iter()
+        |                    .filter(|(_, p)| p.socket_left_by_peer(active_scid))
+        |                    .filter_map(|(_, p)| p.active_dcid_seq)
+        |                    .filter(|seq| Some(*seq) != active_dcid),
+        |            );
+        |        }
+        |
+        """.trimMargin(),
+    )
+    logger.lifecycle("Patched quiche source: a server retires the connection id of a validated path its peer left")
 }
 
 /**
@@ -4693,7 +5852,7 @@ fun patchQuicheForCallerClock(sourceDir: File) {
  * an already-applied marker returns; an anchor that has moved throws; and an upstream that has *fixed*
  * this — `#[repr(C)]` already above the struct without our marker — also throws, so a quiche bump surfaces
  * as a build failure telling you to delete this patch, never as a silent double-attribute or a no-op.
- * When that day comes the correct move is to **delete this patch and keep `PeerTransportParamsLayoutTestSuite`**:
+ * When that day comes the correct move is to **delete this patch and keep `CoreBackendBindingTests`**:
  * the patch is the workaround, the neighbour-field guard is the thing that proves the ABI is right, and it
  * is still the only check that can catch a future regression (see #388).
  */
@@ -4710,7 +5869,7 @@ fun patchQuicheTransportParamsRepr(sourceDir: File) {
                 "quiche/src/ffi.rs. Either a quiche bump moved/renamed the struct behind " +
                 "quiche_conn_peer_transport_params, or upstream fixed the missing #[repr(C)] and reshaped this " +
                 "code. If upstream fixed it: DELETE patchQuicheTransportParamsRepr and its call site, and KEEP " +
-                "PeerTransportParamsLayoutTestSuite — the guard is what proves the ABI, the patch was only the " +
+                "CoreBackendBindingTests — the guard is what proves the ABI, the patch was only the " +
                 "workaround. Otherwise re-fit the patch and re-verify the field order against " +
                 "quiche/include/quiche.h before shipping. See https://github.com/DitchOoM/socket/issues/388",
         )
@@ -4720,7 +5879,7 @@ fun patchQuicheTransportParamsRepr(sourceDir: File) {
             "socket-transport-params-repr-c (DitchOoM/socket#388): quiche's TransportParams already carries " +
                 "#[repr(C)] — upstream has fixed the layout bug this patch works around. DELETE " +
                 "patchQuicheTransportParamsRepr and its call site (do not double-apply the attribute), and KEEP " +
-                "PeerTransportParamsLayoutTestSuite, which is the regression guard and outlives the patch. " +
+                "CoreBackendBindingTests, which is the regression guard and outlives the patch. " +
                 "See https://github.com/DitchOoM/socket/issues/388",
         )
     }
@@ -5191,18 +6350,21 @@ fun requireAlignedMachOStringPool(image: File) {
 fun createBuildQuicheSharedTask(
     os: String,
     arch: String,
+    flavour: QuicheFlavour = QuicheFlavour.Production,
 ): TaskProvider<Task> {
-    val taskName = "buildQuicheShared${os.replaceFirstChar { it.uppercase() }}${arch.replaceFirstChar { it.uppercase() }}"
-    val outputDir = projectDir.resolve("libs/quiche/$os-$arch")
+    val taskName =
+        "buildQuiche${flavour.label()}Shared${os.replaceFirstChar { it.uppercase() }}${arch.replaceFirstChar { it.uppercase() }}"
+    val outputDir = flavour.libsDir("$os-$arch")
+    val libName = "lib${flavour.stem}"
     // Full cargo output is persisted here so a CI failure is diagnosable from an uploaded artifact
     // (`quiche-build-logs/`) instead of hunting through interleaved job logs. See the failure handler below.
-    val buildLogFile = projectDir.resolve("build/quiche-build-logs/quiche-$os-$arch.log")
+    val buildLogFile = projectDir.resolve("build/quiche-build-logs/${flavour.stem}-$os-$arch.log")
     // `-qlog-jvm` marker suffix: the qlog feature was added to the cargo build, so a lib built before it
     // (a stale `.built-<ver>` marker with no suffix) must NOT satisfy this — bumping the marker forces a
     // rebuild with qlog on every host/CI runner that cached the old output. (The `-jvm` suffix is a
     // historical leftover from when a separate Linux static task shared this dir with its own marker;
     // that task is gone — this one cargo build now emits both the JVM .so and the K/Native .a.)
-    val markerFile = outputDir.resolve("lib/.built-$quicheVersion-qlog-jvm-$quichePatchDigest")
+    val markerFile = outputDir.resolve("lib/.built-$quicheVersion-qlog-jvm-$quichePatchDigest${flavour.label()}")
 
     val cargoTarget =
         when ("$os-$arch") {
@@ -5217,13 +6379,19 @@ fun createBuildQuicheSharedTask(
 
     return tasks.register(taskName) {
         group = "build"
-        description = "Build quiche shared library for $os-$arch"
+        description = "Build the ${flavour.stem} shared library for $os-$arch"
         // Declare the real binaries (not just the marker) so Gradle's up-to-date check is coherent and a
         // partial cache restore (marker present, .so absent/truncated) still forces a rebuild.
-        val destLib = outputDir.resolve("lib/libquiche.$libExt")
-        val destStatic = outputDir.resolve("lib/libquiche.a")
+        val destLib = outputDir.resolve("lib/$libName.$libExt")
+        val destStatic = outputDir.resolve("lib/$libName.a")
+        // Only the production archive has a consumer (the Kotlin/Native cinterop).
+        val keepsStatic =
+            when (flavour) {
+                QuicheFlavour.Production -> true
+                is QuicheFlavour.Sim -> false
+            }
         inputs.property("quicheVersion", quicheVersion)
-        outputs.files(markerFile, destLib, destStatic)
+        outputs.files(listOf(markerFile, destLib) + listOf(destStatic).filter { keepsStatic })
         onlyIf {
             when {
                 !markerFile.exists() -> true
@@ -5232,12 +6400,12 @@ fun createBuildQuicheSharedTask(
                 // cdylib build always emits the staticlib crate-type alongside it — so its absence here is
                 // a broken/partial output, not a legitimate state. Left out on Linux, where the copy above
                 // is conditional and a missing .a must not spin the task forever.
-                os == "macos" && !destStatic.exists() -> true
+                os == "macos" && keepsStatic && !destStatic.exists() -> true
                 else -> {
                     // Last resort: the marker claims this is $quicheVersion — ask the binaries. See
                     // quicheBinaryForeignVersion; `null` means "no opinion", never a rebuild loop.
                     val foreign =
-                        quicheBinaryForeignVersion(destStatic, quicheVersion)
+                        listOf(destStatic).filter { keepsStatic }.firstNotNullOfOrNull { quicheBinaryForeignVersion(it, quicheVersion) }
                             ?: quicheBinaryForeignVersion(destLib, quicheVersion)
                     if (foreign != null) {
                         logger.lifecycle(
@@ -5251,10 +6419,9 @@ fun createBuildQuicheSharedTask(
         }
 
         doLast {
-            val buildDir = quicheBuildDir.get().asFile
-            val sourceDir = downloadQuicheSource(buildDir, quicheVersion, quicheSha256)
+            val sourceDir = downloadQuicheSource(flavour.cloneParent(), quicheVersion, quicheSha256, flavour)
 
-            logger.lifecycle("Building quiche $quicheVersion (shared, $os-$arch)...")
+            logger.lifecycle("Building ${flavour.stem} $quicheVersion (shared, $os-$arch)...")
 
             // Use pre-built BoringSSL if available. When present, quiche builds against external
             // BoringSSL (`ffi,qlog`) and we whole-archive those archives into the cdylib below; when
@@ -5278,7 +6445,7 @@ fun createBuildQuicheSharedTask(
                     quicheRustcOpt
                 } else {
                     "$quicheRustcOpt -C strip=symbols"
-                }
+                } + flavour.rustCfg()
             if (os == "linux" && usesExternalBssl) {
                 // External-BoringSSL path: whole-archive libssl.a + libcrypto.a INTO the cdylib so
                 // libquiche.so is SELF-CONTAINED. quiche 0.29 removed the QUICHE_BSSL_PATH mechanism;
@@ -5299,7 +6466,7 @@ fun createBuildQuicheSharedTask(
                     " -C link-arg=${boringsslDir!!.resolve("lib/libssl.a").absolutePath}" +
                     " -C link-arg=${boringsslDir.resolve("lib/libcrypto.a").absolutePath}" +
                     " -C link-arg=-Wl,--no-whole-archive"
-                logger.lifecycle("Bundling pre-built BoringSSL into libquiche.$libExt from ${boringsslDir.absolutePath}")
+                logger.lifecycle("Bundling pre-built BoringSSL into $libName.$libExt from ${boringsslDir.absolutePath}")
             } else {
                 // Self-contained without injection: macOS and the linux boring-crate fallback both link
                 // BoringSSL statically via boring-crate. No whole-archive needed; the linux soname is set
@@ -5364,20 +6531,19 @@ fun createBuildQuicheSharedTask(
 
             outputDir.resolve("lib").mkdirs()
             val builtLib = sourceDir.resolve("target/$cargoTarget/release/libquiche.$libExt")
-            val destLib = outputDir.resolve("lib/libquiche.$libExt")
             builtLib.copyTo(destLib, overwrite = true)
 
             // Also copy libquiche.a alongside the shared lib. The JNI shim no longer links it (it now
             // dynamically links libquiche.$libExt), but the static archive is kept for other consumers
             // that need it (Linux K/Native cinterop / any static-linking downstream).
             val builtStatic = sourceDir.resolve("target/$cargoTarget/release/libquiche.a")
-            if (builtStatic.exists()) {
-                builtStatic.copyTo(outputDir.resolve("lib/libquiche.a"), overwrite = true)
+            if (keepsStatic && builtStatic.exists()) {
+                builtStatic.copyTo(destStatic, overwrite = true)
             }
             // Copy quiche.h for the JNI shim compile (Android task reads from libs/quiche/include).
             val headerSrc = sourceDir.resolve("quiche/include/quiche.h")
             val headerDest = projectDir.resolve("libs/quiche/include/quiche.h")
-            if (headerSrc.exists() && !headerDest.exists()) {
+            if (keepsStatic && headerSrc.exists() && !headerDest.exists()) {
                 headerDest.parentFile.mkdirs()
                 headerSrc.copyTo(headerDest, overwrite = true)
             }
@@ -5389,7 +6555,7 @@ fun createBuildQuicheSharedTask(
                 ProcessBuilder(
                     "install_name_tool",
                     "-id",
-                    "@rpath/libquiche.$libExt",
+                    "@rpath/$libName.$libExt",
                     destLib.absolutePath,
                 ).inheritIO().start().waitFor()
             }
@@ -5409,11 +6575,12 @@ fun createBuildQuicheSharedTask(
                 if (stripExit != 0) throw GradleException("`${stripCmd.joinToString(" ")}` exited $stripExit")
                 requireAlignedMachOStringPool(destLib)
             }
+            requireFlavour(destLib, flavour)
 
             writeSoleBuildMarker(markerFile, "quiche $quicheVersion built on ${System.currentTimeMillis()}")
 
             val sizeKb = destLib.length() / 1024
-            logger.lifecycle("quiche $quicheVersion built successfully (shared, $os-$arch, ${sizeKb}KB)")
+            logger.lifecycle("${flavour.stem} $quicheVersion built successfully (shared, $os-$arch, ${sizeKb}KB)")
         }
     }
 }
@@ -5653,26 +6820,37 @@ fun createBuildJvmJniShimTask(
     os: String,
     arch: String,
     buildShared: TaskProvider<Task>,
+    flavour: QuicheFlavour = QuicheFlavour.Production,
 ): TaskProvider<Task> {
-    val taskName = "buildJvmJniShim${os.replaceFirstChar { it.uppercase() }}${arch.replaceFirstChar { it.uppercase() }}"
-    val outputDir = projectDir.resolve("libs/quiche/$os-$arch/lib")
+    val taskName =
+        "buildJvm${flavour.label()}JniShim${os.replaceFirstChar { it.uppercase() }}${arch.replaceFirstChar { it.uppercase() }}"
+    val outputDir = flavour.libsDir("$os-$arch").resolve("lib")
     val libExt = if (os == "macos") "dylib" else "so"
-    val outputLib = outputDir.resolve("libquiche_jni.$libExt")
+    val stem = flavour.stem
+    val outputLib = outputDir.resolve("lib${stem}_jni.$libExt")
+    // The simulation's entropy pin is a library of its own beside the shim, from its owner's C source.
+    val pinLibs =
+        when (flavour) {
+            QuicheFlavour.Production -> emptyMap()
+            is QuicheFlavour.Sim ->
+                mapOf(outputDir.resolve("lib${stem}_pin.$libExt") to flavour.owner.projectDir.resolve("src/jni/quiche_sim_pin.c"))
+        }
     val markerFile = outputDir.resolve(".jni-built-$quicheVersion")
 
     return tasks.register(taskName) {
         group = "build"
-        description = "Build quiche JNI shim for $os-$arch (JDK 17–20 fallback path)"
+        description = "Build the $stem JNI shim for $os-$arch (JDK 17–20 fallback path)"
         dependsOn(buildShared)
         inputs.property("quicheVersion", quicheVersion)
         // quiche_jni.c includes the native stack's sources (qnet*.c, qnet.h) from the same directory.
         val jniSources = fileTree(projectDir.resolve("src/jni")) { exclude("test/**") }
         inputs.files(jniSources)
-        outputs.files(outputLib, markerFile)
+        inputs.files(pinLibs.values)
+        outputs.files(listOf(outputLib, markerFile) + pinLibs.keys)
         // The shim dynamically links the sibling self-contained libquiche.$libExt (built by the
         // shared task we dependsOn) rather than static-bundling libquiche.a — so quiche + BoringSSL
         // ship exactly once, in libquiche.$libExt, and the shim is a thin JNI forwarder.
-        val quicheShared = outputDir.resolve("libquiche.$libExt")
+        val quicheShared = outputDir.resolve("lib$stem.$libExt")
         inputs.files(quicheShared)
         // The marker is keyed only on quiche's version, so relink when either link input — quiche_jni.c
         // or the libquiche it links against — is newer than the marker. CI's native cache is keyed on
@@ -5680,6 +6858,7 @@ fun createBuildJvmJniShimTask(
         onlyIf {
             !markerFile.exists() ||
                 !outputLib.exists() ||
+                pinLibs.any { (lib, source) -> !lib.exists() || source.lastModified() > markerFile.lastModified() } ||
                 jniSources.files.any { it.lastModified() > markerFile.lastModified() } ||
                 quicheShared.lastModified() > markerFile.lastModified()
         }
@@ -5687,7 +6866,7 @@ fun createBuildJvmJniShimTask(
         doLast {
             if (!quicheShared.exists()) {
                 throw GradleException(
-                    "libquiche.$libExt missing at ${quicheShared.absolutePath} — " +
+                    "lib$stem.$libExt missing at ${quicheShared.absolutePath} — " +
                         "the shared build should have produced it before the JNI shim links against it",
                 )
             }
@@ -5699,9 +6878,11 @@ fun createBuildJvmJniShimTask(
             val quicheInclude = projectDir.resolve("libs/quiche/include")
             val jniSource = projectDir.resolve("src/jni/quiche_jni.c")
 
-            val cmd = mutableListOf<String>()
-            if (os == "macos") {
-                cmd +=
+            fun linkCommand(
+                output: File,
+                source: File,
+            ): List<String> =
+                if (os == "macos") {
                     listOf(
                         "clang",
                         "-dynamiclib",
@@ -5717,8 +6898,8 @@ fun createBuildJvmJniShimTask(
                         "-fno-omit-frame-pointer",
                         "-Wall",
                         "-o",
-                        outputLib.absolutePath,
-                        jniSource.absolutePath,
+                        output.absolutePath,
+                        source.absolutePath,
                         "-I$javaHome/include",
                         "-I$javaHome/include/$jdkIncludeOs",
                         "-I${quicheInclude.absolutePath}",
@@ -5730,28 +6911,27 @@ fun createBuildJvmJniShimTask(
                         // into one temp dir). ld fails the link on an unresolved symbol by default, so a gap
                         // surfaces here rather than at a runtime dlopen.
                         "-L${outputDir.absolutePath}",
-                        "-lquiche",
+                        "-l$stem",
                         "-Wl,-rpath,@loader_path",
-                        "-Wl,-install_name,@rpath/libquiche_jni.$libExt",
+                        "-Wl,-install_name,@rpath/${output.name}",
                     )
-            } else {
-                // Pick the host or cross compiler based on the target arch.
-                // Cross-build is needed when `-PquicEchoAllArches=true` is
-                // set and the requested arch differs from the host — e.g.
-                // building linux-arm64 on a linux-x64 CI runner. The
-                // multi-arch quic-echo Docker image consumes the resulting
-                // jar with both arches' natives inside.
-                val hostArch =
-                    if (System.getProperty("os.arch") == "aarch64") "arm64" else "x64"
-                val cc =
-                    if (arch == hostArch) {
-                        "cc"
-                    } else if (arch == "arm64") {
-                        "aarch64-linux-gnu-gcc"
-                    } else {
-                        "x86_64-linux-gnu-gcc"
-                    }
-                cmd +=
+                } else {
+                    // Pick the host or cross compiler based on the target arch.
+                    // Cross-build is needed when `-PquicEchoAllArches=true` is
+                    // set and the requested arch differs from the host — e.g.
+                    // building linux-arm64 on a linux-x64 CI runner. The
+                    // multi-arch quic-echo Docker image consumes the resulting
+                    // jar with both arches' natives inside.
+                    val hostArch =
+                        if (System.getProperty("os.arch") == "aarch64") "arm64" else "x64"
+                    val cc =
+                        if (arch == hostArch) {
+                            "cc"
+                        } else if (arch == "arm64") {
+                            "aarch64-linux-gnu-gcc"
+                        } else {
+                            "x86_64-linux-gnu-gcc"
+                        }
                     listOf(
                         cc,
                         "-shared",
@@ -5762,8 +6942,8 @@ fun createBuildJvmJniShimTask(
                         "-fno-omit-frame-pointer",
                         "-Wall",
                         "-o",
-                        outputLib.absolutePath,
-                        jniSource.absolutePath,
+                        output.absolutePath,
+                        source.absolutePath,
                         "-I$javaHome/include",
                         "-I$javaHome/include/$jdkIncludeOs",
                         "-I${quicheInclude.absolutePath}",
@@ -5775,23 +6955,25 @@ fun createBuildJvmJniShimTask(
                         // satisfies every reference; --no-undefined turns any gap into a link error here
                         // rather than a runtime dlopen failure.
                         "-L${outputDir.absolutePath}",
-                        "-lquiche",
+                        "-l$stem",
                         "-lm",
                         "-ldl",
                         "-lpthread",
                         "-Wl,-rpath,\$ORIGIN",
                         "-Wl,--no-undefined",
                     )
-            }
+                }
 
-            logger.lifecycle("Compiling JNI shim for $os-$arch...")
-            val process =
-                ProcessBuilder(cmd)
-                    .redirectErrorStream(true)
-                    .start()
-            process.inputStream.bufferedReader().forEachLine { logger.lifecycle(it) }
-            val result = process.waitFor()
-            if (result != 0) throw GradleException("JNI shim compilation failed for $os-$arch (exit $result)")
+            for ((output, source) in mapOf(outputLib to jniSource) + pinLibs) {
+                logger.lifecycle("Compiling ${output.name} for $os-$arch...")
+                val process =
+                    ProcessBuilder(linkCommand(output, source))
+                        .redirectErrorStream(true)
+                        .start()
+                process.inputStream.bufferedReader().forEachLine { logger.lifecycle(it) }
+                val result = process.waitFor()
+                if (result != 0) throw GradleException("${output.name} compilation failed for $os-$arch (exit $result)")
+            }
 
             // `--strip-debug` (NOT `--strip-all`): drop DWARF debug sections to keep the shipped lib
             // small, but RETAIN the `.symtab` function-name symbols. Those are what turn a native
@@ -5799,13 +6981,19 @@ fun createBuildJvmJniShimTask(
             // — the difference between diagnosing the intermittent JNI SIGABRT and guessing. The shim's
             // symbol table is a handful of nConn* entries (negligible size). macOS `strip -x` already
             // keeps global symbols.
-            val stripCmd =
-                if (os == "macos") {
-                    listOf("strip", "-x", outputLib.absolutePath)
-                } else {
-                    listOf("strip", "--strip-debug", outputLib.absolutePath)
-                }
-            ProcessBuilder(stripCmd).inheritIO().start().waitFor()
+            for (output in listOf(outputLib) + pinLibs.keys) {
+                val stripCmd =
+                    if (os == "macos") {
+                        listOf("strip", "-x", output.absolutePath)
+                    } else {
+                        listOf("strip", "--strip-debug", output.absolutePath)
+                    }
+                ProcessBuilder(stripCmd).inheritIO().start().waitFor()
+            }
+            when (flavour) {
+                QuicheFlavour.Production -> requireFlavour(outputLib, flavour)
+                is QuicheFlavour.Sim -> Unit
+            }
 
             markerFile.writeText("quiche $quicheVersion JNI shim built on ${System.currentTimeMillis()}")
             val sizeKb = outputLib.length() / 1024
@@ -5822,6 +7010,30 @@ val jvmJniShimLinuxX64 =
     if (isLinux) createBuildJvmJniShimTask("linux", "x64", buildQuicheSharedLinuxX64!!) else null
 val jvmJniShimLinuxArm64 =
     if (isLinux) createBuildJvmJniShimTask("linux", "arm64", buildQuicheSharedLinuxArm64!!) else null
+
+/**
+ * Registers the tasks that build [owner]'s simulation natives for this host (`libquiche_sim`, its JNI shim and
+ * the entropy pin library) and returns the last of them, or nothing on a host with no JVM natives of its own.
+ * They are registered in this project, so no two cargo builds of this script run at once, and write only under
+ * [owner]. The recipe stays here so that both flavours are one source, one patch list and one cargo invocation.
+ */
+fun registerQuicheSimNatives(owner: Project): List<TaskProvider<Task>> {
+    val os =
+        when {
+            isMacOS -> "macos"
+            isLinux -> "linux"
+            else -> return emptyList()
+        }
+    val arch = if (System.getProperty("os.arch") == "aarch64") "arm64" else "x64"
+    val flavour = QuicheFlavour.Sim(owner)
+    val shared = createBuildQuicheSharedTask(os, arch, flavour)
+    // One clone is reset and patched per cargo task, and the JNI shims read the vendored header the
+    // production build may be writing: the simulation build goes after this host's production natives.
+    shared.configure { mustRunAfter("prepareQuicheNativeLib") }
+    return listOf(createBuildJvmJniShimTask(os, arch, shared, flavour))
+}
+
+extra["registerQuicheSimNatives"] = ::registerQuicheSimNatives
 
 // qnet's own red tests (src/jni/test/qnet_selftest.c), below every binding, on this host's kernel: every batching it
 // offers, a batch refused part way, segmented groups arriving as their datagrams, the poller. The JVM suites depend on
@@ -6045,21 +7257,11 @@ afterEvaluate {
             environment("QUIC_RECVINFO_GUARD", "1")
         }
 
-        // --- Deep-fuzz iteration forwarding ---------------------------------------
-        // SimFuzzDeepRunTests reads SIM_FUZZ_ITERATIONS via System.getenv in the TEST
-        // worker, which inherits the DAEMON's environment — a step-level `env:` in CI
-        // is invisible to a daemon started by an earlier step. Read the CLIENT env via
-        // the provider API (config-cache aware) and forward it into the worker
-        // explicitly so the CI deep lane (build-linux) reliably gets its 2000 seeds.
-        providers.environmentVariable("SIM_FUZZ_ITERATIONS").orNull?.let {
-            environment("SIM_FUZZ_ITERATIONS", it)
-        }
-
         // --- Backend selector ---------------------------------------------------
         // By default this task resolves `loadQuicheApi()` to the base commonJvmMain
         // JNI loader: the java21/FFM compilation output is deliberately NOT on the
         // Test runtime classpath, so the base `QuicheApiLoaderKt` (→ JniQuicheApi)
-        // is the only one present. That means `:socket-quic:jvmTest` exercises the
+        // is the only one present. That means `:socket-quic-quiche:jvmTest` exercises the
         // *JNI* backend on every JDK — including the JDK 21 CI job — NOT FFM.
         //
         // Passing `-PquicheJvmBackend=ffm` prepends the java21 (FFM) compilation
@@ -6546,6 +7748,7 @@ val stageCoreAndroidTests =
         from("src/jvmTest/kotlin/com/ditchoom/socket/quic/core") {
             include(
                 "testing/ConnRig.kt",
+                "testing/TestCarried.kt",
                 "testing/FlightEvidenceRule.kt",
                 "testing/EchoQuiche.kt",
                 "testing/NioEcho.kt",
@@ -6586,6 +7789,7 @@ val stageCoreAndroidTests =
                 "demux/CoreServerCloseTests.kt",
                 "demux/ServerShutdownTests.kt",
                 "demux/CoreServerAdmissionTests.kt",
+                "demux/RoutedEvidence.kt",
                 "demux/CoreServerStartupHerdTests.kt",
             )
             into("com/ditchoom/socket/quic/core")
@@ -7005,7 +8209,7 @@ afterEvaluate {
         // Unpack every dep jar so the resulting fat jar is `java -jar`-able.
         // Duplicate META-INF entries (manifests, signatures, services) would
         // otherwise break the jar; EXCLUDE picks the first occurrence.
-        // Netty is on the test classpath only as the foreign server of NettyServerActiveMigrationTests; the
+        // Netty is on the test classpath only as the foreign server of CoreNettyServerMoveTests; the
         // echo server never uses it, so it stays out of this jar and the interop jar built from it.
         from({
             testCompilation.runtimeDependencyFiles.files
@@ -7429,8 +8633,7 @@ kotlin {
             compilerOptions.configure {
                 jvmTarget.set(JvmTarget.JVM_21)
                 // The FFM backend is part of this module, so it may see main's `internal` declarations —
-                // which is what keeps the deterministic-simulation seam (QuicheRandomPin) out of the
-                // public API. A friend path, not associateWith: that would depend on the jvm jar, which
+                // which is what keeps the clock pins out of the public API. A friend path, not associateWith: that would depend on the jvm jar, which
                 // packs this compilation's own output (the multi-release jar) — a task cycle.
                 freeCompilerArgs.add(
                     provider {
@@ -7455,7 +8658,7 @@ kotlin {
                             .classesDirs,
                     )
                     // The FFM bindings reference the QUIC SPI types (QuicStreamId, QuicError,
-                    // MaxDatagramSize, …) that live in the :socket-quic dependency. The `main`
+                    // QuicStreamOrigin, …) that live in the :socket-quic dependency. The `main`
                     // compilation gets them transitively, but this separate java21 compilation
                     // only inherited main's *output*, not its dependencies — so add them here.
                     implementation(project(":socket-quic"))
@@ -7902,7 +9105,9 @@ kotlin {
         jvmTest.get().kotlin.srcDir("src/coreTest/kotlin")
         findByName("nativeTest")?.kotlin?.srcDir("src/coreTest/kotlin")
         jvmTest.dependencies {
-            // A QUIC server this library did not write, for NettyServerActiveMigrationTests. Test scope on
+            // recordedTest / recordedBlocking dump every coroutine of a failed test through DebugProbes when it is on the classpath.
+            implementation(libs.kotlinx.coroutines.debug)
+            // A QUIC server this library did not write, for CoreNettyServerMoveTests. Test scope on
             // the JVM only: nothing published depends on Netty.
             val nettyVersion = providers.gradleProperty("nettyVersion").get()
             implementation("io.netty:netty-codec-classes-quic:$nettyVersion")
@@ -7973,15 +9178,7 @@ afterEvaluate {
 
 // Enable FFM native access for JVM tests (quiche uses Panama on JDK 21+)
 // --add-opens needed for JNI fallback path (direct ByteBuffer address access)
-// A failed core test writes the flight recording of each connection it touched here (CI uploads it on failure).
-val coreFlightDir = layout.buildDirectory.dir("core-flight")
-
-tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeTest>().configureEach {
-    environment("CORE_FLIGHT_DIR", coreFlightDir.get().asFile.path)
-}
-
 tasks.withType<Test> {
-    systemProperty("core.flight.dir", coreFlightDir.get().asFile.path)
     jvmArgs("--enable-native-access=ALL-UNNAMED")
     jvmArgs("--add-opens", "java.base/java.nio=ALL-UNNAMED")
 }
@@ -8054,7 +9251,8 @@ android {
     }
     defaultConfig {
         minSdk = 28
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // Reports the test process's heap first; see HeapCheckedTestRunner in src/androidInstrumentedTest.
+        testInstrumentationRunner = "com.ditchoom.socket.quic.HeapCheckedTestRunner"
         // Shipped in the AAR as proguard.txt: keeps JniQuicheApi's by-name JNI binding intact in any app
         // that minifies, whether or not it uses AGP's default rules. Without it (and without AGP's
         // default file) R8 renames the class and every QUIC call fails with UnsatisfiedLinkError —
@@ -8067,7 +9265,28 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+
+    // The Android unit-test JVM has android.jar's stubs, not a device; with default values they answer null, 0 or
+    // nothing, the way :socket-testsuite runs them. StubAndroidJarTests also loads the SDK's own android.jar, whose
+    // stubs throw "Stub!", so the production code is held to both kinds of stub.
+    testOptions {
+        unitTests {
+            isReturnDefaultValues = true
+        }
+    }
 }
+
+// The SDK's android.jar, for StubAndroidJarTests' second kind of stub.
+val androidStubJar =
+    androidComponents.sdkComponents.bootClasspath.map { jars ->
+        jars.map { it.asFile }.first { it.name == "android.jar" }.absolutePath
+    }
+tasks
+    .withType<Test>()
+    .matching { it.name.matches(Regex("test\\w*UnitTest")) }
+    .configureEach {
+        jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-Dsocket.androidStubJar=${androidStubJar.get()}") })
+    }
 
 // Add Java 21 compilation output to test classpath so FFM tests can reference the bindings
 kotlin
@@ -8515,42 +9734,6 @@ tasks.register("verifyGeneratedTestCerts") {
                         "integration jobs run no Gradle and cannot mint them later.",
                 )
             }
-        }
-    }
-}
-
-// ── netns QUIC migration probe ───────────────────────────────────────────────
-// Dumps the jvmTest runtime classpath + a JDK21 launcher for
-// test-harness/netns/run-netns-quic-migration.sh, mirroring
-// :network-monitor:netnsJvmProbeClasspath.
-//
-// NetnsQuicMigrationProbe is a main class rather than a JUnit test because it needs a
-// network namespace built around it and it revokes one of that namespace's interfaces
-// mid-stream. The script self-skips when these files are absent, so an ordinary build
-// never depends on this task.
-val netnsQuicJava21Launcher =
-    javaToolchains.launcherFor {
-        languageVersion.set(JavaLanguageVersion.of(21))
-    }
-
-afterEvaluate {
-    tasks.register("netnsQuicProbeClasspath") {
-        group = "verification"
-        description = "Dumps the jvmTest runtime classpath + JDK21 launcher for the netns QUIC migration probe."
-        dependsOn("compileTestKotlinJvm")
-        val jvmTest = tasks.named<Test>("jvmTest")
-        val outDir = layout.buildDirectory.dir("netns")
-        val launcher = netnsQuicJava21Launcher
-        outputs.dir(outDir)
-        doLast {
-            val dir = outDir.get().asFile
-            dir.mkdirs()
-            dir.resolve("jvm-test-classpath.txt").writeText(jvmTest.get().classpath.asPath)
-            dir.resolve("java21-launcher.txt").writeText(
-                launcher
-                    .get()
-                    .executablePath.asFile.absolutePath,
-            )
         }
     }
 }

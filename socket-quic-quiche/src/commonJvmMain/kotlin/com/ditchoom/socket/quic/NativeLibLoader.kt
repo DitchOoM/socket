@@ -7,32 +7,33 @@ import java.nio.file.Files
 import java.nio.file.StandardOpenOption
 
 /**
- * Loads quiche JNI native library.
+ * The quiche JNI shim, loaded once per process when this object is first used: the JVM runs an initialiser once,
+ * under its own class-initialisation guard.
  *
- * Android: `System.loadLibrary` (from APK).
- * JVM: extracts from JAR to temp dir, then `System.load`.
+ * Android: `System.loadLibrary` (from the APK).
+ * JVM: extracts from the JAR to a temporary directory, then `System.load`.
  */
 internal object NativeLibLoader {
-    @Volatile
-    private var loaded = false
+    init {
+        loadShim()
+    }
 
-    @Synchronized
-    fun load(
-        @Suppress("UNUSED_PARAMETER") name: String,
-    ) {
-        if (loaded) return
+    /** Returns once the shim is loaded; the load itself is this object's initialiser. */
+    fun load() = Unit
 
+    private fun loadShim() {
+        val engine = QuicheNativeNames.engine()
+        val shim = QuicheNativeNames.shim()
         // Android
         try {
-            // The shim DT_NEEDEDs libquiche.so; load it first so the shim resolves against the sibling
+            // The shim DT_NEEDEDs the engine library; load it first so the shim resolves against the sibling
             // copy in the APK nativeLibraryDir (older Android linkers don't auto-resolve transitive
             // NEEDED from the app lib dir). No-op on a JVM (no such lib on java.library.path).
             try {
-                System.loadLibrary("quiche")
+                System.loadLibrary(engine)
             } catch (_: UnsatisfiedLinkError) {
             }
-            System.loadLibrary("quiche_jni")
-            loaded = true
+            System.loadLibrary(shim)
             return
         } catch (_: UnsatisfiedLinkError) {
         }
@@ -56,23 +57,22 @@ internal object NativeLibLoader {
             }
         val dir = Files.createTempDirectory("quiche").toFile().apply { deleteOnExit() }
 
-        // The thin JNI shim DT_NEEDEDs the self-contained libquiche.{so,dylib}, so extract that base lib
+        // The thin JNI shim DT_NEEDEDs the self-contained engine library, so extract that base lib
         // into the SAME dir first — the shim then resolves it via RUNPATH $ORIGIN (Linux) / @loader_path
         // (macOS). Every non-Windows classifier ships it (same invariant the JDK 21+ FFM loader relies on);
         // a missing resource is a packaging bug and extract() fails loudly. Windows ships a single
-        // self-contained quiche_jni.dll with no separate base lib.
-        if (os == "linux") extract(dir, "META-INF/native/linux-$arch/libquiche.so")
-        if (os == "macos") extract(dir, "META-INF/native/macos-$arch/libquiche.dylib")
+        // self-contained shim DLL with no separate base lib.
+        if (os == "linux") extract(dir, "META-INF/native/linux-$arch/lib$engine.so")
+        if (os == "macos") extract(dir, "META-INF/native/macos-$arch/lib$engine.dylib")
 
         val jni =
             when (os) {
-                "linux" -> extract(dir, "META-INF/native/linux-$arch/libquiche_jni.so")
-                "macos" -> extract(dir, "META-INF/native/macos-$arch/libquiche_jni.dylib")
-                "windows" -> extract(dir, "META-INF/native/windows-$arch/quiche_jni.dll")
+                "linux" -> extract(dir, "META-INF/native/linux-$arch/lib$shim.so")
+                "macos" -> extract(dir, "META-INF/native/macos-$arch/lib$shim.dylib")
+                "windows" -> extract(dir, "META-INF/native/windows-$arch/$shim.dll")
                 else -> error("Unsupported OS: $os")
             }
         System.load(jni.absolutePath)
-        loaded = true
     }
 
     private fun extract(

@@ -7,7 +7,7 @@ package com.ditchoom.socket.quic
  * client is live: anyone who captured that first flight can send it again, and the server cannot tell the
  * copy from the original until the handshake is confirmed. A stream the client opened in 0-RTT is
  * [Early]; its reads wait for confirmation unless the application calls
- * [QuicByteStream.markReplaySafe] on it.
+ * [QuicReceiveStream.markReplaySafe] on it.
  */
 sealed interface QuicStreamOrigin {
     /**
@@ -20,17 +20,14 @@ sealed interface QuicStreamOrigin {
      * Opened by the peer in 0-RTT, before the handshake was confirmed. [awaitConfirmation] returns once it
      * is, and throws the connection's [QuicCloseException] if the handshake fails instead.
      *
-     * Built only by an engine, for each stream the peer opened early; [confirmation] is that connection's
-     * wait. Application code reads an origin, it never makes one.
+     * Made by the connection for each stream the peer opened early; [confirmation] is that connection's wait.
      */
-    class Early
-        @QuicEngineSpi
-        constructor(
-            private val confirmation: suspend () -> Unit,
-        ) : QuicStreamOrigin {
-            /** Suspend until the handshake is confirmed; throws [QuicCloseException] if it fails. */
-            suspend fun awaitConfirmation(): Unit = confirmation()
+    data class Early(
+        private val confirmation: suspend () -> Unit,
+    ) : QuicStreamOrigin {
+        /** Suspend until the handshake is confirmed; throws [QuicCloseException] if it fails. */
+        suspend fun awaitConfirmation(): Unit = confirmation()
 
-            override fun toString(): String = "Early"
-        }
+        override fun toString(): String = "Early"
+    }
 }

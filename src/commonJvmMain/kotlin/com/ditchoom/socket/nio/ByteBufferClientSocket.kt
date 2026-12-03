@@ -2,8 +2,10 @@ package com.ditchoom.socket.nio
 
 import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.flow.BytesWritten
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.IoTuning
 import com.ditchoom.socket.JvmTlsHandler
@@ -60,9 +62,47 @@ abstract class ByteBufferClientSocket<T : NetworkChannel>(
      * Used by JvmTlsHandler to send encrypted data directly to the socket.
      */
     internal abstract suspend fun rawSocketWrite(
-        buffer: ReadBuffer,
+        buffer: BaseJvmBuffer,
         timeout: Duration,
     ): Int
+
+    /** Pooled direct staging for the buffers [writeAny] cannot hand to the channel as they are. */
+    private val writeStaging: ReadBufferSource by lazy { ReadBufferSource(config) }
+
+    /**
+     * Sends [buffer] through [send], which takes a JVM buffer. A JVM buffer goes as it is, zero-copy, and the channel
+     * moves its position. Any other [ReadBuffer] is copied by absolute index, [WRITE_STAGING_CHUNK] bytes at a time,
+     * into a pooled buffer that [send] takes; the source is only read, and its position moves once per chunk, past
+     * the bytes [send] took. A chunk [send] took only part of ends the write.
+     */
+    internal suspend fun writeAny(
+        buffer: ReadBuffer,
+        send: suspend (BaseJvmBuffer) -> BytesWritten,
+    ): BytesWritten {
+        val jvm = buffer.unwrapFully()
+        if (jvm is BaseJvmBuffer) return send(jvm)
+        var total = 0
+        while (buffer.hasRemaining()) {
+            val chunk = minOf(buffer.remaining(), WRITE_STAGING_CHUNK)
+            val staged = writeStaging.acquire(chunk)
+            val taken =
+                try {
+                    val target = staged.unwrapFully() as BaseJvmBuffer
+                    val from = buffer.position()
+                    val into = target.byteBuffer
+                    into.clear()
+                    for (i in 0 until chunk) into.put(i, buffer[from + i])
+                    into.limit(chunk)
+                    send(target).count
+                } finally {
+                    staged.freeNativeMemory()
+                }
+            buffer.position(buffer.position() + taken)
+            total += taken
+            if (taken < chunk) break
+        }
+        return BytesWritten(total)
+    }
 
     protected suspend fun initTls(
         hostname: String?,
@@ -150,5 +190,8 @@ abstract class ByteBufferClientSocket<T : NetworkChannel>(
          * overrode receive-buffer sizing, so it takes precedence over SO_RCVBUF.
          */
         const val DEFAULT_READ_BUFFER_SIZE = 65536
+
+        /** The most bytes [writeAny] stages at once, so a large foreign buffer never holds a large pooled buffer. */
+        const val WRITE_STAGING_CHUNK = 64 * 1024
     }
 }

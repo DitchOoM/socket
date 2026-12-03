@@ -25,6 +25,7 @@ public final class com/ditchoom/socket/testkit/echo/DeviceSignals {
 	public fun <init> ()V
 	public final fun getMovedAt-UwyO8pc ()J
 	public final fun getNetworkChangedAt-UwyO8pc ()J
+	public final fun getNetworkChanges ()Lkotlinx/coroutines/flow/StateFlow;
 	public final fun moved-LRDsOJo (J)V
 	public final fun networkChanged-LRDsOJo (J)V
 }
@@ -382,12 +383,19 @@ public abstract interface class com/ditchoom/socket/testkit/echo/EchoPace {
 public final class com/ditchoom/socket/testkit/echo/EchoPace$Adaptive : com/ditchoom/socket/testkit/echo/EchoPace {
 	public synthetic fun <init> (Lcom/ditchoom/socket/testkit/echo/DeviceSignals;JJJJJILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (Lcom/ditchoom/socket/testkit/echo/DeviceSignals;JJJJJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component2-UwyO8pc ()J
+	public final fun component3-UwyO8pc ()J
 	public fun connected-LRDsOJo (J)V
+	public final fun copy-F-oVQC4 (Lcom/ditchoom/socket/testkit/echo/DeviceSignals;JJJJJ)Lcom/ditchoom/socket/testkit/echo/EchoPace$Adaptive;
+	public static synthetic fun copy-F-oVQC4$default (Lcom/ditchoom/socket/testkit/echo/EchoPace$Adaptive;Lcom/ditchoom/socket/testkit/echo/DeviceSignals;JJJJJILjava/lang/Object;)Lcom/ditchoom/socket/testkit/echo/EchoPace$Adaptive;
+	public fun equals (Ljava/lang/Object;)Z
 	public final fun getFast-UwyO8pc ()J
 	public final fun getIdle-UwyO8pc ()J
 	public fun getSchedule ()Ljava/lang/String;
+	public fun hashCode ()I
 	public fun next-LRDsOJo (J)Lcom/ditchoom/socket/testkit/echo/PaceStep;
 	public fun pathChanged-LRDsOJo (J)V
+	public fun toString ()Ljava/lang/String;
 	public fun troubled-LRDsOJo (J)V
 }
 
@@ -396,11 +404,17 @@ public final class com/ditchoom/socket/testkit/echo/EchoPace$Companion {
 
 public final class com/ditchoom/socket/testkit/echo/EchoPace$Fixed : com/ditchoom/socket/testkit/echo/EchoPace {
 	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-UwyO8pc ()J
 	public fun connected-LRDsOJo (J)V
+	public final fun copy-LRDsOJo (J)Lcom/ditchoom/socket/testkit/echo/EchoPace$Fixed;
+	public static synthetic fun copy-LRDsOJo$default (Lcom/ditchoom/socket/testkit/echo/EchoPace$Fixed;JILjava/lang/Object;)Lcom/ditchoom/socket/testkit/echo/EchoPace$Fixed;
+	public fun equals (Ljava/lang/Object;)Z
 	public final fun getInterval-UwyO8pc ()J
 	public fun getSchedule ()Ljava/lang/String;
+	public fun hashCode ()I
 	public fun next-LRDsOJo (J)Lcom/ditchoom/socket/testkit/echo/PaceStep;
 	public fun pathChanged-LRDsOJo (J)V
+	public fun toString ()Ljava/lang/String;
 	public fun troubled-LRDsOJo (J)V
 }
 
@@ -592,6 +606,16 @@ public final class com/ditchoom/socket/testkit/echo/EchoWrite$Written : com/ditc
 
 public final class com/ditchoom/socket/testkit/echo/EchoWriteFullyKt {
 	public static final fun writeEcho-exY8QGI (Lcom/ditchoom/buffer/flow/ByteSink;Lcom/ditchoom/buffer/ReadBuffer;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/socket/testkit/echo/NetworkChanges {
+	public final fun component1 ()J
+	public final fun component2-UwyO8pc ()J
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCount ()J
+	public final fun getLastAt-UwyO8pc ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public abstract interface class com/ditchoom/socket/testkit/echo/NextOverdue {
@@ -1134,6 +1158,110 @@ public final class com/ditchoom/socket/testkit/fault/UnitSelector$Range : com/di
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/socket/testkit/flight/BodyCaptureKt {
+	public static final fun captureNow (Ljava/lang/String;)Lcom/ditchoom/socket/testkit/flight/Captured;
+}
+
+public abstract interface class com/ditchoom/socket/testkit/flight/Captured {
+}
+
+public final class com/ditchoom/socket/testkit/flight/Captured$Earlier : com/ditchoom/socket/testkit/flight/Captured {
+	public static final field INSTANCE Lcom/ditchoom/socket/testkit/flight/Captured$Earlier;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/flight/Captured$NoBody : com/ditchoom/socket/testkit/flight/Captured {
+	public static final field INSTANCE Lcom/ditchoom/socket/testkit/flight/Captured$NoBody;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/flight/Captured$Taken : com/ditchoom/socket/testkit/flight/Captured {
+	public final fun component1 ()Lcom/ditchoom/socket/testkit/flight/EvidenceWritten;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEvidence ()Lcom/ditchoom/socket/testkit/flight/EvidenceWritten;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/socket/testkit/flight/EvidenceWritten {
+	public abstract fun getNote ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/flight/EvidenceWritten$Files : com/ditchoom/socket/testkit/flight/EvidenceWritten {
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getNote ()Ljava/lang/String;
+	public final fun getPaths ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/flight/EvidenceWritten$NoConnections : com/ditchoom/socket/testkit/flight/EvidenceWritten {
+	public static final field INSTANCE Lcom/ditchoom/socket/testkit/flight/EvidenceWritten$NoConnections;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getNote ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/flight/EvidenceWritten$Unwritable : com/ditchoom/socket/testkit/flight/EvidenceWritten {
+	public final fun component1 ()Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDirectory ()Ljava/lang/String;
+	public fun getNote ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/flight/RecordedBlockingKt {
+	public static final fun recordedBlocking (Lkotlin/coroutines/CoroutineContext;Lkotlin/jvm/functions/Function2;)Ljava/lang/Object;
+	public static synthetic fun recordedBlocking$default (Lkotlin/coroutines/CoroutineContext;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/socket/testkit/flight/RecordedFailure : java/lang/AssertionError {
+	public final fun getEvidence ()Lcom/ditchoom/socket/testkit/flight/EvidenceWritten;
+}
+
+public final class com/ditchoom/socket/testkit/flight/ResumeTrailEvents : kotlin/coroutines/AbstractCoroutineContextElement {
+	public static final field Key Lcom/ditchoom/socket/testkit/flight/ResumeTrailEvents$Key;
+	public fun <init> (I)V
+	public final fun getEvents ()I
+}
+
+public final class com/ditchoom/socket/testkit/flight/ResumeTrailEvents$Key : kotlin/coroutines/CoroutineContext$Key {
+}
+
+public final class com/ditchoom/socket/testkit/flight/TestFlights {
+	public static final field INSTANCE Lcom/ditchoom/socket/testkit/flight/TestFlights;
+	public final fun begin ()V
+	public final fun failed (Lcom/ditchoom/socket/testkit/flight/TestName;)Lcom/ditchoom/socket/testkit/flight/EvidenceWritten;
+	public final fun passed ()V
+	public final fun writeTraces (Lcom/ditchoom/socket/testkit/flight/TestName;Ljava/util/List;)Lcom/ditchoom/socket/testkit/flight/EvidenceWritten;
+}
+
+public final class com/ditchoom/socket/testkit/flight/TestFlightsKt {
+	public static final fun recordedTest (Lkotlin/coroutines/CoroutineContext;Lkotlin/jvm/functions/Function2;)V
+	public static synthetic fun recordedTest$default (Lkotlin/coroutines/CoroutineContext;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)V
+	public static final fun recordedTest-8Mi8wO0 (Lkotlin/coroutines/CoroutineContext;JLkotlin/jvm/functions/Function2;)V
+	public static synthetic fun recordedTest-8Mi8wO0$default (Lkotlin/coroutines/CoroutineContext;JLkotlin/jvm/functions/Function2;ILjava/lang/Object;)V
+}
+
+public final class com/ditchoom/socket/testkit/flight/TestName {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public final fun getMethod ()Ljava/lang/String;
+	public final fun getTestClass ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/flight/TraceFile {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/List;)V
+	public final fun getEvents ()Ljava/util/List;
+	public final fun getHolds ()Ljava/lang/String;
+	public final fun getLabel ()Ljava/lang/String;
+}
+
 public abstract interface class com/ditchoom/socket/testkit/migration/ConnectionVerdict {
 	public abstract fun getLine ()Ljava/lang/String;
 	public abstract fun getPool ()Lcom/ditchoom/socket/testkit/migration/PoolRecoveryVerdict;
@@ -1613,6 +1741,18 @@ public abstract interface class com/ditchoom/socket/testkit/walk/ConnectFailure 
 	public abstract fun getLabel ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/socket/testkit/walk/ConnectFailure$NotConnected : com/ditchoom/socket/testkit/walk/ConnectFailure {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Lcom/ditchoom/socket/testkit/walk/ConnectFailure$NotConnected;
+	public static synthetic fun copy$default (Lcom/ditchoom/socket/testkit/walk/ConnectFailure$NotConnected;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/socket/testkit/walk/ConnectFailure$NotConnected;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEnd ()Ljava/lang/String;
+	public fun getLabel ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/socket/testkit/walk/ConnectFailure$Threw : com/ditchoom/socket/testkit/walk/ConnectFailure {
 	public fun <init> (Ljava/lang/String;)V
 	public final fun component1 ()Ljava/lang/String;
@@ -1854,6 +1994,54 @@ public final class com/ditchoom/socket/testkit/walk/LaneWatch$Beat$Unwatched : c
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/socket/testkit/walk/ReconnectBackoff {
+	public synthetic fun <init> (Lcom/ditchoom/socket/testkit/echo/DeviceSignals;Lkotlin/jvm/functions/Function0;JJJJJILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lcom/ditchoom/socket/testkit/echo/DeviceSignals;Lkotlin/jvm/functions/Function0;JJJJJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun next-LRDsOJo (J)Lcom/ditchoom/socket/testkit/walk/ReconnectWait;
+	public final fun wait (Lcom/ditchoom/socket/testkit/walk/ReconnectWait;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public abstract interface class com/ditchoom/socket/testkit/walk/ReconnectWait {
+	public abstract fun getDelay-UwyO8pc ()J
+	public abstract fun getFrom ()Lcom/ditchoom/socket/testkit/echo/NetworkChanges;
+	public abstract fun getLine ()Ljava/lang/String;
+	public abstract fun getLived-UwyO8pc ()J
+}
+
+public final class com/ditchoom/socket/testkit/walk/ReconnectWait$Backoff : com/ditchoom/socket/testkit/walk/ReconnectWait {
+	public synthetic fun <init> (JJLcom/ditchoom/socket/testkit/echo/NetworkChanges;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-UwyO8pc ()J
+	public final fun component2-UwyO8pc ()J
+	public final fun component3 ()Lcom/ditchoom/socket/testkit/echo/NetworkChanges;
+	public final fun copy-NqJ4yvY (JJLcom/ditchoom/socket/testkit/echo/NetworkChanges;)Lcom/ditchoom/socket/testkit/walk/ReconnectWait$Backoff;
+	public static synthetic fun copy-NqJ4yvY$default (Lcom/ditchoom/socket/testkit/walk/ReconnectWait$Backoff;JJLcom/ditchoom/socket/testkit/echo/NetworkChanges;ILjava/lang/Object;)Lcom/ditchoom/socket/testkit/walk/ReconnectWait$Backoff;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getDelay-UwyO8pc ()J
+	public fun getFrom ()Lcom/ditchoom/socket/testkit/echo/NetworkChanges;
+	public fun getLine ()Ljava/lang/String;
+	public fun getLived-UwyO8pc ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/walk/ReconnectWait$NetworkChanged : com/ditchoom/socket/testkit/walk/ReconnectWait {
+	public synthetic fun <init> (JJLcom/ditchoom/socket/testkit/echo/NetworkChanges;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-UwyO8pc ()J
+	public final fun component2-UwyO8pc ()J
+	public final fun component3 ()Lcom/ditchoom/socket/testkit/echo/NetworkChanges;
+	public final fun component4-UwyO8pc ()J
+	public final fun copy-vEICwUc (JJLcom/ditchoom/socket/testkit/echo/NetworkChanges;J)Lcom/ditchoom/socket/testkit/walk/ReconnectWait$NetworkChanged;
+	public static synthetic fun copy-vEICwUc$default (Lcom/ditchoom/socket/testkit/walk/ReconnectWait$NetworkChanged;JJLcom/ditchoom/socket/testkit/echo/NetworkChanges;JILjava/lang/Object;)Lcom/ditchoom/socket/testkit/walk/ReconnectWait$NetworkChanged;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getDelay-UwyO8pc ()J
+	public fun getFrom ()Lcom/ditchoom/socket/testkit/echo/NetworkChanges;
+	public fun getLine ()Ljava/lang/String;
+	public fun getLived-UwyO8pc ()J
+	public final fun getSinceChange-UwyO8pc ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/socket/testkit/walk/StallBounds {
 	public static final field Companion Lcom/ditchoom/socket/testkit/walk/StallBounds$Companion;
 	public synthetic fun <init> (JJJLkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -1889,6 +2077,30 @@ public final class com/ditchoom/socket/testkit/walk/StallBounds$Expectation {
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract interface class com/ditchoom/socket/testkit/walk/WaitEnd {
+}
+
+public final class com/ditchoom/socket/testkit/walk/WaitEnd$Elapsed : com/ditchoom/socket/testkit/walk/WaitEnd {
+	public static final field INSTANCE Lcom/ditchoom/socket/testkit/walk/WaitEnd$Elapsed;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/walk/WaitEnd$NetworkChanged : com/ditchoom/socket/testkit/walk/WaitEnd {
+	public synthetic fun <init> (JJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-UwyO8pc ()J
+	public final fun component2-UwyO8pc ()J
+	public final fun copy-QTBD994 (JJ)Lcom/ditchoom/socket/testkit/walk/WaitEnd$NetworkChanged;
+	public static synthetic fun copy-QTBD994$default (Lcom/ditchoom/socket/testkit/walk/WaitEnd$NetworkChanged;JJILjava/lang/Object;)Lcom/ditchoom/socket/testkit/walk/WaitEnd$NetworkChanged;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAfter-UwyO8pc ()J
+	public final fun getLine ()Ljava/lang/String;
+	public final fun getPlanned-UwyO8pc ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/socket/testkit/walk/WalkLane {
 	public static final field Companion Lcom/ditchoom/socket/testkit/walk/WalkLane$Companion;
 	public static final field RUN_TOKEN Ljava/lang/String;
@@ -1914,6 +2126,102 @@ public final class com/ditchoom/socket/testkit/walk/WalkLane {
 }
 
 public final class com/ditchoom/socket/testkit/walk/WalkLane$Companion {
+}
+
+public abstract interface class com/ditchoom/socket/testkit/walk/WalkPath {
+	public static final field Companion Lcom/ditchoom/socket/testkit/walk/WalkPath$Companion;
+}
+
+public final class com/ditchoom/socket/testkit/walk/WalkPath$Companion {
+	public final fun of (Lcom/ditchoom/socket/testkit/trace/TraceEvent$PathState;)Lcom/ditchoom/socket/testkit/walk/WalkPath;
+}
+
+public final class com/ditchoom/socket/testkit/walk/WalkPath$Failed : com/ditchoom/socket/testkit/walk/WalkPath {
+	public fun <init> (Lcom/ditchoom/socket/testkit/walk/WalkPath$Unmoved;)V
+	public final fun component1 ()Lcom/ditchoom/socket/testkit/walk/WalkPath$Unmoved;
+	public final fun copy (Lcom/ditchoom/socket/testkit/walk/WalkPath$Unmoved;)Lcom/ditchoom/socket/testkit/walk/WalkPath$Failed;
+	public static synthetic fun copy$default (Lcom/ditchoom/socket/testkit/walk/WalkPath$Failed;Lcom/ditchoom/socket/testkit/walk/WalkPath$Unmoved;ILjava/lang/Object;)Lcom/ditchoom/socket/testkit/walk/WalkPath$Failed;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getResult ()Lcom/ditchoom/socket/testkit/walk/WalkPath$Unmoved;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/walk/WalkPath$GaveUp : com/ditchoom/socket/testkit/walk/WalkPath {
+	public static final field INSTANCE Lcom/ditchoom/socket/testkit/walk/WalkPath$GaveUp;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/walk/WalkPath$Migrated : com/ditchoom/socket/testkit/walk/WalkPath {
+	public static final field INSTANCE Lcom/ditchoom/socket/testkit/walk/WalkPath$Migrated;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/walk/WalkPath$Probing : com/ditchoom/socket/testkit/walk/WalkPath {
+	public static final field INSTANCE Lcom/ditchoom/socket/testkit/walk/WalkPath$Probing;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/walk/WalkPath$Unknown : com/ditchoom/socket/testkit/walk/WalkPath {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Lcom/ditchoom/socket/testkit/walk/WalkPath$Unknown;
+	public static synthetic fun copy$default (Lcom/ditchoom/socket/testkit/walk/WalkPath$Unknown;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/socket/testkit/walk/WalkPath$Unknown;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getToken ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/socket/testkit/walk/WalkPath$Unmoved {
+	public abstract fun getLeaf ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/walk/WalkPath$Unmoved$NoSpareConnectionId : com/ditchoom/socket/testkit/walk/WalkPath$Unmoved {
+	public static final field INSTANCE Lcom/ditchoom/socket/testkit/walk/WalkPath$Unmoved$NoSpareConnectionId;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getLeaf ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/walk/WalkPath$Unmoved$Other : com/ditchoom/socket/testkit/walk/WalkPath$Unmoved {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Lcom/ditchoom/socket/testkit/walk/WalkPath$Unmoved$Other;
+	public static synthetic fun copy$default (Lcom/ditchoom/socket/testkit/walk/WalkPath$Unmoved$Other;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/socket/testkit/walk/WalkPath$Unmoved$Other;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getLeaf ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/walk/WalkPath$Unmoved$PathNotValidated : com/ditchoom/socket/testkit/walk/WalkPath$Unmoved {
+	public static final field INSTANCE Lcom/ditchoom/socket/testkit/walk/WalkPath$Unmoved$PathNotValidated;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getLeaf ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/walk/WalkPath$Unrelated : com/ditchoom/socket/testkit/walk/WalkPath {
+	public static final field INSTANCE Lcom/ditchoom/socket/testkit/walk/WalkPath$Unrelated;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/walk/WalkPath$Validated : com/ditchoom/socket/testkit/walk/WalkPath {
+	public static final field INSTANCE Lcom/ditchoom/socket/testkit/walk/WalkPath$Validated;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/socket/testkit/walk/WalkTarget {

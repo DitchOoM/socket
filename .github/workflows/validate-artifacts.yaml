@@ -25,9 +25,8 @@ jobs:
       # Toolchain and Gradle caches first: none of it needs this run's artifacts, so with
       # await-producers it overlaps the wait instead of following it.
       - name: Set up JDK 21
-        uses: actions/setup-java@v6
+        uses: ./.github/actions/setup-jdk
         with:
-          distribution: 'zulu'
           java-version: '21'
 
       # cache-disabled — see docs.yaml for the full reasoning. This job and docs.yaml are the only
@@ -304,14 +303,31 @@ jobs:
         uses: actions/checkout@v7
         with:
           # The wrapper too, so validation runs the Gradle this project pins, not the runner's own.
+          # setup-jdk too: its post step runs from the workspace this checkout replaces.
           sparse-checkout: |
             .ci/validate-resolution
+            .github/actions/setup-jdk
             .github/scripts/gradle-retry.sh
             gradle/libs.versions.toml
             gradle/wrapper/
             /gradlew
             .github/scripts/verify-quiche-jvm-natives.sh
+            .github/scripts/release-entropy-guard.py
+            .github/scripts/release-entropy-lookup.py
           sparse-checkout-cone-mode: false
+
+      # Nothing staged for publication can seed, pin or replace a QUIC endpoint's randomness: no native has
+      # the simulation library's entropy pin (G1), no file has the seeding API's classes (G3), nothing staged
+      # belongs to the simulation module (G4), and the dynamic loader finds no pin in the library the jar
+      # ships for this runner (G2). Each fails closed, and the publish job needs this one.
+      - name: Release entropy guards
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/release-entropy-guard.py /tmp/maven-local
+          QUIC_JAR="/tmp/maven-local/com/ditchoom/socket-quic-quiche-jvm/${RESOLVED_VERSION}/socket-quic-quiche-jvm-${RESOLVED_VERSION}.jar"
+          mkdir -p /tmp/entropy-lookup
+          unzip -q -o "$QUIC_JAR" 'META-INF/native/linux-x64/libquiche.so' -d /tmp/entropy-lookup
+          python3 .github/scripts/release-entropy-lookup.py /tmp/entropy-lookup/META-INF/native/linux-x64/libquiche.so
 
       # Under gradle-retry.sh: this resolves from Maven Central, whose edge sometimes answers 403 for
       # public artifacts (job 110651316487: the plugin classpath's coroutines + error_prone jars). A
@@ -499,9 +515,8 @@ jobs:
           [ -n "$version" ] || { echo "::error::No socket version in the merged maven-local"; exit 1; }
           echo "RESOLVED_VERSION=$version" >> "$GITHUB_ENV"
           echo "MERGED_REPO=$(cygpath -m "$PWD/maven-local-merged")" >> "$GITHUB_ENV"
-      - uses: actions/setup-java@v6
+      - uses: ./.github/actions/setup-jdk
         with:
-          distribution: 'zulu'
           java-version: '21'
       - name: HTTP/3 loopback against the published jar
         run: |

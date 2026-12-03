@@ -1,6 +1,7 @@
 package com.ditchoom.socket.quic
 
 import com.ditchoom.socket.quic.trace.QuicTraceCapture
+import com.ditchoom.socket.testkit.flight.recordedTest
 import com.ditchoom.socket.testkit.skip.SkipReason
 import com.ditchoom.socket.testkit.trace.TraceSink
 import kotlinx.coroutines.CoroutineScope
@@ -8,7 +9,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.test.TestResult
-import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
@@ -17,21 +17,9 @@ import kotlin.time.Duration.Companion.seconds
 import com.ditchoom.socket.testkit.testTimeScale as testkitTimeScale
 
 /**
- * QUIC test runner with a 15-second wall-clock timeout.
- *
- * Replaces the pre-v2 `kotlinx.coroutines.runBlocking` wrapper, which
- * doesn't exist on Kotlin/JS (or WasmJs) — the test class is in
- * `commonTest` and is supposed to run on every target to assert
- * common-API behavioral parity, but the old `runBlocking` fell over at
- * compile time on JS/WasmJs.
- *
- * Uses [runTest] so the result type is [TestResult] — a typealias for
- * `Unit` on JVM / K/N and `Promise<Unit>` on JS / WasmJs, giving the
- * test framework the right shape on every platform. The body runs on
- * `Dispatchers.Default` (via `withContext`) so real I/O and real
- * timing work — the reactive-driver tests rely on cooperative yield
- * and actual channel pumping and don't want virtual-time
- * fast-forwarding to skip over `withTimeout` budgets.
+ * A QUIC test body on `Dispatchers.Default` with real time, bounded by [timeout] scaled by [testTimeScale]. It runs
+ * inside [recordedTest], so a failure writes the flight recording of every connection the test touched and names the
+ * files. A failure also carries the protocol timeline of the test's connections when the lane keeps trace rings.
  */
 fun runQuicTest(
     timeout: Duration = 15.seconds,
@@ -46,7 +34,7 @@ fun runQuicTest(
     // passive-migration test, which does connect + echo + a NAT rebind + a
     // recovery round-trip) pass a larger [timeout]. The +15s margin is itself
     // scaled so teardown on a slow runner can't trip runTest before our backstop.
-    return runTest(timeout = deadline + 15.seconds.scaled) {
+    return recordedTest(timeout = deadline + 15.seconds.scaled) {
         // Dumped just before the deadline cancels the wait, so a timeout names what it was stuck on.
         val stall = armStallDump(deadline - minOf(1.seconds, deadline / 10), "runQuicTest deadline $deadline is due")
         // The previous test's connections are not this test's timeline.
@@ -124,30 +112,32 @@ internal inline fun <T> withDiffDebug(
         throw t
     }
 
-/** Internal marker thrown by [retryConnection] to abandon a drain-storm-wedged connection for a fresh one. */
-private class RetryConnectionException : Exception()
+/** Internal marker thrown by [retryConnection] to abandon a drain-storm-wedged connection for a fresh one, saying [why]. */
+private class RetryConnectionException(
+    why: String,
+) : Exception(why)
 
 /**
  * Abandon the current connection inside a [withLiveQuicConnection] session and retry a FRESH one — call it
- * when a liveness probe (a warmup round-trip) shows the connection came up but won't pass bytes.
+ * when a liveness probe (a warmup round-trip) shows the connection came up but won't pass bytes; [why] is what the probe saw.
  */
-internal fun retryConnection(): Nothing = throw RetryConnectionException()
+internal fun retryConnection(why: String): Nothing = throw RetryConnectionException(why)
 
 /**
- * Establish a QUIC connection that is PROVEN live, retrying a FRESH connection up to [attempts] times when
+ * Establishes a QUIC connection that is PROVEN live, retrying a FRESH connection up to [attempts] times when
  * the connection comes up **wedged**: it handshakes, but then passes no bytes (streams open, but the
  * round-trip never completes), as after a transient `POSIXErrorCode 50: Network is down` flap on a
  * virtualized macOS runner's loopback. A fresh connection comes up healthy.
  *
  * The retry is scoped to the **establishment phase only**, so a real assertion never gets masked: the
  * [session] runs a warmup probe and calls `confirmLive()` once a round-trip succeeds. A wedge BEFORE
- * `confirmLive()` (the session calls [retryConnection], or the probe hangs to the per-attempt [timeout])
- * is retried; anything AFTER `confirmLive()` — a thrown `AssertionError`, or a timeout once the connection
- * was proven live — propagates unretried. On a healthy connection the first probe succeeds, so this is a
- * no-op wrapper around [withQuicConnection]; only a wedged connection spends a retry.
+ * `confirmLive()` (the session calls [retryConnection], the probe hangs to the per-attempt [timeout], or the
+ * handshake itself ran out of its bound) is retried; anything AFTER `confirmLive()` — a thrown
+ * `AssertionError`, or a timeout once the connection was proven live — propagates unretried. Any other connect
+ * failure fails the test with the connect's answer.
  *
- * @param timeout per-attempt budget passed to [withQuicConnection] (bounds establishment + the whole
- *   session); the enclosing [runQuicTest] budget must cover up to [attempts] of these.
+ * @param timeout per-attempt budget: the handshake's bound, and the bound of the whole session; the enclosing
+ *   [runQuicTest] budget must cover up to [attempts] of these.
  */
 internal suspend fun withLiveQuicConnection(
     hostname: String,
@@ -156,18 +146,32 @@ internal suspend fun withLiveQuicConnection(
     timeout: Duration,
     attempts: Int = 4,
     reason: String = "connection never came up live (drain-storm wedge)",
-    session: suspend QuicScope.(confirmLive: () -> Unit) -> Unit,
+    session: suspend (connection: QuicConnection, confirmLive: () -> Unit) -> Unit,
 ) {
-    var lastWedge: Throwable? = null
+    var lastWedge: Any = "no attempt made"
     repeat(attempts) {
-        // BooleanArray (not a captured var) so the flag the session sets inside the withQuicConnection
-        // lambda is observable here in the catch after the exception unwinds the lambda.
+        // A one-element array (not a captured var) so the flag the session sets is observable in the catch after
+        // the exception unwinds the block.
         val confirmed = BooleanArray(1)
         try {
-            withQuicConnection(hostname, port, quicOptions, timeout = timeout) {
-                session { confirmed[0] = true }
+            val connected =
+                withTimeout(timeout) {
+                    connectQuic(hostname, port, quicOptions, timeout = timeout) { connection ->
+                        session(connection) { confirmed[0] = true }
+                    }
+                }
+            when (connected) {
+                is QuicConnect.Connected -> return
+                is QuicConnect.Refused -> throw AssertionError("$reason: refused, $connected")
+                is QuicConnect.Failed ->
+                    when (connected.end) {
+                        // The handshake's own bound ran out: the same wedge, before any byte moved.
+                        is QuicConnectionEnd.HandshakeTimedOut -> lastWedge = connected
+                        // The connect's bound ran out before it sent anything: a loaded host, retried the same.
+                        is QuicConnectionEnd.NeverSent -> lastWedge = connected
+                        else -> throw AssertionError("$reason: $connected")
+                    }
             }
-            return // session completed without wedging
         } catch (e: RetryConnectionException) {
             lastWedge = e // probe round-trip failed → drain-storm wedge, retry a fresh connection
         } catch (e: TimeoutCancellationException) {
@@ -175,35 +179,23 @@ internal suspend fun withLiveQuicConnection(
             // — retry. AFTER confirmLive() it's a genuine failure (e.g. keepalive broke) — propagate.
             if (confirmed[0]) throw e
             lastWedge = e
-        } catch (e: QuicCloseException) {
-            // The per-attempt bound firing DURING establishment is the same wedge, now typed (#480): a
-            // handshake that never completed. Any other close reason — an idle timeout, a peer close, a
-            // TLS failure — is a real establishment failure and propagates exactly as it always did.
-            val reason = e.closeReason
-            val stalledHandshake = reason is QuicCloseReason.ByLocal && reason.error is QuicError.HandshakeTimeout
-            if (confirmed[0] || !stalledHandshake) throw e
-            lastWedge = e
         }
     }
-    throw AssertionError("$reason after $attempts attempts", lastWedge)
+    throw AssertionError("$reason after $attempts attempts; the last: $lastWedge")
 }
 
 /**
- * Run a client [withQuicConnection] with QUIC trace capture enabled (RFC_DETERMINISTIC_SIMULATION.md §5
- * v1 grammar), giving a real-network establishment a **diagnosable** failure. Two hardening levers:
+ * Runs a client connection with QUIC trace capture enabled (RFC_DETERMINISTIC_SIMULATION.md §5 v1 grammar),
+ * giving a real-network establishment a **diagnosable** failure. Two hardening levers:
  *
- *  - the establishment/session [timeout] is [scaled] by [testTimeScale], so a loaded CI runner (with
+ *  - the handshake's bound [timeout] is [scaled] by [testTimeScale], so a loaded CI runner (with
  *    `QUIC_TEST_TIME_SCALE` set) gets proportionally more budget than the local default;
- *  - if [block] throws — most importantly an establishment failure from `awaitEstablished`, a
- *    `QuicCloseException` carrying `ByLocal(HandshakeTimeout)` when the bound fired (#480) — the
- *    captured trace (DGRAM_OUT / DGRAM_IN + STATE lines) is folded into the
- *    rethrown exception's **message**. Gradle's `testLogging` surfaces the full exception at LIFECYCLE
- *    level, so the packet-level trace lands durably in the CI job log (surviving the JNI→FFM re-run
- *    that clobbers `test-results/jvmTest`) instead of an opaque "awaitEstablished timed out".
+ *  - if the connect answers no connection, or [block] throws, the captured trace (DGRAM_OUT / DGRAM_IN + STATE
+ *    lines) is folded into the thrown [AssertionError]'s **message**, so the packet-level trace lands durably in
+ *    the CI job log.
  *
- * On success the trace is discarded — capture is zero-cost to the passing path. Deliberately does NOT
- * retry (contrast [withLiveQuicConnection]): a retry would mask the very failure whose trace we want to
- * see. Use this for a real-network establishment that has been observed to flake on CI.
+ * On success the trace is discarded — capture is zero-cost to the passing path. Deliberately does NOT retry
+ * (contrast [withLiveQuicConnection]): a retry would mask the very failure whose trace we want to see.
  */
 internal suspend fun withTracedQuicConnection(
     hostname: String,
@@ -211,30 +203,35 @@ internal suspend fun withTracedQuicConnection(
     quicOptions: QuicOptions,
     timeout: Duration,
     label: String,
-    block: suspend QuicScope.() -> Unit,
+    block: suspend (QuicConnection) -> Unit,
 ) {
-    // UNLIMITED + trySend: the recorder emits from driver coroutines (non-suspend, possibly off-thread),
-    // so a channel is the simplest cross-platform thread-safe collector; drained only on the failure path.
+    // UNLIMITED + trySend: the recorder emits from the connection's loop (non-suspend, off-thread), so a channel is
+    // the simplest cross-platform thread-safe collector; drained only on the failure path.
     val traceLines = Channel<String>(Channel.UNLIMITED)
-    val traced = quicOptions.copy(trace = QuicTraceCapture(sink = TraceSink { traceLines.trySend(it.toString()) }))
-    try {
-        withQuicConnection(hostname, port, traced, timeout = timeout.scaled, block = block)
-    } catch (t: Throwable) {
-        traceLines.close()
-        val captured =
-            buildList {
-                while (true) {
-                    val line = traceLines.tryReceive().getOrNull() ?: break
-                    add(line)
-                }
+    val traced = quicOptions.copy(trace = Tracing.Captured(QuicTraceCapture(sink = TraceSink { traceLines.trySend(it.toString()) })))
+    val failure: Throwable =
+        try {
+            when (val connected = connectQuic(hostname, port, traced, timeout = timeout.scaled, block = block)) {
+                is QuicConnect.Connected -> return
+                is QuicConnect.NotConnected -> AssertionError("not connected: $connected")
             }
-        throw AssertionError(
-            "$label: QUIC connection failed (scale=${testTimeScale()}, budget=${timeout.scaled}). " +
-                "Captured ${captured.size} trace lines:\n" +
-                captured.joinToString("\n").ifEmpty { "(no trace lines recorded before failure)" },
-            t,
-        )
-    }
+        } catch (t: Throwable) {
+            t
+        }
+    traceLines.close()
+    val captured =
+        buildList {
+            while (true) {
+                val line = traceLines.tryReceive().getOrNull() ?: break
+                add(line)
+            }
+        }
+    throw AssertionError(
+        "$label: QUIC connection failed (scale=${testTimeScale()}, budget=${timeout.scaled}). " +
+            "Captured ${captured.size} trace lines:\n" +
+            captured.joinToString("\n").ifEmpty { "(no trace lines recorded before failure)" },
+        failure,
+    )
 }
 
 /**

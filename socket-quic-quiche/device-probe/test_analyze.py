@@ -210,6 +210,22 @@ class StallPhaseTests(unittest.TestCase):
             stall_section(out),
         )
 
+    def test_a_fast_reconnect_after_a_network_change_reads_as_backoff(self):
+        out = analyze("".join(l + "\n" for l in [
+            "t=0ms START device=test minutes=60 echoIntervalMs=2000",
+            "t=1370000ms " + self.TARGET.format(n=7),
+            "t=1370100ms CONNECTION-ENDED err=UnresolvedRouteSourceException msg=no route",
+            "t=1370100ms RECONNECTING in 200ms (network changed 500ms ago; last attempt lived 100ms)",
+            "t=1370150ms RECONNECT-EARLY network changed 50ms into the 200ms wait",
+            "t=1381000ms STALL-SUSPECTED loopTicks=4838 unchanged for 120s attempt=7 — the echo loop is not running. "
+            "Dumping the last 256 trace events.",
+        ]))
+
+        self.assertIn(
+            "phase=Backoff attempt=7 waited=120s (pre-phase line: phase inferred from RECONNECTING at t+1370s",
+            stall_section(out),
+        )
+
     def test_an_unphased_stall_while_connected_is_read_as_echoing(self):
         out = analyze("".join(l + "\n" for l in [
             "t=0ms START device=test minutes=60 echoIntervalMs=2000",

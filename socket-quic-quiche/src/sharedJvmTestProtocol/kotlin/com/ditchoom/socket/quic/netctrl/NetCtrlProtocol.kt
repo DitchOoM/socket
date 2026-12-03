@@ -91,6 +91,17 @@ sealed interface NetCtrlCommand {
     data class QueryUdpDrops(
         val reserved: UByte = 0u,
     ) : NetCtrlCommand
+
+    /**
+     * Ask whether this host can delay the device's packets ([AddLatency]): it needs root and the `netem` qdisc in
+     * the device's kernel and `tc`. Answered with [NetCtrlResponse.ImpairmentAvailable] or
+     * [NetCtrlResponse.ImpairmentUnavailable] naming what is missing, before any `tc` command runs.
+     */
+    @ProtocolMessage
+    @PacketType(0x0C)
+    data class QueryLatencyImpairment(
+        val reserved: UByte = 0u,
+    ) : NetCtrlCommand
 }
 
 /**

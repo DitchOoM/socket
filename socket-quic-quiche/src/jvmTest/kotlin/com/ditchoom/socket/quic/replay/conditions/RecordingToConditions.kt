@@ -52,6 +52,8 @@ internal object RecordingToConditions {
         idleTimeout: Duration = 30.seconds,
         echoEvery: Duration = 250.milliseconds,
     ): Converted {
+        val gone = (ours + peer).filterIsInstance<TraceEvent.DgramOverwritten>()
+        if (gone.isNotEmpty()) return Converted.Refused(Refusal.PayloadOverwritten(gone.first()))
         val sorted = ours.sortedBy { it.at }
         val sentOut = sorted.filterIsInstance<TraceEvent.DgramOut>()
         if (sentOut.isEmpty()) return Converted.Refused(Refusal.NoDatagram)

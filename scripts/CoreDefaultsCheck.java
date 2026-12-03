@@ -24,11 +24,18 @@ import java.util.stream.Stream;
  *
  * Text rules on comment- and string-stripped Kotlin: no locks, no Boolean property, no nullable type, no message
  * exceptions, `throw` only in the edge, no ByteArray without the boundary suppression, no thread started from an
- * initializer, `suspend` only in the edge and resolver, and no buffer factory of the core's own: buffers come
+ * initializer, `suspend` only in the edge and resolver, no throwing `withTimeout` (a core deadline is a
+ * `withTimeoutOrNull` mapped to a sealed answer), the native stack and library loaded only behind the setup lane's
+ * proof, and no buffer factory of the core's own: buffers come
  * from the factory the caller injected. Finding no file at all is a failure: a scan that matched
  * nothing must not look like a clean one.
  *
- * `--rules=all` adds the composition rules of the core design (section 11: D S W E O I B V F Q T P M C L); the
+ * `--rules=all` adds the composition rules of the core design (section 11: D S W E O I B V F Q T P M C L, and H:
+ * a `@SingleOwner` state is held mutably only in the file its annotation names; and R: the test code of every QUIC module
+ * enters coroutines only through the flight-recording wrappers, so a failing QUIC test writes and names its
+ * connections' recordings; and G: no production source of a published module names a seedable random generator, and
+ * no committed API dump has one in a signature or lists a class of the simulation module's seeding API; and K: every public
+ * variant of a public sealed type in a published module is a `data class` or a `data object`); the
  * default `--rules=legacy` is the seven defaults only, because the old core tree is deleted in a later step.
  * `--selftest` exercises every rule of both sets.
  */
@@ -60,6 +67,9 @@ public class CoreDefaultsCheck {
         new Rule("own-buffer-factory", Pattern.compile(
             "\\bBufferFactory\\.(Default\\b|managed\\(|shared\\(|deterministic\\(|network\\(|wrapNativeAddress\\()"
                 + "|\\bPlatformBuffer\\.(allocate|wrap)"), List.of()),
+        // A throwing timeout raises TimeoutCancellationException, a cancellation the caller did not ask for, out of the
+        // core: every core deadline is a withTimeoutOrNull whose null the code maps to a sealed answer.
+        new Rule("throwing-timeout", Pattern.compile("\\bwithTimeout\\b(?!OrNull)"), List.of()),
         new Rule("thread-in-initializer", Pattern.compile(
             "^\\s*(private\\s+|internal\\s+|protected\\s+)?(val|var)\\s+\\w+[^=]*=.*(\\bthread\\s*[({]|\\.start\\(\\))"),
             List.of()));
@@ -104,10 +114,38 @@ public class CoreDefaultsCheck {
             System.exit(1);
         }
         List<Finding> findings = new ArrayList<>();
+        List<Path> tests = List.of();
         if (all) {
             List<Source> sources = new ArrayList<>();
             for (Path file : files) sources.add(new Source(src.relativize(file).toString(), Files.readString(file)));
             findings.addAll(analyzeAll(sources, true));
+            tests = recordedScope(Path.of(root));
+            if (tests.isEmpty()) {
+                System.err.println("CoreDefaultsCheck: no QUIC test source found under " + root + "; refusing to pass an empty scan");
+                System.exit(1);
+            }
+            for (Path test : tests) {
+                String path = Path.of(root).relativize(test).toString();
+                findings.addAll(ruleRecorded(path, Files.readString(test)));
+            }
+            List<Path> generators = generatorScope(Path.of(root));
+            long dumps = generators.stream().filter(f -> f.toString().endsWith(".api")).count();
+            if (generators.size() == dumps || dumps == 0) {
+                System.err.println("CoreDefaultsCheck: rule G found " + (generators.size() - dumps) + " production sources and "
+                    + dumps + " API dumps under " + root + "; refusing to pass an empty scan");
+                System.exit(1);
+            }
+            for (Path file : generators) {
+                String path = Path.of(root).relativize(file).toString().replace('\\', '/');
+                findings.addAll(ruleGenerator(path, Files.readString(file)));
+            }
+            List<Source> variants = dataScope(Path.of(root));
+            if (variants.isEmpty() || !hasPublicSealed(variants)) {
+                System.err.println("CoreDefaultsCheck: rule K found " + variants.size() + " production sources and no public sealed type under "
+                    + root + "; refusing to pass an empty scan");
+                System.exit(1);
+            }
+            findings.addAll(ruleDataVariants(variants));
         } else {
             for (Path file : files) {
                 String piece = pieceOf(file);
@@ -121,6 +159,7 @@ public class CoreDefaultsCheck {
             perRule.forEach((rule, n) -> System.out.println("  rule " + rule + ": " + n));
         }
         System.out.println("CoreDefaultsCheck (" + (all ? "all" : "legacy") + " rules): " + files.size() + " files, "
+            + tests.size() + " QUIC test files, "
             + findings.size() + " violations");
         if (!findings.isEmpty()) System.exit(1);
     }
@@ -163,6 +202,31 @@ public class CoreDefaultsCheck {
             }
         }
         findings.addAll(literalExceptions(name, raw, all));
+        findings.addAll(laneOnlyLoads(name, raw, code));
+        return findings;
+    }
+
+    static final Pattern RUNTIME_LOAD = Pattern.compile("\\b(loadNetShim|loadQuicheApi|CinteropNetShim|CinteropQuicheApi)\\b(?!\\s*[:\\w])");
+    static final Pattern LANE_RECEIVER = Pattern.compile("\\b(SetupLaneProof|OnSetupLane)\\.\\w+\\s*[(:]");
+    static final Pattern LANE_PROOF_MADE = Pattern.compile(":\\s*SetupLaneProof\\s*\\(|\\bSetupLaneProof\\s*\\(\\s*\\)");
+
+    /**
+     * lane-only-load: what loads the process's native stack or quiche library is reached only from a declaration whose
+     * receiver is the setup lane's proof (the declaration on the line or the two before it), and only the lane's own
+     * class makes that proof, so no caller's thread, a main thread among them, can load either.
+     */
+    static List<Finding> laneOnlyLoads(String name, String[] raw, String[] code) {
+        List<Finding> findings = new ArrayList<>();
+        boolean laneFile = name.endsWith("SetupLane.kt");
+        for (int i = 0; i < code.length; i++) {
+            if (code[i].strip().startsWith("import ")) continue;
+            if (RUNTIME_LOAD.matcher(code[i]).find()) {
+                boolean onLane = false;
+                for (int k = Math.max(0, i - 2); k <= i; k++) onLane |= LANE_RECEIVER.matcher(code[k]).find();
+                if (!onLane) findings.add(new Finding(name, i + 1, "lane-only-load", raw[i]));
+            }
+            if (!laneFile && LANE_PROOF_MADE.matcher(code[i]).find()) findings.add(new Finding(name, i + 1, "lane-only-load", raw[i]));
+        }
         return findings;
     }
 
@@ -348,6 +412,8 @@ public class CoreDefaultsCheck {
         final Set<String> privateSealed = new HashSet<>();
         final Set<String> phaseVariants = new HashSet<>();
         final Set<String> openTypes = new HashSet<>();
+        /** `@SingleOwner` types, each to the one file (`pkg/File.kt`) that may hold it mutably. */
+        final Map<String, String> singleOwners = new HashMap<>();
     }
 
     /** Core packages and the packages each may import (section 2). `observe` is importable by every package. */
@@ -378,13 +444,22 @@ public class CoreDefaultsCheck {
         SEAMS.put("LoopClock", "time");
         SEAMS.put("DatagramBatchIo", "udp");
         SEAMS.put("Poller", "ready");
+        SEAMS.put("SetupLaneProof", "ready");
         SEAMS.put("InboxItem", "sched");
         SEAMS.put("LoopWork", "sched");
         SEAMS.put("ConnWork", "conn");
         SEAMS.put("Waiter", "stream");
         SEAMS.put("DatagramWaiter", "conn");
+        SEAMS.put("BatchWaiter", "conn");
         SEAMS.put("ConnSink", "conn");
+        // A client's network feed acts on its connection through this, so a test can drive the feed alone.
+        SEAMS.put("FeedTarget", "edge");
         SEAMS.put("Pooled", "pool");
+        // A platform's standby link (Android's cellular standby), and the feed's clock, which a test drives on virtual time.
+        SEAMS.put("StandbyHold", "edge");
+        SEAMS.put("FeedTimer", "edge");
+        // Who has a stream's read buffer: its moves, which a test drives in a chosen order and under a model checker.
+        SEAMS.put("ReadHoldCell", "edge");
     }
 
     /** Value classes that live outside core (QuicheHandles.kt, StreamRecvStep.kt, DeadlineQueue.kt). */
@@ -395,9 +470,11 @@ public class CoreDefaultsCheck {
     static final Set<String> EXTERNAL_ENUM_ENTRIES = Set.of("Client", "Server", "Ethernet", "Wifi", "Cellular", "Satellite", "Unknown",
         // SocketRefusal (NetShim.kt): qnet's errno codes.
         "EAgain", "EMsgSize", "ENetUnreach", "EHostUnreach", "EConnRefused", "ENoBufs", "EAcces", "EBadF", "EIo",
-        "EAddrInUse", "EAddrNotAvail", "EAfNoSupport", "ENoMem", "EInval", "ENoProtoOpt", "ENoSys", "EPerm", "EPipe", "Unmapped",
+        "EAddrInUse", "EAddrNotAvail", "EAfNoSupport", "ENoMem", "EInval", "ENoProtoOpt", "ENoSys", "EPerm", "EPipe", "EUnpinnable", "EPinRefused", "Unmapped",
         // UdpBatching (:socket-quic).
-        "Newest", "PublicCallsOnly", "WithoutSegments", "OneDatagramPerCall");
+        "Newest", "PublicCallsOnly", "WithoutSegments", "OneDatagramPerCall",
+        // LowestOwnId, OwnIdRoom (OwnIdFacts.kt): quiche's own-id facts.
+        "Carrying", "NotCarrying", "Open", "Full");
 
     /** `when` over an open platform type (Throwable, IOException) may keep its `else`. */
     static final List<String> OPEN_WHEN_FILES = List.of("udp/*Errors.kt", "edge/Failures.kt", "life/Tiers.kt");
@@ -407,8 +484,8 @@ public class CoreDefaultsCheck {
 
     static final List<String> WIRING_FILES = List.of("Turn.kt", "Compose.kt", "Slots.kt", "Rules.kt");
 
-    /** Where a `catch` may sit: the three containment sites, plus the platform mapping in `udp`. */
-    static final List<String> CATCH_SITES = List.of("edge/OpGuard.kt", "conn/Turn.kt", "loop/Loop.kt", "udp/*");
+    /** Where a `catch` may sit: the three containment sites, the platform mapping in `udp`, and the JVM's refusal of a loop thread. */
+    static final List<String> CATCH_SITES = List.of("edge/OpGuard.kt", "conn/Turn.kt", "loop/Loop.kt", "udp/*", "loop/LoopThread.jvm.kt", "observe/AndroidRuntime.android.kt");
 
     static final List<String> OWNERSHIP_KINDS = List.of("@Confined", "@LoopOnly", "@Published", "@Queue", "@Pool", "@CallerSide");
 
@@ -433,12 +510,12 @@ public class CoreDefaultsCheck {
             + "|configSetMaxConnectionWindow|configSetMaxStreamWindow", List.of("stream/FlowWindows"));
         QUICHE_OWNERS.put("connStreamSend|connStreamRecvStep|connStreamShutdown|connStreamCapacity", List.of("stream/StreamIo"));
         QUICHE_OWNERS.put("connProbePath|connMigrate|connMigrateSource|connNewScid|connRetireDcid|connRequeuePath|connPathEventNext|connPathStats"
-            + "|recvInfoNew|sendInfoNew", List.of("path/Paths"));
+            + "|connActivePathProbes|recvInfoNew|sendInfoNew", List.of("path/Paths"));
         QUICHE_OWNERS.put("connSetSession|connSession|connIsResumed|connIsInEarlyData|connEarlyDataReason", List.of("conn/Resumption"));
         QUICHE_OWNERS.put("connSetToken|connTakeNewToken", List.of("conn/Resumption", "conn/TokenKeeping"));
         QUICHE_OWNERS.put("connSendNewToken|connSetPeerAddressValidated", List.of("demux/Stateless"));
-        QUICHE_OWNERS.put("connDgramSend|connDgramRecv|connDgramRecvStep|connDgramMaxWritableLen|connDgramMaxWritableBytes|hasReadableDgram", List.of("conn/Datagrams"));
-        QUICHE_OWNERS.put("connSendAckEliciting", List.of("conn/KeepAlive"));
+        QUICHE_OWNERS.put("connDgramSend|connDgramRecv|connDgramRecvStep|connDgramMaxWritableBytes|hasReadableDgram", List.of("conn/Datagrams"));
+        QUICHE_OWNERS.put("connSendAckEliciting", List.of("conn/KeepAlive", "path/PathsSilence"));
         QUICHE_OWNERS.put("headerInfo", List.of("demux/Demux"));
         QUICHE_OWNERS.put("accept", List.of("demux/Admission"));
         QUICHE_OWNERS.put("negotiateVersion", List.of("demux/Stateless"));
@@ -607,8 +684,97 @@ public class CoreDefaultsCheck {
                 boolean extendsSealed = d.supers.stream().anyMatch(n.sealed::contains);
                 if (extendsSealed && d.frame != null && hasDirect(p, d.frame, "var")) n.phaseVariants.add(d.name);
             }
+            for (ClassDecl d : p.classes) {
+                String owner = singleOwnerOf(p, d);
+                if (!owner.isEmpty()) n.singleOwners.put(d.name, owner);
+            }
         }
         return n;
+    }
+
+    static final Pattern SINGLE_OWNER = Pattern.compile("@SingleOwner\\s*\\(\\s*(?:owner\\s*=\\s*)?\"([^\"]+)\"\\s*\\)");
+
+    /** The file a class's `@SingleOwner` names, read from the raw text (strings are stripped from the code); empty when none. */
+    static String singleOwnerOf(Parsed p, ClassDecl d) {
+        int line = p.lineAt(d.kwOffset);
+        for (int l = line; l >= 1 && (l == line || p.raw[l - 1].strip().startsWith("@")); l--) {
+            Matcher m = SINGLE_OWNER.matcher(p.raw[l - 1]);
+            if (m.find()) return m.group(1);
+        }
+        return "";
+    }
+
+    /**
+     * H: a mutable holder of a `@SingleOwner` state outside the file its annotation names. A holder is a `var` field,
+     * a `var` constructor parameter or a top-level `var` whose declared type, or initializer, names the type (or one
+     * of its nested states), or an atomic cell of it. A `var` with an accessor and no backing field holds nothing.
+     * Values passed, `val` snapshots, published readings of other types and tickets stay allowed; locals are not held.
+     */
+    static void ruleSingleOwner(Parsed p, Names n, List<Finding> out) {
+        if (n.singleOwners.isEmpty()) return;
+        // A file that declares its own type of the name holds that one, not the single-owner state.
+        String here = p.pkg + "/" + p.base;
+        Names seen = new Names();
+        seen.singleOwners.putAll(n.singleOwners);
+        for (ClassDecl own : p.classes) if (!here.equals(n.singleOwners.get(own.name))) seen.singleOwners.remove(own.name);
+        n = seen;
+        Pattern typed = Pattern.compile("\\Gvar\\s+`?\\w+`?\\s*(?::\\s*([A-Z]\\w*))?\\s*(?:=\\s*([A-Z]\\w*))?");
+        for (Decl d : p.decls) {
+            if (!d.kw().equals("var") || (d.frame() != null && !d.frame().classBody)) continue;
+            Matcher m = typed.matcher(p.code);
+            if (!m.region(d.offset(), p.code.length()).find()) continue;
+            String type = m.group(1) != null ? m.group(1) : m.group(2);
+            if (type == null || !heldElsewhere(n, type, here)) continue;
+            int line = p.lineAt(d.offset());
+            boolean accessor = false;
+            for (int l = line + 1; l <= Math.min(line + 2, p.raw.length); l++) accessor |= p.lineText(l).matches("\\s*get\\(\\).*");
+            if (!accessor) add(out, p, line, "H");
+        }
+        for (ClassDecl c : p.classes) {
+            if (c.params == null) continue;
+            Matcher v = Pattern.compile("\\bvar\\s+`?\\w+`?\\s*:\\s*([A-Z]\\w*)").matcher(c.params);
+            while (v.find()) if (heldElsewhere(n, v.group(1), here)) add(out, p, p.lineAt(c.kwOffset), "H");
+        }
+        // Any field, val or var: a mutable container or cell of the type, by its type arguments or its initializer.
+        for (Decl d : p.decls) {
+            if (d.kw().equals("fun") || (d.frame() != null && !d.frame().classBody)) continue;
+            int line = p.lineAt(d.offset());
+            String text = p.lineText(line).substring(d.offset() - p.lineStart[line - 1]);
+            if (text.strip().endsWith("=") && line < p.raw.length) text += " " + p.lineText(line + 1);
+            if (holdsInside(n, text, here, d.kw().equals("var"))) add(out, p, line, "H");
+        }
+        for (ClassDecl c : p.classes) {
+            if (c.params == null) continue;
+            Matcher param = Pattern.compile("\\b(val|var)\\s+`?\\w+`?\\s*:\\s*([^,]*(?:<[^>]*>[^,]*)?)").matcher(c.params);
+            while (param.find()) {
+                if (holdsInside(n, param.group(2), here, param.group(1).equals("var"))) add(out, p, p.lineAt(c.kwOffset), "H");
+            }
+        }
+    }
+
+    /** Mutable containers and cells: a holder whatever the field's own kind. */
+    static final String CELLS = "(?:Atomic\\w*|Mutable\\w*|StateFlow|SharedFlow|ArrayDeque|ArrayList|HashMap|HashSet|LinkedHashMap"
+        + "|LinkedHashSet|Array)";
+
+    /**
+     * Whether a field's declaration [text] holds a single-owner type outside its owner: as a type argument of a mutable
+     * container or cell, as an initializer of one (`AtomicReference(Carriage.Unplaced)`), or, in a `var`, as any type
+     * argument (`Pair<Move, Int>`).
+     */
+    static boolean holdsInside(Names n, String text, String here, boolean isVar) {
+        for (String type : n.singleOwners.keySet()) {
+            if (!heldElsewhere(n, type, here)) continue;
+            String t = "\\b" + Pattern.quote(type) + "\\b";
+            if (Pattern.compile("\\b" + CELLS + "\\s*<[^=]*" + t).matcher(text).find()) return true;
+            if (Pattern.compile("\\b" + CELLS + "\\s*\\(\\s*" + t + "\\s*[.(]").matcher(text).find()) return true;
+            if (isVar && Pattern.compile("<[^=]*" + t).matcher(text).find()) return true;
+        }
+        return false;
+    }
+
+    static boolean heldElsewhere(Names n, String type, String here) {
+        String owner = n.singleOwners.get(type);
+        return owner != null && !owner.equals(here);
     }
 
     static void collectEntries(Parsed p, Frame body, Set<String> into) {
@@ -666,6 +832,7 @@ public class CoreDefaultsCheck {
             ruleMagicNumbers(p, out);
             ruleCasts(p, out);
             ruleSize(p, out);
+            ruleSingleOwner(p, names, out);
         }
         if (wholeTree) missingSeams(files, out);
         return out;
@@ -993,6 +1160,343 @@ public class CoreDefaultsCheck {
         if (lines > 300) out.add(new Finding(p.path, 301, "L", lines + " lines"));
     }
 
+    /** The modules whose tests open QUIC connections. */
+    static final List<String> QUIC_MODULES = List.of(
+        "socket-quic", "socket-quic-quiche", "socket-quic-sim", "socket-quic-default", "socket-http3", "socket-webtransport", "socket-testsuite");
+
+    /** A raw runner: called bare or fully qualified, not a member of some other receiver. */
+    static final Pattern RAW_RUNNER = Pattern.compile(
+        "(?:(?<![.\\w])|(?<=kotlinx\\.coroutines\\.)|(?<=kotlinx\\.coroutines\\.test\\.))(runBlocking|runTest)\\b");
+
+    /**
+     * Whether [path] (relative to the repository root) is QUIC test code: any source set of a QUIC module that is not a
+     * production one (`*Main`), and :socket-testsuite's commonMain, which holds the shared suites.
+     */
+    static boolean inRecordedScope(String path) {
+        String[] parts = path.replace('\\', '/').split("/");
+        if (parts.length < 4 || !QUIC_MODULES.contains(parts[0]) || !parts[1].equals("src") || !path.endsWith(".kt")) return false;
+        String set = parts[2];
+        if (set.endsWith("Main")) return parts[0].equals("socket-testsuite") && set.equals("commonMain");
+        return true;
+    }
+
+    static List<Path> recordedScope(Path root) throws IOException {
+        List<Path> out = new ArrayList<>();
+        for (String module : QUIC_MODULES) {
+            Path src = root.resolve(module).resolve("src");
+            if (!Files.isDirectory(src)) continue;
+            try (Stream<Path> walk = Files.walk(src)) {
+                walk.filter(p -> inRecordedScope(root.relativize(p).toString())).sorted().forEach(out::add);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * R: QUIC test code calls no raw `runBlocking` or `runTest`. Every test that runs coroutines goes through
+     * `recordedTest` or `recordedBlocking` (directly or through a helper built on them), which keep the flight recording
+     * of every connection the test touches and write and name the files when it fails.
+     */
+    static List<Finding> ruleRecorded(String path, String source) {
+        List<Finding> out = new ArrayList<>();
+        if (!inRecordedScope(path)) return out;
+        String[] raw = source.split("\n", -1);
+        String[] code = strip(source).split("\n", -1);
+        for (int i = 0; i < code.length; i++) {
+            if (code[i].strip().startsWith("import ")) continue;
+            if (RAW_RUNNER.matcher(code[i]).find()) out.add(new Finding(path, i + 1, "R", raw[i]));
+        }
+        return out;
+    }
+
+    /** Directories at the repository root that hold a `src` tree and publish nothing. */
+    static final Set<String> UNPUBLISHED = Set.of("socket-quic-sim", "ios-probe", "benchmarks", "buildSrc", "test-harness");
+
+    /**
+     * Production sources that draw from a seeded generator by design, each with what its seed decides: the fault
+     * schedule of :socket-testkit's test pipe (which datagrams a test's link drops, delays or reorders).
+     */
+    static final List<String> SEEDED_BY_DESIGN = List.of("socket-testkit/src/commonMain/kotlin/com/ditchoom/socket/testkit/fault/");
+
+    /** A generator a caller can seed or replace, as a type, a constructor or an import; and a seed given to a secure one. */
+    static final Pattern SEEDABLE = Pattern.compile(
+        "\\bkotlin\\.random\\b|\\bjava\\.util\\.(?:Random|SplittableRandom)\\b"
+            + "|(?<![\\w.])(?:Random|SplittableRandom|ThreadLocalRandom)\\b"
+            + "|\\.setSeed\\s*\\(|\\bSecureRandom\\s*\\(\\s*[^)\\s]");
+
+    /** What an API dump must not hold: a generator in a signature, or the simulation module's seeding API. */
+    static final Pattern DUMPED = Pattern.compile(
+        "kotlin/random/Random|kotlin\\.random/Random|java/util/Random|QuicheRandomPin|QuicheEntropy|QuicheSimLibrary");
+
+    /** Whether [path] (relative to the repository root, `/`-separated) is a production source or an API dump G reads. */
+    static boolean inGeneratorScope(String path) {
+        String[] parts = path.split("/");
+        if (UNPUBLISHED.contains(parts[0])) return false;
+        if (path.endsWith(".api")) return List.of(parts).contains("api");
+        if (!path.endsWith(".kt") && !path.endsWith(".java")) return false;
+        int src = parts[0].equals("src") ? 0 : 1;
+        if (parts.length < src + 3 || !parts[src].equals("src")) return false;
+        String set = parts[src + 1];
+        if (!set.endsWith("Main") && !set.equals("main")) return false;
+        for (String allowed : SEEDED_BY_DESIGN) if (path.startsWith(allowed)) return false;
+        return true;
+    }
+
+    static List<Path> generatorScope(Path root) throws IOException {
+        List<Path> out = new ArrayList<>();
+        List<Path> tops = new ArrayList<>();
+        tops.add(root.resolve("src"));
+        tops.add(root.resolve("api"));
+        try (Stream<Path> modules = Files.list(root)) {
+            for (Path module : modules.filter(Files::isDirectory).sorted().toList()) {
+                tops.add(module.resolve("src"));
+                tops.add(module.resolve("api"));
+            }
+        }
+        for (Path top : tops) {
+            if (!Files.isDirectory(top)) continue;
+            try (Stream<Path> walk = Files.walk(top)) {
+                walk.filter(Files::isRegularFile)
+                    .filter(p -> inGeneratorScope(root.relativize(p).toString().replace('\\', '/')))
+                    .sorted()
+                    .forEach(out::add);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * G: nothing a published module ships can be handed a seed or another generator. Connection ids, stateless-reset
+     * tokens and token keys draw from the platform's secure source through one final class that takes neither, so a
+     * production source names no `kotlin.random.Random`, `java.util.Random`, `SplittableRandom` or `ThreadLocalRandom`
+     * and seeds no `SecureRandom`; an API dump has no generator in a signature and none of the seeding API.
+     */
+    static List<Finding> ruleGenerator(String path, String source) {
+        List<Finding> out = new ArrayList<>();
+        if (!inGeneratorScope(path)) return out;
+        boolean dump = path.endsWith(".api");
+        String[] raw = source.split("\n", -1);
+        String[] code = dump ? raw : strip(source).split("\n", -1);
+        Pattern pattern = dump ? DUMPED : SEEDABLE;
+        for (int i = 0; i < code.length; i++) {
+            if (pattern.matcher(code[i]).find()) out.add(new Finding(path, i + 1, "G", raw[i]));
+        }
+        return out;
+    }
+
+    /** One class, object or interface declaration: its modifiers, name, supertypes, and whether every enclosing declaration is public too. */
+    record TypeDecl(String path, int line, String mods, String kind, String name, String supers, boolean pub) {
+        boolean has(String modifier) {
+            return Pattern.compile("\\b" + modifier + "\\b").matcher(mods).find();
+        }
+    }
+
+    static final Pattern TYPE_DECL = Pattern.compile(
+        "((?:(?:public|internal|private|protected|data|sealed|abstract|open|enum|value|inline|fun|annotation|expect|actual|companion|inner|const|external)\\s+)*)"
+            + "\\b(class|object|interface)\\s+(\\w+)");
+
+    /** Whether [path] (relative to the repository root, `/`-separated) is a Kotlin production source of a published module. */
+    static boolean inDataScope(String path) {
+        String[] parts = path.split("/");
+        if (UNPUBLISHED.contains(parts[0]) || !path.endsWith(".kt")) return false;
+        int src = parts[0].equals("src") ? 0 : 1;
+        if (parts.length < src + 3 || !parts[src].equals("src")) return false;
+        return parts[src + 1].endsWith("Main");
+    }
+
+    static List<Source> dataScope(Path root) throws IOException {
+        List<Source> out = new ArrayList<>();
+        List<Path> tops = new ArrayList<>();
+        tops.add(root.resolve("src"));
+        try (Stream<Path> modules = Files.list(root)) {
+            for (Path module : modules.filter(Files::isDirectory).sorted().toList()) tops.add(module.resolve("src"));
+        }
+        for (Path top : tops) {
+            if (!Files.isDirectory(top)) continue;
+            try (Stream<Path> walk = Files.walk(top)) {
+                for (Path p : walk.filter(Files::isRegularFile).sorted().toList()) {
+                    String rel = root.relativize(p).toString().replace('\\', '/');
+                    if (inDataScope(rel)) out.add(new Source(rel, Files.readString(p)));
+                }
+            }
+        }
+        return out;
+    }
+
+    /** Every type declaration of a file, in order, each with the visibility its enclosing declarations leave it. */
+    static List<TypeDecl> typeDecls(String path, String source) {
+        String s = strip(source);
+        List<TypeDecl> out = new ArrayList<>();
+        Map<Integer, Matcher> starts = new HashMap<>();
+        for (Matcher found = TYPE_DECL.matcher(s); found.find(); ) starts.put(found.start(), TYPE_DECL.matcher(s).region(found.start(), s.length()));
+        // braces still open: the depth each opened at, and whether the declaration it belongs to is public
+        Deque<int[]> open = new ArrayDeque<>();
+        int depth = 0;
+        int i = 0;
+        int n = s.length();
+        while (i < n) {
+            Matcher m = starts.get(i);
+            if (m != null && m.lookingAt()) {
+                String mods = m.group(1);
+                boolean enclosing = open.stream().allMatch(e -> e[1] == 1);
+                boolean pub = enclosing && !Pattern.compile("\\b(internal|private|protected)\\b").matcher(mods).find();
+                int j = skipBlank(s, m.end());
+                if (j < n && s.charAt(j) == '<') j = skipBlank(s, matchingAngle(s, j) + 1);
+                Matcher ctor = Pattern.compile("\\G(?:(?:public|internal|private|protected)\\s+)?(?:constructor\\s*)?\\(").matcher(s);
+                if (m.group(2).equals("class") && ctor.region(j, n).find()) j = skipBlank(s, matchingParen(s, ctor.end() - 1) + 1);
+                int end = j;
+                String supers = "";
+                if (j < n && s.charAt(j) == ':') {
+                    int e = j + 1;
+                    int d = 0;
+                    while (e < n) {
+                        char ch = s.charAt(e);
+                        if (ch == '(' || ch == '<' || ch == '[') d++;
+                        else if (ch == ')' || ch == '>' || ch == ']') d--;
+                        else if (ch == '{' && d == 0) break;
+                        else if (ch == '\n' && d == 0) {
+                            String before = s.substring(j + 1, e).stripTrailing();
+                            String after = s.substring(e + 1).stripLeading();
+                            if (!before.endsWith(",") && !after.startsWith(",")) break;
+                        }
+                        e++;
+                    }
+                    supers = s.substring(j + 1, e);
+                    end = e;
+                }
+                out.add(new TypeDecl(path, lineOf(s, i), mods, m.group(2), m.group(3), supers, pub));
+                int b = skipBlank(s, end);
+                if (b < n && s.charAt(b) == '{') {
+                    depth++;
+                    open.push(new int[] {depth, pub ? 1 : 0});
+                    i = b + 1;
+                } else i = end;
+                continue;
+            }
+            char c = s.charAt(i);
+            if (c == '{') {
+                depth++;
+                open.push(new int[] {depth, 1});
+            } else if (c == '}') {
+                if (!open.isEmpty() && open.peek()[0] == depth) open.pop();
+                depth--;
+            }
+            i++;
+        }
+        return out;
+    }
+
+    static int skipBlank(String s, int from) {
+        int i = from;
+        while (i < s.length() && Character.isWhitespace(s.charAt(i))) i++;
+        return i;
+    }
+
+    /** The simple names a supertype list names, without arguments, constructor calls or qualifiers. */
+    static Set<String> supertypeNames(String supers) {
+        Set<String> out = new HashSet<>();
+        int d = 0;
+        StringBuilder item = new StringBuilder();
+        for (char c : (supers + ",").toCharArray()) {
+            if (c == '(' || c == '<') d++;
+            if (c == ')' || c == '>') d--;
+            if (c == ',' && d == 0) {
+                String name = item.toString().split(" by ")[0].replaceAll("[(<].*", "").strip();
+                if (!name.isEmpty()) out.add(name.substring(name.lastIndexOf('.') + 1));
+                item.setLength(0);
+            } else item.append(c);
+        }
+        return out;
+    }
+
+    static boolean hasPublicSealed(List<Source> sources) {
+        for (Source s : sources) for (TypeDecl d : typeDecls(s.path(), s.text())) if (d.pub() && d.has("sealed")) return true;
+        return false;
+    }
+
+    static final Pattern THROWABLE = Pattern.compile("Exception|Throwable|\\bError\\b");
+
+    /**
+     * K: a public variant of a public sealed type is a `data class` or a `data object`, so its result has the equality a
+     * caller's `assertEquals` and `when` expect; an enum, a value class and a plain class or object all fail. Failures
+     * that are exceptions are exempt: an exception's identity is its stack, not its fields.
+     */
+    static List<Finding> ruleDataVariants(List<Source> sources) {
+        List<TypeDecl> all = new ArrayList<>();
+        for (Source s : sources) all.addAll(typeDecls(s.path(), s.text()));
+        Map<String, List<TypeDecl>> sealed = new HashMap<>();
+        for (TypeDecl d : all) if (d.pub() && d.has("sealed")) sealed.computeIfAbsent(d.name(), k -> new ArrayList<>()).add(d);
+        List<Finding> out = new ArrayList<>();
+        for (TypeDecl d : all) {
+            if (!d.pub() || d.kind().equals("interface") || d.has("sealed") || d.has("data") || d.has("companion")) continue;
+            Set<String> parents = new HashSet<>(supertypeNames(d.supers()));
+            parents.retainAll(sealed.keySet());
+            if (parents.isEmpty() || THROWABLE.matcher(d.supers()).find() || throwableAncestor(parents, sealed, new HashSet<>())) continue;
+            out.add(new Finding(d.path(), d.line(), "K", d.mods().strip() + " " + d.kind() + " " + d.name()));
+        }
+        return out;
+    }
+
+    static boolean throwableAncestor(Set<String> names, Map<String, List<TypeDecl>> sealed, Set<String> seen) {
+        for (String name : names) {
+            if (!seen.add(name)) continue;
+            for (TypeDecl parent : sealed.get(name)) {
+                if (THROWABLE.matcher(parent.supers()).find()) return true;
+                Set<String> up = new HashSet<>(supertypeNames(parent.supers()));
+                up.retainAll(sealed.keySet());
+                if (throwableAncestor(up, sealed, seen)) return true;
+            }
+        }
+        return false;
+    }
+
+    /** K's planted and clean cases. */
+    static int selfTestDataVariants() {
+        int failures = 0;
+        String path = "socket-quic/src/commonMain/kotlin/com/ditchoom/socket/quic/Outcome.kt";
+        Map<String, String> planted = new java.util.LinkedHashMap<>();
+        planted.put("sealed interface R {\n    class Ended(val why: String) : R\n}", path);
+        planted.put("public sealed interface R {\n    object Done : R\n}", "socket-http3/src/commonMain/kotlin/A.kt");
+        planted.put("sealed class R {\n    class A(val x: Int) : R()\n}", "src/commonMain/kotlin/B.kt");
+        planted.put("sealed interface R {\n    @JvmInline\n    value class Got(val x: Long) : R\n}", "socket-udp/src/commonMain/kotlin/C.kt");
+        planted.put("sealed interface R {\n    enum class Live : R { A, B }\n}", "network-monitor/src/commonMain/kotlin/D.kt");
+        planted.put("sealed interface R {\n    sealed interface Sub : R\n    class Leaf(val x: Int) : Sub\n}", "socket-trace/src/jvmMain/kotlin/E.kt");
+        planted.put("sealed interface R\nclass Elsewhere(val x: Int) : R", "socket-testkit/src/commonMain/kotlin/F.kt");
+        planted.put("sealed interface R {\n    class Wide internal constructor(val x: Int) : R\n}", "socket-quic-quiche/src/appleMain/kotlin/G.kt");
+        for (var entry : planted.entrySet()) {
+            if (ruleDataVariants(List.of(new Source(entry.getValue(), entry.getKey() + "\n"))).isEmpty()) {
+                System.err.println("SELFTEST: a planted K case was not caught: " + entry.getValue() + "\n" + entry.getKey());
+                failures++;
+            }
+        }
+        Map<String, String> clean = new java.util.LinkedHashMap<>();
+        clean.put("sealed interface R {\n    data class Ended(val why: String) : R\n    data object Done : R\n}", path);
+        clean.put("sealed interface R {\n    @ConsistentCopyVisibility\n    data class Held internal constructor(val x: Int) : R\n}", path);
+        clean.put("internal sealed interface R {\n    class Ended(val why: String) : R\n}", path);
+        clean.put("sealed interface R {\n    internal class Ended(val why: String) : R\n    private object Hidden : R\n}", path);
+        clean.put("internal class Box {\n    sealed interface R {\n        class Ended(val why: String) : R\n    }\n}", path);
+        clean.put("sealed class Failure(message: String) : Exception(message) {\n    class Refused(val why: String) : Failure(why)\n}", path);
+        clean.put("sealed interface R {\n    // class Fake(val x: Int) : R\n    /** class Doc : R */\n    val s get() = \"class Str : R\"\n}", path);
+        clean.put("interface Plain\nclass NotAVariant(val x: Int) : Plain", path);
+        clean.put("sealed interface R {\n    class Ended(val why: String) : R\n}", "socket-quic-quiche/src/jvmTest/kotlin/H.kt");
+        clean.put("sealed interface R {\n    class Ended(val why: String) : R\n}", "socket-quic-sim/src/main/kotlin/I.kt");
+        for (var entry : clean.entrySet()) {
+            String p = entry.getValue();
+            List<Finding> found = inDataScope(p) ? ruleDataVariants(List.of(new Source(p, entry.getKey() + "\n"))) : List.of();
+            if (!found.isEmpty()) {
+                System.err.println("SELFTEST: a clean K case was flagged: " + found);
+                failures++;
+            }
+        }
+        if (!hasPublicSealed(List.of(new Source(path, "public sealed interface R\n")))
+            || hasPublicSealed(List.of(new Source(path, "internal sealed interface R\n")))) {
+            System.err.println("SELFTEST: K's empty-scan guard misreads a sealed type");
+            failures++;
+        }
+        if (failures == 0) System.out.println("  rule K: planted " + planted.size() + "/" + planted.size() + ", clean " + clean.size() + "/" + clean.size());
+        return failures;
+    }
+
     // ------------------------------------------------------------------------------------------------------------
     // Self-test. Every "must fire" cell of the design's rule table is a planted case that THAT rule must catch;
     // every "must not fire" cell is a clean case that must pass. Planted cases that depend on where a file lives
@@ -1100,6 +1604,7 @@ public class CoreDefaultsCheck {
         // Q quiche ownership
         planted("Q", "conn/Turn.kt", "fun f() { api.connClose(handle, e) }");
         planted("Q", "conn/Egress.kt", "fun f() { api.connRecv(q, a) }");
+        planted("Q", "conn/Turn.kt", "fun f() { q.api.connActivePathProbes(q.handle) }");
         planted("Q", "conn/Turn.kt", "fun f() { quicheApi.accept(config, h) }");
         clean("Q", "loop/Loop.kt", "fun f() { onReady.accept(key) }");
         clean("Q", "life/ConnLife.kt", "fun f() { api.connClose(handle, e) }");
@@ -1133,6 +1638,36 @@ public class CoreDefaultsCheck {
         // L size
         planted("L", "conn/Big.kt", "val a = 1\n".repeat(300) + "val b = 2");
         clean("L", "conn/Big.kt", "val a = 1\n".repeat(299) + "val b = 2");
+        // H single owner
+        String owned = "@SingleOwner(owner = \"loop/Seat.kt\")\nsealed interface Carriage {\n data object Unplaced : Carriage\n}";
+        CASES.add(new Case("H", true, false, "loop/Carriage.kt", owned,
+            "edge/HomeWatch.kt", "@CallerSide\nclass HomeWatch { private var where: Carriage = Carriage.Unplaced }"));
+        CASES.add(new Case("H", true, false, "loop/Carriage.kt", owned,
+            "edge/Mirror.kt", "@CallerSide\nclass Mirror { private var where = Carriage.Unplaced }"));
+        CASES.add(new Case("H", true, false, "loop/Carriage.kt", owned,
+            "udp/Pair.kt", "@Published\nclass Pair { private val now = AtomicReference<Carriage>(Carriage.Unplaced) }"));
+        CASES.add(new Case("H", true, false, "loop/Carriage.kt", owned,
+            "loop/Endpoint.kt", "@LoopOnly\nclass Endpoint(private var held: Carriage)"));
+        CASES.add(new Case("H", true, false, "loop/Carriage.kt", owned,
+            "edge/Flow.kt", "@Published\nclass F { private val now = MutableStateFlow<Carriage>(Carriage.Unplaced) }"));
+        CASES.add(new Case("H", true, false, "loop/Carriage.kt", owned,
+            "edge/Queue.kt", "@Confined\nclass Q { private val waiting = ArrayDeque<Carriage>() }"));
+        CASES.add(new Case("H", true, false, "loop/Carriage.kt", owned,
+            "edge/Pair.kt", "@Confined\nclass P { private var both: Pair<Carriage, Int> = x }"));
+        CASES.add(new Case("H", true, false, "loop/Carriage.kt", owned,
+            "edge/Cell.kt", "@Published\nclass C { private val now = AtomicReference(Carriage.Unplaced) }"));
+        CASES.add(new Case("H", true, false, "loop/Carriage.kt", owned,
+            "edge/Ctor.kt", "@Published\nclass C(private val now: MutableStateFlow<Carriage>)"));
+        CASES.add(new Case("H", false, false, "loop/Carriage.kt", owned,
+            "loop/Seat.kt", "@LoopOnly\nclass Seat {\n    var carriage: Carriage = Carriage.Unplaced\n        private set\n}"));
+        CASES.add(new Case("H", false, false, "loop/Carriage.kt", owned,
+            "loop/Read.kt", "class R(val seen: List<Carriage>) { private val pair: Pair<Carriage, Int> = x }"));
+        CASES.add(new Case("H", false, false, "loop/Carriage.kt", owned,
+            "udp/Own.kt", "private class Carriage(val n: Int)\n@Published\nclass O { private val now = AtomicReference(Carriage(1)) }"));
+        CASES.add(new Case("H", false, false, "loop/Carriage.kt", owned,
+            "loop/Io.kt", "fun f(c: Carriage): Carriage = c\nclass Snap(val c: Carriage)\nfun g() { var now = Carriage.Unplaced\n use(now) }"));
+        CASES.add(new Case("H", false, false, "loop/Carriage.kt", owned,
+            "loop/Paths.kt", "@LoopOnly\nclass P {\n    private var c: Carriage\n        get() = seat.carriage\n        set(v) = seat.stand(v)\n}"));
     }
 
     /** The seven defaults, exercised under `--rules=legacy` exactly as the tree is checked today. */
@@ -1146,7 +1681,9 @@ public class CoreDefaultsCheck {
         Map.entry("thread-in-initializer", "class A { init { worker.start() } }"),
         Map.entry("byte-array", "fun f(b: ByteArray) = Unit"),
         Map.entry("message-exception-literal", "fun f() = IllegalStateException(\"stream closed\")"),
-        Map.entry("own-buffer-factory", "val b = BufferFactory.Default.allocate(1500)"));
+        Map.entry("own-buffer-factory", "val b = BufferFactory.Default.allocate(1500)"),
+        Map.entry("throwing-timeout", "fun f(d: Duration) = scope.launch { withTimeout(d) { g() } }"),
+        Map.entry("lane-only-load", "val stack = NetStack.Native(loadNetShim(), MILLISECOND)"));
 
     static void selfTest() {
         int failures = 0;
@@ -1209,6 +1746,30 @@ public class CoreDefaultsCheck {
             System.err.println("SELFTEST: clean code was flagged: " + cleanFindings);
             failures++;
         }
+        List<Finding> edgeTimeout = check("edge.kt", "edge", "import kotlinx.coroutines.withTimeout\nsuspend fun g() = withTimeout(d) { h() }\n");
+        if (edgeTimeout.stream().filter(f -> f.rule().equals("throwing-timeout")).count() != 2) {
+            System.err.println("SELFTEST: a throwing timeout in the edge, its import and its call, was not caught twice: " + edgeTimeout);
+            failures++;
+        }
+        List<Finding> laneLoads = check("CoreQuicheApi.jvm.kt", "edge", String.join("\n",
+            "internal actual fun OnSetupLane.loadCoreQuicheApi(): QuicheApi = loadQuicheApi()",
+            "internal actual fun SetupLaneProof.loadNetStack(): NetStack =",
+            "    if (isWindows()) jdk() else NetStack.Native(loadNetShim(), MILLISECOND)",
+            ""));
+        if (laneLoads.stream().anyMatch(f -> f.rule().equals("lane-only-load"))) {
+            System.err.println("SELFTEST: loads behind the lane's proof were flagged: " + laneLoads);
+            failures++;
+        }
+        List<Finding> madeProof = check("Elsewhere.kt", "edge", "internal class Fake : SetupLaneProof()\n");
+        if (madeProof.stream().noneMatch(f -> f.rule().equals("lane-only-load"))) {
+            System.err.println("SELFTEST: a proof made outside the lane was not caught: " + madeProof);
+            failures++;
+        }
+        List<Finding> answeredTimeout = check("edge.kt", "edge", "suspend fun g() = withTimeoutOrNull(d) { h() } ?: Answer.Late\n");
+        if (!answeredTimeout.isEmpty()) {
+            System.err.println("SELFTEST: a withTimeoutOrNull mapped to an answer was flagged: " + answeredTimeout);
+            failures++;
+        }
         List<Finding> edgeThrow = check("edge.kt", "edge", "fun f(): Nothing = throw CancellationException()\nsuspend fun g() = Unit\n");
         if (!edgeThrow.isEmpty()) {
             System.err.println("SELFTEST: the edge may throw and suspend, but was flagged: " + edgeThrow);
@@ -1236,17 +1797,99 @@ public class CoreDefaultsCheck {
                 }
             }
         }
-        for (String rule : List.of("D", "S", "W", "E", "O", "I", "N", "B", "V", "F", "Q", "T", "P", "M", "C", "L")) {
+        for (String rule : List.of("D", "S", "W", "E", "O", "I", "N", "B", "V", "F", "Q", "T", "P", "M", "C", "L", "H")) {
             int[] counts = composition.get(rule);
             if (counts == null || counts[1] == 0) {
                 System.err.println("SELFTEST: rule " + rule + " caught no planted case");
                 failures++;
             }
         }
+        failures += selfTestRecorded();
+        failures += selfTestGenerator();
+        failures += selfTestDataVariants();
         if (failures > 0) System.exit(1);
         int legacyCaught = perRule.values().stream().mapToInt(c -> c[1]).sum();
         System.out.println("CoreDefaultsCheck selftest: legacy rules, " + legacyCaught + " planted violations caught, clean code passes");
         perRule.forEach((rule, c) -> System.out.println("  rule " + rule + ": planted " + c[1] + "/" + c[0]));
         composition.forEach((rule, c) -> System.out.println("  rule " + rule + ": planted " + c[1] + "/" + c[0] + ", clean " + c[3] + "/" + c[2]));
+    }
+
+    /** G's planted and clean cases: a seedable generator in production code or an API dump is caught; tests and secure draws are not. */
+    static int selfTestGenerator() {
+        int failures = 0;
+        String main = "socket-quic-quiche/src/commonMain/kotlin/com/ditchoom/socket/quic/core/demux/Stateless.kt";
+        Map<String, String> planted = Map.ofEntries(
+            Map.entry("import kotlin.random.Random", main),
+            Map.entry("class Stateless(private val random: Random)", main),
+            Map.entry("fun scid(random: Random = Random.Default) = random.nextLong()", "socket-quic/src/commonMain/kotlin/AlpnUtils.kt"),
+            Map.entry("val ids = Random(42)", "socket-quic-quiche/src/appleMain/kotlin/A.kt"),
+            Map.entry("val r = java.util.Random()", "src/commonJvmMain/kotlin/com/ditchoom/socket/B.kt"),
+            Map.entry("val r = ThreadLocalRandom.current().nextLong()", "socket-udp/src/jvmMain/kotlin/C.kt"),
+            Map.entry("val r = SecureRandom(seed)", "socket-quic-quiche/src/commonJvmMain/kotlin/D.kt"),
+            Map.entry("fun pin(s: SecureRandom) { s.setSeed(1L) }", "socket-quic-quiche/src/androidMain/kotlin/E.kt"),
+            Map.entry("SplittableRandom r = new SplittableRandom(1);", "socket-quic-trace-tools/src/main/java/F.java"),
+            Map.entry("public final class QuicheDriver { public fun <init> (Lkotlin/random/Random;)V }", "socket-quic-quiche/api/macos/jvm/socket-quic-quiche.api"),
+            Map.entry("final fun generateScid(BufferFactory, kotlin.random/Random = ...): PlatformBuffer", "socket-quic/api/linux/socket-quic.klib.api"),
+            Map.entry("public abstract interface class com/ditchoom/socket/quic/QuicheRandomPin {", "socket-quic-quiche/api/linux/android/socket-quic-quiche.api"),
+            Map.entry("val rng = Random(seed)", "socket-testkit/src/commonMain/kotlin/com/ditchoom/socket/testkit/Other.kt"));
+        for (var entry : planted.entrySet()) {
+            if (ruleGenerator(entry.getValue(), entry.getKey() + "\n").isEmpty()) {
+                System.err.println("SELFTEST: a planted G case was not caught: " + entry.getValue() + "\n" + entry.getKey());
+                failures++;
+            }
+        }
+        Map<String, String> clean = Map.of(
+            "private val secure: SecureRandom = SecureRandom.getInstance(\"DRBG\")\nval other = SecureRandom()", main,
+            "val key = SecKeyCreateRandomKey(attributes, error.ptr)\nval entropy = SystemEntropy.shared", main,
+            "/** Not [kotlin.random.Random]: */\n// Random(42)\nval s = \"Random(1)\"", main,
+            "val ids = Random(42)", "socket-quic-quiche/src/jvmTest/kotlin/A.kt",
+            "private val rng = Random(schedule.seed)", "socket-testkit/src/commonMain/kotlin/com/ditchoom/socket/testkit/fault/ImpairmentEngine.kt",
+            "val pin = Random(1)", "socket-quic-sim/src/main/kotlin/P.kt",
+            "val warm = Random(0)", "benchmarks/jvm/src/main/kotlin/Q.kt",
+            "public final class SystemEntropy { public final fun nextLong ()J }", "socket-quic-quiche/api/macos/jvm/socket-quic-quiche.api");
+        for (var entry : clean.entrySet()) {
+            List<Finding> found = ruleGenerator(entry.getValue(), entry.getKey() + "\n");
+            if (!found.isEmpty()) {
+                System.err.println("SELFTEST: a clean G case was flagged: " + found);
+                failures++;
+            }
+        }
+        if (failures == 0) System.out.println("  rule G: planted " + planted.size() + "/" + planted.size() + ", clean " + clean.size() + "/" + clean.size());
+        return failures;
+    }
+
+    /** R's planted and clean cases: a raw runner in QUIC test code is caught, the wrappers and production code are not. */
+    static int selfTestRecorded() {
+        int failures = 0;
+        String test = "socket-quic-quiche/src/coreTest/kotlin/com/ditchoom/socket/quic/FooTests.kt";
+        Map<String, String> planted = Map.of(
+            "@Test fun a() = runBlocking { echo() }", test,
+            "@Test\nfun a() = runTest(timeout = 30.seconds) { echo() }", "socket-http3/src/commonTest/kotlin/A.kt",
+            "fun helper() = kotlinx.coroutines.runBlocking(Dispatchers.IO) { echo() }", "socket-quic/src/commonJvmTest/kotlin/B.kt",
+            "@Test fun a() { thread { runBlocking { echo() } }.join() }", "socket-quic-default/src/jvmTest/kotlin/C.kt",
+            "fun runQuicTest(block: suspend () -> Unit) = runTest { block() }", "socket-testsuite/src/commonMain/kotlin/D.kt");
+        for (var entry : planted.entrySet()) {
+            if (ruleRecorded(entry.getValue(), entry.getKey() + "\n").isEmpty()) {
+                System.err.println("SELFTEST: a planted R case was not caught: " + entry.getValue() + "\n" + entry.getKey());
+                failures++;
+            }
+        }
+        Map<String, String> clean = Map.of(
+            "import kotlinx.coroutines.runBlocking\n@Test fun a() = recordedBlocking { echo() }", test,
+            "@Test fun a() = recordedTest(timeout = 30.seconds) { if (x) return@recordedTest }", test,
+            "/** Not `runBlocking`: */\n// runTest { }\nval s = \"runBlocking { }\"", test,
+            "fun main() = runBlocking { serve() }", "socket-testsuite/src/jvmMain/kotlin/Sidecar.kt",
+            "fun f() = runBlocking { }", "socket-quic-quiche/src/commonMain/kotlin/G.kt",
+            "fun f() = scope.runTest { }", test,
+            "@Test fun a() = runBlocking { }", "socket-udp/src/jvmTest/kotlin/H.kt");
+        for (var entry : clean.entrySet()) {
+            List<Finding> found = ruleRecorded(entry.getValue(), entry.getKey() + "\n");
+            if (!found.isEmpty()) {
+                System.err.println("SELFTEST: a clean R case was flagged: " + found);
+                failures++;
+            }
+        }
+        if (failures == 0) System.out.println("  rule R: planted " + planted.size() + "/" + planted.size() + ", clean " + clean.size() + "/" + clean.size());
+        return failures;
     }
 }

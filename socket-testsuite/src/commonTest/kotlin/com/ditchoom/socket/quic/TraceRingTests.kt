@@ -1,13 +1,16 @@
 package com.ditchoom.socket.quic
 
+import com.ditchoom.socket.quic.trace.QlogDeclaration
 import com.ditchoom.socket.quic.trace.QlogTarget
 import com.ditchoom.socket.quic.trace.QuicConnectionCapture
 import com.ditchoom.socket.quic.trace.QuicTraceCapture
+import com.ditchoom.socket.testkit.flight.RecordedFailure
 import com.ditchoom.socket.testkit.trace.TraceEvent
 import com.ditchoom.socket.testkit.trace.TraceSink
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertSame
@@ -43,16 +46,20 @@ class TraceRingTests {
     fun aLaneThatDidNotAskGetsTheOptionsBackUntouched() {
         val o = options()
         assertSame(o, o.withTraceRing("x", enabled = false))
-        assertNull(o.withTraceRing("x", enabled = false).trace)
+        assertEquals<Tracing>(Tracing.Off, o.withTraceRing("x", enabled = false).trace)
     }
 
     @Test
     fun anEnabledRingMintsOneRingPerConnectionAndKeepsTheTestsOwnCapture() {
         TraceRings.beginTest()
         val seen = mutableListOf<TraceEvent>()
-        val own = QuicTraceCapture({ QuicConnectionCapture(TraceSink { seen += it }, qlog = QlogTarget.File("/tmp/x.sqlog")) })
-        val traced = options().copy(trace = own).withTraceRing("peer", enabled = true)
-        val capture = assertNotNull(traced.trace)
+        val own =
+            QuicTraceCapture(
+                { QuicConnectionCapture(TraceSink { seen += it }, qlog = QlogTarget.File("/tmp/x.sqlog")) },
+                QlogDeclaration.NotBudgeted,
+            )
+        val traced = options().copy(trace = Tracing.Captured(own)).withTraceRing("peer", enabled = true)
+        val capture = assertIs<Tracing.Captured>(traced.trace).capture
         val first = capture.captureFor()
         val second = capture.captureFor()
         first.sink.emit(state(1))
@@ -74,14 +81,15 @@ class TraceRingTests {
 
     @Test
     fun aFailingTestCarriesTheTimelineAsASuppressedExceptionAndKeepsItsOwnType() {
-        val thrown =
-            assertFailsWith<IllegalStateException> {
+        val recorded =
+            assertFailsWith<RecordedFailure> {
                 runQuicTest {
                     val ring = TraceRings.ringFor("client")
                     ring.sink.emit(state(7))
                     error("deliberate failure")
                 }
             }
+        val thrown = assertIs<IllegalStateException>(recorded.cause, "the recording wraps the test's own failure")
         assertEquals("deliberate failure", thrown.message)
         val timeline = thrown.suppressedExceptions.filterIsInstance<QuicProtocolTimeline>().single()
         assertTrue(timeline.message!!.contains("client#0") && timeline.message!!.contains("S7"), timeline.message)
@@ -92,7 +100,8 @@ class TraceRingTests {
         runQuicTest { TraceRings.ringFor("client").sink.emit(state(1)) }
         TraceRings.beginTest()
         assertNull(TraceRings.report())
-        val thrown = assertFailsWith<IllegalStateException> { runQuicTest { error("no connection opened") } }
+        val recorded = assertFailsWith<RecordedFailure> { runQuicTest { error("no connection opened") } }
+        val thrown = assertIs<IllegalStateException>(recorded.cause)
         assertTrue(thrown.suppressedExceptions.none { it is QuicProtocolTimeline })
     }
 }
