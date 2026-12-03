@@ -34,6 +34,9 @@ internal enum class LoopHold {
      * until the socket is writable; the loop leaves once all of it was sent or dropped.
      */
     Sending,
+
+    /** [Sending], with the connection's close in the batch: once it is sent or dropped the loop serves the connection again, which ends it. */
+    SendingClose,
 }
 
 /** Memory a datagram that arrives while a caller is inside is copied into, with its length, where it came from and on which socket. */
@@ -96,7 +99,7 @@ internal class Ingress(
      */
     fun reach(hold: LoopHold): Reach =
         when (hold) {
-            LoopHold.In, LoopHold.Sending -> if (queued.load() > 0) Reach.Copy else Reach.Direct
+            LoopHold.In, LoopHold.Sending, LoopHold.SendingClose -> if (queued.load() > 0) Reach.Copy else Reach.Direct
             LoopHold.Out -> Reach.Copy
         }
 
