@@ -14,7 +14,6 @@ import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.StreamSend
 import com.ditchoom.socket.quic.core.observe.Queue
 import com.ditchoom.socket.quic.core.stream.WriteEnd
-import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
@@ -30,13 +29,12 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
 @Queue
 internal class StreamOutbox(
     private val host: OutboxHost,
-    private val stream: QuicStreamId,
+    override val stream: QuicStreamId,
     override val gate: SenderGate,
 ) : ValueChunks(),
     SendOutbox {
     private val state = AtomicReference<OutboxState>(OutboxState.Open)
-    private val scheduled = AtomicInt(OUTBOX_IDLE)
-    private val feed = OutboxFeed(this, stream)
+    private val feed = OutboxFeed(this)
     private val listener = AtomicReference<RoomListener>(NoRoomListener)
 
     override fun listen(room: RoomListener) = listener.store(room)
@@ -203,8 +201,8 @@ internal class StreamOutbox(
     override fun report(): String =
         "outbox ${reportOf(
             state.load(),
-        )}, sender ${reportOf(gate.now())}, feed ${if (scheduled.load() == OUTBOX_SCHEDULED) "scheduled" else "idle"}; " +
-            counts() + " (gate bits: 1 sender in, 2 loop in, 4 closed, 8 freed)"
+        )}, sender ${reportOf(gate.now())}, feed ${feedNow()}; " +
+            counts() + " (gate bits: 1 sender in, 2 loop in, 4 closed, 8 freed, 16 feed scheduled)"
 
     /** Test seam: the count the next queued byte gets. */
     internal fun queuedEver(): Long = tailCount()
@@ -216,11 +214,15 @@ internal class StreamOutbox(
             OUTBOX_CAPACITY - queued() >= OUTBOX_LOW_WATER && slotsFree() >= SEND_SLOTS_LOW_WATER,
         )
 
-    private fun schedule() = if (scheduled.compareAndSet(OUTBOX_IDLE, OUTBOX_SCHEDULED)) host.handToLoop(feed) else Unit
+    private fun schedule() =
+        when (scheduleFeed()) {
+            StateMove.Moved -> host.handToLoop(feed)
+            StateMove.Stayed -> Unit
+        }
 
     // ---- the loop's side, for its [OutboxFeed] ----
 
-    override fun fed() = scheduled.store(OUTBOX_IDLE)
+    override fun fed() = feedIdle()
 
     override fun stateNow(): OutboxState = state.load()
 

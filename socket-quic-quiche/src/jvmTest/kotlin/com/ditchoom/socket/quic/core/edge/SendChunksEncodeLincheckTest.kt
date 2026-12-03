@@ -124,7 +124,9 @@ abstract class SendChunksEncodeModel(
     private val shutDown = AtomicInteger()
     private val q = Cells()
 
-    private inner class Cells : ValueChunks(firstSlots = 1, ownChunkPast = OWN_PAST) {
+    private inner class Cells : ValueChunks() {
+        override val ownChunkPast: Int get() = OWN_PAST
+
         override fun free(chunk: PlatformBuffer) {
             (chunk as EncodeCell).frees.incrementAndGet()
         }

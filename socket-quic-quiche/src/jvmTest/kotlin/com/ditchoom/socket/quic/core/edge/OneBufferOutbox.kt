@@ -25,13 +25,13 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  */
 internal class OneBufferOutbox(
     private val host: OutboxHost,
-    private val stream: QuicStreamId,
+    override val stream: QuicStreamId,
     override val gate: SenderGate,
     private val capacity: Int = OUTBOX_CAPACITY,
 ) : SendOutbox {
     private val lock = Any()
     private val state = AtomicReference<OutboxState>(OutboxState.Open)
-    private val feed = OutboxFeed(this, stream)
+    private val feed = OutboxFeed(this)
     private val listener = AtomicReference<RoomListener>(NoRoomListener)
     private var feedHanded = Handing.Idle
     private var memory: Memory = Memory.Held(host.bufferFactory.allocate(INITIAL))

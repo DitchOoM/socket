@@ -25,9 +25,10 @@ import com.ditchoom.socket.quic.core.stream.sender
  */
 internal class OutboxFeed(
     private val outbox: SendOutbox,
-    private val stream: QuicStreamId,
 ) : ConnWork(),
     Waiter {
+    private val stream: QuicStreamId get() = outbox.stream
+
     override fun run(inside: Inside) {
         outbox.fed()
         when (drain(inside.streams)) {

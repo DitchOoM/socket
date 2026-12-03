@@ -199,14 +199,6 @@ internal class CoreLoopThreadRefused(
     thrown: Throwable,
 ) : IllegalStateException(thrown)
 
-/** A send queue read a queued place as vacant: its counts and its array disagree, a defect in the queue itself. */
-internal fun sendSlotVacant(slot: Long): Nothing = throw SendSlotVacant(slot)
-
-/** A send queue's place [slot] was queued and held no chunk. */
-internal class SendSlotVacant(
-    val slot: Long,
-) : IllegalStateException()
-
 /** A send queue's counts put the head's bytes past the end of the chunk that holds them: a defect in the queue itself. */
 internal fun sendPastChunkEnd(past: SendPastChunkEnd): Nothing = throw past
 

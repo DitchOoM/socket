@@ -16,10 +16,10 @@ internal enum class ChunkKind { Copies, HandedOver, Own }
  * encoded or rolled back.
  */
 @Queue
-internal abstract class ValueChunks(
-    firstSlots: Int = SEND_FIRST_SLOTS,
-    private val ownChunkPast: Int = OUTBOX_CAPACITY,
-) : SendChunks(firstSlots) {
+internal abstract class ValueChunks : SendChunks() {
+    /** The bytes past which a value gets a chunk of its own. */
+    protected open val ownChunkPast: Int get() = OUTBOX_CAPACITY
+
     /** Sender only: the writer every value is encoded through, made for the first value, so a stream that sends none pays nothing. */
     private var writer: ValueWriter = ValueWriter.Unmade
 
