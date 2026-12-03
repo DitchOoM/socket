@@ -1007,6 +1007,7 @@ private class QuicEchoStream(
                     if (written.bytesTaken == 0L) EchoWrite.TimedOut else EchoWrite.Torn(written.bytesTaken.toInt(), total - written.bytesTaken.toInt())
                 is StreamWrite.NotWritten.ConnectionEnded -> throw ConnectionEndedUnderStream(written.end)
                 is StreamWrite.NotWritten.PeerStopped -> throw ExchangeFailed("the peer stopped the stream: $written")
+                StreamWrite.NotWritten.Finished -> throw ExchangeFailed("the probe wrote after it finished the stream")
             }
         } finally {
             out.freeIfNeeded()

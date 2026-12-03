@@ -32,6 +32,7 @@ import com.ditchoom.socket.quic.QuicStreamClosedException
 import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.QuicStreamOrigin
 import com.ditchoom.socket.quic.QuicStreamReadException
+import com.ditchoom.socket.quic.QuicStreamSide
 import com.ditchoom.socket.quic.ReadAtLeast
 import com.ditchoom.socket.quic.ScopedRead
 import com.ditchoom.socket.quic.StreamOpen
@@ -323,6 +324,8 @@ internal class H3Stream private constructor(
     private fun written(outcome: StreamWrite) {
         when (outcome) {
             StreamWrite.Written -> Unit
+            // The seam's contract throws for a write after this side ended the direction, as the 4.x seam did.
+            StreamWrite.NotWritten.Finished -> throw QuicStreamClosedException(streamId.id, QuicStreamSide.Write)
             is StreamWrite.NotWritten.PeerStopped ->
                 throw Http3TransportException(Http3TransportFailure.PeerStopped(streamId.toHttp3StreamId(), outcome.code))
             is StreamWrite.NotWritten.ConnectionEnded ->
