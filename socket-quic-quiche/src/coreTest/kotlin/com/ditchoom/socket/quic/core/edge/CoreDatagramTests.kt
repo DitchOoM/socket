@@ -10,6 +10,7 @@ import com.ditchoom.buffer.flow.ExperimentalDatagramApi
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.quic.DatagramOptions
 import com.ditchoom.socket.quic.DatagramRefusal
+import com.ditchoom.socket.quic.DatagramSupport
 import com.ditchoom.socket.quic.QuicCloseException
 import com.ditchoom.socket.quic.QuicDatagramRefused
 import com.ditchoom.socket.quic.QuicDatagramTooLarge
@@ -44,7 +45,7 @@ import kotlin.time.Duration.Companion.seconds
 class CoreDatagramTests {
     private val loops = LoopSet(1, stack = testNetStack)
     private val inPlace = LoopSet(1, sends = SendRule.InPlace, stack = testNetStack)
-    private val on = coreTestOptions.copy(datagrams = DatagramOptions())
+    private val on = coreTestOptions.copy(datagrams = DatagramSupport.Enabled())
 
     @AfterTest
     fun closeLoops() {
@@ -147,7 +148,7 @@ class CoreDatagramTests {
     @Test
     fun aReceiverThatStopsReadingKeepsTheNewestDatagramsAndCountsTheRest() =
         recordedBlocking {
-            val small = on.copy(datagrams = DatagramOptions(recvQueueLen = QUEUE, sendQueueLen = SENT))
+            val small = on.copy(datagrams = DatagramSupport.Enabled(DatagramOptions(recvQueueLen = QUEUE, sendQueueLen = SENT)))
             withCoreServer(options = small, onConnection = { connection ->
                 val channel = connection.datagramChannel()
                 send(channel, payloadOf(SERVER_FIRST, 0))
@@ -186,7 +187,7 @@ class CoreDatagramTests {
     @Test
     fun aServerHandlerSendingWhileItsLoopIsBusyHasTheWholeSendQueue() =
         recordedBlocking {
-            val small = on.copy(datagrams = DatagramOptions(sendQueueLen = SENT))
+            val small = on.copy(datagrams = DatagramSupport.Enabled(DatagramOptions(sendQueueLen = SENT)))
             val stall = AtomicReference<Stall>(Stall.Off)
             val go = CompletableDeferred<Unit>()
             val refused = CompletableDeferred<List<Int>>()

@@ -46,7 +46,7 @@ class TraceRingTests {
     fun aLaneThatDidNotAskGetsTheOptionsBackUntouched() {
         val o = options()
         assertSame(o, o.withTraceRing("x", enabled = false))
-        assertNull(o.withTraceRing("x", enabled = false).trace)
+        assertEquals<Tracing>(Tracing.Off, o.withTraceRing("x", enabled = false).trace)
     }
 
     @Test
@@ -58,8 +58,8 @@ class TraceRingTests {
                 { QuicConnectionCapture(TraceSink { seen += it }, qlog = QlogTarget.File("/tmp/x.sqlog")) },
                 QlogDeclaration.NotBudgeted,
             )
-        val traced = options().copy(trace = own).withTraceRing("peer", enabled = true)
-        val capture = assertNotNull(traced.trace)
+        val traced = options().copy(trace = Tracing.Captured(own)).withTraceRing("peer", enabled = true)
+        val capture = assertIs<Tracing.Captured>(traced.trace).capture
         val first = capture.captureFor()
         val second = capture.captureFor()
         first.sink.emit(state(1))

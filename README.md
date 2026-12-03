@@ -72,22 +72,23 @@ Backed by quiche on every platform: JVM/Android (JNI on JDK ≤20, FFM on JDK 21
 
 Each `QuicStream` has independent send/receive sides: `send.write()` / `receive.read { … }` for bytes, `send.finish()` to half-close the send side (FIN) for request/response, `send.reset(code)` to abandon it and `receive.stop(code)` to ask the peer to stop sending.
 
-Buffer ownership is asymmetric, and the scoped `read { … }` above exists so you do not have to hold it in your head: **`write` copies out of your buffer and takes no ownership** (you still own and free what you wrote), while **`read` lends you the stream's own buffer for the block** and releases it on every exit path, exception and cancellation included. The read answers a `ScopedRead`: your block's value, or why there was no data (`PeerFinished`, `PeerReset`, `ConnectionEnded`, `DeadlinePassed`). Unreliable datagrams (RFC 9221) are available via `connection.datagrams` when `QuicOptions.datagrams` is set.
+Buffer ownership is asymmetric, and the scoped `read { … }` above exists so you do not have to hold it in your head: **`write` copies out of your buffer and takes no ownership** (you still own and free what you wrote), while **`read` lends you the stream's own buffer for the block** and releases it on every exit path, exception and cancellation included. The read answers a `ScopedRead`: your block's value, or why there was no data (`PeerFinished`, `PeerReset`, `ConnectionEnded`, `DeadlinePassed`). Unreliable datagrams (RFC 9221) are available via `connection.datagrams` when `QuicOptions.datagrams` is `DatagramSupport.Enabled`.
 
 Allocate send buffers from the connection's `bufferFactory` (defaults to `BufferFactory.network()` — the native-memory factory QUIC needs on every backend) and pair them with `use { }`; the connection reclaims streams on exit, but buffers are yours to free. A datagram handed a heap buffer (`BufferFactory.Default` on Linux native, `BufferFactory.managed()` anywhere) is rejected with a typed `QuicNativeMemoryRequiredException` before anything is sent.
 
 #### Trace capture & retrace
 
-A connection can record a **deterministic-replay trace** — every datagram, state transition, error, and path-stats snapshot, one clock, one line each — by setting `QuicOptions.trace`. It's opt-in and zero-cost when off (the default). The sink is **typed**: it receives a `TraceEvent`, and `event.toString()` is the canonical `v1` line, so persisting is just an append:
+A connection can record a **deterministic-replay trace** — every datagram, state transition, error, and path-stats snapshot, one clock, one line each — by setting `QuicOptions.trace` to `Tracing.Captured`. It's opt-in and zero-cost when off (the default). The sink is **typed**: it receives a `TraceEvent`, and `event.toString()` is the canonical `v1` line, so persisting is just an append:
 
 ```kotlin
+import com.ditchoom.socket.quic.Tracing
 import com.ditchoom.socket.quic.trace.QuicTraceCapture
 import com.ditchoom.socket.quic.trace.TraceSink
 
 val out = File("captured.trace").bufferedWriter()
 val opts = QuicOptions(
     alpnProtocols = listOf("h3"),
-    trace = QuicTraceCapture(sink = TraceSink { event -> synchronized(out) { out.appendLine(event.toString()) } }),
+    trace = Tracing.Captured(QuicTraceCapture(sink = TraceSink { event -> synchronized(out) { out.appendLine(event.toString()) } })),
 )
 connectQuic("example.com", 443, opts) { connection -> /* … every packet is recorded … */ }
 ```

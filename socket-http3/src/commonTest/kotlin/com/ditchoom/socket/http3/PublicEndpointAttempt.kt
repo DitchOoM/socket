@@ -5,6 +5,7 @@ import com.ditchoom.socket.Resolution
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.ServerCertVerdict
 import com.ditchoom.socket.quic.ServerCertVerifier
+import com.ditchoom.socket.quic.Tracing
 import com.ditchoom.socket.quic.trace.QuicTraceCapture
 import com.ditchoom.socket.testkit.trace.TraceEvent
 import com.ditchoom.socket.testkit.trace.TraceSink
@@ -72,7 +73,7 @@ internal class PublicEndpointAttempt private constructor(
      */
     fun observing(base: QuicOptions): QuicOptions =
         base.copy(
-            trace = QuicTraceCapture(TraceSink { event -> observe(event) }),
+            trace = Tracing.Captured(QuicTraceCapture(TraceSink { event -> observe(event) })),
             serverCertVerifiers =
                 base.serverCertVerifiers +
                     ServerCertVerifier {

@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic.core.edge
 
+import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.QuicStreamReadError
@@ -20,7 +21,12 @@ import kotlin.time.Duration.Companion.seconds
  */
 class CoreStreamReadErrorVirtualTests {
     private val options =
-        QuicOptions(alpnProtocols = listOf("test"), verifyPeer = false, idleTimeout = 30.seconds, enablePmtuDiscovery = false)
+        QuicOptions(
+            alpnProtocols = listOf("test"),
+            verifyPeer = false,
+            idleTimeout = IdleTimeout.After(30.seconds),
+            enablePmtuDiscovery = false,
+        )
 
     /** The client's quiche, answering reads of [failing] with [code] while [code] is not zero. */
     private class FailingReads {

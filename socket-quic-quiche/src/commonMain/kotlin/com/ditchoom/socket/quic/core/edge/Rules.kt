@@ -1,10 +1,13 @@
 package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.socket.quic.DatagramMaxAge
+import com.ditchoom.socket.quic.DatagramOptions
 import com.ditchoom.socket.quic.DatagramOverflow
+import com.ditchoom.socket.quic.DatagramSupport
 import com.ditchoom.socket.quic.HandshakePacing
 import com.ditchoom.socket.quic.HandshakePolicy
 import com.ditchoom.socket.quic.IncomingStreams
+import com.ditchoom.socket.quic.KeepAlivePolicy
 import com.ditchoom.socket.quic.LinkClass
 import com.ditchoom.socket.quic.QuicCloseLinger
 import com.ditchoom.socket.quic.QuicError
@@ -56,15 +59,19 @@ internal fun closeChoiceOf(options: QuicOptions): CloseChoice =
 
 /** Whether connections of an endpoint carry RFC 9221 datagrams, from [QuicOptions.datagrams]. */
 internal fun datagramRuleOf(options: QuicOptions): DatagramRule =
-    options.datagrams?.let {
-        DatagramRule.On(
-            it.recvQueueLen,
-            ageBoundOf(it.incomingMaxAge),
-            it.sendQueueLen,
-            overflowOf(it.overflow),
-            ageBoundOf(it.outgoingMaxAge),
-        )
-    } ?: DatagramRule.Off
+    when (val datagrams = options.datagrams) {
+        is DatagramSupport.Disabled -> DatagramRule.Off
+        is DatagramSupport.Enabled -> carriedRuleOf(datagrams.options)
+    }
+
+private fun carriedRuleOf(datagrams: DatagramOptions): DatagramRule.On =
+    DatagramRule.On(
+        datagrams.recvQueueLen,
+        ageBoundOf(datagrams.incomingMaxAge),
+        datagrams.sendQueueLen,
+        overflowOf(datagrams.overflow),
+        ageBoundOf(datagrams.outgoingMaxAge),
+    )
 
 private fun ageBoundOf(age: DatagramMaxAge): AgeBound =
     when (age) {
@@ -86,14 +93,12 @@ private fun overflowOf(overflow: DatagramOverflow): Overflow =
  */
 internal fun QuicOptions.forQuiche(role: QuicRole): QuicOptions {
     val incoming = incomingStreamsOf(incomingStreams, role)
-    return when (val rule = datagramRuleOf(this)) {
-        is DatagramRule.Off -> copy(incomingStreams = incoming)
-        is DatagramRule.On ->
-            copy(
-                incomingStreams = incoming,
-                datagrams =
-                    datagrams?.copy(sendQueueLen = rule.quicheHandOff()),
-            )
+    return when (val datagrams = datagrams) {
+        is DatagramSupport.Disabled -> copy(incomingStreams = incoming)
+        is DatagramSupport.Enabled -> {
+            val handOff = carriedRuleOf(datagrams.options).quicheHandOff()
+            copy(incomingStreams = incoming, datagrams = DatagramSupport.Enabled(datagrams.options.copy(sendQueueLen = handOff)))
+        }
     }
 }
 
@@ -111,9 +116,12 @@ internal fun incomingStreamsOf(
             }
     }
 
-/** Whether idle connections of an endpoint are pinged, from [QuicOptions.keepAliveInterval]. */
+/** Whether idle connections of an endpoint are pinged, from [QuicOptions.keepAlive]. */
 internal fun keepAliveRuleOf(options: QuicOptions): KeepAliveRule =
-    options.keepAliveInterval?.let { KeepAliveRule.Every(it.inWholeNanoseconds) } ?: KeepAliveRule.Off
+    when (val keepAlive = options.keepAlive) {
+        is KeepAlivePolicy.Off -> KeepAliveRule.Off
+        is KeepAlivePolicy.Every -> KeepAliveRule.Every(keepAlive.interval.inWholeNanoseconds)
+    }
 
 /** Whether a server accepts 0-RTT, from [QuicOptions.enableEarlyData]. */
 internal fun earlyDataRuleOf(options: QuicOptions): EarlyDataRule =

@@ -6,6 +6,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.socket.InternetAccess
 import com.ditchoom.socket.NetworkMonitor
 import com.ditchoom.socket.NetworkState
+import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.RouteSource
@@ -36,7 +37,12 @@ import kotlin.time.Duration.Companion.seconds
  */
 class CoreCarriedTests {
     private val options =
-        QuicOptions(alpnProtocols = listOf("test"), verifyPeer = false, idleTimeout = 30.seconds, enablePmtuDiscovery = false)
+        QuicOptions(
+            alpnProtocols = listOf("test"),
+            verifyPeer = false,
+            idleTimeout = IdleTimeout.After(30.seconds),
+            enablePmtuDiscovery = false,
+        )
 
     @Test
     fun aRefusedMoveIsAskedAgainWhileTheRouteStillLeavesFromTheOtherAddress() =

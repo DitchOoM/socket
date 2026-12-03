@@ -10,7 +10,7 @@ import com.ditchoom.buffer.flow.ExperimentalDatagramApi
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.socket.quic.DatagramOptions
+import com.ditchoom.socket.quic.DatagramSupport
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicSessionStore
 import com.ditchoom.socket.quic.core.conn.MismatchResponse
@@ -58,7 +58,7 @@ class CoreLentChannelAllocationTests {
         recordedBlocking {
             withDescriptorsAbove127 {
                 skipOnMissingNativeLib(CoreLentChannelAllocationTests::class) {
-                    val on = coreTestOptions.copy(datagrams = DatagramOptions(), sessionStore = QuicSessionStore.NotKept)
+                    val on = coreTestOptions.copy(datagrams = DatagramSupport.Enabled(), sessionStore = QuicSessionStore.NotKept)
                     withCoreServer(options = on, onConnection = { echoDatagrams(it.datagramChannel()) }) { server ->
                         coroutineScope {
                             // The demultiplexer reads on the default dispatcher: this test's own thread blocks while it measures.

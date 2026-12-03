@@ -64,6 +64,6 @@ class AppleDualStackWildcardBindTests {
         }
 
     private companion object {
-        val OPTIONS = QuicOptions(alpnProtocols = listOf("test"), verifyPeer = false, idleTimeout = 10.seconds)
+        val OPTIONS = QuicOptions(alpnProtocols = listOf("test"), verifyPeer = false, idleTimeout = IdleTimeout.After(10.seconds))
     }
 }

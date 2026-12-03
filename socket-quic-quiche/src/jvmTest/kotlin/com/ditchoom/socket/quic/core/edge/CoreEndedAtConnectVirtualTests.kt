@@ -3,6 +3,7 @@ package com.ditchoom.socket.quic.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.flow.writeFully
+import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.QuicCloseException
 import com.ditchoom.socket.quic.QuicCloseReason
 import com.ditchoom.socket.quic.QuicError
@@ -42,7 +43,7 @@ class CoreEndedAtConnectVirtualTests {
         QuicOptions(
             alpnProtocols = listOf("test"),
             verifyPeer = false,
-            idleTimeout = 30.seconds,
+            idleTimeout = IdleTimeout.After(30.seconds),
             enablePmtuDiscovery = false,
             serverCertVerifiers = listOf(verifier),
         )

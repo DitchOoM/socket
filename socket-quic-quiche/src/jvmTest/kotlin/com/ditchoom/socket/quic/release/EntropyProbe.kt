@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.quic.QuicError
+import com.ditchoom.socket.quic.Tracing
 import com.ditchoom.socket.quic.core.demux.AddressValidation
 import com.ditchoom.socket.quic.core.demux.ServerConfig
 import com.ditchoom.socket.quic.core.demux.withCoreEchoServer
@@ -92,7 +93,11 @@ internal object EntropyProbe {
                 wrapIo = { SendTap(it, fromServer) },
             ) { server ->
                 val client =
-                    connectCore(server.port, options = coreTestOptions.copy(trace = capture), wrapIo = { SendTap(it, fromClient) })
+                    connectCore(
+                        server.port,
+                        options = coreTestOptions.copy(trace = Tracing.Captured(capture)),
+                        wrapIo = { SendTap(it, fromClient) },
+                    )
                 val stream = client.connection.openStream()
                 val payload = BufferFactory.network().allocate(PAYLOAD).apply { repeat(PAYLOAD) { writeByte(7) } }
                 payload.resetForRead()

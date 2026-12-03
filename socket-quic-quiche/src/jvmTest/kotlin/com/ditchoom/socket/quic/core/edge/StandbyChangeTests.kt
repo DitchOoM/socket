@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic.core.edge
 
+import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicRefusal
 import com.ditchoom.socket.quic.StandbyLink
@@ -105,7 +106,11 @@ class StandbyChangeTests {
         for (end in Ending.entries) {
             val standby = ScriptedStandby().apply { attach() }
             val start = if (end == Ending.HandshakeFails) PairStart.Started else PairStart.Established
-            VirtualPair.with(STANDBY_OPTIONS.copy(idleTimeout = 5.seconds), standby = standby.source, start = start) { pair ->
+            VirtualPair.with(
+                STANDBY_OPTIONS.copy(idleTimeout = IdleTimeout.After(5.seconds)),
+                standby = standby.source,
+                start = start,
+            ) { pair ->
                 val run = StandbyRun(pair, standby)
                 if (end == Ending.HandshakeFails) pair.stopServer()
                 run.start(this)

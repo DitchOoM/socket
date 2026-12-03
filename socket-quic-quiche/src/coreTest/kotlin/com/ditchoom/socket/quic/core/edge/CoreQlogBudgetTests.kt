@@ -1,6 +1,7 @@
 package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.socket.quic.QuicError
+import com.ditchoom.socket.quic.Tracing
 import com.ditchoom.socket.quic.core.demux.withCoreEchoServer
 import com.ditchoom.socket.quic.core.testing.filesByName
 import com.ditchoom.socket.quic.core.testing.scratchDirectory
@@ -52,7 +53,7 @@ class CoreQlogBudgetTests {
                 )
 
             withCoreEchoServer { server ->
-                val client = connectCore(server.port, options = coreTestOptions.copy(trace = capture))
+                val client = connectCore(server.port, options = coreTestOptions.copy(trace = Tracing.Captured(capture)))
                 val stream = client.connection.openStream()
                 repeat(ECHOES) { n -> echoOver(stream, "echo-$n".encodeToByteArray()) }
                 client.connection.close(QuicError.NoError)

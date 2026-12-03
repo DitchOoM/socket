@@ -3,6 +3,7 @@ package com.ditchoom.socket.quic.core.edge
 import com.ditchoom.socket.InternetAccess
 import com.ditchoom.socket.LinkAddresses
 import com.ditchoom.socket.NetworkState
+import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.QuicheConn
 import com.ditchoom.socket.quic.RouteSource
@@ -189,7 +190,7 @@ class StandbyLinkTests {
     @Test
     fun aReturnWithNoSpareIdLeavesAnIdleConnectionUp() {
         val spares = SpareIds()
-        standbyRun(options = STANDBY_OPTIONS.copy(idleTimeout = 10.minutes), clientApi = { spares.over(it) }) { run ->
+        standbyRun(options = STANDBY_OPTIONS.copy(idleTimeout = IdleTimeout.After(10.minutes)), clientApi = { spares.over(it) }) { run ->
             run.onStandby()
             run.stopEcho()
             spares.none = true

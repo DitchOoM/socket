@@ -7,6 +7,7 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.quic.NssKeyLog
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.TraceDecryption
+import com.ditchoom.socket.quic.Tracing
 import com.ditchoom.socket.quic.core.demux.withCoreEchoServer
 import com.ditchoom.socket.quic.hexToBytes
 import com.ditchoom.socket.quic.network
@@ -59,7 +60,9 @@ class CoreTrafficSecretsLogTests {
             ) {
                 coreTestOptions
             } else {
-                coreTestOptions.copy(trace = QuicTraceCapture(captureFor = { capture }, qlog = QlogDeclaration.NotBudgeted))
+                coreTestOptions.copy(
+                    trace = Tracing.Captured(QuicTraceCapture(captureFor = { capture }, qlog = QlogDeclaration.NotBudgeted)),
+                )
             }
         val accepted = CompletableDeferred<CoreConnection>()
         var session = ""

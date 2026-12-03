@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic.core.edge
 
+import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.QuicheConn
@@ -111,7 +112,7 @@ class RetiredIdsReplacedVirtualTests {
             QuicOptions(
                 alpnProtocols = listOf("test"),
                 verifyPeer = false,
-                idleTimeout = 60.seconds,
+                idleTimeout = IdleTimeout.After(60.seconds),
                 enablePmtuDiscovery = false,
                 standbyLink = StandbyLink.OnDemand,
             )

@@ -37,12 +37,13 @@ decode a persisted trace back into events, and `parse(e.toString()) == e` holds 
 
 ## Enabling capture on a client
 
-Set `QuicOptions.trace` to a `QuicTraceCapture`. The engine then wraps the connection's UDP channels
+Set `QuicOptions.trace` to `Tracing.Captured(capture)` (it is `Tracing.Off` by default). The engine then wraps the connection's UDP channels
 in a recording decorator and mirrors state/error/stats transitions onto your sink.
 
 ```kotlin
 import com.ditchoom.socket.NetworkMonitor
 import com.ditchoom.socket.quic.QuicOptions
+import com.ditchoom.socket.quic.Tracing
 import com.ditchoom.socket.quic.trace.QuicTraceCapture
 import com.ditchoom.socket.quic.trace.TraceEvent
 import com.ditchoom.socket.quic.trace.TraceSink
@@ -63,7 +64,7 @@ val capture = QuicTraceCapture(
 connectQuic(
     host = "example.com",
     port = 443,
-    options = QuicOptions(alpnProtocols = listOf("h3"), trace = capture),
+    options = QuicOptions(alpnProtocols = listOf("h3"), trace = Tracing.Captured(capture)),
     timeout = 15.seconds,
 ) { connection ->
     connection.openStream { stream ->
@@ -100,7 +101,7 @@ val capture = QuicTraceCapture(
     },
 )
 
-serveQuic(tlsConfig, quicOptions.copy(trace = capture), port = 4433) { listener ->
+serveQuic(tlsConfig, quicOptions.copy(trace = Tracing.Captured(capture)), port = 4433) { listener ->
     listener.handleConnections { connection -> /* … */ }
 }
 ```
@@ -235,7 +236,7 @@ If you build from this repository, the same tool is wired as a Gradle task:
 
 ## End-to-end
 
-1. **Capture** — set `QuicOptions.trace = QuicTraceCapture(…)` and persist each `event.toString()`.
+1. **Capture** — set `QuicOptions.trace = Tracing.Captured(QuicTraceCapture(…))` and persist each `event.toString()`.
 2. **Ship** the app minified (R8/ProGuard) and archive its `mapping.txt`. `STATE`/`ERROR` names land
    obfuscated in traces from the field.
 3. **Retrace** offline — feed the captured trace + `mapping.txt` to `TraceDeobfuscator` (or the

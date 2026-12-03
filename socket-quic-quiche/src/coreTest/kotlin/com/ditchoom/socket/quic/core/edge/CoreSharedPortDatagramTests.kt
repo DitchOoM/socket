@@ -9,7 +9,7 @@ import com.ditchoom.buffer.flow.ExperimentalDatagramApi
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.socket.quic.DatagramOptions
+import com.ditchoom.socket.quic.DatagramSupport
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicSessionStore
 import com.ditchoom.socket.quic.core.testing.platformQuicheApi
@@ -28,7 +28,7 @@ class CoreSharedPortDatagramTests {
     @Test
     fun datagramsEchoOverALentChannel() =
         recordedBlocking {
-            val on = coreTestOptions.copy(datagrams = DatagramOptions(), sessionStore = QuicSessionStore.NotKept)
+            val on = coreTestOptions.copy(datagrams = DatagramSupport.Enabled(), sessionStore = QuicSessionStore.NotKept)
             withCoreServer(options = on, onConnection = { echoAll(it.datagramChannel()) }) { server ->
                 val shared = UdpSocket.bind(LOOPBACK, 0, bufferFactory = BufferFactory.network()).demultiplex(this)
                 try {

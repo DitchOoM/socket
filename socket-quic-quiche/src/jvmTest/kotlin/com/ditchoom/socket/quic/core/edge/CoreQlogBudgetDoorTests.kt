@@ -3,6 +3,7 @@ package com.ditchoom.socket.quic.core.edge
 import com.ditchoom.socket.quic.QuicCloseException
 import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicError
+import com.ditchoom.socket.quic.Tracing
 import com.ditchoom.socket.quic.core.demux.withCoreEchoServer
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
 import com.ditchoom.socket.quic.trace.QlogBudget
@@ -63,7 +64,7 @@ class CoreQlogBudgetDoorTests {
         echoes: Int,
     ) {
         withCoreEchoServer { server ->
-            val client = connectCore(server.port, options = coreTestOptions.copy(trace = capture))
+            val client = connectCore(server.port, options = coreTestOptions.copy(trace = Tracing.Captured(capture)))
             val stream = client.connection.openStream()
             repeat(echoes) { n -> echoOver(stream, "echo-$n".encodeToByteArray()) }
             client.connection.close(QuicError.NoError)
@@ -97,7 +98,11 @@ class CoreQlogBudgetDoorTests {
                     val port = (silent.localAddress as InetSocketAddress).port
                     for (name in attempts) {
                         try {
-                            connectCore(port, options = coreTestOptions.copy(trace = captureInto(directory, name)), timeout = 1.seconds)
+                            connectCore(
+                                port,
+                                options = coreTestOptions.copy(trace = Tracing.Captured(captureInto(directory, name))),
+                                timeout = 1.seconds,
+                            )
                         } catch (timedOut: QuicCloseException) {
                             // The attempt never established, ended at its timeout: the storm this test is about.
                             assertIs<QuicConnectionEnd.HandshakeTimedOut>(timedOut.end)

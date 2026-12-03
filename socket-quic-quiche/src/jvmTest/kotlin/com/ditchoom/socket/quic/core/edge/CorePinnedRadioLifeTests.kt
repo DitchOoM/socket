@@ -13,6 +13,7 @@ import com.ditchoom.socket.NetworkState
 import com.ditchoom.socket.ObservationSequence
 import com.ditchoom.socket.ResolvedAddress
 import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.MigrationPolicy
 import com.ditchoom.socket.quic.NativeSocketRefusal
 import com.ditchoom.socket.quic.NetworkAtClose
@@ -153,7 +154,7 @@ class CorePinnedRadioLifeTests {
                 val radios = FakeRadios()
                 var silent: Silent? = null
                 val client =
-                    pinnedConnect(server.port, pinnedWifi.copy(idleTimeout = 1.seconds), radios.source, jdkLoops) { io ->
+                    pinnedConnect(server.port, pinnedWifi.copy(idleTimeout = IdleTimeout.After(1.seconds)), radios.source, jdkLoops) { io ->
                         Silent(io).also { silent = it }
                     }
                 silent?.dead = true

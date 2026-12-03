@@ -72,7 +72,7 @@ abstract class QuicServerTestSuite {
         QuicOptions(
             alpnProtocols = listOf("test"),
             verifyPeer = false,
-            idleTimeout = 10.seconds,
+            idleTimeout = IdleTimeout.After(10.seconds),
         ).withTraceRing("server-suite")
 
     @Test
@@ -182,7 +182,7 @@ abstract class QuicServerTestSuite {
                     QuicOptions(
                         alpnProtocols = listOf("proto-a", "proto-b"),
                         verifyPeer = false,
-                        idleTimeout = 10.seconds,
+                        idleTimeout = IdleTimeout.After(10.seconds),
                     )
                 withListener(testTlsConfig(), serverOptions) { listener ->
                     val serving =
@@ -221,7 +221,7 @@ abstract class QuicServerTestSuite {
         alpn: String,
         host: String = "localhost",
     ): Pair<String, String> {
-        val clientOptions = QuicOptions(alpnProtocols = listOf(alpn), verifyPeer = false, idleTimeout = 10.seconds)
+        val clientOptions = QuicOptions(alpnProtocols = listOf(alpn), verifyPeer = false, idleTimeout = IdleTimeout.After(10.seconds))
         return withConnection(host, port, clientOptions, timeout = 10.seconds) { connection ->
             pingOn(connection) to connection.handshake.negotiatedAlpn
         }
@@ -263,7 +263,8 @@ abstract class QuicServerTestSuite {
                         }
                     }
 
-                val serverOptions = QuicOptions(alpnProtocols = listOf("shared-port"), verifyPeer = false, idleTimeout = 10.seconds)
+                val serverOptions =
+                    QuicOptions(alpnProtocols = listOf("shared-port"), verifyPeer = false, idleTimeout = IdleTimeout.After(10.seconds))
                 val listener = serveQuic(mux.quic, testTlsConfig(), serverOptions).getOrElse { throw AssertionError("not served: $it") }
                 val serving = launch { listener.handleConnections { it.handleStreams { s -> replyTagged(s, "quic") } } }
                 try {
@@ -311,7 +312,8 @@ abstract class QuicServerTestSuite {
     fun sharedPort_aClientCanRideAPortItDoesNotOwn() =
         runQuicTest {
             wrapTestBody {
-                val options = QuicOptions(alpnProtocols = listOf("client-shared"), verifyPeer = false, idleTimeout = 10.seconds)
+                val options =
+                    QuicOptions(alpnProtocols = listOf("client-shared"), verifyPeer = false, idleTimeout = IdleTimeout.After(10.seconds))
                 withListener(testTlsConfig(), options, host = "127.0.0.1") { listener ->
                     val serving = launch { listener.handleConnections { it.handleStreams { s -> replyTagged(s, "quic") } } }
 
@@ -725,7 +727,7 @@ abstract class QuicServerTestSuite {
                     val clientOptions =
                         QuicOptions(
                             alpnProtocols = listOf("test"),
-                            idleTimeout = 10.seconds,
+                            idleTimeout = IdleTimeout.After(10.seconds),
                             trustedCaCertificatesPem = listOf(localhostCertPem()),
                         )
                     val echoed =
@@ -752,7 +754,7 @@ abstract class QuicServerTestSuite {
                     val clientOptions =
                         QuicOptions(
                             alpnProtocols = listOf("test"),
-                            idleTimeout = 10.seconds,
+                            idleTimeout = IdleTimeout.After(10.seconds),
                             trustedCaCertificatesPem = listOf(unrelatedCaPem()),
                         )
                     try {

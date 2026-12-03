@@ -65,7 +65,7 @@ class QuicImpairedHarnessTests {
         QuicOptions(
             alpnProtocols = listOf("test"),
             verifyPeer = false,
-            idleTimeout = 30.seconds,
+            idleTimeout = IdleTimeout.After(30.seconds),
         )
 
     /** One stream round trip — the assertion these tests are actually about. */

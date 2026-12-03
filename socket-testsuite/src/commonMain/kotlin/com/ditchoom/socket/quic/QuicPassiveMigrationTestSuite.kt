@@ -36,7 +36,7 @@ abstract class QuicPassiveMigrationTestSuite {
         QuicOptions(
             alpnProtocols = listOf("test"),
             verifyPeer = false,
-            idleTimeout = 10.seconds,
+            idleTimeout = IdleTimeout.After(10.seconds),
         ).withTraceRing("passive-migration")
 
     @Test

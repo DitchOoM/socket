@@ -10,6 +10,7 @@ import com.ditchoom.socket.quic.QuicResumption
 import com.ditchoom.socket.quic.QuicSessionTicket
 import com.ditchoom.socket.quic.StandbyLink
 import com.ditchoom.socket.quic.StreamOpenPolicy
+import com.ditchoom.socket.quic.Tracing
 import com.ditchoom.socket.quic.trace.QlogDeclaration
 import com.ditchoom.socket.quic.trace.QuicTraceCapture
 import com.ditchoom.socket.transport.NetworkKind
@@ -116,7 +117,7 @@ class OptionVerdictTests {
         for (declaration in listOf(QlogDeclaration.NotBudgeted, QlogDeclaration.Budgeted)) {
             val trace =
                 QuicTraceCapture(captureFor = { throw AssertionError("a declaration is judged without the factory") }, qlog = declaration)
-            assertHonoured(verdictOn(base.copy(trace = trace), StandbySource.None))
+            assertHonoured(verdictOn(base.copy(trace = Tracing.Captured(trace)), StandbySource.None))
         }
     }
 

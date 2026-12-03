@@ -9,6 +9,7 @@ import com.ditchoom.socket.networkId
 import com.ditchoom.socket.quic.MigrationPolicy
 import com.ditchoom.socket.quic.NetworkMonitorSource
 import com.ditchoom.socket.quic.QuicError
+import com.ditchoom.socket.quic.Tracing
 import com.ditchoom.socket.quic.core.demux.withCoreEchoServer
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
 import com.ditchoom.socket.quic.trace.QuicTraceCapture
@@ -49,7 +50,12 @@ class CoreConnectivityTraceTests {
                         coreTestOptions.copy(
                             networkMonitor = NetworkMonitorSource.Supplied(monitor),
                             migration = MigrationPolicy.Manual,
-                            trace = QuicTraceCapture(sink = { e -> lines += e.toString() }, recordNetworkObservations = true),
+                            trace =
+                                Tracing.Captured(
+                                    QuicTraceCapture(sink = { e ->
+                                        lines += e.toString()
+                                    }, recordNetworkObservations = true),
+                                ),
                         )
                     val client = connectCore(server.port, options = options, factory = BufferFactory.Default)
                     echoOver(client.connection.openStream(), ByteArray(PAYLOAD) { it.toByte() })

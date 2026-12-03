@@ -12,6 +12,7 @@ import com.ditchoom.socket.HostResolver
 import com.ditchoom.socket.NameResolution
 import com.ditchoom.socket.Resolution
 import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.IncomingStreams
 import com.ditchoom.socket.quic.QuicByteStream
 import com.ditchoom.socket.quic.QuicCloseException
@@ -61,7 +62,7 @@ class EarlyDataAlpnAndLimitVirtualTests {
     ) = QuicOptions(
         alpnProtocols = alpn,
         verifyPeer = false,
-        idleTimeout = 30.seconds,
+        idleTimeout = IdleTimeout.After(30.seconds),
         enablePmtuDiscovery = false,
         enableEarlyData = true,
         sessionStore = QuicSessionStore.NotKept,

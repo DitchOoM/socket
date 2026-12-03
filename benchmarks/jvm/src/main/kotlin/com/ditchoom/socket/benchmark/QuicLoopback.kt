@@ -3,6 +3,7 @@ package com.ditchoom.socket.benchmark
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.socket.quic.FlowControl
+import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.IncomingStreams
 import com.ditchoom.socket.quic.JniQuicheApi
 import com.ditchoom.socket.quic.MigrationPolicy
@@ -112,7 +113,7 @@ internal class QuicLoopback : AutoCloseable {
                 alpnProtocols = listOf("bench"),
                 verifyPeer = false,
                 // Longer than any pause JMH takes between iterations of one trial.
-                idleTimeout = 10.minutes,
+                idleTimeout = IdleTimeout.After(10.minutes),
                 migration = MigrationPolicy.Forbidden,
                 flowControl =
                     FlowControl(

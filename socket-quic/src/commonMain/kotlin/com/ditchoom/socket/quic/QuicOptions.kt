@@ -137,8 +137,7 @@ data class FlowControl(
 }
 
 /**
- * Unreliable DATAGRAM frame support (RFC 9221). Present (non-null on [QuicOptions.datagrams])
- * means the endpoint advertises `max_datagram_frame_size` and maintains datagram queues.
+ * The bounds of a connection's RFC 9221 datagram queues, carried by [DatagramSupport.Enabled].
  *
  * Both queues are bounded. A full receive queue drops its **oldest** datagram for the newest, so a
  * slow receiver loses old datagrams rather than growing memory without bound; a full send queue does
@@ -164,6 +163,79 @@ data class DatagramOptions(
         require(recvQueueLen > 0) { "recvQueueLen must be positive" }
         require(sendQueueLen > 0) { "sendQueueLen must be positive" }
     }
+}
+
+/** How long a connection may go without receiving anything before it ends (RFC 9000 §10.1, `max_idle_timeout`). */
+sealed interface IdleTimeout {
+    /** The connection ends after [duration] without receiving a packet. [duration] is positive. */
+    data class After(
+        val duration: Duration,
+    ) : IdleTimeout {
+        init {
+            if (!duration.isPositive()) throw InvalidQuicOptionException(InvalidQuicOption.IdleTimeoutNotPositive(duration))
+        }
+    }
+
+    /** The connection never ends for being idle; the peer's own idle timeout still applies. */
+    data object Never : IdleTimeout
+}
+
+/**
+ * Whether an idle connection sends an ack-eliciting packet (a PING) to reset both peers' idle timers (RFC 9000 §10.1.2),
+ * so it stays alive past [QuicOptions.idleTimeout] with no application traffic.
+ */
+sealed interface KeepAlivePolicy {
+    /** No PING is sent for being idle. */
+    data object Off : KeepAlivePolicy
+
+    /**
+     * A PING after [interval] with nothing sent or received, on the connection's own timer. [interval] is positive and, when
+     * [QuicOptions.idleTimeout] is [IdleTimeout.After], shorter than it.
+     */
+    data class Every(
+        val interval: Duration,
+    ) : KeepAlivePolicy {
+        init {
+            if (!interval.isPositive()) throw InvalidQuicOptionException(InvalidQuicOption.KeepAliveNotPositive(interval))
+        }
+    }
+}
+
+/** The congestion window a connection starts with. */
+sealed interface InitialCongestionWindow {
+    /** The QUIC engine's own initial window. */
+    data object EngineDefault : InitialCongestionWindow
+
+    /** A window of [packets] full-sized packets. [packets] is positive. */
+    data class Packets(
+        val packets: Long,
+    ) : InitialCongestionWindow {
+        init {
+            if (packets <= 0) throw InvalidQuicOptionException(InvalidQuicOption.InitialCongestionWindowNotPositive(packets))
+        }
+    }
+}
+
+/** Whether a connection carries unreliable DATAGRAM frames (RFC 9221). */
+sealed interface DatagramSupport {
+    /** No datagrams: `max_datagram_frame_size` is not advertised and no datagram queue exists. */
+    data object Disabled : DatagramSupport
+
+    /** Datagrams are carried: `max_datagram_frame_size` is advertised and the queues are bounded by [options]. */
+    data class Enabled(
+        val options: DatagramOptions = DatagramOptions(),
+    ) : DatagramSupport
+}
+
+/** Whether a connection's QUIC traffic is recorded for deterministic replay. */
+sealed interface Tracing {
+    /** Nothing is recorded. */
+    data object Off : Tracing
+
+    /** The traffic of each connection is recorded onto the sink [capture] mints for it. */
+    data class Captured(
+        val capture: QuicTraceCapture,
+    ) : Tracing
 }
 
 /**
@@ -195,17 +267,14 @@ data class QuicOptions(
     val congestionControl: CongestionControl = CongestionControl.Bbr2,
     /** Send pacing configuration. */
     val pacing: Pacing = Pacing.Unlimited,
-    /** Connection idle timeout. Zero means no timeout. */
-    val idleTimeout: Duration = 30.seconds,
+    /** How long the connection may go without receiving before it ends. */
+    val idleTimeout: IdleTimeout = IdleTimeout.After(30.seconds),
     /**
-     * Keepalive interval. When set, the endpoint sends an ack-eliciting packet (a PING) after this much
-     * inactivity, resetting both peers' idle timers (RFC 9000 §10.1.2) — so an otherwise-idle connection
-     * stays alive past [idleTimeout] with no application traffic. Reactive: the PING is scheduled on the
-     * connection's own timer inside the driver's event loop, not by polling. Null (the default) disables
-     * keepalive. Must be positive and, when [idleTimeout] is non-zero, strictly less than it (a PING after
-     * the connection already idled out is useless).
+     * Whether an idle connection pings to stay alive. [KeepAlivePolicy.Off] by default. An
+     * [KeepAlivePolicy.Every] interval must be shorter than an [IdleTimeout.After] duration, or construction throws
+     * [InvalidQuicOptionException] with [InvalidQuicOption.KeepAliveNotBelowIdleTimeout].
      */
-    val keepAliveInterval: Duration? = null,
+    val keepAlive: KeepAlivePolicy = KeepAlivePolicy.Off,
     /**
      * Read deadline policy for every stream this connection opens or accepts (the stream's `readPolicy`,
      * which a read that names no policy uses). Defaults to
@@ -217,16 +286,16 @@ data class QuicOptions(
      * irregular intervals and the stream has no natural "response" to bound a read by. Under the
      * `false` default such a stream's `read()` throws
      * [kotlinx.coroutines.TimeoutCancellationException] after 15 seconds of *stream-level* silence —
-     * even while the connection itself is perfectly healthy. [idleTimeout] and [keepAliveInterval]
+     * even while the connection itself is perfectly healthy. [idleTimeout] and [keepAlive]
      * govern the QUIC *connection*'s idle timer, which a keepalive PING resets indefinitely, but
      * neither one touches this per-stream read bound: a PING carries no stream data, so it never
      * counts as activity on any individual stream. The visible symptom is a connection that tears
      * itself down and redials on a fixed ~15s cadence regardless of [idleTimeout] /
-     * [keepAliveInterval] — indistinguishable, from the outside, from the connection idle-timing out
+     * [keepAlive] — indistinguishable, from the outside, from the connection idle-timing out
      * early.
      *
      * `true` switches every stream's *read* policy to "wait forever" instead, delegating liveness
-     * entirely to the connection's own [idleTimeout] / [keepAliveInterval]. The *write* deadline is
+     * entirely to the connection's own [idleTimeout] / [keepAlive]. The *write* deadline is
      * unaffected either way — still bounded to 15 seconds per call, matching the precedent already
      * set by the WebTransport streams (`socket-http3`): a write that cannot drain (the peer stopped
      * reading, flow control never reopens) is a real condition worth surfacing as an error, unlike a
@@ -259,8 +328,8 @@ data class QuicOptions(
     val closeLinger: QuicCloseLinger = QuicCloseLinger.Default,
     /** Maximum UDP payload size (bytes). Must be >= 1200 per RFC 9000. */
     val maxUdpPayloadSize: Int = 1350,
-    /** Initial congestion window in packets. Null uses quiche default. */
-    val initialCongestionWindowPackets: Long? = null,
+    /** The congestion window a connection starts with. */
+    val initialCongestionWindow: InitialCongestionWindow = InitialCongestionWindow.EngineDefault,
     /**
      * Whether — and by whom — this connection's local path may move (RFC 9000 §9). Defaults to
      * [MigrationPolicy.Automatic], because surviving a network change is the reason to run QUIC over TCP.
@@ -391,23 +460,15 @@ data class QuicOptions(
     val enableEarlyData: Boolean = false,
     /** Enable GREASE (Generate Random Extensions And Sustain Extensibility). */
     val enableGrease: Boolean = true,
+    /** Whether the connection carries unreliable datagrams (RFC 9221). [DatagramSupport.Disabled] by default. */
+    val datagrams: DatagramSupport = DatagramSupport.Disabled,
     /**
-     * Unreliable DATAGRAM frame support (RFC 9221). Null (the default) leaves datagrams disabled,
-     * so the connection carries none. Set a
-     * [DatagramOptions] to advertise `max_datagram_frame_size` and enable the datagram queues.
+     * Deterministic-replay trace capture (RFC_DETERMINISTIC_SIMULATION.md §5). [Tracing.Off] by default. With
+     * [Tracing.Captured] each connection's QUIC traffic — and, with [QuicTraceCapture.recordNetworkObservations], the
+     * connectivity stream [networkMonitor] resolves — is recorded onto the sink its capture mints, for replay through the
+     * sim harness.
      */
-    val datagrams: DatagramOptions? = null,
-    /**
-     * Opt-in deterministic-replay trace capture (RFC_DETERMINISTIC_SIMULATION.md §5). Null (the
-     * default) disables capture and is byte-identical to the pre-capture path. Set a
-     * [QuicTraceCapture] to record this connection's (or server's) QUIC traffic — and, with
-     * [QuicTraceCapture.recordNetworkObservations], the connectivity stream [networkMonitor] resolves —
-     * onto the supplied
-     * [com.ditchoom.socket.testkit.trace.TraceSink] for later replay through the sim harness. Capture
-     * errors stay typed: the recorder emits the throwable/`QuicError` class name, never a bare
-     * string (see `QuicTraceRecorder`).
-     */
-    val trace: QuicTraceCapture? = null,
+    val trace: Tracing = Tracing.Off,
     /**
      * **Client-side**: the session this connection offers — [QuicResumption.None] for none of the
      * app's own (the connection then offers one [sessionStore] kept), or a ticket an earlier connection received,
@@ -459,16 +520,27 @@ data class QuicOptions(
 ) {
     init {
         require(alpnProtocols.isNotEmpty()) { "QUIC requires at least one ALPN protocol" }
-        require(!idleTimeout.isNegative()) { "idleTimeout must be non-negative" }
-        keepAliveInterval?.let { ka ->
-            require(ka.isPositive()) { "keepAliveInterval must be positive" }
-            require(idleTimeout == Duration.ZERO || ka < idleTimeout) {
-                "keepAliveInterval ($ka) must be less than idleTimeout ($idleTimeout)"
-            }
-        }
+        keepAliveWithin(keepAlive, idleTimeout)
         require(maxUdpPayloadSize >= 1200) { "maxUdpPayloadSize must be >= 1200 per RFC 9000" }
-        require(initialCongestionWindowPackets == null || initialCongestionWindowPackets > 0) {
-            "initialCongestionWindowPackets must be positive"
-        }
+    }
+}
+
+/** Throws [InvalidQuicOptionException] when [keepAlive] would ping no sooner than [idleTimeout] ends the connection. */
+private fun keepAliveWithin(
+    keepAlive: KeepAlivePolicy,
+    idleTimeout: IdleTimeout,
+) {
+    when (keepAlive) {
+        is KeepAlivePolicy.Off -> Unit
+        is KeepAlivePolicy.Every ->
+            when (idleTimeout) {
+                is IdleTimeout.Never -> Unit
+                is IdleTimeout.After ->
+                    if (keepAlive.interval >= idleTimeout.duration) {
+                        throw InvalidQuicOptionException(
+                            InvalidQuicOption.KeepAliveNotBelowIdleTimeout(keepAlive.interval, idleTimeout.duration),
+                        )
+                    }
+            }
     }
 }

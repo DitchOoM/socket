@@ -61,7 +61,7 @@ class QuicHarnessIntegrationTests {
             // trust and gracefully SKIPs below rather than failing the build.
             trustedCaCertificatesPem =
                 if (applePinnedTrust) listOfNotNull(QuicHarnessConfig.caCertPem) else emptyList(),
-            idleTimeout = 10.seconds,
+            idleTimeout = IdleTimeout.After(10.seconds),
         )
 
     // Apple connects via the SAN-matching DNS name "localhost" (valid.crt has
@@ -178,7 +178,7 @@ class QuicHarnessIntegrationTests {
 
     /** Same connect-or-skip contract as [withHarness], with datagrams enabled. The harness peer echoes datagrams. */
     private suspend fun withHarnessDatagrams(block: suspend (QuicConnection) -> Unit) =
-        runAgainstHarness(quicOptions.copy(datagrams = DatagramOptions()), block)
+        runAgainstHarness(quicOptions.copy(datagrams = DatagramSupport.Enabled()), block)
 
     private suspend fun runAgainstHarness(
         options: QuicOptions,

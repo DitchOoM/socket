@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.socket.quic.InitialCongestionWindow
 import com.ditchoom.socket.quic.QuicCloseException
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicOptions
@@ -63,8 +64,14 @@ class CoreDatagramSizeTests {
     @Test
     fun aProbedEndpointsFirstWindowIsTwelveDatagramsUnlessTheOptionsNameOne() {
         val plain = QuicOptions(alpnProtocols = listOf("test"))
-        assertEquals(12L, plain.sizedBy(DatagramSize.Probed).initialCongestionWindowPackets)
-        assertEquals(40L, plain.copy(initialCongestionWindowPackets = 40L).sizedBy(DatagramSize.Probed).initialCongestionWindowPackets)
+        assertEquals<InitialCongestionWindow>(
+            InitialCongestionWindow.Packets(12L),
+            plain.sizedBy(DatagramSize.Probed).initialCongestionWindow,
+        )
+        assertEquals<InitialCongestionWindow>(
+            InitialCongestionWindow.Packets(40L),
+            plain.copy(initialCongestionWindow = InitialCongestionWindow.Packets(40L)).sizedBy(DatagramSize.Probed).initialCongestionWindow,
+        )
     }
 
     @Test

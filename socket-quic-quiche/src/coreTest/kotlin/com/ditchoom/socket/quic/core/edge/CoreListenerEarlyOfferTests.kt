@@ -8,6 +8,7 @@ import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.socket.quic.HandshakeHoldApi
+import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.MigrationPolicy
 import com.ditchoom.socket.quic.QuicByteStream
 import com.ditchoom.socket.quic.QuicError
@@ -55,7 +56,12 @@ class CoreListenerEarlyOfferTests {
     fun closeLoops() = loops.close()
 
     private val clientOptions =
-        QuicOptions(alpnProtocols = listOf(PROTOCOL), verifyPeer = false, idleTimeout = 10.seconds, migration = MigrationPolicy.Manual)
+        QuicOptions(
+            alpnProtocols = listOf(PROTOCOL),
+            verifyPeer = false,
+            idleTimeout = IdleTimeout.After(10.seconds),
+            migration = MigrationPolicy.Manual,
+        )
 
     @Test
     fun handleConnectionsHandsOverAnEarlyConnectionBeforeItsHandshakeCompletes() =

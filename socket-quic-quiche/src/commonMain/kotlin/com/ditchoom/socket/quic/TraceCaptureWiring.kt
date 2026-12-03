@@ -13,16 +13,19 @@ import kotlinx.coroutines.CoroutineScope
  */
 
 /**
- * Build the opt-in [QuicTraceRecorder] for [quicOptions], or `null` when capture is off. The
+ * The [QuicTraceRecorder] [quicOptions] ask for, or [TraceCapture.Off] when capture is off. The
  * recorder reads one monotonic clock, so every trace timestamp shares it.
  */
 internal fun traceRecorderFor(quicOptions: QuicOptions): TraceCapture =
-    quicOptions.trace?.let {
-        val connection = it.captureFor()
-        // The sink is application code: it is called off the transport's threads, never on a loop.
-        val sink = OffLoopTraceSink(connection.sink)
-        TraceCapture.On(QuicTraceRecorder(sink), connection.qlog, connection.trafficSecrets)
-    } ?: TraceCapture.Off
+    when (val trace = quicOptions.trace) {
+        is Tracing.Off -> TraceCapture.Off
+        is Tracing.Captured -> {
+            val connection = trace.capture.captureFor()
+            // The sink is application code: it is called off the transport's threads, never on a loop.
+            val sink = OffLoopTraceSink(connection.sink)
+            TraceCapture.On(QuicTraceRecorder(sink), connection.qlog, connection.trafficSecrets)
+        }
+    }
 
 /**
  * Client-side connectivity tap (RFC §5.1): when the capture opt-in asked for network observations,
@@ -43,6 +46,8 @@ internal fun wireClientConnectivityTap(
     scope: CoroutineScope,
     monitor: NetworkMonitor,
 ) {
-    if (quicOptions.trace?.recordNetworkObservations != true) return
-    capture.record { it.observe(monitor, scope) }
+    when (val trace = quicOptions.trace) {
+        is Tracing.Off -> Unit
+        is Tracing.Captured -> if (trace.capture.recordNetworkObservations) capture.record { it.observe(monitor, scope) }
+    }
 }

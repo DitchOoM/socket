@@ -67,7 +67,7 @@ abstract class ServerCertVerifierTestSuite {
 
     protected open suspend fun wrapTestBody(block: suspend () -> Unit): Unit = block()
 
-    private fun options() = QuicOptions(alpnProtocols = listOf("test"), verifyPeer = false, idleTimeout = 10.seconds)
+    private fun options() = QuicOptions(alpnProtocols = listOf("test"), verifyPeer = false, idleTimeout = IdleTimeout.After(10.seconds))
 
     @Test
     fun theVerifierSeesTheWholeChainLeafFirst() =

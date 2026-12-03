@@ -5,6 +5,7 @@ import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicListener
 import com.ditchoom.socket.quic.QuicOptions
@@ -20,7 +21,7 @@ import kotlin.time.Duration.Companion.seconds
 
 /** The server and client options and certificates the QUIC-family scenarios share. */
 internal object QuicFixtures {
-    val options = QuicOptions(alpnProtocols = listOf("main-like"), verifyPeer = false, idleTimeout = 10.seconds)
+    val options = QuicOptions(alpnProtocols = listOf("main-like"), verifyPeer = false, idleTimeout = IdleTimeout.After(10.seconds))
 
     fun tlsConfig() = QuicTlsConfig(certChainPath = resourcePath("certs/cert.crt"), privKeyPath = resourcePath("certs/cert.key"))
 

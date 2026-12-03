@@ -7,9 +7,10 @@ import com.ditchoom.socket.CertificateHashPinningFailure
 import com.ditchoom.socket.IpFamily
 import com.ditchoom.socket.ResolvedAddress
 import com.ditchoom.socket.TransportConfig
-import com.ditchoom.socket.quic.DatagramOptions
 import com.ditchoom.socket.quic.DatagramSend
+import com.ditchoom.socket.quic.DatagramSupport
 import com.ditchoom.socket.quic.FlowControl
+import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.IncomingStreams
 import com.ditchoom.socket.quic.MigrationPolicy
 import com.ditchoom.socket.quic.QuicAbortCodes
@@ -352,10 +353,13 @@ class CoreEntryTests {
                 assertIs<DatagramSend.NotSent.Unavailable.NotNegotiated>(client.datagrams.send(bytes(payload(16))))
                 client.close(QuicCloseChoice.Immediate())
             }
-            val withDatagrams = serverOptions.copy(datagrams = DatagramOptions())
+            val withDatagrams = serverOptions.copy(datagrams = DatagramSupport.Enabled())
             serving(withDatagrams) { listener ->
                 val client =
-                    connect(listener.port, clientOptions.copy(datagrams = DatagramOptions())).getOrElse { throw AssertionError("$it") }
+                    connect(
+                        listener.port,
+                        clientOptions.copy(datagrams = DatagramSupport.Enabled()),
+                    ).getOrElse { throw AssertionError("$it") }
                 assertIs<DatagramSend.Sent>(client.datagrams.send(bytes(payload(16))))
                 client.close(QuicCloseChoice.Immediate())
             }
@@ -486,7 +490,7 @@ class CoreEntryTests {
         const val ALERT_NO_APPLICATION_PROTOCOL = 120
         const val ALERT_BAD_CERTIFICATE = 42
         val WAIT = 10.seconds
-        val clientOptions = QuicOptions(alpnProtocols = listOf("test"), verifyPeer = false, idleTimeout = 10.seconds)
+        val clientOptions = QuicOptions(alpnProtocols = listOf("test"), verifyPeer = false, idleTimeout = IdleTimeout.After(10.seconds))
         val serverOptions = clientOptions
     }
 }

@@ -35,10 +35,10 @@ abstract class QuicDatagramTestSuite {
 
     /** Datagrams disabled — the default. */
     private val noDgramOptions =
-        QuicOptions(alpnProtocols = listOf("test"), verifyPeer = false, idleTimeout = 10.seconds)
+        QuicOptions(alpnProtocols = listOf("test"), verifyPeer = false, idleTimeout = IdleTimeout.After(10.seconds))
 
     /** Datagrams enabled on both ends. */
-    private val dgramOptions = noDgramOptions.copy(datagrams = DatagramOptions())
+    private val dgramOptions = noDgramOptions.copy(datagrams = DatagramSupport.Enabled())
 
     @Test
     fun datagramRoundTrip() =

@@ -6,6 +6,7 @@ import com.ditchoom.socket.NetworkMonitor
 import com.ditchoom.socket.NumericAddress
 import com.ditchoom.socket.ParsedAddress
 import com.ditchoom.socket.ownerOf
+import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.MigrationPolicy
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.RouteSource
@@ -75,7 +76,10 @@ internal fun silenceOf(
 
 /** How far a client's awaiting-peer probe backs off: to its idle timeout, or [PROBE_CAP_UNBOUNDED_IDLE] with none. */
 internal fun probeCapOf(options: QuicOptions): Span =
-    Span(if (options.idleTimeout.isPositive()) options.idleTimeout.inWholeNanoseconds else PROBE_CAP_UNBOUNDED_IDLE)
+    when (val idle = options.idleTimeout) {
+        is IdleTimeout.After -> Span(idle.duration.inWholeNanoseconds)
+        is IdleTimeout.Never -> Span(PROBE_CAP_UNBOUNDED_IDLE)
+    }
 
 /** The awaiting-peer probe's longest wait on a connection with no idle timeout: 60 s. */
 internal const val PROBE_CAP_UNBOUNDED_IDLE = 60_000_000_000L

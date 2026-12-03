@@ -5,6 +5,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.quic.DatagramOptions
 import com.ditchoom.socket.quic.DatagramSend
+import com.ditchoom.socket.quic.DatagramSupport
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.ready.NetStack
@@ -97,7 +98,7 @@ class CoreDatagramFlowTests {
     ) = recordedBlocking {
         withDescriptorsAbove127 {
             skipOnMissingNativeLib(CoreDatagramFlowTests::class) {
-                val options = coreTestOptions.copy(datagrams = DatagramOptions(sendQueueLen = DEPTH))
+                val options = coreTestOptions.copy(datagrams = DatagramSupport.Enabled(DatagramOptions(sendQueueLen = DEPTH)))
                 withCoreServer(options = options, onConnection = { drain(it) }) { server ->
                     val client = connectCore(server.port, loops = loops, api = api, options = options)
                     val channel = client.connection.coreDatagrams

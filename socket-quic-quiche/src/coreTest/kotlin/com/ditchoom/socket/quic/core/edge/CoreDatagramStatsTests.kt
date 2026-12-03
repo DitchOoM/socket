@@ -9,6 +9,7 @@ import com.ditchoom.buffer.flow.ExperimentalDatagramApi
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.quic.DatagramOptions
 import com.ditchoom.socket.quic.DatagramRefusal
+import com.ditchoom.socket.quic.DatagramSupport
 import com.ditchoom.socket.quic.QuicConnectionStats
 import com.ditchoom.socket.quic.QuicDatagramRefused
 import com.ditchoom.socket.quic.QuicError
@@ -66,7 +67,7 @@ class CoreDatagramStatsTests {
     @Test
     fun aBurstWhileTheConnectionIsBusyIsTakenUpToTheWholeSendQueue() =
         recordedBlocking {
-            val options = coreTestOptions.copy(datagrams = DatagramOptions(sendQueueLen = SEND_QUEUE))
+            val options = coreTestOptions.copy(datagrams = DatagramSupport.Enabled(DatagramOptions(sendQueueLen = SEND_QUEUE)))
             val stall = AtomicReference<Stall>(Stall.Off)
             val serverSide = CompletableDeferred<CoreConnection>()
             withCoreServer(options = options, onConnection = { serverSide.complete(it) }) { server ->
@@ -110,7 +111,10 @@ class CoreDatagramStatsTests {
     @Test
     fun aSenderThatOverrunsItsQueueAndASlowReceiverAreCountedInTheirStats() =
         recordedBlocking {
-            val options = coreTestOptions.copy(datagrams = DatagramOptions(recvQueueLen = RECV_QUEUE, sendQueueLen = SEND_QUEUE))
+            val options =
+                coreTestOptions.copy(
+                    datagrams = DatagramSupport.Enabled(DatagramOptions(recvQueueLen = RECV_QUEUE, sendQueueLen = SEND_QUEUE)),
+                )
             val acks = AtomicReference<Acks>(Acks.Flowing)
             val serverSide = CompletableDeferred<CoreConnection>()
             val everythingArrived = CompletableDeferred<Unit>()

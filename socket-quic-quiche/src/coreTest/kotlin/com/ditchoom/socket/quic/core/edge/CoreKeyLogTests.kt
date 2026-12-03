@@ -2,6 +2,7 @@ package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.socket.quic.NssKeyLog
 import com.ditchoom.socket.quic.QuicError
+import com.ditchoom.socket.quic.Tracing
 import com.ditchoom.socket.quic.core.demux.withCoreEchoServer
 import com.ditchoom.socket.quic.core.testing.filesByName
 import com.ditchoom.socket.quic.core.testing.scratchDirectory
@@ -49,7 +50,10 @@ class CoreKeyLogTests {
 
     /** One client connection to a core server that echoes [PAYLOAD]; both connections are freed when this returns. */
     private suspend fun echoOnce(capture: QuicConnectionCapture): String {
-        val options = coreTestOptions.copy(trace = QuicTraceCapture(captureFor = { capture }, qlog = QlogDeclaration.NotBudgeted))
+        val options =
+            coreTestOptions.copy(
+                trace = Tracing.Captured(QuicTraceCapture(captureFor = { capture }, qlog = QlogDeclaration.NotBudgeted)),
+            )
         val accepted = CompletableDeferred<CoreConnection>()
         var reply = ""
         withCoreEchoServer(onAccepted = { accepted.complete(it) }) { server ->

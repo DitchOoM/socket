@@ -9,6 +9,8 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.quic.DatagramOptions
 import com.ditchoom.socket.quic.DatagramReceive
 import com.ditchoom.socket.quic.DatagramSend
+import com.ditchoom.socket.quic.DatagramSupport
+import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.QuicConnectionStats
 import com.ditchoom.socket.quic.QuicDatagramBatch
 import com.ditchoom.socket.quic.QuicError
@@ -47,9 +49,9 @@ class DatagramCreditPullTests {
         QuicOptions(
             alpnProtocols = listOf("test"),
             verifyPeer = false,
-            idleTimeout = 30.seconds,
+            idleTimeout = IdleTimeout.After(30.seconds),
             enablePmtuDiscovery = false,
-            datagrams = DatagramOptions(recvQueueLen = recvQueueLen, sendQueueLen = SEND_QUEUE),
+            datagrams = DatagramSupport.Enabled(DatagramOptions(recvQueueLen = recvQueueLen, sendQueueLen = SEND_QUEUE)),
         )
 
     @Test

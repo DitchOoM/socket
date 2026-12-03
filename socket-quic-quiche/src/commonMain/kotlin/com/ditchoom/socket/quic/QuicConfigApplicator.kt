@@ -141,7 +141,7 @@ internal fun applyQuicOptions(
     role: QuicRole,
 ) {
     // Transport
-    calls.setMaxIdleTimeout(options.idleTimeout.inWholeMilliseconds)
+    calls.setMaxIdleTimeout(quicheIdleTimeoutMillis(options.idleTimeout))
     calls.setMaxRecvUdpPayloadSize(options.maxUdpPayloadSize.toLong())
     calls.setMaxSendUdpPayloadSize(options.maxUdpPayloadSize.toLong())
 
@@ -188,7 +188,10 @@ internal fun applyQuicOptions(
         is CongestionControl.Cubic -> calls.enableHystart(cc.enableHystart)
         is CongestionControl.Reno, is CongestionControl.Bbr2 -> {}
     }
-    options.initialCongestionWindowPackets?.let { calls.setInitialCongestionWindowPackets(it) }
+    when (val window = options.initialCongestionWindow) {
+        is InitialCongestionWindow.EngineDefault -> Unit
+        is InitialCongestionWindow.Packets -> calls.setInitialCongestionWindowPackets(window.packets)
+    }
 
     // Pacing
     when (val pacing = options.pacing) {
@@ -205,7 +208,11 @@ internal fun applyQuicOptions(
     calls.grease(options.enableGrease)
 
     // Unreliable datagrams (RFC 9221) — only when explicitly enabled.
-    options.datagrams?.let { calls.enableDgram(it.recvQueueLen.toLong(), it.sendQueueLen.toLong()) }
+    when (val datagrams = options.datagrams) {
+        is DatagramSupport.Disabled -> Unit
+        is DatagramSupport.Enabled ->
+            calls.enableDgram(datagrams.options.recvQueueLen.toLong(), datagrams.options.sendQueueLen.toLong())
+    }
 
     if (trafficSecretsNameable(options)) calls.logKeys()
 }
@@ -215,11 +222,21 @@ internal fun applyQuicOptions(
  * `QUIC_KEYLOG_DIR` environment. Only then does its config carry quiche's key-log callback.
  */
 internal fun trafficSecretsNameable(options: QuicOptions): Boolean =
-    options.trace != null ||
-        when (keyLogDirectory()) {
-            EnvironmentSetting.Unset -> false
-            is EnvironmentSetting.Value -> true
-        }
+    when (options.trace) {
+        is Tracing.Captured -> true
+        is Tracing.Off ->
+            when (keyLogDirectory()) {
+                EnvironmentSetting.Unset -> false
+                is EnvironmentSetting.Value -> true
+            }
+    }
+
+/** quiche's `max_idle_timeout` in milliseconds for [idleTimeout], where 0 is quiche's "no idle timeout". */
+internal fun quicheIdleTimeoutMillis(idleTimeout: IdleTimeout): Long =
+    when (idleTimeout) {
+        is IdleTimeout.After -> idleTimeout.duration.inWholeMilliseconds
+        is IdleTimeout.Never -> 0L
+    }
 
 /** The per-call deadline of a request/response-shaped stream (`QuicOptions.persistentStreams = false`). */
 internal val DEFAULT_STREAM_DEADLINE: Duration = 15.seconds

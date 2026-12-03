@@ -16,6 +16,7 @@ import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.ServerSocket
 import com.ditchoom.socket.allocate
 import com.ditchoom.socket.connect
+import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.IncomingStreams
 import com.ditchoom.socket.quic.MigrationPolicy
 import com.ditchoom.socket.quic.QuicIncomingStream
@@ -225,7 +226,7 @@ class MainActivity : Activity() {
             QuicOptions(
                 alpnProtocols = listOf("bench"),
                 verifyPeer = false,
-                idleTimeout = 30.seconds,
+                idleTimeout = IdleTimeout.After(30.seconds),
                 migration = MigrationPolicy.Forbidden,
                 incomingStreams = IncomingStreams.Accept(bidirectional = QuicStreamLimit(1_000u)),
             )

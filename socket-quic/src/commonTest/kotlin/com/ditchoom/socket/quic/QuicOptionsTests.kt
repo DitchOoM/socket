@@ -2,8 +2,11 @@ package com.ditchoom.socket.quic
 
 import com.ditchoom.socket.NetworkMonitor
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
 
 class QuicOptionsTests {
@@ -58,17 +61,71 @@ class QuicOptionsTests {
     }
 
     @Test
-    fun negativeIdleTimeout_throws() {
-        assertFailsWith<IllegalArgumentException> {
-            QuicOptions(alpnProtocols = listOf("h3"), idleTimeout = (-1).seconds)
+    fun aNonPositiveIdleTimeoutIsRefusedWithItsDuration() {
+        for (duration in listOf((-1).seconds, Duration.ZERO)) {
+            val refused = assertFailsWith<InvalidQuicOptionException> { IdleTimeout.After(duration) }
+            assertEquals<InvalidQuicOption>(InvalidQuicOption.IdleTimeoutNotPositive(duration), refused.reason)
         }
     }
 
     @Test
-    fun zeroIdleTimeout_succeeds() {
-        // Zero means no timeout (RFC 9000 §10.1)
-        val options = QuicOptions(alpnProtocols = listOf("h3"), idleTimeout = 0.seconds)
-        kotlin.test.assertEquals(0.seconds, options.idleTimeout)
+    fun theIdleTimeoutDefaultsToThirtySecondsAndNeverIsItsOwnCase() {
+        assertEquals<IdleTimeout>(IdleTimeout.After(30.seconds), QuicOptions(alpnProtocols = listOf("h3")).idleTimeout)
+        assertEquals<IdleTimeout>(IdleTimeout.Never, QuicOptions(alpnProtocols = listOf("h3"), idleTimeout = IdleTimeout.Never).idleTimeout)
+    }
+
+    @Test
+    fun aNonPositiveKeepAliveIsRefusedWithItsInterval() {
+        for (interval in listOf((-1).seconds, Duration.ZERO)) {
+            val refused = assertFailsWith<InvalidQuicOptionException> { KeepAlivePolicy.Every(interval) }
+            assertEquals<InvalidQuicOption>(InvalidQuicOption.KeepAliveNotPositive(interval), refused.reason)
+        }
+    }
+
+    @Test
+    fun aKeepAliveNoShorterThanABoundedIdleTimeoutIsRefusedWithBoth() {
+        for (interval in listOf(10.seconds, 11.seconds)) {
+            val refused =
+                assertFailsWith<InvalidQuicOptionException> {
+                    QuicOptions(
+                        alpnProtocols = listOf("h3"),
+                        idleTimeout = IdleTimeout.After(10.seconds),
+                        keepAlive = KeepAlivePolicy.Every(interval),
+                    )
+                }
+            assertEquals<InvalidQuicOption>(InvalidQuicOption.KeepAliveNotBelowIdleTimeout(interval, 10.seconds), refused.reason)
+        }
+    }
+
+    @Test
+    fun anyKeepAliveBeatsAnIdleTimeoutThatNeverFires() {
+        val options =
+            QuicOptions(alpnProtocols = listOf("h3"), idleTimeout = IdleTimeout.Never, keepAlive = KeepAlivePolicy.Every(1.hours))
+        assertEquals<KeepAlivePolicy>(KeepAlivePolicy.Every(1.hours), options.keepAlive)
+        assertEquals<KeepAlivePolicy>(KeepAlivePolicy.Off, QuicOptions(alpnProtocols = listOf("h3")).keepAlive)
+    }
+
+    @Test
+    fun aNonPositiveInitialCongestionWindowIsRefusedWithItsPackets() {
+        for (packets in listOf(-1L, 0L)) {
+            val refused = assertFailsWith<InvalidQuicOptionException> { InitialCongestionWindow.Packets(packets) }
+            assertEquals<InvalidQuicOption>(InvalidQuicOption.InitialCongestionWindowNotPositive(packets), refused.reason)
+        }
+        assertEquals<InitialCongestionWindow>(
+            InitialCongestionWindow.EngineDefault,
+            QuicOptions(alpnProtocols = listOf("h3")).initialCongestionWindow,
+        )
+    }
+
+    @Test
+    fun datagramsAndTracingAreOffByDefault() {
+        val options = QuicOptions(alpnProtocols = listOf("h3"))
+        assertEquals<DatagramSupport>(DatagramSupport.Disabled, options.datagrams)
+        assertEquals<Tracing>(Tracing.Off, options.trace)
+        assertEquals<DatagramSupport>(
+            DatagramSupport.Enabled(DatagramOptions()),
+            options.copy(datagrams = DatagramSupport.Enabled()).datagrams,
+        )
     }
 
     @Test
@@ -108,13 +165,13 @@ class QuicOptionsTests {
                 networkMonitor = NetworkMonitorSource.Supplied(NetworkMonitor.AlwaysAvailable),
                 verifyPeer = false,
             )
-        val copy = original.copy(idleTimeout = 60.seconds)
+        val copy = original.copy(idleTimeout = IdleTimeout.After(60.seconds))
         kotlin.test.assertEquals(5_000_000, copy.flowControl.initialMaxData)
         kotlin.test.assertEquals(1400, copy.maxUdpPayloadSize)
         kotlin.test.assertEquals(MigrationPolicy.Forbidden, copy.migration)
         kotlin.test.assertEquals(NetworkMonitorSource.Supplied(NetworkMonitor.AlwaysAvailable), copy.networkMonitor)
         kotlin.test.assertFalse(copy.verifyPeer)
-        kotlin.test.assertEquals(60.seconds, copy.idleTimeout)
+        kotlin.test.assertEquals<IdleTimeout>(IdleTimeout.After(60.seconds), copy.idleTimeout)
     }
 
     @Test

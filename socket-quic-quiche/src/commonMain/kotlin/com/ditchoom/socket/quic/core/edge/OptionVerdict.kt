@@ -5,6 +5,7 @@ import com.ditchoom.socket.quic.CongestionControl
 import com.ditchoom.socket.quic.DatagramMaxAge
 import com.ditchoom.socket.quic.DatagramOptions
 import com.ditchoom.socket.quic.DatagramOverflow
+import com.ditchoom.socket.quic.DatagramSupport
 import com.ditchoom.socket.quic.HandshakePacing
 import com.ditchoom.socket.quic.HandshakePolicy
 import com.ditchoom.socket.quic.IncomingStreams
@@ -18,6 +19,7 @@ import com.ditchoom.socket.quic.QuicResumption
 import com.ditchoom.socket.quic.QuicSessionStore
 import com.ditchoom.socket.quic.StandbyLink
 import com.ditchoom.socket.quic.StreamOpenPolicy
+import com.ditchoom.socket.quic.Tracing
 import com.ditchoom.socket.quic.UdpBatching
 import com.ditchoom.socket.quic.core.conn.MIN_SEND_DEPTH
 import com.ditchoom.socket.quic.trace.QlogDeclaration
@@ -120,10 +122,12 @@ private fun transportVerdict(options: QuicOptions): OptionVerdict {
     when (options.closeLinger) {
         is QuicCloseLinger.Immediate, is QuicCloseLinger.UntilPeerDone, is QuicCloseLinger.UntilAcknowledged -> Unit
     }
-    options.trace?.let { trace ->
-        when (trace.qlog) {
-            is QlogDeclaration.NotBudgeted, is QlogDeclaration.Budgeted -> Unit
-        }
+    when (val trace = options.trace) {
+        is Tracing.Off -> Unit
+        is Tracing.Captured ->
+            when (trace.capture.qlog) {
+                is QlogDeclaration.NotBudgeted, is QlogDeclaration.Budgeted -> Unit
+            }
     }
     when (options.networkMonitor) {
         is NetworkMonitorSource.ProcessDefault, is NetworkMonitorSource.Supplied -> Unit
@@ -146,7 +150,10 @@ private fun transportVerdict(options: QuicOptions): OptionVerdict {
     when (options.incomingStreams) {
         is IncomingStreams.ByRole, is IncomingStreams.Refuse, is IncomingStreams.Accept -> Unit
     }
-    return options.datagrams?.let { datagramVerdict(it) } ?: OptionVerdict.Honoured
+    return when (val datagrams = options.datagrams) {
+        is DatagramSupport.Disabled -> OptionVerdict.Honoured
+        is DatagramSupport.Enabled -> datagramVerdict(datagrams.options)
+    }
 }
 
 /**

@@ -5,6 +5,7 @@ import com.ditchoom.socket.IpFamily
 import com.ditchoom.socket.ResolvedAddress
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.quic.HandshakePolicy
+import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.QuicConnect
 import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicEndpoint
@@ -50,7 +51,7 @@ class CoreConnectTimeoutTests {
                 val failed = assertIs<QuicConnect.Failed>(connect, "a connect its timeout cut short answered $connect")
                 assertIs<QuicConnectionEnd.HandshakeTimedOut>(failed.end, "ended ${failed.end}")
                 assertFalse(ran, "the block ran for a handshake that never completed")
-                assertTrue(took < options.idleTimeout, "the connect's timeout of $TIMEOUT held it $took")
+                assertTrue(took < IDLE, "the connect's timeout of $TIMEOUT held it $took")
             }
         }
 
@@ -60,10 +61,10 @@ class CoreConnectTimeoutTests {
             silentPeer { port ->
                 val started = TimeSource.Monotonic.markNow()
                 val bounded = options.copy(handshakePolicy = HandshakePolicy.Bounded(TIMEOUT))
-                val connect = connectQuicOnCore(peerOn(port), bounded, TransportConfig(), options.idleTimeout)
+                val connect = connectQuicOnCore(peerOn(port), bounded, TransportConfig(), IDLE)
                 val took = started.elapsedNow()
                 assertIs<QuicConnectionEnd.HandshakeTimedOut>(assertIs<QuicConnect.Failed>(connect, "$connect").end)
-                assertTrue(took < options.idleTimeout, "the policy's bound of $TIMEOUT held the connect $took")
+                assertTrue(took < IDLE, "the policy's bound of $TIMEOUT held the connect $took")
             }
         }
 
@@ -71,7 +72,7 @@ class CoreConnectTimeoutTests {
     fun aTimeoutBeyondTheClocksRangeNeverEndsAHandshake() =
         recordedBlocking {
             silentPeer { port ->
-                val unbounded = options.copy(handshakePolicy = HandshakePolicy.UntilClosed, idleTimeout = 60.seconds)
+                val unbounded = options.copy(handshakePolicy = HandshakePolicy.UntilClosed, idleTimeout = IdleTimeout.After(60.seconds))
                 for (beyond in listOf(Int.MAX_VALUE.days, Long.MAX_VALUE.nanoseconds)) {
                     // Only the caller's own bound ends this connect: the handshake's never falls due.
                     val connect = withTimeoutOrNull(TIMEOUT) { connectQuicOnCore(peerOn(port), unbounded, TransportConfig(), beyond) }
@@ -131,6 +132,7 @@ class CoreConnectTimeoutTests {
     private companion object {
         const val LOOPBACK = "127.0.0.1"
         val TIMEOUT = 700.milliseconds
-        val options = QuicOptions(alpnProtocols = listOf("test"), verifyPeer = false, idleTimeout = 10.seconds)
+        val IDLE = 10.seconds
+        val options = QuicOptions(alpnProtocols = listOf("test"), verifyPeer = false, idleTimeout = IdleTimeout.After(IDLE))
     }
 }

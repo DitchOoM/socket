@@ -7,8 +7,9 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.InternetAccess
 import com.ditchoom.socket.NetworkMonitor
 import com.ditchoom.socket.NetworkState
-import com.ditchoom.socket.quic.DatagramOptions
 import com.ditchoom.socket.quic.DatagramSend
+import com.ditchoom.socket.quic.DatagramSupport
+import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.MigrationPolicy
 import com.ditchoom.socket.quic.NetworkMonitorSource
 import com.ditchoom.socket.quic.QuicByteStream
@@ -92,7 +93,7 @@ class CoreNativeCrossingTests {
                         api = count.api,
                         options =
                             coreTestOptions.copy(
-                                idleTimeout = IDLE_TIMEOUT,
+                                idleTimeout = IdleTimeout.After(IDLE_TIMEOUT),
                                 migration = MigrationPolicy.Automatic,
                                 networkMonitor = NetworkMonitorSource.Supplied(ChangeableNetwork()),
                             ),
@@ -126,7 +127,7 @@ class CoreNativeCrossingTests {
         recordedBlocking {
             withDescriptorsAbove127 {
                 val count = CrossingCount(platformQuicheApi())
-                val options = coreTestOptions.copy(datagrams = DatagramOptions())
+                val options = coreTestOptions.copy(datagrams = DatagramSupport.Enabled())
                 val delivered = AtomicLong()
                 val served = CompletableDeferred<CoreConnection>()
                 withCoreServer(api = count.api, options = options, onConnection = { connection ->

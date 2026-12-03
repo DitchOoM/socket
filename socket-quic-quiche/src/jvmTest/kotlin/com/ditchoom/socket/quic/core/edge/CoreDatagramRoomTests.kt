@@ -5,7 +5,7 @@ package com.ditchoom.socket.quic.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.flow.ExperimentalDatagramApi
 import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.socket.quic.DatagramOptions
+import com.ditchoom.socket.quic.DatagramSupport
 import com.ditchoom.socket.quic.PathDelayRelay
 import com.ditchoom.socket.quic.QuicDatagramTooLarge
 import com.ditchoom.socket.quic.QuicError
@@ -31,7 +31,7 @@ import kotlin.time.Duration.Companion.seconds
  */
 class CoreDatagramRoomTests {
     private val loops = LoopSet(1, stack = testNetStack)
-    private val on = coreTestOptions.copy(datagrams = DatagramOptions())
+    private val on = coreTestOptions.copy(datagrams = DatagramSupport.Enabled())
 
     @AfterTest
     fun closeLoops() = loops.close()

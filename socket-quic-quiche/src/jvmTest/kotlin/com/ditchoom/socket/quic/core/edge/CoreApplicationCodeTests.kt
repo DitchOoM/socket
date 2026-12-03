@@ -5,6 +5,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.socket.IpFamily
 import com.ditchoom.socket.ResolvedAddress
 import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.QuicCloseChoice
 import com.ditchoom.socket.quic.QuicConnect
 import com.ditchoom.socket.quic.QuicConnection
@@ -16,6 +17,7 @@ import com.ditchoom.socket.quic.QuicReceiveStream
 import com.ditchoom.socket.quic.QuicServe
 import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.StreamWrite
+import com.ditchoom.socket.quic.Tracing
 import com.ditchoom.socket.quic.connectQuicOnCore
 import com.ditchoom.socket.quic.core.demux.withCoreEchoServer
 import com.ditchoom.socket.quic.core.life.ConnEnd
@@ -68,13 +70,15 @@ class CoreApplicationCodeTests {
         QuicOptions(
             alpnProtocols = listOf("app-code"),
             verifyPeer = false,
-            idleTimeout = 10.seconds,
+            idleTimeout = IdleTimeout.After(10.seconds),
             trace =
-                QuicTraceCapture(
-                    TraceSink {
-                        probe.traced.incrementAndGet()
-                        probe.note("trace sink")
-                    },
+                Tracing.Captured(
+                    QuicTraceCapture(
+                        TraceSink {
+                            probe.traced.incrementAndGet()
+                            probe.note("trace sink")
+                        },
+                    ),
                 ),
         )
 

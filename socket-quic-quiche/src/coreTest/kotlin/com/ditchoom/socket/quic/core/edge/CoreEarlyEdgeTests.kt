@@ -7,10 +7,11 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.use
-import com.ditchoom.socket.quic.DatagramOptions
 import com.ditchoom.socket.quic.DatagramReceive
+import com.ditchoom.socket.quic.DatagramSupport
 import com.ditchoom.socket.quic.HandshakeHold
 import com.ditchoom.socket.quic.HandshakeHoldApi
+import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.MigrationPolicy
 import com.ditchoom.socket.quic.QuicEarlyDataOutcome
 import com.ditchoom.socket.quic.QuicError
@@ -79,9 +80,9 @@ class CoreEarlyEdgeTests {
         QuicOptions(
             alpnProtocols = listOf(PROTOCOL),
             verifyPeer = false,
-            idleTimeout = 10.seconds,
+            idleTimeout = IdleTimeout.After(10.seconds),
             migration = MigrationPolicy.Manual,
-            datagrams = DatagramOptions(),
+            datagrams = DatagramSupport.Enabled(),
         )
 
     private val serverOptions = clientOptions.copy(enableEarlyData = true)
@@ -242,7 +243,7 @@ class CoreEarlyEdgeTests {
     fun anEarlyStreamOfAHandshakeThatNeverCompletedTakesNoReceiver() =
         recordedBlocking {
             withTimeout(60.seconds) {
-                withHeldServer(serverOptions.copy(idleTimeout = SHORT_IDLE)) { server, hold ->
+                withHeldServer(serverOptions.copy(idleTimeout = IdleTimeout.After(SHORT_IDLE))) { server, hold ->
                     // Each stream with the end of its own connection.
                     val streams = Channel<Pair<QuicIncomingStream, CompletableDeferred<Unit>>>(Channel.UNLIMITED)
                     val serving =

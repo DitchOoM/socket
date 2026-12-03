@@ -2,6 +2,7 @@
 
 package com.ditchoom.socket.quic.core.edge
 
+import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.PeerMigrationPermission
 import com.ditchoom.socket.quic.PeerTransportParams
 import com.ditchoom.socket.quic.QuicActivePathStats
@@ -127,14 +128,14 @@ class CoreBackendBindingTests {
     @Test
     fun thePeersTransportParametersAreReadAtTheOffsetsTheHeaderDeclares() =
         recordedBlocking {
-            val options = coreTestOptions.copy(idleTimeout = 10.seconds, activeConnectionIdLimit = ACTIVE_ID_LIMIT)
+            val options = coreTestOptions.copy(idleTimeout = IdleTimeout.After(10.seconds), activeConnectionIdLimit = ACTIVE_ID_LIMIT)
             val taken = AtomicReference<PeerTransportParams>(PeerTransportParams.NotYetNegotiated)
             withCoreEchoServer(options = options) { server ->
                 val client = connectCore(server.port, loops = loops, options = options, api = TakesParams(platformQuicheApi(), taken))
                 try {
                     val negotiated =
                         assertIs<PeerTransportParams.Negotiated>(taken.load(), "the handshake completed, so the parameters were processed")
-                    assertEquals(options.idleTimeout.inWholeMilliseconds, negotiated.maxIdleTimeoutMillis, "max_idle_timeout (offset 0)")
+                    assertEquals(10.seconds.inWholeMilliseconds, negotiated.maxIdleTimeoutMillis, "max_idle_timeout (offset 0)")
                     assertEquals(options.flowControl.initialMaxData, negotiated.initialMaxData, "initial_max_data (offset 16)")
                     assertEquals(ACTIVE_ID_LIMIT, negotiated.activeConnIdLimit, "active_conn_id_limit (offset 88)")
                     assertEquals(-1L, negotiated.maxDatagramFrameSize, "max_datagram_frame_size (offset 96): -1 with datagrams off")

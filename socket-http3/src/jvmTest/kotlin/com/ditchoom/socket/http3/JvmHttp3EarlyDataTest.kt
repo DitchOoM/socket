@@ -15,6 +15,7 @@ import com.ditchoom.buffer.flow.ExperimentalDatagramApi
 import com.ditchoom.socket.http3.codec.Http3ReplaySafety
 import com.ditchoom.socket.http3.codec.QpackFieldSectionCodec
 import com.ditchoom.socket.http3.codec.QpackHeaderField
+import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.MigrationPolicy
 import com.ditchoom.socket.quic.QuicEarlyDataOutcome
 import com.ditchoom.socket.quic.QuicOptions
@@ -174,7 +175,12 @@ class JvmHttp3EarlyDataTest {
     }
 
     private val clientOptions =
-        QuicOptions(alpnProtocols = listOf(HTTP3_ALPN), verifyPeer = false, idleTimeout = 10.seconds, migration = MigrationPolicy.Manual)
+        QuicOptions(
+            alpnProtocols = listOf(HTTP3_ALPN),
+            verifyPeer = false,
+            idleTimeout = IdleTimeout.After(10.seconds),
+            migration = MigrationPolicy.Manual,
+        )
 
     /** A first request on a full handshake; returns the session ticket the server issued on it. */
     private suspend fun firstConnection(port: Int): QuicSessionTicket {

@@ -12,6 +12,8 @@ import com.ditchoom.socket.quic.DatagramOptions
 import com.ditchoom.socket.quic.DatagramOverflow
 import com.ditchoom.socket.quic.DatagramRefusal
 import com.ditchoom.socket.quic.DatagramSend
+import com.ditchoom.socket.quic.DatagramSupport
+import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.QuicCloseException
 import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicConnectionStats
@@ -42,9 +44,9 @@ class CoreDatagramSendTests {
         QuicOptions(
             alpnProtocols = listOf("test"),
             verifyPeer = false,
-            idleTimeout = 30.seconds,
+            idleTimeout = IdleTimeout.After(30.seconds),
             enablePmtuDiscovery = false,
-            datagrams = datagrams,
+            datagrams = DatagramSupport.Enabled(datagrams),
         )
 
     @Test
@@ -107,7 +109,7 @@ class CoreDatagramSendTests {
 
     @Test
     fun aConnectionWithoutDatagramsAnswersNotNegotiated() =
-        VirtualPair.with(options(DatagramOptions()).copy(datagrams = null)) { pair ->
+        VirtualPair.with(options(DatagramOptions()).copy(datagrams = DatagramSupport.Disabled)) { pair ->
             pair.accept()
             val channel = pair.client.connection.coreDatagrams
             assertSame(DatagramSend.NotSent.Unavailable.NotNegotiated, channel.send(payloadOf(SMALL)))

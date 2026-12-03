@@ -30,7 +30,7 @@ fun main(args: Array<String>) {
         QuicOptions(
             alpnProtocols = listOf("bench"),
             verifyPeer = false,
-            idleTimeout = 10.minutes,
+            idleTimeout = IdleTimeout.After(10.minutes),
             flowControl =
                 FlowControl(
                     initialMaxData = 64L * 1024 * 1024,
@@ -39,7 +39,7 @@ fun main(args: Array<String>) {
                 ),
             incomingStreams = IncomingStreams.Accept(bidirectional = QuicStreamLimit(1_000_000u)),
         )
-    val options = if (args.size > 3) base.copy(trace = perConnectionCapture(File(args[3]))) else base
+    val options = if (args.size > 3) base.copy(trace = Tracing.Captured(perConnectionCapture(File(args[3])))) else base
     recordedBlocking(Dispatchers.IO) {
         serveQuic(tls, options, port = args[2].toInt()) { listener ->
             println("READY port=${listener.port}")

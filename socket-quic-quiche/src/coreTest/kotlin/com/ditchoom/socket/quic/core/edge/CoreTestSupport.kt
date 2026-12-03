@@ -5,6 +5,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.flow.writeFully
+import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.IncomingStreams
 import com.ditchoom.socket.quic.QuicByteStream
 import com.ditchoom.socket.quic.QuicCloseCircumstance
@@ -44,8 +45,12 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
+/** The idle timeout of [coreTestOptions]. */
+internal val CORE_TEST_IDLE = 10.seconds
+
 /** The options every core test connects with. */
-internal val coreTestOptions = QuicOptions(alpnProtocols = listOf("test"), verifyPeer = false, idleTimeout = 10.seconds)
+internal val coreTestOptions =
+    QuicOptions(alpnProtocols = listOf("test"), verifyPeer = false, idleTimeout = IdleTimeout.After(CORE_TEST_IDLE))
 
 /** [coreTestOptions] for a client whose server opens streams to it: a client refuses them by default. */
 internal val acceptingClientOptions = coreTestOptions.copy(incomingStreams = IncomingStreams.Accept())

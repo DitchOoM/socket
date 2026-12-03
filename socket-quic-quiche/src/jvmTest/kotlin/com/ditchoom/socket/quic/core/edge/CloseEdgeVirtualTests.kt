@@ -5,8 +5,9 @@ package com.ditchoom.socket.quic.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.flow.ExperimentalDatagramApi
-import com.ditchoom.socket.quic.DatagramOptions
+import com.ditchoom.socket.quic.DatagramSupport
 import com.ditchoom.socket.quic.FlowControl
+import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.QuicByteStream
 import com.ditchoom.socket.quic.QuicCloseCircumstance
 import com.ditchoom.socket.quic.QuicCloseException
@@ -39,7 +40,12 @@ import kotlin.time.Duration.Companion.seconds
  */
 class CloseEdgeVirtualTests {
     private val options =
-        QuicOptions(alpnProtocols = listOf("test"), verifyPeer = false, idleTimeout = 30.seconds, enablePmtuDiscovery = false)
+        QuicOptions(
+            alpnProtocols = listOf("test"),
+            verifyPeer = false,
+            idleTimeout = IdleTimeout.After(30.seconds),
+            enablePmtuDiscovery = false,
+        )
 
     @Test
     fun aConnectionFlushingWhenThePeersCloseArrivesKeepsItsIdsThroughTheDrainAndSendsNothing() =
@@ -108,7 +114,7 @@ class CloseEdgeVirtualTests {
 
     @Test
     fun aDatagramAfterTheClosePointIsRefusedNotSaidToBeSent() =
-        VirtualPair.with(options.copy(datagrams = DatagramOptions())) { pair ->
+        VirtualPair.with(options.copy(datagrams = DatagramSupport.Enabled())) { pair ->
             pair.accept()
             val channel = pair.client.connection.datagramChannel()
             launch { pair.client.connection.close(CloseChoice.Graceful(10.seconds.inWholeNanoseconds, DrainUntil.PeerDone)) }
