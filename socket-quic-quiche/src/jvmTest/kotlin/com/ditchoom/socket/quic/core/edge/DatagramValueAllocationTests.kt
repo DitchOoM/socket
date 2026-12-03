@@ -5,6 +5,7 @@ import com.ditchoom.socket.quic.DatagramSend
 import com.ditchoom.socket.quic.DatagramSupport
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.QuicOptions
+import com.ditchoom.socket.quic.core.testing.PerfGates
 import java.lang.management.ManagementFactory
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -12,10 +13,10 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * Pending: a value sent as a datagram is encoded straight into its queue slot (A4), so a send allocates nothing, as a
- * send of bytes does. Run by `pendingTest`, not the gate.
+ * A value sent as a datagram is encoded straight into its queue slot, so a send allocates nothing, as a send of bytes
+ * does: the smallest of [ROUNDS] rounds of [DEPTH] sends is pinned at 0 B (a C2 compile request can charge one round).
  */
-class PendingDatagramValueTests {
+class DatagramValueAllocationTests {
     @Test
     fun aValueSentAsADatagramAllocatesNothing() =
         VirtualPair.with(options) { pair ->
@@ -39,6 +40,8 @@ class PendingDatagramValueTests {
                     after - before
                 }
             println("[datagram value send allocation] $DEPTH sends: ${rounds.joinToString()} B")
+            val perSend = rounds.min().toDouble() / DEPTH
+            PerfGates.record(DatagramValueAllocationTests::class.java, "value-send", "caller-bytes", perSend, GATE, "B-per-send")
             assertEquals(0L, rounds.min(), "$DEPTH value sends, rounds ${rounds.joinToString()} B")
         }
 
@@ -47,6 +50,7 @@ class PendingDatagramValueTests {
         const val SMALL = 64
         const val WARM_ROUNDS = 3
         const val ROUNDS = 8
+        const val GATE = 0.0
         val options =
             QuicOptions(
                 alpnProtocols = listOf("test"),
