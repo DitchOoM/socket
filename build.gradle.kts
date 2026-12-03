@@ -878,6 +878,10 @@ project(":socket-quic-quiche") {
         description = "Model checks concurrent code with Lincheck (runs on a JVM with no other agents)"
         group = "verification"
         dependsOn("compileTestKotlinJvm")
+        // Every class here is model checking: one busy thread, no shared state with the other classes. Run
+        // serially they are the longest stretch of the Linux checks lane, so the classes spread over forks;
+        // Gradle's worker leases still bound the forks together with every other task's work.
+        maxParallelForks = (Runtime.getRuntime().availableProcessors() - 1).coerceIn(1, 4)
     }
     // Main-thread safety of the run-to-completion core: a caller on a main dispatcher must make no blocking
     // call. BlockHound is a Java agent, so it gets its own JVM (see :socket-testsuite's mainThreadSafetyTest);
