@@ -803,7 +803,7 @@ class CoreRecordingReplayTests {
     @Test
     fun aClientThatRanNoTimerIsReplayedRunningNone() =
         replayTest("aClientThatRanNoTimerIsReplayedRunningNone") {
-            for (kept in listOf("no-timer-run-one-rtt", "no-timer-run-handshake")) {
+            for (kept in listOf("no-timer-run-one-rtt", "no-timer-run-handshake", "no-timer-run-handshake-then-late-ack")) {
                 val client = keptRecording("$kept.client.trace")
                 assertTrue(client.none { it is TraceEvent.TimerFired }, "$kept: the recorded client ran no timer")
                 assertFollowedWholeTwice(scheduleOf(Recorded(client, keptRecording("$kept.server.trace"), 1)))
