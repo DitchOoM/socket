@@ -778,6 +778,32 @@ ktlint {
     }
 }
 
+// A lint task reads checked-in sources only. Generated source dirs (KSP output, generated configs) live
+// under build/; as lint inputs they made every lint task depend on its producer, and KSP's classpath
+// pulled in the compilation of every upstream target, so `ktlintCheck` on macOS compiled the
+// Kotlin/Native graph. The source set's dirs are passed as plain files, which carry no producer
+// dependency. Registered before the io_uring addition below, which appends to the same source.
+allprojects {
+    plugins.withId("org.jlleitschuh.gradle.ktlint") {
+        plugins.withId("org.jetbrains.kotlin.multiplatform") {
+            val buildDir = layout.buildDirectory.get().asFile
+            extensions
+                .getByType<org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension>()
+                .sourceSets
+                .configureEach {
+                    val dirs = kotlin
+                    val suffix = name.replaceFirstChar { it.uppercase() } + "SourceSet"
+                    tasks
+                        .withType<org.jlleitschuh.gradle.ktlint.tasks.BaseKtLintCheckTask>()
+                        .matching { it.name == "runKtlintCheckOver$suffix" || it.name == "runKtlintFormatOver$suffix" }
+                        .configureEach {
+                            setSource(files(Callable { dirs.srcDirs.filterNot { it.startsWith(buildDir) } }))
+                        }
+                }
+        }
+    }
+}
+
 // The shared io_uring sources are no source set of their own (each module compiles a generated copy,
 // which the filter above excludes), so commonMain's lint, which every host runs, lints them in place.
 tasks

@@ -430,9 +430,8 @@ jobs:
             requireAllTests: ""
             tasks: "watchosSimulatorArm64Test"
             prCache: "ios-sim"
-          # ktlint gets its OWN lane. It is ~400s
-          # of work in its own right (measured: the ILP32 lane went 414s -> 813s the moment ktlint
-          # landed on it). It depends on no native artifact and no test, so it parallelises freely.
+          # ktlint lints the Apple source sets, which only a macOS build declares. It reads checked-in
+          # sources only (see the root build's lint-source wiring), so it compiles nothing.
           - name: "ktlint"
             requireAllTests: ""
             tasks: "ktlintCheck"
