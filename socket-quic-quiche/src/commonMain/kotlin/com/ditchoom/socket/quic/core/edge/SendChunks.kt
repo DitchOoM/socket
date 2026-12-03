@@ -183,13 +183,14 @@ internal abstract class SendChunks(
     /** The bytes quiche took so far. */
     fun headCount(): Long = words.loadAt(HEAD)
 
+    /** The queue's counts now, read for a failure's report only. */
+    internal fun counts(): String =
+        "bytes queued ${words.loadAt(TAIL)}, taken ${words.loadAt(HEAD)}, head chunk from $headStart; chunks " +
+            "queued ${words.loadAt(SLOT_TAIL)}, freed ${words.loadAt(SLOT_HEAD)}, open+1 ${words.loadAt(OPEN)}, gate ${words.loadAt(GATE)}"
+
     /**
-     * Frees the chunks quiche took all of that nothing more can join, then answers how many bytes the head chunk holds
-     * in one piece from the head. Zero when nothing waits.
-     *
-     * Only the open chunk ends at the tail; every other chunk ends at its own length, even the last one, since the
-     * sender publishes a slot before the tail counts its bytes. Whether a chunk is open is read once, before its length:
-     * a chunk seen not open was sealed, or handed over whole, before that read.
+     * Frees the chunks quiche took all of that nothing more can join, then answers the head chunk's bytes from the head.
+     * Only the open chunk ends at the tail, which may not count a new slot yet; any other ends at its own length.
      */
     fun waiting(): Int {
         // The tail before the slots, and the slots before the array: a tail that counts a chunk's bytes comes with its slot.

@@ -220,6 +220,13 @@ internal class StreamOutbox(
     /** Test seam: whether a sender is parked here waiting. */
     internal fun isParked(): Boolean = gate.now() is OutboxSender.Waiting
 
+    /** The queue's state now, read for a failure's report only. */
+    internal fun report(): String =
+        "outbox ${reportOf(
+            state.load(),
+        )}, sender ${reportOf(gate.now())}, feed ${if (scheduled.load() == OUTBOX_SCHEDULED) "scheduled" else "idle"}; " +
+            counts() + " (gate bits: 1 sender in, 2 loop in, 4 closed, 8 freed)"
+
     /** Test seam: the count the next queued byte gets. */
     internal fun queuedEver(): Long = tailCount()
 
