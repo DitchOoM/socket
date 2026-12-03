@@ -36,11 +36,13 @@ import com.ditchoom.socket.quic.core.udp.SocketPin
 import com.ditchoom.socket.quic.core.udp.SocketTicket
 import com.ditchoom.socket.testkit.trace.TraceEvent
 import com.ditchoom.socket.testkit.trace.TraceSink
+import com.ditchoom.socket.testkit.walk.WalkPath
 import com.ditchoom.socket.transport.NetworkId
 import com.ditchoom.socket.transport.NetworkKind
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -191,6 +193,24 @@ class RebindLadderTests {
         f.moved(asked)
         assertEquals(0, f.api.probedSockAddrs.size, "the loop's answer for a socket given up was followed")
         assertTrue("Moved" !in f.marks(), "the flight: ${f.marks()}")
+    }
+
+    /**
+     * A move a rebind gave up ends in the marks a walk reads ([WalkPath]): read through them, the move that opened is
+     * not left probing once the carrying path answered.
+     */
+    @Test
+    fun aMoveARebindGaveUpEndsInTheMarksAWalkReads() {
+        val f = Fixture()
+        f.goSilent()
+        f.rebind()
+        f.moved(f.lastAsked())
+        f.arrive()
+        f.runFor(100.milliseconds)
+        val marks = f.marks()
+        val walk = marks.map { WalkPath.of(TraceEvent.PathState(Duration.ZERO, it, null, 0)) }.filter { it != WalkPath.Unrelated }
+        assertTrue(WalkPath.Probing in walk, "the rebind's move was never read as probing: $marks")
+        assertNotEquals<WalkPath>(WalkPath.Probing, walk.last(), "the move the rebind gave up is still read as probing: $marks")
     }
 
     /**
