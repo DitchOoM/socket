@@ -150,11 +150,21 @@ private fun transportVerdict(options: QuicOptions): OptionVerdict {
     when (options.incomingStreams) {
         is IncomingStreams.ByRole, is IncomingStreams.Refuse, is IncomingStreams.Accept -> Unit
     }
-    return when (val datagrams = options.datagrams) {
-        is DatagramSupport.Disabled -> OptionVerdict.Honoured
-        is DatagramSupport.Enabled -> datagramVerdict(datagrams.options)
-    }
+    val datagrams =
+        when (val support = options.datagrams) {
+            is DatagramSupport.Disabled -> OptionVerdict.Honoured
+            is DatagramSupport.Enabled -> datagramVerdict(support.options)
+        }
+    return firstRefused(payloadVerdict(options.maxUdpPayloadSize), datagrams)
 }
+
+/** The core's receive buffers hold [MAX_DATAGRAM] bytes, so a larger payload would be advertised and then truncated. */
+private fun payloadVerdict(maxUdpPayloadSize: Int): OptionVerdict =
+    if (maxUdpPayloadSize <= MAX_DATAGRAM) {
+        OptionVerdict.Honoured
+    } else {
+        refused(QuicRefusal.MaxUdpPayloadTooLarge(maxUdpPayloadSize, MAX_DATAGRAM))
+    }
 
 /**
  * The core's own send and receive queues honour every overflow rule, every maximum age that is positive, and every send

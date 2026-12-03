@@ -114,6 +114,23 @@ class CoreOptionRefusalTests {
     }
 
     @Test
+    fun aConnectAdvertisingAPayloadTheCoreCannotReceiveIsRefused() {
+        val refusal = refusedConnect(traced.copy(maxUdpPayloadSize = JUMBO))
+        assertEquals<QuicRefusal>(QuicRefusal.MaxUdpPayloadTooLarge(JUMBO, MAX_DATAGRAM), refusal)
+        assertTrue(factoryThreads.isEmpty(), "a refused connect never asks the application's trace factory")
+    }
+
+    @Test
+    fun aServeAdvertisingAPayloadTheCoreCannotReceiveIsRefusedBeforeItBinds() =
+        recordedBlocking {
+            skipOnMissingNativeLib(CoreOptionRefusalTests::class) {
+                val e = assertFailsWith<QuicRefusedException> { serveWith(traced.copy(maxUdpPayloadSize = JUMBO)) }
+                assertEquals<QuicRefusal>(QuicRefusal.MaxUdpPayloadTooLarge(JUMBO, MAX_DATAGRAM), e.refusal)
+                assertTrue(factoryThreads.isEmpty())
+            }
+        }
+
+    @Test
     fun aStandbyLinkIsRefusedBecauseTheCoreHoldsNone() {
         val refusal = refusedConnect(traced.copy(standbyLink = StandbyLink.KeepCellularReady))
         assertEquals<QuicRefusal>(QuicRefusal.StandbyLinkNotHeld, refusal)
@@ -184,7 +201,7 @@ class CoreOptionRefusalTests {
      */
     @Test
     fun everyQuicOptionsPropertyIsPlacedAsDecidedOrHonoured() {
-        val decided = setOf("migration", "streamOpenPolicy", "standbyLink", "trace")
+        val decided = setOf("migration", "streamOpenPolicy", "standbyLink", "trace", "maxUdpPayloadSize")
         val honoured =
             setOf(
                 "alpnProtocols",
@@ -195,7 +212,6 @@ class CoreOptionRefusalTests {
                 "keepAlive",
                 "persistentStreams",
                 "closeLinger",
-                "maxUdpPayloadSize",
                 "initialCongestionWindow",
                 "networkMonitor",
                 "activeConnectionIdLimit",
@@ -223,5 +239,9 @@ class CoreOptionRefusalTests {
                 .filter { it != "Companion" }
                 .toSet()
         assertEquals(declared, decided + honoured, "options not placed, or placed but gone")
+    }
+
+    private companion object {
+        const val JUMBO = 9000
     }
 }

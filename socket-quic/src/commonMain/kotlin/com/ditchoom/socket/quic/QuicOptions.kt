@@ -326,7 +326,11 @@ data class QuicOptions(
      * legacy driver it applies only when a server's handler returns, bounded by [idleTimeout].
      */
     val closeLinger: QuicCloseLinger = QuicCloseLinger.Default,
-    /** Maximum UDP payload size (bytes). Must be >= 1200 per RFC 9000. */
+    /**
+     * The largest UDP payload (bytes) this endpoint receives and sends, advertised to the peer. At least 1200 (RFC 9000);
+     * at most 1500, which is all the core receives: a larger value, jumbo sizes included, is refused with
+     * [QuicRefusal.MaxUdpPayloadTooLarge] when a connect or serve starts.
+     */
     val maxUdpPayloadSize: Int = 1350,
     /** The congestion window a connection starts with. */
     val initialCongestionWindow: InitialCongestionWindow = InitialCongestionWindow.EngineDefault,

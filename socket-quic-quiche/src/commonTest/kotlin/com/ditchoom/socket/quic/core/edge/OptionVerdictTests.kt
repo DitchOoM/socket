@@ -37,6 +37,15 @@ class OptionVerdictTests {
     fun theDefaultOptionsAreHonoured() = assertHonoured(verdictOn(base, StandbySource.None))
 
     @Test
+    fun aPayloadAboveWhatTheCoreReceivesIsRefusedAndTheLargestIsHonoured() {
+        assertHonoured(verdictOn(base.copy(maxUdpPayloadSize = MAX_DATAGRAM), StandbySource.None))
+        assertEquals<QuicRefusal>(
+            QuicRefusal.MaxUdpPayloadTooLarge(MAX_DATAGRAM + 1, MAX_DATAGRAM),
+            refusalOf(verdictOn(base.copy(maxUdpPayloadSize = MAX_DATAGRAM + 1), StandbySource.None)),
+        )
+    }
+
+    @Test
     fun everyMigrationPolicyIsDecided() {
         for (policy in listOf(
             MigrationPolicy.Forbidden,

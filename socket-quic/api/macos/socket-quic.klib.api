@@ -2912,6 +2912,22 @@ sealed interface com.ditchoom.socket.quic/QuicRefusal { // com.ditchoom.socket.q
         final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuicRefusal.EarlyDataProtocolNotOffered.toString|toString(){}[0]
     }
 
+    final class MaxUdpPayloadTooLarge : com.ditchoom.socket.quic/QuicRefusal { // com.ditchoom.socket.quic/QuicRefusal.MaxUdpPayloadTooLarge|null[0]
+        constructor <init>(kotlin/Int, kotlin/Int) // com.ditchoom.socket.quic/QuicRefusal.MaxUdpPayloadTooLarge.<init>|<init>(kotlin.Int;kotlin.Int){}[0]
+
+        final val largest // com.ditchoom.socket.quic/QuicRefusal.MaxUdpPayloadTooLarge.largest|{}largest[0]
+            final fun <get-largest>(): kotlin/Int // com.ditchoom.socket.quic/QuicRefusal.MaxUdpPayloadTooLarge.largest.<get-largest>|<get-largest>(){}[0]
+        final val requested // com.ditchoom.socket.quic/QuicRefusal.MaxUdpPayloadTooLarge.requested|{}requested[0]
+            final fun <get-requested>(): kotlin/Int // com.ditchoom.socket.quic/QuicRefusal.MaxUdpPayloadTooLarge.requested.<get-requested>|<get-requested>(){}[0]
+
+        final fun component1(): kotlin/Int // com.ditchoom.socket.quic/QuicRefusal.MaxUdpPayloadTooLarge.component1|component1(){}[0]
+        final fun component2(): kotlin/Int // com.ditchoom.socket.quic/QuicRefusal.MaxUdpPayloadTooLarge.component2|component2(){}[0]
+        final fun copy(kotlin/Int = ..., kotlin/Int = ...): com.ditchoom.socket.quic/QuicRefusal.MaxUdpPayloadTooLarge // com.ditchoom.socket.quic/QuicRefusal.MaxUdpPayloadTooLarge.copy|copy(kotlin.Int;kotlin.Int){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/QuicRefusal.MaxUdpPayloadTooLarge.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/QuicRefusal.MaxUdpPayloadTooLarge.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuicRefusal.MaxUdpPayloadTooLarge.toString|toString(){}[0]
+    }
+
     final class RadioNotPinnable : com.ditchoom.socket.quic/QuicRefusal { // com.ditchoom.socket.quic/QuicRefusal.RadioNotPinnable|null[0]
         constructor <init>(com.ditchoom.socket.transport/NetworkKind.Radio, com.ditchoom.socket.quic/PinnedRadioRefusal) // com.ditchoom.socket.quic/QuicRefusal.RadioNotPinnable.<init>|<init>(com.ditchoom.socket.transport.NetworkKind.Radio;com.ditchoom.socket.quic.PinnedRadioRefusal){}[0]
 
