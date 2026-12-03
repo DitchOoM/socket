@@ -332,6 +332,9 @@ internal class H3Stream private constructor(
             StreamWrite.Written -> Unit
             // The seam's contract throws for a write after this side ended the direction, as the 4.x seam did.
             StreamWrite.NotWritten.Finished -> throw QuicStreamClosedException(streamId.id, QuicStreamSide.Write)
+            // Two writes at once on one stream are this module's own bug: thrown as the read side's ReadRefused is.
+            StreamWrite.NotWritten.SenderBusy ->
+                throw Http3TransportException(Http3TransportFailure.SenderBusy(streamId.toHttp3StreamId()))
             is StreamWrite.NotWritten.PeerStopped ->
                 throw Http3TransportException(Http3TransportFailure.PeerStopped(streamId.toHttp3StreamId(), outcome.code))
             is StreamWrite.NotWritten.ConnectionEnded ->

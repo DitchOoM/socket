@@ -35,9 +35,9 @@ import kotlin.coroutines.resume
 import kotlin.time.Duration
 
 /**
- * A stream's send queue: [trySend] copies bytes in from any thread and returns at once; the loop hands them to quiche
- * in order as the peer's flow control and the congestion window allow, then our FIN when it was asked for. One sender
- * and the loop: the sender owns the tail, the loop the head. Bounded: [OUTBOX_CAPACITY] bytes at most wait here.
+ * A stream's send queue: the one sending call, which [claim]ed it, copies bytes in from any thread and returns at once;
+ * the loop hands them to quiche in order as the peer's flow control and the congestion window allow, then our FIN when
+ * it was asked for. The sender owns the tail, the loop the head. Bounded: [OUTBOX_CAPACITY] bytes at most wait here.
  */
 @Queue
 internal class StreamOutbox(
@@ -49,58 +49,61 @@ internal class StreamOutbox(
     private val head = AtomicLong(0L)
     private val tail = AtomicLong(0L)
     private val scheduled = AtomicInt(OUTBOX_IDLE)
-    private val parked = AtomicReference<OutboxParked>(OutboxParked.Nobody)
+    private val sender = AtomicReference<OutboxSender>(OutboxSender.Free)
     private val feed = Feed()
     private val listener = AtomicReference<RoomListener>(NoRoomListener)
-    private val full = StreamSend.NotSent.WindowFull(StreamRoomWait { awaitRoom(it) })
+
+    /** A send's one answer for want of room; its wait takes the sender as a call of its own, or answers room at once. */
+    val full = StreamSend.NotSent.WindowFull(StreamRoomWait { policy -> sender.held(StreamRoom.Room) { awaitRoomHeld(policy) } })
 
     /** The stream's receiver, told each time the loop hands quiche queued bytes. */
     fun listen(room: RoomListener) = listener.store(room)
 
     // ---- the sender ----
 
-    fun trySend(bytes: ReadBuffer): StreamSend = queue(bytes, WriteEnd.More)
+    /** Takes the one sender for a sending call, which alone queues and waits and [release]s it on every way out. */
+    fun claim(): SenderClaim = sender.claim()
 
-    /** [trySend] of [lastBytes] that asks for our FIN in the same step, so the loop hands quiche both at once. */
-    fun tryFinish(lastBytes: ReadBuffer): StreamSend = queue(lastBytes, WriteEnd.Finish)
+    fun release() = sender.release()
 
     /**
-     * Copies what fits of [bytes] in. With [WriteEnd.Finish] and all fitting, the FIN is asked for at the tail after them
-     * before that tail is published, so it usually goes with them; a loop that sees it first holds it ([stepEnd]).
+     * As the sender: copies what fits of [bytes] in. With [WriteEnd.Finish] and all fitting, the FIN is asked for at the
+     * tail after them before that tail is published, so it usually goes with them; a loop that sees it first holds it ([stepEnd]).
      */
-    private fun queue(
+    fun queue(
         bytes: ReadBuffer,
         end: WriteEnd,
-    ): StreamSend {
+    ): Queued {
         noteEnd()
         when (val now = state.load()) {
             is OutboxState.Open -> Unit
-            is OutboxState.FinishAsked, is OutboxState.FinTaken, is OutboxState.ResetHere -> return StreamSend.NotSent.Finished
-            is OutboxState.Over -> return now.why
+            is OutboxState.FinishAsked, is OutboxState.FinTaken, is OutboxState.ResetHere -> return Queued.FinishedHere
+            is OutboxState.Over -> return now
         }
-        if (bytes.remaining() == 0) return if (end == WriteEnd.Finish) tryFinish() else StreamSend.Sent
+        if (bytes.remaining() == 0) return if (end == WriteEnd.Finish) finishAsked() else Queued.All
         val queued = tail.load()
         val taking = minOf(OUTBOX_CAPACITY - (queued - head.load()).toInt(), bytes.remaining())
-        if (taking == 0) return full
+        if (taking == 0) return Queued.Part
         val all = taking == bytes.remaining()
-        memory().copyIn(bytes, queued, taking)
+        ring.held(connection.bufferFactory).copyIn(bytes, queued, taking)
         if (all && end == WriteEnd.Finish) state.compareAndSet(OutboxState.Open, OutboxState.FinishAsked(queued + taking))
         tail.store(queued + taking)
         schedule()
-        return if (all) StreamSend.Sent else full
+        return if (all) Queued.All else Queued.Part
     }
 
-    fun tryFinish(): StreamSend {
+    /** By the call holding the sender: asks for our FIN after the bytes queued before it. */
+    fun finishAsked(): Queued.Settled {
         noteEnd()
         while (true) {
             when (val now = state.load()) {
                 is OutboxState.Open -> if (state.compareAndSet(now, OutboxState.FinishAsked(tail.load()))) break
-                is OutboxState.FinishAsked, is OutboxState.FinTaken, is OutboxState.ResetHere -> return StreamSend.NotSent.Finished
-                is OutboxState.Over -> return now.why
+                is OutboxState.FinishAsked, is OutboxState.FinTaken, is OutboxState.ResetHere -> return Queued.FinishedHere
+                is OutboxState.Over -> return now
             }
         }
         schedule()
-        return StreamSend.Sent
+        return Queued.All
     }
 
     /** A connection that ended ends the direction too, before anything more is queued. */
@@ -125,10 +128,10 @@ internal class StreamOutbox(
     /** Whether the direction still takes bytes. */
     fun isOpen(): Boolean = state.load() is OutboxState.Open
 
-    /** Suspends until the queue has room, or the direction is over, or [policy]'s deadline passes. */
-    suspend fun awaitRoom(policy: WritePolicy): StreamRoom = await(OutboxWants.Room, deadlineOf(policy))
+    /** By the call holding the sender: suspends until the queue has room, or the direction is over, or [policy]'s deadline passes. */
+    suspend fun awaitRoomHeld(policy: WritePolicy): StreamRoom = await(OutboxWants.Room, deadlineOf(policy))
 
-    /** Suspends until quiche took our FIN, or the direction is over, or [policy]'s deadline passes. */
+    /** By the call holding the sender: suspends until quiche took our FIN, or the direction is over, or [policy]'s deadline passes. */
     suspend fun awaitFinTaken(policy: WritePolicy): StreamRoom = await(OutboxWants.FinTaken, deadlineOf(policy))
 
     private suspend fun await(
@@ -148,20 +151,20 @@ internal class StreamOutbox(
      * loop's): it withdraws its park on its way out, and a wake that meets it cancelled is dropped.
      */
     private suspend fun park(wants: OutboxWants): StreamRoom {
-        var mine: OutboxParked = OutboxParked.Nobody
+        var mine: OutboxSender = OutboxSender.Sending
         try {
             return suspendCancellableCoroutine { caller ->
-                val waiting = OutboxParked.Waiting(caller, wants)
+                val waiting = OutboxSender.Waiting(caller, wants)
                 mine = waiting
-                parked.store(waiting)
+                sender.store(waiting)
                 // The loop may have made room between the first look and the park: look again, and take the wake back if so.
                 when (val now = ready(wants)) {
-                    is OutboxReadiness.Now -> if (parked.compareAndSet(waiting, OutboxParked.Nobody)) caller.resume(now.room)
+                    is OutboxReadiness.Now -> if (sender.compareAndSet(waiting, OutboxSender.Sending)) caller.resume(now.room)
                     is OutboxReadiness.NotYet -> Unit
                 }
             }
         } finally {
-            parked.compareAndSet(mine, OutboxParked.Nobody)
+            sender.compareAndSet(mine, OutboxSender.Sending)
         }
     }
 
@@ -169,16 +172,14 @@ internal class StreamOutbox(
     private fun ready(wants: OutboxWants): OutboxReadiness =
         readiness(state.load(), wants, OUTBOX_CAPACITY - (tail.load() - head.load()) >= OUTBOX_LOW_WATER)
 
-    private fun memory(): OutboxRing.Held = ring.held(connection.bufferFactory)
-
     private fun schedule() = if (scheduled.compareAndSet(OUTBOX_IDLE, OUTBOX_SCHEDULED)) connection.handToLoop(feed) else Unit
 
     /** Any thread: answers the sender's wait if what it waits for is there. */
     private fun wake() {
-        val now = parked.load()
-        if (now !is OutboxParked.Waiting) return
+        val now = sender.load()
+        if (now !is OutboxSender.Waiting) return
         when (val answer = ready(now.wants)) {
-            is OutboxReadiness.Now -> if (parked.compareAndSet(now, OutboxParked.Nobody)) now.caller.resume(answer.room)
+            is OutboxReadiness.Now -> if (sender.compareAndSet(now, OutboxSender.Sending)) now.caller.resume(answer.room)
             is OutboxReadiness.NotYet -> Unit
         }
     }

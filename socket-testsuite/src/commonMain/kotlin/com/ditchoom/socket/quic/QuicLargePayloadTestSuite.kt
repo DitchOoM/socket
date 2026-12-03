@@ -249,6 +249,7 @@ abstract class QuicLargePayloadTestSuite {
                 StreamSend.Sent -> Unit
                 is StreamSend.NotSent.WindowFull ->
                     assertEquals<StreamRoom>(StreamRoom.Room, sent.awaitRoom(WritePolicy.Bounded(15.seconds)), "room in the send queue")
+                StreamSend.NotSent.SenderBusy -> throw AssertionError("this stream has one sender, yet another call was sending")
                 is StreamSend.NotSent.Over -> throw AssertionError("the stream ended with ${buf.remaining()} bytes unsent: $sent")
             }
         }

@@ -3720,6 +3720,12 @@ sealed interface com.ditchoom.socket.quic/StreamSend { // com.ditchoom.socket.qu
             final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/StreamSend.NotSent.Finished.hashCode|hashCode(){}[0]
             final fun toString(): kotlin/String // com.ditchoom.socket.quic/StreamSend.NotSent.Finished.toString|toString(){}[0]
         }
+
+        final object SenderBusy : com.ditchoom.socket.quic/StreamSend.NotSent { // com.ditchoom.socket.quic/StreamSend.NotSent.SenderBusy|null[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/StreamSend.NotSent.SenderBusy.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/StreamSend.NotSent.SenderBusy.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.socket.quic/StreamSend.NotSent.SenderBusy.toString|toString(){}[0]
+        }
     }
 
     final object Sent : com.ditchoom.socket.quic/StreamSend { // com.ditchoom.socket.quic/StreamSend.Sent|null[0]
@@ -3774,6 +3780,12 @@ sealed interface com.ditchoom.socket.quic/StreamWrite { // com.ditchoom.socket.q
             final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/StreamWrite.NotWritten.Finished.equals|equals(kotlin.Any?){}[0]
             final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/StreamWrite.NotWritten.Finished.hashCode|hashCode(){}[0]
             final fun toString(): kotlin/String // com.ditchoom.socket.quic/StreamWrite.NotWritten.Finished.toString|toString(){}[0]
+        }
+
+        final object SenderBusy : com.ditchoom.socket.quic/StreamWrite.NotWritten { // com.ditchoom.socket.quic/StreamWrite.NotWritten.SenderBusy|null[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/StreamWrite.NotWritten.SenderBusy.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/StreamWrite.NotWritten.SenderBusy.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.socket.quic/StreamWrite.NotWritten.SenderBusy.toString|toString(){}[0]
         }
     }
 

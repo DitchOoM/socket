@@ -315,6 +315,7 @@ class CoreReceiverTests {
                                         is StreamRoom.Over -> return@withTimeout room.why
                                         else -> Unit
                                     }
+                                StreamSend.NotSent.SenderBusy -> fail("this stream has one sender, yet another call was sending")
                                 is StreamSend.NotSent.Over -> return@withTimeout sent
                             }
                         }

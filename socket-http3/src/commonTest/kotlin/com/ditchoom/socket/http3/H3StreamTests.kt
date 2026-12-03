@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.http3.codec.Http3ErrorCode
+import com.ditchoom.socket.quic.StreamWrite
 import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -19,5 +20,16 @@ class H3StreamTests {
             stream.reset(Http3ErrorCode.REQUEST_CANCELLED)
             val failure = assertFailsWith<Http3TransportException> { stream.read() }
             assertEquals(0L, assertIs<Http3TransportFailure.ReadingStopped>(failure.failure).streamId.id)
+        }
+
+    @Test
+    fun aWriteQuicRefusesForAnotherSenderIsATypedTransportFailure() =
+        recordedTest {
+            val quic = FakeStream(4, StalledStream(prefix = listOf(1, 2)))
+            quic.send.refuseWith = StreamWrite.NotWritten.SenderBusy
+            val stream = H3Stream.both(quic, BufferFactory.Default, TransportConfig())
+            val bytes = BufferFactory.Default.allocate(3).also { it.resetForRead() }
+            val failure = assertFailsWith<Http3TransportException> { stream.write(bytes) }
+            assertEquals(4L, assertIs<Http3TransportFailure.SenderBusy>(failure.failure).streamId.id)
         }
 }

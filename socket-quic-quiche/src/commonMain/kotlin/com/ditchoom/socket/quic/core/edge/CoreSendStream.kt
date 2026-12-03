@@ -29,8 +29,8 @@ private sealed interface Verdict {
 
 /**
  * A [SendHalf] as the public [QuicSendStream]: one mechanism, the stream's [StreamOutbox]. [trySend] and [tryFinish]
- * queue without suspending; [write], [writeAndFinish] and [finish] are them in a loop with the outbox's waits. Every
- * outcome of a write is a value, and a failure stays.
+ * queue without suspending; [write], [writeAndFinish] and [finish] are them in a loop with the outbox's waits, holding
+ * the outbox's one sender from call to return. Every outcome of a write is a value, and a failure stays.
  */
 @Published
 internal class CoreSendStream(
@@ -45,19 +45,38 @@ internal class CoreSendStream(
     override val id: QuicStreamId get() = half.id
     override val writePolicy: WritePolicy get() = half.writePolicy
 
-    override fun trySend(bytes: ReadBuffer): StreamSend = outbox.trySend(bytes)
+    override fun trySend(bytes: ReadBuffer): StreamSend = sending(SENDER_BUSY) { outbox.queue(bytes, WriteEnd.More).answer(outbox.full) }
 
-    override fun tryFinish(): StreamSend = outbox.tryFinish()
+    override fun tryFinish(): StreamSend = sending(SENDER_BUSY) { outbox.finishAsked().answer(outbox.full) }
 
-    override fun tryFinish(lastBytes: ReadBuffer): StreamSend = outbox.tryFinish(lastBytes)
+    /** [trySend] of [lastBytes] that asks for our FIN in the same step, so the loop hands quiche both at once. */
+    override fun tryFinish(lastBytes: ReadBuffer): StreamSend =
+        sending(SENDER_BUSY) { outbox.queue(lastBytes, WriteEnd.Finish).answer(outbox.full) }
 
     override suspend fun write(
         buffer: ReadBuffer,
         policy: WritePolicy,
-    ): StreamWrite = queued(buffer, policy, WriteEnd.More)
+    ): StreamWrite = sending(WRITE_BUSY) { queued(buffer, policy, WriteEnd.More) }
 
-    /** Queues all of [buffer], waiting for room as it must; with [WriteEnd.Finish] our FIN goes in the step that queues its last bytes. */
-    private suspend fun queued(
+    /** [block] as the stream's one sender, given back on every way out; with another call sending it answers [busy]. */
+    private inline fun <R> sending(
+        busy: R,
+        block: () -> R,
+    ): R {
+        if (outbox.claim() == SenderClaim.Busy) return busy
+        try {
+            return block()
+        } finally {
+            outbox.release()
+        }
+    }
+
+    /**
+     * As the sender: queues all of [buffer], waiting for room as it must; with [WriteEnd.Finish] our FIN goes in the step
+     * that queues its last bytes. Inline, as is [finished]: the call that holds the sender is the one suspending frame.
+     */
+    @Suppress("NOTHING_TO_INLINE")
+    private suspend inline fun queued(
         buffer: ReadBuffer,
         policy: WritePolicy,
         end: WriteEnd,
@@ -68,17 +87,11 @@ internal class CoreSendStream(
         }
         val start = buffer.position()
         while (true) {
-            val sent =
-                when (end) {
-                    WriteEnd.More -> outbox.trySend(buffer)
-                    WriteEnd.Finish -> outbox.tryFinish(buffer)
-                }
-            when (sent) {
-                is StreamSend.Sent -> return StreamWrite.Written
-                is StreamSend.NotSent.Finished -> return StreamWrite.NotWritten.Finished
-                is StreamSend.NotSent.PeerStopped, is StreamSend.NotSent.ConnectionEnded -> return failed(sent, start, buffer)
-                is StreamSend.NotSent.WindowFull ->
-                    when (val room = outbox.awaitRoom(policy)) {
+            when (val sent = outbox.queue(buffer, end)) {
+                is Queued.All -> return StreamWrite.Written
+                is Queued.Ended -> return over(sent.why(), start, buffer)
+                is Queued.Part ->
+                    when (val room = outbox.awaitRoomHeld(policy)) {
                         is StreamRoom.Room -> Unit
                         is StreamRoom.DeadlinePassed -> return cut(buffer.position() - start)
                         is StreamRoom.Over -> return over(room.why, start, buffer)
@@ -90,26 +103,28 @@ internal class CoreSendStream(
     override suspend fun writeAndFinish(
         buffer: ReadBuffer,
         policy: WritePolicy,
-    ): StreamWrite {
-        val written = queued(buffer, policy, WriteEnd.Finish)
-        if (written !is StreamWrite.Written) return written
-        return finished(policy)
-    }
-
-    override suspend fun finish(): StreamWrite {
-        when (val now = verdict.load()) {
-            is Verdict.Failed -> return now.why
-            is Verdict.Writing -> Unit
+    ): StreamWrite =
+        sending(WRITE_BUSY) {
+            val written = queued(buffer, policy, WriteEnd.Finish)
+            if (written !is StreamWrite.Written) return@sending written
+            finished(policy)
         }
-        return finished(writePolicy)
-    }
 
-    /** Asks for our FIN, if it was not asked for, and waits until quiche took it. */
-    private suspend fun finished(policy: WritePolicy): StreamWrite {
-        when (val asked = outbox.tryFinish()) {
-            is StreamSend.Sent, is StreamSend.NotSent.Finished -> Unit
-            is StreamSend.NotSent.PeerStopped, is StreamSend.NotSent.ConnectionEnded -> return notWritten(asked, 0)
-            is StreamSend.NotSent.WindowFull -> Unit
+    override suspend fun finish(): StreamWrite =
+        sending(WRITE_BUSY) {
+            when (val now = verdict.load()) {
+                is Verdict.Failed -> return@sending now.why
+                is Verdict.Writing -> Unit
+            }
+            finished(writePolicy)
+        }
+
+    /** As the sender: asks for our FIN, if it was not asked for, and waits until quiche took it. */
+    @Suppress("NOTHING_TO_INLINE")
+    private suspend inline fun finished(policy: WritePolicy): StreamWrite {
+        when (val asked = outbox.finishAsked()) {
+            is Queued.All, is Queued.FinishedHere -> Unit
+            is OutboxState.Over -> return notWritten(asked.why, 0)
         }
         return when (val taken = outbox.awaitFinTaken(policy)) {
             is StreamRoom.Room -> StreamWrite.Written
