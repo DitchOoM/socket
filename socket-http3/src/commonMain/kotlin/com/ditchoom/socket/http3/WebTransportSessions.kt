@@ -4,6 +4,7 @@ package com.ditchoom.socket.http3
 
 import com.ditchoom.socket.http3.codec.Http3ErrorCode
 import com.ditchoom.socket.quic.QuicStreamId
+import kotlinx.coroutines.CompletableDeferred
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.jvm.JvmInline
@@ -37,29 +38,64 @@ internal sealed interface SessionLookup {
         val session: WebTransportSessionCore,
     ) : SessionLookup
 
-    /** No live session has that id: never opened, refused, or ended. */
+    /** A session of that id left the table recently, as [left] says; a stream for it will never find it. */
+    data class Gone(
+        val left: SessionLeft,
+    ) : SessionLookup
+
+    /** No session of that id is known: not opened yet, or gone long enough ago to be forgotten. */
     data object NotFound : SessionLookup
 }
 
+/** How a session left its table. */
+internal enum class SessionLeft {
+    /** Its CONNECT was refused: it never was. */
+    NeverEstablished,
+
+    /** It ended. */
+    Ended,
+}
+
 /**
- * The WebTransport sessions of one HTTP/3 connection, by session id (the CONNECT stream's id). Lock-free: the table is
- * an immutable map swapped by compare-and-set, as sessions are few (one under draft-17 without flow control).
+ * The WebTransport sessions of one HTTP/3 connection, by session id (the CONNECT stream's id), and the [link] their
+ * streams are opened on. Lock-free: the table is an immutable map swapped by compare-and-set, as sessions are few (one
+ * under draft-17 without flow control). The ids of the last [RECENT_GONE] sessions to leave stay, as [SessionLookup.Gone],
+ * so a stream that raced its session's end is told the session is gone at once instead of being held; older ones are
+ * forgotten, so a connection's memory does not grow with the sessions it has carried.
+ *
+ * Every change is signalled to [watch]ers: a stream held for a session waits on the signal, not in a queue.
  */
 internal class WebTransportSessions(
     private val limit: WebTransportSessionLimit,
+    /** The connection the sessions' streams are opened on. */
+    val link: QuicLink,
 ) {
-    private val live = AtomicReference<Map<Long, WebTransportSessionCore>>(emptyMap())
+    private val slots = AtomicReference<Map<Long, Slot>>(emptyMap())
+    private val changed = AtomicReference(CompletableDeferred<Unit>())
+
+    private sealed interface Slot {
+        class Live(
+            val session: WebTransportSessionCore,
+        ) : Slot
+
+        class Gone(
+            val left: SessionLeft,
+        ) : Slot
+    }
 
     /** How many sessions are in the table now. */
-    val size: Int get() = live.load().size
+    val size: Int get() = live(slots.load())
 
     /** Adds a [SessionState.Pending] session for the CONNECT stream [id], unless the table is at its limit. */
     fun admit(id: QuicStreamId): SessionAdmit {
         while (true) {
-            val now = live.load()
-            if (now.size.toUInt() >= limit.sessions) return SessionAdmit.OverLimit
+            val now = slots.load()
+            if (live(now).toUInt() >= limit.sessions) return SessionAdmit.OverLimit
             val session = WebTransportSessionCore(id, this)
-            if (live.compareAndSet(now, now + (id.id to session))) return SessionAdmit.Admitted(session)
+            if (slots.compareAndSet(now, now + (id.id to Slot.Live(session)))) {
+                signal()
+                return SessionAdmit.Admitted(session)
+            }
         }
     }
 
@@ -76,19 +112,53 @@ internal class WebTransportSessions(
             }
         }
 
-    /** The live session whose CONNECT stream is [id]. */
+    /** The session whose CONNECT stream is [id], or whether one was and left. */
     fun find(id: QuicStreamId): SessionLookup =
-        when (val session = live.load()[id.id]) {
+        when (val slot = slots.load()[id.id]) {
             null -> SessionLookup.NotFound
-            else -> SessionLookup.Found(session)
+            is Slot.Live -> SessionLookup.Found(slot.session)
+            is Slot.Gone -> SessionLookup.Gone(slot.left)
         }
 
-    /** Takes [session] out of the table; it no longer counts against the limit. */
-    internal fun remove(session: WebTransportSessionCore) {
+    /**
+     * The signal of the next change: completed once the table, or the state of a session in it, changes after this
+     * call. Take it before looking, so a change between the look and the wait is not missed.
+     */
+    fun watch(): CompletableDeferred<Unit> = changed.load()
+
+    /** Wakes every [watch]er: something they may wait on changed. Called once the change is visible. */
+    fun signal() {
+        changed.exchange(CompletableDeferred()).complete(Unit)
+    }
+
+    /** Takes [session] out of the table, as [left] says; it no longer counts against the limit. */
+    internal fun remove(
+        session: WebTransportSessionCore,
+        left: SessionLeft,
+    ) {
         while (true) {
-            val now = live.load()
-            if (now[session.id.id] !== session) return
-            if (live.compareAndSet(now, now - session.id.id)) return
+            val now = slots.load()
+            val slot = now[session.id.id]
+            if (slot !is Slot.Live || slot.session !== session) return
+            if (slots.compareAndSet(now, forgetOldest(now + (session.id.id to Slot.Gone(left))))) {
+                signal()
+                return
+            }
         }
+    }
+
+    private fun live(now: Map<Long, Slot>): Int = now.values.count { it is Slot.Live }
+
+    // Keeps the RECENT_GONE most recent ids that left: a client opens its CONNECT streams in order, so the lowest is the
+    // oldest.
+    private fun forgetOldest(now: Map<Long, Slot>): Map<Long, Slot> {
+        val gone = now.filterValues { it is Slot.Gone }.keys
+        if (gone.size <= RECENT_GONE) return now
+        return now - gone.sorted().take(gone.size - RECENT_GONE).toSet()
+    }
+
+    companion object {
+        /** How many ended or refused session ids a table remembers. */
+        const val RECENT_GONE: Int = 16
     }
 }

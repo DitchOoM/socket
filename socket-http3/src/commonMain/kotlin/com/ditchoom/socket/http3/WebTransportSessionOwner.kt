@@ -41,6 +41,19 @@ internal class WebTransportSessionControl internal constructor(
             Settled.Won -> core.closeSent.await()
             is Settled.Lost -> WebTransportCloseOutcome.EndedFirst(settled.end)
         }
+
+    /** Opens a bidirectional stream in the session; its header is its first bytes, so the peer learns of it at once. */
+    suspend fun openStream(): WebTransportStreamOpen<WebTransportStream> = core.streams.openBidi()
+
+    /** Opens a stream in the session that this side only sends on. */
+    suspend fun openSendStream(): WebTransportStreamOpen<WebTransportSendStream> = core.streams.openUni()
+
+    /**
+     * Runs [handler] for every stream the peer opens in the session, on the connection's handler lane, and answers once
+     * the session has ended and every handler returned. Once per session: streams that arrived before it are held for it.
+     */
+    suspend fun handleStreams(handler: suspend (WebTransportIncomingStream) -> Unit): WebTransportStreamsHandled =
+        core.streams.handle(handler)
 }
 
 /**

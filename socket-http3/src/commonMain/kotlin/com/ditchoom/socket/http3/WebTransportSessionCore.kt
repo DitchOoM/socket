@@ -16,9 +16,13 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
 internal class WebTransportSessionCore internal constructor(
     /** The session id: its CONNECT stream's id. */
     val id: QuicStreamId,
-    private val table: WebTransportSessions,
+    /** The connection's sessions, this one among them. */
+    internal val table: WebTransportSessions,
 ) {
     private val state = AtomicReference<SessionState>(SessionState.Pending)
+
+    /** The session's data streams: those it opened and those the peer opened, and who handles the peer's. */
+    internal val streams = WebTransportSessionStreams(this)
 
     /** Completed with the end once [state] holds it. */
     internal val ended = CompletableDeferred<WebTransportSessionEnd>()
@@ -58,7 +62,10 @@ internal class WebTransportSessionCore internal constructor(
                 is SessionState.Ended -> return Settled.Lost(now.end)
                 SessionState.Pending, SessionState.NotEstablished, SessionState.Open, is SessionState.Draining ->
                     if (state.compareAndSet(now, SessionState.Ended(end))) {
+                        // draft-17 §6: every stream of the session is reset and stopped with WT_SESSION_GONE.
+                        streams.sessionGone(end)
                         ended.complete(end)
+                        table.signal()
                         return Settled.Won
                     }
             }
@@ -96,12 +103,12 @@ internal class WebTransportSessionCore internal constructor(
      */
     suspend fun notEstablished(connect: H3Stream) {
         state.compareAndSet(SessionState.Pending, SessionState.NotEstablished)
-        table.remove(this)
+        table.remove(this, SessionLeft.NeverEstablished)
         connect.close()
     }
 
     /** Takes the session out of its connection's table. */
-    internal fun leaveTable() = table.remove(this)
+    internal fun leaveTable() = table.remove(this, SessionLeft.Ended)
 }
 
 /** Whether a [WebTransportSessionCore.settle] set the end. */

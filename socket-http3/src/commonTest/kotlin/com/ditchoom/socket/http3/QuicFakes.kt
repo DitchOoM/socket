@@ -208,7 +208,17 @@ internal class FakeReceive(
 
     override fun stop(code: QuicAppErrorCode) {
         stopped = Stopped.Yes
+        dropKept()
         (double as? PeerSees)?.stopped(code.value)
+    }
+
+    /** As the core does at a stop, or once the handler that owned the stream returned: kept bytes are dropped. */
+    fun dropKept() {
+        when (val have = kept) {
+            Kept.Nothing -> Unit
+            is Kept.Bytes -> have.bytes.freeIfNeeded()
+        }
+        kept = Kept.Nothing
     }
 
     override fun receive(receiver: QuicStreamReceiver): StreamReceive = throw UnsupportedOperationException("HTTP/3 reads")
@@ -260,7 +270,14 @@ internal class FakeSend(
         (double as? PeerSees)?.reset(code.value)
     }
 
-    override fun trySend(bytes: ReadBuffer): StreamSend = throw UnsupportedOperationException("HTTP/3 writes")
+    /** Takes [bytes] whole, as a send queue with room does: how a WebTransport stream's header is queued at its open. */
+    override fun trySend(bytes: ReadBuffer): StreamSend =
+        when (val taken = take(bytes, fin = false)) {
+            StreamWrite.Written -> StreamSend.Sent
+            is StreamWrite.NotWritten.PeerStopped -> StreamSend.NotSent.PeerStopped(taken.code)
+            is StreamWrite.NotWritten.ConnectionEnded -> StreamSend.NotSent.ConnectionEnded(taken.end)
+            is StreamWrite.NotWritten.DeadlinePassed -> StreamSend.NotSent.Finished
+        }
 
     override fun tryFinish(): StreamSend = throw UnsupportedOperationException("HTTP/3 writes")
 
@@ -379,7 +396,20 @@ internal class FakeQuicConnection(
 
     override suspend fun handleStreams(handler: suspend (QuicIncomingStream) -> Unit): QuicConnectionEnd {
         coroutineScope {
-            incoming.collect { stream -> launch { handler(stream) } }
+            incoming.collect { stream ->
+                launch {
+                    try {
+                        handler(stream)
+                    } finally {
+                        // The core completes a stream once its handler returns: what was kept unread goes.
+                        when (stream) {
+                            is FakeStream -> stream.receive.dropKept()
+                            is FakeReceive -> stream.dropKept()
+                            else -> Unit
+                        }
+                    }
+                }
+            }
             ended.complete(ENDED)
         }
         return ENDED

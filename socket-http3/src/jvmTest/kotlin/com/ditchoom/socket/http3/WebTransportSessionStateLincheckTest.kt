@@ -30,7 +30,7 @@ import kotlin.test.assertFailsWith
  */
 class WebTransportSessionStateLincheckTest {
     private val session =
-        (WebTransportSessions(WebTransportSessionLimit.WithoutFlowControl).admit(QuicStreamId(0)) as SessionAdmit.Admitted).session
+        (testSessions().admit(QuicStreamId(0)) as SessionAdmit.Admitted).session
     private val goawaySeen = AtomicInt(0)
     private val openedDone = AtomicInt(0)
 

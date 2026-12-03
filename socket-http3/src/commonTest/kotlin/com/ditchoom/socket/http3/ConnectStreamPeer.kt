@@ -185,7 +185,7 @@ internal fun TestScope.runSession(
     peer: ConnectStreamPeer = ConnectStreamPeer(),
     block: suspend (WebTransportSessionControl) -> Unit = { it.awaitEnd() },
 ): RunningSession {
-    val table = WebTransportSessions(WebTransportSessionLimit.WithoutFlowControl)
+    val table = testSessions()
     val session = (table.admit(QuicStreamId(0)) as SessionAdmit.Admitted).session
     val stream = FakeStream(0, peer)
     val pool = BufferPool(threadingMode = ThreadingMode.MultiThreaded, factory = BufferFactory.Default)

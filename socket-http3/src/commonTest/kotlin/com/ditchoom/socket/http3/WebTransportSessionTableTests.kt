@@ -29,7 +29,7 @@ class WebTransportSessionTableTests {
     @Test
     fun aConnectOverTheOneSessionLimitIsResetWithRequestRejectedAndTheTableFreesOnceTheSessionEnds() =
         recordedTest {
-            val table = WebTransportSessions(WebTransportSessionLimit.WithoutFlowControl)
+            val table = testSessions()
             val firstPeer = ConnectStreamPeer()
             val first = assertIs<SessionAdmit.Admitted>(table.admitConnect(connectStream(0, firstPeer))).session
             val excess = ConnectStreamPeer()
@@ -45,14 +45,14 @@ class WebTransportSessionTableTests {
             firstPeer.fin()
             run.await()
 
-            assertSame(SessionLookup.NotFound, table.find(QuicStreamId(0)))
+            assertEquals(SessionLookup.Gone(SessionLeft.Ended), table.find(QuicStreamId(0)))
             assertIs<SessionAdmit.Admitted>(table.admitConnect(connectStream(8, ConnectStreamPeer())))
         }
 
     @Test
     fun capsulesSentBeforeTheAnswerAreHeldUnreadAndProcessedOnceTheSessionRuns() =
         recordedTest {
-            val table = WebTransportSessions(WebTransportSessionLimit.WithoutFlowControl)
+            val table = testSessions()
             val session = assertIs<SessionAdmit.Admitted>(table.admit(QuicStreamId(0))).session
             val peer = ConnectStreamPeer()
             peer.send(dataFrame(drainCapsule))
@@ -71,7 +71,7 @@ class WebTransportSessionTableTests {
     @Test
     fun capsulesSentBeforeARefusalAreDiscardedUnreadAndTheSessionNeverWas() =
         recordedTest {
-            val table = WebTransportSessions(WebTransportSessionLimit.WithoutFlowControl)
+            val table = testSessions()
             val peer = ConnectStreamPeer()
             val connect = connectStream(0, peer)
             val session = assertIs<SessionAdmit.Admitted>(table.admitConnect(connect)).session
@@ -89,7 +89,7 @@ class WebTransportSessionTableTests {
     @Test
     fun aGoawayWhileTheSessionIsPendingDrainsItOnceItOpens() =
         recordedTest {
-            val table = WebTransportSessions(WebTransportSessionLimit.WithoutFlowControl)
+            val table = testSessions()
             val session = assertIs<SessionAdmit.Admitted>(table.admit(QuicStreamId(0))).session
             session.connectionGoingAway()
             assertEquals(SessionState.Pending, session.state())

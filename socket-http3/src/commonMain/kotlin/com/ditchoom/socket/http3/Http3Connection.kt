@@ -41,6 +41,7 @@ import com.ditchoom.socket.http3.codec.ReliableReset
 import com.ditchoom.socket.http3.codec.SettingsSender
 import com.ditchoom.socket.http3.codec.WebTransportPeer
 import com.ditchoom.socket.http3.codec.WebTransportPeerSupport
+import com.ditchoom.socket.http3.codec.WebTransportWire
 import com.ditchoom.socket.http3.codec.rejectIfReservedHttp2Frame
 import com.ditchoom.socket.http3.codec.wireType
 import kotlinx.coroutines.CancellationException
@@ -164,6 +165,8 @@ class Http3Connection private constructor(
     // ids 0..maxPushId; when -1 no MAX_PUSH_ID is sent and any PUSH_PROMISE / push stream is an
     // H3_ID_ERROR connection violation (RFC 9114 §7.2.5 / §4.6).
     private val maxPushId: Long,
+    // Whether server streams naming a WebTransport session are routed to it (draft-ietf-webtrans-http3-17 §4).
+    private val webTransport: WebTransportRouting,
 ) {
     private val pool: BufferPool = link.pool
 
@@ -656,8 +659,14 @@ class Http3Connection private constructor(
         // A push stream's handler owns the frame reader and the stream, so the generic finally must not touch them.
         var handlerOwnsStream = false
         try {
-            // A server opens no bidirectional stream in HTTP/3 (RFC 9114 §6.1); one that does is discarded.
-            if (!stream.streamId.isUnidirectional) return
+            // A server opens no bidirectional stream in HTTP/3 (RFC 9114 §6.1) but WebTransport's (draft-17 §4.3); without
+            // WebTransport the limit is 0, and one that arrives anyway is discarded.
+            if (!stream.streamId.isUnidirectional) {
+                when (val wt = webTransport) {
+                    WebTransportRouting.Off -> return
+                    is WebTransportRouting.On -> return routeServerBidi(stream, frames, wt.router)
+                }
+            }
             // The stream's type prefix (RFC 9114 §6.2) under [config]'s read deadline — the head of a
             // peer-initiated stream, the read that waits for what the peer already owes us. Bounded on
             // both roles: without a bound, a peer that opens a unidirectional stream and never says what
@@ -684,8 +693,12 @@ class Http3Connection private constructor(
                     handlerOwnsStream = true
                     handlePushStream(stream, frames)
                 }
-                // Reserved/GREASE streams, and WebTransport's, which this release does not serve, carry data
-                // we ignore; drain to keep flow control flowing.
+                WebTransportWire.WT_UNI_STREAM_TYPE ->
+                    when (val wt = webTransport) {
+                        WebTransportRouting.Off -> drain(stream)
+                        is WebTransportRouting.On -> routed(wt.router.route(stream, frames))
+                    }
+                // Reserved/GREASE streams carry data we ignore; drain to keep flow control flowing.
                 else -> drain(stream)
             }
         } catch (e: Http3StreamException) {
@@ -703,6 +716,28 @@ class Http3Connection private constructor(
                 frames.release()
                 stream.close()
             }
+        }
+    }
+
+    /**
+     * A server bidirectional stream with WebTransport on: the 0x41 signal opens a WebTransport stream (draft-17 §4.3), and
+     * anything else is a connection error (RFC 9114 §6.1). The signal is the head of the stream, read under the deadline.
+     */
+    private suspend fun routeServerBidi(
+        stream: H3Stream,
+        frames: Http3StreamReader,
+        router: WebTransportStreamRouter,
+    ) {
+        when (val first = frames.nextVarInt(config.readPolicy.toDeadline())) {
+            WebTransportWire.WT_BIDI_STREAM_SIGNAL -> routed(router.route(stream, frames))
+            else -> abortConnection(Http3StreamException(Http3Violation.ServerBidiStreamNotWebTransport(first)))
+        }
+    }
+
+    private suspend fun routed(routed: StreamRouted) {
+        when (routed) {
+            StreamRouted.Done -> Unit
+            is StreamRouted.ConnectionError -> abortConnection(routed.error)
         }
     }
 
@@ -1209,11 +1244,12 @@ class Http3Connection private constructor(
             link: QuicLink,
             options: TransportConfig,
             maxPushId: Long,
+            webTransport: WebTransportRouting = WebTransportRouting.Off,
         ): Http3Connection {
             val control = link.openUniStream()
             val qpackEncoder = link.openUniStream()
             val qpackDecoder = link.openUniStream()
-            return Http3Connection(scope, link, options, control, qpackEncoder, qpackDecoder, maxPushId)
+            return Http3Connection(scope, link, options, control, qpackEncoder, qpackDecoder, maxPushId, webTransport)
                 .also { it.start() }
         }
     }

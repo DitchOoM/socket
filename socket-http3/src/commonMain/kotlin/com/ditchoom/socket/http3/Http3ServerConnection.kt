@@ -34,6 +34,7 @@ import com.ditchoom.socket.http3.codec.QpackHeaderField
 import com.ditchoom.socket.http3.codec.QpackInstructionReader
 import com.ditchoom.socket.http3.codec.QpackScratchPoolKey
 import com.ditchoom.socket.http3.codec.QpackStream
+import com.ditchoom.socket.http3.codec.WebTransportWire
 import com.ditchoom.socket.http3.codec.rejectIfReservedHttp2Frame
 import com.ditchoom.socket.http3.codec.wireType
 import com.ditchoom.socket.quic.QuicConnectionEnd
@@ -72,6 +73,8 @@ class Http3ServerConnection internal constructor(
     private val onRequest: suspend Http3ServerExchange.() -> Unit,
     // Which requests that arrived as 0-RTT run before the handshake is confirmed; the rest wait for it.
     private val replaySafety: Http3ReplaySafety = Http3ReplaySafety.SafeMethods,
+    // Whether client streams naming a WebTransport session are routed to it (draft-ietf-webtrans-http3-17 §4).
+    private val webTransport: WebTransportRouting = WebTransportRouting.Off,
 ) {
     private val pool = link.pool
 
@@ -157,7 +160,14 @@ class Http3ServerConnection internal constructor(
             // waits for a response that cannot come. Answer with the connection's own code
             // instead, so the failure the client sees is the one that actually happened.
             connectionError?.let { return stream.resetQuietly(it.errorCode) }
-            if (stream.streamId.isUnidirectional) handleUniStream(stream) else handleRequest(stream)
+            if (stream.streamId.isUnidirectional) {
+                handleUniStream(stream)
+            } else {
+                when (val wt = webTransport) {
+                    WebTransportRouting.Off -> handleRequest(stream)
+                    is WebTransportRouting.On -> handleBidiStream(stream, wt.router)
+                }
+            }
         } catch (_: Http3StreamException) {
             // A single stream failing must not take the connection down.
         } catch (_: Http3TransportException) {
@@ -196,12 +206,53 @@ class Http3ServerConnection internal constructor(
                             drainCriticalStream(stream, CriticalStreamType.QPACK_DECODER)
                         }
                     }
-                // Reserved/GREASE streams, and WebTransport's, which this release does not serve.
+                WebTransportWire.WT_UNI_STREAM_TYPE ->
+                    when (val wt = webTransport) {
+                        WebTransportRouting.Off -> drain(stream)
+                        is WebTransportRouting.On -> routed(wt.router.route(stream, frames))
+                    }
+                // Reserved/GREASE streams.
                 else -> drain(stream)
             }
         } finally {
             frames.release()
             processor.release()
+        }
+    }
+
+    /**
+     * A client bidirectional stream with WebTransport on: its first varint says whether it is a request or, as the 0x41
+     * signal, a WebTransport stream (draft-17 §4.3). The look leaves the bytes with the stream for whichever reads it, and
+     * waits as the request's HEADERS read would: a client that says nothing is abandoned by name at the deadline.
+     */
+    private suspend fun handleBidiStream(
+        stream: H3Stream,
+        router: WebTransportStreamRouter,
+    ) {
+        stream.markReplaySafe()
+        val frames = Http3StreamReader(stream)
+        try {
+            val first =
+                try {
+                    frames.peekVarInt(config.readPolicy.toDeadline())
+                } catch (e: Http3TransportException) {
+                    abandonIfStalled(stream, config.readPolicy.toDeadline(), e)
+                    return
+                }
+            if (first == WebTransportWire.WT_BIDI_STREAM_SIGNAL) {
+                frames.nextVarInt()
+                return routed(router.route(stream, frames))
+            }
+        } finally {
+            frames.release()
+        }
+        handleRequest(stream)
+    }
+
+    private suspend fun routed(routed: StreamRouted) {
+        when (routed) {
+            StreamRouted.Done -> Unit
+            is StreamRouted.ConnectionError -> abortConnection(routed.error)
         }
     }
 
