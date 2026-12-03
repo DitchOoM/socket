@@ -273,15 +273,16 @@ abstract class BaseClientSocket(
     ): BytesWritten =
         offTheAndroidMainThread {
             if (!isOpen) throw SocketClosedException.General("Socket is closed.")
-            tlsHandler?.let { return@offTheAndroidMainThread it.wrap(buffer.unwrapFully() as BaseJvmBuffer, deadline) }
-            BytesWritten(rawSocketWrite(buffer, deadline))
+            writeAny(buffer) { jvm ->
+                tlsHandler?.wrap(jvm, deadline) ?: BytesWritten(rawSocketWrite(jvm, deadline))
+            }
         }
 
     internal override suspend fun rawSocketWrite(
-        buffer: ReadBuffer,
+        buffer: BaseJvmBuffer,
         timeout: Duration,
     ): Int {
-        val byteBuffer = (buffer.unwrapFully() as BaseJvmBuffer).byteBuffer
+        val byteBuffer = buffer.byteBuffer
         // The blocking channel can't honor a deadline in-line, so route bounded blocking writes through
         // a background write the caller withTimeouts (RFC_WRITE_TIMEOUT_CONTRACT §5).
         val loop =
