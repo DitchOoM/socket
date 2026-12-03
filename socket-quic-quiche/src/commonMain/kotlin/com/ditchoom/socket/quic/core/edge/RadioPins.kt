@@ -7,6 +7,7 @@ import com.ditchoom.socket.quic.NativeSocketRefusal
 import com.ditchoom.socket.quic.PinnedRadioRefusal
 import com.ditchoom.socket.quic.PinnedRadioUnavailable
 import com.ditchoom.socket.quic.QuicCloseCircumstance
+import com.ditchoom.socket.quic.QuicPreSendHold
 import com.ditchoom.socket.quic.QuicRefusal
 import com.ditchoom.socket.quic.SocketRefusal
 import com.ditchoom.socket.quic.core.observe.Published
@@ -174,10 +175,16 @@ internal class RadioWait {
     /** The radio answered. */
     fun answered() = state.store(RadioWaiting.No)
 
-    /** The end of a connect whose deadline passed before its setup was done: its radio not attached, if it waited for one. */
-    fun lateEnd(deadline: ConnectDeadline): Raised =
+    /**
+     * The end of a connect whose deadline passed with the lane still holding its setup as [held] says: its radio not
+     * attached, if it waited for one, else never sent.
+     */
+    fun lateEnd(
+        deadline: ConnectDeadline,
+        held: QuicPreSendHold.SetupLane,
+    ): Raised =
         when (val now = state.load()) {
-            is RadioWaiting.No -> Raised.ConnEnded(deadline.passedBeforeAnySend())
+            is RadioWaiting.No -> Raised.ConnEnded(deadline.passedBeforeAnySend(held))
             is RadioWaiting.Since -> Raised.RadioUnavailable(now.radio, PinnedRadioUnavailable.NotAttached(now.at.elapsedNow()))
         }
 }

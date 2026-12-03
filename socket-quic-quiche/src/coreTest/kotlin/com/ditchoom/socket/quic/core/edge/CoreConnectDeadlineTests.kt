@@ -11,6 +11,7 @@ import com.ditchoom.socket.quic.QuicEndpoint
 import com.ditchoom.socket.quic.QuicHandshakeReached
 import com.ditchoom.socket.quic.QuicListener
 import com.ditchoom.socket.quic.QuicPeer
+import com.ditchoom.socket.quic.QuicPreSendHold
 import com.ditchoom.socket.quic.QuicServe
 import com.ditchoom.socket.quic.ServerCertVerifier
 import com.ditchoom.socket.quic.connectQuicOnCore
@@ -28,9 +29,9 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
 /**
- * The connect's timeout bounds the whole connect: a name that never resolves, and a server check that outlasts what was
- * left of it, end the connect as [QuicConnectionEnd.HandshakeTimedOut] — never as an exception, and never as an end the
- * core does not report. (A peer that never answers is `CoreConnectTimeoutTests`.)
+ * The connect's timeout bounds the whole connect: a name that never resolves ends the connect as
+ * [QuicConnectionEnd.NeverSent], and a server check that outlasts what was left of it as
+ * [QuicConnectionEnd.HandshakeTimedOut] — never as an exception, and never as an end the core does not report. (A peer that never answers is `CoreConnectTimeoutTests`.)
  */
 class CoreConnectDeadlineTests {
     @Test
@@ -60,8 +61,8 @@ class CoreConnectDeadlineTests {
             val connect =
                 withTimeout(HANG_GUARD) { connectQuicOnCore(QuicPeer.Named("never.invalid", 443), coreTestOptions, silent, TIMEOUT) }
             val took = started.elapsedNow()
-            val timedOut = assertIs<QuicConnectionEnd.HandshakeTimedOut>(assertIs<QuicConnect.Failed>(connect).end)
-            assertEquals(QuicHandshakeReached.NothingReceived, timedOut.progress.reached, "nothing was ever sent")
+            val neverSent = assertIs<QuicConnectionEnd.NeverSent>(assertIs<QuicConnect.Failed>(connect).end)
+            assertEquals(QuicPreSendHold.ResolvingName, neverSent.held, "the name never resolved")
             assertTrue(took < TIMEOUT + SLACK, "the connect ended within its $TIMEOUT: it took $took")
         }
 

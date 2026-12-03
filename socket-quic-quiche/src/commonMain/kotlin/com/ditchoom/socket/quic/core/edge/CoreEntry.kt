@@ -13,6 +13,7 @@ import com.ditchoom.socket.quic.QuicEndpoint
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicPeer
+import com.ditchoom.socket.quic.QuicPreSendHold
 import com.ditchoom.socket.quic.QuicRefusal
 import com.ditchoom.socket.quic.QuicServe
 import com.ditchoom.socket.quic.QuicTlsConfig
@@ -31,8 +32,8 @@ internal expect fun OnSetupLane.loadCoreQuicheApi(): QuicheApi
 /**
  * Connects to [peer] on the core, racing its candidates; a connect whose options cannot be honoured is refused before
  * any name is resolved or socket opened. Each candidate is one core connect; a candidate that completes after the race
- * was decided is closed at once. [deadline] bounds the whole connect: a name not resolved by then ends it as a
- * handshake past its deadline, and each candidate has what is left of it.
+ * was decided is closed at once. [deadline] bounds the whole connect: a name not resolved by then ends it as never
+ * sent, and each candidate has what is left of it.
  */
 internal suspend fun connectOnTheCore(
     peer: QuicPeer,
@@ -52,14 +53,14 @@ internal suspend fun connectOnTheCore(
             is QuicPeer.Named ->
                 withTimeoutOrNull(deadline.remaining()) {
                     transport.nameResolution.candidatesFor(peer.hostname).map { QuicEndpoint(it, peer.port) }
-                } ?: return QuicConnect.Failed(publicEndOf(deadline.passedBeforeAnySend()))
+                } ?: return QuicConnect.Failed(publicEndOf(deadline.passedBeforeAnySend(QuicPreSendHold.ResolvingName)))
             is QuicPeer.Candidates -> peer.endpoints
         }
     // Nothing of the runtime loads before the options were honoured; the lane's wait is the connect's too.
     val api =
         when (val loaded = quicheApiWithin(deadline)) {
             is LaneAnswer.Done -> loaded.value
-            is LaneAnswer.Late -> return QuicConnect.Failed(publicEndOf(deadline.passedBeforeAnySend()))
+            is LaneAnswer.Late -> return QuicConnect.Failed(publicEndOf(deadline.passedBeforeAnySend(loaded.held)))
         }
     val raced =
         QuicPeer.Candidates(candidates, peer.serverName).raceCandidates(
@@ -141,7 +142,7 @@ internal suspend fun connectOverLent(
         val api =
             when (val loaded = quicheApiWithin(deadline)) {
                 is LaneAnswer.Done -> loaded.value
-                is LaneAnswer.Late -> return QuicConnect.Failed(publicEndOf(deadline.passedBeforeAnySend()))
+                is LaneAnswer.Late -> return QuicConnect.Failed(publicEndOf(deadline.passedBeforeAnySend(loaded.held)))
             }
         val client =
             coreConnect(

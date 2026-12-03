@@ -6,12 +6,14 @@ import com.ditchoom.socket.quic.QuicCloseFrameType
 import com.ditchoom.socket.quic.QuicEarlyDataChange
 import com.ditchoom.socket.quic.QuicEarlyDataRejection
 import com.ditchoom.socket.quic.QuicError
+import com.ditchoom.socket.quic.QuicPreSendHold
 import com.ditchoom.socket.quic.QuicTransportError
 import com.ditchoom.socket.quic.ServerCertificateRefusal
 import com.ditchoom.socket.quic.core.observe.LoopEnd
 import com.ditchoom.socket.quic.core.udp.SendRefusal
 import com.ditchoom.socket.quic.core.udp.SocketFault
 import com.ditchoom.socket.quic.core.udp.Thrown
+import kotlin.time.Duration
 
 /**
  * How a connection ended. Every failure a caller receives carries one, as a required field; nothing reads
@@ -43,6 +45,12 @@ internal sealed interface ConnEnd {
 
     class HandshakeTimedOut(
         val progress: HandshakeProgress,
+    ) : ConnEnd
+
+    /** A client's deadline passed after [waited] before its handshake sent anything, with [held] still holding it. */
+    class NeverSent(
+        val waited: Duration,
+        val held: QuicPreSendHold,
     ) : ConnEnd
 
     /** The handshake hit its bound with every datagram refused by the network: nothing was sent. [refusal] is the last. */
