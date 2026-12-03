@@ -35,7 +35,7 @@ class WebTransportDatagramAllocationTest {
         val link = QuicLink(FakeQuicConnection(datagrams = feed), TransportConfig())
         val demux =
             WebTransportDatagramDemux(link, BufferPool(threadingMode = ThreadingMode.MultiThreaded, factory = BufferFactory.Default))
-        val table = WebTransportSessions(WebTransportSessionLimit.WithoutFlowControl)
+        val table = WebTransportSessions(WebTransportSessionLimit.WithoutFlowControl, link)
         val core = (table.admit(QuicStreamId(0)) as SessionAdmit.Admitted).session.also { it.opened() }
         var seen = 0L
         demux.registerDirect(core) { seen += it.remaining() }

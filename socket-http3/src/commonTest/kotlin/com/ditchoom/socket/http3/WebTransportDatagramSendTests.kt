@@ -16,7 +16,7 @@ import kotlin.test.assertSame
 
 /** Layer 1: a session's datagram send puts its Quarter Stream ID in front, and learns its largest payload from refusals. */
 class WebTransportDatagramSendTests {
-    private val table = WebTransportSessions(WebTransportSessionLimit(8u))
+    private val table = testSessions(limit = WebTransportSessionLimit(8u))
     private val datagrams = FakeDatagrams()
     private val demux =
         WebTransportDatagramDemux(

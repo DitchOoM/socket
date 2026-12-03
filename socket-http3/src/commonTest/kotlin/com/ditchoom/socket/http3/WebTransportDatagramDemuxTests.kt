@@ -22,7 +22,7 @@ import kotlin.test.assertTrue
 /** Layer 1: the connection's datagram demux routes by Quarter Stream ID on the fakes (RFC 9297 §2.1, draft-17 §4.5). */
 class WebTransportDatagramDemuxTests {
     private val ended = QuicConnectionEnd.ByPeerTransport(QuicError.NoError)
-    private val table = WebTransportSessions(WebTransportSessionLimit(8u))
+    private val table = testSessions(limit = WebTransportSessionLimit(8u))
 
     private fun datagram(vararg bytes: Int): ReadBuffer {
         val buffer = BufferFactory.Default.allocate(bytes.size.coerceAtLeast(1))
