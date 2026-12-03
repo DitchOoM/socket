@@ -172,13 +172,32 @@ internal class SendPort(
         while (true) {
             val lane = waiting.oldest()
             if (lane !is CallerSend) return Flushed.Sent
-            val result = drive(lane.batch, Who.Loop, flight, now.value)
-            if (result == Flushed.Full) return result
-            waiting.removeOldest()
-            owed.finished()
-            returnLane(lane)
-            if (result == Flushed.Dead) return result
+            when (val result = drive(lane.batch, Who.Loop, flight, now.value)) {
+                Flushed.Full -> return result
+                Flushed.Sent -> finishOldest(lane)
+                Flushed.Dead -> return result.also { dropWaiting() }
+            }
         }
+    }
+
+    /**
+     * Loop thread, once the socket died or left the loop: every lane it holds is dropped and back, so none stays owed
+     * for a socket that sends no more.
+     */
+    fun dropWaiting() {
+        while (true) {
+            val lane = waiting.oldest()
+            if (lane !is CallerSend) return
+            lane.batch.took(lane.batch.pending)
+            finishOldest(lane)
+        }
+    }
+
+    /** The oldest lane, [lane], is sent or dropped: it is no longer owed, and goes back to the pool. */
+    private fun finishOldest(lane: CallerSend) {
+        waiting.removeOldest()
+        owed.finished()
+        returnLane(lane)
     }
 
     /** Loop thread, from [AdoptLane]: [lane] holds datagrams to send when the socket can take them. */

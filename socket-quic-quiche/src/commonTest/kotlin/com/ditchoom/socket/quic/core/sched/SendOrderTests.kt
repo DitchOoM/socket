@@ -35,6 +35,7 @@ class SendOrderTests {
             override fun send(batch: SendBatch): SendBatchResult =
                 when (room) {
                     Room.Full -> SendBatchResult.Partial(0, UdpError.WouldBlock)
+                    Room.Dead -> SendBatchResult.Partial(0, UdpError.SocketClosed)
                     Room.Open -> SendBatchResult.AllTaken.also { taken.add(batch.lane) }
                 }
         }
@@ -90,6 +91,37 @@ class SendOrderTests {
         assertEquals(2, lanes.pool.available())
     }
 
+    /**
+     * The socket dies under the oldest of two lanes the loop holds: both are dropped and back, so none is owed and the
+     * socket's close does not wait on them.
+     */
+    @Test
+    fun aSocketThatDiesUnderALaneDropsEveryLaneWaitingBehindIt() {
+        deferredLane()
+        room = Room.Open
+        val second = assertIs<CallerSend>(socket.takeLane())
+        second.batch.commit(100, 0L, SendTarget.ConnectedPeer)
+        assertEquals(LaneSent.Deferred, socket.sendInPlace(second, flight, now), "behind the waiting lane")
+        port.runWork()
+        room = Room.Dead
+        assertEquals(Flushed.Dead, socket.flushWaiting(flight, now))
+        assertEquals(emptyList(), taken)
+        assertEquals(false, socket.hasWaiting(), "no lane is owed once the socket died")
+        assertEquals(2, lanes.pool.available(), "every lane is back")
+    }
+
+    /** A lane the loop takes after its socket died, which the loop no longer sends from: dropped and back. */
+    @Test
+    fun aLaneHandedOverAfterItsSocketDiedIsDroppedOnceTheLoopDropsWhatWaits() {
+        deferredLane()
+        socket.receiveFailed(UdpError.SocketClosed)
+        port.runWork()
+        socket.dropWaiting()
+        assertEquals(emptyList(), taken)
+        assertEquals(false, socket.hasWaiting(), "no lane is owed")
+        assertEquals(2, lanes.pool.available(), "the lane is back")
+    }
+
     /** A lane whose socket refused it for want of room, handed to the loop; its number. */
     private fun deferredLane(): Int {
         val lane = assertIs<CallerSend>(socket.takeLane())
@@ -99,5 +131,5 @@ class SendOrderTests {
         return lane.batch.lane
     }
 
-    private enum class Room { Open, Full }
+    private enum class Room { Open, Full, Dead }
 }
