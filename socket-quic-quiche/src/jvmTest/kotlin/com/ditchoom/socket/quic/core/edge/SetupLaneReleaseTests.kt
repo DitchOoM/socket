@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic.core.edge
 
+import com.ditchoom.socket.quic.QuicPreSendHold
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -90,7 +91,9 @@ class SetupLaneReleaseTests {
                             held.await()
                             block()
                         }
-                    assertIs<LaneAnswer.Late>(answer, "step CallerBoundPassed: the caller's answer while the lane was held")
+                    val late = assertIs<LaneAnswer.Late>(answer, "step CallerBoundPassed: the caller's answer while the lane was held")
+                    // The lane had taken the block, which held it: the caller was in its own setup, not queued.
+                    assertIs<QuicPreSendHold.InSetup>(late.held, "step CallerBoundPassed: what of the lane held the caller")
                 }
             withTimeout(HANG_GUARD) { onLane.await() }
             if (bound == Duration.INFINITE) caller.cancelAndJoin() else caller.join()

@@ -2,10 +2,13 @@
 
 package com.ditchoom.socket.quic.core.edge
 
+import com.ditchoom.socket.quic.QuicPreSendHold
 import com.ditchoom.socket.quic.core.observe.Landed
 import com.ditchoom.socket.quic.core.observe.Published
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.time.Duration
+import kotlin.time.TimeSource
 
 /** What a caller's bounded wait for a block on the setup lane answered. */
 internal sealed interface LaneAnswer<out T> {
@@ -14,8 +17,42 @@ internal sealed interface LaneAnswer<out T> {
         val value: T,
     ) : LaneAnswer<T>
 
-    /** The bound passed first: what the block makes is released on the lane, by the block or by its hand. */
-    data object Late : LaneAnswer<Nothing>
+    /**
+     * The bound passed first, with the caller [held] by the lane: queued, or in its own block. What the block makes is
+     * released on the lane, by the block or by its hand.
+     */
+    class Late(
+        val held: QuicPreSendHold.SetupLane,
+    ) : LaneAnswer<Nothing>
+}
+
+/** When a lane block's turn came, counted from when its caller asked for the lane: this turn's making. */
+@Published
+internal class LaneTurn {
+    private val asked = TimeSource.Monotonic.markNow()
+    private val state = AtomicReference<TurnState>(TurnState.Queued)
+
+    /** On the lane: the block's turn came now, and [block] runs. */
+    suspend fun <T> take(block: suspend () -> T): T {
+        state.store(TurnState.Came(asked.elapsedNow()))
+        return block()
+    }
+
+    /** What of the lane holds the caller now: its queue, or its own block after the time it queued. */
+    fun held(): QuicPreSendHold.SetupLane =
+        when (val now = state.load()) {
+            is TurnState.Queued -> QuicPreSendHold.SetupQueued(asked.elapsedNow())
+            is TurnState.Came -> QuicPreSendHold.InSetup(now.queued)
+        }
+}
+
+/** Whether a lane block's turn came, and after how long. */
+private sealed interface TurnState {
+    data object Queued : TurnState
+
+    class Came(
+        val queued: Duration,
+    ) : TurnState
 }
 
 /**
