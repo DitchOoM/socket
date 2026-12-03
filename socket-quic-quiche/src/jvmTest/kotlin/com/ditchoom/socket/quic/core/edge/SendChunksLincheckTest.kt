@@ -219,6 +219,38 @@ class SendChunksHandOverLincheckTest : SendChunksModel(closeIgnoringTheGate = fa
     }
 }
 
+/**
+ * Copies only: while the loop looks, after it sent all the open chunk held, the sender copies more into that chunk and
+ * then seals it by queuing a new one. The sealed chunk is still sent whole before it goes back, and the new open chunk
+ * is sent from its own start and never past its end.
+ */
+class SendChunksSealLincheckTest : SendChunksModel(closeIgnoringTheGate = false) {
+    @Test
+    fun aChunkSealedWhileTheLoopLooksIsSentWholeBeforeItGoesBack() {
+        ModelCheckingOptions()
+            .sequentialSpecification(SendChunksSpec::class.java)
+            .addCustomScenario {
+                initial {
+                    actor(SendChunksSealLincheckTest::copy)
+                    actor(SendChunksSealLincheckTest::drain)
+                }
+                parallel {
+                    thread {
+                        actor(SendChunksSealLincheckTest::copy)
+                        actor(SendChunksSealLincheckTest::copy)
+                    }
+                    thread { actor(SendChunksSealLincheckTest::drain) }
+                }
+                post {
+                    actor(SendChunksSealLincheckTest::copy)
+                    actor(SendChunksSealLincheckTest::drain)
+                }
+            }.iterations(0)
+            .invocationsPerIteration(LincheckBudget.scaled(3_000))
+            .check(this::class)
+    }
+}
+
 /** The control: a loop that loses a handed-over byte. The byte-order audit must catch it. */
 class SendChunksLosingAByteLincheckTest : SendChunksModel(closeIgnoringTheGate = false, records = LoopRecords.SkipsAHandedOverByte) {
     @Test
