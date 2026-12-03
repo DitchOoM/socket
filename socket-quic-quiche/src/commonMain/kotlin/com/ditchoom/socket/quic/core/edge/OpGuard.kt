@@ -78,7 +78,11 @@ internal inline fun <R> userCode(
         failed(failure)
     }
 
-/** Runs [body], which writes into a buffer; a write past its end is answered by [overflow]. */
+/**
+ * Runs [body], which writes into a buffer; a write past its end, which signals [BufferOverflowException], is answered by
+ * [overflow]. Any other exception, an [IllegalArgumentException] included, is [body]'s own and propagates unchanged: the
+ * caller makes the room its value needs known before it writes, rather than reading a seek's exception as one.
+ */
 internal inline fun <R> overflowing(
     overflow: () -> R,
     body: () -> R,
@@ -86,9 +90,6 @@ internal inline fun <R> overflowing(
     try {
         body()
     } catch (full: BufferOverflowException) {
-        overflow()
-    } catch (full: IllegalArgumentException) {
-        // A position seek past the limit is signalled differently per platform; the same answer.
         overflow()
     }
 

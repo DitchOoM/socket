@@ -44,6 +44,10 @@ internal class FrameScratch(
         value: T,
         context: EncodeContext,
     ): Encoded {
+        // A value whose own size does not fit is made room for before it is written: a buffer's seek past its limit is
+        // not reported as an overflow on every platform, so a write is never left to find the limit.
+        val hint = encoder.sizeHint(value, context)
+        while (hint > storage.capacity) if (!grow(hint)) return Encoded.TooLarge
         while (true) {
             storage.resetForWrite()
             val fitted =
