@@ -6,6 +6,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.socket.quic.LentBuffer
+import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.StreamSend
 import com.ditchoom.socket.quic.core.conn.ConnWork
 import com.ditchoom.socket.quic.core.stream.WriteEnd
@@ -21,6 +22,9 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  */
 internal interface SendOutbox : RoomSource {
     // ---- the sender ----
+
+    /** The stream whose bytes these are. */
+    val stream: QuicStreamId
 
     /** The stream's one-sender gate: the sender waits on it, and the queue wakes it. */
     val gate: SenderGate

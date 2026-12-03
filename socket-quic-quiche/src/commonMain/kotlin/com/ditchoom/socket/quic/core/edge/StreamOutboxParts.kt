@@ -136,9 +136,6 @@ internal fun RoomSource.listen(room: RoomListener) =
         is NoRoomSource -> Unit
     }
 
-internal const val OUTBOX_IDLE = 0
-internal const val OUTBOX_SCHEDULED = 1
-
 /** The bytes one stream queues at most: past them a send is told [StreamSend.NotSent.WindowFull]. */
 internal const val OUTBOX_CAPACITY = 65_536
 
@@ -150,8 +147,11 @@ internal const val OUTBOX_CAPACITY = 65_536
  */
 internal const val OUTBOX_LENT_CAPACITY = 16 * OUTBOX_CAPACITY
 
-/** The smallest chunk the queue takes from the pool for copied bytes: later small sends join it. */
+/** The smallest chunk the queue takes from the pool for copied bytes or a value: later small sends join it. */
 internal const val OUTBOX_COPY_CHUNK = 16_384
+
+/** The chunks one stream queues at most. */
+internal const val SEND_SLOTS = 64
 
 /** The free chunk slots a waiting sender is woken for. */
 internal const val SEND_SLOTS_LOW_WATER = SEND_SLOTS / 4
