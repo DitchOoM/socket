@@ -2045,6 +2045,84 @@ public final class com/ditchoom/socket/testkit/walk/WalkLane {
 public final class com/ditchoom/socket/testkit/walk/WalkLane$Companion {
 }
 
+public abstract interface class com/ditchoom/socket/testkit/walk/WalkPath {
+	public static final field Companion Lcom/ditchoom/socket/testkit/walk/WalkPath$Companion;
+}
+
+public final class com/ditchoom/socket/testkit/walk/WalkPath$Companion {
+	public final fun of (Lcom/ditchoom/socket/testkit/trace/TraceEvent$PathState;)Lcom/ditchoom/socket/testkit/walk/WalkPath;
+}
+
+public final class com/ditchoom/socket/testkit/walk/WalkPath$Failed : com/ditchoom/socket/testkit/walk/WalkPath {
+	public fun <init> (Lcom/ditchoom/socket/testkit/walk/WalkPath$Unmoved;)V
+	public final fun component1 ()Lcom/ditchoom/socket/testkit/walk/WalkPath$Unmoved;
+	public final fun copy (Lcom/ditchoom/socket/testkit/walk/WalkPath$Unmoved;)Lcom/ditchoom/socket/testkit/walk/WalkPath$Failed;
+	public static synthetic fun copy$default (Lcom/ditchoom/socket/testkit/walk/WalkPath$Failed;Lcom/ditchoom/socket/testkit/walk/WalkPath$Unmoved;ILjava/lang/Object;)Lcom/ditchoom/socket/testkit/walk/WalkPath$Failed;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getResult ()Lcom/ditchoom/socket/testkit/walk/WalkPath$Unmoved;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/walk/WalkPath$Migrated : com/ditchoom/socket/testkit/walk/WalkPath {
+	public static final field INSTANCE Lcom/ditchoom/socket/testkit/walk/WalkPath$Migrated;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/walk/WalkPath$Probing : com/ditchoom/socket/testkit/walk/WalkPath {
+	public static final field INSTANCE Lcom/ditchoom/socket/testkit/walk/WalkPath$Probing;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/socket/testkit/walk/WalkPath$Unmoved {
+	public abstract fun getLeaf ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/walk/WalkPath$Unmoved$NoSpareConnectionId : com/ditchoom/socket/testkit/walk/WalkPath$Unmoved {
+	public static final field INSTANCE Lcom/ditchoom/socket/testkit/walk/WalkPath$Unmoved$NoSpareConnectionId;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getLeaf ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/walk/WalkPath$Unmoved$Other : com/ditchoom/socket/testkit/walk/WalkPath$Unmoved {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Lcom/ditchoom/socket/testkit/walk/WalkPath$Unmoved$Other;
+	public static synthetic fun copy$default (Lcom/ditchoom/socket/testkit/walk/WalkPath$Unmoved$Other;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/socket/testkit/walk/WalkPath$Unmoved$Other;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getLeaf ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/walk/WalkPath$Unmoved$PathNotValidated : com/ditchoom/socket/testkit/walk/WalkPath$Unmoved {
+	public static final field INSTANCE Lcom/ditchoom/socket/testkit/walk/WalkPath$Unmoved$PathNotValidated;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getLeaf ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/walk/WalkPath$Unrelated : com/ditchoom/socket/testkit/walk/WalkPath {
+	public static final field INSTANCE Lcom/ditchoom/socket/testkit/walk/WalkPath$Unrelated;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/walk/WalkPath$Validated : com/ditchoom/socket/testkit/walk/WalkPath {
+	public static final field INSTANCE Lcom/ditchoom/socket/testkit/walk/WalkPath$Validated;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/socket/testkit/walk/WalkTarget {
 	public fun <init> (Ljava/lang/String;I)V
 	public final fun component1 ()Ljava/lang/String;

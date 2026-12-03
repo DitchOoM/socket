@@ -1710,6 +1710,85 @@ sealed interface com.ditchoom.socket.testkit.walk/LaneRadio { // com.ditchoom.so
     }
 }
 
+sealed interface com.ditchoom.socket.testkit.walk/WalkPath { // com.ditchoom.socket.testkit.walk/WalkPath|null[0]
+    sealed interface Unmoved { // com.ditchoom.socket.testkit.walk/WalkPath.Unmoved|null[0]
+        abstract val leaf // com.ditchoom.socket.testkit.walk/WalkPath.Unmoved.leaf|{}leaf[0]
+            abstract fun <get-leaf>(): kotlin/String // com.ditchoom.socket.testkit.walk/WalkPath.Unmoved.leaf.<get-leaf>|<get-leaf>(){}[0]
+
+        final class Other : com.ditchoom.socket.testkit.walk/WalkPath.Unmoved { // com.ditchoom.socket.testkit.walk/WalkPath.Unmoved.Other|null[0]
+            constructor <init>(kotlin/String) // com.ditchoom.socket.testkit.walk/WalkPath.Unmoved.Other.<init>|<init>(kotlin.String){}[0]
+
+            final val leaf // com.ditchoom.socket.testkit.walk/WalkPath.Unmoved.Other.leaf|{}leaf[0]
+                final fun <get-leaf>(): kotlin/String // com.ditchoom.socket.testkit.walk/WalkPath.Unmoved.Other.leaf.<get-leaf>|<get-leaf>(){}[0]
+
+            final fun component1(): kotlin/String // com.ditchoom.socket.testkit.walk/WalkPath.Unmoved.Other.component1|component1(){}[0]
+            final fun copy(kotlin/String = ...): com.ditchoom.socket.testkit.walk/WalkPath.Unmoved.Other // com.ditchoom.socket.testkit.walk/WalkPath.Unmoved.Other.copy|copy(kotlin.String){}[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.testkit.walk/WalkPath.Unmoved.Other.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.socket.testkit.walk/WalkPath.Unmoved.Other.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.socket.testkit.walk/WalkPath.Unmoved.Other.toString|toString(){}[0]
+        }
+
+        final object NoSpareConnectionId : com.ditchoom.socket.testkit.walk/WalkPath.Unmoved { // com.ditchoom.socket.testkit.walk/WalkPath.Unmoved.NoSpareConnectionId|null[0]
+            final val leaf // com.ditchoom.socket.testkit.walk/WalkPath.Unmoved.NoSpareConnectionId.leaf|{}leaf[0]
+                final fun <get-leaf>(): kotlin/String // com.ditchoom.socket.testkit.walk/WalkPath.Unmoved.NoSpareConnectionId.leaf.<get-leaf>|<get-leaf>(){}[0]
+
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.testkit.walk/WalkPath.Unmoved.NoSpareConnectionId.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.socket.testkit.walk/WalkPath.Unmoved.NoSpareConnectionId.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.socket.testkit.walk/WalkPath.Unmoved.NoSpareConnectionId.toString|toString(){}[0]
+        }
+
+        final object PathNotValidated : com.ditchoom.socket.testkit.walk/WalkPath.Unmoved { // com.ditchoom.socket.testkit.walk/WalkPath.Unmoved.PathNotValidated|null[0]
+            final val leaf // com.ditchoom.socket.testkit.walk/WalkPath.Unmoved.PathNotValidated.leaf|{}leaf[0]
+                final fun <get-leaf>(): kotlin/String // com.ditchoom.socket.testkit.walk/WalkPath.Unmoved.PathNotValidated.leaf.<get-leaf>|<get-leaf>(){}[0]
+
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.testkit.walk/WalkPath.Unmoved.PathNotValidated.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.socket.testkit.walk/WalkPath.Unmoved.PathNotValidated.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.socket.testkit.walk/WalkPath.Unmoved.PathNotValidated.toString|toString(){}[0]
+        }
+    }
+
+    final class Failed : com.ditchoom.socket.testkit.walk/WalkPath { // com.ditchoom.socket.testkit.walk/WalkPath.Failed|null[0]
+        constructor <init>(com.ditchoom.socket.testkit.walk/WalkPath.Unmoved) // com.ditchoom.socket.testkit.walk/WalkPath.Failed.<init>|<init>(com.ditchoom.socket.testkit.walk.WalkPath.Unmoved){}[0]
+
+        final val result // com.ditchoom.socket.testkit.walk/WalkPath.Failed.result|{}result[0]
+            final fun <get-result>(): com.ditchoom.socket.testkit.walk/WalkPath.Unmoved // com.ditchoom.socket.testkit.walk/WalkPath.Failed.result.<get-result>|<get-result>(){}[0]
+
+        final fun component1(): com.ditchoom.socket.testkit.walk/WalkPath.Unmoved // com.ditchoom.socket.testkit.walk/WalkPath.Failed.component1|component1(){}[0]
+        final fun copy(com.ditchoom.socket.testkit.walk/WalkPath.Unmoved = ...): com.ditchoom.socket.testkit.walk/WalkPath.Failed // com.ditchoom.socket.testkit.walk/WalkPath.Failed.copy|copy(com.ditchoom.socket.testkit.walk.WalkPath.Unmoved){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.testkit.walk/WalkPath.Failed.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.testkit.walk/WalkPath.Failed.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.testkit.walk/WalkPath.Failed.toString|toString(){}[0]
+    }
+
+    final object Companion { // com.ditchoom.socket.testkit.walk/WalkPath.Companion|null[0]
+        final fun of(com.ditchoom.socket.testkit.trace/TraceEvent.PathState): com.ditchoom.socket.testkit.walk/WalkPath // com.ditchoom.socket.testkit.walk/WalkPath.Companion.of|of(com.ditchoom.socket.testkit.trace.TraceEvent.PathState){}[0]
+    }
+
+    final object Migrated : com.ditchoom.socket.testkit.walk/WalkPath { // com.ditchoom.socket.testkit.walk/WalkPath.Migrated|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.testkit.walk/WalkPath.Migrated.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.testkit.walk/WalkPath.Migrated.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.testkit.walk/WalkPath.Migrated.toString|toString(){}[0]
+    }
+
+    final object Probing : com.ditchoom.socket.testkit.walk/WalkPath { // com.ditchoom.socket.testkit.walk/WalkPath.Probing|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.testkit.walk/WalkPath.Probing.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.testkit.walk/WalkPath.Probing.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.testkit.walk/WalkPath.Probing.toString|toString(){}[0]
+    }
+
+    final object Unrelated : com.ditchoom.socket.testkit.walk/WalkPath { // com.ditchoom.socket.testkit.walk/WalkPath.Unrelated|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.testkit.walk/WalkPath.Unrelated.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.testkit.walk/WalkPath.Unrelated.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.testkit.walk/WalkPath.Unrelated.toString|toString(){}[0]
+    }
+
+    final object Validated : com.ditchoom.socket.testkit.walk/WalkPath { // com.ditchoom.socket.testkit.walk/WalkPath.Validated|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.testkit.walk/WalkPath.Validated.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.testkit.walk/WalkPath.Validated.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.testkit.walk/WalkPath.Validated.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.socket.testkit.walk/WalkTargetsParse { // com.ditchoom.socket.testkit.walk/WalkTargetsParse|null[0]
     final class Parsed : com.ditchoom.socket.testkit.walk/WalkTargetsParse { // com.ditchoom.socket.testkit.walk/WalkTargetsParse.Parsed|null[0]
         constructor <init>(com.ditchoom.socket.testkit.walk/WalkTargets) // com.ditchoom.socket.testkit.walk/WalkTargetsParse.Parsed.<init>|<init>(com.ditchoom.socket.testkit.walk.WalkTargets){}[0]
