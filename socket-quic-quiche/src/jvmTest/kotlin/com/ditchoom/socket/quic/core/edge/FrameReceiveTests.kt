@@ -66,6 +66,25 @@ class FrameReceiveTests {
     }
 
     @Test
+    fun aLengthPrefixOverTheCallersBoundIsBrokenFromThePrefixAlone() {
+        val stopped = CompletableDeferred<StreamWrite>()
+        val declared = Framed.bytesOf("p".repeat(PREFIXED))
+        withStream(serve = { receive -> receive.receive(Framed, PREFIX_BOUND).toString() }) { send ->
+            write(send, declared.copyOfRange(0, PREFIX_SENT))
+            stopped.complete(withTimeout(ValueSendTests.WAIT) { writtenUntilRefused(send) })
+        }.also { assertEquals(ScopedRead.Broken(QuicFrameFailure.Oversized(PREFIXED + 2L, PREFIX_BOUND.toLong())).toString(), it) }
+        assertEquals<StreamWrite>(StreamWrite.NotWritten.PeerStopped(QuicAbortCodes().brokenFrame), stopped.getCompleted())
+    }
+
+    @Test
+    fun aFrameLargerThanTheStreamsBufferArrivesWholeAndTheNextFrameAfterIt() {
+        val largest = "w".repeat(LARGEST)
+        withStream(serve = { receive -> ValueSendTests.framesOf(receive, LARGE_BOUND) }) { send ->
+            write(send, Framed.bytesOf(largest) + Framed.bytesOf("after"), SendEnd.Finish)
+        }.also { assertEquals(ValueSendTests.Frames(listOf(largest, "after"), ScopedRead.End.PeerFinished), it) }
+    }
+
+    @Test
     fun aStreamFinishedInsideAFrameIsBrokenTruncated() =
         withStream(serve = { receive -> receive.receive(Framed, MAX_FRAME).toString() }) { send ->
             write(send, Framed.bytesOf("hello").copyOfRange(0, CUT), SendEnd.Finish)
@@ -126,6 +145,11 @@ class FrameReceiveTests {
         const val MAX_FRAME = ValueSendTests.MAX_FRAME
         const val SMALL_BOUND = 100
         const val CUT = 3
+        const val PREFIXED = 60_000
+        const val PREFIX_BOUND = 50_000
+        const val PREFIX_SENT = 5
+        const val LARGEST = 65_535
+        const val LARGE_BOUND = 1_048_576
         const val PAUSE = 100L
     }
 }
