@@ -9,13 +9,10 @@ import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
 import com.ditchoom.socket.quic.core.udp.SendBatch
 import com.ditchoom.socket.quic.core.udp.SendBatchResult
 import com.ditchoom.socket.quic.core.udp.SendFault
-import com.ditchoom.socket.quic.core.udp.SendRefusal
 import com.ditchoom.socket.quic.core.udp.SocketErrors
 import com.ditchoom.socket.quic.core.udp.SocketFault
 import com.ditchoom.socket.quic.core.udp.SocketProbe
 import com.ditchoom.socket.quic.core.udp.UdpError
-
-private enum class Who { Loop, Caller }
 
 /**
  * The any-thread face of a socket. Every send and receive failure goes through [SocketErrors] here, so a refusal
@@ -47,6 +44,7 @@ internal class SendPort(
 
     /** What this socket's sends have come to. */
     val ledger = SendLedger()
+    private val tally = SendTally(ledger, errors, loopCounts, callerCounts, port)
     private val gate = LaneGate()
     private val waiting = WaitingLanes()
     private val owed = LanesOwed()
@@ -227,7 +225,7 @@ internal class SendPort(
             when (val result = io.send(batch)) {
                 is SendBatchResult.AllTaken -> {
                     room.handedOff(batch, before, flight, now)
-                    sent(who, before)
+                    tally.sent(who, before)
                     batch.took(before)
                 }
                 is SendBatchResult.Partial -> {
@@ -239,7 +237,7 @@ internal class SendPort(
                         batch.tagOf(result.taken),
                         batch.writtenOf(result.taken),
                     )
-                    sent(who, result.taken)
+                    tally.sent(who, result.taken)
                     batch.took(result.taken)
                     if (who == Who.Loop) loopCounts.refused()
                     when (val fault = errors.classify(result.why, probeOf(result.why))) {
@@ -248,7 +246,7 @@ internal class SendPort(
                             return Flushed.Full
                         }
                         is SendFault.Datagram -> {
-                            refused(who, fault.refusal)
+                            tally.refused(who, fault.refusal)
                             batch.took(1)
                         }
                         is SendFault.Socket -> {
@@ -261,34 +259,6 @@ internal class SendPort(
             }
         }
         return Flushed.Sent
-    }
-
-    private fun sent(
-        who: Who,
-        count: Int,
-    ) {
-        if (count == 0) return
-        errors.taken()
-        ledger.taken()
-        when (who) {
-            Who.Loop -> loopCounts.sent(count)
-            Who.Caller -> callerCounts.sent(count)
-        }
-    }
-
-    /** A caller's send that drew the socket's first refusal wakes the loop, which hands the news on in its next serve. */
-    private fun refused(
-        who: Who,
-        why: SendRefusal,
-    ) {
-        when (ledger.refused(why)) {
-            FirstRefusal.First ->
-                when (who) {
-                    Who.Caller -> port.poke()
-                    Who.Loop -> Unit
-                }
-            FirstRefusal.Again -> Unit
-        }
     }
 
     private fun laneBack() = lastOut(gate.back())
