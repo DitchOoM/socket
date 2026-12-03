@@ -1009,6 +1009,7 @@ private class QuicEchoStream(
                 is StreamWrite.NotWritten.PeerStopped -> throw ExchangeFailed("the peer stopped the stream: $written")
                 StreamWrite.NotWritten.Finished -> throw ExchangeFailed("the probe wrote after it finished the stream")
                 StreamWrite.NotWritten.SenderBusy -> throw ExchangeFailed("the probe wrote while another write was sending on the stream")
+                is StreamWrite.NotWritten.TooLarge -> throw ExchangeFailed("the probe's record is past the stream's bound: $written")
             }
         } finally {
             out.freeIfNeeded()
