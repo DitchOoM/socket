@@ -4,6 +4,9 @@ package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.socket.quic.LentBuffer
+import com.ditchoom.socket.quic.LentSend
 import com.ditchoom.socket.quic.QuicAbortCodes
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicCloseCircumstance
@@ -28,9 +31,10 @@ private sealed interface Verdict {
 }
 
 /**
- * A [SendHalf] as the public [QuicSendStream]: one mechanism, the stream's [StreamOutbox]. [trySend] and [tryFinish]
- * queue without suspending; [write], [writeAndFinish] and [finish] are them in a loop with the outbox's waits. Every
- * outcome of a write is a value, and a failure stays.
+ * A [SendHalf] as the public [QuicSendStream]: one mechanism, the stream's [StreamOutbox], which sends pool memory in
+ * place. [lend] and the [LentBuffer] sends hand a buffer over whole; [trySend] and [tryFinish] copy bytes into the
+ * outbox's own pool memory; the suspending calls are them in a loop with the outbox's waits. Every outcome of a write is
+ * a value, and a failure stays.
  */
 @Published
 internal class CoreSendStream(
@@ -51,22 +55,83 @@ internal class CoreSendStream(
 
     override fun tryFinish(lastBytes: ReadBuffer): StreamSend = outbox.tryFinish(lastBytes)
 
+    override fun lend(size: Int): LentBuffer = outbox.lend(size)
+
+    override fun trySend(lent: LentBuffer): LentSend = outbox.handOver(lent, WriteEnd.More)
+
+    override fun tryFinish(lent: LentBuffer): LentSend = outbox.handOver(lent, WriteEnd.Finish)
+
+    /** A hand-over the queue takes at once never makes the waiting loop's frame. */
+    override suspend fun send(
+        lent: LentBuffer,
+        policy: WritePolicy,
+    ): LentSend =
+        when (val now = outbox.handOver(lent, WriteEnd.More)) {
+            is LentSend.Sent -> now
+            is LentSend.NotSent -> handedOver(lent, policy, WriteEnd.More)
+        }
+
+    override suspend fun sendAndFinish(
+        lent: LentBuffer,
+        policy: WritePolicy,
+    ): LentSend =
+        when (val now = outbox.handOver(lent, WriteEnd.Finish)) {
+            is LentSend.Sent -> now
+            is LentSend.NotSent -> handedOver(lent, policy, WriteEnd.Finish)
+        }
+
+    /**
+     * Hands [lent] over, waiting for room as it must. The buffer is the stream's once handed over, the caller's in a
+     * refusal, and back in the pool when the wait for room is cancelled: never two of these.
+     */
+    private suspend fun handedOver(
+        lent: LentBuffer,
+        policy: WritePolicy,
+        end: WriteEnd,
+    ): LentSend {
+        while (true) {
+            val refused =
+                when (val sent = outbox.handOver(lent, end)) {
+                    is LentSend.Sent -> return sent
+                    is LentSend.NotSent -> sent
+                }
+            when (refused.why) {
+                is StreamSend.NotSent.WindowFull -> Unit
+                is StreamSend.NotSent.Over -> return refused
+            }
+            val room = releasedIfCancelled({ lent.bytes.freeIfNeeded() }) { outbox.awaitRoom(policy) }
+            when (room) {
+                is StreamRoom.Room -> Unit
+                is StreamRoom.DeadlinePassed -> return refused
+                is StreamRoom.Over -> return LentSend.NotSent(lent, room.why)
+            }
+        }
+    }
+
+    /** A write the queue takes whole at once never makes the waiting loop's frame. */
     override suspend fun write(
         buffer: ReadBuffer,
         policy: WritePolicy,
-    ): StreamWrite = queued(buffer, policy, WriteEnd.More)
+    ): StreamWrite {
+        val start = buffer.position()
+        if (verdict.load() is Verdict.Writing && outbox.trySend(buffer) === StreamSend.Sent) return StreamWrite.Written
+        return queued(buffer, policy, WriteEnd.More, start)
+    }
 
-    /** Queues all of [buffer], waiting for room as it must; with [WriteEnd.Finish] our FIN goes in the step that queues its last bytes. */
+    /**
+     * Queues all of [buffer], waiting for room as it must; with [WriteEnd.Finish] our FIN goes in the step that queues its
+     * last bytes. [start] is where [buffer] stood when the caller handed it over.
+     */
     private suspend fun queued(
         buffer: ReadBuffer,
         policy: WritePolicy,
         end: WriteEnd,
+        start: Int = buffer.position(),
     ): StreamWrite {
         when (val now = verdict.load()) {
             is Verdict.Failed -> return now.why
             is Verdict.Writing -> Unit
         }
-        val start = buffer.position()
         while (true) {
             val sent =
                 when (end) {

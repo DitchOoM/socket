@@ -2,11 +2,12 @@
 
 package com.ditchoom.socket.quic.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.socket.quic.QuicCloseCircumstance
+import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.StreamRoom
 import com.ditchoom.socket.quic.StreamSend
 import com.ditchoom.socket.quic.core.life.ConnEnd
@@ -15,8 +16,11 @@ import com.ditchoom.socket.quic.core.stream.WriteEnd
 import com.ditchoom.socket.quic.core.udp.NativeBytes
 import com.ditchoom.socket.quic.core.udp.ReadAddress
 import kotlinx.coroutines.CancellableContinuation
-import kotlin.concurrent.atomics.AtomicReference
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.coroutines.resume
+import kotlin.time.Duration
 
 /** Where a stream's send direction stands for its outbox. */
 internal sealed interface OutboxState {
@@ -63,40 +67,15 @@ internal sealed interface OutboxReadiness {
 
 internal val OUTBOX_ROOM_NOW = OutboxReadiness.Now(StreamRoom.Room)
 
-/** The queue's memory: made on the first send, so a stream that sends nothing holds none. */
-internal sealed interface OutboxRing {
-    data object None : OutboxRing
-
-    class Held(
-        val buffer: PlatformBuffer,
-        val address: Long,
-    ) : OutboxRing
-}
-
-/** Copies [taking] bytes of [bytes] into the ring at the queue's [queued] count, wrapping at its end. */
-internal fun OutboxRing.Held.copyIn(
-    bytes: ReadBuffer,
-    queued: Long,
-    taking: Int,
-) {
-    val at = (queued % OUTBOX_CAPACITY).toInt()
-    val first = minOf(taking, OUTBOX_CAPACITY - at)
-    copyIntoRing(bytes, buffer, at, first)
-    if (taking > first) copyIntoRing(bytes, buffer, 0, taking - first)
-}
-
-/** Copies [length] bytes of [from] to [into] at [at], moving [from] past them; [into]'s position is the sender's own. */
-internal fun copyIntoRing(
+/** Copies [length] bytes of [from] into [chunk] at its position, moving both past them; the sender owns [chunk]'s position. */
+internal fun copyInto(
     from: ReadBuffer,
-    into: PlatformBuffer,
-    at: Int,
+    chunk: PlatformBuffer,
     length: Int,
 ) {
     val limit = from.limit()
     from.setLimit(from.position() + length)
-    into.position(at)
-    into.setLimit(at + length)
-    into.write(from)
+    chunk.write(from)
     from.setLimit(limit)
 }
 
@@ -131,38 +110,6 @@ internal fun readiness(
                 OutboxWants.FinTaken -> OutboxReadiness.NotYet
             }
     }
-
-/** A queue's memory of [capacity] bytes from [factory], which the connect checked makes memory with an address. */
-internal fun ringOf(
-    factory: BufferFactory,
-    capacity: Int,
-): OutboxRing.Held {
-    val buffer = factory.allocate(capacity)
-    val address =
-        when (val at = NativeBytes.addressOf(buffer)) {
-            is ReadAddress.At -> at.address
-            is ReadAddress.NotAddressable -> {
-                buffer.freeNativeMemory()
-                raise(Raised.FactoryNotNative(buffer), QuicCloseCircumstance.Ended)
-            }
-        }
-    return OutboxRing.Held(buffer, address)
-}
-
-/** The sender's queue memory, made on its first use. */
-internal fun AtomicReference<OutboxRing>.held(factory: BufferFactory): OutboxRing.Held =
-    when (val now = load()) {
-        is OutboxRing.Held -> now
-        is OutboxRing.None -> ringOf(factory, OUTBOX_CAPACITY).also { store(it) }
-    }
-
-/** The queue's memory goes back to the connection's factory, once. */
-internal fun AtomicReference<OutboxRing>.letGo() {
-    when (val now = load()) {
-        is OutboxRing.Held -> if (compareAndSet(now, OutboxRing.None)) now.buffer.freeIfNeeded()
-        is OutboxRing.None -> Unit
-    }
-}
 
 /** The end a refused send reports. */
 internal fun SendRefusal.end(): ConnEnd =
@@ -201,5 +148,79 @@ internal const val OUTBOX_SCHEDULED = 1
 /** The bytes one stream queues at most: past them a send is told [StreamSend.NotSent.WindowFull]. */
 internal const val OUTBOX_CAPACITY = 65_536
 
+/**
+ * The bytes buffers handed over whole may fill a stream's queue to, 1 MiB: more than copies may, since a lent buffer is
+ * memory its sender already holds and the queue adds none. Past it a hand-over is told [StreamSend.NotSent.WindowFull].
+ * A sender woken at [OUTBOX_LOW_WATER] hands over this much before it waits again, so a 64 KiB sender waits once in
+ * sixteen sends. A constant, not the peer's stream window: the sender's memory stays bounded whatever a peer advertises.
+ */
+internal const val OUTBOX_LENT_CAPACITY = 16 * OUTBOX_CAPACITY
+
+/** The smallest chunk the queue takes from the pool for copied bytes: later small sends join it. */
+internal const val OUTBOX_COPY_CHUNK = 16_384
+
+/** The free chunk slots a waiting sender is woken for. */
+internal const val SEND_SLOTS_LOW_WATER = SEND_SLOTS / 4
+
 /** The room a waiting sender is woken for. */
 internal const val OUTBOX_LOW_WATER = OUTBOX_CAPACITY / 4
+
+internal suspend fun StreamOutbox.awaitFor(
+    wants: OutboxWants,
+    deadline: Duration,
+): StreamRoom {
+    when (val now = ready(wants)) {
+        is OutboxReadiness.Now -> return now.room
+        is OutboxReadiness.NotYet -> Unit
+    }
+    if (deadline == Duration.INFINITE) return parkFor(wants)
+    return withTimeoutOrNull(deadline) { parkFor(wants) } ?: StreamRoom.DeadlinePassed
+}
+
+/**
+ * A cancelled wait installs no cancellation handler (one makes every resume allocate on the waking thread, the
+ * loop's): it withdraws its park on its way out, and a wake that meets it cancelled is dropped.
+ */
+private suspend fun StreamOutbox.parkFor(wants: OutboxWants): StreamRoom {
+    var mine: OutboxParked = OutboxParked.Nobody
+    try {
+        return suspendCancellableCoroutine { caller ->
+            val waiting = OutboxParked.Waiting(caller, wants)
+            mine = waiting
+            park(waiting)
+            // The loop may have made room between the first look and the park: look again, and take the wake back if so.
+            when (val now = ready(wants)) {
+                is OutboxReadiness.Now -> if (unpark(waiting)) caller.resume(now.room)
+                is OutboxReadiness.NotYet -> Unit
+            }
+        }
+    } finally {
+        unpark(mine)
+    }
+}
+
+/** Any thread: answers the sender's wait if what it waits for is there. */
+internal fun StreamOutbox.wake() {
+    val now = parkedNow()
+    if (now !is OutboxParked.Waiting) return
+    when (val answer = ready(now.wants)) {
+        is OutboxReadiness.Now -> if (unpark(now)) now.caller.resume(answer.room)
+        is OutboxReadiness.NotYet -> Unit
+    }
+}
+
+/** The address of [buffer]'s memory; memory without one cannot be queued. Read in place: no answer object is made. */
+internal fun checkedAddress(
+    stream: QuicStreamId,
+    buffer: ReadBuffer,
+): Long = (buffer.nativeMemoryAccess ?: raise(Raised.NotNative(stream, buffer), QuicCloseCircumstance.Ended)).nativeAddress.toLong()
+
+/** A chunk the queue took from the pool has an address; memory without one goes back and raises. */
+internal fun nativeOrFreed(chunk: PlatformBuffer) =
+    when (NativeBytes.addressOf(chunk)) {
+        is ReadAddress.At -> Unit
+        is ReadAddress.NotAddressable -> {
+            chunk.freeIfNeeded()
+            raise(Raised.FactoryNotNative(chunk), QuicCloseCircumstance.Ended)
+        }
+    }

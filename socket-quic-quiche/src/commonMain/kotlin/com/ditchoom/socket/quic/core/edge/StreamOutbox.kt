@@ -2,62 +2,58 @@
 
 package com.ditchoom.socket.quic.core.edge
 
+import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.flow.WritePolicy
-import com.ditchoom.socket.quic.QuicAppErrorCode
+import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.socket.quic.InternalQuicApi
+import com.ditchoom.socket.quic.LentBuffer
+import com.ditchoom.socket.quic.LentSend
 import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.StreamRoom
 import com.ditchoom.socket.quic.StreamRoomWait
 import com.ditchoom.socket.quic.StreamSend
-import com.ditchoom.socket.quic.core.conn.ConnWork
-import com.ditchoom.socket.quic.core.conn.Inside
-import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.observe.Queue
-import com.ditchoom.socket.quic.core.stream.QUICHE_ERR_DONE
-import com.ditchoom.socket.quic.core.stream.QUICHE_ERR_STREAM_STOPPED
-import com.ditchoom.socket.quic.core.stream.Retry
-import com.ditchoom.socket.quic.core.stream.Sender
-import com.ditchoom.socket.quic.core.stream.Side
-import com.ditchoom.socket.quic.core.stream.StreamTable
-import com.ditchoom.socket.quic.core.stream.Streams
-import com.ditchoom.socket.quic.core.stream.Waiter
 import com.ditchoom.socket.quic.core.stream.WriteEnd
-import com.ditchoom.socket.quic.core.stream.code
-import com.ditchoom.socket.quic.core.stream.peer
-import com.ditchoom.socket.quic.core.stream.sender
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.concurrent.atomics.AtomicInt
-import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
-import kotlin.coroutines.resume
-import kotlin.time.Duration
 
 /**
- * A stream's send queue: [trySend] copies bytes in from any thread and returns at once; the loop hands them to quiche
- * in order as the peer's flow control and the congestion window allow, then our FIN when it was asked for. One sender
- * and the loop: the sender owns the tail, the loop the head. Bounded: [OUTBOX_CAPACITY] bytes at most wait here.
+ * A stream's send queue, the one path a public stream's bytes take to quiche: chunks of pool memory in order. A
+ * [LentBuffer] handed over is queued whole as its own chunk, with no copy; copied bytes ([trySend]) join the queue's
+ * own chunk while it is the last, else a new one. The loop hands quiche each chunk's bytes in place, in order, then our
+ * FIN when it was asked for, and returns every chunk to the pool once quiche took it. One sender and the loop: the
+ * sender owns the tail, the loop the head. Bounded: past [OUTBOX_CAPACITY] queued bytes for a copy,
+ * [OUTBOX_LENT_CAPACITY] for a hand-over, or [SEND_SLOTS] chunks, a send is told [StreamSend.NotSent.WindowFull].
  */
 @Queue
 internal class StreamOutbox(
     private val connection: CoreConnection,
     private val stream: QuicStreamId,
-) : RoomSource {
+) : SendChunks(),
+    RoomSource {
     private val state = AtomicReference<OutboxState>(OutboxState.Open)
-    private val ring = AtomicReference<OutboxRing>(OutboxRing.None)
-    private val head = AtomicLong(0L)
-    private val tail = AtomicLong(0L)
     private val scheduled = AtomicInt(OUTBOX_IDLE)
     private val parked = AtomicReference<OutboxParked>(OutboxParked.Nobody)
-    private val feed = Feed()
+    private val feed = OutboxFeed(this, stream)
     private val listener = AtomicReference<RoomListener>(NoRoomListener)
     private val full = StreamSend.NotSent.WindowFull(StreamRoomWait { awaitRoom(it) })
 
     /** The stream's receiver, told each time the loop hands quiche queued bytes. */
     fun listen(room: RoomListener) = listener.store(room)
 
+    /** A chunk the queue is done with goes back to the pool it came from. */
+    override fun free(chunk: PlatformBuffer) = chunk.freeIfNeeded()
+
+    /** Every chunk was checked for an address when it was queued. */
+    override fun addressOf(chunk: PlatformBuffer): Long = checkedAddress(stream, chunk)
+
     // ---- the sender ----
+
+    /** A buffer of at least [size] bytes from the connection's pool, for the caller to fill and hand over. */
+    @OptIn(InternalQuicApi::class)
+    fun lend(size: Int): LentBuffer = LentBuffer(connection.bufferFactory.allocate(size))
 
     fun trySend(bytes: ReadBuffer): StreamSend = queue(bytes, WriteEnd.More)
 
@@ -72,29 +68,118 @@ internal class StreamOutbox(
         bytes: ReadBuffer,
         end: WriteEnd,
     ): StreamSend {
-        noteEnd()
-        when (val now = state.load()) {
-            is OutboxState.Open -> Unit
-            is OutboxState.FinishAsked, is OutboxState.FinTaken, is OutboxState.ResetHere -> return StreamSend.NotSent.Finished
-            is OutboxState.Over -> return now.why
+        when (val refused = refusal()) {
+            is StreamSend.NotSent -> return refused
+            is StreamSend.Sent -> Unit
         }
         if (bytes.remaining() == 0) return if (end == WriteEnd.Finish) tryFinish() else StreamSend.Sent
-        val queued = tail.load()
-        val taking = minOf(OUTBOX_CAPACITY - (queued - head.load()).toInt(), bytes.remaining())
-        if (taking == 0) return full
+        when (enter(SENDER)) {
+            GateEntry.In -> Unit
+            GateEntry.Closed -> return closedRefusal()
+        }
+        val before = bytes.remaining()
+        val sent =
+            try {
+                copyIn(bytes, end)
+            } finally {
+                leaveFreeing(SENDER)
+            }
+        if (bytes.remaining() != before) schedule()
+        return sent
+    }
+
+    /** Inside the gate: copies what the queue has room for, into the open chunk first, then a new one. */
+    private fun copyIn(
+        bytes: ReadBuffer,
+        end: WriteEnd,
+    ): StreamSend {
+        val joining = openRoom()
+        val fits = OUTBOX_CAPACITY - queued()
+        val reach = if (slotsFree() > 0) fits else minOf(fits, joining)
+        val taking = minOf(reach, bytes.remaining())
+        if (taking <= 0) return full
         val all = taking == bytes.remaining()
-        memory().copyIn(bytes, queued, taking)
-        if (all && end == WriteEnd.Finish) state.compareAndSet(OutboxState.Open, OutboxState.FinishAsked(queued + taking))
-        tail.store(queued + taking)
-        schedule()
+        if (all && end == WriteEnd.Finish) state.compareAndSet(OutboxState.Open, OutboxState.FinishAsked(tailCount() + taking))
+        val joined = minOf(joining, taking)
+        if (joined > 0) {
+            copyInto(bytes, openChunk(), joined)
+            extend(joined)
+        }
+        val rest = taking - joined
+        if (rest > 0) {
+            val chunk = connection.bufferFactory.allocate(maxOf(rest, OUTBOX_COPY_CHUNK))
+            nativeOrFreed(chunk)
+            copyInto(bytes, chunk, rest)
+            publish(chunk, rest, ChunkKind.Copies)
+        }
         return if (all) StreamSend.Sent else full
     }
+
+    /** Hands [lent] over whole when there is room, and [end] says whether our FIN follows its bytes. */
+    fun handOver(
+        lent: LentBuffer,
+        end: WriteEnd,
+    ): LentSend {
+        when (val refused = refusal()) {
+            is StreamSend.NotSent -> return LentSend.NotSent(lent, refused)
+            is StreamSend.Sent -> Unit
+        }
+        val bytes = lent.bytes
+        val length = bytes.remaining()
+        if (length == 0) return handOverEmpty(lent, end)
+        checkedAddress(stream, bytes)
+        when (enter(SENDER)) {
+            GateEntry.In -> Unit
+            GateEntry.Closed -> return LentSend.NotSent(lent, closedRefusal())
+        }
+        try {
+            if (queued() >= OUTBOX_LENT_CAPACITY || slotsFree() == 0) return LentSend.NotSent(lent, full)
+            if (end == WriteEnd.Finish) state.compareAndSet(OutboxState.Open, OutboxState.FinishAsked(tailCount() + length))
+            publish(bytes, length, ChunkKind.HandedOver)
+        } finally {
+            leaveFreeing(SENDER)
+        }
+        schedule()
+        return LentSend.Sent
+    }
+
+    /** A lent buffer with no bytes: nothing to queue, so it goes back to the pool now, and our FIN is asked for if wanted. */
+    private fun handOverEmpty(
+        lent: LentBuffer,
+        end: WriteEnd,
+    ): LentSend {
+        if (end == WriteEnd.Finish) {
+            when (val asked = tryFinish()) {
+                is StreamSend.NotSent -> return LentSend.NotSent(lent, asked)
+                is StreamSend.Sent -> Unit
+            }
+        }
+        lent.bytes.freeIfNeeded()
+        return LentSend.Sent
+    }
+
+    /** [StreamSend.Sent] while the direction takes bytes, else the refusal every send answers. */
+    private fun refusal(): StreamSend {
+        noteEnd()
+        return when (val now = state.load()) {
+            is OutboxState.Open -> StreamSend.Sent
+            is OutboxState.FinishAsked, is OutboxState.FinTaken, is OutboxState.ResetHere -> StreamSend.NotSent.Finished
+            is OutboxState.Over -> now.why
+        }
+    }
+
+    /** The gate closed after the state left [OutboxState.Open]: the refusal that state says. */
+    private fun closedRefusal(): StreamSend.NotSent =
+        when (val refused = refusal()) {
+            is StreamSend.NotSent -> refused
+            is StreamSend.Sent -> StreamSend.NotSent.Finished
+        }
 
     fun tryFinish(): StreamSend {
         noteEnd()
         while (true) {
             when (val now = state.load()) {
-                is OutboxState.Open -> if (state.compareAndSet(now, OutboxState.FinishAsked(tail.load()))) break
+                is OutboxState.Open -> if (state.compareAndSet(now, OutboxState.FinishAsked(tailCount()))) break
                 is OutboxState.FinishAsked, is OutboxState.FinTaken, is OutboxState.ResetHere -> return StreamSend.NotSent.Finished
                 is OutboxState.Over -> return now.why
             }
@@ -111,7 +196,7 @@ internal class StreamOutbox(
         }
     }
 
-    /** This side resets the direction: what waits in the queue is dropped. */
+    /** This side resets the direction: what waits in the queue is dropped and goes back to the pool. */
     fun resetHere() {
         while (true) {
             when (val now = state.load()) {
@@ -119,6 +204,7 @@ internal class StreamOutbox(
                 is OutboxState.FinTaken, is OutboxState.ResetHere, is OutboxState.Over -> return
             }
         }
+        closeFreeing()
         wake()
     }
 
@@ -126,167 +212,64 @@ internal class StreamOutbox(
     fun isOpen(): Boolean = state.load() is OutboxState.Open
 
     /** Suspends until the queue has room, or the direction is over, or [policy]'s deadline passes. */
-    suspend fun awaitRoom(policy: WritePolicy): StreamRoom = await(OutboxWants.Room, deadlineOf(policy))
+    suspend fun awaitRoom(policy: WritePolicy): StreamRoom = awaitFor(OutboxWants.Room, deadlineOf(policy))
 
     /** Suspends until quiche took our FIN, or the direction is over, or [policy]'s deadline passes. */
-    suspend fun awaitFinTaken(policy: WritePolicy): StreamRoom = await(OutboxWants.FinTaken, deadlineOf(policy))
+    suspend fun awaitFinTaken(policy: WritePolicy): StreamRoom = awaitFor(OutboxWants.FinTaken, deadlineOf(policy))
 
-    private suspend fun await(
-        wants: OutboxWants,
-        deadline: Duration,
-    ): StreamRoom {
-        when (val now = ready(wants)) {
-            is OutboxReadiness.Now -> return now.room
-            is OutboxReadiness.NotYet -> Unit
-        }
-        if (deadline == Duration.INFINITE) return park(wants)
-        return withTimeoutOrNull(deadline) { park(wants) } ?: StreamRoom.DeadlinePassed
-    }
+    /** Who waits here for room or for our FIN. */
+    internal fun parkedNow(): OutboxParked = parked.load()
 
-    /**
-     * A cancelled wait installs no cancellation handler (one makes every resume allocate on the waking thread, the
-     * loop's): it withdraws its park on its way out, and a wake that meets it cancelled is dropped.
-     */
-    private suspend fun park(wants: OutboxWants): StreamRoom {
-        var mine: OutboxParked = OutboxParked.Nobody
-        try {
-            return suspendCancellableCoroutine { caller ->
-                val waiting = OutboxParked.Waiting(caller, wants)
-                mine = waiting
-                parked.store(waiting)
-                // The loop may have made room between the first look and the park: look again, and take the wake back if so.
-                when (val now = ready(wants)) {
-                    is OutboxReadiness.Now -> if (parked.compareAndSet(waiting, OutboxParked.Nobody)) caller.resume(now.room)
-                    is OutboxReadiness.NotYet -> Unit
-                }
-            }
-        } finally {
-            parked.compareAndSet(mine, OutboxParked.Nobody)
-        }
-    }
+    internal fun park(waiting: OutboxParked.Waiting) = parked.store(waiting)
+
+    /** Takes [was]'s park back, if it is still the one here; true for the one taker of a wake. */
+    internal fun unpark(was: OutboxParked): Boolean = parked.compareAndSet(was, OutboxParked.Nobody)
+
+    /** Test seam: whether a sender is parked here waiting. */
+    internal fun isParked(): Boolean = parked.load() is OutboxParked.Waiting
+
+    /** Test seam: the count the next queued byte gets. */
+    internal fun queuedEver(): Long = tailCount()
 
     /** What a wait for [wants] answers now, if it need not wait. */
-    private fun ready(wants: OutboxWants): OutboxReadiness =
-        readiness(state.load(), wants, OUTBOX_CAPACITY - (tail.load() - head.load()) >= OUTBOX_LOW_WATER)
-
-    private fun memory(): OutboxRing.Held = ring.held(connection.bufferFactory)
+    internal fun ready(wants: OutboxWants): OutboxReadiness =
+        readiness(
+            state.load(),
+            wants,
+            OUTBOX_CAPACITY - queued() >= OUTBOX_LOW_WATER && slotsFree() >= SEND_SLOTS_LOW_WATER,
+        )
 
     private fun schedule() = if (scheduled.compareAndSet(OUTBOX_IDLE, OUTBOX_SCHEDULED)) connection.handToLoop(feed) else Unit
 
-    /** Any thread: answers the sender's wait if what it waits for is there. */
-    private fun wake() {
-        val now = parked.load()
-        if (now !is OutboxParked.Waiting) return
-        when (val answer = ready(now.wants)) {
-            is OutboxReadiness.Now -> if (parked.compareAndSet(now, OutboxParked.Nobody)) now.caller.resume(answer.room)
-            is OutboxReadiness.NotYet -> Unit
-        }
+    // ---- the loop's side, for its [OutboxFeed] ----
+
+    /** The loop picked the feed up: a later send schedules it again. */
+    internal fun fed() = scheduled.store(OUTBOX_IDLE)
+
+    internal fun stateNow(): OutboxState = state.load()
+
+    /** The loop enters the queue's memory; a closed queue is not entered. */
+    internal fun loopEnters(): GateEntry = enter(LOOP)
+
+    /** The loop leaves; chunks it freed make room as bytes taken do, so a waiting sender is looked at. */
+    internal fun loopLeaves() {
+        leaveFreeing(LOOP)
+        wake()
     }
 
-    // ---- the loop ----
-
-    /** Inside: hands quiche what waits, in order, then our FIN when it was asked for; parks as the stream's writer when quiche can take nothing. */
-    private inner class Feed :
-        ConnWork(),
-        Waiter {
-        override fun run(inside: Inside) {
-            scheduled.store(OUTBOX_IDLE)
-            when (drain(inside.streams)) {
-                Retry.Again -> inside.streams.entry(stream).parkWriter(this)
-                Retry.Settled -> Unit
-            }
-        }
-
-        override fun retry(table: StreamTable): Retry = drain(table)
-
-        override fun connectionEnded(end: ConnEnd) = over(StreamSend.NotSent.ConnectionEnded(publicEndOf(end)))
-
-        override fun gone(end: ConnEnd) = connectionEnded(end)
-
-        private fun drain(table: StreamTable): Retry {
-            when (state.load()) {
-                is OutboxState.ResetHere, is OutboxState.Over, is OutboxState.FinTaken -> return letGo()
-                is OutboxState.Open, is OutboxState.FinishAsked -> Unit
-            }
-            val send =
-                when (val sender = table.sender()) {
-                    is Streams.Open -> sender.send
-                    is Sender.Refused -> {
-                        over(StreamSend.NotSent.ConnectionEnded(publicEndOf(sender.why.end())))
-                        return Retry.Settled
-                    }
-                }
-            while (true) {
-                val queued = tail.load()
-                val sent = head.load()
-                val waiting = (queued - sent).toInt()
-                val now = state.load()
-                if (waiting == 0) {
-                    if (stepEnd(now, sent, 0) == WriteEnd.More) return Retry.Settled
-                    val step = send.send(stream, 0L, 0, WriteEnd.Finish)
-                    val code = step.code()
-                    return when {
-                        code >= 0 -> finTaken(table)
-                        code == QUICHE_ERR_DONE -> blocked(table)
-                        else -> refused(table, code, step.peer())
-                    }
-                }
-                val memory =
-                    when (val now = ring.load()) {
-                        is OutboxRing.Held -> now
-                        is OutboxRing.None -> return Retry.Settled
-                    }
-                val at = (sent % OUTBOX_CAPACITY).toInt()
-                val length = minOf(waiting, OUTBOX_CAPACITY - at)
-                val last = stepEnd(now, sent, length)
-                val step = send.send(stream, memory.address + at, length, last)
-                val code = step.code()
-                when {
-                    code > 0 -> {
-                        head.store(sent + code)
-                        wake()
-                        listener.load().roomMade()
-                        if (last == WriteEnd.Finish && code == length) return finTaken(table)
-                        if (code < length) return blocked(table)
-                    }
-                    code == 0 || code == QUICHE_ERR_DONE -> return blocked(table)
-                    else -> return refused(table, code, step.peer())
-                }
-            }
-        }
-
-        private fun blocked(table: StreamTable): Retry {
-            table.wantWritable(stream)
-            return Retry.Again
-        }
-
-        private fun finTaken(table: StreamTable): Retry {
-            state.store(OutboxState.FinTaken)
-            table.sendEnded(stream, Side.Finished)
-            wake()
-            return letGo()
-        }
-
-        private fun refused(
-            table: StreamTable,
-            code: Int,
-            peer: QuicAppErrorCode,
-        ): Retry {
-            // quiche answers a peer's STOP_SENDING as a stopped stream; any other refusal of an open stream's bytes is
-            // the stream gone the same way, so both read as the peer stopping it.
-            if (code == QUICHE_ERR_STREAM_STOPPED) table.stopped(stream)
-            over(StreamSend.NotSent.PeerStopped(peer))
-            return Retry.Settled
-        }
-
-        /** Nothing more goes: the queue's memory goes back to the connection's factory. */
-        private fun letGo(): Retry {
-            ring.letGo()
-            return Retry.Settled
-        }
+    /** The loop handed quiche bytes: a waiting sender and the stream's receiver are told. */
+    internal fun roomMade() {
+        wake()
+        listener.load().roomMade()
     }
 
-    private fun over(why: StreamSend.NotSent.Over) {
+    /** quiche took our FIN; the sender waiting for it is woken when the loop leaves. */
+    internal fun finTaken() = state.store(OutboxState.FinTaken)
+
+    /** Nothing more goes: the queue's memory goes back to the pool. */
+    internal fun letGo() = closeFreeing()
+
+    internal fun over(why: StreamSend.NotSent.Over) {
         while (true) {
             val now = state.load()
             when (now) {
@@ -294,6 +277,7 @@ internal class StreamOutbox(
                 is OutboxState.FinTaken, is OutboxState.ResetHere, is OutboxState.Over -> return
             }
         }
+        closeFreeing()
         wake()
     }
 }
