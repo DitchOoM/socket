@@ -206,6 +206,7 @@ internal suspend fun withCoreServer(
     tls: QuicTlsConfig = platformTlsConfig(),
     wrapIo: (DatagramBatchIo) -> DatagramBatchIo = { it },
     sends: SendRule = sendRuleOfThisRuntime,
+    factory: BufferFactory = BufferFactory.network(),
     onConnection: suspend CoroutineScope.(CoreConnection) -> Unit,
     body: suspend CoroutineScope.(CoreServer) -> Unit,
 ) {
@@ -215,7 +216,7 @@ internal suspend fun withCoreServer(
             bind = bind,
             tls = tls,
             options = options,
-            factory = BufferFactory.network(),
+            factory = factory,
             api = api,
             readPolicy = ReadPolicy.Bounded(10.seconds),
             writePolicy = WritePolicy.Bounded(10.seconds),

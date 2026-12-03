@@ -66,7 +66,10 @@ internal suspend fun <S> CoreConnection.handleStreams(
         is HandlerClaim.Claimed ->
             try {
                 withContext(claimed.lane + HandlerSite.Accepting) {
-                    supervisorScope { while (acceptOne(this, claimed.lane, resetCode, shape, handler) == Accepting.More) Unit }
+                    supervisorScope {
+                        val acceptor = Acceptor(this@handleStreams, claimed.lane, resetCode, handler, this)
+                        while (acceptor.acceptOne(shape) == Accepting.More) Unit
+                    }
                     StreamsHandled.Ended(edge.closed.await().end)
                 }
             } finally {
@@ -77,62 +80,57 @@ internal suspend fun <S> CoreConnection.handleStreams(
 /** Whether the acceptor takes another stream. */
 private enum class Accepting { More, Ended }
 
+/** What one connection's acceptor starts each stream's handler with, made once for the connection. */
+private class Acceptor<S>(
+    val connection: CoreConnection,
+    val lane: HandlerLane,
+    val resetCode: HandlerResetCode,
+    val handler: suspend (S) -> Unit,
+    /** The acceptor's own scope, which ends its accepting once it is cancelled. */
+    val accepting: CoroutineScope,
+) {
+    /** The acceptor's scope without its site: a handler's context is this one and the handler's own site. */
+    val handlers: CoroutineScope = CoroutineScope(accepting.coroutineContext.minusKey(HandlerSite))
+}
+
 /**
  * Takes the next stream the peer opens and starts its handler. Only the connection's end ends the accepting: its close
  * fails the receive. Anything else that fails it is reported as [HandlerObservation.AcceptFailed], and the next is taken.
+ * Inline, as is the receive: the acceptor waits for each stream in its own suspend frame, made once.
  */
-private suspend inline fun <S> CoreConnection.acceptOne(
-    scope: CoroutineScope,
-    lane: HandlerLane,
-    resetCode: HandlerResetCode,
-    shape: (IncomingStream) -> S,
-    noinline handler: suspend (S) -> Unit,
-): Accepting {
-    var next = Accepting.More
-    handlerCode(failed = { failure -> next = acceptFailed(scope, lane, failure) }) {
+private suspend inline fun <S> Acceptor<S>.acceptOne(shape: (IncomingStream) -> S): Accepting =
+    handlerCode(failed = { failure -> acceptFailed(failure) }) {
         // A plain receive resumes with the stream itself, where a catching one would box its result per stream.
-        val incoming = shaped(edge.incoming.receiveAny())
+        val incoming = connection.shaped(connection.edge.incoming.receiveAny())
         val stream = shape(incoming)
         // Started at once, on this thread and this step: the handler's coroutine is made here, on the pool.
-        scope.launch(HandlerSite.Stream(incoming.id), CoroutineStart.UNDISPATCHED) {
-            serve(this, lane, incoming, stream, resetCode, handler)
-        }
+        handlers.launch(HandlerSite.Stream(incoming.id), CoroutineStart.UNDISPATCHED) { serve(this, incoming, stream) }
+        Accepting.More
     }
-    return next
-}
 
-private fun CoreConnection.acceptFailed(
-    scope: CoroutineScope,
-    lane: HandlerLane,
-    failure: Throwable,
-): Accepting {
-    if (failure is QuicCloseException || !scope.isActive || edge.end() is EdgeEnd.Ended) return Accepting.Ended
-    handlers.report(HandlerObservation.AcceptFailed(lane.connection, Thrown(failure)))
+private fun Acceptor<*>.acceptFailed(failure: Throwable): Accepting {
+    if (failure is QuicCloseException || !accepting.isActive || connection.edge.end() is EdgeEnd.Ended) return Accepting.Ended
+    connection.handlers.report(HandlerObservation.AcceptFailed(lane.connection, Thrown(failure)))
     processTier(failure)
     return Accepting.More
 }
 
-private suspend inline fun <S> CoreConnection.serve(
+private suspend inline fun <S> Acceptor<S>.serve(
     scope: CoroutineScope,
-    lane: HandlerLane,
     incoming: IncomingStream,
     stream: S,
-    resetCode: HandlerResetCode,
-    handler: suspend (S) -> Unit,
 ) {
-    handlerCode(failed = { failure -> handlerFailed(scope, lane, incoming, resetCode, failure) }) { handler(stream) }
+    handlerCode(failed = { failure -> handlerFailed(scope, incoming, failure) }) { handler(stream) }
 }
 
 /** A handler ended by its connection's close, or cancelled, has not failed; one that failed is reported, then its stream. */
-private fun CoreConnection.handlerFailed(
+private fun Acceptor<*>.handlerFailed(
     scope: CoroutineScope,
-    lane: HandlerLane,
     stream: IncomingStream,
-    resetCode: HandlerResetCode,
     failure: Throwable,
 ) {
     if (failure is QuicCloseException || !scope.isActive) return
-    handlers.report(HandlerObservation.Failed(lane.connection, HandlerSite.Stream(stream.id), Thrown(failure)))
+    connection.handlers.report(HandlerObservation.Failed(lane.connection, HandlerSite.Stream(stream.id), Thrown(failure)))
     failStream(stream, resetCode)
     processTier(failure)
 }

@@ -97,8 +97,11 @@ internal class SendHalf(
         }
     }
 
-    /** Sends [source], ending this half, while it is [Sending.Finishing]; the half then stands where quiche left it. */
-    private suspend fun finishing(
+    /**
+     * Sends [source], ending this half, while it is [Sending.Finishing]; the half then stands where quiche left it.
+     * Inline, so a finish waits in its caller's suspend frame.
+     */
+    private suspend inline fun finishing(
         source: WriteSource,
         deadline: Duration,
     ): Finished {

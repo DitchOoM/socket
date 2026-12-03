@@ -42,18 +42,18 @@ internal inline fun outlivingTheEnd(
 
 /**
  * The handler-tier containment site: runs [body], a stream handler of the application's; whatever it throws, `Error`
- * included, reaches [failed], which decides how far it goes by its tier, and nothing propagates out of here.
+ * included, reaches [failed], which decides how far it goes by its tier and answers in [body]'s place, and nothing
+ * propagates out of here.
  */
-internal inline fun handlerCode(
-    failed: (Throwable) -> Unit,
-    body: () -> Unit,
-) {
+internal inline fun <R> handlerCode(
+    failed: (Throwable) -> R,
+    body: () -> R,
+): R =
     try {
         body()
     } catch (failure: Throwable) {
         failed(failure)
     }
-}
 
 /**
  * The pool-tier containment site, which a handler pool runs every step and its observation sink under: what [code]

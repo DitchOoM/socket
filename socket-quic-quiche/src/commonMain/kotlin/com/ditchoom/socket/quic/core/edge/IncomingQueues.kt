@@ -19,7 +19,7 @@ internal class IncomingQueues {
     val unidirectional = Channel<PeerStream>(Channel.UNLIMITED)
 
     /** Raised after each offer, so an acceptor of either kind parks on one channel, not a select over two. */
-    private val arrived = Channel<Unit>(Channel.CONFLATED)
+    internal val arrived = Channel<Unit>(Channel.CONFLATED)
 
     /** Inside: the peer opened the stream [peer] names. */
     fun offer(peer: PeerStream) {
@@ -30,8 +30,11 @@ internal class IncomingQueues {
         arrived.trySend(Unit)
     }
 
-    /** The next stream of either kind, whichever is there first. */
-    suspend fun receiveAny(): PeerStream {
+    /**
+     * The next stream of either kind, whichever is there first. Inline, so the acceptor parks in its own suspend frame:
+     * the channel then reuses the parked continuation it made for the acceptor's last wait.
+     */
+    suspend inline fun receiveAny(): PeerStream {
         while (true) {
             bidirectional.tryReceive().getOrNull()?.let { return it }
             unidirectional.tryReceive().getOrNull()?.let { return it }
