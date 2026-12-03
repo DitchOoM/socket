@@ -15,7 +15,7 @@ class ProcessCpuTests {
     }
 
     @Test
-    fun aJvmSpinningAThreadIsAmongTheBusiestProcesses() {
+    fun aJvmSpinningAThreadIsSeenUsingTheCpuItSpun() {
         val sampler = ProcessCpuSampler.start(100)
         Thread.sleep(150)
         val from = System.nanoTime()
@@ -29,8 +29,9 @@ class ProcessCpuTests {
         }
         val seen = assertIs<Processes.Seen>(processes, "$processes")
         val self = ProcessHandle.current().pid().toInt()
-        val mine = seen.busiest.firstOrNull { it.first.pid == self }
-        assertTrue(mine != null && mine.second >= SPIN_NANOS / 2_000_000, "this JVM spun ${SPIN_NANOS / 1_000_000} ms: $seen")
+        // Measured for this JVM itself, not by rank: on a shared host other processes may each use more.
+        val mine = seen.cpuMillisOf(self)
+        assertTrue(mine >= SPIN_NANOS / 2_000_000, "this JVM spun ${SPIN_NANOS / 1_000_000} ms and was seen using ${mine}ms: $seen")
     }
 
     private companion object {

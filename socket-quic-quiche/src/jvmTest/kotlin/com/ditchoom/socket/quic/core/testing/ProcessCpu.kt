@@ -40,7 +40,11 @@ sealed interface Processes {
         val intervalMillis: Long,
         val totalCpuMillis: Long,
         val busiest: List<Pair<ProcessRow, Long>>,
+        private val cpuMillisByPid: Map<Int, Long>,
     ) : Processes {
+        /** The CPU one process used over the interval, however many others used more; 0 for a process not seen. */
+        fun cpuMillisOf(pid: Int): Long = cpuMillisByPid[pid] ?: 0
+
         override fun toString() =
             "processes over the ${intervalMillis}ms around it used ${totalCpuMillis}ms CPU, busiest: " +
                 busiest.joinToString { (row, millis) ->
@@ -105,6 +109,7 @@ class ProcessCpuSampler private constructor(
                 intervalMillis = TimeUnit.NANOSECONDS.toMillis(after.atNanos - before.atNanos),
                 totalCpuMillis = used.sumOf { it.second },
                 busiest = used.sortedByDescending { it.second }.take(BUSIEST),
+                cpuMillisByPid = used.associate { (row, millis) -> row.pid to millis },
             )
         }
     }
