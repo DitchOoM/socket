@@ -82,6 +82,34 @@ public final class com/ditchoom/socket/testkit/osnet/CellularData : java/lang/En
 	public static fun values ()[Lcom/ditchoom/socket/testkit/osnet/CellularData;
 }
 
+public abstract interface class com/ditchoom/socket/testkit/osnet/CellularLine {
+}
+
+public final class com/ditchoom/socket/testkit/osnet/CellularLine$None : com/ditchoom/socket/testkit/osnet/CellularLine {
+	public static final field INSTANCE Lcom/ditchoom/socket/testkit/osnet/CellularLine$None;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/osnet/CellularLine$NotReported : com/ditchoom/socket/testkit/osnet/CellularLine {
+	public static final field INSTANCE Lcom/ditchoom/socket/testkit/osnet/CellularLine$NotReported;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/osnet/CellularLine$Service : com/ditchoom/socket/testkit/osnet/CellularLine {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Lcom/ditchoom/socket/testkit/osnet/CellularLine$Service;
+	public static synthetic fun copy$default (Lcom/ditchoom/socket/testkit/osnet/CellularLine$Service;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/socket/testkit/osnet/CellularLine$Service;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getId ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/socket/testkit/osnet/CellularRegistration : java/lang/Enum {
 	public static final field EmergencyOnly Lcom/ditchoom/socket/testkit/osnet/CellularRegistration;
 	public static final field InService Lcom/ditchoom/socket/testkit/osnet/CellularRegistration;
@@ -137,17 +165,20 @@ public final class com/ditchoom/socket/testkit/osnet/CellularStatus$NotReported 
 }
 
 public final class com/ditchoom/socket/testkit/osnet/CellularStatus$Reported : com/ditchoom/socket/testkit/osnet/CellularStatus {
-	public fun <init> (Lcom/ditchoom/socket/testkit/osnet/SimState;Lcom/ditchoom/socket/testkit/osnet/CellularRegistration;Lcom/ditchoom/socket/testkit/osnet/CellularData;Lcom/ditchoom/socket/testkit/osnet/CellularRoaming;Lcom/ditchoom/socket/testkit/osnet/CellularBearer;)V
+	public fun <init> (Lcom/ditchoom/socket/testkit/osnet/SimState;Lcom/ditchoom/socket/testkit/osnet/CellularRegistration;Lcom/ditchoom/socket/testkit/osnet/CellularData;Lcom/ditchoom/socket/testkit/osnet/CellularRoaming;Lcom/ditchoom/socket/testkit/osnet/CellularBearer;Lcom/ditchoom/socket/testkit/osnet/CellularLine;)V
+	public synthetic fun <init> (Lcom/ditchoom/socket/testkit/osnet/SimState;Lcom/ditchoom/socket/testkit/osnet/CellularRegistration;Lcom/ditchoom/socket/testkit/osnet/CellularData;Lcom/ditchoom/socket/testkit/osnet/CellularRoaming;Lcom/ditchoom/socket/testkit/osnet/CellularBearer;Lcom/ditchoom/socket/testkit/osnet/CellularLine;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Lcom/ditchoom/socket/testkit/osnet/SimState;
 	public final fun component2 ()Lcom/ditchoom/socket/testkit/osnet/CellularRegistration;
 	public final fun component3 ()Lcom/ditchoom/socket/testkit/osnet/CellularData;
 	public final fun component4 ()Lcom/ditchoom/socket/testkit/osnet/CellularRoaming;
 	public final fun component5 ()Lcom/ditchoom/socket/testkit/osnet/CellularBearer;
-	public final fun copy (Lcom/ditchoom/socket/testkit/osnet/SimState;Lcom/ditchoom/socket/testkit/osnet/CellularRegistration;Lcom/ditchoom/socket/testkit/osnet/CellularData;Lcom/ditchoom/socket/testkit/osnet/CellularRoaming;Lcom/ditchoom/socket/testkit/osnet/CellularBearer;)Lcom/ditchoom/socket/testkit/osnet/CellularStatus$Reported;
-	public static synthetic fun copy$default (Lcom/ditchoom/socket/testkit/osnet/CellularStatus$Reported;Lcom/ditchoom/socket/testkit/osnet/SimState;Lcom/ditchoom/socket/testkit/osnet/CellularRegistration;Lcom/ditchoom/socket/testkit/osnet/CellularData;Lcom/ditchoom/socket/testkit/osnet/CellularRoaming;Lcom/ditchoom/socket/testkit/osnet/CellularBearer;ILjava/lang/Object;)Lcom/ditchoom/socket/testkit/osnet/CellularStatus$Reported;
+	public final fun component6 ()Lcom/ditchoom/socket/testkit/osnet/CellularLine;
+	public final fun copy (Lcom/ditchoom/socket/testkit/osnet/SimState;Lcom/ditchoom/socket/testkit/osnet/CellularRegistration;Lcom/ditchoom/socket/testkit/osnet/CellularData;Lcom/ditchoom/socket/testkit/osnet/CellularRoaming;Lcom/ditchoom/socket/testkit/osnet/CellularBearer;Lcom/ditchoom/socket/testkit/osnet/CellularLine;)Lcom/ditchoom/socket/testkit/osnet/CellularStatus$Reported;
+	public static synthetic fun copy$default (Lcom/ditchoom/socket/testkit/osnet/CellularStatus$Reported;Lcom/ditchoom/socket/testkit/osnet/SimState;Lcom/ditchoom/socket/testkit/osnet/CellularRegistration;Lcom/ditchoom/socket/testkit/osnet/CellularData;Lcom/ditchoom/socket/testkit/osnet/CellularRoaming;Lcom/ditchoom/socket/testkit/osnet/CellularBearer;Lcom/ditchoom/socket/testkit/osnet/CellularLine;ILjava/lang/Object;)Lcom/ditchoom/socket/testkit/osnet/CellularStatus$Reported;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getBearer ()Lcom/ditchoom/socket/testkit/osnet/CellularBearer;
 	public final fun getData ()Lcom/ditchoom/socket/testkit/osnet/CellularData;
+	public final fun getDataLine ()Lcom/ditchoom/socket/testkit/osnet/CellularLine;
 	public final fun getRegistration ()Lcom/ditchoom/socket/testkit/osnet/CellularRegistration;
 	public final fun getRoaming ()Lcom/ditchoom/socket/testkit/osnet/CellularRoaming;
 	public final fun getSim ()Lcom/ditchoom/socket/testkit/osnet/SimState;

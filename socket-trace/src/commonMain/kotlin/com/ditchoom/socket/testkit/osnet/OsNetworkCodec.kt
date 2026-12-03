@@ -71,14 +71,29 @@ internal fun decodeOsNetworkState(s: String): NetworkState {
 
 // --- CellularStatus ---------------------------------------------------------------------------
 // NotReported | Reported(sim=<SimState>,reg=<CellularRegistration>,data=<CellularData>,
-//                        roaming=<CellularRoaming>,bearer=<CellularBearer>)
+//                        roaming=<CellularRoaming>,bearer=<CellularBearer>[,line=<CellularLine>])
+// `line=` is written only when the platform names the data line, so a record without it reads as NotReported.
 
 private fun encodeCellular(status: CellularStatus): String =
     when (status) {
         CellularStatus.NotReported -> "NotReported"
         is CellularStatus.Reported ->
             "Reported(sim=${status.sim.name},reg=${status.registration.name},data=${status.data.name}," +
-                "roaming=${status.roaming.name},bearer=${encodeBearer(status.bearer)})"
+                "roaming=${status.roaming.name},bearer=${encodeBearer(status.bearer)}${encodeLine(status.dataLine)})"
+    }
+
+private fun encodeLine(line: CellularLine): String =
+    when (line) {
+        CellularLine.NotReported -> ""
+        CellularLine.None -> ",line=None"
+        is CellularLine.Service -> ",line=Service(${escapeLabel(line.id)})"
+    }
+
+private fun decodeLine(s: String): CellularLine =
+    when {
+        s == "None" -> CellularLine.None
+        s.startsWith("Service(") && s.endsWith(")") -> CellularLine.Service(unescapeLabel(s.substring(8, s.length - 1)))
+        else -> throw IllegalArgumentException("malformed CellularLine '$s'")
     }
 
 private fun decodeCellular(s: String): CellularStatus {
@@ -98,6 +113,7 @@ private fun decodeCellular(s: String): CellularStatus {
         data = CellularData.valueOf(field("data")),
         roaming = CellularRoaming.valueOf(field("roaming")),
         bearer = decodeBearer(field("bearer")),
+        dataLine = byKey["line"]?.let(::decodeLine) ?: CellularLine.NotReported,
     )
 }
 

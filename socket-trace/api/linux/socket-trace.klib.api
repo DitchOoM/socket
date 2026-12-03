@@ -226,6 +226,33 @@ sealed interface com.ditchoom.socket.testkit.osnet/CellularBearer { // com.ditch
     }
 }
 
+sealed interface com.ditchoom.socket.testkit.osnet/CellularLine { // com.ditchoom.socket.testkit.osnet/CellularLine|null[0]
+    final class Service : com.ditchoom.socket.testkit.osnet/CellularLine { // com.ditchoom.socket.testkit.osnet/CellularLine.Service|null[0]
+        constructor <init>(kotlin/String) // com.ditchoom.socket.testkit.osnet/CellularLine.Service.<init>|<init>(kotlin.String){}[0]
+
+        final val id // com.ditchoom.socket.testkit.osnet/CellularLine.Service.id|{}id[0]
+            final fun <get-id>(): kotlin/String // com.ditchoom.socket.testkit.osnet/CellularLine.Service.id.<get-id>|<get-id>(){}[0]
+
+        final fun component1(): kotlin/String // com.ditchoom.socket.testkit.osnet/CellularLine.Service.component1|component1(){}[0]
+        final fun copy(kotlin/String = ...): com.ditchoom.socket.testkit.osnet/CellularLine.Service // com.ditchoom.socket.testkit.osnet/CellularLine.Service.copy|copy(kotlin.String){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.testkit.osnet/CellularLine.Service.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.testkit.osnet/CellularLine.Service.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.testkit.osnet/CellularLine.Service.toString|toString(){}[0]
+    }
+
+    final object None : com.ditchoom.socket.testkit.osnet/CellularLine { // com.ditchoom.socket.testkit.osnet/CellularLine.None|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.testkit.osnet/CellularLine.None.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.testkit.osnet/CellularLine.None.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.testkit.osnet/CellularLine.None.toString|toString(){}[0]
+    }
+
+    final object NotReported : com.ditchoom.socket.testkit.osnet/CellularLine { // com.ditchoom.socket.testkit.osnet/CellularLine.NotReported|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.testkit.osnet/CellularLine.NotReported.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.testkit.osnet/CellularLine.NotReported.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.testkit.osnet/CellularLine.NotReported.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.socket.testkit.osnet/CellularSignal { // com.ditchoom.socket.testkit.osnet/CellularSignal|null[0]
     final object NotReported : com.ditchoom.socket.testkit.osnet/CellularSignal { // com.ditchoom.socket.testkit.osnet/CellularSignal.NotReported|null[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.testkit.osnet/CellularSignal.NotReported.equals|equals(kotlin.Any?){}[0]
@@ -248,12 +275,14 @@ sealed interface com.ditchoom.socket.testkit.osnet/CellularSignal { // com.ditch
 
 sealed interface com.ditchoom.socket.testkit.osnet/CellularStatus { // com.ditchoom.socket.testkit.osnet/CellularStatus|null[0]
     final class Reported : com.ditchoom.socket.testkit.osnet/CellularStatus { // com.ditchoom.socket.testkit.osnet/CellularStatus.Reported|null[0]
-        constructor <init>(com.ditchoom.socket.testkit.osnet/SimState, com.ditchoom.socket.testkit.osnet/CellularRegistration, com.ditchoom.socket.testkit.osnet/CellularData, com.ditchoom.socket.testkit.osnet/CellularRoaming, com.ditchoom.socket.testkit.osnet/CellularBearer) // com.ditchoom.socket.testkit.osnet/CellularStatus.Reported.<init>|<init>(com.ditchoom.socket.testkit.osnet.SimState;com.ditchoom.socket.testkit.osnet.CellularRegistration;com.ditchoom.socket.testkit.osnet.CellularData;com.ditchoom.socket.testkit.osnet.CellularRoaming;com.ditchoom.socket.testkit.osnet.CellularBearer){}[0]
+        constructor <init>(com.ditchoom.socket.testkit.osnet/SimState, com.ditchoom.socket.testkit.osnet/CellularRegistration, com.ditchoom.socket.testkit.osnet/CellularData, com.ditchoom.socket.testkit.osnet/CellularRoaming, com.ditchoom.socket.testkit.osnet/CellularBearer, com.ditchoom.socket.testkit.osnet/CellularLine = ...) // com.ditchoom.socket.testkit.osnet/CellularStatus.Reported.<init>|<init>(com.ditchoom.socket.testkit.osnet.SimState;com.ditchoom.socket.testkit.osnet.CellularRegistration;com.ditchoom.socket.testkit.osnet.CellularData;com.ditchoom.socket.testkit.osnet.CellularRoaming;com.ditchoom.socket.testkit.osnet.CellularBearer;com.ditchoom.socket.testkit.osnet.CellularLine){}[0]
 
         final val bearer // com.ditchoom.socket.testkit.osnet/CellularStatus.Reported.bearer|{}bearer[0]
             final fun <get-bearer>(): com.ditchoom.socket.testkit.osnet/CellularBearer // com.ditchoom.socket.testkit.osnet/CellularStatus.Reported.bearer.<get-bearer>|<get-bearer>(){}[0]
         final val data // com.ditchoom.socket.testkit.osnet/CellularStatus.Reported.data|{}data[0]
             final fun <get-data>(): com.ditchoom.socket.testkit.osnet/CellularData // com.ditchoom.socket.testkit.osnet/CellularStatus.Reported.data.<get-data>|<get-data>(){}[0]
+        final val dataLine // com.ditchoom.socket.testkit.osnet/CellularStatus.Reported.dataLine|{}dataLine[0]
+            final fun <get-dataLine>(): com.ditchoom.socket.testkit.osnet/CellularLine // com.ditchoom.socket.testkit.osnet/CellularStatus.Reported.dataLine.<get-dataLine>|<get-dataLine>(){}[0]
         final val registration // com.ditchoom.socket.testkit.osnet/CellularStatus.Reported.registration|{}registration[0]
             final fun <get-registration>(): com.ditchoom.socket.testkit.osnet/CellularRegistration // com.ditchoom.socket.testkit.osnet/CellularStatus.Reported.registration.<get-registration>|<get-registration>(){}[0]
         final val roaming // com.ditchoom.socket.testkit.osnet/CellularStatus.Reported.roaming|{}roaming[0]
@@ -266,7 +295,8 @@ sealed interface com.ditchoom.socket.testkit.osnet/CellularStatus { // com.ditch
         final fun component3(): com.ditchoom.socket.testkit.osnet/CellularData // com.ditchoom.socket.testkit.osnet/CellularStatus.Reported.component3|component3(){}[0]
         final fun component4(): com.ditchoom.socket.testkit.osnet/CellularRoaming // com.ditchoom.socket.testkit.osnet/CellularStatus.Reported.component4|component4(){}[0]
         final fun component5(): com.ditchoom.socket.testkit.osnet/CellularBearer // com.ditchoom.socket.testkit.osnet/CellularStatus.Reported.component5|component5(){}[0]
-        final fun copy(com.ditchoom.socket.testkit.osnet/SimState = ..., com.ditchoom.socket.testkit.osnet/CellularRegistration = ..., com.ditchoom.socket.testkit.osnet/CellularData = ..., com.ditchoom.socket.testkit.osnet/CellularRoaming = ..., com.ditchoom.socket.testkit.osnet/CellularBearer = ...): com.ditchoom.socket.testkit.osnet/CellularStatus.Reported // com.ditchoom.socket.testkit.osnet/CellularStatus.Reported.copy|copy(com.ditchoom.socket.testkit.osnet.SimState;com.ditchoom.socket.testkit.osnet.CellularRegistration;com.ditchoom.socket.testkit.osnet.CellularData;com.ditchoom.socket.testkit.osnet.CellularRoaming;com.ditchoom.socket.testkit.osnet.CellularBearer){}[0]
+        final fun component6(): com.ditchoom.socket.testkit.osnet/CellularLine // com.ditchoom.socket.testkit.osnet/CellularStatus.Reported.component6|component6(){}[0]
+        final fun copy(com.ditchoom.socket.testkit.osnet/SimState = ..., com.ditchoom.socket.testkit.osnet/CellularRegistration = ..., com.ditchoom.socket.testkit.osnet/CellularData = ..., com.ditchoom.socket.testkit.osnet/CellularRoaming = ..., com.ditchoom.socket.testkit.osnet/CellularBearer = ..., com.ditchoom.socket.testkit.osnet/CellularLine = ...): com.ditchoom.socket.testkit.osnet/CellularStatus.Reported // com.ditchoom.socket.testkit.osnet/CellularStatus.Reported.copy|copy(com.ditchoom.socket.testkit.osnet.SimState;com.ditchoom.socket.testkit.osnet.CellularRegistration;com.ditchoom.socket.testkit.osnet.CellularData;com.ditchoom.socket.testkit.osnet.CellularRoaming;com.ditchoom.socket.testkit.osnet.CellularBearer;com.ditchoom.socket.testkit.osnet.CellularLine){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.testkit.osnet/CellularStatus.Reported.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.socket.testkit.osnet/CellularStatus.Reported.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.socket.testkit.osnet/CellularStatus.Reported.toString|toString(){}[0]
