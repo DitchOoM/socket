@@ -190,7 +190,9 @@ internal abstract class SendChunks(
 
     /**
      * Frees the chunks quiche took all of that nothing more can join, then answers the head chunk's bytes from the head.
-     * Only the open chunk ends at the tail, which may not count a new slot yet; any other ends at its own length.
+     * Only the open chunk ends at the tail, which may not count a new slot yet; any other ends at its own length. Native
+     * code reads the answer from the chunk's memory, so an answer that would pass the chunk's end raises
+     * [SendPastChunkEnd] instead.
      */
     fun waiting(): Int {
         // The tail before the slots, and the slots before the array: a tail that counts a chunk's bytes comes with its slot.
@@ -199,9 +201,16 @@ internal abstract class SendChunks(
         val sent = words.loadAt(HEAD)
         var first = words.loadAt(SLOT_HEAD)
         while (first < tail) {
+            val chunk = chunkAt(first)
             val open = words.loadAt(OPEN) == first + 1
-            val end = if (open) queued else headStart + lengthOf(chunkAt(first))
-            if (sent < end) return (end - sent).toInt()
+            val end = if (open) queued else headStart + lengthOf(chunk)
+            if (sent < end) {
+                // The open chunk's bytes run from zero within its capacity; a sealed one's are its [position, limit).
+                val from = (if (open) 0 else chunk.position()) + (sent - headStart)
+                val bound = if (open) chunk.capacity else chunk.limit()
+                if (from + (end - sent) > bound) sendPastChunkEnd(SendPastChunkEnd(first, from, end - sent, bound, queued, sent, headStart))
+                return (end - sent).toInt()
+            }
             if (open) return 0
             free(drop(first))
             headStart = end

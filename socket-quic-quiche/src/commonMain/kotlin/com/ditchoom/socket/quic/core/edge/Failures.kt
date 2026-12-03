@@ -207,6 +207,24 @@ internal class SendSlotVacant(
     val slot: Long,
 ) : IllegalStateException()
 
+/** A send queue's counts put the head's bytes past the end of the chunk that holds them: a defect in the queue itself. */
+internal fun sendPastChunkEnd(past: SendPastChunkEnd): Nothing = throw past
+
+/**
+ * The chunk at place [slot] holds the head's bytes from [from] within it, and the queue counted [length] of them, past
+ * [bound], where its memory or its bytes end. [queued] and [sent] are the queue's byte counts and [headStart] the count
+ * of the chunk's first byte, as the loop read them.
+ */
+internal class SendPastChunkEnd(
+    val slot: Long,
+    val from: Long,
+    val length: Long,
+    val bound: Int,
+    val queued: Long,
+    val sent: Long,
+    val headStart: Long,
+) : IllegalStateException()
+
 /** The native library this process loaded does not lay out the socket spec block as this code does. */
 internal class CoreSpecLayoutMismatch(
     val mismatch: SpecLayoutMismatch,
