@@ -1760,8 +1760,27 @@ sealed interface com.ditchoom.socket.testkit.walk/WalkPath { // com.ditchoom.soc
         final fun toString(): kotlin/String // com.ditchoom.socket.testkit.walk/WalkPath.Failed.toString|toString(){}[0]
     }
 
+    final class Unknown : com.ditchoom.socket.testkit.walk/WalkPath { // com.ditchoom.socket.testkit.walk/WalkPath.Unknown|null[0]
+        constructor <init>(kotlin/String) // com.ditchoom.socket.testkit.walk/WalkPath.Unknown.<init>|<init>(kotlin.String){}[0]
+
+        final val token // com.ditchoom.socket.testkit.walk/WalkPath.Unknown.token|{}token[0]
+            final fun <get-token>(): kotlin/String // com.ditchoom.socket.testkit.walk/WalkPath.Unknown.token.<get-token>|<get-token>(){}[0]
+
+        final fun component1(): kotlin/String // com.ditchoom.socket.testkit.walk/WalkPath.Unknown.component1|component1(){}[0]
+        final fun copy(kotlin/String = ...): com.ditchoom.socket.testkit.walk/WalkPath.Unknown // com.ditchoom.socket.testkit.walk/WalkPath.Unknown.copy|copy(kotlin.String){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.testkit.walk/WalkPath.Unknown.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.testkit.walk/WalkPath.Unknown.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.testkit.walk/WalkPath.Unknown.toString|toString(){}[0]
+    }
+
     final object Companion { // com.ditchoom.socket.testkit.walk/WalkPath.Companion|null[0]
         final fun of(com.ditchoom.socket.testkit.trace/TraceEvent.PathState): com.ditchoom.socket.testkit.walk/WalkPath // com.ditchoom.socket.testkit.walk/WalkPath.Companion.of|of(com.ditchoom.socket.testkit.trace.TraceEvent.PathState){}[0]
+    }
+
+    final object GaveUp : com.ditchoom.socket.testkit.walk/WalkPath { // com.ditchoom.socket.testkit.walk/WalkPath.GaveUp|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.testkit.walk/WalkPath.GaveUp.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.testkit.walk/WalkPath.GaveUp.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.testkit.walk/WalkPath.GaveUp.toString|toString(){}[0]
     }
 
     final object Migrated : com.ditchoom.socket.testkit.walk/WalkPath { // com.ditchoom.socket.testkit.walk/WalkPath.Migrated|null[0]

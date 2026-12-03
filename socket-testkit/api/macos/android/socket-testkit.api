@@ -2064,6 +2064,13 @@ public final class com/ditchoom/socket/testkit/walk/WalkPath$Failed : com/ditcho
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/socket/testkit/walk/WalkPath$GaveUp : com/ditchoom/socket/testkit/walk/WalkPath {
+	public static final field INSTANCE Lcom/ditchoom/socket/testkit/walk/WalkPath$GaveUp;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/socket/testkit/walk/WalkPath$Migrated : com/ditchoom/socket/testkit/walk/WalkPath {
 	public static final field INSTANCE Lcom/ditchoom/socket/testkit/walk/WalkPath$Migrated;
 	public fun equals (Ljava/lang/Object;)Z
@@ -2074,6 +2081,17 @@ public final class com/ditchoom/socket/testkit/walk/WalkPath$Migrated : com/ditc
 public final class com/ditchoom/socket/testkit/walk/WalkPath$Probing : com/ditchoom/socket/testkit/walk/WalkPath {
 	public static final field INSTANCE Lcom/ditchoom/socket/testkit/walk/WalkPath$Probing;
 	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/walk/WalkPath$Unknown : com/ditchoom/socket/testkit/walk/WalkPath {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Lcom/ditchoom/socket/testkit/walk/WalkPath$Unknown;
+	public static synthetic fun copy$default (Lcom/ditchoom/socket/testkit/walk/WalkPath$Unknown;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/socket/testkit/walk/WalkPath$Unknown;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getToken ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }

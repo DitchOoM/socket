@@ -937,6 +937,10 @@ private class MigrationLedger(
                 }
                 close(state.result.leaf)
             }
+            // The carrying path answered first: an attempt already probing ends where it started; none opens for it.
+            WalkPath.GaveUp -> close("GaveUp")
+            // Printed by the lane as it came; the ledger cannot say what it does to a move.
+            is WalkPath.Unknown -> Unit
         }
     }
 
