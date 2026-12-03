@@ -98,8 +98,9 @@ class FrameReceiveTests {
     fun aBrokenFrameStopsTheStreamWithTheConnectionsOwnCode() {
         val own = QuicAbortCodes(brokenFrame = OWN_CODE)
         val stopped = CompletableDeferred<StreamWrite>()
-        withStream(options = coreTestOptions.copy(abortCodes = own), serve = { receive -> receive.receive(Framed, SMALL_BOUND).toString() }) {
-            send ->
+        withStream(options = coreTestOptions.copy(abortCodes = own), serve = { receive ->
+            receive.receive(Framed, SMALL_BOUND).toString()
+        }) { send ->
             write(send, Framed.bytesOf("y".repeat(SMALL_BOUND)))
             stopped.complete(withTimeout(ValueSendTests.WAIT) { writtenUntilRefused(send) })
         }
@@ -125,6 +126,33 @@ class FrameReceiveTests {
         withStream(serve = { receive -> receive.receive(refusing, Framed, MAX_FRAME) { it }.toString() }) { send ->
             write(send, Framed.bytesOf("refused"))
         }.also { assertEquals(ScopedRead.Broken(QuicFrameFailure.Rejected(own)).toString(), it) }
+    }
+
+    @Test
+    fun aDecodedNullOrEndIsTheBlocksValueAndTheNextFrameFollows() {
+        val nothing =
+            object : Decoder<String?> {
+                override fun decode(
+                    buffer: ReadBuffer,
+                    context: DecodeContext,
+                ): String? = null
+            }
+        val anEnd =
+            object : Decoder<ScopedRead.NoData> {
+                override fun decode(
+                    buffer: ReadBuffer,
+                    context: DecodeContext,
+                ): ScopedRead.NoData = ScopedRead.End.PeerFinished
+            }
+        withStream(serve = { receive ->
+            listOf(
+                receive.receive(nothing, Framed, MAX_FRAME) { it }.toString(),
+                receive.receive(anEnd, Framed, MAX_FRAME) { it }.toString(),
+                receive.receive(Framed, MAX_FRAME).toString(),
+            )
+        }) { send ->
+            write(send, Framed.bytesOf("one") + Framed.bytesOf("two") + Framed.bytesOf("three"), SendEnd.Finish)
+        }.also { assertEquals(listOf("Data(null)", "Data(PeerFinished)", "Data(three)"), it) }
     }
 
     /** Opens a stream, runs [client] on its sending direction, and answers what [serve] made of the server's side. */

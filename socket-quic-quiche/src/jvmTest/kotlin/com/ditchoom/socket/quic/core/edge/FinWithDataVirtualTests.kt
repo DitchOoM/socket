@@ -65,7 +65,11 @@ class FinWithDataVirtualTests {
             val from = pair.now()
             var sent = false
             launch {
-                val (send, _) = pair.client.connection.public().openStream().getOrElse { error("no stream was opened: $it") }
+                val (send, _) =
+                    pair.client.connection
+                        .public()
+                        .openStream()
+                        .getOrElse { error("no stream was opened: $it") }
                 send.send(NOTE, NoteCodec, SendEnd.Finish)
                 sent = true
             }

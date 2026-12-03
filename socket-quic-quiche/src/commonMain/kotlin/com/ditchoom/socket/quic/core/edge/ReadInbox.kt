@@ -72,6 +72,12 @@ internal class ReadInbox(
     /** Inside, once a receiver took the stream ([passOn]): how many bytes the buffer keeps for it. */
     fun keptCount(): Int = buffer.bytes.until - buffer.bytes.from
 
+    /** A receive's block has the frame in [bytes] until [frameDone]: see [ReadLend.holdsFrame]. */
+    fun holdsFrame(bytes: ReadBuffer) = buffer.holdsFrame(bytes)
+
+    /** A receive's block is done with its frame: see [ReadLend.frameDone]. */
+    fun frameDone() = buffer.frameDone()
+
     /** The stream reads no more (a stop): a parked read meets the close, and the buffer goes back. */
     fun letGo() = buffer.letGo()
 

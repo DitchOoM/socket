@@ -270,7 +270,7 @@ class Http3InPlaceReadTests {
             framing: FrameDetector,
             maxFrameBytes: Int,
             policy: ReadPolicy,
-        ): Any? = throw UnsupportedOperationException()
+        ): Any = throw UnsupportedOperationException()
 
         override fun receiveDone() = Unit
 

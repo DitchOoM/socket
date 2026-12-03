@@ -207,7 +207,7 @@ abstract interface com.ditchoom.socket.quic/QuicReceiveStream : com.ditchoom.soc
     abstract fun stop(com.ditchoom.socket.quic/QuicAppErrorCode) // com.ditchoom.socket.quic/QuicReceiveStream.stop|stop(com.ditchoom.socket.quic.QuicAppErrorCode){}[0]
     abstract suspend fun readNext(com.ditchoom.buffer.flow/ReadPolicy): kotlin/Any // com.ditchoom.socket.quic/QuicReceiveStream.readNext|readNext(com.ditchoom.buffer.flow.ReadPolicy){}[0]
     abstract suspend fun readNextKeeping(com.ditchoom.buffer.flow/ReadPolicy, com.ditchoom.socket.quic/ReadAtLeast): kotlin/Any // com.ditchoom.socket.quic/QuicReceiveStream.readNextKeeping|readNextKeeping(com.ditchoom.buffer.flow.ReadPolicy;com.ditchoom.socket.quic.ReadAtLeast){}[0]
-    abstract suspend fun receiveNext(com.ditchoom.buffer.codec/Decoder<*>, com.ditchoom.buffer.codec/FrameDetector, kotlin/Int, com.ditchoom.buffer.flow/ReadPolicy): kotlin/Any? // com.ditchoom.socket.quic/QuicReceiveStream.receiveNext|receiveNext(com.ditchoom.buffer.codec.Decoder<*>;com.ditchoom.buffer.codec.FrameDetector;kotlin.Int;com.ditchoom.buffer.flow.ReadPolicy){}[0]
+    abstract suspend fun receiveNext(com.ditchoom.buffer.codec/Decoder<*>, com.ditchoom.buffer.codec/FrameDetector, kotlin/Int, com.ditchoom.buffer.flow/ReadPolicy): kotlin/Any // com.ditchoom.socket.quic/QuicReceiveStream.receiveNext|receiveNext(com.ditchoom.buffer.codec.Decoder<*>;com.ditchoom.buffer.codec.FrameDetector;kotlin.Int;com.ditchoom.buffer.flow.ReadPolicy){}[0]
 }
 
 abstract interface com.ditchoom.socket.quic/QuicSendStream { // com.ditchoom.socket.quic/QuicSendStream|null[0]

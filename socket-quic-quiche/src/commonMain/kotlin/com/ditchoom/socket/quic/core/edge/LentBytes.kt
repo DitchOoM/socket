@@ -22,7 +22,7 @@ internal class LentBytes(
 ) {
     // The connection keeps one idle read buffer: a stream takes it, and gives it back for the next stream to take.
     private var storage: ReadStorage = ReadStorage.Pooled(connection.edge.reads.take(ROOM, connection.bufferFactory))
-    private var lent = storage.buffer
+    private var lent = bufferOf(storage)
     var address = addressOf(lent)
         private set
 
@@ -81,24 +81,27 @@ internal class LentBytes(
     ) {
         val kept = until - from
         if (need > room) {
-            moveTo(ReadStorage.Grown(connection.bufferFactory.allocate(maxOf(need, minOf(room * 2, ceiling)))), kept)
+            val size = maxOf(need, minOf(room * 2, ceiling))
+            moveTo(ReadStorage.Grown(connection.bufferFactory.allocate(size)), size, kept)
         } else if (storage is ReadStorage.Grown && kept <= ROOM && need <= ROOM) {
-            moveTo(ReadStorage.Pooled(connection.edge.reads.take(ROOM, connection.bufferFactory)), kept)
+            moveTo(ReadStorage.Pooled(connection.edge.reads.take(ROOM, connection.bufferFactory)), ROOM, kept)
         }
     }
 
     private fun moveTo(
         next: ReadStorage,
+        size: Int,
         kept: Int,
     ) {
-        val at = addressOf(next.buffer)
+        val buffer = bufferOf(next)
+        val at = addressOf(buffer)
         NativeBytes.copy(address + from, at, kept)
         release(storage)
         storage = next
-        lent = next.buffer
+        lent = buffer
         address = at
         answer = ReadNext.Lent(lent)
-        room = next.room
+        room = size
         holds(0, kept)
     }
 
@@ -151,19 +154,17 @@ internal class LentBytes(
 
 /** The memory a stream's reads are in: the connection's idle read buffer, or one grown for a frame. */
 private sealed interface ReadStorage {
-    val buffer: PlatformBuffer
-    val room: Int
-
     class Pooled(
         val data: ReadAnswer.Data,
-    ) : ReadStorage {
-        override val buffer: PlatformBuffer get() = data.buffer
-        override val room: Int get() = LentBytes.ROOM
-    }
+    ) : ReadStorage
 
     class Grown(
-        override val buffer: PlatformBuffer,
-    ) : ReadStorage {
-        override val room: Int get() = buffer.capacity
-    }
+        val buffer: PlatformBuffer,
+    ) : ReadStorage
 }
+
+private fun bufferOf(storage: ReadStorage): PlatformBuffer =
+    when (storage) {
+        is ReadStorage.Pooled -> storage.data.buffer
+        is ReadStorage.Grown -> storage.buffer
+    }

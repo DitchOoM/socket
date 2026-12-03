@@ -357,8 +357,8 @@ interface QuicReceiveStream : QuicIncomingStream {
     /**
      * The core [receive] is inlined over; an application calls [receive]. Waits for the stream's next whole frame, as
      * [framing] finds its end, held in one piece up to [maxFrameBytes], and answers what [decoder] made of it, or the
-     * [ScopedRead.NoData] that says why there is none. A value that is itself a [ScopedRead.NoData] or a [ScopedRead]
-     * is answered as [ScopedRead.data] of it. The frame's bytes are the block's until [receiveDone].
+     * [ScopedRead.NoData] that says why there is none. A value that is null, a [ScopedRead.NoData] or a [ScopedRead] is
+     * answered as [ScopedRead.data] of it. The frame's bytes are the block's until [receiveDone].
      *
      * @throws QuicStreamClosedException after [stop].
      * @throws QuicStreamReadException with [QuicStreamReadError.ReadInProgress] for a read made while another is out,
@@ -369,7 +369,7 @@ interface QuicReceiveStream : QuicIncomingStream {
         framing: FrameDetector,
         maxFrameBytes: Int,
         policy: ReadPolicy,
-    ): Any?
+    ): Any
 
     /**
      * The core [receive] is inlined over: its block is done with the frame [receiveNext] answered. The stream keeps the

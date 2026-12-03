@@ -14,8 +14,6 @@ import com.ditchoom.socket.quic.QuicReceiveStream
 import com.ditchoom.socket.quic.QuicSendStream
 import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.StreamWrite
-import com.ditchoom.socket.quic.getOrElse
-import com.ditchoom.socket.quic.receive
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.sched.SendRule
 import com.ditchoom.socket.quic.core.sched.sendRuleOfThisRuntime
@@ -23,7 +21,9 @@ import com.ditchoom.socket.quic.core.testing.allocationSamples
 import com.ditchoom.socket.quic.core.testing.loopGateOfThisStack
 import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.core.testing.withDescriptorsAbove127
+import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.network
+import com.ditchoom.socket.quic.receive
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CoroutineDispatcher
@@ -162,7 +162,11 @@ class FrameReceiveAllocationTests {
         batch: Int,
     ): Report {
         val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
-        val (send, receive) = client.connection.public().openStream().getOrElse { error("no stream was opened: $it") }
+        val (send, receive) =
+            client.connection
+                .public()
+                .openStream()
+                .getOrElse { error("no stream was opened: $it") }
         for (round in 0 until WARM_UP / batch) echo(send, receive, batch)
         val codecBytes = codecOnly(threads)
         val loopId = threadId(client.loop.name)
@@ -258,6 +262,7 @@ class FrameReceiveAllocationTests {
         const val BOUND = 4_096
         const val WARM_UP = 5_000
         const val MEASURED = 20_000
+
         /** The outbox's pool node, pushed back as a sent value's chunk is freed: 18–25 B/echo measured on a Mac. */
         const val LOOP_GATE = 32
 

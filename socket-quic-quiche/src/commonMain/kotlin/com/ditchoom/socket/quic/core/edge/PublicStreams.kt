@@ -3,7 +3,6 @@
 package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.flow.ReadPolicy
@@ -13,7 +12,6 @@ import com.ditchoom.socket.quic.QuicCloseCircumstance
 import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicFrameFailure
 import com.ditchoom.socket.quic.QuicReceiveStream
-import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.QuicStreamOrigin
 import com.ditchoom.socket.quic.QuicStreamReceiver
@@ -51,9 +49,6 @@ internal class CoreReceiveStream(
             },
         )
 
-    /** The buffer whose frame a receive's block has, until [receiveDone]; [NotFramed] while none does. */
-    private var framed: Any = NotFramed
-
     override val id: QuicStreamId get() = half.id
     override val readPolicy: ReadPolicy get() = half.readPolicy
 
@@ -83,65 +78,48 @@ internal class CoreReceiveStream(
         framing: FrameDetector,
         maxFrameBytes: Int,
         policy: ReadPolicy,
-    ): Any? {
+    ): Any {
         val bound = maxFrameBytes.coerceIn(1, ReadWant.FRAME_MAX_BYTES)
         var want = ReadWant.frame(1)
         var held = 0
         while (true) {
-            val next = next(policy, want)
-            if (next !is ReadBuffer) return frameless(next as ScopedRead.NoData, held)
-            when (val frame = heldFrame(next, framing, bound)) {
-                is HeldFrame.Partial -> {
-                    held = next.remaining()
-                    want = ReadWant.frame(frame.need)
-                    done(next, Unread.Kept, frame.need, bound)
-                }
-                is HeldFrame.Refused -> {
-                    done(next, Unread.Kept)
-                    return broke(frame.failure)
-                }
-                is HeldFrame.Whole -> return decoded(decoder, next, frame.bytes)
+            when (val next = next(policy, want)) {
+                is ScopedRead.NoData -> return frameless(next, held)
+                is ReadBuffer ->
+                    when (val frame = heldFrame(next, framing, bound)) {
+                        is HeldFrame.Partial -> {
+                            held = next.remaining()
+                            want = ReadWant.frame(frame.need)
+                            done(next, Unread.Kept, frame.need, bound)
+                        }
+                        is HeldFrame.Refused -> {
+                            done(next, Unread.Kept)
+                            return broke(frame.failure)
+                        }
+                        is HeldFrame.Whole -> {
+                            val value =
+                                decodeHeld(decoder, next, frame.bytes) { failure ->
+                                    done(next, Unread.Kept)
+                                    return broke(failure)
+                                }
+                            inbox().holdsFrame(next)
+                            return value
+                        }
+                    }
             }
         }
     }
 
-    override fun receiveDone() {
-        when (val now = framed) {
-            is ReadBuffer -> {
-                framed = NotFramed
-                done(now, Unread.Kept)
-            }
-            else -> Unit
-        }
-    }
+    override fun receiveDone() = inbox().frameDone()
 
-    /**
-     * Decodes the first [size] of [bytes] in place, shown to [decoder] up to the frame's end, and moves [bytes] past
-     * them; they then hold the frame for the receive's block until [receiveDone]. What [decoder] throws breaks the frame.
-     */
-    private fun decoded(
-        decoder: Decoder<*>,
-        bytes: ReadBuffer,
-        size: Int,
-    ): Any? {
-        val start = bytes.position()
-        val limit = bytes.limit()
-        bytes.setLimit(start + size)
-        val value =
-            try {
-                decoder.decode(bytes, DecodeContext.Empty)
-            } catch (rejected: Exception) {
-                bytes.setLimit(limit)
-                bytes.position(start + size)
-                done(bytes, Unread.Kept)
-                return broke(QuicFrameFailure.Rejected(rejected))
-            }
-        bytes.setLimit(limit)
-        bytes.position(start + size)
-        framed = bytes
-        // Answered apart from why a receive had no frame.
-        return if (value is ScopedRead.NoData || value is ScopedRead<*>) ScopedRead.data(value) else value
-    }
+    /** The stream's inbox, which every read that lent bytes went through. */
+    private fun inbox(): ReadInbox =
+        when (val now = reading.load()) {
+            is Reading.Reads -> now.inbox
+            is Reading.Received -> now.inbox
+            is Reading.Gated, is Reading.Open, is Reading.AtEnd, is Reading.Receiver ->
+                raise(Raised.StreamClosed(id, QuicStreamSide.Read), QuicCloseCircumstance.Ended)
+        }
 
     /** A frame the stream can never give: the stream is stopped with the connection's code, and the receive answers [failure]. */
     private fun broke(failure: QuicFrameFailure): ScopedRead.NoData {
@@ -313,39 +291,5 @@ internal class CoreReceiveStream(
             is Reading.AtEnd, is Reading.Receiver, is Reading.Received -> Unit
         }
         return end
-    }
-}
-
-/** No receive's block has a frame. */
-private object NotFramed
-
-/** A [BidiStream] as the public [QuicStream]: its two directions. */
-internal class CoreBidiStream(
-    override val send: CoreSendStream,
-    override val receive: CoreReceiveStream,
-) : QuicStream,
-    CoreIncoming {
-    override val id: QuicStreamId get() = send.id
-
-    /** Open while either direction is. */
-    fun plainState(): PlainState =
-        if (send.plainState() == PlainState.Open || receive.readState() == PlainState.Open) PlainState.Open else PlainState.Done
-
-    /** Its block ended: an open sending direction is reset, a receiving one not read to its end is stopped. */
-    fun cut() {
-        send.cut()
-        receive.complete()
-    }
-
-    /** The block that owned this stream returned. */
-    suspend fun complete() {
-        send.complete()
-        receive.complete()
-    }
-
-    /** The block that owned this stream threw: both directions are abandoned with [code]. */
-    fun abandon(code: QuicAppErrorCode) {
-        receive.stop(code)
-        send.reset(code)
     }
 }

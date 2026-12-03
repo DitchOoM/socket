@@ -1,6 +1,8 @@
 package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.codec.DecodeContext
+import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.codec.PeekResult
 import com.ditchoom.buffer.stream.StreamProcessor
@@ -36,10 +38,8 @@ internal fun heldFrame(
 ): HeldFrame {
     val held = bytes.remaining()
     val peek =
-        try {
+        userCode(failed = { rejected -> return HeldFrame.Refused(QuicFrameFailure.Rejected(rejected)) }) {
             framing.peekFrameSize(HeldBytes(bytes))
-        } catch (rejected: Exception) {
-            return HeldFrame.Refused(QuicFrameFailure.Rejected(rejected))
         }
     return when (peek) {
         is PeekResult.Complete ->
@@ -53,6 +53,33 @@ internal fun heldFrame(
         is PeekResult.NoFraming -> HeldFrame.Refused(QuicFrameFailure.Unframed)
     }
 }
+
+/**
+ * Decodes the first [size] of [bytes] in place, shown to [decoder] up to the frame's end, and moves [bytes] past them.
+ * Answers the value as [com.ditchoom.socket.quic.QuicReceiveStream.receiveNext] does: a value that could be mistaken for
+ * why there was none ([ScopedRead.NoData], a [ScopedRead], or null) goes inside [ScopedRead.data]. What [decoder] throws
+ * is a [QuicFrameFailure.Rejected] handed to [refused].
+ */
+internal inline fun decodeHeld(
+    decoder: Decoder<*>,
+    bytes: ReadBuffer,
+    size: Int,
+    refused: (QuicFrameFailure) -> Nothing,
+): Any {
+    val start = bytes.position()
+    val limit = bytes.limit()
+    bytes.setLimit(start + size)
+    val value = userCode(failed = { rejected -> RefusedBy(rejected) }) { decoder.decode(bytes, DecodeContext.Empty) }
+    bytes.setLimit(limit)
+    bytes.position(start + size)
+    if (value is RefusedBy) refused(QuicFrameFailure.Rejected(value.rejection))
+    return if (value == null || value is ScopedRead.NoData || value is ScopedRead<*>) ScopedRead.data(value) else value
+}
+
+/** What a decoder threw, kept apart from any value it decodes. */
+internal class RefusedBy(
+    val rejection: Exception,
+)
 
 /** What a receive answers when the stream gave no bytes: an end inside a frame of [held] bytes is a truncated frame. */
 internal fun frameless(
@@ -68,7 +95,8 @@ internal fun frameless(
 internal class HeldBytes(
     private val bytes: ReadBuffer,
 ) : StreamProcessor {
-    override fun append(chunk: ReadBuffer) = throw UnsupportedOperationException()
+    // Frame detection only peeks: a receive's held bytes take no more through the detector.
+    override fun append(chunk: ReadBuffer) = Unit
 
     override fun available(): Int = bytes.remaining()
 
@@ -83,12 +111,11 @@ internal class HeldBytes(
     override fun peekBuffer(
         offset: Int,
         maxBytes: Int,
-    ): ReadBuffer? {
-        val size = minOf(maxBytes, bytes.remaining() - offset)
-        if (size <= 0) return null
+    ): ReadBuffer {
+        val at = offset.coerceIn(0, bytes.remaining())
         val view = bytes.slice()
-        view.position(offset)
-        view.setLimit(offset + size)
+        view.setLimit(at + minOf(maxBytes, bytes.remaining() - at))
+        view.position(at)
         return view.slice()
     }
 
@@ -123,7 +150,8 @@ internal class HeldBytes(
     override fun release() = Unit
 
     private companion object {
-        const val MATCHED = -1
+        /** What the framework's [StreamProcessor.peekMismatch] answers when the pattern matches: no index. */
+        const val MATCHED = -(1)
         const val BYTE_MASK = 0xFF
     }
 }
