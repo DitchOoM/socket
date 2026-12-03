@@ -22,7 +22,33 @@ core_flight_gather() { # <root> <out-dir>
     done) || true
     if [ -f "$pulled/manifest.jsonl" ]; then cat "$pulled/manifest.jsonl" >>"$out/manifest.jsonl"; fi
   done < <(find "$root" -maxdepth 8 -path '*/build/outputs/connected_android_test_additional_output/*/core-flight' -type d -print0 2>/dev/null)
+  # A run's files can reach here twice (the plugin's pull and core_flight_repull_device): one manifest line each.
+  if [ -f "$out/manifest.jsonl" ]; then
+    awk '!seen[$0]++' "$out/manifest.jsonl" >"$out/manifest.jsonl.tmp" && mv "$out/manifest.jsonl.tmp" "$out/manifest.jsonl"
+  fi
   echo "core flight recordings: $(find "$out" -name '*.trace' 2>/dev/null | wc -l | tr -d ' ') trace file(s) among $(find "$out" -type f ! -name manifest.jsonl 2>/dev/null | wc -l | tr -d ' ') file(s) -> $out"
+  if [ -n "$(find "$out" -type f ! -name manifest.jsonl -print -quit 2>/dev/null)" ] && [ ! -s "$out/manifest.jsonl" ]; then
+    echo "::warning title=Core flight recordings have no manifest::Recordings were gathered under core-flight/ but no manifest line names them: the plugin's pull was cut short before it reached manifest.jsonl, or no test wrote one. The files are uploaded all the same."
+  fi
+}
+
+#   core_flight_repull_device <dest>   the device's own core-flight/ directories, under <dest>/<package>/core-flight
+#
+# The plugin pulls the additional test output file by file, manifest.jsonl last (it sorts after every test class), and a
+# run the lane stops mid-pull leaves the recordings without it. The device still holds the directory until the plugin
+# uninstalls the test app, so the lane reads it again before it gathers: <dest> is under a
+# connected_android_test_additional_output variant directory, where core_flight_gather looks. Never fails the job.
+core_flight_repull_device() { # <dest>
+  local dest="$1" dir pkg
+  while IFS= read -r dir; do
+    dir="${dir%$'\r'}"
+    [ -n "$dir" ] || continue
+    pkg="${dir#/sdcard/Android/media/}"
+    pkg="${pkg%%/*}"
+    mkdir -p "$dest/$pkg" || continue
+    timeout 300 adb pull "$dir" "$dest/$pkg/" >/dev/null 2>&1 || true
+  done < <(timeout 20 adb shell 'ls -d /sdcard/Android/media/*/additional_test_output/core-flight 2>/dev/null' 2>/dev/null)
+  return 0
 }
 
 # The analyzer the lane runs over the gathered heap dumps; a test swaps in its own.

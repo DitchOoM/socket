@@ -155,5 +155,38 @@ else
   bad "the gather missed the stalled run" "$(cd "$repo" && find core-flight -type f 2>&1)"
 fi
 
+# A run the lane stopped mid-pull: the plugin's pull holds recordings but not manifest.jsonl (pulled last), which the device
+# still has. The gather says so, and the lane's re-pull of the device's directory brings the manifest where it looks.
+cut="$tmp/cut"
+cutdir="$cut/socket-quic-quiche/build/outputs/connected_android_test_additional_output/debugAndroidTest/connected/emulator-5554/core-flight"
+mkdir -p "$cutdir/BigTests"
+echo 'v1 1 TIMER_FIRED' >"$cutdir/BigTests/many.server-1.trace"
+out=$(cd "$cut" && core_flight_gather . core-flight)
+if grep -qF '::warning title=Core flight recordings have no manifest::' <<<"$out" && [ -f "$cut/core-flight/BigTests/many.server-1.trace" ]; then
+  ok "recordings without a manifest are kept and warned about"
+else
+  bad "no warning for recordings without a manifest" "$out"
+fi
+mkdir -p "$device/sdcard/Android/media/com.example.test/additional_test_output/core-flight/BigTests"
+echo 'v1 1 TIMER_FIRED' >"$device/sdcard/Android/media/com.example.test/additional_test_output/core-flight/BigTests/many.server-1.trace"
+echo 'v1 2 TIMER_FIRED' >"$device/sdcard/Android/media/com.example.test/additional_test_output/core-flight/BigTests/many.server-2.trace"
+echo '{"test":"BigTests.many","lane":"local","files":["core-flight/BigTests/many.server-1.trace","core-flight/BigTests/many.server-2.trace"]}' >"$device/sdcard/Android/media/com.example.test/additional_test_output/core-flight/manifest.jsonl"
+cat >"$tmp/bin/adb" <<'STUB'
+#!/usr/bin/env bash
+case "$1" in
+  pull) mkdir -p "$3" && cp -R "$FAKE_DEVICE$2" "$3" ;;
+  shell) ls -d "$FAKE_DEVICE"/sdcard/Android/media/*/additional_test_output/core-flight 2>/dev/null | sed "s|^$FAKE_DEVICE||" ;;
+esac
+STUB
+rm -rf "$cut/core-flight"
+out=$(cd "$cut" && export PATH="$tmp/bin:$PATH" FAKE_DEVICE="$device" &&
+  core_flight_repull_device build/outputs/connected_android_test_additional_output/repulled && core_flight_gather . core-flight)
+if [ "$(wc -l <"$cut/core-flight/manifest.jsonl" 2>/dev/null | tr -d ' ')" = "1" ] && [ -f "$cut/core-flight/BigTests/many.server-2.trace" ] &&
+  ! grep -qF '::warning' <<<"$out"; then
+  ok "the device's directory is re-pulled: its manifest and the files the cut pull missed reach core-flight/"
+else
+  bad "the re-pull did not complete the gather" "$out" "$(cd "$cut" && find . -type f 2>&1)"
+fi
+
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]

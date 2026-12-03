@@ -662,6 +662,8 @@ wait "$LOGCAT_PID" 2>/dev/null || true
 if [ "$TEST_EXIT" != "0" ]; then
   # shellcheck source=scripts/android-core-flight.sh
   source "$(dirname "${BASH_SOURCE[0]}")/android-core-flight.sh"
+  # The plugin's pull can have been cut short by the lane's own stop; the device still has the whole directory.
+  core_flight_repull_device build/outputs/connected_android_test_additional_output/repulled || true
   core_flight_gather . core-flight || true
   core_flight_analyze_heaps . core-flight "$API_LEVEL" || true
   core_flight_compress_heaps core-flight || true
