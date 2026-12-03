@@ -104,7 +104,7 @@ internal class NativeBytes private constructor(
                 notAddressable = {
                     when (val heap = from.managedMemoryAccess) {
                         null -> for (i in 0 until length) UnsafeMemory.putByte(to + i, from[start + i])
-                        else -> UnsafeMemory.copyMemoryFromArray(heap.backingArray, heap.arrayOffset + start, to, length)
+                        else -> copyHeapToAddress(heap, heap.arrayOffset + start, to, length)
                     }
                 },
             )
