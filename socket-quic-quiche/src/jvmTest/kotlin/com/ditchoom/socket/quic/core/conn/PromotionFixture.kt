@@ -126,6 +126,9 @@ internal object PromotionIds {
     const val CONNECT_SOCKADDR = 0L
     const val MOST_PASSES = 1_000
     const val TURNS = 200
+
+    /** Rounds of [TURNS] turns an allocation window is measured in; a once-per-method allocation falls in one of them. */
+    const val ROUNDS = 8
     val PAST_DARK = 10.seconds
     const val START = 1_000_000_000L
 
