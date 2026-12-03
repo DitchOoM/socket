@@ -881,6 +881,18 @@ project(":socket-quic-quiche") {
             showStandardStreams = true
         }
     }
+    // Tests of behaviour a later step delivers, red until it lands: named Pending*Tests, never in jvmTest. They run on the
+    // allocation gates' conditions, since some of them are allocation gates.
+    tasks.register<Test>("pendingTest") {
+        description = "Runs the tests of behaviour not yet delivered; they fail until it is"
+        group = "verification"
+        dependsOn("compileTestKotlinJvm", "prepareQuicheNativeLib", "stageQuicheNativeResources")
+        testLogging {
+            events("passed", "skipped", "failed")
+            exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+            showStandardStreams = true
+        }
+    }
     // Gates that time the core against the wall clock (the datagram drop gate's full-speed reader, the lost-wakeup and
     // deadline tests) run in a JVM of their own after every other Test task in the build: no thread a thousand earlier
     // tests left behind, no other worker JVM, competes for the runner's 3 vCPUs. OpDeadlineAllocationTests matches the
@@ -1009,7 +1021,17 @@ project(":socket-quic-quiche") {
             jvmSimTestImage.name,
             dependencies.project(mapOf("path" to ":socket-quic-sim", "configuration" to "simImageElements")),
         )
-        for (name in listOf("jvmTest", "lincheckTest", "mainThreadSafetyTest", "coreAllocationTest", "timingSensitiveTest", "jvmSimTest")) {
+        val jvmTestTasks =
+            listOf(
+                "jvmTest",
+                "lincheckTest",
+                "mainThreadSafetyTest",
+                "coreAllocationTest",
+                "timingSensitiveTest",
+                "jvmSimTest",
+                "pendingTest",
+            )
+        for (name in jvmTestTasks) {
             tasks.named<Test>(name) { useJUnitPlatform() }
         }
         val jvmTestTask = tasks.named<Test>("jvmTest").get()
@@ -1040,6 +1062,15 @@ project(":socket-quic-quiche") {
             // or -PallocTestJvmArgs=-XX:-DoEscapeAnalysis to see what the JIT removes.
             providers.gradleProperty("allocTestJvmArgs").orNull?.let { extra -> jvmArgs(extra.split(" ")) }
             filter { includeTestsMatching("com.ditchoom.socket.quic.core.*AllocationTests") }
+        }
+        tasks.named<Test>("pendingTest") {
+            testClassesDirs = jvmTestTask.testClassesDirs
+            classpath = files(Callable { jvmTestTask.classpath })
+            javaLauncher.set(jvmTestTask.javaLauncher)
+            jvmArgumentProviders.add(CommandLineArgumentProvider { jvmTestTask.jvmArgs.orEmpty() })
+            doFirst { environment(jvmTestTask.environment - "QUIC_RECVINFO_GUARD") }
+            systemProperty("kotlinx.coroutines.debug", "off")
+            filter { includeTestsMatching("com.ditchoom.socket.quic.*.Pending*") }
         }
         // jvmTest's own conditions but the recv_info guard, a diagnostic wrapper whose own work would be timed with the core's;
         // the allocation gates among the names stay in coreAllocationTest.
@@ -1077,6 +1108,7 @@ project(":socket-quic-quiche") {
                 excludeTestsMatching("*Lincheck*")
                 excludeTestsMatching("*MainThreadSafety*")
                 excludeTestsMatching("com.ditchoom.socket.quic.core.*AllocationTests")
+                excludeTestsMatching("com.ditchoom.socket.quic.*.Pending*")
                 timingSensitive.forEach(::excludeTestsMatching)
                 seededTests.forEach(::excludeTestsMatching)
                 isFailOnNoMatchingTests = false

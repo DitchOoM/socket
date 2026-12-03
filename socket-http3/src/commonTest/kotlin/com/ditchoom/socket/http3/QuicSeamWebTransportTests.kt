@@ -47,7 +47,7 @@ class QuicSeamWebTransportTests {
     fun theHeaderIsReadOffTheCoreStreamAndTheNextReadIsShownTheSameBufferUncopied() =
         recordedTest {
             val (stream, _) = uniStream(0x40, 0x54, 0x04, 'h'.code, 'i'.code)
-            val lent = assertIs<Lend.Bytes>(stream.lend(LendAtLeast.Any, 5.seconds)).bytes
+            val lent = assertIs<Lend.Lent>(stream.lend(LendAtLeast.Any, 5.seconds)).bytes
             lent.position(lent.position() + 3) // the 2-byte 0x54 type and the session id 4: the header
             stream.giveBack(lent)
 
@@ -112,9 +112,9 @@ class QuicSeamWebTransportTests {
 
     @Test
     fun aDatagramTheCoreRefusesAnswersTheCoresOwnReason() {
-        val datagrams = FakeDatagrams(nextSend = DatagramSend.NotSent.TooLarge(1100))
+        val datagrams = FakeDatagrams(nextSend = DatagramSend.NotSent.TooLarge(1100, 1200))
         val link = QuicLink(FakeQuicConnection(datagrams = datagrams), config)
-        assertEquals(DatagramSend.NotSent.TooLarge(1100), link.sendDatagram(chunk(1), chunk(2)))
+        assertEquals(DatagramSend.NotSent.TooLarge(1100, 1200), link.sendDatagram(chunk(1), chunk(2)))
         assertEquals(emptyList(), datagrams.sent)
     }
 
@@ -165,7 +165,7 @@ class QuicSeamWebTransportTests {
                 stream.writeFullyAndShutdownSend(chunk(1))
             }
             assertEquals(SERVER_BIDI_ID, id)
-            assertIs<Lend.Bytes>(firstRead)
+            assertIs<Lend.Lent>(firstRead)
         }
 
     private companion object {

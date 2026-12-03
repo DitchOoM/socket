@@ -101,6 +101,12 @@ internal sealed interface WebTransportAbort {
     /** A control capsule was refused, unsent: another call was writing on the CONNECT stream, which has one sender. */
     data object ControlStreamBusy : WebTransportAbort
 
+    /** A control capsule was refused, unsent: it needs [neededBytes], more than the [maxBytes] a stream takes for one value. */
+    data class CapsuleTooLarge(
+        val neededBytes: Int,
+        val maxBytes: Int,
+    ) : WebTransportAbort
+
     /** A control capsule's write passed its deadline after QUIC took [bytesTaken] bytes; QUIC reset the direction. */
     data class WriteDeadlinePassed(
         val bytesTaken: Long,

@@ -2,6 +2,9 @@ package com.ditchoom.socket.quic
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.codec.DecodeContext
+import com.ditchoom.buffer.codec.Decoder
+import com.ditchoom.buffer.codec.Encoder
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -125,6 +128,17 @@ interface QuicDatagramSender {
         prefix: ReadBuffer,
         payload: ReadBuffer,
     ): DatagramSend
+
+    /**
+     * Encodes [value] with [encoder] on the caller's thread and queues it as one datagram. [value] is read and never
+     * moved. A value whose encoding is larger than one datagram carries is [DatagramSend.NotSent.TooLarge], and nothing is
+     * queued; no refusal is an exception. [encoder] must not suspend or block. An exception [encoder] throws is rethrown
+     * unchanged, with nothing queued.
+     */
+    fun <T> send(
+        value: T,
+        encoder: Encoder<T>,
+    ): DatagramSend
 }
 
 /**
@@ -155,6 +169,16 @@ interface QuicDatagrams : QuicDatagramSender {
         }
     }
 }
+
+/**
+ * [QuicDatagrams.receiveEach], each datagram decoded with [decoder] in place and its value handed to [each]; a value that
+ * is a view of the datagram is valid only during that call. What [decoder] or [each] throws ends the receive and is
+ * rethrown.
+ */
+suspend inline fun <T> QuicDatagrams.receiveEach(
+    decoder: Decoder<T>,
+    crossinline each: (T) -> Unit,
+): DatagramReceive.NotReceived = receiveEach { datagram -> each(decoder.decode(datagram, DecodeContext.Empty)) }
 
 /** What a connection's completed handshake settled. */
 class QuicHandshakeFacts(

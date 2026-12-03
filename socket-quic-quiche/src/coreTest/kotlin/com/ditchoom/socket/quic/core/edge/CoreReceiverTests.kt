@@ -316,6 +316,7 @@ class CoreReceiverTests {
                                         else -> Unit
                                     }
                                 StreamSend.NotSent.SenderBusy -> fail("this stream has one sender, yet another call was sending")
+                                is StreamSend.NotSent.TooLarge -> fail("bytes sent as they come are never one value too large: $sent")
                                 is StreamSend.NotSent.Over -> return@withTimeout sent
                             }
                         }

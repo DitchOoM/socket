@@ -3,6 +3,7 @@ package com.ditchoom.socket.http3
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.flow.ByteStream
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.ReadResult
@@ -42,6 +43,7 @@ import com.ditchoom.socket.quic.QuicStreamSide
 import com.ditchoom.socket.quic.QuicWireConnectionId
 import com.ditchoom.socket.quic.ReadAtLeast
 import com.ditchoom.socket.quic.ScopedRead
+import com.ditchoom.socket.quic.SendEnd
 import com.ditchoom.socket.quic.StreamOpen
 import com.ditchoom.socket.quic.StreamReceive
 import com.ditchoom.socket.quic.StreamSend
@@ -249,9 +251,10 @@ internal class FakeSend(
     var finishes = 0
 
     override suspend fun write(
-        buffer: ReadBuffer,
+        bytes: ReadBuffer,
+        end: SendEnd,
         policy: WritePolicy,
-    ): StreamWrite = take(buffer, fin = false)
+    ): StreamWrite = take(bytes, fin = end == SendEnd.Finish)
 
     override suspend fun writeAndFinish(
         buffer: ReadBuffer,
@@ -294,7 +297,21 @@ internal class FakeSend(
             is StreamWrite.NotWritten.DeadlinePassed -> StreamSend.NotSent.Finished
             StreamWrite.NotWritten.Finished -> StreamSend.NotSent.Finished
             StreamWrite.NotWritten.SenderBusy -> StreamSend.NotSent.SenderBusy
+            is StreamWrite.NotWritten.TooLarge -> StreamSend.NotSent.TooLarge(taken.neededBytes, taken.maxBytes)
         }
+
+    override fun <T> trySend(
+        value: T,
+        encoder: Encoder<T>,
+        end: SendEnd,
+    ): StreamSend = throw UnsupportedOperationException("HTTP/3 writes")
+
+    override suspend fun <T> send(
+        value: T,
+        encoder: Encoder<T>,
+        end: SendEnd,
+        policy: WritePolicy,
+    ): StreamWrite = throw UnsupportedOperationException("HTTP/3 writes")
 
     override fun tryFinish(): StreamSend = throw UnsupportedOperationException("HTTP/3 writes")
 
@@ -456,6 +473,11 @@ internal object NoDatagrams : QuicDatagrams {
     override fun send(
         prefix: ReadBuffer,
         payload: ReadBuffer,
+    ): DatagramSend = throw UnsupportedOperationException("HTTP/3 sends no datagrams")
+
+    override fun <T> send(
+        value: T,
+        encoder: Encoder<T>,
     ): DatagramSend = throw UnsupportedOperationException("HTTP/3 sends no datagrams")
 
     override suspend fun <R> receive(block: (QuicDatagramBatch) -> R): DatagramReceive<R> =

@@ -70,6 +70,9 @@ internal fun OptionVerdict.orRefuse() {
 /** A cancellation a release ran for leaves as it came. */
 internal fun rethrown(cancelled: CancellationException): Nothing = throw cancelled
 
+/** A caller's own failure a release ran for leaves as it came. */
+internal fun rethrownUnchanged(failure: Throwable): Nothing = throw failure
+
 /** Raises, on the caller's thread, the cancellation of the job in [context], which a caller that was cancelled has. */
 @OptIn(InternalCoroutinesApi::class)
 internal fun raiseCancelled(context: CoroutineContext): Nothing = throw context.job.getCancellationException()

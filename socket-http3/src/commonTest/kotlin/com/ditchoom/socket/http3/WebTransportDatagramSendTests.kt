@@ -56,10 +56,10 @@ class WebTransportDatagramSendTests {
     fun theLargestPayloadIsUnknownUntilARefusalNamesIt() {
         val send = demux.registerQueued(session(0))
         assertSame(MaxPayload.Unknown, send.maxPayload())
-        datagrams.nextSend = DatagramSend.NotSent.TooLarge(1100)
+        datagrams.nextSend = DatagramSend.NotSent.TooLarge(1100, 1200)
         assertEquals(WebTransportDatagramSend.TooLarge(1100), send.send(payload(1)))
         assertEquals(MaxPayload.Known(1100), send.maxPayload())
-        datagrams.nextSend = DatagramSend.NotSent.TooLarge(1000) // the path MTU moved
+        datagrams.nextSend = DatagramSend.NotSent.TooLarge(1000, 1200) // the path MTU moved
         send.send(payload(1))
         assertEquals(MaxPayload.Known(1000), send.maxPayload())
     }

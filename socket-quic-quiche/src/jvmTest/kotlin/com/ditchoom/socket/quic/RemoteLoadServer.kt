@@ -83,7 +83,7 @@ private suspend fun serve(incoming: QuicIncomingStream) {
                         val echo = chunk.remaining() > 0 && chunk[chunk.position()] == 'E'.code.toByte()
                         mode = if (echo) StreamMode.Echo else StreamMode.Sink
                     }
-                    if (mode == StreamMode.Echo) send.write(chunk, WritePolicy.Bounded(30.seconds))
+                    if (mode == StreamMode.Echo) send.write(chunk, policy = WritePolicy.Bounded(30.seconds))
                 }.fold({ null }, { it })
         if (noData != null) break
     }

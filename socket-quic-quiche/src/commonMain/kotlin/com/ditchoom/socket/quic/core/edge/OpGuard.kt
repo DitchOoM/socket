@@ -83,6 +83,21 @@ internal inline fun <R> releasedIfCancelled(
         rethrown(cancelled)
     }
 
+/**
+ * Runs [body], the caller's own encoder writing into memory it was lent; whatever [body] throws gives that memory back
+ * with [freed] first and leaves unchanged.
+ */
+internal inline fun <R> freedIfThrown(
+    freed: () -> Unit,
+    body: () -> R,
+): R =
+    try {
+        body()
+    } catch (failure: Throwable) {
+        freed()
+        rethrownUnchanged(failure)
+    }
+
 /** Runs [body], which is the caller's own code (a codec); what it throws is turned into the answer by [failed]. */
 internal inline fun <R> userCode(
     failed: (Exception) -> R,

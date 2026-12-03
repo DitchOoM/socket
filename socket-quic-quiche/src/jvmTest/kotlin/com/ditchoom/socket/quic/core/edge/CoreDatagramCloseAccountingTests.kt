@@ -70,7 +70,7 @@ class CoreDatagramCloseAccountingTests {
             val max = channel.maxWritableSize
             val prefix = payloadOf(PREFIX)
             val payload = payloadOf(max - PREFIX + 1)
-            assertEquals(DatagramSend.NotSent.TooLarge(max - PREFIX), channel.send(prefix, payload))
+            assertEquals(DatagramSend.NotSent.TooLarge(max - PREFIX, max - PREFIX + 1), channel.send(prefix, payload))
             val fits = payloadOf(max - PREFIX)
             assertSame(DatagramSend.Sent, channel.send(prefix, fits), "a payload of the reported size goes")
             listOf(prefix, payload, fits).forEach { it.freeIfNeeded() }

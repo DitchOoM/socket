@@ -149,7 +149,7 @@ class RemoteQuicLoad {
                                 try {
                                     connection
                                         .openStream { (send, receive) ->
-                                            send.write(req, WritePolicy.Bounded(timeoutS.seconds))
+                                            send.write(req, policy = WritePolicy.Bounded(timeoutS.seconds))
                                             receive.readExactly(64)
                                         }.getOrElse { error("no stream was opened: $it") }
                                 } finally {

@@ -82,16 +82,28 @@ methods map directly onto QUIC frames:
 
 | Call | Effect |
 |------|--------|
-| `send.write(buffer)` | Send every remaining byte, suspending while the send queue is full. You keep `buffer`. |
+| `send.write(buffer)` | Send every remaining byte, suspending while the send queue is full. You keep `buffer`. `end = SendEnd.Finish` sends our FIN after them. |
 | `send.trySend(buffer)` | Queue what fits and return at once, never suspending. |
+| `send.trySend(value, encoder)` / `send.send(value, encoder)` | Encode a value on your thread and queue all of it or none: at once, or waiting for room. `Bytes` is the encoder of raw bytes. |
 | `send.writeAndFinish(buffer)` / `send.finish()` | Send, then half-close the **send** side only (FIN). The receive side stays open: the request/response pattern. |
 | `send.reset(code)` | Abandon the send side (`RESET_STREAM`) with an application error code. |
 | `receive.read { bytes -> … }` | Run your block on the next chunk. Answers `ScopedRead`: your block's value, or why there was no data (`PeerFinished`, `PeerReset`, `ConnectionEnded`, `DeadlinePassed`). |
 | `receive.readEach { bytes -> … }` | Run your block on every chunk until there is no more data, and answer why. |
+| `receive.receive(decoder, framing, maxFrameBytes) { value -> … }` | Wait for the next whole frame, decode it in place, and run your block on the value. `receive(codec, maxFrameBytes)` answers an owned value. |
 | `receive.stop(code)` | Stop reading and tell the peer to stop sending (`STOP_SENDING`). |
 
 A write that is not `StreamWrite.Written` ends the send side: every later write answers the same
 `NotWritten` at once, so you may write without looking and read `finish()`'s answer.
+
+A value is atomic: it is queued whole or not at all. One whose encoding needs more than a stream takes for one value
+(1 MiB) answers `TooLarge(neededBytes, maxBytes)`, queues nothing and leaves the send side open. Your encoder runs on
+your thread, must not suspend or block, and may run more than once for one value; what it throws is rethrown
+unchanged, with nothing queued.
+
+A frame is held in one piece up to `maxFrameBytes`. A frame over it, one whose size the framing cannot tell, or one the
+decoder throws on answers `ScopedRead.Broken` with its `QuicFrameFailure`, and the stream is stopped; a stream finished
+inside a frame answers `Broken(Truncated)`. Frames and `read`/`readKeeping` take turns on one stream: the bytes after a
+frame stay for the next read.
 
 A send side has one sender at a time. `write`, `writeAndFinish`, `finish`, `trySend`, `tryFinish`, the lent `send`
 and `sendAndFinish`, and a `WindowFull.awaitRoom` hold it until they return, a write waiting for room included. A call
@@ -129,6 +141,10 @@ connectQuic("example.com", 443, opts) { connection ->
     connection.datagrams.receiveEach { dgram -> println(dgram.readString(dgram.remaining(), Charset.UTF8)) }
 }
 ```
+
+`datagrams.send(value, encoder)` encodes a value as one datagram on your thread. A value larger than a datagram carries
+answers `DatagramSend.NotSent.TooLarge(maxBytes, neededBytes)`; no refusal is an exception, and what your encoder throws
+is rethrown unchanged. `datagrams.receiveEach(decoder) { value -> … }` decodes each datagram in place.
 
 `datagrams.receive { batch -> … }` hands your block every datagram the connection holds at once.
 

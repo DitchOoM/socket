@@ -146,7 +146,7 @@ class MainActivity : Activity() {
     private suspend fun echoQuic(incoming: QuicIncomingStream) {
         when (incoming) {
             is QuicReceiveStream -> incoming.readEach { }
-            is QuicStream -> incoming.receive.readEach { incoming.send.write(it, WritePolicy.Bounded(TIMEOUT)) }
+            is QuicStream -> incoming.receive.readEach { incoming.send.write(it, policy = WritePolicy.Bounded(TIMEOUT)) }
         }
     }
 
@@ -155,7 +155,7 @@ class MainActivity : Activity() {
         request: PlatformBuffer,
     ) {
         request.position(0)
-        stream.send.write(request, WritePolicy.Bounded(TIMEOUT))
+        stream.send.write(request, policy = WritePolicy.Bounded(TIMEOUT))
         check(stream.receive.drain(request.limit()) == request.limit()) { "short echo" }
     }
 

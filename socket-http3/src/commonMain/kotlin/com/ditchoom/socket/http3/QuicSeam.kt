@@ -213,7 +213,7 @@ internal class H3Stream private constructor(
         try {
             // The core answers the lent bytes, or why there are none.
             when (val got = receive.readNextKeeping(readPolicyFor(deadline), ReadAtLeast.of(atLeast.bytes))) {
-                is ReadBuffer -> Lend.Bytes(got)
+                is ReadBuffer -> Lend.Lent(got)
                 else -> notLent(got as ScopedRead.NoData, deadline)
             }
         } catch (stopped: QuicStreamClosedException) {
@@ -250,7 +250,7 @@ internal class H3Stream private constructor(
     suspend fun discardToEnd(deadline: Duration) {
         while (true) {
             when (val lent = lend(LendAtLeast.Any, deadline)) {
-                is Lend.Bytes -> {
+                is Lend.Lent -> {
                     lent.bytes.position(lent.bytes.limit())
                     giveBack(lent.bytes)
                 }
@@ -303,7 +303,7 @@ internal class H3Stream private constructor(
         deadline: Duration,
     ): BytesWritten {
         val bytes = buffer.remaining()
-        written(sender().write(buffer, writePolicyFor(deadline)))
+        written(sender().write(buffer, policy = writePolicyFor(deadline)))
         return BytesWritten(bytes)
     }
 
@@ -333,7 +333,7 @@ internal class H3Stream private constructor(
                 throw Http3TransportException(Http3TransportFailure.SenderBusy(streamId.toHttp3StreamId()))
             }
             StreamWrite.Written, StreamWrite.NotWritten.Finished, is StreamWrite.NotWritten.PeerStopped,
-            is StreamWrite.NotWritten.ConnectionEnded, is StreamWrite.NotWritten.DeadlinePassed,
+            is StreamWrite.NotWritten.ConnectionEnded, is StreamWrite.NotWritten.DeadlinePassed, is StreamWrite.NotWritten.TooLarge,
             -> Unit
         }
     }
@@ -375,6 +375,10 @@ internal class H3Stream private constructor(
             // Two writes at once on one stream are this module's own bug: thrown as the read side's ReadRefused is.
             StreamWrite.NotWritten.SenderBusy ->
                 throw Http3TransportException(Http3TransportFailure.SenderBusy(streamId.toHttp3StreamId()))
+            is StreamWrite.NotWritten.TooLarge ->
+                throw Http3TransportException(
+                    Http3TransportFailure.TooLarge(streamId.toHttp3StreamId(), outcome.neededBytes, outcome.maxBytes),
+                )
             is StreamWrite.NotWritten.PeerStopped ->
                 throw Http3TransportException(Http3TransportFailure.PeerStopped(streamId.toHttp3StreamId(), outcome.code))
             is StreamWrite.NotWritten.ConnectionEnded ->

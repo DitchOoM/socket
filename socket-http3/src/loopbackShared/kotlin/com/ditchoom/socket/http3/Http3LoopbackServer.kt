@@ -186,6 +186,7 @@ internal class Http3LoopbackServer(
                 is Http3TransportFailure.ReadingStopped,
                 is Http3TransportFailure.ReadRefused,
                 is Http3TransportFailure.SenderBusy,
+                is Http3TransportFailure.TooLarge,
                 -> Unit
             }
         } catch (e: CancellationException) {

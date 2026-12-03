@@ -209,7 +209,7 @@ class Http3StreamReader internal constructor(
         }
         framing = Framing.AwaitingHeader
         when (val now = held) {
-            is Lend.Bytes -> source.giveBack(now.bytes)
+            is Lend.Lent -> source.giveBack(now.bytes)
             is Held.Drained -> now.bytes.freeIfNeeded()
             is Held.Wanting, Held.Over, is Held.Truncated, is Held.Broken -> Unit
         }
@@ -244,7 +244,7 @@ class Http3StreamReader internal constructor(
         timeout: Duration,
     ): Held =
         when (val got = source.lend(wanting.atLeast, timeout)) {
-            is Lend.Bytes -> got
+            is Lend.Lent -> got
             Lend.Finished -> if (wanting.kept == 0) Held.Over else Held.Truncated(wanting.kept)
             is Lend.Reset -> Held.Broken(Http3StreamException(Http3Violation.StreamResetByPeer(got.peer)))
             is Lend.ConnectionGone -> if (wanting.kept == 0) Held.Broken(got.failure) else drained(got.failure, timeout)
@@ -260,7 +260,7 @@ class Http3StreamReader internal constructor(
         try {
             while (true) {
                 when (val got = source.lend(LendAtLeast.Any, timeout)) {
-                    is Lend.Bytes -> {
+                    is Lend.Lent -> {
                         into = grownFor(into, got.bytes.remaining(), Int.MAX_VALUE)
                         into.write(got.bytes)
                         source.giveBack(got.bytes)
@@ -301,7 +301,7 @@ class Http3StreamReader internal constructor(
         holding.bytes.position(from)
         held =
             when (holding) {
-                is Lend.Bytes -> {
+                is Lend.Lent -> {
                     val kept = holding.bytes.remaining()
                     source.giveBack(holding.bytes)
                     Held.Wanting.of(atLeast, kept)
@@ -317,7 +317,7 @@ class Http3StreamReader internal constructor(
     // starts there.
     private fun handBack(holding: Held.Holding) {
         when (holding) {
-            is Lend.Bytes -> {
+            is Lend.Lent -> {
                 val kept = holding.bytes.remaining()
                 source.giveBack(holding.bytes)
                 held = Held.Wanting.of(LendAtLeast.Any, kept)

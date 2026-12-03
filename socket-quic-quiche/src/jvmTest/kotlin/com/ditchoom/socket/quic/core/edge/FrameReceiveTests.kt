@@ -1,0 +1,131 @@
+@file:OptIn(ExperimentalCoroutinesApi::class)
+
+package com.ditchoom.socket.quic.core.edge
+
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.codec.DecodeContext
+import com.ditchoom.buffer.codec.Decoder
+import com.ditchoom.socket.quic.QuicAbortCodes
+import com.ditchoom.socket.quic.QuicConnection
+import com.ditchoom.socket.quic.QuicFrameFailure
+import com.ditchoom.socket.quic.QuicReceiveStream
+import com.ditchoom.socket.quic.QuicSendStream
+import com.ditchoom.socket.quic.ScopedRead
+import com.ditchoom.socket.quic.SendEnd
+import com.ditchoom.socket.quic.StreamWrite
+import com.ditchoom.socket.quic.core.loop.LoopSet
+import com.ditchoom.socket.quic.core.testing.testNetStack
+import com.ditchoom.socket.quic.getOrElse
+import com.ditchoom.socket.quic.readKeeping
+import com.ditchoom.socket.quic.receive
+import com.ditchoom.socket.testkit.flight.recordedBlocking
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeout
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertSame
+import kotlin.test.fail
+
+/**
+ * `receive(decoder, framing)` takes whole frames from a stream's kept bytes: a frame that arrives in pieces is decoded
+ * once whole, a read of bytes takes its turn after a frame, and a frame that can never be read is a typed refusal.
+ */
+class FrameReceiveTests {
+    private val loops = LoopSet(1, stack = testNetStack)
+
+    @AfterTest
+    fun closeLoops() = loops.close()
+
+    @Test
+    fun aFrameInPiecesIsReceivedWholeAndAReadOfBytesTakesItsTurn() {
+        val first = Framed.bytesOf("a frame that arrives in two writes")
+        val half = first.size / 2
+        withStream(serve = { receive ->
+            val a = receive.receive(Framed, MAX_FRAME).getOrElse { fail("no first frame: $it") }
+            val b = receive.receive(Framed, MAX_FRAME).getOrElse { fail("no second frame: $it") }
+            val tail = receive.readKeeping { bytes -> String(ByteArray(bytes.remaining()) { bytes.readByte() }) }
+            listOf(a, b, tail.getOrElse { fail("no tail: $it") }, receive.receive(Framed, MAX_FRAME).toString())
+        }) { send ->
+            write(send, first.copyOfRange(0, half))
+            delay(PAUSE)
+            write(send, first.copyOfRange(half, first.size) + Framed.bytesOf("second") + "tail".encodeToByteArray(), SendEnd.Finish)
+        }.also { assertEquals(listOf("a frame that arrives in two writes", "second", "tail", "PeerFinished"), it) }
+    }
+
+    @Test
+    fun aFrameOverTheBoundIsBrokenOversizedAndTheStreamIsStopped() {
+        val stopped = CompletableDeferred<StreamWrite>()
+        withStream(serve = { receive -> receive.receive(Framed, SMALL_BOUND).toString() }) { send ->
+            write(send, Framed.bytesOf("y".repeat(SMALL_BOUND)))
+            stopped.complete(withTimeout(ValueSendTests.WAIT) { writtenUntilRefused(send) })
+        }.also { assertEquals(ScopedRead.Broken(QuicFrameFailure.Oversized(SMALL_BOUND + 2L, SMALL_BOUND.toLong())).toString(), it) }
+        assertEquals<StreamWrite>(StreamWrite.NotWritten.PeerStopped(QuicAbortCodes().brokenFrame), stopped.getCompleted())
+    }
+
+    @Test
+    fun aStreamFinishedInsideAFrameIsBrokenTruncated() =
+        withStream(serve = { receive -> receive.receive(Framed, MAX_FRAME).toString() }) { send ->
+            write(send, Framed.bytesOf("hello").copyOfRange(0, CUT), SendEnd.Finish)
+        }.let { assertEquals(ScopedRead.Broken(QuicFrameFailure.Truncated(CUT.toLong())).toString(), it) }
+
+    @Test
+    fun aFrameTheDecoderRefusesIsBrokenWithItsOwnException() {
+        val own = IllegalStateException("the decoder's own")
+        val refusing =
+            object : Decoder<String> {
+                override fun decode(
+                    buffer: ReadBuffer,
+                    context: DecodeContext,
+                ): String = throw own
+            }
+        withStream(serve = { receive -> receive.receive(refusing, Framed, MAX_FRAME) { it }.toString() }) { send ->
+            write(send, Framed.bytesOf("refused"))
+        }.also { assertEquals(ScopedRead.Broken(QuicFrameFailure.Rejected(own)).toString(), it) }
+    }
+
+    /** Opens a stream, runs [client] on its sending direction, and answers what [serve] made of the server's side. */
+    private fun <T> withStream(
+        serve: suspend (QuicReceiveStream) -> T,
+        client: suspend (QuicSendStream) -> Unit,
+    ): T {
+        val served = CompletableDeferred<T>()
+        recordedBlocking {
+            withCoreServer(onConnection = { core ->
+                core.public().handleStreams { served.complete(serve(ValueSendTests.receiveOf(it))) }
+            }) { server ->
+                val connection = connect(server.port)
+                val (send, _) = connection.openStream().getOrElse { fail("no stream was opened: $it") }
+                client(send)
+                withTimeout(ValueSendTests.WAIT) { served.await() }
+                connection.close()
+            }
+        }
+        return served.getCompleted()
+    }
+
+    private suspend fun write(
+        send: QuicSendStream,
+        content: ByteArray,
+        end: SendEnd = SendEnd.More,
+    ) = assertSame<StreamWrite>(StreamWrite.Written, send.write(ValueSendTests.bytes(content), end))
+
+    private suspend fun writtenUntilRefused(send: QuicSendStream): StreamWrite {
+        while (true) {
+            val written = send.write(ValueSendTests.bytes(ByteArray(SMALL_BOUND)))
+            if (written !== StreamWrite.Written) return written
+            delay(PAUSE)
+        }
+    }
+
+    private suspend fun connect(port: Int): QuicConnection = connectCore(port, loops = loops).connection.public()
+
+    private companion object {
+        const val MAX_FRAME = ValueSendTests.MAX_FRAME
+        const val SMALL_BOUND = 100
+        const val CUT = 3
+        const val PAUSE = 100L
+    }
+}

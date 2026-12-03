@@ -1123,7 +1123,7 @@ private class QuicEchoStream(
             val total = out.remaining()
             // Never a bare write: a partial one dropped this record's tail on the 10-26 walk. The stream's own
             // bounded write says how far it got when the deadline wins.
-            return when (val written = stream.send.write(out, WritePolicy.Bounded(deadline))) {
+            return when (val written = stream.send.write(out, policy = WritePolicy.Bounded(deadline))) {
                 StreamWrite.Written -> EchoWrite.Written
                 is StreamWrite.NotWritten.DeadlinePassed ->
                     if (written.bytesTaken ==

@@ -1298,6 +1298,25 @@ sealed interface com.ditchoom.socket.http3/Http3TransportFailure { // com.ditcho
         final fun toString(): kotlin/String // com.ditchoom.socket.http3/Http3TransportFailure.SenderBusy.toString|toString(){}[0]
     }
 
+    final class TooLarge : com.ditchoom.socket.http3/Http3TransportFailure { // com.ditchoom.socket.http3/Http3TransportFailure.TooLarge|null[0]
+        constructor <init>(com.ditchoom.socket.http3.codec/Http3StreamId, kotlin/Int, kotlin/Int) // com.ditchoom.socket.http3/Http3TransportFailure.TooLarge.<init>|<init>(com.ditchoom.socket.http3.codec.Http3StreamId;kotlin.Int;kotlin.Int){}[0]
+
+        final val maxBytes // com.ditchoom.socket.http3/Http3TransportFailure.TooLarge.maxBytes|{}maxBytes[0]
+            final fun <get-maxBytes>(): kotlin/Int // com.ditchoom.socket.http3/Http3TransportFailure.TooLarge.maxBytes.<get-maxBytes>|<get-maxBytes>(){}[0]
+        final val neededBytes // com.ditchoom.socket.http3/Http3TransportFailure.TooLarge.neededBytes|{}neededBytes[0]
+            final fun <get-neededBytes>(): kotlin/Int // com.ditchoom.socket.http3/Http3TransportFailure.TooLarge.neededBytes.<get-neededBytes>|<get-neededBytes>(){}[0]
+        final val streamId // com.ditchoom.socket.http3/Http3TransportFailure.TooLarge.streamId|{}streamId[0]
+            final fun <get-streamId>(): com.ditchoom.socket.http3.codec/Http3StreamId // com.ditchoom.socket.http3/Http3TransportFailure.TooLarge.streamId.<get-streamId>|<get-streamId>(){}[0]
+
+        final fun component1(): com.ditchoom.socket.http3.codec/Http3StreamId // com.ditchoom.socket.http3/Http3TransportFailure.TooLarge.component1|component1(){}[0]
+        final fun component2(): kotlin/Int // com.ditchoom.socket.http3/Http3TransportFailure.TooLarge.component2|component2(){}[0]
+        final fun component3(): kotlin/Int // com.ditchoom.socket.http3/Http3TransportFailure.TooLarge.component3|component3(){}[0]
+        final fun copy(com.ditchoom.socket.http3.codec/Http3StreamId = ..., kotlin/Int = ..., kotlin/Int = ...): com.ditchoom.socket.http3/Http3TransportFailure.TooLarge // com.ditchoom.socket.http3/Http3TransportFailure.TooLarge.copy|copy(com.ditchoom.socket.http3.codec.Http3StreamId;kotlin.Int;kotlin.Int){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.http3/Http3TransportFailure.TooLarge.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.http3/Http3TransportFailure.TooLarge.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.http3/Http3TransportFailure.TooLarge.toString|toString(){}[0]
+    }
+
     final class WriteDeadlinePassed : com.ditchoom.socket.http3/Http3TransportFailure { // com.ditchoom.socket.http3/Http3TransportFailure.WriteDeadlinePassed|null[0]
         constructor <init>(com.ditchoom.socket.http3.codec/Http3StreamId, kotlin/Long) // com.ditchoom.socket.http3/Http3TransportFailure.WriteDeadlinePassed.<init>|<init>(com.ditchoom.socket.http3.codec.Http3StreamId;kotlin.Long){}[0]
 

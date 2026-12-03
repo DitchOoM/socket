@@ -70,7 +70,7 @@ sealed interface PeerResetCode {
 /** What a [LendingSource.lend] came to. */
 internal sealed interface Lend {
     /** [bytes], the stream's own, lent until given back. */
-    class Bytes(
+    class Lent(
         override val bytes: ReadBuffer,
     ) : Lend,
         Held.Holding
@@ -108,7 +108,7 @@ internal class ProcessorSource(
         while (true) {
             if (processor.available() >= atLeast.bytes) {
                 val view = processor.peekBuffer(0, processor.available())
-                if (view != null) return Lend.Bytes(view)
+                if (view != null) return Lend.Lent(view)
             }
             when (val read = stream.read(timeout)) {
                 is ReadResult.Data -> processor.append(read.buffer)

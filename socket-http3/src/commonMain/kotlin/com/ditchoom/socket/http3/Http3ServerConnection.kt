@@ -144,6 +144,7 @@ class Http3ServerConnection internal constructor(
                 is Http3TransportFailure.ReadingStopped,
                 is Http3TransportFailure.ReadRefused,
                 is Http3TransportFailure.SenderBusy,
+                is Http3TransportFailure.TooLarge,
                 -> throw e
             }
         }
@@ -369,6 +370,7 @@ class Http3ServerConnection internal constructor(
                 is Http3TransportFailure.ReadingStopped,
                 is Http3TransportFailure.ReadRefused,
                 is Http3TransportFailure.SenderBusy,
+                is Http3TransportFailure.TooLarge,
                 -> throw e
             }
         } catch (e: CancellationException) {

@@ -73,6 +73,15 @@ sealed interface Http3TransportFailure {
         override fun toString(): String = "SenderBusy(${streamId.id})"
     }
 
+    /** QUIC refused a value on [streamId] that needs [neededBytes], more than the [maxBytes] a stream takes for one value. */
+    data class TooLarge(
+        val streamId: Http3StreamId,
+        val neededBytes: Int,
+        val maxBytes: Int,
+    ) : Http3TransportFailure {
+        override fun toString(): String = "TooLarge(${streamId.id}, $neededBytes, $maxBytes)"
+    }
+
     /** The peer's stream limit stayed reached for as long as the connection's stream-open policy waits. */
     data object OpenDeadlinePassed : Http3TransportFailure
 }

@@ -92,7 +92,7 @@ internal suspend fun QuicSendStream.writeText(
     val out = nativeText(text)
     return try {
         when (finish) {
-            Finish.No -> write(out, policy)
+            Finish.No -> write(out, policy = policy)
             Finish.Yes -> writeAndFinish(out, policy)
         }
     } finally {
