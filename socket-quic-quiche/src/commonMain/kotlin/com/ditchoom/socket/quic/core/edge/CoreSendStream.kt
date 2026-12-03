@@ -14,6 +14,7 @@ import com.ditchoom.socket.quic.QuicSendStream
 import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.QuicStreamSide
 import com.ditchoom.socket.quic.StreamRoom
+import com.ditchoom.socket.quic.StreamRoomWait
 import com.ditchoom.socket.quic.StreamSend
 import com.ditchoom.socket.quic.StreamWrite
 import com.ditchoom.socket.quic.core.observe.Published
@@ -31,11 +32,11 @@ private sealed interface Verdict {
 }
 
 /**
- * A [SendHalf] as the public [QuicSendStream]: one mechanism, the stream's [StreamOutbox], which sends pool memory in
+ * A [SendHalf] as the public [QuicSendStream]: one mechanism, the stream's [SendOutbox], which sends pool memory in
  * place. [lend] and the [LentBuffer] sends hand a buffer over whole; [trySend] and [tryFinish] copy bytes into the
- * outbox's own pool memory; the suspending calls are them in a loop with the outbox's waits. Every sending call holds the
- * outbox's one sender from call to return, and answers SenderBusy at once while another holds it. Every outcome of a
- * write is a value, and a failure stays.
+ * outbox's own memory; the suspending calls are them in a loop with the [gate]'s waits. Every sending call holds the
+ * [gate] from call to return, and answers SenderBusy at once while another holds it. Every outcome of a write is a
+ * value, and a failure stays.
  */
 @Published
 internal class CoreSendStream(
@@ -44,29 +45,36 @@ internal class CoreSendStream(
     private val codes: QuicAbortCodes,
 ) : QuicSendStream {
     /** The stream's send queue; its receive direction listens to it for room. */
-    val outbox = StreamOutbox(connection, half.id)
+    val outbox: SendOutbox = StreamOutbox(connection, half.id, SenderGate())
+
+    /** The stream's one sender: a sending call [SenderGate.claim]s it, and only that call queues and waits. */
+    val gate: SenderGate get() = outbox.gate
+
+    /** A send's one answer for want of room; its wait takes the sender as a call of its own, or answers room at once. */
+    private val full =
+        StreamSend.NotSent.WindowFull(StreamRoomWait { policy -> gate.held({ StreamRoom.Room }) { outbox.awaitRoom(policy) } })
+
     private val verdict = AtomicReference<Verdict>(Verdict.Writing)
 
     override val id: QuicStreamId get() = half.id
     override val writePolicy: WritePolicy get() = half.writePolicy
 
-    override fun trySend(bytes: ReadBuffer): StreamSend =
-        outbox.gate.held({ SENDER_BUSY }) { outbox.queue(bytes, WriteEnd.More).answer(outbox.full) }
+    override fun trySend(bytes: ReadBuffer): StreamSend = gate.held({ SENDER_BUSY }) { outbox.queue(bytes, WriteEnd.More).answer(full) }
 
-    override fun tryFinish(): StreamSend = outbox.gate.held({ SENDER_BUSY }) { outbox.finishAsked().answer(outbox.full) }
+    override fun tryFinish(): StreamSend = gate.held({ SENDER_BUSY }) { outbox.finishAsked().answer(full) }
 
     /** [trySend] of [lastBytes] that asks for our FIN in the same step, so the loop hands quiche both at once. */
     override fun tryFinish(lastBytes: ReadBuffer): StreamSend =
-        outbox.gate.held({ SENDER_BUSY }) { outbox.queue(lastBytes, WriteEnd.Finish).answer(outbox.full) }
+        gate.held({ SENDER_BUSY }) { outbox.queue(lastBytes, WriteEnd.Finish).answer(full) }
 
     /** Not a send: the buffer is the caller's until it hands it over. */
     override fun lend(size: Int): LentBuffer = outbox.lend(size)
 
     override fun trySend(lent: LentBuffer): LentSend =
-        outbox.gate.held({ lentBusy(lent) }) { outbox.handOver(lent, WriteEnd.More).lent(lent, outbox.full) }
+        gate.held({ lentBusy(lent) }) { outbox.handOver(lent, WriteEnd.More).lent(lent, full) }
 
     override fun tryFinish(lent: LentBuffer): LentSend =
-        outbox.gate.held({ lentBusy(lent) }) { outbox.handOver(lent, WriteEnd.Finish).lent(lent, outbox.full) }
+        gate.held({ lentBusy(lent) }) { outbox.handOver(lent, WriteEnd.Finish).lent(lent, full) }
 
     override suspend fun send(
         lent: LentBuffer,
@@ -87,9 +95,9 @@ internal class CoreSendStream(
         policy: WritePolicy,
         end: WriteEnd,
     ): LentSend {
-        if (outbox.gate.claim() == SenderClaim.Busy) return lentBusy(lent)
-        return when (val first = outbox.gate.firstTry({ it === Queued.Part }) { outbox.handOver(lent, end) }) {
-            is Queued.All, is Queued.Ended -> first.lent(lent, outbox.full)
+        if (gate.claim() == SenderClaim.Busy) return lentBusy(lent)
+        return when (val first = gate.firstTry({ it === Queued.Part }) { outbox.handOver(lent, end) }) {
+            is Queued.All, is Queued.Ended -> first.lent(lent, full)
             is Queued.Part -> handedOver(lent, policy, end)
         }
     }
@@ -107,18 +115,18 @@ internal class CoreSendStream(
         try {
             while (true) {
                 when (val sent = outbox.handOver(lent, end)) {
-                    is Queued.All, is Queued.Ended -> return sent.lent(lent, outbox.full)
+                    is Queued.All, is Queued.Ended -> return sent.lent(lent, full)
                     is Queued.Part -> Unit
                 }
-                val room = releasedIfCancelled({ lent.bytes.freeIfNeeded() }) { outbox.awaitRoomHeld(policy) }
+                val room = releasedIfCancelled({ lent.bytes.freeIfNeeded() }) { outbox.awaitRoom(policy) }
                 when (room) {
                     is StreamRoom.Room -> Unit
-                    is StreamRoom.DeadlinePassed -> return LentSend.NotSent(lent, outbox.full)
+                    is StreamRoom.DeadlinePassed -> return LentSend.NotSent(lent, full)
                     is StreamRoom.Over -> return LentSend.NotSent(lent, room.why)
                 }
             }
         } finally {
-            outbox.gate.release()
+            gate.release()
         }
     }
 
@@ -130,16 +138,16 @@ internal class CoreSendStream(
         buffer: ReadBuffer,
         policy: WritePolicy,
     ): StreamWrite {
-        if (outbox.gate.claim() == SenderClaim.Busy) return WRITE_BUSY
+        if (gate.claim() == SenderClaim.Busy) return WRITE_BUSY
         when (val now = verdict.load()) {
             is Verdict.Failed -> {
-                outbox.gate.release()
+                gate.release()
                 return now.why
             }
             is Verdict.Writing -> Unit
         }
         val start = buffer.position()
-        if (outbox.gate.firstTry({ it !== Queued.All }) { outbox.queue(buffer, WriteEnd.More) } === Queued.All) return StreamWrite.Written
+        if (gate.firstTry({ it !== Queued.All }) { outbox.queue(buffer, WriteEnd.More) } === Queued.All) return StreamWrite.Written
         return queuedReleasing(buffer, policy, start)
     }
 
@@ -152,7 +160,7 @@ internal class CoreSendStream(
         try {
             queued(buffer, policy, WriteEnd.More, start)
         } finally {
-            outbox.gate.release()
+            gate.release()
         }
 
     /**
@@ -174,7 +182,7 @@ internal class CoreSendStream(
                 is Queued.All -> return StreamWrite.Written
                 is Queued.Ended -> return over(sent.why(), start, buffer)
                 is Queued.Part ->
-                    when (val room = outbox.awaitRoomHeld(policy)) {
+                    when (val room = outbox.awaitRoom(policy)) {
                         is StreamRoom.Room -> Unit
                         is StreamRoom.DeadlinePassed -> return cut(buffer.position() - start)
                         is StreamRoom.Over -> return over(room.why, start, buffer)
@@ -187,14 +195,14 @@ internal class CoreSendStream(
         buffer: ReadBuffer,
         policy: WritePolicy,
     ): StreamWrite =
-        outbox.gate.held({ WRITE_BUSY }) {
+        gate.held({ WRITE_BUSY }) {
             val written = queued(buffer, policy, WriteEnd.Finish)
             if (written !is StreamWrite.Written) return@held written
             finished(policy)
         }
 
     override suspend fun finish(): StreamWrite =
-        outbox.gate.held({ WRITE_BUSY }) {
+        gate.held({ WRITE_BUSY }) {
             when (val now = verdict.load()) {
                 is Verdict.Failed -> return@held now.why
                 is Verdict.Writing -> Unit

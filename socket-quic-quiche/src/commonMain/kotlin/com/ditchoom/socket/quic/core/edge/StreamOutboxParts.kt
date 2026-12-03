@@ -15,11 +15,7 @@ import com.ditchoom.socket.quic.core.stream.SendRefusal
 import com.ditchoom.socket.quic.core.stream.WriteEnd
 import com.ditchoom.socket.quic.core.udp.NativeBytes
 import com.ditchoom.socket.quic.core.udp.ReadAddress
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
-import kotlin.coroutines.resume
-import kotlin.time.Duration
 
 /** Where a stream's send direction stands for its outbox. */
 internal sealed interface OutboxState {
@@ -136,7 +132,7 @@ internal object NoRoomSource : RoomSource
 
 internal fun RoomSource.listen(room: RoomListener) =
     when (this) {
-        is StreamOutbox -> listen(room)
+        is SendOutbox -> listen(room)
         is NoRoomSource -> Unit
     }
 
@@ -162,50 +158,6 @@ internal const val SEND_SLOTS_LOW_WATER = SEND_SLOTS / 4
 
 /** The room a waiting sender is woken for. */
 internal const val OUTBOX_LOW_WATER = OUTBOX_CAPACITY / 4
-
-internal suspend fun StreamOutbox.awaitFor(
-    wants: OutboxWants,
-    deadline: Duration,
-): StreamRoom {
-    when (val now = ready(wants)) {
-        is OutboxReadiness.Now -> return now.room
-        is OutboxReadiness.NotYet -> Unit
-    }
-    if (deadline == Duration.INFINITE) return parkFor(wants)
-    return withTimeoutOrNull(deadline) { parkFor(wants) } ?: StreamRoom.DeadlinePassed
-}
-
-/**
- * A cancelled wait installs no cancellation handler (one makes every resume allocate on the waking thread, the
- * loop's): it withdraws its park on its way out, and a wake that meets it cancelled is dropped.
- */
-private suspend fun StreamOutbox.parkFor(wants: OutboxWants): StreamRoom {
-    var mine: OutboxSender = OutboxSender.Sending
-    try {
-        return suspendCancellableCoroutine { caller ->
-            val waiting = OutboxSender.Waiting(caller, wants)
-            mine = waiting
-            gate.park(waiting)
-            // The loop may have made room between the first look and the park: look again, and take the wake back if so.
-            when (val now = ready(wants)) {
-                is OutboxReadiness.Now -> if (gate.unpark(waiting)) caller.resume(now.room)
-                is OutboxReadiness.NotYet -> Unit
-            }
-        }
-    } finally {
-        gate.unpark(mine)
-    }
-}
-
-/** Any thread: answers the sender's wait if what it waits for is there. */
-internal fun StreamOutbox.wake() {
-    val now = gate.now()
-    if (now !is OutboxSender.Waiting) return
-    when (val answer = ready(now.wants)) {
-        is OutboxReadiness.Now -> if (gate.unpark(now)) now.caller.resume(answer.room)
-        is OutboxReadiness.NotYet -> Unit
-    }
-}
 
 /** The address of [buffer]'s memory; memory without one cannot be queued. Read in place: no answer object is made. */
 internal fun checkedAddress(

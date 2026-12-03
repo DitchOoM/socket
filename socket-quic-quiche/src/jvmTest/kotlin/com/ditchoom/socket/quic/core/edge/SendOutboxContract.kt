@@ -1,0 +1,240 @@
+package com.ditchoom.socket.quic.core.edge
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.UnsafeMemory
+import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.buffer.managed
+import com.ditchoom.socket.quic.QuicAppErrorCode
+import com.ditchoom.socket.quic.QuicStreamId
+import com.ditchoom.socket.quic.StreamRoom
+import com.ditchoom.socket.quic.StreamSend
+import com.ditchoom.socket.quic.core.conn.ConnWork
+import com.ditchoom.socket.quic.core.stream.WriteEnd
+import com.ditchoom.socket.quic.network
+import com.ditchoom.socket.testkit.flight.recordedBlocking
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import java.io.ByteArrayOutputStream
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
+
+/** A connection as a send queue sees it, for tests: native pool memory, never ended, and a loop the test plays. */
+internal class TestOutboxHost : OutboxHost {
+    override val bufferFactory: BufferFactory = BufferFactory.network()
+    val handed = ArrayList<ConnWork>()
+
+    override fun end(): EdgeEnd = EdgeEnd.Open
+
+    override fun handToLoop(work: ConnWork) {
+        handed += work
+    }
+}
+
+/**
+ * What every [SendOutbox] does, as its users rely on it: the sender's bytes reach the loop in order and in place, room is
+ * bounded and waited for through the [SenderGate], our FIN goes with the step that ends where it was asked, and a reset
+ * or an end refuses every later send and answers the waiting sender. The test plays the loop and quiche: it reads the
+ * head's memory by address and hands bytes as taken.
+ */
+abstract class SendOutboxContract {
+    internal abstract fun make(
+        host: OutboxHost,
+        gate: SenderGate,
+    ): SendOutbox
+
+    private val host = TestOutboxHost()
+    private val gate = SenderGate()
+    private val outbox by lazy { make(host, gate) }
+
+    @AfterTest
+    fun letGo() = outbox.letGo()
+
+    @Test
+    fun bytesReachTheLoopInOrderWhetherCopiedOrHandedOver() {
+        val first = bytes(0, 3_000)
+        val lent = outbox.lend(5_000).also { it.bytes.writeBytes(bytes(3_000, 5_000)) }
+        lent.bytes.resetForRead()
+        assertSame(Queued.All, outbox.queue(heap(first), WriteEnd.More))
+        assertSame(Queued.All, outbox.handOver(lent, WriteEnd.More))
+        assertSame(Queued.All, outbox.queue(native(bytes(8_000, 100)), WriteEnd.More))
+        assertContentEquals(bytes(0, 8_100), drain())
+        assertEquals(8_100L, outbox.headAt())
+    }
+
+    @Test
+    fun aCopyMovesThePositionPastTheBytesTakenAndLeavesTheLimit() {
+        val source = heap(bytes(0, 100))
+        source.position(10)
+        assertSame(Queued.All, outbox.queue(source, WriteEnd.More))
+        assertEquals(100, source.position())
+        assertEquals(100, source.limit())
+        assertContentEquals(bytes(10, 90), drain())
+    }
+
+    @Test
+    fun aFullQueueTakesPartAndTheLoopTakingBytesAnswersTheWaitingSender() =
+        recordedBlocking {
+            val offered = fill()
+            assertEquals(OutboxReadiness.NotYet, outbox.ready(OutboxWants.Room))
+            assertEquals(SenderClaim.Taken, gate.claim())
+            val waiting = async(start = CoroutineStart.UNDISPATCHED) { outbox.awaitRoom(WritePolicy.UntilClosed) }
+            assertIs<OutboxSender.Waiting>(gate.now(), "the sender parks on the gate")
+            assertEquals(offered, drain().size)
+            assertSame<StreamRoom>(StreamRoom.Room, waiting.await())
+            assertSame(OutboxSender.Sending, gate.now(), "the woken sender still holds the gate")
+            gate.release()
+        }
+
+    @Test
+    fun aWaitPastItsDeadlineAnswersSoAndLeavesTheGateHeld() =
+        recordedBlocking {
+            fill()
+            assertEquals(SenderClaim.Taken, gate.claim())
+            assertSame<StreamRoom>(StreamRoom.DeadlinePassed, outbox.awaitRoom(WritePolicy.Bounded(20.milliseconds)))
+            assertSame(OutboxSender.Sending, gate.now())
+            gate.release()
+        }
+
+    @Test
+    fun ourFinGoesWithTheStepThatEndsWhereItWasAsked() =
+        recordedBlocking {
+            assertSame(Queued.All, outbox.queue(heap(bytes(0, 10)), WriteEnd.More))
+            assertSame(Queued.All, outbox.queue(heap(bytes(10, 20)), WriteEnd.Finish))
+            assertFalse(outbox.isOpen())
+            assertEquals(WriteEnd.Finish, stepEnd(outbox.stateNow(), 0, 30))
+            assertEquals(WriteEnd.More, stepEnd(outbox.stateNow(), 0, 10))
+            assertEquals(SenderClaim.Taken, gate.claim())
+            val waiting = async(start = CoroutineStart.UNDISPATCHED) { outbox.awaitFinTaken(WritePolicy.UntilClosed) }
+            assertEquals(30, drain().size)
+            assertFalse(waiting.isCompleted, "bytes taken are not our FIN taken")
+            assertEquals(GateEntry.In, outbox.loopEnters())
+            outbox.finTaken()
+            outbox.loopLeaves()
+            assertSame<StreamRoom>(StreamRoom.Room, waiting.await())
+            gate.release()
+        }
+
+    @Test
+    fun aFinishedDirectionRefusesEveryLaterSend() {
+        assertSame(Queued.All, outbox.finishAsked())
+        assertEquals(0L, (outbox.stateNow() as OutboxState.FinishAsked).at)
+        assertSame(Queued.FinishedHere, outbox.finishAsked())
+        assertSame(Queued.FinishedHere, outbox.queue(heap(bytes(0, 1)), WriteEnd.More))
+        val lent = outbox.lend(1)
+        assertSame(Queued.FinishedHere, outbox.handOver(lent, WriteEnd.More))
+        lent.bytes.freeNativeMemory()
+    }
+
+    @Test
+    fun anEmptyHandOverWithFinishAsksForOurFin() {
+        val lent = outbox.lend(16)
+        lent.bytes.resetForRead()
+        assertSame(Queued.All, outbox.handOver(lent, WriteEnd.Finish))
+        assertIs<OutboxState.FinishAsked>(outbox.stateNow())
+    }
+
+    @Test
+    fun aResetAnswersTheWaitingSenderAndShutsTheLoopOut() =
+        recordedBlocking {
+            fill()
+            assertEquals(SenderClaim.Taken, gate.claim())
+            val waiting = async(start = CoroutineStart.UNDISPATCHED) { outbox.awaitRoom(WritePolicy.UntilClosed) }
+            outbox.resetHere()
+            assertEquals(StreamRoom.Over(StreamSend.NotSent.Finished), waiting.await())
+            gate.release()
+            assertSame(Queued.FinishedHere, outbox.queue(heap(bytes(0, 1)), WriteEnd.More))
+            assertEquals(GateEntry.Closed, outbox.loopEnters())
+        }
+
+    @Test
+    fun anEndAnswersTheWaitingSenderWithItsWhyAndEverySendAfter() =
+        recordedBlocking {
+            fill()
+            val why = StreamSend.NotSent.PeerStopped(QuicAppErrorCode(7))
+            assertEquals(SenderClaim.Taken, gate.claim())
+            val waiting = async(start = CoroutineStart.UNDISPATCHED) { outbox.awaitRoom(WritePolicy.UntilClosed) }
+            outbox.over(why)
+            assertEquals(StreamRoom.Over(why), waiting.await())
+            gate.release()
+            assertEquals(why, (outbox.queue(heap(bytes(0, 1)), WriteEnd.More) as OutboxState.Over).why)
+        }
+
+    @Test
+    fun aSendHandsTheFeedToTheLoopOnceUntilTheLoopPicksItUp() {
+        outbox.queue(heap(bytes(0, 1)), WriteEnd.More)
+        outbox.queue(heap(bytes(1, 1)), WriteEnd.More)
+        assertEquals(1, host.handed.size)
+        outbox.fed()
+        outbox.queue(heap(bytes(2, 1)), WriteEnd.More)
+        assertEquals(2, host.handed.size)
+        assertTrue(host.handed.all { it is OutboxFeed })
+    }
+
+    /** Queues until the queue takes only part; answers the bytes it took. */
+    private fun fill(): Int {
+        var taken = 0
+        while (true) {
+            val chunk = heap(bytes(taken, FILL))
+            val sent = outbox.queue(chunk, WriteEnd.More)
+            taken += chunk.position()
+            if (sent === Queued.Part) return taken
+        }
+    }
+
+    /** The loop and quiche: takes every byte that waits, in order, by address. */
+    private fun drain(): ByteArray {
+        val out = ByteArrayOutputStream()
+        assertEquals(GateEntry.In, outbox.loopEnters())
+        try {
+            while (true) {
+                val piece = outbox.headPiece()
+                if (piece == 0) break
+                val at = outbox.headAddress()
+                repeat(piece) { out.write(UnsafeMemory.getByte(at + it).toInt()) }
+                outbox.handed(piece)
+            }
+        } finally {
+            outbox.loopLeaves()
+        }
+        return out.toByteArray()
+    }
+
+    private fun bytes(
+        from: Int,
+        count: Int,
+    ): ByteArray = ByteArray(count) { (from + it).toByte() }
+
+    private fun heap(of: ByteArray): PlatformBuffer = BufferFactory.managed().wrap(of)
+
+    private fun native(of: ByteArray): PlatformBuffer =
+        BufferFactory.network().allocate(of.size).apply {
+            writeBytes(of)
+            resetForRead()
+        }
+
+    private companion object {
+        const val FILL = 4_096
+    }
+}
+
+class StreamOutboxContractTests : SendOutboxContract() {
+    override fun make(
+        host: OutboxHost,
+        gate: SenderGate,
+    ): SendOutbox = StreamOutbox(host, QuicStreamId(0), gate)
+}
+
+class OneBufferOutboxContractTests : SendOutboxContract() {
+    override fun make(
+        host: OutboxHost,
+        gate: SenderGate,
+    ): SendOutbox = OneBufferOutbox(host, QuicStreamId(0), gate)
+}

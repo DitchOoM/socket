@@ -2,6 +2,7 @@
 
 package com.ditchoom.socket.quic.core.edge
 
+import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.socket.quic.LentBuffer
 import com.ditchoom.socket.quic.LentSend
 import com.ditchoom.socket.quic.StreamRoom
@@ -9,8 +10,12 @@ import com.ditchoom.socket.quic.StreamSend
 import com.ditchoom.socket.quic.StreamWrite
 import com.ditchoom.socket.quic.core.observe.Published
 import kotlinx.coroutines.CancellableContinuation
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.coroutines.resume
+import kotlin.time.Duration
 
 /**
  * A stream's one sender: no sending call, one under way, or that call waiting for what it [Waiting.wants]. A sending
@@ -32,8 +37,9 @@ internal sealed interface OutboxSender {
 internal enum class SenderClaim { Taken, Busy }
 
 /**
- * A stream's one-sender gate: a sending call [claim]s it and [release]s it on every way out; the holder alone [park]s on
- * it to wait, and a wake [unpark]s that wait. Lock-free: one atomic state, changed by store or compare-and-set.
+ * A stream's one-sender gate: a sending call [claim]s it and [release]s it on every way out; the holder alone parks on it
+ * ([awaitRoom], [awaitFinTaken]) until its [SendOutbox] is [SendOutbox.ready], and the queue's call of [wake] answers
+ * that wait. It holds no queue. Lock-free: one atomic state, changed by store or compare-and-set.
  */
 @Published
 internal class SenderGate {
@@ -66,6 +72,57 @@ internal class SenderGate {
 
     /** Takes [was]'s park back, if it is still the one here; true for the one taker of a wake. */
     fun unpark(was: OutboxSender): Boolean = state.compareAndSet(was, OutboxSender.Sending)
+
+    /** Any thread: answers the sender's wait if what it waits for is in [outbox] now. */
+    fun wake(outbox: SendOutbox) {
+        val now = state.load()
+        if (now !is OutboxSender.Waiting) return
+        when (val answer = outbox.ready(now.wants)) {
+            is OutboxReadiness.Now -> if (unpark(now)) now.caller.resume(answer.room)
+            is OutboxReadiness.NotYet -> Unit
+        }
+    }
+}
+
+/** As the sender: suspends until the queue has room, or its direction is over, or [policy]'s deadline passes. */
+internal suspend fun SendOutbox.awaitRoom(policy: WritePolicy): StreamRoom = awaitFor(OutboxWants.Room, deadlineOf(policy))
+
+/** As the sender: suspends until quiche took our FIN, or the direction is over, or [policy]'s deadline passes. */
+internal suspend fun SendOutbox.awaitFinTaken(policy: WritePolicy): StreamRoom = awaitFor(OutboxWants.FinTaken, deadlineOf(policy))
+
+/** As the sender: waits on the queue's [SendOutbox.gate] for what [wants] asks, as [SendOutbox.ready] answers it. */
+private suspend fun SendOutbox.awaitFor(
+    wants: OutboxWants,
+    deadline: Duration,
+): StreamRoom {
+    when (val now = ready(wants)) {
+        is OutboxReadiness.Now -> return now.room
+        is OutboxReadiness.NotYet -> Unit
+    }
+    if (deadline == Duration.INFINITE) return parkFor(wants)
+    return withTimeoutOrNull(deadline) { parkFor(wants) } ?: StreamRoom.DeadlinePassed
+}
+
+/**
+ * A cancelled wait installs no cancellation handler (one makes every resume allocate on the waking thread, the
+ * loop's): it withdraws its park on its way out, and a wake that meets it cancelled is dropped.
+ */
+private suspend fun SendOutbox.parkFor(wants: OutboxWants): StreamRoom {
+    var mine: OutboxSender = OutboxSender.Sending
+    try {
+        return suspendCancellableCoroutine { caller ->
+            val waiting = OutboxSender.Waiting(caller, wants)
+            mine = waiting
+            gate.park(waiting)
+            // The loop may have made room between the first look and the park: look again, and take the wake back if so.
+            when (val now = ready(wants)) {
+                is OutboxReadiness.Now -> if (gate.unpark(waiting)) caller.resume(now.room)
+                is OutboxReadiness.NotYet -> Unit
+            }
+        }
+    } finally {
+        gate.unpark(mine)
+    }
 }
 
 /** Whether a sending call's first try gives the sender back, or passes it on, held, to the step that waits. */

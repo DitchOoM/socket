@@ -24,7 +24,7 @@ import com.ditchoom.socket.quic.core.stream.sender
  * writer when quiche can take nothing.
  */
 internal class OutboxFeed(
-    private val outbox: StreamOutbox,
+    private val outbox: SendOutbox,
     private val stream: QuicStreamId,
 ) : ConnWork(),
     Waiter {
@@ -68,8 +68,8 @@ internal class OutboxFeed(
                 }
             }
         while (true) {
-            val waiting = outbox.waiting()
-            val sent = outbox.headCount()
+            val waiting = outbox.headPiece()
+            val sent = outbox.headAt()
             val now = outbox.stateNow()
             if (waiting == 0) {
                 if (stepEnd(now, sent, 0) == WriteEnd.More) return Retry.Settled
@@ -86,8 +86,7 @@ internal class OutboxFeed(
             val code = step.code()
             when {
                 code > 0 -> {
-                    outbox.took(code)
-                    outbox.roomMade()
+                    outbox.handed(code)
                     if (last == WriteEnd.Finish && code == waiting) return finTaken(table)
                     if (code < waiting) return blocked(table)
                 }

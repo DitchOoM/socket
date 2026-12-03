@@ -57,7 +57,7 @@ import kotlin.time.Duration
 internal class CoreConnection(
     private val conn: Conn,
     internal val edge: EdgeState,
-    val bufferFactory: BufferFactory,
+    override val bufferFactory: BufferFactory,
     val remoteAddress: SocketAddress,
     val identity: QuicConnectionIdentity,
     internal val readPolicy: ReadPolicy,
@@ -72,7 +72,8 @@ internal class CoreConnection(
     internal val hold: ChannelHold = ChannelHold.Owned,
     /** Whether its standby link can be changed while it runs. */
     private val standby: StandbyDoor = StandbyDoor.Shut,
-) : CoroutineScope by scope {
+) : CoroutineScope by scope,
+    OutboxHost {
     val state: StateFlow<ConnectionPhase> = edge.state
     val unreadAtClose: StateFlow<QuicUnreadAtClose> = edge.unread
     val sessionTicket: StateFlow<QuicSessionTicketState> = edge.ticket
@@ -98,7 +99,7 @@ internal class CoreConnection(
     internal val counts: ConnCounts get() = conn.counts
 
     /** How the connection stands: open, or ended and how. */
-    fun end(): EdgeEnd = edge.end()
+    override fun end(): EdgeEnd = edge.end()
 
     /** Any thread, never blocking: asks the network feed for [link]; after the end nothing changes. */
     fun changeStandbyLink(link: StandbyLink): StandbyLinkChange =
@@ -171,7 +172,7 @@ internal class CoreConnection(
     internal fun finishAlone(stream: QuicStreamId) = conn.submit(FinWork(stream), CallerPlace.HandToLoop)
 
     /** Any thread: [work] runs inside, on the loop: a stream's send queue or receiver handing the stream back. */
-    internal fun handToLoop(work: ConnWork) = conn.submit(work, CallerPlace.HandToLoop)
+    override fun handToLoop(work: ConnWork) = conn.submit(work, CallerPlace.HandToLoop)
 
     /** Hands [work] to the connection from a caller at [place]: run in place when the caller may enter. */
     internal fun submit(
