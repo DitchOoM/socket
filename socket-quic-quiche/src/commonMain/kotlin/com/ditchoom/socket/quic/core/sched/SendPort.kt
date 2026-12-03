@@ -9,13 +9,10 @@ import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
 import com.ditchoom.socket.quic.core.udp.SendBatch
 import com.ditchoom.socket.quic.core.udp.SendBatchResult
 import com.ditchoom.socket.quic.core.udp.SendFault
-import com.ditchoom.socket.quic.core.udp.SendRefusal
 import com.ditchoom.socket.quic.core.udp.SocketErrors
 import com.ditchoom.socket.quic.core.udp.SocketFault
 import com.ditchoom.socket.quic.core.udp.SocketProbe
 import com.ditchoom.socket.quic.core.udp.UdpError
-
-private enum class Who { Loop, Caller }
 
 /**
  * The any-thread face of a socket. Every send and receive failure goes through [SocketErrors] here, so a refusal
@@ -47,6 +44,7 @@ internal class SendPort(
 
     /** What this socket's sends have come to. */
     val ledger = SendLedger()
+    private val tally = SendTally(ledger, errors, loopCounts, callerCounts, port)
     private val gate = LaneGate()
     private val waiting = WaitingLanes()
     private val owed = LanesOwed()
@@ -172,13 +170,32 @@ internal class SendPort(
         while (true) {
             val lane = waiting.oldest()
             if (lane !is CallerSend) return Flushed.Sent
-            val result = drive(lane.batch, Who.Loop, flight, now.value)
-            if (result == Flushed.Full) return result
-            waiting.removeOldest()
-            owed.finished()
-            returnLane(lane)
-            if (result == Flushed.Dead) return result
+            when (val result = drive(lane.batch, Who.Loop, flight, now.value)) {
+                Flushed.Full -> return result
+                Flushed.Sent -> finishOldest(lane)
+                Flushed.Dead -> return result.also { dropWaiting() }
+            }
         }
+    }
+
+    /**
+     * Loop thread, once the socket died or left the loop: every lane it holds is dropped and back, so none stays owed
+     * for a socket that sends no more.
+     */
+    fun dropWaiting() {
+        while (true) {
+            val lane = waiting.oldest()
+            if (lane !is CallerSend) return
+            lane.batch.took(lane.batch.pending)
+            finishOldest(lane)
+        }
+    }
+
+    /** The oldest lane, [lane], is sent or dropped: it is no longer owed, and goes back to the pool. */
+    private fun finishOldest(lane: CallerSend) {
+        waiting.removeOldest()
+        owed.finished()
+        returnLane(lane)
     }
 
     /** Loop thread, from [AdoptLane]: [lane] holds datagrams to send when the socket can take them. */
@@ -208,7 +225,7 @@ internal class SendPort(
             when (val result = io.send(batch)) {
                 is SendBatchResult.AllTaken -> {
                     room.handedOff(batch, before, flight, now)
-                    sent(who, before)
+                    tally.sent(who, before)
                     batch.took(before)
                 }
                 is SendBatchResult.Partial -> {
@@ -220,7 +237,7 @@ internal class SendPort(
                         batch.tagOf(result.taken),
                         batch.writtenOf(result.taken),
                     )
-                    sent(who, result.taken)
+                    tally.sent(who, result.taken)
                     batch.took(result.taken)
                     if (who == Who.Loop) loopCounts.refused()
                     when (val fault = errors.classify(result.why, probeOf(result.why))) {
@@ -229,7 +246,7 @@ internal class SendPort(
                             return Flushed.Full
                         }
                         is SendFault.Datagram -> {
-                            refused(who, fault.refusal)
+                            tally.refused(who, fault.refusal)
                             batch.took(1)
                         }
                         is SendFault.Socket -> {
@@ -242,34 +259,6 @@ internal class SendPort(
             }
         }
         return Flushed.Sent
-    }
-
-    private fun sent(
-        who: Who,
-        count: Int,
-    ) {
-        if (count == 0) return
-        errors.taken()
-        ledger.taken()
-        when (who) {
-            Who.Loop -> loopCounts.sent(count)
-            Who.Caller -> callerCounts.sent(count)
-        }
-    }
-
-    /** A caller's send that drew the socket's first refusal wakes the loop, which hands the news on in its next serve. */
-    private fun refused(
-        who: Who,
-        why: SendRefusal,
-    ) {
-        when (ledger.refused(why)) {
-            FirstRefusal.First ->
-                when (who) {
-                    Who.Caller -> port.poke()
-                    Who.Loop -> Unit
-                }
-            FirstRefusal.Again -> Unit
-        }
     }
 
     private fun laneBack() = lastOut(gate.back())

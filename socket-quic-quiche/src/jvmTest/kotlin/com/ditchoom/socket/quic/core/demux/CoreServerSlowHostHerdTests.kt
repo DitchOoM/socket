@@ -53,7 +53,7 @@ class CoreServerSlowHostHerdTests {
                                 try {
                                     val client =
                                         connectCore(server.port, loops = loops, timeout = BOUND, routeSource = { route ->
-                                            Thread.sleep(SETUP_COST.inWholeMilliseconds)
+                                            holdLane(SETUP_COST)
                                             route.routeSourceAddress()
                                         })
                                     client.connection.close(QuicError.NoError)

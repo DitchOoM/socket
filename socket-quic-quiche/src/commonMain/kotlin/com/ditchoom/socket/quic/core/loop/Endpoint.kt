@@ -112,8 +112,11 @@ internal class Endpoint(
         port: LoopPort,
     ): Stay {
         noticeSocket(poller, seats)
-        val sends = carries()
-        if (sends == Carries.Live) socket.flushWaiting(seats.flight.ring, now)
+        when (carries()) {
+            Carries.Live -> socket.flushWaiting(seats.flight.ring, now)
+            // Lanes handed over for a socket that sends no more are dropped, so none stays owed and holds its close.
+            Carries.Dead, Carries.Gone -> socket.dropWaiting()
+        }
         val send = out.batch()
         route.serveAndSend(send) {
             when (carries()) {
