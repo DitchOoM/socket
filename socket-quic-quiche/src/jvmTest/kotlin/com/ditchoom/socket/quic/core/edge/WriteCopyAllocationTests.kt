@@ -16,6 +16,7 @@ import com.ditchoom.socket.quic.skipOnMissingNativeLib
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.withTimeout
 import java.lang.management.ManagementFactory
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.CompletableFuture
@@ -80,10 +81,17 @@ class WriteCopyAllocationTests {
         }
     }
 
-    /** What one write cost the caller's thread and the loop, in bytes allocated. */
+    /**
+     * What one write cost the caller's thread and the loop, in bytes allocated: over all the measured writes, and in the
+     * least of [ROUNDS] rounds of them. A write's own allocation recurs every round; work charged to a thread once, such
+     * as a compile request's string resolution or the loop recording an ended connection, does not.
+     */
     private class Counted(
         val caller: Double,
         val loop: Double,
+        val leastCaller: Double,
+        val leastLoop: Double,
+        val rounds: String,
     )
 
     /** The lent send is the public path: its allocation per write is pinned at both sizes. */
@@ -92,8 +100,11 @@ class WriteCopyAllocationTests {
         counted: Counted,
     ) {
         val (caller, loop) = if (size == 1_024) LENT_1K_CALLER_GATE to LENT_1K_LOOP_GATE else LENT_64K_CALLER_GATE to LENT_64K_LOOP_GATE
-        if (counted.caller > caller || counted.loop > loop) {
-            fail("a $size B lent send allocated caller ${counted.caller} B (gate $caller), loop ${counted.loop} B (gate $loop)")
+        if (counted.leastCaller > caller || counted.leastLoop > loop) {
+            fail(
+                "a $size B lent send allocated, in its least round, caller ${counted.leastCaller} B (gate $caller), loop " +
+                    "${counted.leastLoop} B (gate $loop); rounds caller/loop B per write: ${counted.rounds}",
+            )
         }
     }
 
@@ -159,11 +170,27 @@ class WriteCopyAllocationTests {
             val callerCpu = mx.getThreadCpuTime(me)
             val loopCpu = mx.getThreadCpuTime(loop)
             val resumes = dispatcher.dispatches.get()
-            repeat(writes) { write() }
-            val n = writes.toDouble()
-            val mib = (writes.toLong() * size).toDouble() / 1_048_576
-            val counted = Counted((mx.getThreadAllocatedBytes(me) - callerBytes) / n, (mx.getThreadAllocatedBytes(loop) - loopBytes) / n)
-            "%s | %d B writes | caller %.1f B/write | loop %.1f B/write | resumes %.3f/write | caller CPU %.2f ms/MiB | loop CPU %.2f ms/MiB"
+            val perRound = writes / ROUNDS
+            val callerRounds = DoubleArray(ROUNDS)
+            val loopRounds = DoubleArray(ROUNDS)
+            repeat(ROUNDS) { round ->
+                val callerFrom = mx.getThreadAllocatedBytes(me)
+                val loopFrom = mx.getThreadAllocatedBytes(loop)
+                repeat(perRound) { write() }
+                callerRounds[round] = (mx.getThreadAllocatedBytes(me) - callerFrom).toDouble() / perRound
+                loopRounds[round] = (mx.getThreadAllocatedBytes(loop) - loopFrom).toDouble() / perRound
+            }
+            val n = (perRound * ROUNDS).toDouble()
+            val mib = (perRound.toLong() * ROUNDS * size).toDouble() / 1_048_576
+            val counted =
+                Counted(
+                    (mx.getThreadAllocatedBytes(me) - callerBytes) / n,
+                    (mx.getThreadAllocatedBytes(loop) - loopBytes) / n,
+                    callerRounds.min(),
+                    loopRounds.min(),
+                    callerRounds.indices.joinToString { "%.1f/%.1f".format(callerRounds[it], loopRounds[it]) },
+                )
+            "%s | %d B writes | caller %.1f B/write | loop %.1f B/write | resumes %.3f/write | caller CPU %.2f ms/MiB | loop CPU %.2f ms/MiB | rounds %s"
                 .format(
                     shape.label,
                     size,
@@ -172,11 +199,14 @@ class WriteCopyAllocationTests {
                     (dispatcher.dispatches.get() - resumes) / n,
                     (mx.getThreadCpuTime(me) - callerCpu) / 1e6 / mib,
                     (mx.getThreadCpuTime(loop) - loopCpu) / 1e6 / mib,
+                    counted.rounds,
                 ) to counted
         }.startCoroutine(Continuation(dispatcher + Job()) { done.complete(it) })
         val (line, counted) = done.get(300, TimeUnit.SECONDS).getOrThrow()
         println("[write copy] $line")
+        // The loop is shared: the next row starts once this connection ended, so its end is not counted in that row.
         client.connection.close(QuicError.NoError)
+        withTimeout(END_WAIT) { client.connection.public().awaitEnd() }
         dispatcher.close()
         return counted
     }
@@ -231,6 +261,10 @@ class WriteCopyAllocationTests {
         const val CALLER = "write-copy-caller"
         const val TOTAL = 16 * 1_048_576
         const val WARM_WRITES = 256
+
+        /** Rounds the measured writes are split into: 64 KiB writes make 64 a round, four of the lent cap's waits. */
+        const val ROUNDS = 4
+        val END_WAIT = 10.seconds
 
         // Measured on the JDK stack (macOS arm64, 12-03, 6 interleaved rounds, the 1 MiB lent cap): 1 KiB caller
         // 141.1-147.8 B, loop 24.3-24.8 B; 64 KiB caller 183.5-184.5 B, loop 25.0-25.1 B. The caller's share is the pool's

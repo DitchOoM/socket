@@ -11,6 +11,7 @@ import com.ditchoom.socket.quic.core.conn.PromotionIds.ORIGINAL_ID
 import com.ditchoom.socket.quic.core.conn.PromotionIds.OTHER
 import com.ditchoom.socket.quic.core.conn.PromotionIds.OTHER_ID
 import com.ditchoom.socket.quic.core.conn.PromotionIds.PAST_DARK
+import com.ditchoom.socket.quic.core.conn.PromotionIds.ROUNDS
 import com.ditchoom.socket.quic.core.conn.PromotionIds.THIRD
 import com.ditchoom.socket.quic.core.conn.PromotionIds.TURNS
 import com.ditchoom.socket.quic.core.life.ConnEnd
@@ -196,6 +197,10 @@ class PromotionFactTests {
     /**
      * A move held while landing is not remade each serve, and wakes nothing, however long the landing stands: past
      * the time a waiting move would turn final, a wake offered for it would fall due at once, pass after pass.
+     *
+     * Each connection's turns are measured in [ROUNDS] rounds, the two alternating, and judged by their least: a serve's
+     * own allocation recurs every round, HotSpot's once-per-method work on the measuring thread does not (the thread
+     * whose call counter asks for a method's compile resolves that class's string constants on its own count).
      */
     @Test
     fun aMoveHeldWhileLandingWakesNothing() {
@@ -207,9 +212,16 @@ class PromotionFactTests {
         plain.work(TakeATurn())
         held.runFor(PAST_DARK)
         assertEquals(1, held.opens(), "a move held while landing asked for a socket: ${held.asks}")
-        val heldBytes = held.allocatedBy(TURNS)
-        val plainBytes = plain.allocatedBy(TURNS)
-        assertTrue(heldBytes - plainBytes < TURNS, "a held move allocated each serve: $heldBytes bytes over $plainBytes")
+        val heldRounds = LongArray(ROUNDS)
+        val plainRounds = LongArray(ROUNDS)
+        repeat(ROUNDS) { round ->
+            heldRounds[round] = held.allocatedBy(TURNS)
+            plainRounds[round] = plain.allocatedBy(TURNS)
+        }
+        assertTrue(
+            heldRounds.min() - plainRounds.min() < TURNS,
+            "a held move allocated each serve: rounds ${heldRounds.joinToString()} B over ${plainRounds.joinToString()} B",
+        )
         held.work(PromotedWork(heldTicket))
         assertEquals(2, held.opens(), "the held move was asked once the landing settled: ${held.asks}")
     }
