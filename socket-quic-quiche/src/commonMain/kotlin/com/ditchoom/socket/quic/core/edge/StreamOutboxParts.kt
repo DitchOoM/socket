@@ -153,6 +153,12 @@ internal const val OUTBOX_LENT_CAPACITY = 16 * OUTBOX_CAPACITY
 /** The smallest chunk the queue takes from the pool for copied bytes or a value: later small sends join it. */
 internal const val OUTBOX_COPY_CHUNK = 16_384
 
+/** The chunks one stream queues at most. */
+internal const val SEND_SLOTS = 64
+
+/** The slots a stream's queue starts with; it grows to [SEND_SLOTS] as it fills. */
+internal const val SEND_FIRST_SLOTS = 4
+
 /** The free chunk slots a waiting sender is woken for. */
 internal const val SEND_SLOTS_LOW_WATER = SEND_SLOTS / 4
 

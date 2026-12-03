@@ -462,6 +462,8 @@ public class CoreDefaultsCheck {
         SEAMS.put("ReadHoldCell", "edge");
         // A stream's send queue of chunks, which the outbox extends and a model checker drives with model chunks.
         SEAMS.put("SendChunks", "edge");
+        // The same queue as the sender encodes values into it, which a model checker drives with model chunks.
+        SEAMS.put("ValueChunks", "edge");
         // A stream's send queue as the stream and its sender gate use it, and what a queue takes from its connection: a
         // second, test-only queue runs the same contract suite.
         SEAMS.put("SendOutbox", "edge");

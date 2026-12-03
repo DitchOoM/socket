@@ -21,7 +21,7 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
 /**
  * A [SendOutbox] of chunks of pool memory in order. A [LentBuffer] handed over is queued whole as its own chunk, with no
  * copy; copied bytes join the queue's own chunk while it is the last, else a new one; a value is encoded in place, into
- * that chunk when it fits, else into a fresh one ([SendChunks.encodeIn]). The loop hands quiche each chunk's
+ * that chunk when it fits, else into a fresh one ([ValueChunks.encodeIn]). The loop hands quiche each chunk's
  * bytes in place, in order, then our FIN when it was asked for, and returns every chunk to the pool once quiche took it.
  * The sender owns the tail, the loop the head. Bounded: past [OUTBOX_CAPACITY] queued bytes for a copy or a value,
  * [OUTBOX_LENT_CAPACITY] for a hand-over, or [SEND_SLOTS] chunks, a send is told [StreamSend.NotSent.WindowFull]. A value
@@ -32,7 +32,7 @@ internal class StreamOutbox(
     private val host: OutboxHost,
     private val stream: QuicStreamId,
     override val gate: SenderGate,
-) : SendChunks(),
+) : ValueChunks(),
     SendOutbox {
     private val state = AtomicReference<OutboxState>(OutboxState.Open)
     private val scheduled = AtomicInt(OUTBOX_IDLE)
