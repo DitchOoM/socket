@@ -699,6 +699,22 @@ sealed interface com.ditchoom.socket.http3.codec/Http3Violation { // com.ditchoo
         final fun toString(): kotlin/String // com.ditchoom.socket.http3.codec/Http3Violation.ReservedHttp2Setting.toString|toString(){}[0]
     }
 
+    final class ServerBidiStreamNotWebTransport : com.ditchoom.socket.http3.codec/Http3Violation { // com.ditchoom.socket.http3.codec/Http3Violation.ServerBidiStreamNotWebTransport|null[0]
+        constructor <init>(kotlin/Long) // com.ditchoom.socket.http3.codec/Http3Violation.ServerBidiStreamNotWebTransport.<init>|<init>(kotlin.Long){}[0]
+
+        final val errorCode // com.ditchoom.socket.http3.codec/Http3Violation.ServerBidiStreamNotWebTransport.errorCode|{}errorCode[0]
+            final fun <get-errorCode>(): kotlin/Long // com.ditchoom.socket.http3.codec/Http3Violation.ServerBidiStreamNotWebTransport.errorCode.<get-errorCode>|<get-errorCode>(){}[0]
+        final val firstVarInt // com.ditchoom.socket.http3.codec/Http3Violation.ServerBidiStreamNotWebTransport.firstVarInt|{}firstVarInt[0]
+            final fun <get-firstVarInt>(): kotlin/Long // com.ditchoom.socket.http3.codec/Http3Violation.ServerBidiStreamNotWebTransport.firstVarInt.<get-firstVarInt>|<get-firstVarInt>(){}[0]
+
+        final fun component1(): kotlin/Long // com.ditchoom.socket.http3.codec/Http3Violation.ServerBidiStreamNotWebTransport.component1|component1(){}[0]
+        final fun copy(kotlin/Long = ...): com.ditchoom.socket.http3.codec/Http3Violation.ServerBidiStreamNotWebTransport // com.ditchoom.socket.http3.codec/Http3Violation.ServerBidiStreamNotWebTransport.copy|copy(kotlin.Long){}[0]
+        final fun describe(): kotlin/String // com.ditchoom.socket.http3.codec/Http3Violation.ServerBidiStreamNotWebTransport.describe|describe(){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.http3.codec/Http3Violation.ServerBidiStreamNotWebTransport.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.http3.codec/Http3Violation.ServerBidiStreamNotWebTransport.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.http3.codec/Http3Violation.ServerBidiStreamNotWebTransport.toString|toString(){}[0]
+    }
+
     final class StatusNotNumeric : com.ditchoom.socket.http3.codec/Http3Violation { // com.ditchoom.socket.http3.codec/Http3Violation.StatusNotNumeric|null[0]
         constructor <init>(kotlin/String) // com.ditchoom.socket.http3.codec/Http3Violation.StatusNotNumeric.<init>|<init>(kotlin.String){}[0]
 
@@ -780,6 +796,22 @@ sealed interface com.ditchoom.socket.http3.codec/Http3Violation { // com.ditchoo
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.http3.codec/Http3Violation.WebTransportEnabledOutOfRange.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.socket.http3.codec/Http3Violation.WebTransportEnabledOutOfRange.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.socket.http3.codec/Http3Violation.WebTransportEnabledOutOfRange.toString|toString(){}[0]
+    }
+
+    final class WebTransportSessionIdInvalid : com.ditchoom.socket.http3.codec/Http3Violation { // com.ditchoom.socket.http3.codec/Http3Violation.WebTransportSessionIdInvalid|null[0]
+        constructor <init>(kotlin/Long) // com.ditchoom.socket.http3.codec/Http3Violation.WebTransportSessionIdInvalid.<init>|<init>(kotlin.Long){}[0]
+
+        final val errorCode // com.ditchoom.socket.http3.codec/Http3Violation.WebTransportSessionIdInvalid.errorCode|{}errorCode[0]
+            final fun <get-errorCode>(): kotlin/Long // com.ditchoom.socket.http3.codec/Http3Violation.WebTransportSessionIdInvalid.errorCode.<get-errorCode>|<get-errorCode>(){}[0]
+        final val sessionId // com.ditchoom.socket.http3.codec/Http3Violation.WebTransportSessionIdInvalid.sessionId|{}sessionId[0]
+            final fun <get-sessionId>(): kotlin/Long // com.ditchoom.socket.http3.codec/Http3Violation.WebTransportSessionIdInvalid.sessionId.<get-sessionId>|<get-sessionId>(){}[0]
+
+        final fun component1(): kotlin/Long // com.ditchoom.socket.http3.codec/Http3Violation.WebTransportSessionIdInvalid.component1|component1(){}[0]
+        final fun copy(kotlin/Long = ...): com.ditchoom.socket.http3.codec/Http3Violation.WebTransportSessionIdInvalid // com.ditchoom.socket.http3.codec/Http3Violation.WebTransportSessionIdInvalid.copy|copy(kotlin.Long){}[0]
+        final fun describe(): kotlin/String // com.ditchoom.socket.http3.codec/Http3Violation.WebTransportSessionIdInvalid.describe|describe(){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.http3.codec/Http3Violation.WebTransportSessionIdInvalid.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.http3.codec/Http3Violation.WebTransportSessionIdInvalid.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.http3.codec/Http3Violation.WebTransportSessionIdInvalid.toString|toString(){}[0]
     }
 
     final object ConnectionClosedBeforeSettings : com.ditchoom.socket.http3.codec/Http3Violation { // com.ditchoom.socket.http3.codec/Http3Violation.ConnectionClosedBeforeSettings|null[0]
@@ -900,6 +932,16 @@ sealed interface com.ditchoom.socket.http3.codec/Http3Violation { // com.ditchoo
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.http3.codec/Http3Violation.WebTransportCloseCapsuleTooShort.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.socket.http3.codec/Http3Violation.WebTransportCloseCapsuleTooShort.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.socket.http3.codec/Http3Violation.WebTransportCloseCapsuleTooShort.toString|toString(){}[0]
+    }
+
+    final object WebTransportStreamSignalOutOfPlace : com.ditchoom.socket.http3.codec/Http3Violation { // com.ditchoom.socket.http3.codec/Http3Violation.WebTransportStreamSignalOutOfPlace|null[0]
+        final val errorCode // com.ditchoom.socket.http3.codec/Http3Violation.WebTransportStreamSignalOutOfPlace.errorCode|{}errorCode[0]
+            final fun <get-errorCode>(): kotlin/Long // com.ditchoom.socket.http3.codec/Http3Violation.WebTransportStreamSignalOutOfPlace.errorCode.<get-errorCode>|<get-errorCode>(){}[0]
+
+        final fun describe(): kotlin/String // com.ditchoom.socket.http3.codec/Http3Violation.WebTransportStreamSignalOutOfPlace.describe|describe(){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.http3.codec/Http3Violation.WebTransportStreamSignalOutOfPlace.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.http3.codec/Http3Violation.WebTransportStreamSignalOutOfPlace.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.http3.codec/Http3Violation.WebTransportStreamSignalOutOfPlace.toString|toString(){}[0]
     }
 }
 

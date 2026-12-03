@@ -67,7 +67,15 @@ class Http3StreamReader internal constructor(
                         continue
                     }
                     val typeBytes = VarIntCodec.lengthFromPrefix(bytes[start].toInt())
-                    if (available <= typeBytes) {
+                    if (available < typeBytes) {
+                        wantMore(holding, start, LendAtLeast.moreThan(available))
+                        continue
+                    }
+                    // WT_STREAM has no length: it is refused on its type alone, before a length that is not there.
+                    if (bytes.varIntAt(start, typeBytes) == WebTransportWire.WT_BIDI_STREAM_SIGNAL) {
+                        throw Http3StreamException(Http3Violation.WebTransportStreamSignalOutOfPlace)
+                    }
+                    if (available == typeBytes) {
                         wantMore(holding, start, LendAtLeast.moreThan(available))
                         continue
                     }

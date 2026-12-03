@@ -1124,6 +1124,19 @@ public final class com/ditchoom/socket/http3/codec/Http3Violation$SecondSettings
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/socket/http3/codec/Http3Violation$ServerBidiStreamNotWebTransport : com/ditchoom/socket/http3/codec/Http3Violation {
+	public fun <init> (J)V
+	public final fun component1 ()J
+	public final fun copy (J)Lcom/ditchoom/socket/http3/codec/Http3Violation$ServerBidiStreamNotWebTransport;
+	public static synthetic fun copy$default (Lcom/ditchoom/socket/http3/codec/Http3Violation$ServerBidiStreamNotWebTransport;JILjava/lang/Object;)Lcom/ditchoom/socket/http3/codec/Http3Violation$ServerBidiStreamNotWebTransport;
+	public fun describe ()Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getErrorCode ()J
+	public final fun getFirstVarInt ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/socket/http3/codec/Http3Violation$StatusNotNumeric : com/ditchoom/socket/http3/codec/Http3Violation {
 	public fun <init> (Ljava/lang/String;)V
 	public final fun component1 ()Ljava/lang/String;
@@ -1225,6 +1238,28 @@ public final class com/ditchoom/socket/http3/codec/Http3Violation$WebTransportEn
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getErrorCode ()J
 	public final fun getValue ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/http3/codec/Http3Violation$WebTransportSessionIdInvalid : com/ditchoom/socket/http3/codec/Http3Violation {
+	public fun <init> (J)V
+	public final fun component1 ()J
+	public final fun copy (J)Lcom/ditchoom/socket/http3/codec/Http3Violation$WebTransportSessionIdInvalid;
+	public static synthetic fun copy$default (Lcom/ditchoom/socket/http3/codec/Http3Violation$WebTransportSessionIdInvalid;JILjava/lang/Object;)Lcom/ditchoom/socket/http3/codec/Http3Violation$WebTransportSessionIdInvalid;
+	public fun describe ()Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getErrorCode ()J
+	public final fun getSessionId ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/http3/codec/Http3Violation$WebTransportStreamSignalOutOfPlace : com/ditchoom/socket/http3/codec/Http3Violation {
+	public static final field INSTANCE Lcom/ditchoom/socket/http3/codec/Http3Violation$WebTransportStreamSignalOutOfPlace;
+	public fun describe ()Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getErrorCode ()J
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }

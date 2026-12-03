@@ -488,6 +488,37 @@ sealed interface Http3Violation {
 
         override fun describe() = "WT_CLOSE_SESSION reason was not valid UTF-8"
     }
+
+    /**
+     * `WT_STREAM` (0x41) read as a frame type: draft-ietf-webtrans-http3-17 §4.3 allows it only as the first bytes of a
+     * bidirectional stream, and anywhere else it is a connection error.
+     */
+    data object WebTransportStreamSignalOutOfPlace : Http3Violation {
+        override val errorCode get() = Http3ErrorCode.FRAME_UNEXPECTED
+
+        override fun describe() = "WT_STREAM (0x41) as a frame type, not as the first bytes of a bidirectional stream"
+    }
+
+    /** A WebTransport stream named session [sessionId], which is not a client-initiated bidirectional stream id (§4). */
+    data class WebTransportSessionIdInvalid(
+        val sessionId: Long,
+    ) : Http3Violation {
+        override val errorCode get() = Http3ErrorCode.ID_ERROR
+
+        override fun describe() = "WebTransport session id $sessionId is not a client-initiated bidirectional stream id"
+    }
+
+    /**
+     * A server-initiated bidirectional stream whose first varint was [firstVarInt], not WebTransport's 0x41 signal: with
+     * WebTransport on that is the only use of one (RFC 9114 §6.1).
+     */
+    data class ServerBidiStreamNotWebTransport(
+        val firstVarInt: Long,
+    ) : Http3Violation {
+        override val errorCode get() = Http3ErrorCode.STREAM_CREATION_ERROR
+
+        override fun describe() = "a server-initiated bidirectional stream began 0x${firstVarInt.toString(16)}, not WT_STREAM"
+    }
 }
 
 /**
