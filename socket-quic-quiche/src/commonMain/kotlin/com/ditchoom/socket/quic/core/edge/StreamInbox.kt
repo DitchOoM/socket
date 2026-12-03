@@ -12,7 +12,6 @@ import com.ditchoom.socket.quic.core.conn.ConnWork
 import com.ditchoom.socket.quic.core.conn.Inside
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.observe.Queue
-import com.ditchoom.socket.quic.core.sched.HandlerLane
 import com.ditchoom.socket.quic.core.sched.HandlerSite
 import com.ditchoom.socket.quic.core.stream.Retry
 import com.ditchoom.socket.quic.core.stream.Side
@@ -20,6 +19,7 @@ import com.ditchoom.socket.quic.core.stream.StreamTable
 import com.ditchoom.socket.quic.core.stream.Waiter
 import com.ditchoom.socket.quic.core.udp.NativeBytes
 import com.ditchoom.socket.quic.core.udp.ReadAddress
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Runnable
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
@@ -44,9 +44,9 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  */
 @Queue
 internal class StreamInbox(
-    private val connection: CoreConnection,
+    private val connection: InboxHost,
     private val stream: QuicStreamId,
-    private val lane: HandlerLane,
+    private val lane: CoroutineDispatcher,
     private val receiver: QuicStreamReceiver,
     private val failedCode: com.ditchoom.socket.quic.QuicAppErrorCode,
     before: InboxBefore = InboxBefore.Nothing,
@@ -262,7 +262,7 @@ internal class StreamInbox(
 
     private fun letGo() {
         lent.freeIfNeeded()
-        connection.handlers.left()
+        connection.receiverLeft()
     }
 
     /** Back inside after a delivery: reads what quiche held meanwhile, since no new datagram may come to wake the reader. */

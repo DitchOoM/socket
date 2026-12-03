@@ -1,6 +1,28 @@
 package com.ditchoom.socket.quic.core.edge
 
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.socket.quic.QuicAppErrorCode
+import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.ScopedRead
+import com.ditchoom.socket.quic.core.conn.ConnWork
+
+/** What a stream's [StreamInbox] takes from its connection: memory, the loop, a stop, and its handler seat. */
+internal interface InboxHost {
+    /** The pool the inbox's buffer comes from. */
+    val bufferFactory: BufferFactory
+
+    /** Any thread: [work] runs inside the connection, on the loop. */
+    fun handToLoop(work: ConnWork)
+
+    /** Tells the peer to stop sending on [stream] with [code]; what still arrives is dropped. */
+    fun stopReading(
+        stream: QuicStreamId,
+        code: QuicAppErrorCode,
+    )
+
+    /** The receiver is done with the connection's handler seat. */
+    fun receiverLeft()
+}
 
 /** How a delivery ends the stream for its receiver, if it does. */
 internal sealed interface InboxEnding {
