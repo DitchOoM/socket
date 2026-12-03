@@ -102,8 +102,8 @@ internal class Endpoint(
     }
 
     /**
-     * Sends what lanes still hold, then serves the connection and sends its output. Once the connection has ended the
-     * socket closes as [SocketClose] says.
+     * Sends what lanes still hold, then serves the connection and sends its output, leaving the connection only after
+     * that send. Once the connection has ended the socket closes as [SocketClose] says.
      */
     fun serve(
         poller: Poller,
@@ -116,18 +116,16 @@ internal class Endpoint(
         if (sends == Carries.Live) socket.flushWaiting(seats.flight.ring, now)
         val send = out.batch()
         while (true) {
-            val collected =
-                when (route) {
-                    is Route.Fixed -> route.conn.turn(send)
-                    is Route.Demux -> route.demux.turn(send)
-                }
+            val collected = route.turn(send)
             if (send.pending > 0) {
                 when (carries()) {
                     Carries.Live -> traced(TraceSection.SendBatch) { socket.flush(send, seats.flight.ring, now) }
                     Carries.Dead, Carries.Gone -> send.took(send.pending)
                 }
             }
-            if (collected != Collected.MoreWaiting || send.pending > 0) break
+            // Only now may a caller enter and send: what the loop wrote is on the wire ahead of it.
+            val left = route.sent()
+            if ((collected != Collected.MoreWaiting && left != Collected.MoreWaiting) || send.pending > 0) break
         }
         out.served()
         when (val now = seat.carriage()) {

@@ -13,10 +13,16 @@ import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.sched.SendRule
 import com.ditchoom.socket.quic.core.testing.testNetStack
+import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
+import com.ditchoom.socket.quic.core.udp.SendBatch
+import com.ditchoom.socket.quic.core.udp.SendBatchResult
 import com.ditchoom.socket.quic.read
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.MainCoroutineDispatcher
+import kotlinx.coroutines.Runnable
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -24,6 +30,7 @@ import java.io.ByteArrayOutputStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.CoroutineContext
 import kotlin.random.Random
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -69,6 +76,45 @@ class CallerInPlaceTests {
                     assertTrue(inPlace > 0 && onCallers > 0, "callers sent in place: $sendsByThread")
                     assertTrue(wakes < ECHOES / 2, "the loop was woken $wakes times by callers over $ECHOES echoes; $breakdown")
                     connection.close(QuicError.NoError)
+                }
+            }
+        }
+
+    /**
+     * A caller does not send a connection's datagrams ahead of ones the loop wrote for it and has not sent: the loop
+     * leaves the connection only once its batch went to the socket. One that left first let a caller's later packet
+     * number reach the peer before the loop's ACK, and the peer's acknowledgement of the later one set quiche's loss
+     * timer for the earlier: a timer per echo, which callers armed earlier than the loop slept and so woke it.
+     */
+    @Test
+    fun aCallerNeverSendsAheadOfDatagramsTheLoopWroteAndHasNotSent() =
+        recordedBlocking {
+            skipOnMissingNativeLib(CallerInPlaceTests::class) {
+                withEchoServer { port ->
+                    val held = arrayOfNulls<HeldLoopSend>(1)
+                    val client = connectCore(port, loops = loops) { HeldLoopSend(it).also { io -> held[0] = io } }
+                    val io = held[0]!!
+                    val counts = client.conn.counts
+                    val payload = Random(3).nextBytes(ECHO_BYTES)
+                    withContext(Dispatchers.Default) {
+                        val stream = client.connection.openStream()
+                        assertContentEquals(payload, echoOver(stream, payload), "the first echo")
+                        io.holdNextLoopSend()
+                        // A main-thread caller hands its write to the loop, which writes it; that send waits in [HeldLoopSend].
+                        val handed = async { withContext(MainCaller) { stream.writeFully(bytes(payload), 10.seconds) } }
+                        assertTrue(io.holding.await(10, TimeUnit.SECONDS), "the loop sent, and its send is held")
+                        val placedBefore = counts.enteredInPlace + counts.leftForHolder + counts.handedToLoop
+                        val written = async { stream.writeFully(bytes(payload), 10.seconds) }
+                        withTimeout(10.seconds) {
+                            while (counts.enteredInPlace + counts.leftForHolder + counts.handedToLoop == placedBefore) delay(1)
+                        }
+                        io.release.countDown()
+                        handed.await()
+                        written.await()
+                    }
+                    println("[core order] caller sends while the loop's send was held: ${io.overtaking.get()}")
+                    assertEquals(0, io.overtaking.get(), "a caller sent the connection's datagrams while the loop's were unsent")
+                    client.connection.close(QuicError.NoError)
                 }
             }
         }
@@ -175,4 +221,49 @@ private class HoldWork : ConnWork() {
     }
 
     override fun gone(end: ConnEnd) = Unit
+}
+
+/** A main dispatcher, so the caller's work is handed to the loop; it resumes on whichever thread answers. */
+private object MainCaller : MainCoroutineDispatcher() {
+    override val immediate: MainCoroutineDispatcher get() = this
+
+    override fun isDispatchNeeded(context: CoroutineContext) = false
+
+    override fun dispatch(
+        context: CoroutineContext,
+        block: Runnable,
+    ) = block.run()
+}
+
+/**
+ * A socket io whose first loop-thread send after [holdNextLoopSend] waits for [release]; it counts the sends other
+ * threads make while that one waits.
+ */
+private class HeldLoopSend(
+    private val real: DatagramBatchIo,
+) : DatagramBatchIo by real {
+    val holding = CountDownLatch(1)
+    val release = CountDownLatch(1)
+    val overtaking = AtomicInteger()
+    private val phase = AtomicInteger(SENDING)
+
+    fun holdNextLoopSend() = phase.set(ARMED)
+
+    override fun send(batch: SendBatch): SendBatchResult {
+        if (!Thread.currentThread().name.startsWith(LOOP_THREAD)) {
+            if (phase.get() == HOLDING) overtaking.incrementAndGet()
+            return real.send(batch)
+        }
+        if (batch.pending == 0 || !phase.compareAndSet(ARMED, HOLDING)) return real.send(batch)
+        holding.countDown()
+        release.await(10, TimeUnit.SECONDS)
+        phase.set(SENDING)
+        return real.send(batch)
+    }
+
+    private companion object {
+        const val SENDING = 0
+        const val ARMED = 1
+        const val HOLDING = 2
+    }
 }
