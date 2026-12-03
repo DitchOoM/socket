@@ -16,8 +16,10 @@ import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicSessionStore
 import com.ditchoom.socket.quic.QuicUnreadAtClose
+import com.ditchoom.socket.quic.RouteSource
 import com.ditchoom.socket.quic.ScopedReadResult
 import com.ditchoom.socket.quic.ServerCertificateRefusal
+import com.ditchoom.socket.quic.UdpSocketChannelFactory
 import com.ditchoom.socket.quic.core.conn.ClientTokens
 import com.ditchoom.socket.quic.core.conn.FlightSize
 import com.ditchoom.socket.quic.core.conn.MismatchResponse
@@ -67,6 +69,7 @@ internal suspend fun connectCore(
     options: QuicOptions = coreTestOptions,
     tokens: ClientTokens = ClientTokens.NotKept,
     timeout: Duration = 10.seconds,
+    routeSource: suspend (UdpSocketChannelFactory) -> RouteSource = { it.routeSourceAddress() },
     wrapIo: (DatagramBatchIo) -> DatagramBatchIo = { it },
 ): CoreClient =
     coreConnect(
@@ -85,6 +88,7 @@ internal suspend fun connectCore(
         loops = loops,
         flight = TEST_FLIGHT,
         tokens = tokens,
+        routeSource = routeSource,
     )
 
 /** The flight recording of a test's client connection: a server connection's size. */
