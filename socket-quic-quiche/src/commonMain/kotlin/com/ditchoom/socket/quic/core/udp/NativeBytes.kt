@@ -3,6 +3,7 @@ package com.ditchoom.socket.quic.core.udp
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.UnsafeMemory
+import com.ditchoom.buffer.managedMemoryAccess
 import com.ditchoom.buffer.nativeMemoryAccess
 
 private const val BYTE_MASK = 0xFF
@@ -45,18 +46,12 @@ internal class NativeBytes private constructor(
         length: Int,
     ) = UnsafeMemory.copyMemory(from.address + fromOffset, address + toOffset, length.toLong())
 
-    /** Copies [length] bytes of [from], from its position on, to the start of this memory. Allocates nothing. */
+    /** Copies [length] bytes of [from], from its position on, to this memory at [toOffset], as [copyBuffer] does. */
     fun copyIn(
         from: ReadBuffer,
         length: Int,
-    ) {
-        val at = from.position()
-        addressing(
-            from,
-            at = { source -> UnsafeMemory.copyMemory(source + at, address, length.toLong()) },
-            notAddressable = { for (i in 0 until length) UnsafeMemory.putByte(address + i, from.get(at + i)) },
-        )
-    }
+        toOffset: Int = 0,
+    ) = copyBuffer(from, length, address + toOffset)
 
     /** Copies the first [length] bytes to the memory at [address]. Allocates nothing. */
     fun copyOut(
@@ -92,6 +87,28 @@ internal class NativeBytes private constructor(
             to: Long,
             length: Int,
         ) = UnsafeMemory.copyMemory(from, to, length.toLong())
+
+        /**
+         * Copies [length] bytes of [from], from its position on, to the memory at [to]: by address, from its heap array,
+         * or byte by index. [from] is read and never written, so threads may copy one buffer at once. Allocates nothing.
+         */
+        fun copyBuffer(
+            from: ReadBuffer,
+            length: Int,
+            to: Long,
+        ) {
+            val start = from.position()
+            addressing(
+                from,
+                at = { source -> UnsafeMemory.copyMemory(source + start, to, length.toLong()) },
+                notAddressable = {
+                    when (val heap = from.managedMemoryAccess) {
+                        null -> for (i in 0 until length) UnsafeMemory.putByte(to + i, from[start + i])
+                        else -> UnsafeMemory.copyMemoryFromArray(heap.backingArray, heap.arrayOffset + start, to, length)
+                    }
+                },
+            )
+        }
 
         /** Reads [buffer]'s address once, here; a buffer without one is [Addressed.NotAddressable]. */
         fun of(buffer: PlatformBuffer): Addressed {
