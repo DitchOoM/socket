@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.socket.quic.core.time.LoopClock
 import com.ditchoom.socket.quic.core.udp.MadeMemory
+import com.ditchoom.socket.quic.core.udp.heapIntoOf
 import com.ditchoom.socket.quic.core.udp.nativeBytes
 
 /** The memory a slot holds for a datagram, which is its own answer, or how the connection's factory failed to make it. */
@@ -28,7 +29,7 @@ internal fun DatagramSlot.ready(
         is MadeMemory.Failed -> Readied.Failed(made.failure)
         is MadeMemory.Made -> {
             if (held is SlotMemory.Made) held.bytes.free()
-            SlotMemory.Made(made.bytes).also { holds(it) }
+            SlotMemory.Made(made.bytes, heapIntoOf(made.bytes.owner, made.bytes.address)).also { holds(it) }
         }
     }
 }
@@ -47,7 +48,7 @@ internal fun DatagramSlot.fill(
     length: Int,
 ) {
     val bytes = memory.bytes
-    if (prefixLength > 0) bytes.copyIn(prefix, prefixLength)
-    if (length > 0) bytes.copyIn(payload, length, prefixLength)
+    if (prefixLength > 0) bytes.copyIn(prefix, prefixLength, memory.into)
+    if (length > 0) bytes.copyIn(payload, length, memory.into, prefixLength)
     carries(prefixLength + length, clock.now())
 }

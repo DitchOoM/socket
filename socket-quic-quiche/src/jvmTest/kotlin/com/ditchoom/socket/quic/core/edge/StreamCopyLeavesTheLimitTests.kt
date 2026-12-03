@@ -7,6 +7,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.managedMemoryAccess
 import com.ditchoom.socket.quic.core.udp.NativeBytes
+import com.ditchoom.socket.quic.core.udp.heapIntoOf
 import com.ditchoom.socket.quic.network
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -42,7 +43,7 @@ class StreamCopyLeavesTheLimitTests {
                 try {
                     NativeBytes.addressing(
                         chunk,
-                        at = { address -> copyIntoRing(source, address, 0, TAKEN) },
+                        at = { address -> copyIntoRing(source, address, 0, TAKEN, heapIntoOf(chunk, address)) },
                         notAddressable = { error("the network factory made a chunk with no address") },
                     )
                 } catch (t: Throwable) {

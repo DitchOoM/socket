@@ -2,10 +2,13 @@
 
 package com.ditchoom.socket.quic.core.edge
 
+import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.flow.ExperimentalDatagramApi
 import com.ditchoom.buffer.flow.SocketAddress
 import com.ditchoom.socket.quic.core.observe.Queue
+import com.ditchoom.socket.quic.core.udp.HeapInto
 import com.ditchoom.socket.quic.core.udp.NativeBytes
+import com.ditchoom.socket.quic.core.udp.heapIntoOf
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.concurrent.atomics.incrementAndFetch
@@ -14,7 +17,8 @@ import kotlin.concurrent.atomics.incrementAndFetch
  * A bounded single-producer, single-consumer ring of datagrams between a lent channel's coroutine and its loop, each in
  * a slot of memory of its own: the producer writes the slot [next] names and [publish]es it, the consumer reads the
  * oldest ([head]) and [pop]s it. [slots] is a power of two in size, so a position that wraps past the largest Int still
- * names its slot. Nothing is allocated per datagram; the slots are freed once, by the last of its two users out.
+ * names its slot. Nothing is allocated per datagram; the slots are freed once, by the last of its two users out. The
+ * producer copies a caller's bytes in with [fillNext], through each slot's own [HeapInto].
  */
 @Queue
 internal class LentRing(
@@ -22,6 +26,7 @@ internal class LentRing(
     firstAddress: SocketAddress,
 ) {
     private val capacity = slots.size
+    private val intos = Array(capacity) { heapIntoOf(slots[it].owner, slots[it].address) }
     private val lengths = IntArray(capacity)
     private val addresses = Array(capacity) { firstAddress }
     private val added = AtomicInt(0)
@@ -33,6 +38,15 @@ internal class LentRing(
 
     /** Producer, after [hasRoom]: the memory the next datagram is written into. */
     fun next(): NativeBytes = slots[added.load() and (capacity - 1)]
+
+    /** Producer, after [hasRoom]: copies [length] bytes of [from], from its position on, into the [next] slot. */
+    fun fillNext(
+        from: ReadBuffer,
+        length: Int,
+    ) {
+        val at = added.load() and (capacity - 1)
+        slots[at].copyIn(from, length, intos[at])
+    }
 
     /** Producer: the datagram written into [next] is [length] bytes, from or to [address]. */
     fun publish(
