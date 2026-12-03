@@ -51,12 +51,10 @@ class CoreCloseTests {
                         .also { it.resetForRead() },
                     10.seconds,
                 )
-                val typed = connection.openTypedStream(NoteCodec)
                 val parked =
                     listOf(
                         async { failureOf(connection, "a parked read") { stream.read(10.seconds) } },
                         async { failureOf(connection, "a parked accept") { connection.acceptStream() } },
-                        async { failureOf(connection, "a parked typed receive") { typed.receive() } },
                     )
                 delay(PARK)
                 connection.close(QuicError.NoError)

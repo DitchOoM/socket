@@ -215,29 +215,6 @@ class CoreEntryTests {
         }
 
     @Test
-    fun theApplicationsBrokenFrameCodeReachesThePeerWhenATypedReadRefusesAFrame() =
-        recordedBlocking {
-            val why = CompletableDeferred<ScopedRead.NoData>()
-            withCoreServer(onConnection = { core ->
-                core.public().handleStreams { incoming ->
-                    val stream = incoming as QuicStream
-                    stream.receive.read { it.remaining() }
-                    stream.send.write(frameOf(Note(NoteCodec.REJECTED_ID, "no")))
-                    why.complete(stream.receive.readEach { })
-                }
-            }) { server ->
-                val codes = QuicAbortCodes(brokenFrame = QuicAppErrorCode(BROKEN_CODE))
-                val client = connectCore(server.port, options = coreTestOptions.copy(abortCodes = codes))
-                val typed = client.connection.openTypedStream(NoteCodec)
-                typed.send(Note(0, "go"))
-                runCatching { typed.receive() }
-                val reset = assertIs<ScopedRead.End.PeerReset>(withTimeout(WAIT) { why.await() })
-                assertEquals(QuicAppErrorCode(BROKEN_CODE), reset.code)
-                client.connection.close(com.ditchoom.socket.quic.QuicError.NoError)
-            }
-        }
-
-    @Test
     fun theBlocksEndResetsItsPlainStreamsAndLeavesFinishedOnesAlone() =
         recordedBlocking {
             serving(serverOptions) { listener ->

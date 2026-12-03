@@ -65,7 +65,7 @@ internal fun frameless(
     }
 
 /** The bytes a receive holds, as the [StreamProcessor] a [FrameDetector] peeks; reads move [bytes]. */
-private class HeldBytes(
+internal class HeldBytes(
     private val bytes: ReadBuffer,
 ) : StreamProcessor {
     override fun append(chunk: ReadBuffer) = throw UnsupportedOperationException()

@@ -76,43 +76,6 @@ class CloseEdgeVirtualTests {
         }
 
     @Test
-    fun aTypedFrameCutShortAtTheClosePointResetsItsStream() =
-        VirtualPair.with(
-            options.copy(
-                flowControl =
-                    FlowControl(
-                        initialMaxStreamDataBidiLocal = WINDOW.toLong(),
-                        initialMaxStreamDataBidiRemote = WINDOW.toLong(),
-                    ),
-            ),
-        ) { pair ->
-            val serverSide = pair.accept()
-            val typed = pair.client.connection.openTypedStream(NoteCodec)
-            launch {
-                try {
-                    typed.send(Note(1, "x".repeat(WINDOW * 3)))
-                } catch (refused: QuicCloseException) {
-                    // Refused at the close point, the frame half sent.
-                }
-            }
-            pair.runFor(200.milliseconds)
-            var returned = false
-            launch {
-                pair.client.connection.close(CloseChoice.Graceful(10.seconds.inWholeNanoseconds, DrainUntil.Acknowledged))
-                returned = true
-            }
-            pair.runUntil { returned }
-            pair.runUntil { serverSide.end() is EdgeEnd.Ended }
-            var last: ScopedReadResult<*> = ScopedReadResult.End
-            val stream: QuicByteStream = serverSide.acceptStream()
-            while (true) {
-                last = stream.read(1.hours) { }
-                if (last !is ScopedReadResult.Data<*>) break
-            }
-            assertIs<ScopedReadResult.Reset>(last, "the peer is told the frame was cut short, not handed half of it")
-        }
-
-    @Test
     fun aDatagramAfterTheClosePointIsRefusedNotSaidToBeSent() =
         VirtualPair.with(options.copy(datagrams = DatagramSupport.Enabled())) { pair ->
             pair.accept()

@@ -1,7 +1,6 @@
 package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.codec.Codec
 import com.ditchoom.buffer.flow.ConnectedDatagramChannel
 import com.ditchoom.buffer.flow.ExperimentalDatagramApi
 import com.ditchoom.buffer.flow.ReadPolicy
@@ -126,33 +125,6 @@ internal class CoreConnection(
 
     /** This connection's streams in the core's own shapes: a send half, a receive half, or both. */
     internal val halves = ConnectionHalves(this, edge, readPolicy, writePolicy)
-
-    /** Opens the next bidirectional stream as one carrying values of [T] framed by [codec]. */
-    internal suspend fun <T : Any> openTypedStream(
-        codec: Codec<T>,
-        config: TypedStreamConfig = TypedStreamConfig(malformedFrameCode = codes.brokenFrame),
-    ): TypedQuicStream<T> = typed(open(StreamKind.Bidirectional), codec, config)
-
-    /** Accepts the next stream the peer opened as one carrying values of [T] framed by [codec]. */
-    internal suspend fun <T : Any> acceptTypedStream(
-        codec: Codec<T>,
-        config: TypedStreamConfig = TypedStreamConfig(malformedFrameCode = codes.brokenFrame),
-    ): TypedQuicStream<T> =
-        typed(
-            QuicStreamId(
-                edge.incoming.bidirectional
-                    .receive()
-                    .id,
-            ),
-            codec,
-            config,
-        )
-
-    private fun <T : Any> typed(
-        id: QuicStreamId,
-        codec: Codec<T>,
-        config: TypedStreamConfig,
-    ): TypedQuicStream<T> = TypedQuicStream(this, conn, id, codec, config, readPolicy, writePolicy, bufferFactory)
 
     /** The close point is this call's place in the order of work; once it returns, what no read took is freed. */
     suspend fun close(error: QuicError) {

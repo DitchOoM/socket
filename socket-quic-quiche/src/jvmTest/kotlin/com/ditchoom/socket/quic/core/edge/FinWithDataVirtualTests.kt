@@ -9,7 +9,9 @@ import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.QuicheConn
 import com.ditchoom.socket.quic.ScopedReadResult
+import com.ditchoom.socket.quic.SendEnd
 import com.ditchoom.socket.quic.StreamSendStep
+import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.read
 import kotlinx.coroutines.launch
 import kotlin.test.Test
@@ -21,7 +23,7 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * A write that ends our side carries the FIN with its last bytes, on a real core client and server over a 60 ms round
- * trip, on virtual time: a request that fits a datagram leaves as one datagram, raw or typed, and a write larger than
+ * trip, on virtual time: a request that fits a datagram leaves as one datagram, raw or a value, and a write larger than
  * quiche takes at once ends the stream only with its last byte.
  */
 class FinWithDataVirtualTests {
@@ -55,16 +57,16 @@ class FinWithDataVirtualTests {
         }
 
     @Test
-    fun aTypedValueSentWithTheFinishLeavesAsOneDatagramCarryingItsFin() =
+    fun aValueSentWithTheFinishLeavesAsOneDatagramCarryingItsFin() =
         VirtualPair.with(options) { pair ->
             val serverSide = pair.accept()
-            val stream = pair.client.connection.openTypedStream(NoteCodec)
             val got = Received(pair)
             launch { got.readAll(serverSide.acceptStream()) }
             val from = pair.now()
             var sent = false
             launch {
-                stream.sendAndFinish(NOTE)
+                val (send, _) = pair.client.connection.public().openStream().getOrElse { error("no stream was opened: $it") }
+                send.send(NOTE, NoteCodec, SendEnd.Finish)
                 sent = true
             }
             pair.runUntil { got.endedAt >= 0 && sent }

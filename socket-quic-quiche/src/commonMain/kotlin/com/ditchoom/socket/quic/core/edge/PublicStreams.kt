@@ -116,21 +116,28 @@ internal class CoreReceiveStream(
     }
 
     /**
-     * Decodes the first [size] of [bytes], which then hold the frame for the receive's block until [receiveDone]; what
-     * [decoder] throws breaks the frame.
+     * Decodes the first [size] of [bytes] in place, shown to [decoder] up to the frame's end, and moves [bytes] past
+     * them; they then hold the frame for the receive's block until [receiveDone]. What [decoder] throws breaks the frame.
      */
     private fun decoded(
         decoder: Decoder<*>,
         bytes: ReadBuffer,
         size: Int,
     ): Any? {
+        val start = bytes.position()
+        val limit = bytes.limit()
+        bytes.setLimit(start + size)
         val value =
             try {
-                decoder.decode(bytes.readBytes(size), DecodeContext.Empty)
+                decoder.decode(bytes, DecodeContext.Empty)
             } catch (rejected: Exception) {
+                bytes.setLimit(limit)
+                bytes.position(start + size)
                 done(bytes, Unread.Kept)
                 return broke(QuicFrameFailure.Rejected(rejected))
             }
+        bytes.setLimit(limit)
+        bytes.position(start + size)
         framed = bytes
         // Answered apart from why a receive had no frame.
         return if (value is ScopedRead.NoData || value is ScopedRead<*>) ScopedRead.data(value) else value

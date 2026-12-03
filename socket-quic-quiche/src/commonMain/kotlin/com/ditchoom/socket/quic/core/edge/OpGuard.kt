@@ -1,6 +1,5 @@
 package com.ditchoom.socket.quic.core.edge
 
-import com.ditchoom.buffer.BufferOverflowException
 import com.ditchoom.socket.quic.QuicCloseCircumstance
 import com.ditchoom.socket.quic.QuicCloseException
 import com.ditchoom.socket.quic.core.sched.Caught
@@ -107,21 +106,6 @@ internal inline fun <R> userCode(
         body()
     } catch (failure: Exception) {
         failed(failure)
-    }
-
-/**
- * Runs [body], which writes into a buffer; a write past its end, which signals [BufferOverflowException], is answered by
- * [overflow]. Any other exception, an [IllegalArgumentException] included, is [body]'s own and propagates unchanged: the
- * caller makes the room its value needs known before it writes, rather than reading a seek's exception as one.
- */
-internal inline fun <R> overflowing(
-    overflow: () -> R,
-    body: () -> R,
-): R =
-    try {
-        body()
-    } catch (full: BufferOverflowException) {
-        overflow()
     }
 
 /**

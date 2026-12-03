@@ -10,6 +10,12 @@ import com.ditchoom.buffer.codec.PeekResult
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.socket.quic.QuicError
+import com.ditchoom.socket.quic.QuicReceiveStream
+import com.ditchoom.socket.quic.QuicSendStream
+import com.ditchoom.socket.quic.QuicStream
+import com.ditchoom.socket.quic.StreamWrite
+import com.ditchoom.socket.quic.getOrElse
+import com.ditchoom.socket.quic.receive
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.sched.SendRule
 import com.ditchoom.socket.quic.core.sched.sendRuleOfThisRuntime
@@ -72,15 +78,16 @@ private object TickCodec : Codec<Tick> {
 }
 
 /**
- * What a typed echo allocates per message on the client, on the loop's thread and the caller's, with the JVM's per-thread
- * counter after warm-up, as [CoreQuicAllocationTests] measures a byte-stream echo. The caller's total is split into what
- * the codec and its value force (encoding, frame detection and decoding the same message with no transport, measured the
- * same way) and what is left, which is the transport's: the suspend calls of [TypedQuicStream.send] and
- * [TypedQuicStream.receive], the [TypedRead] that carries a message, and the continuation of a call that has to wait.
- * A receive of a frame already buffered allocates no continuation, nor, where callers send in place
- * ([SendRule.InPlace]), does a send that quiche takes at once; under [SendRule.ByLoop] every send waits for the loop.
+ * What an echo of values allocates per message on the client, on the loop's thread and the caller's, with the JVM's
+ * per-thread counter after warm-up, as [CoreQuicAllocationTests] measures a byte-stream echo. Each side sends with
+ * `send(value, encoder)` and receives with `receive(codec, maxFrameBytes)`. The caller's total is split into what the
+ * codec and its value force (encoding, frame detection and decoding the same message with no transport, measured the
+ * same way) and what is left, which is the transport's: the suspend calls, the frame's place in the stream's buffer, and
+ * the continuation of a call that has to wait. A receive of a frame already held allocates no continuation, nor, where
+ * callers send in place ([SendRule.InPlace]), does a send that quiche takes at once; under [SendRule.ByLoop] every send
+ * waits for the loop.
  */
-class CoreTypedAllocationTests {
+class FrameReceiveAllocationTests {
     @Test
     fun aPingPongEchoAllocatesTheCodecsAndTheWaitsContinuations() =
         measure("ping-pong", batch = 1, callerGate = PING_PONG_GATE, sends = sendRuleOfThisRuntime)
@@ -106,25 +113,25 @@ class CoreTypedAllocationTests {
         sends: SendRule,
     ) = recordedBlocking {
         withDescriptorsAbove127 {
-            skipOnMissingNativeLib(CoreTypedAllocationTests::class) {
+            skipOnMissingNativeLib(FrameReceiveAllocationTests::class) {
                 withCoreServer(sends = sends, onConnection = { connection ->
-                    val stream = connection.acceptTypedStream(TickCodec)
-                    while (true) {
-                        when (val read = stream.receive()) {
-                            is TypedRead.Data -> stream.send(read.value)
-                            else -> break
+                    connection.public().handleStreams { incoming ->
+                        val (send, receive) = incoming as QuicStream
+                        while (true) {
+                            val tick = receive.receive(TickCodec, BOUND).getOrElse { break }
+                            send.send(tick, TickCodec)
                         }
+                        send.finish()
                     }
-                    stream.close()
                 }) { server ->
                     val loops = LoopSet(1, sends = sends, stack = testNetStack)
                     val client = connectCore(server.port, loops = loops, factory = BufferFactory.network())
-                    val dispatcher = TypedCallerDispatcher(CALLER_THREAD)
+                    val dispatcher = EchoCallerDispatcher(CALLER_THREAD)
                     val done = CompletableFuture<kotlin.Result<Report>>()
                     suspend { run(client, batch) }.startCoroutine(Continuation(dispatcher + Job()) { done.complete(it) })
                     val report = done.get(120, TimeUnit.SECONDS).getOrThrow()
                     println(
-                        "[core typed allocation: $name] loop %.1f B/echo, caller total %.1f B/echo, codec and value %.1f B/echo, transport %.1f B/echo\n%s"
+                        "[frame receive allocation: $name] loop %.1f B/echo, caller total %.1f B/echo, codec and value %.1f B/echo, transport %.1f B/echo\n%s"
                             .format(report.loop, report.caller, report.codec, report.caller - report.codec, report.where),
                     )
                     client.connection.close(QuicError.NoError)
@@ -155,11 +162,8 @@ class CoreTypedAllocationTests {
         batch: Int,
     ): Report {
         val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
-        val stream = client.connection.openTypedStream(TickCodec)
-        for (round in 0 until WARM_UP / batch) {
-            for (i in 0 until batch) stream.send(Tick(i.toLong()))
-            for (i in 0 until batch) check((stream.receive() as TypedRead.Data<Tick>).value.n == i.toLong())
-        }
+        val (send, receive) = client.connection.public().openStream().getOrElse { error("no stream was opened: $it") }
+        for (round in 0 until WARM_UP / batch) echo(send, receive, batch)
         val codecBytes = codecOnly(threads)
         val loopId = threadId(client.loop.name)
         val callerId = Thread.currentThread().id
@@ -169,40 +173,39 @@ class CoreTypedAllocationTests {
         val loopBefore = threads.getThreadAllocatedBytes(loopId)
         val callerBefore = threads.getThreadAllocatedBytes(callerId)
         val from = Instant.now()
-        for (round in 0 until MEASURED / batch) {
-            for (i in 0 until batch) stream.send(Tick(i.toLong()))
-            for (i in 0 until batch) check((stream.receive() as TypedRead.Data<Tick>).value.n == i.toLong())
-        }
+        for (round in 0 until MEASURED / batch) echo(send, receive, batch)
         val callerBytes = (threads.getThreadAllocatedBytes(callerId) - callerBefore).toDouble() / MEASURED
         val loopBytes = (threads.getThreadAllocatedBytes(loopId) - loopBefore).toDouble() / MEASURED
         recording.stop()
-        stream.close()
+        send.finish()
         return Report(loopBytes, callerBytes, codecBytes, where(recording, from))
+    }
+
+    private suspend fun echo(
+        send: QuicSendStream,
+        receive: QuicReceiveStream,
+        batch: Int,
+    ) {
+        for (i in 0 until batch) check(send.send(Tick(i.toLong()), TickCodec) === StreamWrite.Written)
+        for (i in 0 until batch) check(receive.receive(TickCodec, BOUND).getOrElse { error("no echo: $it") }.n == i.toLong())
     }
 
     /** What encoding, sizing and decoding one message allocates when nothing carries it anywhere. */
     private fun codecOnly(threads: com.sun.management.ThreadMXBean): Double {
-        val scratch = FrameScratch(BufferFactory.network(), BOUND)
-        val inbox = FrameAccumulator(BufferFactory.network(), BOUND)
         val carrier = BufferFactory.network().allocate(HEADER_PLUS_FIELD)
 
         fun once(n: Long) {
-            scratch.encode(TickCodec, Tick(n), EncodeContext.Empty)
             carrier.resetForWrite()
-            for (i in 0 until scratch.length) carrier.writeByte(0)
+            TickCodec.encode(carrier, Tick(n), EncodeContext.Empty)
             carrier.resetForRead()
-            carrier.position(0)
-            inbox.append(carrier)
-            TickCodec.peekFrameSize(inbox)
-            inbox.decode(TickCodec, DecodeContext.Empty, HEADER_PLUS_FIELD)
+            TickCodec.peekFrameSize(HeldBytes(carrier))
+            TickCodec.decode(carrier, DecodeContext.Empty)
         }
         for (n in 0 until WARM_UP) once(n.toLong())
         val id = Thread.currentThread().id
         val before = threads.getThreadAllocatedBytes(id)
         for (n in 0 until MEASURED) once(n.toLong())
         val bytes = (threads.getThreadAllocatedBytes(id) - before).toDouble() / MEASURED
-        scratch.freeStorage()
-        inbox.freeStorage()
         carrier.freeNativeMemory()
         return bytes
     }
@@ -227,7 +230,7 @@ class CoreTypedAllocationTests {
     ): String {
         val dump =
             java.nio.file.Files
-                .createTempFile("core-typed", ".jfr")
+                .createTempFile("frame-receive", ".jfr")
         recording.dump(dump)
         val sites = HashMap<String, Long>()
         allocationSamples(dump) { it.startsWith(LOOP_THREAD) || it == CALLER_THREAD }
@@ -250,26 +253,30 @@ class CoreTypedAllocationTests {
     }
 
     private companion object {
-        const val CALLER_THREAD = "core-typed-alloc-caller"
+        const val CALLER_THREAD = "frame-receive-alloc-caller"
         const val HEADER_PLUS_FIELD = 12
         const val BOUND = 4_096
         const val WARM_UP = 5_000
         const val MEASURED = 20_000
-        const val LOOP_GATE = 16
+        /** The outbox's pool node, pushed back as a sent value's chunk is freed: 18–25 B/echo measured on a Mac. */
+        const val LOOP_GATE = 32
 
         /** The JDK stack's boxed descriptor per selector wake: 19.2 B/echo measured on Windows (run 44471687771). */
         const val JDK_LOOP_GATE = 48
-        const val PING_PONG_GATE = 520
-        const val PIPELINED_GATE = 270
 
-        /** Each send's wait: its continuation, its dispatch and its cancellation handler, 346 B/echo in all on a Mac. */
-        const val PIPELINED_BY_LOOP_GATE = 400
+        /**
+         * Measured on a Mac: 760 B/echo ping-pong, 630 pipelined in place, 644 pipelined by the loop. The send's own
+         * continuation is 283 of them; a receive's are its call, the stream's read and the wait it parks in.
+         */
+        const val PING_PONG_GATE = 900
+        const val PIPELINED_GATE = 760
+        const val PIPELINED_BY_LOOP_GATE = 780
         const val BATCH = 32
     }
 }
 
 /** Runs a caller's tasks on one thread of its own, from a bounded array queue so a hand-off allocates no node. */
-private class TypedCallerDispatcher(
+private class EchoCallerDispatcher(
     name: String,
 ) : CoroutineDispatcher() {
     private val queue = ArrayBlockingQueue<Runnable>(QUEUE)

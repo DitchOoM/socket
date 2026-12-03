@@ -51,12 +51,6 @@ internal sealed interface Raised : OpFailure {
         val exception: Exception,
     ) : Raised
 
-    /** A typed stream refused a frame, or a call on it. */
-    class Typed(
-        val stream: QuicStreamId,
-        val failure: TypedFailure,
-    ) : Raised
-
     /** The caller already closed this side of the stream. */
     class StreamClosed(
         val stream: QuicStreamId,

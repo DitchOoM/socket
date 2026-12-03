@@ -127,22 +127,6 @@ class UniStreamLifeVirtualTests {
         }
 
     @Test
-    fun acceptTypedStreamTakesOnlyABidirectionalStream() =
-        VirtualPair.with(options(uni = 100)) { pair ->
-            val server = pair.accept()
-            val client = pair.client.connection
-            val uni = opened(pair) { client.halves.openSendOnly() }
-            launch { sendAll(uni) }
-            pair.runFor(200.milliseconds)
-            val bidi = opened(pair) { client.halves.openBidirectional() }
-            launch { sendAll(bidi.send) }
-            val typed = opened(pair) { server.acceptTypedStream(NoteCodec) }
-            assertEquals(bidi.id, typed.id, "the typed acceptor left the unidirectional stream alone")
-            val left = opened(pair) { server.halves.acceptReceiveOnly() }
-            assertEquals(uni.id, left.receive.id)
-        }
-
-    @Test
     fun aResetOfASendOnlyStreamReachesTheReaderAndAStopReachesTheWriter() =
         VirtualPair.with(options(uni = 100)) { pair ->
             val server = pair.accept()
