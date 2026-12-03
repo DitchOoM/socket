@@ -4,8 +4,10 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.FrameDetector
+import com.ditchoom.buffer.codec.PeekResult
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
@@ -92,12 +94,25 @@ class Http3ReadAllocationTest {
 
         override fun readKept(bytes: ReadBuffer) {}
 
+        private val view = HeldView(frame)
+
+        // The frame's head, decoded where it lies in the one buffer, as the core receives it.
         override suspend fun receiveNext(
             decoder: Decoder<*>,
             framing: FrameDetector,
             maxFrameBytes: Int,
             policy: ReadPolicy,
-        ): Any = throw UnsupportedOperationException()
+        ): Any {
+            if (frame.remaining() == 0) lend()
+            val size = (framing.peekFrameSize(view) as PeekResult.Complete).bytes
+            val start = frame.position()
+            val limit = frame.limit()
+            frame.setLimit(start + size)
+            val value = decoder.decode(frame, DecodeContext.Empty) ?: error("a frame head decodes to a value")
+            frame.setLimit(limit)
+            frame.position(start + size)
+            return value
+        }
 
         override fun receiveDone() = Unit
 

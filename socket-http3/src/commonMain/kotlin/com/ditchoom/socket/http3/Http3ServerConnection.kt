@@ -1,13 +1,11 @@
 package com.ditchoom.socket.http3
 
-import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.DecodeException
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.http3.codec.CriticalStreamGuard
 import com.ditchoom.socket.http3.codec.CriticalStreamType
@@ -184,9 +182,8 @@ class Http3ServerConnection internal constructor(
         // own state, which an early request's field section may need.
         stream.markReplaySafe()
         // The type prefix and a control stream's frames are read in place by one reader; what it leaves stays with the
-        // stream for the QPACK readers, which join chunks in the processor.
+        // stream for the QPACK readers.
         val frames = Http3StreamReader(stream)
-        val processor = StreamProcessor.create(pool, ByteOrder.BIG_ENDIAN)
         try {
             when (readStreamType(stream, frames)) {
                 Http3StreamType.CONTROL ->
@@ -196,14 +193,14 @@ class Http3ServerConnection internal constructor(
                 // The client's QPACK encoder stream drives our decoder's dynamic table (RFC 9204 §4.3).
                 Http3StreamType.QPACK_ENCODER ->
                     claimCriticalStream(CriticalStreamType.QPACK_ENCODER) {
-                        serverDecoder?.let { readClientEncoderInstructions(stream, processor, it) }
+                        serverDecoder?.let { readClientEncoderInstructions(stream, it) }
                             ?: drainCriticalStream(stream, CriticalStreamType.QPACK_ENCODER)
                     }
                 // The client's QPACK decoder stream acks our encoder's inserts/sections (§4.4).
                 Http3StreamType.QPACK_DECODER ->
                     claimCriticalStream(CriticalStreamType.QPACK_DECODER) {
                         if (serverDecoder != null) {
-                            readClientDecoderInstructions(stream, processor)
+                            readClientDecoderInstructions(stream)
                         } else {
                             drainCriticalStream(stream, CriticalStreamType.QPACK_DECODER)
                         }
@@ -218,7 +215,6 @@ class Http3ServerConnection internal constructor(
             }
         } finally {
             frames.release()
-            processor.release()
         }
     }
 
@@ -287,10 +283,9 @@ class Http3ServerConnection internal constructor(
      */
     private suspend fun readClientEncoderInstructions(
         stream: H3Stream,
-        processor: StreamProcessor,
         decoder: QpackDecoder,
     ) = readCriticalQpackStream(QpackStream.ENCODER) {
-        val reader = QpackInstructionReader.encoder(stream, processor, pool)
+        val reader = QpackInstructionReader.encoder(stream, pool)
         while (true) {
             // No deadline, on purpose. config.readPolicy is a *caller-facing* policy — the request reads
             // want its 15s default — but this stream is idle by design between the client's header-block
@@ -315,33 +310,31 @@ class Http3ServerConnection internal constructor(
      * Feed the client's QPACK decoder-stream instructions into our encoder until the stream ends — the
      * server's counterpart of [Http3Connection.readPeerDecoderInstructions].
      */
-    private suspend fun readClientDecoderInstructions(
-        stream: H3Stream,
-        processor: StreamProcessor,
-    ) = readCriticalQpackStream(QpackStream.DECODER) {
-        val reader = QpackInstructionReader.decoder(stream, processor)
-        while (true) {
-            // Read FIRST, then dispatch. `serverEncoder?.process(reader.next() ?: break)` reads like a
-            // loop over instructions, but a safe call does not evaluate its argument when the receiver is
-            // null — so with no encoder yet (the client advertised QPACK_MAX_TABLE_CAPACITY: 0, or its
-            // SETTINGS have not arrived) nothing was read, nothing suspended, and `while (true)` spun at
-            // 100% CPU for the life of the connection. A conformant client reaches that: §4.2 says both
-            // endpoints open a decoder stream, whatever capacity they advertise.
-            //
-            // No deadline, for the same reason as the encoder pump above: the client acknowledges
-            // only what our encoder inserted, so this stream is quiet whenever we are.
-            val instruction = reader.next()
-            if (instruction == null) {
-                // §4.2 again, and it names BOTH instruction streams: this one is what acknowledges our
-                // encoder's insertions, so the client closing it strands every dynamic entry we insert
-                // as un-acknowledged and the encoder eventually stops being able to evict.
-                criticalStreamClosed(CriticalStreamType.QPACK_DECODER)
-                break
+    private suspend fun readClientDecoderInstructions(stream: H3Stream) =
+        readCriticalQpackStream(QpackStream.DECODER) {
+            val reader = QpackInstructionReader.decoder(stream)
+            while (true) {
+                // Read FIRST, then dispatch. `serverEncoder?.process(reader.next() ?: break)` reads like a
+                // loop over instructions, but a safe call does not evaluate its argument when the receiver is
+                // null — so with no encoder yet (the client advertised QPACK_MAX_TABLE_CAPACITY: 0, or its
+                // SETTINGS have not arrived) nothing was read, nothing suspended, and `while (true)` spun at
+                // 100% CPU for the life of the connection. A conformant client reaches that: §4.2 says both
+                // endpoints open a decoder stream, whatever capacity they advertise.
+                //
+                // No deadline, for the same reason as the encoder pump above: the client acknowledges
+                // only what our encoder inserted, so this stream is quiet whenever we are.
+                val instruction = reader.next()
+                if (instruction == null) {
+                    // §4.2 again, and it names BOTH instruction streams: this one is what acknowledges our
+                    // encoder's insertions, so the client closing it strands every dynamic entry we insert
+                    // as un-acknowledged and the encoder eventually stops being able to evict.
+                    criticalStreamClosed(CriticalStreamType.QPACK_DECODER)
+                    break
+                }
+                // Dropped when we have no encoder: these acknowledge insertions we never made.
+                serverEncoder?.processDecoderInstruction(instruction)
             }
-            // Dropped when we have no encoder: these acknowledge insertions we never made.
-            serverEncoder?.processDecoderInstruction(instruction)
         }
-    }
 
     /**
      * Run a critical QPACK stream pump [body], turning what comes out of it into a *connection* abort —

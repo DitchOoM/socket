@@ -1,7 +1,6 @@
 package com.ditchoom.socket.http3.codec
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
@@ -12,7 +11,9 @@ import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
-import com.ditchoom.buffer.stream.StreamProcessor
+import com.ditchoom.socket.http3.decoderInstructionsOver
+import com.ditchoom.socket.http3.encoderInstructionsOver
+import com.ditchoom.socket.http3.frameReaderOver
 import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlin.random.Random
 import kotlin.test.Test
@@ -110,7 +111,7 @@ class Http3DecoderInvariantFuzzTests {
                 // paths (SETTINGS entry runs, single-varint frames, reserved-H2 rejection) get hammered.
                 if (wire.isNotEmpty() && rng.nextBoolean()) wire[0] = knownFrameTypes[rng.nextInt(knownFrameTypes.size)].toByte()
                 assertTypedOnly("streamReader#$i", wire) {
-                    val reader = Http3StreamReader(streamOf(wire), StreamProcessor.create(pool(), ByteOrder.BIG_ENDIAN))
+                    val reader = frameReaderOver(streamOf(wire))
                     while (reader.nextFrame() != null) Unit
                 }
             }
@@ -146,7 +147,7 @@ class Http3DecoderInvariantFuzzTests {
             repeat(4000) { i ->
                 val wire = rng.bytes(48)
                 assertTypedOnly("qpackEncoderInstr#$i", wire) {
-                    val reader = QpackInstructionReader.encoder(streamOf(wire), pool())
+                    val reader = encoderInstructionsOver(streamOf(wire), pool())
                     while (reader.next() != null) Unit
                 }
             }
@@ -159,7 +160,7 @@ class Http3DecoderInvariantFuzzTests {
             repeat(4000) { i ->
                 val wire = rng.bytes(48)
                 assertTypedOnly("qpackDecoderInstr#$i", wire) {
-                    val reader = QpackInstructionReader.decoder(streamOf(wire), pool())
+                    val reader = decoderInstructionsOver(streamOf(wire))
                     while (reader.next() != null) Unit
                 }
             }

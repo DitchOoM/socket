@@ -3,14 +3,11 @@
 package com.ditchoom.socket.http3
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.WireSize
-import com.ditchoom.buffer.flow.ByteStream
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
-import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.http3.codec.CriticalStreamGuard
 import com.ditchoom.socket.http3.codec.CriticalStreamType
@@ -653,9 +650,8 @@ class Http3Connection private constructor(
      */
     private suspend fun route(stream: H3Stream) {
         // The type prefix and a control stream's frames are read in place by one reader; what it leaves stays with the
-        // stream for the QPACK readers, which join chunks in the processor.
+        // stream for the QPACK readers.
         val frames = Http3StreamReader(stream)
-        val processor = StreamProcessor.create(pool, ByteOrder.BIG_ENDIAN)
         // A push stream's handler owns the frame reader and the stream, so the generic finally must not touch them.
         var handlerOwnsStream = false
         try {
@@ -680,12 +676,12 @@ class Http3Connection private constructor(
                 // The peer's QPACK encoder stream drives our decoder's dynamic table (RFC 9204 §4.3).
                 Http3StreamType.QPACK_ENCODER ->
                     claimCriticalStream(CriticalStreamType.QPACK_ENCODER) {
-                        readPeerEncoderInstructions(stream, processor)
+                        readPeerEncoderInstructions(stream)
                     }
                 // The peer's QPACK decoder stream acks our encoder's inserts/sections (§4.4).
                 Http3StreamType.QPACK_DECODER ->
                     claimCriticalStream(CriticalStreamType.QPACK_DECODER) {
-                        readPeerDecoderInstructions(stream, processor)
+                        readPeerDecoderInstructions(stream)
                     }
                 // A server-initiated push stream (RFC 9114 §4.6): the handler reads it and parks until
                 // the pushed response is consumed, releasing the frame reader + closing the stream itself.
@@ -711,7 +707,6 @@ class Http3Connection private constructor(
             // stream's fault: escaping would fail every sibling handler with it.
             abandonIfStalled(stream, config.readPolicy.toDeadline(), e)
         } finally {
-            processor.release()
             if (!handlerOwnsStream) {
                 frames.release()
                 stream.close()
@@ -789,55 +784,51 @@ class Http3Connection private constructor(
      * violation is a *connection* error of type QPACK_ENCODER_STREAM_ERROR, so [abort it][abortConnection]
      * rather than letting [route] swallow it (which would silently leave the decoder table desynced).
      */
-    private suspend fun readPeerEncoderInstructions(
-        stream: H3Stream,
-        processor: StreamProcessor,
-    ) = readCriticalQpackStream(QpackStream.ENCODER) {
-        val reader = QpackInstructionReader.encoder(stream, processor, pool)
-        while (true) {
-            // No deadline, on purpose. config.readPolicy is a *caller-facing* policy — the
-            // request/response reads want its 15s default — but this stream is idle by design between
-            // the peer's header-block insertions, so arming it here would make ordinary silence look like
-            // a failure. Liveness belongs to the connection's idle timeout, which is what the peer
-            // control stream a few lines down relies on by reading with no deadline.
-            val instruction = reader.next()
-            if (instruction == null) {
-                // The peer FINed its encoder stream. Not this pump's ordinary exit — RFC 9204 §4.2 has
-                // no ordinary exit for it: "The sender MUST NOT close either of these streams […]
-                // Closure of either unidirectional stream type MUST be treated as a connection error of
-                // type H3_CLOSED_CRITICAL_STREAM". This stream is the only thing keeping our decoder's
-                // dynamic table equal to the peer's encoder table.
-                criticalStreamClosed(CriticalStreamType.QPACK_ENCODER)
-                break
+    private suspend fun readPeerEncoderInstructions(stream: H3Stream) =
+        readCriticalQpackStream(QpackStream.ENCODER) {
+            val reader = QpackInstructionReader.encoder(stream, pool)
+            while (true) {
+                // No deadline, on purpose. config.readPolicy is a *caller-facing* policy — the
+                // request/response reads want its 15s default — but this stream is idle by design between
+                // the peer's header-block insertions, so arming it here would make ordinary silence look like
+                // a failure. Liveness belongs to the connection's idle timeout, which is what the peer
+                // control stream a few lines down relies on by reading with no deadline.
+                val instruction = reader.next()
+                if (instruction == null) {
+                    // The peer FINed its encoder stream. Not this pump's ordinary exit — RFC 9204 §4.2 has
+                    // no ordinary exit for it: "The sender MUST NOT close either of these streams […]
+                    // Closure of either unidirectional stream type MUST be treated as a connection error of
+                    // type H3_CLOSED_CRITICAL_STREAM". This stream is the only thing keeping our decoder's
+                    // dynamic table equal to the peer's encoder table.
+                    criticalStreamClosed(CriticalStreamType.QPACK_ENCODER)
+                    break
+                }
+                decoder.applyEncoderInstruction(instruction)
             }
-            decoder.applyEncoderInstruction(instruction)
         }
-    }
 
     /**
      * Feed the peer's QPACK decoder-stream instructions into our encoder until the stream ends. Like the
      * encoder stream, the decoder stream is critical (RFC 9204 §4.2): an error aborts the connection with
      * QPACK_DECODER_STREAM_ERROR.
      */
-    private suspend fun readPeerDecoderInstructions(
-        stream: H3Stream,
-        processor: StreamProcessor,
-    ) = readCriticalQpackStream(QpackStream.DECODER) {
-        val reader = QpackInstructionReader.decoder(stream, processor)
-        while (true) {
-            // No deadline, for the same reason as the encoder pump above.
-            val instruction = reader.next()
-            if (instruction == null) {
-                // §4.2 again, and it names BOTH instruction streams: this one is what acknowledges our
-                // encoder's insertions, so the peer closing it strands every dynamic entry we insert as
-                // un-acknowledged and the encoder eventually stops being able to evict.
-                criticalStreamClosed(CriticalStreamType.QPACK_DECODER)
-                break
+    private suspend fun readPeerDecoderInstructions(stream: H3Stream) =
+        readCriticalQpackStream(QpackStream.DECODER) {
+            val reader = QpackInstructionReader.decoder(stream)
+            while (true) {
+                // No deadline, for the same reason as the encoder pump above.
+                val instruction = reader.next()
+                if (instruction == null) {
+                    // §4.2 again, and it names BOTH instruction streams: this one is what acknowledges our
+                    // encoder's insertions, so the peer closing it strands every dynamic entry we insert as
+                    // un-acknowledged and the encoder eventually stops being able to evict.
+                    criticalStreamClosed(CriticalStreamType.QPACK_DECODER)
+                    break
+                }
+                // The peer only acks entries our encoder inserted, so the encoder exists by now; guard anyway.
+                encoder?.processDecoderInstruction(instruction)
             }
-            // The peer only acks entries our encoder inserted, so the encoder exists by now; guard anyway.
-            encoder?.processDecoderInstruction(instruction)
         }
-    }
 
     /**
      * Run a critical QPACK stream reader [body], turning an [Http3StreamException] (the typed QPACK
@@ -986,10 +977,9 @@ class Http3Connection private constructor(
      *
      * **No deadline**, the mirror of [Http3ServerConnection.drain] and for the same reason: a stream
      * that reaches here is idle by design, and the connection's idle timeout is its liveness. The
-     * deadline must be passed explicitly because the no-arg [ByteStream.read] consults the *stream's*
-     * [com.ditchoom.buffer.flow.ReadPolicy], and a QUIC stream carries the transport's
-     * `ReadPolicy.Bounded`, under which an ordinary quiet GREASE stream would expire at 15s and [route]'s
-     * stalled-stream arm would report it as a stall.
+     * deadline is passed explicitly because a QUIC stream carries the transport's `ReadPolicy.Bounded`,
+     * under which an ordinary quiet GREASE stream would expire at 15s and [route]'s stalled-stream arm
+     * would report it as a stall.
      *
      * No **critical** stream reaches here on this role, which is why — unlike
      * [Http3ServerConnection.drainCriticalStream] — there is nothing to escalate on end-of-stream:

@@ -1,43 +1,42 @@
 package com.ditchoom.socket.http3.codec
 
-import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.ByteOrder
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.DecodeException
-import com.ditchoom.buffer.flow.ByteStream
+import com.ditchoom.buffer.codec.Decoder
+import com.ditchoom.buffer.codec.FrameDetector
+import com.ditchoom.buffer.codec.PeekResult
 import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.stream.StreamProcessor
+import com.ditchoom.socket.http3.H3Stream
+import com.ditchoom.socket.http3.Http3TransportException
+import com.ditchoom.socket.http3.Http3TransportFailure
+import com.ditchoom.socket.quic.QuicFrameFailure
+import com.ditchoom.socket.quic.ReadAtLeast
+import com.ditchoom.socket.quic.ScopedRead
 import kotlinx.coroutines.CancellationException
 import kotlin.time.Duration
 
 /**
- * Reads a stream of RFC 9114 §7.1 frames where the stream's bytes lie: a frame is parsed in the buffer the stream
- * lends, and the part of a frame not yet arrived is left there for the next read, which waits until the frame is whole.
- *
- * A DATA frame's payload is handed out as it arrives: each [Http3Frame.Data] [nextFrame] returns is a piece of one, so
- * a frame larger than a read is read in parts, none copied. Any other frame is returned whole; one larger than
- * [LendAtLeast.MAX_BYTES] is joined in a buffer of its own.
+ * Reads a stream of RFC 9114 §7.1 frames where the stream's bytes lie. Every frame but DATA is received whole in the
+ * stream's own buffer and decoded there; a DATA frame's head is received alone and its payload is read in the pieces it
+ * arrives in, none copied, each a [Http3Frame.Data] [nextFrame] returns.
  *
  * [nextFrame] returns null at the peer's FIN between frames; a FIN within a frame, or a reset, throws
- * [Http3StreamException]. A connection that ends without the peer's FIN throws the transport's close exception once
- * the frames it held are read, never null.
+ * [Http3StreamException], a reset with the peer's code. A connection that ends without the peer's FIN throws the
+ * transport's close exception once the frames it held are read, never null.
  *
  * The payload of a returned DATA, HEADERS, PUSH_PROMISE or unknown frame is borrowed from the stream: read or copy it
  * before the next call, which (or [release]) ends the borrow. One reader reads one stream at a time.
  */
-class Http3StreamReader internal constructor(
-    private val source: LendingSource,
+internal class Http3StreamReader(
+    private val stream: H3Stream,
 ) {
-    /** Reads [stream]'s frames, joining what arrives in [processor]; bytes it holds carry to the next reader made over it. */
-    constructor(stream: ByteStream, processor: StreamProcessor) : this(ProcessorSource(stream, processor, BufferFactory.Default))
-
-    private var held: Held = Held.Wanting.ANY
     private var framing: Framing = Framing.AwaitingHeader
-    private var borrowed: Borrowed = Borrowed.Nothing
+    private var borrow: Borrow = Borrow.Nothing
+    private var source: Source = Source.Stream
+    private var over: Over = Over.No
 
     /**
      * The next frame, or a piece of a DATA frame, reading from the stream as needed; null once the stream has ended
@@ -46,100 +45,59 @@ class Http3StreamReader internal constructor(
     suspend fun nextFrame(timeout: Duration = Duration.INFINITE): Http3Frame? {
         endBorrow()
         while (true) {
-            val holding =
-                when (val now = held) {
-                    is Held.Holding -> now
-                    is Held.Wanting -> {
-                        held = lendFor(now, timeout)
-                        continue
-                    }
-                    Held.Over -> return endOfFrames()
-                    is Held.Truncated -> throw Http3StreamException(Http3Violation.FrameTruncatedAtEnd(now.kept))
-                    is Held.Broken -> throw now.failure
-                }
-            val bytes = holding.bytes
+            when (val ended = over) {
+                Over.No -> Unit
+                Over.Finished -> return null
+                is Over.Failed -> throw ended.failure
+            }
             when (val at = framing) {
                 Framing.AwaitingHeader -> {
-                    val start = bytes.position()
-                    val available = bytes.remaining()
-                    if (available == 0) {
-                        wantMore(holding, start, LendAtLeast.Any)
-                        continue
+                    val start =
+                        when (val from = source) {
+                            is Source.Drained -> startIn(from)
+                            Source.Stream -> {
+                                val got = stream.reading { stream.receiveNext(FrameStarts, FrameStarts, MAX_RECEIVED_FRAME_BYTES, timeout) }
+                                when (got) {
+                                    ScopedRead.End.PeerFinished -> {
+                                        over = Over.Finished
+                                        return null
+                                    }
+                                    is ScopedRead.End.ConnectionEnded -> {
+                                        drain(got, timeout)
+                                        continue
+                                    }
+                                    is ScopedRead.NoData -> notRead(got, timeout)
+                                    else -> received(got as FrameStart)
+                                }
+                            }
+                        }
+                    when (start) {
+                        is FrameStart.Whole -> return start.frame
+                        is Framing.InData -> if (start.left == 0L) return Http3Frame.Data(ReadBuffer.EMPTY_BUFFER) else framing = start
+                        is FrameStart.Refused -> fail(start.failure)
                     }
-                    val typeBytes = VarIntCodec.lengthFromPrefix(bytes[start].toInt())
-                    if (available < typeBytes) {
-                        wantMore(holding, start, LendAtLeast.moreThan(available))
-                        continue
-                    }
-                    // WT_STREAM has no length: it is refused on its type alone, before a length that is not there.
-                    if (bytes.varIntAt(start, typeBytes) == WebTransportWire.WT_BIDI_STREAM_SIGNAL) {
-                        throw Http3StreamException(Http3Violation.WebTransportStreamSignalOutOfPlace)
-                    }
-                    if (available == typeBytes) {
-                        wantMore(holding, start, LendAtLeast.moreThan(available))
-                        continue
-                    }
-                    val headerBytes = typeBytes + VarIntCodec.lengthFromPrefix(bytes[start + typeBytes].toInt())
-                    if (available < headerBytes) {
-                        wantMore(holding, start, LendAtLeast.moreThan(available))
-                        continue
-                    }
-                    val type = bytes.varIntAt(start, typeBytes)
-                    val length = bytes.varIntAt(start + typeBytes, headerBytes - typeBytes)
-                    if (length > Int.MAX_VALUE) throw lengthOutOfRange(start + typeBytes, length)
-                    if (headerBytes + length > Int.MAX_VALUE) {
-                        throw Http3StreamException(Http3Violation.FrameSizeExceedsAddressableRange)
-                    }
-                    if (type == Http3FrameType.DATA) {
-                        bytes.position(start + headerBytes)
-                        if (length == 0L) return Http3Frame.Data(ReadBuffer.EMPTY_BUFFER)
-                        framing = Framing.InData(left = length, seen = headerBytes.toLong())
-                        continue
-                    }
-                    val whole = headerBytes + length.toInt()
-                    if (whole > LendAtLeast.MAX_BYTES) {
-                        // Memory follows the bytes that arrive, never the length the peer declares.
-                        framing = Framing.Assembling(source.allocate(LendAtLeast.MAX_BYTES), whole)
-                        continue
-                    }
-                    if (available < whole) {
-                        wantMore(holding, start, LendAtLeast.of(whole))
-                        continue
-                    }
-                    val frame = decoded(bytes.readBytes(whole))
-                    if (borrowed === Borrowed.Nothing) handBack(holding)
-                    return frame
                 }
                 is Framing.InData -> {
-                    val available = bytes.remaining()
-                    if (available == 0) {
-                        wantMore(holding, bytes.position(), LendAtLeast.Any)
-                        continue
-                    }
-                    val piece = minOf(at.left, available.toLong()).toInt()
+                    val bytes =
+                        when (val from = source) {
+                            is Source.Drained -> from.bytes.also { if (it.remaining() == 0) fail(from.failure) }
+                            Source.Stream ->
+                                when (val got = stream.reading { stream.readNextKeeping(ReadAtLeast.Any, timeout) }) {
+                                    is ReadBuffer -> got
+                                    ScopedRead.End.PeerFinished ->
+                                        fail(Http3StreamException(Http3Violation.FrameTruncatedAtEnd(at.seen.toTruncatedCount())))
+                                    // What the connection held for the stream is lent a piece at a time: none is kept inside a payload.
+                                    is ScopedRead.End.ConnectionEnded ->
+                                        fail(Http3TransportException(Http3TransportFailure.ConnectionEnded(got.end)))
+                                    is ScopedRead.NoData -> notRead(got, timeout)
+                                    else -> error("a read answers bytes or why there are none") // unreachable: readNextKeeping's contract
+                                }
+                        }
+                    val piece = minOf(at.left, bytes.remaining().toLong()).toInt()
                     val payload = bytes.readBytes(piece)
                     framing = if (piece.toLong() == at.left) Framing.AwaitingHeader else Framing.InData(at.left - piece, at.seen + piece)
-                    borrowed = Borrowed.Piece(payload)
+                    if (source === Source.Stream) borrow = Borrow.Piece(bytes)
                     return Http3Frame.Data(payload)
-                }
-                is Framing.Assembling -> {
-                    val piece = minOf(at.whole - at.into.position(), bytes.remaining())
-                    if (piece == 0) {
-                        wantMore(holding, bytes.position(), LendAtLeast.Any)
-                        continue
-                    }
-                    val into = grownFor(at.into, piece, at.whole)
-                    val limit = bytes.limit()
-                    bytes.setLimit(bytes.position() + piece)
-                    into.write(bytes)
-                    bytes.setLimit(limit)
-                    if (into.position() < at.whole) {
-                        if (into !== at.into) framing = Framing.Assembling(into, at.whole)
-                        continue
-                    }
-                    into.resetForRead()
-                    framing = Framing.AwaitingHeader
-                    return decoded(into)
                 }
             }
         }
@@ -152,24 +110,32 @@ class Http3StreamReader internal constructor(
     suspend fun nextVarInt(timeout: Duration = Duration.INFINITE): Long {
         endBorrow()
         while (true) {
-            val holding =
-                when (val now = held) {
-                    is Held.Holding -> now
-                    is Held.Wanting -> {
-                        held = lendFor(now, timeout)
-                        continue
-                    }
-                    Held.Over, is Held.Truncated -> throw Http3StreamException(Http3Violation.VarIntTruncatedAtEnd)
-                    is Held.Broken -> throw now.failure
+            when (val ended = over) {
+                Over.No -> Unit
+                Over.Finished -> throw Http3StreamException(Http3Violation.VarIntTruncatedAtEnd)
+                is Over.Failed -> throw ended.failure
+            }
+            when (val from = source) {
+                is Source.Drained -> {
+                    val value = varIntIn(from)
+                    from.bytes.position(from.bytes.position() + VarIntCodec.lengthFromPrefix(from.bytes[from.bytes.position()].toInt()))
+                    return value
                 }
-            if (!varIntIsWhole(holding)) continue
-            val bytes = holding.bytes
-            val start = bytes.position()
-            val size = VarIntCodec.lengthFromPrefix(bytes[start].toInt())
-            bytes.position(start + size)
-            val value = bytes.varIntAt(start, size)
-            handBack(holding)
-            return value
+                Source.Stream ->
+                    when (val got = stream.reading { stream.receiveNext(VarIntCodec, VarIntCodec, MAX_VAR_INT_BYTES, timeout) }) {
+                        ScopedRead.End.PeerFinished -> {
+                            over = Over.Finished
+                            throw Http3StreamException(Http3Violation.VarIntTruncatedAtEnd)
+                        }
+                        is ScopedRead.Broken -> fail(Http3StreamException(Http3Violation.VarIntTruncatedAtEnd))
+                        is ScopedRead.End.ConnectionEnded -> drain(got, timeout)
+                        is ScopedRead.NoData -> notRead(got, timeout)
+                        else -> {
+                            stream.receiveDone()
+                            return got as Long
+                        }
+                    }
+            }
         }
     }
 
@@ -180,293 +146,308 @@ class Http3StreamReader internal constructor(
      */
     suspend fun peekVarInt(timeout: Duration = Duration.INFINITE): Long? {
         endBorrow()
+        var atLeast = ReadAtLeast.Any
         while (true) {
-            val holding =
-                when (val now = held) {
-                    is Held.Holding -> now
-                    is Held.Wanting -> {
-                        held = lendFor(now, timeout)
-                        continue
+            when (val ended = over) {
+                Over.No -> Unit
+                Over.Finished -> return null
+                is Over.Failed -> throw ended.failure
+            }
+            when (val from = source) {
+                is Source.Drained -> return varIntIn(from)
+                Source.Stream ->
+                    when (val got = stream.reading { stream.readNextKeeping(atLeast, timeout) }) {
+                        is ReadBuffer -> {
+                            val size = VarIntCodec.lengthFromPrefix(got[got.position()].toInt())
+                            val whole = got.remaining() >= size
+                            val value = if (whole) varIntAt(got.position(), size) { got[it].toInt() and 0xFF } else 0L
+                            stream.readKept(got)
+                            if (whole) return value
+                            atLeast = ReadAtLeast.of(size)
+                        }
+                        ScopedRead.End.PeerFinished ->
+                            if (atLeast == ReadAtLeast.Any) {
+                                over = Over.Finished
+                                return null
+                            } else {
+                                fail(Http3StreamException(Http3Violation.VarIntTruncatedAtEnd))
+                            }
+                        is ScopedRead.End.ConnectionEnded -> drain(got, timeout)
+                        is ScopedRead.NoData -> notRead(got, timeout)
+                        else -> error("a read answers bytes or why there are none") // unreachable: readNextKeeping's contract
                     }
-                    Held.Over -> return null
-                    is Held.Truncated -> throw Http3StreamException(Http3Violation.VarIntTruncatedAtEnd)
-                    is Held.Broken -> throw now.failure
-                }
-            if (!varIntIsWhole(holding)) continue
-            val bytes = holding.bytes
-            val value = bytes.varIntAt(bytes.position(), VarIntCodec.lengthFromPrefix(bytes[bytes.position()].toInt()))
-            handBack(holding)
-            return value
+            }
         }
     }
 
     /** Ends the borrow, gives back what the reader holds and lets the stream go. Reads after it find no frames. */
     fun release() {
         endBorrow()
-        when (val at = framing) {
-            is Framing.Assembling -> at.into.freeIfNeeded()
-            Framing.AwaitingHeader, is Framing.InData -> Unit
+        when (val from = source) {
+            is Source.Drained -> from.bytes.freeIfNeeded()
+            Source.Stream -> Unit
         }
+        source = Source.Stream
         framing = Framing.AwaitingHeader
-        when (val now = held) {
-            is Lend.Lent -> source.giveBack(now.bytes)
-            is Held.Drained -> now.bytes.freeIfNeeded()
-            is Held.Wanting, Held.Over, is Held.Truncated, is Held.Broken -> Unit
-        }
-        held = Held.Over
-        source.letGo()
+        over = Over.Finished
     }
 
-    // Whether the varint at [holding]'s position is whole there; when it is not, the reader asks for more.
-    private fun varIntIsWhole(holding: Held.Holding): Boolean {
-        val bytes = holding.bytes
-        val start = bytes.position()
-        val available = bytes.remaining()
-        val whole = available > 0 && available >= VarIntCodec.lengthFromPrefix(bytes[start].toInt())
-        if (!whole) wantMore(holding, start, LendAtLeast.moreThan(available))
-        return whole
+    // A frame whose payload is a view of the stream's bytes keeps them until the borrow ends; every other is done with.
+    private fun received(start: FrameStart): FrameStart {
+        when (start) {
+            is FrameStart.Whole ->
+                when (start.frame) {
+                    is Http3Frame.Data, is Http3Frame.Headers, is Http3Frame.PushPromise, is Http3Frame.Unknown -> borrow = Borrow.Frame
+                    is Http3Frame.Settings, is Http3Frame.GoAway, is Http3Frame.MaxPushId, is Http3Frame.CancelPush -> stream.receiveDone()
+                }
+            is Framing.InData, is FrameStart.Refused -> stream.receiveDone()
+        }
+        return start
     }
 
-    private fun endOfFrames(): Http3Frame? =
-        when (val at = framing) {
-            Framing.AwaitingHeader -> null
-            is Framing.InData -> throw Http3StreamException(Http3Violation.FrameTruncatedAtEnd(at.seen.toTruncatedCount()))
-            is Framing.Assembling -> {
-                val seen = at.into.position()
-                at.into.freeIfNeeded()
-                framing = Framing.AwaitingHeader
-                throw Http3StreamException(Http3Violation.FrameTruncatedAtEnd(seen))
-            }
+    // A reset, a broken frame or a passed deadline; the FIN and the connection's end where no caller met them first.
+    private fun notRead(
+        why: ScopedRead.NoData,
+        timeout: Duration,
+    ): Nothing =
+        when (why) {
+            is ScopedRead.End.PeerReset -> fail(Http3StreamException(Http3Violation.StreamResetByPeer(why.code)))
+            is ScopedRead.Broken -> fail(Http3StreamException(violationOf(why.failure)))
+            ScopedRead.DeadlinePassed -> throw stream.readDeadlinePassed(timeout)
+            ScopedRead.End.PeerFinished -> fail(Http3StreamException(Http3Violation.FrameTruncatedAtEnd(0)))
+            is ScopedRead.End.ConnectionEnded -> fail(Http3TransportException(Http3TransportFailure.ConnectionEnded(why.end)))
         }
 
-    private suspend fun lendFor(
-        wanting: Held.Wanting,
+    // The connection ended with part of a frame kept: what it held for the stream is lent a piece at a time and not
+    // joined, so it is joined here and read from as the stream's last bytes.
+    private suspend fun drain(
+        ended: ScopedRead.End.ConnectionEnded,
         timeout: Duration,
-    ): Held =
-        when (val got = source.lend(wanting.atLeast, timeout)) {
-            is Lend.Lent -> got
-            Lend.Finished -> if (wanting.kept == 0) Held.Over else Held.Truncated(wanting.kept)
-            is Lend.Reset -> Held.Broken(Http3StreamException(Http3Violation.StreamResetByPeer(got.peer)))
-            is Lend.ConnectionGone -> if (wanting.kept == 0) Held.Broken(got.failure) else drained(got.failure, timeout)
-        }
-
-    // The connection ended with part of a frame kept: what it held for the stream is shown a piece at a time and not
-    // joined, so it is joined here, and read from as the stream's last bytes.
-    private suspend fun drained(
-        failure: Exception,
-        timeout: Duration,
-    ): Held {
-        var into = source.allocate(DRAIN_START_BYTES)
+    ) {
+        val failure = Http3TransportException(Http3TransportFailure.ConnectionEnded(ended.end))
+        var into: PlatformBuffer = stream.allocate(DRAIN_START_BYTES)
         try {
             while (true) {
-                when (val got = source.lend(LendAtLeast.Any, timeout)) {
-                    is Lend.Lent -> {
-                        into = grownFor(into, got.bytes.remaining(), Int.MAX_VALUE)
-                        into.write(got.bytes)
-                        source.giveBack(got.bytes)
-                    }
-                    is Lend.Ended -> {
-                        into.resetForRead()
-                        return Held.Drained(into, failure)
-                    }
-                }
+                val got = stream.reading { stream.readNextKeeping(ReadAtLeast.Any, timeout) }
+                if (got !is ReadBuffer) break
+                into = grownFor(into, got.remaining())
+                into.write(got)
+                stream.readKept(got)
             }
         } catch (e: Throwable) {
             into.freeIfNeeded()
             throw e
         }
+        into.resetForRead()
+        if (into.remaining() == 0) {
+            into.freeIfNeeded()
+            fail(failure)
+        }
+        source = Source.Drained(into, failure)
     }
 
-    // [into], or a larger copy of it, with room for [more] bytes; never more than [most] in all.
+    // [into], or a larger copy of it, with room for [more] bytes.
     private fun grownFor(
         into: PlatformBuffer,
         more: Int,
-        most: Int,
     ): PlatformBuffer {
         if (into.remaining() >= more) return into
-        val grown = source.allocate(maxOf(into.position() + more, minOf(into.limit().toLong() * 2, most.toLong()).toInt()))
+        val grown = stream.allocate(maxOf(into.position() + more, into.limit() * 2))
         into.resetForRead()
         grown.write(into)
         into.freeIfNeeded()
         return grown
     }
 
-    // The bytes from [from] on are a part of what is needed: they stay with the stream, and the next read waits for
-    // [atLeast]. Bytes the connection held at its end are all there will be, so needing more is its end.
-    private fun wantMore(
-        holding: Held.Holding,
-        from: Int,
-        atLeast: LendAtLeast,
-    ) {
-        holding.bytes.position(from)
-        held =
-            when (holding) {
-                is Lend.Lent -> {
-                    val kept = holding.bytes.remaining()
-                    source.giveBack(holding.bytes)
-                    Held.Wanting.of(atLeast, kept)
-                }
-                is Held.Drained -> {
-                    holding.bytes.freeIfNeeded()
-                    Held.Broken(holding.failure)
-                }
-            }
-    }
-
-    // Gives the stream back what follows the reader's position, so a next read of it, by this reader or another,
-    // starts there.
-    private fun handBack(holding: Held.Holding) {
-        when (holding) {
-            is Lend.Lent -> {
-                val kept = holding.bytes.remaining()
-                source.giveBack(holding.bytes)
-                held = Held.Wanting.of(LendAtLeast.Any, kept)
-            }
-            is Held.Drained -> Unit
-        }
-    }
-
-    private fun decoded(wire: ReadBuffer): Http3Frame {
-        val frame =
-            try {
-                Http3FrameCodec.decode(wire, DecodeContext.Empty)
-            } catch (e: CancellationException) {
-                wire.freeIfNeeded()
-                throw e
-            } catch (e: Http3StreamException) {
-                wire.freeIfNeeded()
-                throw e
-            } catch (e: Throwable) {
-                // Payload bytes past the framed length, or a structured frame that under-reads its own length, is
-                // H3_FRAME_ERROR (RFC 9114 §7.1).
-                wire.freeIfNeeded()
-                throw Http3StreamException(Http3Violation.MalformedFrame(e))
-            }
-        borrowed =
-            when (frame) {
-                is Http3Frame.Data -> Borrowed.Frame(wire, frame.payload)
-                is Http3Frame.Headers -> Borrowed.Frame(wire, frame.encodedFieldSection)
-                is Http3Frame.PushPromise -> Borrowed.Frame(wire, frame.encodedFieldSection)
-                is Http3Frame.Unknown -> Borrowed.Frame(wire, frame.payload)
-                is Http3Frame.Settings, is Http3Frame.GoAway, is Http3Frame.MaxPushId, is Http3Frame.CancelPush -> {
-                    wire.freeIfNeeded()
-                    Borrowed.Nothing
-                }
-            }
+    // The next frame of what the connection held: whole, or the connection's end.
+    private fun startIn(drained: Source.Drained): FrameStart {
+        val bytes = drained.bytes
+        val size = FrameStarts.sizeIn(bytes)
+        if (size !is PeekResult.Complete || size.bytes > bytes.remaining()) fail(drained.failure)
+        val start = bytes.position()
+        val limit = bytes.limit()
+        bytes.setLimit(start + size.bytes)
+        val frame = FrameStarts.decode(bytes, DecodeContext.Empty)
+        bytes.setLimit(limit)
+        bytes.position(start + size.bytes)
         return frame
     }
 
+    // The varint at the position of what the connection held, unmoved: whole, or the connection's end.
+    private fun varIntIn(drained: Source.Drained): Long {
+        val bytes = drained.bytes
+        if (bytes.remaining() == 0) fail(drained.failure)
+        val size = VarIntCodec.lengthFromPrefix(bytes[bytes.position()].toInt())
+        if (bytes.remaining() < size) fail(drained.failure)
+        return varIntAt(bytes.position(), size) { bytes[it].toInt() and 0xFF }
+    }
+
+    private fun fail(failure: Exception): Nothing {
+        over = Over.Failed(failure)
+        throw failure
+    }
+
     private fun endBorrow() {
-        when (val now = borrowed) {
-            Borrowed.Nothing -> return
-            is Borrowed.Piece -> now.payload.freeIfNeeded()
-            is Borrowed.Frame -> {
-                // EMPTY_BUFFER is a shared singleton: never freed.
-                if (now.payload !== ReadBuffer.EMPTY_BUFFER) now.payload.freeIfNeeded()
-                now.wire.freeIfNeeded()
-            }
+        when (val now = borrow) {
+            Borrow.Nothing -> return
+            Borrow.Frame -> stream.receiveDone()
+            is Borrow.Piece -> stream.readKept(now.bytes)
         }
-        borrowed = Borrowed.Nothing
+        borrow = Borrow.Nothing
     }
 
-    /** Where in a frame the reader is. */
-    private sealed interface Framing {
-        /** Between frames: the next bytes start a frame header. */
-        data object AwaitingHeader : Framing
+    /** What the caller has borrowed from the stream, given back when the borrow ends. */
+    private sealed interface Borrow {
+        data object Nothing : Borrow
 
-        /** In a DATA payload with [left] bytes to come, [seen] of the frame read. */
-        class InData(
-            val left: Long,
-            val seen: Long,
-        ) : Framing
+        /** A whole frame the stream holds until its receive is done. */
+        data object Frame : Borrow
 
-        /** Joining a frame of [whole] bytes, larger than a lend can hold, into [into] as its bytes arrive. */
-        class Assembling(
-            val into: PlatformBuffer,
-            val whole: Int,
-        ) : Framing
-    }
-
-    /** What the caller has borrowed from the last frame, freed when the borrow ends. */
-    private sealed interface Borrowed {
-        data object Nothing : Borrowed
-
-        /** A piece of a DATA payload, a view of the lent bytes. */
+        /** [bytes] the stream lent, a piece of a DATA payload read from them. */
         class Piece(
-            val payload: ReadBuffer,
-        ) : Borrowed
-
-        /** A whole frame's [wire] bytes and the [payload] view of them the frame carries. */
-        class Frame(
-            val wire: ReadBuffer,
-            val payload: ReadBuffer,
-        ) : Borrowed
+            val bytes: ReadBuffer,
+        ) : Borrow
     }
 
-    companion object {
-        private const val DRAIN_START_BYTES = 4_096
+    /** Where the reader's bytes come from: the stream, or what the connection held for it at its end. */
+    private sealed interface Source {
+        data object Stream : Source
 
-        fun create(
-            stream: ByteStream,
-            pool: BufferPool,
-            byteOrder: ByteOrder = ByteOrder.BIG_ENDIAN,
-        ): Http3StreamReader = Http3StreamReader(ProcessorSource(stream, StreamProcessor.create(pool, byteOrder), pool))
+        /** All the connection held, owned; [failure] once it is read. */
+        class Drained(
+            val bytes: PlatformBuffer,
+            val failure: Exception,
+        ) : Source
+    }
+
+    /** Whether the stream gives more: it does, it finished between frames, or it ended as [Failed.failure] says. */
+    private sealed interface Over {
+        data object No : Over
+
+        data object Finished : Over
+
+        class Failed(
+            val failure: Exception,
+        ) : Over
+    }
+
+    private companion object {
+        const val DRAIN_START_BYTES = 4_096
+
+        /** The most bytes a QUIC varint takes. */
+        const val MAX_VAR_INT_BYTES = 8
     }
 }
 
-/** What a [Http3StreamReader] holds of its stream. */
-internal sealed interface Held {
-    /** Bytes the reader parses in. */
-    sealed interface Holding : Held {
-        val bytes: ReadBuffer
-    }
+/** Where in a frame a [Http3StreamReader] is. */
+internal sealed interface Framing {
+    /** Between frames: the next bytes start a frame header. */
+    data object AwaitingHeader : Framing
 
-    /** Nothing: the next lend waits for [atLeast] bytes, [kept] of them already given back unread. */
-    class Wanting private constructor(
-        val atLeast: LendAtLeast,
-        val kept: Int,
-    ) : Held {
-        companion object {
-            val ANY = Wanting(LendAtLeast.Any, 0)
+    /** In a DATA payload with [left] bytes to come, [seen] of the frame read; a DATA frame's head starts one. */
+    class InData(
+        val left: Long,
+        val seen: Long,
+    ) : Framing,
+        FrameStart
+}
 
-            fun of(
-                atLeast: LendAtLeast,
-                kept: Int,
-            ): Wanting = if (atLeast == LendAtLeast.Any && kept == 0) ANY else Wanting(atLeast, kept)
+/** How a frame starts, as [FrameStarts] decodes it: a DATA frame's head as the [Framing.InData] its payload is read in. */
+internal sealed interface FrameStart {
+    /** Any other frame, whole. */
+    class Whole(
+        val frame: Http3Frame,
+    ) : FrameStart
+
+    /** A frame this reader never reads, as [failure] says. */
+    class Refused(
+        val failure: Http3StreamException,
+    ) : FrameStart
+}
+
+/**
+ * The frames of an HTTP/3 stream as a receive takes them: a DATA frame's head alone, any other frame whole. A frame
+ * refused for what its head says is taken as its head alone and decoded as [FrameStart.Refused]: the refusal is
+ * HTTP/3's, and the stream is left as it is.
+ */
+internal object FrameStarts : Decoder<FrameStart>, FrameDetector {
+    override fun peekFrameSize(
+        stream: StreamProcessor,
+        baseOffset: Int,
+    ): PeekResult = frameSize(stream.available() - baseOffset) { stream.peekByte(baseOffset + it).toInt() and 0xFF }
+
+    /** [peekFrameSize] of the frame at [bytes]' position. */
+    fun sizeIn(bytes: ReadBuffer): PeekResult = frameSize(bytes.remaining()) { bytes[bytes.position() + it].toInt() and 0xFF }
+
+    override fun decode(
+        buffer: ReadBuffer,
+        context: DecodeContext,
+    ): FrameStart {
+        val start = buffer.position()
+        val typeBytes = VarIntCodec.lengthFromPrefix(buffer[start].toInt())
+        val type = varIntAt(start, typeBytes) { buffer[it].toInt() and 0xFF }
+        // WT_STREAM has no length: it is refused on its type alone, before a length that is not there.
+        if (type == WebTransportWire.WT_BIDI_STREAM_SIGNAL) {
+            return FrameStart.Refused(Http3StreamException(Http3Violation.WebTransportStreamSignalOutOfPlace))
+        }
+        val headerBytes = typeBytes + VarIntCodec.lengthFromPrefix(buffer[start + typeBytes].toInt())
+        val length = varIntAt(start + typeBytes, headerBytes - typeBytes) { buffer[it].toInt() and 0xFF }
+        if (length > Int.MAX_VALUE) return FrameStart.Refused(lengthOutOfRange(start + typeBytes, length))
+        if (headerBytes + length > Int.MAX_VALUE) {
+            return FrameStart.Refused(Http3StreamException(Http3Violation.FrameSizeExceedsAddressableRange))
+        }
+        if (type == Http3FrameType.DATA) {
+            buffer.position(start + headerBytes)
+            return Framing.InData(length, headerBytes.toLong())
+        }
+        if (headerBytes + length > MAX_RECEIVED_FRAME_BYTES) {
+            return FrameStart.Refused(
+                Http3StreamException(Http3Violation.FrameOverReadBound(headerBytes + length, MAX_RECEIVED_FRAME_BYTES)),
+            )
+        }
+        return try {
+            FrameStart.Whole(Http3FrameCodec.decode(buffer, context))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Http3StreamException) {
+            FrameStart.Refused(e)
+        } catch (e: Throwable) {
+            // Payload bytes past the framed length, or a structured frame that under-reads its own length, is
+            // H3_FRAME_ERROR (RFC 9114 §7.1).
+            FrameStart.Refused(Http3StreamException(Http3Violation.MalformedFrame(e)))
         }
     }
 
-    /** What the connection held for the stream at its end, all of it, owned; [failure] once it is read. */
-    class Drained(
-        override val bytes: PlatformBuffer,
-        val failure: Exception,
-    ) : Holding
-
-    /** The peer finished the stream between frames. */
-    data object Over : Held
-
-    /** The peer finished the stream with [kept] bytes of an incomplete frame given back. */
-    class Truncated(
-        val kept: Int,
-    ) : Held
-
-    /** The stream gives no more, as [failure] says. */
-    class Broken(
-        val failure: Exception,
-    ) : Held
+    // The bytes the frame at the start of [available] takes in one piece: a DATA frame's head, any other frame whole,
+    // or the head alone of a frame refused for what its head says.
+    private inline fun frameSize(
+        available: Int,
+        byteAt: (Int) -> Int,
+    ): PeekResult {
+        if (available <= 0) return PeekResult.NeedsMoreData
+        val typeBytes = VarIntCodec.lengthFromPrefix(byteAt(0))
+        if (available < typeBytes) return PeekResult.NeedsMoreData
+        if (varIntAt(0, typeBytes, byteAt) == WebTransportWire.WT_BIDI_STREAM_SIGNAL) return PeekResult.Complete(typeBytes)
+        val head = headSize(available, byteAt)
+        if (head !is PeekResult.Complete) return head
+        if (varIntAt(0, typeBytes, byteAt) == Http3FrameType.DATA) return head
+        val length = varIntAt(typeBytes, head.bytes - typeBytes, byteAt)
+        return if (length > MAX_RECEIVED_FRAME_BYTES - head.bytes) head else PeekResult.Complete(head.bytes + length.toInt())
+    }
 }
+
+/** What a receive that broke a frame's rule means to HTTP/3. */
+private fun violationOf(failure: QuicFrameFailure): Http3Violation =
+    when (failure) {
+        is QuicFrameFailure.Truncated -> Http3Violation.FrameTruncatedAtEnd(failure.heldBytes.toTruncatedCount())
+        is QuicFrameFailure.Oversized -> Http3Violation.FrameOverReadBound(failure.declaredBytes, failure.capBytes.toInt())
+        is QuicFrameFailure.Rejected ->
+            (failure.rejection as? Http3StreamException)?.violation
+                ?: Http3Violation.MalformedFrame(failure.rejection)
+        is QuicFrameFailure.Unsized, QuicFrameFailure.Unframed -> Http3Violation.MalformedFrame()
+    }
 
 private fun Long.toTruncatedCount(): Int = coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-
-// The QUIC varint of [size] bytes at [index], read without moving the position.
-private fun ReadBuffer.varIntAt(
-    index: Int,
-    size: Int,
-): Long {
-    var value = (get(index).toInt() and 0x3F).toLong()
-    for (i in 1 until size) value = (value shl 8) or (get(index + i).toLong() and 0xFF)
-    return value
-}
 
 private fun lengthOutOfRange(
     position: Int,

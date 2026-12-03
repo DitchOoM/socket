@@ -358,6 +358,25 @@ sealed interface com.ditchoom.socket.http3.codec/Http3Violation { // com.ditchoo
         final fun toString(): kotlin/String // com.ditchoom.socket.http3.codec/Http3Violation.FirstControlFrameNotSettings.toString|toString(){}[0]
     }
 
+    final class FrameOverReadBound : com.ditchoom.socket.http3.codec/Http3Violation { // com.ditchoom.socket.http3.codec/Http3Violation.FrameOverReadBound|null[0]
+        constructor <init>(kotlin/Long, kotlin/Int) // com.ditchoom.socket.http3.codec/Http3Violation.FrameOverReadBound.<init>|<init>(kotlin.Long;kotlin.Int){}[0]
+
+        final val boundBytes // com.ditchoom.socket.http3.codec/Http3Violation.FrameOverReadBound.boundBytes|{}boundBytes[0]
+            final fun <get-boundBytes>(): kotlin/Int // com.ditchoom.socket.http3.codec/Http3Violation.FrameOverReadBound.boundBytes.<get-boundBytes>|<get-boundBytes>(){}[0]
+        final val declaredBytes // com.ditchoom.socket.http3.codec/Http3Violation.FrameOverReadBound.declaredBytes|{}declaredBytes[0]
+            final fun <get-declaredBytes>(): kotlin/Long // com.ditchoom.socket.http3.codec/Http3Violation.FrameOverReadBound.declaredBytes.<get-declaredBytes>|<get-declaredBytes>(){}[0]
+        final val errorCode // com.ditchoom.socket.http3.codec/Http3Violation.FrameOverReadBound.errorCode|{}errorCode[0]
+            final fun <get-errorCode>(): kotlin/Long // com.ditchoom.socket.http3.codec/Http3Violation.FrameOverReadBound.errorCode.<get-errorCode>|<get-errorCode>(){}[0]
+
+        final fun component1(): kotlin/Long // com.ditchoom.socket.http3.codec/Http3Violation.FrameOverReadBound.component1|component1(){}[0]
+        final fun component2(): kotlin/Int // com.ditchoom.socket.http3.codec/Http3Violation.FrameOverReadBound.component2|component2(){}[0]
+        final fun copy(kotlin/Long = ..., kotlin/Int = ...): com.ditchoom.socket.http3.codec/Http3Violation.FrameOverReadBound // com.ditchoom.socket.http3.codec/Http3Violation.FrameOverReadBound.copy|copy(kotlin.Long;kotlin.Int){}[0]
+        final fun describe(): kotlin/String // com.ditchoom.socket.http3.codec/Http3Violation.FrameOverReadBound.describe|describe(){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.http3.codec/Http3Violation.FrameOverReadBound.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.http3.codec/Http3Violation.FrameOverReadBound.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.http3.codec/Http3Violation.FrameOverReadBound.toString|toString(){}[0]
+    }
+
     final class FrameTruncatedAtEnd : com.ditchoom.socket.http3.codec/Http3Violation { // com.ditchoom.socket.http3.codec/Http3Violation.FrameTruncatedAtEnd|null[0]
         constructor <init>(kotlin/Int) // com.ditchoom.socket.http3.codec/Http3Violation.FrameTruncatedAtEnd.<init>|<init>(kotlin.Int){}[0]
 
@@ -667,6 +686,22 @@ sealed interface com.ditchoom.socket.http3.codec/Http3Violation { // com.ditchoo
         final fun toString(): kotlin/String // com.ditchoom.socket.http3.codec/Http3Violation.QpackStaticNameIndexOutOfRange.toString|toString(){}[0]
     }
 
+    final class QpackStreamReset : com.ditchoom.socket.http3.codec/Http3Violation { // com.ditchoom.socket.http3.codec/Http3Violation.QpackStreamReset|null[0]
+        constructor <init>(com.ditchoom.socket.quic/QuicAppErrorCode) // com.ditchoom.socket.http3.codec/Http3Violation.QpackStreamReset.<init>|<init>(com.ditchoom.socket.quic.QuicAppErrorCode){}[0]
+
+        final val code // com.ditchoom.socket.http3.codec/Http3Violation.QpackStreamReset.code|{}code[0]
+            final fun <get-code>(): com.ditchoom.socket.quic/QuicAppErrorCode // com.ditchoom.socket.http3.codec/Http3Violation.QpackStreamReset.code.<get-code>|<get-code>(){}[0]
+        final val errorCode // com.ditchoom.socket.http3.codec/Http3Violation.QpackStreamReset.errorCode|{}errorCode[0]
+            final fun <get-errorCode>(): kotlin/Long // com.ditchoom.socket.http3.codec/Http3Violation.QpackStreamReset.errorCode.<get-errorCode>|<get-errorCode>(){}[0]
+
+        final fun component1(): com.ditchoom.socket.quic/QuicAppErrorCode // com.ditchoom.socket.http3.codec/Http3Violation.QpackStreamReset.component1|component1(){}[0]
+        final fun copy(com.ditchoom.socket.quic/QuicAppErrorCode = ...): com.ditchoom.socket.http3.codec/Http3Violation.QpackStreamReset // com.ditchoom.socket.http3.codec/Http3Violation.QpackStreamReset.copy|copy(com.ditchoom.socket.quic.QuicAppErrorCode){}[0]
+        final fun describe(): kotlin/String // com.ditchoom.socket.http3.codec/Http3Violation.QpackStreamReset.describe|describe(){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.http3.codec/Http3Violation.QpackStreamReset.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.http3.codec/Http3Violation.QpackStreamReset.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.http3.codec/Http3Violation.QpackStreamReset.toString|toString(){}[0]
+    }
+
     final class ReservedHttp2Frame : com.ditchoom.socket.http3.codec/Http3Violation { // com.ditchoom.socket.http3.codec/Http3Violation.ReservedHttp2Frame|null[0]
         constructor <init>(kotlin/Long) // com.ditchoom.socket.http3.codec/Http3Violation.ReservedHttp2Frame.<init>|<init>(kotlin.Long){}[0]
 
@@ -748,15 +783,15 @@ sealed interface com.ditchoom.socket.http3.codec/Http3Violation { // com.ditchoo
     }
 
     final class StreamResetByPeer : com.ditchoom.socket.http3.codec/Http3Violation { // com.ditchoom.socket.http3.codec/Http3Violation.StreamResetByPeer|null[0]
-        constructor <init>(com.ditchoom.socket.http3.codec/PeerResetCode) // com.ditchoom.socket.http3.codec/Http3Violation.StreamResetByPeer.<init>|<init>(com.ditchoom.socket.http3.codec.PeerResetCode){}[0]
+        constructor <init>(com.ditchoom.socket.quic/QuicAppErrorCode) // com.ditchoom.socket.http3.codec/Http3Violation.StreamResetByPeer.<init>|<init>(com.ditchoom.socket.quic.QuicAppErrorCode){}[0]
 
+        final val code // com.ditchoom.socket.http3.codec/Http3Violation.StreamResetByPeer.code|{}code[0]
+            final fun <get-code>(): com.ditchoom.socket.quic/QuicAppErrorCode // com.ditchoom.socket.http3.codec/Http3Violation.StreamResetByPeer.code.<get-code>|<get-code>(){}[0]
         final val errorCode // com.ditchoom.socket.http3.codec/Http3Violation.StreamResetByPeer.errorCode|{}errorCode[0]
             final fun <get-errorCode>(): kotlin/Long // com.ditchoom.socket.http3.codec/Http3Violation.StreamResetByPeer.errorCode.<get-errorCode>|<get-errorCode>(){}[0]
-        final val peer // com.ditchoom.socket.http3.codec/Http3Violation.StreamResetByPeer.peer|{}peer[0]
-            final fun <get-peer>(): com.ditchoom.socket.http3.codec/PeerResetCode // com.ditchoom.socket.http3.codec/Http3Violation.StreamResetByPeer.peer.<get-peer>|<get-peer>(){}[0]
 
-        final fun component1(): com.ditchoom.socket.http3.codec/PeerResetCode // com.ditchoom.socket.http3.codec/Http3Violation.StreamResetByPeer.component1|component1(){}[0]
-        final fun copy(com.ditchoom.socket.http3.codec/PeerResetCode = ...): com.ditchoom.socket.http3.codec/Http3Violation.StreamResetByPeer // com.ditchoom.socket.http3.codec/Http3Violation.StreamResetByPeer.copy|copy(com.ditchoom.socket.http3.codec.PeerResetCode){}[0]
+        final fun component1(): com.ditchoom.socket.quic/QuicAppErrorCode // com.ditchoom.socket.http3.codec/Http3Violation.StreamResetByPeer.component1|component1(){}[0]
+        final fun copy(com.ditchoom.socket.quic/QuicAppErrorCode = ...): com.ditchoom.socket.http3.codec/Http3Violation.StreamResetByPeer // com.ditchoom.socket.http3.codec/Http3Violation.StreamResetByPeer.copy|copy(com.ditchoom.socket.quic.QuicAppErrorCode){}[0]
         final fun describe(): kotlin/String // com.ditchoom.socket.http3.codec/Http3Violation.StreamResetByPeer.describe|describe(){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.http3.codec/Http3Violation.StreamResetByPeer.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.socket.http3.codec/Http3Violation.StreamResetByPeer.hashCode|hashCode(){}[0]
@@ -890,16 +925,6 @@ sealed interface com.ditchoom.socket.http3.codec/Http3Violation { // com.ditchoo
         final fun toString(): kotlin/String // com.ditchoom.socket.http3.codec/Http3Violation.PushPromiseOnControlStream.toString|toString(){}[0]
     }
 
-    final object QpackStreamReset : com.ditchoom.socket.http3.codec/Http3Violation { // com.ditchoom.socket.http3.codec/Http3Violation.QpackStreamReset|null[0]
-        final val errorCode // com.ditchoom.socket.http3.codec/Http3Violation.QpackStreamReset.errorCode|{}errorCode[0]
-            final fun <get-errorCode>(): kotlin/Long // com.ditchoom.socket.http3.codec/Http3Violation.QpackStreamReset.errorCode.<get-errorCode>|<get-errorCode>(){}[0]
-
-        final fun describe(): kotlin/String // com.ditchoom.socket.http3.codec/Http3Violation.QpackStreamReset.describe|describe(){}[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.http3.codec/Http3Violation.QpackStreamReset.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.socket.http3.codec/Http3Violation.QpackStreamReset.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.socket.http3.codec/Http3Violation.QpackStreamReset.toString|toString(){}[0]
-    }
-
     final object SecondSettingsFrame : com.ditchoom.socket.http3.codec/Http3Violation { // com.ditchoom.socket.http3.codec/Http3Violation.SecondSettingsFrame|null[0]
         final val errorCode // com.ditchoom.socket.http3.codec/Http3Violation.SecondSettingsFrame.errorCode|{}errorCode[0]
             final fun <get-errorCode>(): kotlin/Long // com.ditchoom.socket.http3.codec/Http3Violation.SecondSettingsFrame.errorCode.<get-errorCode>|<get-errorCode>(){}[0]
@@ -948,27 +973,6 @@ sealed interface com.ditchoom.socket.http3.codec/Http3Violation { // com.ditchoo
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.http3.codec/Http3Violation.WebTransportStreamSignalOutOfPlace.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.socket.http3.codec/Http3Violation.WebTransportStreamSignalOutOfPlace.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.socket.http3.codec/Http3Violation.WebTransportStreamSignalOutOfPlace.toString|toString(){}[0]
-    }
-}
-
-sealed interface com.ditchoom.socket.http3.codec/PeerResetCode { // com.ditchoom.socket.http3.codec/PeerResetCode|null[0]
-    final class Carried : com.ditchoom.socket.http3.codec/PeerResetCode { // com.ditchoom.socket.http3.codec/PeerResetCode.Carried|null[0]
-        constructor <init>(kotlin/Long) // com.ditchoom.socket.http3.codec/PeerResetCode.Carried.<init>|<init>(kotlin.Long){}[0]
-
-        final val code // com.ditchoom.socket.http3.codec/PeerResetCode.Carried.code|{}code[0]
-            final fun <get-code>(): kotlin/Long // com.ditchoom.socket.http3.codec/PeerResetCode.Carried.code.<get-code>|<get-code>(){}[0]
-
-        final fun component1(): kotlin/Long // com.ditchoom.socket.http3.codec/PeerResetCode.Carried.component1|component1(){}[0]
-        final fun copy(kotlin/Long = ...): com.ditchoom.socket.http3.codec/PeerResetCode.Carried // com.ditchoom.socket.http3.codec/PeerResetCode.Carried.copy|copy(kotlin.Long){}[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.http3.codec/PeerResetCode.Carried.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.socket.http3.codec/PeerResetCode.Carried.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.socket.http3.codec/PeerResetCode.Carried.toString|toString(){}[0]
-    }
-
-    final object Uncarried : com.ditchoom.socket.http3.codec/PeerResetCode { // com.ditchoom.socket.http3.codec/PeerResetCode.Uncarried|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.http3.codec/PeerResetCode.Uncarried.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.socket.http3.codec/PeerResetCode.Uncarried.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.socket.http3.codec/PeerResetCode.Uncarried.toString|toString(){}[0]
     }
 }
 
@@ -1372,18 +1376,6 @@ abstract class com.ditchoom.socket.http3.codec/QpackDecoderStream { // com.ditch
     final suspend fun reportInsertsUpTo(com.ditchoom.socket.http3.codec/InsertCount) // com.ditchoom.socket.http3.codec/QpackDecoderStream.reportInsertsUpTo|reportInsertsUpTo(com.ditchoom.socket.http3.codec.InsertCount){}[0]
 }
 
-final class <#A: kotlin/Any?> com.ditchoom.socket.http3.codec/QpackInstructionReader { // com.ditchoom.socket.http3.codec/QpackInstructionReader|null[0]
-    final fun release() // com.ditchoom.socket.http3.codec/QpackInstructionReader.release|release(){}[0]
-    final suspend fun next(kotlin.time/Duration = ...): #A? // com.ditchoom.socket.http3.codec/QpackInstructionReader.next|next(kotlin.time.Duration){}[0]
-
-    final object Companion { // com.ditchoom.socket.http3.codec/QpackInstructionReader.Companion|null[0]
-        final fun decoder(com.ditchoom.buffer.flow/ByteStream, com.ditchoom.buffer.pool/BufferPool): com.ditchoom.socket.http3.codec/QpackInstructionReader<com.ditchoom.socket.http3.codec/QpackDecoderInstruction> // com.ditchoom.socket.http3.codec/QpackInstructionReader.Companion.decoder|decoder(com.ditchoom.buffer.flow.ByteStream;com.ditchoom.buffer.pool.BufferPool){}[0]
-        final fun decoder(com.ditchoom.buffer.flow/ByteStream, com.ditchoom.buffer.stream/StreamProcessor): com.ditchoom.socket.http3.codec/QpackInstructionReader<com.ditchoom.socket.http3.codec/QpackDecoderInstruction> // com.ditchoom.socket.http3.codec/QpackInstructionReader.Companion.decoder|decoder(com.ditchoom.buffer.flow.ByteStream;com.ditchoom.buffer.stream.StreamProcessor){}[0]
-        final fun encoder(com.ditchoom.buffer.flow/ByteStream, com.ditchoom.buffer.pool/BufferPool): com.ditchoom.socket.http3.codec/QpackInstructionReader<com.ditchoom.socket.http3.codec/QpackEncoderInstruction> // com.ditchoom.socket.http3.codec/QpackInstructionReader.Companion.encoder|encoder(com.ditchoom.buffer.flow.ByteStream;com.ditchoom.buffer.pool.BufferPool){}[0]
-        final fun encoder(com.ditchoom.buffer.flow/ByteStream, com.ditchoom.buffer.stream/StreamProcessor, com.ditchoom.buffer.pool/BufferPool): com.ditchoom.socket.http3.codec/QpackInstructionReader<com.ditchoom.socket.http3.codec/QpackEncoderInstruction> // com.ditchoom.socket.http3.codec/QpackInstructionReader.Companion.encoder|encoder(com.ditchoom.buffer.flow.ByteStream;com.ditchoom.buffer.stream.StreamProcessor;com.ditchoom.buffer.pool.BufferPool){}[0]
-    }
-}
-
 final class com.ditchoom.socket.http3.codec/Http3Request { // com.ditchoom.socket.http3.codec/Http3Request|null[0]
     constructor <init>(kotlin/String, kotlin/String, kotlin/String, kotlin/String = ..., kotlin.collections/List<com.ditchoom.socket.http3.codec/QpackHeaderField> = ..., com.ditchoom.buffer/ReadBuffer? = ...) // com.ditchoom.socket.http3.codec/Http3Request.<init>|<init>(kotlin.String;kotlin.String;kotlin.String;kotlin.String;kotlin.collections.List<com.ditchoom.socket.http3.codec.QpackHeaderField>;com.ditchoom.buffer.ReadBuffer?){}[0]
 
@@ -1454,19 +1446,6 @@ final class com.ditchoom.socket.http3.codec/Http3StreamException : kotlin/Except
         final fun <get-errorCode>(): kotlin/Long // com.ditchoom.socket.http3.codec/Http3StreamException.errorCode.<get-errorCode>|<get-errorCode>(){}[0]
     final val violation // com.ditchoom.socket.http3.codec/Http3StreamException.violation|{}violation[0]
         final fun <get-violation>(): com.ditchoom.socket.http3.codec/Http3Violation // com.ditchoom.socket.http3.codec/Http3StreamException.violation.<get-violation>|<get-violation>(){}[0]
-}
-
-final class com.ditchoom.socket.http3.codec/Http3StreamReader { // com.ditchoom.socket.http3.codec/Http3StreamReader|null[0]
-    constructor <init>(com.ditchoom.buffer.flow/ByteStream, com.ditchoom.buffer.stream/StreamProcessor) // com.ditchoom.socket.http3.codec/Http3StreamReader.<init>|<init>(com.ditchoom.buffer.flow.ByteStream;com.ditchoom.buffer.stream.StreamProcessor){}[0]
-
-    final fun release() // com.ditchoom.socket.http3.codec/Http3StreamReader.release|release(){}[0]
-    final suspend fun nextFrame(kotlin.time/Duration = ...): com.ditchoom.socket.http3.codec/Http3Frame? // com.ditchoom.socket.http3.codec/Http3StreamReader.nextFrame|nextFrame(kotlin.time.Duration){}[0]
-    final suspend fun nextVarInt(kotlin.time/Duration = ...): kotlin/Long // com.ditchoom.socket.http3.codec/Http3StreamReader.nextVarInt|nextVarInt(kotlin.time.Duration){}[0]
-    final suspend fun peekVarInt(kotlin.time/Duration = ...): kotlin/Long? // com.ditchoom.socket.http3.codec/Http3StreamReader.peekVarInt|peekVarInt(kotlin.time.Duration){}[0]
-
-    final object Companion { // com.ditchoom.socket.http3.codec/Http3StreamReader.Companion|null[0]
-        final fun create(com.ditchoom.buffer.flow/ByteStream, com.ditchoom.buffer.pool/BufferPool, com.ditchoom.buffer/ByteOrder = ...): com.ditchoom.socket.http3.codec/Http3StreamReader // com.ditchoom.socket.http3.codec/Http3StreamReader.Companion.create|create(com.ditchoom.buffer.flow.ByteStream;com.ditchoom.buffer.pool.BufferPool;com.ditchoom.buffer.ByteOrder){}[0]
-    }
 }
 
 final class com.ditchoom.socket.http3.codec/QpackDecoder { // com.ditchoom.socket.http3.codec/QpackDecoder|null[0]

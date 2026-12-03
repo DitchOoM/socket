@@ -5,8 +5,6 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.http3.codec.Http3StreamReader
-import com.ditchoom.socket.http3.codec.Lend
-import com.ditchoom.socket.http3.codec.LendAtLeast
 import com.ditchoom.socket.http3.codec.WebTransportWire
 import com.ditchoom.socket.quic.DatagramReceive
 import com.ditchoom.socket.quic.DatagramSend
@@ -47,9 +45,9 @@ class QuicSeamWebTransportTests {
     fun theHeaderIsReadOffTheCoreStreamAndTheNextReadIsShownTheSameBufferUncopied() =
         recordedTest {
             val (stream, _) = uniStream(0x40, 0x54, 0x04, 'h'.code, 'i'.code)
-            val lent = assertIs<Lend.Lent>(stream.lend(LendAtLeast.Any, 5.seconds)).bytes
+            val lent = assertIs<ReadBuffer>(stream.readNextKeeping(ReadAtLeast.Any, 5.seconds))
             lent.position(lent.position() + 3) // the 2-byte 0x54 type and the session id 4: the header
-            stream.giveBack(lent)
+            stream.readKept(lent)
 
             val raw = assertIs<StreamHandOver.Handed>(stream.handOver()).stream
             val receive = assertIs<RawStream.ReceiveOnly>(raw).receive
@@ -158,14 +156,14 @@ class QuicSeamWebTransportTests {
             val connection = FakeQuicConnection(ArrayDeque(), listOf(peerStream(SERVER_BIDI_ID, peer)), datagrams = FakeDatagrams())
             val link = QuicLink(connection, config)
             var id = -1L
-            var firstRead: Lend? = null
+            var firstRead: Any? = null
             link.handleStreams { stream ->
                 id = stream.streamId.id
-                firstRead = stream.lend(LendAtLeast.Any, 5.seconds)
+                firstRead = stream.readNextKeeping(ReadAtLeast.Any, 5.seconds).also { (it as? ReadBuffer)?.let(stream::readKept) }
                 stream.writeFullyAndShutdownSend(chunk(1))
             }
             assertEquals(SERVER_BIDI_ID, id)
-            assertIs<Lend.Lent>(firstRead)
+            assertIs<ReadBuffer>(firstRead)
         }
 
     private companion object {

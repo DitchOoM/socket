@@ -1,5 +1,6 @@
 package com.ditchoom.socket.http3.codec
 
+import com.ditchoom.socket.quic.QuicAppErrorCode
 import kotlin.time.Duration
 
 /**
@@ -35,6 +36,16 @@ sealed interface Http3Violation {
         override fun describe() = "HTTP/3 frame size exceeds the addressable range"
     }
 
+    /** A frame of [declaredBytes], more than the [boundBytes] a frame is received in (RFC 9114 §10.5). */
+    data class FrameOverReadBound(
+        val declaredBytes: Long,
+        val boundBytes: Int,
+    ) : Http3Violation {
+        override val errorCode get() = Http3ErrorCode.EXCESSIVE_LOAD
+
+        override fun describe() = "HTTP/3 frame of $declaredBytes bytes, more than the $boundBytes a frame is received in"
+    }
+
     /** The stream ended mid-frame, leaving [trailingBytes] that don't form a whole frame. */
     data class FrameTruncatedAtEnd(
         val trailingBytes: Int,
@@ -53,9 +64,9 @@ sealed interface Http3Violation {
 
     // --- Stream reset — H3_GENERAL_PROTOCOL_ERROR -------------------------------------------------
 
-    /** The peer reset the stream while it was being reassembled, with [peer] as its code. */
+    /** The peer reset the stream with [code] while it was being read. */
     data class StreamResetByPeer(
-        val peer: PeerResetCode,
+        val code: QuicAppErrorCode,
     ) : Http3Violation {
         override val errorCode get() = Http3ErrorCode.GENERAL_PROTOCOL_ERROR
 
@@ -181,8 +192,10 @@ sealed interface Http3Violation {
         override fun describe() = "peer control stream ended before SETTINGS"
     }
 
-    /** A QPACK encoder/decoder stream (a critical stream) was reset by the peer (RFC 9204 §4.2). */
-    data object QpackStreamReset : Http3Violation {
+    /** A QPACK encoder/decoder stream (a critical stream) was reset by the peer with [code] (RFC 9204 §4.2). */
+    data class QpackStreamReset(
+        val code: QuicAppErrorCode,
+    ) : Http3Violation {
         override val errorCode get() = Http3ErrorCode.CLOSED_CRITICAL_STREAM
 
         override fun describe() = "QPACK stream was reset by the peer"

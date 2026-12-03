@@ -10,6 +10,8 @@ import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
+import com.ditchoom.socket.http3.decoderInstructionsOver
+import com.ditchoom.socket.http3.encoderInstructionsOver
 import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -61,7 +63,7 @@ class QpackInstructionReaderTests {
                     QpackEncoderInstruction.Duplicate(0),
                 )
             val pool = BufferPool(threadingMode = ThreadingMode.SingleThreaded, factory = BufferFactory.Default)
-            val reader = QpackInstructionReader.encoder(DripStream(encodedBytes(instructions)), pool)
+            val reader = encoderInstructionsOver(DripStream(encodedBytes(instructions)), pool)
 
             val decoded =
                 buildList {
@@ -76,7 +78,7 @@ class QpackInstructionReaderTests {
     fun cleanEndReturnsNull() =
         recordedTest {
             val pool = BufferPool(threadingMode = ThreadingMode.SingleThreaded, factory = BufferFactory.Default)
-            val reader = QpackInstructionReader.decoder(DripStream(emptyList()), pool)
+            val reader = decoderInstructionsOver(DripStream(emptyList()))
             assertEquals(null, reader.next())
         }
 }

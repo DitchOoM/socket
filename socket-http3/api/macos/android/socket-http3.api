@@ -699,23 +699,6 @@ public final class com/ditchoom/socket/http3/codec/Http3StreamId : java/lang/Com
 	public final synthetic fun unbox-impl ()J
 }
 
-public final class com/ditchoom/socket/http3/codec/Http3StreamReader {
-	public static final field Companion Lcom/ditchoom/socket/http3/codec/Http3StreamReader$Companion;
-	public fun <init> (Lcom/ditchoom/buffer/flow/ByteStream;Lcom/ditchoom/buffer/stream/StreamProcessor;)V
-	public final fun nextFrame-VtjQ1oo (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun nextFrame-VtjQ1oo$default (Lcom/ditchoom/socket/http3/codec/Http3StreamReader;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public final fun nextVarInt-VtjQ1oo (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun nextVarInt-VtjQ1oo$default (Lcom/ditchoom/socket/http3/codec/Http3StreamReader;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public final fun peekVarInt-VtjQ1oo (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun peekVarInt-VtjQ1oo$default (Lcom/ditchoom/socket/http3/codec/Http3StreamReader;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public final fun release ()V
-}
-
-public final class com/ditchoom/socket/http3/codec/Http3StreamReader$Companion {
-	public final fun create (Lcom/ditchoom/buffer/flow/ByteStream;Lcom/ditchoom/buffer/pool/BufferPool;Lcom/ditchoom/buffer/ByteOrder;)Lcom/ditchoom/socket/http3/codec/Http3StreamReader;
-	public static synthetic fun create$default (Lcom/ditchoom/socket/http3/codec/Http3StreamReader$Companion;Lcom/ditchoom/buffer/flow/ByteStream;Lcom/ditchoom/buffer/pool/BufferPool;Lcom/ditchoom/buffer/ByteOrder;ILjava/lang/Object;)Lcom/ditchoom/socket/http3/codec/Http3StreamReader;
-}
-
 public final class com/ditchoom/socket/http3/codec/Http3StreamType {
 	public static final field CONTROL J
 	public static final field INSTANCE Lcom/ditchoom/socket/http3/codec/Http3StreamType;
@@ -810,6 +793,21 @@ public final class com/ditchoom/socket/http3/codec/Http3Violation$FirstControlFr
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getErrorCode ()J
 	public final fun getFrameType ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/http3/codec/Http3Violation$FrameOverReadBound : com/ditchoom/socket/http3/codec/Http3Violation {
+	public fun <init> (JI)V
+	public final fun component1 ()J
+	public final fun component2 ()I
+	public final fun copy (JI)Lcom/ditchoom/socket/http3/codec/Http3Violation$FrameOverReadBound;
+	public static synthetic fun copy$default (Lcom/ditchoom/socket/http3/codec/Http3Violation$FrameOverReadBound;JIILjava/lang/Object;)Lcom/ditchoom/socket/http3/codec/Http3Violation$FrameOverReadBound;
+	public fun describe ()Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBoundBytes ()I
+	public final fun getDeclaredBytes ()J
+	public fun getErrorCode ()J
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -1108,9 +1106,13 @@ public final class com/ditchoom/socket/http3/codec/Http3Violation$QpackStaticNam
 }
 
 public final class com/ditchoom/socket/http3/codec/Http3Violation$QpackStreamReset : com/ditchoom/socket/http3/codec/Http3Violation {
-	public static final field INSTANCE Lcom/ditchoom/socket/http3/codec/Http3Violation$QpackStreamReset;
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-sdY0TRY ()J
+	public final fun copy-yOLykP8 (J)Lcom/ditchoom/socket/http3/codec/Http3Violation$QpackStreamReset;
+	public static synthetic fun copy-yOLykP8$default (Lcom/ditchoom/socket/http3/codec/Http3Violation$QpackStreamReset;JILjava/lang/Object;)Lcom/ditchoom/socket/http3/codec/Http3Violation$QpackStreamReset;
 	public fun describe ()Ljava/lang/String;
 	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCode-sdY0TRY ()J
 	public fun getErrorCode ()J
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -1200,14 +1202,14 @@ public final class com/ditchoom/socket/http3/codec/Http3Violation$StreamEndedBef
 }
 
 public final class com/ditchoom/socket/http3/codec/Http3Violation$StreamResetByPeer : com/ditchoom/socket/http3/codec/Http3Violation {
-	public fun <init> (Lcom/ditchoom/socket/http3/codec/PeerResetCode;)V
-	public final fun component1 ()Lcom/ditchoom/socket/http3/codec/PeerResetCode;
-	public final fun copy (Lcom/ditchoom/socket/http3/codec/PeerResetCode;)Lcom/ditchoom/socket/http3/codec/Http3Violation$StreamResetByPeer;
-	public static synthetic fun copy$default (Lcom/ditchoom/socket/http3/codec/Http3Violation$StreamResetByPeer;Lcom/ditchoom/socket/http3/codec/PeerResetCode;ILjava/lang/Object;)Lcom/ditchoom/socket/http3/codec/Http3Violation$StreamResetByPeer;
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-sdY0TRY ()J
+	public final fun copy-yOLykP8 (J)Lcom/ditchoom/socket/http3/codec/Http3Violation$StreamResetByPeer;
+	public static synthetic fun copy-yOLykP8$default (Lcom/ditchoom/socket/http3/codec/Http3Violation$StreamResetByPeer;JILjava/lang/Object;)Lcom/ditchoom/socket/http3/codec/Http3Violation$StreamResetByPeer;
 	public fun describe ()Ljava/lang/String;
 	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCode-sdY0TRY ()J
 	public fun getErrorCode ()J
-	public final fun getPeer ()Lcom/ditchoom/socket/http3/codec/PeerResetCode;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -1340,27 +1342,6 @@ public final class com/ditchoom/socket/http3/codec/InsertCountDelta : java/lang/
 
 public final class com/ditchoom/socket/http3/codec/InsertCountDelta$Companion {
 	public final fun getZERO-H0W_c7Y ()J
-}
-
-public abstract interface class com/ditchoom/socket/http3/codec/PeerResetCode {
-}
-
-public final class com/ditchoom/socket/http3/codec/PeerResetCode$Carried : com/ditchoom/socket/http3/codec/PeerResetCode {
-	public fun <init> (J)V
-	public final fun component1 ()J
-	public final fun copy (J)Lcom/ditchoom/socket/http3/codec/PeerResetCode$Carried;
-	public static synthetic fun copy$default (Lcom/ditchoom/socket/http3/codec/PeerResetCode$Carried;JILjava/lang/Object;)Lcom/ditchoom/socket/http3/codec/PeerResetCode$Carried;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getCode ()J
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/socket/http3/codec/PeerResetCode$Uncarried : com/ditchoom/socket/http3/codec/PeerResetCode {
-	public static final field INSTANCE Lcom/ditchoom/socket/http3/codec/PeerResetCode$Uncarried;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/socket/http3/codec/QpackDecoder {
@@ -1568,20 +1549,6 @@ public final class com/ditchoom/socket/http3/codec/QpackHuffman {
 	public static synthetic fun decode$default (Lcom/ditchoom/socket/http3/codec/QpackHuffman;Lcom/ditchoom/buffer/ReadBuffer;ILjava/lang/String;Lcom/ditchoom/buffer/pool/BufferPool;ILjava/lang/Object;)Ljava/lang/String;
 	public final fun encode (Lcom/ditchoom/buffer/WriteBuffer;Ljava/lang/CharSequence;)V
 	public final fun huffmanByteLength (Ljava/lang/CharSequence;)I
-}
-
-public final class com/ditchoom/socket/http3/codec/QpackInstructionReader {
-	public static final field Companion Lcom/ditchoom/socket/http3/codec/QpackInstructionReader$Companion;
-	public final fun next-VtjQ1oo (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun next-VtjQ1oo$default (Lcom/ditchoom/socket/http3/codec/QpackInstructionReader;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public final fun release ()V
-}
-
-public final class com/ditchoom/socket/http3/codec/QpackInstructionReader$Companion {
-	public final fun decoder (Lcom/ditchoom/buffer/flow/ByteStream;Lcom/ditchoom/buffer/pool/BufferPool;)Lcom/ditchoom/socket/http3/codec/QpackInstructionReader;
-	public final fun decoder (Lcom/ditchoom/buffer/flow/ByteStream;Lcom/ditchoom/buffer/stream/StreamProcessor;)Lcom/ditchoom/socket/http3/codec/QpackInstructionReader;
-	public final fun encoder (Lcom/ditchoom/buffer/flow/ByteStream;Lcom/ditchoom/buffer/pool/BufferPool;)Lcom/ditchoom/socket/http3/codec/QpackInstructionReader;
-	public final fun encoder (Lcom/ditchoom/buffer/flow/ByteStream;Lcom/ditchoom/buffer/stream/StreamProcessor;Lcom/ditchoom/buffer/pool/BufferPool;)Lcom/ditchoom/socket/http3/codec/QpackInstructionReader;
 }
 
 public final class com/ditchoom/socket/http3/codec/QpackPrefix {

@@ -1,25 +1,30 @@
 package com.ditchoom.socket.http3
 
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.socket.http3.codec.CapsuleParse
+import com.ditchoom.socket.http3.codec.Http3FrameHead
+import com.ditchoom.socket.http3.codec.Http3FrameHeadValue
 import com.ditchoom.socket.http3.codec.Http3FrameType
 import com.ditchoom.socket.http3.codec.Http3StreamException
 import com.ditchoom.socket.http3.codec.Http3Violation
 import com.ditchoom.socket.http3.codec.VarIntCodec
 import com.ditchoom.socket.http3.codec.WebTransportWire
+import com.ditchoom.socket.quic.QuicFrameFailure
 import com.ditchoom.socket.quic.QuicReceiveStream
-import com.ditchoom.socket.quic.ReadAtLeast
 import com.ditchoom.socket.quic.ScopedRead
+import com.ditchoom.socket.quic.getOrElse
+import com.ditchoom.socket.quic.readKeeping
+import com.ditchoom.socket.quic.receive
 
 /**
- * Reads a session's CONNECT stream after the 2xx: HTTP/3 frames, whose DATA payloads carry RFC 9297 capsules. Reads
- * the core stream itself, so a reset answers the peer's code. Memory follows the capsules this side acts on, never a
- * length the peer declares: WT_CLOSE_SESSION is at most 1028 bytes of value, and every other capsule, and every unknown
- * frame, is skipped as it arrives. One coroutine reads; [release] returns what it holds.
+ * Reads a session's CONNECT stream after the 2xx: HTTP/3 frames, whose DATA payloads carry RFC 9297 capsules. A frame's
+ * head is received on its own and its payload read in the pieces it arrives in, off the core stream itself, so a reset
+ * answers the peer's code. Memory follows the capsules this side acts on, never a length the peer declares:
+ * WT_CLOSE_SESSION is at most 1028 bytes of value, and every other capsule, and every unknown frame, is skipped as it
+ * arrives. One coroutine reads; [release] returns what it holds.
  */
 internal class ConnectStreamReader(
     private val receive: QuicReceiveStream,
@@ -29,24 +34,29 @@ internal class ConnectStreamReader(
     private var frame: Framing = Framing.Header
     private var capsule: Capsuling = Capsuling.Header
 
-    /** Bytes lent and handed back unread: after a capsule this side acts on, or a header not yet whole. */
-    private var kept = 0
-
-    /** What the next read must lend: more than a partial header kept, or anything. */
-    private var nextRead: ReadAtLeast = ReadAtLeast.Any
+    /** Bytes that arrived after the last DATA piece in the read that brought it: after a capsule this side acts on. */
+    private var after = 0
 
     /** Reads until a capsule this side acts on, or the session's end. */
     suspend fun next(): ConnectRead {
         while (true) {
             when (val parsed = nextCapsule()) {
-                Parsed.NeedMore -> Unit
+                Parsed.NeedMore -> after = 0
                 is Parsed.Read -> return parsed.read
             }
-            val lent = receive.readNextKeeping(ReadPolicy.UntilClosed, nextRead)
-            if (lent !is ReadBuffer) return ended(lent as ScopedRead.NoData)
-            when (val framed = frames(lent)) {
-                Parsed.NeedMore -> Unit
-                is Parsed.Read -> return framed.read
+            when (val at = frame) {
+                Framing.Header -> {
+                    val head =
+                        receive
+                            .receive(Http3FrameHead, Http3FrameHead, MAX_HEAD_BYTES, ReadPolicy.UntilClosed) { it }
+                            .getOrElse { return ended(it) }
+                    when (val next = framingFor(head)) {
+                        is Framed.Next -> frame = next.framing
+                        is Framed.Refused -> return violated(next.violation)
+                    }
+                }
+                is Framing.Data, is Framing.Skip ->
+                    receive.readKeeping(ReadPolicy.UntilClosed) { lent -> payload(at, lent) }.getOrElse { return ended(it) }
             }
         }
     }
@@ -54,20 +64,56 @@ internal class ConnectStreamReader(
     /** Gives back every byte held. */
     fun release() = capsules.release()
 
+    // A piece of the frame's payload from [lent]: DATA joins [capsules], an unknown frame's is skipped. What follows the
+    // piece stays with the stream.
+    private fun payload(
+        at: Framing,
+        lent: ReadBuffer,
+    ) {
+        when (at) {
+            is Framing.Data -> {
+                val piece = minOf(at.left, lent.remaining().toLong()).toInt()
+                val copy = pool.allocate(piece)
+                val limit = lent.limit()
+                lent.setLimit(lent.position() + piece)
+                copy.write(lent)
+                lent.setLimit(limit)
+                copy.resetForRead()
+                capsules.append(copy)
+                frame = if (piece.toLong() == at.left) Framing.Header else Framing.Data(at.left - piece, at.seen + piece)
+            }
+            is Framing.Skip -> {
+                val piece = minOf(at.left, lent.remaining().toLong()).toInt()
+                lent.position(lent.position() + piece)
+                frame = if (piece.toLong() == at.left) Framing.Header else Framing.Skip(at.left - piece, at.seen + piece)
+            }
+            Framing.Header -> Unit
+        }
+        after = lent.remaining()
+    }
+
     private fun ended(why: ScopedRead.NoData): ConnectRead =
         when (why) {
             ScopedRead.End.PeerFinished -> finished()
             is ScopedRead.End.PeerReset -> ConnectRead.Over(WebTransportSessionEnd.AbortedByPeer(why.code))
             is ScopedRead.End.ConnectionEnded -> ConnectRead.Over(WebTransportSessionEnd.ConnectionEnded(why.end))
-            // Neither answers a plain read under ReadPolicy.UntilClosed; were one to, the stream's framing is broken.
-            ScopedRead.DeadlinePassed, is ScopedRead.Broken -> violated(WebTransportViolation.Framing(Http3Violation.MalformedFrame()))
+            is ScopedRead.Broken ->
+                when (val failure = why.failure) {
+                    // The peer's FIN inside a frame's head.
+                    is QuicFrameFailure.Truncated ->
+                        violated(WebTransportViolation.Framing(Http3Violation.FrameTruncatedAtEnd(failure.heldBytes.toInt())))
+                    is QuicFrameFailure.Oversized, is QuicFrameFailure.Unsized, is QuicFrameFailure.Rejected, QuicFrameFailure.Unframed ->
+                        violated(WebTransportViolation.Framing(Http3Violation.MalformedFrame()))
+                }
+            // A read under ReadPolicy.UntilClosed never passes its deadline; were one to, the stream's framing is broken.
+            ScopedRead.DeadlinePassed -> violated(WebTransportViolation.Framing(Http3Violation.MalformedFrame()))
         }
 
     // The peer's FIN: clean between capsules; inside a frame or a capsule, the stream was cut short.
     private fun finished(): ConnectRead {
         val inFrame =
             when (val at = frame) {
-                Framing.Header -> kept.toLong()
+                Framing.Header -> 0L
                 is Framing.Data -> at.seen
                 is Framing.Skip -> at.seen
             }
@@ -84,69 +130,13 @@ internal class ConnectStreamReader(
         return ConnectRead.Over(WebTransportSessionEnd.ByPeer(WebTransportClose.Clean))
     }
 
-    // Walks the frames in [lent]: DATA payloads join [capsules], unknown frames are skipped, a partial header is kept.
-    // A capsule this side acts on stops the walk, the rest kept for the next read, so what follows it is seen in order.
-    private fun frames(lent: ReadBuffer): Parsed {
-        kept = 0
-        nextRead = ReadAtLeast.Any
-        while (lent.remaining() > 0) {
-            when (val at = frame) {
-                Framing.Header -> {
-                    val start = lent.position()
-                    val headerBytes = headerLength(lent)
-                    if (headerBytes == 0) {
-                        kept = lent.remaining()
-                        nextRead = ReadAtLeast.moreThan(kept)
-                        break
-                    }
-                    val type = VarIntCodec.decode(lent, DecodeContext.Empty)
-                    val length = VarIntCodec.decode(lent, DecodeContext.Empty)
-                    when (val next = framingFor(type, length, (lent.position() - start).toLong())) {
-                        is Framed.Next -> frame = next.framing
-                        is Framed.Refused -> {
-                            receive.readKept(lent)
-                            return Parsed.Read(violated(next.violation))
-                        }
-                    }
-                }
-                is Framing.Data -> {
-                    val piece = minOf(at.left, lent.remaining().toLong()).toInt()
-                    val copy = pool.allocate(piece)
-                    val limit = lent.limit()
-                    lent.setLimit(lent.position() + piece)
-                    copy.write(lent)
-                    lent.setLimit(limit)
-                    copy.resetForRead()
-                    capsules.append(copy)
-                    frame = if (piece.toLong() == at.left) Framing.Header else Framing.Data(at.left - piece, at.seen + piece)
-                    kept = lent.remaining()
-                    when (val parsed = nextCapsule()) {
-                        Parsed.NeedMore -> kept = 0
-                        is Parsed.Read -> {
-                            receive.readKept(lent)
-                            return parsed
-                        }
-                    }
-                }
-                is Framing.Skip -> {
-                    val piece = minOf(at.left, lent.remaining().toLong()).toInt()
-                    lent.position(lent.position() + piece)
-                    frame = if (piece.toLong() == at.left) Framing.Header else Framing.Skip(at.left - piece, at.seen + piece)
-                }
-            }
-        }
-        receive.readKept(lent)
-        return Parsed.NeedMore
-    }
-
     // What follows a frame header of [type] and [length]: DATA carries capsules; a frame HTTP/3 defines has no place
     // here; an unknown one is skipped (RFC 9114 §9), except an HTTP/2 type, and WT_STREAM, which only opens a stream.
-    private fun framingFor(
-        type: Long,
-        length: Long,
-        headerBytes: Long,
-    ): Framed =
-        when {
+    private fun framingFor(head: Http3FrameHeadValue): Framed {
+        val type = head.type
+        val length = head.length
+        val headerBytes = head.headerBytes.toLong()
+        return when {
             type == Http3FrameType.DATA ->
                 Framed.Next(if (length == 0L) Framing.Header else Framing.Data(length, headerBytes))
             type in DEFINED_ELSEWHERE || type == WebTransportWire.WT_BIDI_STREAM_SIGNAL ->
@@ -155,6 +145,7 @@ internal class ConnectStreamReader(
                 Framed.Refused(WebTransportViolation.Framing(Http3Violation.ReservedHttp2Frame(type)))
             else -> Framed.Next(if (length == 0L) Framing.Header else Framing.Skip(length, headerBytes))
         }
+    }
 
     // The next capsule this side acts on, skipping the rest as their bytes arrive.
     private fun nextCapsule(): Parsed {
@@ -207,7 +198,7 @@ internal class ConnectStreamReader(
                 return Parsed.Read(violated(WebTransportViolation.ReasonNotUtf8))
             }
         // What arrived after the capsule, of the bytes read so far; the owner stops reading once the session has ended.
-        if (capsules.available() > 0 || kept > 0 || frame != Framing.Header) {
+        if (capsules.available() > 0 || after > 0 || frame != Framing.Header) {
             return Parsed.Read(violated(WebTransportViolation.BytesAfterClose))
         }
         val close = (WebTransportClose.of(info.code.toUInt(), info.reason) as WebTransportCloseOf.Made).close
@@ -230,15 +221,6 @@ internal class ConnectStreamReader(
         var value = (capsules.peekByte(offset).toLong() and 0x3F)
         for (i in 1 until bytes) value = (value shl 8) or (capsules.peekByte(offset + i).toLong() and 0xFF)
         return value
-    }
-
-    // The length of the whole frame header at [lent]'s position, or 0 when it is not whole there.
-    private fun headerLength(lent: ReadBuffer): Int {
-        val start = lent.position()
-        val typeBytes = VarIntCodec.lengthFromPrefix(lent[start].toInt() and 0xFF)
-        if (lent.remaining() <= typeBytes) return 0
-        val header = typeBytes + VarIntCodec.lengthFromPrefix(lent[start + typeBytes].toInt() and 0xFF)
-        return if (lent.remaining() >= header) header else 0
     }
 
     /** Where the frame walk is: at a header, inside a DATA payload, or inside a frame being skipped. */
@@ -290,6 +272,9 @@ internal class ConnectStreamReader(
 
     private companion object {
         const val CLOSE_CODE_BYTES = 4L
+
+        /** A frame head: two QUIC varints of at most eight bytes each. */
+        const val MAX_HEAD_BYTES = 16
 
         /** Frame types HTTP/3 defines that a request stream never carries once its head is read. */
         val DEFINED_ELSEWHERE =

@@ -1,7 +1,6 @@
 package com.ditchoom.socket.http3
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
@@ -14,7 +13,6 @@ import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
-import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.socket.http3.codec.Http3ErrorCode
 import com.ditchoom.socket.http3.codec.Http3Frame
 import com.ditchoom.socket.http3.codec.Http3FrameCodec
@@ -98,10 +96,7 @@ class Http3ConformanceCorpusTests {
     }
 
     private fun frameReaderOf(vararg streamBytes: Int): Http3StreamReader =
-        Http3StreamReader(
-            ScriptedByteStream(listOf(dataChunk(streamBytes.toList()), ReadResult.End)),
-            StreamProcessor.create(pool(), ByteOrder.BIG_ENDIAN),
-        )
+        frameReaderOver(ScriptedByteStream(listOf(dataChunk(streamBytes.toList()), ReadResult.End)))
 
     // =====================================================================================
     // A. SETTINGS validation (RFC 9114 §7.2.4.1) — H3_SETTINGS_ERROR, GREASE/unknown ignored.
@@ -249,7 +244,7 @@ class Http3ConformanceCorpusTests {
         recordedTest {
             // A peer reset of a QPACK encoder stream (a critical stream) is fatal (§4.2).
             val reader =
-                QpackInstructionReader.encoder(
+                encoderInstructionsOver(
                     ScriptedByteStream(listOf(dataChunk(listOf(0x3F, 0xFF)), ReadResult.Reset)),
                     pool(),
                 )
@@ -263,7 +258,7 @@ class Http3ConformanceCorpusTests {
             // An encoder-stream Insert With Literal Name (opcode 0x60|H|len) declaring a 5-byte name but
             // ending mid-name at FIN: the instruction never completes ⇒ QPACK_ENCODER_STREAM_ERROR.
             val reader =
-                QpackInstructionReader.encoder(
+                encoderInstructionsOver(
                     ScriptedByteStream(listOf(dataChunk(listOf(0x45, 0x41, 0x42)), ReadResult.End)),
                     pool(),
                 )
@@ -277,9 +272,8 @@ class Http3ConformanceCorpusTests {
             // A decoder-stream Insert Count Increment (opcode 0x00, prefix 6) with an over-long varint
             // continuation that never terminates before FIN ⇒ QPACK_DECODER_STREAM_ERROR.
             val reader =
-                QpackInstructionReader.decoder(
+                decoderInstructionsOver(
                     ScriptedByteStream(listOf(dataChunk(listOf(0x3F, 0xFF, 0xFF)), ReadResult.End)),
-                    pool(),
                 )
             val e = assertFailsWith<Http3StreamException> { while (reader.next() != null) Unit }
             assertEquals(Http3ErrorCode.QPACK_DECODER_STREAM_ERROR, e.errorCode)
@@ -319,7 +313,7 @@ class Http3ConformanceCorpusTests {
             // that overflows the name length past Int — the peekLength under-read once leaked a raw
             // BufferUnderflowException. Must be QPACK_ENCODER_STREAM_ERROR. (Fuzz seed 0x7730100003.)
             val reader =
-                QpackInstructionReader.encoder(
+                encoderInstructionsOver(
                     ScriptedByteStream(listOf(dataChunk(listOf(0x5F, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF)), ReadResult.End)),
                     pool(),
                 )

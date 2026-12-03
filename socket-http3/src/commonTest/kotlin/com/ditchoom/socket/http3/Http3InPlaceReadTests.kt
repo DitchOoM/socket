@@ -22,7 +22,7 @@ import com.ditchoom.socket.http3.codec.Http3SettingId
 import com.ditchoom.socket.http3.codec.Http3StreamException
 import com.ditchoom.socket.http3.codec.Http3StreamReader
 import com.ditchoom.socket.http3.codec.Http3Violation
-import com.ditchoom.socket.http3.codec.PeerResetCode
+import com.ditchoom.socket.http3.codec.QpackInstructionReader
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicError
@@ -140,6 +140,15 @@ class Http3InPlaceReadTests {
         }
 
     @Test
+    fun aPeerResetOfAQpackStreamReachesTheCallerWithThePeersCode() =
+        recordedTest {
+            val stream = H3Stream.incoming(FakeReceive(2, ResetPeer(emptyList(), PEER_CODE)), pool, TransportConfig())
+            val reader = QpackInstructionReader.encoder(stream, pool)
+            val reset = assertFailsWith<Http3StreamException> { reader.next() }
+            assertEquals(Http3Violation.QpackStreamReset(QuicAppErrorCode(PEER_CODE)), reset.violation)
+        }
+
+    @Test
     fun aFrameTheConnectionHeldInPiecesAtItsEndIsStillRead() =
         recordedTest {
             val settings = settingsBytes()
@@ -239,6 +248,7 @@ class Http3InPlaceReadTests {
     ) : QuicReceiveStream {
         private val held = ArrayDeque(pieces.map { bufferOf(it) })
         private var kept: List<ReadBuffer> = emptyList()
+        private var framed: List<ReadBuffer> = emptyList()
         private val end = ScopedRead.End.ConnectionEnded(QuicConnectionEnd.ByPeerTransport(QuicError.NoError))
         override val id = QuicStreamId(3)
         override val readPolicy: ReadPolicy = ReadPolicy.Bounded(15.seconds)
@@ -265,14 +275,34 @@ class Http3InPlaceReadTests {
             if (bytes.remaining() > 0) kept = listOf(bytes)
         }
 
+        // A frame in a piece is received; one cut across pieces is the end, the piece kept, as the core answers it.
         override suspend fun receiveNext(
             decoder: Decoder<*>,
             framing: FrameDetector,
             maxFrameBytes: Int,
             policy: ReadPolicy,
-        ): Any = throw UnsupportedOperationException()
+        ): Any {
+            val next = readNextKeeping(policy, ReadAtLeast.Any) as? ReadBuffer ?: return end
+            return when (val frame = frameAt(next, decoder, framing, maxFrameBytes)) {
+                is HeldFrame.Whole -> {
+                    framed = listOf(next)
+                    frame.value
+                }
+                is HeldFrame.Partial -> {
+                    kept = listOf(next)
+                    end
+                }
+                is HeldFrame.Refused -> {
+                    kept = listOf(next)
+                    ScopedRead.Broken(frame.failure)
+                }
+            }
+        }
 
-        override fun receiveDone() = Unit
+        override fun receiveDone() {
+            framed.forEach { readKept(it) }
+            framed = emptyList()
+        }
 
         override fun stop(code: QuicAppErrorCode) {}
 
@@ -282,7 +312,7 @@ class Http3InPlaceReadTests {
     private companion object {
         const val PEER_CODE = 0x10cL
 
-        fun peerReset() = Http3Violation.StreamResetByPeer(PeerResetCode.Carried(PEER_CODE))
+        fun peerReset() = Http3Violation.StreamResetByPeer(QuicAppErrorCode(PEER_CODE))
 
         val pool = BufferPool(threadingMode = ThreadingMode.MultiThreaded, factory = BufferFactory.Default)
 
