@@ -25,6 +25,9 @@ internal interface SendOutbox : RoomSource {
     /** The stream's one-sender gate: the sender waits on it, and the queue wakes it. */
     val gate: SenderGate
 
+    /** The queue's state now, in words: read for a failure's report only, never on a send. */
+    fun report(): String
+
     /**
      * Copies what fits of [bytes] into the queue's own memory, moving their position past the bytes taken and never
      * writing their limit: the one place a caller's bytes are copied in. With [WriteEnd.Finish] and all of them taken,

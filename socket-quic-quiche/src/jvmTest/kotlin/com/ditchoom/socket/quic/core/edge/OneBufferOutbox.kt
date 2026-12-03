@@ -145,6 +145,8 @@ internal class OneBufferOutbox(
 
     override fun isOpen(): Boolean = state.load() is OutboxState.Open
 
+    override fun report(): String = "one-buffer outbox ${state.load()}"
+
     override fun listen(room: RoomListener) = listener.store(room)
 
     private fun schedule() {

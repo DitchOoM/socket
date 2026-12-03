@@ -164,8 +164,7 @@ internal class StreamOutbox(
 
     override fun isOpen(): Boolean = state.load() is OutboxState.Open
 
-    /** The queue's state now, read for a failure's report only. */
-    internal fun report(): String =
+    override fun report(): String =
         "outbox ${reportOf(
             state.load(),
         )}, sender ${reportOf(gate.now())}, feed ${if (scheduled.load() == OUTBOX_SCHEDULED) "scheduled" else "idle"}; " +
