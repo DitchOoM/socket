@@ -110,12 +110,16 @@ sealed interface StandbyLinkChange {
  * connection's send queue, or answers why not. A datagram is never retransmitted.
  */
 interface QuicDatagramSender {
-    /** Queues [payload]'s remaining bytes as one datagram; [payload] is the caller's again, unmoved, when this returns. */
+    /**
+     * Queues [payload]'s remaining bytes as one datagram. [payload] is read and never moved, so one buffer may be sent by
+     * several threads at once.
+     */
     fun send(payload: ReadBuffer): DatagramSend
 
     /**
      * Queues [prefix]'s remaining bytes then [payload]'s as one datagram, joined in the one copy into the queue; a
-     * [DatagramSend.NotSent.TooLarge] reports the room left for [payload].
+     * [DatagramSend.NotSent.TooLarge] reports the room left for [payload]. Neither is ever moved, so one prefix or payload
+     * may be sent by several threads at once.
      */
     fun send(
         prefix: ReadBuffer,

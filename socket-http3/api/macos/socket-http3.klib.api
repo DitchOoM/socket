@@ -1762,6 +1762,8 @@ final object com.ditchoom.socket.http3.codec/Http3ErrorCode { // com.ditchoom.so
         final fun <get-CLOSED_CRITICAL_STREAM>(): kotlin/Long // com.ditchoom.socket.http3.codec/Http3ErrorCode.CLOSED_CRITICAL_STREAM.<get-CLOSED_CRITICAL_STREAM>|<get-CLOSED_CRITICAL_STREAM>(){}[0]
     final const val CONNECT_ERROR // com.ditchoom.socket.http3.codec/Http3ErrorCode.CONNECT_ERROR|{}CONNECT_ERROR[0]
         final fun <get-CONNECT_ERROR>(): kotlin/Long // com.ditchoom.socket.http3.codec/Http3ErrorCode.CONNECT_ERROR.<get-CONNECT_ERROR>|<get-CONNECT_ERROR>(){}[0]
+    final const val DATAGRAM_ERROR // com.ditchoom.socket.http3.codec/Http3ErrorCode.DATAGRAM_ERROR|{}DATAGRAM_ERROR[0]
+        final fun <get-DATAGRAM_ERROR>(): kotlin/Long // com.ditchoom.socket.http3.codec/Http3ErrorCode.DATAGRAM_ERROR.<get-DATAGRAM_ERROR>|<get-DATAGRAM_ERROR>(){}[0]
     final const val EXCESSIVE_LOAD // com.ditchoom.socket.http3.codec/Http3ErrorCode.EXCESSIVE_LOAD|{}EXCESSIVE_LOAD[0]
         final fun <get-EXCESSIVE_LOAD>(): kotlin/Long // com.ditchoom.socket.http3.codec/Http3ErrorCode.EXCESSIVE_LOAD.<get-EXCESSIVE_LOAD>|<get-EXCESSIVE_LOAD>(){}[0]
     final const val FRAME_ERROR // com.ditchoom.socket.http3.codec/Http3ErrorCode.FRAME_ERROR|{}FRAME_ERROR[0]
