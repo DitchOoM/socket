@@ -238,7 +238,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
         with:
-          distribution: 'zulu'
+          distribution: 'temurin'
           java-version: '21'
       # Setup that needs no artifact of this run goes before the wait, so it overlaps the natives build.
       - name: quic-go's interop endpoints

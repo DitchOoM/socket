@@ -38,7 +38,7 @@ jobs:
       - name: Setup JDK
         uses: actions/setup-java@v6
         with:
-          distribution: 'zulu'
+          distribution: 'temurin'
           java-version: '21'
 
       # cache-disabled, plus an explicit read-only restore below.

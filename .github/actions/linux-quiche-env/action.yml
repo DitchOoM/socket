@@ -82,7 +82,7 @@ runs:
       if: inputs.test-launcher-jdk == ''
       uses: actions/setup-java@v5
       with:
-        distribution: 'zulu'
+        distribution: 'temurin'
         java-version: '21'
 
     # Install the test-launcher JDK and 21. The build/toolchain runs on 21 (the last entry
@@ -103,7 +103,7 @@ runs:
       if: inputs.test-launcher-jdk != ''
       uses: actions/setup-java@v5
       with:
-        distribution: 'zulu'
+        distribution: 'temurin'
         java-version: |
           ${{ inputs.test-launcher-jdk }}
           21

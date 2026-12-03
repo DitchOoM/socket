@@ -122,7 +122,7 @@ jobs:
       - name: Set up JDK 21
         uses: actions/setup-java@v6
         with:
-          distribution: 'zulu'
+          distribution: 'temurin'
           java-version: '21'
 
       # accept-android-sdk-licenses is DISABLED here on purpose. The action's
@@ -2182,7 +2182,7 @@ jobs:
         id: jdk25
         uses: actions/setup-java@v6
         with:
-          distribution: 'zulu'
+          distribution: 'temurin'
           java-version: '25'
 
       - name: Link-check multi-release tiers against JDK 25
@@ -3029,7 +3029,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
         with:
-          distribution: 'zulu'
+          distribution: 'temurin'
           java-version: '21'
       - uses: dtolnay/rust-toolchain@stable
       - name: Install the native toolchain
