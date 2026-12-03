@@ -8,6 +8,7 @@ import com.ditchoom.socket.quic.core.stream.SendRefusal
 import com.ditchoom.socket.quic.core.udp.Thrown
 import com.ditchoom.socket.udp.DatagramSendError
 import com.ditchoom.socket.udp.DatagramSendException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Runnable
 
 /**
@@ -65,6 +66,21 @@ internal fun poolContained(code: Runnable): Caught =
         Caught.Clean
     } catch (failure: Throwable) {
         Caught.Threw(Thrown(failure))
+    }
+
+/**
+ * Runs [body], a caller's wait while it still holds something it must give back: a cancellation out of [body] runs
+ * [released] first, so what the caller held goes back exactly once, and then leaves as it came.
+ */
+internal inline fun <R> releasedIfCancelled(
+    released: () -> Unit,
+    body: () -> R,
+): R =
+    try {
+        body()
+    } catch (cancelled: CancellationException) {
+        released()
+        rethrown(cancelled)
     }
 
 /** Runs [body], which is the caller's own code (a codec); what it throws is turned into the answer by [failed]. */

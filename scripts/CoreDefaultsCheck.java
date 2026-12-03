@@ -460,6 +460,8 @@ public class CoreDefaultsCheck {
         SEAMS.put("FeedTimer", "edge");
         // Who has a stream's read buffer: its moves, which a test drives in a chosen order and under a model checker.
         SEAMS.put("ReadHoldCell", "edge");
+        // A stream's send queue of chunks, which the outbox extends and a model checker drives with model chunks.
+        SEAMS.put("SendChunks", "edge");
     }
 
     /** Value classes that live outside core (QuicheHandles.kt, StreamRecvStep.kt, DeadlineQueue.kt). */
