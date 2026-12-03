@@ -1,6 +1,8 @@
 package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteOrder
+import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
@@ -65,7 +67,26 @@ class FrameScratchOverflowTests {
         scratch.freeStorage()
     }
 
+    @Test
+    fun theBoundHoldsWhenTheFactoryGivesMoreCapacityThanAsked() {
+        val scratch = FrameScratch(Roomier(BufferFactory.network()), BOUND)
+        assertEquals(Encoded.Done, scratch.encode(Filling(BOUND), 1, EncodeContext.Empty))
+        assertEquals(Encoded.TooLarge, scratch.encode(Filling(BOUND + 1), 1, EncodeContext.Empty))
+        scratch.freeStorage()
+    }
+
+    /** A factory whose buffers are larger than asked for, as an allocator that rounds sizes up gives. */
+    private class Roomier(
+        private val real: BufferFactory,
+    ) : BufferFactory by real {
+        override fun allocate(
+            size: Int,
+            byteOrder: ByteOrder,
+        ): PlatformBuffer = real.allocate(size + EXTRA, byteOrder)
+    }
+
     private companion object {
         const val BOUND = 4_096
+        const val EXTRA = 512
     }
 }
