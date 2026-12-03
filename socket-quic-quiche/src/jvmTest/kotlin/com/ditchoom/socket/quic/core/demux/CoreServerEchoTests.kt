@@ -23,6 +23,8 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 /** The JVM-only rows of the core client against the core server: 1,024 connections and a wildcard server. */
 class CoreServerEchoTests {
@@ -36,71 +38,7 @@ class CoreServerEchoTests {
     fun closeLoops() = loops.close()
 
     @Test
-    fun aThousandAndTwentyFourConcurrentConnectionsEchoOnOneServerLoop() = concurrentEchoes(1_024)
-
-    private fun concurrentEchoes(connections: Int) =
-        recordedBlocking {
-            withCoreEchoServer(ServerConfig(admission = AdmissionBounds(perPass = 256, inProgress = 2_048))) { server ->
-                val connectedAfter = ConcurrentLinkedQueue<Long>()
-                val scheduled = LoopScheduling.snapshot()
-                val process = LoopScheduling.snapshotAll()
-                val collected = LoopScheduling.gcStats()
-                val clockBefore = LoopScheduling.clockReport()
-                val started = System.nanoTime()
-                try {
-                    val echoed =
-                        (0 until connections)
-                            .map { n ->
-                                // Default: a client only suspends, and IO would wake a worker per client.
-                                async(Dispatchers.Default) {
-                                    val client = connectCore(server.port, loops = loops)
-                                    connectedAfter.add((System.nanoTime() - started) / NANOS_PER_MILLI)
-                                    try {
-                                        val payload = Random(n).nextBytes(1_024)
-                                        payload to echoOver(client.connection.openStream(), payload)
-                                    } finally {
-                                        client.connection.close(QuicError.NoError)
-                                    }
-                                }
-                            }.awaitAll()
-                    echoed.forEachIndexed { n, (sent, back) -> assertContentEquals(sent, back, "connection $n") }
-                    assertEquals(connections.toLong(), server.counts.accepted)
-                    // Passing runs too, so the per-connection cost compares across runtimes (CI greps CORE-CPU).
-                    println(
-                        "CORE-CPU $connections echo connections in ${(System.nanoTime() - started) / NANOS_PER_MILLI} ms: " +
-                            "${LoopScheduling.cpuPerConnection(process, connections)}; " +
-                            "clock before: $clockBefore, after: ${LoopScheduling.clockReport()}; " +
-                            "${LoopScheduling.gcSince(collected)}; server socket ${server.socket.buffers.receiveBytes} B " +
-                            "receive buffer, drops=${server.socket.drops()}, " +
-                            "${server.loop.counts.datagramsIn} in over ${server.loop.counts.passes} passes; " +
-                            "server loop ${timing(server.loop.counts)}; loops ${LoopScheduling.since(scheduled)}",
-                    )
-                } catch (failed: Throwable) {
-                    // What the server and its socket saw, so the next occurrence names where the handshakes went.
-                    val times = connectedAfter.sorted()
-                    val counts = server.counts
-                    val clientLoops = loops.countsOfStarted().joinToString { timing(it) }
-                    throw AssertionError(
-                        "$connections connections, ${times.size} connected after ${times.lastOrNull()} ms (median ${times.getOrNull(
-                            times.size / 2,
-                        )}): " +
-                            "accepted=${counts.accepted} routed=${counts.routed} droppedAdmission=${counts.droppedAdmission} " +
-                            "droppedUnknown=${counts.droppedUnknown} loopPasses=${server.loop.counts.passes} " +
-                            "datagramsIn=${server.loop.counts.datagramsIn} datagramsOut=${server.loop.counts.datagramsOut} " +
-                            "receiveFailures=${server.loop.counts.receiveFailures} sendRefusals=${server.loop.counts.sendRefusals} " +
-                            "socket=${server.socket.buffers.receiveBytes} B receive buffer, drops=${server.socket.drops()}; " +
-                            "heap ${heapMebibytes()}; " +
-                            "server loop ${timing(server.loop.counts)}; client loops $clientLoops; " +
-                            "scheduling ${LoopScheduling.since(scheduled)}; " +
-                            "process ${LoopScheduling.cpuPerConnection(process, connections)}; " +
-                            "clock before: $clockBefore, after: ${LoopScheduling.clockReport()}; " +
-                            "${LoopScheduling.gcSince(collected)}; " +
-                            "a route probe (open, bind, connect, close) takes ${probeMillis(server.port)} ms on this machine",
-                        failed,
-                    )
-                }
-            }
-        }
+    fun aThousandAndTwentyFourConcurrentConnectionsEchoOnOneServerLoop() = echoHerd(1_024, loops)
 
     @Test
     fun aWildcardServerAnswersIPv4AndIPv6Clients() =
@@ -120,41 +58,134 @@ class CoreServerEchoTests {
             }
         }
 
-    /**
-     * What one route probe costs here, in milliseconds: every client connection takes the process-wide probe gate, so
-     * this is the pace the connections of a herd start at, at best.
-     */
-    private fun probeMillis(port: Int): Double {
-        val probes = 20
-        val began = System.nanoTime()
-        repeat(probes) {
-            DatagramChannel.open().use { probe ->
-                probe.bind(InetSocketAddress("0.0.0.0", 0))
-                probe.connect(InetSocketAddress("127.0.0.1", port))
-                probe.localAddress
-            }
-        }
-        return (System.nanoTime() - began) / probes / NANOS_PER_MILLI.toDouble()
-    }
-
-    /** The Java heap in use against its limit: an allocation at the limit waits for a collection, which stalls a loop. */
-    private fun heapMebibytes(): String {
-        val runtime = Runtime.getRuntime()
-        return "${(runtime.totalMemory() - runtime.freeMemory()) shr 20} of ${runtime.maxMemory() shr 20} MiB"
-    }
-
-    /** How a loop spent its time: passes against waits, and its longest pass. */
-    private fun timing(counts: LoopCounts): String =
-        "[${counts.passes} passes took ${counts.passNanos / NANOS_PER_MILLI} ms, " +
-            "longest ${counts.longestPassNanos / NANOS_PER_MILLI} ms; " +
-            "${counts.waits} waits took ${counts.waitNanos / NANOS_PER_MILLI} ms; ${counts.datagramsIn} in, ${counts.datagramsOut} out]"
-
-    private companion object {
-        const val NANOS_PER_MILLI = 1_000_000L
-    }
-
     private fun hasIPv6Loopback(): Boolean =
         runCatching {
             DatagramChannel.open(StandardProtocolFamily.INET6).use { it.bind(InetSocketAddress("::1", 0)) }
         }.isSuccess
 }
+
+/**
+ * [connections] clients on [loops] connect at once to one server loop and each echoes 1 KiB on a stream of its own; every
+ * setup first spends [setupCost] on the setup lane, as a slower host would. Every echo must come back, every connection
+ * must be accepted and no Initial dropped; a failure names where the handshakes went.
+ */
+internal fun echoHerd(
+    connections: Int,
+    loops: LoopSet,
+    setupCost: Duration = Duration.ZERO,
+) = recordedBlocking {
+    withCoreEchoServer(ServerConfig(admission = AdmissionBounds(perPass = 256, inProgress = 2_048))) { server ->
+        val connectedAfter = ConcurrentLinkedQueue<Long>()
+        val scheduled = LoopScheduling.snapshot()
+        val process = LoopScheduling.snapshotAll()
+        val collected = LoopScheduling.gcStats()
+        val clockBefore = LoopScheduling.clockReport()
+        val started = System.nanoTime()
+        try {
+            val echoed =
+                (0 until connections)
+                    .map { n ->
+                        // Default: a client only suspends, and IO would wake a worker per client.
+                        async(Dispatchers.Default) {
+                            val client =
+                                connectCore(
+                                    server.port,
+                                    loops = loops,
+                                    timeout = HERD_CONNECT,
+                                    routeSource = { route ->
+                                        // On the lane: the setup's share of a slow host's time, then the route.
+                                        Thread.sleep(setupCost.inWholeMilliseconds)
+                                        route.routeSourceAddress()
+                                    },
+                                )
+                            connectedAfter.add((System.nanoTime() - started) / NANOS_PER_MILLI)
+                            try {
+                                val payload = Random(n).nextBytes(1_024)
+                                payload to echoOver(client.connection.openStream(), payload)
+                            } finally {
+                                client.connection.close(QuicError.NoError)
+                            }
+                        }
+                    }.awaitAll()
+            echoed.forEachIndexed { n, (sent, back) -> assertContentEquals(sent, back, "connection $n") }
+            assertEquals(connections.toLong(), server.counts.accepted)
+            assertEquals(0L, server.counts.droppedAdmission, "Initials dropped at the in-progress bound")
+            assertEquals(0L, server.counts.droppedBacklog, "Initials dropped at a full backlog")
+            // Passing runs too, so the per-connection cost compares across runtimes (CI greps CORE-CPU).
+            println(
+                "CORE-CPU $connections echo connections in ${(System.nanoTime() - started) / NANOS_PER_MILLI} ms: " +
+                    "${LoopScheduling.cpuPerConnection(process, connections)}; " +
+                    "clock before: $clockBefore, after: ${LoopScheduling.clockReport()}; " +
+                    "${LoopScheduling.gcSince(collected)}; server socket ${server.socket.buffers.receiveBytes} B " +
+                    "receive buffer, drops=${server.socket.drops()}, " +
+                    "${server.loop.counts.datagramsIn} in over ${server.loop.counts.passes} passes; " +
+                    "server loop ${timing(server.loop.counts)}; loops ${LoopScheduling.since(scheduled)}",
+            )
+        } catch (failed: Throwable) {
+            // What the server and its socket saw, so the next occurrence names where the handshakes went.
+            val times = connectedAfter.sorted()
+            val counts = server.counts
+            val clientLoops = loops.countsOfStarted().joinToString { timing(it) }
+            throw AssertionError(
+                "$connections connections, ${times.size} connected after ${times.lastOrNull()} ms (median ${times.getOrNull(
+                    times.size / 2,
+                )}): " +
+                    "accepted=${counts.accepted} routed=${counts.routed} droppedAdmission=${counts.droppedAdmission} " +
+                    "droppedBacklog=${counts.droppedBacklog} backlogged=${counts.backlogged} " +
+                    "droppedUnknown=${counts.droppedUnknown} loopPasses=${server.loop.counts.passes} " +
+                    "datagramsIn=${server.loop.counts.datagramsIn} datagramsOut=${server.loop.counts.datagramsOut} " +
+                    "receiveFailures=${server.loop.counts.receiveFailures} sendRefusals=${server.loop.counts.sendRefusals} " +
+                    "socket=${server.socket.buffers.receiveBytes} B receive buffer, drops=${server.socket.drops()}; " +
+                    "heap ${heapMebibytes()}; " +
+                    "server loop ${timing(server.loop.counts)}; client loops $clientLoops; " +
+                    "scheduling ${LoopScheduling.since(scheduled)}; " +
+                    "process ${LoopScheduling.cpuPerConnection(process, connections)}; " +
+                    "clock before: $clockBefore, after: ${LoopScheduling.clockReport()}; " +
+                    "${LoopScheduling.gcSince(collected)}; " +
+                    "a route probe (open, bind, connect, close) takes ${probeMillis(server.port)} ms on this machine",
+                failed,
+            )
+        }
+    }
+}
+
+/**
+ * What one route probe costs here, in milliseconds: every client connection takes the process-wide probe gate, so
+ * this is the pace the connections of a herd start at, at best.
+ */
+private fun probeMillis(port: Int): Double {
+    val probes = 20
+    val began = System.nanoTime()
+    repeat(probes) {
+        DatagramChannel.open().use { probe ->
+            probe.bind(InetSocketAddress("0.0.0.0", 0))
+            probe.connect(InetSocketAddress("127.0.0.1", port))
+            probe.localAddress
+        }
+    }
+    return (System.nanoTime() - began) / probes / NANOS_PER_MILLI.toDouble()
+}
+
+/** The Java heap in use against its limit: an allocation at the limit waits for a collection, which stalls a loop. */
+private fun heapMebibytes(): String {
+    val runtime = Runtime.getRuntime()
+    return "${(runtime.totalMemory() - runtime.freeMemory()) shr 20} of ${runtime.maxMemory() shr 20} MiB"
+}
+
+/** How a loop spent its time: passes against waits, and its longest pass. */
+private fun timing(counts: LoopCounts): String =
+    "[${counts.passes} passes took ${counts.passNanos / NANOS_PER_MILLI} ms, " +
+        "longest ${counts.longestPassNanos / NANOS_PER_MILLI} ms; " +
+        "${counts.waits} waits took ${counts.waitNanos / NANOS_PER_MILLI} ms; ${counts.datagramsIn} in, ${counts.datagramsOut} out]"
+
+private const val NANOS_PER_MILLI = 1_000_000L
+
+/**
+ * The bound on each connect of a herd: every one starts at once, so the last one's deadline holds only if the whole herd's
+ * setups and handshakes fit in it. They are CPU-bound: on API 29's two-core x86_64 emulator a connection costs 15 to 19 ms
+ * of process CPU (CORE-CPU of runs 46942921372 and 46954595701), so 1,024 need 7.7 to 9.7 s with both cores saturated, and
+ * a slower host is slower in proportion. In run 47107028123 the host ran every CPU-bound test of the shard 1.3 to 2.1
+ * times slower; the process used 95 % of both cores for 10.2 s and 678 had connected, none lost (no Initial dropped, the
+ * server's loop waiting 15 % of the run), a pace that ends the herd at 15.4 s. Twice that.
+ */
+private val HERD_CONNECT = 30.seconds
