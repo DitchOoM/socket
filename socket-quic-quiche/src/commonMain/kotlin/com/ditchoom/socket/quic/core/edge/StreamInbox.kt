@@ -38,8 +38,7 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  * stream's own send queue makes room (a reply the queue could not take). Until the held bytes are taken, the buffer's
  * room is what the loop reads into, so a receiver that takes nothing holds the peer back.
  *
- * A stream that reads read first starts with what they kept, copied once into the buffer as bytes held for the first
- * call, and with the end they met.
+ * A stream read before starts with what those reads kept, copied once into the buffer, and with the end they met.
  *
  * The loop owns the buffer while no delivery is out, the lane while one is; the hand-offs between them order the two.
  */
