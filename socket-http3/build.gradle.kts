@@ -140,6 +140,8 @@ kotlin {
             implementation(project(":socket-udp"))
             // recordedTest / recordedBlocking dump every coroutine of a failed test through DebugProbes when it is on the classpath.
             implementation(libs.kotlinx.coroutines.debug)
+            // Model checks of the lock-free WebTransport session state, run by `lincheckTest` alone.
+            implementation(libs.lincheck)
         }
         // Android instrumented (on-device) HTTP/3 loopback conformance — the 27-test parity gap vs
         // JVM/Linux/Apple. Android runs the same quiche backing as the JVM; the quiche JNI `.so` merges
@@ -532,5 +534,22 @@ afterEvaluate {
         mainClass.set("com.ditchoom.socket.http3.h3spec.H3SpecServerMain")
         // Default cert paths (testcerts/cert.{crt,key}) resolve relative to the module dir.
         workingDir = projectDir
+    }
+}
+
+// Lincheck model checking runs in its own task, on a JVM with no other agent (see the root build's `lincheckTest`):
+// jvmTest leaves the *Lincheck* classes out, and `lincheckTest` runs them alone.
+val lincheckTest by tasks.registering(org.gradle.api.tasks.testing.Test::class) {
+    description = "Model checks concurrent code with Lincheck (runs on a JVM with no other agents)"
+    group = "verification"
+    val jvmTestTask = tasks.named<org.gradle.api.tasks.testing.Test>("jvmTest")
+    testClassesDirs = files(jvmTestTask.map { it.testClassesDirs })
+    classpath = files(jvmTestTask.map { it.classpath })
+    filter { includeTestsMatching("*Lincheck*") }
+}
+tasks.named<org.gradle.api.tasks.testing.Test>("jvmTest").configure {
+    filter {
+        excludeTestsMatching("*Lincheck*")
+        isFailOnNoMatchingTests = false
     }
 }
