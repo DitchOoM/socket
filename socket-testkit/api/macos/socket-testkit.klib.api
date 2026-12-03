@@ -2172,6 +2172,11 @@ final class com.ditchoom.socket.testkit.flight/ResumeTrailEvents : kotlin.corout
     final object Key : kotlin.coroutines/CoroutineContext.Key<com.ditchoom.socket.testkit.flight/ResumeTrailEvents> // com.ditchoom.socket.testkit.flight/ResumeTrailEvents.Key|null[0]
 }
 
+final class com.ditchoom.socket.testkit.flight/StateNote { // com.ditchoom.socket.testkit.flight/StateNote|null[0]
+    final val name // com.ditchoom.socket.testkit.flight/StateNote.name|{}name[0]
+        final fun <get-name>(): kotlin/String // com.ditchoom.socket.testkit.flight/StateNote.name.<get-name>|<get-name>(){}[0]
+}
+
 final class com.ditchoom.socket.testkit.flight/TestName { // com.ditchoom.socket.testkit.flight/TestName|null[0]
     constructor <init>(kotlin/String, kotlin/String) // com.ditchoom.socket.testkit.flight/TestName.<init>|<init>(kotlin.String;kotlin.String){}[0]
 
@@ -2611,6 +2616,10 @@ final object com.ditchoom.socket.testkit.echo/EchoCorruption { // com.ditchoom.s
 final object com.ditchoom.socket.testkit.fault/FaultScheduleCodec { // com.ditchoom.socket.testkit.fault/FaultScheduleCodec|null[0]
     final fun decode(kotlin/String): com.ditchoom.socket.testkit.fault/FaultSchedule // com.ditchoom.socket.testkit.fault/FaultScheduleCodec.decode|decode(kotlin.String){}[0]
     final fun encode(com.ditchoom.socket.testkit.fault/FaultSchedule): kotlin/String // com.ditchoom.socket.testkit.fault/FaultScheduleCodec.encode|encode(com.ditchoom.socket.testkit.fault.FaultSchedule){}[0]
+}
+
+final object com.ditchoom.socket.testkit.flight/StateNotes { // com.ditchoom.socket.testkit.flight/StateNotes|null[0]
+    final fun add(kotlin/String, kotlin/Function0<kotlin/String>) // com.ditchoom.socket.testkit.flight/StateNotes.add|add(kotlin.String;kotlin.Function0<kotlin.String>){}[0]
 }
 
 final object com.ditchoom.socket.testkit.flight/TestFlights { // com.ditchoom.socket.testkit.flight/TestFlights|null[0]

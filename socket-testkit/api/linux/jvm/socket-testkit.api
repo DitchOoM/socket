@@ -1234,6 +1234,15 @@ public final class com/ditchoom/socket/testkit/flight/ResumeTrailEvents : kotlin
 public final class com/ditchoom/socket/testkit/flight/ResumeTrailEvents$Key : kotlin/coroutines/CoroutineContext$Key {
 }
 
+public final class com/ditchoom/socket/testkit/flight/StateNote {
+	public final fun getName ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/flight/StateNotes {
+	public static final field INSTANCE Lcom/ditchoom/socket/testkit/flight/StateNotes;
+	public final fun add (Ljava/lang/String;Lkotlin/jvm/functions/Function0;)V
+}
+
 public final class com/ditchoom/socket/testkit/flight/TestFlights {
 	public static final field INSTANCE Lcom/ditchoom/socket/testkit/flight/TestFlights;
 	public final fun begin ()V
