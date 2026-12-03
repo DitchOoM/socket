@@ -605,7 +605,7 @@ class QuicAbortCodes(
     val handlerFailed: QuicAppErrorCode = QuicAppErrorCode(0x2L),
     /** A sending direction whose write stopped part way. */
     val writeCut: QuicAppErrorCode = QuicAppErrorCode(0x0L),
-    /** A stream that carried a frame a typed read refused. */
+    /** A stream that carried a frame a receive refused: the receive stops it with this code. */
     val brokenFrame: QuicAppErrorCode = QuicAppErrorCode(0x1L),
     /** A receiving direction its handler returned from before reading it to the end. */
     val leftUnread: QuicAppErrorCode = QuicAppErrorCode(0x0L),
