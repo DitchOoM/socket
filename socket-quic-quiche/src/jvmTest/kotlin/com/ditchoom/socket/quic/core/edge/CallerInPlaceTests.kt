@@ -224,7 +224,7 @@ private class HoldWork : ConnWork() {
 }
 
 /** A main dispatcher, so the caller's work is handed to the loop; it resumes on whichever thread answers. */
-private object MainCaller : MainCoroutineDispatcher() {
+internal object MainCaller : MainCoroutineDispatcher() {
     override val immediate: MainCoroutineDispatcher get() = this
 
     override fun isDispatchNeeded(context: CoroutineContext) = false
