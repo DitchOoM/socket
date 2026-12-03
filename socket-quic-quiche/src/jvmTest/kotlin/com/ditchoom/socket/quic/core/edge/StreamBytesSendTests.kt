@@ -3,6 +3,7 @@ package com.ditchoom.socket.quic.core.edge
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicSendStream
+import com.ditchoom.socket.quic.SendEnd
 import com.ditchoom.socket.quic.StreamSend
 import com.ditchoom.socket.quic.StreamWrite
 import com.ditchoom.socket.quic.core.loop.LoopSet
@@ -11,18 +12,18 @@ import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.readEach
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withTimeout
+import java.io.ByteArrayOutputStream
 import kotlin.test.AfterTest
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.test.fail
 
-/**
- * Pending: what a stream's send owes once it takes bytes whole. Run by `pendingTest`, not
- * the gate. `trySend(bytes)` takes all or none and `write` never moves the caller's buffer (A3).
- */
-class PendingStreamValueTests {
+/** Bytes sent on a stream are read in place: `trySend(bytes)` takes all of them or none, and `write` never moves them. */
+class StreamBytesSendTests {
     private val loops = LoopSet(1, stack = testNetStack)
 
     @AfterTest
@@ -43,6 +44,36 @@ class PendingStreamValueTests {
             val payload = ValueSendTests.bytes(ByteArray(SMALL) { it.toByte() })
             assertSame<StreamWrite>(StreamWrite.Written, send.write(payload, policy = WritePolicy.UntilClosed))
             assertEquals(0, payload.position(), "the caller's buffer moved by ${payload.position()} B")
+        }
+
+    @Test
+    fun aWriteThatWaitsForRoomNeverMovesTheCallersBufferAndItsBytesArriveInOrder() {
+        val content = ByteArray(LARGE) { (it * 7).toByte() }
+        withCollectingStream { send, received ->
+            val payload = ValueSendTests.bytes(content)
+            assertSame<StreamWrite>(StreamWrite.Written, send.write(payload, SendEnd.Finish, WritePolicy.UntilClosed))
+            assertEquals(0, payload.position(), "the caller's buffer moved by ${payload.position()} B")
+            assertEquals(LARGE, payload.limit(), "the caller's limit changed")
+            assertContentEquals(content, received())
+        }
+    }
+
+    /** A stream whose peer keeps every byte until our FIN, then hands them over. */
+    private fun withCollectingStream(body: suspend (QuicSendStream, suspend () -> ByteArray) -> Unit) =
+        recordedBlocking {
+            val got = CompletableDeferred<ByteArray>()
+            withCoreServer(onConnection = { core ->
+                core.public().handleStreams { incoming ->
+                    val kept = ByteArrayOutputStream()
+                    ValueSendTests.receiveOf(incoming).readEach { kept.write(it.readByteArray(it.remaining())) }
+                    got.complete(kept.toByteArray())
+                }
+            }) { server ->
+                val client = connect(server.port)
+                val (send, _) = client.openStream().getOrElse { fail("no stream was opened: $it") }
+                body(send) { withTimeout(ValueSendTests.WAIT) { got.await() } }
+                client.close()
+            }
         }
 
     /** A stream whose peer reads everything as it arrives. */
