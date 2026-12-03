@@ -192,7 +192,8 @@ class CorePublicSurfaceTests {
     @Test
     fun aWriteAfterOurFinAnswersFinishedAsAValueAsTrySendDoes() =
         recordedBlocking {
-            withCoreServer(onConnection = { core -> core.public().handleStreams { } }) { server ->
+            // The handler reads to our FIN: one that returned at once would stop the stream, racing our finish.
+            withCoreServer(onConnection = { core -> core.public().handleStreams(::readToEnd) }) { server ->
                 val client = connect(server.port)
                 val (send, _) = client.openStream().orFail()
                 assertSame(StreamWrite.Written, send.write(bytes(payload())))
@@ -206,10 +207,9 @@ class CorePublicSurfaceTests {
         }
 
     /**
-     * The order [aWriteAfterOurFinAnswersFinishedAsAValueAsTrySendDoes] ran by chance on CI: a handler that returns at
-     * once stops the stream with [com.ditchoom.socket.quic.QuicAbortCodes.leftUnread], and its STOP_SENDING reached us
-     * before our FIN reached quiche. Forced here: the peer stops, then finishes its own direction, and we finish only
-     * once we read that FIN, so its STOP_SENDING came in the same packet or before.
+     * A handler that returns at once stops the stream with [QuicAbortCodes.leftUnread]; a FIN that reaches quiche after
+     * that STOP_SENDING is not sent, and finish answers the stop. Forced: the peer stops, then finishes its own
+     * direction, and we finish only once we read that FIN, so its STOP_SENDING came in the same packet or before.
      */
     @Test
     fun ourFinAfterThePeersStopAnswersTheStop() =
@@ -226,7 +226,7 @@ class CorePublicSurfaceTests {
                 val (send, receive) = client.openStream().orFail()
                 assertSame(StreamWrite.Written, send.write(bytes(payload())))
                 assertEquals(ScopedRead.End.PeerFinished, withTimeout(WAIT) { receive.readEach { } })
-                assertSame(StreamWrite.Written, send.finish())
+                assertEquals(QuicAppErrorCode(0x0L), assertIs<StreamWrite.NotWritten.PeerStopped>(send.finish()).code)
                 client.close(QuicCloseChoice.Immediate())
             }
         }
@@ -294,6 +294,14 @@ class CorePublicSurfaceTests {
     private suspend fun echo(incoming: QuicIncomingStream) {
         when (incoming) {
             is QuicStream -> incoming.receive.readEach { incoming.send.write(it) }
+            is QuicReceiveStream -> incoming.readEach { }
+        }
+    }
+
+    /** Reads the peer's direction to its end, so the handler's return stops nothing. */
+    private suspend fun readToEnd(incoming: QuicIncomingStream) {
+        when (incoming) {
+            is QuicStream -> incoming.receive.readEach { }
             is QuicReceiveStream -> incoming.readEach { }
         }
     }
