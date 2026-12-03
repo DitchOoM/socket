@@ -1123,7 +1123,7 @@ private class QuicEchoStream(
             val total = out.remaining()
             // Never a bare write: a partial one dropped this record's tail on the 10-26 walk. The stream's own
             // bounded write says how far it got when the deadline wins.
-            return when (val written = stream.send.write(out, WritePolicy.Bounded(deadline))) {
+            return when (val written = stream.send.write(out, policy = WritePolicy.Bounded(deadline))) {
                 StreamWrite.Written -> EchoWrite.Written
                 is StreamWrite.NotWritten.DeadlinePassed ->
                     if (written.bytesTaken ==
@@ -1137,6 +1137,7 @@ private class QuicEchoStream(
                 is StreamWrite.NotWritten.PeerStopped -> throw ExchangeFailed("the peer stopped the stream: $written")
                 StreamWrite.NotWritten.Finished -> throw ExchangeFailed("the probe wrote after it finished the stream")
                 StreamWrite.NotWritten.SenderBusy -> throw ExchangeFailed("the probe wrote while another write was sending on the stream")
+                is StreamWrite.NotWritten.TooLarge -> throw ExchangeFailed("the probe's record is past the stream's bound: $written")
             }
         } finally {
             out.freeIfNeeded()

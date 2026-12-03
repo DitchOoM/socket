@@ -19,6 +19,12 @@ internal sealed interface WebTransportWrite {
     /** Another call writes on this stream, which has one sender at a time: nothing was taken, and the direction stays open. */
     data object SenderBusy : NotWritten
 
+    /** The value needs [neededBytes], more than the [maxBytes] a stream takes for one: nothing was taken, and the direction stays open. */
+    data class TooLarge(
+        val neededBytes: Int,
+        val maxBytes: Int,
+    ) : NotWritten
+
     /** The peer asked this side to stop sending, with [code] (STOP_SENDING). */
     data class PeerStopped(
         val code: WebTransportStreamCode,

@@ -224,7 +224,7 @@ abstract class QuicLargePayloadTestSuite {
             when (writePath) {
                 WritePath.Manual -> sendAll(buf, progress)
                 WritePath.Production -> {
-                    assertIs<StreamWrite.Written>(write(buf, WritePolicy.Bounded(15.seconds)))
+                    assertIs<StreamWrite.Written>(write(buf, policy = WritePolicy.Bounded(15.seconds)))
                     progress.clientWrote(total)
                 }
             }
@@ -250,6 +250,7 @@ abstract class QuicLargePayloadTestSuite {
                 is StreamSend.NotSent.WindowFull ->
                     assertEquals<StreamRoom>(StreamRoom.Room, sent.awaitRoom(WritePolicy.Bounded(15.seconds)), "room in the send queue")
                 StreamSend.NotSent.SenderBusy -> throw AssertionError("this stream has one sender, yet another call was sending")
+                is StreamSend.NotSent.TooLarge -> throw AssertionError("bytes sent as they come are never one value too large: $sent")
                 is StreamSend.NotSent.Over -> throw AssertionError("the stream ended with ${buf.remaining()} bytes unsent: $sent")
             }
         }

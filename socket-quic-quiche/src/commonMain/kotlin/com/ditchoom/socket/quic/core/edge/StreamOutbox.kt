@@ -4,6 +4,7 @@ package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.quic.InternalQuicApi
 import com.ditchoom.socket.quic.LentBuffer
@@ -101,6 +102,12 @@ internal class StreamOutbox(
         }
         return if (all) Queued.All else Queued.Part
     }
+
+    override fun <T> place(
+        value: T,
+        encoder: Encoder<T>,
+        end: WriteEnd,
+    ): Placed = placeLent(value, encoder, end)
 
     override fun handOver(
         lent: LentBuffer,

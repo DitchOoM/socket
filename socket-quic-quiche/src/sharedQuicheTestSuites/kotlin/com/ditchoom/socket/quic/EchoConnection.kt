@@ -36,7 +36,7 @@ suspend fun echoConnection(connection: QuicConnection) {
 /** Writes back every byte read from [stream]; the stream is finished once the peer finished. */
 private suspend fun echoStream(stream: QuicStream) {
     val (send, receive) = stream
-    receive.readEach { bytes -> send.write(bytes, WritePolicy.UntilClosed) }
+    receive.readEach { bytes -> send.write(bytes, policy = WritePolicy.UntilClosed) }
 }
 
 private suspend fun sendGreeting(

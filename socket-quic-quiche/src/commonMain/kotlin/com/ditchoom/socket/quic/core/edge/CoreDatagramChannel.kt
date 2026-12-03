@@ -5,6 +5,7 @@ package com.ditchoom.socket.quic.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.flow.ConnectedDatagramChannel
 import com.ditchoom.buffer.flow.Datagram
 import com.ditchoom.buffer.flow.DatagramCapabilities
@@ -31,6 +32,7 @@ import com.ditchoom.socket.quic.closeReason
 import com.ditchoom.socket.quic.core.conn.CallerPlace
 import com.ditchoom.socket.quic.core.conn.Conn
 import com.ditchoom.socket.quic.core.conn.DATAGRAM_ROOM
+import com.ditchoom.socket.quic.core.conn.DatagramSender
 import com.ditchoom.socket.quic.core.conn.Datagrams
 import com.ditchoom.socket.quic.core.conn.EndWork
 import com.ditchoom.socket.quic.core.conn.Feed
@@ -108,27 +110,20 @@ internal class CoreDatagramChannel(
 
     override val maxWritableSize: Int get() = conn.datagrams().maxBytes()
 
-    /**
-     * Queues [payload]'s remaining bytes as one datagram. [payload] is read and never moved, so one buffer may be sent by
-     * several threads at once.
-     */
     override fun send(payload: ReadBuffer): DatagramSend = queue(payload, 0, payload)
 
-    /**
-     * Queues [prefix]'s remaining bytes then [payload]'s as one datagram, joined in the one copy into the queue; a
-     * [DatagramSend.NotSent.TooLarge] reports the room left for [payload]. Neither is ever moved, so one prefix or payload
-     * may be sent by several threads at once.
-     */
     override fun send(
         prefix: ReadBuffer,
         payload: ReadBuffer,
     ): DatagramSend = queue(prefix, prefix.remaining(), payload)
 
-    private fun queue(
-        prefix: ReadBuffer,
-        prefixLength: Int,
-        payload: ReadBuffer,
-    ): DatagramSend {
+    override fun <T> send(
+        value: T,
+        encoder: Encoder<T>,
+    ): DatagramSend = opened { _, max -> encodedDatagram(value, encoder, max, factory) { send(it) } }
+
+    /** [open] with the send queue and the largest datagram it takes now, or why the channel takes none. */
+    private inline fun opened(open: (DatagramSender, Int) -> DatagramSend): DatagramSend {
         val out =
             when (val datagrams = conn.datagrams()) {
                 is Datagrams.Off -> return DatagramSend.NotSent.Unavailable.NotNegotiated
@@ -140,40 +135,48 @@ internal class CoreDatagramChannel(
             is Life.Over -> return ended(endOf(life))
         }
         val room = out.room()
-        when (room.negotiation()) {
-            Negotiation.Negotiated -> Unit
-            Negotiation.None -> return DatagramSend.NotSent.Unavailable.NotNegotiated
-        }
-        val length = payload.remaining()
-        if (prefixLength + length > room.maxBytes()) return DatagramSend.NotSent.TooLarge(maxOf(room.maxBytes() - prefixLength, 0))
-        return when (val offered = out.queue.offer(prefix, prefixLength, payload, length)) {
-            is Offered.Queued -> {
-                val mark = conn.ops.mark(OpKind.DatagramSend)
-                conn.ops.submitted(mark, 0L) {
-                    if (out.queue.wantsFeed() == Feed.Hand) conn.placed(out.queue.feedWork, CallerPlace.HandToLoop) else OpPlace.Queued
-                }
-                conn.ops.completed(mark, 0L, OpOutcome.Sent, length.toLong())
-                DatagramSend.Sent
-            }
-            is Offered.Full -> {
-                conn.counts.datagramRefusedQueueFull()
-                full
-            }
-            is Offered.Contended -> {
-                conn.counts.datagramRefusedQueueFull()
-                // A place this offer let go may have brought the queue to its low-water mark: the connection wakes its waiters.
-                if (out.queue.wantsFeed() == Feed.Hand) conn.submit(out.queue.feedWork, CallerPlace.HandToLoop)
-                full
-            }
-            is QueueLife.Closed -> ended(offered.end)
-            is Offered.NoMemory -> {
-                // The connect checked its factory makes memory with an address; one that fails cannot carry datagrams.
-                val end = ConnEnd.ProcessingFailed(Thrown(offered.failure))
-                conn.submit(EndWork(end), CallerPlace.HandToLoop)
-                ended(end)
-            }
+        return when (room.negotiation()) {
+            Negotiation.Negotiated -> open(out, room.maxBytes())
+            Negotiation.None -> DatagramSend.NotSent.Unavailable.NotNegotiated
         }
     }
+
+    private fun queue(
+        prefix: ReadBuffer,
+        prefixLength: Int,
+        payload: ReadBuffer,
+    ): DatagramSend =
+        opened { out, max ->
+            val length = payload.remaining()
+            if (prefixLength + length > max) return@opened DatagramSend.NotSent.TooLarge(maxOf(max - prefixLength, 0), length)
+            when (val offered = out.queue.offer(prefix, prefixLength, payload, length)) {
+                is Offered.Queued -> {
+                    val mark = conn.ops.mark(OpKind.DatagramSend)
+                    conn.ops.submitted(mark, 0L) {
+                        if (out.queue.wantsFeed() == Feed.Hand) conn.placed(out.queue.feedWork, CallerPlace.HandToLoop) else OpPlace.Queued
+                    }
+                    conn.ops.completed(mark, 0L, OpOutcome.Sent, length.toLong())
+                    DatagramSend.Sent
+                }
+                is Offered.Full -> {
+                    conn.counts.datagramRefusedQueueFull()
+                    full
+                }
+                is Offered.Contended -> {
+                    conn.counts.datagramRefusedQueueFull()
+                    // A place this offer let go may have brought the queue to its low-water mark: the connection wakes its waiters.
+                    if (out.queue.wantsFeed() == Feed.Hand) conn.submit(out.queue.feedWork, CallerPlace.HandToLoop)
+                    full
+                }
+                is QueueLife.Closed -> ended(offered.end)
+                is Offered.NoMemory -> {
+                    // The connect checked its factory makes memory with an address; one that fails cannot carry datagrams.
+                    val end = ConnEnd.ProcessingFailed(Thrown(offered.failure))
+                    conn.submit(EndWork(end), CallerPlace.HandToLoop)
+                    ended(end)
+                }
+            }
+        }
 
     private fun ended(end: ConnEnd): DatagramSend = DatagramSend.NotSent.Unavailable.ConnectionEnded(publicEndOf(end))
 

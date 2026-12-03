@@ -100,7 +100,7 @@ internal class WebTransportSendStream(
     suspend fun write(
         buffer: ReadBuffer,
         policy: WritePolicy = writePolicy,
-    ): WebTransportWrite = answer(LEAVES_OPEN) { send.write(buffer, policy) }
+    ): WebTransportWrite = answer(LEAVES_OPEN) { send.write(buffer, policy = policy) }
 
     /** [write] with the stream's FIN on the last bytes. */
     suspend fun writeAndFinish(
@@ -154,6 +154,7 @@ internal class WebTransportSendStream(
                 when (written) {
                     StreamWrite.NotWritten.Finished -> WebTransportWrite.Finished
                     StreamWrite.NotWritten.SenderBusy -> WebTransportWrite.SenderBusy
+                    is StreamWrite.NotWritten.TooLarge -> WebTransportWrite.TooLarge(written.neededBytes, written.maxBytes)
                     is StreamWrite.NotWritten.PeerStopped ->
                         WebTransportWrite.PeerStopped(WebTransportWire.decodeStreamCode(written.code.value))
                     is StreamWrite.NotWritten.ConnectionEnded ->

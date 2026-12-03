@@ -171,7 +171,8 @@ open class QuicBulkThroughput {
 internal suspend fun QuicConnection.openBenchStream(): QuicStream = openStream().getOrElse { error("no stream was opened: $it") }
 
 /** One write bounded by [IO_TIMEOUT], the bound the byte-stream benchmarks wrote with. */
-internal suspend fun QuicSendStream.writeBounded(buffer: com.ditchoom.buffer.ReadBuffer) = write(buffer, WritePolicy.Bounded(IO_TIMEOUT))
+internal suspend fun QuicSendStream.writeBounded(buffer: com.ditchoom.buffer.ReadBuffer) =
+    write(buffer, policy = WritePolicy.Bounded(IO_TIMEOUT))
 
 /** The last write of a stream, with its FIN, bounded by [IO_TIMEOUT]. */
 internal suspend fun QuicSendStream.writeAndFinishBounded(buffer: com.ditchoom.buffer.ReadBuffer) =

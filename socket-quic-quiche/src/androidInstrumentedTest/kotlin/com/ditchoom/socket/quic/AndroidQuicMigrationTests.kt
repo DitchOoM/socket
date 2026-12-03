@@ -161,7 +161,11 @@ class AndroidQuicMigrationTests {
         try {
             out.writeString(payload, Charset.UTF8)
             out.resetForRead()
-            assertEquals<StreamWrite>(StreamWrite.Written, send.write(out, WritePolicy.Bounded(5.seconds)), "'$payload' was not written")
+            assertEquals<StreamWrite>(
+                StreamWrite.Written,
+                send.write(out, policy = WritePolicy.Bounded(5.seconds)),
+                "'$payload' was not written",
+            )
         } finally {
             out.freeNativeMemory()
         }

@@ -1,0 +1,79 @@
+package com.ditchoom.socket.quic.core.edge
+
+import com.ditchoom.buffer.codec.WireSize
+import com.ditchoom.socket.quic.DatagramSend
+import com.ditchoom.socket.quic.DatagramSupport
+import com.ditchoom.socket.quic.QuicError
+import com.ditchoom.socket.quic.core.loop.LoopSet
+import com.ditchoom.socket.quic.core.testing.testNetStack
+import com.ditchoom.socket.quic.receiveEach
+import com.ditchoom.socket.testkit.flight.recordedBlocking
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeout
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertSame
+
+/**
+ * A value sent as a datagram is encoded on the caller's thread into one datagram: it arrives and decodes whole, one
+ * larger than a datagram carries is a refusal by value, before its encode when its size is stated and after it when it is
+ * counted, and an encoder's own failure is rethrown unchanged.
+ */
+class DatagramValueSendTests {
+    private val loops = LoopSet(1, stack = testNetStack)
+    private val on = coreTestOptions.copy(datagrams = DatagramSupport.Enabled())
+
+    @AfterTest
+    fun closeLoops() = loops.close()
+
+    @Test
+    fun aValueIsSentAsOneDatagramAndDecodedWhereItArrives() =
+        recordedBlocking {
+            val got = Channel<String>(Channel.UNLIMITED)
+            withCoreServer(options = on, onConnection = { core ->
+                core.public().datagrams.receiveEach(Framed) { got.trySend(it) }
+            }) { server ->
+                val client = connectCore(server.port, loops = loops, options = on)
+                val datagrams = client.connection.public().datagrams
+                // A datagram may be lost: it is sent again until one arrives.
+                val value =
+                    withTimeout(ValueSendTests.WAIT) {
+                        var arrived = got.tryReceive().getOrNull()
+                        while (arrived == null) {
+                            assertSame<DatagramSend>(DatagramSend.Sent, datagrams.send("ping", Framed))
+                            delay(RETRY)
+                            arrived = got.tryReceive().getOrNull()
+                        }
+                        arrived
+                    }
+                assertEquals("ping", value)
+                client.connection.close(QuicError.NoError)
+            }
+        }
+
+    @Test
+    fun aValueLargerThanADatagramIsTooLargeAndAnEncodersFailureIsRethrown() =
+        recordedBlocking {
+            withCoreServer(options = on, onConnection = { delay(HOLD) }) { server ->
+                val client = connectCore(server.port, loops = loops, options = on)
+                val datagrams = client.connection.public().datagrams
+                val max = client.connection.coreDatagrams.maxWritableSize
+                assertEquals<DatagramSend>(DatagramSend.NotSent.TooLarge(max, max + 1), datagrams.send(Unit, Filler(max + 1)))
+                val counted = Filler(max + EXTRA, WireSize.BackPatch)
+                assertEquals<DatagramSend>(DatagramSend.NotSent.TooLarge(max, max + EXTRA), datagrams.send(Unit, counted))
+                assertSame<DatagramSend>(DatagramSend.Sent, datagrams.send(Unit, Filler(max, WireSize.BackPatch)))
+                val own = IllegalArgumentException("the encoder's own")
+                assertSame(own, assertFailsWith<IllegalArgumentException> { datagrams.send(Unit, Refusing(own)) })
+                client.connection.close(QuicError.NoError)
+            }
+        }
+
+    private companion object {
+        const val EXTRA = 9
+        const val RETRY = 50L
+        const val HOLD = 5_000L
+    }
+}

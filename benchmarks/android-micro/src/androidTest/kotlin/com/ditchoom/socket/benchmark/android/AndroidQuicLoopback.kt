@@ -135,7 +135,7 @@ private suspend fun sinkOrEcho(incoming: QuicIncomingStream) {
                             first = false
                             echo = chunk.remaining() > 0 && chunk[chunk.position()] == ECHO_MARKER
                         }
-                        if (echo) incoming.send.write(chunk, WritePolicy.Bounded(IO_TIMEOUT))
+                        if (echo) incoming.send.write(chunk, policy = WritePolicy.Bounded(IO_TIMEOUT))
                     }
                 if (read.fold({ false }, { true })) break
             }
@@ -147,7 +147,7 @@ private suspend fun sinkOrEcho(incoming: QuicIncomingStream) {
 internal suspend fun QuicConnection.openBenchStream(): QuicStream = openStream().getOrElse { error("no stream was opened: $it") }
 
 /** One write bounded by [IO_TIMEOUT], the bound the byte-stream benchmarks wrote with. */
-internal suspend fun QuicSendStream.writeBounded(buffer: ReadBuffer) = write(buffer, WritePolicy.Bounded(IO_TIMEOUT))
+internal suspend fun QuicSendStream.writeBounded(buffer: ReadBuffer) = write(buffer, policy = WritePolicy.Bounded(IO_TIMEOUT))
 
 /** The last write of a stream, with its FIN, bounded by [IO_TIMEOUT]. */
 internal suspend fun QuicSendStream.writeAndFinishBounded(buffer: ReadBuffer) = writeAndFinish(buffer, WritePolicy.Bounded(IO_TIMEOUT))

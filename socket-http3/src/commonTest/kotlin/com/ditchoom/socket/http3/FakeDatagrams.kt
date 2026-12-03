@@ -3,6 +3,8 @@ package com.ditchoom.socket.http3
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.codec.EncodeContext
+import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.socket.quic.DatagramReceive
 import com.ditchoom.socket.quic.DatagramSend
 import com.ditchoom.socket.quic.QuicConnectionEnd
@@ -53,6 +55,16 @@ internal class FakeDatagrams(
         return answer
     }
 
+    override fun <T> send(
+        value: T,
+        encoder: Encoder<T>,
+    ): DatagramSend {
+        val encoded = BufferFactory.Default.allocate(ENCODE_ROOM)
+        encoder.encode(encoded, value, EncodeContext.Empty)
+        encoded.resetForRead()
+        return send(encoded)
+    }
+
     override suspend fun <R> receive(block: (QuicDatagramBatch) -> R): DatagramReceive<R> {
         if (!receiving.compareAndSet(0, 1)) return DatagramReceive.NotReceived.ReceiverBusy
         try {
@@ -88,5 +100,6 @@ internal class FakeDatagrams(
 
     private companion object {
         val EmptyPrefix: ReadBuffer = BufferFactory.Default.allocate(0)
+        const val ENCODE_ROOM = 4_096
     }
 }

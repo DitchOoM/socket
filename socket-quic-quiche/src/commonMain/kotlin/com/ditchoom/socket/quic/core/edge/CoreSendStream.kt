@@ -3,8 +3,8 @@
 package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.flow.WritePolicy
-import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.quic.LentBuffer
 import com.ditchoom.socket.quic.LentSend
 import com.ditchoom.socket.quic.QuicAbortCodes
@@ -13,12 +13,15 @@ import com.ditchoom.socket.quic.QuicCloseCircumstance
 import com.ditchoom.socket.quic.QuicSendStream
 import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.QuicStreamSide
+import com.ditchoom.socket.quic.SendEnd
 import com.ditchoom.socket.quic.StreamRoom
 import com.ditchoom.socket.quic.StreamRoomWait
 import com.ditchoom.socket.quic.StreamSend
 import com.ditchoom.socket.quic.StreamWrite
 import com.ditchoom.socket.quic.core.observe.Published
 import com.ditchoom.socket.quic.core.stream.WriteEnd
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
@@ -51,7 +54,7 @@ internal class CoreSendStream(
     val gate: SenderGate get() = outbox.gate
 
     /** A send's one answer for want of room; its wait takes the sender as a call of its own, or answers room at once. */
-    private val full =
+    val full =
         StreamSend.NotSent.WindowFull(StreamRoomWait { policy -> gate.held({ StreamRoom.Room }) { outbox.awaitRoom(policy) } })
 
     private val verdict = AtomicReference<Verdict>(Verdict.Writing)
@@ -66,6 +69,31 @@ internal class CoreSendStream(
     /** [trySend] of [lastBytes] that asks for our FIN in the same step, so the loop hands quiche both at once. */
     override fun tryFinish(lastBytes: ReadBuffer): StreamSend =
         gate.held({ SENDER_BUSY }) { outbox.queue(lastBytes, WriteEnd.Finish).answer(full) }
+
+    override fun <T> trySend(
+        value: T,
+        encoder: Encoder<T>,
+        end: SendEnd,
+    ): StreamSend = gate.held({ SENDER_BUSY }) { outbox.place(value, encoder, end.writeEnd()).answer(full) }
+
+    override suspend fun <T> send(
+        value: T,
+        encoder: Encoder<T>,
+        end: SendEnd,
+        policy: WritePolicy,
+    ): StreamWrite =
+        gate.held({ WRITE_BUSY }) {
+            when (val now = verdict.load()) {
+                is Verdict.Failed -> return@held now.why
+                is Verdict.Writing -> currentCoroutineContext().ensureActive()
+            }
+            when (val sent = outbox.placeWaiting(value, encoder, end.writeEnd(), policy)) {
+                is ValueWritten.Taken -> if (end == SendEnd.Finish) finished(policy) else StreamWrite.Written
+                is ValueWritten.TooLarge -> StreamWrite.NotWritten.TooLarge(sent.needed, VALUE_MAX_BYTES)
+                is ValueWritten.DeadlinePassed -> cut(0)
+                is ValueWritten.Over -> notWritten(sent.why, 0)
+            }
+        }
 
     /** Not a send: the buffer is the caller's until it hands it over. */
     override fun lend(size: Int): LentBuffer = outbox.lend(size)
@@ -87,57 +115,15 @@ internal class CoreSendStream(
     ): LentSend = handOverFirst(lent, policy, WriteEnd.Finish)
 
     /**
-     * Takes the sender and hands [lent] over; a hand-over the queue takes at once, or refuses for good, gives the sender
-     * back here and never makes the waiting loop's frame. Otherwise the sender passes, held, to [handedOver].
-     */
-    private suspend fun handOverFirst(
-        lent: LentBuffer,
-        policy: WritePolicy,
-        end: WriteEnd,
-    ): LentSend {
-        if (gate.claim() == SenderClaim.Busy) return lentBusy(lent)
-        return when (val first = gate.firstTry({ it === Queued.Part }) { outbox.handOver(lent, end) }) {
-            is Queued.All, is Queued.Ended -> first.lent(lent, full)
-            is Queued.Part -> handedOver(lent, policy, end)
-        }
-    }
-
-    /**
-     * As the sender, given back on its way out: hands [lent] over, waiting for room as it must. The buffer is the
-     * stream's once handed over, the caller's in a refusal, and back in the pool when the wait for room is cancelled:
-     * never two of these.
-     */
-    private suspend fun handedOver(
-        lent: LentBuffer,
-        policy: WritePolicy,
-        end: WriteEnd,
-    ): LentSend {
-        try {
-            while (true) {
-                when (val sent = outbox.handOver(lent, end)) {
-                    is Queued.All, is Queued.Ended -> return sent.lent(lent, full)
-                    is Queued.Part -> Unit
-                }
-                val room = releasedIfCancelled({ lent.bytes.freeIfNeeded() }) { outbox.awaitRoom(policy) }
-                when (room) {
-                    is StreamRoom.Room -> Unit
-                    is StreamRoom.DeadlinePassed -> return LentSend.NotSent(lent, full)
-                    is StreamRoom.Over -> return LentSend.NotSent(lent, room.why)
-                }
-            }
-        } finally {
-            gate.release()
-        }
-    }
-
-    /**
-     * Takes the sender and queues [buffer]; a write the queue takes whole at once gives the sender back here and never
+     * Takes the sender and queues [bytes]; a write the queue takes whole at once gives the sender back here and never
      * makes the waiting loop's frame. Otherwise the sender passes, held, to [queuedReleasing].
      */
     override suspend fun write(
-        buffer: ReadBuffer,
+        bytes: ReadBuffer,
+        end: SendEnd,
         policy: WritePolicy,
     ): StreamWrite {
+        if (end == SendEnd.Finish) return writeAndFinish(bytes, policy)
         if (gate.claim() == SenderClaim.Busy) return WRITE_BUSY
         when (val now = verdict.load()) {
             is Verdict.Failed -> {
@@ -146,9 +132,9 @@ internal class CoreSendStream(
             }
             is Verdict.Writing -> Unit
         }
-        val start = buffer.position()
-        if (gate.firstTry({ it !== Queued.All }) { outbox.queue(buffer, WriteEnd.More) } === Queued.All) return StreamWrite.Written
-        return queuedReleasing(buffer, policy, start)
+        val start = bytes.position()
+        if (gate.firstTry({ it !== Queued.All }) { outbox.queue(bytes, WriteEnd.More) } === Queued.All) return StreamWrite.Written
+        return queuedReleasing(bytes, policy, start)
     }
 
     /** [queued] as the sender, which it gives back on its way out. */

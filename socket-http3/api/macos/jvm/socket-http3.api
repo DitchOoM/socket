@@ -194,6 +194,21 @@ public final class com/ditchoom/socket/http3/Http3TransportFailure$SenderBusy : 
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/socket/http3/Http3TransportFailure$TooLarge : com/ditchoom/socket/http3/Http3TransportFailure {
+	public synthetic fun <init> (JIILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-Wpn6kis ()J
+	public final fun component2 ()I
+	public final fun component3 ()I
+	public final fun copy-M9piY9w (JII)Lcom/ditchoom/socket/http3/Http3TransportFailure$TooLarge;
+	public static synthetic fun copy-M9piY9w$default (Lcom/ditchoom/socket/http3/Http3TransportFailure$TooLarge;JIIILjava/lang/Object;)Lcom/ditchoom/socket/http3/Http3TransportFailure$TooLarge;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getMaxBytes ()I
+	public final fun getNeededBytes ()I
+	public final fun getStreamId-Wpn6kis ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/socket/http3/Http3TransportFailure$WriteDeadlinePassed : com/ditchoom/socket/http3/Http3TransportFailure {
 	public synthetic fun <init> (JJLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1-Wpn6kis ()J

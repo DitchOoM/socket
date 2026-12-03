@@ -106,7 +106,7 @@ private suspend fun sinkOrEcho(incoming: QuicIncomingStream) {
             receive
                 .read(policy) { chunk ->
                     if (echo == null) echo = chunk.remaining() > 0 && chunk[chunk.position()] == 'E'.code.toByte()
-                    if (echo == true) send.write(chunk, WritePolicy.Bounded(30.seconds))
+                    if (echo == true) send.write(chunk, policy = WritePolicy.Bounded(30.seconds))
                 }.fold({ null }, { it })
         if (noData != null) break
     }
@@ -142,7 +142,7 @@ private suspend fun push(
             val n = minOf(left, CHUNK.toLong()).toInt()
             buf.position(0)
             buf.setLimit(n)
-            send.write(buf, WritePolicy.Bounded(IO_TIMEOUT))
+            send.write(buf, policy = WritePolicy.Bounded(IO_TIMEOUT))
             left -= n
         }
     } finally {

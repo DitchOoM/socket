@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.socket.TransportConfig
@@ -78,6 +79,11 @@ class WebTransportDatagramAllocationTest {
         override fun send(
             prefix: ReadBuffer,
             payload: ReadBuffer,
+        ): DatagramSend = DatagramSend.Sent
+
+        override fun <T> send(
+            value: T,
+            encoder: Encoder<T>,
         ): DatagramSend = DatagramSend.Sent
 
         override suspend fun <R> receive(block: (QuicDatagramBatch) -> R): DatagramReceive<R> {

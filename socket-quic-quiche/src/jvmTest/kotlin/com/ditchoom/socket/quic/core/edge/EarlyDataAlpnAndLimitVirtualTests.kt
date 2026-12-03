@@ -81,7 +81,9 @@ class EarlyDataAlpnAndLimitVirtualTests {
             assertEquals(OTHER_PROTOCOL, control.connection.negotiatedAlpn, "a client offering both negotiates this server's")
 
             val resumption =
-                QuicResumption.ResumeWithEarlyData(ticket) { openStream().orFail().send.write(text(REQUEST), WritePolicy.Bounded(1.hours)) }
+                QuicResumption.ResumeWithEarlyData(
+                    ticket,
+                ) { openStream().orFail().send.write(text(REQUEST), policy = WritePolicy.Bounded(1.hours)) }
             val client = pair.reconnect(options(alpn = listOf(PROTOCOL, OTHER_PROTOCOL)).copy(resumption = resumption))
             launch { runCatching { client.connection.runEarlyData(resumption, client.offer) { client.connection.established() } } }
             pair.runUntil { client.connection.end() is EdgeEnd.Ended }

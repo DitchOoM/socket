@@ -4,6 +4,7 @@ package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.socket.quic.LentBuffer
 import com.ditchoom.socket.quic.StreamSend
 import com.ditchoom.socket.quic.core.conn.ConnWork
@@ -39,6 +40,17 @@ internal interface SendOutbox : RoomSource {
         lent: LentBuffer,
         end: WriteEnd,
     ): Queued
+
+    /**
+     * Places [value], as [encoder] writes it, all or none: [Queued.All] when queued, with our FIN after it on
+     * [WriteEnd.Finish]; [Queued.Part] when it does not fit now, nothing queued; [Placed.TooLarge] when its encoding is
+     * past [VALUE_MAX_BYTES]. What [encoder] throws is rethrown unchanged, with nothing published.
+     */
+    fun <T> place(
+        value: T,
+        encoder: Encoder<T>,
+        end: WriteEnd,
+    ): Placed
 
     /** Memory of at least [size] bytes, from the connection's pool, for the caller to fill and [handOver]. */
     fun lend(size: Int): LentBuffer

@@ -166,6 +166,7 @@ abstract interface com.ditchoom.socket.quic/QuicDatagramBatch { // com.ditchoom.
 }
 
 abstract interface com.ditchoom.socket.quic/QuicDatagramSender { // com.ditchoom.socket.quic/QuicDatagramSender|null[0]
+    abstract fun <#A1: kotlin/Any?> send(#A1, com.ditchoom.buffer.codec/Encoder<#A1>): com.ditchoom.socket.quic/DatagramSend // com.ditchoom.socket.quic/QuicDatagramSender.send|send(0:0;com.ditchoom.buffer.codec.Encoder<0:0>){0§<kotlin.Any?>}[0]
     abstract fun send(com.ditchoom.buffer/ReadBuffer): com.ditchoom.socket.quic/DatagramSend // com.ditchoom.socket.quic/QuicDatagramSender.send|send(com.ditchoom.buffer.ReadBuffer){}[0]
     abstract fun send(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer/ReadBuffer): com.ditchoom.socket.quic/DatagramSend // com.ditchoom.socket.quic/QuicDatagramSender.send|send(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.ReadBuffer){}[0]
 }
@@ -213,6 +214,7 @@ abstract interface com.ditchoom.socket.quic/QuicSendStream { // com.ditchoom.soc
     abstract val writePolicy // com.ditchoom.socket.quic/QuicSendStream.writePolicy|{}writePolicy[0]
         abstract fun <get-writePolicy>(): com.ditchoom.buffer.flow/WritePolicy // com.ditchoom.socket.quic/QuicSendStream.writePolicy.<get-writePolicy>|<get-writePolicy>(){}[0]
 
+    abstract fun <#A1: kotlin/Any?> trySend(#A1, com.ditchoom.buffer.codec/Encoder<#A1>, com.ditchoom.socket.quic/SendEnd = ...): com.ditchoom.socket.quic/StreamSend // com.ditchoom.socket.quic/QuicSendStream.trySend|trySend(0:0;com.ditchoom.buffer.codec.Encoder<0:0>;com.ditchoom.socket.quic.SendEnd){0§<kotlin.Any?>}[0]
     abstract fun lend(kotlin/Int): com.ditchoom.socket.quic/LentBuffer // com.ditchoom.socket.quic/QuicSendStream.lend|lend(kotlin.Int){}[0]
     abstract fun reset(com.ditchoom.socket.quic/QuicAppErrorCode) // com.ditchoom.socket.quic/QuicSendStream.reset|reset(com.ditchoom.socket.quic.QuicAppErrorCode){}[0]
     abstract fun tryFinish(): com.ditchoom.socket.quic/StreamSend // com.ditchoom.socket.quic/QuicSendStream.tryFinish|tryFinish(){}[0]
@@ -220,10 +222,11 @@ abstract interface com.ditchoom.socket.quic/QuicSendStream { // com.ditchoom.soc
     abstract fun tryFinish(com.ditchoom.socket.quic/LentBuffer): com.ditchoom.socket.quic/LentSend // com.ditchoom.socket.quic/QuicSendStream.tryFinish|tryFinish(com.ditchoom.socket.quic.LentBuffer){}[0]
     abstract fun trySend(com.ditchoom.buffer/ReadBuffer): com.ditchoom.socket.quic/StreamSend // com.ditchoom.socket.quic/QuicSendStream.trySend|trySend(com.ditchoom.buffer.ReadBuffer){}[0]
     abstract fun trySend(com.ditchoom.socket.quic/LentBuffer): com.ditchoom.socket.quic/LentSend // com.ditchoom.socket.quic/QuicSendStream.trySend|trySend(com.ditchoom.socket.quic.LentBuffer){}[0]
+    abstract suspend fun <#A1: kotlin/Any?> send(#A1, com.ditchoom.buffer.codec/Encoder<#A1>, com.ditchoom.socket.quic/SendEnd = ..., com.ditchoom.buffer.flow/WritePolicy = ...): com.ditchoom.socket.quic/StreamWrite // com.ditchoom.socket.quic/QuicSendStream.send|send(0:0;com.ditchoom.buffer.codec.Encoder<0:0>;com.ditchoom.socket.quic.SendEnd;com.ditchoom.buffer.flow.WritePolicy){0§<kotlin.Any?>}[0]
     abstract suspend fun finish(): com.ditchoom.socket.quic/StreamWrite // com.ditchoom.socket.quic/QuicSendStream.finish|finish(){}[0]
     abstract suspend fun send(com.ditchoom.socket.quic/LentBuffer, com.ditchoom.buffer.flow/WritePolicy = ...): com.ditchoom.socket.quic/LentSend // com.ditchoom.socket.quic/QuicSendStream.send|send(com.ditchoom.socket.quic.LentBuffer;com.ditchoom.buffer.flow.WritePolicy){}[0]
     abstract suspend fun sendAndFinish(com.ditchoom.socket.quic/LentBuffer, com.ditchoom.buffer.flow/WritePolicy = ...): com.ditchoom.socket.quic/LentSend // com.ditchoom.socket.quic/QuicSendStream.sendAndFinish|sendAndFinish(com.ditchoom.socket.quic.LentBuffer;com.ditchoom.buffer.flow.WritePolicy){}[0]
-    abstract suspend fun write(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer.flow/WritePolicy = ...): com.ditchoom.socket.quic/StreamWrite // com.ditchoom.socket.quic/QuicSendStream.write|write(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.flow.WritePolicy){}[0]
+    abstract suspend fun write(com.ditchoom.buffer/ReadBuffer, com.ditchoom.socket.quic/SendEnd = ..., com.ditchoom.buffer.flow/WritePolicy = ...): com.ditchoom.socket.quic/StreamWrite // com.ditchoom.socket.quic/QuicSendStream.write|write(com.ditchoom.buffer.ReadBuffer;com.ditchoom.socket.quic.SendEnd;com.ditchoom.buffer.flow.WritePolicy){}[0]
     abstract suspend fun writeAndFinish(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer.flow/WritePolicy = ...): com.ditchoom.socket.quic/StreamWrite // com.ditchoom.socket.quic/QuicSendStream.writeAndFinish|writeAndFinish(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.flow.WritePolicy){}[0]
 }
 
@@ -954,13 +957,16 @@ sealed interface com.ditchoom.socket.quic/DatagramSend { // com.ditchoom.socket.
         }
 
         final class TooLarge : com.ditchoom.socket.quic/DatagramSend.NotSent { // com.ditchoom.socket.quic/DatagramSend.NotSent.TooLarge|null[0]
-            constructor <init>(kotlin/Int) // com.ditchoom.socket.quic/DatagramSend.NotSent.TooLarge.<init>|<init>(kotlin.Int){}[0]
+            constructor <init>(kotlin/Int, kotlin/Int) // com.ditchoom.socket.quic/DatagramSend.NotSent.TooLarge.<init>|<init>(kotlin.Int;kotlin.Int){}[0]
 
             final val maxBytes // com.ditchoom.socket.quic/DatagramSend.NotSent.TooLarge.maxBytes|{}maxBytes[0]
                 final fun <get-maxBytes>(): kotlin/Int // com.ditchoom.socket.quic/DatagramSend.NotSent.TooLarge.maxBytes.<get-maxBytes>|<get-maxBytes>(){}[0]
+            final val neededBytes // com.ditchoom.socket.quic/DatagramSend.NotSent.TooLarge.neededBytes|{}neededBytes[0]
+                final fun <get-neededBytes>(): kotlin/Int // com.ditchoom.socket.quic/DatagramSend.NotSent.TooLarge.neededBytes.<get-neededBytes>|<get-neededBytes>(){}[0]
 
             final fun component1(): kotlin/Int // com.ditchoom.socket.quic/DatagramSend.NotSent.TooLarge.component1|component1(){}[0]
-            final fun copy(kotlin/Int = ...): com.ditchoom.socket.quic/DatagramSend.NotSent.TooLarge // com.ditchoom.socket.quic/DatagramSend.NotSent.TooLarge.copy|copy(kotlin.Int){}[0]
+            final fun component2(): kotlin/Int // com.ditchoom.socket.quic/DatagramSend.NotSent.TooLarge.component2|component2(){}[0]
+            final fun copy(kotlin/Int = ..., kotlin/Int = ...): com.ditchoom.socket.quic/DatagramSend.NotSent.TooLarge // com.ditchoom.socket.quic/DatagramSend.NotSent.TooLarge.copy|copy(kotlin.Int;kotlin.Int){}[0]
             final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/DatagramSend.NotSent.TooLarge.equals|equals(kotlin.Any?){}[0]
             final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/DatagramSend.NotSent.TooLarge.hashCode|hashCode(){}[0]
             final fun toString(): kotlin/String // com.ditchoom.socket.quic/DatagramSend.NotSent.TooLarge.toString|toString(){}[0]
@@ -1037,6 +1043,29 @@ sealed interface com.ditchoom.socket.quic/HandshakePolicy { // com.ditchoom.sock
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/HandshakePolicy.UntilClosed.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/HandshakePolicy.UntilClosed.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.socket.quic/HandshakePolicy.UntilClosed.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.socket.quic/HeldFrame { // com.ditchoom.socket.quic/HeldFrame|null[0]
+    final class Partial : com.ditchoom.socket.quic/HeldFrame { // com.ditchoom.socket.quic/HeldFrame.Partial|null[0]
+        constructor <init>(com.ditchoom.socket.quic/ReadAtLeast) // com.ditchoom.socket.quic/HeldFrame.Partial.<init>|<init>(com.ditchoom.socket.quic.ReadAtLeast){}[0]
+
+        final val atLeast // com.ditchoom.socket.quic/HeldFrame.Partial.atLeast|{}atLeast[0]
+            final fun <get-atLeast>(): com.ditchoom.socket.quic/ReadAtLeast // com.ditchoom.socket.quic/HeldFrame.Partial.atLeast.<get-atLeast>|<get-atLeast>(){}[0]
+    }
+
+    final class Refused : com.ditchoom.socket.quic/HeldFrame { // com.ditchoom.socket.quic/HeldFrame.Refused|null[0]
+        constructor <init>(com.ditchoom.socket.quic/QuicFrameFailure) // com.ditchoom.socket.quic/HeldFrame.Refused.<init>|<init>(com.ditchoom.socket.quic.QuicFrameFailure){}[0]
+
+        final val failure // com.ditchoom.socket.quic/HeldFrame.Refused.failure|{}failure[0]
+            final fun <get-failure>(): com.ditchoom.socket.quic/QuicFrameFailure // com.ditchoom.socket.quic/HeldFrame.Refused.failure.<get-failure>|<get-failure>(){}[0]
+    }
+
+    final class Whole : com.ditchoom.socket.quic/HeldFrame { // com.ditchoom.socket.quic/HeldFrame.Whole|null[0]
+        constructor <init>(kotlin/Int) // com.ditchoom.socket.quic/HeldFrame.Whole.<init>|<init>(kotlin.Int){}[0]
+
+        final val bytes // com.ditchoom.socket.quic/HeldFrame.Whole.bytes|{}bytes[0]
+            final fun <get-bytes>(): kotlin/Int // com.ditchoom.socket.quic/HeldFrame.Whole.bytes.<get-bytes>|<get-bytes>(){}[0]
     }
 }
 
@@ -3514,6 +3543,20 @@ sealed interface com.ditchoom.socket.quic/RttPrior { // com.ditchoom.socket.quic
     }
 }
 
+sealed interface com.ditchoom.socket.quic/SendEnd { // com.ditchoom.socket.quic/SendEnd|null[0]
+    final object Finish : com.ditchoom.socket.quic/SendEnd { // com.ditchoom.socket.quic/SendEnd.Finish|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/SendEnd.Finish.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/SendEnd.Finish.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.quic/SendEnd.Finish.toString|toString(){}[0]
+    }
+
+    final object More : com.ditchoom.socket.quic/SendEnd { // com.ditchoom.socket.quic/SendEnd.More|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/SendEnd.More.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/SendEnd.More.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.quic/SendEnd.More.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.socket.quic/ServerCertVerdict { // com.ditchoom.socket.quic/ServerCertVerdict|null[0]
     final class Rejected : com.ditchoom.socket.quic/ServerCertVerdict { // com.ditchoom.socket.quic/ServerCertVerdict.Rejected|null[0]
         constructor <init>(kotlin/String) // com.ditchoom.socket.quic/ServerCertVerdict.Rejected.<init>|<init>(kotlin.String){}[0]
@@ -3739,6 +3782,22 @@ sealed interface com.ditchoom.socket.quic/StreamSend { // com.ditchoom.socket.qu
             final fun toString(): kotlin/String // com.ditchoom.socket.quic/StreamSend.NotSent.PeerStopped.toString|toString(){}[0]
         }
 
+        final class TooLarge : com.ditchoom.socket.quic/StreamSend.NotSent { // com.ditchoom.socket.quic/StreamSend.NotSent.TooLarge|null[0]
+            constructor <init>(kotlin/Int, kotlin/Int) // com.ditchoom.socket.quic/StreamSend.NotSent.TooLarge.<init>|<init>(kotlin.Int;kotlin.Int){}[0]
+
+            final val maxBytes // com.ditchoom.socket.quic/StreamSend.NotSent.TooLarge.maxBytes|{}maxBytes[0]
+                final fun <get-maxBytes>(): kotlin/Int // com.ditchoom.socket.quic/StreamSend.NotSent.TooLarge.maxBytes.<get-maxBytes>|<get-maxBytes>(){}[0]
+            final val neededBytes // com.ditchoom.socket.quic/StreamSend.NotSent.TooLarge.neededBytes|{}neededBytes[0]
+                final fun <get-neededBytes>(): kotlin/Int // com.ditchoom.socket.quic/StreamSend.NotSent.TooLarge.neededBytes.<get-neededBytes>|<get-neededBytes>(){}[0]
+
+            final fun component1(): kotlin/Int // com.ditchoom.socket.quic/StreamSend.NotSent.TooLarge.component1|component1(){}[0]
+            final fun component2(): kotlin/Int // com.ditchoom.socket.quic/StreamSend.NotSent.TooLarge.component2|component2(){}[0]
+            final fun copy(kotlin/Int = ..., kotlin/Int = ...): com.ditchoom.socket.quic/StreamSend.NotSent.TooLarge // com.ditchoom.socket.quic/StreamSend.NotSent.TooLarge.copy|copy(kotlin.Int;kotlin.Int){}[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/StreamSend.NotSent.TooLarge.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/StreamSend.NotSent.TooLarge.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.socket.quic/StreamSend.NotSent.TooLarge.toString|toString(){}[0]
+        }
+
         final class WindowFull : com.ditchoom.socket.quic/StreamSend.NotSent { // com.ditchoom.socket.quic/StreamSend.NotSent.WindowFull|null[0]
             constructor <init>(com.ditchoom.socket.quic/StreamRoomWait) // com.ditchoom.socket.quic/StreamSend.NotSent.WindowFull.<init>|<init>(com.ditchoom.socket.quic.StreamRoomWait){}[0]
 
@@ -3808,6 +3867,22 @@ sealed interface com.ditchoom.socket.quic/StreamWrite { // com.ditchoom.socket.q
             final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/StreamWrite.NotWritten.PeerStopped.equals|equals(kotlin.Any?){}[0]
             final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/StreamWrite.NotWritten.PeerStopped.hashCode|hashCode(){}[0]
             final fun toString(): kotlin/String // com.ditchoom.socket.quic/StreamWrite.NotWritten.PeerStopped.toString|toString(){}[0]
+        }
+
+        final class TooLarge : com.ditchoom.socket.quic/StreamWrite.NotWritten { // com.ditchoom.socket.quic/StreamWrite.NotWritten.TooLarge|null[0]
+            constructor <init>(kotlin/Int, kotlin/Int) // com.ditchoom.socket.quic/StreamWrite.NotWritten.TooLarge.<init>|<init>(kotlin.Int;kotlin.Int){}[0]
+
+            final val maxBytes // com.ditchoom.socket.quic/StreamWrite.NotWritten.TooLarge.maxBytes|{}maxBytes[0]
+                final fun <get-maxBytes>(): kotlin/Int // com.ditchoom.socket.quic/StreamWrite.NotWritten.TooLarge.maxBytes.<get-maxBytes>|<get-maxBytes>(){}[0]
+            final val neededBytes // com.ditchoom.socket.quic/StreamWrite.NotWritten.TooLarge.neededBytes|{}neededBytes[0]
+                final fun <get-neededBytes>(): kotlin/Int // com.ditchoom.socket.quic/StreamWrite.NotWritten.TooLarge.neededBytes.<get-neededBytes>|<get-neededBytes>(){}[0]
+
+            final fun component1(): kotlin/Int // com.ditchoom.socket.quic/StreamWrite.NotWritten.TooLarge.component1|component1(){}[0]
+            final fun component2(): kotlin/Int // com.ditchoom.socket.quic/StreamWrite.NotWritten.TooLarge.component2|component2(){}[0]
+            final fun copy(kotlin/Int = ..., kotlin/Int = ...): com.ditchoom.socket.quic/StreamWrite.NotWritten.TooLarge // com.ditchoom.socket.quic/StreamWrite.NotWritten.TooLarge.copy|copy(kotlin.Int;kotlin.Int){}[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/StreamWrite.NotWritten.TooLarge.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/StreamWrite.NotWritten.TooLarge.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.socket.quic/StreamWrite.NotWritten.TooLarge.toString|toString(){}[0]
         }
 
         final object Finished : com.ditchoom.socket.quic/StreamWrite.NotWritten { // com.ditchoom.socket.quic/StreamWrite.NotWritten.Finished|null[0]
@@ -4056,6 +4131,13 @@ final class com.ditchoom.socket.quic/DatagramOptions { // com.ditchoom.socket.qu
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/DatagramOptions.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/DatagramOptions.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.socket.quic/DatagramOptions.toString|toString(){}[0]
+}
+
+final class com.ditchoom.socket.quic/DecodeRefused { // com.ditchoom.socket.quic/DecodeRefused|null[0]
+    constructor <init>(com.ditchoom.socket.quic/QuicFrameFailure) // com.ditchoom.socket.quic/DecodeRefused.<init>|<init>(com.ditchoom.socket.quic.QuicFrameFailure){}[0]
+
+    final val failure // com.ditchoom.socket.quic/DecodeRefused.failure|{}failure[0]
+        final fun <get-failure>(): com.ditchoom.socket.quic/QuicFrameFailure // com.ditchoom.socket.quic/DecodeRefused.failure.<get-failure>|<get-failure>(){}[0]
 }
 
 final class com.ditchoom.socket.quic/FlowControl { // com.ditchoom.socket.quic/FlowControl|null[0]
@@ -4840,6 +4922,12 @@ final value class com.ditchoom.socket.quic/ReadAtLeast { // com.ditchoom.socket.
     }
 }
 
+final object com.ditchoom.socket.quic/Bytes : com.ditchoom.buffer.codec/Encoder<com.ditchoom.buffer/ReadBuffer> { // com.ditchoom.socket.quic/Bytes|null[0]
+    final fun encode(com.ditchoom.buffer/WriteBuffer, com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer.codec/EncodeContext) // com.ditchoom.socket.quic/Bytes.encode|encode(com.ditchoom.buffer.WriteBuffer;com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.codec.EncodeContext){}[0]
+    final fun sizeHint(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer.codec/EncodeContext): kotlin/Int // com.ditchoom.socket.quic/Bytes.sizeHint|sizeHint(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.codec.EncodeContext){}[0]
+    final fun wireSize(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer.codec/EncodeContext): com.ditchoom.buffer.codec/WireSize // com.ditchoom.socket.quic/Bytes.wireSize|wireSize(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.codec.EncodeContext){}[0]
+}
+
 final const val com.ditchoom.socket.quic/P256_MAX_SIGNATURE_BYTES // com.ditchoom.socket.quic/P256_MAX_SIGNATURE_BYTES|{}P256_MAX_SIGNATURE_BYTES[0]
     final fun <get-P256_MAX_SIGNATURE_BYTES>(): kotlin/Int // com.ditchoom.socket.quic/P256_MAX_SIGNATURE_BYTES.<get-P256_MAX_SIGNATURE_BYTES>|<get-P256_MAX_SIGNATURE_BYTES>(){}[0]
 final const val com.ditchoom.socket.quic/QUIC_ISSUED_CONN_ID_LEN // com.ditchoom.socket.quic/QUIC_ISSUED_CONN_ID_LEN|{}QUIC_ISSUED_CONN_ID_LEN[0]
@@ -4861,9 +4949,15 @@ final val com.ditchoom.socket.quic/tlsAlert // com.ditchoom.socket.quic/tlsAlert
 final fun (com.ditchoom.buffer/BufferFactory).com.ditchoom.socket.quic/requireNativeMemory(): com.ditchoom.buffer/BufferFactory // com.ditchoom.socket.quic/requireNativeMemory|requireNativeMemory@com.ditchoom.buffer.BufferFactory(){}[0]
 final fun (com.ditchoom.buffer/BufferFactory.Companion).com.ditchoom.socket.quic/network(): com.ditchoom.buffer/BufferFactory // com.ditchoom.socket.quic/network|network@com.ditchoom.buffer.BufferFactory.Companion(){}[0]
 final fun (com.ditchoom.socket.quic/QuicCloseReason).com.ditchoom.socket.quic/describe(): kotlin/String // com.ditchoom.socket.quic/describe|describe@com.ditchoom.socket.quic.QuicCloseReason(){}[0]
+final fun (com.ditchoom.socket.quic/QuicReceiveStream).com.ditchoom.socket.quic/broke(com.ditchoom.socket.quic/QuicFrameFailure): com.ditchoom.socket.quic/ScopedRead<kotlin/Nothing> // com.ditchoom.socket.quic/broke|broke@com.ditchoom.socket.quic.QuicReceiveStream(com.ditchoom.socket.quic.QuicFrameFailure){}[0]
+final fun (com.ditchoom.socket.quic/QuicSendStream).com.ditchoom.socket.quic/trySend(com.ditchoom.buffer/ReadBuffer, com.ditchoom.socket.quic/SendEnd): com.ditchoom.socket.quic/StreamSend // com.ditchoom.socket.quic/trySend|trySend@com.ditchoom.socket.quic.QuicSendStream(com.ditchoom.buffer.ReadBuffer;com.ditchoom.socket.quic.SendEnd){}[0]
 final fun (com.ditchoom.socket/TransportConfig).com.ditchoom.socket.quic/quicBufferFactory(): com.ditchoom.buffer/BufferFactory // com.ditchoom.socket.quic/quicBufferFactory|quicBufferFactory@com.ditchoom.socket.TransportConfig(){}[0]
+final fun <#A: kotlin/Any?> com.ditchoom.socket.quic/decodeHeld(com.ditchoom.buffer.codec/Decoder<#A>, com.ditchoom.buffer/ReadBuffer, kotlin/Int): kotlin/Any? // com.ditchoom.socket.quic/decodeHeld|decodeHeld(com.ditchoom.buffer.codec.Decoder<0:0>;com.ditchoom.buffer.ReadBuffer;kotlin.Int){0§<kotlin.Any?>}[0]
 final fun com.ditchoom.socket.quic/checkServerCertificatePinConstraints(com.ditchoom.socket.quic/X509PinFields, kotlin.time/Instant = ...): com.ditchoom.socket/CertificateHashPinningFailure? // com.ditchoom.socket.quic/checkServerCertificatePinConstraints|checkServerCertificatePinConstraints(com.ditchoom.socket.quic.X509PinFields;kotlin.time.Instant){}[0]
 final fun com.ditchoom.socket.quic/encodeAlpnList(kotlin.collections/List<kotlin/String>, com.ditchoom.buffer/BufferFactory): com.ditchoom.buffer/PlatformBuffer // com.ditchoom.socket.quic/encodeAlpnList|encodeAlpnList(kotlin.collections.List<kotlin.String>;com.ditchoom.buffer.BufferFactory){}[0]
+final fun com.ditchoom.socket.quic/frameCap(kotlin/Int): kotlin/Int // com.ditchoom.socket.quic/frameCap|frameCap(kotlin.Int){}[0]
+final fun com.ditchoom.socket.quic/frameless(com.ditchoom.socket.quic/ScopedRead.NoData, kotlin/Int): com.ditchoom.socket.quic/ScopedRead<kotlin/Nothing> // com.ditchoom.socket.quic/frameless|frameless(com.ditchoom.socket.quic.ScopedRead.NoData;kotlin.Int){}[0]
+final fun com.ditchoom.socket.quic/heldFrame(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer.codec/FrameDetector, kotlin/Int): com.ditchoom.socket.quic/HeldFrame // com.ditchoom.socket.quic/heldFrame|heldFrame(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.codec.FrameDetector;kotlin.Int){}[0]
 final fun com.ditchoom.socket.quic/notPinnable(com.ditchoom.socket.transport/NetworkKind.Radio, com.ditchoom.socket.quic/PinnedRadioRefusal): com.ditchoom.socket.quic/QuicRefusedException // com.ditchoom.socket.quic/notPinnable|notPinnable(com.ditchoom.socket.transport.NetworkKind.Radio;com.ditchoom.socket.quic.PinnedRadioRefusal){}[0]
 final fun com.ditchoom.socket.quic/quicConnectVerdict(kotlin/Throwable): com.ditchoom.socket/AttemptVerdict // com.ditchoom.socket.quic/quicConnectVerdict|quicConnectVerdict(kotlin.Throwable){}[0]
 final inline fun (com.ditchoom.socket.quic/QuicDatagramBatch).com.ditchoom.socket.quic/forEach(kotlin/Function1<com.ditchoom.buffer/ReadBuffer, kotlin/Unit>) // com.ditchoom.socket.quic/forEach|forEach@com.ditchoom.socket.quic.QuicDatagramBatch(kotlin.Function1<com.ditchoom.buffer.ReadBuffer,kotlin.Unit>){}[0]
@@ -4876,6 +4970,10 @@ final inline fun <#A: kotlin/Any?, #B: kotlin/Any?> (com.ditchoom.socket.quic/Qu
 final suspend fun <#A: kotlin/Any?> (com.ditchoom.buffer.flow/ByteStream).com.ditchoom.socket.quic/read(kotlin.coroutines/SuspendFunction1<com.ditchoom.buffer/ReadBuffer, #A>): com.ditchoom.socket.quic/ScopedReadResult<#A> // com.ditchoom.socket.quic/read|read@com.ditchoom.buffer.flow.ByteStream(kotlin.coroutines.SuspendFunction1<com.ditchoom.buffer.ReadBuffer,0:0>){0§<kotlin.Any?>}[0]
 final suspend fun <#A: kotlin/Any?> (com.ditchoom.buffer.flow/ByteStream).com.ditchoom.socket.quic/read(kotlin.time/Duration, kotlin.coroutines/SuspendFunction1<com.ditchoom.buffer/ReadBuffer, #A>): com.ditchoom.socket.quic/ScopedReadResult<#A> // com.ditchoom.socket.quic/read|read@com.ditchoom.buffer.flow.ByteStream(kotlin.time.Duration;kotlin.coroutines.SuspendFunction1<com.ditchoom.buffer.ReadBuffer,0:0>){0§<kotlin.Any?>}[0]
 final suspend fun <#A: kotlin/Any?> (com.ditchoom.socket.quic/QuicPeer).com.ditchoom.socket.quic/raceCandidates(com.ditchoom.socket/TransportConfig, kotlin.coroutines/SuspendFunction1<#A, kotlin/Unit>, kotlin.coroutines/SuspendFunction1<com.ditchoom.socket.quic/QuicEndpoint, #A>): com.ditchoom.socket.quic/QuicRacedConnect<#A> // com.ditchoom.socket.quic/raceCandidates|raceCandidates@com.ditchoom.socket.quic.QuicPeer(com.ditchoom.socket.TransportConfig;kotlin.coroutines.SuspendFunction1<0:0,kotlin.Unit>;kotlin.coroutines.SuspendFunction1<com.ditchoom.socket.quic.QuicEndpoint,0:0>){0§<kotlin.Any?>}[0]
+final suspend fun <#A: kotlin/Any?> (com.ditchoom.socket.quic/QuicReceiveStream).com.ditchoom.socket.quic/receive(com.ditchoom.buffer.codec/Codec<#A>, kotlin/Int, com.ditchoom.buffer.flow/ReadPolicy = ...): com.ditchoom.socket.quic/ScopedRead<#A> // com.ditchoom.socket.quic/receive|receive@com.ditchoom.socket.quic.QuicReceiveStream(com.ditchoom.buffer.codec.Codec<0:0>;kotlin.Int;com.ditchoom.buffer.flow.ReadPolicy){0§<kotlin.Any?>}[0]
+final suspend fun <#A: kotlin/Any?> (com.ditchoom.socket.quic/QuicReceiveStream).com.ditchoom.socket.quic/receive(com.ditchoom.buffer.codec/ViewCodec<#A>, kotlin/Int, com.ditchoom.buffer.flow/ReadPolicy = ...): com.ditchoom.socket.quic/ScopedRead<#A> // com.ditchoom.socket.quic/receive|receive@com.ditchoom.socket.quic.QuicReceiveStream(com.ditchoom.buffer.codec.ViewCodec<0:0>;kotlin.Int;com.ditchoom.buffer.flow.ReadPolicy){0§<kotlin.Any?>}[0]
 final suspend inline fun (com.ditchoom.socket.quic/QuicReceiveStream).com.ditchoom.socket.quic/readEach(kotlin/Function1<com.ditchoom.buffer/ReadBuffer, kotlin/Unit>): com.ditchoom.socket.quic/ScopedRead.NoData // com.ditchoom.socket.quic/readEach|readEach@com.ditchoom.socket.quic.QuicReceiveStream(kotlin.Function1<com.ditchoom.buffer.ReadBuffer,kotlin.Unit>){}[0]
+final suspend inline fun <#A: kotlin/Any?, #B: kotlin/Any?> (com.ditchoom.socket.quic/QuicReceiveStream).com.ditchoom.socket.quic/receive(com.ditchoom.buffer.codec/Decoder<#A>, com.ditchoom.buffer.codec/FrameDetector, kotlin/Int, com.ditchoom.buffer.flow/ReadPolicy = ..., kotlin/Function1<#A, #B>): com.ditchoom.socket.quic/ScopedRead<#B> // com.ditchoom.socket.quic/receive|receive@com.ditchoom.socket.quic.QuicReceiveStream(com.ditchoom.buffer.codec.Decoder<0:0>;com.ditchoom.buffer.codec.FrameDetector;kotlin.Int;com.ditchoom.buffer.flow.ReadPolicy;kotlin.Function1<0:0,0:1>){0§<kotlin.Any?>;1§<kotlin.Any?>}[0]
+final suspend inline fun <#A: kotlin/Any?> (com.ditchoom.socket.quic/QuicDatagrams).com.ditchoom.socket.quic/receiveEach(com.ditchoom.buffer.codec/Decoder<#A>, crossinline kotlin/Function1<#A, kotlin/Unit>): com.ditchoom.socket.quic/DatagramReceive.NotReceived // com.ditchoom.socket.quic/receiveEach|receiveEach@com.ditchoom.socket.quic.QuicDatagrams(com.ditchoom.buffer.codec.Decoder<0:0>;kotlin.Function1<0:0,kotlin.Unit>){0§<kotlin.Any?>}[0]
 final suspend inline fun <#A: kotlin/Any?> (com.ditchoom.socket.quic/QuicReceiveStream).com.ditchoom.socket.quic/read(com.ditchoom.buffer.flow/ReadPolicy = ..., kotlin/Function1<com.ditchoom.buffer/ReadBuffer, #A>): com.ditchoom.socket.quic/ScopedRead<#A> // com.ditchoom.socket.quic/read|read@com.ditchoom.socket.quic.QuicReceiveStream(com.ditchoom.buffer.flow.ReadPolicy;kotlin.Function1<com.ditchoom.buffer.ReadBuffer,0:0>){0§<kotlin.Any?>}[0]
 final suspend inline fun <#A: kotlin/Any?> (com.ditchoom.socket.quic/QuicReceiveStream).com.ditchoom.socket.quic/readKeeping(com.ditchoom.buffer.flow/ReadPolicy = ..., com.ditchoom.socket.quic/ReadAtLeast = ..., kotlin/Function1<com.ditchoom.buffer/ReadBuffer, #A>): com.ditchoom.socket.quic/ScopedRead<#A> // com.ditchoom.socket.quic/readKeeping|readKeeping@com.ditchoom.socket.quic.QuicReceiveStream(com.ditchoom.buffer.flow.ReadPolicy;com.ditchoom.socket.quic.ReadAtLeast;kotlin.Function1<com.ditchoom.buffer.ReadBuffer,0:0>){0§<kotlin.Any?>}[0]

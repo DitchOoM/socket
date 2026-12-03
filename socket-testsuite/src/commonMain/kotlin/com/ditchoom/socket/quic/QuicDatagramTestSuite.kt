@@ -191,7 +191,11 @@ abstract class QuicDatagramTestSuite {
                         withConnection("localhost", listener.port, dgramOptions, timeout = 10.seconds) { connection ->
                             val max = assertIs<DatagramSend.NotSent.TooLarge>(sendZeros(connection, OVERSIZED)).maxBytes
                             assertTrue(max in 1 until OVERSIZED, "the largest datagram is positive and below $OVERSIZED: $max")
-                            assertEquals(DatagramSend.NotSent.TooLarge(max), sendZeros(connection, max + 1), "one byte over the largest")
+                            assertEquals(
+                                DatagramSend.NotSent.TooLarge(max, max + 1),
+                                sendZeros(connection, max + 1),
+                                "one byte over the largest",
+                            )
                             assertEquals<DatagramSend>(DatagramSend.Sent, sendZeros(connection, max), "exactly the largest is sent")
                         }
                     } finally {

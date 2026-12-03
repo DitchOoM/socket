@@ -219,7 +219,7 @@ abstract class NetworkHarnessTestSuite {
                                     try {
                                         sendBuf.writeString(payload, Charset.UTF8)
                                         sendBuf.resetForRead()
-                                        assertIs<StreamWrite.Written>(send.write(sendBuf, WritePolicy.Bounded(5.seconds.scaled)))
+                                        assertIs<StreamWrite.Written>(send.write(sendBuf, policy = WritePolicy.Bounded(5.seconds.scaled)))
                                     } finally {
                                         sendBuf.freeIfNeeded()
                                     }

@@ -151,7 +151,7 @@ internal val SENDER_BUSY: StreamSend = StreamSend.NotSent.SenderBusy
 internal val WRITE_BUSY: StreamWrite = StreamWrite.NotWritten.SenderBusy
 
 /** What queueing as the sender came to: [All] taken, a [Part] or none for want of room, or the direction [Ended]. */
-internal sealed interface Queued {
+internal sealed interface Queued : Placed {
     /** An answer that leaves nothing to wait for: all that asking for our FIN can come to. */
     sealed interface Settled : Queued
 

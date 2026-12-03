@@ -3,6 +3,7 @@ package com.ditchoom.socket.quic.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.UnsafeMemory
+import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.managed
 import com.ditchoom.socket.quic.QuicAppErrorCode
@@ -20,6 +21,7 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertSame
@@ -40,9 +42,9 @@ internal class TestOutboxHost : OutboxHost {
 
 /**
  * What every [SendOutbox] does, as its users rely on it: the sender's bytes reach the loop in order and in place, room is
- * bounded and waited for through the [SenderGate], our FIN goes with the step that ends where it was asked, and a reset
- * or an end refuses every later send and answers the waiting sender. The test plays the loop and quiche: it reads the
- * head's memory by address and hands bytes as taken.
+ * bounded and waited for through the [SenderGate], a value is placed whole or not at all, our FIN goes with the step that
+ * ends where it was asked, and a reset or an end refuses every later send and answers the waiting sender. The test plays
+ * the loop and quiche: it reads the head's memory by address and hands bytes as taken.
  */
 abstract class SendOutboxContract {
     internal abstract fun make(
@@ -176,6 +178,33 @@ abstract class SendOutboxContract {
         outbox.queue(heap(bytes(2, 1)), WriteEnd.More)
         assertEquals(2, host.handed.size)
         assertTrue(host.handed.all { it is OutboxFeed })
+    }
+
+    @Test
+    fun aValueThatFitsIsPlacedWholeAndReachesTheLoop() {
+        assertSame(Queued.All, outbox.place(Unit, Filler(1_000), WriteEnd.Finish))
+        assertIs<OutboxState.FinishAsked>(outbox.stateNow())
+        assertContentEquals(bytes(0, 1_000), drain())
+    }
+
+    @Test
+    fun aValuePastTheBoundIsTooLargeWithTheBytesItNeedsAndNothingQueued() {
+        val needed = VALUE_MAX_BYTES + 1
+        assertEquals(needed, assertIs<Placed.TooLarge>(outbox.place(Unit, Filler(needed), WriteEnd.More)).needed)
+        val measured = outbox.place(Unit, Filler(needed, WireSize.BackPatch), WriteEnd.More)
+        assertEquals(needed, assertIs<Placed.TooLarge>(measured).needed, "a size found by encoding is the size needed")
+        assertTrue(host.handed.isEmpty())
+        assertEquals(0, drain().size)
+        assertTrue(outbox.isOpen())
+    }
+
+    @Test
+    fun whatAnEncoderThrowsIsRethrownUnchangedWithNothingPublished() {
+        val failure = IllegalStateException("the encoder's own")
+        assertSame(failure, assertFailsWith<IllegalStateException> { outbox.place(Unit, Refusing(failure), WriteEnd.Finish) })
+        assertTrue(host.handed.isEmpty())
+        assertEquals(0, drain().size)
+        assertSame(OutboxState.Open, outbox.stateNow())
     }
 
     /** Queues until the queue takes only part; answers the bytes it took. */

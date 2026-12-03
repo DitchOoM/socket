@@ -342,7 +342,14 @@ private suspend fun sendFile(
                 buf.resetForWrite()
                 buf.writeBytes(bytes, 0, n)
                 buf.resetForRead()
-                val written = if (left > 0) send.write(buf, WritePolicy.UntilClosed) else send.writeAndFinish(buf, WritePolicy.UntilClosed)
+                val written =
+                    if (left >
+                        0
+                    ) {
+                        send.write(buf, policy = WritePolicy.UntilClosed)
+                    } else {
+                        send.writeAndFinish(buf, WritePolicy.UntilClosed)
+                    }
                 if (written !is StreamWrite.Written) return written
             }
         }

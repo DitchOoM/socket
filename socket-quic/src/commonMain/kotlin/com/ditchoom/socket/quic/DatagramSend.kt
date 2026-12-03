@@ -43,9 +43,13 @@ sealed interface DatagramSend {
             suspend fun awaitRoom() = room.awaitRoom()
         }
 
-        /** This datagram can never go as it is: [maxBytes] is the largest payload one datagram carries now. Split it. */
+        /**
+         * This datagram can never go as it is: it needs [neededBytes], and [maxBytes] is the largest payload one datagram
+         * carries now. Split it.
+         */
         data class TooLarge(
             val maxBytes: Int,
+            val neededBytes: Int,
         ) : NotSent
 
         /** The channel carries no datagram any more, or never did: stop sending. */

@@ -64,7 +64,7 @@ class CoreSenderGateTests {
                 val (send, _) = client.openStream().orFail()
                 val payload = payload()
                 // Runs until its first suspension: the write took the sender and waits for room the peer does not make.
-                val first = async(start = CoroutineStart.UNDISPATCHED) { send.write(bytes(payload), WritePolicy.UntilClosed) }
+                val first = async(start = CoroutineStart.UNDISPATCHED) { send.write(bytes(payload), policy = WritePolicy.UntilClosed) }
                 assertFalse(first.isCompleted, "a write larger than the window and the queue waits for the peer")
 
                 val other = bytes(OTHER)
@@ -150,13 +150,14 @@ class CoreSenderGateTests {
             withCoreServer(onConnection = { core -> core.public().handleStreams { collect(it, read, unread) } }) { server ->
                 val client = connect(server.port)
                 val (send, _) = client.openStream().orFail()
-                val writer = launch(start = CoroutineStart.UNDISPATCHED) { send.write(bytes(payload()), WritePolicy.UntilClosed) }
+                val writer = launch(start = CoroutineStart.UNDISPATCHED) { send.write(bytes(payload()), policy = WritePolicy.UntilClosed) }
                 assertSame<StreamSend>(StreamSend.NotSent.SenderBusy, send.trySend(bytes(OTHER)), "the write holds the sender")
                 writer.cancelAndJoin()
                 // The send is now answered for the queue's room, whatever it is, and not refused.
                 when (val sent = send.trySend(bytes(OTHER))) {
                     StreamSend.Sent, is StreamSend.NotSent.WindowFull -> Unit
-                    StreamSend.NotSent.SenderBusy, is StreamSend.NotSent.Over -> fail("the cancelled write kept the sender: $sent")
+                    StreamSend.NotSent.SenderBusy, is StreamSend.NotSent.Over, is StreamSend.NotSent.TooLarge ->
+                        fail("the cancelled write kept the sender: $sent")
                 }
                 read.complete(Unit)
                 client.close()
@@ -196,7 +197,8 @@ class CoreSenderGateTests {
                     assertSame<StreamRoom>(StreamRoom.Room, room.await())
                 }
                 StreamSend.Sent -> fail("the whole payload fit the peer's window and the queue")
-                StreamSend.NotSent.SenderBusy, is StreamSend.NotSent.Over -> fail("the stream refused its one sender: $sent")
+                StreamSend.NotSent.SenderBusy, is StreamSend.NotSent.Over, is StreamSend.NotSent.TooLarge ->
+                    fail("the stream refused its one sender: $sent")
             }
         }
     }

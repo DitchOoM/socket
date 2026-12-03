@@ -199,7 +199,7 @@ private suspend fun sinkOrEcho(incoming: QuicIncomingStream) {
                         }
                         // Deliberately blocking: what an application handler that does blocking work costs.
                         if (blocking) Thread.sleep(BLOCKING_HANDLER_MILLIS)
-                        if (echo) send.write(chunk, WritePolicy.Bounded(IO_TIMEOUT))
+                        if (echo) send.write(chunk, policy = WritePolicy.Bounded(IO_TIMEOUT))
                     }
                 if (read.fold({ false }, { true })) break
             }

@@ -864,6 +864,7 @@ class Http3Connection private constructor(
                 is Http3TransportFailure.ReadingStopped,
                 is Http3TransportFailure.ReadRefused,
                 is Http3TransportFailure.SenderBusy,
+                is Http3TransportFailure.TooLarge,
                 -> throw e
             }
         } catch (e: CancellationException) {
@@ -1131,6 +1132,7 @@ class Http3Connection private constructor(
                     is Http3TransportFailure.ReadingStopped,
                     is Http3TransportFailure.ReadRefused,
                     is Http3TransportFailure.SenderBusy,
+                    is Http3TransportFailure.TooLarge,
                     -> Http3StreamException(Http3Violation.PushStreamError(e))
                 }
             entry?.let { if (!it.responseDeferred.isCompleted) it.responseDeferred.completeExceptionally(failure) }

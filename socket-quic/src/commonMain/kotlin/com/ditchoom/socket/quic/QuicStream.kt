@@ -2,6 +2,7 @@ package com.ditchoom.socket.quic
 
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
 import kotlin.jvm.JvmInline
@@ -19,7 +20,7 @@ sealed interface QuicIncomingStream {
  *
  * A write that is not [StreamWrite.Written] ends this direction: every later [write], [writeAndFinish] and [finish]
  * answers the same [StreamWrite.NotWritten] at once. So a sender may write without looking and read [finish]'s answer.
- * [StreamWrite.NotWritten.SenderBusy] is the one exception: it ends nothing.
+ * [StreamWrite.NotWritten.SenderBusy] and [StreamWrite.NotWritten.TooLarge] are the exceptions: they end nothing.
  *
  * A stream has one sender at a time. [write], [writeAndFinish], [finish], [trySend], [tryFinish], [send],
  * [sendAndFinish] and [StreamSend.NotSent.WindowFull.awaitRoom] each hold it from call to return, a write that waits for
@@ -35,12 +36,39 @@ interface QuicSendStream {
     val writePolicy: WritePolicy
 
     /**
-     * Writes every remaining byte of [buffer], suspending while the stream's send queue has no room: [trySend] in a loop
-     * with [StreamSend.NotSent.WindowFull.awaitRoom]. The queue holds a copy, so [buffer] may be any memory, and it stays
-     * the caller's. After [finish], [writeAndFinish] or [reset] it answers [StreamWrite.NotWritten.Finished].
+     * Writes every remaining byte of [bytes], suspending while the stream's send queue has no room: [trySend] in a loop
+     * with [StreamSend.NotSent.WindowFull.awaitRoom]. The queue holds a copy, so [bytes] may be any memory, and it stays
+     * the caller's. With [SendEnd.Finish] our FIN follows the last of them, as [writeAndFinish] sends it. After [finish],
+     * [writeAndFinish] or [reset] it answers [StreamWrite.NotWritten.Finished].
      */
     suspend fun write(
-        buffer: ReadBuffer,
+        bytes: ReadBuffer,
+        end: SendEnd = SendEnd.More,
+        policy: WritePolicy = writePolicy,
+    ): StreamWrite
+
+    /**
+     * Encodes [value] with [encoder] on the caller's thread and queues all of it, or nothing: never suspends, never blocks,
+     * and is safe from any thread. [value] is read and never moved. With [SendEnd.Finish] our FIN follows its bytes.
+     *
+     * A value whose encoding needs more than the stream takes for one value is [StreamSend.NotSent.TooLarge], and nothing
+     * is queued. [encoder] may run more than once for one value, so it must not change it, and it must not suspend or
+     * block. An exception [encoder] throws is rethrown unchanged, with nothing queued and the stream as it was.
+     */
+    fun <T> trySend(
+        value: T,
+        encoder: Encoder<T>,
+        end: SendEnd = SendEnd.More,
+    ): StreamSend
+
+    /**
+     * [trySend] of [value], waiting for room as [policy] allows: all of it is queued, or none. Cancellation is checked
+     * before [encoder] runs and while the send waits; the encode itself does not suspend.
+     */
+    suspend fun <T> send(
+        value: T,
+        encoder: Encoder<T>,
+        end: SendEnd = SendEnd.More,
         policy: WritePolicy = writePolicy,
     ): StreamWrite
 
@@ -148,6 +176,7 @@ sealed interface LentSend {
  *     StreamSend.Sent -> Unit
  *     is StreamSend.NotSent.WindowFull -> r.awaitRoom()   // bytes moved past what was taken; send the rest after
  *     StreamSend.NotSent.SenderBusy -> Unit               // another call sends on this stream; nothing was taken
+ *     is StreamSend.NotSent.TooLarge -> split(r.maxBytes)  // a value that can never go as one; nothing was taken
  *     is StreamSend.NotSent.Over -> stop(r)               // Finished, PeerStopped or ConnectionEnded
  * }
  * ```
@@ -179,6 +208,15 @@ sealed interface StreamSend {
          * move, and the direction and the other call go on as they were.
          */
         data object SenderBusy : NotSent
+
+        /**
+         * The value can never be queued as one: its encoding needs [neededBytes], more than the [maxBytes] the stream takes
+         * for one value. Nothing was queued and the direction stays open.
+         */
+        data class TooLarge(
+            val neededBytes: Int,
+            val maxBytes: Int,
+        ) : NotSent
 
         /** The direction is over: nothing more is queued, ever. */
         sealed interface Over : NotSent
@@ -448,13 +486,25 @@ sealed interface StreamWrite {
     /** The QUIC stack took every byte, and the stream's end when the call asked for it. */
     data object Written : StreamWrite
 
-    /** Not everything was taken: the sending direction is over, or, with [SenderBusy], another call sends on it. */
+    /**
+     * Not everything was taken: the sending direction is over, or, with [SenderBusy] or [TooLarge], this call took nothing
+     * and the direction goes on.
+     */
     sealed interface NotWritten : StreamWrite {
         /**
          * Another call sends on this stream: a stream has one sender at a time. Nothing was taken, the buffer did not
          * move, and the direction and the other call go on as they were: this answer ends nothing.
          */
         data object SenderBusy : NotWritten
+
+        /**
+         * The value can never be written as one: its encoding needs [neededBytes], more than the [maxBytes] the stream takes
+         * for one value. Nothing was taken and the direction stays open, as [StreamSend.NotSent.TooLarge] says.
+         */
+        data class TooLarge(
+            val neededBytes: Int,
+            val maxBytes: Int,
+        ) : NotWritten
 
         /**
          * This side already ended the direction, by [QuicSendStream.finish], [QuicSendStream.writeAndFinish] or
