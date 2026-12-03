@@ -2,6 +2,8 @@ package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
+import com.ditchoom.socket.quic.core.udp.PastEndWriter
+import com.ditchoom.socket.quic.core.udp.utf8Bytes
 import com.ditchoom.socket.quic.network
 import kotlin.test.Test
 import kotlin.test.assertEquals

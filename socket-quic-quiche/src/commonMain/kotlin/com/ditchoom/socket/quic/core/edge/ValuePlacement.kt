@@ -9,6 +9,7 @@ import com.ditchoom.socket.quic.SendEnd
 import com.ditchoom.socket.quic.StreamRoom
 import com.ditchoom.socket.quic.StreamSend
 import com.ditchoom.socket.quic.core.stream.WriteEnd
+import com.ditchoom.socket.quic.core.udp.PastEndWriter
 
 /** The most bytes one value sent on a stream may take: the queue's bound for memory handed over whole, 1 MiB. */
 internal const val VALUE_MAX_BYTES = OUTBOX_LENT_CAPACITY
