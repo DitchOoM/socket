@@ -113,7 +113,7 @@ jobs:
       - name: Set up JDK 21
         uses: actions/setup-java@v6
         with:
-          distribution: 'temurin'
+          distribution: 'zulu'
           java-version: '21'
       # cache-disabled, NOT cache-read-only — same reasoning as docs.yaml and
       # validate-artifacts.yaml. read-only stops setup-gradle WRITING its `gradle-home-v2` family
@@ -282,7 +282,7 @@ jobs:
       - name: Set up JDK 21
         uses: actions/setup-java@v6
         with:
-          distribution: 'temurin'
+          distribution: 'zulu'
           java-version: '21'
       # Licenses deferred and accepted with retry, for the reason build-linux.yaml's
       # "Setup Android SDK" step documents (a truncated emulator-package download fails the action).
@@ -368,7 +368,7 @@ jobs:
       - name: Set up JDK 21
         uses: actions/setup-java@v6
         with:
-          distribution: 'temurin'
+          distribution: 'zulu'
           java-version: '21'
       # RESTORE-ONLY, and `konan-macos-` — see the identical note on the `docs` job below. The entry
       # is written on main by native-deps-freshness.yaml's `cache-warm-apple`.
@@ -620,12 +620,12 @@ jobs:
         if: matrix.launcher == '25'
         uses: actions/setup-java@v6
         with:
-          distribution: 'temurin'
+          distribution: 'zulu'
           java-version: '25'
       - name: Set up JDK 21
         uses: actions/setup-java@v6
         with:
-          distribution: 'temurin'
+          distribution: 'zulu'
           java-version: '21'
       - name: Name the test-launcher JDK for Gradle
         if: matrix.launcher == '25'
@@ -720,7 +720,7 @@ jobs:
       - name: Set up JDK 21
         uses: actions/setup-java@v6
         with:
-          distribution: 'temurin'
+          distribution: 'zulu'
           java-version: '21'
       - name: Restore Gradle build outputs (read-only)
         uses: actions/cache/restore@v6
