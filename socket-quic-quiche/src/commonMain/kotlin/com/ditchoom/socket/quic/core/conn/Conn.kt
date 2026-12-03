@@ -128,21 +128,25 @@ internal class Conn(
     /** Any thread: the ids this connection's peer retired since the last call, taken once. */
     fun idsRetired(): List<RetiredId> = turn.idsRetired()
 
-    /** Loop thread, once or more per pass: serves the connection at one clock reading if the loop is inside, and leaves. */
+    /** Loop thread, once or more per pass: serves the connection at one clock reading if the loop is inside; it leaves at [sent]. */
     fun turn(out: SendBatch): Collected {
         if (hold == LoopHold.Out) return Collected.Everything
         val served = turn.serve(clock.begins(), out, onTimer).also { serverClose.collected(turn.life()) }
         if (served == Collected.MoreWaiting) return Collected.MoreWaiting
-        return when (owner.tryLeave(loopEntrant)) {
-            Leave.Left -> {
-                hold = LoopHold.Out
-                // The loop is in its pass: its server sees the close out after this turn, with no wake.
-                serverClose.out()
-                freeWhenNobodyInside()
-                Collected.Everything
-            }
-            Leave.WorkArrived -> Collected.MoreWaiting
-        }
+        hold = LoopHold.Sending
+        // Its close is in the pass's batch: the server sees it out in this pass, with no wake.
+        serverClose.out()
+        return Collected.Everything
+    }
+
+    /** Loop thread, with [turn]'s batch sent or dropped: the loop leaves, so no caller sent ahead of it; [Collected.MoreWaiting] to stay. */
+    fun sent(): Collected {
+        if (hold != LoopHold.Sending) return Collected.Everything
+        hold = LoopHold.In
+        if (owner.tryLeave(loopEntrant) == Leave.WorkArrived) return Collected.MoreWaiting
+        hold = LoopHold.Out
+        freeWhenNobodyInside()
+        return Collected.Everything
     }
 
     /**
@@ -155,7 +159,7 @@ internal class Conn(
             is Pushed.Open -> Unit
         }
         when (owner.leaveWork()) {
-            WorkLeft.ForHolder -> if (hold == LoopHold.In) finishAsLoop()
+            WorkLeft.ForHolder -> if (hold != LoopHold.Out) finishAsLoop()
             WorkLeft.NobodyInside ->
                 when (owner.tryEnter(loopEntrant)) {
                     Entry.Entered -> {
@@ -179,24 +183,18 @@ internal class Conn(
     /** Loop thread, past the last pass: frees quiche's memory once nobody is inside, then runs [then]; a loop inside leaves first. */
     fun release(then: Runnable) {
         turn.requestRelease(then)
-        if (hold == LoopHold.In) finishAsLoop() else freeWhenNobodyInside()
+        if (hold != LoopHold.Out) finishAsLoop() else freeWhenNobodyInside()
     }
 
-    internal fun touchedByLoop() {
-        serveQueued.store(IDLE)
-        touch()
-    }
+    internal fun touchedByLoop() = serveQueued.store(IDLE).also { touch() }
 
-    internal fun timerFiredInside() {
-        timerQueued.store(IDLE)
-        turn.expire(clock.now())
-    }
+    internal fun timerFiredInside() = timerQueued.store(IDLE).also { turn.expire(clock.now()) }
 
     /** Loop thread: an ended connection's deadline fell due: whoever is inside serves its linger again, else the loop. */
     internal fun timerFiredAfterEnd() = timerQueued.store(IDLE).also { if (owner.leaveWork() == WorkLeft.NobodyInside) scheduleServe() }
 
     private fun touch(): LoopHold {
-        if (hold == LoopHold.In) return hold
+        if (hold != LoopHold.Out) return hold
         hold =
             when (owner.tryEnter(loopEntrant)) {
                 Entry.Entered -> LoopHold.In

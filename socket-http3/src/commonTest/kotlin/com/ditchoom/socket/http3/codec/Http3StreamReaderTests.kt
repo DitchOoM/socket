@@ -151,7 +151,11 @@ class Http3StreamReaderTests {
     fun nextFrame_reset_throws() =
         recordedTest {
             val r = reader(ScriptedByteStream(listOf(dataChunk(frameBytes(settings()).take(1)), ReadResult.Reset)))
-            assertFailsWith<Http3StreamException> { r.nextFrame() }
+            // A buffer-flow byte stream's reset result carries no code, and the violation says so.
+            assertEquals(
+                Http3Violation.StreamResetByPeer(PeerResetCode.Uncarried),
+                assertFailsWith<Http3StreamException> { r.nextFrame() }.violation,
+            )
         }
 
     @Test

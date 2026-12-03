@@ -20,6 +20,7 @@ import com.ditchoom.socket.quic.QuicStreamsAlreadyHandledException
 import com.ditchoom.socket.quic.ScopedRead
 import com.ditchoom.socket.quic.StreamOpen
 import com.ditchoom.socket.quic.StreamOpenPolicy
+import com.ditchoom.socket.quic.StreamSend
 import com.ditchoom.socket.quic.StreamWrite
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.testing.testNetStack
@@ -184,6 +185,22 @@ class CorePublicSurfaceTests {
                 assertEquals(QuicAppErrorCode(STOP_CODE), assertIs<StreamWrite.NotWritten.PeerStopped>(stopped).code)
                 assertSame(stopped, send.write(bytes(payload())), "a later write answers the same failure at once")
                 assertSame(stopped, send.finish(), "and finish gives it as the verdict")
+                client.close(QuicCloseChoice.Immediate())
+            }
+        }
+
+    @Test
+    fun aWriteAfterOurFinAnswersFinishedAsAValueAsTrySendDoes() =
+        recordedBlocking {
+            withCoreServer(onConnection = { core -> core.public().handleStreams { } }) { server ->
+                val client = connect(server.port)
+                val (send, _) = client.openStream().orFail()
+                assertSame(StreamWrite.Written, send.write(bytes(payload())))
+                assertSame(StreamWrite.Written, send.finish())
+                assertSame(StreamSend.NotSent.Finished, send.trySend(bytes(payload())), "the try-send answers a value")
+                assertSame(StreamWrite.NotWritten.Finished, send.write(bytes(payload())), "so does the write")
+                assertSame(StreamWrite.NotWritten.Finished, send.writeAndFinish(bytes(payload())), "and the finishing write")
+                assertSame(StreamWrite.Written, send.finish(), "finishing twice is still the same answer")
                 client.close(QuicCloseChoice.Immediate())
             }
         }

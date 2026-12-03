@@ -7,6 +7,7 @@ import com.ditchoom.buffer.flow.AddressFamily
 import com.ditchoom.buffer.flow.SocketAddress
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.QuicCloseCircumstance
+import com.ditchoom.socket.quic.QuicPreSendHold
 import com.ditchoom.socket.quic.RouteSource
 import com.ditchoom.socket.quic.UdpBatching
 import com.ditchoom.socket.quic.UdpSocketChannelFactory
@@ -62,7 +63,10 @@ internal suspend fun openClientSocket(
             val opened = keptWithin(ask.deadline.remaining(), StackSocket::close) { ride.connector.connect(ask.host, ask.port, pin) }
             when (opened) {
                 is Kept.Got -> opened.value
-                is Kept.Late -> raise(Raised.ConnEnded(ask.deadline.passedBeforeAnySend()), QuicCloseCircumstance.HandshakeFailed)
+                is Kept.Late -> {
+                    val late = ask.deadline.passedBeforeAnySend(QuicPreSendHold.OpeningSocket)
+                    raise(Raised.ConnEnded(late), QuicCloseCircumstance.HandshakeFailed)
+                }
             }
         }
         is ClientRide.Lent -> ride.socketTo(ask.peer, ask.peerKey, factory)

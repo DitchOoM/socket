@@ -43,19 +43,17 @@ internal fun ReadBuffer.toNSData(): NSData =
             }
         }
         else -> {
-            // Fallback for exotic ReadBuffer types (e.g. a sliced/composite ReadBuffer).
-            // Stage into an NSMutableData-backed scratch buffer — one copy into native
-            // memory — then hand the backing NSMutableData out directly (NSMutableData
-            // IS-an NSData). No Kotlin-heap ByteArray intermediary. Source position is
-            // preserved; NWSocketWrapper.write advances it after the write completes.
+            // Fallback for any other ReadBuffer (a wrapper, a slice, a custom type): copy its remaining bytes by
+            // absolute index into a native scratch buffer and hand that out. The source is only read, never moved
+            // and restored; NWSocketWrapper.write advances its position once the send completes.
             val remaining = remaining()
             if (remaining == 0) {
                 NSData()
             } else {
-                val savedPosition = position()
+                val start = position()
                 val scratch = BufferFactory.Default.allocate(remaining)
-                scratch.write(this)
-                position(savedPosition)
+                for (i in 0 until remaining) scratch[i] = this[start + i]
+                scratch.position(remaining)
                 scratch.resetForRead()
                 scratch.toNSData()
             }

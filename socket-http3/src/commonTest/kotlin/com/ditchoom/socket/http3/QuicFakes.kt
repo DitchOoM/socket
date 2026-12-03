@@ -94,6 +94,15 @@ internal class PeerConnectionGone(
 ) : Exception("connection closed with the stream unfinished")
 
 /**
+ * The peer resetting the stream with [code]: a double's read throws it, and the 5.0 fake answers
+ * [ScopedRead.End.PeerReset] carrying [code], as the core does. A double that answers [ReadResult.Reset] instead
+ * scripts no code, so it reads as `H3_REQUEST_CANCELLED`.
+ */
+internal class PeerStreamReset(
+    val code: Long,
+) : Exception("stream reset by the peer with $code")
+
+/**
  * The receiving direction of [double] as a 5.0 [QuicReceiveStream]. A read deadline the double raises as a timeout is
  * [ScopedRead.DeadlinePassed], a value, as the core answers it; a lent buffer is freed once the read is done with it.
  */
@@ -173,6 +182,8 @@ internal class FakeReceive(
                 return ScopedRead.DeadlinePassed
             } catch (gone: PeerConnectionGone) {
                 return ScopedRead.End.ConnectionEnded(gone.end)
+            } catch (reset: PeerStreamReset) {
+                return ScopedRead.End.PeerReset(QuicAppErrorCode(reset.code))
             }
         return when (result) {
             is ReadResult.Data -> result.buffer

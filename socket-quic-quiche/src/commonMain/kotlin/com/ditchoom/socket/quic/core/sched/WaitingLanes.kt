@@ -8,8 +8,6 @@ internal class WaitingLanes {
     private var first: LaneLink = LaneLink.End
     private var last: LaneLink = LaneLink.End
 
-    val isEmpty: Boolean get() = first !is CallerSend
-
     fun oldest(): LaneLink = first
 
     fun add(lane: CallerSend) {

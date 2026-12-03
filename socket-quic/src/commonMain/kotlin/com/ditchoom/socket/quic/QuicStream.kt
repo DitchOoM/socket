@@ -29,9 +29,7 @@ interface QuicSendStream {
     /**
      * Writes every remaining byte of [buffer], suspending while the stream's send queue has no room: [trySend] in a loop
      * with [StreamSend.NotSent.WindowFull.awaitRoom]. The queue holds a copy, so [buffer] may be any memory, and it stays
-     * the caller's.
-     *
-     * @throws QuicStreamClosedException after [finish], [writeAndFinish] or [reset].
+     * the caller's. After [finish], [writeAndFinish] or [reset] it answers [StreamWrite.NotWritten.Finished].
      */
     suspend fun write(
         buffer: ReadBuffer,
@@ -436,6 +434,12 @@ sealed interface StreamWrite {
 
     /** Not everything was taken, and the sending direction is over. */
     sealed interface NotWritten : StreamWrite {
+        /**
+         * This side already ended the direction, by [QuicSendStream.finish], [QuicSendStream.writeAndFinish] or
+         * [QuicSendStream.reset]: nothing was queued, as [StreamSend.NotSent.Finished] answers [QuicSendStream.trySend].
+         */
+        data object Finished : NotWritten
+
         /** The peer asked this side to stop sending, with [code] (STOP_SENDING). */
         data class PeerStopped(
             val code: QuicAppErrorCode,

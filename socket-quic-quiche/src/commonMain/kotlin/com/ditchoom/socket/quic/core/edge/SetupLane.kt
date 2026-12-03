@@ -208,7 +208,8 @@ internal class OnSetupLane private constructor() : SetupLaneProof() {
             block: suspend OnSetupLane.() -> T,
         ): LaneAnswer<T> {
             val hand = LaneHand(release)
-            val task = handed.async { hand.handOver { lane.block() } }
+            val turn = LaneTurn()
+            val task = handed.async { turn.take { hand.handOver { lane.block() } } }
             var waited = Waited.Cancelled
             try {
                 withTimeoutOrNull(bound) { task.join() }
@@ -218,7 +219,7 @@ internal class OnSetupLane private constructor() : SetupLaneProof() {
                     // The block failed: awaiting it raises its failure here.
                     is HandState.Failed -> LaneAnswer.Done(task.await())
                     // The block still runs, and keeps what it makes.
-                    is HandState.Left -> LaneAnswer.Late.also { task.cancel() }
+                    is HandState.Left -> LaneAnswer.Late(turn.held()).also { task.cancel() }
                 }
             } finally {
                 when (waited) {

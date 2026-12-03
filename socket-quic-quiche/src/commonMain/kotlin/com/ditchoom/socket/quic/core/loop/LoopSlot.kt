@@ -1,6 +1,7 @@
 package com.ditchoom.socket.quic.core.loop
 
 import com.ditchoom.socket.quic.core.conn.CarriedCell
+import com.ditchoom.socket.quic.core.conn.Collected
 import com.ditchoom.socket.quic.core.conn.Conn
 import com.ditchoom.socket.quic.core.conn.MoveRefusedWork
 import com.ditchoom.socket.quic.core.conn.MovedWork
@@ -17,6 +18,7 @@ import com.ditchoom.socket.quic.core.observe.traced
 import com.ditchoom.socket.quic.core.sched.RefusalNews
 import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.core.udp.ReceiveBatch
+import com.ditchoom.socket.quic.core.udp.SendBatch
 import com.ditchoom.socket.quic.core.udp.SocketPin
 import com.ditchoom.socket.quic.core.udp.SocketTicket
 import com.ditchoom.socket.transport.NetworkId
@@ -153,3 +155,36 @@ internal fun Route.deliver(
 
 /** Whether an endpoint is still on its loop after a serve. */
 internal enum class Stay { Stays, Left }
+
+/** Serves the route's connections into [out]; the loop stays inside each until [sent]. */
+internal fun Route.turn(out: SendBatch): Collected =
+    when (this) {
+        is Route.Fixed -> conn.turn(out)
+        is Route.Demux -> demux.turn(out)
+    }
+
+/** What [turn] wrote was sent: the loop leaves the route's connections; [Collected.MoreWaiting] when one has work again. */
+internal fun Route.sent(): Collected =
+    when (this) {
+        is Route.Fixed -> conn.sent()
+        is Route.Demux -> demux.sent()
+    }
+
+/**
+ * Serves the route into [send] and hands it to [flush] until nothing more waits. The loop leaves the route's connections
+ * only once [send] is empty, every datagram sent or dropped: datagrams a full socket refused keep them the loop's, and a
+ * caller arriving meanwhile leaves its work for the loop, which sends them first once the socket is writable.
+ */
+internal inline fun Route.serveAndSend(
+    send: SendBatch,
+    flush: () -> Unit,
+) {
+    while (true) {
+        val collected = turn(send)
+        if (send.pending > 0) flush()
+        if (send.pending > 0) return
+        // Only now may a caller enter and send: what the loop wrote is on the wire ahead of it.
+        val left = sent()
+        if (collected != Collected.MoreWaiting && left != Collected.MoreWaiting) return
+    }
+}

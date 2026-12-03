@@ -140,7 +140,7 @@ internal class CoreSendStream(
                 }
             when (sent) {
                 is StreamSend.Sent -> return StreamWrite.Written
-                is StreamSend.NotSent.Finished -> closed()
+                is StreamSend.NotSent.Finished -> return StreamWrite.NotWritten.Finished
                 is StreamSend.NotSent.PeerStopped, is StreamSend.NotSent.ConnectionEnded -> return failed(sent, start, buffer)
                 is StreamSend.NotSent.WindowFull ->
                     when (val room = outbox.awaitRoom(policy)) {
@@ -205,9 +205,6 @@ internal class CoreSendStream(
         if (plainState() == PlainState.Open) reset(codes.writeCut)
     }
 
-    /** A write after our FIN or reset is a misuse, as it was before the outbox. */
-    private fun closed(): Nothing = raise(Raised.StreamClosed(id, QuicStreamSide.Write), QuicCloseCircumstance.Ended)
-
     /** The deadline passed with [taken] bytes queued: the direction is reset, so the peer reads no part as the whole. */
     private fun cut(taken: Int): StreamWrite.NotWritten {
         val why = StreamWrite.NotWritten.DeadlinePassed(taken.toLong())
@@ -222,7 +219,7 @@ internal class CoreSendStream(
         buffer: ReadBuffer,
     ): StreamWrite =
         when (why) {
-            is StreamSend.NotSent.Finished -> closed()
+            is StreamSend.NotSent.Finished -> StreamWrite.NotWritten.Finished
             is StreamSend.NotSent.PeerStopped, is StreamSend.NotSent.ConnectionEnded -> failed(why, start, buffer)
         }
 
@@ -241,7 +238,7 @@ internal class CoreSendStream(
             when (why) {
                 is StreamSend.NotSent.PeerStopped -> StreamWrite.NotWritten.PeerStopped(why.code)
                 is StreamSend.NotSent.ConnectionEnded -> StreamWrite.NotWritten.ConnectionEnded(why.end)
-                is StreamSend.NotSent.Finished -> closed()
+                is StreamSend.NotSent.Finished -> return StreamWrite.NotWritten.Finished
             }
         return if (verdict.compareAndSet(Verdict.Writing, Verdict.Failed(failure))) failure else stays()
     }

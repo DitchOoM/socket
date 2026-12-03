@@ -1607,6 +1607,19 @@ public final class com/ditchoom/socket/quic/QuicConnectionEnd$NetworkLost : com/
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/socket/quic/QuicConnectionEnd$NeverSent : com/ditchoom/socket/quic/QuicConnectionEnd {
+	public synthetic fun <init> (JLcom/ditchoom/socket/quic/QuicPreSendHold;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-UwyO8pc ()J
+	public final fun component2 ()Lcom/ditchoom/socket/quic/QuicPreSendHold;
+	public final fun copy-VtjQ1oo (JLcom/ditchoom/socket/quic/QuicPreSendHold;)Lcom/ditchoom/socket/quic/QuicConnectionEnd$NeverSent;
+	public static synthetic fun copy-VtjQ1oo$default (Lcom/ditchoom/socket/quic/QuicConnectionEnd$NeverSent;JLcom/ditchoom/socket/quic/QuicPreSendHold;ILjava/lang/Object;)Lcom/ditchoom/socket/quic/QuicConnectionEnd$NeverSent;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getHeld ()Lcom/ditchoom/socket/quic/QuicPreSendHold;
+	public final fun getWaited-UwyO8pc ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/socket/quic/QuicConnectionEnd$NoErrorRecorded : com/ditchoom/socket/quic/QuicConnectionEnd {
 	public static final field INSTANCE Lcom/ditchoom/socket/quic/QuicConnectionEnd$NoErrorRecorded;
 	public fun equals (Ljava/lang/Object;)Z
@@ -2095,6 +2108,21 @@ public final class com/ditchoom/socket/quic/QuicError$KeyUpdateError : com/ditch
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/socket/quic/QuicError$NeverSent : com/ditchoom/socket/quic/QuicError {
+	public synthetic fun <init> (JLcom/ditchoom/socket/quic/QuicPreSendHold;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-UwyO8pc ()J
+	public final fun component2 ()Lcom/ditchoom/socket/quic/QuicPreSendHold;
+	public final fun copy-VtjQ1oo (JLcom/ditchoom/socket/quic/QuicPreSendHold;)Lcom/ditchoom/socket/quic/QuicError$NeverSent;
+	public static synthetic fun copy-VtjQ1oo$default (Lcom/ditchoom/socket/quic/QuicError$NeverSent;JLcom/ditchoom/socket/quic/QuicPreSendHold;ILjava/lang/Object;)Lcom/ditchoom/socket/quic/QuicError$NeverSent;
+	public fun describe ()Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getCode ()J
+	public final fun getHeld ()Lcom/ditchoom/socket/quic/QuicPreSendHold;
+	public final fun getWaited-UwyO8pc ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/socket/quic/QuicError$NoError : com/ditchoom/socket/quic/QuicTransportError {
 	public static final field INSTANCE Lcom/ditchoom/socket/quic/QuicError$NoError;
 	public fun describe ()Ljava/lang/String;
@@ -2494,6 +2522,56 @@ public final class com/ditchoom/socket/quic/QuicPeerLeaf$Presented : com/ditchoo
 	public static synthetic fun copy$default (Lcom/ditchoom/socket/quic/QuicPeerLeaf$Presented;Lcom/ditchoom/socket/quic/CertificateHash;ILjava/lang/Object;)Lcom/ditchoom/socket/quic/QuicPeerLeaf$Presented;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getSha256 ()Lcom/ditchoom/socket/quic/CertificateHash;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/socket/quic/QuicPreSendHold {
+}
+
+public final class com/ditchoom/socket/quic/QuicPreSendHold$InSetup : com/ditchoom/socket/quic/QuicPreSendHold$SetupLane {
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-UwyO8pc ()J
+	public final fun copy-LRDsOJo (J)Lcom/ditchoom/socket/quic/QuicPreSendHold$InSetup;
+	public static synthetic fun copy-LRDsOJo$default (Lcom/ditchoom/socket/quic/QuicPreSendHold$InSetup;JILjava/lang/Object;)Lcom/ditchoom/socket/quic/QuicPreSendHold$InSetup;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getQueued-UwyO8pc ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/quic/QuicPreSendHold$OpeningSocket : com/ditchoom/socket/quic/QuicPreSendHold {
+	public static final field INSTANCE Lcom/ditchoom/socket/quic/QuicPreSendHold$OpeningSocket;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/quic/QuicPreSendHold$ResolvingName : com/ditchoom/socket/quic/QuicPreSendHold {
+	public static final field INSTANCE Lcom/ditchoom/socket/quic/QuicPreSendHold$ResolvingName;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/socket/quic/QuicPreSendHold$SetupLane : com/ditchoom/socket/quic/QuicPreSendHold {
+	public abstract fun getQueued-UwyO8pc ()J
+}
+
+public final class com/ditchoom/socket/quic/QuicPreSendHold$SetupQueued : com/ditchoom/socket/quic/QuicPreSendHold$SetupLane {
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-UwyO8pc ()J
+	public final fun copy-LRDsOJo (J)Lcom/ditchoom/socket/quic/QuicPreSendHold$SetupQueued;
+	public static synthetic fun copy-LRDsOJo$default (Lcom/ditchoom/socket/quic/QuicPreSendHold$SetupQueued;JILjava/lang/Object;)Lcom/ditchoom/socket/quic/QuicPreSendHold$SetupQueued;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getQueued-UwyO8pc ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/quic/QuicPreSendHold$TraceFactory : com/ditchoom/socket/quic/QuicPreSendHold {
+	public static final field INSTANCE Lcom/ditchoom/socket/quic/QuicPreSendHold$TraceFactory;
+	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -3879,6 +3957,13 @@ public final class com/ditchoom/socket/quic/StreamWrite$NotWritten$DeadlinePasse
 	public static synthetic fun copy$default (Lcom/ditchoom/socket/quic/StreamWrite$NotWritten$DeadlinePassed;JILjava/lang/Object;)Lcom/ditchoom/socket/quic/StreamWrite$NotWritten$DeadlinePassed;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getBytesTaken ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/quic/StreamWrite$NotWritten$Finished : com/ditchoom/socket/quic/StreamWrite$NotWritten {
+	public static final field INSTANCE Lcom/ditchoom/socket/quic/StreamWrite$NotWritten$Finished;
+	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }

@@ -40,6 +40,16 @@ sealed interface QuicConnectionEnd {
     ) : QuicConnectionEnd
 
     /**
+     * The connect's deadline passed before its handshake sent anything: no packet left for the peer, as distinct from
+     * [HandshakeTimedOut], where the first Initial was sent and the handshake ran out of time. [waited] is how long the
+     * connect waited in all, and [held] the step that still held it.
+     */
+    data class NeverSent(
+        val waited: Duration,
+        val held: QuicPreSendHold,
+    ) : QuicConnectionEnd
+
+    /**
      * The handshake did not complete within its bound, and the network refused every datagram it was handed: nothing was
      * sent, as distinct from [HandshakeTimedOut], where the peer was sent to and never answered. [refusal] is the last refusal.
      */
@@ -140,6 +150,7 @@ val QuicConnectionEnd.closeReason: QuicCloseReason
             is QuicConnectionEnd.IdleTimeout -> QuicCloseReason.ByLocal(QuicError.IdleTimeout)
             is QuicConnectionEnd.HandshakeTimedOut -> QuicCloseReason.ByLocal(QuicError.HandshakeTimeout(progress.waited))
             is QuicConnectionEnd.HandshakeSendRefused -> QuicCloseReason.ByLocal(QuicError.HandshakeTimeout(progress.waited))
+            is QuicConnectionEnd.NeverSent -> QuicCloseReason.ByLocal(QuicError.NeverSent(waited, held))
             is QuicConnectionEnd.ProcessingFailed -> QuicCloseReason.ByLocal(QuicError.ProcessingFailed)
             is QuicConnectionEnd.ServerClosed -> QuicCloseReason.ByLocal(QuicError.NoError)
             is QuicConnectionEnd.ServerClosedUnsettled -> QuicCloseReason.ByLocal(QuicError.ServerStoppedBeforeCloseSent)
@@ -174,6 +185,33 @@ sealed interface QuicRttSample {
     data class Sampled(
         val rtt: Duration,
     ) : QuicRttSample
+}
+
+/** The step of a connect that still held it, nothing sent, when its deadline passed. */
+sealed interface QuicPreSendHold {
+    /** The peer's name had not resolved. */
+    data object ResolvingName : QuicPreSendHold
+
+    /** The application's trace factory had not returned. */
+    data object TraceFactory : QuicPreSendHold
+
+    /** The platform's socket to the peer had not opened. */
+    data object OpeningSocket : QuicPreSendHold
+
+    /** The setup lane, which sets up one connect at a time, still held the connect; [queued] is how long it waited its turn. */
+    sealed interface SetupLane : QuicPreSendHold {
+        val queued: Duration
+    }
+
+    /** The lane never took the connect: it queued for [queued] behind other connects' setups. */
+    data class SetupQueued(
+        override val queued: Duration,
+    ) : SetupLane
+
+    /** The lane took the connect after it queued for [queued], and the connect's own setup had not finished. */
+    data class InSetup(
+        override val queued: Duration,
+    ) : SetupLane
 }
 
 /** Whether anything came back from the peer during a handshake. */

@@ -19,6 +19,7 @@ import com.ditchoom.socket.http3.codec.Http3ErrorCode
 import com.ditchoom.socket.http3.codec.Lend
 import com.ditchoom.socket.http3.codec.LendAtLeast
 import com.ditchoom.socket.http3.codec.LendingSource
+import com.ditchoom.socket.http3.codec.PeerResetCode
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicCloseChoice
 import com.ditchoom.socket.quic.QuicConnection
@@ -32,6 +33,7 @@ import com.ditchoom.socket.quic.QuicStreamClosedException
 import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.QuicStreamOrigin
 import com.ditchoom.socket.quic.QuicStreamReadException
+import com.ditchoom.socket.quic.QuicStreamSide
 import com.ditchoom.socket.quic.ReadAtLeast
 import com.ditchoom.socket.quic.ScopedRead
 import com.ditchoom.socket.quic.StreamOpen
@@ -229,9 +231,14 @@ internal class H3Stream private constructor(
                 receiveSide.store(LEFT)
                 Lend.Finished
             }
-            is ScopedRead.End.PeerReset, is ScopedRead.Broken -> {
+            is ScopedRead.End.PeerReset -> {
                 receiveSide.store(LEFT)
-                Lend.Reset
+                Lend.Reset(PeerResetCode.Carried(why.code.value))
+            }
+            // A plain read never answers Broken (only a typed frame read does); were it to, the stream gives no more.
+            is ScopedRead.Broken -> {
+                receiveSide.store(LEFT)
+                Lend.Reset(PeerResetCode.Uncarried)
             }
             is ScopedRead.End.ConnectionEnded ->
                 Lend.ConnectionGone(Http3TransportException(Http3TransportFailure.ConnectionEnded(why.end)))
@@ -247,7 +254,7 @@ internal class H3Stream private constructor(
                     lent.bytes.position(lent.bytes.limit())
                     giveBack(lent.bytes)
                 }
-                Lend.Finished, Lend.Reset -> return
+                Lend.Finished, is Lend.Reset -> return
                 is Lend.ConnectionGone -> throw lent.failure
             }
         }
@@ -350,6 +357,8 @@ internal class H3Stream private constructor(
     private fun written(outcome: StreamWrite) {
         when (outcome) {
             StreamWrite.Written -> Unit
+            // The seam's contract throws for a write after this side ended the direction, as the 4.x seam did.
+            StreamWrite.NotWritten.Finished -> throw QuicStreamClosedException(streamId.id, QuicStreamSide.Write)
             is StreamWrite.NotWritten.PeerStopped ->
                 throw Http3TransportException(Http3TransportFailure.PeerStopped(streamId.toHttp3StreamId(), outcome.code))
             is StreamWrite.NotWritten.ConnectionEnded ->

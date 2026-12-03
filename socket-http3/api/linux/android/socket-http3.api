@@ -293,6 +293,7 @@ public final class com/ditchoom/socket/http3/codec/DecoderStreamWrite$Sent : com
 public final class com/ditchoom/socket/http3/codec/Http3ErrorCode {
 	public static final field CLOSED_CRITICAL_STREAM J
 	public static final field CONNECT_ERROR J
+	public static final field DATAGRAM_ERROR J
 	public static final field EXCESSIVE_LOAD J
 	public static final field FRAME_ERROR J
 	public static final field FRAME_UNEXPECTED J
@@ -1173,10 +1174,14 @@ public final class com/ditchoom/socket/http3/codec/Http3Violation$StreamEndedBef
 }
 
 public final class com/ditchoom/socket/http3/codec/Http3Violation$StreamResetByPeer : com/ditchoom/socket/http3/codec/Http3Violation {
-	public static final field INSTANCE Lcom/ditchoom/socket/http3/codec/Http3Violation$StreamResetByPeer;
+	public fun <init> (Lcom/ditchoom/socket/http3/codec/PeerResetCode;)V
+	public final fun component1 ()Lcom/ditchoom/socket/http3/codec/PeerResetCode;
+	public final fun copy (Lcom/ditchoom/socket/http3/codec/PeerResetCode;)Lcom/ditchoom/socket/http3/codec/Http3Violation$StreamResetByPeer;
+	public static synthetic fun copy$default (Lcom/ditchoom/socket/http3/codec/Http3Violation$StreamResetByPeer;Lcom/ditchoom/socket/http3/codec/PeerResetCode;ILjava/lang/Object;)Lcom/ditchoom/socket/http3/codec/Http3Violation$StreamResetByPeer;
 	public fun describe ()Ljava/lang/String;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getErrorCode ()J
+	public final fun getPeer ()Lcom/ditchoom/socket/http3/codec/PeerResetCode;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -1309,6 +1314,27 @@ public final class com/ditchoom/socket/http3/codec/InsertCountDelta : java/lang/
 
 public final class com/ditchoom/socket/http3/codec/InsertCountDelta$Companion {
 	public final fun getZERO-H0W_c7Y ()J
+}
+
+public abstract interface class com/ditchoom/socket/http3/codec/PeerResetCode {
+}
+
+public final class com/ditchoom/socket/http3/codec/PeerResetCode$Carried : com/ditchoom/socket/http3/codec/PeerResetCode {
+	public fun <init> (J)V
+	public final fun component1 ()J
+	public final fun copy (J)Lcom/ditchoom/socket/http3/codec/PeerResetCode$Carried;
+	public static synthetic fun copy$default (Lcom/ditchoom/socket/http3/codec/PeerResetCode$Carried;JILjava/lang/Object;)Lcom/ditchoom/socket/http3/codec/PeerResetCode$Carried;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCode ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/http3/codec/PeerResetCode$Uncarried : com/ditchoom/socket/http3/codec/PeerResetCode {
+	public static final field INSTANCE Lcom/ditchoom/socket/http3/codec/PeerResetCode$Uncarried;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/socket/http3/codec/QpackDecoder {

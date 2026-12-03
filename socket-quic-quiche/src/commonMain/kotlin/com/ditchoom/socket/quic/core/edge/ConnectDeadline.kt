@@ -1,14 +1,9 @@
 package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.socket.quic.HandshakeBudget
-import com.ditchoom.socket.quic.LinkClass
-import com.ditchoom.socket.quic.core.conn.HandshakeRule
+import com.ditchoom.socket.quic.QuicPreSendHold
 import com.ditchoom.socket.quic.core.life.ConnEnd
-import com.ditchoom.socket.quic.core.life.HandshakeProgress
-import com.ditchoom.socket.quic.core.life.HandshakeReached
-import com.ditchoom.socket.quic.core.life.RttSample
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.TimeSource
 
 /**
@@ -25,18 +20,8 @@ internal class ConnectDeadline private constructor(
     /** The server's check's share: what the handshake left of the same deadline. */
     fun budget(): HandshakeBudget = HandshakeBudget(timeout, started)
 
-    /** The end of a connect whose deadline passed before its handshake sent anything: a handshake past its deadline. */
-    fun passedBeforeAnySend(): ConnEnd.HandshakeTimedOut =
-        ConnEnd.HandshakeTimedOut(
-            HandshakeProgress(
-                waited = started.elapsedNow(),
-                firstSample = RttSample.None,
-                prior = HandshakeRule.priorOf(LinkClass.Unknown).nanoseconds,
-                link = LinkClass.Unknown,
-                probes = 0,
-                reached = HandshakeReached.NothingReceived,
-            ),
-        )
+    /** The end of a connect whose deadline passed before its handshake sent anything, with [held] still holding it. */
+    fun passedBeforeAnySend(held: QuicPreSendHold): ConnEnd.NeverSent = ConnEnd.NeverSent(started.elapsedNow(), held)
 
     companion object {
         /** The deadline [timeout] from now. */

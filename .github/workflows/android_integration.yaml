@@ -20,18 +20,18 @@ on:
       - synchronize
       - opened
 
-# Same value as build-apple.yaml:60 and build-linux.yaml, so no lane scales its deadlines
-# differently from another. `timeScaleEnv()`'s Android actual is the commonJvmMain one
-# (System.getenv), and TestHelpers.testTimeScale clamps the result to 1..10, so a slow/loaded
+# Same value as build-apple.yaml and build-linux.yaml, so no lane scales its deadlines
+# differently from another. TestHelpers.testTimeScale clamps it to 1..10, so a slow/loaded
 # emulator gets 3x the wall-clock on every `.scaled` budget without any assertion, ordering or
 # timing ratio changing — the shape of flake #291 on the API-35 lane.
 #
-# ⚠️ Scope, stated honestly: this env reaches the HOST side of this job (the Gradle daemon and the
-# :socket-quic-quiche:startNetworkControlServer JVM that scripts/android-emulator-tests.sh
-# launches). It does NOT reach the instrumented test process on the emulator — an app process is
-# forked from zygote and inherits the device's environment, not the runner's. Propagating a scale
-# to `connectedAndroidTest` needs an instrumentation argument plumbed through to timeScaleEnv(),
-# which is Kotlin-side work outside this file; tracked with #291.
+# It reaches both sides of the job. The HOST side (the Gradle daemon and the
+# :socket-quic-quiche:startNetworkControlServer JVM) reads this env directly. The instrumented
+# test process on the emulator is forked from zygote and inherits the device's environment, not
+# the runner's, so scripts/android-emulator-tests.sh forwards the value as the instrumentation
+# argument QUIC_TEST_TIME_SCALE, and testkit's testTimeScale() reads that argument first (the
+# androidMain actual of testkitEnv) — the way build.gradle.kts forwards it to the iOS simulator
+# lanes as SIMCTL_CHILD_QUIC_TEST_TIME_SCALE (#291).
 env:
   QUIC_TEST_TIME_SCALE: "3"
 
@@ -588,9 +588,9 @@ jobs:
       # connection, its resume trail and job tree, and for the first failed tests of a process a gzipped heap dump
       # with the coroutines suspended in it, written into the instrumentation's additional test output on the device,
       # pulled by the Android Gradle plugin before it uninstalls the test app, and gathered, analyzed and compressed
-      # by scripts/android-core-flight.sh. Every failed recorded test appends a manifest line, so the manifest is the gate.
+      # by scripts/android-core-flight.sh. Any file under core-flight/ is the gate: a run cut short mid-pull can leave recordings without their manifest.
       - name: Upload core flight recordings on failure
-        if: ${{ (failure() || cancelled()) && hashFiles('core-flight/manifest.jsonl') != '' }}
+        if: ${{ (failure() || cancelled()) && hashFiles('core-flight/**') != '' }}
         continue-on-error: true # an upload hiccup must not mask the failure it was capturing
         uses: actions/upload-artifact@v7
         with:

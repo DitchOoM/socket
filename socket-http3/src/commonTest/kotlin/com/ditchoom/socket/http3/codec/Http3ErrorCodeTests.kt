@@ -40,7 +40,10 @@ class Http3ErrorCodeTests {
     @Test
     fun streamExceptionDerivesErrorCodeFromViolation() {
         // The exception's wire error code is derived from its typed violation, never passed loose.
-        assertEquals(Http3ErrorCode.GENERAL_PROTOCOL_ERROR, Http3StreamException(Http3Violation.StreamResetByPeer).errorCode)
+        assertEquals(
+            Http3ErrorCode.GENERAL_PROTOCOL_ERROR,
+            Http3StreamException(Http3Violation.StreamResetByPeer(PeerResetCode.Uncarried)).errorCode,
+        )
         assertEquals(
             Http3ErrorCode.FRAME_UNEXPECTED,
             Http3StreamException(Http3Violation.UnexpectedFrame(Http3FrameType.DATA, Http3FrameContext.CONTROL_STREAM)).errorCode,
