@@ -6,8 +6,10 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.socket.quic.QuicAbortCodes
+import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicFrameFailure
+import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicReceiveStream
 import com.ditchoom.socket.quic.QuicSendStream
 import com.ditchoom.socket.quic.ScopedRead
@@ -66,6 +68,46 @@ class FrameReceiveTests {
     }
 
     @Test
+    fun aLengthPrefixOverTheCallersBoundIsBrokenFromThePrefixAlone() {
+        val stopped = CompletableDeferred<StreamWrite>()
+        val declared = Framed.bytesOf("p".repeat(PREFIXED))
+        withStream(serve = { receive -> receive.receive(Framed, PREFIX_BOUND).toString() }) { send ->
+            write(send, declared.copyOfRange(0, PREFIX_SENT))
+            stopped.complete(withTimeout(ValueSendTests.WAIT) { writtenUntilRefused(send) })
+        }.also { assertEquals(ScopedRead.Broken(QuicFrameFailure.Oversized(PREFIXED + 2L, PREFIX_BOUND.toLong())).toString(), it) }
+        assertEquals<StreamWrite>(StreamWrite.NotWritten.PeerStopped(QuicAbortCodes().brokenFrame), stopped.getCompleted())
+    }
+
+    @Test
+    fun aFrameLargerThanTheStreamsBufferArrivesWholeAndTheNextFrameAfterIt() {
+        val largest = "w".repeat(LARGEST)
+        withStream(serve = { receive -> ValueSendTests.framesOf(receive, LARGE_BOUND) }) { send ->
+            write(send, Framed.bytesOf(largest) + Framed.bytesOf("after"), SendEnd.Finish)
+        }.also { assertEquals(ValueSendTests.Frames(listOf(largest, "after"), ScopedRead.End.PeerFinished), it) }
+    }
+
+    @Test
+    fun aFrameLargerThanOneReadHoldsArrivesWholeUnderTheCallersBound() {
+        val large = "z".repeat(LARGE)
+        withStream(serve = { receive -> receive.receive(Framed, LARGE_BOUND).toString() }) { send ->
+            assertSame<StreamWrite>(StreamWrite.Written, send.send(large, Framed, SendEnd.Finish))
+        }.also { assertEquals("Data($large)", it) }
+    }
+
+    @Test
+    fun aBrokenFrameStopsTheStreamWithTheConnectionsOwnCode() {
+        val own = QuicAbortCodes(brokenFrame = OWN_CODE)
+        val stopped = CompletableDeferred<StreamWrite>()
+        withStream(options = coreTestOptions.copy(abortCodes = own), serve = { receive ->
+            receive.receive(Framed, SMALL_BOUND).toString()
+        }) { send ->
+            write(send, Framed.bytesOf("y".repeat(SMALL_BOUND)))
+            stopped.complete(withTimeout(ValueSendTests.WAIT) { writtenUntilRefused(send) })
+        }
+        assertEquals<StreamWrite>(StreamWrite.NotWritten.PeerStopped(OWN_CODE), stopped.getCompleted())
+    }
+
+    @Test
     fun aStreamFinishedInsideAFrameIsBrokenTruncated() =
         withStream(serve = { receive -> receive.receive(Framed, MAX_FRAME).toString() }) { send ->
             write(send, Framed.bytesOf("hello").copyOfRange(0, CUT), SendEnd.Finish)
@@ -86,14 +128,42 @@ class FrameReceiveTests {
         }.also { assertEquals(ScopedRead.Broken(QuicFrameFailure.Rejected(own)).toString(), it) }
     }
 
+    @Test
+    fun aDecodedNullOrEndIsTheBlocksValueAndTheNextFrameFollows() {
+        val nothing =
+            object : Decoder<String?> {
+                override fun decode(
+                    buffer: ReadBuffer,
+                    context: DecodeContext,
+                ): String? = null
+            }
+        val anEnd =
+            object : Decoder<ScopedRead.NoData> {
+                override fun decode(
+                    buffer: ReadBuffer,
+                    context: DecodeContext,
+                ): ScopedRead.NoData = ScopedRead.End.PeerFinished
+            }
+        withStream(serve = { receive ->
+            listOf(
+                receive.receive(nothing, Framed, MAX_FRAME) { it }.toString(),
+                receive.receive(anEnd, Framed, MAX_FRAME) { it }.toString(),
+                receive.receive(Framed, MAX_FRAME).toString(),
+            )
+        }) { send ->
+            write(send, Framed.bytesOf("one") + Framed.bytesOf("two") + Framed.bytesOf("three"), SendEnd.Finish)
+        }.also { assertEquals(listOf("Data(null)", "Data(PeerFinished)", "Data(three)"), it) }
+    }
+
     /** Opens a stream, runs [client] on its sending direction, and answers what [serve] made of the server's side. */
     private fun <T> withStream(
+        options: QuicOptions = coreTestOptions,
         serve: suspend (QuicReceiveStream) -> T,
         client: suspend (QuicSendStream) -> Unit,
     ): T {
         val served = CompletableDeferred<T>()
         recordedBlocking {
-            withCoreServer(onConnection = { core ->
+            withCoreServer(options = options, onConnection = { core ->
                 core.public().handleStreams { served.complete(serve(ValueSendTests.receiveOf(it))) }
             }) { server ->
                 val connection = connect(server.port)
@@ -126,6 +196,13 @@ class FrameReceiveTests {
         const val MAX_FRAME = ValueSendTests.MAX_FRAME
         const val SMALL_BOUND = 100
         const val CUT = 3
+        const val PREFIXED = 60_000
+        const val PREFIX_BOUND = 50_000
+        const val PREFIX_SENT = 5
+        const val LARGEST = 65_535
+        const val LARGE_BOUND = 1_048_576
+        const val LARGE = 40_000
+        val OWN_CODE = QuicAppErrorCode(0x77)
         const val PAUSE = 100L
     }
 }

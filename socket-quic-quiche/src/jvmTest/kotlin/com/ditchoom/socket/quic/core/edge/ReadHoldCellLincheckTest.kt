@@ -14,9 +14,10 @@ import kotlin.test.Test
 /**
  * The real [ReadHoldCell] ([HoldModel]) under every interleaving of the loop (holds bytes, lends them to a block, ends
  * the connection, frees a let-go buffer), the stream's one reader (a read after the end, a lent block's return) and
- * the caller's stop. The audit after each: no byte seen twice or after the buffer went back, the end never answered
- * while bytes it did not show were kept, no kept byte lost, the buffer given back at most once, and the stream unread
- * at the end exactly while its buffer keeps bytes.
+ * the caller's stop. A lent block may grow the buffer before it returns. The audit after each: no byte seen twice or
+ * after the buffer went back, the end never answered while bytes it did not show were kept, no kept byte lost, the
+ * buffer given back at most once and only the one a block last grew into, never grown once given back, and the stream
+ * unread at the end exactly while its buffer keeps bytes.
  */
 @Param(name = "count", gen = IntGen::class, conf = "1:4")
 class ReadHoldCellLincheckTest {
@@ -48,6 +49,11 @@ class ReadHoldCellLincheckTest {
         @Param(name = "count") take: Int,
     ) = hold.blockReturns(take)
 
+    @Operation(nonParallelGroup = "reader")
+    fun blockGrowsAndReturns(
+        @Param(name = "count") take: Int,
+    ) = hold.blockGrowsAndReturns(take)
+
     @Operation(nonParallelGroup = "stopper")
     fun stop() = hold.stop()
 
@@ -57,6 +63,8 @@ class ReadHoldCellLincheckTest {
         check(hold.seenAfterFree.load() == 0) { "a kept byte was seen after the buffer went back" }
         check(hold.endBeforeBytes.load() == 0) { "a read was answered the end while bytes it was not shown were kept" }
         check(hold.freed.load() <= 1) { "the buffer went back twice" }
+        check(hold.grewAfterFree.load() == 0) { "a block grew a buffer that had gone back" }
+        check(!hold.gaveBackStale()) { "the buffer given back was not the one a block last grew into" }
         check(!hold.lost()) { "kept bytes were lost" }
         check(!hold.unreadWrong()) { "the stream's place among the unread ones disagrees with what its buffer keeps" }
     }
@@ -95,6 +103,23 @@ class ReadHoldCellLincheckTest {
                     thread { actor(ReadHoldCellLincheckTest::end) }
                     thread { actor(ReadHoldCellLincheckTest::read, 2) }
                 }
+            }.addCustomScenario {
+                // A receive's block grows the buffer while the connection ends and the caller stops the stream.
+                initial {
+                    actor(ReadHoldCellLincheckTest::holds, 3)
+                    actor(ReadHoldCellLincheckTest::lendsToBlock)
+                }
+                parallel {
+                    thread {
+                        actor(ReadHoldCellLincheckTest::end)
+                        actor(ReadHoldCellLincheckTest::runs)
+                    }
+                    thread {
+                        actor(ReadHoldCellLincheckTest::blockGrowsAndReturns, 1)
+                        actor(ReadHoldCellLincheckTest::read, 1)
+                    }
+                    thread { actor(ReadHoldCellLincheckTest::stop) }
+                }
             }.threads(3)
             .actorsPerThread(3)
             .actorsBefore(1)
@@ -117,6 +142,8 @@ class ReadHoldCellSpec {
     fun read(need: Int) = Unit
 
     fun blockReturns(take: Int) = Unit
+
+    fun blockGrowsAndReturns(take: Int) = Unit
 
     fun stop() = Unit
 }

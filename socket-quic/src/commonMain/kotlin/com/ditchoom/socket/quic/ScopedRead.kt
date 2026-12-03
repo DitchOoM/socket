@@ -66,7 +66,7 @@ value class ScopedRead<out R>
         /** The read's deadline passed with no bytes. The stream can still be read. */
         data object DeadlinePassed : NoData
 
-        /** A frame of a typed read broke its rule as [failure] says. The stream was reset and gives no more. */
+        /** A frame a receive took broke its rule as [failure] says. The stream was stopped and gives no more. */
         data class Broken(
             val failure: QuicFrameFailure,
         ) : NoData {
@@ -91,7 +91,7 @@ value class ScopedRead<out R>
 /** The block's value, or what [onNoData] makes of why the read had none; [onNoData] may leave instead. */
 inline fun <R, T : R> ScopedRead<T>.getOrElse(onNoData: (ScopedRead.NoData) -> R): R = fold({ it }, onNoData)
 
-/** Why a typed read refused a frame. */
+/** Why a receive refused a frame. */
 sealed interface QuicFrameFailure {
     /** The frame declares [declaredBytes], more than the [capBytes] the stream holds to assemble one. */
     data class Oversized(

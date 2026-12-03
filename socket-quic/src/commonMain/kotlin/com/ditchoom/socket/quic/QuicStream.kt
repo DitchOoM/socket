@@ -2,7 +2,9 @@ package com.ditchoom.socket.quic
 
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.Encoder
+import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
 import kotlin.jvm.JvmInline
@@ -352,6 +354,29 @@ interface QuicReceiveStream : QuicIncomingStream {
      */
     fun readKept(bytes: ReadBuffer)
 
+    /**
+     * The core [receive] is inlined over; an application calls [receive]. Waits for the stream's next whole frame, as
+     * [framing] finds its end, held in one piece up to [maxFrameBytes], and answers what [decoder] made of it, or the
+     * [ScopedRead.NoData] that says why there is none. A value that is null, a [ScopedRead.NoData] or a [ScopedRead] is
+     * answered as [ScopedRead.data] of it. The frame's bytes are the block's until [receiveDone].
+     *
+     * @throws QuicStreamClosedException after [stop].
+     * @throws QuicStreamReadException with [QuicStreamReadError.ReadInProgress] for a read made while another is out,
+     *   its block included.
+     */
+    suspend fun receiveNext(
+        decoder: Decoder<*>,
+        framing: FrameDetector,
+        maxFrameBytes: Int,
+        policy: ReadPolicy,
+    ): Any
+
+    /**
+     * The core [receive] is inlined over: its block is done with the frame [receiveNext] answered. The stream keeps the
+     * bytes after the frame. Nothing happens when no frame is held.
+     */
+    fun receiveDone()
+
     /** Reads no more and tells the peer to stop sending, with [code] (STOP_SENDING). Once only. */
     fun stop(code: QuicAppErrorCode)
 
@@ -580,7 +605,7 @@ class QuicAbortCodes(
     val handlerFailed: QuicAppErrorCode = QuicAppErrorCode(0x2L),
     /** A sending direction whose write stopped part way. */
     val writeCut: QuicAppErrorCode = QuicAppErrorCode(0x0L),
-    /** A stream that carried a frame a typed read refused. */
+    /** A stream that carried a frame a receive refused: the receive stops it with this code. */
     val brokenFrame: QuicAppErrorCode = QuicAppErrorCode(0x1L),
     /** A receiving direction its handler returned from before reading it to the end. */
     val leftUnread: QuicAppErrorCode = QuicAppErrorCode(0x0L),

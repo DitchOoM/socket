@@ -2,6 +2,7 @@
 
 package com.ditchoom.socket.quic.core.edge
 
+import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.quic.QuicCloseCircumstance
 import com.ditchoom.socket.quic.QuicStreamId
@@ -26,9 +27,10 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /**
  * Hands a stream's bytes to its [receiver] on the connection's handler [lane]: the loop reads everything quiche holds
- * for the stream into one buffer the stream keeps ([LENT_ROOM] bytes), hands it to the lane, and reads nothing more
- * until the receiver returned. So a receiver slow to return keeps the stream's flow-control window shut, and the bytes
- * held for it are bounded by the window and this buffer. The lane gives the stream back to the loop after each call.
+ * for the stream into one buffer the stream keeps ([LENT_ROOM] bytes, or all the reads before kept), hands it to the
+ * lane, and reads nothing more until the receiver returned. So a receiver slow to return keeps the stream's
+ * flow-control window shut, and the bytes held for it are bounded by the window and this buffer. The lane gives the
+ * stream back to the loop after each call.
  *
  * A receiver takes what it can, as the buffer's position says; the rest stays in the buffer and is offered again,
  * first in the next call: at once when the receiver took some, else with the next bytes that arrive or once the
@@ -51,15 +53,11 @@ internal class StreamInbox(
 ) : ConnWork(),
     Waiter,
     RoomListener {
-    private val lent = connection.bufferFactory.allocate(LENT_ROOM)
-    private val address =
-        when (val at = NativeBytes.addressOf(lent)) {
-            is ReadAddress.At -> at.address
-            is ReadAddress.NotAddressable -> {
-                lent.freeNativeMemory()
-                raise(Raised.FactoryNotNative(lent), QuicCloseCircumstance.Ended)
-            }
-        }
+    private var lent = connection.bufferFactory.allocate(LENT_ROOM)
+    private var address = addressOf(lent)
+
+    /** How many bytes [lent] holds: [LENT_ROOM], or more when the reads before kept more. */
+    private var room = LENT_ROOM
     private val out = AtomicInt(IDLE)
 
     private val pace = AtomicReference(InboxPace.Moving)
@@ -104,7 +102,17 @@ internal class StreamInbox(
                 is InboxBefore.Nothing -> return
             }
         before = InboxBefore.Nothing
-        lent.setLimit(LENT_ROOM)
+        val kept = reads.keptCount()
+        if (kept > room) {
+            // A receive grew the reads' buffer for a frame and left part of it: this one holds all it kept.
+            val bigger = connection.bufferFactory.allocate(kept)
+            val at = addressOf(bigger)
+            lent.freeNativeMemory()
+            lent = bigger
+            address = at
+            room = kept
+        }
+        lent.setLimit(room)
         lent.position(0)
         held = reads.passTo(lent)
         table.unpark(stream, reads)
@@ -124,11 +132,11 @@ internal class StreamInbox(
     /** Reads what quiche holds after the held bytes and hands both to the lane, unless a delivery is still out. */
     private fun drain(table: StreamTable): Retry {
         if (out.load() == OUT) return Retry.Again
-        if (start > 0 && start + held > LENT_ROOM - LENT_ROOM / 4) compact()
+        if (start > 0 && start + held > room - room / 4) compact()
         var end = start + held
-        while (ending is InboxEnding.Not && LENT_ROOM - end > 0) {
+        while (ending is InboxEnding.Not && room - end > 0) {
             val read =
-                table.io.recv(stream, address + end, LENT_ROOM - end).fold(
+                table.io.recv(stream, address + end, room - end).fold(
                     more = { it },
                     last = { read ->
                         table.entry(stream).finished()
@@ -167,7 +175,7 @@ internal class StreamInbox(
 
     /** Moves the held bytes to the buffer's start, so the room after them is whole again. */
     private fun compact() {
-        lent.setLimit(LENT_ROOM)
+        lent.setLimit(room)
         for (i in 0 until held) {
             val b = lent.get(start + i)
             lent.position(i)
@@ -269,6 +277,15 @@ internal class StreamInbox(
             letGo()
         }
     }
+
+    private fun addressOf(buffer: PlatformBuffer): Long =
+        when (val at = NativeBytes.addressOf(buffer)) {
+            is ReadAddress.At -> at.address
+            is ReadAddress.NotAddressable -> {
+                buffer.freeNativeMemory()
+                raise(Raised.FactoryNotNative(buffer), QuicCloseCircumstance.Ended)
+            }
+        }
 
     private companion object {
         const val IDLE = 0

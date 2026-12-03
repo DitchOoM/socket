@@ -61,11 +61,22 @@ internal class ReadInbox(
         want: ReadWant,
     ): ReadNext = connection.readNext(buffer, stream, bound, place, want)
 
-    /** The read's block is done with [bytes], which [next] answered: see [ReadLend.done]. */
+    /** The read's block is done with [bytes], which [next] answered, and the next read needs [need]: see [ReadLend.done]. */
     fun done(
         bytes: ReadBuffer,
         unread: Unread,
-    ) = buffer.done(bytes, unread)
+        need: Int,
+        bound: Int,
+    ) = buffer.done(bytes, unread, need, bound)
+
+    /** Inside, once a receiver took the stream ([passOn]): how many bytes the buffer keeps for it. */
+    fun keptCount(): Int = buffer.bytes.until - buffer.bytes.from
+
+    /** A receive's block has the frame in [bytes] until [frameDone]: see [ReadLend.holdsFrame]. */
+    fun holdsFrame(bytes: ReadBuffer) = buffer.holdsFrame(bytes)
+
+    /** A receive's block is done with its frame: see [ReadLend.frameDone]. */
+    fun frameDone() = buffer.frameDone()
 
     /** The stream reads no more (a stop): a parked read meets the close, and the buffer goes back. */
     fun letGo() = buffer.letGo()
@@ -189,7 +200,7 @@ internal class ReadInbox(
         val bytes = buffer.bytes
         if (bytes.from == bytes.until) {
             bytes.holds(0, 0)
-        } else if (bytes.from + waiting.want.need > LentBytes.ROOM || LentBytes.ROOM - bytes.until < LentBytes.ROOM / 4) {
+        } else if (bytes.from + waiting.want.need > bytes.room || bytes.room - bytes.until < bytes.room / 4) {
             if (bytes.from > 0) bytes.compact()
         }
         end = table.fill(stream, bytes, end)
@@ -199,7 +210,7 @@ internal class ReadInbox(
         val met = end
         if (length < waiting.want.need) {
             return when (met) {
-                // A full buffer cannot happen here: a read needs no more than the buffer's room.
+                // A full buffer cannot happen here: a read needs no more than the buffer's room, grown by its caller.
                 is ReadEnd.Open -> Retry.Again
                 is ReadEnd.Ended -> if (length == 0) answered(met.answer) else unmet(met)
             }

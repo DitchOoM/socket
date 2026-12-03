@@ -26,6 +26,9 @@ internal class ReadLend(
 ) : ReadHoldCell() {
     val bytes = LentBytes(connection, stream)
 
+    /** The stream's reader only: the buffer whose frame a receive's block has, or [NotFramed]. */
+    private var framed: Any = NotFramed
+
     /** The read [id] parks, claiming its submit's record first, so the stages the loop records come after it. */
     suspend fun parked(
         bound: Duration,
@@ -46,17 +49,35 @@ internal class ReadLend(
 
     /**
      * The read's block is done with [lent]. What it left of the stream's own buffer is kept or dropped as [unread]
-     * says, and the buffer is the loop's again, or goes back; bytes the connection's end held go back to it.
+     * says, the buffer is fitted to the next read's [need] (at most [bound], see [LentBytes.fit]), and it is the loop's
+     * again, or goes back; bytes the connection's end held go back to it.
      */
     fun done(
         lent: ReadBuffer,
         unread: Unread,
+        need: Int,
+        bound: Int,
     ) {
         if (bytes.isOwn(lent)) {
             bytes.left(unread)
+            bytes.fit(need, bound)
             return returned()
         }
         connection.edge.heldDone(stream, lent, unread)
+    }
+
+    /** A receive's block has the frame in [bytes] until [frameDone]. */
+    fun holdsFrame(bytes: ReadBuffer) {
+        framed = bytes
+    }
+
+    /** A receive's block is done with its frame: the stream keeps the bytes after it. Nothing when no block has one. */
+    fun frameDone() {
+        val now = framed
+        if (now is ReadBuffer) {
+            framed = NotFramed
+            done(now, Unread.Kept, 0, LentBytes.ROOM)
+        }
     }
 
     /** Never handed to the connection: another read made the stream's inbox first. */
@@ -132,3 +153,6 @@ internal class ReadLend(
             }
         }
 }
+
+/** No receive's block has a frame. */
+private object NotFramed

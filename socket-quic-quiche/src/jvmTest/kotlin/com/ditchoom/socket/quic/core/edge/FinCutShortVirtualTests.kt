@@ -152,40 +152,6 @@ class FinCutShortVirtualTests {
             closed(pair, stream)
         }
 
-    /** A typed send that was to end our side, cancelled before quiche took any of its frame: a close sends the FIN. */
-    @Test
-    fun aTypedFinishingSendCancelledBeforeQuicheTookAnyOfItLeavesOurSideOpenForTheCloseToFinish() =
-        VirtualPair.with(options) { pair ->
-            val serverSide = pair.accept()
-            val stream = pair.client.connection.openTypedStream(NoteCodec)
-            var queued = 0
-            launch {
-                repeat(WINDOW / FRAME) {
-                    stream.send(FRAME_NOTE)
-                    queued++
-                }
-            }
-            pair.runUntil { queued == WINDOW / FRAME }
-            val caller = Held()
-            val sender = caller.launch { stream.sendAndFinish(FRAME_NOTE) }
-            caller.runAll()
-            pair.runFor(10.milliseconds)
-            sender.cancel()
-            pair.runFor(10.milliseconds)
-            caller.runAll()
-            assertTrue(sender.isCancelled)
-
-            var closing = false
-            launch {
-                stream.close()
-                closing = true
-            }
-            pair.runUntil { closing }
-            val got = LongArray(1)
-            assertSame(ScopedReadResult.End, readToEnd(pair, serverSide.acceptStream(), got), "the close sent the FIN")
-            assertEquals(WINDOW.toLong(), got[0], "every frame sent before arrived, and nothing of the cancelled one")
-        }
-
     /** Writes the stream's whole flow window, which nobody reads. */
     private suspend fun CoroutineScope.filled(
         pair: VirtualPair,

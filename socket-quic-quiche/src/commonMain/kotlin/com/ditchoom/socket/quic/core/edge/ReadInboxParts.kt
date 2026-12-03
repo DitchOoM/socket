@@ -59,8 +59,8 @@ internal enum class Unread { Dropped, Kept }
 internal enum class Pass { Passed, InRead }
 
 /**
- * What a read waits for, in one word: [need] bytes in one piece in the low bits, at most [ReadAtLeast.MAX_BYTES] by
- * construction, and what becomes of the bytes its block leaves ([unread]) above them.
+ * What a read waits for, in one word: [need] bytes in one piece in the low bits, at most [ReadAtLeast.MAX_BYTES] for a
+ * read of bytes and [FRAME_MAX_BYTES] for a frame, and what becomes of the bytes its block leaves ([unread]) above them.
  */
 @JvmInline
 internal value class ReadWant private constructor(
@@ -74,10 +74,16 @@ internal value class ReadWant private constructor(
         private const val UNREAD_SHIFT = 24
         private const val NEED_MASK = (1 shl UNREAD_SHIFT) - 1
 
+        /** The most bytes a frame is held in one piece for. */
+        const val FRAME_MAX_BYTES = NEED_MASK
+
         fun of(
             atLeast: ReadAtLeast,
             unread: Unread,
         ): ReadWant = ReadWant((unread.ordinal shl UNREAD_SHIFT) or atLeast.bytes)
+
+        /** A receive's read: [need] bytes of a frame in one piece, from one to [FRAME_MAX_BYTES], what is left kept. */
+        fun frame(need: Int): ReadWant = ReadWant((Unread.Kept.ordinal shl UNREAD_SHIFT) or need.coerceIn(1, FRAME_MAX_BYTES))
     }
 }
 
@@ -204,9 +210,9 @@ internal fun StreamTable.fill(
 ): ReadEnd {
     var end = met
     var until = bytes.until
-    while (until < LentBytes.ROOM && end is ReadEnd.Open) {
+    while (until < bytes.room && end is ReadEnd.Open) {
         val read =
-            io.recv(stream, bytes.address + until, LentBytes.ROOM - until).fold(
+            io.recv(stream, bytes.address + until, bytes.room - until).fold(
                 more = { it },
                 last = { read ->
                     entry(stream).finished()

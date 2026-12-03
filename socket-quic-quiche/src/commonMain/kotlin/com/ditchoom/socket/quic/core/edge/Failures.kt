@@ -129,7 +129,6 @@ private fun exceptionOf(
         is Raised.StreamClosed -> QuicStreamClosedException(failure.stream.id, failure.side)
         is Raised.ReadInProgress -> QuicStreamReadException(failure.stream.id, QuicStreamReadError.ReadInProgress)
         is Raised.NoSuchDirection -> QuicStreamDirectionAbsent(failure.stream.id, failure.side)
-        is Raised.Typed -> QuicTypedStreamException(failure.stream.id, failure.failure)
         is Raised.NotNative ->
             QuicNativeMemoryRequiredException.forBuffer(
                 QuicWriteTarget.Stream(failure.stream.id),
@@ -240,10 +239,4 @@ internal class QuicStreamDirectionAbsent(
 internal class QuicStreamWriteFailed(
     val streamId: Long,
     val quicheCode: Int,
-) : Exception()
-
-/** What a typed stream throws: [failure] says which rule the frame or the call broke. */
-internal class QuicTypedStreamException(
-    val streamId: Long,
-    val failure: TypedFailure,
 ) : Exception()

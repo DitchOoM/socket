@@ -6,9 +6,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.flow.ExperimentalDatagramApi
 import com.ditchoom.socket.quic.DatagramSupport
-import com.ditchoom.socket.quic.FlowControl
 import com.ditchoom.socket.quic.IdleTimeout
-import com.ditchoom.socket.quic.QuicByteStream
 import com.ditchoom.socket.quic.QuicCloseCircumstance
 import com.ditchoom.socket.quic.QuicCloseException
 import com.ditchoom.socket.quic.QuicError
@@ -17,19 +15,16 @@ import com.ditchoom.socket.quic.QuicPathStats
 import com.ditchoom.socket.quic.QuicSessionTicketState
 import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.QuicheConn
-import com.ditchoom.socket.quic.ScopedReadResult
 import com.ditchoom.socket.quic.core.life.CloseChoice
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.life.DrainUntil
 import com.ditchoom.socket.quic.core.life.Life
-import com.ditchoom.socket.quic.read
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
-import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -73,43 +68,6 @@ class CloseEdgeVirtualTests {
                 "the drain lasts three probe timeouts",
             )
             assertTrue(pair.sentBy(End.Client, told).isEmpty(), "a draining endpoint sends nothing")
-        }
-
-    @Test
-    fun aTypedFrameCutShortAtTheClosePointResetsItsStream() =
-        VirtualPair.with(
-            options.copy(
-                flowControl =
-                    FlowControl(
-                        initialMaxStreamDataBidiLocal = WINDOW.toLong(),
-                        initialMaxStreamDataBidiRemote = WINDOW.toLong(),
-                    ),
-            ),
-        ) { pair ->
-            val serverSide = pair.accept()
-            val typed = pair.client.connection.openTypedStream(NoteCodec)
-            launch {
-                try {
-                    typed.send(Note(1, "x".repeat(WINDOW * 3)))
-                } catch (refused: QuicCloseException) {
-                    // Refused at the close point, the frame half sent.
-                }
-            }
-            pair.runFor(200.milliseconds)
-            var returned = false
-            launch {
-                pair.client.connection.close(CloseChoice.Graceful(10.seconds.inWholeNanoseconds, DrainUntil.Acknowledged))
-                returned = true
-            }
-            pair.runUntil { returned }
-            pair.runUntil { serverSide.end() is EdgeEnd.Ended }
-            var last: ScopedReadResult<*> = ScopedReadResult.End
-            val stream: QuicByteStream = serverSide.acceptStream()
-            while (true) {
-                last = stream.read(1.hours) { }
-                if (last !is ScopedReadResult.Data<*>) break
-            }
-            assertIs<ScopedReadResult.Reset>(last, "the peer is told the frame was cut short, not handed half of it")
         }
 
     @Test
