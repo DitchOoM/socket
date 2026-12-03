@@ -33,8 +33,7 @@ import kotlin.time.Duration.Companion.seconds
  * What a write's copy costs, counted: 16 MiB one way in 1 KiB and 64 KiB writes through (a) the public write, which
  * copies into the stream's send queue before quiche copies it again; (b) the zero-copy write the public path had before
  * the queue (quiche reads the caller's buffer in place); (c) a send buffer lent from the connection's pool, filled by
- * the caller and handed over, which the loop gives quiche in place and returns to the pool once quiche took it
- * (test-only). Every row fills its buffer from the same source first, as an application producing the bytes would.
+ * the caller and handed over, which the loop gives quiche in place and returns to the pool once quiche took it. Every row fills its buffer from the same source first, as an application producing the bytes would.
  * Per write: the bytes the caller's thread and the loop allocate, the caller's resumes; per MiB: the CPU both threads
  * spent. Reported; the lent send (c), the public path, is gated.
  */
@@ -233,12 +232,13 @@ class WriteCopyAllocationTests {
         const val TOTAL = 16 * 1_048_576
         const val WARM_WRITES = 256
 
-        // Measured on the JDK stack (macOS arm64, 12-02): 1 KiB caller 140.6-141.3 B, loop 24.9-25.0 B; 64 KiB caller
-        // 345.1-348.5 B, loop 27.6-28.1 B. The caller's share is the pool's wrapper per lend plus a timed wait for room
-        // a quarter of the 64 KiB sends make; the loop's is the pool's own node per buffer returned.
-        const val LENT_1K_CALLER_GATE = 180.0
-        const val LENT_1K_LOOP_GATE = 40.0
-        const val LENT_64K_CALLER_GATE = 450.0
-        const val LENT_64K_LOOP_GATE = 45.0
+        // Measured on the JDK stack (macOS arm64, 12-03, 6 interleaved rounds, the 1 MiB lent cap): 1 KiB caller
+        // 141.1-147.8 B, loop 24.3-24.8 B; 64 KiB caller 183.5-184.5 B, loop 25.0-25.1 B. The caller's share is the pool's
+        // wrapper per lend plus a timed wait for room one in sixteen 64 KiB sends makes; the loop's is the pool's own
+        // node per buffer returned.
+        const val LENT_1K_CALLER_GATE = 160.0
+        const val LENT_1K_LOOP_GATE = 30.0
+        const val LENT_64K_CALLER_GATE = 200.0
+        const val LENT_64K_LOOP_GATE = 30.0
     }
 }

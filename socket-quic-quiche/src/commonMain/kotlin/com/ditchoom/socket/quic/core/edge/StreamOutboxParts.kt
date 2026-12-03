@@ -149,10 +149,12 @@ internal const val OUTBOX_SCHEDULED = 1
 internal const val OUTBOX_CAPACITY = 65_536
 
 /**
- * The bytes buffers handed over whole may fill a stream's queue to: more than copies may, since a lent buffer is memory
- * its sender already holds and the queue adds none. Past it a hand-over is told [StreamSend.NotSent.WindowFull].
+ * The bytes buffers handed over whole may fill a stream's queue to, 1 MiB: more than copies may, since a lent buffer is
+ * memory its sender already holds and the queue adds none. Past it a hand-over is told [StreamSend.NotSent.WindowFull].
+ * A sender woken at [OUTBOX_LOW_WATER] hands over this much before it waits again, so a 64 KiB sender waits once in
+ * sixteen sends. A constant, not the peer's stream window: the sender's memory stays bounded whatever a peer advertises.
  */
-internal const val OUTBOX_LENT_CAPACITY = 4 * OUTBOX_CAPACITY
+internal const val OUTBOX_LENT_CAPACITY = 16 * OUTBOX_CAPACITY
 
 /** The smallest chunk the queue takes from the pool for copied bytes: later small sends join it. */
 internal const val OUTBOX_COPY_CHUNK = 16_384
