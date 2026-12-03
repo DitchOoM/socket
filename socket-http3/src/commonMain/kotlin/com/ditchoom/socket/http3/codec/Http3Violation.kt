@@ -53,8 +53,10 @@ sealed interface Http3Violation {
 
     // --- Stream reset — H3_GENERAL_PROTOCOL_ERROR -------------------------------------------------
 
-    /** The peer reset the stream while it was being reassembled. */
-    data object StreamResetByPeer : Http3Violation {
+    /** The peer reset the stream while it was being reassembled, with [peer] as its code. */
+    data class StreamResetByPeer(
+        val peer: PeerResetCode,
+    ) : Http3Violation {
         override val errorCode get() = Http3ErrorCode.GENERAL_PROTOCOL_ERROR
 
         override fun describe() = "stream was reset by the peer"

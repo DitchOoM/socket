@@ -706,6 +706,22 @@ sealed interface com.ditchoom.socket.http3.codec/Http3Violation { // com.ditchoo
         final fun toString(): kotlin/String // com.ditchoom.socket.http3.codec/Http3Violation.StreamEndedBeforeHeaders.toString|toString(){}[0]
     }
 
+    final class StreamResetByPeer : com.ditchoom.socket.http3.codec/Http3Violation { // com.ditchoom.socket.http3.codec/Http3Violation.StreamResetByPeer|null[0]
+        constructor <init>(com.ditchoom.socket.http3.codec/PeerResetCode) // com.ditchoom.socket.http3.codec/Http3Violation.StreamResetByPeer.<init>|<init>(com.ditchoom.socket.http3.codec.PeerResetCode){}[0]
+
+        final val errorCode // com.ditchoom.socket.http3.codec/Http3Violation.StreamResetByPeer.errorCode|{}errorCode[0]
+            final fun <get-errorCode>(): kotlin/Long // com.ditchoom.socket.http3.codec/Http3Violation.StreamResetByPeer.errorCode.<get-errorCode>|<get-errorCode>(){}[0]
+        final val peer // com.ditchoom.socket.http3.codec/Http3Violation.StreamResetByPeer.peer|{}peer[0]
+            final fun <get-peer>(): com.ditchoom.socket.http3.codec/PeerResetCode // com.ditchoom.socket.http3.codec/Http3Violation.StreamResetByPeer.peer.<get-peer>|<get-peer>(){}[0]
+
+        final fun component1(): com.ditchoom.socket.http3.codec/PeerResetCode // com.ditchoom.socket.http3.codec/Http3Violation.StreamResetByPeer.component1|component1(){}[0]
+        final fun copy(com.ditchoom.socket.http3.codec/PeerResetCode = ...): com.ditchoom.socket.http3.codec/Http3Violation.StreamResetByPeer // com.ditchoom.socket.http3.codec/Http3Violation.StreamResetByPeer.copy|copy(com.ditchoom.socket.http3.codec.PeerResetCode){}[0]
+        final fun describe(): kotlin/String // com.ditchoom.socket.http3.codec/Http3Violation.StreamResetByPeer.describe|describe(){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.http3.codec/Http3Violation.StreamResetByPeer.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.http3.codec/Http3Violation.StreamResetByPeer.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.http3.codec/Http3Violation.StreamResetByPeer.toString|toString(){}[0]
+    }
+
     final class UnexpectedFrame : com.ditchoom.socket.http3.codec/Http3Violation { // com.ditchoom.socket.http3.codec/Http3Violation.UnexpectedFrame|null[0]
         constructor <init>(kotlin/Long, com.ditchoom.socket.http3.codec/Http3FrameContext) // com.ditchoom.socket.http3.codec/Http3Violation.UnexpectedFrame.<init>|<init>(kotlin.Long;com.ditchoom.socket.http3.codec.Http3FrameContext){}[0]
 
@@ -831,16 +847,6 @@ sealed interface com.ditchoom.socket.http3.codec/Http3Violation { // com.ditchoo
         final fun toString(): kotlin/String // com.ditchoom.socket.http3.codec/Http3Violation.StatusPseudoHeaderMissing.toString|toString(){}[0]
     }
 
-    final object StreamResetByPeer : com.ditchoom.socket.http3.codec/Http3Violation { // com.ditchoom.socket.http3.codec/Http3Violation.StreamResetByPeer|null[0]
-        final val errorCode // com.ditchoom.socket.http3.codec/Http3Violation.StreamResetByPeer.errorCode|{}errorCode[0]
-            final fun <get-errorCode>(): kotlin/Long // com.ditchoom.socket.http3.codec/Http3Violation.StreamResetByPeer.errorCode.<get-errorCode>|<get-errorCode>(){}[0]
-
-        final fun describe(): kotlin/String // com.ditchoom.socket.http3.codec/Http3Violation.StreamResetByPeer.describe|describe(){}[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.http3.codec/Http3Violation.StreamResetByPeer.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.socket.http3.codec/Http3Violation.StreamResetByPeer.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.socket.http3.codec/Http3Violation.StreamResetByPeer.toString|toString(){}[0]
-    }
-
     final object VarIntTruncatedAtEnd : com.ditchoom.socket.http3.codec/Http3Violation { // com.ditchoom.socket.http3.codec/Http3Violation.VarIntTruncatedAtEnd|null[0]
         final val errorCode // com.ditchoom.socket.http3.codec/Http3Violation.VarIntTruncatedAtEnd.errorCode|{}errorCode[0]
             final fun <get-errorCode>(): kotlin/Long // com.ditchoom.socket.http3.codec/Http3Violation.VarIntTruncatedAtEnd.errorCode.<get-errorCode>|<get-errorCode>(){}[0]
@@ -859,6 +865,27 @@ sealed interface com.ditchoom.socket.http3.codec/Http3Violation { // com.ditchoo
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.http3.codec/Http3Violation.WebTransportCloseCapsuleTooShort.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.socket.http3.codec/Http3Violation.WebTransportCloseCapsuleTooShort.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.socket.http3.codec/Http3Violation.WebTransportCloseCapsuleTooShort.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.socket.http3.codec/PeerResetCode { // com.ditchoom.socket.http3.codec/PeerResetCode|null[0]
+    final class Carried : com.ditchoom.socket.http3.codec/PeerResetCode { // com.ditchoom.socket.http3.codec/PeerResetCode.Carried|null[0]
+        constructor <init>(kotlin/Long) // com.ditchoom.socket.http3.codec/PeerResetCode.Carried.<init>|<init>(kotlin.Long){}[0]
+
+        final val code // com.ditchoom.socket.http3.codec/PeerResetCode.Carried.code|{}code[0]
+            final fun <get-code>(): kotlin/Long // com.ditchoom.socket.http3.codec/PeerResetCode.Carried.code.<get-code>|<get-code>(){}[0]
+
+        final fun component1(): kotlin/Long // com.ditchoom.socket.http3.codec/PeerResetCode.Carried.component1|component1(){}[0]
+        final fun copy(kotlin/Long = ...): com.ditchoom.socket.http3.codec/PeerResetCode.Carried // com.ditchoom.socket.http3.codec/PeerResetCode.Carried.copy|copy(kotlin.Long){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.http3.codec/PeerResetCode.Carried.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.http3.codec/PeerResetCode.Carried.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.http3.codec/PeerResetCode.Carried.toString|toString(){}[0]
+    }
+
+    final object Uncarried : com.ditchoom.socket.http3.codec/PeerResetCode { // com.ditchoom.socket.http3.codec/PeerResetCode.Uncarried|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.http3.codec/PeerResetCode.Uncarried.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.http3.codec/PeerResetCode.Uncarried.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.http3.codec/PeerResetCode.Uncarried.toString|toString(){}[0]
     }
 }
 

@@ -20,6 +20,7 @@ import com.ditchoom.socket.http3.codec.Http3SettingId
 import com.ditchoom.socket.http3.codec.Http3StreamException
 import com.ditchoom.socket.http3.codec.Http3StreamReader
 import com.ditchoom.socket.http3.codec.Http3Violation
+import com.ditchoom.socket.http3.codec.PeerResetCode
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicError
@@ -115,10 +116,25 @@ class Http3InPlaceReadTests {
         }
 
     @Test
-    fun aResetInsideAFrameIsTheStreamsReset() =
+    fun aPeerResetBetweenFramesReachesTheCallerWithThePeersCode() =
         recordedTest {
-            val reader = readerOver(ScriptedPeer(listOf(settingsBytes().take(2)), end = ReadResult.Reset))
-            assertEquals(Http3Violation.StreamResetByPeer, assertFailsWith<Http3StreamException> { reader.nextFrame() }.violation)
+            val reader = readerOver(ResetPeer(listOf(settingsBytes()), PEER_CODE))
+            assertEquals(settings(), reader.nextFrame())
+            assertEquals(peerReset(), assertFailsWith<Http3StreamException> { reader.nextFrame() }.violation)
+        }
+
+    @Test
+    fun aPeerResetInsideAFrameKeepsThePeersCode() =
+        recordedTest {
+            val reader = readerOver(ResetPeer(listOf(settingsBytes().take(3)), PEER_CODE))
+            assertEquals(peerReset(), assertFailsWith<Http3StreamException> { reader.nextFrame() }.violation)
+        }
+
+    @Test
+    fun aPeerResetInsideAFrameHeaderKeepsThePeersCode() =
+        recordedTest {
+            val reader = readerOver(ResetPeer(listOf(settingsBytes().take(1)), PEER_CODE))
+            assertEquals(peerReset(), assertFailsWith<Http3StreamException> { reader.nextFrame() }.violation)
         }
 
     @Test
@@ -191,6 +207,27 @@ class Http3InPlaceReadTests {
         override suspend fun close() = Unit
     }
 
+    /** A peer stream that delivers [reads] as they are cut, then resets the stream with [code]. */
+    private class ResetPeer(
+        reads: List<List<Int>>,
+        private val code: Long,
+    ) : ByteStream {
+        private val queue = ArrayDeque(reads)
+        override val isOpen: Boolean get() = queue.isNotEmpty()
+        override val readPolicy: ReadPolicy = ReadPolicy.Bounded(15.seconds)
+        override val writePolicy: WritePolicy = WritePolicy.Bounded(15.seconds)
+
+        override suspend fun read(deadline: Duration): ReadResult =
+            queue.removeFirstOrNull()?.let { ReadResult.Data(bufferOf(it)) } ?: throw PeerStreamReset(code)
+
+        override suspend fun write(
+            buffer: ReadBuffer,
+            deadline: Duration,
+        ): BytesWritten = throw UnsupportedOperationException("read-only peer stream")
+
+        override suspend fun close() = Unit
+    }
+
     /**
      * A stream whose connection has ended holding [pieces] for it: as the core shows them after the end, a piece at a
      * time, never joined; a read that needs more than a piece is answered the end, and the piece stays kept.
@@ -232,6 +269,10 @@ class Http3InPlaceReadTests {
     }
 
     private companion object {
+        const val PEER_CODE = 0x10cL
+
+        fun peerReset() = Http3Violation.StreamResetByPeer(PeerResetCode.Carried(PEER_CODE))
+
         val pool = BufferPool(threadingMode = ThreadingMode.MultiThreaded, factory = BufferFactory.Default)
 
         fun readerOver(peer: ByteStream): Http3StreamReader = readerOver(FakeReceive(3, peer))

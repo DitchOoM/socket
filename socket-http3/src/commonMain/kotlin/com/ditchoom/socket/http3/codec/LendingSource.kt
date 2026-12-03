@@ -56,6 +56,17 @@ internal value class LendAtLeast private constructor(
     }
 }
 
+/** The application code of a peer's RESET_STREAM as a read met it. */
+sealed interface PeerResetCode {
+    /** The reset carried [code], the peer's application error code. */
+    data class Carried(
+        val code: Long,
+    ) : PeerResetCode
+
+    /** The reset came over a byte stream whose reset result has no code to carry. */
+    data object Uncarried : PeerResetCode
+}
+
 /** What a [LendingSource.lend] came to. */
 internal sealed interface Lend {
     /** [bytes], the stream's own, lent until given back. */
@@ -70,8 +81,10 @@ internal sealed interface Lend {
     /** The peer finished the stream. */
     data object Finished : Ended
 
-    /** The peer reset the stream. */
-    data object Reset : Ended
+    /** The peer reset the stream, with [peer] as its code. */
+    data class Reset(
+        val peer: PeerResetCode,
+    ) : Ended
 
     /** The connection ended before the peer finished the stream; [failure] is what a read past its bytes throws. */
     class ConnectionGone(
@@ -100,7 +113,8 @@ internal class ProcessorSource(
             when (val read = stream.read(timeout)) {
                 is ReadResult.Data -> processor.append(read.buffer)
                 ReadResult.End -> return Lend.Finished
-                ReadResult.Reset -> return Lend.Reset
+                // A buffer-flow [ReadResult.Reset] carries no code, so this source cannot know it.
+                ReadResult.Reset -> return Lend.Reset(PeerResetCode.Uncarried)
             }
         }
     }

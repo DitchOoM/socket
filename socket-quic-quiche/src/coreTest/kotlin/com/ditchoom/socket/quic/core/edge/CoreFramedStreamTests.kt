@@ -5,7 +5,6 @@ import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.quic.QuicError
-import com.ditchoom.socket.quic.ScopedReadResult
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.network
@@ -34,7 +33,7 @@ class CoreFramedStreamTests {
         recordedBlocking {
             withCoreServer(onConnection = { connection ->
                 val stream = connection.acceptTypedStream(NoteCodec)
-                val request = assertIs<ScopedReadResult.Data<Note>>(stream.receive()).value
+                val request = assertIs<TypedRead.Data<Note>>(stream.receive()).value
                 stream.send(Note(request.id, "echo: ${request.text}"))
                 stream.close()
             }) { server ->
@@ -42,7 +41,7 @@ class CoreFramedStreamTests {
                 val stream = client.connection.openTypedStream(NoteCodec)
                 assertTrue(stream.id.id >= 0)
                 stream.send(Note(1, "hello"))
-                val reply = assertIs<ScopedReadResult.Data<Note>>(stream.receive()).value
+                val reply = assertIs<TypedRead.Data<Note>>(stream.receive()).value
                 assertEquals(Note(1, "echo: hello"), reply)
                 stream.close()
                 client.connection.close(QuicError.NoError)
