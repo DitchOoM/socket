@@ -63,14 +63,13 @@ internal suspend fun QuicLink.openRawStream(): StreamOpen<QuicStream> = connecti
 internal suspend fun QuicLink.openRawSendStream(): StreamOpen<QuicSendStream> = connection.openSendStream()
 
 /**
- * Queues one datagram of [prefix] then [payload] (a session's quarter stream id, then the application's bytes) in the
- * core's one copy into its send queue, never suspending: the core's answer, whole. [DatagramSend.NotSent.TooLarge]
- * reports the room left for [payload] after the prefix, which is how a session learns the largest payload it can send.
+ * Queues [payload] as one datagram behind its session's Quarter Stream ID, [prefixed], encoded straight into the core's
+ * send queue, never suspending: the core's answer, whole. [DatagramSend.NotSent.TooLarge] is the whole datagram's.
  */
 internal fun QuicLink.sendDatagram(
-    prefix: ReadBuffer,
     payload: ReadBuffer,
-): DatagramSend = connection.datagrams.send(prefix, payload)
+    prefixed: SessionPrefixed,
+): DatagramSend = connection.datagrams.send(payload, prefixed)
 
 /**
  * Hands [each] the connection's datagrams, oldest first, until none will arrive, and answers why. The buffer [each] is
