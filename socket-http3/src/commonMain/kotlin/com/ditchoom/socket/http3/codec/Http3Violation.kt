@@ -181,8 +181,10 @@ sealed interface Http3Violation {
         override fun describe() = "peer control stream ended before SETTINGS"
     }
 
-    /** A QPACK encoder/decoder stream (a critical stream) was reset by the peer (RFC 9204 §4.2). */
-    data object QpackStreamReset : Http3Violation {
+    /** A QPACK encoder/decoder stream (a critical stream) was reset by the peer with [peer] (RFC 9204 §4.2). */
+    data class QpackStreamReset(
+        val peer: PeerResetCode,
+    ) : Http3Violation {
         override val errorCode get() = Http3ErrorCode.CLOSED_CRITICAL_STREAM
 
         override fun describe() = "QPACK stream was reset by the peer"

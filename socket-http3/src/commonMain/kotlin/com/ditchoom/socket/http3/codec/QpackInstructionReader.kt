@@ -67,7 +67,8 @@ class QpackInstructionReader<T> private constructor(
                 // A QPACK encoder/decoder stream is critical; the peer resetting it is fatal (§4.2).
                 ReadResult.Reset -> {
                     ended = true
-                    throw Http3StreamException(Http3Violation.QpackStreamReset)
+                    // A buffer-flow reset carries no code.
+                    throw Http3StreamException(Http3Violation.QpackStreamReset(PeerResetCode.Uncarried))
                 }
             }
         }

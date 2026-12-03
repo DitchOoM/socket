@@ -23,6 +23,7 @@ import com.ditchoom.socket.http3.codec.Http3StreamException
 import com.ditchoom.socket.http3.codec.Http3StreamReader
 import com.ditchoom.socket.http3.codec.Http3Violation
 import com.ditchoom.socket.http3.codec.PeerResetCode
+import com.ditchoom.socket.http3.codec.QpackInstructionReader
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicError
@@ -137,6 +138,15 @@ class Http3InPlaceReadTests {
         recordedTest {
             val reader = readerOver(ResetPeer(listOf(settingsBytes().take(1)), PEER_CODE))
             assertEquals(peerReset(), assertFailsWith<Http3StreamException> { reader.nextFrame() }.violation)
+        }
+
+    @Test
+    fun aPeerResetOfAQpackStreamReachesTheCallerWithThePeersCode() =
+        recordedTest {
+            val stream = H3Stream.incoming(FakeReceive(2, ResetPeer(emptyList(), PEER_CODE)), pool, TransportConfig())
+            val reader = QpackInstructionReader.encoder(stream, pool)
+            val reset = assertFailsWith<Http3StreamException> { reader.next() }
+            assertEquals(Http3Violation.QpackStreamReset(PeerResetCode.Carried(PEER_CODE)), reset.violation)
         }
 
     @Test
