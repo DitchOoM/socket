@@ -32,4 +32,17 @@ class H3StreamTests {
             val failure = assertFailsWith<Http3TransportException> { stream.write(bytes) }
             assertEquals(4L, assertIs<Http3TransportFailure.SenderBusy>(failure.failure).streamId.id)
         }
+
+    @Test
+    fun aFinishRefusedForAnotherSenderIsLoudAndLeavesTheDirectionOpen() =
+        recordedTest {
+            val quic = FakeStream(4, StalledStream(prefix = listOf(1, 2)))
+            quic.send.finishRefusal = StreamWrite.NotWritten.SenderBusy
+            val stream = H3Stream.both(quic, BufferFactory.Default, TransportConfig())
+            val failure = assertFailsWith<Http3TransportException> { stream.shutdownSend() }
+            assertIs<Http3TransportFailure.SenderBusy>(failure.failure)
+            quic.send.finishRefusal = null
+            stream.shutdownSend()
+            assertEquals(2, quic.send.finishes, "the refused FIN is asked again, as the direction stayed open")
+        }
 }

@@ -293,8 +293,21 @@ internal class H3Stream private constructor(
     /** Finishes this direction: the peer reads everything written, then the end. A finish the peer refused is moot. */
     override suspend fun shutdownSend() {
         when (sending) {
-            is Sending.To -> if (sendSide.compareAndSet(OPEN, LEFT)) sending.stream.finish()
+            is Sending.To -> if (sendSide.compareAndSet(OPEN, LEFT)) finished(sending.stream.finish())
             Sending.Absent -> Unit
+        }
+    }
+
+    // A FIN another sender's write refused is not sent: the direction stays open and the refusal is loud, never dropped.
+    private fun finished(outcome: StreamWrite) {
+        when (outcome) {
+            StreamWrite.NotWritten.SenderBusy -> {
+                sendSide.store(OPEN)
+                throw Http3TransportException(Http3TransportFailure.SenderBusy(streamId.toHttp3StreamId()))
+            }
+            StreamWrite.Written, StreamWrite.NotWritten.Finished, is StreamWrite.NotWritten.PeerStopped,
+            is StreamWrite.NotWritten.ConnectionEnded, is StreamWrite.NotWritten.DeadlinePassed,
+            -> Unit
         }
     }
 

@@ -230,6 +230,8 @@ internal class FakeSend(
 
     /** What the next write answers instead of taking the bytes, when a test makes the peer refuse them. */
     var refuseWith: StreamWrite.NotWritten? = null
+    var finishRefusal: StreamWrite.NotWritten? = null
+    var finishes = 0
 
     override suspend fun write(
         buffer: ReadBuffer,
@@ -258,6 +260,8 @@ internal class FakeSend(
     }
 
     override suspend fun finish(): StreamWrite {
+        finishes++
+        finishRefusal?.let { return it }
         (double as? PeerSees)?.finished()
         return StreamWrite.Written
     }
