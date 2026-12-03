@@ -6,7 +6,6 @@ import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicError
-import com.ditchoom.socket.quic.ScopedReadResult
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.path.IdIssuer
 import com.ditchoom.socket.quic.core.testing.testNetStack
@@ -33,7 +32,7 @@ class TypedStreamTests {
     @AfterTest
     fun closeLoops() = loops.close()
 
-    private suspend fun <T : Any> ScopedReadResult<T>.value(): T = (assertIs<ScopedReadResult.Data<T>>(this)).value
+    private suspend fun <T : Any> TypedRead<T>.value(): T = (assertIs<TypedRead.Data<T>>(this)).value
 
     private fun notes(count: Int) = List(count) { Note(it, "note-$it-" + "x".repeat(it % 97)) }
 
@@ -44,7 +43,7 @@ class TypedStreamTests {
                 val stream = connection.acceptTypedStream(NoteCodec)
                 while (true) {
                     when (val read = stream.receive()) {
-                        is ScopedReadResult.Data -> stream.send(read.value)
+                        is TypedRead.Data -> stream.send(read.value)
                         else -> break
                     }
                 }
@@ -58,7 +57,7 @@ class TypedStreamTests {
                     assertEquals(note, stream.receive().value())
                 }
                 stream.finish()
-                assertEquals(ScopedReadResult.End, stream.receive())
+                assertEquals(TypedRead.PeerFinished, stream.receive())
                 stream.close()
                 client.connection.close(QuicError.NoError)
             }
@@ -71,7 +70,7 @@ class TypedStreamTests {
                 val stream = connection.acceptTypedStream(NoteCodec)
                 while (true) {
                     when (val read = stream.receive()) {
-                        is ScopedReadResult.Data -> stream.send(read.value)
+                        is TypedRead.Data -> stream.send(read.value)
                         else -> break
                     }
                 }
@@ -116,7 +115,7 @@ class TypedStreamTests {
                 assertEquals(bytewise, stream.receive().value())
                 for (note in several) assertEquals(note, stream.receive().value())
                 assertEquals(spanning, stream.receive().value())
-                assertEquals(ScopedReadResult.End, stream.receive())
+                assertEquals(TypedRead.PeerFinished, stream.receive())
                 stream.close()
                 client.connection.close(QuicError.NoError)
             }
@@ -131,7 +130,7 @@ class TypedStreamTests {
                 val stream = connection.acceptTypedStream(NoteCodec)
                 reading.await()
                 var count = 0
-                while (stream.receive() is ScopedReadResult.Data) count++
+                while (stream.receive() is TypedRead.Data) count++
                 received.complete(count)
             }) { server ->
                 val client = connectCore(server.port, loops = loops)
@@ -187,11 +186,34 @@ class TypedStreamTests {
             }) { server ->
                 val client = connectCore(server.port, loops = loops)
                 val stream = client.connection.openTypedStream(NoteCodec)
-                assertIs<PeerReset.NotMet>(stream.peerReset())
                 stream.send(Note(0, "go"))
-                assertEquals<ScopedReadResult<Note>>(ScopedReadResult.Reset, withTimeout(10.seconds) { stream.receive() })
-                assertEquals(QuicAppErrorCode(PEER_RESET_CODE), assertIs<PeerReset.Reset>(stream.peerReset()).code)
+                assertEquals<TypedRead<Note>>(
+                    TypedRead.PeerReset(QuicAppErrorCode(PEER_RESET_CODE)),
+                    withTimeout(10.seconds) { stream.receive() },
+                )
                 // The peer stopped our side too, so the stream is not finished: the connection's close ends it.
+                client.connection.close(QuicError.NoError)
+            }
+        }
+
+    @Test
+    fun aPeerResetInsideAFrameStillReadsAsResetWithThePeersCode() =
+        recordedBlocking {
+            withCoreServer(onConnection = { connection ->
+                val stream = connection.acceptStream()
+                stream.read(10.seconds)
+                val frame = frameOf(Note(5, "cut"))
+                frame.setLimit(frame.limit() - 3)
+                stream.writeFully(frame, 10.seconds)
+                stream.reset(PEER_RESET_CODE)
+            }) { server ->
+                val client = connectCore(server.port, loops = loops)
+                val stream = client.connection.openTypedStream(NoteCodec)
+                stream.send(Note(0, "go"))
+                assertEquals<TypedRead<Note>>(
+                    TypedRead.PeerReset(QuicAppErrorCode(PEER_RESET_CODE)),
+                    withTimeout(10.seconds) { stream.receive() },
+                )
                 client.connection.close(QuicError.NoError)
             }
         }
@@ -274,7 +296,7 @@ class TypedStreamTests {
             val tracked = TrackedFactory()
             withCoreServer(onConnection = { connection ->
                 val stream = connection.acceptTypedStream(NoteCodec)
-                while (stream.receive() is ScopedReadResult.Data) Unit
+                while (stream.receive() is TypedRead.Data) Unit
                 stream.close()
             }) { server ->
                 val client = connectCore(server.port, loops = loops, factory = tracked)

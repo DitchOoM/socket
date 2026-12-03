@@ -1,7 +1,6 @@
 package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.socket.quic.QuicError
-import com.ditchoom.socket.quic.ScopedReadResult
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.testkit.flight.recordedBlocking
@@ -40,7 +39,7 @@ class TypedCloseOrderTests {
             val serverClosed = CompletableDeferred<Unit>()
             withCoreServer(onConnection = { connection ->
                 val stream = connection.acceptTypedStream(NoteCodec)
-                while (stream.receive() is ScopedReadResult.Data) Unit
+                while (stream.receive() is TypedRead.Data) Unit
                 stream.close()
                 serverClosed.complete(Unit)
             }) { server ->

@@ -19,6 +19,7 @@ import com.ditchoom.socket.http3.codec.Http3ErrorCode
 import com.ditchoom.socket.http3.codec.Lend
 import com.ditchoom.socket.http3.codec.LendAtLeast
 import com.ditchoom.socket.http3.codec.LendingSource
+import com.ditchoom.socket.http3.codec.PeerResetCode
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicCloseChoice
 import com.ditchoom.socket.quic.QuicConnection
@@ -202,9 +203,14 @@ internal class H3Stream private constructor(
                 receiveSide.store(LEFT)
                 Lend.Finished
             }
-            is ScopedRead.End.PeerReset, is ScopedRead.Broken -> {
+            is ScopedRead.End.PeerReset -> {
                 receiveSide.store(LEFT)
-                Lend.Reset
+                Lend.Reset(PeerResetCode.Carried(why.code.value))
+            }
+            // A plain read never answers Broken (only a typed frame read does); were it to, the stream gives no more.
+            is ScopedRead.Broken -> {
+                receiveSide.store(LEFT)
+                Lend.Reset(PeerResetCode.Uncarried)
             }
             is ScopedRead.End.ConnectionEnded ->
                 Lend.ConnectionGone(Http3TransportException(Http3TransportFailure.ConnectionEnded(why.end)))
@@ -220,7 +226,7 @@ internal class H3Stream private constructor(
                     lent.bytes.position(lent.bytes.limit())
                     giveBack(lent.bytes)
                 }
-                Lend.Finished, Lend.Reset -> return
+                Lend.Finished, is Lend.Reset -> return
                 is Lend.ConnectionGone -> throw lent.failure
             }
         }

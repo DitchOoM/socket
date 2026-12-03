@@ -238,7 +238,7 @@ class Http3StreamReader internal constructor(
         when (val got = source.lend(wanting.atLeast, timeout)) {
             is Lend.Bytes -> got
             Lend.Finished -> if (wanting.kept == 0) Held.Over else Held.Truncated(wanting.kept)
-            Lend.Reset -> Held.Broken(Http3StreamException(Http3Violation.StreamResetByPeer))
+            is Lend.Reset -> Held.Broken(Http3StreamException(Http3Violation.StreamResetByPeer(got.peer)))
             is Lend.ConnectionGone -> if (wanting.kept == 0) Held.Broken(got.failure) else drained(got.failure, timeout)
         }
 

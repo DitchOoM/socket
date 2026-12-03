@@ -7,10 +7,10 @@ import com.ditchoom.buffer.codec.Codec
 import com.ditchoom.buffer.codec.PeekResult
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicCloseCircumstance
 import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.QuicStreamSide
-import com.ditchoom.socket.quic.ScopedReadResult
 import com.ditchoom.socket.quic.core.conn.CallerPlace
 import com.ditchoom.socket.quic.core.conn.Conn
 import com.ditchoom.socket.quic.core.observe.CallerSide
@@ -30,7 +30,18 @@ private sealed interface TypedUse {
 }
 
 /** What looking in the accumulator found. */
-private enum class Step { Message, Fill, End, Reset }
+private sealed interface Step {
+    data object Message : Step
+
+    data object Fill : Step
+
+    data object End : Step
+
+    /** The peer reset the stream with [code]. */
+    class Reset(
+        val code: QuicAppErrorCode,
+    ) : Step
+}
 
 /**
  * One stream of a [CoreConnection] carrying values of [T] framed by [codec]: [send] encodes a value on the caller's
@@ -140,10 +151,10 @@ internal class TypedQuicStream<T : Any>(
     }
 
     /**
-     * The next value: [ScopedReadResult.Data] with it, [ScopedReadResult.End] once the peer finished the stream, [ScopedReadResult.Reset]
-     * when it reset the stream, whose code [peerReset] then holds. A malformed frame throws a [QuicTypedStreamException].
+     * The next value: [TypedRead.Data] with it, [TypedRead.PeerFinished] once the peer finished the stream,
+     * [TypedRead.PeerReset] with its code when it reset the stream. A malformed frame throws a [QuicTypedStreamException].
      */
-    suspend fun receive(): ScopedReadResult<T> {
+    suspend fun receive(): TypedRead<T> {
         if (use.load() is TypedUse.Closed) raise(Raised.StreamClosed(id, QuicStreamSide.Read), QuicCloseCircumstance.Ended)
         return when (reader.acquire()) {
             Acquired.Granted -> receiveHeld()
@@ -151,26 +162,19 @@ internal class TypedQuicStream<T : Any>(
         }
     }
 
-    /** The caller, after a [receive]: the peer's reset and its code once one returned [ScopedReadResult.Reset]. */
-    fun peerReset(): PeerReset =
-        when (val ending = accumulator.ending()) {
-            is Ending.Reset -> PeerReset.Reset(ending.code)
-            is Ending.Open, is Ending.Finished, is Ending.Broken -> PeerReset.NotMet
-        }
-
-    private suspend fun settleThenReceive(): ScopedReadResult<T> {
+    private suspend fun settleThenReceive(): TypedRead<T> {
         reader.awaitSettled()
         return receive()
     }
 
-    private suspend fun receiveHeld(): ScopedReadResult<T> {
+    private suspend fun receiveHeld(): TypedRead<T> {
         val place = connection.placeOf(coroutineContext)
         while (true) {
-            when (step()) {
-                Step.Message -> return message()
-                Step.End -> return finished(ScopedReadResult.End)
-                Step.Reset -> return finished(ScopedReadResult.Reset)
-                Step.Fill -> Unit
+            when (val step = step()) {
+                is Step.Message -> return message()
+                is Step.End -> return finished(TypedRead.PeerFinished)
+                is Step.Reset -> return finished(TypedRead.PeerReset(step.code))
+                is Step.Fill -> Unit
             }
             reader.arm(place)
             if (!reader.isDone()) return awaitReceive()
@@ -178,19 +182,19 @@ internal class TypedQuicStream<T : Any>(
         }
     }
 
-    private suspend fun awaitReceive(): ScopedReadResult<T> {
+    private suspend fun awaitReceive(): TypedRead<T> {
         reader.awaitDone()
         reader.taken()
         return receiveHeld()
     }
 
-    private fun message(): ScopedReadResult<T> {
+    private fun message(): TypedRead<T> {
         val value = decoded.removeAt(0)
         reader.leave()
-        return ScopedReadResult.Data(value)
+        return TypedRead.Data(value)
     }
 
-    private fun finished(end: ScopedReadResult<Nothing>): ScopedReadResult<Nothing> {
+    private fun finished(end: TypedRead<Nothing>): TypedRead<Nothing> {
         reader.leave()
         return end
     }
@@ -224,7 +228,7 @@ internal class TypedQuicStream<T : Any>(
             }
             is Ending.Finished ->
                 if (accumulator.available() > 0) broke(TypedFailure.Truncated(accumulator.available()), ResetStream.No) else Step.End
-            is Ending.Reset -> Step.Reset
+            is Ending.Reset -> Step.Reset(ending.code)
             is Ending.Broken -> broke(ending.failure, ResetStream.No)
         }
     }
