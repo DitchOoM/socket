@@ -116,6 +116,12 @@ class CoreDatagramSendTests {
             assertSame(SingleDatagramReceive.NotReceived.Unavailable.NotNegotiated, channel.receiveDatagram())
         }
 
+    /**
+     * Each window is measured in [MEASURED_ROUNDS] rounds and judged by its least: a send's own allocation recurs every
+     * round, HotSpot's once-per-class work on the sending thread does not. The thread that requests a method's first C2
+     * compile resolves that class's string constants on its own count; `-XX:-TieredCompilation
+     * -XX:CompileThreshold=28000` puts that request inside the refused window.
+     */
     @Test
     fun aSendQueuedOrRefusedAllocatesNothing() =
         VirtualPair.with(options(DatagramOptions(sendQueueLen = DEPTH))) { pair ->
@@ -130,16 +136,28 @@ class CoreDatagramSendTests {
             }
             val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
             val self = Thread.currentThread().id
-            var sent = 0
-            val before = threads.getThreadAllocatedBytes(self)
-            while (channel.send(payload) === DatagramSend.Sent) sent++
-            val queued = threads.getThreadAllocatedBytes(self)
-            repeat(REFUSED) { channel.send(payload) }
-            val refused = threads.getThreadAllocatedBytes(self)
-            println("[core datagram send allocation] $sent sends queued: ${queued - before} B; $REFUSED refused: ${refused - queued} B")
-            assertEquals(QUEUED, sent, "the queue was empty when the measured sends began")
-            assertEquals(0L, queued - before, "$sent sends queued")
-            assertEquals(0L, refused - queued, "$REFUSED sends refused at a full queue")
+            val queued = LongArray(MEASURED_ROUNDS)
+            val refused = LongArray(MEASURED_ROUNDS)
+            var answeredOtherwise = 0
+            repeat(MEASURED_ROUNDS) { round ->
+                var sent = 0
+                val before = threads.getThreadAllocatedBytes(self)
+                while (channel.send(payload) === DatagramSend.Sent) sent++
+                val full = threads.getThreadAllocatedBytes(self)
+                repeat(REFUSED) { if (channel.send(payload) !is DatagramSend.NotSent.QueueFull) answeredOtherwise++ }
+                val after = threads.getThreadAllocatedBytes(self)
+                assertEquals(QUEUED, sent, "round $round: the queue was empty when the measured sends began")
+                queued[round] = full - before
+                refused[round] = after - full
+                pair.runFor(100.milliseconds)
+            }
+            println(
+                "[core datagram send allocation] $QUEUED sends queued: ${queued.joinToString()} B; " +
+                    "$REFUSED refused: ${refused.joinToString()} B",
+            )
+            assertEquals(0, answeredOtherwise, "every measured send at a full queue was refused as QueueFull")
+            assertEquals(0L, queued.min(), "$QUEUED sends queued, rounds ${queued.joinToString()} B")
+            assertEquals(0L, refused.min(), "$REFUSED sends refused at a full queue, rounds ${refused.joinToString()} B")
             payload.freeIfNeeded()
         }
 
@@ -296,6 +314,9 @@ class CoreDatagramSendTests {
         const val RECEIVE_DEPTH = 8
         const val SMALL = 64
         const val WARM_ROUNDS = 3
+
+        /** Rounds of each measured window; a once-per-class allocation on the sending thread falls in one of them. */
+        const val MEASURED_ROUNDS = 8
         const val REFUSED = 10_000
         const val STALE = 3
         const val FRESH = 77
