@@ -1,12 +1,12 @@
 package com.ditchoom.socket.quic.core.edge
 
-import com.ditchoom.socket.quic.core.udp.NativeBytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ManagedMemoryAccess
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.managedMemoryAccess
+import com.ditchoom.socket.quic.core.udp.NativeBytes
 import com.ditchoom.socket.quic.network
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
