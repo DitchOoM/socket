@@ -103,11 +103,12 @@ class LentSendTests {
     fun aSendCancelledWhileItWaitsForRoomReturnsItsBufferExactlyOnce() =
         withStuckPeer { send ->
             fillTheQueue(send).lent.bytes.freeIfNeeded()
-            val outbox = (send as CoreSendStream).outbox
+            val core = send as CoreSendStream
+            val outbox = core.outbox as StreamOutbox
             val queued = outbox.queuedEver()
             val lent = filled(send, 1_024)
             val sending = launch(Dispatchers.Default) { send.send(lent, WritePolicy.UntilClosed) }
-            withTimeout(10.seconds) { while (!outbox.isParked()) yield() }
+            withTimeout(10.seconds) { while (core.gate.now() !is OutboxSender.Waiting) yield() }
             sending.cancelAndJoin()
             assertEquals(1, (lent.bytes as Tracked).frees.get(), "the cancelled send returned its buffer once")
             assertEquals(queued, outbox.queuedEver(), "the cancelled send queued none of its bytes")
