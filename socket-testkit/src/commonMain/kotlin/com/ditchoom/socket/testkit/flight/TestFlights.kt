@@ -141,6 +141,20 @@ internal sealed interface WrittenFile {
         override val holds: String get() = "write → hand-off gaps"
     }
 
+    /** The failure the test body threw: its full text and stack, each line cut at a readable length. */
+    class Failure(
+        override val path: String,
+    ) : WrittenFile {
+        override val holds: String get() = "the failure and its stack"
+    }
+
+    /** What the test's [StateNotes] read from its live objects when it failed or stalled. */
+    class State(
+        override val path: String,
+    ) : WrittenFile {
+        override val holds: String get() = "state notes"
+    }
+
     /** The heap of the test's process when the test failed. */
     class Heap(
         override val path: String,
@@ -245,7 +259,7 @@ private val LIVE_POLL: Duration = 20.milliseconds
 class RecordedFailure internal constructor(
     failure: Throwable,
     val evidence: EvidenceWritten,
-) : AssertionError(failure.toString() + "\n" + evidence.note, failure)
+) : AssertionError(linesCut(failure.toString()) + "\n" + evidence.note, failure)
 
 /** Whether a recorded body is the outermost one of its test, and whether it started keeping. */
 internal sealed interface Entry {
@@ -288,7 +302,7 @@ object TestFlights {
      * first failed tests dump the heap (`.hprof`).
      */
     fun failed(test: TestName): EvidenceWritten =
-        failed(test, dumpCoroutines(), JobsDump.NoRoot, ResumesDump.Unavailable("no recorded body ran"))
+        failed(test, dumpCoroutines(), JobsDump.NoRoot, ResumesDump.Unavailable("no recorded body ran"), emptyList())
 
     /**
      * [failed], with the [coroutines], [jobs] and [resumes] a recorded body took inside the test, while its other
@@ -299,6 +313,7 @@ object TestFlights {
         coroutines: CoroutineDump,
         jobs: JobsDump,
         resumes: ResumesDump,
+        first: List<WrittenFile>,
     ): EvidenceWritten {
         // Nothing kept: the test's recorded body already wrote its evidence and its manifest line.
         if (FlightEvidence.current() is Evidence.Off) return EvidenceWritten.NoConnections
@@ -321,8 +336,9 @@ object TestFlights {
                 }
         val evidence =
             when (written) {
-                is EvidenceWritten.Files -> EvidenceWritten.Files(written.files + platform)
-                is EvidenceWritten.NoConnections -> if (platform.isEmpty()) written else EvidenceWritten.Files(platform)
+                is EvidenceWritten.Files -> EvidenceWritten.Files(first + written.files + platform)
+                is EvidenceWritten.NoConnections ->
+                    if (first.isEmpty() && platform.isEmpty()) written else EvidenceWritten.Files(first + platform)
                 is EvidenceWritten.Unwritable -> written
             }
         manifest(test, evidence)
@@ -336,16 +352,18 @@ object TestFlights {
     private fun failedAfter(
         test: TestName,
         seen: Snapshot,
+        first: List<WrittenFile>,
     ): EvidenceWritten {
         val detected =
-            when (seen) {
-                is Snapshot.Taken ->
-                    when (val evidence = seen.evidence) {
-                        is EvidenceWritten.Files -> evidence.files
-                        is EvidenceWritten.NoConnections, is EvidenceWritten.Unwritable -> emptyList()
-                    }
-                is Snapshot.NotTaken, is Snapshot.Taking -> emptyList()
-            }
+            first +
+                when (seen) {
+                    is Snapshot.Taken ->
+                        when (val evidence = seen.evidence) {
+                            is EvidenceWritten.Files -> evidence.files
+                            is EvidenceWritten.NoConnections, is EvidenceWritten.Unwritable -> emptyList()
+                        }
+                    is Snapshot.NotTaken, is Snapshot.Taking -> emptyList()
+                }
         if (FlightEvidence.current() is Evidence.Off) {
             return if (detected.isEmpty()) {
                 EvidenceWritten.NoConnections
@@ -421,7 +439,8 @@ object TestFlights {
         val traces = ended.mapIndexed { n, flight -> TraceFile(nameOf(flight, n), flight.end, flight.events) } + liveTraces()
         val platform = platformTracesSince(begunAt.load()).map { WrittenFile.Platform(it) }
         val written =
-            writeCoroutines(test, headed(dumpCoroutines(), moment), stem)
+            writeState(test, moment.header, stem)
+                .then { writeCoroutines(test, headed(dumpCoroutines(), moment), stem) }
                 .then { writeThreads(test, dumpThreads(), moment, stem) }
                 .then { writeJobs(test, jobs, stem) }
                 .then { writeResumes(test, resumes, stem) }
@@ -504,6 +523,34 @@ object TestFlights {
                 }
             }
         }
+
+    /** Writes [failure]'s text and stack as `<method>.failure.txt` in [test]'s directory under [flightDirectory]. */
+    private fun writeFailure(
+        test: TestName,
+        failure: Throwable,
+    ): List<WrittenFile> {
+        val directory = flightDirectory() + "/" + test.testClass
+        val path = "$directory/${test.method}.failure.txt"
+        val written = makeDirectories(directory) && writeTextFile(path, linesCut(failure.stackTraceToString()))
+        return if (written) listOf(WrittenFile.Failure(path)) else emptyList()
+    }
+
+    /** Writes what the [StateNotes] read now as `<stem>.state.txt`, headed by [header], when the test added any. */
+    private fun writeState(
+        test: TestName,
+        header: String,
+        stem: String = test.method,
+    ): EvidenceWritten {
+        val notes = StateNotes.readAll()
+        if (notes.isEmpty()) return EvidenceWritten.NoConnections
+        val directory = flightDirectory() + "/" + test.testClass
+        val path = "$directory/$stem.state.txt"
+        return if (makeDirectories(directory) && writeTextFile(path, header + notes)) {
+            EvidenceWritten.Files(listOf(WrittenFile.State(path)))
+        } else {
+            EvidenceWritten.Unwritable(directory)
+        }
+    }
 
     /** Writes [coroutines] as `<method>.coroutines.txt` in [test]'s directory under [flightDirectory], when there are any. */
     private fun writeCoroutines(
@@ -717,11 +764,13 @@ object TestFlights {
         open.decrementAndFetch()
         when (entry) {
             is Entry.Nested -> Unit
-            is Entry.Outermost ->
+            is Entry.Outermost -> {
+                StateNotes.clear()
                 when (entry.start) {
                     KeepStart.Started -> passed()
                     KeepStart.Joined -> Unit
                 }
+            }
         }
     }
 
@@ -739,11 +788,18 @@ object TestFlights {
             is Entry.Outermost -> {
                 val capture = entry.running.capture
                 val test = nameOf(capture.site)
+                val state =
+                    when (val written = writeState(test, "read when the test body threw\n")) {
+                        is EvidenceWritten.Files -> written.files
+                        is EvidenceWritten.NoConnections, is EvidenceWritten.Unwritable -> emptyList()
+                    }
+                StateNotes.clear()
+                val first = writeFailure(test, failure) + state
                 val evidence =
                     when (val claim = capture.claim()) {
                         // No detection took it: the body's children are cancelled by now, and this is the aftermath.
-                        is Claim.Won -> failed(test, dumpCoroutines(), jobTreeOf(capture.root), capture.trail.dump())
-                        is Claim.Lost -> failedAfter(test, claim.seen)
+                        is Claim.Won -> failed(test, dumpCoroutines(), jobTreeOf(capture.root), capture.trail.dump(), first)
+                        is Claim.Lost -> failedAfter(test, claim.seen, first)
                     }
                 RecordedFailure(failure, evidence)
             }

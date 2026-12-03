@@ -49,8 +49,8 @@ internal sealed interface ChunkSlot {
  * after it comes last; before that, the loop frees each chunk once quiche took all of it and nothing more can join it.
  * Lock-free: every shared word is one slot of an atomic array, changed by store or compare-and-set.
  *
- * Counts are of bytes since the stream began. A chunk's bytes are its own [position, limit) once sealed; the last
- * chunk's run to the tail, and an open chunk's start at zero, its position being the sender's write offset. A place
+ * Counts are of bytes since the stream began. A chunk's bytes are its own [position, limit) once sealed or handed
+ * over; the open chunk's run from zero to the tail, its position being the sender's write offset. A place
  * no chunk is queued in holds [ChunkSlot.Vacant]; the sender keeps each place's [ChunkSlot.Seat] to seat the next chunk.
  */
 @Queue
@@ -183,9 +183,14 @@ internal abstract class SendChunks(
     /** The bytes quiche took so far. */
     fun headCount(): Long = words.loadAt(HEAD)
 
+    /** The queue's counts now, read for a failure's report only. */
+    internal fun counts(): String =
+        "bytes queued ${words.loadAt(TAIL)}, taken ${words.loadAt(HEAD)}, head chunk from $headStart; chunks " +
+            "queued ${words.loadAt(SLOT_TAIL)}, freed ${words.loadAt(SLOT_HEAD)}, open+1 ${words.loadAt(OPEN)}, gate ${words.loadAt(GATE)}"
+
     /**
-     * Frees the chunks quiche took all of that nothing more can join, then answers how many bytes the head chunk holds
-     * in one piece from the head. Zero when nothing waits.
+     * Frees the chunks quiche took all of that nothing more can join, then answers the head chunk's bytes from the head.
+     * Only the open chunk ends at the tail, which may not count a new slot yet; any other ends at its own length.
      */
     fun waiting(): Int {
         // The tail before the slots, and the slots before the array: a tail that counts a chunk's bytes comes with its slot.
@@ -194,10 +199,10 @@ internal abstract class SendChunks(
         val sent = words.loadAt(HEAD)
         var first = words.loadAt(SLOT_HEAD)
         while (first < tail) {
-            val last = first + 1 == tail
-            val end = if (last) queued else headStart + lengthOf(chunkAt(first))
+            val open = words.loadAt(OPEN) == first + 1
+            val end = if (open) queued else headStart + lengthOf(chunkAt(first))
             if (sent < end) return (end - sent).toInt()
-            if (last && words.loadAt(OPEN) == first + 1) return 0
+            if (open) return 0
             free(drop(first))
             headStart = end
             first++

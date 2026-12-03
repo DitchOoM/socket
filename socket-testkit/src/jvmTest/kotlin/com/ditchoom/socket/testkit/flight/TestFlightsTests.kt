@@ -71,6 +71,7 @@ class TestFlightsTests {
         val files = assertIs<EvidenceWritten.Files>(failure.evidence)
         assertEquals(
             listOf(
+                "${directory.path}/TestFlightsTests/aFailedBodyWritesEachEndedConnectionAndItsFailureNamesTheFiles.failure.txt",
                 "${directory.path}/TestFlightsTests/aFailedBodyWritesEachEndedConnectionAndItsFailureNamesTheFiles.jobs.txt",
                 "${directory.path}/TestFlightsTests/aFailedBodyWritesEachEndedConnectionAndItsFailureNamesTheFiles.client-0.trace",
                 "${directory.path}/TestFlightsTests/aFailedBodyWritesEachEndedConnectionAndItsFailureNamesTheFiles.server-1.trace",
@@ -78,8 +79,8 @@ class TestFlightsTests {
             files.paths,
         )
         for (path in files.paths) assertTrue(path in failure.message.orEmpty(), "the failure names $path")
-        assertTrue(File(files.paths[1]).readText().contains("client-closed"))
-        assertTrue(File(files.paths[2]).readText().contains("server-closed"))
+        assertTrue(File(files.paths[2]).readText().contains("client-closed"))
+        assertTrue(File(files.paths[3]).readText().contains("server-closed"))
     }
 
     @Test
@@ -94,10 +95,11 @@ class TestFlightsTests {
                 }
             }
         val method = "aStoppedLoopIsWrittenWithItsStackNamedInTheFailureAndListedInTheManifest"
+        val thrownFile = "${directory.path}/TestFlightsTests/$method.failure.txt"
         val jobs = "${directory.path}/TestFlightsTests/$method.jobs.txt"
         val loop = "${directory.path}/TestFlightsTests/$method.quic-loop-0.loop"
         val trace = "${directory.path}/TestFlightsTests/$method.client-0.trace"
-        assertEquals(listOf(jobs, loop, trace), assertIs<EvidenceWritten.Files>(failure.evidence).paths)
+        assertEquals(listOf(thrownFile, jobs, loop, trace), assertIs<EvidenceWritten.Files>(failure.evidence).paths)
         val text = File(loop).readText()
         assertTrue(text.startsWith("pass failed\n"), text)
         assertTrue("thrown by a pass" in text && "TestFlightsTests" in text, "the file holds the stack: $text")
@@ -108,7 +110,7 @@ class TestFlightsTests {
         assertEquals(
             listOf(
                 "{\"test\":\"TestFlightsTests.$method\",\"lane\":\"a-job:a-module:jvmTest\"," +
-                    "\"files\":[\"TestFlightsTests/$method.jobs.txt\",\"TestFlightsTests/$method.quic-loop-0.loop\",\"TestFlightsTests/$method.client-0.trace\"]}",
+                    "\"files\":[\"TestFlightsTests/$method.failure.txt\",\"TestFlightsTests/$method.jobs.txt\",\"TestFlightsTests/$method.quic-loop-0.loop\",\"TestFlightsTests/$method.client-0.trace\"]}",
             ),
             File(directory, "manifest.jsonl").readLines(),
         )
@@ -164,10 +166,33 @@ class TestFlightsTests {
     }
 
     @Test
+    fun aFailureWritesItsWholeTextAndStackAndWhatItsStateNotesReadEachLineCut() {
+        val long = "x".repeat(10_000)
+        val failure =
+            assertFailsWith<RecordedFailure> {
+                recordedBlocking {
+                    StateNotes.add("the gate") { "waiting for room" }
+                    StateNotes.add("a read that throws") { throw IllegalStateException("unreadable") }
+                    throw IllegalStateException("planted $long")
+                }
+            }
+        val method = "aFailureWritesItsWholeTextAndStackAndWhatItsStateNotesReadEachLineCut"
+        val thrown = File(directory, "TestFlightsTests/$method.failure.txt").readText()
+        assertTrue(thrown.startsWith("java.lang.IllegalStateException: planted xxx"), thrown.take(200))
+        assertTrue("more characters cut" in thrown && "TestFlightsTests" in thrown, "the text is cut, the stack kept")
+        assertTrue(failure.message.orEmpty().length < 6_000, "the failure's own message is cut too")
+        val state = File(directory, "TestFlightsTests/$method.state.txt").readText()
+        assertTrue("== the gate ==\nwaiting for room" in state && "unreadable" in state, state)
+        val next = assertFailsWith<RecordedFailure> { recordedBlocking { throw IllegalStateException("the next test") } }
+        val paths = assertIs<EvidenceWritten.Files>(next.evidence).paths
+        assertTrue(paths.none { it.endsWith(".state.txt") }, "the notes ended with the body that added them: $paths")
+    }
+
+    @Test
     fun aFailureWithNoEndedConnectionSaysSo() {
         val failure = assertFailsWith<RecordedFailure> { recordedBlocking { throw IllegalStateException("planted") } }
         assertEquals(
-            listOf("${directory.path}/TestFlightsTests/aFailureWithNoEndedConnectionSaysSo.jobs.txt"),
+            listOf("failure.txt", "jobs.txt").map { "${directory.path}/TestFlightsTests/aFailureWithNoEndedConnectionSaysSo.$it" },
             assertIs<EvidenceWritten.Files>(failure.evidence).paths,
         )
     }
@@ -192,7 +217,8 @@ class TestFlightsTests {
         assertEquals(
             listOf(
                 "{\"test\":\"TestFlightsTests.$method\",\"lane\":\"a-job:a-module:jvmTest\"," +
-                    "\"files\":[\"TestFlightsTests/$method.coroutines.txt\",\"TestFlightsTests/$method.jobs.txt\"," +
+                    "\"files\":[\"TestFlightsTests/$method.failure.txt\",\"TestFlightsTests/$method.coroutines.txt\"," +
+                    "\"TestFlightsTests/$method.jobs.txt\"," +
                     "\"TestFlightsTests/$method.resumes.txt\"]}",
             ),
             File(directory, "manifest.jsonl").readLines(),
@@ -394,7 +420,7 @@ class TestFlightsTests {
                     throw IllegalStateException("outer")
                 }
             }
-        assertEquals(2, assertIs<EvidenceWritten.Files>(failure.evidence).paths.size, "the job tree and the trace")
+        assertEquals(3, assertIs<EvidenceWritten.Files>(failure.evidence).paths.size, "the failure, the job tree and the trace")
     }
 
     @Test
@@ -413,7 +439,7 @@ class TestFlightsTests {
         TestFlights.begin()
         ended(FlightSide.Server, "before the body")
         val failure = assertFailsWith<RecordedFailure> { recordedBlocking { throw IllegalStateException("planted") } }
-        assertEquals(2, assertIs<EvidenceWritten.Files>(failure.evidence).paths.size, "the job tree and the trace")
+        assertEquals(3, assertIs<EvidenceWritten.Files>(failure.evidence).paths.size, "the failure, the job tree and the trace")
         assertSame(EvidenceWritten.NoConnections, TestFlights.failed(TestName("TestFlightsTests", "runner")))
         assertEquals(1, File(directory, "manifest.jsonl").readLines().size, "the runner adds no second line")
     }
@@ -430,7 +456,7 @@ class TestFlightsTests {
         // runTest's own timeout watchdog is a suspended coroutine, so its dump is listed beside the trace.
         val paths = assertIs<EvidenceWritten.Files>(failure.evidence).paths
         val prefix = "${directory.path}/TestFlightsTests/aRecordedTestFailureNamesItsFiles"
-        assertEquals(listOf("$prefix.coroutines.txt", "$prefix.jobs.txt", "$prefix.client-0.trace"), paths)
+        assertEquals(listOf("$prefix.failure.txt", "$prefix.coroutines.txt", "$prefix.jobs.txt", "$prefix.client-0.trace"), paths)
         for (path in paths) assertTrue(File(path).isFile)
     }
 
@@ -451,8 +477,10 @@ class TestFlightsTests {
         assertEquals(
             listOf(
                 "{\"test\":\"TestFlightsTests.$method\",\"lane\":\"a-job:a-module:jvmTest\"," +
-                    "\"files\":[\"TestFlightsTests/$method.jobs.txt\",\"TestFlightsTests/$method.client-0.trace\",\"qlog/quiche-client-1.sqlog\"]}",
-                "{\"test\":\"TestFlightsTests.$method\",\"lane\":\"a-job:a-module:jvmTest\",\"files\":[\"TestFlightsTests/$method.jobs.txt\"]}",
+                    "\"files\":[\"TestFlightsTests/$method.failure.txt\",\"TestFlightsTests/$method.jobs.txt\"," +
+                    "\"TestFlightsTests/$method.client-0.trace\",\"qlog/quiche-client-1.sqlog\"]}",
+                "{\"test\":\"TestFlightsTests.$method\",\"lane\":\"a-job:a-module:jvmTest\"," +
+                    "\"files\":[\"TestFlightsTests/$method.failure.txt\",\"TestFlightsTests/$method.jobs.txt\"]}",
             ),
             File(directory, "manifest.jsonl").readLines(),
         )

@@ -223,6 +223,13 @@ internal class CoreSendStream(
         if (plainState() == PlainState.Open) finish()
     }
 
+    /** The direction's state now, read for a failure's report only. */
+    internal fun report(): String =
+        "stream $id send: verdict ${when (val now = verdict.load()) {
+            is Verdict.Writing -> "writing"
+            is Verdict.Failed -> "failed ${now.why}"
+        }}; ${outbox.report()}"
+
     /** Whether this direction is still open: not finished, reset or failed. */
     fun plainState(): PlainState = if (verdict.load() is Verdict.Writing && outbox.isOpen()) PlainState.Open else PlainState.Done
 
