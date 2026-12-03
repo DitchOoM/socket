@@ -3,7 +3,6 @@
 package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.socket.quic.core.observe.Queue
 import kotlin.concurrent.atomics.AtomicLongArray
 import kotlin.concurrent.atomics.AtomicReference
@@ -18,6 +17,31 @@ internal enum class GateExit { Stay, FreeNow }
 /** Whether copied bytes may still join a chunk: the queue's own chunk, or a buffer handed over whole. */
 internal enum class ChunkKind { Copies, HandedOver }
 
+/** What a place in the queue's array holds: no chunk, or the seat of the chunk queued there. */
+internal sealed interface ChunkSlot {
+    /** A place no chunk is queued in. */
+    data object Vacant : ChunkSlot
+
+    /**
+     * A place's own holder of the chunk queued there: made the first time the sender queues at that place and seated
+     * again each time the place comes round, so queuing a chunk allocates nothing. Set by the sender before it publishes
+     * the place, read by the loop after. Off the queue it still names its last chunk, already back in the pool: only a
+     * queued place is read.
+     */
+    @Queue
+    class Seat(
+        first: PlatformBuffer,
+    ) : ChunkSlot {
+        private val held = AtomicReference(first)
+
+        /** The chunk queued at this seat's place. */
+        fun chunk(): PlatformBuffer = held.load()
+
+        /** Seats [chunk] at this place, before the sender publishes it. */
+        fun seat(chunk: PlatformBuffer) = held.store(chunk)
+    }
+}
+
 /**
  * A stream's send queue as chunks of memory in order: buffers handed over whole, and the queue's own chunk that copied
  * bytes join while it is the last. One sender and the loop: the sender owns the tail, the loop the head, and each
@@ -26,8 +50,8 @@ internal enum class ChunkKind { Copies, HandedOver }
  * Lock-free: every shared word is one slot of an atomic array, changed by store or compare-and-set.
  *
  * Counts are of bytes since the stream began. A chunk's bytes are its own [position, limit) once sealed; the last
- * chunk's run to the tail, and an open chunk's start at zero, its position being the sender's write offset. A slot no
- * chunk holds holds [ReadBuffer.EMPTY_BUFFER], never read.
+ * chunk's run to the tail, and an open chunk's start at zero, its position being the sender's write offset. A place
+ * no chunk is queued in holds [ChunkSlot.Vacant]; the sender keeps each place's [ChunkSlot.Seat] to seat the next chunk.
  */
 @Queue
 internal abstract class SendChunks(
@@ -35,6 +59,9 @@ internal abstract class SendChunks(
 ) {
     private val words = AtomicLongArray(WORDS)
     private val slots = AtomicReference(vacant(firstSlots))
+
+    /** Sender only: each place's seat once one was made there, at the same index as in [slots]. */
+    private var seats = vacant(firstSlots)
 
     /** Loop only: the count of the head chunk's first byte. */
     private var headStart = 0L
@@ -92,7 +119,7 @@ internal abstract class SendChunks(
     /** The queue's own chunk copies join, its position the write offset; [openRoom] said it has room. */
     fun openChunk(): PlatformBuffer = chunkAt(words.loadAt(OPEN) - 1)
 
-    private fun chunkAt(slot: Long): PlatformBuffer = slots.load().let { it[(slot % it.size).toInt()] }
+    private fun chunkAt(slot: Long): PlatformBuffer = seated(slot, slots.load().let { it[(slot % it.size).toInt()] }).chunk()
 
     /**
      * Queues [length] bytes of [chunk] as the last slot, sealing the open chunk before it; [kind] says whether copied
@@ -106,7 +133,8 @@ internal abstract class SendChunks(
         val slot = words.loadAt(SLOT_TAIL)
         if (words.loadAt(OPEN) != NONE_OPEN) seal(openChunk())
         val into = room(slot)
-        into[(slot % into.size).toInt()] = chunk
+        val at = (slot % into.size).toInt()
+        into[at] = seatFor(at, chunk)
         // Set before the slot is published: a loop that sees the slot must not free a chunk copies still join.
         words.storeAt(
             OPEN,
@@ -126,14 +154,29 @@ internal abstract class SendChunks(
      * The array that holds [slot]: the one in use, or one twice its size with the queued chunks at their new places. Only
      * the sender grows it; a loop that read the old one reads the same chunks there.
      */
-    private fun room(slot: Long): Array<PlatformBuffer> {
+    private fun room(slot: Long): Array<ChunkSlot> {
         val now = slots.load()
         if (slot - words.loadAt(SLOT_HEAD) < now.size) return now
         val grown = vacant(now.size * 2)
-        for (s in words.loadAt(SLOT_HEAD) until slot) grown[(s % grown.size).toInt()] = now[(s % now.size).toInt()]
+        val grownSeats = vacant(now.size * 2)
+        for (s in words.loadAt(SLOT_HEAD) until slot) {
+            grown[(s % grown.size).toInt()] = now[(s % now.size).toInt()]
+            grownSeats[(s % grown.size).toInt()] = seats[(s % now.size).toInt()]
+        }
+        seats = grownSeats
         slots.store(grown)
         return grown
     }
+
+    /** The seat at place [at] with [chunk] in it: the place's own, made the first time the sender queues there. */
+    private fun seatFor(
+        at: Int,
+        chunk: PlatformBuffer,
+    ): ChunkSlot.Seat =
+        when (val made = seats[at]) {
+            is ChunkSlot.Seat -> made.also { it.seat(chunk) }
+            is ChunkSlot.Vacant -> ChunkSlot.Seat(chunk).also { seats[at] = it }
+        }
 
     // ---- the loop ----
 
@@ -206,13 +249,24 @@ internal abstract class SendChunks(
         chunk.position(0)
     }
 
+    /** Takes the chunk at queued [slot] off the queue, leaving its place [ChunkSlot.Vacant]. */
     private fun drop(slot: Long): PlatformBuffer {
         val array = slots.load()
         val at = (slot % array.size).toInt()
-        return array[at].also { array[at] = ReadBuffer.EMPTY_BUFFER }
+        return seated(slot, array[at]).chunk().also { array[at] = ChunkSlot.Vacant }
     }
 
-    private fun vacant(size: Int): Array<PlatformBuffer> = Array(size) { ReadBuffer.EMPTY_BUFFER }
+    /** The seat a queued [slot] holds; a vacant one is the queue's own defect. */
+    private fun seated(
+        slot: Long,
+        held: ChunkSlot,
+    ): ChunkSlot.Seat =
+        when (held) {
+            is ChunkSlot.Seat -> held
+            is ChunkSlot.Vacant -> sendSlotVacant(slot)
+        }
+
+    private fun vacant(size: Int): Array<ChunkSlot> = Array(size) { ChunkSlot.Vacant }
 
     companion object {
         const val SENDER = 1L

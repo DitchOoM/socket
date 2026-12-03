@@ -196,6 +196,14 @@ internal class CoreLoopThreadRefused(
     thrown: Throwable,
 ) : IllegalStateException(thrown)
 
+/** A send queue read a queued place as vacant: its counts and its array disagree, a defect in the queue itself. */
+internal fun sendSlotVacant(slot: Long): Nothing = throw SendSlotVacant(slot)
+
+/** A send queue's place [slot] was queued and held no chunk. */
+internal class SendSlotVacant(
+    val slot: Long,
+) : IllegalStateException()
+
 /** The native library this process loaded does not lay out the socket spec block as this code does. */
 internal class CoreSpecLayoutMismatch(
     val mismatch: SpecLayoutMismatch,
