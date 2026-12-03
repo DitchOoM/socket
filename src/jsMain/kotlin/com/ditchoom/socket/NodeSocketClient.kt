@@ -14,6 +14,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.khronos.webgl.Int8Array
 import org.khronos.webgl.Uint8Array
+import org.khronos.webgl.set
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
 
@@ -168,14 +169,13 @@ open class NodeSocket(
                 Uint8Array(array.buffer, array.byteOffset + unwrapped.position(), bytesToWrite)
             } else {
                 // Non-JsBuffer ReadBuffer (e.g. a sliced/composite ReadBuffer) — at the
-                // Node.js socket.write boundary a materialise-into-Uint8Array
-                // is unavoidable. ByteArray IS Int8Array at runtime on Kotlin/JS,
-                // so the unsafeCast below is zero-copy; the only allocation is
-                // the Int8Array that readByteArray produces.
-                @Suppress("NoByteArrayInProd") // JS platform boundary — no zero-copy path
-                val bytes = buffer.readByteArray(bytesToWrite)
-                buffer.position(buffer.position() - bytesToWrite) // undo readByteArray advance
-                Uint8Array(bytes.unsafeCast<Int8Array>().buffer, 0, bytesToWrite)
+                // Node.js socket.write boundary a materialise-into-Uint8Array is
+                // unavoidable. The bytes are read by index, so the source is never
+                // moved while they are staged; its position advances once, below.
+                val start = buffer.position()
+                Uint8Array(bytesToWrite).also { staged ->
+                    for (i in 0 until bytesToWrite) staged[i] = buffer[start + i]
+                }
             }
         // Back-pressure (RFC_WRITE_TIMEOUT_CONTRACT §1): Node's socket.write queues into an unbounded
         // JS-side buffer and returns immediately, so a naive write acknowledges bytes it only *queued*.

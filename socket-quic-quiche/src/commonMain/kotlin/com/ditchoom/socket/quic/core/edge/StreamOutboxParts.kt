@@ -81,23 +81,22 @@ internal fun OutboxRing.Held.copyIn(
 ) {
     val at = (queued % OUTBOX_CAPACITY).toInt()
     val first = minOf(taking, OUTBOX_CAPACITY - at)
-    copyIntoRing(bytes, buffer, at, first)
-    if (taking > first) copyIntoRing(bytes, buffer, 0, taking - first)
+    copyIntoRing(bytes, address, at, first)
+    if (taking > first) copyIntoRing(bytes, address, 0, taking - first)
 }
 
-/** Copies [length] bytes of [from] to [into] at [at], moving [from] past them; [into]'s position is the sender's own. */
+/**
+ * Copies [length] bytes of [from] to the ring memory at [address] + [at], moving [from]'s position once, past them.
+ * [from]'s limit is never written, so one buffer may be read by other threads while it is copied.
+ */
 internal fun copyIntoRing(
     from: ReadBuffer,
-    into: PlatformBuffer,
+    address: Long,
     at: Int,
     length: Int,
 ) {
-    val limit = from.limit()
-    from.setLimit(from.position() + length)
-    into.position(at)
-    into.setLimit(at + length)
-    into.write(from)
-    from.setLimit(limit)
+    NativeBytes.copyBuffer(from, length, address + at)
+    from.position(from.position() + length)
 }
 
 /**

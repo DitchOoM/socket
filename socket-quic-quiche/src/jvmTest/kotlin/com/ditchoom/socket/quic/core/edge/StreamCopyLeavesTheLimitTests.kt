@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic.core.edge
 
+import com.ditchoom.socket.quic.core.udp.NativeBytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ManagedMemoryAccess
 import com.ditchoom.buffer.PlatformBuffer
@@ -39,7 +40,11 @@ class StreamCopyLeavesTheLimitTests {
         val copier =
             thread(name = "copier") {
                 try {
-                    copyInto(source, chunk, TAKEN)
+                    NativeBytes.addressing(
+                        chunk,
+                        at = { address -> copyIntoRing(source, address, 0, TAKEN) },
+                        notAddressable = { error("the network factory made a chunk with no address") },
+                    )
                 } catch (t: Throwable) {
                     failure.compareAndSet(null, t)
                 } finally {
@@ -63,7 +68,6 @@ class StreamCopyLeavesTheLimitTests {
         assertEquals(BYTES.size, seen.get(), "the reader saw the limit cut short mid-copy: ${pause.stopped()}")
         assertEquals(0, source.limitWrites.get(), "the caller's limit was never written")
         assertEquals(TAKEN, source.position(), "the position moved past the bytes taken")
-        assertEquals(TAKEN, chunk.position(), "the chunk moved past the bytes copied")
         assertEquals(BYTES.take(TAKEN), List(TAKEN) { chunk[it] })
         chunk.freeNativeMemory()
     }

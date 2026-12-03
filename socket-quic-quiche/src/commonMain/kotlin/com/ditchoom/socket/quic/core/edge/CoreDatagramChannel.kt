@@ -108,12 +108,16 @@ internal class CoreDatagramChannel(
 
     override val maxWritableSize: Int get() = conn.datagrams().maxBytes()
 
-    /** Queues [payload]'s remaining bytes as one datagram; [payload] is the caller's again, unmoved, when this returns. */
+    /**
+     * Queues [payload]'s remaining bytes as one datagram. [payload] is read and never moved, so one buffer may be sent by
+     * several threads at once.
+     */
     override fun send(payload: ReadBuffer): DatagramSend = queue(payload, 0, payload)
 
     /**
      * Queues [prefix]'s remaining bytes then [payload]'s as one datagram, joined in the one copy into the queue; a
-     * [DatagramSend.NotSent.TooLarge] reports the room left for [payload].
+     * [DatagramSend.NotSent.TooLarge] reports the room left for [payload]. Neither is ever moved, so one prefix or payload
+     * may be sent by several threads at once.
      */
     override fun send(
         prefix: ReadBuffer,
