@@ -2,8 +2,8 @@
 
 package com.ditchoom.socket.http3
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.socket.quic.DatagramReceive
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
@@ -33,7 +33,8 @@ internal sealed interface DatagramDemuxEnd {
  */
 internal class WebTransportDatagramDemux(
     private val link: QuicLink,
-    private val pool: BufferPool,
+    /** Makes the queued sessions' slot rings. */
+    private val factory: BufferFactory,
 ) {
     // Few sessions (one without flow control): an array scanned by id, so routing boxes no key.
     private val sessions = AtomicReference<Array<SessionDatagrams>>(emptyArray())
@@ -46,7 +47,7 @@ internal class WebTransportDatagramDemux(
     fun registerQueued(
         core: WebTransportSessionCore,
         bound: DatagramQueueBound = DatagramQueueBound.Default,
-    ): SessionDatagrams.Queued = add(SessionDatagrams.Queued(core, link, pool, bound), core)
+    ): SessionDatagrams.Queued = add(SessionDatagrams.Queued(core, link, factory, bound), core)
 
     /** [core]'s datagrams, each lent to [receiver] on the demux coroutine: it must not suspend, block, or keep the bytes. */
     fun registerDirect(

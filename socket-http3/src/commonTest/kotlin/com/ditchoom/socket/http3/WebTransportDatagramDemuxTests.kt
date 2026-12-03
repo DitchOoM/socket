@@ -3,8 +3,6 @@ package com.ditchoom.socket.http3
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.pool.BufferPool
-import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.quic.DatagramReceive
 import com.ditchoom.socket.quic.QuicConnectionEnd
@@ -45,8 +43,7 @@ class WebTransportDatagramDemuxTests {
 
     private fun rig(datagrams: FakeDatagrams = FakeDatagrams()): Rig {
         val link = QuicLink(FakeQuicConnection(datagrams = datagrams), TransportConfig())
-        val pool = BufferPool(threadingMode = ThreadingMode.MultiThreaded, factory = BufferFactory.Default)
-        return Rig(datagrams, WebTransportDatagramDemux(link, pool))
+        return Rig(datagrams, WebTransportDatagramDemux(link, BufferFactory.Default))
     }
 
     @Test
@@ -156,6 +153,34 @@ class WebTransportDatagramDemuxTests {
             val end = WebTransportSessionEnd.ByPeer(WebTransportClose.Clean)
             core.settle(end)
             assertEquals(end, assertIs<WebTransportDatagramReceive.SessionEnded>(reading.await()).end)
+        }
+
+    @Test
+    fun aReaderWaitingOnAnEmptyRingIsLentTheNextDatagramAndASecondReaderIsBusy() =
+        recordedTest {
+            val rig = rig()
+            val queued = rig.demux.registerQueued(session(0))
+            val reading = async { queued.receive { payload(it) } }
+            advanceUntilIdle()
+            assertSame(WebTransportDatagramReceive.ReceiverBusy, queued.receive { payload(it) }, "one reader at a time")
+            rig.datagrams.arrive(datagram(0, 4, 5))
+            rig.datagrams.endWith(ended)
+            rig.demux.run()
+            assertEquals(listOf<Byte>(4, 5), assertIs<WebTransportDatagramReceive.Received<List<Byte>>>(reading.await()).value)
+        }
+
+    @Test
+    fun aReceiveWhoseBlockThrowsLetsTheNextReceiveRead() =
+        recordedTest {
+            val rig = rig()
+            val queued = rig.demux.registerQueued(session(0))
+            rig.datagrams.arrive(datagram(0, 1))
+            rig.datagrams.arrive(datagram(0, 2))
+            rig.datagrams.endWith(ended)
+            rig.demux.run()
+            val thrown = runCatching { queued.receive { throw IllegalStateException("the block's own") } }
+            assertIs<IllegalStateException>(thrown.exceptionOrNull())
+            assertEquals(listOf<Byte>(2), assertIs<WebTransportDatagramReceive.Received<List<Byte>>>(queued.receive { payload(it) }).value)
         }
 
     @Test

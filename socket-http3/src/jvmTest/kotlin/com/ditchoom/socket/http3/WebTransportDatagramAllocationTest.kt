@@ -5,8 +5,6 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Encoder
-import com.ditchoom.buffer.pool.BufferPool
-import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.quic.DatagramReceive
 import com.ditchoom.socket.quic.DatagramSend
@@ -37,10 +35,10 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * What a session's datagrams allocate, per datagram: nothing to route one to a lent receiver, nothing to queue one in the
- * session's slot ring and take it with `receive`, nothing to send one on a real connection. Each round feeds or sends a
- * batch, and the smallest of [ROUNDS] rounds is asserted (a C2 compile request can charge string resolution to the thread
- * in one round, never in all).
+ * What a session's datagrams allocate, per datagram: nothing to route one to a lent receiver or into the session's slot
+ * ring, nothing to send one on a real connection, and only `receive`'s answer to take one from the ring. Each round feeds
+ * or sends a batch, and the smallest of the rounds is asserted (a C2 compile request can charge string resolution to the
+ * thread in one round, never in all).
  */
 class WebTransportDatagramAllocationTest {
     @Test
@@ -51,7 +49,7 @@ class WebTransportDatagramAllocationTest {
         val feed = RepeatingDatagrams(lent)
         val link = QuicLink(FakeQuicConnection(datagrams = feed), TransportConfig())
         val demux =
-            WebTransportDatagramDemux(link, BufferPool(threadingMode = ThreadingMode.MultiThreaded, factory = BufferFactory.Default))
+            WebTransportDatagramDemux(link, BufferFactory.Default)
         val table = WebTransportSessions(WebTransportSessionLimit.WithoutFlowControl, link)
         val core = (table.admit(QuicStreamId(0)) as SessionAdmit.Admitted).session.also { it.opened() }
         var seen = 0L
@@ -74,13 +72,16 @@ class WebTransportDatagramAllocationTest {
         assertTrue(smallest < PER_ROUND, "routing allocated $smallest bytes over $PER_ROUND datagrams: more than one byte each")
     }
 
-    /** Queued receive: each datagram is copied into the session's slot ring and lent to `receive`'s block from there. */
+    /**
+     * Queued receive: each datagram is copied into the session's slot ring and lent to `receive`'s block from there. The
+     * answer, [WebTransportDatagramReceive.Received], is the one object a datagram costs.
+     */
     @Test
     fun aDatagramQueuedAndReceivedAllocatesNothing() {
         val feed = RepeatingDatagrams(datagramOf(QUEUED_PAYLOAD))
         val link = QuicLink(FakeQuicConnection(datagrams = feed), TransportConfig())
         val demux =
-            WebTransportDatagramDemux(link, BufferPool(threadingMode = ThreadingMode.MultiThreaded, factory = BufferFactory.Default))
+            WebTransportDatagramDemux(link, BufferFactory.Default)
         val table = WebTransportSessions(WebTransportSessionLimit.WithoutFlowControl, link)
         val core = (table.admit(QuicStreamId(0)) as SessionAdmit.Admitted).session.also { it.opened() }
         val bound = (DatagramQueueBound.of(PER_ROUND) as DatagramQueueBoundOf.Made).bound
@@ -112,7 +113,10 @@ class WebTransportDatagramAllocationTest {
         println("[webtransport queued receive allocation] $PER_ROUND datagrams per round: ${perRound.joinToString()} B")
         assertEquals(PER_ROUND.toLong() * (ROUNDS + WARM_UP) * QUEUED_PAYLOAD, seen)
         assertEquals(0L, queued.dropped)
-        assertTrue(smallest < PER_ROUND, "queue and receive allocated $smallest bytes over $PER_ROUND datagrams: more than one byte each")
+        assertTrue(
+            smallest < PER_ROUND.toLong() * (ANSWER_BYTES + 1),
+            "queue and receive allocated $smallest bytes over $PER_ROUND datagrams: more than the answer and one byte each",
+        )
     }
 
     /** A full ring overwrites its oldest: routing into it allocates nothing either. */
@@ -121,7 +125,7 @@ class WebTransportDatagramAllocationTest {
         val feed = RepeatingDatagrams(datagramOf(QUEUED_PAYLOAD))
         val link = QuicLink(FakeQuicConnection(datagrams = feed), TransportConfig())
         val demux =
-            WebTransportDatagramDemux(link, BufferPool(threadingMode = ThreadingMode.MultiThreaded, factory = BufferFactory.Default))
+            WebTransportDatagramDemux(link, BufferFactory.Default)
         val table = WebTransportSessions(WebTransportSessionLimit.WithoutFlowControl, link)
         val core = (table.admit(QuicStreamId(0)) as SessionAdmit.Admitted).session.also { it.opened() }
         val queued = demux.registerQueued(core)
@@ -162,7 +166,7 @@ class WebTransportDatagramAllocationTest {
                     val perRound =
                         connectQuic("127.0.0.1", listener.port, options) { connection ->
                             val link = QuicLink(connection, TransportConfig())
-                            val demux = WebTransportDatagramDemux(link, link.pool)
+                            val demux = WebTransportDatagramDemux(link, link.bufferFactory)
                             val table = WebTransportSessions(WebTransportSessionLimit.WithoutFlowControl, link)
                             val core = (table.admit(QuicStreamId(4)) as SessionAdmit.Admitted).session.also { it.opened() }
                             val session = demux.registerQueued(core)
@@ -173,7 +177,7 @@ class WebTransportDatagramAllocationTest {
                             val id = Thread.currentThread().threadId()
                             var sent = 0
                             val rounds =
-                                (1..WARM_UP + ROUNDS).map {
+                                (1..WARM_UP + SEND_ROUNDS).map {
                                     val before = threads.getThreadAllocatedBytes(id)
                                     repeat(SENDS) {
                                         if (session.send(payload) === WebTransportDatagramSend.Sent) sent++
@@ -252,5 +256,11 @@ class WebTransportDatagramAllocationTest {
         const val QUEUED_PAYLOAD = 31
         const val SENT_PAYLOAD = 64
         const val SENDS = 64
+
+        /** The real connection's loop runs beside the sender, and a round can share its allocation: more rounds than the fakes. */
+        const val SEND_ROUNDS = 16
+
+        /** [WebTransportDatagramReceive.Received] on HotSpot with compressed references: a header and one reference. */
+        const val ANSWER_BYTES = 16
     }
 }

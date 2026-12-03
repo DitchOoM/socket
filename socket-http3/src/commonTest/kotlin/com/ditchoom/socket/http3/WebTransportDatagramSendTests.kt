@@ -3,8 +3,9 @@ package com.ditchoom.socket.http3
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.pool.BufferPool
-import com.ditchoom.buffer.pool.ThreadingMode
+import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.codec.EncodeContext
+import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.quic.DatagramSend
 import com.ditchoom.socket.quic.QuicStreamId
@@ -21,7 +22,7 @@ class WebTransportDatagramSendTests {
     private val demux =
         WebTransportDatagramDemux(
             QuicLink(FakeQuicConnection(datagrams = datagrams), TransportConfig()),
-            BufferPool(threadingMode = ThreadingMode.MultiThreaded, factory = BufferFactory.Default),
+            BufferFactory.Default,
         )
 
     private fun payload(vararg bytes: Int): ReadBuffer {
@@ -43,6 +44,37 @@ class WebTransportDatagramSendTests {
         assertSame(WebTransportDatagramSend.Sent, send.send(body))
         assertEquals(2, body.remaining())
         assertEquals(listOf(listOf<Byte>(2, 7, 8)), datagrams.sent, "session 8 is quarter 2")
+    }
+
+    @Test
+    fun aValueIsSentBehindTheQuarterIdByItsOwnEncoderWhicheverEncoderCameBefore() {
+        val send = demux.registerQueued(session(8))
+        assertSame(WebTransportDatagramSend.Sent, send.send(5, OneByte))
+        assertSame(WebTransportDatagramSend.Sent, send.send(6, TwoBytes))
+        assertSame(WebTransportDatagramSend.Sent, send.send(payload(9)))
+        assertSame(WebTransportDatagramSend.Sent, send.send(7, OneByte))
+        assertEquals(listOf(listOf<Byte>(2, 5), listOf<Byte>(2, 6, 6), listOf<Byte>(2, 9), listOf<Byte>(2, 7)), datagrams.sent)
+    }
+
+    private object OneByte : Encoder<Int> {
+        override fun encode(
+            buffer: WriteBuffer,
+            value: Int,
+            context: EncodeContext,
+        ) {
+            buffer.writeByte(value.toByte())
+        }
+    }
+
+    private object TwoBytes : Encoder<Int> {
+        override fun encode(
+            buffer: WriteBuffer,
+            value: Int,
+            context: EncodeContext,
+        ) {
+            buffer.writeByte(value.toByte())
+            buffer.writeByte(value.toByte())
+        }
     }
 
     @Test
