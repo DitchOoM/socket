@@ -4,9 +4,11 @@ package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.flow.ConnectedDatagramChannel
 import com.ditchoom.buffer.flow.ExperimentalDatagramApi
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.managed
 import com.ditchoom.socket.quic.DatagramMaxAge
 import com.ditchoom.socket.quic.DatagramOptions
 import com.ditchoom.socket.quic.DatagramOverflow
@@ -123,43 +125,59 @@ class CoreDatagramSendTests {
      * -XX:CompileThreshold=28000` puts that request inside the refused window.
      */
     @Test
-    fun aSendQueuedOrRefusedAllocatesNothing() =
-        VirtualPair.with(options(DatagramOptions(sendQueueLen = DEPTH))) { pair ->
-            pair.accept()
-            val channel = pair.client.connection.coreDatagrams
-            val payload = payloadOf(SMALL)
-            // Every cell is given its memory, and every path through a send is run once.
-            repeat(WARM_ROUNDS) {
-                while (channel.send(payload) === DatagramSend.Sent) Unit
-                repeat(REFUSED) { channel.send(payload) }
-                pair.runFor(100.milliseconds)
-            }
-            val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
-            val self = Thread.currentThread().id
-            val queued = LongArray(MEASURED_ROUNDS)
-            val refused = LongArray(MEASURED_ROUNDS)
-            var answeredOtherwise = 0
-            repeat(MEASURED_ROUNDS) { round ->
-                var sent = 0
-                val before = threads.getThreadAllocatedBytes(self)
-                while (channel.send(payload) === DatagramSend.Sent) sent++
-                val full = threads.getThreadAllocatedBytes(self)
-                repeat(REFUSED) { if (channel.send(payload) !is DatagramSend.NotSent.QueueFull) answeredOtherwise++ }
-                val after = threads.getThreadAllocatedBytes(self)
-                assertEquals(QUEUED, sent, "round $round: the queue was empty when the measured sends began")
-                queued[round] = full - before
-                refused[round] = after - full
-                pair.runFor(100.milliseconds)
-            }
-            println(
-                "[core datagram send allocation] $QUEUED sends queued: ${queued.joinToString()} B; " +
-                    "$REFUSED refused: ${refused.joinToString()} B",
-            )
-            assertEquals(0, answeredOtherwise, "every measured send at a full queue was refused as QueueFull")
-            assertEquals(0L, queued.min(), "$QUEUED sends queued, rounds ${queued.joinToString()} B")
-            assertEquals(0L, refused.min(), "$REFUSED sends refused at a full queue, rounds ${refused.joinToString()} B")
-            payload.freeIfNeeded()
+    fun aSendQueuedOrRefusedAllocatesNothing() = sendsAllocateNothing("native", payloadOf(SMALL))
+
+    /** A heap payload is copied from its array, never through a moved position or a copied-out array. */
+    @Test
+    fun aHeapSendQueuedOrRefusedAllocatesNothing() = sendsAllocateNothing("heap", heapPayloadOf(SMALL))
+
+    /** A payload with neither address nor array is copied byte by index. */
+    @Test
+    fun aSendOfABufferWithNeitherAddressNorArrayAllocatesNothing() = sendsAllocateNothing("indexed", Indexed(heapPayloadOf(SMALL)))
+
+    private class Indexed(
+        inner: PlatformBuffer,
+    ) : ReadBuffer by inner
+
+    private fun sendsAllocateNothing(
+        kind: String,
+        payload: ReadBuffer,
+    ) = VirtualPair.with(options(DatagramOptions(sendQueueLen = DEPTH))) { pair ->
+        pair.accept()
+        val channel = pair.client.connection.coreDatagrams
+        // Every cell is given its memory, and every path through a send is run once.
+        repeat(WARM_ROUNDS) {
+            while (channel.send(payload) === DatagramSend.Sent) Unit
+            repeat(REFUSED) { channel.send(payload) }
+            pair.runFor(100.milliseconds)
         }
+        val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
+        val self = Thread.currentThread().id
+        val queued = LongArray(MEASURED_ROUNDS)
+        val refused = LongArray(MEASURED_ROUNDS)
+        var answeredOtherwise = 0
+        repeat(MEASURED_ROUNDS) { round ->
+            var sent = 0
+            val before = threads.getThreadAllocatedBytes(self)
+            while (channel.send(payload) === DatagramSend.Sent) sent++
+            val full = threads.getThreadAllocatedBytes(self)
+            repeat(REFUSED) { if (channel.send(payload) !is DatagramSend.NotSent.QueueFull) answeredOtherwise++ }
+            val after = threads.getThreadAllocatedBytes(self)
+            assertEquals(QUEUED, sent, "round $round: the queue was empty when the measured sends began")
+            queued[round] = full - before
+            refused[round] = after - full
+            pair.runFor(100.milliseconds)
+        }
+        println(
+            "[core datagram send allocation, $kind] $QUEUED sends queued: ${queued.joinToString()} B; " +
+                "$REFUSED refused: ${refused.joinToString()} B",
+        )
+        assertEquals(0, answeredOtherwise, "every measured send at a full queue was refused as QueueFull")
+        assertEquals(0L, queued.min(), "$QUEUED sends queued, rounds ${queued.joinToString()} B")
+        assertEquals(0L, refused.min(), "$REFUSED sends refused at a full queue, rounds ${refused.joinToString()} B")
+        assertEquals(SMALL, payload.remaining(), "the payload was never moved")
+        payload.freeIfNeeded()
+    }
 
     @Test
     fun aSecondReceiverWhileOneWaitsIsTypedMisuse() =
@@ -303,6 +321,12 @@ class CoreDatagramSendTests {
     ): PlatformBuffer =
         BufferFactory.network().allocate(maxOf(size, 1)).apply {
             repeat(size) { writeByte((it + seed).toByte()) }
+            resetForRead()
+        }
+
+    private fun heapPayloadOf(size: Int): PlatformBuffer =
+        BufferFactory.managed().allocate(size).apply {
+            repeat(size) { writeByte(it.toByte()) }
             resetForRead()
         }
 
