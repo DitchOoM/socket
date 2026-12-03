@@ -29,6 +29,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /** 127.0.0.1 at [port]; port 0 lets the system choose one. */
@@ -39,10 +40,11 @@ internal fun wildcardV4(port: Int = 0): PathKey = PathKey(4, port, 0L, 0L)
 
 /**
  * Serves on a loopback port with [config], echoing every stream of every connection, for the length of [body]; the server
- * is closed afterwards. [body] gets the server.
+ * is closed afterwards. Each of the server's reads and writes is bounded by [opBound]. [body] gets the server.
  */
 internal suspend fun withCoreEchoServer(
     config: ServerConfig = ServerConfig(),
+    opBound: Duration = ECHO_OP_BOUND,
     bind: PathKey = loopbackV4(),
     wrapIo: (DatagramBatchIo) -> DatagramBatchIo = { it },
     api: QuicheApi = platformQuicheApi(),
@@ -62,13 +64,14 @@ internal suspend fun withCoreEchoServer(
     factory = factory,
     options = options,
     sends = sends,
-    onStream = ::echoStream,
+    opBound = opBound,
+    onStream = { echoStream(it, opBound) },
     body = body,
 )
 
 /**
  * Serves on a loopback port with [config], running [onStream] on every stream of every connection, for the length of
- * [body]; the server is closed afterwards. [unsolicited] runs on each accepted connection before its streams are handed
+ * [body]; the server is closed afterwards. Each of the server's reads and writes is bounded by [opBound]. [unsolicited] runs on each accepted connection before its streams are handed
  * out. [body] gets the server.
  */
 internal suspend fun withCoreStreamServer(
@@ -81,6 +84,7 @@ internal suspend fun withCoreStreamServer(
     factory: BufferFactory = BufferFactory.network(),
     options: QuicOptions = coreTestOptions,
     sends: SendRule = sendRuleOfThisRuntime,
+    opBound: Duration = ECHO_OP_BOUND,
     onStream: suspend (QuicByteStream) -> Unit,
     body: suspend CoroutineScope.(CoreServer) -> Unit,
 ) {
@@ -92,8 +96,8 @@ internal suspend fun withCoreStreamServer(
             options = options,
             factory = factory,
             api = api,
-            readPolicy = ReadPolicy.Bounded(10.seconds),
-            writePolicy = WritePolicy.Bounded(10.seconds),
+            readPolicy = ReadPolicy.Bounded(opBound),
+            writePolicy = WritePolicy.Bounded(opBound),
             config = config,
             wrapIo = wrapIo,
             sends = sends,
@@ -111,11 +115,17 @@ internal suspend fun withCoreStreamServer(
     }
 }
 
-/** Reads [stream] and writes every buffer back, until the peer finishes it. */
-internal suspend fun echoStream(stream: QuicByteStream) {
-    while (stream.read(10.seconds) { stream.writeFully(it, 10.seconds) } is ScopedReadResult.Data<*>) Unit
+/** Reads [stream] and writes every buffer back, each read and write bounded by [opBound], until the peer finishes it. */
+internal suspend fun echoStream(
+    stream: QuicByteStream,
+    opBound: Duration = ECHO_OP_BOUND,
+) {
+    while (stream.read(opBound) { stream.writeFully(it, opBound) } is ScopedReadResult.Data<*>) Unit
     stream.close()
 }
+
+/** How long an echo server's read or write waits by default. */
+private val ECHO_OP_BOUND: Duration = 10.seconds
 
 /**
  * Runs [onStream] on every stream of every connection [server] accepts until the server stops or the caller cancels.

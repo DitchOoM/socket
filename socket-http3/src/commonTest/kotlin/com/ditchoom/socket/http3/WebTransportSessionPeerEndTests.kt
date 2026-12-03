@@ -78,6 +78,18 @@ class WebTransportSessionPeerEndTests {
         }
 
     @Test
+    fun aControlWriteRefusedForAnotherCallsWriteAbortsTheSessionAsOurOwnFailure() =
+        recordedTest {
+            val running = runSession()
+            running.stream.send.refuseWith = StreamWrite.NotWritten.SenderBusy
+            assertEquals(WebTransportDrainAsk.Asked, running.control.await().drain())
+
+            assertEquals(WebTransportSessionEnd.AbortedByLocal(WebTransportAbort.ControlStreamBusy), running.end.await())
+            val internal = Http3ErrorCode.INTERNAL_ERROR
+            assertEquals(listOf(EndpointDid.Reset(internal), EndpointDid.Stopped(internal)), running.peer.did)
+        }
+
+    @Test
     fun theConnectionEndingUnderTheSessionEndsItWithTheConnectionsEndAndSendsNothing() =
         recordedTest {
             val running = runSession()

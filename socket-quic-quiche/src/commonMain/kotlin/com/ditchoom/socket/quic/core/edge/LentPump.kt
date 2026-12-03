@@ -166,7 +166,7 @@ internal class LentPump(
                 length > MAX_DATAGRAM -> LentDrop.TooLarge
                 !arrivals.hasRoom() -> LentDrop.ArrivalsFull
                 else -> {
-                    arrivals.next().copyIn(payload, length)
+                    arrivals.fillNext(payload, length)
                     arrivals.publish(length, got.datagram.peer)
                     if (woken.exchange(Woken.Yes) == Woken.No) wake()
                     return

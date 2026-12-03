@@ -62,7 +62,9 @@ class CoreStreamReadMemorySoakTests {
             val meter = NativeFootprintMeter.forThisProcess()
             val tier = DefaultBufferTier.resolve()
             withTimeout(SOAK_BUDGET) {
-                withCoreEchoServer(options = options) { server ->
+                // The server's reads wait out the measuring pauses: a footprint sample on Windows starts a PowerShell, which
+                // with the settling GCs can take longer than the default 10 s.
+                withCoreEchoServer(options = options, opBound = SOAK_BUDGET) { server ->
                     val client = connectCore(server.port, loops = loops, options = options)
                     val stream = client.connection.openStream()
                     // One send buffer for the whole soak, caller-owned and reused: nothing the write side allocates drifts in.

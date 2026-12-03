@@ -7,6 +7,7 @@ import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.sched.SendRule
 import com.ditchoom.socket.quic.core.testing.testNetStack
+import com.ditchoom.socket.quic.core.time.MonotonicClock
 import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
 import com.ditchoom.socket.quic.core.udp.SendBatch
 import com.ditchoom.socket.quic.core.udp.SendBatchResult
@@ -44,7 +45,8 @@ class CallerLaneOrderTests {
     fun closeLoops() = loops.close()
 
     /**
-     * A caller's in-place send is refused and its lane handed to the loop. The loop's send of that lane is held, and
+     * A caller's in-place send is refused and its lane handed to the loop; the loop is held at the start of a pass
+     * meanwhile, so the caller finds the connection free. The loop's send of that lane is held, and
      * meanwhile a main-thread write is placed for the loop, so the loop writes later datagrams of the same connection.
      * The lane is refused again in the pass that holds those datagrams, and the socket takes everything after: the
      * lane's datagrams must still leave first.
@@ -62,9 +64,28 @@ class CallerLaneOrderTests {
                     withContext(Dispatchers.Default) {
                         val stream = client.connection.openStream()
                         assertContentEquals(payload, echoOver(stream, payload), "the first echo")
-                        io.refuseNextCallerSend()
-                        stream.writeFully(bytes(payload), 10.seconds)
-                        assertEquals(0L, io.laneRefused.count, "the caller sent in place and the socket refused its lane")
+                        // The loop's next pass is held where it begins, before it reads the socket: out of the
+                        // connection, so the caller's write enters it and sends in place, whatever this host's timing.
+                        val loopHeld = CountDownLatch(1)
+                        val loopGoes = CountDownLatch(1)
+                        client.loop.port.arm(MonotonicClock.now()) {
+                            loopHeld.countDown()
+                            loopGoes.await(10, TimeUnit.SECONDS)
+                        }
+                        try {
+                            assertTrue(loopHeld.await(10, TimeUnit.SECONDS), "the loop's pass is held before it reads")
+                            io.refuseNextCallerSend()
+                            val first = async { stream.writeFully(bytes(payload), 10.seconds) }
+                            assertTrue(
+                                io.laneRefused.await(10, TimeUnit.SECONDS),
+                                "the caller sent in place and the socket refused its lane: entered=${counts.enteredInPlace} " +
+                                    "left for the holder=${counts.leftForHolder} handed to the loop=${counts.handedToLoop}",
+                            )
+                            loopGoes.countDown()
+                            first.await()
+                        } finally {
+                            loopGoes.countDown()
+                        }
                         assertTrue(io.loopAtLane.await(10, TimeUnit.SECONDS), "the loop sends the refused lane, held")
                         val leftBefore = counts.leftForHolder
                         val handedBefore = counts.handedToLoop

@@ -117,7 +117,8 @@ internal class WebTransportSendStream(
         live.left(LiveStream.SEND)
     }
 
-    // A write the core refused ends the direction; once the session has ended, its end is the answer.
+    // A write the core refused ends the direction, save one refused for another call's write; once the session has ended,
+    // its end is the answer.
     private suspend inline fun answer(
         leavesOnSuccess: Int,
         write: () -> StreamWrite,
@@ -139,7 +140,8 @@ internal class WebTransportSendStream(
                 WebTransportWrite.Written
             }
             is StreamWrite.NotWritten -> {
-                live.left(LiveStream.SEND)
+                // A refusal for another call's write took nothing and ended nothing.
+                if (written !== StreamWrite.NotWritten.SenderBusy) live.left(LiveStream.SEND)
                 refused(written)
             }
         }
@@ -151,6 +153,7 @@ internal class WebTransportSendStream(
             SessionState.Pending, SessionState.NotEstablished, SessionState.Open, is SessionState.Draining ->
                 when (written) {
                     StreamWrite.NotWritten.Finished -> WebTransportWrite.Finished
+                    StreamWrite.NotWritten.SenderBusy -> WebTransportWrite.SenderBusy
                     is StreamWrite.NotWritten.PeerStopped ->
                         WebTransportWrite.PeerStopped(WebTransportWire.decodeStreamCode(written.code.value))
                     is StreamWrite.NotWritten.ConnectionEnded ->

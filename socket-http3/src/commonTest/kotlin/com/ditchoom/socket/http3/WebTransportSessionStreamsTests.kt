@@ -174,6 +174,24 @@ class WebTransportSessionStreamsTests {
         }
 
     @Test
+    fun aWriteRefusedForAnotherCallsWriteAnswersSenderBusyAndLeavesTheDirectionOpen() =
+        recordedTest {
+            val core = (testSessions().admit(QuicStreamId(0)) as SessionAdmit.Admitted).session
+            val session = open(core)
+            session.control.await()
+            val send = FakeSend(3, ConnectStreamPeer()).apply { refuseWith = StreamWrite.NotWritten.SenderBusy }
+            val adopted = (core.streams.adopt(RawStream.SendOnly(send)) as StreamAdoption.Adopted).stream
+            val stream = WebTransportSendStream(send, adopted)
+
+            assertEquals(WebTransportWrite.SenderBusy, stream.write(buffer(1)))
+            assertEquals(1, core.streams.liveCount, "the refusal ended nothing: the session still tracks the stream")
+            send.refuseWith = null
+            assertEquals(WebTransportWrite.Written, stream.writeAndFinish(buffer(2)))
+            assertEquals(0, core.streams.liveCount, "the finishing write took the stream's one direction out")
+            session.connect.fin()
+        }
+
+    @Test
     fun handleStreamsAnswersOnceTheSessionEndedAndEveryHandlerReturned() =
         recordedTest {
             val rig = serverRig()

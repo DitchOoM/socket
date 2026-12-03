@@ -83,7 +83,7 @@ internal class ControlWire(
                 is WebTransportSessionEnd.PeerViolated -> end.violation.resetCode()
                 is WebTransportSessionEnd.AbortedByLocal ->
                     when (end.why) {
-                        is WebTransportAbort.HandlerFailed -> Http3ErrorCode.INTERNAL_ERROR
+                        is WebTransportAbort.HandlerFailed, WebTransportAbort.ControlStreamBusy -> Http3ErrorCode.INTERNAL_ERROR
                         WebTransportAbort.Cancelled, is WebTransportAbort.WriteDeadlinePassed -> Http3ErrorCode.REQUEST_CANCELLED
                     }
                 is WebTransportSessionEnd.AbortedByPeer, is WebTransportSessionEnd.ByPeer -> WebTransportWire.WT_SESSION_GONE
@@ -123,6 +123,8 @@ internal class ControlWire(
         when (refused) {
             // Our FIN already went: this side closed the session cleanly.
             StreamWrite.NotWritten.Finished -> WebTransportSessionEnd.ByLocal(WebTransportClose.Clean)
+            // The capsule did not go, and the stream is left as it was: the session cannot say what it meant to.
+            StreamWrite.NotWritten.SenderBusy -> WebTransportSessionEnd.AbortedByLocal(WebTransportAbort.ControlStreamBusy)
             is StreamWrite.NotWritten.PeerStopped -> WebTransportSessionEnd.AbortedByPeer(refused.code)
             is StreamWrite.NotWritten.ConnectionEnded -> WebTransportSessionEnd.ConnectionEnded(refused.end)
             is StreamWrite.NotWritten.DeadlinePassed ->

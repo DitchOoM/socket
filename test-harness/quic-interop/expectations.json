@@ -258,11 +258,19 @@
       "multiplexing": "pass",
       "rebind-addr": {
         "flaky": {
-          "why": "peer and simulator, by where the rebinding falls: the simulator's first rebinding comes 1 s after its own start, and on a slower runner (run 46834558231, both attempts: kwik's first answer took 240 ms, 170 ms in the passing run 46822512714) it fell 297 and 267 ms after our first Initial, inside kwik's handshake; kwik never follows an address change before its handshake completes (RFC 9000 §9) and sent its Handshake flight and every re-send to our old address, which the simulator drops as an unknown binding, while our client probed on time from the new one until its idle timeout",
+          "why": "peer and simulator, by where the rebinding falls: the simulator's first rebinding comes 1 s after its own start, and on a slower runner (run 46834558231, both attempts: kwik's first answer took 240 ms, 170 ms in the passing run 46822512714) it fell 297 and 267 ms after our first Initial, inside kwik's handshake; kwik never follows an address change before its handshake completes (RFC 9000 §9) and sent its Handshake flight and every re-send to our old address, which the simulator drops as an unknown binding, while our client probed on time from the new one until its idle timeout; or the transfer ends at a rebinding, as in rebind-port (run 47141647613): the simulator's third rebinding (11 s) fell between the download's last packet (our qlog 10495.6 ms) and our CONNECTION_CLOSE on the wire, so the close, NO_ERROR, left from the new address; kwik started validating it (its log: migration at 16:01:29.507, close at 29.510) and its PATH_CHALLENGE reached our side at 29.528, 36 ms after our close, which no closing connection answers (RFC 9000 §10.2.1); our client answered both earlier challenges and exited 0 with the download verified. The close left 54 ms after quiche wrote it (qlog 10500.9 ms, wire 29.4918): every cell's first close in a fresh endpoint process runs the connection's end on cold code on the loop thread before the batch carrying the close is sent (15 to 80 ms on the runner across peers, before and after the alpha01 send changes, run 47107028375 too; about 24 ms cold and 1 ms warm on a workstation)",
           "signature": {
-            "kind": "peer-packets-lost-while-we-probed-on-time",
-            "ended_by": "our-idle-timeout",
-            "idle_s": 30
+            "kind": "any-of",
+            "signatures": [
+              {
+                "kind": "peer-packets-lost-while-we-probed-on-time",
+                "ended_by": "our-idle-timeout",
+                "idle_s": 30
+              },
+              {
+                "kind": "peer-challenge-never-reached-our-open-connection"
+              }
+            ]
           }
         }
       },

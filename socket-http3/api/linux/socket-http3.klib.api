@@ -1285,6 +1285,19 @@ sealed interface com.ditchoom.socket.http3/Http3TransportFailure { // com.ditcho
         final fun toString(): kotlin/String // com.ditchoom.socket.http3/Http3TransportFailure.ReadingStopped.toString|toString(){}[0]
     }
 
+    final class SenderBusy : com.ditchoom.socket.http3/Http3TransportFailure { // com.ditchoom.socket.http3/Http3TransportFailure.SenderBusy|null[0]
+        constructor <init>(com.ditchoom.socket.http3.codec/Http3StreamId) // com.ditchoom.socket.http3/Http3TransportFailure.SenderBusy.<init>|<init>(com.ditchoom.socket.http3.codec.Http3StreamId){}[0]
+
+        final val streamId // com.ditchoom.socket.http3/Http3TransportFailure.SenderBusy.streamId|{}streamId[0]
+            final fun <get-streamId>(): com.ditchoom.socket.http3.codec/Http3StreamId // com.ditchoom.socket.http3/Http3TransportFailure.SenderBusy.streamId.<get-streamId>|<get-streamId>(){}[0]
+
+        final fun component1(): com.ditchoom.socket.http3.codec/Http3StreamId // com.ditchoom.socket.http3/Http3TransportFailure.SenderBusy.component1|component1(){}[0]
+        final fun copy(com.ditchoom.socket.http3.codec/Http3StreamId = ...): com.ditchoom.socket.http3/Http3TransportFailure.SenderBusy // com.ditchoom.socket.http3/Http3TransportFailure.SenderBusy.copy|copy(com.ditchoom.socket.http3.codec.Http3StreamId){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.http3/Http3TransportFailure.SenderBusy.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.http3/Http3TransportFailure.SenderBusy.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.http3/Http3TransportFailure.SenderBusy.toString|toString(){}[0]
+    }
+
     final class WriteDeadlinePassed : com.ditchoom.socket.http3/Http3TransportFailure { // com.ditchoom.socket.http3/Http3TransportFailure.WriteDeadlinePassed|null[0]
         constructor <init>(com.ditchoom.socket.http3.codec/Http3StreamId, kotlin/Long) // com.ditchoom.socket.http3/Http3TransportFailure.WriteDeadlinePassed.<init>|<init>(com.ditchoom.socket.http3.codec.Http3StreamId;kotlin.Long){}[0]
 

@@ -15,7 +15,6 @@ import com.ditchoom.socket.quic.core.stream.SendRefusal
 import com.ditchoom.socket.quic.core.stream.WriteEnd
 import com.ditchoom.socket.quic.core.udp.NativeBytes
 import com.ditchoom.socket.quic.core.udp.ReadAddress
-import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -40,21 +39,12 @@ internal sealed interface OutboxState {
     /** The peer stopped the direction, or the connection ended it. */
     class Over(
         val why: StreamSend.NotSent.Over,
-    ) : OutboxState
+    ) : OutboxState,
+        Queued.Ended
 }
 
 /** What a sender waits for: room in the queue, or our FIN taken by quiche. */
 internal enum class OutboxWants { Room, FinTaken }
-
-/** The one sender's wait, if it waits. */
-internal sealed interface OutboxParked {
-    data object Nobody : OutboxParked
-
-    class Waiting(
-        val caller: CancellableContinuation<StreamRoom>,
-        val wants: OutboxWants,
-    ) : OutboxParked
-}
 
 /** Whether a wait is answered now, and with what. */
 internal sealed interface OutboxReadiness {
@@ -68,8 +58,9 @@ internal sealed interface OutboxReadiness {
 internal val OUTBOX_ROOM_NOW = OutboxReadiness.Now(StreamRoom.Room)
 
 /**
- * Copies [length] bytes of [from] into [chunk] at its position, moving both past them; the sender owns [chunk]'s position.
- * [from]'s limit is never written, and its position only once, past the bytes taken. [chunk] was checked native when made.
+ * Copies [length] bytes of [from] into [chunk] at its position, moving both past them. The sender owns [chunk]'s position
+ * (the stream's one sender, by its gate), so [chunk] is its own writer-only view for a caller's heap bytes. [from]'s
+ * limit is never written, and its position only once, past the bytes taken. [chunk] was checked native when made.
  */
 internal fun copyInto(
     from: ReadBuffer,
@@ -79,7 +70,7 @@ internal fun copyInto(
     val into = chunk.position()
     NativeBytes.addressing(
         chunk,
-        at = { address -> NativeBytes.copyBuffer(from, length, address + into) },
+        at = { address -> NativeBytes.copyBufferOwned(from, length, chunk, address + into) },
         notAddressable = { raise(Raised.FactoryNotNative(chunk), QuicCloseCircumstance.Ended) },
     )
     chunk.position(into + length)
@@ -189,29 +180,29 @@ internal suspend fun StreamOutbox.awaitFor(
  * loop's): it withdraws its park on its way out, and a wake that meets it cancelled is dropped.
  */
 private suspend fun StreamOutbox.parkFor(wants: OutboxWants): StreamRoom {
-    var mine: OutboxParked = OutboxParked.Nobody
+    var mine: OutboxSender = OutboxSender.Sending
     try {
         return suspendCancellableCoroutine { caller ->
-            val waiting = OutboxParked.Waiting(caller, wants)
+            val waiting = OutboxSender.Waiting(caller, wants)
             mine = waiting
-            park(waiting)
+            gate.park(waiting)
             // The loop may have made room between the first look and the park: look again, and take the wake back if so.
             when (val now = ready(wants)) {
-                is OutboxReadiness.Now -> if (unpark(waiting)) caller.resume(now.room)
+                is OutboxReadiness.Now -> if (gate.unpark(waiting)) caller.resume(now.room)
                 is OutboxReadiness.NotYet -> Unit
             }
         }
     } finally {
-        unpark(mine)
+        gate.unpark(mine)
     }
 }
 
 /** Any thread: answers the sender's wait if what it waits for is there. */
 internal fun StreamOutbox.wake() {
-    val now = parkedNow()
-    if (now !is OutboxParked.Waiting) return
+    val now = gate.now()
+    if (now !is OutboxSender.Waiting) return
     when (val answer = ready(now.wants)) {
-        is OutboxReadiness.Now -> if (unpark(now)) now.caller.resume(answer.room)
+        is OutboxReadiness.Now -> if (gate.unpark(now)) now.caller.resume(answer.room)
         is OutboxReadiness.NotYet -> Unit
     }
 }

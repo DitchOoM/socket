@@ -488,6 +488,8 @@ kotlin {
                     "ReadEndsTruthfullyTests",
                     // Spins up a TCP server and dials it from a stranger and a client.
                     "AcceptLogTests",
+                    // Spins up a TCP server and writes a foreign ReadBuffer to it.
+                    "ForeignReadBufferWriteTests",
                     // These two bind TCP listeners / dial TCP; the range check beside them runs everywhere.
                     "RefusedPortTests.noEphemeralListenerIsHandedTheRefusedPort",
                     "RefusedPortTests.aConnectToTheRefusedPortFailsFast",

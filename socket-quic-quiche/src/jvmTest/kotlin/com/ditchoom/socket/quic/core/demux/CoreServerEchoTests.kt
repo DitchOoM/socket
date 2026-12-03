@@ -18,6 +18,7 @@ import java.net.InetSocketAddress
 import java.net.StandardProtocolFamily
 import java.nio.channels.DatagramChannel
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.random.Random
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -76,6 +77,8 @@ internal fun echoHerd(
 ) = recordedBlocking {
     withCoreEchoServer(ServerConfig(admission = AdmissionBounds(perPass = 256, inProgress = 2_048))) { server ->
         val connectedAfter = ConcurrentLinkedQueue<Long>()
+        val laneHeld = AtomicLong()
+        val setupsHeld = AtomicLong()
         val scheduled = LoopScheduling.snapshot()
         val process = LoopScheduling.snapshotAll()
         val collected = LoopScheduling.gcStats()
@@ -94,7 +97,10 @@ internal fun echoHerd(
                                     timeout = HERD_CONNECT,
                                     routeSource = { route ->
                                         // On the lane: the setup's share of a slow host's time, then the route.
-                                        Thread.sleep(setupCost.inWholeMilliseconds)
+                                        val began = System.nanoTime()
+                                        holdLane(setupCost)
+                                        laneHeld.addAndGet(System.nanoTime() - began)
+                                        setupsHeld.incrementAndGet()
                                         route.routeSourceAddress()
                                     },
                                 )
@@ -142,11 +148,23 @@ internal fun echoHerd(
                     "process ${LoopScheduling.cpuPerConnection(process, connections)}; " +
                     "clock before: $clockBefore, after: ${LoopScheduling.clockReport()}; " +
                     "${LoopScheduling.gcSince(collected)}; " +
-                    "a route probe (open, bind, connect, close) takes ${probeMillis(server.port)} ms on this machine",
+                    "a route probe (open, bind, connect, close) takes ${probeMillis(server.port)} ms on this machine; " +
+                    "${setupsHeld.get()} setups held the lane ${laneHeld.get() / NANOS_PER_MILLI} ms in all",
                 failed,
             )
         }
     }
+}
+
+/**
+ * Keeps the setup lane busy for [cost], as a slow host's setup work does. It spins on the clock rather than sleeping: a
+ * timed sleep is stretched by a host's timer coalescing (a `Thread.sleep(12)` takes 50 ms or more at a lowered macOS
+ * QoS), and the cost modelled is work, not a wait.
+ */
+internal fun holdLane(cost: Duration) {
+    if (cost == Duration.ZERO) return
+    val until = System.nanoTime() + cost.inWholeNanoseconds
+    while (System.nanoTime() < until) Thread.onSpinWait()
 }
 
 /**

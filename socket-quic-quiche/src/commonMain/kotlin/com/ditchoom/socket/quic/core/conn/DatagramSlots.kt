@@ -4,6 +4,7 @@ package com.ditchoom.socket.quic.core.conn
 
 import com.ditchoom.socket.quic.core.observe.Pool
 import com.ditchoom.socket.quic.core.time.Nanos
+import com.ditchoom.socket.quic.core.udp.HeapInto
 import com.ditchoom.socket.quic.core.udp.NativeBytes
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicLong
@@ -15,8 +16,10 @@ import kotlin.concurrent.atomics.incrementAndFetch
 internal sealed interface SlotMemory {
     data object Unmade : SlotMemory
 
+    /** [into] is how the slot's holder copies a caller's heap bytes into [bytes]. */
     class Made(
         val bytes: NativeBytes,
+        val into: HeapInto,
     ) : SlotMemory,
         Readied
 }

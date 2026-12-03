@@ -19,6 +19,14 @@ sealed interface QuicIncomingStream {
  *
  * A write that is not [StreamWrite.Written] ends this direction: every later [write], [writeAndFinish] and [finish]
  * answers the same [StreamWrite.NotWritten] at once. So a sender may write without looking and read [finish]'s answer.
+ * [StreamWrite.NotWritten.SenderBusy] is the one exception: it ends nothing.
+ *
+ * A stream has one sender at a time. [write], [writeAndFinish], [finish], [trySend], [tryFinish], [send],
+ * [sendAndFinish] and [StreamSend.NotSent.WindowFull.awaitRoom] each hold it from call to return, a write that waits for
+ * room included; one made while another holds it does not wait: it queues nothing and answers
+ * [StreamWrite.NotWritten.SenderBusy], [StreamSend.NotSent.SenderBusy], or [LentSend.NotSent] with
+ * [StreamSend.NotSent.SenderBusy] and the buffer the caller's, untouched. [lend] and [reset] are not sends and are never
+ * refused.
  */
 interface QuicSendStream {
     val id: QuicStreamId
@@ -58,8 +66,7 @@ interface QuicSendStream {
      * Queues as much of [bytes] as the stream's send queue has room for, and returns at once: never suspends, never
      * blocks, and is safe from any thread, a [QuicStreamReceiver]'s callback included. [bytes] moves past what was taken
      * and stays the caller's; the queue holds a copy. [write] is this in a loop with [StreamSend.NotSent.WindowFull.awaitRoom].
-     *
-     * One sender at a time: sends from two threads at once may interleave their bytes.
+     * Made while another call sends on this stream, it takes nothing and answers [StreamSend.NotSent.SenderBusy].
      */
     fun trySend(bytes: ReadBuffer): StreamSend
 
@@ -140,6 +147,7 @@ sealed interface LentSend {
  * when (val r = send.trySend(bytes)) {
  *     StreamSend.Sent -> Unit
  *     is StreamSend.NotSent.WindowFull -> r.awaitRoom()   // bytes moved past what was taken; send the rest after
+ *     StreamSend.NotSent.SenderBusy -> Unit               // another call sends on this stream; nothing was taken
  *     is StreamSend.NotSent.Over -> stop(r)               // Finished, PeerStopped or ConnectionEnded
  * }
  * ```
@@ -159,10 +167,18 @@ sealed interface StreamSend {
         ) : NotSent {
             /**
              * Suspends until the send queue has room again, the direction is over, or [policy]'s deadline passes. A
-             * passed deadline leaves the direction open: what was queued still goes.
+             * passed deadline leaves the direction open: what was queued still goes. The wait holds the stream's sender;
+             * made while another call holds it, it answers [StreamRoom.Room] at once and the send made next answers
+             * [SenderBusy].
              */
             suspend fun awaitRoom(policy: WritePolicy = WritePolicy.UntilClosed): StreamRoom = room.awaitRoom(policy)
         }
+
+        /**
+         * Another call sends on this stream: a stream has one sender at a time. Nothing was taken, the bytes did not
+         * move, and the direction and the other call go on as they were.
+         */
+        data object SenderBusy : NotSent
 
         /** The direction is over: nothing more is queued, ever. */
         sealed interface Over : NotSent
@@ -432,8 +448,14 @@ sealed interface StreamWrite {
     /** The QUIC stack took every byte, and the stream's end when the call asked for it. */
     data object Written : StreamWrite
 
-    /** Not everything was taken, and the sending direction is over. */
+    /** Not everything was taken: the sending direction is over, or, with [SenderBusy], another call sends on it. */
     sealed interface NotWritten : StreamWrite {
+        /**
+         * Another call sends on this stream: a stream has one sender at a time. Nothing was taken, the buffer did not
+         * move, and the direction and the other call go on as they were: this answer ends nothing.
+         */
+        data object SenderBusy : NotWritten
+
         /**
          * This side already ended the direction, by [QuicSendStream.finish], [QuicSendStream.writeAndFinish] or
          * [QuicSendStream.reset]: nothing was queued, as [StreamSend.NotSent.Finished] answers [QuicSendStream.trySend].

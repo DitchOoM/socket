@@ -16,6 +16,9 @@ internal sealed interface WebTransportWrite {
     /** This side already finished the direction; nothing more is sent. */
     data object Finished : NotWritten
 
+    /** Another call writes on this stream, which has one sender at a time: nothing was taken, and the direction stays open. */
+    data object SenderBusy : NotWritten
+
     /** The peer asked this side to stop sending, with [code] (STOP_SENDING). */
     data class PeerStopped(
         val code: WebTransportStreamCode,

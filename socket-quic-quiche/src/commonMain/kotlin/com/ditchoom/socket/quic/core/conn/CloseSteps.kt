@@ -225,7 +225,7 @@ internal fun ConnParts.over(
     fire: Runnable,
 ): Collected {
     val linger = life.linger
-    if (linger.sending()) sendClose(now, out, paths)
+    writeClose(now, out, paths)
     val before = out.pending
     linger.repeatDue(now)
     val room = linger.answer(out, now)
@@ -255,14 +255,15 @@ internal fun ConnParts.overFailed() {
     release.quicheDone()
 }
 
-/** The close an ended connection still owes: quiche writes it now, or has closed without one. */
-private fun ConnParts.sendClose(
+/** The close quiche still holds: written into [out] now, or quiche closed without one; [CloseSent.No] when it holds none. */
+internal fun ConnParts.writeClose(
     now: Nanos,
     out: SendBatch,
     paths: Paths,
-) {
+): CloseSent {
+    if (!life.linger.sending()) return CloseSent.No
     timer.expire()
-    // The connection has ended already: a refused write leaves no close to keep, which is all a refusal changes here.
+    // Nothing more is served: a refused write leaves no close to keep, which is all a refusal changes here.
     egress.write(out, paths, flight, Datagrams.Off)
-    if (keepClose(now, out) == CloseSent.No && life.quicheClosed()) life.linger.done()
+    return keepClose(now, out).also { if (it == CloseSent.No && life.quicheClosed()) life.linger.done() }
 }

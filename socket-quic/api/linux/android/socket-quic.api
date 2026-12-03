@@ -3915,6 +3915,13 @@ public final class com/ditchoom/socket/quic/StreamSend$NotSent$PeerStopped : com
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/socket/quic/StreamSend$NotSent$SenderBusy : com/ditchoom/socket/quic/StreamSend$NotSent {
+	public static final field INSTANCE Lcom/ditchoom/socket/quic/StreamSend$NotSent$SenderBusy;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/socket/quic/StreamSend$NotSent$WindowFull : com/ditchoom/socket/quic/StreamSend$NotSent {
 	public fun <init> (Lcom/ditchoom/socket/quic/StreamRoomWait;)V
 	public final fun awaitRoom (Lcom/ditchoom/buffer/flow/WritePolicy;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -3975,6 +3982,13 @@ public final class com/ditchoom/socket/quic/StreamWrite$NotWritten$PeerStopped :
 	public static synthetic fun copy-yOLykP8$default (Lcom/ditchoom/socket/quic/StreamWrite$NotWritten$PeerStopped;JILjava/lang/Object;)Lcom/ditchoom/socket/quic/StreamWrite$NotWritten$PeerStopped;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getCode-sdY0TRY ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/quic/StreamWrite$NotWritten$SenderBusy : com/ditchoom/socket/quic/StreamWrite$NotWritten {
+	public static final field INSTANCE Lcom/ditchoom/socket/quic/StreamWrite$NotWritten$SenderBusy;
+	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
