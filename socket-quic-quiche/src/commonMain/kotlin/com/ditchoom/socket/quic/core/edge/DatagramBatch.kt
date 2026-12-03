@@ -6,15 +6,18 @@ import com.ditchoom.socket.quic.DatagramRefusal
 import com.ditchoom.socket.quic.QuicCloseCircumstance
 import com.ditchoom.socket.quic.QuicDatagramBatch
 import com.ditchoom.socket.quic.QuicDatagramRefused
+import com.ditchoom.socket.quic.core.conn.BatchLease
 import com.ditchoom.socket.quic.core.conn.BatchWaiter
 import com.ditchoom.socket.quic.core.conn.CallerPlace
 import com.ditchoom.socket.quic.core.conn.Conn
 import com.ditchoom.socket.quic.core.conn.ConnWork
 import com.ditchoom.socket.quic.core.conn.Datagrams
 import com.ditchoom.socket.quic.core.conn.Inside
+import com.ditchoom.socket.quic.core.conn.LentAtEnd
 import com.ditchoom.socket.quic.core.conn.Receipt
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.observe.Confined
+import com.ditchoom.socket.quic.core.observe.Landed
 import com.ditchoom.socket.quic.core.observe.OpKind
 import com.ditchoom.socket.quic.core.observe.OpMark
 import com.ditchoom.socket.quic.outsideTheBatch
@@ -37,15 +40,19 @@ internal sealed interface BatchAnswer : HandAnswer {
 }
 
 /**
- * The datagrams one receive was lent: the connection's own queue slots, read in place. Filled inside the connection
- * while a receive is under way and read by that receive's caller once it was answered; one receive runs at a time, and
- * the connection takes the slots back when the next batch is lent. Its lists grow to the most one batch held, then are
- * reused.
+ * The datagrams one receive was lent: the connection's own queue slots, read in place, or after the end the datagrams
+ * held for it, which its caller frees once read ([freeTaken]). Filled inside the connection while a receive is under
+ * way and read by that receive's caller once it was answered; one receive runs at a time, and the connection takes the
+ * slots back when the next batch is lent, or frees them at its end unless the caller's block still reads them, as
+ * its [lease] says. Its lists grow to the most one batch held, then are reused.
  */
 @Confined
 internal class LentBatch : QuicDatagramBatch {
     private val buffers = ArrayList<PlatformBuffer>()
     private var lengths = IntArray(INITIAL)
+
+    /** The caller's hold on the slots it was lent, from the lend's answer until its block returns. */
+    val lease = BatchLease()
 
     /** How many datagrams the batch shows: those lent, while its caller reads them; 0 otherwise. */
     private var shown = 0
@@ -82,9 +89,22 @@ internal class LentBatch : QuicDatagramBatch {
         return shown
     }
 
-    /** The caller, as its block returns: the batch reads as empty from here on. */
+    /**
+     * The caller, as its block returns: the batch reads as empty from here on, and slots it was lent go back to the
+     * connection, or are freed here once the connection ended while the block read them.
+     */
     fun hide() {
         shown = 0
+        when (lease.returned()) {
+            LentAtEnd.ReceiverFrees -> freeTaken()
+            LentAtEnd.ConnectionFrees -> Unit
+        }
+    }
+
+    /** The caller, once its block returned: what it was lent is freed, the datagrams held at the end it took. */
+    fun freeTaken() {
+        buffers.forEach { it.freeNativeMemory() }
+        buffers.clear()
     }
 
     private companion object {
@@ -107,6 +127,8 @@ internal class BatchOp(
     BatchWaiter {
     /** The caller awaits the answer here, in its own frame: [Hand.await] is inline. */
     val hand = Hand<BatchAnswer>()
+
+    override val lease: BatchLease get() = batch.lease
     private val id = conn.ops.id()
 
     /** This operation's mark in its connection's trail. */
@@ -125,7 +147,13 @@ internal class BatchOp(
                 is Datagrams.On -> {
                     batch.clear()
                     when (datagrams.box.lend(this, inside.now())) {
-                        Receipt.Delivered -> settle(BatchAnswer.Taken)
+                        Receipt.Delivered -> {
+                            batch.lease.lent()
+                            when (settle(BatchAnswer.Taken)) {
+                                Landed.First -> Unit
+                                Landed.Late -> batch.lease.unlent()
+                            }
+                        }
                         Receipt.Parked -> conn.ops.parked(mark, 0L, Duration.INFINITE)
                     }
                 }
@@ -143,15 +171,17 @@ internal class BatchOp(
     private fun refused(why: DatagramRefusal) =
         settle(BatchAnswer.Failed(Raised.Thrown(QuicDatagramRefused(why)), QuicCloseCircumstance.Ended))
 
-    private fun failed(failure: Exception) = settle(BatchAnswer.Failed(Raised.Thrown(failure), QuicCloseCircumstance.Ended))
+    private fun failed(failure: Exception) {
+        settle(BatchAnswer.Failed(Raised.Thrown(failure), QuicCloseCircumstance.Ended))
+    }
 
-    override fun connectionEnded(end: ConnEnd) = settle(BatchAnswer.Ended(end))
+    override fun connectionEnded(end: ConnEnd) {
+        settle(BatchAnswer.Ended(end))
+    }
 
     override fun gone(end: ConnEnd) = connectionEnded(end)
 
-    private fun settle(answer: BatchAnswer) {
-        hand.answer(answer, conn.ops, mark, 0L)
-    }
+    private fun settle(answer: BatchAnswer): Landed = hand.answer(answer, conn.ops, mark, 0L)
 
     /** Takes back a receive whose caller was cancelled while it was parked. */
     private inner class Withdraw : ConnWork() {

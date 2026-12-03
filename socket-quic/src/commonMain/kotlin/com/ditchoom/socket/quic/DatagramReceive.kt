@@ -32,7 +32,7 @@ sealed interface DatagramReceive<out R> {
             /** Datagrams are off on this endpoint, or the peer did not advertise them. */
             data object NotNegotiated : Unavailable
 
-            /** The connection ended, or passed its close point, with [end]. */
+            /** The connection ended with [end], and every datagram it had received before was taken. */
             data class ConnectionEnded(
                 val end: QuicConnectionEnd,
             ) : Unavailable

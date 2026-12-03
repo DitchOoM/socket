@@ -7,6 +7,9 @@ import com.ditchoom.socket.quic.DatagramReceive
 import com.ditchoom.socket.quic.QuicDatagramBatch
 import com.ditchoom.socket.quic.core.conn.Conn
 import com.ditchoom.socket.quic.core.conn.Datagrams
+import com.ditchoom.socket.quic.core.conn.HeldDatagrams
+import com.ditchoom.socket.quic.core.conn.LEND_WINDOW
+import com.ditchoom.socket.quic.core.life.ConnEnd
 import kotlinx.coroutines.currentCoroutineContext
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -18,7 +21,8 @@ internal const val RECEIVER_TAKEN = 1
 /**
  * The batch receives of one connection's datagrams: each takes the receiver ([receiving]) and gives it back when it
  * returns, and is lent into the one [LentBatch] the receiver reuses. A receive awaits its answer in its own frame, so a
- * receive that suspends makes one frame, one [BatchOp] and its answer word.
+ * receive that suspends makes one frame, one [BatchOp] and its answer word. Once the connection ended a receive takes
+ * the datagrams held at the end, [LEND_WINDOW] at most a batch, and once none is left answers with the end.
  */
 internal class BatchReceives(
     private val connection: CoreConnection,
@@ -34,6 +38,10 @@ internal class BatchReceives(
             is Claim.Taken -> Unit
         }
         try {
+            when (val now = connection.edge.end()) {
+                is EdgeEnd.Ended -> return heldBatch(now.held.datagrams, now.end, block)
+                is EdgeEnd.Open -> Unit
+            }
             val context = currentCoroutineContext()
             val op = BatchOp(batch, conn)
             conn.ops.submitted(op.mark, 0L) { conn.placed(op, connection.placeOf(context)) }
@@ -46,7 +54,7 @@ internal class BatchReceives(
                         batch.hide()
                     }
                 }
-                is BatchAnswer.Ended -> DatagramReceive.NotReceived.Unavailable.ConnectionEnded(publicEndOf(answer.end))
+                is BatchAnswer.Ended -> heldBatch(heldAtEnd(), answer.end, block)
                 is BatchAnswer.Failed -> raiseFailure(answer.failure, answer.during)
                 is BatchAnswer.Cancelled -> raiseCancelled(context)
             }
@@ -62,6 +70,10 @@ internal class BatchReceives(
             is Claim.Taken -> Unit
         }
         try {
+            when (val now = connection.edge.end()) {
+                is EdgeEnd.Ended -> return eachHeld(now.held.datagrams, now.end, each)
+                is EdgeEnd.Open -> Unit
+            }
             val context = currentCoroutineContext()
             while (true) {
                 val op = BatchOp(batch, conn)
@@ -75,7 +87,7 @@ internal class BatchReceives(
                             batch.hide()
                         }
                     }
-                    is BatchAnswer.Ended -> return DatagramReceive.NotReceived.Unavailable.ConnectionEnded(publicEndOf(answer.end))
+                    is BatchAnswer.Ended -> return eachHeld(heldAtEnd(), answer.end, each)
                     is BatchAnswer.Failed -> raiseFailure(answer.failure, answer.during)
                     is BatchAnswer.Cancelled -> raiseCancelled(context)
                 }
@@ -84,6 +96,51 @@ internal class BatchReceives(
             receiving.store(RECEIVER_FREE)
         }
     }
+
+    /** The oldest datagrams [held] at the [end], [block] run on them, or the end once none is left. */
+    private fun <R> heldBatch(
+        held: HeldDatagrams,
+        end: ConnEnd,
+        block: (QuicDatagramBatch) -> R,
+    ): DatagramReceive<R> {
+        batch.clear()
+        val count = held.takeUpTo(LEND_WINDOW, batch::add)
+        if (count == 0) return DatagramReceive.NotReceived.Unavailable.ConnectionEnded(publicEndOf(end))
+        batch.show()
+        try {
+            return DatagramReceive.Batch(block(batch), count)
+        } finally {
+            batch.hide()
+            batch.freeTaken()
+        }
+    }
+
+    /** [each] datagram [held] at the [end], oldest first, then the end. */
+    private fun eachHeld(
+        held: HeldDatagrams,
+        end: ConnEnd,
+        each: (ReadBuffer) -> Unit,
+    ): DatagramReceive.NotReceived {
+        while (true) {
+            batch.clear()
+            val count = held.takeUpTo(LEND_WINDOW, batch::add)
+            if (count == 0) return DatagramReceive.NotReceived.Unavailable.ConnectionEnded(publicEndOf(end))
+            batch.show()
+            try {
+                for (at in 0 until count) each(batch[at])
+            } finally {
+                batch.hide()
+                batch.freeTaken()
+            }
+        }
+    }
+
+    /** The datagrams held when the connection ended: published before any receive learns of the end. */
+    private fun heldAtEnd(): HeldDatagrams =
+        when (val now = connection.edge.end()) {
+            is EdgeEnd.Ended -> now.held.datagrams
+            is EdgeEnd.Open -> HeldDatagrams.None
+        }
 
     /** The receiver taken for this receive, or why not. */
     private fun claimed(): Claim {

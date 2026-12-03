@@ -197,9 +197,9 @@ internal class Turn(
             }
         val held =
             try {
-                c.heldAtEnd(HoldAtEnd.ReadOut)
+                c.heldAtEnd(HoldAtEnd.ReadOut, now)
             } catch (again: Exception) {
-                c.heldAtEnd(HoldAtEnd.LiveOnly)
+                c.heldAtEnd(HoldAtEnd.LiveOnly, now)
             }
         c.ended(end, held, first.outcome)
     }

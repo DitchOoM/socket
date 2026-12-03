@@ -34,6 +34,8 @@ import com.ditchoom.socket.quic.core.conn.DATAGRAM_ROOM
 import com.ditchoom.socket.quic.core.conn.Datagrams
 import com.ditchoom.socket.quic.core.conn.EndWork
 import com.ditchoom.socket.quic.core.conn.Feed
+import com.ditchoom.socket.quic.core.conn.HeldDatagram
+import com.ditchoom.socket.quic.core.conn.HeldDatagrams
 import com.ditchoom.socket.quic.core.conn.Negotiation
 import com.ditchoom.socket.quic.core.conn.Offered
 import com.ditchoom.socket.quic.core.conn.QueueLife
@@ -82,8 +84,8 @@ internal sealed interface SingleDatagramReceive {
 /**
  * A core connection's RFC 9221 datagrams. [send] never suspends and never throws: it copies the datagram into the
  * connection's send queue, from native memory by address and from any other memory through the buffer, or answers why
- * not, as a [DatagramSend]. [receiveDatagram] takes the next datagram that arrived; a connection's datagrams have one
- * receiver at a time. The buffer-flow channel's calls are kept on top of these, with the typed exceptions they raised.
+ * not, as a [DatagramSend]. [receiveDatagram] takes the next datagram that arrived, after the end those held at it
+ * until none is left; a connection's datagrams have one receiver at a time. The buffer-flow channel's calls are kept on top of these, with the typed exceptions they raised.
  */
 @Published
 internal class CoreDatagramChannel(
@@ -228,6 +230,10 @@ internal class CoreDatagramChannel(
     override suspend fun receiveEach(each: (ReadBuffer) -> Unit): DatagramReceive.NotReceived = batches.each(each)
 
     private suspend fun received(): SingleDatagramReceive {
+        when (val now = edge.end()) {
+            is EdgeEnd.Ended -> return heldOne(now.held.datagrams, now.end)
+            is EdgeEnd.Open -> Unit
+        }
         val context = currentCoroutineContext()
         val buffer = factory.allocate(DATAGRAM_ROOM)
         buffer.position(0)
@@ -244,11 +250,25 @@ internal class CoreDatagramChannel(
         conn.ops.submitted(op.mark, 0L) { conn.placed(op, connection.placeOf(context)) }
         return when (val answer = op.answer()) {
             is ReceiveAnswer.Arrived -> SingleDatagramReceive.Received(answer.buffer)
-            is ReceiveAnswer.Ended -> SingleDatagramReceive.NotReceived.Unavailable.ConnectionEnded(publicEndOf(answer.end))
+            is ReceiveAnswer.Ended ->
+                when (val now = edge.end()) {
+                    is EdgeEnd.Ended -> heldOne(now.held.datagrams, answer.end)
+                    is EdgeEnd.Open -> heldOne(HeldDatagrams.None, answer.end)
+                }
             is ReceiveAnswer.Failed -> raiseFailure(answer.failure, answer.during)
             is ReceiveAnswer.Cancelled -> raiseCancelled(context)
         }
     }
+
+    /** The oldest datagram [held] at the [end], or the end once none is left. */
+    private fun heldOne(
+        held: HeldDatagrams,
+        end: ConnEnd,
+    ): SingleDatagramReceive =
+        when (val taken = held.takeOne()) {
+            is HeldDatagram.Taken -> SingleDatagramReceive.Received(taken.buffer)
+            is HeldDatagram.NoneLeft -> SingleDatagramReceive.NotReceived.Unavailable.ConnectionEnded(publicEndOf(end))
+        }
 
     override suspend fun receive(): DatagramReadResult =
         when (val received = receiveDatagram()) {

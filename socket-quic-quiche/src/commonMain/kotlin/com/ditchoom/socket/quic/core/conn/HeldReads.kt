@@ -123,12 +123,14 @@ internal class HeldStream(
 /**
  * What a connection held for its readers when it ended, by stream, and what a read of each stream still [live] then
  * takes when nothing was held for it: the close for a receiving side still open, else the end that side already had,
- * its FIN or its reset, as before the end. A stream already spent reads its end. Built once inside at the end,
- * immutable after; any thread reads it.
+ * its FIN or its reset, as before the end. A stream already spent reads its end. The [datagrams] it had received and
+ * no receive had taken go to the datagram receives after the end. Built once inside at the end, immutable after; any
+ * thread reads it.
  */
 internal class HeldReads(
     private val held: Map<Long, HeldStream>,
     private val live: Map<Long, HeldTake>,
+    val datagrams: HeldDatagrams = HeldDatagrams.None,
 ) {
     /** The streams that still owe their reader something. */
     fun owing(): Set<QuicStreamId> = held.filterValues { it.owed() == Owed.Yes }.keys.mapTo(HashSet()) { QuicStreamId(it) }
@@ -148,6 +150,9 @@ internal class HeldReads(
 
     fun free(stream: QuicStreamId) = held.getOrElse(stream.id) { return }.free()
 
-    /** The connection was released: what no read took is freed; a read after this meets the close. */
-    fun freeAll() = held.values.forEach { it.free() }
+    /** The caller is done with the connection: what no read or receive took is freed; one after this meets the close. */
+    fun freeAll() {
+        held.values.forEach { it.free() }
+        datagrams.freeAll()
+    }
 }

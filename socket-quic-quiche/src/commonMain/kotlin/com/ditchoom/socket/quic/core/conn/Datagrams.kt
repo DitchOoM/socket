@@ -43,6 +43,9 @@ internal interface DatagramWaiter {
 
 /** A batch receive parked in the box: told once datagrams are held for it to take. Runs inside the connection. */
 internal interface BatchWaiter {
+    /** The receiver's hold on what it is lent; one per receiver, whichever receive is under way. */
+    val lease: BatchLease
+
     /** The datagram [length] bytes long in [buffer], lent to the batch from its first byte. */
     fun lent(
         buffer: PlatformBuffer,
@@ -117,6 +120,22 @@ internal fun Datagrams.closed(end: ConnEnd): Datagrams {
     }
     return Datagrams.Off
 }
+
+/** Whether the end holds the datagrams no receive took for the receives after it, or drops them, counted. */
+internal enum class DatagramHold { ReadOut, Drop }
+
+/**
+ * Inside, at the end at [now], with quiche alive and before the end is published: the datagrams quiche holds that no
+ * receive took, read out for the receives after the end, or dropped and counted as [hold] says.
+ */
+internal fun Datagrams.heldAtEnd(
+    now: Nanos,
+    hold: DatagramHold,
+): HeldDatagrams =
+    when (this) {
+        is Datagrams.Off -> HeldDatagrams.None
+        is Datagrams.On -> box.heldAtEnd(now, hold)
+    }
 
 /** Inside: the connection ended with [end]. */
 internal fun Datagrams.endAll(end: ConnEnd) =

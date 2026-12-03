@@ -132,7 +132,8 @@ interface QuicDatagrams : QuicDatagramSender {
      * Suspends until a datagram arrived, then runs [block] once with every datagram the connection holds, read in place
      * in its receive queue, and answers what it made of them. One receive runs at a time: another while it runs answers
      * [DatagramReceive.NotReceived.ReceiverBusy]. The batch is valid only inside [block]. A receive cancelled before
-     * the batch is taken takes nothing.
+     * the batch is taken takes nothing. The datagrams received before the connection ended are still received after
+     * it, oldest first, then the end; those no receive took are freed when the connection is closed.
      */
     suspend fun <R> receive(block: (QuicDatagramBatch) -> R): DatagramReceive<R>
 

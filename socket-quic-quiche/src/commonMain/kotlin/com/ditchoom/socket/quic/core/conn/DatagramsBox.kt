@@ -7,28 +7,9 @@ import com.ditchoom.socket.quic.core.life.QuicheConnRef
 import com.ditchoom.socket.quic.core.observe.Confined
 import com.ditchoom.socket.quic.core.observe.ConnCounts
 import com.ditchoom.socket.quic.core.time.Nanos
-import com.ditchoom.socket.quic.core.udp.Addressed
-import com.ditchoom.socket.quic.core.udp.NativeBytes
 
 /** The most datagrams one batch receive is lent at once, and so the most datagram slots a connection holds. */
 internal const val LEND_WINDOW = 256
-
-/** Memory a datagram is read into and lent from. */
-@Confined
-private class Slot(
-    val bytes: NativeBytes,
-)
-
-/** Where the batch reader stands: away with what it was last lent, if anything; parked for datagrams; or told they arrived and not yet back. */
-private sealed interface BatchReader {
-    data object Away : BatchReader
-
-    class Parked(
-        val waiter: BatchWaiter,
-    ) : BatchReader
-
-    data object Told : BatchReader
-}
 
 /**
  * A connection's received RFC 9221 datagrams, inside it only. They stay in quiche's receive queue, [bound] long, until a
@@ -38,20 +19,25 @@ private sealed interface BatchReader {
  * read in place, and gives them back as the next batch is lent. One past [incoming] is dropped, counted, when it would
  * be delivered. Behind a [DatagramGate.UntilHandshake] nothing is taken from quiche until the handshake's completion was
  * reported ([opened]), so no datagram that travelled as 0-RTT reaches a receiver of a handshake that never completes.
+ * At the end what quiche still holds is read out for the receives after it ([heldAtEnd]), and what a batch was last lent
+ * is freed by whoever holds it then: its receiver while its block still reads it, else the box.
  */
 @Confined
 internal class DatagramBox(
     private val q: QuicheConnRef,
     private val bound: Int,
     incoming: AgeBound,
-    private val factory: BufferFactory,
+    factory: BufferFactory,
     private val counts: ConnCounts,
     private var gate: DatagramGate,
 ) {
-    private val spare = ArrayDeque<Slot>()
-    private val lentOut = ArrayDeque<Slot>()
+    private val spare = ReceiveSlots(factory)
+    private val lentOut = ArrayDeque<ReceiveSlot>()
     private val waiting = ArrayDeque<DatagramWaiter>()
     private var reader: BatchReader = BatchReader.Away
+
+    /** The lease of the receiver [lentOut] was last lent to. */
+    private var lessee = BatchLease()
     private val arrivals = arrivalsOf(incoming)
 
     /** How hard arrivals pressed on quiche's queue, for a receiver that drops. */
@@ -86,7 +72,7 @@ internal class DatagramBox(
         into: BatchWaiter,
         now: Nanos,
     ): Receipt {
-        while (lentOut.isNotEmpty()) spare.addLast(lentOut.removeFirst())
+        while (lentOut.isNotEmpty()) spare.keep(lentOut.removeFirst())
         var left =
             when (gate) {
                 DatagramGate.Open -> held(now)
@@ -95,39 +81,35 @@ internal class DatagramBox(
         while (left > 0 && lentOut.size < LEND_WINDOW) {
             left--
             val slot =
-                if (spare.isNotEmpty()) {
-                    spare.removeFirst()
-                } else {
-                    when (val fresh = made()) {
-                        is Made.Fresh -> fresh.slot
-                        is Made.Unaddressable -> break
-                    }
+                when (val taken = spare.take()) {
+                    is ReceiveSlot -> taken
+                    is ReceiveSlotTake.NoMemory -> break
                 }
             val length =
                 q.api.connDgramRecvStep(q.handle, slot.bytes.address, slot.bytes.capacity).fold(
                     more = { it },
                     last = { it },
                     nothingYet = {
-                        spare.addFirst(slot)
+                        spare.back(slot)
                         break
                     },
                     gone = {
-                        spare.addFirst(slot)
+                        spare.back(slot)
                         break
                     },
                     reset = {
-                        spare.addFirst(slot)
+                        spare.back(slot)
                         break
                     },
                     error = {
-                        spare.addFirst(slot)
+                        spare.back(slot)
                         break
                     },
                 )
             tally.pulled()
             when (arrivals.taken(now)) {
                 Expiry.Expired -> {
-                    spare.addFirst(slot)
+                    spare.back(slot)
                     counts.datagramExpiredIncoming()
                 }
                 Expiry.Fresh -> {
@@ -138,6 +120,7 @@ internal class DatagramBox(
         }
         if (lentOut.isNotEmpty()) {
             reader = BatchReader.Away
+            lessee = into.lease
             pressure.lent(lentOut.size)
             return Receipt.Delivered
         }
@@ -206,7 +189,10 @@ internal class DatagramBox(
             is QuicStatsRead.Ended -> Unit
         }
 
-    /** The connection ended: what quiche dropped is counted, every parked receive is told, and the slots' memory goes. */
+    /**
+     * The connection ended: what quiche dropped is counted, every parked receive is told, and the slots' memory goes;
+     * what a batch was last lent goes with its receiver's block when that still reads it.
+     */
     fun endAll(end: ConnEnd) {
         tally.fromQuiche(q.api.connDgramRecvQueueLen(q.handle), stood())
         while (waiting.isNotEmpty()) waiting.removeFirst().connectionEnded(end)
@@ -217,10 +203,44 @@ internal class DatagramBox(
             }
             is BatchReader.Away, is BatchReader.Told -> Unit
         }
-        for (held in listOf(spare, lentOut)) {
-            held.forEach { it.bytes.free() }
-            held.clear()
+        if (lentOut.isNotEmpty()) {
+            when (lessee.ended()) {
+                LentAtEnd.ReceiverFrees -> lentOut.clear()
+                LentAtEnd.ConnectionFrees -> Unit
+            }
         }
+        lentOut.forEach { it.bytes.free() }
+        lentOut.clear()
+        spare.freeAll()
+    }
+
+    /**
+     * At the end at [now], before it is published, as [hold] says: every datagram quiche holds that is still fresh is
+     * read out, oldest first, into the box's spare slots and then new memory, for the receives after the end; or they
+     * are dropped. Either way the ones not held are counted. At most quiche's queue, [bound], is held.
+     */
+    fun heldAtEnd(
+        now: Nanos,
+        hold: DatagramHold,
+    ): HeldDatagrams {
+        val waiting = held(now)
+        if (waiting == 0) return HeldDatagrams.None
+        when (hold) {
+            DatagramHold.ReadOut -> Unit
+            DatagramHold.Drop -> return HeldDatagrams.None.also { counts.datagramsUnheldAtEnd(waiting) }
+        }
+        when (gate) {
+            DatagramGate.Open -> Unit
+            DatagramGate.UntilHandshake -> return HeldDatagrams.None.also { counts.datagramsUnheldAtEnd(waiting) }
+        }
+        val held =
+            spare.readOut(q, waiting) {
+                tally.pulled()
+                arrivals.taken(now).also { if (it == Expiry.Expired) counts.datagramExpiredIncoming() }
+            }
+        val unheld = q.api.connDgramRecvQueueLen(q.handle)
+        if (unheld > 0) counts.datagramsUnheldAtEnd(unheld)
+        return held
     }
 
     /**
@@ -270,26 +290,6 @@ internal class DatagramBox(
                 }
             }
         }
-    }
-
-    /** A new slot from the connection's factory, which the connect checked makes addressable memory. */
-    private fun made(): Made {
-        val buffer = factory.allocate(DATAGRAM_ROOM)
-        return when (val memory = NativeBytes.of(buffer)) {
-            is Addressed.Native -> Made.Fresh(Slot(memory.bytes))
-            is Addressed.NotAddressable -> {
-                buffer.freeNativeMemory()
-                Made.Unaddressable
-            }
-        }
-    }
-
-    private sealed interface Made {
-        class Fresh(
-            val slot: Slot,
-        ) : Made
-
-        data object Unaddressable : Made
     }
 
     private enum class Pulled { Got, Nothing }

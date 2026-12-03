@@ -48,7 +48,7 @@ class DatagramsAfterEndVirtualTests {
             verifyPeer = false,
             idleTimeout = idle,
             enablePmtuDiscovery = false,
-            datagrams = DatagramSupport.Enabled(DatagramOptions(recvQueueLen = QUEUE, sendQueueLen = QUEUE)),
+            datagrams = DatagramSupport.Enabled(DatagramOptions(recvQueueLen = QUEUE, sendQueueLen = SEND_QUEUE)),
         )
 
     @Test
@@ -88,6 +88,18 @@ class DatagramsAfterEndVirtualTests {
             assertEquals((2..COUNT).toList(), each, "a receive of each takes the rest, in order")
             assertEndOf(receiver, ended)
             assertEndOf(receiver, answered(pair) { datagrams.receiveDatagram() }.let(::publicOf))
+        }
+
+    @Test
+    fun theEndHoldsAtMostTheReceiveQueueTheNewestAndCountsWhatQuicheDropped() =
+        VirtualPair.with(options()) { pair ->
+            val receiver = pair.accept()
+            send(pair, 1..FLOOD)
+            pair.client.connection.closeNow(QuicError.NoError)
+            pair.runUntil { receiver.end() is EdgeEnd.Ended }
+            assertEquals(QUEUE, assertIs<EdgeEnd.Ended>(receiver.end()).held.datagrams.left(), "the end holds the receive queue")
+            assertEquals((FLOOD - QUEUE).toLong(), receiver.counts.datagramsOverflowed, "the rest were dropped by quiche, counted")
+            assertEquals((FLOOD - QUEUE + 1..FLOOD).toList(), batchesAfterEnd(pair, receiver), "the newest, in order")
         }
 
     @Test
@@ -269,6 +281,8 @@ class DatagramsAfterEndVirtualTests {
 
     private companion object {
         const val QUEUE = 16
+        const val SEND_QUEUE = 256
+        const val FLOOD = 3 * QUEUE
         const val COUNT = 6
         const val PAYLOAD = 32
         val RECEIVE_SIDE = listOf("DatagramBox.", "CoreDatagramChannel.")

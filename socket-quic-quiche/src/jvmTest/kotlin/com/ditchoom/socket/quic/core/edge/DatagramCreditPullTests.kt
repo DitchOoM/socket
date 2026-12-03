@@ -16,6 +16,7 @@ import com.ditchoom.socket.quic.QuicDatagramBatch
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicStatsRead
+import com.ditchoom.socket.quic.core.conn.BatchLease
 import com.ditchoom.socket.quic.core.conn.BatchWaiter
 import com.ditchoom.socket.quic.core.conn.CallerPlace
 import com.ditchoom.socket.quic.core.conn.Conn
@@ -287,6 +288,8 @@ class DatagramCreditPullTests {
     /** A batch reader that is told datagrams arrived and never lends again, as one whose thread the host does not run. */
     private class ToldReader : BatchWaiter {
         var told = 0
+
+        override val lease = BatchLease()
 
         override fun lent(
             buffer: PlatformBuffer,

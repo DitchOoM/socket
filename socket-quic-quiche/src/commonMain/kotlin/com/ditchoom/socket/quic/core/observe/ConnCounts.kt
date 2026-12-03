@@ -24,6 +24,7 @@ internal class ConnCounts {
     private val unsendable = Counter()
     private val expiredIn = Counter()
     private val droppedAtClose = Counter()
+    private val unheld = Counter()
 
     /** Times a caller entered a free connection and served it on its own thread. */
     val enteredInPlace: Long get() = entered.value()
@@ -73,6 +74,12 @@ internal class ConnCounts {
     /** RFC 9221 datagrams dropped unsent because the connection reached its close point first: queued, at the door, or in quiche's queue. */
     val datagramsDroppedAtClose: Long get() = droppedAtClose.value()
 
+    /**
+     * Received RFC 9221 datagrams no receive had taken that were not held for the receives after the end: the
+     * connection's handshake never completed, or its memory for them could not be made.
+     */
+    val datagramsUnheldAtEnd: Long get() = unheld.value()
+
     /** Datagrams whose due time quiche stamped on a clock the loop does not read: each was sent at once, unpaced. */
     val pacingClockMismatches: Long get() = mismatched.value()
 
@@ -107,6 +114,8 @@ internal class ConnCounts {
     fun datagramDroppedAtClose() = droppedAtClose.increment()
 
     fun datagramsDroppedAtClose(count: Int) = droppedAtClose.add(count)
+
+    fun datagramsUnheldAtEnd(count: Int) = unheld.add(count)
 
     /** Every count, read now. */
     fun seen(): CountsSeen =

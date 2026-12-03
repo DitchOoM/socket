@@ -105,15 +105,19 @@ internal fun ConnParts.flushStep(
         Flushed.Closed -> LifeStep.Closed
     }
 
-/** Whether the end reads out what quiche holds for the streams, or only notes which were live. */
+/** Whether the end reads out what quiche holds for the streams and datagrams, or only notes which streams were live. */
 internal enum class HoldAtEnd { ReadOut, LiveOnly }
 
 /**
- * At the end, with quiche still alive: what it holds for every stream still being received, for the reads after the
- * end, a reader parked on one among them. A handshake that never completed holds nothing, as what it received may be a
- * 0-RTT replay. Allocates; once per connection.
+ * At the end at [now], with quiche still alive: what it holds for every stream still being received, for the reads
+ * after the end, a reader parked on one among them, and the datagrams no receive took, for the receives after it. A
+ * handshake that never completed holds nothing, as what it received may be a 0-RTT replay. The datagrams are read out
+ * last, so a stream's read-out that throws leaves none of them read. Allocates; once per connection.
  */
-internal fun ConnParts.heldAtEnd(how: HoldAtEnd): HeldReads {
+internal fun ConnParts.heldAtEnd(
+    how: HoldAtEnd,
+    now: Nanos,
+): HeldReads {
     val held = HashMap<Long, HeldStream>()
     val live = HashMap<Long, HeldTake>()
     val readOut = how == HoldAtEnd.ReadOut && handshake.reached() == Progress.Established
@@ -124,8 +128,34 @@ internal fun ConnParts.heldAtEnd(how: HoldAtEnd): HeldReads {
             if (one.owed() == Owed.Yes) held[entry.id.id] = one
         }
     }
-    return HeldReads(held, live)
+    val datagrams =
+        when (how) {
+            HoldAtEnd.LiveOnly -> HeldDatagrams.None
+            HoldAtEnd.ReadOut ->
+                keepingStreams(
+                    held,
+                ) { slots.datagrams.heldAtEnd(now, if (readOut) DatagramHold.ReadOut else DatagramHold.Drop) }
+        }
+    return HeldReads(held, live, datagrams)
 }
+
+/** What [read] answered; a read that throws frees what was [held] for the streams, which nobody else will. */
+private inline fun keepingStreams(
+    held: Map<Long, HeldStream>,
+    read: () -> HeldDatagrams,
+): HeldDatagrams {
+    var kept = StreamsKept.No
+    try {
+        return read().also { kept = StreamsKept.Yes }
+    } finally {
+        when (kept) {
+            StreamsKept.Yes -> Unit
+            StreamsKept.No -> held.values.forEach { it.free() }
+        }
+    }
+}
+
+private enum class StreamsKept { Yes, No }
 
 /**
  * What a read of a live stream with nothing held takes after the end, by how its receiving side stood: a FIN or a reset
