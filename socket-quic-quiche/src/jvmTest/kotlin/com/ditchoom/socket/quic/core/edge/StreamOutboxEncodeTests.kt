@@ -26,12 +26,16 @@ class StreamOutboxEncodeTests {
     @Test
     fun aValueEncodedAtEveryStartOffsetWithinAChunkArrivesByteExact() {
         val wire = Framed.bytesOf(TEXT)
-        for (offset in 0..OUTBOX_COPY_CHUNK) {
+        withOutbox { outbox ->
+            assertSame(Queued.All, outbox.place(TEXT, Framed, WriteEnd.More))
+            assertContentEquals(wire, drain(outbox), "the value with no open chunk")
+        }
+        for (left in 0 until OUTBOX_COPY_CHUNK) {
             withOutbox { outbox ->
-                if (offset > 0) assertSame(Queued.All, outbox.queue(heap(ByteArray(offset) { FILL }), WriteEnd.More))
+                val before = filledTo(outbox, left)
                 assertSame(Queued.All, outbox.place(TEXT, Framed, WriteEnd.More))
                 assertSame(Queued.All, outbox.place(TEXT, Framed, WriteEnd.More))
-                assertContentEquals(wire + wire, drain(outbox, skipping = offset), "the values encoded from offset $offset")
+                assertContentEquals(wire + wire, drain(outbox, skipping = before), "the values encoded $left bytes before the chunk's end")
             }
         }
     }
@@ -52,8 +56,7 @@ class StreamOutboxEncodeTests {
     @Test
     fun theLoopReadsNothingOfAValueRolledBackOutOfTheOpenChunkOrOfItsFreshChunkBeforeItsEncoderReturns() =
         withOutbox { outbox ->
-            val before = ByteArray(OUTBOX_COPY_CHUNK - FEW) { it.toByte() }
-            outbox.queue(heap(before), WriteEnd.More)
+            val before = ByteArray(filledTo(outbox, FEW)) { FILL }
             val seen = ArrayList<ByteArray>()
             val value = Interleaving(VALUE) { seen += drain(outbox) }
             assertSame(Queued.All, outbox.place(Unit, value, WriteEnd.More))
@@ -91,7 +94,11 @@ class StreamOutboxEncodeTests {
     fun aValueIsTakenWholeWhileTheQueueIsUnderItsBoundAndRefusedOnceItIsNot() =
         withOutbox { outbox ->
             outbox.queue(heap(ByteArray(OUTBOX_CAPACITY - FEW)), WriteEnd.More)
-            assertSame(Queued.All, outbox.place(Unit, Filler(OUTBOX_CAPACITY / 2), WriteEnd.More), "under the bound, a value past it is taken")
+            assertSame(
+                Queued.All,
+                outbox.place(Unit, Filler(OUTBOX_CAPACITY / 2), WriteEnd.More),
+                "under the bound, a value past it is taken",
+            )
             assertSame(Queued.Part, outbox.place(Unit, Filler(1), WriteEnd.More), "past the bound, nothing is taken")
             assertEquals(OUTBOX_CAPACITY - FEW + OUTBOX_CAPACITY / 2, drain(outbox).size)
             assertSame(Queued.All, outbox.place(Unit, Filler(1), WriteEnd.More))
@@ -153,6 +160,21 @@ class StreamOutboxEncodeTests {
             outbox.loopLeaves()
         }
         return out.toByteArray()
+    }
+
+    /**
+     * Opens a chunk and fills it until [left] bytes of its room remain, whatever size the pool gave it; answers the bytes
+     * queued, each [FILL].
+     */
+    private fun filledTo(
+        outbox: StreamOutbox,
+        left: Int,
+    ): Int {
+        assertSame(Queued.All, outbox.queue(heap(ByteArray(1) { FILL }), WriteEnd.More))
+        val more = outbox.openRoom() - left
+        if (more > 0) assertSame(Queued.All, outbox.queue(heap(ByteArray(more) { FILL }), WriteEnd.More))
+        assertEquals(left, outbox.openRoom(), "the open chunk's room")
+        return 1 + maxOf(more, 0)
     }
 
     private fun heap(of: ByteArray) = BufferFactory.managed().wrap(of)
