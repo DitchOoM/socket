@@ -169,3 +169,22 @@ internal fun Route.sent(): Collected =
         is Route.Fixed -> conn.sent()
         is Route.Demux -> demux.sent()
     }
+
+/**
+ * Serves the route into [send] and hands it to [flush] until nothing more waits. The loop leaves the route's connections
+ * only once [send] is empty, every datagram sent or dropped: datagrams a full socket refused keep them the loop's, and a
+ * caller arriving meanwhile leaves its work for the loop, which sends them first once the socket is writable.
+ */
+internal inline fun Route.serveAndSend(
+    send: SendBatch,
+    flush: () -> Unit,
+) {
+    while (true) {
+        val collected = turn(send)
+        if (send.pending > 0) flush()
+        if (send.pending > 0) return
+        // Only now may a caller enter and send: what the loop wrote is on the wire ahead of it.
+        val left = sent()
+        if (collected != Collected.MoreWaiting && left != Collected.MoreWaiting) return
+    }
+}
