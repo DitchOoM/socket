@@ -1,0 +1,248 @@
+package com.ditchoom.socket.http3
+
+import com.ditchoom.buffer.utf8Size
+import com.ditchoom.socket.http3.codec.Http3ErrorCode
+import com.ditchoom.socket.http3.codec.Http3Violation
+import com.ditchoom.socket.http3.codec.WebTransportWire
+import com.ditchoom.socket.quic.QuicAppErrorCode
+import com.ditchoom.socket.quic.QuicConnectionEnd
+import com.ditchoom.socket.quic.StreamWrite
+
+// What a WebTransport session is and how it ends (draft-ietf-webtrans-http3-17 §6): every way is a value, none a string.
+
+/** A session's application close: a 32-bit [code] and a [reason] of at most 1024 UTF-8 bytes. */
+internal class WebTransportClose private constructor(
+    val code: UInt,
+    val reason: String,
+    /** The UTF-8 length of [reason], which the capsule's Length counts. */
+    val reasonBytes: Int,
+) {
+    override fun equals(other: Any?): Boolean = other is WebTransportClose && other.code == code && other.reason == reason
+
+    override fun hashCode(): Int = code.hashCode() * 31 + reason.hashCode()
+
+    override fun toString(): String = "WebTransportClose($code, \"$reason\")"
+
+    companion object {
+        /** Code 0 and no reason: what a peer's FIN without a capsule means. */
+        val Clean: WebTransportClose = WebTransportClose(0u, "", 0)
+
+        /** A close of [code] and [reason], or why there is none: a reason over 1024 UTF-8 bytes does not construct. */
+        fun of(
+            code: UInt,
+            reason: String = "",
+        ): WebTransportCloseOf {
+            val bytes = reason.utf8Size()
+            return if (bytes > WebTransportWire.MAX_CLOSE_REASON_BYTES) {
+                WebTransportCloseOf.ReasonTooLong(bytes.toLong())
+            } else {
+                WebTransportCloseOf.Made(WebTransportClose(code, reason, bytes))
+            }
+        }
+    }
+}
+
+/** What [WebTransportClose.of] made. */
+internal sealed interface WebTransportCloseOf {
+    /** The close, [close]. */
+    data class Made(
+        val close: WebTransportClose,
+    ) : WebTransportCloseOf
+
+    /** The reason was [bytes] UTF-8 bytes, over the 1024 the draft allows. */
+    data class ReasonTooLong(
+        val bytes: Long,
+    ) : WebTransportCloseOf
+}
+
+/** How a WebTransport session ended. Set once: the first end wins and every later call answers it. */
+internal sealed interface WebTransportSessionEnd {
+    /** The peer sent WT_CLOSE_SESSION, or finished the CONNECT stream with none ([WebTransportClose.Clean]). */
+    data class ByPeer(
+        val close: WebTransportClose,
+    ) : WebTransportSessionEnd
+
+    /** This side closed: a close was asked, or the session's block returned ([WebTransportClose.Clean]). */
+    data class ByLocal(
+        val close: WebTransportClose,
+    ) : WebTransportSessionEnd
+
+    /** The peer reset the CONNECT stream, or stopped it, with [code]. */
+    data class AbortedByPeer(
+        val code: QuicAppErrorCode,
+    ) : WebTransportSessionEnd
+
+    /** This side reset the CONNECT stream, for [why]. */
+    data class AbortedByLocal(
+        val why: WebTransportAbort,
+    ) : WebTransportSessionEnd
+
+    /** The peer broke the session's rules; the CONNECT stream was reset with the code [violation] names. */
+    data class PeerViolated(
+        val violation: WebTransportViolation,
+    ) : WebTransportSessionEnd
+
+    /** The QUIC connection ended under the session, as [end] says. */
+    data class ConnectionEnded(
+        val end: QuicConnectionEnd,
+    ) : WebTransportSessionEnd
+}
+
+/** Why this side reset a session's CONNECT stream. */
+internal sealed interface WebTransportAbort {
+    /** The session's block threw [thrown]. */
+    data class HandlerFailed(
+        val thrown: Throwable,
+    ) : WebTransportAbort
+
+    /** The session's coroutine was cancelled. */
+    data object Cancelled : WebTransportAbort
+
+    /** A control capsule's write passed its deadline after QUIC took [bytesTaken] bytes; QUIC reset the direction. */
+    data class WriteDeadlinePassed(
+        val bytesTaken: Long,
+    ) : WebTransportAbort
+}
+
+/** A rule of the session's CONNECT stream the peer broke. */
+internal sealed interface WebTransportViolation {
+    /** A WT_CLOSE_SESSION whose value was [bytes] long, under the 4-byte code. */
+    data class CloseTooShort(
+        val bytes: Long,
+    ) : WebTransportViolation
+
+    /** A WT_CLOSE_SESSION reason that is not UTF-8. */
+    data object ReasonNotUtf8 : WebTransportViolation
+
+    /** A WT_CLOSE_SESSION reason of [bytes] bytes, over 1024. */
+    data class ReasonTooLong(
+        val bytes: Long,
+    ) : WebTransportViolation
+
+    /** Stream data after WT_CLOSE_SESSION. */
+    data object BytesAfterClose : WebTransportViolation
+
+    /** The stream ended inside a capsule, [bytes] of it read. */
+    data class CapsuleTruncated(
+        val bytes: Long,
+    ) : WebTransportViolation
+
+    /** An HTTP/3 frame of [wireType] that has no place on a CONNECT stream once the session is up. */
+    data class FrameOnConnectStream(
+        val wireType: Long,
+    ) : WebTransportViolation
+
+    /** The stream's HTTP/3 framing broke [violation]. */
+    data class Framing(
+        val violation: Http3Violation,
+    ) : WebTransportViolation
+}
+
+/** The HTTP/3 code the CONNECT stream is reset with for this violation. */
+internal fun WebTransportViolation.resetCode(): Long =
+    when (this) {
+        is WebTransportViolation.FrameOnConnectStream -> Http3ErrorCode.FRAME_UNEXPECTED
+        is WebTransportViolation.Framing -> violation.errorCode
+        is WebTransportViolation.CloseTooShort, WebTransportViolation.ReasonNotUtf8, is WebTransportViolation.ReasonTooLong,
+        WebTransportViolation.BytesAfterClose, is WebTransportViolation.CapsuleTruncated,
+        -> Http3ErrorCode.MESSAGE_ERROR
+    }
+
+/** Where a session is in its life. */
+internal sealed interface SessionState {
+    /** Its CONNECT is not answered yet: nothing on its CONNECT stream is read. */
+    data object Pending : SessionState
+
+    /** Its CONNECT was refused: the session never was. */
+    data object NotEstablished : SessionState
+
+    /** Established and usable. */
+    data object Open : SessionState
+
+    /** Established and usable; [by] asked first that it be wound down. */
+    data class Draining(
+        val by: DrainBy,
+    ) : SessionState
+
+    /** Over, as [end] says. */
+    data class Ended(
+        val end: WebTransportSessionEnd,
+    ) : SessionState
+}
+
+/** Who asked a session to wind down. */
+internal enum class DrainBy {
+    /** This side sent WT_DRAIN_SESSION. */
+    Local,
+
+    /** The peer sent WT_DRAIN_SESSION. */
+    PeerSession,
+
+    /** The peer's GOAWAY: the whole connection is going away. */
+    PeerConnection,
+}
+
+/** What asking to drain answered. */
+internal sealed interface WebTransportDrainAsk {
+    /** This call asked: WT_DRAIN_SESSION will be sent. */
+    data object Asked : WebTransportDrainAsk
+
+    /** An earlier call asked; nothing more is sent. */
+    data object AlreadyAsked : WebTransportDrainAsk
+
+    /** The session had ended, as [end] says. */
+    data class Ended(
+        val end: WebTransportSessionEnd,
+    ) : WebTransportDrainAsk
+}
+
+/** What waiting for a drain came to. */
+internal sealed interface WebTransportDrain {
+    /** [by] asked to drain. */
+    data class Asked(
+        val by: DrainBy,
+    ) : WebTransportDrain
+
+    /** The session ended, as [end] says, with no drain asked. */
+    data class Ended(
+        val end: WebTransportSessionEnd,
+    ) : WebTransportDrain
+}
+
+/** What closing a session answered. */
+internal sealed interface WebTransportCloseOutcome {
+    /** This call ended the session; QUIC took the WT_CLOSE_SESSION capsule and the CONNECT stream's FIN. */
+    data object Closed : WebTransportCloseOutcome
+
+    /** This call ended the session, but the capsule did not go out, as [why] says. */
+    data class ClosedUnsent(
+        val why: CloseUnsent,
+    ) : WebTransportCloseOutcome
+
+    /** The session had already ended, as [end] says; nothing was sent. */
+    data class EndedFirst(
+        val end: WebTransportSessionEnd,
+    ) : WebTransportCloseOutcome
+}
+
+/** Why a close's capsule did not go out. */
+internal sealed interface CloseUnsent {
+    /** QUIC refused the write, as [refusal] says. */
+    data class Refused(
+        val refusal: StreamWrite.NotWritten,
+    ) : CloseUnsent
+
+    /** The session's coroutine was cancelled before the write. */
+    data object Cancelled : CloseUnsent
+}
+
+/** What the next read of a session's CONNECT stream came to. */
+internal sealed interface ConnectRead {
+    /** The peer sent WT_DRAIN_SESSION. */
+    data object Drain : ConnectRead
+
+    /** The session ended, as [end] says. */
+    data class Over(
+        val end: WebTransportSessionEnd,
+    ) : ConnectRead
+}

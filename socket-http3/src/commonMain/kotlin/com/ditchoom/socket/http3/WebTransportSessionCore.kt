@@ -1,0 +1,116 @@
+@file:OptIn(ExperimentalAtomicApi::class)
+
+package com.ditchoom.socket.http3
+
+import com.ditchoom.socket.quic.QuicStreamId
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.selects.select
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
+
+/**
+ * One WebTransport session's state, shared lock-free between its owner coroutine (the CONNECT stream's handler, which
+ * reads capsules and writes them) and callers on any thread. Every transition is a compare-and-set on [state]; the end
+ * is set once, before anything acts on it, so every later call answers it.
+ */
+internal class WebTransportSessionCore internal constructor(
+    /** The session id: its CONNECT stream's id. */
+    val id: QuicStreamId,
+    private val table: WebTransportSessions,
+) {
+    private val state = AtomicReference<SessionState>(SessionState.Pending)
+
+    /** Completed with the end once [state] holds it. */
+    internal val ended = CompletableDeferred<WebTransportSessionEnd>()
+
+    /** Completed once this side asks to drain; the owner writes WT_DRAIN_SESSION for it once. */
+    internal val drainAsked = CompletableDeferred<Unit>()
+
+    /** Completed with whoever asked to drain first. */
+    private val drainSeen = CompletableDeferred<DrainBy>()
+
+    /** What a local close's capsule came to, completed by the owner once it has written it or could not. */
+    internal val closeSent = CompletableDeferred<WebTransportCloseOutcome>()
+
+    /** Where the session is now. */
+    fun state(): SessionState = state.load()
+
+    /** Suspends until the session has ended, and answers how. */
+    suspend fun awaitEnd(): WebTransportSessionEnd = ended.await()
+
+    /** Suspends until either side asks to drain, or the session ends first. */
+    suspend fun awaitDrain(): WebTransportDrain =
+        select {
+            drainSeen.onAwait { WebTransportDrain.Asked(it) }
+            ended.onAwait { WebTransportDrain.Ended(it) }
+        }
+
+    /** The peer's GOAWAY: the connection is going away, so the session should be wound down. */
+    fun connectionGoingAway() = drained(DrainBy.PeerConnection)
+
+    /**
+     * Ends the session with [end] unless it has ended already. The end is in [state] before [ended] completes, so a
+     * caller that saw [ended] sees it there too.
+     */
+    internal fun settle(end: WebTransportSessionEnd): Settled {
+        while (true) {
+            when (val now = state.load()) {
+                is SessionState.Ended -> return Settled.Lost(now.end)
+                SessionState.Pending, SessionState.NotEstablished, SessionState.Open, is SessionState.Draining ->
+                    if (state.compareAndSet(now, SessionState.Ended(end))) {
+                        ended.complete(end)
+                        return Settled.Won
+                    }
+            }
+        }
+    }
+
+    /** [by] asked to drain: the first asker is the one [state] names. A pending session takes it when it opens. */
+    internal fun drained(by: DrainBy) {
+        drainSeen.complete(by)
+        drainOpen()
+    }
+
+    /**
+     * The CONNECT was answered with a 2xx: from here its CONNECT stream is read. A drain asked while it was pending
+     * (a GOAWAY) shows at once.
+     */
+    internal fun opened() {
+        state.compareAndSet(SessionState.Pending, SessionState.Open)
+        // A drain may have been seen after the CAS above read Pending: completed before drainOpen reads it, so one of
+        // the two calls moves Open to Draining.
+        drainOpen()
+    }
+
+    // Open becomes Draining once a drain was seen; any other state keeps what it has.
+    private fun drainOpen() {
+        if (!drainSeen.isCompleted) return
+        @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+        val by = drainSeen.getCompleted()
+        state.compareAndSet(SessionState.Open, SessionState.Draining(by))
+    }
+
+    /**
+     * The CONNECT was refused: the session never was, and leaves the table. The capsules the client sent early are
+     * never read: [connect] is finished, if not already, and stopped with `H3_NO_ERROR`, which discards them.
+     */
+    suspend fun notEstablished(connect: H3Stream) {
+        state.compareAndSet(SessionState.Pending, SessionState.NotEstablished)
+        table.remove(this)
+        connect.close()
+    }
+
+    /** Takes the session out of its connection's table. */
+    internal fun leaveTable() = table.remove(this)
+}
+
+/** Whether a [WebTransportSessionCore.settle] set the end. */
+internal sealed interface Settled {
+    /** It did. */
+    data object Won : Settled
+
+    /** The session had ended already, as [end] says. */
+    data class Lost(
+        val end: WebTransportSessionEnd,
+    ) : Settled
+}
