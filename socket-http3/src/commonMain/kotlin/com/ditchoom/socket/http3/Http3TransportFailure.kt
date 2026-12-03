@@ -66,6 +66,13 @@ sealed interface Http3TransportFailure {
         override fun toString(): String = "ReadRefused(${streamId.id}, $error)"
     }
 
+    /** QUIC refused a write on [streamId]: another call was sending on it, and a stream has one sender at a time. */
+    data class SenderBusy(
+        val streamId: Http3StreamId,
+    ) : Http3TransportFailure {
+        override fun toString(): String = "SenderBusy(${streamId.id})"
+    }
+
     /** The peer's stream limit stayed reached for as long as the connection's stream-open policy waits. */
     data object OpenDeadlinePassed : Http3TransportFailure
 }

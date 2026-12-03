@@ -93,6 +93,11 @@ methods map directly onto QUIC frames:
 A write that is not `StreamWrite.Written` ends the send side: every later write answers the same
 `NotWritten` at once, so you may write without looking and read `finish()`'s answer.
 
+A send side has one sender at a time. `write`, `writeAndFinish`, `finish`, `trySend`, `tryFinish` and a
+`WindowFull.awaitRoom` hold it until they return, a write waiting for room included. A call made while another holds it
+does not wait: it sends nothing and answers `StreamWrite.NotWritten.SenderBusy` or `StreamSend.NotSent.SenderBusy`,
+which end nothing. `reset` is never refused.
+
 Each stream carries an `id: QuicStreamId` whose bits tell you `isClientInitiated` /
 `isServerInitiated` and `isBidirectional` / `isUnidirectional` (RFC 9000 §2.1).
 
@@ -216,6 +221,7 @@ when (val written = stream.send.write(buf)) {
     is StreamWrite.NotWritten.ConnectionEnded -> { /* written.end: how the connection ended */ }
     is StreamWrite.NotWritten.DeadlinePassed -> { /* the direction was reset */ }
     StreamWrite.NotWritten.Finished -> { /* this side already finished or reset the direction */ }
+    StreamWrite.NotWritten.SenderBusy -> { /* another call sends on this stream; nothing was sent */ }
 }
 ```
 

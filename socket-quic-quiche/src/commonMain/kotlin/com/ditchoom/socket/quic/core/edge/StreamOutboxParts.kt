@@ -9,6 +9,7 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.quic.QuicCloseCircumstance
 import com.ditchoom.socket.quic.StreamRoom
 import com.ditchoom.socket.quic.StreamSend
+import com.ditchoom.socket.quic.StreamWrite
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.stream.SendRefusal
 import com.ditchoom.socket.quic.core.stream.WriteEnd
@@ -38,21 +39,85 @@ internal sealed interface OutboxState {
     /** The peer stopped the direction, or the connection ended it. */
     class Over(
         val why: StreamSend.NotSent.Over,
-    ) : OutboxState
+    ) : OutboxState,
+        Queued.Ended
 }
 
 /** What a sender waits for: room in the queue, or our FIN taken by quiche. */
 internal enum class OutboxWants { Room, FinTaken }
 
-/** The one sender's wait, if it waits. */
-internal sealed interface OutboxParked {
-    data object Nobody : OutboxParked
+/**
+ * A stream's one sender: no sending call, one under way, or that call waiting for what it [Waiting.wants]. A sending
+ * call takes it [Free] to [Sending] and gives it back when it returns; only the call that holds it waits, so there is
+ * never a wait without a sender, nor two.
+ */
+internal sealed interface OutboxSender {
+    data object Free : OutboxSender
+
+    data object Sending : OutboxSender
 
     class Waiting(
         val caller: CancellableContinuation<StreamRoom>,
         val wants: OutboxWants,
-    ) : OutboxParked
+    ) : OutboxSender
 }
+
+/** Whether a sending call took the stream's sender, or another call holds it. */
+internal enum class SenderClaim { Taken, Busy }
+
+/** Takes the sender for one sending call, which gives it back with [release]; never waits. */
+internal fun AtomicReference<OutboxSender>.claim(): SenderClaim =
+    if (compareAndSet(OutboxSender.Free, OutboxSender.Sending)) SenderClaim.Taken else SenderClaim.Busy
+
+/** The call that [claim]ed the sender returns: its wait, if any, was already withdrawn or answered. */
+internal fun AtomicReference<OutboxSender>.release() = store(OutboxSender.Free)
+
+/** [block] as one sending call holding the sender, given back on every way out; [busy] when another holds it. */
+internal inline fun <R> AtomicReference<OutboxSender>.held(
+    busy: R,
+    block: () -> R,
+): R {
+    if (claim() == SenderClaim.Busy) return busy
+    try {
+        return block()
+    } finally {
+        release()
+    }
+}
+
+internal val SENDER_BUSY: StreamSend = StreamSend.NotSent.SenderBusy
+internal val WRITE_BUSY: StreamWrite = StreamWrite.NotWritten.SenderBusy
+
+/** What queueing as the sender came to: [All] taken, a [Part] or none for want of room, or the direction [Ended]. */
+internal sealed interface Queued {
+    /** An answer that leaves nothing to wait for: all that asking for our FIN can come to. */
+    sealed interface Settled : Queued
+
+    data object All : Settled
+
+    data object Part : Queued
+
+    /** The direction is over, as [why] says. */
+    sealed interface Ended : Settled
+
+    /** This side finished or reset the direction. */
+    data object FinishedHere : Ended
+}
+
+/** Why the direction is over. */
+internal fun Queued.Ended.why(): StreamSend.NotSent.Over =
+    when (this) {
+        is Queued.FinishedHere -> StreamSend.NotSent.Finished
+        is OutboxState.Over -> why
+    }
+
+/** What a send answers for [this], with [full] the stream's one answer for want of room. */
+internal fun Queued.answer(full: StreamSend.NotSent.WindowFull): StreamSend =
+    when (this) {
+        is Queued.All -> StreamSend.Sent
+        is Queued.Part -> full
+        is Queued.Ended -> why()
+    }
 
 /** Whether a wait is answered now, and with what. */
 internal sealed interface OutboxReadiness {
