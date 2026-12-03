@@ -158,12 +158,15 @@ private fun transportVerdict(options: QuicOptions): OptionVerdict {
     return firstRefused(payloadVerdict(options.maxUdpPayloadSize), datagrams)
 }
 
-/** The core's receive buffers hold [MAX_DATAGRAM] bytes, so a larger payload would be advertised and then truncated. */
+/** The smallest UDP payload every QUIC path carries (RFC 9000): a handshake packet does not fit in less. */
+internal const val MIN_UDP_PAYLOAD = 1200
+
+/** A payload within [MIN_UDP_PAYLOAD] and the [MAX_DATAGRAM] the core's receive buffers hold; outside it, a refusal. */
 private fun payloadVerdict(maxUdpPayloadSize: Int): OptionVerdict =
-    if (maxUdpPayloadSize <= MAX_DATAGRAM) {
-        OptionVerdict.Honoured
-    } else {
-        refused(QuicRefusal.MaxUdpPayloadTooLarge(maxUdpPayloadSize, MAX_DATAGRAM))
+    when {
+        maxUdpPayloadSize < MIN_UDP_PAYLOAD -> refused(QuicRefusal.MaxUdpPayloadTooSmall(maxUdpPayloadSize, MIN_UDP_PAYLOAD))
+        maxUdpPayloadSize > MAX_DATAGRAM -> refused(QuicRefusal.MaxUdpPayloadTooLarge(maxUdpPayloadSize, MAX_DATAGRAM))
+        else -> OptionVerdict.Honoured
     }
 
 /**

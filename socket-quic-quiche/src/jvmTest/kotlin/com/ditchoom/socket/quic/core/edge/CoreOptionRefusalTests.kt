@@ -131,6 +131,23 @@ class CoreOptionRefusalTests {
         }
 
     @Test
+    fun aConnectAdvertisingAPayloadBelowWhatEveryPathCarriesIsRefused() {
+        val refusal = refusedConnect(traced.copy(maxUdpPayloadSize = TINY))
+        assertEquals<QuicRefusal>(QuicRefusal.MaxUdpPayloadTooSmall(TINY, MIN_UDP_PAYLOAD), refusal)
+        assertTrue(factoryThreads.isEmpty(), "a refused connect never asks the application's trace factory")
+    }
+
+    @Test
+    fun aServeAdvertisingAPayloadBelowWhatEveryPathCarriesIsRefusedBeforeItBinds() =
+        recordedBlocking {
+            skipOnMissingNativeLib(CoreOptionRefusalTests::class) {
+                val e = assertFailsWith<QuicRefusedException> { serveWith(traced.copy(maxUdpPayloadSize = TINY)) }
+                assertEquals<QuicRefusal>(QuicRefusal.MaxUdpPayloadTooSmall(TINY, MIN_UDP_PAYLOAD), e.refusal)
+                assertTrue(factoryThreads.isEmpty())
+            }
+        }
+
+    @Test
     fun aStandbyLinkIsRefusedBecauseTheCoreHoldsNone() {
         val refusal = refusedConnect(traced.copy(standbyLink = StandbyLink.KeepCellularReady))
         assertEquals<QuicRefusal>(QuicRefusal.StandbyLinkNotHeld, refusal)
@@ -243,5 +260,6 @@ class CoreOptionRefusalTests {
 
     private companion object {
         const val JUMBO = 9000
+        const val TINY = 1199
     }
 }

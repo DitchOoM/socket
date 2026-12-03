@@ -37,6 +37,15 @@ class OptionVerdictTests {
     fun theDefaultOptionsAreHonoured() = assertHonoured(verdictOn(base, StandbySource.None))
 
     @Test
+    fun aPayloadBelowWhatEveryPathCarriesIsRefusedAndTheSmallestIsHonoured() {
+        assertHonoured(verdictOn(base.copy(maxUdpPayloadSize = MIN_UDP_PAYLOAD), StandbySource.None))
+        assertEquals<QuicRefusal>(
+            QuicRefusal.MaxUdpPayloadTooSmall(MIN_UDP_PAYLOAD - 1, MIN_UDP_PAYLOAD),
+            refusalOf(verdictOn(base.copy(maxUdpPayloadSize = MIN_UDP_PAYLOAD - 1), StandbySource.None)),
+        )
+    }
+
+    @Test
     fun aPayloadAboveWhatTheCoreReceivesIsRefusedAndTheLargestIsHonoured() {
         assertHonoured(verdictOn(base.copy(maxUdpPayloadSize = MAX_DATAGRAM), StandbySource.None))
         assertEquals<QuicRefusal>(

@@ -48,6 +48,15 @@ sealed interface QuicRefusal {
     ) : QuicRefusal
 
     /**
+     * A [QuicOptions.maxUdpPayloadSize] of [requested], below the [smallest] payload every QUIC path carries (RFC 9000): the
+     * peer would be told this endpoint accepts packets too small to hold a handshake.
+     */
+    data class MaxUdpPayloadTooSmall(
+        val requested: Int,
+        val smallest: Int,
+    ) : QuicRefusal
+
+    /**
      * A [QuicOptions.maxUdpPayloadSize] of [requested], above the [largest] payload this stack receives: the peer would be
      * told packets that big are accepted, and they would arrive truncated.
      */

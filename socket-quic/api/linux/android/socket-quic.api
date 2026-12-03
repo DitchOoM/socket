@@ -2654,6 +2654,19 @@ public final class com/ditchoom/socket/quic/QuicRefusal$MaxUdpPayloadTooLarge : 
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/socket/quic/QuicRefusal$MaxUdpPayloadTooSmall : com/ditchoom/socket/quic/QuicRefusal {
+	public fun <init> (II)V
+	public final fun component1 ()I
+	public final fun component2 ()I
+	public final fun copy (II)Lcom/ditchoom/socket/quic/QuicRefusal$MaxUdpPayloadTooSmall;
+	public static synthetic fun copy$default (Lcom/ditchoom/socket/quic/QuicRefusal$MaxUdpPayloadTooSmall;IIILjava/lang/Object;)Lcom/ditchoom/socket/quic/QuicRefusal$MaxUdpPayloadTooSmall;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getRequested ()I
+	public final fun getSmallest ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/socket/quic/QuicRefusal$NoQuicOnThisPlatform : com/ditchoom/socket/quic/QuicRefusal {
 	public static final field INSTANCE Lcom/ditchoom/socket/quic/QuicRefusal$NoQuicOnThisPlatform;
 	public fun equals (Ljava/lang/Object;)Z

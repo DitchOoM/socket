@@ -129,13 +129,6 @@ class QuicOptionsTests {
     }
 
     @Test
-    fun maxUdpPayloadSizeBelowMinimum_throws() {
-        assertFailsWith<IllegalArgumentException> {
-            QuicOptions(alpnProtocols = listOf("h3"), maxUdpPayloadSize = 1199)
-        }
-    }
-
-    @Test
     fun maxUdpPayloadSizeAtMinimum_succeeds() {
         val options = QuicOptions(alpnProtocols = listOf("h3"), maxUdpPayloadSize = 1200)
         kotlin.test.assertEquals(1200, options.maxUdpPayloadSize)
