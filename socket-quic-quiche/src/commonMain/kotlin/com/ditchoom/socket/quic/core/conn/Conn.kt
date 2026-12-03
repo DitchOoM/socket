@@ -131,16 +131,19 @@ internal class Conn(
     /** Loop thread, once or more per pass: serves the connection at one clock reading if the loop is inside; it leaves at [sent]. */
     fun turn(out: SendBatch): Collected {
         if (hold == LoopHold.Out) return Collected.Everything
-        val served = turn.serve(clock.begins(), out, onTimer).also { serverClose.collected(turn.life()) }
-        if (served == Collected.MoreWaiting) return Collected.MoreWaiting
-        hold = LoopHold.Sending
+        when (turn.serve(clock.begins(), out, onTimer).also { serverClose.collected(turn.life()) }) {
+            Collected.MoreWaiting -> return Collected.MoreWaiting
+            Collected.CloseOut -> hold = LoopHold.SendingClose
+            Collected.Everything, Collected.Abandoned -> hold = LoopHold.Sending
+        }
         // Its close is in the pass's batch: the server sees it out in this pass, with no wake.
         serverClose.out()
         return Collected.Everything
     }
 
-    /** Loop thread, with [turn]'s batch sent or dropped: the loop leaves, so no caller sent ahead of it; [Collected.MoreWaiting] to stay. */
+    /** Loop thread, with [turn]'s batch sent or dropped: the loop leaves, so no caller sent ahead of it; [Collected.MoreWaiting] to stay, a close out to end. */
     fun sent(): Collected {
+        if (hold == LoopHold.SendingClose) return Collected.MoreWaiting.also { hold = LoopHold.In }
         if (hold != LoopHold.Sending) return Collected.Everything
         hold = LoopHold.In
         if (owner.tryLeave(loopEntrant) == Leave.WorkArrived) return Collected.MoreWaiting
@@ -154,10 +157,7 @@ internal class Conn(
      * connection ends with [end] inside: here when it is free or the loop holds it, else on the caller inside.
      */
     fun endWithLoop(end: ConnEnd) {
-        when (turn.push(EndWork(end))) {
-            is Shut -> return
-            is Pushed.Open -> Unit
-        }
+        if (turn.push(EndWork(end)) is Shut) return
         when (owner.leaveWork()) {
             WorkLeft.ForHolder -> if (hold != LoopHold.Out) finishAsLoop()
             WorkLeft.NobodyInside ->
@@ -258,7 +258,8 @@ internal class Conn(
                     }
                     is LaneTake.None -> turn.drainAsCaller(now)
                 }
-            if (collected == Collected.MoreWaiting) continue
+            // A close sent in place is out and the next serve ends the connection; one handed to the loop goes first in its serve.
+            if (collected == Collected.MoreWaiting || collected == Collected.CloseOut) continue
             if (owner.tryLeave(callerEntrant) == Leave.Left) break
         }
         clock.unpinHere()

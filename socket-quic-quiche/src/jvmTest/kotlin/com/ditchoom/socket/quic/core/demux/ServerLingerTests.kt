@@ -47,7 +47,7 @@ class ServerLingerTests {
         caller.name = CALLER
         caller.start()
         assertTrue(inside.await(5, TimeUnit.SECONDS), "the caller closed the connection and is sending its close")
-        assertIs<Life.Lingering>(conn.life(), "the close is out: the connection lingers")
+        assertIs<Life.Handed>(conn.life(), "the close is being sent: the connection ends only once it is out")
 
         // The linger's time comes while the caller is still inside.
         rig.pass(DRAIN)

@@ -25,9 +25,6 @@ import com.ditchoom.socket.quic.core.udp.SocketTicket
 import com.ditchoom.socket.quic.core.udp.Thrown
 import kotlinx.coroutines.Runnable
 
-/** What a serve left: everything collected, a batch that filled with more waiting, or a caller that had to leave. */
-internal enum class Collected { Everything, MoreWaiting, Abandoned }
-
 /**
  * The order of one serve, and the connection-tier containment site: an exception thrown by work or by a step ends this
  * connection and no other; an `Error` is not contained. Holds no state: it asks each component and passes the answers on.
@@ -66,6 +63,7 @@ internal class Turn(
         fire: Runnable,
     ): Collected {
         try {
+            c.endOwed { finish(now, it) }
             c.inbox.drain(runWork)
             when (c.life.view()) {
                 is Life.Open -> Unit
@@ -98,7 +96,10 @@ internal class Turn(
         }
 
     /** Inside, as the loop, with nothing to send: runs the queued work only. */
-    fun drain() = c.inbox.drain(runWork)
+    fun drain() {
+        c.endOwed { finish(inside.now(), it) }
+        c.inbox.drain(runWork)
+    }
 
     /** Inside, as a caller with no lane: runs the queued work only; the loop writes what it leaves. */
     fun drainAsCaller(now: Nanos): Collected =
@@ -207,6 +208,7 @@ internal class Turn(
     /** Inside for good, nobody else can enter: a linger still running is cut, and quiche's memory is freed whatever that threw. */
     fun free(now: Nanos) =
         try {
+            c.endOwed { finish(now, it) }
             finish(now, ConnEnd.Released)
             c.life.settle()
         } finally {
@@ -223,6 +225,7 @@ internal class Turn(
             is HandshakeServe.Over -> {
                 val end = c.handshakeEnd(served, now, paths)
                 c.closeHandshake(end, now)
+                if (c.writeClose(now, out, paths) == CloseSent.Yes) return Collected.CloseOut
                 finish(now, end)
                 return Collected.Everything
             }
@@ -246,15 +249,10 @@ internal class Turn(
             finish(now, c.quicheEnded(now, LifeStep.Closed, paths))
             return Collected.Everything
         }
-        if (c.life.linger.sending() && c.keepClose(now, out) == CloseSent.Yes) {
-            when (val life = c.life.view()) {
-                is Life.Closing -> finish(now, endOf(life))
-                is Life.Running, is Life.Over -> Unit
-            }
-        }
+        val close = if (c.life.linger.sending()) c.keepClose(now, out) else CloseSent.No
         // A clock mismatch or a refused datagram is our own failure: the peer is told with INTERNAL_ERROR, as for any processing failure.
         wrote.ends(c.egress, ours = { fail(now, it) }, refused = { finish(now, c.closeRefused(now)) })
-        return wrote.collected()
+        return if (close == CloseSent.Yes) Collected.CloseOut else wrote.collected()
     }
 
     /** [over], where quiche may fail again while the connection is already ending: then nothing more goes out. */
