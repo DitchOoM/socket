@@ -383,6 +383,18 @@ jobs:
               grep -E 'Test failed|Expected|Didn.t|not compliant|exited with code [1-9]|failed:|Exception|took longer|Got:|Wrong|Missing|check' "$out" | sed 's/\x1b\[[0-9;]*m//g' | tail -15
             fi
           done > "$results/${DIRECTION}__${PEER}.reasons.txt" || true
+          # The runner deletes an unsupported test's log dir, so a cell whose every test is unsupported (chrome,
+          # a browser client) leaves no logs, and its evidence is the runner log in the results artifact. Any
+          # other cell without logs lost its evidence.
+          if [ -z "$(find /tmp/interop -type f -print -quit)" ]; then
+            supported=$(jq -r '[(.results? // [])[0][]?.result] | map(select(. != "unsupported")) | length' "$results"/*.json 2>/dev/null \
+              | awk '{ s += $1 } END { print s + 0 }') || true
+            if [ "$supported" -gt 0 ]; then
+              echo "::warning title=interop logs missing::$supported test(s) of ${DIRECTION} · ${PEER} ran and the runner kept no logs"
+            else
+              echo "every test of ${DIRECTION} · ${PEER} is unsupported, so the runner kept no logs"
+            fi
+          fi
           ls -la "$results"
           [ "${#not_run[@]}" -eq 0 ] || { echo "::error::no test ran in: ${not_run[*]}"; exit 1; }
 
@@ -398,7 +410,8 @@ jobs:
         with:
           name: interop-logs-${{ matrix.direction }}-${{ matrix.peer }}
           path: /tmp/interop
-          if-no-files-found: warn
+          # The Run step says when an empty tree is lost evidence and when it is a cell of unsupported tests.
+          if-no-files-found: ignore
           retention-days: 7
 
   gate:
