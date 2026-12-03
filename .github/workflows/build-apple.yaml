@@ -435,17 +435,20 @@ jobs:
           - name: "ktlint"
             requireAllTests: ""
             tasks: "ktlintCheck"
+            testResults: "none"
           # Binary-compatibility gate: compares every published module's public ABI against the
           # committed api/macos/ dumps (JVM, Android, JS, Wasm and every Apple klib). Linux klibs are
           # not declared on macOS; build-linux.yaml's abi-linux job checks them against api/linux/.
           - name: "ABI (binary compatibility)"
             requireAllTests: ""
             tasks: "checkKotlinAbi"
+            testResults: "none"
           # Compile (can't run — no device) the test sources for the Apple *device* targets that
           # nothing else covers. Cheap: compile only, no link, no run.
           - name: "device-target compile (ILP32 guard)"
             requireAllTests: ""
             tasks: "compileTestKotlinWatchosDeviceArm64 compileTestKotlinTvosArm64 compileTestKotlinIosArm64"
+            testResults: "none"
             prCache: "ios-sim"
     steps:
       - uses: actions/checkout@v7
@@ -559,8 +562,10 @@ jobs:
       # The simulator shards are the reason this exists: `wrapTestBody` early-returns there, and on
       # Kotlin/Native an early return is reported as a PASS, so the iOS/tvOS/watchOS lanes were
       # green while running none of the HTTP/3 or WebTransport suites. Reports only — never fails.
+      # A shard with `testResults: "none"` runs no test task, so there is nothing to inventory; on every
+      # other shard an empty inventory stays a warning.
       - uses: ./.github/actions/skip-inventory
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.shard.testResults != 'none' }}
 
       # No other cache saves here. The klib entry (`gradle-macos-kn-*`) and the Kotlin/Native toolchain
       # (`konan-macos-*`) are both written by native-deps-freshness.yaml's `cache-warm-apple`, a
