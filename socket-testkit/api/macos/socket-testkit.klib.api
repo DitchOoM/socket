@@ -1710,6 +1710,88 @@ sealed interface com.ditchoom.socket.testkit.walk/LaneRadio { // com.ditchoom.so
     }
 }
 
+sealed interface com.ditchoom.socket.testkit.walk/ReconnectWait { // com.ditchoom.socket.testkit.walk/ReconnectWait|null[0]
+    abstract val delay // com.ditchoom.socket.testkit.walk/ReconnectWait.delay|{}delay[0]
+        abstract fun <get-delay>(): kotlin.time/Duration // com.ditchoom.socket.testkit.walk/ReconnectWait.delay.<get-delay>|<get-delay>(){}[0]
+    abstract val from // com.ditchoom.socket.testkit.walk/ReconnectWait.from|{}from[0]
+        abstract fun <get-from>(): com.ditchoom.socket.testkit.echo/NetworkChanges // com.ditchoom.socket.testkit.walk/ReconnectWait.from.<get-from>|<get-from>(){}[0]
+    abstract val line // com.ditchoom.socket.testkit.walk/ReconnectWait.line|{}line[0]
+        abstract fun <get-line>(): kotlin/String // com.ditchoom.socket.testkit.walk/ReconnectWait.line.<get-line>|<get-line>(){}[0]
+    abstract val lived // com.ditchoom.socket.testkit.walk/ReconnectWait.lived|{}lived[0]
+        abstract fun <get-lived>(): kotlin.time/Duration // com.ditchoom.socket.testkit.walk/ReconnectWait.lived.<get-lived>|<get-lived>(){}[0]
+
+    final class Backoff : com.ditchoom.socket.testkit.walk/ReconnectWait { // com.ditchoom.socket.testkit.walk/ReconnectWait.Backoff|null[0]
+        constructor <init>(kotlin.time/Duration, kotlin.time/Duration, com.ditchoom.socket.testkit.echo/NetworkChanges) // com.ditchoom.socket.testkit.walk/ReconnectWait.Backoff.<init>|<init>(kotlin.time.Duration;kotlin.time.Duration;com.ditchoom.socket.testkit.echo.NetworkChanges){}[0]
+
+        final val delay // com.ditchoom.socket.testkit.walk/ReconnectWait.Backoff.delay|{}delay[0]
+            final fun <get-delay>(): kotlin.time/Duration // com.ditchoom.socket.testkit.walk/ReconnectWait.Backoff.delay.<get-delay>|<get-delay>(){}[0]
+        final val from // com.ditchoom.socket.testkit.walk/ReconnectWait.Backoff.from|{}from[0]
+            final fun <get-from>(): com.ditchoom.socket.testkit.echo/NetworkChanges // com.ditchoom.socket.testkit.walk/ReconnectWait.Backoff.from.<get-from>|<get-from>(){}[0]
+        final val line // com.ditchoom.socket.testkit.walk/ReconnectWait.Backoff.line|{}line[0]
+            final fun <get-line>(): kotlin/String // com.ditchoom.socket.testkit.walk/ReconnectWait.Backoff.line.<get-line>|<get-line>(){}[0]
+        final val lived // com.ditchoom.socket.testkit.walk/ReconnectWait.Backoff.lived|{}lived[0]
+            final fun <get-lived>(): kotlin.time/Duration // com.ditchoom.socket.testkit.walk/ReconnectWait.Backoff.lived.<get-lived>|<get-lived>(){}[0]
+
+        final fun component1(): kotlin.time/Duration // com.ditchoom.socket.testkit.walk/ReconnectWait.Backoff.component1|component1(){}[0]
+        final fun component2(): kotlin.time/Duration // com.ditchoom.socket.testkit.walk/ReconnectWait.Backoff.component2|component2(){}[0]
+        final fun component3(): com.ditchoom.socket.testkit.echo/NetworkChanges // com.ditchoom.socket.testkit.walk/ReconnectWait.Backoff.component3|component3(){}[0]
+        final fun copy(kotlin.time/Duration = ..., kotlin.time/Duration = ..., com.ditchoom.socket.testkit.echo/NetworkChanges = ...): com.ditchoom.socket.testkit.walk/ReconnectWait.Backoff // com.ditchoom.socket.testkit.walk/ReconnectWait.Backoff.copy|copy(kotlin.time.Duration;kotlin.time.Duration;com.ditchoom.socket.testkit.echo.NetworkChanges){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.testkit.walk/ReconnectWait.Backoff.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.testkit.walk/ReconnectWait.Backoff.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.testkit.walk/ReconnectWait.Backoff.toString|toString(){}[0]
+    }
+
+    final class NetworkChanged : com.ditchoom.socket.testkit.walk/ReconnectWait { // com.ditchoom.socket.testkit.walk/ReconnectWait.NetworkChanged|null[0]
+        constructor <init>(kotlin.time/Duration, kotlin.time/Duration, com.ditchoom.socket.testkit.echo/NetworkChanges, kotlin.time/Duration) // com.ditchoom.socket.testkit.walk/ReconnectWait.NetworkChanged.<init>|<init>(kotlin.time.Duration;kotlin.time.Duration;com.ditchoom.socket.testkit.echo.NetworkChanges;kotlin.time.Duration){}[0]
+
+        final val delay // com.ditchoom.socket.testkit.walk/ReconnectWait.NetworkChanged.delay|{}delay[0]
+            final fun <get-delay>(): kotlin.time/Duration // com.ditchoom.socket.testkit.walk/ReconnectWait.NetworkChanged.delay.<get-delay>|<get-delay>(){}[0]
+        final val from // com.ditchoom.socket.testkit.walk/ReconnectWait.NetworkChanged.from|{}from[0]
+            final fun <get-from>(): com.ditchoom.socket.testkit.echo/NetworkChanges // com.ditchoom.socket.testkit.walk/ReconnectWait.NetworkChanged.from.<get-from>|<get-from>(){}[0]
+        final val line // com.ditchoom.socket.testkit.walk/ReconnectWait.NetworkChanged.line|{}line[0]
+            final fun <get-line>(): kotlin/String // com.ditchoom.socket.testkit.walk/ReconnectWait.NetworkChanged.line.<get-line>|<get-line>(){}[0]
+        final val lived // com.ditchoom.socket.testkit.walk/ReconnectWait.NetworkChanged.lived|{}lived[0]
+            final fun <get-lived>(): kotlin.time/Duration // com.ditchoom.socket.testkit.walk/ReconnectWait.NetworkChanged.lived.<get-lived>|<get-lived>(){}[0]
+        final val sinceChange // com.ditchoom.socket.testkit.walk/ReconnectWait.NetworkChanged.sinceChange|{}sinceChange[0]
+            final fun <get-sinceChange>(): kotlin.time/Duration // com.ditchoom.socket.testkit.walk/ReconnectWait.NetworkChanged.sinceChange.<get-sinceChange>|<get-sinceChange>(){}[0]
+
+        final fun component1(): kotlin.time/Duration // com.ditchoom.socket.testkit.walk/ReconnectWait.NetworkChanged.component1|component1(){}[0]
+        final fun component2(): kotlin.time/Duration // com.ditchoom.socket.testkit.walk/ReconnectWait.NetworkChanged.component2|component2(){}[0]
+        final fun component3(): com.ditchoom.socket.testkit.echo/NetworkChanges // com.ditchoom.socket.testkit.walk/ReconnectWait.NetworkChanged.component3|component3(){}[0]
+        final fun component4(): kotlin.time/Duration // com.ditchoom.socket.testkit.walk/ReconnectWait.NetworkChanged.component4|component4(){}[0]
+        final fun copy(kotlin.time/Duration = ..., kotlin.time/Duration = ..., com.ditchoom.socket.testkit.echo/NetworkChanges = ..., kotlin.time/Duration = ...): com.ditchoom.socket.testkit.walk/ReconnectWait.NetworkChanged // com.ditchoom.socket.testkit.walk/ReconnectWait.NetworkChanged.copy|copy(kotlin.time.Duration;kotlin.time.Duration;com.ditchoom.socket.testkit.echo.NetworkChanges;kotlin.time.Duration){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.testkit.walk/ReconnectWait.NetworkChanged.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.testkit.walk/ReconnectWait.NetworkChanged.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.testkit.walk/ReconnectWait.NetworkChanged.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.socket.testkit.walk/WaitEnd { // com.ditchoom.socket.testkit.walk/WaitEnd|null[0]
+    final class NetworkChanged : com.ditchoom.socket.testkit.walk/WaitEnd { // com.ditchoom.socket.testkit.walk/WaitEnd.NetworkChanged|null[0]
+        constructor <init>(kotlin.time/Duration, kotlin.time/Duration) // com.ditchoom.socket.testkit.walk/WaitEnd.NetworkChanged.<init>|<init>(kotlin.time.Duration;kotlin.time.Duration){}[0]
+
+        final val after // com.ditchoom.socket.testkit.walk/WaitEnd.NetworkChanged.after|{}after[0]
+            final fun <get-after>(): kotlin.time/Duration // com.ditchoom.socket.testkit.walk/WaitEnd.NetworkChanged.after.<get-after>|<get-after>(){}[0]
+        final val line // com.ditchoom.socket.testkit.walk/WaitEnd.NetworkChanged.line|{}line[0]
+            final fun <get-line>(): kotlin/String // com.ditchoom.socket.testkit.walk/WaitEnd.NetworkChanged.line.<get-line>|<get-line>(){}[0]
+        final val planned // com.ditchoom.socket.testkit.walk/WaitEnd.NetworkChanged.planned|{}planned[0]
+            final fun <get-planned>(): kotlin.time/Duration // com.ditchoom.socket.testkit.walk/WaitEnd.NetworkChanged.planned.<get-planned>|<get-planned>(){}[0]
+
+        final fun component1(): kotlin.time/Duration // com.ditchoom.socket.testkit.walk/WaitEnd.NetworkChanged.component1|component1(){}[0]
+        final fun component2(): kotlin.time/Duration // com.ditchoom.socket.testkit.walk/WaitEnd.NetworkChanged.component2|component2(){}[0]
+        final fun copy(kotlin.time/Duration = ..., kotlin.time/Duration = ...): com.ditchoom.socket.testkit.walk/WaitEnd.NetworkChanged // com.ditchoom.socket.testkit.walk/WaitEnd.NetworkChanged.copy|copy(kotlin.time.Duration;kotlin.time.Duration){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.testkit.walk/WaitEnd.NetworkChanged.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.testkit.walk/WaitEnd.NetworkChanged.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.testkit.walk/WaitEnd.NetworkChanged.toString|toString(){}[0]
+    }
+
+    final object Elapsed : com.ditchoom.socket.testkit.walk/WaitEnd { // com.ditchoom.socket.testkit.walk/WaitEnd.Elapsed|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.testkit.walk/WaitEnd.Elapsed.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.testkit.walk/WaitEnd.Elapsed.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.testkit.walk/WaitEnd.Elapsed.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.socket.testkit.walk/WalkPath { // com.ditchoom.socket.testkit.walk/WalkPath|null[0]
     sealed interface Unmoved { // com.ditchoom.socket.testkit.walk/WalkPath.Unmoved|null[0]
         abstract val leaf // com.ditchoom.socket.testkit.walk/WalkPath.Unmoved.leaf|{}leaf[0]
@@ -1832,10 +1914,13 @@ sealed interface com.ditchoom.socket.testkit.walk/WalkTargetsParse { // com.ditc
 final class com.ditchoom.socket.testkit.echo/DeviceSignals { // com.ditchoom.socket.testkit.echo/DeviceSignals|null[0]
     constructor <init>() // com.ditchoom.socket.testkit.echo/DeviceSignals.<init>|<init>(){}[0]
 
+    final val networkChangedAt // com.ditchoom.socket.testkit.echo/DeviceSignals.networkChangedAt|{}networkChangedAt[0]
+        final fun <get-networkChangedAt>(): kotlin.time/Duration // com.ditchoom.socket.testkit.echo/DeviceSignals.networkChangedAt.<get-networkChangedAt>|<get-networkChangedAt>(){}[0]
+    final val networkChanges // com.ditchoom.socket.testkit.echo/DeviceSignals.networkChanges|{}networkChanges[0]
+        final fun <get-networkChanges>(): kotlinx.coroutines.flow/StateFlow<com.ditchoom.socket.testkit.echo/NetworkChanges> // com.ditchoom.socket.testkit.echo/DeviceSignals.networkChanges.<get-networkChanges>|<get-networkChanges>(){}[0]
+
     final var movedAt // com.ditchoom.socket.testkit.echo/DeviceSignals.movedAt|{}movedAt[0]
         final fun <get-movedAt>(): kotlin.time/Duration // com.ditchoom.socket.testkit.echo/DeviceSignals.movedAt.<get-movedAt>|<get-movedAt>(){}[0]
-    final var networkChangedAt // com.ditchoom.socket.testkit.echo/DeviceSignals.networkChangedAt|{}networkChangedAt[0]
-        final fun <get-networkChangedAt>(): kotlin.time/Duration // com.ditchoom.socket.testkit.echo/DeviceSignals.networkChangedAt.<get-networkChangedAt>|<get-networkChangedAt>(){}[0]
 
     final fun moved(kotlin.time/Duration) // com.ditchoom.socket.testkit.echo/DeviceSignals.moved|moved(kotlin.time.Duration){}[0]
     final fun networkChanged(kotlin.time/Duration) // com.ditchoom.socket.testkit.echo/DeviceSignals.networkChanged|networkChanged(kotlin.time.Duration){}[0]
@@ -1947,6 +2032,19 @@ final class com.ditchoom.socket.testkit.echo/EchoSessionReport { // com.ditchoom
     final fun hashCode(): kotlin/Int // com.ditchoom.socket.testkit.echo/EchoSessionReport.hashCode|hashCode(){}[0]
     final fun lines(kotlin/String): kotlin.collections/List<kotlin/String> // com.ditchoom.socket.testkit.echo/EchoSessionReport.lines|lines(kotlin.String){}[0]
     final fun toString(): kotlin/String // com.ditchoom.socket.testkit.echo/EchoSessionReport.toString|toString(){}[0]
+}
+
+final class com.ditchoom.socket.testkit.echo/NetworkChanges { // com.ditchoom.socket.testkit.echo/NetworkChanges|null[0]
+    final val count // com.ditchoom.socket.testkit.echo/NetworkChanges.count|{}count[0]
+        final fun <get-count>(): kotlin/Long // com.ditchoom.socket.testkit.echo/NetworkChanges.count.<get-count>|<get-count>(){}[0]
+    final val lastAt // com.ditchoom.socket.testkit.echo/NetworkChanges.lastAt|{}lastAt[0]
+        final fun <get-lastAt>(): kotlin.time/Duration // com.ditchoom.socket.testkit.echo/NetworkChanges.lastAt.<get-lastAt>|<get-lastAt>(){}[0]
+
+    final fun component1(): kotlin/Long // com.ditchoom.socket.testkit.echo/NetworkChanges.component1|component1(){}[0]
+    final fun component2(): kotlin.time/Duration // com.ditchoom.socket.testkit.echo/NetworkChanges.component2|component2(){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.testkit.echo/NetworkChanges.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.socket.testkit.echo/NetworkChanges.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.socket.testkit.echo/NetworkChanges.toString|toString(){}[0]
 }
 
 final class com.ditchoom.socket.testkit.echo/QuietGap { // com.ditchoom.socket.testkit.echo/QuietGap|null[0]
@@ -2274,6 +2372,13 @@ final class com.ditchoom.socket.testkit.walk/LaneWatch { // com.ditchoom.socket.
             final fun toString(): kotlin/String // com.ditchoom.socket.testkit.walk/LaneWatch.Beat.Unwatched.toString|toString(){}[0]
         }
     }
+}
+
+final class com.ditchoom.socket.testkit.walk/ReconnectBackoff { // com.ditchoom.socket.testkit.walk/ReconnectBackoff|null[0]
+    constructor <init>(com.ditchoom.socket.testkit.echo/DeviceSignals, kotlin/Function0<kotlin.time/Duration>, kotlin.time/Duration = ..., kotlin.time/Duration = ..., kotlin.time/Duration = ..., kotlin.time/Duration = ..., kotlin.time/Duration = ...) // com.ditchoom.socket.testkit.walk/ReconnectBackoff.<init>|<init>(com.ditchoom.socket.testkit.echo.DeviceSignals;kotlin.Function0<kotlin.time.Duration>;kotlin.time.Duration;kotlin.time.Duration;kotlin.time.Duration;kotlin.time.Duration;kotlin.time.Duration){}[0]
+
+    final fun next(kotlin.time/Duration): com.ditchoom.socket.testkit.walk/ReconnectWait // com.ditchoom.socket.testkit.walk/ReconnectBackoff.next|next(kotlin.time.Duration){}[0]
+    final suspend fun wait(com.ditchoom.socket.testkit.walk/ReconnectWait): com.ditchoom.socket.testkit.walk/WaitEnd // com.ditchoom.socket.testkit.walk/ReconnectBackoff.wait|wait(com.ditchoom.socket.testkit.walk.ReconnectWait){}[0]
 }
 
 final class com.ditchoom.socket.testkit.walk/StallBounds { // com.ditchoom.socket.testkit.walk/StallBounds|null[0]
