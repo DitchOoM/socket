@@ -1,0 +1,149 @@
+package com.ditchoom.socket.http3
+
+import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.socket.TransportConfig
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
+
+/**
+ * What a session's block holds while its session runs: the calls any thread may make on it. It exists only once the
+ * session is established, so none of them can reach a pending session.
+ */
+internal class WebTransportSessionControl internal constructor(
+    private val core: WebTransportSessionCore,
+) {
+    /** Where the session is now. */
+    fun state(): SessionState = core.state()
+
+    /** Suspends until the session has ended, and answers how. */
+    suspend fun awaitEnd(): WebTransportSessionEnd = core.awaitEnd()
+
+    /** Suspends until either side asks to drain, or the session ends first. */
+    suspend fun awaitDrain(): WebTransportDrain = core.awaitDrain()
+
+    /** Asks the peer to wind the session down (WT_DRAIN_SESSION, sent once); the session stays usable. */
+    fun drain(): WebTransportDrainAsk {
+        when (val now = core.state()) {
+            is SessionState.Ended -> return WebTransportDrainAsk.Ended(now.end)
+            SessionState.Pending, SessionState.NotEstablished, SessionState.Open, is SessionState.Draining -> Unit
+        }
+        if (!core.drainAsked.complete(Unit)) return WebTransportDrainAsk.AlreadyAsked
+        core.drained(DrainBy.Local)
+        return WebTransportDrainAsk.Asked
+    }
+
+    /** Ends the session with [close]: WT_CLOSE_SESSION and the CONNECT stream's FIN. Answers once they were handed to QUIC. */
+    suspend fun close(close: WebTransportClose = WebTransportClose.Clean): WebTransportCloseOutcome =
+        when (val settled = core.settle(WebTransportSessionEnd.ByLocal(close))) {
+            Settled.Won -> core.closeSent.await()
+            is Settled.Lost -> WebTransportCloseOutcome.EndedFirst(settled.end)
+        }
+}
+
+/**
+ * Runs an established session on its CONNECT stream [connect] until it ends, and answers how; the caller is the CONNECT
+ * stream's handler, so nothing of the session outlives it. Three things run in one scope: [block], given the session's
+ * control; the capsule reader; and this coroutine, the only writer of [connect], which writes WT_DRAIN_SESSION when asked
+ * and, once the session has ended, what its end puts on the wire. A [block] that throws ends the session as
+ * [WebTransportAbort.HandlerFailed], which carries what it threw; one that returns closes it cleanly. The session leaves
+ * its table as soon as it has ended; this returns once [block] has returned too.
+ */
+internal suspend fun WebTransportSessionCore.run(
+    connect: RawStream.Both,
+    pool: BufferPool,
+    config: TransportConfig,
+    block: suspend (WebTransportSessionControl) -> Unit,
+): WebTransportSessionEnd {
+    val wire = ControlWire(connect, pool, config.writePolicy)
+    opened()
+    try {
+        return coroutineScope {
+            val reader = launch { readCapsules(ConnectStreamReader(connect.receive, pool)) }
+            val app = launch { settle(blockEnd(block, WebTransportSessionControl(this@run))) }
+            val end = writeUntilEnded(wire)
+            reader.cancelAndJoin()
+            closeSent.complete(wire.afterEnd(end))
+            leaveTable()
+            app.join()
+            end
+        }
+    } catch (cancelled: CancellationException) {
+        val cancel = WebTransportSessionEnd.AbortedByLocal(WebTransportAbort.Cancelled)
+        wire.abandon(
+            when (val settled = settle(cancel)) {
+                Settled.Won -> cancel
+                is Settled.Lost -> settled.end
+            },
+        )
+        closeSent.complete(WebTransportCloseOutcome.ClosedUnsent(CloseUnsent.Cancelled))
+        leaveTable()
+        throw cancelled
+    }
+}
+
+private suspend fun WebTransportSessionCore.readCapsules(reader: ConnectStreamReader) {
+    try {
+        while (true) {
+            when (val read = reader.next()) {
+                ConnectRead.Drain -> drained(DrainBy.PeerSession)
+                is ConnectRead.Over -> {
+                    settle(read.end)
+                    return
+                }
+            }
+        }
+    } finally {
+        reader.release()
+    }
+}
+
+private suspend fun blockEnd(
+    block: suspend (WebTransportSessionControl) -> Unit,
+    control: WebTransportSessionControl,
+): WebTransportSessionEnd =
+    try {
+        block(control)
+        WebTransportSessionEnd.ByLocal(WebTransportClose.Clean)
+    } catch (cancelled: CancellationException) {
+        WebTransportSessionEnd.AbortedByLocal(WebTransportAbort.Cancelled)
+    } catch (thrown: Throwable) {
+        WebTransportSessionEnd.AbortedByLocal(WebTransportAbort.HandlerFailed(thrown))
+    }
+
+// Writes WT_DRAIN_SESSION once when asked, until the session ends; an end seen first wins, so no drain follows a close.
+private suspend fun WebTransportSessionCore.writeUntilEnded(wire: ControlWire): WebTransportSessionEnd {
+    var drain = DrainWrite.Owed
+    while (true) {
+        val next =
+            select {
+                ended.onAwait { OwnerStep.End(it) }
+                when (drain) {
+                    DrainWrite.Owed -> drainAsked.onAwait { OwnerStep.Drain }
+                    DrainWrite.Written -> Unit
+                }
+            }
+        when (next) {
+            is OwnerStep.End -> return next.end
+            OwnerStep.Drain -> {
+                drain = DrainWrite.Written
+                when (val refused = wire.drain()) {
+                    WireWrite.Taken -> Unit
+                    is WireWrite.Refused -> settle(refused.end)
+                }
+            }
+        }
+    }
+}
+
+private enum class DrainWrite { Owed, Written }
+
+private sealed interface OwnerStep {
+    data object Drain : OwnerStep
+
+    class End(
+        val end: WebTransportSessionEnd,
+    ) : OwnerStep
+}
