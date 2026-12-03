@@ -12,8 +12,10 @@ import com.ditchoom.socket.quic.StreamSend
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.stream.SendRefusal
 import com.ditchoom.socket.quic.core.stream.WriteEnd
+import com.ditchoom.socket.quic.core.udp.HeapInto
 import com.ditchoom.socket.quic.core.udp.NativeBytes
 import com.ditchoom.socket.quic.core.udp.ReadAddress
+import com.ditchoom.socket.quic.core.udp.heapIntoOf
 import kotlinx.coroutines.CancellableContinuation
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -67,9 +69,11 @@ internal val OUTBOX_ROOM_NOW = OutboxReadiness.Now(StreamRoom.Room)
 internal sealed interface OutboxRing {
     data object None : OutboxRing
 
+    /** [into] is how the one sender copies a caller's heap bytes into the ring. */
     class Held(
         val buffer: PlatformBuffer,
         val address: Long,
+        val into: HeapInto,
     ) : OutboxRing
 }
 
@@ -81,21 +85,23 @@ internal fun OutboxRing.Held.copyIn(
 ) {
     val at = (queued % OUTBOX_CAPACITY).toInt()
     val first = minOf(taking, OUTBOX_CAPACITY - at)
-    copyIntoRing(bytes, address, at, first)
-    if (taking > first) copyIntoRing(bytes, address, 0, taking - first)
+    copyIntoRing(bytes, address, at, first, into)
+    if (taking > first) copyIntoRing(bytes, address, 0, taking - first, into)
 }
 
 /**
- * Copies [length] bytes of [from] to the ring memory at [address] + [at], moving [from]'s position once, past them.
- * [from]'s limit is never written, so one buffer may be read by other threads while it is copied.
+ * Copies [length] bytes of [from] to the ring memory at [address] + [at], moving [from]'s position once, past them; [into]
+ * is the ring's own, used by its one sender. [from]'s limit is never written, so one buffer may be read by other threads
+ * while it is copied.
  */
 internal fun copyIntoRing(
     from: ReadBuffer,
     address: Long,
     at: Int,
     length: Int,
+    into: HeapInto,
 ) {
-    NativeBytes.copyBuffer(from, length, address + at)
+    NativeBytes.copyBuffer(from, length, address + at, into)
     from.position(from.position() + length)
 }
 
@@ -145,7 +151,7 @@ internal fun ringOf(
                 raise(Raised.FactoryNotNative(buffer), QuicCloseCircumstance.Ended)
             }
         }
-    return OutboxRing.Held(buffer, address)
+    return OutboxRing.Held(buffer, address, heapIntoOf(buffer, address))
 }
 
 /** The sender's queue memory, made on its first use. */
