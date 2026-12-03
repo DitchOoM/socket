@@ -160,6 +160,20 @@ class WebTransportSessionStreamsTests {
         }
 
     @Test
+    fun aWriteAfterThisSideFinishedAnswersFinishedAndTheSessionLivesOn() =
+        recordedTest {
+            val core = (testSessions().admit(QuicStreamId(0)) as SessionAdmit.Admitted).session
+            val session = open(core)
+            session.control.await()
+            val send = FakeSend(3, ConnectStreamPeer()).apply { refuseWith = StreamWrite.NotWritten.Finished }
+            val adopted = (core.streams.adopt(RawStream.SendOnly(send)) as StreamAdoption.Adopted).stream
+
+            assertEquals(WebTransportWrite.Finished, WebTransportSendStream(send, adopted).write(buffer(1)))
+            assertIs<SessionState.Open>(core.state())
+            session.connect.fin()
+        }
+
+    @Test
     fun handleStreamsAnswersOnceTheSessionEndedAndEveryHandlerReturned() =
         recordedTest {
             val rig = serverRig()

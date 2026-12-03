@@ -288,6 +288,7 @@ internal class FakeSend(
             is StreamWrite.NotWritten.PeerStopped -> StreamSend.NotSent.PeerStopped(taken.code)
             is StreamWrite.NotWritten.ConnectionEnded -> StreamSend.NotSent.ConnectionEnded(taken.end)
             is StreamWrite.NotWritten.DeadlinePassed -> StreamSend.NotSent.Finished
+            StreamWrite.NotWritten.Finished -> StreamSend.NotSent.Finished
         }
 
     override fun tryFinish(): StreamSend = throw UnsupportedOperationException("HTTP/3 writes")

@@ -121,6 +121,8 @@ internal class ControlWire(
 
     private fun endOf(refused: StreamWrite.NotWritten): WebTransportSessionEnd =
         when (refused) {
+            // Our FIN already went: this side closed the session cleanly.
+            StreamWrite.NotWritten.Finished -> WebTransportSessionEnd.ByLocal(WebTransportClose.Clean)
             is StreamWrite.NotWritten.PeerStopped -> WebTransportSessionEnd.AbortedByPeer(refused.code)
             is StreamWrite.NotWritten.ConnectionEnded -> WebTransportSessionEnd.ConnectionEnded(refused.end)
             is StreamWrite.NotWritten.DeadlinePassed ->

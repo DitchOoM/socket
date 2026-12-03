@@ -150,6 +150,7 @@ internal class WebTransportSendStream(
             is SessionState.Ended -> WebTransportWrite.SessionEnded(now.end)
             SessionState.Pending, SessionState.NotEstablished, SessionState.Open, is SessionState.Draining ->
                 when (written) {
+                    StreamWrite.NotWritten.Finished -> WebTransportWrite.Finished
                     is StreamWrite.NotWritten.PeerStopped ->
                         WebTransportWrite.PeerStopped(WebTransportWire.decodeStreamCode(written.code.value))
                     is StreamWrite.NotWritten.ConnectionEnded ->

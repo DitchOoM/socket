@@ -13,6 +13,9 @@ internal sealed interface WebTransportWrite {
 
     sealed interface NotWritten : WebTransportWrite
 
+    /** This side already finished the direction; nothing more is sent. */
+    data object Finished : NotWritten
+
     /** The peer asked this side to stop sending, with [code] (STOP_SENDING). */
     data class PeerStopped(
         val code: WebTransportStreamCode,
