@@ -1727,7 +1727,6 @@ public final class com/ditchoom/socket/quic/QuicDatagramDrops {
 
 public abstract interface class com/ditchoom/socket/quic/QuicDatagramSender {
 	public abstract fun send (Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/socket/quic/DatagramSend;
-	public abstract fun send (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/socket/quic/DatagramSend;
 }
 
 public abstract interface class com/ditchoom/socket/quic/QuicDatagrams : com/ditchoom/socket/quic/QuicDatagramSender {

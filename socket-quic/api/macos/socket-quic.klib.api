@@ -163,7 +163,6 @@ abstract interface com.ditchoom.socket.quic/QuicDatagramBatch { // com.ditchoom.
 
 abstract interface com.ditchoom.socket.quic/QuicDatagramSender { // com.ditchoom.socket.quic/QuicDatagramSender|null[0]
     abstract fun send(com.ditchoom.buffer/ReadBuffer): com.ditchoom.socket.quic/DatagramSend // com.ditchoom.socket.quic/QuicDatagramSender.send|send(com.ditchoom.buffer.ReadBuffer){}[0]
-    abstract fun send(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer/ReadBuffer): com.ditchoom.socket.quic/DatagramSend // com.ditchoom.socket.quic/QuicDatagramSender.send|send(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.ReadBuffer){}[0]
 }
 
 abstract interface com.ditchoom.socket.quic/QuicDatagrams : com.ditchoom.socket.quic/QuicDatagramSender { // com.ditchoom.socket.quic/QuicDatagrams|null[0]

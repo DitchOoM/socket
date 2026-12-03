@@ -112,15 +112,6 @@ sealed interface StandbyLinkChange {
 interface QuicDatagramSender {
     /** Queues [payload]'s remaining bytes as one datagram; [payload] is the caller's again, unmoved, when this returns. */
     fun send(payload: ReadBuffer): DatagramSend
-
-    /**
-     * Queues [prefix]'s remaining bytes then [payload]'s as one datagram, joined in the one copy into the queue; a
-     * [DatagramSend.NotSent.TooLarge] reports the room left for [payload].
-     */
-    fun send(
-        prefix: ReadBuffer,
-        payload: ReadBuffer,
-    ): DatagramSend
 }
 
 /**
