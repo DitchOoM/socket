@@ -95,25 +95,20 @@ runs:
       run: |
         set -euo pipefail
         manifest=".github/apt-packages.txt"
-        # Package versions are pinned by the runner image, not by us, so the image version belongs
-        # in the key: without it a cache warmed on an older image hands back .debs (and, since -v2,
-        # a package index) that describe a state apt won't just re-download — it'll REFUSE to trust,
-        # or resolve incorrectly. A silent, permanent ~100% miss is safe; a silent mismatch is not.
-        image="${ImageVersion:-unknown}"
+        # An entry is one Ubuntu release on one architecture: its .debs and the package index they were
+        # downloaded against, both from the same nightly warm. The runner IMAGE is not in the key: GitHub
+        # rolls a new image out over days, the warmer and the PR lanes land on different ones, and an
+        # image-keyed entry misses every lane for as long as a rollout lasts. An entry from the same
+        # release serves any of its images: the --no-download install below either resolves against it
+        # or fails over to a fresh index. The release IS in the key: a 24.04 .deb is no use on 26.04.
+        # The date suffix makes each night's warm a new entry; readers take the newest by prefix.
         arch="$(dpkg --print-architecture)"
+        release="$(. /etc/os-release && echo "${VERSION_CODENAME:?no VERSION_CODENAME in /etc/os-release}")"
         manifest_hash="$(sha256sum "$manifest" | cut -c1-16)"
-        # -v2: the cached entry's SHAPE changed (it now also holds a staged copy of
-        # /var/lib/apt/lists under "lists/", not just *.deb files at the top level) — bump the
-        # suffix so a -v1 entry from before this change is never misread as containing lists it
-        # does not have.
-        echo "value=apt-debs-${arch}-${image}-${manifest_hash}-v2" >>"$GITHUB_OUTPUT"
-        # Any image's entry, newest first. GitHub rolls a new runner image out over days, so the
-        # nightly warmer and a PR job routinely land on different images (2026-10-01: the warmer
-        # wrote 20260920.314.1 every night while PR lanes ran 20260927.320.1, and every lane missed).
-        # A fallback hit contributes its .debs ONLY: apt checks each against the fresh index's hash
-        # and re-downloads whatever changed, so an older image's .deb can cost a download but can
-        # never be installed wrongly. Its index is never seeded — that is the half that can mislead.
-        echo "fallback=apt-debs-${arch}-" >>"$GITHUB_OUTPUT"
+        prefix="apt-debs-v3-${arch}-${release}-${manifest_hash}."
+        echo "value=${prefix}$(date -u +%Y%m%d)" >>"$GITHUB_OUTPUT"
+        echo "prefix=${prefix}" >>"$GITHUB_OUTPUT"
+        echo "family=${arch}-${release}" >>"$GITHUB_OUTPUT"
         echo "staging=${RUNNER_TEMP}/apt-deb-cache" >>"$GITHUB_OUTPUT"
 
     # Restore-only for every caller but the warmer. This follows the single-writer discipline the
@@ -130,9 +125,9 @@ runs:
       with:
         path: ${{ steps.key.outputs.staging }}
         key: ${{ steps.key.outputs.value }}
-        # The writer restores its exact key only: what it stages is tomorrow's cache, and an older
-        # image's .debs seeded into it would be carried forward forever.
-        restore-keys: ${{ inputs.save != 'true' && steps.key.outputs.fallback || '' }}
+        # The writer restores tonight's key only: what it stages is tomorrow's cache, and an older
+        # night's .debs seeded into it would be carried forward forever.
+        restore-keys: ${{ inputs.save != 'true' && steps.key.outputs.prefix || '' }}
 
     - name: Seed apt's archive + package index from the cache
       id: seed
@@ -140,25 +135,31 @@ runs:
       run: |
         set -euo pipefail
         staging="${{ steps.key.outputs.staging }}"
+        matched="${{ steps.restore.outputs.cache-matched-key }}"
         debs_present="false"
         lists_present="false"
 
-        if [ -d "$staging" ] && compgen -G "$staging/*.deb" >/dev/null; then
+        if [ -n "$matched" ] && compgen -G "$staging/*.deb" >/dev/null; then
           n=$(find "$staging" -maxdepth 1 -name '*.deb' | wc -l | tr -d ' ')
           mb=$(du -sm "$staging" | cut -f1)
-          if [ "${{ steps.restore.outputs.cache-hit }}" = "true" ]; then
-            echo "::notice::apt .deb cache HIT — pre-seeding ${n} packages (${mb} MB), mirror not needed for these"
-          else
-            echo "::notice::apt .deb cache FALLBACK HIT from '${{ steps.restore.outputs.cache-matched-key }}' (another runner image) — pre-seeding ${n} packages (${mb} MB); a fresh index decides which of them still match"
-          fi
+          echo "apt .deb cache HIT from '${matched}' — pre-seeding ${n} packages (${mb} MB), mirror not needed for these"
           sudo cp "$staging"/*.deb /var/cache/apt/archives/
           debs_present="true"
         else
-          echo "::warning::apt .deb cache MISS for '${{ inputs.purpose }}' — downloading from the mirror."
-          echo "A miss is safe but slow, and is the condition in which #368 deletes a job."
-          echo "Expected key: ${{ steps.key.outputs.value }}"
-          echo "If this misses on every run, the nightly warmer (native-deps-freshness.yaml) is"
-          echo "not writing — check that job before assuming the mirror is at fault."
+          # The releases and architectures native-deps-freshness.yaml warms. Anywhere else a miss is the
+          # design, not a broken warmer, and says so without a warning.
+          case "${{ steps.key.outputs.family }}" in
+            amd64-noble | amd64-resolute)
+              echo "::warning::apt .deb cache MISS for '${{ inputs.purpose }}' — downloading from the mirror."
+              echo "A miss is safe but slow, and is the condition in which #368 deletes a job."
+              echo "Expected an entry under: ${{ steps.key.outputs.prefix }}*"
+              echo "If this misses on every run, the nightly warmer (native-deps-freshness.yaml) is"
+              echo "not writing — check that job before assuming the mirror is at fault."
+              ;;
+            *)
+              echo "No nightly warmer covers ${{ steps.key.outputs.family }}; '${{ inputs.purpose }}' downloads from the mirror."
+              ;;
+          esac
         fi
 
         # The package-index half of the cache, added -v2 (2026-08-18: apt-safe-update's own
@@ -179,11 +180,11 @@ runs:
         if [ "${{ inputs.save }}" = "true" ]; then
           echo "::notice::writer run — a fresh apt-get update follows in the next step; not seeding the cached index onto itself (see comment above)."
           lists_present="true"
-        elif [ "${{ steps.restore.outputs.cache-hit }}" != "true" ]; then
-          echo "::notice::apt package-index not seeded for '${{ inputs.purpose }}' — the cache entry is another runner image's; a fresh index will be fetched in the next step."
+        elif [ -z "$matched" ]; then
+          echo "No cached package index for '${{ inputs.purpose }}'; a fresh index will be fetched in the next step."
         elif [ -d "$staging/lists" ] && compgen -G "$staging/lists/*" >/dev/null; then
           n=$(find "$staging/lists" -maxdepth 1 -type f | wc -l | tr -d ' ')
-          echo "::notice::apt package-index cache HIT — pre-seeding ${n} index files, no 'apt-get update' needed for the install below"
+          echo "apt package-index cache HIT — pre-seeding ${n} index files, no 'apt-get update' needed for the install below"
           # No --delete: the destination is the LIVE system's /var/lib/apt/lists, not a scratch
           # dir, and apt maintains files there (partial/, lock) this composite never copied into
           # the cache in the first place — leave whatever's already on disk alone, only add to it.
@@ -285,8 +286,9 @@ runs:
         if [ "${{ steps.fast-install.outcome }}" = "failure" ]; then
           echo "::warning::--no-download install failed despite a full cache hit for '${{ inputs.purpose }}'."
           echo "Likely cause: a package (or a transitive dependency of one) that .github/apt-packages.txt"
-          echo "does not list, so the nightly warmer never downloaded it. Falling back to a networked,"
-          echo "budgeted install after refreshing the package index."
+          echo "does not list, so the nightly warmer never downloaded it; or a runner image whose installed"
+          echo "packages are newer than the cached index. Falling back to a networked, budgeted install"
+          echo "after refreshing the package index."
         fi
 
         # NOTE: `timeout --foreground`, not a bare `timeout`. Composite-action steps do not support
