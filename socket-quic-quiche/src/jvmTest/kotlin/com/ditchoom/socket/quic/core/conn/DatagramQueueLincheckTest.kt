@@ -172,7 +172,7 @@ class DatagramQueueLincheckTest {
         buffer.writeShort(sender.toShort())
         buffer.writeShort(n.toShort())
         buffer.position(0)
-        when (queue.offer(buffer, 0, buffer, 4)) {
+        when (queue.offer(buffer, 4)) {
             is Offered.Queued -> {
                 queued.incrementAndGet()
                 if (queue === evicting) evictedBy.incrementAndGet()
@@ -180,7 +180,7 @@ class DatagramQueueLincheckTest {
                 if (queue.wantsFeed() == Feed.Hand && handed[at].incrementAndGet() - ran[at].get() > 1) violations.incrementAndGet()
             }
             is Offered.Full, is Offered.Contended, is QueueLife.Closed -> Unit
-            is Offered.NoMemory -> violations.incrementAndGet()
+            is Offered.NoMemory, is Offered.TooLarge -> violations.incrementAndGet()
         }
         checkSize(queue)
     }

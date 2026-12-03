@@ -28,7 +28,7 @@ class DatagramQueueCloseMemoryTests {
         val counts = ConnCounts()
         val queue = DatagramQueue(BOUND, Overflow.RefuseNew, factory, VirtualClock(), counts)
         val small = datagram(SMALL)
-        repeat(2) { assertEquals(Offered.Queued, queue.offer(small, 0, small, SMALL)) }
+        repeat(2) { assertEquals(Offered.Queued, queue.offer(small, SMALL)) }
         repeat(2) {
             val slot = queue.take() as DatagramSlot
             queue.done(slot)
@@ -38,7 +38,7 @@ class DatagramQueueCloseMemoryTests {
         factory.blockNextAllocation()
         val size = factory.made.maxOf { it.capacity } + 1
         val large = datagram(size)
-        val offer = thread { queue.offer(large, 0, large, size) }
+        val offer = thread { queue.offer(large, size) }
         assertTrue(factory.allocating.await(WAIT_SECONDS, TimeUnit.SECONDS), "the offer is inside, making its memory")
         val loop =
             thread(start = false) {

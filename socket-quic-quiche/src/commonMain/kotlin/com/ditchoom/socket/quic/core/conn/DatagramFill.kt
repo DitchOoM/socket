@@ -1,9 +1,14 @@
 package com.ditchoom.socket.quic.core.conn
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.NativeMemoryAccess
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.socket.quic.core.time.LoopClock
+import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.codec.EncodeContext
+import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.socket.quic.core.udp.MadeMemory
+import com.ditchoom.socket.quic.core.udp.NativeBytes
+import com.ditchoom.socket.quic.core.udp.PastEndWriter
 import com.ditchoom.socket.quic.core.udp.heapIntoOf
 import com.ditchoom.socket.quic.core.udp.nativeBytes
 
@@ -13,6 +18,26 @@ internal sealed interface Readied {
     class Failed(
         val failure: Throwable,
     ) : Readied
+}
+
+/**
+ * A [PastEndWriter] over one slot's memory, made with it and used only by the slot's holder. Its address is the memory's
+ * and its native size the room of the value being written, so a copy by address never passes the room.
+ */
+internal class SlotWriter private constructor(
+    private val writer: PastEndWriter,
+    override val nativeAddress: Long,
+) : WriteBuffer by writer,
+    NativeMemoryAccess {
+    constructor(memory: NativeBytes) : this(PastEndWriter(memory.owner, memory.capacity), memory.address)
+
+    override val nativeSize: Long get() = writer.room().toLong()
+
+    /** Starts the next value, which may take [room] bytes, at most the memory's capacity. */
+    fun restart(room: Int) = writer.restart(room)
+
+    /** The bytes the value needs, as [PastEndWriter.needed] counts them. */
+    fun needed(): Int = writer.needed()
 }
 
 /**
@@ -29,26 +54,39 @@ internal fun DatagramSlot.ready(
         is MadeMemory.Failed -> Readied.Failed(made.failure)
         is MadeMemory.Made -> {
             if (held is SlotMemory.Made) held.bytes.free()
-            SlotMemory.Made(made.bytes, heapIntoOf(made.bytes.owner, made.bytes.address)).also { holds(it) }
+            val bytes = made.bytes
+            SlotMemory.Made(bytes, heapIntoOf(bytes.owner, bytes.address), SlotWriter(bytes)).also { holds(it) }
         }
     }
 }
 
 /**
- * The holder of this slot copies the [prefixLength] remaining bytes of [prefix] and then the [length] remaining bytes of
- * [payload] into its [memory], which [ready] made, stamped with [clock]'s time. Neither buffer is ever written, so one
- * prefix or payload may be sent by several threads at once.
+ * The holder of a slot copies the [length] remaining bytes of [payload] into its [memory], which [ready] made, and
+ * answers [length]. [payload] is never written, so one payload may be sent by several threads at once.
  */
-internal fun DatagramSlot.fill(
+internal fun copied(
     memory: SlotMemory.Made,
-    clock: LoopClock,
-    prefix: ReadBuffer,
-    prefixLength: Int,
     payload: ReadBuffer,
     length: Int,
-) {
-    val bytes = memory.bytes
-    if (prefixLength > 0) bytes.copyIn(prefix, prefixLength, memory.into)
-    if (length > 0) bytes.copyIn(payload, length, memory.into, prefixLength)
-    carries(prefixLength + length, clock.now())
+): Int {
+    if (length > 0) memory.bytes.copyIn(payload, length, memory.into)
+    return length
+}
+
+/**
+ * The holder of a slot encodes [value] with [encoder] into its [memory], which [ready] made for [room] bytes. Within
+ * [room] it answers the datagram's length, where the encoder left the position; past it, the bytes the value needs,
+ * none of them kept beyond [room]. [value] is only read; what [encoder] throws leaves unchanged.
+ */
+internal fun <T> encoded(
+    memory: SlotMemory.Made,
+    value: T,
+    encoder: Encoder<T>,
+    room: Int,
+): Int {
+    val writer = memory.writer
+    writer.restart(room)
+    encoder.encode(writer, value, EncodeContext.Empty)
+    val needed = writer.needed()
+    return if (needed > room) needed else writer.position()
 }

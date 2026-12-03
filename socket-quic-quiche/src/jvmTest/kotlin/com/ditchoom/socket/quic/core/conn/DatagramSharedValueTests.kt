@@ -8,6 +8,7 @@ import com.ditchoom.buffer.UnsafeMemory
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.managedMemoryAccess
 import com.ditchoom.buffer.nativeMemoryAccess
+import com.ditchoom.socket.quic.Bytes
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.observe.ConnCounts
 import com.ditchoom.socket.quic.core.testing.VirtualClock
@@ -25,35 +26,33 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * One prefix buffer without an address, shared by two senders of a datagram queue, as a WebTransport session shares its
- * encoded quarter stream id: each datagram carries the whole prefix, and the prefix is never written. The interleaving is
- * forced, not hoped for: the first sender's copy stops at the first moment the prefix stands moved, and the second
- * sender's whole offer runs there; a copy that never moves the prefix lets the second run after the first.
+ * One value, a buffer without an address, sent by two senders of a datagram queue, each encoding it with [Bytes] into a
+ * slot of its own: each datagram carries the whole value, and the value is never written. The interleaving is forced,
+ * not hoped for: the first sender's encode stops at the first moment the value stands moved, and the second sender's
+ * whole offer runs there; an encode that never moves the value lets the second run after the first.
  */
-class DatagramSharedSourceTests {
+class DatagramSharedValueTests {
     @Test
-    fun aSharedPrefixWithNeitherAddressNorArrayIsCopiedWholeIntoEachDatagram() = race(::Gated)
+    fun aSharedValueWithNeitherAddressNorArrayIsEncodedWholeIntoEachDatagram() = race(::Gated)
 
     @Test
-    fun aSharedPrefixOverAHeapArrayIsCopiedWholeIntoEachDatagram() = race(::GatedArray)
+    fun aSharedValueOverAHeapArrayIsEncodedWholeIntoEachDatagram() = race(::GatedArray)
 
     private fun race(gate: (PlatformBuffer, Pause) -> Gated) {
         val pause = Pause()
-        val prefix = gate(heap(PREFIX), pause)
-        assertNull(prefix.nativeMemoryAccess, "the prefix takes the copy path for a buffer without an address")
+        val value = gate(heap(VALUE), pause)
+        assertNull(value.nativeMemoryAccess, "the value is encoded through the buffer, having no address")
         val queue = DatagramQueue(DEPTH, Overflow.RefuseNew, BufferFactory.network(), VirtualClock(), ConnCounts())
-        val first = heap(FIRST)
-        val second = heap(SECOND)
         val failure = AtomicReference<Throwable>()
         val firstDone = CountDownLatch(1)
         val a =
             thread(name = "sender-a") {
                 try {
-                    assertEquals(Offered.Queued, queue.offer(prefix, PREFIX.size, first, FIRST.size))
+                    assertEquals(Offered.Queued, queue.offer(value, Bytes, ROOM))
                 } catch (t: Throwable) {
                     failure.compareAndSet(null, t)
                 } finally {
-                    // The prefix was never moved: the second sender goes after the first.
+                    // The value was never moved: the second sender goes after the first.
                     pause.release()
                     firstDone.countDown()
                 }
@@ -61,8 +60,8 @@ class DatagramSharedSourceTests {
         val b =
             thread(name = "sender-b") {
                 try {
-                    assertTrue(pause.awaitMoved(), "the first sender neither moved the prefix nor finished")
-                    assertEquals(Offered.Queued, queue.offer(prefix, PREFIX.size, second, SECOND.size))
+                    assertTrue(pause.awaitMoved(), "the first sender neither moved the value nor finished")
+                    assertEquals(Offered.Queued, queue.offer(value, Bytes, ROOM))
                 } catch (t: Throwable) {
                     failure.compareAndSet(null, t)
                 } finally {
@@ -74,13 +73,13 @@ class DatagramSharedSourceTests {
         failure.get()?.let { throw AssertionError("a sender failed", it) }
         val carried = List(2) { carried(assertIs<DatagramSlot>(queue.take()), queue) }
         assertEquals(
-            setOf((PREFIX + FIRST).toList(), (PREFIX + SECOND).toList()),
-            carried.toSet(),
-            "each datagram carries the whole prefix then its payload; the prefix stopped mid-copy: ${pause.stopped()}",
+            List(2) { VALUE.toList() },
+            carried,
+            "each datagram carries the whole value; the value stopped mid-encode: ${pause.stopped()}",
         )
-        assertEquals(0, prefix.writes.get(), "the shared prefix's position and limit were never written")
-        assertEquals(0, prefix.position())
-        assertEquals(PREFIX.size, prefix.limit())
+        assertEquals(0, value.writes.get(), "the shared value's position and limit were never written")
+        assertEquals(0, value.position())
+        assertEquals(VALUE.size, value.limit())
         queue.close(ConnEnd.Released)
     }
 
@@ -95,7 +94,7 @@ class DatagramSharedSourceTests {
         }
     }
 
-    /** The first sender's stop: held once, at the first moment the prefix stands moved, until the second is done. */
+    /** The first sender's stop: held once, at the first moment the value stands moved, until the second is done. */
     class Pause {
         private val held = AtomicBoolean()
         private val moved = CountDownLatch(1)
@@ -137,7 +136,7 @@ class DatagramSharedSourceTests {
         }
     }
 
-    /** [Gated] over a heap array, which a copy may read directly. */
+    /** [Gated] over a heap array, which an encode may read directly. */
     class GatedArray(
         inner: PlatformBuffer,
         pause: Pause,
@@ -151,10 +150,9 @@ class DatagramSharedSourceTests {
         }
 
     private companion object {
-        val PREFIX = byteArrayOf(0x7f, 0x11, 0x22, 0x33)
-        val FIRST = byteArrayOf(1, 2, 3, 4, 5)
-        val SECOND = byteArrayOf(9, 8, 7, 6, 5, 4)
+        val VALUE = byteArrayOf(0x7f, 0x11, 0x22, 0x33, 1, 2, 3)
         const val DEPTH = 4
+        const val ROOM = 1200
         const val WAIT_SECONDS = 10L
     }
 }

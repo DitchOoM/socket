@@ -1,4 +1,4 @@
-package com.ditchoom.socket.quic.core.edge
+package com.ditchoom.socket.quic.core.udp
 
 import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.Charset
@@ -15,7 +15,7 @@ import com.ditchoom.socket.quic.core.observe.CallerSide
 @CallerSide
 internal class PastEndWriter(
     private val into: PlatformBuffer,
-    private val room: Int,
+    private var room: Int,
 ) : WriteBuffer {
     private var at = 0
     private var reach = 0
@@ -45,6 +45,16 @@ internal class PastEndWriter(
     override fun resetForWrite() {
         at = 0
         reach = 0
+    }
+
+    /** The bytes of [into] the value may take. */
+    fun room(): Int = room
+
+    /** Starts the next value, which may take [room] bytes of [into], at most its capacity. */
+    fun restart(room: Int) {
+        this.room = room
+        into.resetForWrite()
+        resetForWrite()
     }
 
     /** Whether [length] bytes from the position stay within the room; either way the position moves past them. */

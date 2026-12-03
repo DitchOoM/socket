@@ -57,11 +57,11 @@ class WebTransportDatagramSendTests {
         val send = demux.registerQueued(session(0))
         assertSame(MaxPayload.Unknown, send.maxPayload())
         datagrams.nextSend = DatagramSend.NotSent.TooLarge(1100, 1200)
-        assertEquals(WebTransportDatagramSend.TooLarge(1100), send.send(payload(1)))
-        assertEquals(MaxPayload.Known(1100), send.maxPayload())
+        assertEquals(WebTransportDatagramSend.TooLarge(1099), send.send(payload(1)), "the datagram's room less the one-byte id")
+        assertEquals(MaxPayload.Known(1099), send.maxPayload())
         datagrams.nextSend = DatagramSend.NotSent.TooLarge(1000, 1200) // the path MTU moved
         send.send(payload(1))
-        assertEquals(MaxPayload.Known(1000), send.maxPayload())
+        assertEquals(MaxPayload.Known(999), send.maxPayload())
     }
 
     @Test

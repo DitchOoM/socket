@@ -2,9 +2,15 @@ package com.ditchoom.socket.quic.core.conn
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.UnsafeMemory
+import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.codec.EncodeContext
+import com.ditchoom.buffer.codec.Encoder
+import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
+import com.ditchoom.socket.quic.Bytes
 import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.QuicheConn
 import com.ditchoom.socket.quic.StubQuicheApi
@@ -23,7 +29,9 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.yield
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /**
@@ -88,7 +96,7 @@ class DatagramSendQueueTests {
     /** Offers a datagram of [bytes], one byte each. */
     private fun DatagramSender.offer(vararg bytes: Int): Offered {
         val buffer = bufferOf(*bytes)
-        return queue.offer(buffer, 0, buffer, bytes.size).also { buffer.freeIfNeeded() }
+        return queue.offer(buffer, bytes.size).also { buffer.freeIfNeeded() }
     }
 
     private fun firstBytes(): List<Int> = quiche.taken.map { it.first() }
@@ -182,14 +190,71 @@ class DatagramSendQueueTests {
     }
 
     @Test
-    fun aPrefixAndAPayloadGoAsOneDatagramPrefixFirst() {
+    fun aValueIsEncodedStraightIntoItsSlotAndAHeapPayloadIsLeftUnmoved() {
         val sender = sender(depth = 2)
-        val prefix = bufferOf(0x40, 0x01)
         val payload = heapBufferOf(7, 8, 9)
-        assertEquals(Offered.Queued, sender.queue.offer(prefix, 2, payload, 3))
+        assertEquals(Offered.Queued, sender.queue.offer(payload, Prefixed(0x40), MAX))
         assertEquals(0, payload.position(), "the payload is the caller's again, unmoved")
         sender.feed(clock.now())
-        assertEquals(listOf(listOf(0x40, 0x01, 7, 8, 9)), quiche.taken)
+        assertEquals(listOf(listOf(0x40, 7, 8, 9)), quiche.taken)
+    }
+
+    @Test
+    fun aValuePastTheRoomIsTooLargeAfterItsEncodeAndEvictsNothing() {
+        val sender = sender(depth = 2, overflow = Overflow.EvictOldest)
+        repeat(2) { sender.offer(it) }
+        val payload = heapBufferOf(*IntArray(MAX))
+        val refused = assertIs<Offered.TooLarge>(sender.queue.offer(payload, Prefixed(0x40), MAX))
+        assertEquals(MAX + 1, refused.needed, "the count the encode reached past the room")
+        assertEquals(0L, counts.datagramsEvicted, "nothing is evicted for a datagram that is not queued")
+        assertEquals(2, sender.queue.size())
+        sender.feed(clock.now())
+        assertEquals(listOf(0, 1), firstBytes())
+    }
+
+    @Test
+    fun anEncodersFailureIsRethrownWithItsSlotBackAndNothingQueued() {
+        val sender = sender(depth = 1)
+        val failure = IllegalStateException("the encoder fails")
+        val thrown = assertFailsWith<IllegalStateException> { sender.queue.offer(Unit, Throwing(failure), MAX) }
+        assertSame(failure, thrown, "rethrown unchanged")
+        assertEquals(0, sender.queue.size())
+        assertEquals(Offered.Queued, sender.offer(5), "the queue's one place is free")
+        sender.feed(clock.now())
+        assertEquals(listOf(5), firstBytes())
+    }
+
+    /** [prefix], then a payload's remaining bytes, with neither size stated. */
+    private class Prefixed(
+        private val prefix: Int,
+    ) : Encoder<ReadBuffer> {
+        override fun encode(
+            buffer: WriteBuffer,
+            value: ReadBuffer,
+            context: EncodeContext,
+        ) {
+            buffer.writeByte(prefix.toByte())
+            Bytes.encode(buffer, value, context)
+        }
+
+        override fun wireSize(
+            value: ReadBuffer,
+            context: EncodeContext,
+        ): WireSize = WireSize.BackPatch
+    }
+
+    /** Writes a byte, then throws [failure]. */
+    private class Throwing(
+        private val failure: Exception,
+    ) : Encoder<Unit> {
+        override fun encode(
+            buffer: WriteBuffer,
+            value: Unit,
+            context: EncodeContext,
+        ) {
+            buffer.writeByte(1)
+            throw failure
+        }
     }
 
     @Test

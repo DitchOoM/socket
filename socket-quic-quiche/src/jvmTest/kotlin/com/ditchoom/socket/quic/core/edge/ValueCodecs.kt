@@ -74,9 +74,10 @@ internal class Filler(
     ): WireSize = wire
 }
 
-/** An encoder that throws [failure], its own, after writing one byte. */
+/** An encoder that throws [failure], its own, after writing one byte; its size is [wire]. */
 internal class Refusing(
     private val failure: Exception,
+    private val wire: WireSize = WireSize.BackPatch,
 ) : Encoder<Unit> {
     override fun encode(
         buffer: WriteBuffer,
@@ -86,4 +87,9 @@ internal class Refusing(
         buffer.writeByte(1)
         throw failure
     }
+
+    override fun wireSize(
+        value: Unit,
+        context: EncodeContext,
+    ): WireSize = wire
 }

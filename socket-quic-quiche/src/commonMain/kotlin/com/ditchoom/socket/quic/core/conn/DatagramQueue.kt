@@ -4,6 +4,7 @@ package com.ditchoom.socket.quic.core.conn
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.observe.ConnCounts
 import com.ditchoom.socket.quic.core.observe.Queue
@@ -14,60 +15,15 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.concurrent.atomics.decrementAndFetch
 import kotlin.concurrent.atomics.incrementAndFetch
 
-/** What [DatagramQueue.offer] did with a datagram; a closed queue answers with its [QueueLife.Closed]. */
-internal sealed interface Offered {
-    data object Queued : Offered
-
-    /** Under [Overflow.RefuseNew], the queue is at its bound; nothing was queued. */
-    data object Full : Offered
-
-    /**
-     * Other threads held every place for longer than an offer waits: the bound was taken by offers still being admitted
-     * and none queued could be evicted in time, every slot was held, or the ring's cell was still in a taker's hands.
-     * Nothing was queued; a place this offer had taken is free again.
-     */
-    data object Contended : Offered
-
-    /** The connection's factory failed to make the datagram's memory with [failure]; nothing was queued or evicted. */
-    class NoMemory(
-        val failure: Throwable,
-    ) : Offered
-}
-
-/** Whether the queue takes datagrams, or was closed at the connection's close point with how it ended. */
-internal sealed interface QueueLife {
-    data object Open : QueueLife
-
-    class Closed(
-        val end: ConnEnd,
-    ) : QueueLife,
-        Offered
-}
-
-/** Whether [DatagramQueue.close] closed the queue now, or it was closed already. */
-internal enum class Closing { Now, Already }
-
-/** Whether an offer must hand the connection the queue's feed, or it is handed already. */
-internal enum class Feed { Hand, Handed }
-
-/** The ring and slots of a queue, made when its first datagram is offered. */
-internal sealed interface QueueParts {
-    data object Unmade : QueueParts
-
-    class Made(
-        val ring: DatagramRing,
-        val slots: DatagramSlots,
-    ) : QueueParts
-}
-
 /**
  * A connection's RFC 9221 send queue: any thread offers, and the connection takes from the head. At most [bound]
  * datagrams are held, counted from admission until the connection says they [left] the send path: one taken and at the
  * door, or in quiche's queue, still holds its place. Past the bound a new datagram is refused, or under
  * [Overflow.EvictOldest] the oldest queued one is dropped, counted, and its place goes to the new one. Each
- * datagram is copied into a slot borrowed, with its memory made, before it is admitted, so nothing is allocated or
- * evicted for a datagram that cannot be held; the slots and the ring are made at the first offer, so a connection that
- * never sends holds neither. Closed by the connection at its close point; its memory goes once no offer is inside.
+ * datagram is copied or encoded into a slot borrowed, with its memory made, before it is admitted, so nothing is
+ * allocated or evicted for a datagram that cannot be held or is too large; the slots and the ring are made at the
+ * first offer, so a connection that never sends holds neither. Closed by the connection at its close point; its memory
+ * goes once no offer is inside.
  */
 @Queue
 internal class DatagramQueue(
@@ -103,32 +59,45 @@ internal class DatagramQueue(
     fun parts(): QueueParts = parts.load()
 
     /**
-     * Any thread: queues the [prefixLength] remaining bytes of [prefix] then the [length] remaining bytes of [payload]
-     * as one datagram, copied once into a slot.
+     * Any thread: queues the [length] remaining bytes of [payload] as one datagram, copied once into a slot.
      */
     fun offer(
-        prefix: ReadBuffer,
-        prefixLength: Int,
         payload: ReadBuffer,
         length: Int,
-    ): Offered {
+    ): Offered = entered { made -> placed(made, length) { memory -> copied(memory, payload, length) } }
+
+    /**
+     * Any thread: encodes [value] with [encoder] straight into a slot, as one datagram of at most [room] bytes. A value
+     * that needs more is [Offered.TooLarge], found by the encode, and its slot goes back; nothing is evicted for it. What
+     * [encoder] throws is rethrown unchanged, with the slot back.
+     */
+    fun <T> offer(
+        value: T,
+        encoder: Encoder<T>,
+        room: Int,
+    ): Offered = entered { made -> placed(made, room) { memory -> encoded(memory, value, encoder, room) } }
+
+    /** [open] with the queue's parts while the queue is open, counted inside, so its memory stays until the offer leaves. */
+    private inline fun entered(open: (QueueParts.Made) -> Offered): Offered {
         inside.incrementAndFetch()
         try {
             return when (val now = life.load()) {
                 is QueueLife.Closed -> now
-                is QueueLife.Open -> offerOpen(made(), prefix, prefixLength, payload, length)
+                is QueueLife.Open -> open(made())
             }
         } finally {
             leave()
         }
     }
 
-    private fun offerOpen(
+    /**
+     * Borrows a slot with memory for [room] bytes, has [fill] put the datagram there and answer its length, or what it
+     * needs past [room], then admits and publishes it. The slot goes back on every way out but a publish.
+     */
+    private inline fun placed(
         made: QueueParts.Made,
-        prefix: ReadBuffer,
-        prefixLength: Int,
-        payload: ReadBuffer,
-        length: Int,
+        room: Int,
+        fill: (SlotMemory.Made) -> Int,
     ): Offered {
         if (overflow == Overflow.RefuseNew && held.load() >= bound) return Offered.Full
         val slot =
@@ -140,17 +109,19 @@ internal class DatagramQueue(
         var placed = Put.Blocked
         try {
             val memory =
-                when (val readied = slot.ready(factory, prefixLength + length)) {
+                when (val readied = slot.ready(factory, room)) {
                     is SlotMemory.Made -> readied
                     is Readied.Failed -> return Offered.NoMemory(readied.failure)
                 }
+            val length = fill(memory)
+            if (length > room) return Offered.TooLarge(length)
             admission = admit(made)
             when (admission) {
                 Admission.In -> Unit
                 Admission.Out -> return Offered.Full
                 Admission.Contended -> return Offered.Contended
             }
-            slot.fill(memory, clock, prefix, prefixLength, payload, length)
+            slot.carries(length, clock.now())
             placed = made.ring.put(slot)
             return when (placed) {
                 Put.Placed -> Offered.Queued

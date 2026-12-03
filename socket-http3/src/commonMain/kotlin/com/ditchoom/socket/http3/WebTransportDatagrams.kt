@@ -2,12 +2,14 @@
 
 package com.ditchoom.socket.http3
 
-import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.codec.EncodeContext
+import com.ditchoom.buffer.codec.Encoder
+import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.socket.http3.codec.VarIntCodec
+import com.ditchoom.socket.quic.Bytes
 import com.ditchoom.socket.quic.DatagramSend
 import kotlinx.coroutines.CancellationException
 import kotlin.concurrent.atomics.AtomicReference
@@ -65,6 +67,28 @@ internal sealed interface WebTransportDatagramSend {
     ) : NotSent
 }
 
+/** A session's datagram: its Quarter Stream ID, then a payload's remaining bytes, read and never moved. */
+internal class SessionPrefixed(
+    private val quarterId: Long,
+) : Encoder<ReadBuffer> {
+    /** The bytes of the Quarter Stream ID in front of every payload. */
+    val prefixBytes: Int = VarIntCodec.encodedLength(quarterId)
+
+    override fun encode(
+        buffer: WriteBuffer,
+        value: ReadBuffer,
+        context: EncodeContext,
+    ) {
+        VarIntCodec.encode(buffer, quarterId, context)
+        Bytes.encode(buffer, value, context)
+    }
+
+    override fun wireSize(
+        value: ReadBuffer,
+        context: EncodeContext,
+    ): WireSize = WireSize.Exact(prefixBytes + value.remaining())
+}
+
 /** What a queued session's [SessionDatagrams.Queued.receive] answered. */
 internal sealed interface WebTransportDatagramReceive<out R> {
     /** One datagram's payload was read; [value] is what the block made of it. */
@@ -99,30 +123,27 @@ internal sealed class SessionDatagrams(
     /** The session's id on the wire: the CONNECT stream's id. */
     val sessionId: Long get() = core.id.id
 
-    // The Quarter Stream ID, encoded once. The core reads a prefix without moving it, so concurrent senders share it.
-    private val prefix: ReadBuffer =
-        BufferFactory.Default.allocate(VarIntCodec.encodedLength(core.id.id / 4)).also {
-            VarIntCodec.encode(it, core.id.id / 4, EncodeContext.Empty)
-            it.resetForRead()
-        }
+    // Stateless, so concurrent senders share it.
+    private val prefixed = SessionPrefixed(core.id.id / 4)
     private val learned = AtomicReference<MaxPayload>(MaxPayload.Unknown)
 
     /** The largest payload learned so far. */
     fun maxPayload(): MaxPayload = learned.load()
 
-    /** Queues [payload] as one datagram of this session, in the core's one copy, never suspending. */
+    /** Queues [payload] as one datagram of this session, encoded straight into the core's send queue, never suspending. */
     fun send(payload: ReadBuffer): WebTransportDatagramSend {
         when (val now = core.state()) {
             is SessionState.Ended -> return WebTransportDatagramSend.SessionEnded(now.end)
             SessionState.NotEstablished -> return WebTransportDatagramSend.SessionNotEstablished
             SessionState.Pending, SessionState.Open, is SessionState.Draining -> Unit
         }
-        return when (val sent = link.sendDatagram(prefix, payload)) {
+        return when (val sent = link.sendDatagram(payload, prefixed)) {
             DatagramSend.Sent -> WebTransportDatagramSend.Sent
             is DatagramSend.NotSent.QueueFull -> WebTransportDatagramSend.QueueFull(sent)
             is DatagramSend.NotSent.TooLarge -> {
-                learn(sent.maxBytes)
-                WebTransportDatagramSend.TooLarge(sent.maxBytes)
+                val most = maxOf(sent.maxBytes - prefixed.prefixBytes, 0)
+                learn(most)
+                WebTransportDatagramSend.TooLarge(most)
             }
             is DatagramSend.NotSent.Unavailable -> WebTransportDatagramSend.ConnectionUnavailable(sent)
         }

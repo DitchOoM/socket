@@ -30,7 +30,7 @@ internal class FakeDatagrams(
     private var ending: QuicConnectionEnd? = null
     private val queued = mutableListOf<List<Byte>>()
 
-    /** Each datagram a send queued, its prefix then its payload joined, oldest first. */
+    /** Each datagram a send queued, oldest first. */
     val sent: List<List<Byte>> get() = queued.toList()
 
     /** A datagram arrives at the connection: a later receive's block is lent exactly [datagram]. */
@@ -44,14 +44,9 @@ internal class FakeDatagrams(
         inbox.close()
     }
 
-    override fun send(payload: ReadBuffer): DatagramSend = send(EmptyPrefix, payload)
-
-    override fun send(
-        prefix: ReadBuffer,
-        payload: ReadBuffer,
-    ): DatagramSend {
+    override fun send(payload: ReadBuffer): DatagramSend {
         val answer = nextSend
-        if (answer == DatagramSend.Sent) queued.add(bytesOf(prefix) + bytesOf(payload))
+        if (answer == DatagramSend.Sent) queued.add(bytesOf(payload))
         return answer
     }
 
@@ -99,7 +94,6 @@ internal class FakeDatagrams(
     }
 
     private companion object {
-        val EmptyPrefix: ReadBuffer = BufferFactory.Default.allocate(0)
         const val ENCODE_ROOM = 4_096
     }
 }

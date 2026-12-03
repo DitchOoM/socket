@@ -43,10 +43,13 @@ class DatagramQueueConcurrencyTests {
                     val buffer = datagram()
                     start.await()
                     repeat(OFFERS / 10) {
-                        when (queue.offer(buffer, 0, buffer, SIZE)) {
+                        when (queue.offer(buffer, SIZE)) {
                             is Offered.Queued -> queued.incrementAndGet()
                             is Offered.Full -> full.incrementAndGet()
-                            is Offered.Contended, is Offered.NoMemory, is QueueLife.Closed -> error("nothing contends without a taker")
+                            is Offered.Contended, is Offered.NoMemory, is Offered.TooLarge, is QueueLife.Closed ->
+                                error(
+                                    "nothing contends without a taker",
+                                )
                         }
                     }
                 }
@@ -64,13 +67,13 @@ class DatagramQueueConcurrencyTests {
         val counts = ConnCounts()
         val queue = queue(Overflow.EvictOldest, counts)
         val buffer = datagram()
-        repeat(DEPTH) { assertEquals(Offered.Queued, queue.offer(buffer, 0, buffer, SIZE)) }
+        repeat(DEPTH) { assertEquals(Offered.Queued, queue.offer(buffer, SIZE)) }
         val held = assertIs<DatagramSlot>(queue.take())
         assertEquals(DEPTH, queue.size(), "the held one keeps its place: the send path is full")
         val answer = AtomicReference<Offered>()
         val done = CountDownLatch(1)
         thread {
-            answer.set(queue.offer(buffer, 0, buffer, SIZE))
+            answer.set(queue.offer(buffer, SIZE))
             done.countDown()
         }
         assertTrue(done.await(WAIT_SECONDS, TimeUnit.SECONDS), "the offer returned while the oldest was still held")
@@ -91,10 +94,10 @@ class DatagramQueueConcurrencyTests {
                     val buffer = datagram()
                     start.await()
                     repeat(OFFERS) {
-                        when (queue.offer(buffer, 0, buffer, SIZE)) {
+                        when (queue.offer(buffer, SIZE)) {
                             is Offered.Queued -> queued.incrementAndGet()
                             is Offered.Full, is Offered.Contended, is QueueLife.Closed -> Unit
-                            is Offered.NoMemory -> error("network memory is made")
+                            is Offered.NoMemory, is Offered.TooLarge -> error("network memory is made, and every payload fits")
                         }
                     }
                 }
@@ -139,11 +142,14 @@ class DatagramQueueConcurrencyTests {
                     for (n in 0 until OFFERS) {
                         UnsafeMemory.putInt(addressOf(buffer), sender)
                         UnsafeMemory.putInt(addressOf(buffer) + 4, n)
-                        when (queue.offer(buffer, 0, buffer, SIZE)) {
+                        when (queue.offer(buffer, SIZE)) {
                             is Offered.Queued -> queued.incrementAndGet()
                             is Offered.Full -> full.incrementAndGet()
                             is Offered.Contended -> contended.incrementAndGet()
-                            is QueueLife.Closed, is Offered.NoMemory -> error("the queue is open and its memory made")
+                            is QueueLife.Closed, is Offered.NoMemory, is Offered.TooLarge ->
+                                error(
+                                    "the queue is open, its memory made, and every payload fits",
+                                )
                         }
                     }
                 }

@@ -1,11 +1,13 @@
 package com.ditchoom.socket.quic
 
+import com.ditchoom.buffer.NativeMemoryAccess
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.UnsafeMemory
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.codec.WireSize
+import com.ditchoom.buffer.managedMemoryAccess
 import com.ditchoom.buffer.nativeMemoryAccess
 
 /**
@@ -38,7 +40,9 @@ fun QuicSendStream.trySend(
 
 /**
  * Writes [source]'s remaining bytes at this buffer's position and moves only this buffer past them: by address when both
- * have one, else through a view of [source], which leaves [source]'s position and limit as they were.
+ * have one, from [source]'s heap array when it has one, else through a view of [source], which leaves [source]'s
+ * position and limit as they were. A writer whose limit runs past its memory's [NativeMemoryAccess.nativeSize] (one that
+ * counts what it cannot hold) is moved past bytes its memory cannot take without keeping them.
  */
 internal fun WriteBuffer.writeUnmoved(source: ReadBuffer) {
     val length = source.remaining()
@@ -47,9 +51,14 @@ internal fun WriteBuffer.writeUnmoved(source: ReadBuffer) {
     val to = nativeMemoryAccess
     val at = position()
     if (from != null && to != null && UnsafeMemory.isSupported && limit() - at >= length) {
-        UnsafeMemory.copyMemory(from.nativeAddress + source.position(), to.nativeAddress + at, length.toLong())
+        if (at.toLong() + length <= to.nativeSize) {
+            UnsafeMemory.copyMemory(from.nativeAddress + source.position(), to.nativeAddress + at, length.toLong())
+        }
         position(at + length)
-    } else {
-        write(source.slice())
+        return
+    }
+    when (val heap = source.managedMemoryAccess) {
+        null -> write(source.slice())
+        else -> writeBytes(heap.backingArray, heap.arrayOffset + source.position(), length)
     }
 }
