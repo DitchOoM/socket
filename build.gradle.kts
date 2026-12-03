@@ -946,6 +946,7 @@ tasks.register("checkReleaseVersionSelection") {
     val highestRelease = project.extra["highestRelease"] as (List<String>) -> Any
     doLast {
         val today = listOf("1.0.1", "4.9.0", "4.10.0", "4.30.0", "4.29.5")
+
         fun expect(
             name: String,
             listed: List<String>,
@@ -960,7 +961,9 @@ tasks.register("checkReleaseVersionSelection") {
         expect("versions order numerically, not as text", listOf("4.9.0", "4.10.0", "4.2.11"), "4.10.0")
         expect("garbage entries are skipped", listOf("garbage", "4.1", "4.1.x", "", "4.2.0", "4.3.0-SNAPSHOT", "99999999999.0.0"), "4.2.0")
         val none = runCatching { highestRelease(listOf("5.0.0-alpha01", "junk")) }.exceptionOrNull()
-        check(none != null && none.javaClass.simpleName == "NoReleaseVersionException") { "no release: expected NoReleaseVersionException, got $none" }
+        check(none != null && none.javaClass.simpleName == "NoReleaseVersionException") {
+            "no release: expected NoReleaseVersionException, got $none"
+        }
         println("ok: no release -> ${none!!.message}")
     }
 }
