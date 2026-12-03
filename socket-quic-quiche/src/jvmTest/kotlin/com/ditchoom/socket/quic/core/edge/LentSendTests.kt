@@ -30,7 +30,6 @@ import kotlinx.coroutines.yield
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.AfterTest
 import kotlin.test.Test
-import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
@@ -152,7 +151,7 @@ class LentSendTests {
                         }
                         assertEquals(StreamWrite.Written, stream.send.finish())
                         assertEquals(listOf(1), handed.map { it.frees.get() }.distinct(), "every buffer handed over went back once")
-                        assertContentEquals(expected, echoed.await())
+                        assertSameBytes(expected, echoed.await())
                         client.close()
                     }
                 }
@@ -179,6 +178,19 @@ class LentSendTests {
                 }
             }
         }
+
+    /** A compact verdict: a whole-array message is megabytes, too large for a test report to carry. */
+    private fun assertSameBytes(
+        expected: ByteArray,
+        actual: ByteArray,
+    ) {
+        val same = minOf(expected.size, actual.size)
+        val differing = (0 until same).indexOfFirst { expected[it] != actual[it] }
+        assertTrue(
+            expected.size == actual.size && differing == -1,
+            "expected ${expected.size} B, got ${actual.size} B; the first differing index is ${if (differing == -1) same else differing}",
+        )
+    }
 
     /** Hands over lent buffers until the queue refuses one: the peer reads nothing, so it fills and stays full. */
     private fun fillTheQueue(send: QuicSendStream): LentSend.NotSent {
