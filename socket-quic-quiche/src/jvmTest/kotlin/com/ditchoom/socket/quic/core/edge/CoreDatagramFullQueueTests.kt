@@ -10,6 +10,8 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.quic.DatagramOptions
 import com.ditchoom.socket.quic.DatagramRefusal
 import com.ditchoom.socket.quic.DatagramSend
+import com.ditchoom.socket.quic.DatagramSupport
+import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.QuicDatagramRefused
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.network
@@ -32,9 +34,9 @@ class CoreDatagramFullQueueTests {
         QuicOptions(
             alpnProtocols = listOf("test"),
             verifyPeer = false,
-            idleTimeout = 30.seconds,
+            idleTimeout = IdleTimeout.After(30.seconds),
             enablePmtuDiscovery = false,
-            datagrams = DatagramOptions(sendQueueLen = DEPTH),
+            datagrams = DatagramSupport.Enabled(DatagramOptions(sendQueueLen = DEPTH)),
         )
 
     @Test

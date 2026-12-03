@@ -145,25 +145,24 @@ internal fun QuicOptions.withTraceRing(
     val existing = trace
     val factory: () -> QuicConnectionCapture = {
         val ring = TraceRings.ringFor(role)
-        val inner = existing?.captureFor?.invoke()
-        if (inner == null) {
-            QuicConnectionCapture(ring.sink)
-        } else {
-            inner.copy(
-                sink =
-                    TraceSink { event ->
-                        ring.sink.emit(event)
-                        inner.sink.emit(event)
-                    },
-            )
+        when (existing) {
+            is Tracing.Off -> QuicConnectionCapture(ring.sink)
+            is Tracing.Captured -> {
+                val inner = existing.capture.captureFor()
+                inner.copy(
+                    sink =
+                        TraceSink { event ->
+                            ring.sink.emit(event)
+                            inner.sink.emit(event)
+                        },
+                )
+            }
         }
     }
-    return copy(
-        trace =
-            QuicTraceCapture(
-                factory,
-                existing?.qlog ?: QlogDeclaration.NotBudgeted,
-                existing?.recordNetworkObservations ?: false,
-            ),
-    )
+    val capture =
+        when (existing) {
+            is Tracing.Off -> QuicTraceCapture(factory, QlogDeclaration.NotBudgeted, false)
+            is Tracing.Captured -> QuicTraceCapture(factory, existing.capture.qlog, existing.capture.recordNetworkObservations)
+        }
+    return copy(trace = Tracing.Captured(capture))
 }

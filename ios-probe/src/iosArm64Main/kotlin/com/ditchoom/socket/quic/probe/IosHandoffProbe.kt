@@ -11,6 +11,8 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.NetworkMonitor
 import com.ditchoom.socket.shared
 import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.quic.IdleTimeout
+import com.ditchoom.socket.quic.KeepAlivePolicy
 import com.ditchoom.socket.quic.MigrationPolicy
 import com.ditchoom.socket.quic.QuicCloseReason
 import com.ditchoom.socket.quic.QuicConnect
@@ -20,6 +22,7 @@ import com.ditchoom.socket.quic.QuicPeer
 import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.ScopedRead
 import com.ditchoom.socket.quic.StreamWrite
+import com.ditchoom.socket.quic.Tracing
 import com.ditchoom.socket.quic.closeReason
 import com.ditchoom.socket.quic.connectQuic
 import com.ditchoom.socket.quic.describe
@@ -452,35 +455,37 @@ object IosHandoffProbe {
                 alpnProtocols = listOf("test"),
                 verifyPeer = false,
                 trace =
-                    QuicTraceCapture(
-                        captureFor = {
-                            val connection = traceFiles.next(lane)
-                            // The network the phone is already on, so a fixture cut from this connection
-                            // starts from it rather than from whatever changed later.
-                            osNet.seed(connection.sink)
-                            probe.trace.value = connection.sink
-                            // Tee: the lane's ring keeps the cross-connection tail its watchdog needs, the
-                            // file keeps this connection's own replayable trace. The qlog rides along.
-                            connection.copy(
-                                sink =
-                                    TraceSink { event ->
-                                        probe.ring.emit(event)
-                                        connection.sink.emit(event)
-                                        // The qlog directory reports its own events; a key log has only this one.
-                                        if (event is TraceEvent.TrafficSecretsRefused) emit("TRAFFIC-SECRETS-REFUSED path=${event.path}")
-                                        // The core's own path marks, read as the earlier walks' PATH states.
-                                        if (event is TraceEvent.PathState) probe.pathFeed.value(WalkPath.of(event))
-                                    },
-                            )
-                        },
-                        qlog = QlogDeclaration.NotBudgeted,
-                        // The connectivity stream is half of every migration question — which trigger
-                        // fired, and whether the platform had even noticed the link yet.
-                        recordNetworkObservations = true,
+                    Tracing.Captured(
+                        QuicTraceCapture(
+                            captureFor = {
+                                val connection = traceFiles.next(lane)
+                                // The network the phone is already on, so a fixture cut from this connection
+                                // starts from it rather than from whatever changed later.
+                                osNet.seed(connection.sink)
+                                probe.trace.value = connection.sink
+                                // Tee: the lane's ring keeps the cross-connection tail its watchdog needs, the
+                                // file keeps this connection's own replayable trace. The qlog rides along.
+                                connection.copy(
+                                    sink =
+                                        TraceSink { event ->
+                                            probe.ring.emit(event)
+                                            connection.sink.emit(event)
+                                            // The qlog directory reports its own events; a key log has only this one.
+                                            if (event is TraceEvent.TrafficSecretsRefused) emit("TRAFFIC-SECRETS-REFUSED path=${event.path}")
+                                            // The core's own path marks, read as the earlier walks' PATH states.
+                                            if (event is TraceEvent.PathState) probe.pathFeed.value(WalkPath.of(event))
+                                        },
+                                )
+                            },
+                            qlog = QlogDeclaration.NotBudgeted,
+                            // The connectivity stream is half of every migration question — which trigger
+                            // fired, and whether the platform had even noticed the link yet.
+                            recordNetworkObservations = true,
+                        ),
                     ),
                 // Keepalive keeps an idle connection honest.
-                idleTimeout = IDLE_TIMEOUT,
-                keepAliveInterval = 5.seconds,
+                idleTimeout = IdleTimeout.After(IDLE_TIMEOUT),
+                keepAlive = KeepAlivePolicy.Every(5.seconds),
                 migration = lane.radio.migration,
             )
         val reconnect = ReconnectBackoff(signals, ::now)

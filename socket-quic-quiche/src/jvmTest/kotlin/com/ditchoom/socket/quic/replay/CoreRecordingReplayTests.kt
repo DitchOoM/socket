@@ -15,9 +15,11 @@ import com.ditchoom.socket.quic.QuicheConn
 import com.ditchoom.socket.quic.QuicheRecvInfo
 import com.ditchoom.socket.quic.QuicheSendInfo
 import com.ditchoom.socket.quic.ScopedReadResult
+import com.ditchoom.socket.quic.Tracing
 import com.ditchoom.socket.quic.core.conn.FlightSize
 import com.ditchoom.socket.quic.core.conn.MismatchResponse
 import com.ditchoom.socket.quic.core.demux.ServerConfig
+import com.ditchoom.socket.quic.core.edge.CORE_TEST_IDLE
 import com.ditchoom.socket.quic.core.edge.ConnectDeadline
 import com.ditchoom.socket.quic.core.edge.DatagramSize
 import com.ditchoom.socket.quic.core.edge.TestCertificate
@@ -304,7 +306,7 @@ class CoreRecordingReplayTests {
                 bind = InetSocketAddress("127.0.0.1", 0).toPathKey(),
                 // The replay's modelled server serves the RSA certificate: the recorded flight must have its shape.
                 tls = coreTlsConfig(TestCertificate.Rsa2048),
-                options = coreTestOptions.copy(trace = QuicTraceCapture(TraceSink { serverRecording += it })),
+                options = coreTestOptions.copy(trace = Tracing.Captured(QuicTraceCapture(TraceSink { serverRecording += it }))),
                 factory = BufferFactory.Default,
                 api = loadQuicheApi(),
                 readPolicy = ReadPolicy.Bounded(10.seconds),
@@ -333,7 +335,7 @@ class CoreRecordingReplayTests {
                     host = "127.0.0.1",
                     port = server.port,
                     serverName = "localhost",
-                    options = coreTestOptions.copy(trace = QuicTraceCapture(TraceSink { clientRecording += it })),
+                    options = coreTestOptions.copy(trace = Tracing.Captured(QuicTraceCapture(TraceSink { clientRecording += it }))),
                     factory = BufferFactory.Default,
                     api =
                         when (host) {
@@ -406,8 +408,8 @@ class CoreRecordingReplayTests {
                 alpn = coreTestOptions.alpnProtocols.single(),
                 ourRecording = client,
                 peerRecording = server,
-                ourTransport = TransportSetup(idleTimeout = coreTestOptions.idleTimeout),
-                peerTransport = TransportSetup(idleTimeout = coreTestOptions.idleTimeout),
+                ourTransport = TransportSetup(idleTimeout = CORE_TEST_IDLE),
+                peerTransport = TransportSetup(idleTimeout = CORE_TEST_IDLE),
                 actions = listOf(writeOf(client)),
                 peerApp = PeerApp.Echoes,
                 ourApp = OurApp.Reads,
@@ -684,8 +686,8 @@ class CoreRecordingReplayTests {
                     name = "core client stalled past its handshake probe (CI job 136431650679)",
                     ours = QuicRole.Client,
                     alpn = coreTestOptions.alpnProtocols.single(),
-                    ourTransport = TransportSetup(idleTimeout = coreTestOptions.idleTimeout),
-                    peerTransport = TransportSetup(idleTimeout = coreTestOptions.idleTimeout),
+                    ourTransport = TransportSetup(idleTimeout = CORE_TEST_IDLE),
+                    peerTransport = TransportSetup(idleTimeout = CORE_TEST_IDLE),
                     peerPackets = PeerPackets.AsQuiche,
                     peerApp = PeerApp.Echoes,
                     ourApp = OurApp.Reads,
@@ -753,8 +755,8 @@ class CoreRecordingReplayTests {
                     name = "core client stalled 60 ms after its payload was lost, its server 1.32 ms to answer",
                     ours = QuicRole.Client,
                     alpn = coreTestOptions.alpnProtocols.single(),
-                    ourTransport = TransportSetup(idleTimeout = coreTestOptions.idleTimeout),
-                    peerTransport = TransportSetup(idleTimeout = coreTestOptions.idleTimeout),
+                    ourTransport = TransportSetup(idleTimeout = CORE_TEST_IDLE),
+                    peerTransport = TransportSetup(idleTimeout = CORE_TEST_IDLE),
                     peerPackets = PeerPackets.AsQuiche,
                     peerApp = PeerApp.Echoes,
                     ourApp = OurApp.Reads,

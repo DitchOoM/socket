@@ -2,6 +2,7 @@
 
 package com.ditchoom.socket.quic.core.edge
 
+import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.QuicheConfig
@@ -39,7 +40,7 @@ class SharedClientConfigTests {
             withCoreEchoServer { server ->
                 repeat(2) {
                     for (seconds in IDLE_SECONDS) {
-                        val options = coreTestOptions.copy(idleTimeout = seconds.seconds)
+                        val options = coreTestOptions.copy(idleTimeout = IdleTimeout.After(seconds.seconds))
                         connectCore(server.port, api = api, options = options).connection.close(QuicError.NoError)
                     }
                 }
@@ -55,7 +56,7 @@ class SharedClientConfigTests {
                 val first = connectCore(server.port, api = api)
                 val firstConfig = api.last.load()
                 for (i in 1..OnSetupLane.CONFIGS_KEPT) {
-                    val options = coreTestOptions.copy(idleTimeout = (FIRST_PUSHING_SECONDS + i).seconds)
+                    val options = coreTestOptions.copy(idleTimeout = IdleTimeout.After((FIRST_PUSHING_SECONDS + i).seconds))
                     connectCore(server.port, api = api, options = options).connection.close(QuicError.NoError)
                 }
                 assertTrue(firstConfig in api.freed.load(), "the first connection's config was freed by newer plans")

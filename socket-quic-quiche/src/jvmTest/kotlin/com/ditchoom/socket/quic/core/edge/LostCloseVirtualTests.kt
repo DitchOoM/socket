@@ -3,6 +3,7 @@ package com.ditchoom.socket.quic.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.flow.writeFully
+import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicOptions
@@ -29,7 +30,7 @@ import kotlin.time.Duration.Companion.seconds
  */
 class LostCloseVirtualTests {
     private val options =
-        QuicOptions(alpnProtocols = listOf("test"), verifyPeer = false, idleTimeout = IDLE, enablePmtuDiscovery = false)
+        QuicOptions(alpnProtocols = listOf("test"), verifyPeer = false, idleTimeout = IdleTimeout.After(IDLE), enablePmtuDiscovery = false)
 
     @Test
     fun aPeerWithNothingInFlightLearnsOfALostCloseFromItsRepeatNotItsIdleTimeout() =

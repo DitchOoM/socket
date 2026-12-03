@@ -11,6 +11,7 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.quic.QuicConnect
 import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicOptions
+import com.ditchoom.socket.quic.Tracing
 import com.ditchoom.socket.quic.connectQuic
 import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.trace.QlogDeclaration
@@ -218,15 +219,17 @@ class RemoteQuicLoad {
         fun options(base: QuicOptions): QuicOptions =
             base.copy(
                 trace =
-                    QuicTraceCapture(
-                        captureFor = {
-                            QuicConnectionCapture(
-                                sink = TraceSink { lines.add(it.toString()) },
-                                qlog = QlogTarget.File(qlog.absolutePath),
-                                trafficSecrets = TrafficSecretsLog.File(keys.absolutePath),
-                            )
-                        },
-                        qlog = QlogDeclaration.NotBudgeted,
+                    Tracing.Captured(
+                        QuicTraceCapture(
+                            captureFor = {
+                                QuicConnectionCapture(
+                                    sink = TraceSink { lines.add(it.toString()) },
+                                    qlog = QlogTarget.File(qlog.absolutePath),
+                                    trafficSecrets = TrafficSecretsLog.File(keys.absolutePath),
+                                )
+                            },
+                            qlog = QlogDeclaration.NotBudgeted,
+                        ),
                     ),
             )
 

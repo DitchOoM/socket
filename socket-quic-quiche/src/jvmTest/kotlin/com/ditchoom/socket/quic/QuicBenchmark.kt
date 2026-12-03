@@ -52,7 +52,7 @@ fun main(args: Array<String>) {
         QuicOptions(
             alpnProtocols = listOf("bench"),
             verifyPeer = false,
-            idleTimeout = 60.seconds,
+            idleTimeout = IdleTimeout.After(60.seconds),
             migration = MigrationPolicy.Forbidden,
             flowControl =
                 FlowControl(

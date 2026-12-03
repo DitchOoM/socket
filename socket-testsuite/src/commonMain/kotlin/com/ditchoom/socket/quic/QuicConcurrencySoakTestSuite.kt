@@ -45,7 +45,7 @@ abstract class QuicConcurrencySoakTestSuite {
             verifyPeer = false,
             // Scaled so it stays above the (also-scaled) runQuicTest cap on a loaded runner — a soak run that
             // legitimately takes longer under load must not trip an idle timeout mid-transfer.
-            idleTimeout = 30.seconds.scaled,
+            idleTimeout = IdleTimeout.After(30.seconds.scaled),
             incomingStreams = IncomingStreams.Accept(bidirectional = QuicStreamLimit(HIGH_CONCURRENT_STREAMS.toUInt())),
         ).withTraceRing("soak")
 

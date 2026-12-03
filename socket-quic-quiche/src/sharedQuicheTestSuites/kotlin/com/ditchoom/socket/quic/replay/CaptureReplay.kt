@@ -1,6 +1,7 @@
 package com.ditchoom.socket.quic.replay
 
 import com.ditchoom.socket.quic.FlowControl
+import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.IncomingStreams
 import com.ditchoom.socket.quic.MigrationPolicy
 import com.ditchoom.socket.quic.MigrationSimEnv
@@ -270,7 +271,7 @@ internal suspend fun replayCapture(
 
 private fun TransportSetup.toOptions(alpn: String): QuicOptions =
     migrationSimOptions(
-        idleTimeout = idleTimeout,
+        idleTimeout = IdleTimeout.After(idleTimeout),
         migration =
             when (activeMigration) {
                 ActiveMigration.Allowed -> MigrationPolicy.Manual

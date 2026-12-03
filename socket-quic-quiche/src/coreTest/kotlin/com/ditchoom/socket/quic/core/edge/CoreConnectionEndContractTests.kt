@@ -5,6 +5,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.socket.IpFamily
 import com.ditchoom.socket.ResolvedAddress
 import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicCloseChoice
 import com.ditchoom.socket.quic.QuicCloseOutcome
@@ -109,7 +110,7 @@ class CoreConnectionEndContractTests {
     @Test
     fun bothEndsReturnWithTheIdleTimeout() =
         recordedBlocking {
-            val idle = options.copy(idleTimeout = 1.seconds)
+            val idle = options.copy(idleTimeout = IdleTimeout.After(1.seconds))
             val handled = CompletableDeferred<QuicConnectionEnd>()
             serving(idle) { listener ->
                 val serving = launch { listener.handleConnections { handled.complete(it.handleStreams { }) } }
@@ -127,7 +128,7 @@ class CoreConnectionEndContractTests {
     fun aBlockThatNeverReadsTheReplyReturnsWithTheServersClose() =
         recordedBlocking {
             // The client's idle timeout is far past the bound: only the server's close can end the wait in time.
-            val patient = options.copy(idleTimeout = 60.seconds)
+            val patient = options.copy(idleTimeout = IdleTimeout.After(60.seconds))
             serving(options) { listener ->
                 val serving =
                     launch {
@@ -201,6 +202,6 @@ class CoreConnectionEndContractTests {
         /** The idle timer fires at the timeout, give or take a PTO: an end still not told well past it never was. */
         val IDLE_BOUND: Duration = 10.seconds
         val GRACE = 250.milliseconds
-        val options = QuicOptions(alpnProtocols = listOf("test"), verifyPeer = false, idleTimeout = 10.seconds)
+        val options = QuicOptions(alpnProtocols = listOf("test"), verifyPeer = false, idleTimeout = IdleTimeout.After(10.seconds))
     }
 }

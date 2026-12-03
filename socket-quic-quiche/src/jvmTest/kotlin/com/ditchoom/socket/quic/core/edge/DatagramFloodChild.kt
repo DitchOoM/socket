@@ -2,8 +2,8 @@ package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.socket.quic.DatagramOptions
 import com.ditchoom.socket.quic.DatagramSend
+import com.ditchoom.socket.quic.DatagramSupport
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.testing.testNetStack
@@ -31,7 +31,7 @@ internal object DatagramFloodChild {
     const val READY = "flood-child: ready"
     const val FLOODED = "flood-child: flooded"
     const val FLOOD_BYTES = 1000
-    val OPTIONS = coreTestOptions.copy(datagrams = DatagramOptions())
+    val OPTIONS = coreTestOptions.copy(datagrams = DatagramSupport.Enabled())
 
     @JvmStatic
     fun main(args: Array<String>) {

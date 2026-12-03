@@ -42,7 +42,7 @@ abstract class QuicLargePayloadTestSuite {
         QuicOptions(
             alpnProtocols = listOf("test"),
             verifyPeer = false,
-            idleTimeout = 30.seconds,
+            idleTimeout = IdleTimeout.After(30.seconds),
             flowControl =
                 FlowControl(
                     initialMaxData = CONN_WINDOW,

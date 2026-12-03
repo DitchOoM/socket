@@ -6,6 +6,7 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.http3.codec.Http3Request
 import com.ditchoom.socket.http3.codec.QpackHeaderField
+import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.testkit.flight.recordedTest
@@ -47,7 +48,7 @@ class Http3DockerInteropTests {
         QuicOptions(
             alpnProtocols = listOf(HTTP3_ALPN),
             verifyPeer = false, // the local server uses a self-signed cert; we are testing QPACK, not PKI
-            idleTimeout = 20.seconds,
+            idleTimeout = IdleTimeout.After(20.seconds),
         )
 
     // Zero-copy stream I/O reads each buffer's native address ⇒ native-memory factory on K/N.

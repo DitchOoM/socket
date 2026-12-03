@@ -12,6 +12,7 @@ import com.ditchoom.socket.SocketClosedException
 import com.ditchoom.socket.SocketTimeoutException
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.connect
+import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.StreamWrite
 import com.ditchoom.socket.quic.connectQuic
@@ -209,7 +210,7 @@ abstract class NetworkHarnessTestSuite {
                             ep.host,
                             ep.port,
                             // ALPN must match QuicEchoTestServer.alpnProtocols ("test").
-                            QuicOptions(alpnProtocols = listOf("test"), verifyPeer = false, idleTimeout = 10.seconds),
+                            QuicOptions(alpnProtocols = listOf("test"), verifyPeer = false, idleTimeout = IdleTimeout.After(10.seconds)),
                             timeout = 10.seconds.scaled,
                         ) { connection ->
                             connection

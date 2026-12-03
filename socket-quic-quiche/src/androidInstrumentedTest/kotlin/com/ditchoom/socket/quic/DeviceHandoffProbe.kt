@@ -356,41 +356,43 @@ class DeviceHandoffProbe {
                     alpnProtocols = listOf("test"),
                     verifyPeer = false,
                     trace =
-                        QuicTraceCapture(
-                            captureFor = {
-                                val connection = traceFiles.next(lane)
-                                // The network the device is already on, so a fixture cut from this
-                                // connection starts from it rather than from whatever changed later.
-                                osNet.seed(connection.sink)
-                                probe.trace.value = connection.sink
-                                // Tee: the lane's ring keeps the cross-connection tail its watchdog needs,
-                                // the file keeps this connection's own replayable trace. The qlog rides
-                                // along unchanged; its directory reports every segment, drop and refusal as
-                                // a line of this lane.
-                                connection.copy(
-                                    sink =
-                                        TraceSink { event ->
-                                            probe.ring.emit(event)
-                                            connection.sink.emit(event)
-                                            // The qlog directory reports its own events; a key log has only this one.
-                                            if (event is TraceEvent.TrafficSecretsRefused) {
-                                                laneEmit(
-                                                    "TRAFFIC-SECRETS-REFUSED path=${event.path}",
-                                                )
-                                            }
-                                            // The core's own path marks, read as the earlier walks' PATH states.
-                                            if (event is TraceEvent.PathState) probe.pathFeed.value(WalkPath.of(event))
-                                        },
-                                )
-                            },
-                            qlog = QlogDeclaration.NotBudgeted,
-                            // The connectivity stream is half of every migration question — which
-                            // trigger fired, and whether the platform had even noticed the link yet.
-                            recordNetworkObservations = true,
+                        Tracing.Captured(
+                            QuicTraceCapture(
+                                captureFor = {
+                                    val connection = traceFiles.next(lane)
+                                    // The network the device is already on, so a fixture cut from this
+                                    // connection starts from it rather than from whatever changed later.
+                                    osNet.seed(connection.sink)
+                                    probe.trace.value = connection.sink
+                                    // Tee: the lane's ring keeps the cross-connection tail its watchdog needs,
+                                    // the file keeps this connection's own replayable trace. The qlog rides
+                                    // along unchanged; its directory reports every segment, drop and refusal as
+                                    // a line of this lane.
+                                    connection.copy(
+                                        sink =
+                                            TraceSink { event ->
+                                                probe.ring.emit(event)
+                                                connection.sink.emit(event)
+                                                // The qlog directory reports its own events; a key log has only this one.
+                                                if (event is TraceEvent.TrafficSecretsRefused) {
+                                                    laneEmit(
+                                                        "TRAFFIC-SECRETS-REFUSED path=${event.path}",
+                                                    )
+                                                }
+                                                // The core's own path marks, read as the earlier walks' PATH states.
+                                                if (event is TraceEvent.PathState) probe.pathFeed.value(WalkPath.of(event))
+                                            },
+                                    )
+                                },
+                                qlog = QlogDeclaration.NotBudgeted,
+                                // The connectivity stream is half of every migration question — which
+                                // trigger fired, and whether the platform had even noticed the link yet.
+                                recordNetworkObservations = true,
+                            ),
                         ),
                     // Keepalive keeps an idle connection honest.
-                    idleTimeout = IDLE_TIMEOUT,
-                    keepAliveInterval = 5.seconds,
+                    idleTimeout = IdleTimeout.After(IDLE_TIMEOUT),
+                    keepAlive = KeepAlivePolicy.Every(5.seconds),
                     migration = lane.radio.migration,
                     standbyLink = standbyLink,
                 )

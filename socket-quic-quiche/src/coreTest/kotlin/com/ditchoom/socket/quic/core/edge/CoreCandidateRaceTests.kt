@@ -10,6 +10,7 @@ import com.ditchoom.socket.NameResolution
 import com.ditchoom.socket.Resolution
 import com.ditchoom.socket.ResolvedAddress
 import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.MigrationPolicy
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.QuicCandidateLoss
@@ -257,7 +258,7 @@ class CoreCandidateRaceTests {
             QuicOptions(
                 alpnProtocols = listOf("test"),
                 verifyPeer = false,
-                idleTimeout = 10.seconds,
+                idleTimeout = IdleTimeout.After(10.seconds),
                 migration = MigrationPolicy.Manual,
             )
     }

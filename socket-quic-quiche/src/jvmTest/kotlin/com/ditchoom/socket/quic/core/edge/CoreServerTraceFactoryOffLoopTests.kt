@@ -1,6 +1,7 @@
 package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.socket.quic.QuicError
+import com.ditchoom.socket.quic.Tracing
 import com.ditchoom.socket.quic.core.demux.withCoreEchoServer
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
 import com.ditchoom.socket.quic.trace.QuicTraceCapture
@@ -45,7 +46,7 @@ class CoreServerTraceFactoryOffLoopTests {
                             else -> TraceSink { }
                         }
                     })
-                withCoreEchoServer(options = coreTestOptions.copy(trace = trace)) { server ->
+                withCoreEchoServer(options = coreTestOptions.copy(trace = Tracing.Captured(trace))) { server ->
                     val first = async(Dispatchers.IO) { runCatching { connectCore(server.port, timeout = 3.seconds) } }
                     try {
                         assertTrue(entered.await(10, TimeUnit.SECONDS), "the blocking factory was asked")
@@ -70,7 +71,7 @@ class CoreServerTraceFactoryOffLoopTests {
     fun aThrowingTraceFactoryLeavesItsConnectionServed() =
         recordedBlocking {
             skipOnMissingNativeLib(CoreServerTraceFactoryOffLoopTests::class) {
-                val trace = QuicTraceCapture(sinkFor = { throw IllegalStateException("no sink today") })
+                val trace = Tracing.Captured(QuicTraceCapture(sinkFor = { throw IllegalStateException("no sink today") }))
                 withCoreEchoServer(options = coreTestOptions.copy(trace = trace)) { server ->
                     repeat(2) {
                         val client = runCatching { connectCore(server.port, timeout = 3.seconds) }

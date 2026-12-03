@@ -8,6 +8,7 @@ import com.ditchoom.socket.http3.HTTP3_ALPN
 import com.ditchoom.socket.http3.codec.Http3Request
 import com.ditchoom.socket.http3.withHttp3Connection
 import com.ditchoom.socket.http3.withHttp3Server
+import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.getOrElse
 import kotlin.test.Test
@@ -17,7 +18,7 @@ import kotlin.time.Duration.Companion.seconds
 
 /** An HTTP/3 server and a GET against it, both from the main-like thread, in a JVM that has never used QUIC. */
 class Http3MainThreadSafetyTest {
-    private val options = QuicOptions(alpnProtocols = listOf(HTTP3_ALPN), verifyPeer = false, idleTimeout = 10.seconds)
+    private val options = QuicOptions(alpnProtocols = listOf(HTTP3_ALPN), verifyPeer = false, idleTimeout = IdleTimeout.After(10.seconds))
     private val transport = TransportConfig(bufferFactory = BufferFactory.deterministic())
 
     @Test

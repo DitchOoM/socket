@@ -104,12 +104,12 @@ stream reaches `handleStreams` as a `QuicReceiveStream`.
 
 ## Datagrams (RFC 9221)
 
-Unreliable datagrams are off by default: enable them by setting `QuicOptions.datagrams`. Each whole
+Unreliable datagrams are off by default: enable them by setting `QuicOptions.datagrams` to `DatagramSupport.Enabled`. Each whole
 buffer is one datagram; there is no retransmission, and a datagram larger than the path allows is
 refused.
 
 ```kotlin
-val opts = QuicOptions(alpnProtocols = listOf("h3"), datagrams = DatagramOptions())
+val opts = QuicOptions(alpnProtocols = listOf("h3"), datagrams = DatagramSupport.Enabled())
 
 connectQuic("example.com", 443, opts) { connection ->
     // Send: never suspends and never throws; the answer says whether it was queued.

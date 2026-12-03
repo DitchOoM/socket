@@ -11,12 +11,14 @@ import com.ditchoom.socket.http3.codec.Http3Request
 import com.ditchoom.socket.http3.codec.Http3StreamException
 import com.ditchoom.socket.http3.codec.QpackHeaderField
 import com.ditchoom.socket.quic.FlowControl
+import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicListener
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.QuicTlsConfig
 import com.ditchoom.socket.quic.StreamWrite
+import com.ditchoom.socket.quic.Tracing
 import com.ditchoom.socket.quic.connectQuic
 import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.readEach
@@ -124,16 +126,16 @@ abstract class Http3LoopbackTestSuite {
         QuicOptions(
             alpnProtocols = listOf(HTTP3_ALPN),
             verifyPeer = false,
-            idleTimeout = 10.seconds.scaled,
-            trace = QuicTraceCapture(diagnostics.serverSink),
+            idleTimeout = IdleTimeout.After(10.seconds.scaled),
+            trace = Tracing.Captured(QuicTraceCapture(diagnostics.serverSink)),
         ).forHttp3Server()
 
     private val clientQuicOptions =
         QuicOptions(
             alpnProtocols = listOf(HTTP3_ALPN),
             verifyPeer = false,
-            idleTimeout = 10.seconds.scaled,
-            trace = QuicTraceCapture(diagnostics.clientSink),
+            idleTimeout = IdleTimeout.After(10.seconds.scaled),
+            trace = Tracing.Captured(QuicTraceCapture(diagnostics.clientSink)),
         ).forHttp3Client()
 
     // QUIC stream I/O is zero-copy: it reads each buffer's native address. On Kotlin/Native,
@@ -1259,7 +1261,7 @@ abstract class Http3LoopbackTestSuite {
                     QuicOptions(
                         alpnProtocols = listOf(HTTP3_ALPN, "raw-echo"),
                         verifyPeer = false,
-                        idleTimeout = 10.seconds.scaled,
+                        idleTimeout = IdleTimeout.After(10.seconds.scaled),
                         // serveHttp3 documents the transport prerequisites as the listener owner's job;
                         // forHttp3Server() applies what the production wrapper does.
                     ).forHttp3Server()
@@ -1315,7 +1317,7 @@ abstract class Http3LoopbackTestSuite {
                             QuicOptions(
                                 alpnProtocols = listOf("raw-echo"),
                                 verifyPeer = false,
-                                idleTimeout = 10.seconds.scaled,
+                                idleTimeout = IdleTimeout.After(10.seconds.scaled),
                             )
                         val rawResult =
                             connectQuic("localhost", port, rawOptions, timeout = 15.seconds.scaled) { connection ->

@@ -1,6 +1,7 @@
 package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.socket.quic.QuicError
+import com.ditchoom.socket.quic.Tracing
 import com.ditchoom.socket.quic.core.demux.withCoreEchoServer
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
 import com.ditchoom.socket.quic.trace.QuicTraceCapture
@@ -29,11 +30,13 @@ class CoreTraceFactoryOffLaneTests {
                     val blocking =
                         coreTestOptions.copy(
                             trace =
-                                QuicTraceCapture(sinkFor = {
-                                    entered.countDown()
-                                    release.await()
-                                    TraceSink { }
-                                }),
+                                Tracing.Captured(
+                                    QuicTraceCapture(sinkFor = {
+                                        entered.countDown()
+                                        release.await()
+                                        TraceSink { }
+                                    }),
+                                ),
                         )
                     val stuck = async(Dispatchers.IO) { runCatching { connectCore(server.port, options = blocking, timeout = 30.seconds) } }
                     try {

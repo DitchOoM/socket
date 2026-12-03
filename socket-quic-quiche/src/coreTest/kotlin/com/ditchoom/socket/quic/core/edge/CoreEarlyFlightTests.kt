@@ -6,6 +6,7 @@ import com.ditchoom.socket.IpFamily
 import com.ditchoom.socket.ResolvedAddress
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.quic.HandshakeHoldApi
+import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.QuicConnect
 import com.ditchoom.socket.quic.QuicEarlyDataOutcome
 import com.ditchoom.socket.quic.QuicEndpoint
@@ -161,7 +162,7 @@ class CoreEarlyFlightTests {
             QuicOptions(
                 alpnProtocols = listOf("test"),
                 verifyPeer = false,
-                idleTimeout = 10.seconds,
+                idleTimeout = IdleTimeout.After(10.seconds),
                 sessionStore = QuicSessionStore.NotKept,
             )
     }

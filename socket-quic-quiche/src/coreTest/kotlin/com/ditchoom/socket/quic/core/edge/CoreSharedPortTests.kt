@@ -9,6 +9,7 @@ import com.ditchoom.buffer.flow.ExperimentalDatagramApi
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.IpFamily
 import com.ditchoom.socket.ResolvedAddress
+import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.QuicCloseChoice
 import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicEndpoint
@@ -151,7 +152,7 @@ class CoreSharedPortTests {
     private companion object {
         const val LOOPBACK = "127.0.0.1"
         val WAIT = 10.seconds
-        val options = QuicOptions(alpnProtocols = listOf("test"), verifyPeer = false, idleTimeout = 10.seconds)
+        val options = QuicOptions(alpnProtocols = listOf("test"), verifyPeer = false, idleTimeout = IdleTimeout.After(10.seconds))
 
         /** A STUN Binding request (RFC 8489): type 0x0001, no attributes, the magic cookie, a 12-byte transaction id. */
         val STUN_REQUEST =

@@ -2,9 +2,9 @@ package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.socket.quic.DatagramOptions
 import com.ditchoom.socket.quic.DatagramReceive
 import com.ditchoom.socket.quic.DatagramSend
+import com.ditchoom.socket.quic.DatagramSupport
 import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicDatagramBatch
 import com.ditchoom.socket.quic.QuicError
@@ -37,7 +37,7 @@ import kotlin.time.Duration.Companion.seconds
  */
 class CoreDatagramBatchTests {
     private val loops = LoopSet(1, stack = testNetStack)
-    private val on = coreTestOptions.copy(datagrams = DatagramOptions())
+    private val on = coreTestOptions.copy(datagrams = DatagramSupport.Enabled())
 
     @AfterTest
     fun closeLoops() = loops.close()

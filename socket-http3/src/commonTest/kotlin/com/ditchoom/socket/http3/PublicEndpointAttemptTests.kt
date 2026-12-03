@@ -3,6 +3,7 @@ package com.ditchoom.socket.http3
 import com.ditchoom.socket.quic.PeerCertificateChain
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.ServerCertVerifier
+import com.ditchoom.socket.quic.Tracing
 import com.ditchoom.socket.testkit.flight.recordedTest
 import com.ditchoom.socket.testkit.trace.TraceEvent
 import kotlinx.coroutines.CoroutineDispatcher
@@ -121,7 +122,10 @@ class PublicEndpointAttemptTests {
                     val outcome =
                         PublicEndpointAttempt.run("e", 200.milliseconds, cancelGrace = 5.seconds) {
                             enter("handshake")
-                            val sink = observing(QuicOptions(alpnProtocols = listOf("h3"))).trace!!.captureFor().sink
+                            val sink =
+                                assertIs<Tracing.Captured>(
+                                    observing(QuicOptions(alpnProtocols = listOf("h3"))).trace,
+                                ).capture.captureFor().sink
                             events.forEach { sink.emit(it) }
                             awaitCancellation()
                         }

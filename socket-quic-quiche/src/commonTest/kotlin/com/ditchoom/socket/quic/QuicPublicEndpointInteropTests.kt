@@ -45,7 +45,7 @@ class QuicPublicEndpointInteropTests {
         QuicOptions(
             alpnProtocols = listOf("h3"),
             verifyPeer = true, // exercise real CT-logged cert validation, the production path
-            idleTimeout = 10.seconds,
+            idleTimeout = IdleTimeout.After(10.seconds),
             // An h3 client lets the server open its control and QPACK streams (RFC 9114 §6.2); www.google.com closes the
             // handshake of one that does not with PROTOCOL_VIOLATION, blaming the CRYPTO frame.
             incomingStreams = IncomingStreams.Accept(bidirectional = QuicStreamLimit(0u), unidirectional = H3_UNIDIRECTIONAL),

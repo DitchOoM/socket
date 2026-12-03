@@ -10,6 +10,7 @@ import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicRefusal
 import com.ditchoom.socket.quic.QuicRefusedException
 import com.ditchoom.socket.quic.StandbyLink
+import com.ditchoom.socket.quic.Tracing
 import com.ditchoom.socket.quic.core.conn.MismatchResponse
 import com.ditchoom.socket.quic.core.demux.loopbackV4
 import com.ditchoom.socket.quic.core.demux.withCoreEchoServer
@@ -103,7 +104,7 @@ class CoreOptionRefusalTests {
             failure ?: throw AssertionError("skipped")
         }
 
-    private val traced get() = coreTestOptions.copy(trace = tracing())
+    private val traced get() = coreTestOptions.copy(trace = Tracing.Captured(tracing()))
 
     @Test
     fun aConnectPinnedToARadioIsRefusedOnTheDesktopJvmWhichPinsNoRadio() {
@@ -121,7 +122,9 @@ class CoreOptionRefusalTests {
 
     @Test
     fun aDeclaredBudgetedQlogIsHonouredWithoutAskingTheFactory() {
-        assertIs<OptionVerdict.Honoured>(verdictOn(coreTestOptions.copy(trace = tracing(budgeted, QlogDeclaration.Budgeted))))
+        assertIs<OptionVerdict.Honoured>(
+            verdictOn(coreTestOptions.copy(trace = Tracing.Captured(tracing(budgeted, QlogDeclaration.Budgeted)))),
+        )
         assertTrue(factoryThreads.isEmpty(), "a declared target is judged without minting a capture")
     }
 
@@ -131,7 +134,7 @@ class CoreOptionRefusalTests {
             skipOnMissingNativeLib(CoreOptionRefusalTests::class) {
                 val caller = Thread.currentThread()
                 withCoreEchoServer { server ->
-                    val client = connectCore(server.port, options = coreTestOptions.copy(trace = tracing()))
+                    val client = connectCore(server.port, options = coreTestOptions.copy(trace = Tracing.Captured(tracing())))
                     client.connection.close(QuicError.NoError)
                 }
                 assertEquals(1, factoryThreads.size)
@@ -170,7 +173,7 @@ class CoreOptionRefusalTests {
     fun anIdleServeMintsNoCapture() =
         recordedBlocking {
             skipOnMissingNativeLib(CoreOptionRefusalTests::class) {
-                serveWith(coreTestOptions.copy(trace = tracing())).close()
+                serveWith(coreTestOptions.copy(trace = Tracing.Captured(tracing()))).close()
                 assertTrue(factoryThreads.isEmpty(), "a server asks the factory only as it accepts a connection")
             }
         }
@@ -189,11 +192,11 @@ class CoreOptionRefusalTests {
                 "congestionControl",
                 "pacing",
                 "idleTimeout",
-                "keepAliveInterval",
+                "keepAlive",
                 "persistentStreams",
                 "closeLinger",
                 "maxUdpPayloadSize",
-                "initialCongestionWindowPackets",
+                "initialCongestionWindow",
                 "networkMonitor",
                 "activeConnectionIdLimit",
                 "verifyPeer",

@@ -10,6 +10,7 @@ import com.ditchoom.socket.InternetAccess
 import com.ditchoom.socket.LinkAddresses
 import com.ditchoom.socket.NetworkMonitor
 import com.ditchoom.socket.NetworkState
+import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicheApi
@@ -253,7 +254,7 @@ internal val STANDBY_OPTIONS =
     QuicOptions(
         alpnProtocols = listOf("test"),
         verifyPeer = false,
-        idleTimeout = 30.seconds,
+        idleTimeout = IdleTimeout.After(30.seconds),
         enablePmtuDiscovery = false,
         standbyLink = com.ditchoom.socket.quic.StandbyLink.KeepCellularReady,
     )

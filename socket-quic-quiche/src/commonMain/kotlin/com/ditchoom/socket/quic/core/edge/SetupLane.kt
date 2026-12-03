@@ -6,6 +6,7 @@ import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.QuicheConfig
+import com.ditchoom.socket.quic.Tracing
 import com.ditchoom.socket.quic.core.conn.HandshakeRule
 import com.ditchoom.socket.quic.core.conn.Offer
 import com.ditchoom.socket.quic.core.loop.DEFAULT_CLIENT_LOOPS
@@ -18,7 +19,6 @@ import com.ditchoom.socket.quic.core.ready.SetupLaneProof
 import com.ditchoom.socket.quic.core.ready.loadNetStack
 import com.ditchoom.socket.quic.trace.LateTraceSink
 import com.ditchoom.socket.quic.trace.OffLoopTraceSink
-import com.ditchoom.socket.quic.trace.QuicTraceCapture
 import com.ditchoom.socket.quic.trace.QuicTraceRecorder
 import com.ditchoom.socket.quic.trace.TraceCapture
 import com.ditchoom.socket.quic.traceRecorderFor
@@ -59,8 +59,8 @@ internal suspend fun traceCaptureWithin(
     deadline: ConnectDeadline,
 ): Kept<TraceCapture> =
     when (options.trace) {
-        null -> Kept.Got(TraceCapture.Off)
-        is QuicTraceCapture -> {
+        is Tracing.Off -> Kept.Got(TraceCapture.Off)
+        is Tracing.Captured -> {
             val made = applicationCode.async { traceRecorderFor(options) }
             keptWithin(deadline.remaining(), release = {}) { made.await() }.also { made.cancel() }
         }
@@ -76,10 +76,10 @@ internal suspend fun traceCaptureWithin(
  */
 internal fun acceptedTraceCapture(options: QuicOptions): TraceCapture =
     when (val trace = options.trace) {
-        null -> TraceCapture.Off
-        is QuicTraceCapture -> {
+        is Tracing.Off -> TraceCapture.Off
+        is Tracing.Captured -> {
             val late = LateTraceSink()
-            applicationCode.launch { runCatching { trace.captureFor().sink }.fold(late::bind) { late.refuse() } }
+            applicationCode.launch { runCatching { trace.capture.captureFor().sink }.fold(late::bind) { late.refuse() } }
             TraceCapture.On(QuicTraceRecorder(OffLoopTraceSink(late)))
         }
     }

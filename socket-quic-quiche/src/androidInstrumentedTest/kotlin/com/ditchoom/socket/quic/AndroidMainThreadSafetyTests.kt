@@ -77,7 +77,7 @@ import kotlin.time.Duration.Companion.seconds
  */
 @RunWith(AndroidJUnit4::class)
 class AndroidMainThreadSafetyTests {
-    private val h3Options = QuicOptions(alpnProtocols = listOf(HTTP3_ALPN), verifyPeer = false, idleTimeout = 10.seconds)
+    private val h3Options = QuicOptions(alpnProtocols = listOf(HTTP3_ALPN), verifyPeer = false, idleTimeout = IdleTimeout.After(10.seconds))
     private val transport = TransportConfig(bufferFactory = BufferFactory.deterministic())
     private lateinit var tls: QuicTlsConfig
 

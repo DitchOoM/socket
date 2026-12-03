@@ -1,7 +1,7 @@
 package com.ditchoom.socket.quic.core.patch
 
 import com.ditchoom.socket.quic.CongestionControl
-import com.ditchoom.socket.quic.DatagramOptions
+import com.ditchoom.socket.quic.DatagramSupport
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.QuichePairByHand
@@ -148,7 +148,7 @@ class QuichePatchPmtudTests {
     fun aDatagramFrameOfTheWritableLengthIsCarriedWhileProbingWaits() =
         recordedTest {
             for (recovery in recoveries) {
-                staged(probed(recovery).copy(datagrams = DatagramOptions())) { pair, wire ->
+                staged(probed(recovery).copy(datagrams = DatagramSupport.Enabled())) { pair, wire ->
                     wire.untilIdle()
                     val room = pair.datagramRoom(pair.client)
                     assertTrue(room in 1..SMALLEST, "$recovery: the writable length is $room")

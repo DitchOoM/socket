@@ -8,6 +8,7 @@ import com.ditchoom.socket.http3.HTTP3_ALPN
 import com.ditchoom.socket.http3.codec.Http3Request
 import com.ditchoom.socket.http3.withHttp3Connection
 import com.ditchoom.socket.http3.withHttp3Server
+import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicTlsConfig
 import com.ditchoom.socket.quic.getOrElse
@@ -29,8 +30,10 @@ import kotlin.time.Duration.Companion.seconds
  * This is the lane that would have caught the FFM-packaging and native-load classes of artifact bugs.
  */
 class LoopbackSmokeTest {
-    private val serverOpts = QuicOptions(alpnProtocols = listOf(HTTP3_ALPN), verifyPeer = false, idleTimeout = 10.seconds)
-    private val clientOpts = QuicOptions(alpnProtocols = listOf(HTTP3_ALPN), verifyPeer = false, idleTimeout = 10.seconds)
+    private val serverOpts =
+        QuicOptions(alpnProtocols = listOf(HTTP3_ALPN), verifyPeer = false, idleTimeout = IdleTimeout.After(10.seconds))
+    private val clientOpts =
+        QuicOptions(alpnProtocols = listOf(HTTP3_ALPN), verifyPeer = false, idleTimeout = IdleTimeout.After(10.seconds))
     private val connOpts = TransportConfig(bufferFactory = BufferFactory.deterministic())
     private val tls = QuicTlsConfig(certChainPath = "testcerts/cert.crt", privKeyPath = "testcerts/cert.key")
 

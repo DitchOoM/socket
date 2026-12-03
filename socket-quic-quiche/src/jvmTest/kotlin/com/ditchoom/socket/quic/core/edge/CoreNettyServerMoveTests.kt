@@ -3,6 +3,7 @@ package com.ditchoom.socket.quic.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.flow.writeFully
+import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.NettyQuicEchoServer
 import com.ditchoom.socket.quic.PathDelayRelay
 import com.ditchoom.socket.quic.PathKey
@@ -297,7 +298,7 @@ class CoreNettyServerMoveTests {
             QuicOptions(
                 alpnProtocols = listOf(ALPN),
                 verifyPeer = false,
-                idleTimeout = 30.seconds,
+                idleTimeout = IdleTimeout.After(30.seconds),
                 activeConnectionIdLimit = CLIENT_ID_LIMIT,
             )
     }

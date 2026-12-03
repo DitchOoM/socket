@@ -44,11 +44,11 @@ fun main(args: Array<String>) {
         QuicOptions(
             alpnProtocols = listOf("test"),
             verifyPeer = false,
-            idleTimeout = 30.seconds,
+            idleTimeout = IdleTimeout.After(30.seconds),
             // Advertise RFC 9221 DATAGRAM support so datagram-enabled clients (incl.
             // the Apple group path, issue #109) can round-trip. Stream-only clients
             // are unaffected — this only advertises the transport parameter.
-            datagrams = DatagramOptions(),
+            datagrams = DatagramSupport.Enabled(),
         )
     val tlsConfig = QuicTlsConfig(certChainPath = certPath, privKeyPath = keyPath)
 

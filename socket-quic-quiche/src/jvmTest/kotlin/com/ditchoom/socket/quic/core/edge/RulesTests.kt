@@ -2,6 +2,7 @@ package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.socket.quic.HandshakePacing
 import com.ditchoom.socket.quic.HandshakePolicy
+import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.LinkClass
 import com.ditchoom.socket.quic.QuicCloseLinger
 import com.ditchoom.socket.quic.QuicError
@@ -114,7 +115,7 @@ class RulesTests {
     @Test
     fun aGracefulCloseIsLimitedToTenSecondsWhateverTheIdleTimeout() {
         for (idle in listOf(5.seconds, 60.seconds)) {
-            val graceful = assertIs<CloseChoice.Graceful>(closeChoiceOf(defaults.copy(idleTimeout = idle)), "$idle")
+            val graceful = assertIs<CloseChoice.Graceful>(closeChoiceOf(defaults.copy(idleTimeout = IdleTimeout.After(idle))), "$idle")
             assertEquals(10_000 * ms, graceful.limitNanos, "$idle")
             assertEquals(DrainUntil.Acknowledged, graceful.waits)
         }

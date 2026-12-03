@@ -4,9 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.socket.NetworkMonitor
-import com.ditchoom.socket.quic.trace.QuicTraceCapture
 import com.ditchoom.socket.udp.SocketAddressCodec
-import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -40,17 +38,17 @@ internal fun simNullTerminated(
  * supplied [NetworkMonitor.AlwaysAvailable], so the harness never resolves a real platform monitor.
  */
 internal fun migrationSimOptions(
-    idleTimeout: Duration = 120.seconds,
-    keepAliveInterval: Duration? = null,
+    idleTimeout: IdleTimeout = IdleTimeout.After(120.seconds),
+    keepAlive: KeepAlivePolicy = KeepAlivePolicy.Off,
     migration: MigrationPolicy = MigrationPolicy.Manual,
     networkMonitor: NetworkMonitorSource = NetworkMonitorSource.Supplied(NetworkMonitor.AlwaysAvailable),
-    trace: QuicTraceCapture? = null,
+    trace: Tracing = Tracing.Off,
 ): QuicOptions =
     QuicOptions(
         alpnProtocols = listOf("migsim"),
         verifyPeer = false,
         idleTimeout = idleTimeout,
-        keepAliveInterval = keepAliveInterval,
+        keepAlive = keepAlive,
         migration = migration,
         networkMonitor = networkMonitor,
         trace = trace,

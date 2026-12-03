@@ -125,7 +125,7 @@ internal fun interopBaseOptions(streams: InteropStreamLimit = InteropStreamLimit
     QuicOptions(
         alpnProtocols = listOf(HQ),
         verifyPeer = false,
-        idleTimeout = 30.seconds,
+        idleTimeout = IdleTimeout.After(30.seconds),
         // The runner's loss and corruption tests stretch a handshake over many PTOs: only the idle timeout (and, for the
         // client, the connect's timeout) ends one, on both sides, as the runner's own endpoints do.
         handshakePolicy = HandshakePolicy.UntilClosed,

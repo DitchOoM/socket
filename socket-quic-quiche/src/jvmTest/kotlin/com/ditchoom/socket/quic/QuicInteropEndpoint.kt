@@ -409,11 +409,13 @@ private sealed interface TraceDirectory {
         override fun serverOptions(base: QuicOptions): QuicOptions =
             base.copy(
                 trace =
-                    QuicTraceCapture({
-                        val writer = BudgetedTraceWriter(file("server").bufferedWriter(), SERVER_TRACE_BUDGET)
-                        serverWriters.add(writer)
-                        QuicConnectionCapture(writer.sink)
-                    }, QlogDeclaration.NotBudgeted),
+                    Tracing.Captured(
+                        QuicTraceCapture({
+                            val writer = BudgetedTraceWriter(file("server").bufferedWriter(), SERVER_TRACE_BUDGET)
+                            serverWriters.add(writer)
+                            QuicConnectionCapture(writer.sink)
+                        }, QlogDeclaration.NotBudgeted),
+                    ),
             )
 
         override fun flushServerTraces() = serverWriters.forEach(BudgetedTraceWriter::flush)
@@ -439,9 +441,11 @@ private class FileConnectionCapture(
     override fun options(base: QuicOptions): QuicOptions =
         base.copy(
             trace =
-                QuicTraceCapture({
-                    QuicConnectionCapture(writer.sink)
-                }, QlogDeclaration.NotBudgeted),
+                Tracing.Captured(
+                    QuicTraceCapture({
+                        QuicConnectionCapture(writer.sink)
+                    }, QlogDeclaration.NotBudgeted),
+                ),
         )
 
     override fun keep() = writer.close()

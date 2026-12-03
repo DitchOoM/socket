@@ -27,7 +27,7 @@ abstract class QuicServerLifecycleTestSuite {
         QuicOptions(
             alpnProtocols = listOf("test"),
             verifyPeer = false,
-            idleTimeout = 10.seconds,
+            idleTimeout = IdleTimeout.After(10.seconds),
         )
 
     @Test
@@ -80,7 +80,7 @@ abstract class QuicServerLifecycleTestSuite {
                     QuicOptions(
                         alpnProtocols = listOf("test"),
                         verifyPeer = false,
-                        idleTimeout = 3.seconds,
+                        idleTimeout = IdleTimeout.After(3.seconds),
                         incomingStreams = IncomingStreams.Accept(),
                     )
                 withListener(testTlsConfig(), opts) { listener ->

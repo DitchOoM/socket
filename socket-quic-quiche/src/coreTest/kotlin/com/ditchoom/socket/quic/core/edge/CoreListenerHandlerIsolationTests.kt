@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.socket.IpFamily
 import com.ditchoom.socket.ResolvedAddress
 import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.QuicConnect
 import com.ditchoom.socket.quic.QuicEndpoint
 import com.ditchoom.socket.quic.QuicOptions
@@ -38,7 +39,7 @@ import kotlin.time.Duration.Companion.seconds
  */
 @OptIn(ExperimentalAtomicApi::class)
 class CoreListenerHandlerIsolationTests {
-    private val options = QuicOptions(alpnProtocols = listOf("isolation"), verifyPeer = false, idleTimeout = 10.seconds)
+    private val options = QuicOptions(alpnProtocols = listOf("isolation"), verifyPeer = false, idleTimeout = IdleTimeout.After(10.seconds))
 
     @Test
     fun aHandlerThatThrowsEndsOnlyItsOwnConnection() =

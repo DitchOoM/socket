@@ -4,6 +4,7 @@ import com.ditchoom.socket.ConnectPacing
 import com.ditchoom.socket.IpFamily
 import com.ditchoom.socket.ResolvedAddress
 import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.OpenHandleMeter
 import com.ditchoom.socket.quic.PeerCertificate
 import com.ditchoom.socket.quic.QuicCandidateLoss
@@ -186,7 +187,7 @@ class CoreRaceLoserFdLeakTests {
         const val WARMUP_RACES = 4
 
         /** An idle timeout far past the measurement, so a connection nobody closed holds its socket the whole window. */
-        val quiet = coreTestOptions.copy(idleTimeout = 60.seconds)
+        val quiet = coreTestOptions.copy(idleTimeout = IdleTimeout.After(60.seconds))
 
         /** Enough that a one-socket-per-race leak is clear of the tolerance. */
         const val RACES = 8

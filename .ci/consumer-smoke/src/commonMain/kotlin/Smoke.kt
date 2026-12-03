@@ -13,6 +13,7 @@ import com.ditchoom.socket.http3.withHttp3Connection
 import com.ditchoom.socket.listNetworkInterfaces
 import com.ditchoom.socket.networkId
 import com.ditchoom.socket.open
+import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.shared
@@ -28,7 +29,8 @@ import kotlin.time.Duration.Companion.seconds
  * link-time undefined-symbol failure it really is, rather than letting it slip past resolution.
  */
 object Smoke {
-    fun apiSurface(): QuicOptions = QuicOptions(alpnProtocols = listOf("h3"), verifyPeer = false, idleTimeout = 10.seconds)
+    fun apiSurface(): QuicOptions =
+        QuicOptions(alpnProtocols = listOf("h3"), verifyPeer = false, idleTimeout = IdleTimeout.After(10.seconds))
 
     /** Never asserted on here — its purpose is to make the full QUIC/H3 stack reachable for the K/N linker. */
     suspend fun connectAndGet(host: String, port: Int): Int =

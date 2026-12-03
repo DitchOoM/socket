@@ -20,7 +20,7 @@ import kotlin.time.Duration.Companion.seconds
  *  - an idle connection times out, and a read pending on it ends with the connection's local idle timeout
  *    ([ScopedRead.End.ConnectionEnded] with [QuicConnectionEnd.IdleTimeout]) — not the peer's FIN, not the read's own
  *    deadline;
- *  - **keepalive resets the idle timer**: with [QuicOptions.keepAliveInterval] below the idle timeout, an otherwise
+ *  - **keepalive resets the idle timer**: with [QuicOptions.keepAlive] below the idle timeout, an otherwise
  *    idle connection stays alive well past that timeout.
  * It also pins the stream-level read deadline ([QuicOptions.persistentStreams]) as independent of the connection's
  * idle timer, and a stalled handshake as a typed connect failure rather than the caller's cancellation.
@@ -36,7 +36,11 @@ abstract class QuicIdleTimeoutTestSuite {
     protected open suspend fun wrapTestBody(block: suspend () -> Unit): Unit = block()
 
     private fun options(idleTimeout: Duration) =
-        QuicOptions(alpnProtocols = listOf("test"), verifyPeer = false, idleTimeout = idleTimeout).withTraceRing("idle-timeout")
+        QuicOptions(
+            alpnProtocols = listOf("test"),
+            verifyPeer = false,
+            idleTimeout = IdleTimeout.After(idleTimeout),
+        ).withTraceRing("idle-timeout")
 
     // ---- tests -------------------------------------------------------------------------------------
 
@@ -93,7 +97,7 @@ abstract class QuicIdleTimeoutTestSuite {
         }
 
     /**
-     * Reactive keepalive (RFC 9000 §10.1.2): with [QuicOptions.keepAliveInterval] set below the idle timeout, an
+     * Reactive keepalive (RFC 9000 §10.1.2): with [QuicOptions.keepAlive] set below the idle timeout, an
      * **otherwise-idle** connection — no application traffic at all — stays alive past the idle timeout because the
      * connection schedules ack-eliciting PINGs on its own timer. The test primes the stream, goes fully idle once for
      * well over the idle timeout, then makes a single liveness round trip.
@@ -102,7 +106,7 @@ abstract class QuicIdleTimeoutTestSuite {
     fun activityKeepsConnectionAlivePastIdleTimeout() =
         runQuicTest(timeout = 50.seconds) {
             wrapTestBody {
-                val opts = options(KEEPALIVE_IDLE).copy(keepAliveInterval = KEEPALIVE_INTERVAL, persistentStreams = true)
+                val opts = options(KEEPALIVE_IDLE).copy(keepAlive = KeepAlivePolicy.Every(KEEPALIVE_INTERVAL), persistentStreams = true)
                 assertSurvivesIdle(opts, KEEPALIVE_IDLE, KEEPALIVE_IDLE_WAIT, "keepalive connection never came up live")
             }
         }
@@ -118,7 +122,7 @@ abstract class QuicIdleTimeoutTestSuite {
             wrapTestBody {
                 val opts =
                     options(MANY_WINDOWS_IDLE_TIMEOUT).copy(
-                        keepAliveInterval = MANY_WINDOWS_KEEPALIVE_INTERVAL,
+                        keepAlive = KeepAlivePolicy.Every(MANY_WINDOWS_KEEPALIVE_INTERVAL),
                         persistentStreams = true,
                     )
                 assertSurvivesIdle(
@@ -177,7 +181,7 @@ abstract class QuicIdleTimeoutTestSuite {
      * A stream's read deadline ([QuicReceiveStream.readPolicy]) is independent of the connection's idle timer. The
      * connection stays healthy throughout — keepalive resets its idle timer — but a stream whose peer writes once and
      * then goes silent starves a read with the default policy at its deadline (15 s) regardless of
-     * [QuicOptions.idleTimeout] / [QuicOptions.keepAliveInterval], because a PING carries no stream data.
+     * [QuicOptions.idleTimeout] / [QuicOptions.keepAlive], because a PING carries no stream data.
      * [QuicOptions.persistentStreams] defaults to `false`, so this is the default for every caller.
      */
     @Test
@@ -185,7 +189,7 @@ abstract class QuicIdleTimeoutTestSuite {
         runQuicTest(timeout = 45.seconds) {
             wrapTestBody {
                 // persistentStreams unset: the request/response Bounded(15s) shape.
-                val opts = options(STREAM_SILENCE_IDLE_TIMEOUT).copy(keepAliveInterval = STREAM_SILENCE_KEEPALIVE_INTERVAL)
+                val opts = options(STREAM_SILENCE_IDLE_TIMEOUT).copy(keepAlive = KeepAlivePolicy.Every(STREAM_SILENCE_KEEPALIVE_INTERVAL))
                 withListener(testTlsConfig(), opts) { listener ->
                     val serving = launch { listener.handleConnections { it.handleStreams(::writeOnceThenGoSilent) } }
                     try {
@@ -239,7 +243,7 @@ abstract class QuicIdleTimeoutTestSuite {
             wrapTestBody {
                 val opts =
                     options(STREAM_SILENCE_IDLE_TIMEOUT).copy(
-                        keepAliveInterval = STREAM_SILENCE_KEEPALIVE_INTERVAL,
+                        keepAlive = KeepAlivePolicy.Every(STREAM_SILENCE_KEEPALIVE_INTERVAL),
                         persistentStreams = true,
                     )
                 withListener(testTlsConfig(), opts) { listener ->

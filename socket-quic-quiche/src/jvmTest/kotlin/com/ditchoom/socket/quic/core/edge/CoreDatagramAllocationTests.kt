@@ -8,7 +8,7 @@ import com.ditchoom.buffer.flow.ConnectedDatagramChannel
 import com.ditchoom.buffer.flow.DatagramReadResult
 import com.ditchoom.buffer.flow.ExperimentalDatagramApi
 import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.socket.quic.DatagramOptions
+import com.ditchoom.socket.quic.DatagramSupport
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.core.ready.NetStack
 import com.ditchoom.socket.quic.core.testing.PerfGates
@@ -40,7 +40,7 @@ class CoreDatagramAllocationTests {
         recordedBlocking {
             withDescriptorsAbove127 {
                 skipOnMissingNativeLib(CoreDatagramAllocationTests::class) {
-                    val on = coreTestOptions.copy(datagrams = DatagramOptions())
+                    val on = coreTestOptions.copy(datagrams = DatagramSupport.Enabled())
                     withCoreServer(options = on, onConnection = { echoDatagrams(it.datagramChannel()) }) { server ->
                         val client = connectCore(server.port, factory = BufferFactory.network(), options = on)
                         val dispatcher = ArrayQueueDispatcher(CALLER_THREAD)

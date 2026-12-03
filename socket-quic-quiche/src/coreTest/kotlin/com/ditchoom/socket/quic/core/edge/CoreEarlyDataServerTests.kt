@@ -9,6 +9,7 @@ import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.socket.quic.HandshakeHold
 import com.ditchoom.socket.quic.HandshakeHoldApi
+import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.MigrationPolicy
 import com.ditchoom.socket.quic.QuicByteStream
 import com.ditchoom.socket.quic.QuicCloseException
@@ -72,7 +73,7 @@ class CoreEarlyDataServerTests {
         QuicOptions(
             alpnProtocols = listOf(PROTOCOL),
             verifyPeer = false,
-            idleTimeout = 10.seconds,
+            idleTimeout = IdleTimeout.After(10.seconds),
             migration = MigrationPolicy.Manual,
         )
 
@@ -242,7 +243,7 @@ class CoreEarlyDataServerTests {
     fun aHandshakeThatFailsAfterTheHandlerStartedClosesItTypedAndTheServerServesTheNext() =
         recordedBlocking {
             withTimeout(60.seconds) {
-                withHeldServer(serverOptions.copy(idleTimeout = SHORT_IDLE)) { server, hold ->
+                withHeldServer(serverOptions.copy(idleTimeout = IdleTimeout.After(SHORT_IDLE))) { server, hold ->
                     val outcomes = Channel<HandlerOutcome>(Channel.UNLIMITED)
                     val serving =
                         serve(server) {

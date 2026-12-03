@@ -5,6 +5,7 @@ import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.quic.QuicCloseException
 import com.ditchoom.socket.quic.QuicError
+import com.ditchoom.socket.quic.Tracing
 import com.ditchoom.socket.quic.core.demux.withCoreEchoServer
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.testing.testNetStack
@@ -51,7 +52,7 @@ class CoreQlogTests {
                 val accepted = CompletableDeferred<CoreConnection>()
                 withQlogDir(serverDir) {
                     withCoreEchoServer(onAccepted = { accepted.complete(it) }) { server ->
-                        val client = connectCore(server.port, options = coreTestOptions.copy(trace = capture))
+                        val client = connectCore(server.port, options = coreTestOptions.copy(trace = Tracing.Captured(capture)))
                         val stream = client.connection.openStream()
                         val payload = BufferFactory.network().allocate(PAYLOAD).apply { repeat(PAYLOAD) { writeByte(7) } }
                         payload.resetForRead()
@@ -92,7 +93,11 @@ class CoreQlogTests {
                 val read = CountDownLatch(1)
                 withCoreEchoServer { server ->
                     val client =
-                        connectCore(server.port, options = coreTestOptions.copy(trace = capture), wrapIo = { CloseAfter(it, read) })
+                        connectCore(
+                            server.port,
+                            options = coreTestOptions.copy(trace = Tracing.Captured(capture)),
+                            wrapIo = { CloseAfter(it, read) },
+                        )
                     try {
                         client.connection.public().asBlock { }
                         assertQlog(clientQlog, "client")
@@ -132,7 +137,11 @@ class CoreQlogTests {
                                 connectCore(
                                     server.port,
                                     loops = loops,
-                                    options = coreTestOptions.copy(alpnProtocols = listOf(UNSERVED_ALPN), trace = capture),
+                                    options =
+                                        coreTestOptions.copy(
+                                            alpnProtocols = listOf(UNSERVED_ALPN),
+                                            trace = Tracing.Captured(capture),
+                                        ),
                                     wrapIo = { CloseAfter(it, read) },
                                 )
                             }.exceptionOrNull()

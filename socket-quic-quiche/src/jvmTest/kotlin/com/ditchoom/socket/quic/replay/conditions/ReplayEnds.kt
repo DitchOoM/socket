@@ -7,6 +7,7 @@ import com.ditchoom.buffer.flow.SocketAddress
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.socket.quic.ApiQuicConfigCalls
 import com.ditchoom.socket.quic.EncodedSockAddr
+import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.LinkClass
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.QUIC_ISSUED_CONN_ID_LEN
@@ -112,7 +113,7 @@ internal fun replayOptions(conditions: Conditions): QuicOptions =
     QuicOptions(
         alpnProtocols = listOf(ALPN),
         verifyPeer = false,
-        idleTimeout = conditions.idleTimeout,
+        idleTimeout = IdleTimeout.After(conditions.idleTimeout),
         handshakePacing = conditions.handshakePacing,
     )
 

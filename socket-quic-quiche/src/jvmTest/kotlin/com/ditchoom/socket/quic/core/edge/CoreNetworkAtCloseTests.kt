@@ -5,6 +5,7 @@ import com.ditchoom.socket.NetworkMonitor
 import com.ditchoom.socket.NetworkObservation
 import com.ditchoom.socket.NetworkState
 import com.ditchoom.socket.ObservationSequence
+import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.NetworkAtClose
 import com.ditchoom.socket.quic.QuicCloseChoice
 import com.ditchoom.socket.quic.QuicConnectionLife
@@ -41,7 +42,12 @@ import kotlin.time.Duration.Companion.seconds
  */
 class CoreNetworkAtCloseTests {
     private val options =
-        QuicOptions(alpnProtocols = listOf("test"), verifyPeer = false, idleTimeout = 30.seconds, enablePmtuDiscovery = false)
+        QuicOptions(
+            alpnProtocols = listOf("test"),
+            verifyPeer = false,
+            idleTimeout = IdleTimeout.After(30.seconds),
+            enablePmtuDiscovery = false,
+        )
     private val wifi = NetworkId.Link(NetworkKind.Wifi, 1L)
 
     @Test

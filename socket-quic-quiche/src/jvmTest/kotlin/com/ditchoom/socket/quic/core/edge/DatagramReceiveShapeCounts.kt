@@ -6,8 +6,8 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.flow.ExperimentalDatagramApi
 import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.socket.quic.DatagramOptions
 import com.ditchoom.socket.quic.DatagramSend
+import com.ditchoom.socket.quic.DatagramSupport
 import com.ditchoom.socket.quic.QuicConnectionStats
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicStatsRead
@@ -356,7 +356,7 @@ class DatagramReceiveShapeCounts {
             .id
 
     private companion object {
-        val ON = coreTestOptions.copy(datagrams = DatagramOptions())
+        val ON = coreTestOptions.copy(datagrams = DatagramSupport.Enabled())
         const val ECHO_BYTES = 64
         const val FLOOD_BYTES = 1000
         const val ECHO_WARM_UP = 2_000

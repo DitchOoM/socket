@@ -23,7 +23,7 @@ import kotlin.time.Duration.Companion.seconds
  * `AndroidQuicLoopbackTests.streamSurvivesActiveMigrationToLoopbackAlias`, which run the same [echoAcrossAMove].
  */
 class CoreActiveMoveEchoTests {
-    private val options = QuicOptions(alpnProtocols = listOf("test"), verifyPeer = false, idleTimeout = 10.seconds)
+    private val options = QuicOptions(alpnProtocols = listOf("test"), verifyPeer = false, idleTimeout = IdleTimeout.After(10.seconds))
 
     @Test
     fun aStreamEchoesAcrossAMoveToAFreshPort() =
