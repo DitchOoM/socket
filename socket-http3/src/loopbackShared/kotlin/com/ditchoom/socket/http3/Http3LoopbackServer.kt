@@ -1,15 +1,12 @@
 package com.ditchoom.socket.http3
 
-import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.WireSize
-import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
-import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.buffer.utf8Size
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.http3.codec.DecoderStreamWrite
@@ -199,23 +196,23 @@ internal class Http3LoopbackServer(
 
     /**
      * Read a client unidirectional stream's type prefix (RFC 9114 §6.2) and dispatch it, mirroring
-     * the client's [Http3Connection] router (sharing one [StreamProcessor] so the type-prefix read
-     * doesn't drop buffered payload). The control stream's first SETTINGS frame sizes our encoder; the
-     * client's QPACK encoder/decoder streams drive our decoder/encoder when dynamic, else are drained.
+     * the client's [Http3Connection] router: what the type-prefix read leaves stays with the stream for the
+     * reader after it. The control stream's first SETTINGS frame sizes our encoder; the client's QPACK
+     * encoder/decoder streams drive our decoder/encoder when dynamic, else are drained.
      */
     private suspend fun handleUniStream(stream: H3Stream) {
-        val processor = StreamProcessor.create(pool, ByteOrder.BIG_ENDIAN)
+        val frames = Http3StreamReader(stream)
         try {
-            when (Http3StreamReader(stream, processor).nextVarInt()) {
-                Http3StreamType.CONTROL -> handleControl(Http3StreamReader(stream, processor))
+            when (frames.nextVarInt()) {
+                Http3StreamType.CONTROL -> handleControl(frames)
                 Http3StreamType.QPACK_ENCODER ->
                     serverDecoder?.let { dec ->
-                        val reader = QpackInstructionReader.encoder(stream, processor, pool)
+                        val reader = QpackInstructionReader.encoder(stream, pool)
                         while (true) dec.applyEncoderInstruction(reader.next(config.readPolicy.toDeadline()) ?: break)
                     } ?: drain(stream)
                 Http3StreamType.QPACK_DECODER ->
                     if (serverDecoder != null) {
-                        val reader = QpackInstructionReader.decoder(stream, processor)
+                        val reader = QpackInstructionReader.decoder(stream)
                         while (true) {
                             // Read FIRST, then dispatch — a safe call does not evaluate its argument, so the
                             // one-liner this replaces spun at 100% CPU whenever there was no encoder yet.
@@ -229,7 +226,7 @@ internal class Http3LoopbackServer(
                 else -> drain(stream)
             }
         } finally {
-            processor.release()
+            frames.release()
         }
     }
 
@@ -255,7 +252,7 @@ internal class Http3LoopbackServer(
         link: QuicLink,
         stream: H3Stream,
     ) {
-        val reader = Http3StreamReader.create(stream, pool)
+        val reader = Http3StreamReader(stream)
         try {
             val first =
                 reader.nextFrame(config.readPolicy.toDeadline())
@@ -511,14 +508,7 @@ internal class Http3LoopbackServer(
     }
 
     /** Reads and discards a unidirectional stream's bytes until end-of-stream or reset. */
-    private suspend fun drain(stream: H3Stream) {
-        while (true) {
-            when (val result = stream.read(config.readPolicy.toDeadline())) {
-                is ReadResult.Data -> result.buffer.freeIfNeeded()
-                ReadResult.End, ReadResult.Reset -> return
-            }
-        }
-    }
+    private suspend fun drain(stream: H3Stream) = stream.discardToEnd(config.readPolicy.toDeadline())
 
     private fun pseudo(
         fields: List<QpackHeaderField>,

@@ -27,6 +27,7 @@ import com.ditchoom.socket.quic.QuicConnectionLife
 import com.ditchoom.socket.quic.QuicDatagramBatch
 import com.ditchoom.socket.quic.QuicDatagrams
 import com.ditchoom.socket.quic.QuicError
+import com.ditchoom.socket.quic.QuicFrameFailure
 import com.ditchoom.socket.quic.QuicFullHandshakeReason
 import com.ditchoom.socket.quic.QuicHandshakeFacts
 import com.ditchoom.socket.quic.QuicIncomingStream
@@ -114,6 +115,8 @@ internal class FakeReceive(
     id: Long,
     private val double: ByteStream,
     override val origin: QuicStreamOrigin = QuicStreamOrigin.Confirmed,
+    /** What a frame a receive refuses stops the stream with: the code HTTP/3 gives the connection. */
+    private val brokenFrame: QuicAppErrorCode = QuicAppErrorCode(Http3ErrorCode.FRAME_ERROR),
 ) : QuicReceiveStream {
     override val id: QuicStreamId = QuicStreamId(id)
     override val readPolicy: ReadPolicy = ReadPolicy.Bounded(15.seconds)
@@ -153,6 +156,11 @@ internal class FakeReceive(
     override suspend fun readNextKeeping(
         policy: ReadPolicy,
         atLeast: ReadAtLeast,
+    ): Any = keptAtLeast(policy, atLeast.bytes)
+
+    private suspend fun keptAtLeast(
+        policy: ReadPolicy,
+        need: Int,
     ): Any {
         when (stopped) {
             Stopped.No -> Unit
@@ -160,7 +168,7 @@ internal class FakeReceive(
         }
         while (true) {
             val have = kept
-            if (have is Kept.Bytes && have.bytes.remaining() >= atLeast.bytes) {
+            if (have is Kept.Bytes && have.bytes.remaining() >= need) {
                 kept = Kept.Nothing
                 return have.bytes
             }
@@ -221,14 +229,58 @@ internal class FakeReceive(
         if (bytes.remaining() > 0) kept = Kept.Bytes(bytes) else bytes.freeIfNeeded()
     }
 
+    /** The bytes a receive's frame is in, held until [receiveDone]. */
+    private var framed: Kept = Kept.Nothing
+
+    /** As the core answers: a frame whole in the kept bytes, decoded in place, or why there is none. */
     override suspend fun receiveNext(
         decoder: Decoder<*>,
         framing: FrameDetector,
         maxFrameBytes: Int,
         policy: ReadPolicy,
-    ): Any = throw UnsupportedOperationException()
+    ): Any {
+        var need = 1
+        while (true) {
+            val got = keptAtLeast(policy, need)
+            if (got !is ReadBuffer) {
+                val held =
+                    when (val have = kept) {
+                        Kept.Nothing -> 0
+                        is Kept.Bytes -> have.bytes.remaining()
+                    }
+                return if (got == ScopedRead.End.PeerFinished &&
+                    held > 0
+                ) {
+                    ScopedRead.Broken(QuicFrameFailure.Truncated(held.toLong()))
+                } else {
+                    got
+                }
+            }
+            when (val frame = frameAt(got, decoder, framing, maxFrameBytes)) {
+                is HeldFrame.Partial -> {
+                    kept = Kept.Bytes(got)
+                    need = frame.need
+                }
+                is HeldFrame.Refused -> {
+                    kept = Kept.Bytes(got)
+                    stop(brokenFrame)
+                    return ScopedRead.Broken(frame.failure)
+                }
+                is HeldFrame.Whole -> {
+                    framed = Kept.Bytes(got)
+                    return frame.value
+                }
+            }
+        }
+    }
 
-    override fun receiveDone() = Unit
+    override fun receiveDone() {
+        when (val now = framed) {
+            Kept.Nothing -> Unit
+            is Kept.Bytes -> readKept(now.bytes)
+        }
+        framed = Kept.Nothing
+    }
 
     override fun stop(code: QuicAppErrorCode) {
         stopped = Stopped.Yes

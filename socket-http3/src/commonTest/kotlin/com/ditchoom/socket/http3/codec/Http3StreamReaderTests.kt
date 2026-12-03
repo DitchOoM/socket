@@ -1,7 +1,6 @@
 package com.ditchoom.socket.http3.codec
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.EncodeContext
@@ -12,7 +11,8 @@ import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
-import com.ditchoom.buffer.stream.StreamProcessor
+import com.ditchoom.socket.http3.frameReaderOver
+import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -31,7 +31,7 @@ class Http3StreamReaderTests {
             factory = BufferFactory.Default,
         )
 
-    private fun reader(stream: ByteStream) = Http3StreamReader(stream, StreamProcessor.create(pool(), ByteOrder.BIG_ENDIAN))
+    private fun reader(stream: ByteStream) = frameReaderOver(stream)
 
     /** Serializes [frame] to its RFC 9114 §7.1 bytes. */
     private fun frameBytes(frame: Http3Frame): List<Int> {
@@ -151,9 +151,9 @@ class Http3StreamReaderTests {
     fun nextFrame_reset_throws() =
         recordedTest {
             val r = reader(ScriptedByteStream(listOf(dataChunk(frameBytes(settings()).take(1)), ReadResult.Reset)))
-            // A buffer-flow byte stream's reset result carries no code, and the violation says so.
+            // A double's reset scripts no code: the fake stream answers it as H3_REQUEST_CANCELLED.
             assertEquals(
-                Http3Violation.StreamResetByPeer(PeerResetCode.Uncarried),
+                Http3Violation.StreamResetByPeer(QuicAppErrorCode(Http3ErrorCode.REQUEST_CANCELLED)),
                 assertFailsWith<Http3StreamException> { r.nextFrame() }.violation,
             )
         }
@@ -227,7 +227,7 @@ class Http3StreamReaderTests {
             // One chunk carrying exactly one DATA frame: the processor hands the chunk itself
             // to the reader (zero-copy transfer), so only the reader can return it to the pool.
             val chunk = pooledChunk(pool, frameBytes(dataFrame(0x01, 0x02)))
-            val r = Http3StreamReader(ScriptedByteStream(listOf(chunk, ReadResult.End)), StreamProcessor.create(pool, ByteOrder.BIG_ENDIAN))
+            val r = frameReaderOver(ScriptedByteStream(listOf(chunk, ReadResult.End)))
 
             val data = r.nextFrame()
             assertIs<Http3Frame.Data>(data)
@@ -247,7 +247,7 @@ class Http3StreamReaderTests {
             // The DATA frame straddles two chunks: its payload is handed out as each part arrives, never joined.
             val bytes = frameBytes(dataFrame(0x61, 0x62, 0x63))
             val stream = ScriptedByteStream(listOf(dataChunk(bytes.take(3)), dataChunk(bytes.drop(3)), ReadResult.End))
-            val r = Http3StreamReader(stream, StreamProcessor.create(pool, ByteOrder.BIG_ENDIAN))
+            val r = frameReaderOver(stream)
 
             assertEquals(listOf(0x61), assertIs<Http3Frame.Data>(r.nextFrame()).payload.toIntList())
             assertEquals(listOf(0x62, 0x63), assertIs<Http3Frame.Data>(r.nextFrame()).payload.toIntList())
@@ -262,7 +262,7 @@ class Http3StreamReaderTests {
             // SETTINGS decodes into owned values — nothing borrows the wire bytes, so the
             // exact-fit chunk goes back to the pool before the next call.
             val chunk = pooledChunk(pool, frameBytes(settings()))
-            val r = Http3StreamReader(ScriptedByteStream(listOf(chunk, ReadResult.End)), StreamProcessor.create(pool, ByteOrder.BIG_ENDIAN))
+            val r = frameReaderOver(ScriptedByteStream(listOf(chunk, ReadResult.End)))
 
             assertEquals(settings(), r.nextFrame())
             assertEquals(1, pool.stats().currentPoolSize)
@@ -273,7 +273,7 @@ class Http3StreamReaderTests {
         recordedTest {
             val pool = pool()
             val chunk = pooledChunk(pool, frameBytes(dataFrame(0x7F)))
-            val r = Http3StreamReader(ScriptedByteStream(listOf(chunk, ReadResult.End)), StreamProcessor.create(pool, ByteOrder.BIG_ENDIAN))
+            val r = frameReaderOver(ScriptedByteStream(listOf(chunk, ReadResult.End)))
 
             assertIs<Http3Frame.Data>(r.nextFrame())
             assertEquals(0, pool.stats().currentPoolSize)

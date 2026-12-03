@@ -5,21 +5,17 @@ package com.ditchoom.socket.http3
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.flow.ByteStream
+import com.ditchoom.buffer.codec.Decoder
+import com.ditchoom.buffer.codec.FrameDetector
+import com.ditchoom.buffer.flow.ByteSink
 import com.ditchoom.buffer.flow.BytesWritten
-import com.ditchoom.buffer.flow.HalfCloseable
 import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.flow.Resettable
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.http3.codec.Http3ErrorCode
-import com.ditchoom.socket.http3.codec.Lend
-import com.ditchoom.socket.http3.codec.LendAtLeast
-import com.ditchoom.socket.http3.codec.LendingSource
-import com.ditchoom.socket.http3.codec.PeerResetCode
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicCloseChoice
 import com.ditchoom.socket.quic.QuicConnection
@@ -38,13 +34,12 @@ import com.ditchoom.socket.quic.ReadAtLeast
 import com.ditchoom.socket.quic.ScopedRead
 import com.ditchoom.socket.quic.StreamOpen
 import com.ditchoom.socket.quic.StreamWrite
-import com.ditchoom.socket.quic.read
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.time.Duration
 
 // The one place HTTP/3 touches QUIC: QuicLink is the connection, H3Stream a stream. Everything else in this module
-// speaks buffer-flow's ByteStream and HTTP/3's own failures, never a QUIC call.
+// speaks H3Stream and HTTP/3's own failures, never a QUIC call.
 
 /**
  * HTTP/3's view of one QUIC connection: its streams as [H3Stream]s, the pool every HTTP/3 buffer comes from, and the
@@ -107,11 +102,10 @@ internal enum class BlockEnding {
 }
 
 /**
- * One QUIC stream as HTTP/3 reads and writes it: a [ByteStream] over the stream's two directions, either of which may
- * be absent. A [lend] is the stream's own bytes, parsed in place by an HTTP/3 frame reader; a [read], for the
- * [ByteStream] readers of instruction streams, copies them into a [copies] buffer the reader owns. A write hands the
- * caller's buffer to QUIC in place. A read or write that does not complete raises [Http3TransportException]; the
- * peer's FIN reads as [ReadResult.End] and its reset as [ReadResult.Reset].
+ * One QUIC stream as HTTP/3 reads and writes it, either direction of which may be absent. HTTP/3's frame and instruction
+ * readers [receiveNext] and [readNextKeeping] the stream's own bytes in place; a write hands the caller's buffer to QUIC
+ * in place. A read or write that does not complete raises [Http3TransportException]; every end of the receiving
+ * direction, a reset with the peer's code, is answered as the [ScopedRead.NoData] the stream gave.
  *
  * Each direction is left once: by its end, a finish, a reset or a stop, whichever comes first. Leaving it again is a
  * no-op, so [close] after [reset], or [reset] after the peer's FIN, tells QUIC nothing twice.
@@ -120,12 +114,10 @@ internal class H3Stream private constructor(
     val streamId: QuicStreamId,
     private val sending: Sending,
     private val receiving: Receiving,
-    private val copies: BufferFactory,
-    override val readPolicy: ReadPolicy,
+    private val buffers: BufferFactory,
+    private val readPolicy: ReadPolicy,
     override val writePolicy: WritePolicy,
-) : ByteStream,
-    LendingSource,
-    HalfCloseable,
+) : ByteSink,
     Resettable {
     private val sendSide = AtomicInt(OPEN)
     private val receiveSide = AtomicInt(OPEN)
@@ -175,128 +167,107 @@ internal class H3Stream private constructor(
 
     override val isOpen: Boolean get() = sendSide.load() == OPEN || receiveSide.load() == OPEN
 
-    override suspend fun read(deadline: Duration): ReadResult =
+    /**
+     * [QuicReceiveStream.receiveNext] within [deadline], made inside [reading]: the value [decoder] made of the next frame,
+     * held until [receiveDone], or the [ScopedRead.NoData] that says why there is none. A stream with no receiving
+     * direction is finished.
+     */
+    suspend fun receiveNext(
+        decoder: Decoder<*>,
+        framing: FrameDetector,
+        maxFrameBytes: Int,
+        deadline: Duration,
+    ): Any =
         when (receiving) {
-            is Receiving.From -> readFrom(receiving.stream, deadline)
-            Receiving.Absent -> ReadResult.End
+            is Receiving.From -> receiving.stream.receiveNext(decoder, framing, maxFrameBytes, readPolicyFor(deadline))
+            Receiving.Absent -> ScopedRead.End.PeerFinished
         }
 
-    private suspend fun readFrom(
-        receive: QuicReceiveStream,
-        deadline: Duration,
-    ): ReadResult =
-        try {
-            receive.read(readPolicyFor(deadline)) { lent -> copyOf(lent) }.fold(
-                { ReadResult.Data(it) },
-                { why -> noData(why, deadline) },
-            )
-        } catch (stopped: QuicStreamClosedException) {
-            throw Http3TransportException(Http3TransportFailure.ReadingStopped(streamId.toHttp3StreamId()))
-        } catch (refused: QuicStreamReadException) {
-            throw Http3TransportException(Http3TransportFailure.ReadRefused(streamId.toHttp3StreamId(), refused.error))
-        }
-
-    override suspend fun lend(
-        atLeast: LendAtLeast,
-        timeout: Duration,
-    ): Lend =
+    /** The frame [receiveNext] answered is read; the stream keeps the bytes after it. */
+    fun receiveDone() {
         when (receiving) {
-            is Receiving.From -> lendFrom(receiving.stream, atLeast, timeout)
-            Receiving.Absent -> Lend.Finished
-        }
-
-    private suspend fun lendFrom(
-        receive: QuicReceiveStream,
-        atLeast: LendAtLeast,
-        deadline: Duration,
-    ): Lend =
-        try {
-            // The core answers the lent bytes, or why there are none.
-            when (val got = receive.readNextKeeping(readPolicyFor(deadline), ReadAtLeast.of(atLeast.bytes))) {
-                is ReadBuffer -> Lend.Lent(got)
-                else -> notLent(got as ScopedRead.NoData, deadline)
-            }
-        } catch (stopped: QuicStreamClosedException) {
-            throw Http3TransportException(Http3TransportFailure.ReadingStopped(streamId.toHttp3StreamId()))
-        } catch (refused: QuicStreamReadException) {
-            throw Http3TransportException(Http3TransportFailure.ReadRefused(streamId.toHttp3StreamId(), refused.error))
-        }
-
-    private fun notLent(
-        why: ScopedRead.NoData,
-        deadline: Duration,
-    ): Lend =
-        when (why) {
-            ScopedRead.End.PeerFinished -> {
-                receiveSide.store(LEFT)
-                Lend.Finished
-            }
-            is ScopedRead.End.PeerReset -> {
-                receiveSide.store(LEFT)
-                Lend.Reset(PeerResetCode.Carried(why.code.value))
-            }
-            // A plain read never answers Broken (only a typed frame read does); were it to, the stream gives no more.
-            is ScopedRead.Broken -> {
-                receiveSide.store(LEFT)
-                Lend.Reset(PeerResetCode.Uncarried)
-            }
-            is ScopedRead.End.ConnectionEnded ->
-                Lend.ConnectionGone(Http3TransportException(Http3TransportFailure.ConnectionEnded(why.end)))
-            ScopedRead.DeadlinePassed ->
-                throw Http3TransportException(Http3TransportFailure.ReadDeadlinePassed(streamId.toHttp3StreamId(), deadline))
-        }
-
-    /** Reads and drops the stream's bytes, none copied, until the peer finishes or resets it. */
-    suspend fun discardToEnd(deadline: Duration) {
-        while (true) {
-            when (val lent = lend(LendAtLeast.Any, deadline)) {
-                is Lend.Lent -> {
-                    lent.bytes.position(lent.bytes.limit())
-                    giveBack(lent.bytes)
-                }
-                Lend.Finished, is Lend.Reset -> return
-                is Lend.ConnectionGone -> throw lent.failure
-            }
+            is Receiving.From -> receiving.stream.receiveDone()
+            Receiving.Absent -> Unit
         }
     }
 
-    override fun giveBack(bytes: ReadBuffer) {
+    /**
+     * [QuicReceiveStream.readNextKeeping] within [deadline], made inside [reading]: the stream's next bytes once it has [atLeast] of them in one
+     * piece, held until [readKept], or the [ScopedRead.NoData] that says why there are none.
+     */
+    suspend fun readNextKeeping(
+        atLeast: ReadAtLeast,
+        deadline: Duration,
+    ): Any =
+        when (receiving) {
+            is Receiving.From -> receiving.stream.readNextKeeping(readPolicyFor(deadline), atLeast)
+            Receiving.Absent -> ScopedRead.End.PeerFinished
+        }
+
+    /** Gives back [bytes] [readNextKeeping] lent; what is left after their position is the start of the next read. */
+    fun readKept(bytes: ReadBuffer) {
         when (receiving) {
             is Receiving.From -> receiving.stream.readKept(bytes)
             Receiving.Absent -> Unit
         }
     }
 
-    override fun allocate(size: Int): PlatformBuffer = copies.allocate(size)
+    /** The failure a read that waited [deadline] for no bytes raises. */
+    fun readDeadlinePassed(deadline: Duration): Http3TransportException =
+        Http3TransportException(Http3TransportFailure.ReadDeadlinePassed(streamId.toHttp3StreamId(), deadline))
 
-    /** The stream outlives its frame readers; leaving it is [close]'s. */
-    override fun letGo() = Unit
+    /** A buffer of [size] bytes from the connection's memory, owned by the reader that asked. */
+    fun allocate(size: Int): PlatformBuffer = buffers.allocate(size)
 
-    private fun copyOf(lent: ReadBuffer): ReadBuffer {
-        val copy = copies.allocate(lent.remaining().coerceAtLeast(1))
-        copy.write(lent)
-        copy.resetForRead()
-        return copy
+    /**
+     * Makes [read], a [receiveNext] or [readNextKeeping] of this stream, with QUIC's refusals raised as HTTP/3's transport
+     * failures. A read's ends leave the receiving direction, all but the connection's, which leaves the whole stream.
+     * Inline, so a read made through it costs its caller nothing more.
+     */
+    inline fun reading(read: () -> Any): Any {
+        val got =
+            try {
+                read()
+            } catch (stopped: QuicStreamClosedException) {
+                throw readingStopped()
+            } catch (refused: QuicStreamReadException) {
+                throw readRefused(refused)
+            }
+        readMet(got)
+        return got
     }
 
-    private fun noData(
-        why: ScopedRead.NoData,
-        deadline: Duration,
-    ): ReadResult =
-        when (why) {
-            ScopedRead.End.PeerFinished -> {
-                receiveSide.store(LEFT)
-                ReadResult.End
-            }
-            // A plain read never answers Broken (only a typed frame read does); were it to, the stream gives no more.
-            is ScopedRead.End.PeerReset, is ScopedRead.Broken -> {
-                receiveSide.store(LEFT)
-                ReadResult.Reset
-            }
-            is ScopedRead.End.ConnectionEnded -> throw Http3TransportException(Http3TransportFailure.ConnectionEnded(why.end))
-            ScopedRead.DeadlinePassed ->
-                throw Http3TransportException(Http3TransportFailure.ReadDeadlinePassed(streamId.toHttp3StreamId(), deadline))
+    /** The failure a read after this side stopped reading raises. */
+    fun readingStopped(): Http3TransportException =
+        Http3TransportException(Http3TransportFailure.ReadingStopped(streamId.toHttp3StreamId()))
+
+    /** The failure a read QUIC [refused] raises. */
+    fun readRefused(refused: QuicStreamReadException): Http3TransportException =
+        Http3TransportException(Http3TransportFailure.ReadRefused(streamId.toHttp3StreamId(), refused.error))
+
+    /** A read answered [got]: an end other than the connection's leaves the receiving direction. */
+    fun readMet(got: Any) {
+        when (got) {
+            ScopedRead.End.PeerFinished, is ScopedRead.End.PeerReset, is ScopedRead.Broken -> receiveSide.store(LEFT)
+            else -> Unit
         }
+    }
+
+    /** Reads and drops the stream's bytes, none copied, until the peer finishes or resets it. */
+    suspend fun discardToEnd(deadline: Duration) {
+        while (true) {
+            when (val got = reading { readNextKeeping(ReadAtLeast.Any, deadline) }) {
+                is ReadBuffer -> {
+                    got.position(got.limit())
+                    readKept(got)
+                }
+                is ScopedRead.End.ConnectionEnded ->
+                    throw Http3TransportException(Http3TransportFailure.ConnectionEnded(got.end))
+                ScopedRead.DeadlinePassed -> throw readDeadlinePassed(deadline)
+                else -> return
+            }
+        }
+    }
 
     override suspend fun write(
         buffer: ReadBuffer,
@@ -318,7 +289,7 @@ internal class H3Stream private constructor(
     }
 
     /** Finishes this direction: the peer reads everything written, then the end. A finish the peer refused is moot. */
-    override suspend fun shutdownSend() {
+    suspend fun shutdownSend() {
         when (sending) {
             is Sending.To -> if (sendSide.compareAndSet(OPEN, LEFT)) finished(sending.stream.finish())
             Sending.Absent -> Unit
@@ -427,26 +398,26 @@ internal class H3Stream private constructor(
 
         fun both(
             stream: QuicStream,
-            copies: BufferFactory,
+            buffers: BufferFactory,
             config: TransportConfig,
         ): H3Stream =
-            H3Stream(stream.id, Sending.To(stream.send), Receiving.From(stream.receive), copies, config.readPolicy, config.writePolicy)
+            H3Stream(stream.id, Sending.To(stream.send), Receiving.From(stream.receive), buffers, config.readPolicy, config.writePolicy)
 
         fun sendOnly(
             stream: QuicSendStream,
-            copies: BufferFactory,
+            buffers: BufferFactory,
             config: TransportConfig,
-        ): H3Stream = H3Stream(stream.id, Sending.To(stream), Receiving.Absent, copies, config.readPolicy, config.writePolicy)
+        ): H3Stream = H3Stream(stream.id, Sending.To(stream), Receiving.Absent, buffers, config.readPolicy, config.writePolicy)
 
         fun incoming(
             stream: QuicIncomingStream,
-            copies: BufferFactory,
+            buffers: BufferFactory,
             config: TransportConfig,
         ): H3Stream =
             when (stream) {
-                is QuicStream -> both(stream, copies, config)
+                is QuicStream -> both(stream, buffers, config)
                 is QuicReceiveStream ->
-                    H3Stream(stream.id, Sending.Absent, Receiving.From(stream), copies, config.readPolicy, config.writePolicy)
+                    H3Stream(stream.id, Sending.Absent, Receiving.From(stream), buffers, config.readPolicy, config.writePolicy)
             }
     }
 }

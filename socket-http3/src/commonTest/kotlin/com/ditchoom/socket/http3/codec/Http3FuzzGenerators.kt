@@ -1,7 +1,6 @@
 package com.ditchoom.socket.http3.codec
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
@@ -14,7 +13,9 @@ import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
-import com.ditchoom.buffer.stream.StreamProcessor
+import com.ditchoom.socket.http3.decoderInstructionsOver
+import com.ditchoom.socket.http3.encoderInstructionsOver
+import com.ditchoom.socket.http3.frameReaderOver
 import com.ditchoom.socket.http3.withDiffDebug
 import kotlin.random.Random
 import kotlin.test.assertContentEquals
@@ -378,7 +379,7 @@ object Http3FuzzGenerators {
      */
     suspend fun runDecoderEntryPoints(wire: ByteArray) {
         tolerate {
-            val reader = Http3StreamReader(OneShotByteStream(buffer(wire)), StreamProcessor.create(decoderPool(), ByteOrder.BIG_ENDIAN))
+            val reader = frameReaderOver(OneShotByteStream(buffer(wire)))
             while (reader.nextFrame() != null) Unit
         }
         tolerate {
@@ -388,11 +389,11 @@ object Http3FuzzGenerators {
             ).decodeSection(buffer(wire), streamId = Http3StreamId(0L), scratchPool = null)
         }
         tolerate {
-            val reader = QpackInstructionReader.encoder(OneShotByteStream(buffer(wire)), decoderPool())
+            val reader = encoderInstructionsOver(OneShotByteStream(buffer(wire)), decoderPool())
             while (reader.next() != null) Unit
         }
         tolerate {
-            val reader = QpackInstructionReader.decoder(OneShotByteStream(buffer(wire)), decoderPool())
+            val reader = decoderInstructionsOver(OneShotByteStream(buffer(wire)))
             while (reader.next() != null) Unit
         }
     }

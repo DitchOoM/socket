@@ -50,7 +50,7 @@ class Http3Response internal constructor(
     private var bodyDone = false
 
     // Completed by close()/cancel(). For a *pushed* response the push-stream coroutine awaits this
-    // ([awaitClosed]) before releasing the shared stream processor, so the body can stream lazily
+    // ([awaitClosed]) before its stream ends, so the body can stream lazily
     // while the stream stays open. For a normal response nothing awaits it — completing is harmless.
     private val closedSignal = CompletableDeferred<Unit>()
 
