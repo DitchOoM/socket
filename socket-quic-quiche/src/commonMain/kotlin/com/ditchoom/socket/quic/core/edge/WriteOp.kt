@@ -110,11 +110,14 @@ internal class WriteOp(
 
     /**
      * The answer of a write that ends our side: every byte and the FIN, or cut short after quiche took part of the bytes.
-     * A failure before quiche took any byte, and a cancellation, raise as [answer] does.
+     * A failure before quiche took any byte, and a cancellation, raise as [answer] does. Inline, so it runs in its
+     * caller's suspend frame and makes none of its own.
      */
-    suspend fun finishAnswer(): Finished {
-        val answer = noted(hand.await(caller) { withdraw() })
-        return when (answer) {
+    suspend inline fun finishAnswer(): Finished = finished(noted(hand.await(caller) { withdraw() }))
+
+    /** The caller, resumed with [answer] to a write that ends our side: what [finishAnswer] gives. */
+    internal fun finished(answer: WriteAnswer): Finished =
+        when (answer) {
             is WriteAnswer.Written -> if (caller.isActive) Finished.All(taken()) else raiseCancelled(caller)
             is WriteAnswer.Failed ->
                 when (fin) {
@@ -123,7 +126,6 @@ internal class WriteOp(
                 }
             is WriteAnswer.Cancelled -> raiseCancelled(caller)
         }
-    }
 
     /** Where the write left our side, read once it answered: the connection sets it before it lands any answer. */
     fun fin(): Fin = fin
