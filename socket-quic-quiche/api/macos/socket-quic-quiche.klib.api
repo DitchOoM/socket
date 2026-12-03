@@ -6,10 +6,6 @@
 // - Show declarations: true
 
 // Library unique name: <com.ditchoom:socket-quic-quiche>
-open annotation class com.ditchoom.socket.quic/InternalQuicApi : kotlin/Annotation { // com.ditchoom.socket.quic/InternalQuicApi|null[0]
-    constructor <init>() // com.ditchoom.socket.quic/InternalQuicApi.<init>|<init>(){}[0]
-}
-
 final enum class com.ditchoom.socket.quic/LowestOwnId : kotlin/Enum<com.ditchoom.socket.quic/LowestOwnId> { // com.ditchoom.socket.quic/LowestOwnId|null[0]
     enum entry Carrying // com.ditchoom.socket.quic/LowestOwnId.Carrying|null[0]
     enum entry NotCarrying // com.ditchoom.socket.quic/LowestOwnId.NotCarrying|null[0]

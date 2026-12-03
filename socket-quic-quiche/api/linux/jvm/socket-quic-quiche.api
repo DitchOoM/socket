@@ -8,9 +8,6 @@ public final class com/ditchoom/socket/quic/FirstFlight$Immediate : com/ditchoom
 	public fun toString ()Ljava/lang/String;
 }
 
-public abstract interface annotation class com/ditchoom/socket/quic/InternalQuicApi : java/lang/annotation/Annotation {
-}
-
 public final class com/ditchoom/socket/quic/JniQuicheApi : com/ditchoom/socket/quic/QuicheApi {
 	public static final field INSTANCE Lcom/ditchoom/socket/quic/JniQuicheApi;
 	public fun accept-SH88Jj4 (JIJIJIJIJ)J
