@@ -150,11 +150,24 @@ private fun transportVerdict(options: QuicOptions): OptionVerdict {
     when (options.incomingStreams) {
         is IncomingStreams.ByRole, is IncomingStreams.Refuse, is IncomingStreams.Accept -> Unit
     }
-    return when (val datagrams = options.datagrams) {
-        is DatagramSupport.Disabled -> OptionVerdict.Honoured
-        is DatagramSupport.Enabled -> datagramVerdict(datagrams.options)
-    }
+    val datagrams =
+        when (val support = options.datagrams) {
+            is DatagramSupport.Disabled -> OptionVerdict.Honoured
+            is DatagramSupport.Enabled -> datagramVerdict(support.options)
+        }
+    return firstRefused(payloadVerdict(options.maxUdpPayloadSize), datagrams)
 }
+
+/** The smallest UDP payload every QUIC path carries (RFC 9000): a handshake packet does not fit in less. */
+internal const val MIN_UDP_PAYLOAD = 1200
+
+/** A payload within [MIN_UDP_PAYLOAD] and the [MAX_DATAGRAM] the core's receive buffers hold; outside it, a refusal. */
+private fun payloadVerdict(maxUdpPayloadSize: Int): OptionVerdict =
+    when {
+        maxUdpPayloadSize < MIN_UDP_PAYLOAD -> refused(QuicRefusal.MaxUdpPayloadTooSmall(maxUdpPayloadSize, MIN_UDP_PAYLOAD))
+        maxUdpPayloadSize > MAX_DATAGRAM -> refused(QuicRefusal.MaxUdpPayloadTooLarge(maxUdpPayloadSize, MAX_DATAGRAM))
+        else -> OptionVerdict.Honoured
+    }
 
 /**
  * The core's own send and receive queues honour every overflow rule, every maximum age that is positive, and every send

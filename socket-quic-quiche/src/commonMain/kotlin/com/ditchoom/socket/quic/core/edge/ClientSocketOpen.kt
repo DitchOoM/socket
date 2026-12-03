@@ -122,7 +122,9 @@ internal fun anyHostFor(peer: SocketAddress): String = if (peer.family == Addres
 
 /** The most datagrams one batch of a client socket carries. */
 internal const val CLIENT_BATCH = 64
-internal const val MAX_DATAGRAM = 1500
+
+/** The largest datagram a core socket receives, as the loop sizes its receive buffers. */
+internal const val MAX_DATAGRAM = com.ditchoom.socket.quic.core.loop.MAX_DATAGRAM
 
 /** A client connection's flight recording unless the connect asks for another size: enough for a walk's handshakes. */
 internal val CLIENT_FLIGHT = FlightSize(records = 2048)

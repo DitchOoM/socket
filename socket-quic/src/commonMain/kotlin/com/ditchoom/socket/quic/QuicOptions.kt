@@ -326,7 +326,11 @@ data class QuicOptions(
      * legacy driver it applies only when a server's handler returns, bounded by [idleTimeout].
      */
     val closeLinger: QuicCloseLinger = QuicCloseLinger.Default,
-    /** Maximum UDP payload size (bytes). Must be >= 1200 per RFC 9000. */
+    /**
+     * The largest UDP payload (bytes) this endpoint receives and sends, advertised to the peer. From 1200 (RFC 9000) to
+     * 1500, which is all the core receives. A connect or serve outside that range is refused with
+     * [QuicRefusal.MaxUdpPayloadTooSmall] or [QuicRefusal.MaxUdpPayloadTooLarge]; jumbo sizes are not yet carried.
+     */
     val maxUdpPayloadSize: Int = 1350,
     /** The congestion window a connection starts with. */
     val initialCongestionWindow: InitialCongestionWindow = InitialCongestionWindow.EngineDefault,
@@ -521,7 +525,6 @@ data class QuicOptions(
     init {
         require(alpnProtocols.isNotEmpty()) { "QUIC requires at least one ALPN protocol" }
         keepAliveWithin(keepAlive, idleTimeout)
-        require(maxUdpPayloadSize >= 1200) { "maxUdpPayloadSize must be >= 1200 per RFC 9000" }
     }
 }
 

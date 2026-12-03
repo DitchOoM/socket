@@ -278,4 +278,6 @@ private const val RECEIVE_BATCH = 64
 
 /** The ready sockets one native wait reports: as many as the loop's ready-token array holds. */
 private const val READY_EVENTS = 256
+
+/** The largest datagram any core socket receives: every receive buffer is this size, so a larger packet arrives truncated. */
 internal const val MAX_DATAGRAM = 1500
