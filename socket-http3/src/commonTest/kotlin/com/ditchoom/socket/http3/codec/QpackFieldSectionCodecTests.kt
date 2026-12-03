@@ -163,8 +163,10 @@ class QpackFieldSectionCodecTests {
         // encoding is well-formed UTF-8 our own validating decoder accepts, and wireSize still
         // equals the encoded length. Both a lone high and a lone low surrogate are covered, and a
         // long value forces the raw branch (Huffman is only chosen when strictly shorter).
-        val loneHigh = "\uD800"
-        val loneLow = "\uDC00"
+        // Built from char codes: a lone surrogate written as a string literal can reach Kotlin/JS's output as '?'.
+        val loneHigh = Char(0xD800).toString()
+        val loneLow = Char(0xDC00).toString()
+        assertTrue(loneHigh.single().isSurrogate() && loneLow.single().isSurrogate())
         val headers =
             listOf(
                 QpackHeaderField("x-lone-high", loneHigh),

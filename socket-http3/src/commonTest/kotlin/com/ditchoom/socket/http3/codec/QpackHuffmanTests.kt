@@ -185,7 +185,8 @@ class QpackHuffmanTests {
         // header value it could not then read back. It now substitutes U+FFFD, matching
         // utf8Size()/Utf8.Lenient, which is the same octet COUNT (3) and so cannot shift a length
         // prefix — only the bytes change.
-        for (bad in listOf("\uD800", "\uDC00", "ok\uD800", "\uD800ok", "a\uDFFFb")) {
+        for (bad in listOf(HIGH, LOW, "ok$HIGH", "${HIGH}ok", "a${LAST_LOW}b")) {
+            assertTrue(bad.any { it.isSurrogate() }, "the input lost its surrogate before the test ran")
             val octets = encode(bad)
             // No ED A0..BF lead byte: that pair is only producible by encoding a surrogate directly.
             for (i in 0 until octets.size - 1) {
@@ -194,7 +195,7 @@ class QpackHuffmanTests {
                     "encoded CESU-8 at octet $i for ${bad.map { it.code.toString(16) }}",
                 )
             }
-            assertEquals(bad.replace(Regex("[\uD800-\uDFFF]"), "�"), decode(octets))
+            assertEquals(bad.map { if (it.isSurrogate()) REPLACEMENT else it }.joinToString(""), decode(octets))
         }
     }
 
@@ -202,7 +203,8 @@ class QpackHuffmanTests {
     fun huffmanByteLength_agreesWithEncode_forUnpairedSurrogates() {
         // huffmanByteLength drives the "is Huffman strictly shorter" choice AND the length prefix,
         // so it must count the substituted octets the encoder actually writes.
-        for (bad in listOf("\uD800", "ok\uD800", "\uD800ok", "aaaaaaaaaaaaaaaaaaaaaa\uD800")) {
+        for (bad in listOf(HIGH, "ok$HIGH", "${HIGH}ok", "aaaaaaaaaaaaaaaaaaaaaa$HIGH")) {
+            assertTrue(bad.any { it.isSurrogate() }, "the input lost its surrogate before the test ran")
             assertEquals(encode(bad).size, QpackHuffman.huffmanByteLength(bad), "for ${bad.length} chars")
         }
     }
@@ -269,5 +271,13 @@ class QpackHuffmanTests {
                     .position()
             },
         )
+    }
+
+    // Built from char codes: a lone surrogate written as a string literal can reach Kotlin/JS's output as '?'.
+    private companion object {
+        val HIGH = Char(0xD800).toString()
+        val LOW = Char(0xDC00).toString()
+        val LAST_LOW = Char(0xDFFF).toString()
+        const val REPLACEMENT = '\uFFFD'
     }
 }
