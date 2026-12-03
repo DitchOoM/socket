@@ -426,19 +426,6 @@ if (project.hasProperty("wtBrowserInterop")) {
     }
     tasks.named("compileTestKotlinJs") { dependsOn(generateBrowserInteropConfig) }
     tasks.named("compileTestKotlinWasmJs") { dependsOn(generateBrowserInteropConfig) }
-    // ktlint over the js/wasmJs test source sets reads the generated srcDir (even though the file is
-    // excluded from linting), so declare the producer dependency to avoid Gradle's implicit-dependency
-    // validation error.
-    tasks
-        .matching {
-            it.name in
-                setOf(
-                    "runKtlintCheckOverJsTestSourceSet",
-                    "runKtlintFormatOverJsTestSourceSet",
-                    "runKtlintCheckOverWasmJsTestSourceSet",
-                    "runKtlintFormatOverWasmJsTestSourceSet",
-                )
-        }.configureEach { dependsOn(generateBrowserInteropConfig) }
 }
 
 // --- Publishing ---

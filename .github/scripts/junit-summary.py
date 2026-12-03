@@ -188,7 +188,7 @@ def evidence_files(root):
 
 def read_artifacts(path):
     out = {}
-    for line in open(path) if path and os.path.exists(path) else []:
+    for line in open(path, encoding="utf-8", errors="replace") if path and os.path.exists(path) else []:
         try:
             item = json.loads(line)
             out[item["name"]] = item["id"]
@@ -234,7 +234,7 @@ def manifest_entries(root, paths):
     entries = []
     for path in paths:
         try:
-            lines = open(path).read().splitlines()
+            lines = open(path, encoding="utf-8", errors="replace").read().splitlines()
         except OSError:
             continue
         for line in lines:
@@ -393,7 +393,7 @@ def render(a):
     out += ["<details><summary>machine-readable</summary>", "", "```json", blob.replace("```", "'''"), "```", "", "</details>"]
     if a.json_out:
         os.makedirs(os.path.dirname(os.path.abspath(a.json_out)), exist_ok=True)
-        with open(a.json_out, "w") as f:
+        with open(a.json_out, "w", encoding="utf-8") as f:
             f.write(blob + "\n")
     return "\n".join(out)
 
@@ -410,7 +410,9 @@ def main(argv):
     ap.add_argument("--artifacts-file", default="")
     ap.add_argument("--run-url", default="")
     ap.add_argument("--job-url", default="")
-    sys.stdout.write(render(ap.parse_args(argv)) + "\n")
+    # Bytes, not text: the job summary is UTF-8, and a Windows console's code page (cp1252) cannot encode it.
+    sys.stdout.buffer.write((render(ap.parse_args(argv)) + "\n").encode("utf-8"))
+    sys.stdout.buffer.flush()
     return 0
 
 

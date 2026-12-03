@@ -130,6 +130,11 @@ expect "empty tree is a warning" "$out" "## ⚠️ T — no test results"
 out="$(python3 "$script" --root "$tmp/empty" --title T --status failure)"
 expect "empty tree on a failed job" "$out" "## ❌ T — failed, no test results"
 
+# Windows runners give Python a cp1252 stdout, which cannot encode the verdict's emoji. The summary is UTF-8
+# whatever the console's code page.
+out="$(PYTHONIOENCODING=cp1252 python3 "$script" --root "$tmp/green" --title T --status success)"
+expect "UTF-8 on a cp1252 console" "$out" "## ✅ T — all passed"
+
 out="$(python3 "$script" --root "$fx" --max-failures 1)"
 expect "cap says how many were cut" "$out" "1 more failure(s) are not listed (cap 1"
 

@@ -298,7 +298,8 @@ jobs:
       # own fresh `apt-get update` internally — tonight's cache must never be staged from last
       # night's index.
 
-      # ⚠️ THE SINGLE WRITER of the .deb cache — `save: true` appears here and nowhere else.
+      # ⚠️ THE SINGLE WRITER of the ubuntu-24.04 (noble) .deb cache; `apt-cache-warm-resolute` below
+      # writes the ubuntu-26.04 one. `save: true` appears in those two jobs and nowhere else.
       #
       # This job is the only one that qualifies. Cache scope follows the ref, so a PR run writes
       # into `refs/pull/N/merge` where no other PR can read it (#352), and merged.yaml runs on
@@ -449,6 +450,24 @@ jobs:
       - name: Keep only downloads in the Gradle cache
         if: ${{ !cancelled() }}
         uses: ./.github/actions/gradle-cache-prune
+
+  # The apt cache for the Linux lanes on `ubuntu-latest` while it resolves to ubuntu-26.04 (resolute).
+  # An entry is keyed by release (see apt-install-cached), and cache-warm above writes the noble one.
+  apt-cache-warm-resolute:
+    name: "Warm the apt cache (ubuntu-26.04)"
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Warm the apt cache
+        uses: ./.github/actions/apt-install-cached
+        with:
+          purpose: "nightly warmer, ubuntu-26.04 (writes the cache the resolute lanes restore)"
+          save: "true"
+          timeout: "20m"
+          packages: >-
+            build-essential perl pkg-config cmake nasm
+            gcc-aarch64-linux-gnu g++-aarch64-linux-gnu libc6-dev-arm64-cross
 
   # -------------------------------------------------------------------------
   # 3. Apple native cache-warm.
@@ -671,7 +690,8 @@ jobs:
           set -euo pipefail
           families="gradle-linux gradle-macos-kn gradle-macos gradle-wrapper-linux gradle-wrapper-macos
             quiche-cargo-target-v4 konan-linux konan-macos cargo-Linux cargo-macOS
-            quiche-linux-x64-v9 quiche-linux-arm64-v9 quiche-apple-v4 npm-docs-Linux npm-docs-macOS"
+            quiche-linux-x64-v9 quiche-linux-arm64-v9 quiche-apple-v4 npm-docs-Linux npm-docs-macOS
+            apt-debs-v3-amd64-noble apt-debs-v3-amd64-resolute"
           entries=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/caches?per_page=100&ref=refs/heads/main" \
             --jq '.actions_caches[] | [.id, .key, .created_at, .size_in_bytes] | @tsv')
           freed=0
