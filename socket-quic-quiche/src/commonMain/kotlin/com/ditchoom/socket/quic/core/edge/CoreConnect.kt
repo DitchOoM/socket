@@ -13,7 +13,7 @@ import com.ditchoom.socket.quic.QUIC_ISSUED_CONN_ID_LEN
 import com.ditchoom.socket.quic.QuicCloseCircumstance
 import com.ditchoom.socket.quic.QuicConnectionIdentity
 import com.ditchoom.socket.quic.QuicOptions
-import com.ditchoom.socket.quic.QuicPreSendHold
+import com.ditchoom.socket.quic.QuicPreSendHold.TraceFactory
 import com.ditchoom.socket.quic.QuicRole
 import com.ditchoom.socket.quic.QuicSessionId
 import com.ditchoom.socket.quic.QuicWireConnectionId
@@ -89,10 +89,7 @@ internal suspend fun coreConnect(
     val capture =
         when (val made = traceCaptureWithin(sized, deadline)) {
             is Kept.Got -> made.value
-            is Kept.Late -> {
-                val late = deadline.passedBeforeAnySend(QuicPreSendHold.TraceFactory)
-                raise(Raised.ConnEnded(late), QuicCloseCircumstance.HandshakeFailed)
-            }
+            is Kept.Late -> raise(Raised.ConnEnded(deadline.passedBeforeAnySend(TraceFactory)), QuicCloseCircumstance.HandshakeFailed)
         }
     // The wait for the lane is the connect's too: a deadline that passes while the lane is busy ends the connect, and the
     // lane releases a setup that finishes after it. The lane never starts the connection, so such a connect sent nothing.
