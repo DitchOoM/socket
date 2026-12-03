@@ -645,7 +645,10 @@ internal class VirtualPair private constructor(
         private const val ROUNDS = 4
         private const val YIELDS = 4
 
-        /** Builds the pair with [options] on both ends, runs [body] once the client's handshake completed, and stops both. */
+        /**
+         * Builds the pair with [options] on both ends, the server on [serverFactory]'s memory, runs [body] once the
+         * client's handshake completed, and stops both.
+         */
         fun with(
             options: QuicOptions,
             standby: StandbySource = StandbySource.None,
@@ -657,6 +660,7 @@ internal class VirtualPair private constructor(
             clientApi: (QuicheApi) -> QuicheApi = { it },
             serverApi: (QuicheApi) -> QuicheApi = { it },
             sight: (LoopClock) -> NetworkSight = { NetworkSight.Unobserved },
+            serverFactory: BufferFactory = BufferFactory.Default,
             body: suspend CoroutineScope.(VirtualPair) -> Unit,
         ) = recordedBlocking {
             val api = loadQuicheApi()
@@ -668,7 +672,7 @@ internal class VirtualPair private constructor(
                     replayServer(
                         serverApi(api),
                         options.copy(standbyLink = StandbyLink.OnDemand),
-                        BufferFactory.Default,
+                        serverFactory,
                         pair.Socket(End.Server),
                         pair.clock,
                         tls,
