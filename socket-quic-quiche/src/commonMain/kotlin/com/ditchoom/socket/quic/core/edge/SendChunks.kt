@@ -28,6 +28,7 @@ internal enum class GateExit { Stay, FreeNow }
 @Queue
 internal abstract class SendChunks {
     private val words = AtomicLongArray(WORDS)
+
     /** The slots, from none: a stream that never sends takes none, and one that does grows them by doubling from one. */
     private val slots = AtomicReference(NO_SLOTS)
 
