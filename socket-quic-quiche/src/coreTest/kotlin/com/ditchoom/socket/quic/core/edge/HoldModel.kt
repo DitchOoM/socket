@@ -16,7 +16,8 @@ import kotlin.concurrent.atomics.incrementAndFetch
  * rest; the caller stops the stream. It counts what a reader must never meet: a byte seen twice, a byte seen after the
  * buffer went back, the end answered while bytes it never showed were kept, the buffer given back twice. [unread] is
  * the stream's place among the end's unread streams. [between] runs once, at the moment the end has published that
- * the buffer keeps bytes and has not yet told the connection.
+ * the buffer keeps bytes and has not yet told the connection. A block may grow the buffer before it returns, as a
+ * receive does for a frame: the buffer it had goes back at once and [storage] names the one that replaces it.
  */
 internal class HoldModel : ReadHoldCell() {
     private var from = 0
@@ -32,6 +33,11 @@ internal class HoldModel : ReadHoldCell() {
     val seenTwice = AtomicInt(0)
     val seenAfterFree = AtomicInt(0)
     val endBeforeBytes = AtomicInt(0)
+    val grewAfterFree = AtomicInt(0)
+    val freedStale = AtomicInt(0)
+
+    /** Which buffer the bytes are in: written by the block that has it, read by whoever gives it back. */
+    private var storage = 0
     var between: () -> Unit = {}
 
     /** The loop, before the end, with nobody waiting: the buffer holds [count] bytes for the next read. */
@@ -52,6 +58,16 @@ internal class HoldModel : ReadHoldCell() {
     fun blockReturns(take: Int) {
         if (blockHas.load() == 0) return
         takes(take)
+        blockHas.store(0)
+        returned()
+    }
+
+    /** The block the loop lent to takes [take] bytes, moves the rest into a larger buffer, and returns. */
+    fun blockGrowsAndReturns(take: Int) {
+        if (blockHas.load() == 0) return
+        takes(take)
+        if (freed.load() > 0) grewAfterFree.incrementAndFetch()
+        storage += 1
         blockHas.store(0)
         returned()
     }
@@ -117,8 +133,15 @@ internal class HoldModel : ReadHoldCell() {
     override fun showsKept(): ReadNext = LENT
 
     override fun giveBack() {
+        given = storage
         freed.incrementAndFetch()
     }
+
+    /** The buffer [giveBack] gave back: a later growth would have replaced one already gone. */
+    private var given = NOT_GIVEN
+
+    /** Whether the buffer given back was not the last one a block grew into. */
+    fun gaveBackStale(): Boolean = freed.load() > 0 && given != storage
 
     override fun keptAtEnd() {
         val now = between
@@ -149,6 +172,7 @@ internal class HoldModel : ReadHoldCell() {
     override fun wokenAtEnd(waiting: ReadHold.Waiting): Landed = if (ended(waiting) == AtEnd.Moved) Landed.Late else Landed.First
 
     companion object {
+        private const val NOT_GIVEN = -1
         val LENT = ReadNext.Lent(BufferFactory.network().allocate(1))
         val END = ReadNext.Ended(ScopedRead.End.PeerFinished)
         val UNMET = ReadNext.Unmet(ScopedRead.End.PeerFinished)
