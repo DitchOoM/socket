@@ -8,7 +8,6 @@ import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicConnect
 import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicOptions
-import com.ditchoom.socket.quic.QuicStreamLimit
 import com.ditchoom.socket.quic.connectQuic
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
@@ -23,24 +22,25 @@ const val HTTP3_ALPN: String = "h3"
  * A client's options for HTTP/3: the server may open its control, QPACK and push streams, which are
  * unidirectional, and no bidirectional stream, which an HTTP/3 server never opens (RFC 9114 §6); and a
  * stream the library resets itself carries an HTTP/3 code. A caller's own [IncomingStreams.Accept] and
- * [QuicAbortCodes] are kept.
+ * [QuicAbortCodes] are kept. For [WebTransportTransport.On] datagrams are on and the client accepts bidirectional
+ * streams too, which a server opens for a WebTransport session.
  */
-internal fun QuicOptions.forHttp3Client(): QuicOptions =
-    withHttp3AbortCodes().let {
+internal fun QuicOptions.forHttp3Client(transport: WebTransportTransport = WebTransportTransport.Off): QuicOptions =
+    withHttp3AbortCodes().withWebTransportDatagrams(transport).let {
         when (it.incomingStreams) {
             is IncomingStreams.Accept -> it
             IncomingStreams.ByRole, IncomingStreams.Refuse ->
-                it.copy(incomingStreams = IncomingStreams.Accept(bidirectional = QuicStreamLimit(0u)))
+                it.copy(incomingStreams = IncomingStreams.Accept(bidirectional = transport.clientBidirectionalLimit()))
         }
     }
 
 /**
  * A server's options for HTTP/3: clients may open request streams and their control and QPACK streams, and
  * a stream the library resets itself carries an HTTP/3 code. A caller's own [IncomingStreams.Accept] and
- * [QuicAbortCodes] are kept.
+ * [QuicAbortCodes] are kept. For [WebTransportTransport.On] datagrams are on.
  */
-internal fun QuicOptions.forHttp3Server(): QuicOptions =
-    withHttp3AbortCodes().let {
+internal fun QuicOptions.forHttp3Server(transport: WebTransportTransport = WebTransportTransport.Off): QuicOptions =
+    withHttp3AbortCodes().withWebTransportDatagrams(transport).let {
         when (it.incomingStreams) {
             is IncomingStreams.Accept -> it
             IncomingStreams.ByRole, IncomingStreams.Refuse -> it.copy(incomingStreams = IncomingStreams.Accept())

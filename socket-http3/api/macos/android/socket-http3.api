@@ -102,7 +102,6 @@ public final class com/ditchoom/socket/http3/Http3Settings {
 	public final fun getMaxFieldSectionSize ()Ljava/lang/Long;
 	public final fun getQpackBlockedStreams ()J
 	public final fun getQpackMaxTableCapacity ()J
-	public final fun getWebTransportSupported ()Z
 	public final fun getWtMaxSessions ()J
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -643,6 +642,10 @@ public final class com/ditchoom/socket/http3/codec/Http3SettingId {
 	public static final field QPACK_BLOCKED_STREAMS J
 	public static final field QPACK_MAX_TABLE_CAPACITY J
 	public static final field WEBTRANSPORT_MAX_SESSIONS J
+	public static final field WT_ENABLED J
+	public static final field WT_INITIAL_MAX_DATA J
+	public static final field WT_INITIAL_MAX_STREAMS_BIDI J
+	public static final field WT_INITIAL_MAX_STREAMS_UNI J
 	public final fun getRESERVED_HTTP2_IDS ()Ljava/util/Set;
 }
 
@@ -1213,6 +1216,19 @@ public final class com/ditchoom/socket/http3/codec/Http3Violation$WebTransportCl
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/socket/http3/codec/Http3Violation$WebTransportEnabledOutOfRange : com/ditchoom/socket/http3/codec/Http3Violation {
+	public fun <init> (J)V
+	public final fun component1 ()J
+	public final fun copy (J)Lcom/ditchoom/socket/http3/codec/Http3Violation$WebTransportEnabledOutOfRange;
+	public static synthetic fun copy$default (Lcom/ditchoom/socket/http3/codec/Http3Violation$WebTransportEnabledOutOfRange;JILjava/lang/Object;)Lcom/ditchoom/socket/http3/codec/Http3Violation$WebTransportEnabledOutOfRange;
+	public fun describe ()Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getErrorCode ()J
+	public final fun getValue ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/socket/http3/codec/InsertCount : java/lang/Comparable {
 	public static final field Companion Lcom/ditchoom/socket/http3/codec/InsertCount$Companion;
 	public static final fun advanceFrom-bZo7gqE (JJ)Lcom/ditchoom/socket/http3/codec/InsertCountDelta;
@@ -1586,6 +1602,20 @@ public final class com/ditchoom/socket/http3/codec/WebTransportCloseInfo {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/socket/http3/codec/WebTransportErrorCode {
+	public static final synthetic fun box-impl (I)Lcom/ditchoom/socket/http3/codec/WebTransportErrorCode;
+	public static fun constructor-impl (I)I
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (ILjava/lang/Object;)Z
+	public static final fun equals-impl0 (II)Z
+	public final fun getValue-pVg5ArA ()I
+	public fun hashCode ()I
+	public static fun hashCode-impl (I)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (I)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()I
+}
+
 public abstract interface class com/ditchoom/socket/http3/codec/WebTransportFailure {
 	public abstract fun describe ()Ljava/lang/String;
 }
@@ -1628,5 +1658,109 @@ public final class com/ditchoom/socket/http3/codec/WebTransportFailure$PeerDoesN
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/http3/codec/WebTransportRequirement : java/lang/Enum {
+	public static final field ExtendedConnect Lcom/ditchoom/socket/http3/codec/WebTransportRequirement;
+	public static final field HttpDatagrams Lcom/ditchoom/socket/http3/codec/WebTransportRequirement;
+	public static final field ReliableReset Lcom/ditchoom/socket/http3/codec/WebTransportRequirement;
+	public static final field TransportDatagrams Lcom/ditchoom/socket/http3/codec/WebTransportRequirement;
+	public static final field WebTransportSetting Lcom/ditchoom/socket/http3/codec/WebTransportRequirement;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/socket/http3/codec/WebTransportRequirement;
+	public static fun values ()[Lcom/ditchoom/socket/http3/codec/WebTransportRequirement;
+}
+
+public abstract interface class com/ditchoom/socket/http3/codec/WebTransportStreamCode {
+}
+
+public final class com/ditchoom/socket/http3/codec/WebTransportStreamCode$Application : com/ditchoom/socket/http3/codec/WebTransportStreamCode {
+	public synthetic fun <init> (ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-otP5YpQ ()I
+	public final fun copy-sWak_Xg (I)Lcom/ditchoom/socket/http3/codec/WebTransportStreamCode$Application;
+	public static synthetic fun copy-sWak_Xg$default (Lcom/ditchoom/socket/http3/codec/WebTransportStreamCode$Application;IILjava/lang/Object;)Lcom/ditchoom/socket/http3/codec/WebTransportStreamCode$Application;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCode-otP5YpQ ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/http3/codec/WebTransportStreamCode$BufferedStreamRejected : com/ditchoom/socket/http3/codec/WebTransportStreamCode {
+	public static final field INSTANCE Lcom/ditchoom/socket/http3/codec/WebTransportStreamCode$BufferedStreamRejected;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/http3/codec/WebTransportStreamCode$Other : com/ditchoom/socket/http3/codec/WebTransportStreamCode {
+	public fun <init> (J)V
+	public final fun component1 ()J
+	public final fun copy (J)Lcom/ditchoom/socket/http3/codec/WebTransportStreamCode$Other;
+	public static synthetic fun copy$default (Lcom/ditchoom/socket/http3/codec/WebTransportStreamCode$Other;JILjava/lang/Object;)Lcom/ditchoom/socket/http3/codec/WebTransportStreamCode$Other;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getWire ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/http3/codec/WebTransportStreamCode$SessionGone : com/ditchoom/socket/http3/codec/WebTransportStreamCode {
+	public static final field INSTANCE Lcom/ditchoom/socket/http3/codec/WebTransportStreamCode$SessionGone;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/socket/http3/codec/WebTransportSubprotocol {
+}
+
+public final class com/ditchoom/socket/http3/codec/WebTransportSubprotocol$Chosen : com/ditchoom/socket/http3/codec/WebTransportSubprotocol {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Lcom/ditchoom/socket/http3/codec/WebTransportSubprotocol$Chosen;
+	public static synthetic fun copy$default (Lcom/ditchoom/socket/http3/codec/WebTransportSubprotocol$Chosen;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/socket/http3/codec/WebTransportSubprotocol$Chosen;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getName ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/http3/codec/WebTransportSubprotocol$None : com/ditchoom/socket/http3/codec/WebTransportSubprotocol {
+	public static final field INSTANCE Lcom/ditchoom/socket/http3/codec/WebTransportSubprotocol$None;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/socket/http3/codec/WebTransportSubprotocolResolution {
+}
+
+public final class com/ditchoom/socket/http3/codec/WebTransportSubprotocolResolution$Agreed : com/ditchoom/socket/http3/codec/WebTransportSubprotocolResolution {
+	public fun <init> (Lcom/ditchoom/socket/http3/codec/WebTransportSubprotocol;)V
+	public final fun component1 ()Lcom/ditchoom/socket/http3/codec/WebTransportSubprotocol;
+	public final fun copy (Lcom/ditchoom/socket/http3/codec/WebTransportSubprotocol;)Lcom/ditchoom/socket/http3/codec/WebTransportSubprotocolResolution$Agreed;
+	public static synthetic fun copy$default (Lcom/ditchoom/socket/http3/codec/WebTransportSubprotocolResolution$Agreed;Lcom/ditchoom/socket/http3/codec/WebTransportSubprotocol;ILjava/lang/Object;)Lcom/ditchoom/socket/http3/codec/WebTransportSubprotocolResolution$Agreed;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getSubprotocol ()Lcom/ditchoom/socket/http3/codec/WebTransportSubprotocol;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/http3/codec/WebTransportSubprotocolResolution$Mismatch : com/ditchoom/socket/http3/codec/WebTransportSubprotocolResolution {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Lcom/ditchoom/socket/http3/codec/WebTransportSubprotocolResolution$Mismatch;
+	public static synthetic fun copy$default (Lcom/ditchoom/socket/http3/codec/WebTransportSubprotocolResolution$Mismatch;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/socket/http3/codec/WebTransportSubprotocolResolution$Mismatch;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAnswered ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/http3/codec/WebTransportVersion : java/lang/Enum {
+	public static final field Draft17 Lcom/ditchoom/socket/http3/codec/WebTransportVersion;
+	public static final field Legacy Lcom/ditchoom/socket/http3/codec/WebTransportVersion;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/socket/http3/codec/WebTransportVersion;
+	public static fun values ()[Lcom/ditchoom/socket/http3/codec/WebTransportVersion;
 }
 

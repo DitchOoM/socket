@@ -239,6 +239,21 @@ object Http3SettingId {
     const val ENABLE_WEBTRANSPORT: Long = 0x2b603742
 
     /**
+     * `SETTINGS_WT_ENABLED` (draft-ietf-webtrans-http3-17 §3.1): a server sends 1 to offer WebTransport over HTTP/3;
+     * a client's copy only names the version it supports (§7.1). A value above 1 from a server is H3_SETTINGS_ERROR.
+     */
+    const val WT_ENABLED: Long = 0x20b8933b
+
+    /** `SETTINGS_WT_INITIAL_MAX_STREAMS_UNI` (draft-17 §9.2): a non-zero value asks for session flow control. */
+    const val WT_INITIAL_MAX_STREAMS_UNI: Long = 0x2b64
+
+    /** `SETTINGS_WT_INITIAL_MAX_STREAMS_BIDI` (draft-17 §9.2): a non-zero value asks for session flow control. */
+    const val WT_INITIAL_MAX_STREAMS_BIDI: Long = 0x2b65
+
+    /** `SETTINGS_WT_INITIAL_MAX_DATA` (draft-17 §9.2): a non-zero value asks for session flow control. */
+    const val WT_INITIAL_MAX_DATA: Long = 0x2b61
+
+    /**
      * Setting identifiers defined in HTTP/2 ([RFC 9113]) that have no HTTP/3 counterpart and are
      * therefore *reserved* in HTTP/3 (RFC 9114 §11.2.2): `ENABLE_PUSH` (0x02), `MAX_CONCURRENT_STREAMS`
      * (0x03), `INITIAL_WINDOW_SIZE` (0x04), `MAX_FRAME_SIZE` (0x05). They MUST NOT be sent on an HTTP/3

@@ -8,33 +8,6 @@ import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.stream.StreamProcessor
 
-/** Why a WebTransport session ended: the application error [code] and human-readable [reason]. */
-data class WebTransportCloseInfo(
-    val code: Int = 0,
-    val reason: String = "",
-)
-
-/**
- * The outcome of parsing one RFC 9297 capsule off the CONNECT/Capsule byte-stream — the pure,
- * side-effect-free result [WebTransportWire.nextCapsule] returns so the framing is unit-testable and
- * fuzzable independently of the session dispatch it drives (see `WebTransportCapsuleFuzzer`).
- */
-internal sealed interface CapsuleParse {
-    /** Fewer than one whole capsule is buffered yet — the caller should read more stream bytes. */
-    object NeedMore : CapsuleParse
-
-    /** A WT_CLOSE_SESSION capsule: the peer's application close code + reason. */
-    data class Close(
-        val info: WebTransportCloseInfo,
-    ) : CapsuleParse
-
-    /** A WT_DRAIN_SESSION capsule (no value). */
-    object Drain : CapsuleParse
-
-    /** A whole capsule of some other/unknown type was consumed and skipped (its length honoured). */
-    object Skipped : CapsuleParse
-}
-
 /**
  * Wire constants and codecs for WebTransport over HTTP/3 (draft-ietf-webtrans-http3 §4 / §6,
  * RFC 9297 Capsule Protocol). Shared by the client ([com.ditchoom.socket.http3.Http3Connection]) and server
@@ -64,18 +37,54 @@ internal object WebTransportWire {
     /** WT_DRAIN_SESSION capsule type (draft-ietf-webtrans-http3 §5): graceful drain request. */
     const val WT_DRAIN_SESSION: Long = 0x78ae
 
+    /** `WT_BUFFERED_STREAM_REJECTED` (draft-ietf-webtrans-http3-17 §9.5): a data stream with no session to join. */
+    const val WT_BUFFERED_STREAM_REJECTED: Long = 0x3994bd84
+
+    /** `WT_SESSION_GONE` (§9.5): the stream's session ended. */
+    const val WT_SESSION_GONE: Long = 0x170d7b68
+
+    /** `WT_FLOW_CONTROL_ERROR` (§9.5): a session's flow-control limit was broken. */
+    const val WT_FLOW_CONTROL_ERROR: Long = 0x045d4487
+
+    /** `WT_ALPN_ERROR` (§9.5): the session's subprotocol negotiation failed. */
+    const val WT_ALPN_ERROR: Long = 0x0817b3dd
+
+    /** `WT_REQUIREMENTS_NOT_MET` (§9.5): the connection lacks a setting or transport parameter WebTransport needs. */
+    const val WT_REQUIREMENTS_NOT_MET: Long = 0x212c0d48
+
+    /** Last HTTP/3 code of the WebTransport application slice (draft-ietf-webtrans-http3-17 §4.4, application code 0xffffffff). */
+    const val WT_ERROR_LAST: Long = 0x52e5ac983162
+
+    /** `WT_MAX_STREAMS` for bidirectional streams (draft-17 §5.6.2). */
+    const val WT_MAX_STREAMS_BIDI: Long = 0x190B4D3F
+
+    /** `WT_MAX_STREAMS` for unidirectional streams (draft-17 §5.6.2). */
+    const val WT_MAX_STREAMS_UNI: Long = 0x190B4D40
+
+    /** `WT_MAX_DATA` (draft-17 §5.6.4). */
+    const val WT_MAX_DATA: Long = 0x190B4D3D
+
+    /** `WT_DATA_BLOCKED` (draft-17 §5.6.5). */
+    const val WT_DATA_BLOCKED: Long = 0x190B4D41
+
+    /** `WT_STREAMS_BLOCKED` for bidirectional streams (draft-17 §5.6.3). */
+    const val WT_STREAMS_BLOCKED_BIDI: Long = 0x190B4D43
+
+    /** `WT_STREAMS_BLOCKED` for unidirectional streams (draft-17 §5.6.3). */
+    const val WT_STREAMS_BLOCKED_UNI: Long = 0x190B4D44
+
     /** draft-ietf-webtrans-http3 §6: the application error message is capped at 1024 UTF-8 bytes. */
     const val MAX_CLOSE_REASON_BYTES: Int = 1024
 
     /**
-     * Base of the WebTransport slice of the HTTP/3 error-code space (draft-ietf-webtrans-http3 §4.3).
+     * Base of the WebTransport slice of the HTTP/3 error-code space (draft-ietf-webtrans-http3 §4.4).
      * A WebTransport application error code `n` maps to the HTTP/3 code `BASE + n + floor(n / 0x1e)`.
      */
     const val WT_ERROR_BASE: Long = 0x52e4a40fa8db
 
     /**
      * Map a 32-bit WebTransport application error code [webTransportCode] to the HTTP/3 / QUIC error
-     * code that carries it on a RESET_STREAM / STOP_SENDING frame (draft-ietf-webtrans-http3 §4.3).
+     * code that carries it on a RESET_STREAM / STOP_SENDING frame (draft-ietf-webtrans-http3 §4.4).
      *
      * The HTTP/3 error-code space is shared by every extension, so WebTransport codes are remapped to a
      * dedicated slice — `BASE + n + floor(n / 0x1e)` — that skips one value out of every 0x1f to dodge
@@ -89,7 +98,7 @@ internal object WebTransportWire {
 
     /**
      * Inverse of [toHttp3ErrorCode]: recover the WebTransport application error code from the HTTP/3 /
-     * QUIC code observed on a peer's RESET_STREAM / STOP_SENDING (draft-ietf-webtrans-http3 §4.3,
+     * QUIC code observed on a peer's RESET_STREAM / STOP_SENDING (draft-ietf-webtrans-http3 §4.4,
      * `shifted = h - BASE; n = shifted - floor(shifted / 0x1f)`).
      *
      * Defined for codes inside the WebTransport slice (`h >= BASE`). A code below the slice, or one that
@@ -101,6 +110,28 @@ internal object WebTransportWire {
         if (shifted < 0) return shifted // not a WebTransport-mapped code; surface the raw offset
         return shifted - shifted / 0x1f
     }
+
+    /**
+     * Read a peer's RESET_STREAM / STOP_SENDING code [wire] on a session's stream as a [WebTransportStreamCode]. Total:
+     * the two named codes, then the application slice (not on a reserved `0x1f * N + 0x21` slot), else [WebTransportStreamCode.Other].
+     */
+    fun decodeStreamCode(wire: Long): WebTransportStreamCode =
+        when {
+            wire == WT_BUFFERED_STREAM_REJECTED -> WebTransportStreamCode.BufferedStreamRejected
+            wire == WT_SESSION_GONE -> WebTransportStreamCode.SessionGone
+            wire in WT_ERROR_BASE..WT_ERROR_LAST && (wire - 0x21) % 0x1f != 0L ->
+                WebTransportStreamCode.Application(WebTransportErrorCode(toWebTransportErrorCode(wire).toUInt()))
+            else -> WebTransportStreamCode.Other(wire)
+        }
+
+    /** True when [type] is one of the six session flow-control capsules, which this release skips by length. */
+    fun isFlowControlCapsule(type: Long): Boolean =
+        when (type) {
+            WT_MAX_STREAMS_BIDI, WT_MAX_STREAMS_UNI, WT_MAX_DATA, WT_DATA_BLOCKED,
+            WT_STREAMS_BLOCKED_BIDI, WT_STREAMS_BLOCKED_UNI,
+            -> true
+            else -> false
+        }
 
     /**
      * The Quarter Stream ID (RFC 9297 §2.1) that identifies datagrams for the session whose CONNECT
@@ -224,7 +255,7 @@ internal object WebTransportWire {
             when (type) {
                 WT_CLOSE_SESSION -> CapsuleParse.Close(readCloseSessionValue(this, valueLen))
                 WT_DRAIN_SESSION -> CapsuleParse.Drain
-                else -> CapsuleParse.Skipped
+                else -> if (isFlowControlCapsule(type)) CapsuleParse.FlowControlSkipped(type) else CapsuleParse.Skipped
             }
         }
     }
