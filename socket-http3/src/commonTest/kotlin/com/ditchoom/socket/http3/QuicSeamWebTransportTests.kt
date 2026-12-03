@@ -1,0 +1,175 @@
+package com.ditchoom.socket.http3
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.http3.codec.Http3StreamReader
+import com.ditchoom.socket.http3.codec.Lend
+import com.ditchoom.socket.http3.codec.LendAtLeast
+import com.ditchoom.socket.http3.codec.WebTransportWire
+import com.ditchoom.socket.quic.DatagramReceive
+import com.ditchoom.socket.quic.DatagramSend
+import com.ditchoom.socket.quic.QuicConnectionEnd
+import com.ditchoom.socket.quic.QuicError
+import com.ditchoom.socket.quic.QuicIncomingStream
+import com.ditchoom.socket.quic.QuicStreamId
+import com.ditchoom.socket.quic.ReadAtLeast
+import com.ditchoom.socket.quic.readKeeping
+import com.ditchoom.socket.testkit.flight.recordedTest
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertSame
+import kotlin.time.Duration.Companion.seconds
+
+/** The WebTransport seam: a data stream handed past HTTP/3's framing untouched, and the connection's datagrams. */
+class QuicSeamWebTransportTests {
+    private val config = TransportConfig()
+
+    private fun chunk(vararg bytes: Int): ReadBuffer {
+        val buffer = BufferFactory.Default.allocate(bytes.size)
+        for (b in bytes) buffer.writeByte(b.toByte())
+        buffer.resetForRead()
+        return buffer
+    }
+
+    private fun taken(buffer: ReadBuffer): List<Byte> = List(buffer.remaining()) { buffer.readByte() }
+
+    private fun uniStream(vararg wire: Int): Pair<H3Stream, StalledStream> {
+        val peer = StalledStream(prefix = wire.toList())
+        return H3Stream.incoming(peerStream(WT_UNI_ID, peer) as QuicIncomingStream, BufferFactory.Default, config) to peer
+    }
+
+    @Test
+    fun theHeaderIsReadOffTheCoreStreamAndTheNextReadIsShownTheSameBufferUncopied() =
+        recordedTest {
+            val (stream, _) = uniStream(0x40, 0x54, 0x04, 'h'.code, 'i'.code)
+            val lent = assertIs<Lend.Bytes>(stream.lend(LendAtLeast.Any, 5.seconds)).bytes
+            lent.position(lent.position() + 3) // the 2-byte 0x54 type and the session id 4: the header
+            stream.giveBack(lent)
+
+            val raw = assertIs<StreamHandOver.Handed>(stream.handOver()).stream
+            val receive = assertIs<RawStream.ReceiveOnly>(raw).receive
+            var shown: ReadBuffer? = null
+            var payload = emptyList<Byte>()
+            receive.readKeeping(atLeast = ReadAtLeast.Any) {
+                shown = it
+                payload = taken(it)
+            }
+            assertSame(lent, shown, "the payload bytes are the lent header buffer, not a copy")
+            assertEquals(listOf('h'.code.toByte(), 'i'.code.toByte()), payload)
+        }
+
+    @Test
+    fun aReaderTakesTheTypeAndSessionIdAndTheRawStreamHoldsOnlyThePayload() =
+        recordedTest {
+            val (stream, _) = uniStream(0x40, 0x54, 0x08, 1, 2, 3)
+            val reader = Http3StreamReader(stream)
+            assertEquals(WebTransportWire.WT_UNI_STREAM_TYPE, reader.nextVarInt(5.seconds))
+            assertEquals(8L, reader.nextVarInt(5.seconds))
+            val raw = assertIs<RawStream.ReceiveOnly>(assertIs<StreamHandOver.Handed>(stream.handOver()).stream)
+            assertEquals(QuicStreamId(WT_UNI_ID), raw.receive.id)
+            var payload = emptyList<Byte>()
+            raw.receive.readKeeping { payload = taken(it) }
+            assertEquals(listOf<Byte>(1, 2, 3), payload)
+        }
+
+    @Test
+    fun aBidirectionalStreamIsHandedOverAsBothDirectionsAndHTTP3NoLongerClosesIt() =
+        recordedTest {
+            val peer = StalledStream(prefix = listOf(0x40, 0x41, 0x04, 9))
+            val stream = H3Stream.incoming(peerStream(SERVER_BIDI_ID, peer) as QuicIncomingStream, BufferFactory.Default, config)
+            val reader = Http3StreamReader(stream)
+            reader.nextVarInt(5.seconds)
+            reader.nextVarInt(5.seconds)
+            val raw = assertIs<RawStream.Both>(assertIs<StreamHandOver.Handed>(stream.handOver()).stream)
+            assertEquals(QuicStreamId(SERVER_BIDI_ID), raw.id)
+
+            stream.close()
+            stream.reset(7)
+            assertEquals(Disposition.Open, peer.disposition, "the stream is the WebTransport layer's now: HTTP/3 tells the peer nothing")
+        }
+
+    @Test
+    fun aStreamCanBeHandedOverOnce() =
+        recordedTest {
+            val (stream, _) = uniStream(0x40, 0x54, 0x04)
+            Http3StreamReader(stream).also { it.nextVarInt(5.seconds) }
+            assertIs<StreamHandOver.Handed>(stream.handOver())
+            assertEquals(StreamHandOver.AlreadyHandedOver, stream.handOver())
+        }
+
+    @Test
+    fun aDatagramGoesOutAsItsPrefixThenItsPayloadInOneSend() {
+        val datagrams = FakeDatagrams()
+        val link = QuicLink(FakeQuicConnection(datagrams = datagrams), config)
+        assertEquals(DatagramSend.Sent, link.sendDatagram(chunk(0x01), chunk(7, 8)))
+        assertEquals(listOf(listOf<Byte>(1, 7, 8)), datagrams.sent)
+    }
+
+    @Test
+    fun aDatagramTheCoreRefusesAnswersTheCoresOwnReason() {
+        val datagrams = FakeDatagrams(nextSend = DatagramSend.NotSent.TooLarge(1100))
+        val link = QuicLink(FakeQuicConnection(datagrams = datagrams), config)
+        assertEquals(DatagramSend.NotSent.TooLarge(1100), link.sendDatagram(chunk(1), chunk(2)))
+        assertEquals(emptyList(), datagrams.sent)
+    }
+
+    @Test
+    fun receivedDatagramsAreLentInArrivalOrderAsTheCoresOwnBuffersAndTheEndIsAnswered() =
+        recordedTest {
+            val datagrams = FakeDatagrams()
+            val link = QuicLink(FakeQuicConnection(datagrams = datagrams), config)
+            val first = chunk(1, 10)
+            val second = chunk(2, 20)
+            datagrams.arrive(first)
+            datagrams.arrive(second)
+            val end = QuicConnectionEnd.ByPeerTransport(QuicError.NoError)
+            datagrams.endWith(end)
+
+            val lent = mutableListOf<ReadBuffer>()
+            val ended = link.receiveDatagrams { lent.add(it) }
+            assertEquals(2, lent.size)
+            assertSame(first, lent[0], "the zero-copy receiver is shown the core's buffer before any copy")
+            assertSame(second, lent[1])
+            assertEquals(DatagramReceive.NotReceived.Unavailable.ConnectionEnded(end), ended)
+        }
+
+    @Test
+    fun aSecondDatagramReceiverIsRefusedWhileTheFirstRuns() =
+        recordedTest {
+            val datagrams = FakeDatagrams()
+            val link = QuicLink(FakeQuicConnection(datagrams = datagrams), config)
+            val first = CompletableDeferred<DatagramReceive.NotReceived>()
+            val running = launch { first.complete(link.receiveDatagrams { }) }
+            kotlinx.coroutines.yield()
+            assertEquals(DatagramReceive.NotReceived.ReceiverBusy, link.receiveDatagrams { })
+            datagrams.endWith(QuicConnectionEnd.ByPeerTransport(QuicError.NoError))
+            running.join()
+        }
+
+    @Test
+    fun aBidirectionalStreamTheServerOpensReachesTheClientsHandlerReadableAndWritable() =
+        recordedTest {
+            val peer = StalledStream(prefix = listOf(0x40, 0x41, 0x04, 5))
+            val connection = FakeQuicConnection(ArrayDeque(), listOf(peerStream(SERVER_BIDI_ID, peer)), datagrams = FakeDatagrams())
+            val link = QuicLink(connection, config)
+            var id = -1L
+            var firstRead: Lend? = null
+            link.handleStreams { stream ->
+                id = stream.streamId.id
+                firstRead = stream.lend(LendAtLeast.Any, 5.seconds)
+                stream.writeFullyAndShutdownSend(chunk(1))
+            }
+            assertEquals(SERVER_BIDI_ID, id)
+            assertIs<Lend.Bytes>(firstRead)
+        }
+
+    private companion object {
+        const val WT_UNI_ID = 3L
+        const val SERVER_BIDI_ID = 1L
+    }
+}

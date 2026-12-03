@@ -10,6 +10,8 @@ import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.http3.codec.Http3ErrorCode
+import com.ditchoom.socket.quic.DatagramReceive
+import com.ditchoom.socket.quic.DatagramSend
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicCloseChoice
 import com.ditchoom.socket.quic.QuicCloseOutcome
@@ -17,6 +19,7 @@ import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicConnectionIdentity
 import com.ditchoom.socket.quic.QuicConnectionLife
+import com.ditchoom.socket.quic.QuicDatagramBatch
 import com.ditchoom.socket.quic.QuicDatagrams
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicFullHandshakeReason
@@ -293,6 +296,8 @@ internal class FakeQuicConnection(
     override val bufferFactory: BufferFactory = BufferFactory.Default,
     /** What every open answers instead of a stream, for a connection that ended before the endpoint opened any. */
     private val opens: Opens = Opens.Scripted,
+    /** The connection's datagrams: a [FakeDatagrams] a test scripts, or none, which throws on any use. */
+    override val datagrams: QuicDatagrams = NoDatagrams,
 ) : QuicConnection {
     /** How the fake answers an open. */
     sealed interface Opens {
@@ -310,7 +315,8 @@ internal class FakeQuicConnection(
         incoming: List<QuicIncomingStream>,
         bidi: ArrayDeque<QuicStream> = ArrayDeque(),
         bufferFactory: BufferFactory = BufferFactory.Default,
-    ) : this(outgoing, incoming.asFlow(), bidi, bufferFactory)
+        datagrams: QuicDatagrams = NoDatagrams,
+    ) : this(outgoing, incoming.asFlow(), bidi, bufferFactory, Opens.Scripted, datagrams)
 
     override val identity: QuicConnectionIdentity = QuicConnectionIdentity(QuicSessionId("fake"), QuicWireConnectionId.Known("fake"))
     override val handshake: QuicHandshakeFacts =
@@ -373,11 +379,22 @@ internal class FakeQuicConnection(
 
     override suspend fun stats(): QuicStatsRead = QuicStatsRead.Ended
 
-    override val datagrams: QuicDatagrams get() = throw UnsupportedOperationException("HTTP/3 sends no datagrams")
-
     private companion object {
         val ENDED: QuicConnectionEnd = QuicConnectionEnd.ByPeerTransport(QuicError.NoError)
     }
+}
+
+/** The datagrams of a connection HTTP/3 alone runs: it sends and receives none. */
+internal object NoDatagrams : QuicDatagrams {
+    override fun send(payload: ReadBuffer): DatagramSend = throw UnsupportedOperationException("HTTP/3 sends no datagrams")
+
+    override fun send(
+        prefix: ReadBuffer,
+        payload: ReadBuffer,
+    ): DatagramSend = throw UnsupportedOperationException("HTTP/3 sends no datagrams")
+
+    override suspend fun <R> receive(block: (QuicDatagramBatch) -> R): DatagramReceive<R> =
+        throw UnsupportedOperationException("HTTP/3 receives no datagrams")
 }
 
 /** The client role bootstrapped over [connection] in [scope], as [withHttp3] does, without the block's close. */

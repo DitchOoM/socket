@@ -50,7 +50,7 @@ import kotlin.time.Duration
  * memory it reads in place.
  */
 internal class QuicLink(
-    private val connection: QuicConnection,
+    internal val connection: QuicConnection, // QuicSeamWebTransport.kt, the seam's second file, reaches the datagrams through it
     private val config: TransportConfig,
 ) {
     /** Every buffer HTTP/3 allocates for this connection; shared by its concurrent readers and writers. */
@@ -127,6 +127,33 @@ internal class H3Stream private constructor(
     Resettable {
     private val sendSide = AtomicInt(OPEN)
     private val receiveSide = AtomicInt(OPEN)
+    private val handedOver = AtomicInt(OPEN)
+
+    /**
+     * Gives the core stream to the WebTransport layer once HTTP/3's reader has given back the bytes after the header it
+     * read: the stream keeps them and shows them to the next reader as they were lent, so nothing is copied. HTTP/3 leaves
+     * both directions alone from here: [close] and [reset] tell the peer nothing. A second hand-over is refused.
+     */
+    fun handOver(): StreamHandOver {
+        if (!handedOver.compareAndSet(OPEN, LEFT)) return StreamHandOver.AlreadyHandedOver
+        sendSide.store(LEFT)
+        receiveSide.store(LEFT)
+        return StreamHandOver.Handed(rawStream())
+    }
+
+    private fun rawStream(): RawStream =
+        when (sending) {
+            is Sending.To ->
+                when (receiving) {
+                    is Receiving.From -> RawStream.Both(sending.stream, receiving.stream)
+                    Receiving.Absent -> RawStream.SendOnly(sending.stream)
+                }
+            Sending.Absent ->
+                when (receiving) {
+                    is Receiving.From -> RawStream.ReceiveOnly(receiving.stream)
+                    Receiving.Absent -> error("a stream has a direction") // unreachable: no factory makes one without
+                }
+        }
 
     /** Whether what arrives on this stream can be a 0-RTT replay; a stream this side opened cannot. */
     val origin: QuicStreamOrigin
