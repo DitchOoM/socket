@@ -24,6 +24,7 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 /** The JVM-only rows of the core client against the core server: 1,024 connections and a wildcard server. */
 class CoreServerEchoTests {
@@ -90,6 +91,7 @@ internal fun echoHerd(
                                 connectCore(
                                     server.port,
                                     loops = loops,
+                                    timeout = HERD_CONNECT,
                                     routeSource = { route ->
                                         // On the lane: the setup's share of a slow host's time, then the route.
                                         Thread.sleep(setupCost.inWholeMilliseconds)
@@ -177,3 +179,13 @@ private fun timing(counts: LoopCounts): String =
         "${counts.waits} waits took ${counts.waitNanos / NANOS_PER_MILLI} ms; ${counts.datagramsIn} in, ${counts.datagramsOut} out]"
 
 private const val NANOS_PER_MILLI = 1_000_000L
+
+/**
+ * The bound on each connect of a herd: every one starts at once, so the last one's deadline holds only if the whole herd's
+ * setups and handshakes fit in it. They are CPU-bound: on API 29's two-core x86_64 emulator a connection costs 15 to 19 ms
+ * of process CPU (CORE-CPU of runs 46942921372 and 46954595701), so 1,024 need 7.7 to 9.7 s with both cores saturated, and
+ * a slower host is slower in proportion. In run 47107028123 the host ran every CPU-bound test of the shard 1.3 to 2.1
+ * times slower; the process used 95 % of both cores for 10.2 s and 678 had connected, none lost (no Initial dropped, the
+ * server's loop waiting 15 % of the run), a pace that ends the herd at 15.4 s. Twice that.
+ */
+private val HERD_CONNECT = 30.seconds
