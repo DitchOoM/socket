@@ -7732,6 +7732,9 @@ if (androidJniTasks.isNotEmpty()) {
     }
 }
 
+/** The core's allocation gates: src/allocationGateTest, counted by each platform's own platformAllocationGate. */
+val allocationGateClass = "com.ditchoom.socket.quic.core.edge.CoreAllocationGates"
+
 // --- Build stamp: the commit a walk binary was built from ---
 //
 // Stamped into what a walk runs — the quic-echo jar (as a resource) and the Android probe (as a
@@ -8978,6 +8981,12 @@ kotlin {
             // An optimized (-opt) test binary for profiling the native data path: a debug K/N binary is not
             // representative. scripts/native-perf/ records it. (-g cannot combine with -opt; the dSYM still symbolicates.)
             binaries { test(listOf(org.jetbrains.kotlin.gradle.plugin.mpp.NativeBuildType.RELEASE)) }
+            // The core's allocation gates (src/allocationGateTest) on that -opt binary, the code that ships:
+            // macosArm64AllocationGateTest. Every other native test task leaves them out.
+            testRuns.create("allocationGate") {
+                setExecutionSourceFrom(binaries.getTest(org.jetbrains.kotlin.gradle.plugin.mpp.NativeBuildType.RELEASE))
+                filter { includeTestsMatching(allocationGateClass) }
+            }
         }
         iosArm64 {
             configureQuicheApple("ios-arm64")
@@ -9104,6 +9113,8 @@ kotlin {
         // server certificate, thread names, a thread of their own); Android's instrumented tests get them staged.
         jvmTest.get().kotlin.srcDir("src/coreTest/kotlin")
         findByName("nativeTest")?.kotlin?.srcDir("src/coreTest/kotlin")
+        // The core's allocation gates, counted by nativeTest's platformAllocationGate (the collector's heap account).
+        findByName("nativeTest")?.kotlin?.srcDir("src/allocationGateTest/kotlin")
         jvmTest.dependencies {
             // recordedTest / recordedBlocking dump every coroutine of a failed test through DebugProbes when it is on the classpath.
             implementation(libs.kotlinx.coroutines.debug)
@@ -9141,6 +9152,9 @@ kotlin {
             // Lincheck, allocation counters) sit beside them. The rest use nothing but kotlin.test and the
             // JDK, so they are copied here unchanged and an ART device runs the very same source.
             kotlin.srcDir(stageCoreAndroidTests.map { coreAndroidTestDir })
+            // The core's allocation gates on ART, counted by this source set's platformAllocationGate; run by
+            // androidAllocationGate, not by connectedAndroidTest.
+            kotlin.srcDir("src/allocationGateTest/kotlin")
             dependencies {
                 implementation(kotlin("test"))
                 implementation(libs.kotlinx.coroutines.test)
@@ -9253,6 +9267,8 @@ android {
         minSdk = 28
         // Reports the test process's heap first; see HeapCheckedTestRunner in src/androidInstrumentedTest.
         testInstrumentationRunner = "com.ditchoom.socket.quic.HeapCheckedTestRunner"
+        // The allocation gates run alone, through androidAllocationGate, on a device they were pinned on.
+        testInstrumentationRunnerArguments["notClass"] = allocationGateClass
         // Shipped in the AAR as proguard.txt: keeps JniQuicheApi's by-name JNI binding intact in any app
         // that minifies, whether or not it uses AGP's default rules. Without it (and without AGP's
         // default file) R8 renames the class and every QUIC call fails with UnsatisfiedLinkError —
@@ -9734,6 +9750,84 @@ tasks.register("verifyGeneratedTestCerts") {
                         "integration jobs run no Gradle and cannot mint them later.",
                 )
             }
+        }
+    }
+}
+
+// --- Allocation gates on Android devices and Kotlin/Native ---
+//
+// The gates (src/allocationGateTest) count what one operation of the core allocates: on ART with its allocation
+// counter (the caller's thread and the whole process), on Kotlin/Native with the collector's heap account (the whole
+// process). Their pins were measured on real devices and on macOS arm64, so they run in tasks of their own, never in
+// connectedAndroidTest or a native test lane.
+tasks
+    .withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeTest>()
+    .matching { it.name != "macosArm64AllocationGateTest" }
+    .configureEach { filter.excludeTestsMatching(allocationGateClass) }
+tasks.matching { it.name == "macosArm64AllocationGateTest" }.configureEach {
+    doNotTrackState("an allocation gate measures the run it is in; a cached result is not a measurement")
+}
+
+tasks.register("nativeAllocationGate") {
+    group = "verification"
+    description = "Runs the core's allocation gates on the macOS arm64 release test binary"
+    dependsOn("macosArm64AllocationGateTest")
+}
+
+tasks.register("androidAllocationGate") {
+    group = "verification"
+    description = "Runs the core's allocation gates on one Android device (-PandroidSerial=<serial>, or the only one attached)"
+    dependsOn("assembleDebugAndroidTest")
+    if (androidJniTasks.isNotEmpty()) dependsOn(androidJniTasks)
+    val adb = androidComponents.sdkComponents.adb
+    val apk = layout.buildDirectory.file("outputs/apk/androidTest/debug/socket-quic-quiche-debug-androidTest.apk")
+    val serialAsked =
+        providers.gradleProperty("androidSerial").orElse(providers.environmentVariable("ANDROID_SERIAL"))
+    doLast {
+        fun run(vararg args: String): String {
+            val process = ProcessBuilder(adb.get().asFile.absolutePath, *args).redirectErrorStream(true).start()
+            val out = process.inputStream.bufferedReader().readText()
+            process.waitFor()
+            return out
+        }
+        val serial =
+            serialAsked.orNull?.takeIf { it.isNotBlank() }
+                ?: run("devices")
+                    .lines()
+                    .drop(1)
+                    .filter { it.endsWith("\tdevice") }
+                    .map { it.substringBefore('\t') }
+                    .singleOrNull()
+                ?: throw GradleException("androidAllocationGate: name the device with -PandroidSerial=<serial>")
+        val testPackage = "com.ditchoom.socket.quic.quiche.test"
+        val installedBefore = run("-s", serial, "shell", "pm", "path", testPackage).contains("package:")
+        val install = run("-s", serial, "install", "-r", "-t", apk.get().asFile.absolutePath)
+        if (!install.contains("Success")) throw GradleException("androidAllocationGate: install failed on the device:\n$install")
+        try {
+            val since = run("-s", serial, "shell", "date", "+%s.000").trim()
+            val result =
+                run(
+                    "-s",
+                    serial,
+                    "shell",
+                    "am",
+                    "instrument",
+                    "-w",
+                    "-e",
+                    "class",
+                    allocationGateClass,
+                    "$testPackage/com.ditchoom.socket.quic.HeapCheckedTestRunner",
+                )
+            run("-s", serial, "logcat", "-d", "-T", since, "-s", "AllocationGate:I")
+                .lines()
+                .filter { it.contains("[allocation gate]") }
+                .forEach { logger.lifecycle(it.substringAfter("AllocationGate: ")) }
+            if (!Regex("""\nOK \(\d+ tests?\)""").containsMatchIn(result)) {
+                throw GradleException("androidAllocationGate failed on the device:\n$result")
+            }
+        } finally {
+            // A package the device did not have before is not left on it.
+            if (!installedBefore) run("-s", serial, "uninstall", testPackage)
         }
     }
 }

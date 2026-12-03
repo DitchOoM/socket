@@ -601,3 +601,28 @@ Crash-resistance is necessary but not sufficient; protocol correctness is proven
 real handshakes to Cloudflare/Google production QUIC (`QuicPublicEndpointInteropTests`, skip-on-
 unreachable) and an aioquic/lsqpack Docker interop for the HTTP/3 QPACK encoder
 (`socket-http3/docker-interop`). The wire protocol underneath is Cloudflare's quiche.
+
+## 9. Allocation gates
+
+A gate counts what one operation of the core allocates, after warm-up, in rounds, and holds the least round
+to a pin measured on that platform. The operations are those the public path repeats: a 64 B echo on one
+stream, a 64 B datagram echo, a 1 KiB lent write, and the copy of a caller's buffer that has neither an
+address nor an array (the by-index fallback of `NativeBytes.copyBuffer`, behind a `slice()`). Each also
+reports its time per operation, ungated.
+
+| Platform | Task | Counter | Counts | Cannot see |
+|---|---|---|---|---|
+| JVM | `:socket-quic-quiche:coreAllocationTest` | HotSpot `ThreadMXBean.getThreadAllocatedBytes` | exact bytes, per thread (caller, loop) | malloc |
+| Android | `:socket-quic-quiche:androidAllocationGate -PandroidSerial=<serial>` | ART `Debug.startAllocCounting` | exact bytes, the caller's thread and the whole process | malloc; timings run with the counter off, in a debuggable APK |
+| Kotlin/Native | `:socket-quic-quiche:nativeAllocationGate` (macOS arm64, `-opt` test binary) | the collector's account of two collections with none between (`GC.lastGCInfo`) | exact object count, the whole process; bytes only by 256 KiB page | malloc; a thread's share; object sizes |
+
+The JVM gates live in `src/jvmTest` (`*AllocationTests`). The Android and Kotlin/Native gates share one
+source, `src/allocationGateTest` (`CoreAllocationGates`); each platform's test source set supplies
+`platformAllocationGate()`, which counts and holds the pins. `connectedAndroidTest` and every native test
+task leave `CoreAllocationGates` out. `androidAllocationGate` installs the test APK on the one device named,
+runs the gates, prints each gate's line, and uninstalls the APK if the device did not have it before.
+
+Where they run: `coreAllocationTest` on CI. `nativeAllocationGate` can run on a macOS CI runner (the -opt
+test binary links in minutes, off the iOS-simulator critical path). The Android pins are from real devices
+(a mid-range and a budget phone agree within 5 %); an emulator lane could run the gate but would gate a
+different ART build and CPU, so `androidAllocationGate` stays a local device gate.
