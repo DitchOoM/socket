@@ -288,11 +288,6 @@ public final class com/ditchoom/socket/quic/DatagramSupport$Enabled : com/ditcho
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/socket/quic/DecodeRefused {
-	public fun <init> (Lcom/ditchoom/socket/quic/QuicFrameFailure;)V
-	public final fun getFailure ()Lcom/ditchoom/socket/quic/QuicFrameFailure;
-}
-
 public final class com/ditchoom/socket/quic/FlowControl {
 	public static final field Companion Lcom/ditchoom/socket/quic/FlowControl$Companion;
 	public static final field DEFAULT_MAX_CONNECTION_WINDOW J
@@ -323,11 +318,6 @@ public final class com/ditchoom/socket/quic/FlowControl$Companion {
 }
 
 public final class com/ditchoom/socket/quic/FrameReceiveKt {
-	public static final fun broke (Lcom/ditchoom/socket/quic/QuicReceiveStream;Lcom/ditchoom/socket/quic/QuicFrameFailure;)Ljava/lang/Object;
-	public static final fun decodeHeld (Lcom/ditchoom/buffer/codec/Decoder;Lcom/ditchoom/buffer/ReadBuffer;I)Ljava/lang/Object;
-	public static final fun frameCap (I)I
-	public static final fun frameless (Lcom/ditchoom/socket/quic/ScopedRead$NoData;I)Ljava/lang/Object;
-	public static final fun heldFrame (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/codec/FrameDetector;I)Lcom/ditchoom/socket/quic/HeldFrame;
 	public static final fun receive (Lcom/ditchoom/socket/quic/QuicReceiveStream;Lcom/ditchoom/buffer/codec/Codec;ILcom/ditchoom/buffer/flow/ReadPolicy;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun receive (Lcom/ditchoom/socket/quic/QuicReceiveStream;Lcom/ditchoom/buffer/codec/Decoder;Lcom/ditchoom/buffer/codec/FrameDetector;ILcom/ditchoom/buffer/flow/ReadPolicy;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun receive (Lcom/ditchoom/socket/quic/QuicReceiveStream;Lcom/ditchoom/buffer/codec/ViewCodec;ILcom/ditchoom/buffer/flow/ReadPolicy;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -380,24 +370,6 @@ public final class com/ditchoom/socket/quic/HandshakePolicy$UntilClosed : com/di
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
-}
-
-public abstract interface class com/ditchoom/socket/quic/HeldFrame {
-}
-
-public final class com/ditchoom/socket/quic/HeldFrame$Partial : com/ditchoom/socket/quic/HeldFrame {
-	public synthetic fun <init> (ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun getAtLeast-5Em-rzc ()I
-}
-
-public final class com/ditchoom/socket/quic/HeldFrame$Refused : com/ditchoom/socket/quic/HeldFrame {
-	public fun <init> (Lcom/ditchoom/socket/quic/QuicFrameFailure;)V
-	public final fun getFailure ()Lcom/ditchoom/socket/quic/QuicFrameFailure;
-}
-
-public final class com/ditchoom/socket/quic/HeldFrame$Whole : com/ditchoom/socket/quic/HeldFrame {
-	public fun <init> (I)V
-	public final fun getBytes ()I
 }
 
 public abstract interface class com/ditchoom/socket/quic/IdleTimeout {
@@ -2649,6 +2621,8 @@ public abstract interface class com/ditchoom/socket/quic/QuicReceiveStream : com
 	public abstract fun readNext (Lcom/ditchoom/buffer/flow/ReadPolicy;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun readNextKeeping-GdTISRI (Lcom/ditchoom/buffer/flow/ReadPolicy;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun receive (Lcom/ditchoom/socket/quic/QuicStreamReceiver;)Lcom/ditchoom/socket/quic/StreamReceive;
+	public abstract fun receiveDone ()V
+	public abstract fun receiveNext (Lcom/ditchoom/buffer/codec/Decoder;Lcom/ditchoom/buffer/codec/FrameDetector;ILcom/ditchoom/buffer/flow/ReadPolicy;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun stop-yOLykP8 (J)V
 }
 

@@ -46,14 +46,18 @@ internal class ReadLend(
 
     /**
      * The read's block is done with [lent]. What it left of the stream's own buffer is kept or dropped as [unread]
-     * says, and the buffer is the loop's again, or goes back; bytes the connection's end held go back to it.
+     * says, the buffer is fitted to the next read's [need] (at most [bound], see [LentBytes.fit]), and it is the loop's
+     * again, or goes back; bytes the connection's end held go back to it.
      */
     fun done(
         lent: ReadBuffer,
         unread: Unread,
+        need: Int,
+        bound: Int,
     ) {
         if (bytes.isOwn(lent)) {
             bytes.left(unread)
+            bytes.fit(need, bound)
             return returned()
         }
         connection.edge.heldDone(stream, lent, unread)

@@ -3,7 +3,9 @@ package com.ditchoom.socket.http3
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.EncodeContext
+import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.flow.ByteStream
 import com.ditchoom.buffer.flow.BytesWritten
 import com.ditchoom.buffer.flow.ReadPolicy
@@ -262,6 +264,15 @@ class Http3InPlaceReadTests {
         override fun readKept(bytes: ReadBuffer) {
             if (bytes.remaining() > 0) kept = listOf(bytes)
         }
+
+        override suspend fun receiveNext(
+            decoder: Decoder<*>,
+            framing: FrameDetector,
+            maxFrameBytes: Int,
+            policy: ReadPolicy,
+        ): Any? = throw UnsupportedOperationException()
+
+        override fun receiveDone() = Unit
 
         override fun stop(code: QuicAppErrorCode) {}
 

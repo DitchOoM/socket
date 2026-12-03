@@ -9,10 +9,11 @@ import com.ditchoom.socket.quic.core.udp.NativeBytes
 import com.ditchoom.socket.quic.core.udp.ReadAddress
 
 /**
- * A stream's read buffer ([ROOM] bytes) and where in it the bytes no block took yet are: [from] until [until]. They
- * are whoever's has the buffer, as its [ReadLend] says: the loop writes them before it lends, a block's caller before
- * it returns, and the lend's moves order the two. So one reader at a time sees kept bytes, and they are freed with
- * the buffer.
+ * A stream's read buffer and where in it the bytes no block took yet are: [from] until [until]. It is the connection's
+ * idle read buffer ([ROOM] bytes) until a frame needs more in one piece; then it grows, up to the frame's bound, and is
+ * the connection's buffer again once what it keeps fits. Its fields are whoever's has the buffer, as its [ReadLend]
+ * says: the loop writes them before it lends, a block's caller before it returns (a growth included), and the lend's
+ * moves order the two. So one reader at a time sees kept bytes, and they are freed with the buffer.
  */
 @Queue
 internal class LentBytes(
@@ -20,19 +21,18 @@ internal class LentBytes(
     private val stream: QuicStreamId,
 ) {
     // The connection keeps one idle read buffer: a stream takes it, and gives it back for the next stream to take.
-    private val held = connection.edge.reads.take(ROOM, connection.bufferFactory)
-    private val lent = held.buffer
-    val address =
-        when (val at = NativeBytes.addressOf(lent)) {
-            is ReadAddress.At -> at.address
-            is ReadAddress.NotAddressable -> {
-                lent.freeNativeMemory()
-                raise(Raised.FactoryNotNative(lent), QuicCloseCircumstance.Ended)
-            }
-        }
+    private var storage: ReadStorage = ReadStorage.Pooled(connection.edge.reads.take(ROOM, connection.bufferFactory))
+    private var lent = storage.buffer
+    var address = addressOf(lent)
+        private set
 
-    /** The answer that lends the buffer, made once. */
-    val answer = ReadNext.Lent(lent)
+    /** The answer that lends the buffer, made once per buffer. */
+    var answer = ReadNext.Lent(lent)
+        private set
+
+    /** How many bytes the buffer holds. */
+    var room = ROOM
+        private set
 
     var from = 0
         private set
@@ -70,6 +70,38 @@ internal class LentBytes(
             }
     }
 
+    /**
+     * A block's caller, before it returns: the buffer holds [need] bytes in one piece, growing (by doubling, at most to
+     * [ceiling]) when it holds fewer; a grown buffer whose kept bytes and [need] fit [ROOM] is the connection's again.
+     * The kept bytes move to the new buffer's start.
+     */
+    fun fit(
+        need: Int,
+        ceiling: Int,
+    ) {
+        val kept = until - from
+        if (need > room) {
+            moveTo(ReadStorage.Grown(connection.bufferFactory.allocate(maxOf(need, minOf(room * 2, ceiling)))), kept)
+        } else if (storage is ReadStorage.Grown && kept <= ROOM && need <= ROOM) {
+            moveTo(ReadStorage.Pooled(connection.edge.reads.take(ROOM, connection.bufferFactory)), kept)
+        }
+    }
+
+    private fun moveTo(
+        next: ReadStorage,
+        kept: Int,
+    ) {
+        val at = addressOf(next.buffer)
+        NativeBytes.copy(address + from, at, kept)
+        release(storage)
+        storage = next
+        lent = next.buffer
+        address = at
+        answer = ReadNext.Lent(lent)
+        room = next.room
+        holds(0, kept)
+    }
+
     /** Moves the kept bytes to the buffer's start, so the room after them is whole again. */
     fun compact() {
         val kept = until - from
@@ -94,9 +126,44 @@ internal class LentBytes(
     }
 
     /** Nobody has the buffer any more: it is the connection's idle read buffer again, or freed. */
-    fun giveBack() = connection.edge.reads.keep(held)
+    fun giveBack() = release(storage)
+
+    private fun release(gone: ReadStorage) =
+        when (gone) {
+            is ReadStorage.Pooled -> connection.edge.reads.keep(gone.data)
+            is ReadStorage.Grown -> gone.buffer.freeNativeMemory()
+        }
+
+    private fun addressOf(buffer: PlatformBuffer): Long =
+        when (val at = NativeBytes.addressOf(buffer)) {
+            is ReadAddress.At -> at.address
+            is ReadAddress.NotAddressable -> {
+                buffer.freeNativeMemory()
+                raise(Raised.FactoryNotNative(buffer), QuicCloseCircumstance.Ended)
+            }
+        }
 
     companion object {
+        /** The connection's idle read buffer: what a stream reads into until a frame needs more in one piece. */
         const val ROOM = 65_536
+    }
+}
+
+/** The memory a stream's reads are in: the connection's idle read buffer, or one grown for a frame. */
+private sealed interface ReadStorage {
+    val buffer: PlatformBuffer
+    val room: Int
+
+    class Pooled(
+        val data: ReadAnswer.Data,
+    ) : ReadStorage {
+        override val buffer: PlatformBuffer get() = data.buffer
+        override val room: Int get() = LentBytes.ROOM
+    }
+
+    class Grown(
+        override val buffer: PlatformBuffer,
+    ) : ReadStorage {
+        override val room: Int get() = buffer.capacity
     }
 }

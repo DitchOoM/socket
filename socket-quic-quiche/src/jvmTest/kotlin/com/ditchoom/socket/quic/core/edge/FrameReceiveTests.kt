@@ -6,8 +6,10 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.socket.quic.QuicAbortCodes
+import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicFrameFailure
+import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicReceiveStream
 import com.ditchoom.socket.quic.QuicSendStream
 import com.ditchoom.socket.quic.ScopedRead
@@ -85,6 +87,26 @@ class FrameReceiveTests {
     }
 
     @Test
+    fun aFrameLargerThanOneReadHoldsArrivesWholeUnderTheCallersBound() {
+        val large = "z".repeat(LARGE)
+        withStream(serve = { receive -> receive.receive(Framed, LARGE_BOUND).toString() }) { send ->
+            assertSame<StreamWrite>(StreamWrite.Written, send.send(large, Framed, SendEnd.Finish))
+        }.also { assertEquals("Data($large)", it) }
+    }
+
+    @Test
+    fun aBrokenFrameStopsTheStreamWithTheConnectionsOwnCode() {
+        val own = QuicAbortCodes(brokenFrame = OWN_CODE)
+        val stopped = CompletableDeferred<StreamWrite>()
+        withStream(options = coreTestOptions.copy(abortCodes = own), serve = { receive -> receive.receive(Framed, SMALL_BOUND).toString() }) {
+            send ->
+            write(send, Framed.bytesOf("y".repeat(SMALL_BOUND)))
+            stopped.complete(withTimeout(ValueSendTests.WAIT) { writtenUntilRefused(send) })
+        }
+        assertEquals<StreamWrite>(StreamWrite.NotWritten.PeerStopped(OWN_CODE), stopped.getCompleted())
+    }
+
+    @Test
     fun aStreamFinishedInsideAFrameIsBrokenTruncated() =
         withStream(serve = { receive -> receive.receive(Framed, MAX_FRAME).toString() }) { send ->
             write(send, Framed.bytesOf("hello").copyOfRange(0, CUT), SendEnd.Finish)
@@ -107,12 +129,13 @@ class FrameReceiveTests {
 
     /** Opens a stream, runs [client] on its sending direction, and answers what [serve] made of the server's side. */
     private fun <T> withStream(
+        options: QuicOptions = coreTestOptions,
         serve: suspend (QuicReceiveStream) -> T,
         client: suspend (QuicSendStream) -> Unit,
     ): T {
         val served = CompletableDeferred<T>()
         recordedBlocking {
-            withCoreServer(onConnection = { core ->
+            withCoreServer(options = options, onConnection = { core ->
                 core.public().handleStreams { served.complete(serve(ValueSendTests.receiveOf(it))) }
             }) { server ->
                 val connection = connect(server.port)
@@ -150,6 +173,8 @@ class FrameReceiveTests {
         const val PREFIX_SENT = 5
         const val LARGEST = 65_535
         const val LARGE_BOUND = 1_048_576
+        const val LARGE = 40_000
+        val OWN_CODE = QuicAppErrorCode(0x77)
         const val PAUSE = 100L
     }
 }

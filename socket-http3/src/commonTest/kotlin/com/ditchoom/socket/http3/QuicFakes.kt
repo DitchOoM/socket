@@ -3,7 +3,9 @@ package com.ditchoom.socket.http3
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.Encoder
+import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.flow.ByteStream
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.ReadResult
@@ -218,6 +220,15 @@ internal class FakeReceive(
     override fun readKept(bytes: ReadBuffer) {
         if (bytes.remaining() > 0) kept = Kept.Bytes(bytes) else bytes.freeIfNeeded()
     }
+
+    override suspend fun receiveNext(
+        decoder: Decoder<*>,
+        framing: FrameDetector,
+        maxFrameBytes: Int,
+        policy: ReadPolicy,
+    ): Any? = throw UnsupportedOperationException()
+
+    override fun receiveDone() = Unit
 
     override fun stop(code: QuicAppErrorCode) {
         stopped = Stopped.Yes

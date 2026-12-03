@@ -4,6 +4,8 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.codec.Decoder
+import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
@@ -89,6 +91,15 @@ class Http3ReadAllocationTest {
         ): Any = if (frame.remaining() > 0) frame else lend()
 
         override fun readKept(bytes: ReadBuffer) {}
+
+        override suspend fun receiveNext(
+            decoder: Decoder<*>,
+            framing: FrameDetector,
+            maxFrameBytes: Int,
+            policy: ReadPolicy,
+        ): Any? = throw UnsupportedOperationException()
+
+        override fun receiveDone() = Unit
 
         private fun lend(): ReadBuffer {
             frame.position(0)
