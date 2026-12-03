@@ -3,9 +3,10 @@
 package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
+import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.flow.ConnectedDatagramChannel
 import com.ditchoom.buffer.flow.Datagram
 import com.ditchoom.buffer.flow.DatagramCapabilities
@@ -59,34 +60,13 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
-/** What one datagram receive of the core came to, grouped as a send's is. */
-internal sealed interface SingleDatagramReceive {
-    /** A datagram arrived in [buffer], which is the caller's from here on. */
-    class Received(
-        val buffer: PlatformBuffer,
-    ) : SingleDatagramReceive
-
-    /** No datagram was received. */
-    sealed interface NotReceived : SingleDatagramReceive {
-        /** Another receive of this connection is under way: its datagrams have one receiver at a time. */
-        data object ReceiverBusy : NotReceived
-
-        /** No datagram will arrive: stop receiving. */
-        sealed interface Unavailable : NotReceived {
-            data object NotNegotiated : Unavailable
-
-            /** The connection ended with [end]. */
-            class ConnectionEnded(
-                val end: QuicConnectionEnd,
-            ) : Unavailable
-        }
-    }
-}
+/** The bytes recorded for a value send whose encoder states no size: it is counted as it is encoded. */
+private const val UNSTATED = 0
 
 /**
- * A core connection's RFC 9221 datagrams. [send] never suspends and never throws: it copies the datagram into the
- * connection's send queue, from native memory by address and from any other memory through the buffer, or answers why
- * not, as a [DatagramSend]. [receiveDatagram] takes the next datagram that arrived, after the end those held at it
+ * A core connection's RFC 9221 datagrams. [send] never suspends and never throws a refusal: it copies the datagram into
+ * the connection's send queue, from native memory by address and from any other memory through the buffer, or encodes a
+ * value straight into it, or answers why not, as a [DatagramSend]. [receiveDatagram] takes the next datagram that arrived, after the end those held at it
  * until none is left; a connection's datagrams have one receiver at a time. The buffer-flow channel's calls are kept on top of these, with the typed exceptions they raised.
  */
 @Published
@@ -110,17 +90,25 @@ internal class CoreDatagramChannel(
 
     override val maxWritableSize: Int get() = conn.datagrams().maxBytes()
 
-    override fun send(payload: ReadBuffer): DatagramSend = queue(payload, 0, payload)
-
-    override fun send(
-        prefix: ReadBuffer,
-        payload: ReadBuffer,
-    ): DatagramSend = queue(prefix, prefix.remaining(), payload)
+    override fun send(payload: ReadBuffer): DatagramSend =
+        opened { out, max ->
+            val length = payload.remaining()
+            if (length > max) return@opened DatagramSend.NotSent.TooLarge(max, length)
+            answer(out, out.queue.offer(payload, length), max, length)
+        }
 
     override fun <T> send(
         value: T,
         encoder: Encoder<T>,
-    ): DatagramSend = opened { _, max -> encodedDatagram(value, encoder, max, factory) { send(it) } }
+    ): DatagramSend =
+        opened { out, max ->
+            val stated =
+                when (val wire = encoder.wireSize(value, EncodeContext.Empty)) {
+                    is WireSize.Exact -> if (wire.bytes > max) return@opened DatagramSend.NotSent.TooLarge(max, wire.bytes) else wire.bytes
+                    is WireSize.BackPatch -> UNSTATED
+                }
+            answer(out, out.queue.offer(value, encoder, max), max, stated)
+        }
 
     /** [open] with the send queue and the largest datagram it takes now, or why the channel takes none. */
     private inline fun opened(open: (DatagramSender, Int) -> DatagramSend): DatagramSend {
@@ -141,40 +129,42 @@ internal class CoreDatagramChannel(
         }
     }
 
-    private fun queue(
-        prefix: ReadBuffer,
-        prefixLength: Int,
-        payload: ReadBuffer,
+    /**
+     * What the send queue's answer to an offer of at most [max] bytes is to the sender; a queued one is recorded with the
+     * [stated] bytes of its send, [UNSTATED] for a value counted as it was encoded, and the feed handed on if it must be.
+     */
+    private fun answer(
+        out: DatagramSender,
+        offered: Offered,
+        max: Int,
+        stated: Int,
     ): DatagramSend =
-        opened { out, max ->
-            val length = payload.remaining()
-            if (prefixLength + length > max) return@opened DatagramSend.NotSent.TooLarge(maxOf(max - prefixLength, 0), length)
-            when (val offered = out.queue.offer(prefix, prefixLength, payload, length)) {
-                is Offered.Queued -> {
-                    val mark = conn.ops.mark(OpKind.DatagramSend)
-                    conn.ops.submitted(mark, 0L) {
-                        if (out.queue.wantsFeed() == Feed.Hand) conn.placed(out.queue.feedWork, CallerPlace.HandToLoop) else OpPlace.Queued
-                    }
-                    conn.ops.completed(mark, 0L, OpOutcome.Sent, length.toLong())
-                    DatagramSend.Sent
+        when (offered) {
+            is Offered.Queued -> {
+                val mark = conn.ops.mark(OpKind.DatagramSend)
+                conn.ops.submitted(mark, 0L) {
+                    if (out.queue.wantsFeed() == Feed.Hand) conn.placed(out.queue.feedWork, CallerPlace.HandToLoop) else OpPlace.Queued
                 }
-                is Offered.Full -> {
-                    conn.counts.datagramRefusedQueueFull()
-                    full
-                }
-                is Offered.Contended -> {
-                    conn.counts.datagramRefusedQueueFull()
-                    // A place this offer let go may have brought the queue to its low-water mark: the connection wakes its waiters.
-                    if (out.queue.wantsFeed() == Feed.Hand) conn.submit(out.queue.feedWork, CallerPlace.HandToLoop)
-                    full
-                }
-                is QueueLife.Closed -> ended(offered.end)
-                is Offered.NoMemory -> {
-                    // The connect checked its factory makes memory with an address; one that fails cannot carry datagrams.
-                    val end = ConnEnd.ProcessingFailed(Thrown(offered.failure))
-                    conn.submit(EndWork(end), CallerPlace.HandToLoop)
-                    ended(end)
-                }
+                conn.ops.completed(mark, 0L, OpOutcome.Sent, stated.toLong())
+                DatagramSend.Sent
+            }
+            is Offered.TooLarge -> DatagramSend.NotSent.TooLarge(max, offered.needed)
+            is Offered.Full -> {
+                conn.counts.datagramRefusedQueueFull()
+                full
+            }
+            is Offered.Contended -> {
+                conn.counts.datagramRefusedQueueFull()
+                // A place this offer let go may have brought the queue to its low-water mark: the connection wakes its waiters.
+                if (out.queue.wantsFeed() == Feed.Hand) conn.submit(out.queue.feedWork, CallerPlace.HandToLoop)
+                full
+            }
+            is QueueLife.Closed -> ended(offered.end)
+            is Offered.NoMemory -> {
+                // The connect checked its factory makes memory with an address; one that fails cannot carry datagrams.
+                val end = ConnEnd.ProcessingFailed(Thrown(offered.failure))
+                conn.submit(EndWork(end), CallerPlace.HandToLoop)
+                ended(end)
             }
         }
 

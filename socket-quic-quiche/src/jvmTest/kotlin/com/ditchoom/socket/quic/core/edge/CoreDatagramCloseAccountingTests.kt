@@ -17,14 +17,13 @@ import kotlinx.coroutines.async
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
-import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
  * Every datagram a send accepted, accounted for when the connection closes with quiche's own queue still full behind a
- * full congestion window; and the room a prefixed send reports.
+ * full congestion window.
  */
 class CoreDatagramCloseAccountingTests {
     private fun options(datagrams: DatagramOptions) =
@@ -62,20 +61,6 @@ class CoreDatagramCloseAccountingTests {
             payload.freeIfNeeded()
         }
 
-    @Test
-    fun aPrefixedSendTooLargeReportsTheRoomLeftForThePayload() =
-        VirtualPair.with(options(DatagramOptions())) { pair ->
-            pair.accept()
-            val channel = pair.client.connection.coreDatagrams
-            val max = channel.maxWritableSize
-            val prefix = payloadOf(PREFIX)
-            val payload = payloadOf(max - PREFIX + 1)
-            assertEquals(DatagramSend.NotSent.TooLarge(max - PREFIX, max - PREFIX + 1), channel.send(prefix, payload))
-            val fits = payloadOf(max - PREFIX)
-            assertSame(DatagramSend.Sent, channel.send(prefix, fits), "a payload of the reported size goes")
-            listOf(prefix, payload, fits).forEach { it.freeIfNeeded() }
-        }
-
     private suspend fun kotlinx.coroutines.CoroutineScope.statsOf(
         pair: VirtualPair,
         connection: CoreConnection,
@@ -97,6 +82,5 @@ class CoreDatagramCloseAccountingTests {
         /** The sends of a round: under half of [DEPTH], so the first round is accepted whole. */
         const val QUEUED = 31
         const val LARGE = 1000
-        const val PREFIX = 2
     }
 }

@@ -16,10 +16,11 @@ import kotlin.concurrent.atomics.incrementAndFetch
 internal sealed interface SlotMemory {
     data object Unmade : SlotMemory
 
-    /** [into] is how the slot's holder copies a caller's heap bytes into [bytes]. */
+    /** [into] is how the slot's holder copies a caller's heap bytes into [bytes], and [writer] how it encodes a value there. */
     class Made(
         val bytes: NativeBytes,
         val into: HeapInto,
+        val writer: SlotWriter,
     ) : SlotMemory,
         Readied
 }

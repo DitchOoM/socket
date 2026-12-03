@@ -470,11 +470,6 @@ internal class FakeQuicConnection(
 internal object NoDatagrams : QuicDatagrams {
     override fun send(payload: ReadBuffer): DatagramSend = throw UnsupportedOperationException("HTTP/3 sends no datagrams")
 
-    override fun send(
-        prefix: ReadBuffer,
-        payload: ReadBuffer,
-    ): DatagramSend = throw UnsupportedOperationException("HTTP/3 sends no datagrams")
-
     override fun <T> send(
         value: T,
         encoder: Encoder<T>,

@@ -76,11 +76,6 @@ class WebTransportDatagramAllocationTest {
 
         override fun send(payload: ReadBuffer): DatagramSend = DatagramSend.Sent
 
-        override fun send(
-            prefix: ReadBuffer,
-            payload: ReadBuffer,
-        ): DatagramSend = DatagramSend.Sent
-
         override fun <T> send(
             value: T,
             encoder: Encoder<T>,

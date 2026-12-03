@@ -109,7 +109,7 @@ sealed interface StandbyLinkChange {
 }
 
 /**
- * Sends a connection's RFC 9221 datagrams. A send never suspends and never throws: it copies the datagram into the
+ * Sends a connection's RFC 9221 datagrams. A send never suspends and never throws a refusal: it puts the datagram in the
  * connection's send queue, or answers why not. A datagram is never retransmitted.
  */
 interface QuicDatagramSender {
@@ -120,18 +120,8 @@ interface QuicDatagramSender {
     fun send(payload: ReadBuffer): DatagramSend
 
     /**
-     * Queues [prefix]'s remaining bytes then [payload]'s as one datagram, joined in the one copy into the queue; a
-     * [DatagramSend.NotSent.TooLarge] reports the room left for [payload]. Neither is ever moved, so one prefix or payload
-     * may be sent by several threads at once.
-     */
-    fun send(
-        prefix: ReadBuffer,
-        payload: ReadBuffer,
-    ): DatagramSend
-
-    /**
-     * Encodes [value] with [encoder] on the caller's thread and queues it as one datagram. [value] is read and never
-     * moved. A value whose encoding is larger than one datagram carries is [DatagramSend.NotSent.TooLarge], and nothing is
+     * Encodes [value] with [encoder] on the caller's thread straight into the send queue, as one datagram. [value] is
+     * read and never moved, so one value may be sent by several threads at once. A value whose encoding is larger than one datagram carries is [DatagramSend.NotSent.TooLarge], and nothing is
      * queued; no refusal is an exception. [encoder] must not suspend or block. An exception [encoder] throws is rethrown
      * unchanged, with nothing queued.
      */
