@@ -527,6 +527,13 @@ if [ "$NETWORK_READY" = "1" ]; then
   if [ -n "${SOCKET_REQUIRE_ALL_TESTS:-}" ]; then
     REQUIRE_ALL_ARG="-Pandroid.testInstrumentationRunnerArguments.SOCKET_REQUIRE_ALL_TESTS=${SOCKET_REQUIRE_ALL_TESTS}"
   fi
+  # The time scale the workflow sets crosses the same way: testkit's `testTimeScale()` reads the instrumentation
+  # argument of the variable's name first (the androidMain actual of `testkitEnv`), so a loaded emulator gets the
+  # scaled deadlines the host's lanes get. Unset, the suites run unscaled, as on a workstation.
+  TIME_SCALE_ARG=""
+  if [ -n "${QUIC_TEST_TIME_SCALE:-}" ]; then
+    TIME_SCALE_ARG="-Pandroid.testInstrumentationRunnerArguments.QUIC_TEST_TIME_SCALE=${QUIC_TEST_TIME_SCALE}"
+  fi
 
   # Keep going past a test failure so the logcat dump below still happens: the emulator is torn down
   # at the end of this script, so a later workflow step cannot reach it. The test outcome is
@@ -540,7 +547,7 @@ if [ "$NETWORK_READY" = "1" ]; then
     -Pandroid.testInstrumentationRunnerArguments.deviceKind=emulator \
     -Pandroid.testInstrumentationRunnerArguments.netCtrlHost=127.0.0.1 \
     -Pandroid.testInstrumentationRunnerArguments.netCtrlPort="$NET_CTRL_PORT" \
-    ${REQUIRE_ALL_ARG} > >(tee "$GRADLE_OUT_FILE") 2>&1 &
+    ${REQUIRE_ALL_ARG} ${TIME_SCALE_ARG} > >(tee "$GRADLE_OUT_FILE") 2>&1 &
   GRADLE_PID=$!
   watch_test_run "$GRADLE_PID"
   wait "$GRADLE_PID"
