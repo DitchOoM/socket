@@ -56,6 +56,31 @@ final enum class com.ditchoom.socket.http3.codec/QpackStream : kotlin/Enum<com.d
     final fun values(): kotlin/Array<com.ditchoom.socket.http3.codec/QpackStream> // com.ditchoom.socket.http3.codec/QpackStream.values|values#static(){}[0]
 }
 
+final enum class com.ditchoom.socket.http3.codec/WebTransportRequirement : kotlin/Enum<com.ditchoom.socket.http3.codec/WebTransportRequirement> { // com.ditchoom.socket.http3.codec/WebTransportRequirement|null[0]
+    enum entry ExtendedConnect // com.ditchoom.socket.http3.codec/WebTransportRequirement.ExtendedConnect|null[0]
+    enum entry HttpDatagrams // com.ditchoom.socket.http3.codec/WebTransportRequirement.HttpDatagrams|null[0]
+    enum entry ReliableReset // com.ditchoom.socket.http3.codec/WebTransportRequirement.ReliableReset|null[0]
+    enum entry TransportDatagrams // com.ditchoom.socket.http3.codec/WebTransportRequirement.TransportDatagrams|null[0]
+    enum entry WebTransportSetting // com.ditchoom.socket.http3.codec/WebTransportRequirement.WebTransportSetting|null[0]
+
+    final val entries // com.ditchoom.socket.http3.codec/WebTransportRequirement.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.socket.http3.codec/WebTransportRequirement> // com.ditchoom.socket.http3.codec/WebTransportRequirement.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.socket.http3.codec/WebTransportRequirement // com.ditchoom.socket.http3.codec/WebTransportRequirement.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.socket.http3.codec/WebTransportRequirement> // com.ditchoom.socket.http3.codec/WebTransportRequirement.values|values#static(){}[0]
+}
+
+final enum class com.ditchoom.socket.http3.codec/WebTransportVersion : kotlin/Enum<com.ditchoom.socket.http3.codec/WebTransportVersion> { // com.ditchoom.socket.http3.codec/WebTransportVersion|null[0]
+    enum entry Draft17 // com.ditchoom.socket.http3.codec/WebTransportVersion.Draft17|null[0]
+    enum entry Legacy // com.ditchoom.socket.http3.codec/WebTransportVersion.Legacy|null[0]
+
+    final val entries // com.ditchoom.socket.http3.codec/WebTransportVersion.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.socket.http3.codec/WebTransportVersion> // com.ditchoom.socket.http3.codec/WebTransportVersion.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.socket.http3.codec/WebTransportVersion // com.ditchoom.socket.http3.codec/WebTransportVersion.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.socket.http3.codec/WebTransportVersion> // com.ditchoom.socket.http3.codec/WebTransportVersion.values|values#static(){}[0]
+}
+
 abstract fun interface com.ditchoom.socket.http3.codec/Http3ReplaySafety { // com.ditchoom.socket.http3.codec/Http3ReplaySafety|null[0]
     abstract fun isReplaySafe(com.ditchoom.socket.http3.codec/Http3ServerRequest): kotlin/Boolean // com.ditchoom.socket.http3.codec/Http3ReplaySafety.isReplaySafe|isReplaySafe(com.ditchoom.socket.http3.codec.Http3ServerRequest){}[0]
 
@@ -741,6 +766,22 @@ sealed interface com.ditchoom.socket.http3.codec/Http3Violation { // com.ditchoo
         final fun toString(): kotlin/String // com.ditchoom.socket.http3.codec/Http3Violation.WebTransportCloseReasonNotUtf8.toString|toString(){}[0]
     }
 
+    final class WebTransportEnabledOutOfRange : com.ditchoom.socket.http3.codec/Http3Violation { // com.ditchoom.socket.http3.codec/Http3Violation.WebTransportEnabledOutOfRange|null[0]
+        constructor <init>(kotlin/Long) // com.ditchoom.socket.http3.codec/Http3Violation.WebTransportEnabledOutOfRange.<init>|<init>(kotlin.Long){}[0]
+
+        final val errorCode // com.ditchoom.socket.http3.codec/Http3Violation.WebTransportEnabledOutOfRange.errorCode|{}errorCode[0]
+            final fun <get-errorCode>(): kotlin/Long // com.ditchoom.socket.http3.codec/Http3Violation.WebTransportEnabledOutOfRange.errorCode.<get-errorCode>|<get-errorCode>(){}[0]
+        final val value // com.ditchoom.socket.http3.codec/Http3Violation.WebTransportEnabledOutOfRange.value|{}value[0]
+            final fun <get-value>(): kotlin/Long // com.ditchoom.socket.http3.codec/Http3Violation.WebTransportEnabledOutOfRange.value.<get-value>|<get-value>(){}[0]
+
+        final fun component1(): kotlin/Long // com.ditchoom.socket.http3.codec/Http3Violation.WebTransportEnabledOutOfRange.component1|component1(){}[0]
+        final fun copy(kotlin/Long = ...): com.ditchoom.socket.http3.codec/Http3Violation.WebTransportEnabledOutOfRange // com.ditchoom.socket.http3.codec/Http3Violation.WebTransportEnabledOutOfRange.copy|copy(kotlin.Long){}[0]
+        final fun describe(): kotlin/String // com.ditchoom.socket.http3.codec/Http3Violation.WebTransportEnabledOutOfRange.describe|describe(){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.http3.codec/Http3Violation.WebTransportEnabledOutOfRange.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.http3.codec/Http3Violation.WebTransportEnabledOutOfRange.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.http3.codec/Http3Violation.WebTransportEnabledOutOfRange.toString|toString(){}[0]
+    }
+
     final object ConnectionClosedBeforeSettings : com.ditchoom.socket.http3.codec/Http3Violation { // com.ditchoom.socket.http3.codec/Http3Violation.ConnectionClosedBeforeSettings|null[0]
         final val errorCode // com.ditchoom.socket.http3.codec/Http3Violation.ConnectionClosedBeforeSettings.errorCode|{}errorCode[0]
             final fun <get-errorCode>(): kotlin/Long // com.ditchoom.socket.http3.codec/Http3Violation.ConnectionClosedBeforeSettings.errorCode.<get-errorCode>|<get-errorCode>(){}[0]
@@ -1008,6 +1049,95 @@ sealed interface com.ditchoom.socket.http3.codec/WebTransportFailure { // com.di
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.http3.codec/WebTransportFailure.PeerDoesNotSupport.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.socket.http3.codec/WebTransportFailure.PeerDoesNotSupport.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.socket.http3.codec/WebTransportFailure.PeerDoesNotSupport.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.socket.http3.codec/WebTransportStreamCode { // com.ditchoom.socket.http3.codec/WebTransportStreamCode|null[0]
+    final class Application : com.ditchoom.socket.http3.codec/WebTransportStreamCode { // com.ditchoom.socket.http3.codec/WebTransportStreamCode.Application|null[0]
+        constructor <init>(com.ditchoom.socket.http3.codec/WebTransportErrorCode) // com.ditchoom.socket.http3.codec/WebTransportStreamCode.Application.<init>|<init>(com.ditchoom.socket.http3.codec.WebTransportErrorCode){}[0]
+
+        final val code // com.ditchoom.socket.http3.codec/WebTransportStreamCode.Application.code|{}code[0]
+            final fun <get-code>(): com.ditchoom.socket.http3.codec/WebTransportErrorCode // com.ditchoom.socket.http3.codec/WebTransportStreamCode.Application.code.<get-code>|<get-code>(){}[0]
+
+        final fun component1(): com.ditchoom.socket.http3.codec/WebTransportErrorCode // com.ditchoom.socket.http3.codec/WebTransportStreamCode.Application.component1|component1(){}[0]
+        final fun copy(com.ditchoom.socket.http3.codec/WebTransportErrorCode = ...): com.ditchoom.socket.http3.codec/WebTransportStreamCode.Application // com.ditchoom.socket.http3.codec/WebTransportStreamCode.Application.copy|copy(com.ditchoom.socket.http3.codec.WebTransportErrorCode){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.http3.codec/WebTransportStreamCode.Application.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.http3.codec/WebTransportStreamCode.Application.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.http3.codec/WebTransportStreamCode.Application.toString|toString(){}[0]
+    }
+
+    final class Other : com.ditchoom.socket.http3.codec/WebTransportStreamCode { // com.ditchoom.socket.http3.codec/WebTransportStreamCode.Other|null[0]
+        constructor <init>(kotlin/Long) // com.ditchoom.socket.http3.codec/WebTransportStreamCode.Other.<init>|<init>(kotlin.Long){}[0]
+
+        final val wire // com.ditchoom.socket.http3.codec/WebTransportStreamCode.Other.wire|{}wire[0]
+            final fun <get-wire>(): kotlin/Long // com.ditchoom.socket.http3.codec/WebTransportStreamCode.Other.wire.<get-wire>|<get-wire>(){}[0]
+
+        final fun component1(): kotlin/Long // com.ditchoom.socket.http3.codec/WebTransportStreamCode.Other.component1|component1(){}[0]
+        final fun copy(kotlin/Long = ...): com.ditchoom.socket.http3.codec/WebTransportStreamCode.Other // com.ditchoom.socket.http3.codec/WebTransportStreamCode.Other.copy|copy(kotlin.Long){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.http3.codec/WebTransportStreamCode.Other.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.http3.codec/WebTransportStreamCode.Other.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.http3.codec/WebTransportStreamCode.Other.toString|toString(){}[0]
+    }
+
+    final object BufferedStreamRejected : com.ditchoom.socket.http3.codec/WebTransportStreamCode { // com.ditchoom.socket.http3.codec/WebTransportStreamCode.BufferedStreamRejected|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.http3.codec/WebTransportStreamCode.BufferedStreamRejected.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.http3.codec/WebTransportStreamCode.BufferedStreamRejected.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.http3.codec/WebTransportStreamCode.BufferedStreamRejected.toString|toString(){}[0]
+    }
+
+    final object SessionGone : com.ditchoom.socket.http3.codec/WebTransportStreamCode { // com.ditchoom.socket.http3.codec/WebTransportStreamCode.SessionGone|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.http3.codec/WebTransportStreamCode.SessionGone.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.http3.codec/WebTransportStreamCode.SessionGone.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.http3.codec/WebTransportStreamCode.SessionGone.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.socket.http3.codec/WebTransportSubprotocol { // com.ditchoom.socket.http3.codec/WebTransportSubprotocol|null[0]
+    final class Chosen : com.ditchoom.socket.http3.codec/WebTransportSubprotocol { // com.ditchoom.socket.http3.codec/WebTransportSubprotocol.Chosen|null[0]
+        constructor <init>(kotlin/String) // com.ditchoom.socket.http3.codec/WebTransportSubprotocol.Chosen.<init>|<init>(kotlin.String){}[0]
+
+        final val name // com.ditchoom.socket.http3.codec/WebTransportSubprotocol.Chosen.name|{}name[0]
+            final fun <get-name>(): kotlin/String // com.ditchoom.socket.http3.codec/WebTransportSubprotocol.Chosen.name.<get-name>|<get-name>(){}[0]
+
+        final fun component1(): kotlin/String // com.ditchoom.socket.http3.codec/WebTransportSubprotocol.Chosen.component1|component1(){}[0]
+        final fun copy(kotlin/String = ...): com.ditchoom.socket.http3.codec/WebTransportSubprotocol.Chosen // com.ditchoom.socket.http3.codec/WebTransportSubprotocol.Chosen.copy|copy(kotlin.String){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.http3.codec/WebTransportSubprotocol.Chosen.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.http3.codec/WebTransportSubprotocol.Chosen.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.http3.codec/WebTransportSubprotocol.Chosen.toString|toString(){}[0]
+    }
+
+    final object None : com.ditchoom.socket.http3.codec/WebTransportSubprotocol { // com.ditchoom.socket.http3.codec/WebTransportSubprotocol.None|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.http3.codec/WebTransportSubprotocol.None.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.http3.codec/WebTransportSubprotocol.None.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.http3.codec/WebTransportSubprotocol.None.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.socket.http3.codec/WebTransportSubprotocolResolution { // com.ditchoom.socket.http3.codec/WebTransportSubprotocolResolution|null[0]
+    final class Agreed : com.ditchoom.socket.http3.codec/WebTransportSubprotocolResolution { // com.ditchoom.socket.http3.codec/WebTransportSubprotocolResolution.Agreed|null[0]
+        constructor <init>(com.ditchoom.socket.http3.codec/WebTransportSubprotocol) // com.ditchoom.socket.http3.codec/WebTransportSubprotocolResolution.Agreed.<init>|<init>(com.ditchoom.socket.http3.codec.WebTransportSubprotocol){}[0]
+
+        final val subprotocol // com.ditchoom.socket.http3.codec/WebTransportSubprotocolResolution.Agreed.subprotocol|{}subprotocol[0]
+            final fun <get-subprotocol>(): com.ditchoom.socket.http3.codec/WebTransportSubprotocol // com.ditchoom.socket.http3.codec/WebTransportSubprotocolResolution.Agreed.subprotocol.<get-subprotocol>|<get-subprotocol>(){}[0]
+
+        final fun component1(): com.ditchoom.socket.http3.codec/WebTransportSubprotocol // com.ditchoom.socket.http3.codec/WebTransportSubprotocolResolution.Agreed.component1|component1(){}[0]
+        final fun copy(com.ditchoom.socket.http3.codec/WebTransportSubprotocol = ...): com.ditchoom.socket.http3.codec/WebTransportSubprotocolResolution.Agreed // com.ditchoom.socket.http3.codec/WebTransportSubprotocolResolution.Agreed.copy|copy(com.ditchoom.socket.http3.codec.WebTransportSubprotocol){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.http3.codec/WebTransportSubprotocolResolution.Agreed.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.http3.codec/WebTransportSubprotocolResolution.Agreed.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.http3.codec/WebTransportSubprotocolResolution.Agreed.toString|toString(){}[0]
+    }
+
+    final class Mismatch : com.ditchoom.socket.http3.codec/WebTransportSubprotocolResolution { // com.ditchoom.socket.http3.codec/WebTransportSubprotocolResolution.Mismatch|null[0]
+        constructor <init>(kotlin/String) // com.ditchoom.socket.http3.codec/WebTransportSubprotocolResolution.Mismatch.<init>|<init>(kotlin.String){}[0]
+
+        final val answered // com.ditchoom.socket.http3.codec/WebTransportSubprotocolResolution.Mismatch.answered|{}answered[0]
+            final fun <get-answered>(): kotlin/String // com.ditchoom.socket.http3.codec/WebTransportSubprotocolResolution.Mismatch.answered.<get-answered>|<get-answered>(){}[0]
+
+        final fun component1(): kotlin/String // com.ditchoom.socket.http3.codec/WebTransportSubprotocolResolution.Mismatch.component1|component1(){}[0]
+        final fun copy(kotlin/String = ...): com.ditchoom.socket.http3.codec/WebTransportSubprotocolResolution.Mismatch // com.ditchoom.socket.http3.codec/WebTransportSubprotocolResolution.Mismatch.copy|copy(kotlin.String){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.http3.codec/WebTransportSubprotocolResolution.Mismatch.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.http3.codec/WebTransportSubprotocolResolution.Mismatch.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.http3.codec/WebTransportSubprotocolResolution.Mismatch.toString|toString(){}[0]
     }
 }
 
@@ -1475,8 +1605,6 @@ final class com.ditchoom.socket.http3/Http3Settings { // com.ditchoom.socket.htt
         final fun <get-qpackBlockedStreams>(): kotlin/Long // com.ditchoom.socket.http3/Http3Settings.qpackBlockedStreams.<get-qpackBlockedStreams>|<get-qpackBlockedStreams>(){}[0]
     final val qpackMaxTableCapacity // com.ditchoom.socket.http3/Http3Settings.qpackMaxTableCapacity|{}qpackMaxTableCapacity[0]
         final fun <get-qpackMaxTableCapacity>(): kotlin/Long // com.ditchoom.socket.http3/Http3Settings.qpackMaxTableCapacity.<get-qpackMaxTableCapacity>|<get-qpackMaxTableCapacity>(){}[0]
-    final val webTransportSupported // com.ditchoom.socket.http3/Http3Settings.webTransportSupported|{}webTransportSupported[0]
-        final fun <get-webTransportSupported>(): kotlin/Boolean // com.ditchoom.socket.http3/Http3Settings.webTransportSupported.<get-webTransportSupported>|<get-webTransportSupported>(){}[0]
     final val wtMaxSessions // com.ditchoom.socket.http3/Http3Settings.wtMaxSessions|{}wtMaxSessions[0]
         final fun <get-wtMaxSessions>(): kotlin/Long // com.ditchoom.socket.http3/Http3Settings.wtMaxSessions.<get-wtMaxSessions>|<get-wtMaxSessions>(){}[0]
 
@@ -1574,6 +1702,17 @@ final value class com.ditchoom.socket.http3.codec/InsertCountDelta : kotlin/Comp
         final val ZERO // com.ditchoom.socket.http3.codec/InsertCountDelta.Companion.ZERO|{}ZERO[0]
             final fun <get-ZERO>(): com.ditchoom.socket.http3.codec/InsertCountDelta // com.ditchoom.socket.http3.codec/InsertCountDelta.Companion.ZERO.<get-ZERO>|<get-ZERO>(){}[0]
     }
+}
+
+final value class com.ditchoom.socket.http3.codec/WebTransportErrorCode { // com.ditchoom.socket.http3.codec/WebTransportErrorCode|null[0]
+    constructor <init>(kotlin/UInt) // com.ditchoom.socket.http3.codec/WebTransportErrorCode.<init>|<init>(kotlin.UInt){}[0]
+
+    final val value // com.ditchoom.socket.http3.codec/WebTransportErrorCode.value|{}value[0]
+        final fun <get-value>(): kotlin/UInt // com.ditchoom.socket.http3.codec/WebTransportErrorCode.value.<get-value>|<get-value>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.http3.codec/WebTransportErrorCode.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.socket.http3.codec/WebTransportErrorCode.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.socket.http3.codec/WebTransportErrorCode.toString|toString(){}[0]
 }
 
 final object com.ditchoom.socket.http3.codec/Http3ErrorCode { // com.ditchoom.socket.http3.codec/Http3ErrorCode|null[0]
@@ -1708,6 +1847,14 @@ final object com.ditchoom.socket.http3.codec/Http3SettingId { // com.ditchoom.so
         final fun <get-QPACK_MAX_TABLE_CAPACITY>(): kotlin/Long // com.ditchoom.socket.http3.codec/Http3SettingId.QPACK_MAX_TABLE_CAPACITY.<get-QPACK_MAX_TABLE_CAPACITY>|<get-QPACK_MAX_TABLE_CAPACITY>(){}[0]
     final const val WEBTRANSPORT_MAX_SESSIONS // com.ditchoom.socket.http3.codec/Http3SettingId.WEBTRANSPORT_MAX_SESSIONS|{}WEBTRANSPORT_MAX_SESSIONS[0]
         final fun <get-WEBTRANSPORT_MAX_SESSIONS>(): kotlin/Long // com.ditchoom.socket.http3.codec/Http3SettingId.WEBTRANSPORT_MAX_SESSIONS.<get-WEBTRANSPORT_MAX_SESSIONS>|<get-WEBTRANSPORT_MAX_SESSIONS>(){}[0]
+    final const val WT_ENABLED // com.ditchoom.socket.http3.codec/Http3SettingId.WT_ENABLED|{}WT_ENABLED[0]
+        final fun <get-WT_ENABLED>(): kotlin/Long // com.ditchoom.socket.http3.codec/Http3SettingId.WT_ENABLED.<get-WT_ENABLED>|<get-WT_ENABLED>(){}[0]
+    final const val WT_INITIAL_MAX_DATA // com.ditchoom.socket.http3.codec/Http3SettingId.WT_INITIAL_MAX_DATA|{}WT_INITIAL_MAX_DATA[0]
+        final fun <get-WT_INITIAL_MAX_DATA>(): kotlin/Long // com.ditchoom.socket.http3.codec/Http3SettingId.WT_INITIAL_MAX_DATA.<get-WT_INITIAL_MAX_DATA>|<get-WT_INITIAL_MAX_DATA>(){}[0]
+    final const val WT_INITIAL_MAX_STREAMS_BIDI // com.ditchoom.socket.http3.codec/Http3SettingId.WT_INITIAL_MAX_STREAMS_BIDI|{}WT_INITIAL_MAX_STREAMS_BIDI[0]
+        final fun <get-WT_INITIAL_MAX_STREAMS_BIDI>(): kotlin/Long // com.ditchoom.socket.http3.codec/Http3SettingId.WT_INITIAL_MAX_STREAMS_BIDI.<get-WT_INITIAL_MAX_STREAMS_BIDI>|<get-WT_INITIAL_MAX_STREAMS_BIDI>(){}[0]
+    final const val WT_INITIAL_MAX_STREAMS_UNI // com.ditchoom.socket.http3.codec/Http3SettingId.WT_INITIAL_MAX_STREAMS_UNI|{}WT_INITIAL_MAX_STREAMS_UNI[0]
+        final fun <get-WT_INITIAL_MAX_STREAMS_UNI>(): kotlin/Long // com.ditchoom.socket.http3.codec/Http3SettingId.WT_INITIAL_MAX_STREAMS_UNI.<get-WT_INITIAL_MAX_STREAMS_UNI>|<get-WT_INITIAL_MAX_STREAMS_UNI>(){}[0]
 
     final val RESERVED_HTTP2_IDS // com.ditchoom.socket.http3.codec/Http3SettingId.RESERVED_HTTP2_IDS|{}RESERVED_HTTP2_IDS[0]
         final fun <get-RESERVED_HTTP2_IDS>(): kotlin.collections/Set<kotlin/Long> // com.ditchoom.socket.http3.codec/Http3SettingId.RESERVED_HTTP2_IDS.<get-RESERVED_HTTP2_IDS>|<get-RESERVED_HTTP2_IDS>(){}[0]

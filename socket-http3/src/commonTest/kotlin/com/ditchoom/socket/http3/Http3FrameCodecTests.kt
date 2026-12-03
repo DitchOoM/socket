@@ -18,6 +18,12 @@ import com.ditchoom.socket.http3.codec.Http3Frame
 import com.ditchoom.socket.http3.codec.Http3FrameType
 import com.ditchoom.socket.http3.codec.Http3Setting
 import com.ditchoom.socket.http3.codec.Http3SettingId
+import com.ditchoom.socket.http3.codec.PeerDatagrams
+import com.ditchoom.socket.http3.codec.PeerTransport
+import com.ditchoom.socket.http3.codec.ReliableReset
+import com.ditchoom.socket.http3.codec.SettingsSender
+import com.ditchoom.socket.http3.codec.WebTransportPeerSupport
+import com.ditchoom.socket.http3.codec.WebTransportVersion
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -151,12 +157,19 @@ class Http3FrameCodecTests {
         assertEquals(settings, decoded)
         assertEquals(bytes.size, wireSizeOf(settings))
 
-        // The decoded peer view reports WebTransport support.
+        // The decoded peer view is judged to speak the legacy WebTransport codepoints.
         val peer = Http3Settings((decoded as Http3Frame.Settings).entries)
         assertTrue(peer.enableConnectProtocol)
         assertTrue(peer.h3DatagramEnabled)
         assertEquals(17L, peer.wtMaxSessions)
-        assertTrue(peer.webTransportSupported)
+        assertEquals(
+            WebTransportPeerSupport.Supported(WebTransportVersion.Legacy),
+            peer.webTransport(
+                SettingsSender.Server,
+                ReliableReset.Unavailable,
+                PeerTransport(PeerDatagrams.Allowed, ReliableReset.Unavailable),
+            ),
+        )
     }
 
     @Test

@@ -27,6 +27,7 @@ import com.ditchoom.socket.http3.codec.Http3StreamId
 import com.ditchoom.socket.http3.codec.Http3StreamReader
 import com.ditchoom.socket.http3.codec.Http3StreamType
 import com.ditchoom.socket.http3.codec.Http3Violation
+import com.ditchoom.socket.http3.codec.PeerTransport
 import com.ditchoom.socket.http3.codec.QpackDecoder
 import com.ditchoom.socket.http3.codec.QpackDecoderInstruction
 import com.ditchoom.socket.http3.codec.QpackDecoderStream
@@ -36,6 +37,10 @@ import com.ditchoom.socket.http3.codec.QpackFieldSectionCodec
 import com.ditchoom.socket.http3.codec.QpackHeaderField
 import com.ditchoom.socket.http3.codec.QpackInstructionReader
 import com.ditchoom.socket.http3.codec.QpackStream
+import com.ditchoom.socket.http3.codec.ReliableReset
+import com.ditchoom.socket.http3.codec.SettingsSender
+import com.ditchoom.socket.http3.codec.WebTransportPeer
+import com.ditchoom.socket.http3.codec.WebTransportPeerSupport
 import com.ditchoom.socket.http3.codec.rejectIfReservedHttp2Frame
 import com.ditchoom.socket.http3.codec.wireType
 import kotlinx.coroutines.CancellationException
@@ -90,26 +95,17 @@ data class Http3Settings(
      * Legacy draft-02 WebTransport toggle (`SETTINGS_ENABLE_WEBTRANSPORT = 1`). Superseded by
      * [wtMaxSessions], but still the *only* WebTransport setting some widely-deployed reference stacks
      * advertise (e.g. aioquic 1.3.0); to interop with those peers a WebTransport client must also
-     * *accept* the legacy one — hence its place in [webTransportSupported].
+     * *accept* the legacy one.
      */
     val enableWebTransportLegacy: Boolean get() = value(Http3SettingId.ENABLE_WEBTRANSPORT) == 1L
-
-    /**
-     * The peer can accept WebTransport sessions we initiate: it advertised Extended CONNECT
-     * (RFC 9220), HTTP Datagrams (RFC 9297), and a session limit. `WEBTRANSPORT_MAX_SESSIONS` is
-     * **authoritative when present** — an explicit `0` means the peer accepts none, so a legacy
-     * `ENABLE_WEBTRANSPORT = 1` advertised alongside it does NOT override that (an endpoint sends both
-     * but `0` is the real limit). The legacy toggle is
-     * the gate only when `WEBTRANSPORT_MAX_SESSIONS` is **absent** — a true draft-02 peer (e.g. aioquic
-     * 1.3.0) sends no count, so a bare enable means "at least one".
-     */
-    val webTransportSupported: Boolean
-        get() {
-            if (!enableConnectProtocol || !h3DatagramEnabled) return false
-            val maxSessions = value(Http3SettingId.WEBTRANSPORT_MAX_SESSIONS)
-            return if (maxSessions != null) maxSessions > 0 else enableWebTransportLegacy
-        }
 }
+
+/** These settings, sent by [sender], judged against the local and peer transport (see [WebTransportPeer.evaluate]). */
+internal fun Http3Settings.webTransport(
+    sender: SettingsSender,
+    local: ReliableReset,
+    peer: PeerTransport,
+): WebTransportPeerSupport = WebTransportPeer.evaluate(entries, sender, local, peer)
 
 /**
  * Validate a peer SETTINGS frame's [entries] (RFC 9114 §7.2.4.1) and wrap them in an [Http3Settings].

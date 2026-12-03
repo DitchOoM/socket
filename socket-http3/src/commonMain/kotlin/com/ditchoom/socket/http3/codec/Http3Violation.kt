@@ -460,6 +460,15 @@ sealed interface Http3Violation {
         override fun describe() = "push stream error" + (cause?.message?.let { ": $it" } ?: "")
     }
 
+    /** A server's `SETTINGS_WT_ENABLED` was [value], above the 1 that draft-ietf-webtrans-http3-17 §3.1 allows. */
+    data class WebTransportEnabledOutOfRange(
+        val value: Long,
+    ) : Http3Violation {
+        override val errorCode get() = Http3ErrorCode.SETTINGS_ERROR
+
+        override fun describe() = "SETTINGS_WT_ENABLED was $value; only 0 and 1 are defined"
+    }
+
     /** A WebTransport CLOSE_SESSION capsule was shorter than its 4-byte error code (draft §5). */
     data object WebTransportCloseCapsuleTooShort : Http3Violation {
         override val errorCode get() = Http3ErrorCode.GENERAL_PROTOCOL_ERROR

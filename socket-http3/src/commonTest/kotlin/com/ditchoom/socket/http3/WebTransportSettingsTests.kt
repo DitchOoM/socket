@@ -33,40 +33,5 @@ class WebTransportSettingsTests {
         assertFalse(s.enableConnectProtocol)
         assertFalse(s.h3DatagramEnabled)
         assertEquals(0L, s.wtMaxSessions)
-        assertFalse(s.webTransportSupported)
-    }
-
-    @Test
-    fun webTransportSupported_requiresAllThree() {
-        // All three present and positive ⇒ supported.
-        assertTrue(
-            settings(
-                Http3SettingId.ENABLE_CONNECT_PROTOCOL to 1L,
-                Http3SettingId.H3_DATAGRAM to 1L,
-                Http3SettingId.WEBTRANSPORT_MAX_SESSIONS to 1L,
-            ).webTransportSupported,
-        )
-        // Missing Extended CONNECT.
-        assertFalse(
-            settings(
-                Http3SettingId.H3_DATAGRAM to 1L,
-                Http3SettingId.WEBTRANSPORT_MAX_SESSIONS to 1L,
-            ).webTransportSupported,
-        )
-        // Missing H3 datagrams.
-        assertFalse(
-            settings(
-                Http3SettingId.ENABLE_CONNECT_PROTOCOL to 1L,
-                Http3SettingId.WEBTRANSPORT_MAX_SESSIONS to 1L,
-            ).webTransportSupported,
-        )
-        // Connect + datagrams but a zero session limit ⇒ peer accepts no sessions.
-        assertFalse(
-            settings(
-                Http3SettingId.ENABLE_CONNECT_PROTOCOL to 1L,
-                Http3SettingId.H3_DATAGRAM to 1L,
-                Http3SettingId.WEBTRANSPORT_MAX_SESSIONS to 0L,
-            ).webTransportSupported,
-        )
     }
 }
