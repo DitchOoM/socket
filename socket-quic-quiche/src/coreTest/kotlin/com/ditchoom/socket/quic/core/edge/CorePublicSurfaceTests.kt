@@ -205,6 +205,32 @@ class CorePublicSurfaceTests {
             }
         }
 
+    /**
+     * The order [aWriteAfterOurFinAnswersFinishedAsAValueAsTrySendDoes] ran by chance on CI: a handler that returns at
+     * once stops the stream with [com.ditchoom.socket.quic.QuicAbortCodes.leftUnread], and its STOP_SENDING reached us
+     * before our FIN reached quiche. Forced here: the peer stops, then finishes its own direction, and we finish only
+     * once we read that FIN, so its STOP_SENDING came in the same packet or before.
+     */
+    @Test
+    fun ourFinAfterThePeersStopAnswersTheStop() =
+        recordedBlocking {
+            withCoreServer(onConnection = { core ->
+                core.public().handleStreams { incoming ->
+                    when (incoming) {
+                        is QuicStream -> incoming.receive.stop(QuicAbortCodes().leftUnread)
+                        is QuicReceiveStream -> Unit
+                    }
+                }
+            }) { server ->
+                val client = connect(server.port)
+                val (send, receive) = client.openStream().orFail()
+                assertSame(StreamWrite.Written, send.write(bytes(payload())))
+                assertEquals(ScopedRead.End.PeerFinished, withTimeout(WAIT) { receive.readEach { } })
+                assertSame(StreamWrite.Written, send.finish())
+                client.close(QuicCloseChoice.Immediate())
+            }
+        }
+
     @Test
     fun aConnectionThePeerClosedEndsItsReadsAndWritesWithTheEndAsAValue() =
         recordedBlocking {
