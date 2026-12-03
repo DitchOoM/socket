@@ -18,15 +18,6 @@ import com.ditchoom.socket.quic.core.udp.Room
 import com.ditchoom.socket.quic.core.udp.SendBatch
 import com.ditchoom.socket.quic.core.udp.SocketTicket
 
-/** Whether an Initial that would start a handshake is held for later or started now. */
-private enum class Mode {
-    /** The loop is reading its socket: nothing slow is done until the read is over. */
-    Receiving,
-
-    /** The loop is starting handshakes from the backlog. */
-    Admitting,
-}
-
 /**
  * A server's routing: each datagram from the one unconnected socket goes to the connection its destination id names;
  * an unsupported version is answered with Version Negotiation, an Initial without a token that proves its address
@@ -51,7 +42,7 @@ internal class Demux(
     private val ended = EndedIds(ENDED_IDS)
     private val life = ServerLife(close)
     private val tick = PassTick()
-    private var mode = Mode.Receiving
+    private var mode = DemuxMode.Receiving
 
     /** The connections routed to: read it on the loop, or once the server is quiet. */
     val connections: Int get() = peers.size
@@ -80,7 +71,7 @@ internal class Demux(
     /** Starts a chunk of the held Initials, oldest first; [Admitted.More] when the loop should read and come back. */
     fun admitSome(out: SendBatch): Admitted {
         admission.chunkBegins()
-        mode = Mode.Admitting
+        mode = DemuxMode.Admitting
         val backlog = admission.backlog
         val at = clock.now()
         while (admission.mayTakeMore()) {
@@ -88,11 +79,11 @@ internal class Demux(
             admission.settled(header.cid) // The header still reads the Initial just routed.
             backlog.dropOldest()
         }
-        mode = Mode.Receiving
+        mode = DemuxMode.Receiving
         return admission.afterChunk()
     }
 
-    /** Serves every connection the loop is inside, removes the ended ones, and steps the shutdown. */
+    /** Serves every connection the loop is inside, removes the ended ones, and steps the shutdown; the loop leaves the rest at [sent]. */
     fun turn(out: SendBatch): Collected {
         var i = 0
         while (i < peers.size) {
@@ -116,6 +107,13 @@ internal class Demux(
         }
         if (admission.owesPass()) tick.owe(port)
         return Collected.Everything
+    }
+
+    /** The batch [turn] wrote into was sent: the loop leaves each connection it served; [Collected.MoreWaiting] when one has work again. */
+    fun sent(): Collected {
+        var collected = Collected.Everything
+        for (i in peers.indices) if (peers[i].conn.sent() == Collected.MoreWaiting) collected = Collected.MoreWaiting
+        return collected
     }
 
     /**
@@ -169,7 +167,7 @@ internal class Demux(
             // with its Initial reaches the connection that Initial starts. Any other long header for no connection is dropped.
             Wire.ZeroRttV1 ->
                 deliver(datagram, length, from, at) {
-                    if (mode == Mode.Receiving) admission.holdEarly(header.cid, datagram, length, from) else counts.unknownDropped()
+                    if (mode == DemuxMode.Receiving) admission.holdEarly(header.cid, datagram, length, from) else counts.unknownDropped()
                 }
             Wire.OtherV1 -> deliver(datagram, length, from, at) { counts.unknownDropped() }
             Wire.InitialV1 ->
@@ -239,8 +237,8 @@ internal class Demux(
         at: Nanos,
     ) {
         when (mode) {
-            Mode.Receiving -> return admission.hold(header.cid, datagram, length, from, to)
-            Mode.Admitting -> Unit
+            DemuxMode.Receiving -> return admission.hold(header.cid, datagram, length, from, to)
+            DemuxMode.Admitting -> Unit
         }
         val accepted =
             when (val accepted = admission.accept(how, datagram, header, from, to, scratch)) {

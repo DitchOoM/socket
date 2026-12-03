@@ -22,8 +22,16 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.concurrent.atomics.decrementAndFetch
 import kotlin.concurrent.atomics.incrementAndFetch
 
-/** Whether the loop is inside this connection in the current pass. */
-internal enum class LoopHold { Out, In }
+/** Whether the loop is inside this connection in the current pass, and what it is there for. */
+internal enum class LoopHold {
+    Out,
+
+    /** Inside, serving. */
+    In,
+
+    /** Inside, its serve done: what it wrote waits in the pass's batch, and the loop leaves once the batch was sent. */
+    Sending,
+}
 
 /** Memory a datagram that arrives while a caller is inside is copied into, with its length, where it came from and on which socket. */
 @Confined
@@ -85,7 +93,7 @@ internal class Ingress(
      */
     fun reach(hold: LoopHold): Reach =
         when (hold) {
-            LoopHold.In -> if (queued.load() > 0) Reach.Copy else Reach.Direct
+            LoopHold.In, LoopHold.Sending -> if (queued.load() > 0) Reach.Copy else Reach.Direct
             LoopHold.Out -> Reach.Copy
         }
 
