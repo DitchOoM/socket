@@ -36,6 +36,9 @@ object Http3ErrorCode {
     /** `H3_EXCESSIVE_LOAD` — the peer's behavior is imposing excessive load. */
     const val EXCESSIVE_LOAD: Long = 0x0107
 
+    /** `H3_DATAGRAM_ERROR` (RFC 9297 §2.1) — an HTTP/3 Datagram was too short to hold its Quarter Stream ID, or named one over 2^60-1. */
+    const val DATAGRAM_ERROR: Long = 0x33
+
     /** `H3_ID_ERROR` — a stream id or push id was used incorrectly (e.g. exceeds a limit). */
     const val ID_ERROR: Long = 0x0108
 

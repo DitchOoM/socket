@@ -1,0 +1,94 @@
+package com.ditchoom.socket.http3
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.buffer.pool.ThreadingMode
+import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.quic.DatagramSend
+import com.ditchoom.socket.quic.QuicStreamId
+import com.ditchoom.socket.testkit.flight.recordedTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertSame
+
+/** Layer 1: a session's datagram send puts its Quarter Stream ID in front, and learns its largest payload from refusals. */
+class WebTransportDatagramSendTests {
+    private val table = WebTransportSessions(WebTransportSessionLimit(8u))
+    private val datagrams = FakeDatagrams()
+    private val demux =
+        WebTransportDatagramDemux(
+            QuicLink(FakeQuicConnection(datagrams = datagrams), TransportConfig()),
+            BufferPool(threadingMode = ThreadingMode.MultiThreaded, factory = BufferFactory.Default),
+        )
+
+    private fun payload(vararg bytes: Int): ReadBuffer {
+        val buffer = BufferFactory.Default.allocate(bytes.size)
+        for (b in bytes) buffer.writeByte(b.toByte())
+        buffer.resetForRead()
+        return buffer
+    }
+
+    private fun session(id: Long): WebTransportSessionCore =
+        (table.admit(QuicStreamId(id)) as SessionAdmit.Admitted).session.also {
+            it.opened()
+        }
+
+    @Test
+    fun aSendIsTheSessionsQuarterIdThenThePayloadAndLeavesThePayloadUnmoved() {
+        val send = demux.registerQueued(session(8))
+        val body = payload(7, 8)
+        assertSame(WebTransportDatagramSend.Sent, send.send(body))
+        assertEquals(2, body.remaining())
+        assertEquals(listOf(listOf<Byte>(2, 7, 8)), datagrams.sent, "session 8 is quarter 2")
+    }
+
+    @Test
+    fun aMultiByteQuarterIdIsEncodedAsAVarint() {
+        val send = demux.registerDirect(session(4L * 100)) { }
+        send.send(payload(1))
+        assertEquals(listOf(listOf<Byte>(0x40, 100, 1)), datagrams.sent)
+    }
+
+    @Test
+    fun theLargestPayloadIsUnknownUntilARefusalNamesIt() {
+        val send = demux.registerQueued(session(0))
+        assertSame(MaxPayload.Unknown, send.maxPayload())
+        datagrams.nextSend = DatagramSend.NotSent.TooLarge(1100)
+        assertEquals(WebTransportDatagramSend.TooLarge(1100), send.send(payload(1)))
+        assertEquals(MaxPayload.Known(1100), send.maxPayload())
+        datagrams.nextSend = DatagramSend.NotSent.TooLarge(1000) // the path MTU moved
+        send.send(payload(1))
+        assertEquals(MaxPayload.Known(1000), send.maxPayload())
+    }
+
+    @Test
+    fun aSendAfterTheSessionEndedOrWasNeverEstablishedSendsNothing() =
+        recordedTest {
+            val core = session(0)
+            val send = demux.registerQueued(core)
+            val end = WebTransportSessionEnd.ByPeer(WebTransportClose.Clean)
+            core.settle(end)
+            assertEquals(WebTransportDatagramSend.SessionEnded(end), send.send(payload(1)))
+
+            val refused = (table.admit(QuicStreamId(4)) as SessionAdmit.Admitted).session
+            val refusedSend = demux.registerQueued(refused)
+            refused.notEstablished(H3Stream.both(FakeStream(4, ConnectStreamPeer()), BufferFactory.Default, TransportConfig()))
+            assertSame(WebTransportDatagramSend.SessionNotEstablished, refusedSend.send(payload(1)))
+            assertEquals(emptyList(), datagrams.sent)
+        }
+
+    @Test
+    fun aFullSendQueueAndAnEndedConnectionAreTheCoresAnswersPassedOn() {
+        val send = demux.registerQueued(session(0))
+        datagrams.nextSend = DatagramSend.NotSent.Unavailable.NotNegotiated
+        assertEquals(
+            WebTransportDatagramSend.ConnectionUnavailable(DatagramSend.NotSent.Unavailable.NotNegotiated),
+            send.send(payload(1)),
+        )
+        datagrams.nextSend = DatagramSend.NotSent.QueueFull { }
+        assertIs<WebTransportDatagramSend.QueueFull>(send.send(payload(1)))
+    }
+}

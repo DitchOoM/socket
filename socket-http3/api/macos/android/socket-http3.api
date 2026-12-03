@@ -293,6 +293,7 @@ public final class com/ditchoom/socket/http3/codec/DecoderStreamWrite$Sent : com
 public final class com/ditchoom/socket/http3/codec/Http3ErrorCode {
 	public static final field CLOSED_CRITICAL_STREAM J
 	public static final field CONNECT_ERROR J
+	public static final field DATAGRAM_ERROR J
 	public static final field EXCESSIVE_LOAD J
 	public static final field FRAME_ERROR J
 	public static final field FRAME_UNEXPECTED J
