@@ -157,7 +157,7 @@ internal class ResetTokens(
         private const val MESSAGE_BYTES = 24
         private const val IPAD = 0x36363636
         private const val OPAD = 0x5C5C5C5C
-        private const val FINAL_BIT = Int.MIN_VALUE
+        private const val FINAL_BIT = 0x80000000.toInt() // SHA-256 padding: the 0x80 byte after the message, as a big-endian word
 
         /** "SRST_TOK": keeps these digests apart from every other digest under any key. */
         private const val DOMAIN = 0x535253545F544F4BL
