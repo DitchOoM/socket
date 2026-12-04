@@ -1,4 +1,5 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.util.concurrent.Callable
 
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
@@ -536,9 +537,24 @@ val lincheckTest by tasks.registering(org.gradle.api.tasks.testing.Test::class) 
     classpath = files(jvmTestTask.map { it.classpath })
     filter { includeTestsMatching("*Lincheck*") }
 }
+// The allocation gates run in a JVM of their own, after jvmTest. A gate's bound holds only when C2 scalar-replaces the
+// suspend frames on the path it measures, which takes inlining every receiver profiled at that path's interface calls
+// (`QuicSendStream.send` in H3Stream). In jvmTest's JVM those profiles carry every earlier test's fake streams, so a
+// test added anywhere in the suite added a 56 B frame per DATA chunk to Http3WriteAllocationTest.
+val allocationTest by tasks.registering(org.gradle.api.tasks.testing.Test::class) {
+    description = "Runs the HTTP/3 and WebTransport allocation gates in a JVM of their own"
+    group = "verification"
+    val jvmTestTask = tasks.named<org.gradle.api.tasks.testing.Test>("jvmTest")
+    dependsOn(project(":socket-quic-quiche").tasks.named("stageQuicheNativeResources"))
+    testClassesDirs = files(jvmTestTask.map { it.testClassesDirs })
+    classpath = files(Callable { jvmTestTask.get().classpath })
+    filter { includeTestsMatching("*AllocationTest") }
+}
 tasks.named<org.gradle.api.tasks.testing.Test>("jvmTest").configure {
     filter {
         excludeTestsMatching("*Lincheck*")
+        excludeTestsMatching("*AllocationTest")
         isFailOnNoMatchingTests = false
     }
+    finalizedBy(allocationTest)
 }
