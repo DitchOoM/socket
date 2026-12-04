@@ -204,9 +204,9 @@ abstract interface com.ditchoom.socket.quic/QuicReceiveStream : com.ditchoom.soc
     abstract fun receive(com.ditchoom.socket.quic/QuicStreamReceiver): com.ditchoom.socket.quic/StreamReceive // com.ditchoom.socket.quic/QuicReceiveStream.receive|receive(com.ditchoom.socket.quic.QuicStreamReceiver){}[0]
     abstract fun receiveDone() // com.ditchoom.socket.quic/QuicReceiveStream.receiveDone|receiveDone(){}[0]
     abstract fun stop(com.ditchoom.socket.quic/QuicAppErrorCode) // com.ditchoom.socket.quic/QuicReceiveStream.stop|stop(com.ditchoom.socket.quic.QuicAppErrorCode){}[0]
+    abstract suspend fun <#A1: kotlin/Any?> receiveNext(com.ditchoom.buffer.codec/Decoder<#A1>, com.ditchoom.buffer.codec/FrameDetector, kotlin/Int, com.ditchoom.buffer.flow/ReadPolicy): com.ditchoom.socket.quic/NextFrame<#A1> // com.ditchoom.socket.quic/QuicReceiveStream.receiveNext|receiveNext(com.ditchoom.buffer.codec.Decoder<0:0>;com.ditchoom.buffer.codec.FrameDetector;kotlin.Int;com.ditchoom.buffer.flow.ReadPolicy){0§<kotlin.Any?>}[0]
     abstract suspend fun readNext(com.ditchoom.buffer.flow/ReadPolicy): kotlin/Any // com.ditchoom.socket.quic/QuicReceiveStream.readNext|readNext(com.ditchoom.buffer.flow.ReadPolicy){}[0]
     abstract suspend fun readNextKeeping(com.ditchoom.buffer.flow/ReadPolicy, com.ditchoom.socket.quic/ReadAtLeast): kotlin/Any // com.ditchoom.socket.quic/QuicReceiveStream.readNextKeeping|readNextKeeping(com.ditchoom.buffer.flow.ReadPolicy;com.ditchoom.socket.quic.ReadAtLeast){}[0]
-    abstract suspend fun receiveNext(com.ditchoom.buffer.codec/Decoder<*>, com.ditchoom.buffer.codec/FrameDetector, kotlin/Int, com.ditchoom.buffer.flow/ReadPolicy): kotlin/Any // com.ditchoom.socket.quic/QuicReceiveStream.receiveNext|receiveNext(com.ditchoom.buffer.codec.Decoder<*>;com.ditchoom.buffer.codec.FrameDetector;kotlin.Int;com.ditchoom.buffer.flow.ReadPolicy){}[0]
 }
 
 abstract interface com.ditchoom.socket.quic/QuicSendStream { // com.ditchoom.socket.quic/QuicSendStream|null[0]
@@ -290,6 +290,8 @@ sealed interface <#A: out kotlin/Any?> com.ditchoom.socket.quic/DatagramReceive 
         final fun toString(): kotlin/String // com.ditchoom.socket.quic/DatagramReceive.Batch.toString|toString(){}[0]
     }
 }
+
+sealed interface <#A: out kotlin/Any?> com.ditchoom.socket.quic/NextFrame // com.ditchoom.socket.quic/NextFrame|null[0]
 
 sealed interface <#A: out kotlin/Any?> com.ditchoom.socket.quic/QuicConnect { // com.ditchoom.socket.quic/QuicConnect|null[0]
     sealed interface NotConnected : com.ditchoom.socket.quic/QuicConnect<kotlin/Nothing> // com.ditchoom.socket.quic/QuicConnect.NotConnected|null[0]
@@ -4704,7 +4706,7 @@ final value class <#A: out kotlin/Any?> com.ditchoom.socket.quic/ScopedRead { //
         }
     }
 
-    sealed interface NoData // com.ditchoom.socket.quic/ScopedRead.NoData|null[0]
+    sealed interface NoData : com.ditchoom.socket.quic/NextFrame<kotlin/Nothing> // com.ditchoom.socket.quic/ScopedRead.NoData|null[0]
 
     final class Broken : com.ditchoom.socket.quic/ScopedRead.NoData { // com.ditchoom.socket.quic/ScopedRead.Broken|null[0]
         constructor <init>(com.ditchoom.socket.quic/QuicFrameFailure) // com.ditchoom.socket.quic/ScopedRead.Broken.<init>|<init>(com.ditchoom.socket.quic.QuicFrameFailure){}[0]
@@ -4853,6 +4855,15 @@ final value class com.ditchoom.socket.quic/ReadAtLeast { // com.ditchoom.socket.
         final fun moreThan(kotlin/Int): com.ditchoom.socket.quic/ReadAtLeast // com.ditchoom.socket.quic/ReadAtLeast.Companion.moreThan|moreThan(kotlin.Int){}[0]
         final fun of(kotlin/Int): com.ditchoom.socket.quic/ReadAtLeast // com.ditchoom.socket.quic/ReadAtLeast.Companion.of|of(kotlin.Int){}[0]
     }
+}
+
+open class <#A: out kotlin/Any?> com.ditchoom.socket.quic/ReceivedFrame : com.ditchoom.socket.quic/NextFrame<#A> { // com.ditchoom.socket.quic/ReceivedFrame|null[0]
+    constructor <init>() // com.ditchoom.socket.quic/ReceivedFrame.<init>|<init>(){}[0]
+
+    final val value // com.ditchoom.socket.quic/ReceivedFrame.value|{}value[0]
+        final fun <get-value>(): #A // com.ditchoom.socket.quic/ReceivedFrame.value.<get-value>|<get-value>(){}[0]
+
+    final fun <#A1: kotlin/Any?> holding(#A1): com.ditchoom.socket.quic/ReceivedFrame<#A1> // com.ditchoom.socket.quic/ReceivedFrame.holding|holding(0:0){0§<kotlin.Any?>}[0]
 }
 
 final object com.ditchoom.socket.quic/Bytes : com.ditchoom.buffer.codec/Encoder<com.ditchoom.buffer/ReadBuffer> { // com.ditchoom.socket.quic/Bytes|null[0]

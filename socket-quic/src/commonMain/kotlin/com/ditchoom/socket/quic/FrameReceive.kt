@@ -28,13 +28,14 @@ suspend inline fun <T, R> QuicReceiveStream.receive(
     policy: ReadPolicy = readPolicy,
     block: (T) -> R,
 ): ScopedRead<R> {
-    val got = receiveNext(decoder, framing, maxFrameBytes, policy)
-    if (got is ScopedRead.NoData) return ScopedRead.noData(got)
-    try {
-        @Suppress("UNCHECKED_CAST")
-        return ScopedRead.data(block((if (got is ScopedRead<*>) got.fold({ it }, { it }) else got) as T))
-    } finally {
-        receiveDone()
+    when (val got = receiveNext(decoder, framing, maxFrameBytes, policy)) {
+        is ScopedRead.NoData -> return ScopedRead.noData(got)
+        is ReceivedFrame ->
+            try {
+                return ScopedRead.data(block(got.value))
+            } finally {
+                receiveDone()
+            }
     }
 }
 

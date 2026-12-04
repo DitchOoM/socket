@@ -38,7 +38,7 @@ value class ScopedRead<out R>
         override fun toString(): String = fold({ "Data($it)" }, { it.toString() })
 
         /** Why a read gave its block no bytes. */
-        sealed interface NoData
+        sealed interface NoData : NextFrame<Nothing>
 
         /** The stream gives no more bytes. */
         sealed interface End : NoData {

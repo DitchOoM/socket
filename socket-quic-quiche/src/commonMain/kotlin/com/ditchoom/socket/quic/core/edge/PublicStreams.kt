@@ -7,6 +7,7 @@ import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.socket.quic.QuicAbortCodes
+import com.ditchoom.socket.quic.NextFrame
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicCloseCircumstance
 import com.ditchoom.socket.quic.QuicConnectionEnd
@@ -73,12 +74,12 @@ internal class CoreReceiveStream(
 
     override fun readKept(bytes: ReadBuffer) = done(bytes, Unread.Kept)
 
-    override suspend fun receiveNext(
-        decoder: Decoder<*>,
+    override suspend fun <T> receiveNext(
+        decoder: Decoder<T>,
         framing: FrameDetector,
         maxFrameBytes: Int,
         policy: ReadPolicy,
-    ): Any {
+    ): NextFrame<T> {
         val bound = maxFrameBytes.coerceIn(1, ReadWant.FRAME_MAX_BYTES)
         var want = ReadWant.frame(1)
         var held = 0
@@ -102,8 +103,9 @@ internal class CoreReceiveStream(
                                     done(next, Unread.Kept)
                                     return broke(failure)
                                 }
-                            inbox().holdsFrame(next)
-                            return value
+                            val inbox = inbox()
+                            inbox.holdsFrame(next)
+                            return inbox.received(value)
                         }
                     }
             }

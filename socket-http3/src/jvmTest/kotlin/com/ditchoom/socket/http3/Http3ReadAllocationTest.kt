@@ -14,12 +14,14 @@ import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.http3.codec.Http3Frame
 import com.ditchoom.socket.http3.codec.Http3StreamReader
+import com.ditchoom.socket.quic.NextFrame
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicReceiveStream
 import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.QuicStreamOrigin
 import com.ditchoom.socket.quic.QuicStreamReceiver
 import com.ditchoom.socket.quic.ReadAtLeast
+import com.ditchoom.socket.quic.ReceivedFrame
 import com.ditchoom.socket.quic.StreamReceive
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import java.lang.management.ManagementFactory
@@ -95,23 +97,24 @@ class Http3ReadAllocationTest {
         override fun readKept(bytes: ReadBuffer) {}
 
         private val view = HeldView(frame)
+        private val received = ReceivedFrame<Any?>()
 
         // The frame's head, decoded where it lies in the one buffer, as the core receives it.
-        override suspend fun receiveNext(
-            decoder: Decoder<*>,
+        override suspend fun <T> receiveNext(
+            decoder: Decoder<T>,
             framing: FrameDetector,
             maxFrameBytes: Int,
             policy: ReadPolicy,
-        ): Any {
+        ): NextFrame<T> {
             if (frame.remaining() == 0) lend()
             val size = (framing.peekFrameSize(view) as PeekResult.Complete).bytes
             val start = frame.position()
             val limit = frame.limit()
             frame.setLimit(start + size)
-            val value = decoder.decode(frame, DecodeContext.Empty) ?: error("a frame head decodes to a value")
+            val value = decoder.decode(frame, DecodeContext.Empty)
             frame.setLimit(limit)
             frame.position(start + size)
-            return value
+            return received.holding(value)
         }
 
         override fun receiveDone() = Unit

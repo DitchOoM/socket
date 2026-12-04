@@ -630,6 +630,9 @@ public final class com/ditchoom/socket/quic/NetworkMonitorSource$Supplied : com/
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract interface class com/ditchoom/socket/quic/NextFrame {
+}
+
 public final class com/ditchoom/socket/quic/NoTrustAnchorsException : java/lang/IllegalStateException {
 	public fun <init> (Ljava/util/List;)V
 	public final fun getSearched ()Ljava/util/List;
@@ -3468,6 +3471,12 @@ public final class com/ditchoom/socket/quic/ReadAtLeast$Companion {
 	public final fun of-3kr3NZk (I)I
 }
 
+public class com/ditchoom/socket/quic/ReceivedFrame : com/ditchoom/socket/quic/NextFrame {
+	public fun <init> ()V
+	public final fun getValue ()Ljava/lang/Object;
+	public final fun holding (Ljava/lang/Object;)Lcom/ditchoom/socket/quic/ReceivedFrame;
+}
+
 public abstract interface class com/ditchoom/socket/quic/RttPrior {
 }
 
@@ -3575,7 +3584,7 @@ public final class com/ditchoom/socket/quic/ScopedRead$Kept {
 	public final fun getValue ()Ljava/lang/Object;
 }
 
-public abstract interface class com/ditchoom/socket/quic/ScopedRead$NoData {
+public abstract interface class com/ditchoom/socket/quic/ScopedRead$NoData : com/ditchoom/socket/quic/NextFrame {
 }
 
 public final class com/ditchoom/socket/quic/ScopedReadKt {

@@ -55,17 +55,15 @@ internal fun heldFrame(
 }
 
 /**
- * Decodes the first [size] of [bytes] in place, shown to [decoder] up to the frame's end, and moves [bytes] past them.
- * Answers the value as [com.ditchoom.socket.quic.QuicReceiveStream.receiveNext] does: a value that could be mistaken for
- * why there was none ([ScopedRead.NoData], a [ScopedRead], or null) goes inside [ScopedRead.data]. What [decoder] throws
- * is a [QuicFrameFailure.Rejected] handed to [refused].
+ * Decodes the first [size] of [bytes] in place, shown to [decoder] up to the frame's end, moves [bytes] past them and
+ * answers the value. What [decoder] throws is a [QuicFrameFailure.Rejected] handed to [refused].
  */
-internal inline fun decodeHeld(
-    decoder: Decoder<*>,
+internal inline fun <T> decodeHeld(
+    decoder: Decoder<T>,
     bytes: ReadBuffer,
     size: Int,
     refused: (QuicFrameFailure) -> Nothing,
-): Any {
+): T {
     val start = bytes.position()
     val limit = bytes.limit()
     bytes.setLimit(start + size)
@@ -73,7 +71,8 @@ internal inline fun decodeHeld(
     bytes.setLimit(limit)
     bytes.position(start + size)
     if (value is RefusedBy) refused(QuicFrameFailure.Rejected(value.rejection))
-    return if (value == null || value is ScopedRead.NoData || value is ScopedRead<*>) ScopedRead.data(value) else value
+    @Suppress("UNCHECKED_CAST")
+    return value as T
 }
 
 /** What a decoder threw, kept apart from any value it decodes. */
