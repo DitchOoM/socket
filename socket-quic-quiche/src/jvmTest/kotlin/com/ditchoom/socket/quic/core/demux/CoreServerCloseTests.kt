@@ -18,7 +18,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.withTimeout
 import org.junit.Rule
 import java.net.InetSocketAddress
@@ -148,18 +151,26 @@ class CoreServerCloseTests {
                 // The next datagram of the first connection makes quiche's receive throw inside the server.
                 runCatching { echoOver(doomedStream, Random(4).nextBytes(300)) }
 
-                val serverSide = accepted.first()
-                val ended = withTimeout(5.seconds) { serverSide.state.first { it is ConnectionPhase.Closed } }
-                assertIs<QuicConnectionEnd.OurFailure.Processing>(assertIs<ConnectionPhase.Closed>(ended).end)
+                // The server offers each connection from its own lane, so which one it offered first says nothing.
+                val (doomedSide, ended) = withTimeout(5.seconds) { firstClosed(accepted.toList()) }
+                assertIs<QuicConnectionEnd.OurFailure.Processing>(ended.end)
+                val healthySide = accepted.single { it !== doomedSide }
 
                 val passes = server.loop.counts.passes
                 val second = Random(5).nextBytes(5_000)
                 assertContentEquals(second, echoOver(healthyStream, second), "the other connection still echoes")
                 assertTrue(server.loop.counts.passes > passes, "the loop kept passing")
-                assertIs<ConnectionPhase.Established>(accepted.last().state.value)
+                assertIs<ConnectionPhase.Established>(healthySide.state.value)
                 healthy.connection.close(QuicError.NoError)
             }
         }
+
+    /** The first of [connections] to close, and how it closed. */
+    private suspend fun firstClosed(connections: List<CoreConnection>): Pair<CoreConnection, ConnectionPhase.Closed> =
+        connections
+            .map { connection -> connection.state.filterIsInstance<ConnectionPhase.Closed>().map { connection to it } }
+            .merge()
+            .first()
 
     /** The order the test keeps the server's offered connections in: as offered, or the reverse. */
     private enum class OfferOrder { AsOffered, Reversed }
