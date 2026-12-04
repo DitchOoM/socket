@@ -33,6 +33,9 @@ class CoreStallEvidenceTests {
         System.setProperty("core.flight.dir", directory.path)
         System.setProperty("core.flight.root", directory.path)
         System.setProperty("core.flight.stall", "1")
+        // The manifest exists before the watch's line does, as it does between the append's create and its write (seen
+        // on Windows JDK 25): only a whole line says the watch has written.
+        File(directory, "manifest.jsonl").createNewFile()
     }
 
     @AfterTest
