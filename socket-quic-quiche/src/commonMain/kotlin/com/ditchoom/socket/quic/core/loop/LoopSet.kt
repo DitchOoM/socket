@@ -279,5 +279,11 @@ private const val RECEIVE_BATCH = 64
 /** The ready sockets one native wait reports: as many as the loop's ready-token array holds. */
 private const val READY_EVENTS = 256
 
-/** The largest datagram any core socket receives: every receive buffer is this size, so a larger packet arrives truncated. */
+/** The largest datagram any core socket receives whole; a larger one is counted as truncated and dropped. */
 internal const val MAX_DATAGRAM = 1500
+
+/**
+ * A receive slot's size: one byte past [MAX_DATAGRAM], so a receive that cannot say it cut a datagram (the JDK's
+ * `DatagramChannel` discards the rest silently) shows one as longer than [MAX_DATAGRAM].
+ */
+internal const val RECEIVE_SLOT_BYTES = MAX_DATAGRAM + 1
