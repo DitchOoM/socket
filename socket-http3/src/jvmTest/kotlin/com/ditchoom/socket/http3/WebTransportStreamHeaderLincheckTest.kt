@@ -9,8 +9,6 @@ import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.managed
 import com.ditchoom.socket.http3.codec.WebTransportWire
-import com.ditchoom.socket.quic.LentBuffer
-import com.ditchoom.socket.quic.LentSend
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicSendStream
 import com.ditchoom.socket.quic.QuicStreamId
@@ -205,20 +203,4 @@ private class GatedQueue : QuicSendStream {
     override fun reset(code: QuicAppErrorCode) = Unit
 
     override fun tryFinish(): StreamSend = throw UnsupportedOperationException("try-sends only")
-
-    override fun lend(size: Int): LentBuffer = throw UnsupportedOperationException("try-sends only")
-
-    override fun trySend(lent: LentBuffer): LentSend = throw UnsupportedOperationException("try-sends only")
-
-    override fun tryFinish(lent: LentBuffer): LentSend = throw UnsupportedOperationException("try-sends only")
-
-    override suspend fun send(
-        lent: LentBuffer,
-        policy: WritePolicy,
-    ): LentSend = throw UnsupportedOperationException("try-sends only")
-
-    override suspend fun sendAndFinish(
-        lent: LentBuffer,
-        policy: WritePolicy,
-    ): LentSend = throw UnsupportedOperationException("try-sends only")
 }
