@@ -537,27 +537,41 @@ val lincheckTest by tasks.registering(org.gradle.api.tasks.testing.Test::class) 
     classpath = files(jvmTestTask.map { it.classpath })
     filter { includeTestsMatching("*Lincheck*") }
 }
-// The allocation gates run in a JVM of their own, after jvmTest. A gate's bound holds only when C2 scalar-replaces the
-// suspend frames on the path it measures, which takes inlining every receiver profiled at that path's interface calls
-// (`QuicSendStream.send` in H3Stream). In jvmTest's JVM those profiles carry every earlier test's fake streams, so a
-// test added anywhere in the suite added a 56 B frame per DATA chunk to Http3WriteAllocationTest. Named as the core's
-// gate task, so the root build runs it without the coroutine probes: the gates measure the production path.
-val coreAllocationTest by tasks.registering(org.gradle.api.tasks.testing.Test::class) {
-    description = "Runs the HTTP/3 and WebTransport allocation gates in a JVM of their own"
+// The allocation gates run in a JVM of their own: C2 removes an object only where it inlines the call it is passed to, and
+// a call site that earlier tests' fakes reached in the same JVM is no longer inlined (HotSpot inlines the profile's
+// types), so jvmTest's other classes would set what a gate counts. `http3AllocationTest` runs them after jvmTest.
+val http3AllocationGates = "com.ditchoom.socket.http3.*AllocationTest"
+val http3AllocationTest by tasks.registering(org.gradle.api.tasks.testing.Test::class) {
+    description = "Runs HTTP/3's allocation gates in a JVM no other test class profiled"
     group = "verification"
     val jvmTestTask = tasks.named<org.gradle.api.tasks.testing.Test>("jvmTest")
-    dependsOn(project(":socket-quic-quiche").tasks.named("stageQuicheNativeResources"))
+    dependsOn("jvmTestClasses", ":socket-quic-quiche:stageQuicheNativeResources")
     testClassesDirs = files(jvmTestTask.map { it.testClassesDirs })
     classpath = files(Callable { jvmTestTask.get().classpath })
-    // Assertions turn on coroutine debug mode, which names each coroutine's thread per step: not the production path.
-    systemProperty("kotlinx.coroutines.debug", "off")
-    filter { includeTestsMatching("*AllocationTest") }
+    javaLauncher.set(jvmTestTask.flatMap { it.javaLauncher })
+    // jvmTest's flags and properties but its flight lane and the coroutine probes: the gates measure the production path.
+    jvmArgumentProviders.add(
+        CommandLineArgumentProvider {
+            val test = jvmTestTask.get()
+            test.jvmArgs.orEmpty() +
+                test.systemProperties
+                    .filterKeys { !it.startsWith("core.flight.") && it != "core.coroutines.dump" && it != "kotlinx.coroutines.debug" }
+                    .map { (key, value) -> "-D$key=$value" }
+        },
+    )
+    doFirst { environment(jvmTestTask.get().environment) }
+    filter { includeTestsMatching(http3AllocationGates) }
+    testLogging {
+        events("passed", "skipped", "failed")
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+        showStandardStreams = true
+    }
 }
 tasks.named<org.gradle.api.tasks.testing.Test>("jvmTest").configure {
     filter {
         excludeTestsMatching("*Lincheck*")
-        excludeTestsMatching("*AllocationTest")
+        excludeTestsMatching(http3AllocationGates)
         isFailOnNoMatchingTests = false
     }
-    finalizedBy(coreAllocationTest)
+    finalizedBy(http3AllocationTest)
 }

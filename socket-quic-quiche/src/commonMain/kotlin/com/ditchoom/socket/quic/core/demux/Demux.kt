@@ -132,10 +132,10 @@ internal class Demux(
         while (peers.isNotEmpty()) unroute(peers[peers.size - 1])
     }
 
-    /** How many connections still have a close that is not out. */
+    /** How many connections still have a close that is not out; indexed, as an iterator costs a turn 32 B until C2 compiles it. */
     private fun unsettled(): Int {
         var count = 0
-        for (peer in peers) if (!peer.conn.closeSettled()) count++
+        for (i in peers.indices) if (!peers[i].conn.closeSettled()) count++
         return count
     }
 
