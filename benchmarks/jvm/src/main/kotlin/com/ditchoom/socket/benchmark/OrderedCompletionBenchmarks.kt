@@ -25,6 +25,11 @@ import kotlin.random.Random
 
 private const val MESSAGES = 4096
 
+/** Spins briefly, then yields: past the core count a spinning waiter would hold the core its producer needs. */
+private fun pause(spins: Int) {
+    if (spins < 64) Thread.onSpinWait() else Thread.yield()
+}
+
 /** One way to keep acks in arrival order while handlers finish out of order. The lane reserves and retires. */
 private interface Reorder {
     fun tryReserve(payload: Long): Boolean
@@ -136,7 +141,7 @@ private class ChannelReorder(
 /**
  * Ordered completion across threads: the lane (the benchmark thread) reserves [MESSAGES] messages as room allows and
  * retires; [completers] threads settle them in [order] (within windows of `min(capacity, MESSAGES)`, so the window
- * can always fill). Time and allocation are per message. Completers spin; past the core count they share cores.
+ * can always fill). Time and allocation are per message. Waiters spin briefly, then yield.
  */
 @State(Scope.Benchmark)
 @BenchmarkMode(Mode.AverageTime)
@@ -196,18 +201,21 @@ open class OrderedCompletion {
 
     private fun complete(w: Int) {
         var seen = 0L
+        var idle = 0
         while (running) {
             val r = round.get()
             if (r == seen) {
-                Thread.onSpinWait()
+                pause(idle++)
                 continue
             }
+            idle = 0
             seen = r
             val first = base
             var j = w
             while (j < MESSAGES) {
                 val p = settleOrder[j]
-                while (reserved.get() <= p) Thread.onSpinWait()
+                var spins = 0
+                while (reserved.get() <= p) pause(spins++)
                 reorder.settle(first + p)
                 j += completers
             }
@@ -233,6 +241,7 @@ open class OrderedCompletion {
         round.incrementAndGet()
         var r = 0
         var retired = 0
+        var spins = 0
         while (retired < MESSAGES) {
             val before = r
             while (r < MESSAGES && reorder.tryReserve(r.toLong())) r++
@@ -240,8 +249,9 @@ open class OrderedCompletion {
             val n = reorder.retire()
             retireCalls++
             if (n == 0) {
-                Thread.onSpinWait()
+                pause(spins++)
             } else {
+                spins = 0
                 retiringCalls++
                 retired += n
             }

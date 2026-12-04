@@ -232,7 +232,7 @@ class OrderedRing internal constructor(
         val i = (s and mask).toInt()
         payloads[i] = payload
         reservedAt[i] = now.raw
-        words.storeAt(i, word(s, OPEN))
+        words.storeReleaseAt(i, word(s, OPEN))
         next = (s + 1) and SEQ_MASK
         return s
     }
