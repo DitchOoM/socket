@@ -261,4 +261,5 @@ class CoreEndedAtConnectVirtualTests {
 }
 
 /** Whether the peer's CONNECTION_CLOSE ended the connection, transport or application. */
-private fun QuicConnectionEnd.byPeer(): Boolean = this is QuicConnectionEnd.ByASide.ByPeerTransport || this is QuicConnectionEnd.ByASide.ByPeerApplication
+private fun QuicConnectionEnd.byPeer(): Boolean =
+    this is QuicConnectionEnd.ByASide.ByPeerTransport || this is QuicConnectionEnd.ByASide.ByPeerApplication
