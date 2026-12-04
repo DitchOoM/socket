@@ -356,16 +356,24 @@ internal class FakeSend(
         (double as? PeerSees)?.reset(code.value)
     }
 
-    /** Takes [value] whole, as a send queue with room does: how a WebTransport stream's header is queued at its open. */
+    /** What the next try-send answers instead of taking the value, when a test makes the queue refuse it. */
+    var trySendRefusal: StreamSend.NotSent? = null
+
+    /** The most bytes one value may take: a larger one is refused as too large, as the core refuses one over 1 MiB. */
+    var valueMaxBytes = Int.MAX_VALUE
+
+    /** Runs once the bytes of a send or try-send were taken, before it answers: the window a test races a second call in. */
+    var afterTaken: () -> Unit = {}
+
+    /** Takes [value] whole, as a send queue with room does. */
     override fun <T> trySend(
         value: T,
         encoder: Encoder<T>,
         end: SendEnd,
     ): StreamSend {
-        val encoded = BufferFactory.Default.allocate(encoder.sizeHint(value, EncodeContext.Empty))
-        encoder.encode(encoded, value, EncodeContext.Empty)
-        encoded.resetForRead()
-        return when (val taken = take(encoded, fin = end == SendEnd.Finish)) {
+        trySendRefusal?.let { return it }
+        val encoded = encoded(value, encoder) ?: return StreamSend.NotSent.TooLarge(tooLarge(value, encoder), valueMaxBytes)
+        return when (val taken = take(encoded, fin = end == SendEnd.Finish).also { afterTaken() }) {
             StreamWrite.Written -> StreamSend.Sent
             is StreamWrite.NotWritten.PeerStopped -> StreamSend.NotSent.PeerStopped(taken.code)
             is StreamWrite.NotWritten.ConnectionEnded -> StreamSend.NotSent.ConnectionEnded(taken.end)
@@ -376,7 +384,7 @@ internal class FakeSend(
         }
     }
 
-    /** Encodes [value] as the core does, all of it or none, and takes the bytes whole: the encoder must state its size. */
+    /** Encodes [value] as the core does, all of it or none, and takes the bytes whole. */
     override suspend fun <T> send(
         value: T,
         encoder: Encoder<T>,
@@ -384,15 +392,45 @@ internal class FakeSend(
         policy: WritePolicy,
     ): StreamWrite {
         refuseWith?.let { return it }
-        val size = (encoder.wireSize(value, EncodeContext.Empty) as WireSize.Exact).bytes
-        val encoded = BufferFactory.Default.allocate(size)
-        encoder.encode(encoded, value, EncodeContext.Empty)
-        check(encoded.position() == size) { "the encoder stated $size bytes and wrote ${encoded.position()}" }
-        encoded.resetForRead()
-        return take(encoded, fin = end == SendEnd.Finish)
+        val encoded = encoded(value, encoder) ?: return StreamWrite.NotWritten.TooLarge(tooLarge(value, encoder), valueMaxBytes)
+        return take(encoded, fin = end == SendEnd.Finish).also { afterTaken() }
     }
 
-    override fun tryFinish(): StreamSend = throw UnsupportedOperationException("HTTP/3 writes")
+    /** [value] encoded and flipped, or null past [valueMaxBytes]. An encoder that states its size must write that many. */
+    private fun <T> encoded(
+        value: T,
+        encoder: Encoder<T>,
+    ): ReadBuffer? {
+        val stated = encoder.wireSize(value, EncodeContext.Empty)
+        val room =
+            when (stated) {
+                is WireSize.Exact -> stated.bytes
+                WireSize.BackPatch -> maxOf(encoder.sizeHint(value, EncodeContext.Empty), 4096)
+            }
+        if (stated is WireSize.Exact && stated.bytes > valueMaxBytes) return null
+        val encoded = BufferFactory.Default.allocate(room)
+        encoder.encode(encoded, value, EncodeContext.Empty)
+        if (stated is WireSize.Exact) check(encoded.position() == stated.bytes) { "the encoder stated ${stated.bytes} bytes and wrote ${encoded.position()}" }
+        if (encoded.position() > valueMaxBytes) return null
+        encoded.resetForRead()
+        return encoded
+    }
+
+    private fun <T> tooLarge(
+        value: T,
+        encoder: Encoder<T>,
+    ): Int =
+        when (val stated = encoder.wireSize(value, EncodeContext.Empty)) {
+            is WireSize.Exact -> stated.bytes
+            WireSize.BackPatch -> valueMaxBytes + 1
+        }
+
+    override fun tryFinish(): StreamSend {
+        trySendRefusal?.let { return it }
+        finishes++
+        (double as? PeerSees)?.finished()
+        return StreamSend.Sent
+    }
 
     override fun lend(size: Int): LentBuffer = throw UnsupportedOperationException("HTTP/3 writes")
 

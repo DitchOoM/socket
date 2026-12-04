@@ -7,6 +7,7 @@ import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.http3.codec.Http3ErrorCode
 import com.ditchoom.socket.http3.codec.WebTransportWire
+import com.ditchoom.socket.quic.SendEnd
 import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
@@ -51,7 +52,7 @@ class WebTransportServerRoutingTests {
                     rig.admitted(0),
                     Handles { stream ->
                         val (send, receive) = stream as WebTransportStream
-                        receive.read { bytes -> echoed.complete(send.writeAndFinish(bytes)) }
+                        receive.read { bytes -> echoed.complete(send.write(bytes, SendEnd.Finish)) }
                     },
                 )
             val peer = ConnectStreamPeer().apply { send(bidiHeader(0) + listOf(7, 8)) }

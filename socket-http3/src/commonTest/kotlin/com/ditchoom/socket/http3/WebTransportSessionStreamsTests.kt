@@ -3,13 +3,22 @@ package com.ditchoom.socket.http3
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.codec.Codec
+import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.Decoder
+import com.ditchoom.buffer.codec.EncodeContext
+import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.codec.FrameDetector
+import com.ditchoom.buffer.codec.PeekResult
+import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.flow.ReadPolicy
+import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.socket.http3.codec.WebTransportErrorCode
 import com.ditchoom.socket.http3.codec.WebTransportStreamCode
 import com.ditchoom.socket.http3.codec.WebTransportWire
 import com.ditchoom.socket.quic.QuicAppErrorCode
+import com.ditchoom.socket.quic.QuicFrameFailure
 import com.ditchoom.socket.quic.QuicReceiveStream
 import com.ditchoom.socket.quic.QuicSendStream
 import com.ditchoom.socket.quic.QuicStreamId
@@ -17,18 +26,25 @@ import com.ditchoom.socket.quic.QuicStreamOrigin
 import com.ditchoom.socket.quic.QuicStreamReceiver
 import com.ditchoom.socket.quic.ReadAtLeast
 import com.ditchoom.socket.quic.ScopedRead
+import com.ditchoom.socket.quic.SendEnd
 import com.ditchoom.socket.quic.StreamReceive
+import com.ditchoom.socket.quic.StreamRoom
+import com.ditchoom.socket.quic.StreamRoomWait
+import com.ditchoom.socket.quic.StreamSend
 import com.ditchoom.socket.quic.StreamWrite
 import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.runCurrent
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
+import kotlin.test.assertSame
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * Layer 1, a session's own streams (draft-ietf-webtrans-http3-17 §4.2-§4.4, §6): what an open puts first on the wire,
+ * Layer 1, a session's own streams (draft-ietf-webtrans-http3-17 §4.2-§4.4, §6): that a stream's header leaves with its
+ * first value, in one send,
  * how the application's 32-bit codes map, and that the session's end reaches every stream as `WT_SESSION_GONE`.
  */
 class WebTransportSessionStreamsTests {
@@ -36,32 +52,193 @@ class WebTransportSessionStreamsTests {
     private val code0x1e7 = WebTransportWire.toHttp3ErrorCode(0x1e7)
 
     @Test
-    fun anOpenedBidiStreamCarriesTheSignalAndSessionIdAsItsFirstBytes() =
+    fun anOpenedBidiStreamSendsItsSignalAndSessionIdInFrontOfItsFirstValueInOneSend() =
         recordedTest {
             val peer = ConnectStreamPeer()
             val sessions = testSessions(FakeQuicConnection(bidi = ArrayDeque(listOf(FakeStream(8, peer)))))
             val session = open((sessions.admit(QuicStreamId(4)) as SessionAdmit.Admitted).session)
             val stream = assertIs<WebTransportStreamOpen.Opened<WebTransportStream>>(session.control.await().openStream()).stream
 
-            assertEquals(
-                listOf<EndpointDid>(EndpointDid.Wrote(bidiHeader(4), fin = false)),
-                peer.did,
-                "queued at the open, before any write",
-            )
+            assertEquals(emptyList(), peer.did, "nothing goes at the open")
             assertEquals(WebTransportWrite.Written, stream.send.write(buffer(1)))
-            assertEquals(EndpointDid.Wrote(listOf(1), fin = false), peer.did.last())
+            assertEquals(listOf<EndpointDid>(EndpointDid.Wrote(bidiHeader(4) + 1, fin = false)), peer.did, "header and value in one send")
+            assertEquals(WebTransportWrite.Written, stream.send.write(buffer(2)))
+            assertEquals(EndpointDid.Wrote(listOf(2), fin = false), peer.did.last(), "the header goes once")
             session.connect.fin()
         }
 
     @Test
-    fun anOpenedUniStreamCarriesItsTypeAndSessionIdAsItsFirstBytes() =
+    fun anOpenedUniStreamSendsItsTypeAndSessionIdInFrontOfItsFirstEncodedValue() =
         recordedTest {
             val peer = ConnectStreamPeer()
             val sessions = testSessions(FakeQuicConnection(outgoing = ArrayDeque(listOf<QuicSendStream>(FakeSend(2, peer)))))
             val session = open((sessions.admit(QuicStreamId(0)) as SessionAdmit.Admitted).session)
-            assertIs<WebTransportStreamOpen.Opened<WebTransportSendStream>>(session.control.await().openSendStream())
+            val send = assertIs<WebTransportStreamOpen.Opened<WebTransportSendStream>>(session.control.await().openSendStream()).stream
 
-            assertEquals(listOf<EndpointDid>(EndpointDid.Wrote(uniHeader(0), fin = false)), peer.did)
+            assertEquals(emptyList(), peer.did, "nothing goes at the open")
+            assertEquals(WebTransportWrite.Written, send.send(0x0102, TwoBytes, SendEnd.Finish))
+            assertEquals(listOf<EndpointDid>(EndpointDid.Wrote(uniHeader(0) + listOf(1, 2), fin = true)), peer.did)
+            assertEquals(0, session.core.streams.liveCount, "the finishing send took the stream's one direction out")
+            session.connect.fin()
+        }
+
+    @Test
+    fun aTrySendCarriesTheHeaderOnceAndLaterTriesSendTheValueAlone() =
+        recordedTest {
+            val peer = ConnectStreamPeer()
+            val sessions = testSessions(FakeQuicConnection(outgoing = ArrayDeque(listOf<QuicSendStream>(FakeSend(2, peer)))))
+            val session = open((sessions.admit(QuicStreamId(0)) as SessionAdmit.Admitted).session)
+            val send = (session.control.await().openSendStream() as WebTransportStreamOpen.Opened).stream
+
+            assertEquals(WebTransportSend.Sent, send.trySend(0x0304, TwoBytes))
+            assertEquals(WebTransportSend.Sent, send.trySend(buffer(5)))
+            assertEquals(
+                listOf<EndpointDid>(EndpointDid.Wrote(uniHeader(0) + listOf(3, 4), fin = false), EndpointDid.Wrote(listOf(5), fin = false)),
+                peer.did,
+            )
+            session.connect.fin()
+        }
+
+    @Test
+    fun finishingAStreamThatSentNothingSendsItsHeaderWithTheFin() =
+        recordedTest {
+            val peers = listOf(ConnectStreamPeer(), ConnectStreamPeer())
+            val sessions =
+                testSessions(FakeQuicConnection(outgoing = ArrayDeque(listOf<QuicSendStream>(FakeSend(2, peers[0]), FakeSend(6, peers[1])))))
+            val session = open((sessions.admit(QuicStreamId(0)) as SessionAdmit.Admitted).session)
+            val control = session.control.await()
+            val finished = (control.openSendStream() as WebTransportStreamOpen.Opened).stream
+            val tried = (control.openSendStream() as WebTransportStreamOpen.Opened).stream
+
+            assertEquals(WebTransportWrite.Written, finished.finish())
+            assertEquals(WebTransportSend.Sent, tried.tryFinish())
+            for (peer in peers) assertEquals(listOf<EndpointDid>(EndpointDid.Wrote(uniHeader(0), fin = true)), peer.did)
+            assertEquals(0, session.core.streams.liveCount)
+            session.connect.fin()
+        }
+
+    @Test
+    fun aFirstWriteLargerThanOneValueSendsTheHeaderWithItsFirstPieceAndLeavesTheCallersBufferWhereItWas() =
+        recordedTest {
+            val peer = ConnectStreamPeer()
+            val quic = FakeSend(2, peer).apply { valueMaxBytes = 4 }
+            val sessions = testSessions(FakeQuicConnection(outgoing = ArrayDeque(listOf<QuicSendStream>(quic))))
+            val session = open((sessions.admit(QuicStreamId(0)) as SessionAdmit.Admitted).session)
+            val send = (session.control.await().openSendStream() as WebTransportStreamOpen.Opened).stream
+            val bytes = buffer(1, 2, 3, 4, 5)
+
+            assertEquals(WebTransportWrite.Written, send.write(bytes, SendEnd.Finish))
+            val header = uniHeader(0)
+            val piece = 4 - header.size
+            assertEquals(
+                listOf<EndpointDid>(
+                    EndpointDid.Wrote(header + listOf(1, 2, 3, 4, 5).take(piece), fin = false),
+                    EndpointDid.Wrote(listOf(1, 2, 3, 4, 5).drop(piece), fin = true),
+                ),
+                peer.did,
+            )
+            assertEquals(0, bytes.position())
+            assertEquals(5, bytes.limit())
+            session.connect.fin()
+        }
+
+    @Test
+    fun aSecondSendWhileTheFirstCarriesTheHeaderIsASecondSenderEvenAfterTheQueueTookTheFirst() =
+        recordedTest {
+            val peer = ConnectStreamPeer()
+            val quic = FakeSend(2, peer)
+            val sessions = testSessions(FakeQuicConnection(outgoing = ArrayDeque(listOf<QuicSendStream>(quic))))
+            val session = open((sessions.admit(QuicStreamId(0)) as SessionAdmit.Admitted).session)
+            val send = (session.control.await().openSendStream() as WebTransportStreamOpen.Opened).stream
+            val raced = mutableListOf<WebTransportSend>()
+            // The core gave its sender back with the first value queued; the first call has not answered yet.
+            quic.afterTaken = {
+                quic.afterTaken = {}
+                raced += send.trySend(buffer(9))
+            }
+
+            assertEquals(WebTransportSend.Sent, send.trySend(buffer(1)))
+            assertEquals(listOf<WebTransportSend>(WebTransportSend.SenderBusy), raced)
+            assertEquals(WebTransportSend.Sent, send.trySend(buffer(2)))
+            assertEquals(
+                listOf<EndpointDid>(EndpointDid.Wrote(uniHeader(0) + 1, fin = false), EndpointDid.Wrote(listOf(2), fin = false)),
+                peer.did,
+            )
+            session.connect.fin()
+        }
+
+    @Test
+    fun aRefusedFirstSendLeavesTheHeaderOwedToTheNext() =
+        recordedTest {
+            val peer = ConnectStreamPeer()
+            // The header and one byte fit; the header and two do not.
+            val max = uniHeader(0).size + 1
+            val quic = FakeSend(2, peer).apply { valueMaxBytes = max }
+            val sessions = testSessions(FakeQuicConnection(outgoing = ArrayDeque(listOf<QuicSendStream>(quic))))
+            val session = open((sessions.admit(QuicStreamId(0)) as SessionAdmit.Admitted).session)
+            val send = (session.control.await().openSendStream() as WebTransportStreamOpen.Opened).stream
+
+            assertEquals(WebTransportSend.TooLarge(max + 1, max), send.trySend(0x0102, TwoBytes))
+            assertEquals(WebTransportWrite.TooLarge(max + 1, max), send.send(0x0102, TwoBytes))
+            assertEquals(emptyList(), peer.did)
+            assertEquals(WebTransportSend.Sent, send.trySend(buffer(7)))
+            assertEquals(listOf<EndpointDid>(EndpointDid.Wrote(uniHeader(0) + 7, fin = false)), peer.did)
+            assertEquals(1, session.core.streams.liveCount, "too large ended nothing")
+            session.connect.fin()
+        }
+
+    @Test
+    fun anEncoderThatThrowsOnTheFirstSendLeavesTheHeaderOwed() =
+        recordedTest {
+            val peer = ConnectStreamPeer()
+            val sessions = testSessions(FakeQuicConnection(outgoing = ArrayDeque(listOf<QuicSendStream>(FakeSend(2, peer)))))
+            val session = open((sessions.admit(QuicStreamId(0)) as SessionAdmit.Admitted).session)
+            val send = (session.control.await().openSendStream() as WebTransportStreamOpen.Opened).stream
+
+            assertFailsWith<IllegalStateException> { send.trySend(0, Throwing) }
+            assertEquals(WebTransportSend.Sent, send.trySend(buffer(7)))
+            assertEquals(listOf<EndpointDid>(EndpointDid.Wrote(uniHeader(0) + 7, fin = false)), peer.did)
+            session.connect.fin()
+        }
+
+    @Test
+    fun aFullQueueIsOneAnswerPerStreamAndItsWaitAnswersInWebTransportsTerms() =
+        recordedTest {
+            val core = (testSessions().admit(QuicStreamId(0)) as SessionAdmit.Admitted).session
+            val session = open(core)
+            session.control.await()
+            val stopped = StreamRoom.Over(StreamSend.NotSent.PeerStopped(QuicAppErrorCode(gone)))
+            val send =
+                FakeSend(3, ConnectStreamPeer()).apply {
+                    trySendRefusal = StreamSend.NotSent.WindowFull(StreamRoomWait { stopped })
+                }
+            val adopted = (core.streams.adopt(RawStream.SendOnly(send)) as StreamAdoption.Adopted).stream
+            val stream = WebTransportSendStream(send, adopted, HeaderDue.Clear)
+
+            val full = assertIs<WebTransportSend.WindowFull>(stream.trySend(buffer(1)))
+            assertSame(full, stream.trySend(buffer(1)), "the answer is made once")
+            assertEquals(1, core.streams.liveCount)
+            assertEquals(WebTransportRoom.Over(WebTransportSend.PeerStopped(WebTransportStreamCode.SessionGone)), full.awaitRoom())
+            assertEquals(0, core.streams.liveCount, "an over direction leaves the session")
+            session.connect.fin()
+        }
+
+    @Test
+    fun framesAreReceivedWholeAndDecodedInPlaceAndAnOversizedOneIsBroken() =
+        recordedTest {
+            val core = (testSessions().admit(QuicStreamId(0)) as SessionAdmit.Admitted).session
+            val session = open(core)
+            session.control.await()
+            val peer = ConnectStreamPeer().apply { send(listOf(2, 0xA, 0xB, 1, 0xC, 9)) }
+            val receive = receiveOf(core, FakeReceive(3, peer))
+
+            assertEquals(listOf(0xA, 0xB), receive.receive(LengthPrefixed, LengthPrefixed, 8) { it }.fold<Any>({ it }, { it }))
+            assertEquals(listOf(0xC), receive.receive(LengthPrefixed, 8).fold<Any>({ it }, { it }))
+            assertEquals(
+                WebTransportRead.Broken(QuicFrameFailure.Oversized(10, 8)),
+                receive.receive(LengthPrefixed, LengthPrefixed, 8) { it }.fold<Any>({ it }, { it }),
+            )
+            assertEquals(0, core.streams.liveCount, "a broken frame ends the receiving direction")
             session.connect.fin()
         }
 
@@ -156,7 +333,7 @@ class WebTransportSessionStreamsTests {
             val adopted = (core.streams.adopt(RawStream.SendOnly(send)) as StreamAdoption.Adopted).stream
             assertEquals(
                 WebTransportWrite.PeerStopped(WebTransportStreamCode.SessionGone),
-                WebTransportSendStream(send, adopted).write(buffer(1)),
+                WebTransportSendStream(send, adopted, HeaderDue.Clear).write(buffer(1)),
             )
             session.connect.fin()
         }
@@ -170,7 +347,7 @@ class WebTransportSessionStreamsTests {
             val send = FakeSend(3, ConnectStreamPeer()).apply { refuseWith = StreamWrite.NotWritten.Finished }
             val adopted = (core.streams.adopt(RawStream.SendOnly(send)) as StreamAdoption.Adopted).stream
 
-            assertEquals(WebTransportWrite.Finished, WebTransportSendStream(send, adopted).write(buffer(1)))
+            assertEquals(WebTransportWrite.Finished, WebTransportSendStream(send, adopted, HeaderDue.Clear).write(buffer(1)))
             assertIs<SessionState.Open>(core.state())
             session.connect.fin()
         }
@@ -183,12 +360,12 @@ class WebTransportSessionStreamsTests {
             session.control.await()
             val send = FakeSend(3, ConnectStreamPeer()).apply { refuseWith = StreamWrite.NotWritten.SenderBusy }
             val adopted = (core.streams.adopt(RawStream.SendOnly(send)) as StreamAdoption.Adopted).stream
-            val stream = WebTransportSendStream(send, adopted)
+            val stream = WebTransportSendStream(send, adopted, HeaderDue.Clear)
 
             assertEquals(WebTransportWrite.SenderBusy, stream.write(buffer(1)))
             assertEquals(1, core.streams.liveCount, "the refusal ended nothing: the session still tracks the stream")
             send.refuseWith = null
-            assertEquals(WebTransportWrite.Written, stream.writeAndFinish(buffer(2)))
+            assertEquals(WebTransportWrite.Written, stream.write(buffer(2), SendEnd.Finish))
             assertEquals(0, core.streams.liveCount, "the finishing write took the stream's one direction out")
             session.connect.fin()
         }
@@ -217,6 +394,59 @@ class WebTransportSessionStreamsTests {
         for (b in bytes) buffer.writeByte(b.toByte())
         buffer.resetForRead()
         return buffer
+    }
+
+    /** An Int as two big-endian bytes, its size stated. */
+    private object TwoBytes : Encoder<Int> {
+        override fun encode(
+            buffer: WriteBuffer,
+            value: Int,
+            context: EncodeContext,
+        ) {
+            buffer.writeByte((value shr 8).toByte())
+            buffer.writeByte(value.toByte())
+        }
+
+        override fun wireSize(
+            value: Int,
+            context: EncodeContext,
+        ): WireSize = WireSize.Exact(2)
+    }
+
+    /** An encoder that fails as it writes. */
+    private object Throwing : Encoder<Int> {
+        override fun encode(
+            buffer: WriteBuffer,
+            value: Int,
+            context: EncodeContext,
+        ): Unit = throw IllegalStateException("the application's encoder failed")
+    }
+
+    /** A frame of a one-byte length, then that many bytes, decoded as their values. */
+    private object LengthPrefixed : Codec<List<Int>> {
+        override fun decode(
+            buffer: ReadBuffer,
+            context: DecodeContext,
+        ): List<Int> {
+            val length = buffer.readByte().toInt()
+            return List(length) { buffer.readByte().toInt() and 0xFF }
+        }
+
+        override fun encode(
+            buffer: WriteBuffer,
+            value: List<Int>,
+            context: EncodeContext,
+        ) = throw UnsupportedOperationException("receives only")
+
+        override fun peekFrameSize(
+            stream: StreamProcessor,
+            baseOffset: Int,
+        ): PeekResult =
+            if (stream.available() < baseOffset + 1) {
+                PeekResult.NeedsMoreData
+            } else {
+                PeekResult.Complete(1 + (stream.peekByte(baseOffset).toInt() and 0xFF))
+            }
     }
 
     private fun receiveOf(
