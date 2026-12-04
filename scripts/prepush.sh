@@ -148,12 +148,14 @@ start_lane() { # <root> <out> <lane>: starts it in a session of its own; its pid
   # must not see another lane's files (CI's lanes each have a machine of their own).
   rm -rf "$root/tmp/$lane" && mkdir -p "$root/tmp/$lane"
   touch "$out/$lane.start"
+  # A rerun of the same commit must run its tests again, not find them UP-TO-DATE.
+  find "$root/wt/$lane" -path '*/build/test-results' -prune -exec rm -rf {} + 2>/dev/null || true
   : > "$out/$lane.log" # exists before the stall watch reads it, not when the child gets round to it
   [ -z "${TRUST_VIEW:-}" ] || wrap=(bash "$PREPUSH_SELF" trust-exec "$TRUST_VIEW")
   # shellcheck disable=SC2046
   python3 -c 'import os, sys; os.setsid(); os.execvp(sys.argv[1], sys.argv[1:])' "${wrap[@]}" \
     bash -c "cd '$root/wt/$lane' && export $(lane_env "$lane") PREPUSH_LANE=$lane JAVA_TOOL_OPTIONS='-Djava.io.tmpdir=$root/tmp/$lane' && $(lane_command "$lane") ${GRADLE_COMMON[*]@Q} --max-workers=$(lane_workers "$lane")" \
-    > "$out/$lane.log" 2>&1 < /dev/null &
+    > "$out/$lane.log" 2>&1 < /dev/null 9>&- &
   STARTED_PID=$! # a global, not $(...): the lane must stay this shell's child so `wait` reads its status
 }
 
@@ -284,7 +286,8 @@ linux_side() { # <rdir> <sha> <tree> <phase: cheap|lanes> <lanes csv> <load poli
   flock -n 9 || die "another prepush run holds $R/lock"
   PGIDS=()
   WATCH_PARENT=$PPID
-  trap linux_cleanup EXIT INT TERM HUP PIPE
+  trap linux_cleanup EXIT
+  trap "exit 130" INT TERM HUP PIPE # through the EXIT trap; a handler that returned would resume the run
 
   local load1 ncpu
   read -r load1 _ < /proc/loadavg
@@ -402,7 +405,11 @@ linux_cheap() {
 }
 
 linux_cleanup() {
-  trap - EXIT INT TERM HUP PIPE
+  # Ignored, not reset: a dropped ssh delivers HUP and then PIPE on every write, and the default action
+  # for either would stop this half-way, leaving lanes and the harness running. Output goes to a file.
+  trap - EXIT
+  trap '' INT TERM HUP PIPE
+  exec >> "$R/out/cleanup.log" 2>&1
   kill_groups
   if [ -n "${HARNESS_UP:-}" ]; then
     ( cd "$R/wt/harness" && socket-http3/docker-interop/run-server.sh stop; socket-http3/qpack-diff/run-qpack-diff.sh stop
@@ -430,6 +437,7 @@ android_lane() {
   local emu=$! adb="$sdk/platform-tools/adb"
   # Expanded now: the EXIT trap runs after this function's locals are gone.
   trap "${adb@Q} -s $ANDROID_SERIAL emu kill >/dev/null 2>&1; sleep 3; kill $emu 2>/dev/null; ${adb@Q} kill-server" EXIT
+  trap 'exit 143' TERM INT HUP # so a stopped lane still runs the EXIT trap: the adb server is in a session of its own
   timeout 600 "$adb" wait-for-device || { echo "emulator never reached adb in 600 s"; return 1; }
   local deadline=$(( $(date +%s) + 600 ))
   until [ "$("$adb" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do
@@ -465,7 +473,8 @@ mac_side() { # <root> <out> <sha> <lanes...>
   local repo
   repo=$(git rev-parse --path-format=absolute --git-common-dir)
   PGIDS=()
-  trap mac_cleanup EXIT INT TERM HUP
+  trap mac_cleanup EXIT
+  trap "exit 130" INT TERM HUP
   for lane in "$@"; do ensure_worktree "$repo" "$root" "$lane" "$sha"; done
   JAVA_HOME=$(find "$HOME/.gradle/jdks" -maxdepth 4 -type d -path '*adoptium-21*' -name Home | sort | tail -1)
   [ -n "$JAVA_HOME" ] || die "no Temurin 21 under ~/.gradle/jdks for the Gradle launcher"
@@ -487,7 +496,8 @@ mac_side() { # <root> <out> <sha> <lanes...>
 }
 
 mac_cleanup() {
-  trap - EXIT INT TERM HUP
+  trap - EXIT
+  trap '' INT TERM HUP
   kill_groups
   if [ -n "${PREPUSH_BOOTED_SIM:-}" ]; then xcrun simctl shutdown "$PREPUSH_BOOTED_SIM" 2>/dev/null || true; fi
 }
