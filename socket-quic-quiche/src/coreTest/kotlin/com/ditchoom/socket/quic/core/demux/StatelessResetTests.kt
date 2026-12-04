@@ -1,0 +1,150 @@
+@file:OptIn(ExperimentalAtomicApi::class)
+
+package com.ditchoom.socket.quic.core.demux
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.flow.ReadPolicy
+import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.buffer.flow.writeFully
+import com.ditchoom.socket.quic.PathKey
+import com.ditchoom.socket.quic.QuicConnectionEnd
+import com.ditchoom.socket.quic.core.conn.MismatchResponse
+import com.ditchoom.socket.quic.core.edge.ConnectionPhase
+import com.ditchoom.socket.quic.core.edge.CoreServer
+import com.ditchoom.socket.quic.core.edge.connectCore
+import com.ditchoom.socket.quic.core.edge.coreServe
+import com.ditchoom.socket.quic.core.edge.coreTestOptions
+import com.ditchoom.socket.quic.core.edge.openStream
+import com.ditchoom.socket.quic.core.testing.platformQuicheApi
+import com.ditchoom.socket.quic.core.testing.platformTlsConfig
+import com.ditchoom.socket.quic.core.testing.testNetStack
+import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
+import com.ditchoom.socket.quic.core.udp.ReceiveBatch
+import com.ditchoom.socket.quic.core.udp.ReceiveBatchResult
+import com.ditchoom.socket.quic.core.udp.SendBatch
+import com.ditchoom.socket.quic.core.udp.SendBatchResult
+import com.ditchoom.socket.quic.network
+import com.ditchoom.socket.testkit.flight.recordedBlocking
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeout
+import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * A server that no longer holds a connection answers its client's next packet with a stateless reset (RFC 9000 §10.3),
+ * and the client, which the server's first connection told the token, ends at once and without an error recorded.
+ */
+class StatelessResetTests {
+    @Test
+    fun aServerThatTookOverTheAddressResetsTheClientOfTheOneBeforeAndItEndsWithNoErrorRecorded() =
+        recordedBlocking {
+            val key = ResetKey.Shared.drawn()
+            val muted = AtomicReference(Muting.Speaking)
+            val first = serve(ServerConfig(statelessReset = key), loopbackV4()) { MutableIo(it, muted) }
+            val client = connectCore(first.port)
+            // The first server goes without a word: its close never reaches the client, which still holds the connection.
+            muted.store(Muting.Muted)
+            first.close()
+            val seen = SeenIo.Facts()
+            val second = serve(ServerConfig(statelessReset = key), loopbackV4(first.port)) { SeenIo(it, seen) }
+            try {
+                val stream = client.connection.openStream()
+                val payload =
+                    BufferFactory.network().allocate(PAYLOAD).apply {
+                        writeBytes(ByteArray(PAYLOAD))
+                        resetForRead()
+                    }
+                stream.writeFully(payload, WAIT)
+                val end =
+                    withTimeout(WAIT) { client.connection.state.filterIsInstance<ConnectionPhase.Closed>().first() }.end
+                assertEquals<QuicConnectionEnd>(QuicConnectionEnd.Network.NoErrorRecorded, end, "the reset ended the client")
+                val sent = seen.sent.load()
+                assertTrue(sent.isNotEmpty(), "the second server sent the reset")
+                for (reset in sent) {
+                    assertEquals(SHORT_FORM, reset.first and FORM_BITS, "a reset looks like a short header: $sent")
+                    assertTrue(reset.length >= MIN_RESET, "a reset carries unpredictable bits before its token: $sent")
+                    assertTrue(reset.length < seen.largestReceived.load(), "a reset is shorter than what it answers: $sent")
+                }
+            } finally {
+                second.close()
+            }
+        }
+
+    private suspend fun serve(
+        config: ServerConfig,
+        bind: PathKey,
+        wrapIo: (DatagramBatchIo) -> DatagramBatchIo,
+    ): CoreServer =
+        coreServe(
+            mismatch = MismatchResponse.Fail,
+            bind = bind,
+            tls = platformTlsConfig(),
+            options = coreTestOptions,
+            factory = BufferFactory.network(),
+            api = platformQuicheApi(),
+            readPolicy = ReadPolicy.Bounded(WAIT),
+            writePolicy = WritePolicy.Bounded(WAIT),
+            config = config,
+            wrapIo = wrapIo,
+            stack = testNetStack,
+        )
+
+    private enum class Muting { Speaking, Muted }
+
+    /** Sends while speaking; once muted, takes every datagram and sends none. */
+    private class MutableIo(
+        private val real: DatagramBatchIo,
+        private val muted: AtomicReference<Muting>,
+    ) : DatagramBatchIo by real {
+        override fun send(batch: SendBatch): SendBatchResult =
+            when (muted.load()) {
+                Muting.Speaking -> real.send(batch)
+                Muting.Muted -> SendBatchResult.AllTaken
+            }
+    }
+
+    /** Records the first byte and length of every datagram sent, and the length of the largest received. */
+    private class SeenIo(
+        private val real: DatagramBatchIo,
+        private val facts: Facts,
+    ) : DatagramBatchIo by real {
+        class Sent(
+            val first: Int,
+            val length: Int,
+        ) {
+            override fun toString(): String = "0x${first.toString(16)}/$length"
+        }
+
+        class Facts {
+            val sent = AtomicReference<List<Sent>>(emptyList())
+            val largestReceived = AtomicInt(0)
+        }
+
+        override fun send(batch: SendBatch): SendBatchResult {
+            val now = ArrayList<Sent>(batch.pending)
+            for (n in 0 until batch.pending) now += Sent(batch.storage.byteAt(batch.offsetOf(n)), batch.lengthOf(n))
+            facts.sent.store(facts.sent.load() + now)
+            return real.send(batch)
+        }
+
+        override fun receive(into: ReceiveBatch): ReceiveBatchResult {
+            val result = real.receive(into)
+            for (i in 0 until into.count) facts.largestReceived.store(maxOf(facts.largestReceived.load(), into.lengthAt(i)))
+            return result
+        }
+    }
+
+    private companion object {
+        val WAIT = 5.seconds
+        const val PAYLOAD = 64
+        const val FORM_BITS = 0xC0
+        const val SHORT_FORM = 0x40
+        const val MIN_RESET = 21
+    }
+}

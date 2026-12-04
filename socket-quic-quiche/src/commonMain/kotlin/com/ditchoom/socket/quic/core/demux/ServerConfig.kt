@@ -59,6 +59,8 @@ internal class AdmissionBounds(
 internal class ServerConfig(
     val addressValidation: AddressValidation = AddressValidation.Off,
     val futureTokens: FutureTokens = FutureTokens.NotIssued,
+    /** The secret each connection id's stateless reset token is derived from. */
+    val statelessReset: ResetKey = ResetKey.PerServer,
     val admission: AdmissionBounds = AdmissionBounds.Default,
     /** Each accepted connection's flight recording: small by default, a server holds many. */
     val flight: FlightSize = FlightSize(records = 256),
