@@ -104,8 +104,9 @@ class FirstFlightGateTests {
             type: Int,
             dcid: ByteArray,
             scid: ByteArray,
-        ): ByteArray = byteArrayOf((0xc0 or (type shl 4)).toByte(), 0, 0, 0, 1, dcid.size.toByte()) + dcid +
-            byteArrayOf(scid.size.toByte()) + scid + ByteArray(8) { 0x11 }
+        ): ByteArray =
+            byteArrayOf((0xc0 or (type shl 4)).toByte(), 0, 0, 0, 1, dcid.size.toByte()) + dcid +
+                byteArrayOf(scid.size.toByte()) + scid + ByteArray(8) { 0x11 }
 
         fun initial(scid: ByteArray) = long(0, SERVER_ID, scid)
 

@@ -81,7 +81,9 @@ internal class FirstFlightGate(
         index: Int,
         buf: ByteBuffer,
     ) {
-        val to = destinationId(buf, clients[index].keys.firstOrNull()?.length?.div(2) ?: return)?.let { clients[index][it] } ?: return
+        val known = clients[index]
+        val idLength = known.keys.firstOrNull()?.let { it.length / 2 } ?: return
+        val to = destinationId(buf, idLength)?.let(known::get) ?: return
         relays[index].writeToClientAt(buf, to)
     }
 

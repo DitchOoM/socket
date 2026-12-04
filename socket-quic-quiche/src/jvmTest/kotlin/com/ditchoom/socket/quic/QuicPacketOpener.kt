@@ -281,7 +281,9 @@ internal object QuicPacketOpener {
     fun newConnectionIdTokens(payload: ByteArray): List<ByteArray> {
         val tokens = mutableListOf<ByteArray>()
         var p = 0
+
         fun skipVarints(count: Int) = repeat(count) { p += varint(payload, p).second }
+
         fun skipLengthPrefixed() {
             val (length, n) = varint(payload, p)
             p += n + length.toInt()

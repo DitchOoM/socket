@@ -36,6 +36,7 @@ internal class TraceDecryption(
         val datagram: ByteArray,
         val packet: QuicPacketOpener.Located,
     )
+
     private val largest = mutableMapOf<String, Long>()
     private val payload = echoPayload.encodeToByteArray()
 
@@ -70,16 +71,14 @@ internal class TraceDecryption(
         val serverHasPayload = openAll("server", received, clientInitial.scid.size, server)
         val handshake = serverHandshakeCrypto.values.fold(ByteArray(0)) { acc, chunk -> acc + chunk }
         QuicPacketOpener.statelessResetTokenParameter(handshake)?.let { issuedTokens += it }
-        val resets = unopened.count { it.isStatelessReset() }
-        for (u in unopened.filterNot { it.isStatelessReset() }) {
-            failures += "${u.key} packet in datagram ${u.index} (${u.datagram.size} B) failed authentication: ${u.datagram.toHexString().take(96)}…"
-        }
+        val (resets, unopenable) = unopened.partition { it.isStatelessReset() }
+        failures += unopenable.map { it.failure() }
         return Report(
             clientHelloRandom = QuicPacketOpener.helloRandom(clientHello).toHexString(),
             suite = suite,
             opened = opened.toMap(),
             failures = failures.toList(),
-            statelessResets = resets,
+            statelessResets = resets.size,
             clientPlaintextHasPayload = clientHasPayload,
             serverPlaintextHasPayload = serverHasPayload,
         )
@@ -132,11 +131,17 @@ internal class TraceDecryption(
         return issuedTokens.any { it.contentEquals(trailing) }
     }
 
+    private fun Unopened.failure(): String =
+        "$key packet in datagram $index (${datagram.size} B) failed authentication: ${datagram.toHexString().take(SHOWN_HEX)}…"
+
     private fun ByteArray.containsSubsequence(needle: ByteArray): Boolean =
         (0..size - needle.size).any { start -> needle.indices.all { this[start + it] == needle[it] } }
 
     private companion object {
         /** RFC 9000 §10.3: the least a stateless reset is, a first byte and four unpredictable ones before the token. */
         const val MIN_RESET = 21
+
+        /** How much of a datagram a failure shows. */
+        const val SHOWN_HEX = 96
     }
 }

@@ -39,7 +39,6 @@ import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
-import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 
@@ -86,11 +85,16 @@ class CoreResumedResetTokenTests {
                     val client = connectCore(server.port, options = first)
                     client.connection.echoOnce()
                     client.connection.close(QuicError.NoError)
-                    withTimeout(WAIT) { client.connection.coroutineContext.job.join() }
+                    val job = client.connection.coroutineContext.job
+                    withTimeout(WAIT) { job.join() }
                 }
                 // The server's first id for the first connection: the source id of its first long header.
                 val serverInitial =
-                    sink.events.filterIsInstance<TraceEvent.DgramIn>().first().payloadHex.hexToBytes()
+                    sink.events
+                        .filterIsInstance<TraceEvent.DgramIn>()
+                        .first()
+                        .payloadHex
+                        .hexToBytes()
                 val firstId = (QuicPacketOpener.locate(serverInitial, 0).first() as QuicPacketOpener.Located.Long).scid
                 val token = tokenOf(key, firstId)
 
@@ -133,6 +137,7 @@ class CoreResumedResetTokenTests {
         id: ByteArray,
     ): ByteArray {
         check(id.size == 2 * Long.SIZE_BYTES) { "a 16-byte id: ${id.size}" }
+
         fun half(from: Int) = (from until from + Long.SIZE_BYTES).fold(0L) { acc, i -> (acc shl 8) or (id[i].toLong() and 0xff) }
         val tokens = ResetTokens(BufferFactory.Default, key, SystemEntropy.shared)
         val out = nativeBytes(ResetTokens.TOKEN_BYTES)

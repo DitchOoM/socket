@@ -5,10 +5,10 @@ import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.quic.NssKeyLog
+import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.TraceDecryption
 import com.ditchoom.socket.quic.Tracing
-import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.core.demux.MutedIo
 import com.ditchoom.socket.quic.core.demux.Muting
 import com.ditchoom.socket.quic.core.demux.ResetKey
@@ -175,7 +175,12 @@ class CoreTrafficSecretsLogTests {
                 }
                 withCoreEchoServer(config = ServerConfig(statelessReset = key), bind = loopbackV4(port)) {
                     client.connection.write(PAYLOAD)
-                    val closed = withTimeout(10.seconds) { client.connection.state.filterIsInstance<ConnectionPhase.Closed>().first() }
+                    val closed =
+                        withTimeout(10.seconds) {
+                            client.connection.state
+                                .filterIsInstance<ConnectionPhase.Closed>()
+                                .first()
+                        }
                     assertEquals<QuicConnectionEnd>(QuicConnectionEnd.Network.NoErrorRecorded, closed.end, "the reset ended the client")
                     freed(client.connection)
                 }
