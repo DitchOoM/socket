@@ -42,18 +42,15 @@ enum class Unretired {
 
 /** The answer to [OrderedRing.settle]. No answer is an exception. */
 sealed interface Settle {
-    /** Settled, and it was the oldest open place: the ring called [LaneWake.wake]. */
-    data object WokeLane : Settle
-
-    /** Settled behind an older open place: the lane retires it with that one. */
-    data object Queued : Settle
+    /** Settled. If the lane had stopped at this place, the ring has called [LaneWake.wake]. */
+    data object Settled : Settle
 
     /** Nothing changed: this holder no longer has a place to settle. */
     sealed interface Gone : Settle {
         /** The place was settled before, by this holder or another. */
         data object AlreadySettled : Gone
 
-        /** The place was dropped by [OrderedRing.reset], or retired and reserved again under a later number. */
+        /** The place was dropped by [OrderedRing.reset], retired and reserved again under a later number, or never reserved. */
         data object Superseded : Gone
     }
 }
@@ -63,15 +60,16 @@ sealed interface Lag {
     data object None : Lag
 
     /** [unretired] places are reserved and not retired; the oldest was reserved [oldest] ago. */
-    class Behind(
+    data class Behind(
         val unretired: Int,
         val oldest: Duration,
-    ) : Lag {
-        override fun toString(): String = "Behind($unretired, $oldest)"
-    }
+    ) : Lag
 }
 
-/** Called by [OrderedRing.settle] on the settling thread when the oldest open place was settled. Must not block. */
+/**
+ * Called by [OrderedRing.settle], on the settling thread, when the lane may have stopped at the place just settled: the
+ * lane should [OrderedRing.retire] soon. A wake can be spurious; a needed one is never skipped. Must not block.
+ */
 fun interface LaneWake {
     fun wake()
 }
@@ -127,7 +125,7 @@ class OrderedRing internal constructor(
         val size = 1 shl (Int.SIZE_BITS - (capacity - 1).countLeadingZeroBits())
         mask = (size - 1).toLong()
         val start = first and SEQ_MASK
-        words = AtomicLongArray(size) { i -> word((start - size + ((i - start) and mask)) and SEQ_MASK, RETIRED) }
+        words = AtomicLongArray(size) { i -> word((start - size + ((i - start) and mask)) and SEQ_MASK, NEVER) }
         payloads = LongArray(size)
         reservedAt = LongArray(size)
         head = AtomicLong(start)
@@ -151,12 +149,31 @@ class OrderedRing internal constructor(
         return if (seq == FULL) full() else reserved(Seq(seq))
     }
 
-    /** Settles [seq]'s place from any thread. On [Settle.WokeLane] the ring has already called [LaneWake.wake]. */
+    /**
+     * Settles [seq]'s place from any thread: one compare-and-set, then a read of the head the lane published. When
+     * that head is this place the lane may have stopped at it, so the ring calls [LaneWake.wake].
+     */
     fun settle(
         seq: Seq,
         how: Settlement,
     ): Settle {
-        return Settle.Queued
+        val s = seq.raw
+        val i = (s and mask).toInt()
+        val open = word(s, OPEN)
+        val settled = word(s, if (how == Settlement.Done) DONE else ABANDONED)
+        while (true) {
+            if (words.compareAndSetAt(i, open, settled)) {
+                if (head.load() == s) wake.wake()
+                return Settle.Settled
+            }
+            val seen = words.loadAt(i)
+            if (seen ushr STATE_BITS != s) return Settle.Gone.Superseded
+            when ((seen and STATE_MASK).toInt()) {
+                OPEN -> continue
+                RESET, NEVER -> return Settle.Gone.Superseded
+                else -> return Settle.Gone.AlreadySettled
+            }
+        }
     }
 
     /**
@@ -165,7 +182,6 @@ class OrderedRing internal constructor(
      * only.
      */
     inline fun retire(each: (payload: Long, how: Settlement) -> Unit): Int {
-        if (capacity > 0) return 0
         var n = 0
         while (true) {
             val state = settledHead()
@@ -179,10 +195,11 @@ class OrderedRing internal constructor(
     /**
      * Drops every unretired place, oldest first, calling [each] with its payload and what it held; returns how many.
      * Use it when the session's link is replaced: a later [settle] of a dropped place answers [Settle.Gone.Superseded]
-     * and touches nothing on the ring. Reservation continues with the next number. Lane only.
+     * and touches nothing on the ring. Each place is decided once against a settle racing the reset: settled first, it
+     * is reported settled and the settle answers [Settle.Settled]; dropped first, it is reported [Unretired.Open] and
+     * the settle answers [Settle.Gone.Superseded]. Reservation continues with the next number. Lane only.
      */
     inline fun reset(each: (payload: Long, was: Unretired) -> Unit): Int {
-        if (capacity > 0) return 0
         var n = 0
         while (hasUnretired()) {
             val was =
@@ -270,7 +287,7 @@ class OrderedRing internal constructor(
         internal const val STATE_BITS = 3
         internal const val SEQ_MASK: Long = (1L shl (64 - STATE_BITS)) - 1
         private const val STATE_MASK = (1L shl STATE_BITS) - 1
-        private const val RETIRED = 0
+        private const val NEVER = 0
         private const val ABANDONED = 3
         private const val RESET = 4
 

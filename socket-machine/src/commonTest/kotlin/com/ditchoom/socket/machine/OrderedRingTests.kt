@@ -35,17 +35,22 @@ class OrderedRingTests {
 
     @Test
     fun outOfOrderSettlesRetireInArrivalOrder() {
-        val ring = OrderedRing(8, Wakes())
+        val wakes = Wakes()
+        val ring = OrderedRing(8, wakes)
         val seqs = (0L until 5L).map { ring.take(100 + it) }
         val out = Retired()
 
-        assertEquals(Settle.Queued, ring.settle(seqs[3], Settlement.Done))
-        assertEquals(Settle.Queued, ring.settle(seqs[1], Settlement.Done))
+        assertEquals(Settle.Settled, ring.settle(seqs[3], Settlement.Done))
+        assertEquals(Settle.Settled, ring.settle(seqs[1], Settlement.Done))
+        assertEquals(0, wakes.count)
         assertEquals(0, out.take(ring))
-        assertEquals(Settle.WokeLane, ring.settle(seqs[0], Settlement.Done))
+        assertEquals(Settle.Settled, ring.settle(seqs[0], Settlement.Done))
+        assertEquals(1, wakes.count)
         assertEquals(2, out.take(ring))
-        assertEquals(Settle.WokeLane, ring.settle(seqs[2], Settlement.Abandoned))
-        assertEquals(Settle.Queued, ring.settle(seqs[4], Settlement.Done))
+        assertEquals(Settle.Settled, ring.settle(seqs[2], Settlement.Abandoned))
+        assertEquals(2, wakes.count)
+        assertEquals(Settle.Settled, ring.settle(seqs[4], Settlement.Done))
+        assertEquals(2, wakes.count)
         assertEquals(3, out.take(ring))
 
         assertEquals(listOf(100L, 101L, 102L, 103L, 104L), out.payloads)
@@ -61,9 +66,10 @@ class OrderedRingTests {
         val ring = OrderedRing(4, wakes)
         val first = ring.take(1)
         val second = ring.take(2)
-        assertEquals(Settle.WokeLane, ring.settle(first, Settlement.Done))
+        ring.settle(first, Settlement.Done)
+        assertEquals(1, wakes.count)
         assertEquals(1, Retired().take(ring)) // the lane stops at `second`, open
-        assertEquals(Settle.WokeLane, ring.settle(second, Settlement.Done))
+        ring.settle(second, Settlement.Done)
         assertEquals(2, wakes.count)
         assertEquals(1, Retired().take(ring))
     }
@@ -74,7 +80,7 @@ class OrderedRingTests {
         val ring = OrderedRing(4, wakes)
         ring.take(1)
         val second = ring.take(2)
-        assertEquals(Settle.Queued, ring.settle(second, Settlement.Done))
+        assertEquals(Settle.Settled, ring.settle(second, Settlement.Done))
         assertEquals(0, wakes.count)
     }
 
@@ -103,7 +109,7 @@ class OrderedRingTests {
         assertEquals(Settle.Gone.Superseded, ring.settle(stale, Settlement.Done))
         val out = Retired()
         assertEquals(0, out.take(ring))
-        assertEquals(Settle.Queued, ring.settle(occupant, Settlement.Done))
+        assertEquals(Settle.Settled, ring.settle(occupant, Settlement.Done))
     }
 
     @Test
@@ -123,7 +129,8 @@ class OrderedRingTests {
 
     @Test
     fun aSettleAfterResetTouchesNothingOnTheNewEpoch() {
-        val ring = OrderedRing(2, Wakes())
+        val wakes = Wakes()
+        val ring = OrderedRing(2, wakes)
         val old = ring.take(10)
         val oldSettled = ring.take(11)
         ring.settle(oldSettled, Settlement.Done)
@@ -140,8 +147,11 @@ class OrderedRingTests {
         assertEquals(Settle.Gone.Superseded, ring.settle(oldSettled, Settlement.Done))
         assertEquals(0, Retired().take(ring))
 
+        val before = wakes.count
         ring.settle(reused, Settlement.Done)
-        assertEquals(Settle.WokeLane, ring.settle(fresh, Settlement.Done))
+        assertEquals(before, wakes.count)
+        ring.settle(fresh, Settlement.Done)
+        assertEquals(before + 1, wakes.count)
         val out = Retired()
         assertEquals(2, out.take(ring))
         assertEquals(listOf(20L, 21L), out.payloads)
@@ -192,8 +202,10 @@ class OrderedRingTests {
             val b = ring.take(round * 2L + 1)
             seen += a.raw
             seen += b.raw
-            assertEquals(Settle.Queued, ring.settle(b, Settlement.Done))
-            assertEquals(Settle.WokeLane, ring.settle(a, Settlement.Done))
+            ring.settle(b, Settlement.Done)
+            assertEquals(round, wakes.count)
+            ring.settle(a, Settlement.Done)
+            assertEquals(round + 1, wakes.count)
             assertEquals(2, out.take(ring))
         }
         assertEquals((0L until 24L).toList(), out.payloads)
@@ -211,7 +223,7 @@ class OrderedRingTests {
         val wrapped = ring.take(2)
         assertEquals(0L, wrapped.raw)
         assertEquals(Settle.Gone.Superseded, ring.settle(stale, Settlement.Done))
-        assertEquals(Settle.WokeLane, ring.settle(wrapped, Settlement.Done))
+        assertEquals(Settle.Settled, ring.settle(wrapped, Settlement.Done))
     }
 
     @Test
