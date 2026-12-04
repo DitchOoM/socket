@@ -22,7 +22,7 @@ internal object SpecLayout {
 
     /**
      * `QN_SPEC_LAYOUT`: the block's size and offsets folded as `h * 31 + offset`, in the order above, then the send and
-     * receive records' sizes and local-address offsets ([NativeIo]).
+     * receive records' sizes and local-address offsets, then the receive record's outcome ([NativeIo]).
      */
     val FINGERPRINT: Int =
         intArrayOf(
@@ -39,6 +39,7 @@ internal object SpecLayout {
             NativeIo.SEND_SOURCE,
             NativeIo.RECV_RECORD,
             NativeIo.RECV_DEST,
+            NativeIo.RECV_OUTCOME,
         ).fold(0) { h, v -> h * 31 + v }
 }
 

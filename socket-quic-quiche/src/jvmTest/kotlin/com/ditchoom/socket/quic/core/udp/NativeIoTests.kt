@@ -154,14 +154,15 @@ class NativeIoTests {
 
     /**
      * Whole datagrams between ones a byte and far past the slot, and a segmented run of datagrams each longer than a slot
-     * (one coalesced message on a GRO socket): only the whole ones are handed up, each with its own bytes.
+     * (one coalesced message on a GRO socket): only the whole ones are handed up, each with its own bytes. Over ::1, on lo
+     * everywhere: WSL2 routes 127.0.0.1 through a 1,500-byte device that refuses these with DF and loses their fragments.
      */
     private fun oversized(
         ceiling: UdpBatching,
         gro: GroRequest,
     ) {
-        val server = open(V4_LOOPBACK, SocketPeer.Unconnected, ceiling, GRO_SLOTS, gro)
-        val client = open(V4_LOOPBACK, SocketPeer.Connected(server.local), ceiling, GRO_SLOTS)
+        val server = open(V6_LOOPBACK, SocketPeer.Unconnected, ceiling, GRO_SLOTS, gro)
+        val client = open(V6_LOOPBACK, SocketPeer.Connected(server.local), ceiling, GRO_SLOTS)
         val sizes = listOf(1200, 2000, DATAGRAM, DATAGRAM + 1, 700) + List(4) { 1600 } + 900
         val batch = SendBatch(native(GRO_SLOTS * WIDE), BatchLimits(GRO_SLOTS, WIDE))
         sizes.forEachIndexed { i, size -> batch.put(i, size, SendTarget.ConnectedPeer) }

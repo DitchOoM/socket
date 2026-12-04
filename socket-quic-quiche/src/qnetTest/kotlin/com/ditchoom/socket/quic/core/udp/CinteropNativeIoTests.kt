@@ -43,7 +43,8 @@ class CinteropNativeIoTests {
 
     @Test
     fun aDatagramLargerThanItsSlotIsCountedAsTruncatedThroughTheCinteropBinding() {
-        val loopback = PathKey(4, 0, 0L, 0x7f000001L)
+        // ::1, on lo everywhere: WSL2 routes 127.0.0.1 through a 1,500-byte device that refuses these with DF.
+        val loopback = PathKey(6, 0, 0L, 1L)
         val server = open(loopback, SocketPeer.Unconnected)
         val client = open(loopback, SocketPeer.Connected(server.second))
         val batch = SendBatch(native(BATCH * WIDE), BatchLimits(BATCH, WIDE))

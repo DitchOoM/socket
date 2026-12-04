@@ -214,12 +214,14 @@ static void split_case(int32_t total, int32_t gso, int32_t want_count, int32_t w
     int32_t n = qn_gro_count(total, gso);
     CHECK(n == want_count, "total %d gso %d: %d datagrams, want %d", total, gso, n, want_count);
     uint8_t dest[24] = {0};
-    int32_t written = qn_gro_split(data, total, gso, recv_records, 64, 2048, &from, dest);
+    int32_t written = qn_gro_split(data, total, gso, 0, recv_records, 64, 2048, &from, dest);
     CHECK(written == want_count, "total %d gso %d: wrote %d, want %d", total, gso, written, want_count);
     for (int32_t i = 0; i < written; i++) {
         int32_t length = rec_int(recv_records + i * QN_RECV_RECORD, 8);
         int32_t want = i == want_count - 1 ? want_last : gso;
         CHECK(length == want, "total %d gso %d: datagram %d has length %d, want %d", total, gso, i, length, want);
+        CHECK(rec_int(recv_records + i * QN_RECV_RECORD, QN_RECV_OUTCOME) == QN_RECV_WHOLE, "total %d gso %d: datagram %d not whole",
+              total, gso, i);
         for (int32_t b = 0; b < length; b++) {
             if (recv_bufs[i][b] != (uint8_t)i) {
                 CHECK(0, "total %d gso %d: datagram %d byte %d is %d", total, gso, i, b, recv_bufs[i][b]);
@@ -243,6 +245,88 @@ static void gro_split(void) {
     split_case(0, 0, 1, 0);                /* an empty datagram is a datagram */
     split_case(64 * 1000, 1000, 64, 1000); /* the kernel's most segments */
     split_case(64, 1, 64, 1);              /* one byte each */
+}
+
+/* A coalesced read split into 1,500-byte slots: `truncated` is the kernel's MSG_TRUNC; `want` each datagram's outcome. */
+static void split_truncated_case(int32_t total, int32_t gso, int truncated, int32_t want_count, const int32_t *want) {
+    static uint8_t data[70000];
+    for (int32_t i = 0; i < total; i++) data[i] = (uint8_t)(gso > 0 ? i / gso : 0);
+    struct sockaddr_storage from;
+    memset(&from, 0, sizeof from);
+    uint8_t dest[24] = {0};
+    memset(recv_records, 0, sizeof recv_records);
+    for (int i = 0; i < 64; i++) {
+        memset(recv_bufs[i], 0xEE, 2048);
+        int64_t addr = (int64_t)(uintptr_t)recv_bufs[i];
+        memcpy(recv_records + i * QN_RECV_RECORD, &addr, 8);
+    }
+    int32_t written = qn_gro_split(data, total, gso, truncated, recv_records, 64, 1500, &from, dest);
+    CHECK(written == want_count, "truncated split total %d gso %d: wrote %d, want %d", total, gso, written, want_count);
+    for (int32_t i = 0; i < written && i < want_count; i++) {
+        int32_t outcome = rec_int(recv_records + i * QN_RECV_RECORD, QN_RECV_OUTCOME);
+        CHECK(outcome == want[i], "truncated split total %d gso %d: datagram %d outcome %d, want %d", total, gso, i, outcome,
+              want[i]);
+        if (outcome == QN_RECV_TRUNCATED) CHECK(recv_bufs[i][0] == 0xEE, "a truncated datagram %d was copied", i);
+    }
+}
+
+static void gro_split_truncated(void) {
+    const int32_t four_long_one_short[] = {QN_RECV_TRUNCATED, QN_RECV_TRUNCATED, QN_RECV_TRUNCATED, QN_RECV_TRUNCATED,
+                                           QN_RECV_WHOLE};
+    split_truncated_case(1600 * 4 + 900, 1600, 0, 5, four_long_one_short); /* segments longer than a slot */
+    const int32_t one_long[] = {QN_RECV_TRUNCATED};
+    split_truncated_case(2000, 0, 0, 1, one_long); /* a lone datagram longer than a slot */
+    split_truncated_case(1500, 0, 1, 1, one_long); /* the kernel cut it: never whole, whatever fits */
+    const int32_t exact[] = {QN_RECV_WHOLE, QN_RECV_WHOLE};
+    split_truncated_case(3000, 1500, 0, 2, exact); /* exactly a slot each */
+}
+
+static int open_gro_server(int family, int want);
+
+/* Datagrams a byte and far past a 1,500-byte slot arrive QN_RECV_TRUNCATED at every batching; whole ones keep their
+ * bytes; and with UDP_GRO, a segmented run longer than a slot is truncated datagram by datagram. Over ::1, which is on
+ * lo everywhere: WSL2 routes 127.0.0.1 through a 1,500-byte device that refuses them with DF and loses their fragments. */
+static void oversized(int family, int mode, int coalesced) {
+    int server = coalesced ? open_gro_server(family, 1) : open_socket(spec_b, family, NULL);
+    CHECK(server >= 0, "oversized server open %d", server);
+    int client = open_socket(spec_a, family, spec_b + QN_SPEC_LOCAL);
+    int32_t sizes[] = {1200, 2000, 1500, 1501, 700, 1600, 1600, 1600, 900};
+    int32_t want[] = {QN_RECV_WHOLE,     QN_RECV_TRUNCATED, QN_RECV_WHOLE,     QN_RECV_TRUNCATED, QN_RECV_WHOLE,
+                      QN_RECV_TRUNCATED, QN_RECV_TRUNCATED, QN_RECV_TRUNCATED, QN_RECV_WHOLE};
+    int32_t n = 9;
+    for (int32_t i = 0; i < n; i++) fill(i, sizes[i]);
+    int send_mode = coalesced ? QN_IO_SEGMENT : mode;
+    int64_t r = qn_udp_send(client, family, send_mode, (int64_t)(uintptr_t)send_base, STRIDE,
+                            (int64_t)(uintptr_t)send_records, n, coalesced ? QN_GSO_MAX_SEGMENTS : 1);
+    CHECK((r & 0xffffffff) == n, "oversized family %d mode %d: sent %lld, refused with %lld", family, mode,
+          (long long)(r & 0xffffffff), (long long)((r >> 32) & 0xffff));
+    int32_t got = 0;
+    int64_t deadline = now_ms() + WAIT_MS;
+    while (got < n && now_ms() < deadline) {
+        for (int i = 0; i < 64; i++) {
+            int64_t a = (int64_t)(uintptr_t)recv_bufs[i];
+            memcpy(recv_records + i * QN_RECV_RECORD, &a, 8);
+            int32_t stale = -1;
+            memcpy(recv_records + i * QN_RECV_RECORD + QN_RECV_OUTCOME, &stale, 4);
+        }
+        r = coalesced ? qn_udp_recv_coalesced(server, (int64_t)(uintptr_t)recv_records, 64, 1500)
+                      : qn_udp_recv(server, mode, (int64_t)(uintptr_t)recv_records, 64, 1500);
+        int32_t k = (int32_t)(r & 0xffffffff);
+        for (int32_t i = 0; i < k && got < n; i++, got++) {
+            const uint8_t *rec = recv_records + i * QN_RECV_RECORD;
+            int32_t outcome = rec_int(rec, QN_RECV_OUTCOME), length = rec_int(rec, 8);
+            CHECK(outcome == want[got], "oversized family %d mode %d gro %d: datagram %d (%d bytes) outcome %d, want %d",
+                  family, mode, coalesced, got, sizes[got], outcome, want[got]);
+            if (outcome == QN_RECV_WHOLE)
+                CHECK(length == sizes[got] && recv_bufs[i][0] == 'a' + got, "oversized: datagram %d has length %d tag %c",
+                      got, length, recv_bufs[i][0]);
+            CHECK(length <= 1500, "oversized: datagram %d reports %d bytes in a 1,500-byte slot", got, length);
+        }
+        if (k == 0) usleep(1000);
+    }
+    CHECK(got == n, "oversized family %d mode %d gro %d: received %d of %d", family, mode, coalesced, got, n);
+    qn_close(client);
+    qn_close(server);
 }
 
 /* Reads what `socket` has with the coalescing receive into the 64 slots; appends each datagram's length and tag to
@@ -652,7 +736,7 @@ static void spec_layout(void) {
     uint32_t h = QN_SPEC_BYTES;
     const int32_t fields[] = {QN_SPEC_BIND,   QN_SPEC_PEER,   QN_SPEC_RCVBUF, QN_SPEC_SNDBUF, QN_SPEC_GRANTED_RCV,
                               QN_SPEC_GRANTED_SND, QN_SPEC_LOCAL, QN_SPEC_NET,   QN_SEND_RECORD, QN_SEND_SOURCE,
-                              QN_RECV_RECORD, QN_RECV_DEST};
+                              QN_RECV_RECORD, QN_RECV_DEST,   QN_RECV_OUTCOME};
     for (size_t i = 0; i < sizeof fields / sizeof fields[0]; i++) h = h * 31u + (uint32_t)fields[i];
     CHECK(qn_spec_layout() == (int32_t)h, "spec layout %d, the offsets fold to %d", qn_spec_layout(), (int32_t)h);
     /* every field sits inside the block, in order, without overlap */
@@ -660,8 +744,8 @@ static void spec_layout(void) {
               QN_SPEC_GRANTED_RCV == QN_SPEC_SNDBUF + 4 && QN_SPEC_GRANTED_SND == QN_SPEC_GRANTED_RCV + 4 &&
               QN_SPEC_LOCAL == QN_SPEC_GRANTED_SND + 4 && QN_SPEC_NET == QN_SPEC_LOCAL + 24 && QN_SPEC_BYTES == QN_SPEC_NET + 8,
           "spec fields overlap or leave a gap");
-    CHECK(QN_SEND_SOURCE == 8 + 24 && QN_SEND_RECORD == QN_SEND_SOURCE + 24 && QN_RECV_DEST == 16 + 24 &&
-              QN_RECV_RECORD == QN_RECV_DEST + 24,
+    CHECK(QN_SEND_SOURCE == 8 + 24 && QN_SEND_RECORD == QN_SEND_SOURCE + 24 && QN_RECV_OUTCOME == 8 + 4 &&
+              QN_RECV_DEST == 16 + 24 && QN_RECV_RECORD == QN_RECV_DEST + 24,
           "record fields overlap or leave a gap");
 }
 
@@ -794,6 +878,7 @@ int main(void) {
     send_base = calloc(SLOTS, STRIDE);
     for (int i = 0; i < 64; i++) recv_bufs[i] = calloc(1, 2048);
     gro_split();
+    gro_split_truncated();
     poller();
     dont_fragment();
 #if QN_KQUEUE && !QN_PUBLIC_SDK_ONLY
@@ -810,6 +895,11 @@ int main(void) {
     if (caps & QN_CAP_MULTI) reply_source(QN_IO_MULTI);
     for (int family = 4; family <= 6; family += 2) {
         batch_round_trip(family, QN_IO_ONE, 1);
+        if (family == 6) {
+            oversized(family, QN_IO_ONE, 0);
+            if (caps & QN_CAP_MULTI) oversized(family, QN_IO_MULTI, 0);
+            if ((caps & QN_CAP_GSO) && (caps & QN_CAP_GRO)) oversized(family, QN_IO_MULTI, 1);
+        }
         if (caps & QN_CAP_MULTI) batch_round_trip(family, QN_IO_MULTI, 1);
         if (caps & QN_CAP_GSO) batch_round_trip(family, QN_IO_SEGMENT, QN_GSO_MAX_SEGMENTS);
         if ((caps & QN_CAP_GSO) && (caps & QN_CAP_GRO)) {

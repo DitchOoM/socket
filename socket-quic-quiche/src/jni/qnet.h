@@ -86,10 +86,10 @@
 
 /* qn_spec_layout(): a fingerprint of the offsets above, folded as h = h * 31 + offset over QN_SPEC_BYTES, BIND, PEER, RCVBUF,
  * SNDBUF, GRANTED_RCV, GRANTED_SND, LOCAL, NET in that order, then over the send and receive records' sizes and their
- * source and destination offsets (QN_SEND_RECORD, QN_SEND_SOURCE, QN_RECV_RECORD, QN_RECV_DEST). */
+ * source and destination offsets (QN_SEND_RECORD, QN_SEND_SOURCE, QN_RECV_RECORD, QN_RECV_DEST), then QN_RECV_OUTCOME. */
 #define QN_SPEC_FOLD(h, offset) ((h) * 31u + (uint32_t)(offset))
 #define QN_SPEC_LAYOUT                                                                                              \
-    ((int32_t)QN_SPEC_FOLD(QN_SPEC_FOLD(QN_SPEC_FOLD(QN_SPEC_FOLD(QN_SPEC_FOLD(QN_SPEC_FOLD(                         \
+    ((int32_t)QN_SPEC_FOLD(QN_SPEC_FOLD(QN_SPEC_FOLD(QN_SPEC_FOLD(QN_SPEC_FOLD(QN_SPEC_FOLD(QN_SPEC_FOLD(            \
         QN_SPEC_FOLD(                                                                                                \
             QN_SPEC_FOLD(QN_SPEC_FOLD(QN_SPEC_FOLD(QN_SPEC_FOLD(QN_SPEC_FOLD((uint32_t)QN_SPEC_BYTES, QN_SPEC_BIND), \
                                                                 QN_SPEC_PEER),                                       \
@@ -97,7 +97,7 @@
                                       QN_SPEC_SNDBUF),                                                               \
                          QN_SPEC_GRANTED_RCV),                                                                       \
             QN_SPEC_GRANTED_SND),                                                                                    \
-        QN_SPEC_LOCAL), QN_SPEC_NET), QN_SEND_RECORD), QN_SEND_SOURCE), QN_RECV_RECORD), QN_RECV_DEST))
+        QN_SPEC_LOCAL), QN_SPEC_NET), QN_SEND_RECORD), QN_SEND_SOURCE), QN_RECV_RECORD), QN_RECV_DEST), QN_RECV_OUTCOME))
 
 /* Send record, one per datagram (QN_SEND_RECORD bytes): int32 length, then the target record at +8 (family 0 =
  * the connected peer), then the source record at +32: the local address the datagram leaves from (family 0 or the
@@ -105,10 +105,15 @@
 #define QN_SEND_RECORD 56
 #define QN_SEND_SOURCE 32
 /* Receive record, one per slot (QN_RECV_RECORD bytes): int64 buffer address (in), int32 length (out) at +8,
- * then the source record at +16, then at +40 the local address the datagram was sent to, port 0 (family 0 = not
- * reported: only an unconnected socket bound to a wildcard reports it). */
+ * the int32 outcome (out) at +12, then the source record at +16, then at +40 the local address the datagram was sent
+ * to, port 0 (family 0 = not reported: only an unconnected socket bound to a wildcard reports it). */
 #define QN_RECV_RECORD 64
+#define QN_RECV_OUTCOME 12
 #define QN_RECV_DEST 40
+/* Outcomes: the slot holds the whole datagram, or the datagram was larger than the slot (its bytes are not the
+ * datagram's; the length is what the slot got). */
+#define QN_RECV_WHOLE 0
+#define QN_RECV_TRUNCATED 1
 
 /* qn_udp_recv_coalesced's scratch block, which qnet owns (an anonymous mapping made when UDP_GRO is turned on, resident
  * only where the kernel wrote, unmapped by qn_close): a header holding the whole messages that did not fit the caller's
@@ -156,13 +161,15 @@ QN_EXPORT int32_t qn_udp_set_dont_fragment(int32_t fd, int32_t family_of_socket)
 QN_EXPORT int32_t qn_udp_dont_fragment(int32_t fd, int32_t family_of_socket);
 QN_EXPORT int64_t qn_udp_send(int32_t fd, int32_t family, int32_t mode, int64_t base, int32_t stride, int64_t records,
                               int32_t count, int32_t segments);
+/* Receive into the records' slots of `size` bytes each: a datagram longer than its slot (MSG_TRUNC, or past the slot
+ * where the batched call reports no MSG_TRUNC) is QN_RECV_TRUNCATED in its record, counted in the result like any. */
 QN_EXPORT int64_t qn_udp_recv(int32_t fd, int32_t mode, int64_t records, int32_t count, int32_t size);
 /* Receive on a socket opened with qn_udp_set_gro: one recvmmsg of up to a message per free slot, each message split by
  * its own UDP_GRO segment size (none: a single datagram) into the receive records' slots exactly as separately received
  * datagrams would be, each record carrying its message's source. Lone datagrams therefore cost what qn_udp_recv's
  * QN_IO_MULTI costs. A message is never split across reads: one that does not fit the slots left waits whole in the
- * scratch and is delivered first by the next call (which reads nothing new until the waiting ones are out). Each slot gets
- * at most `size` bytes. The result has QN_RESULT_BACKLOG set while whole messages still wait inside. The result is qn_udp_recv's. Only Linux and
+ * scratch and is delivered first by the next call (which reads nothing new until the waiting ones are out). A datagram
+ * longer than `size` is QN_RECV_TRUNCATED, as in qn_udp_recv. The result has QN_RESULT_BACKLOG set while whole messages still wait inside. The result is qn_udp_recv's. Only Linux and
  * Android coalesce; elsewhere this refuses with QN_ENOSYS. */
 QN_EXPORT int64_t qn_udp_recv_coalesced(int32_t fd, int64_t records, int32_t count, int32_t size);
 /* The address of the socket's receive scratch (0 if it has none): a diagnostic, for measuring what is resident. */

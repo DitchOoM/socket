@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic.core.demux
 
+import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.core.edge.CoreServer
 import com.ditchoom.socket.quic.core.edge.connectCore
@@ -37,17 +38,18 @@ class CoreTruncatedDatagramTests {
         lateinit var served: CoreServer
         lateinit var loopThreads: List<Thread>
         recordedBlocking {
-            withCoreEchoServer { server ->
+            // ::1, on lo everywhere: WSL2 routes 127.0.0.1 through a 1,500-byte device that loses these datagrams' fragments.
+            withCoreEchoServer(bind = PathKey(6, 0, 0L, 1L)) { server ->
                 served = server
                 loopThreads = Thread.getAllStackTraces().keys.filter { it.name == SERVER_LOOP_THREAD }
                 DatagramChannel.open().use { raw ->
                     // A short header to an unknown connection, were it handed on: the demux would count it as unknown.
                     for (size in listOf(2_000, MAX_DATAGRAM + 1)) {
-                        raw.send(ByteBuffer.wrap(ByteArray(size) { SHORT_HEADER }), InetSocketAddress("127.0.0.1", server.port))
+                        raw.send(ByteBuffer.wrap(ByteArray(size) { SHORT_HEADER }), InetSocketAddress("::1", server.port))
                     }
                 }
                 // The socket is read in order: once a client is served, the loop has read both.
-                val client = connectCore(server.port, loops = loops)
+                val client = connectCore(server.port, host = "::1", loops = loops)
                 try {
                     val payload = Random(1).nextBytes(1_024)
                     assertContentEquals(payload, echoOver(client.connection.openStream(), payload))

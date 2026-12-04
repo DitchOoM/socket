@@ -107,6 +107,13 @@ QN_EXPORT int32_t qn_udp_set_gro(int32_t fd) {
 #endif
 }
 
+/* Writes a receive record's length and outcome: QN_RECV_TRUNCATED when the datagram was larger than its slot. */
+static inline void qn_put_received(uint8_t *rec, int32_t length, int truncated) {
+    int32_t outcome = truncated ? QN_RECV_TRUNCATED : QN_RECV_WHOLE;
+    memcpy(rec + 8, &length, 4);
+    memcpy(rec + QN_RECV_OUTCOME, &outcome, 4);
+}
+
 /* How many datagrams a coalesced read of `total` bytes holds when the kernel cut it every `gso` bytes (the last may be
  * shorter). A read with no segment size, or one no longer than it, is one datagram; so is an empty one. */
 static int32_t qn_gro_count(int32_t total, int32_t gso) {
@@ -114,9 +121,10 @@ static int32_t qn_gro_count(int32_t total, int32_t gso) {
     return (int32_t)(((int64_t)total + gso - 1) / gso);
 }
 
-/* Splits one coalesced read into the slots of `recs` (QN_RECV_RECORD each: slot address in, length and source out), as
- * many datagrams as fit `count`, each copied up to `size` bytes. Returns the datagrams written. */
-static int32_t qn_gro_split(const uint8_t *data, int32_t total, int32_t gso, uint8_t *recs, int32_t count,
+/* Splits one coalesced read into the slots of `recs` (QN_RECV_RECORD each: slot address in, length, outcome and source
+ * out), as many datagrams as fit `count`. A datagram longer than `size`, or any of a read the kernel cut
+ * (`truncated`), is QN_RECV_TRUNCATED and none of its bytes are copied. Returns the datagrams written. */
+static int32_t qn_gro_split(const uint8_t *data, int32_t total, int32_t gso, int truncated, uint8_t *recs, int32_t count,
                             int32_t size, const struct sockaddr_storage *from, const uint8_t *dest) {
     int32_t n = qn_gro_count(total, gso);
     if (n > count) n = count;
@@ -127,9 +135,12 @@ static int32_t qn_gro_split(const uint8_t *data, int32_t total, int32_t gso, uin
         int64_t start = (int64_t)i * (gso > 0 ? gso : total);
         int32_t length = total - (int32_t)start;
         if (gso > 0 && length > gso) length = gso;
-        if (length > size) length = size;
-        memcpy(qn_at(address), data + start, (size_t)length);
-        memcpy(rec + 8, &length, 4);
+        if (truncated || length > size) {
+            qn_put_received(rec, 0, 1);
+        } else {
+            memcpy(qn_at(address), data + start, (size_t)length);
+            qn_put_received(rec, length, 0);
+        }
         qn_from_sockaddr(from, rec + 16);
         memcpy(rec + QN_RECV_DEST, dest, 24);
     }
@@ -450,8 +461,7 @@ QN_EXPORT int64_t qn_udp_recv(int32_t fd, int32_t mode, int64_t records, int32_t
         if (r < 0) return errno == EAGAIN || errno == EWOULDBLOCK ? 0 : qn_result(0, qn_code(errno), 0);
         for (int i = 0; i < r; i++) {
             uint8_t *rec = recs + (size_t)i * QN_RECV_RECORD;
-            int32_t length = (int32_t)msgs[i].msg_len;
-            memcpy(rec + 8, &length, 4);
+            qn_put_received(rec, (int32_t)msgs[i].msg_len, (msgs[i].msg_hdr.msg_flags & MSG_TRUNC) != 0);
             qn_from_sockaddr(&from[i], rec + 16);
             qn_dest_of(&msgs[i].msg_hdr, rec + QN_RECV_DEST);
         }
@@ -487,8 +497,7 @@ QN_EXPORT int64_t qn_udp_recv(int32_t fd, int32_t mode, int64_t records, int32_t
             if (errno == EAGAIN || errno == EWOULDBLOCK) return qn_result(i, 0, 0);
             return qn_result(i, qn_code(errno), 0);
         }
-        int32_t length = (int32_t)got;
-        memcpy(rec + 8, &length, 4);
+        qn_put_received(rec, (int32_t)got, (h.msg_flags & MSG_TRUNC) != 0);
         qn_from_sockaddr(&from, rec + 16);
         qn_dest_of(&h, rec + QN_RECV_DEST);
     }
@@ -527,9 +536,11 @@ struct qn_gro_state {
     int32_t count;
     int32_t length[QN_GRO_MAX_DATAGRAMS];
     int32_t segment[QN_GRO_MAX_DATAGRAMS];
+    int32_t truncated[QN_GRO_MAX_DATAGRAMS];
     struct sockaddr_storage from[QN_GRO_MAX_DATAGRAMS];
     uint8_t dest[QN_GRO_MAX_DATAGRAMS][24];
 };
+_Static_assert(sizeof(struct qn_gro_state) <= QN_GRO_HEADER_BYTES, "the coalescing state outgrew its header");
 
 /* Delivers the waiting messages, whole and in order, while their datagrams fit the slots left. Returns the filled total. */
 static int32_t qn_gro_deliver(struct qn_gro_state *st, uint8_t *messages, uint8_t *recs, int32_t filled, int32_t count,
@@ -538,7 +549,7 @@ static int32_t qn_gro_deliver(struct qn_gro_state *st, uint8_t *messages, uint8_
         int32_t j = st->first;
         int32_t n = qn_gro_count(st->length[j], st->segment[j]);
         if (filled + n > count) break;
-        filled += qn_gro_split(messages + (size_t)j * QN_GRO_MESSAGE_BYTES, st->length[j], st->segment[j],
+        filled += qn_gro_split(messages + (size_t)j * QN_GRO_MESSAGE_BYTES, st->length[j], st->segment[j], st->truncated[j],
                                recs + (size_t)filled * QN_RECV_RECORD, count - filled, size, &st->from[j], st->dest[j]);
         /* A message that took many pages gives them back once its datagrams are copied out: the buffer is free again. */
         if (st->length[j] > QN_GRO_RELEASE_ABOVE)
@@ -602,6 +613,7 @@ QN_EXPORT int64_t qn_udp_recv_coalesced(int32_t fd, int64_t records, int32_t cou
     for (int i = 0; i < r; i++) {
         st->length[i] = (int32_t)msgs[i].msg_len;
         st->segment[i] = qn_gro_segment_size(&msgs[i].msg_hdr);
+        st->truncated[i] = (msgs[i].msg_hdr.msg_flags & MSG_TRUNC) != 0;
         qn_dest_of(&msgs[i].msg_hdr, st->dest[i]);
     }
     st->first = 0;

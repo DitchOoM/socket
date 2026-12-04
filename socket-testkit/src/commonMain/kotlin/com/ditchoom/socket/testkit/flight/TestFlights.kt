@@ -227,6 +227,7 @@ private fun countsAndEvents(
         append("counts passes=").append(t.passes).append(" waits=").append(t.waits)
         append(" received=").append(t.datagramsIn).append(" sent=").append(t.datagramsOut)
         append(" refused=").append(t.sendRefusals).append(" receiveFailures=").append(t.receiveFailures)
+        append(" truncated=").append(t.datagramsTruncated)
         append(" lanesCut=").append(t.lanesCut).append('\n')
         for (event in events) append(event).append('\n')
     }

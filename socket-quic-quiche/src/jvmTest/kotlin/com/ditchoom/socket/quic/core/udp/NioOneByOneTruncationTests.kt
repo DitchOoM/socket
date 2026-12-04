@@ -24,7 +24,8 @@ class NioOneByOneTruncationTests {
     @Test
     fun aDatagramLargerThanTheLargestIsCountedAsTruncatedAndNeverHandedUp() {
         DatagramChannel.open().use { server ->
-            server.bind(InetSocketAddress("127.0.0.1", 0))
+            // ::1, on lo everywhere: WSL2 routes 127.0.0.1 through a 1,500-byte device that loses these datagrams' fragments.
+            server.bind(InetSocketAddress("::1", 0))
             server.configureBlocking(false)
             DatagramChannel.open().use { sender ->
                 val io = NioOneByOne(server, listOf(SendView(send.storage, jdk(send.storage))), receiveBuffers.map { jdk(it.bytes) })

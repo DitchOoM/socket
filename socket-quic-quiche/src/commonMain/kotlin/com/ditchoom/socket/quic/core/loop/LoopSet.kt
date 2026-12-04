@@ -160,7 +160,7 @@ internal class LoopSet(
         val memory = LoopAllocation(factory)
         val limits = BatchLimits(maxDatagrams = RECEIVE_BATCH, maxDatagramSize = MAX_DATAGRAM)
         val buffers =
-            List(limits.maxDatagrams) { ReceiveBuffer(it, memory.need(MAX_DATAGRAM) { return memory.freed(Placement.NotJdkMemory) }) }
+            List(limits.maxDatagrams) { ReceiveBuffer(it, memory.need(RECEIVE_SLOT_BYTES) { return memory.freed(Placement.NotJdkMemory) }) }
         val sendBytes = memory.need(SEND_BYTES) { return memory.freed(Placement.NotJdkMemory) }
         val laneBytes = List(sends.laneCount(LOOP_LANES)) { memory.need(LANE_BYTES) { return memory.freed(Placement.NotJdkMemory) } }
         val io =

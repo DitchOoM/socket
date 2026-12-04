@@ -49,7 +49,7 @@ class TestFlightsTests {
         directory.deleteRecursively()
     }
 
-    private val tally = LoopTally(9, 7, 5, 4, 3, 2, 1)
+    private val tally = LoopTally(9, 7, 5, 4, 3, 2, 6, 1)
 
     private fun ended(
         side: FlightSide,
@@ -139,7 +139,7 @@ class TestFlightsTests {
         assertEquals(
             listOf(
                 "closed",
-                "counts passes=9 waits=7 received=5 sent=4 refused=3 receiveFailures=2 lanesCut=1",
+                "counts passes=9 waits=7 received=5 sent=4 refused=3 receiveFailures=2 truncated=6 lanesCut=1",
                 gate.toString(),
                 wake.toString(),
                 handed.toString(),

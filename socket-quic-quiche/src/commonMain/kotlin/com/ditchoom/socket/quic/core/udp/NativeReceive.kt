@@ -16,7 +16,8 @@ internal sealed interface ReceiveOn {
  * which keep their buffers between receives, and `qnet` answers how many datagrams came, exactly, and what stopped it.
  * A socket with `UDP_GRO` on ([Receiving.Coalesced]) reads one `recvmmsg` per call and `qnet` splits each message into
  * the batch's slots, so what is handed on is the datagrams as the sender sent them; whole messages that did not fit
- * wait inside `qnet` and the result says so ([ReceiveBatchResult.GotWithBacklog]).
+ * wait inside `qnet` and the result says so ([ReceiveBatchResult.GotWithBacklog]). A datagram larger than its slot is
+ * never handed up: its slot stays armed and the batch counts it ([ReceiveBatch.truncated]).
  */
 @LoopOnly
 internal class NativeReceive(
@@ -50,6 +51,10 @@ internal class NativeReceive(
         val got = NativeResult.count(result)
         for (i in 0 until got) {
             val at = i * NativeIo.RECV_RECORD
+            if (receiveRecords.intAt(at + NativeIo.RECV_OUTCOME) == NativeIo.RECV_TRUNCATED) {
+                into.truncated()
+                continue
+            }
             when (val buffer = into.slots.handUp(i)) {
                 is ReceiveBuffer ->
                     into.received(buffer, receiveRecords.intAt(at + LENGTH), keyAt(at + SOURCE), arrivedAt(at + NativeIo.RECV_DEST, on))
