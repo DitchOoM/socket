@@ -256,6 +256,33 @@ public final class com/ditchoom/socket/testkit/osnet/SimState : java/lang/Enum {
 	public static fun values ()[Lcom/ditchoom/socket/testkit/osnet/SimState;
 }
 
+public abstract interface class com/ditchoom/socket/testkit/trace/BuffersRead {
+}
+
+public final class com/ditchoom/socket/testkit/trace/BuffersRead$Granted : com/ditchoom/socket/testkit/trace/BuffersRead {
+	public fun <init> (IIII)V
+	public final fun component1 ()I
+	public final fun component2 ()I
+	public final fun component3 ()I
+	public final fun component4 ()I
+	public final fun copy (IIII)Lcom/ditchoom/socket/testkit/trace/BuffersRead$Granted;
+	public static synthetic fun copy$default (Lcom/ditchoom/socket/testkit/trace/BuffersRead$Granted;IIIIILjava/lang/Object;)Lcom/ditchoom/socket/testkit/trace/BuffersRead$Granted;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getGrantedReceive ()I
+	public final fun getGrantedSend ()I
+	public final fun getRequestedReceive ()I
+	public final fun getRequestedSend ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/trace/BuffersRead$NotReported : com/ditchoom/socket/testkit/trace/BuffersRead {
+	public static final field INSTANCE Lcom/ditchoom/socket/testkit/trace/BuffersRead$NotReported;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/socket/testkit/trace/EndedFlight : com/ditchoom/socket/testkit/trace/KeptRecord {
 	public fun <init> (Lcom/ditchoom/socket/testkit/trace/FlightSide;Ljava/util/List;Ljava/lang/String;)V
 	public final fun component1 ()Lcom/ditchoom/socket/testkit/trace/FlightSide;
@@ -365,6 +392,10 @@ public final class com/ditchoom/socket/testkit/trace/LiveFlights {
 	public final fun stop ()V
 }
 
+public abstract interface class com/ditchoom/socket/testkit/trace/LiveLoop {
+	public abstract fun ask ()Lcom/ditchoom/socket/testkit/trace/LoopAnswer;
+}
+
 public abstract interface class com/ditchoom/socket/testkit/trace/LiveRead {
 	public abstract fun getEvents ()Ljava/util/List;
 	public abstract fun getState ()Ljava/lang/String;
@@ -425,6 +456,46 @@ public final class com/ditchoom/socket/testkit/trace/LiveWatch$On : com/ditchoom
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract interface class com/ditchoom/socket/testkit/trace/LoopAnswer {
+	public abstract fun read ()Lcom/ditchoom/socket/testkit/trace/LoopRead;
+}
+
+public abstract interface class com/ditchoom/socket/testkit/trace/LoopRead {
+}
+
+public final class com/ditchoom/socket/testkit/trace/LoopRead$Answered : com/ditchoom/socket/testkit/trace/LoopRead {
+	public fun <init> (Lcom/ditchoom/socket/testkit/trace/LoopTally;Ljava/util/List;)V
+	public final fun component1 ()Lcom/ditchoom/socket/testkit/trace/LoopTally;
+	public final fun component2 ()Ljava/util/List;
+	public final fun copy (Lcom/ditchoom/socket/testkit/trace/LoopTally;Ljava/util/List;)Lcom/ditchoom/socket/testkit/trace/LoopRead$Answered;
+	public static synthetic fun copy$default (Lcom/ditchoom/socket/testkit/trace/LoopRead$Answered;Lcom/ditchoom/socket/testkit/trace/LoopTally;Ljava/util/List;ILjava/lang/Object;)Lcom/ditchoom/socket/testkit/trace/LoopRead$Answered;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEvents ()Ljava/util/List;
+	public final fun getTally ()Lcom/ditchoom/socket/testkit/trace/LoopTally;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/trace/LoopRead$Stopped : com/ditchoom/socket/testkit/trace/LoopRead {
+	public fun <init> (Lcom/ditchoom/socket/testkit/trace/LoopTally;Ljava/util/List;)V
+	public final fun component1 ()Lcom/ditchoom/socket/testkit/trace/LoopTally;
+	public final fun component2 ()Ljava/util/List;
+	public final fun copy (Lcom/ditchoom/socket/testkit/trace/LoopTally;Ljava/util/List;)Lcom/ditchoom/socket/testkit/trace/LoopRead$Stopped;
+	public static synthetic fun copy$default (Lcom/ditchoom/socket/testkit/trace/LoopRead$Stopped;Lcom/ditchoom/socket/testkit/trace/LoopTally;Ljava/util/List;ILjava/lang/Object;)Lcom/ditchoom/socket/testkit/trace/LoopRead$Stopped;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEvents ()Ljava/util/List;
+	public final fun getTally ()Lcom/ditchoom/socket/testkit/trace/LoopTally;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/trace/LoopRead$Waiting : com/ditchoom/socket/testkit/trace/LoopRead {
+	public static final field INSTANCE Lcom/ditchoom/socket/testkit/trace/LoopRead$Waiting;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class com/ditchoom/socket/testkit/trace/LoopStop {
 }
 
@@ -480,6 +551,19 @@ public final class com/ditchoom/socket/testkit/trace/LoopTally {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/socket/testkit/trace/OpenedSocket : com/ditchoom/socket/testkit/trace/KeptRecord {
+	public fun <init> (Ljava/lang/String;Lcom/ditchoom/socket/testkit/trace/WatchedSocket;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Lcom/ditchoom/socket/testkit/trace/WatchedSocket;
+	public final fun copy (Ljava/lang/String;Lcom/ditchoom/socket/testkit/trace/WatchedSocket;)Lcom/ditchoom/socket/testkit/trace/OpenedSocket;
+	public static synthetic fun copy$default (Lcom/ditchoom/socket/testkit/trace/OpenedSocket;Ljava/lang/String;Lcom/ditchoom/socket/testkit/trace/WatchedSocket;ILjava/lang/Object;)Lcom/ditchoom/socket/testkit/trace/OpenedSocket;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getLabel ()Ljava/lang/String;
+	public final fun getSocket ()Lcom/ditchoom/socket/testkit/trace/WatchedSocket;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/socket/testkit/trace/Recording {
 	public fun <init> (Ljava/lang/String;Ljava/util/List;)V
 	public final fun component1 ()Ljava/lang/String;
@@ -489,6 +573,53 @@ public final class com/ditchoom/socket/testkit/trace/Recording {
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getEvents ()Ljava/util/List;
 	public final fun getLabel ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/socket/testkit/trace/SocketDropsRead {
+}
+
+public final class com/ditchoom/socket/testkit/trace/SocketDropsRead$Counted : com/ditchoom/socket/testkit/trace/SocketDropsRead {
+	public fun <init> (J)V
+	public final fun component1 ()J
+	public final fun copy (J)Lcom/ditchoom/socket/testkit/trace/SocketDropsRead$Counted;
+	public static synthetic fun copy$default (Lcom/ditchoom/socket/testkit/trace/SocketDropsRead$Counted;JILjava/lang/Object;)Lcom/ditchoom/socket/testkit/trace/SocketDropsRead$Counted;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDatagrams ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/trace/SocketDropsRead$NotKept : com/ditchoom/socket/testkit/trace/SocketDropsRead {
+	public static final field INSTANCE Lcom/ditchoom/socket/testkit/trace/SocketDropsRead$NotKept;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/trace/SocketRead {
+	public fun <init> (Lcom/ditchoom/socket/testkit/trace/BuffersRead;Lcom/ditchoom/socket/testkit/trace/SocketDropsRead;)V
+	public final fun component1 ()Lcom/ditchoom/socket/testkit/trace/BuffersRead;
+	public final fun component2 ()Lcom/ditchoom/socket/testkit/trace/SocketDropsRead;
+	public final fun copy (Lcom/ditchoom/socket/testkit/trace/BuffersRead;Lcom/ditchoom/socket/testkit/trace/SocketDropsRead;)Lcom/ditchoom/socket/testkit/trace/SocketRead;
+	public static synthetic fun copy$default (Lcom/ditchoom/socket/testkit/trace/SocketRead;Lcom/ditchoom/socket/testkit/trace/BuffersRead;Lcom/ditchoom/socket/testkit/trace/SocketDropsRead;ILjava/lang/Object;)Lcom/ditchoom/socket/testkit/trace/SocketRead;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBuffers ()Lcom/ditchoom/socket/testkit/trace/BuffersRead;
+	public final fun getDrops ()Lcom/ditchoom/socket/testkit/trace/SocketDropsRead;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/trace/StartedLoop : com/ditchoom/socket/testkit/trace/KeptRecord {
+	public fun <init> (Ljava/lang/String;Lcom/ditchoom/socket/testkit/trace/LiveLoop;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Lcom/ditchoom/socket/testkit/trace/LiveLoop;
+	public final fun copy (Ljava/lang/String;Lcom/ditchoom/socket/testkit/trace/LiveLoop;)Lcom/ditchoom/socket/testkit/trace/StartedLoop;
+	public static synthetic fun copy$default (Lcom/ditchoom/socket/testkit/trace/StartedLoop;Ljava/lang/String;Lcom/ditchoom/socket/testkit/trace/LiveLoop;ILjava/lang/Object;)Lcom/ditchoom/socket/testkit/trace/StartedLoop;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getLoop ()Lcom/ditchoom/socket/testkit/trace/LiveLoop;
+	public final fun getName ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -994,5 +1125,9 @@ public final class com/ditchoom/socket/testkit/trace/TraceSilencePhase : java/la
 
 public abstract interface class com/ditchoom/socket/testkit/trace/TraceSink {
 	public abstract fun emit (Lcom/ditchoom/socket/testkit/trace/TraceEvent;)V
+}
+
+public abstract interface class com/ditchoom/socket/testkit/trace/WatchedSocket {
+	public abstract fun read ()Lcom/ditchoom/socket/testkit/trace/SocketRead;
 }
 
