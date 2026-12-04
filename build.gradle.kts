@@ -1152,6 +1152,34 @@ tasks.register("nextVersion") {
     doLast { println(getNextVersion(false)) }
 }
 
+// Local check of the release-version choice over sample Maven Central listings (no network).
+tasks.register("checkReleaseVersionSelection") {
+    @Suppress("UNCHECKED_CAST")
+    val highestRelease = project.extra["highestRelease"] as (List<String>) -> Any
+    doLast {
+        val today = listOf("1.0.1", "4.9.0", "4.10.0", "4.30.0", "4.29.5")
+
+        fun expect(
+            name: String,
+            listed: List<String>,
+            want: String,
+        ) {
+            val got = highestRelease(listed).toString()
+            check(got == want) { "$name: expected $want, got $got" }
+            println("ok: $name -> $got")
+        }
+        expect("today's listing", today, "4.30.0")
+        expect("a prerelease is not a release", today + "5.0.0-alpha01", "4.30.0")
+        expect("versions order numerically, not as text", listOf("4.9.0", "4.10.0", "4.2.11"), "4.10.0")
+        expect("garbage entries are skipped", listOf("garbage", "4.1", "4.1.x", "", "4.2.0", "4.3.0-SNAPSHOT", "99999999999.0.0"), "4.2.0")
+        val none = runCatching { highestRelease(listOf("5.0.0-alpha01", "junk")) }.exceptionOrNull()
+        check(none != null && none.javaClass.simpleName == "NoReleaseVersionException") {
+            "no release: expected NoReleaseVersionException, got $none"
+        }
+        println("ok: no release -> ${none!!.message}")
+    }
+}
+
 dokka {
     dokkaSourceSets.configureEach {
         externalDocumentationLinks.register("kotlin-stdlib") {
@@ -1548,7 +1576,7 @@ allprojects {
 // a JVM or Android host test through system properties, a host Kotlin/Native test through the environment, and a
 // simulator test through the same variables passed as SIMCTL_CHILD_.
 val flightJob = providers.environmentVariable("GITHUB_JOB").orElse("local")
-val probeFreeTasks = setOf("coreAllocationTest", "timingSensitiveTest")
+val probeFreeTasks = setOf("coreAllocationTest", "timingSensitiveTest", "http3AllocationTest")
 // -PcoroutineDump=off runs every test task without the probes, to time a suite with and without them.
 val coroutineDump = providers.gradleProperty("coroutineDump").getOrElse("on")
 allprojects {

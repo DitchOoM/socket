@@ -1271,6 +1271,88 @@ public final class com/ditchoom/socket/testkit/flight/TraceFile {
 	public final fun getLabel ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/socket/testkit/jit/InstalledCode {
+	public fun <init> (Ljava/util/List;)V
+	public final fun component1 ()Ljava/util/List;
+	public final fun copy (Ljava/util/List;)Lcom/ditchoom/socket/testkit/jit/InstalledCode;
+	public static synthetic fun copy$default (Lcom/ditchoom/socket/testkit/jit/InstalledCode;Ljava/util/List;ILjava/lang/Object;)Lcom/ditchoom/socket/testkit/jit/InstalledCode;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getUsedPerHeap ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/jit/Jit {
+	public static final field INSTANCE Lcom/ditchoom/socket/testkit/jit/Jit;
+	public final fun awaitIdle-LRDsOJo (J)Lcom/ditchoom/socket/testkit/jit/JitIdle;
+	public final fun code ()Lcom/ditchoom/socket/testkit/jit/InstalledCode;
+	public final fun roundSince (Lcom/ditchoom/socket/testkit/jit/InstalledCode;)Lcom/ditchoom/socket/testkit/jit/JitRound;
+}
+
+public abstract interface class com/ditchoom/socket/testkit/jit/JitIdle {
+}
+
+public final class com/ditchoom/socket/testkit/jit/JitIdle$Busy : com/ditchoom/socket/testkit/jit/JitIdle {
+	public fun <init> (Ljava/util/List;)V
+	public final fun component1 ()Ljava/util/List;
+	public final fun copy (Ljava/util/List;)Lcom/ditchoom/socket/testkit/jit/JitIdle$Busy;
+	public static synthetic fun copy$default (Lcom/ditchoom/socket/testkit/jit/JitIdle$Busy;Ljava/util/List;ILjava/lang/Object;)Lcom/ditchoom/socket/testkit/jit/JitIdle$Busy;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCompiling ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/jit/JitIdle$Idle : com/ditchoom/socket/testkit/jit/JitIdle {
+	public static final field INSTANCE Lcom/ditchoom/socket/testkit/jit/JitIdle$Idle;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/jit/JitNotSettledException : java/lang/AssertionError {
+	public synthetic fun <init> (IIIJLcom/ditchoom/socket/testkit/jit/JitRound;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getLast ()Lcom/ditchoom/socket/testkit/jit/JitRound;
+	public final fun getQuiet ()I
+	public final fun getRan ()I
+	public final fun getWanted ()I
+	public final fun getWithin-UwyO8pc ()J
+}
+
+public abstract interface class com/ditchoom/socket/testkit/jit/JitRound {
+}
+
+public final class com/ditchoom/socket/testkit/jit/JitRound$Compiling : com/ditchoom/socket/testkit/jit/JitRound {
+	public fun <init> (Ljava/util/List;)V
+	public final fun component1 ()Ljava/util/List;
+	public final fun copy (Ljava/util/List;)Lcom/ditchoom/socket/testkit/jit/JitRound$Compiling;
+	public static synthetic fun copy$default (Lcom/ditchoom/socket/testkit/jit/JitRound$Compiling;Ljava/util/List;ILjava/lang/Object;)Lcom/ditchoom/socket/testkit/jit/JitRound$Compiling;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getMethods ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/jit/JitRound$Installed : com/ditchoom/socket/testkit/jit/JitRound {
+	public static final field INSTANCE Lcom/ditchoom/socket/testkit/jit/JitRound$Installed;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/jit/JitRound$Quiet : com/ditchoom/socket/testkit/jit/JitRound {
+	public static final field INSTANCE Lcom/ditchoom/socket/testkit/jit/JitRound$Quiet;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/jit/SettledRoundsKt {
+	public static final fun getSETTLE_WITHIN ()J
+	public static final fun settledRounds-8Mi8wO0 (IJLkotlin/jvm/functions/Function0;)Ljava/util/List;
+	public static synthetic fun settledRounds-8Mi8wO0$default (IJLkotlin/jvm/functions/Function0;ILjava/lang/Object;)Ljava/util/List;
+}
+
 public abstract interface class com/ditchoom/socket/testkit/migration/ConnectionVerdict {
 	public abstract fun getLine ()Ljava/lang/String;
 	public abstract fun getPool ()Lcom/ditchoom/socket/testkit/migration/PoolRecoveryVerdict;

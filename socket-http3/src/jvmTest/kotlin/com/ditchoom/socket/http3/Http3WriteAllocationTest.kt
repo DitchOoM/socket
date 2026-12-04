@@ -20,6 +20,7 @@ import com.ditchoom.socket.quic.SendEnd
 import com.ditchoom.socket.quic.StreamSend
 import com.ditchoom.socket.quic.StreamWrite
 import com.ditchoom.socket.testkit.flight.recordedBlocking
+import com.ditchoom.socket.testkit.jit.settledRounds
 import java.lang.management.ManagementFactory
 import kotlin.test.Test
 import kotlin.test.assertTrue
@@ -54,12 +55,12 @@ class Http3WriteAllocationTest {
             recordedBlocking {
                 response.sendHeaders(200)
                 repeat(WARM_UP) { response.writeBody(chunk) }
-                // The least of several rounds: a one-off charge (a JIT compile request) lands in one round, not all.
-                (0 until ROUNDS).minOf {
+                // The least of rounds run on settled code: a one-off charge (a JIT compile request) lands in one round, not all.
+                settledRounds(ROUNDS) {
                     val before = threads.getThreadAllocatedBytes(Thread.currentThread().threadId())
                     repeat(MEASURED) { response.writeBody(chunk) }
                     (threads.getThreadAllocatedBytes(Thread.currentThread().threadId()) - before).toDouble() / MEASURED
-                }
+                }.min()
             }
         println("[http3 send allocation, $through] %.1f bytes per %d-byte DATA chunk".format(perChunk, PAYLOAD))
         assertTrue(send.taken > 0, "the stream took no bytes: the test proves nothing")

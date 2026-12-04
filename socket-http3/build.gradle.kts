@@ -1,4 +1,5 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.util.concurrent.Callable
 
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
@@ -536,9 +537,41 @@ val lincheckTest by tasks.registering(org.gradle.api.tasks.testing.Test::class) 
     classpath = files(jvmTestTask.map { it.classpath })
     filter { includeTestsMatching("*Lincheck*") }
 }
+// The allocation gates run in a JVM of their own: C2 removes an object only where it inlines the call it is passed to, and
+// a call site that earlier tests' fakes reached in the same JVM is no longer inlined (HotSpot inlines the profile's
+// types), so jvmTest's other classes would set what a gate counts. `http3AllocationTest` runs them after jvmTest.
+val http3AllocationGates = "com.ditchoom.socket.http3.*AllocationTest"
+val http3AllocationTest by tasks.registering(org.gradle.api.tasks.testing.Test::class) {
+    description = "Runs HTTP/3's allocation gates in a JVM no other test class profiled"
+    group = "verification"
+    val jvmTestTask = tasks.named<org.gradle.api.tasks.testing.Test>("jvmTest")
+    dependsOn("jvmTestClasses", ":socket-quic-quiche:stageQuicheNativeResources")
+    testClassesDirs = files(jvmTestTask.map { it.testClassesDirs })
+    classpath = files(Callable { jvmTestTask.get().classpath })
+    javaLauncher.set(jvmTestTask.flatMap { it.javaLauncher })
+    // jvmTest's flags and properties but its flight lane and the coroutine probes: the gates measure the production path.
+    jvmArgumentProviders.add(
+        CommandLineArgumentProvider {
+            val test = jvmTestTask.get()
+            test.jvmArgs.orEmpty() +
+                test.systemProperties
+                    .filterKeys { !it.startsWith("core.flight.") && it != "core.coroutines.dump" && it != "kotlinx.coroutines.debug" }
+                    .map { (key, value) -> "-D$key=$value" }
+        },
+    )
+    doFirst { environment(jvmTestTask.get().environment) }
+    filter { includeTestsMatching(http3AllocationGates) }
+    testLogging {
+        events("passed", "skipped", "failed")
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+        showStandardStreams = true
+    }
+}
 tasks.named<org.gradle.api.tasks.testing.Test>("jvmTest").configure {
     filter {
         excludeTestsMatching("*Lincheck*")
+        excludeTestsMatching(http3AllocationGates)
         isFailOnNoMatchingTests = false
     }
+    finalizedBy(http3AllocationTest)
 }
