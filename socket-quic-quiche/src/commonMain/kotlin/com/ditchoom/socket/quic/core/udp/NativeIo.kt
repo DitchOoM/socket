@@ -28,6 +28,9 @@ internal class NativeIo(
 
     override val capability: BatchCapability get() = mode.load()
 
+    /** Whether sends go batched as probed, or one per call since the kernel refused the batched call. */
+    val sendCalls: SendCalls get() = sending.sendCalls
+
     /** The descriptor the poller watches; the loop reads it again after [reopen]. */
     fun descriptor(): Int = socket.cell.descriptor()
 
