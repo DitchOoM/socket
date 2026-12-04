@@ -645,9 +645,12 @@ private class CaptureReplay(
             is Fate.Unread -> fate.at - now <= RECEIVE_PASS
         }
 
-    /** quiche's timeout runs once, as the core's does: what it re-arms overdue fires after its probes are sent. */
+    /**
+     * quiche's timeout runs once, as the core's does: what it re-arms overdue fires after its probes are sent. A timer not
+     * yet due runs at the recorded firing: our endpoint's clock is brought forward to it.
+     */
     private fun fireOurTimer() {
-        if (timerAt(ours) > now + TIMER_PRECISION) pair.bringTimerForward(ours) else pair.runTimeout(ours)
+        if (timerAt(ours) > now) pair.bringTimerForward(ours) else pair.runTimeout(ours)
         writeWhenCaptured()
     }
 
@@ -816,8 +819,10 @@ private class CaptureReplay(
 
     /**
      * When our endpoint's next timer fires: when it falls due, or when the capture's host next ran a timer from then on;
-     * never on the capture when its host ran none from then on. A firing within [TIMER_PRECISION] before it is the one the
-     * capture's timer fired at, a hair before the replay's is due.
+     * never on the capture when its host ran none from then on. A firing still ahead within [TIMER_PRECISION] before it
+     * is the one the capture's timer fired at, a hair before the replay's is due, and the timer runs then: a datagram read
+     * between the two would otherwise reach our endpoint before its timer ran, not after (CI Windows: a handshake probe
+     * fired at 8.68 ms, due in the replay at 8.89 ms, the HANDSHAKE_DONE read at 8.82 ms between them).
      *
      * When the replay's timer falls due past the last recorded firing, it is brought forward to the next one still ahead:
      * the core records a firing only when quiche's own timer was due, so the capture's was due then. The replay's estimate of the path
@@ -834,7 +839,7 @@ private class CaptureReplay(
                 val next =
                     timers.firings.firstOrNull { it >= due - TIMER_PRECISION }
                         ?: return timers.firings.firstOrNull { it > now && due.isFinite() } ?: Duration.INFINITE
-                val fires = maxOf(due, next)
+                val fires = timers.firings.firstOrNull { it > now && it >= due - TIMER_PRECISION && it < due } ?: maxOf(due, next)
                 val missed = timers.firings.lastOrNull { it < due - TIMER_PRECISION }
                 if (due.isFinite() && missed != null && fires > due) timersThatMissed += TimerMissed(due, missed, fires)
                 fires
