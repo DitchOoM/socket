@@ -254,6 +254,10 @@ abstract interface com.ditchoom.socket.quic/QuicStreamReceiver { // com.ditchoom
     abstract fun onEnd(com.ditchoom.socket.quic/ScopedRead.End) // com.ditchoom.socket.quic/QuicStreamReceiver.onEnd|onEnd(com.ditchoom.socket.quic.ScopedRead.End){}[0]
 }
 
+abstract interface com.ditchoom.socket.quic/RangeWriter : com.ditchoom.buffer/WriteBuffer { // com.ditchoom.socket.quic/RangeWriter|null[0]
+    abstract fun writeRange(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int) // com.ditchoom.socket.quic/RangeWriter.writeRange|writeRange(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]
+}
+
 sealed interface <#A: out kotlin/Any?> com.ditchoom.socket.quic/DatagramReceive { // com.ditchoom.socket.quic/DatagramReceive|null[0]
     sealed interface NotReceived : com.ditchoom.socket.quic/DatagramReceive<kotlin/Nothing> { // com.ditchoom.socket.quic/DatagramReceive.NotReceived|null[0]
         sealed interface Unavailable : com.ditchoom.socket.quic/DatagramReceive.NotReceived { // com.ditchoom.socket.quic/DatagramReceive.NotReceived.Unavailable|null[0]

@@ -3471,6 +3471,64 @@ public final class com/ditchoom/socket/quic/QuicWriteTarget$Stream : com/ditchoo
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract interface class com/ditchoom/socket/quic/RangeWriter : com/ditchoom/buffer/WriteBuffer {
+	public abstract fun writeRange (Lcom/ditchoom/buffer/ReadBuffer;II)V
+}
+
+public final class com/ditchoom/socket/quic/RangeWriter$DefaultImpls {
+	public static fun fill (Lcom/ditchoom/socket/quic/RangeWriter;B)Lcom/ditchoom/buffer/WriteBuffer;
+	public static fun fill (Lcom/ditchoom/socket/quic/RangeWriter;I)Lcom/ditchoom/buffer/WriteBuffer;
+	public static fun fill (Lcom/ditchoom/socket/quic/RangeWriter;J)Lcom/ditchoom/buffer/WriteBuffer;
+	public static fun fill (Lcom/ditchoom/socket/quic/RangeWriter;S)Lcom/ditchoom/buffer/WriteBuffer;
+	public static fun hasRemaining (Lcom/ditchoom/socket/quic/RangeWriter;)Z
+	public static fun remaining (Lcom/ditchoom/socket/quic/RangeWriter;)I
+	public static fun set (Lcom/ditchoom/socket/quic/RangeWriter;ID)Lcom/ditchoom/buffer/WriteBuffer;
+	public static fun set (Lcom/ditchoom/socket/quic/RangeWriter;IF)Lcom/ditchoom/buffer/WriteBuffer;
+	public static fun set (Lcom/ditchoom/socket/quic/RangeWriter;II)Lcom/ditchoom/buffer/WriteBuffer;
+	public static fun set (Lcom/ditchoom/socket/quic/RangeWriter;IJ)Lcom/ditchoom/buffer/WriteBuffer;
+	public static fun set (Lcom/ditchoom/socket/quic/RangeWriter;IS)Lcom/ditchoom/buffer/WriteBuffer;
+	public static fun set-2TYgG_w (Lcom/ditchoom/socket/quic/RangeWriter;IJ)Lcom/ditchoom/buffer/WriteBuffer;
+	public static fun set-EK-6454 (Lcom/ditchoom/socket/quic/RangeWriter;IB)Lcom/ditchoom/buffer/WriteBuffer;
+	public static fun set-Qn1smSk (Lcom/ditchoom/socket/quic/RangeWriter;II)Lcom/ditchoom/buffer/WriteBuffer;
+	public static fun set-i8woANY (Lcom/ditchoom/socket/quic/RangeWriter;IS)Lcom/ditchoom/buffer/WriteBuffer;
+	public static fun setIndexNumberAndByteSize (Lcom/ditchoom/socket/quic/RangeWriter;IJI)Lcom/ditchoom/buffer/WriteBuffer;
+	public static fun write (Lcom/ditchoom/socket/quic/RangeWriter;B)Lcom/ditchoom/buffer/WriteBuffer;
+	public static fun write (Lcom/ditchoom/socket/quic/RangeWriter;D)Lcom/ditchoom/buffer/WriteBuffer;
+	public static fun write (Lcom/ditchoom/socket/quic/RangeWriter;F)Lcom/ditchoom/buffer/WriteBuffer;
+	public static fun write (Lcom/ditchoom/socket/quic/RangeWriter;I)Lcom/ditchoom/buffer/WriteBuffer;
+	public static fun write (Lcom/ditchoom/socket/quic/RangeWriter;J)Lcom/ditchoom/buffer/WriteBuffer;
+	public static fun write (Lcom/ditchoom/socket/quic/RangeWriter;S)Lcom/ditchoom/buffer/WriteBuffer;
+	public static fun write (Lcom/ditchoom/socket/quic/RangeWriter;[B)Lcom/ditchoom/buffer/WriteBuffer;
+	public static fun write (Lcom/ditchoom/socket/quic/RangeWriter;[BII)Lcom/ditchoom/buffer/WriteBuffer;
+	public static fun write-7apg3OU (Lcom/ditchoom/socket/quic/RangeWriter;B)Lcom/ditchoom/buffer/WriteBuffer;
+	public static fun write-VKZWuLQ (Lcom/ditchoom/socket/quic/RangeWriter;J)Lcom/ditchoom/buffer/WriteBuffer;
+	public static fun write-WZ4Q5Ns (Lcom/ditchoom/socket/quic/RangeWriter;I)Lcom/ditchoom/buffer/WriteBuffer;
+	public static fun write-xj2QHRw (Lcom/ditchoom/socket/quic/RangeWriter;S)Lcom/ditchoom/buffer/WriteBuffer;
+	public static fun writeBytes (Lcom/ditchoom/socket/quic/RangeWriter;[B)Lcom/ditchoom/buffer/WriteBuffer;
+	public static fun writeDouble (Lcom/ditchoom/socket/quic/RangeWriter;D)Lcom/ditchoom/buffer/WriteBuffer;
+	public static fun writeDoubles (Lcom/ditchoom/socket/quic/RangeWriter;[D)Lcom/ditchoom/buffer/WriteBuffer;
+	public static fun writeDoubles (Lcom/ditchoom/socket/quic/RangeWriter;[DII)Lcom/ditchoom/buffer/WriteBuffer;
+	public static fun writeFloat (Lcom/ditchoom/socket/quic/RangeWriter;F)Lcom/ditchoom/buffer/WriteBuffer;
+	public static fun writeFloats (Lcom/ditchoom/socket/quic/RangeWriter;[F)Lcom/ditchoom/buffer/WriteBuffer;
+	public static fun writeFloats (Lcom/ditchoom/socket/quic/RangeWriter;[FII)Lcom/ditchoom/buffer/WriteBuffer;
+	public static fun writeInt (Lcom/ditchoom/socket/quic/RangeWriter;I)Lcom/ditchoom/buffer/WriteBuffer;
+	public static fun writeInts (Lcom/ditchoom/socket/quic/RangeWriter;[I)Lcom/ditchoom/buffer/WriteBuffer;
+	public static fun writeInts (Lcom/ditchoom/socket/quic/RangeWriter;[III)Lcom/ditchoom/buffer/WriteBuffer;
+	public static fun writeLong (Lcom/ditchoom/socket/quic/RangeWriter;J)Lcom/ditchoom/buffer/WriteBuffer;
+	public static fun writeLongs (Lcom/ditchoom/socket/quic/RangeWriter;[J)Lcom/ditchoom/buffer/WriteBuffer;
+	public static fun writeLongs (Lcom/ditchoom/socket/quic/RangeWriter;[JII)Lcom/ditchoom/buffer/WriteBuffer;
+	public static fun writeNumberOfByteSize (Lcom/ditchoom/socket/quic/RangeWriter;JI)Lcom/ditchoom/buffer/WriteBuffer;
+	public static fun writeShort (Lcom/ditchoom/socket/quic/RangeWriter;S)Lcom/ditchoom/buffer/WriteBuffer;
+	public static fun writeShorts (Lcom/ditchoom/socket/quic/RangeWriter;[S)Lcom/ditchoom/buffer/WriteBuffer;
+	public static fun writeShorts (Lcom/ditchoom/socket/quic/RangeWriter;[SII)Lcom/ditchoom/buffer/WriteBuffer;
+	public static fun writeText (Lcom/ditchoom/socket/quic/RangeWriter;Ljava/lang/CharSequence;Lcom/ditchoom/buffer/TextPolicy;)Ljava/lang/Object;
+	public static fun writeUByte-7apg3OU (Lcom/ditchoom/socket/quic/RangeWriter;B)Lcom/ditchoom/buffer/WriteBuffer;
+	public static fun writeUInt-WZ4Q5Ns (Lcom/ditchoom/socket/quic/RangeWriter;I)Lcom/ditchoom/buffer/WriteBuffer;
+	public static fun writeULong-VKZWuLQ (Lcom/ditchoom/socket/quic/RangeWriter;J)Lcom/ditchoom/buffer/WriteBuffer;
+	public static fun writeUShort-xj2QHRw (Lcom/ditchoom/socket/quic/RangeWriter;S)Lcom/ditchoom/buffer/WriteBuffer;
+	public static fun writeUtf8 (Lcom/ditchoom/socket/quic/RangeWriter;Ljava/lang/CharSequence;)Lcom/ditchoom/buffer/WriteBuffer;
+}
+
 public final class com/ditchoom/socket/quic/ReadAtLeast {
 	public static final field Companion Lcom/ditchoom/socket/quic/ReadAtLeast$Companion;
 	public static final field MAX_BYTES I

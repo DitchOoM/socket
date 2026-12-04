@@ -16,6 +16,7 @@ import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicSendStream
 import com.ditchoom.socket.quic.QuicStreamId
+import com.ditchoom.socket.quic.RangeWriter
 import com.ditchoom.socket.quic.SendEnd
 import com.ditchoom.socket.quic.StreamSend
 import com.ditchoom.socket.quic.StreamWrite
@@ -35,11 +36,11 @@ class Http3WriteAllocationTest {
     fun aBodyChunkIsSentWithABoundedAllocation() = measured(Through.Addressed, MAX_BYTES_PER_CHUNK)
 
     /**
-     * The core encodes through a writer with no address of its own, so a body in native memory is copied through a view
-     * of it: one view per DATA frame (at most 16 KiB), the only allocation that adds.
+     * The core encodes through a writer with no address of its own, which copies a range of the body by the body's
+     * address ([RangeWriter]): a body in native memory costs no view of it, as with the stream's memory itself.
      */
     @Test
-    fun aBodyChunkSentThroughAWriterWithNoAddressAddsOneViewOfIt() = measured(Through.NoAddress, MAX_BYTES_PER_CHUNK + MAX_VIEW_BYTES)
+    fun aBodyChunkSentThroughAWriterWithNoAddressCostsNoViewOfIt() = measured(Through.NoAddress, MAX_BYTES_PER_CHUNK)
 
     private fun measured(
         through: Through,
@@ -130,10 +131,10 @@ class Http3WriteAllocationTest {
         override fun tryFinish(): StreamSend = throw UnsupportedOperationException("HTTP/3 sends")
     }
 
-    /** Writes into [into] through no address of its own, as the core's value writer does. */
+    /** Writes into [into] through no address of its own, and copies a range in place, as the core's value writer does. */
     private class NoAddressWriter(
         private val into: PlatformBuffer,
-    ) : WriteBuffer {
+    ) : RangeWriter {
         override val byteOrder: ByteOrder get() = into.byteOrder
 
         override fun position(): Int = into.position()
@@ -173,6 +174,14 @@ class Http3WriteAllocationTest {
         ): WriteBuffer = apply { into.writeString(text, charset) }
 
         override fun write(buffer: ReadBuffer) = into.write(buffer)
+
+        override fun writeRange(
+            source: ReadBuffer,
+            from: Int,
+            length: Int,
+        ) {
+            for (i in 0 until length) into.writeByte(source[from + i])
+        }
     }
 
     private companion object {
@@ -185,8 +194,5 @@ class Http3WriteAllocationTest {
         // a frame object and a staged copy per chunk). A staged copy of the chunk, or a frame object per chunk, fails it.
         const val MAX_BYTES_PER_CHUNK = 100.0
 
-        // A view of the body and what the copy through it costs on JVM: 272 measured. Gone once the core's writer has an
-        // address or a ranged bulk write.
-        const val MAX_VIEW_BYTES = 300.0
     }
 }
