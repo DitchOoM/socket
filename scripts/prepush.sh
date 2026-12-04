@@ -15,7 +15,7 @@
 #
 # Linux box (mirrors build-linux.yaml / android_integration.yaml):
 #   checks     checks-tests: JVM on JDK 25, lincheck, JS, Wasm, Android unit, linuxX64 K/N, ktlint
-#   jni ffm jdk17 jdk25-ffm   quiche-jvm legs, one after another (see lane_after)   jdk21   jvm-jdk21
+#   jni ffm jdk17 jdk25-ffm   quiche-jvm legs: jni whole and alone, then the rest as subsets (lane_after)   jdk21   jvm-jdk21
 #   android    the emulator lane on API 36 (x86_64, KVM)
 # This Mac (mirrors build-apple.yaml):
 #   mac-jni mac-ffm   jvm-tests legs      mac-kn   integration-macos-arm64 (every macosArm64 test.kexe)
@@ -98,9 +98,11 @@ lane_command() {
         ":socket-udp:jvmTest :socket-udp:lincheckTest :socket-udp:testDebugUnitTest :socket-udp:jsNodeTest :socket-udp:linuxX64Test :socket-udp:ktlintCheck" \
         "-PjvmTestLauncher=25 --no-configuration-cache" ;;
     jni) echo "./gradlew :socket-quic-quiche:jvmTest -PlinuxTargets=false --continue --no-configuration-cache" ;;
-    ffm) echo "./gradlew :socket-quic-quiche:jvmTest -PquicheJvmBackend=ffm -PlinuxTargets=false --continue --no-configuration-cache" ;;
-    jdk17) echo "./gradlew :socket-quic-quiche:jvmTest -PjvmTestLauncher=17 -PlinuxTargets=false --continue --no-configuration-cache" ;;
-    jdk25-ffm) echo "./gradlew :socket-quic-quiche:jvmTest -PquicheJvmBackend=ffm -PjvmTestLauncher=25 -PlinuxTargets=false --continue --no-configuration-cache" ;;
+    # qnetSelftest tests the C datagram layer, the same for every JVM leg: jni runs it once. Its GRO case
+    # is load-timing on a box whose 127.0.0.1 is a virtual NIC, and a red there would skip a leg's tests.
+    ffm) echo "./gradlew $SUBSET_ARGS :socket-quic-quiche:jvmTest -x :socket-quic-quiche:qnetSelftest -PquicheJvmBackend=ffm -PlinuxTargets=false --continue --no-configuration-cache" ;;
+    jdk17) echo "./gradlew $SUBSET_ARGS :socket-quic-quiche:jvmTest -x :socket-quic-quiche:qnetSelftest -PjvmTestLauncher=17 -PlinuxTargets=false --continue --no-configuration-cache" ;;
+    jdk25-ffm) echo "./gradlew $SUBSET_ARGS :socket-quic-quiche:jvmTest -x :socket-quic-quiche:qnetSelftest -PquicheJvmBackend=ffm -PjvmTestLauncher=25 -PlinuxTargets=false --continue --no-configuration-cache" ;;
     jdk21) # build-linux.yaml jvm-jdk21
       echo "./gradlew :jvmTest :network-monitor:jvmTest :socket-quic:jvmTest :socket-trace:jvmTest :socket-testkit:jvmTest" \
         ":socket-testsuite:jvmTest :socket-http3:jvmTest :socket-webtransport:jvmTest :socket-udp:jvmTest" \
@@ -130,9 +132,13 @@ lane_workers() { case "$1" in checks|mac-kn) echo 8 ;; ios-sim) echo 1 ;; *) ech
 # ── the lane engine (both machines) ──────────────────────────────────────────────────────────────
 # run_lanes <root> <out> <lanes...>: each lane runs `lane_command` in <root>/wt/<lane> in its own
 # process group; a lane silent for STALL_SECONDS is dumped and stopped. Appends to <out>/summary.tsv.
-# The quiche JVM legs run one after another on the Linux box: side by side they starve each other
-# and the 1024-connection and GRO tests fail on load alone. A lane named here waits for that one.
-lane_after() { case "$1" in ffm) echo jni ;; jdk17) echo ffm ;; jdk25-ffm) echo jdk17 ;; *) echo "" ;; esac; }
+# jni runs the whole quiche JVM suite alone on the Linux box: beside another full leg its 1024-connection
+# tests failed on load alone. The other legs wait for it, then run together without SUBSET_SKIPPED.
+lane_after() { case "$1" in ffm | jdk17 | jdk25-ffm) echo jni ;; *) echo "" ;; esac; }
+
+# The non-jni legs skip these: server, timeout and scale logic above the native boundary, the same on
+# every backend and JDK, which jni has just run. 307 of the suite's 680 s on alpha02 (e0cad30cd).
+SUBSET_SKIPPED="*.CoreServerAdmissionTests,*.QuicIdleTimeoutTests,*.CoreServerSlowHostHerdTests,*.SharedClientLoopTests,*.CoreServerEchoTests"
 
 start_lane() { # <root> <out> <lane>: starts it in a session of its own; its pid goes to STARTED_PID
   local root="$1" out="$2" lane="$3" wrap=()
@@ -330,6 +336,17 @@ linux_side() { # <rdir> <sha> <tree> <phase: cheap|lanes> <lanes csv> <load poli
     -Porg.gradle.java.installations.fromEnv=JAVA_HOME_17_X64,JAVA_HOME_21_X64,JAVA_HOME_25_X64
     -Pkotlin.compiler.execution.strategy=in-process "-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=4g" --no-daemon --console=plain)
   export PREPUSH_SELF="$R/prepush.sh" PREPUSH_ROOT="$R"
+  cat > "$R/subset.init.gradle" <<'GRADLE'
+allprojects {
+  tasks.withType(Test).configureEach { t ->
+    if (t.path == ':socket-quic-quiche:jvmTest') {
+      System.getenv('PREPUSH_SUBSET_SKIPPED').split(',').each { t.filter.excludeTestsMatching(it) }
+    }
+  }
+}
+GRADLE
+  export PREPUSH_SUBSET_SKIPPED="$SUBSET_SKIPPED"
+  SUBSET_ARGS="--init-script $R/subset.init.gradle"
 
   if [ "$phase" = cheap ]; then
     linux_cheap "$out"
