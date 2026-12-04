@@ -560,6 +560,8 @@ val http3AllocationTest by tasks.registering(org.gradle.api.tasks.testing.Test::
         },
     )
     doFirst { environment(jvmTestTask.get().environment) }
+    // Assertions turn on coroutine debug mode, which names each coroutine's thread per step: not the production path.
+    systemProperty("kotlinx.coroutines.debug", "off")
     filter { includeTestsMatching(http3AllocationGates) }
     testLogging {
         events("passed", "skipped", "failed")
