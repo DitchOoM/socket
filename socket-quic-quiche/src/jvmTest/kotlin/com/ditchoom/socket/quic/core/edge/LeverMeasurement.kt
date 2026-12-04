@@ -1,5 +1,7 @@
 package com.ditchoom.socket.quic.core.edge
 
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
@@ -36,6 +38,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.test.AfterTest
@@ -69,7 +72,10 @@ class LeverMeasurement {
     private val loops = ArrayList<LoopSet>()
 
     @AfterTest
-    fun closeLoops() = loops.forEach { it.close() }
+    fun closeLoops() {
+        loops.forEach { it.close() }
+        generateSequence { chunks.poll() }.forEach { it.freeIfNeeded() }
+    }
 
     private enum class Lever { Fanout, Receive, Loops, Payload, Setup }
 
@@ -224,7 +230,8 @@ class LeverMeasurement {
                     }
                 Role.Client -> {
                     val host = MeasureKit.env("MEASURE_HOST") ?: fail("MEASURE_HOST is the server's address")
-                    measure(report, specs.associateWith { basePort + specs.indexOf(it) }, host)
+                    val served = specs.withIndex().filter { (_, spec) -> honoured(spec, report) }
+                    measure(report, served.associate { (index, spec) -> spec to basePort + index }, host)
                 }
             }
         }
@@ -232,6 +239,19 @@ class LeverMeasurement {
     }
 
     private val stopped = CompletableDeferred<Unit>()
+
+    /** Whether the options of [spec] are honoured; a refusal is said, as that spec's baseline. */
+    private fun honoured(
+        spec: ServerSpec,
+        report: MeasureReport,
+    ): Boolean =
+        when (val verdict = verdictOn(optionsOf(spec.payload))) {
+            is OptionVerdict.Refused -> {
+                report.say("[lever] max UDP payload ${spec.payload} REFUSED: ${verdict.refusal}")
+                false
+            }
+            OptionVerdict.Honoured -> true
+        }
 
     /** Serves every spec the options honour, each on its own loop, then runs [body] with their ports. */
     private suspend fun withServers(
@@ -245,13 +265,7 @@ class LeverMeasurement {
             if (index == specs.size) return body(ports)
             val spec = specs[index]
             val options = optionsOf(spec.payload)
-            when (val verdict = verdictOn(options)) {
-                is OptionVerdict.Refused -> {
-                    report.say("[lever] server of max UDP payload ${spec.payload} REFUSED: ${verdict.refusal}")
-                    return from(index + 1)
-                }
-                OptionVerdict.Honoured -> Unit
-            }
+            if (!honoured(spec, report)) return from(index + 1)
             val bind =
                 when (role) {
                     Role.Server -> PathKey(6, basePort + index, 0L, 0L)
@@ -626,9 +640,7 @@ class LeverMeasurement {
         values: LongArray,
     ) {
         val buffer =
-            com.ditchoom.buffer.BufferFactory
-                .network()
-                .allocate(values.size * Long.SIZE_BYTES)
+            BufferFactory.network().allocate(values.size * Long.SIZE_BYTES)
         try {
             values.forEach { buffer.writeLong(it) }
             buffer.resetForRead()
@@ -643,12 +655,8 @@ class LeverMeasurement {
         send: QuicSendStream,
         bytes: Long,
     ) {
-        val chunk =
-            com.ditchoom.buffer.BufferFactory
-                .network()
-                .allocate(CHUNK)
+        val chunk = chunks.poll() ?: filledChunk()
         try {
-            repeat(CHUNK) { chunk.writeByte((it * 7 + 3).toByte()) }
             var left = bytes
             while (left > 0) {
                 val n = minOf(left, CHUNK.toLong()).toInt()
@@ -658,8 +666,17 @@ class LeverMeasurement {
                 left -= n
             }
         } finally {
-            chunk.freeIfNeeded()
+            chunks.add(chunk)
         }
+    }
+
+    /** Filled chunks a push takes and gives back: after the first round no push allocates or fills one. */
+    private val chunks = ConcurrentLinkedQueue<PlatformBuffer>()
+
+    private fun filledChunk(): PlatformBuffer {
+        val chunk = BufferFactory.network().allocate(CHUNK)
+        repeat(CHUNK / Long.SIZE_BYTES) { chunk.writeLong(it * 0x0101_0101_0101_0101L) }
+        return chunk
     }
 
     private suspend fun drain(
