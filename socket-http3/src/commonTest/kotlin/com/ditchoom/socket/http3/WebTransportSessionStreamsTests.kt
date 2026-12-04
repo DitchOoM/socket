@@ -17,6 +17,7 @@ import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.socket.http3.codec.WebTransportErrorCode
 import com.ditchoom.socket.http3.codec.WebTransportStreamCode
 import com.ditchoom.socket.http3.codec.WebTransportWire
+import com.ditchoom.socket.quic.NextFrame
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicFrameFailure
 import com.ditchoom.socket.quic.QuicReceiveStream
@@ -480,12 +481,12 @@ class WebTransportSessionStreamsTests {
 
         override fun readKept(bytes: ReadBuffer) = Unit
 
-        override suspend fun receiveNext(
-            decoder: Decoder<*>,
+        override suspend fun <T> receiveNext(
+            decoder: Decoder<T>,
             framing: FrameDetector,
             maxFrameBytes: Int,
             policy: ReadPolicy,
-        ): Any = throw UnsupportedOperationException()
+        ): NextFrame<T> = throw UnsupportedOperationException()
 
         override fun receiveDone() = Unit
 

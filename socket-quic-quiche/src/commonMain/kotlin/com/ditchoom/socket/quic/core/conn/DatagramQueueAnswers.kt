@@ -1,6 +1,9 @@
 package com.ditchoom.socket.quic.core.conn
 
 import com.ditchoom.socket.quic.core.life.ConnEnd
+import com.ditchoom.socket.quic.core.observe.OpKind
+import com.ditchoom.socket.quic.core.observe.OpOutcome
+import com.ditchoom.socket.quic.core.observe.OpPlace
 
 /** What [DatagramQueue.offer] did with a datagram; a closed queue answers with its [QueueLife.Closed]. */
 internal sealed interface Offered {
@@ -25,6 +28,36 @@ internal sealed interface Offered {
     class TooLarge(
         val needed: Int,
     ) : Offered
+}
+
+/**
+ * Who hears the length of each datagram an offer to a [DatagramQueue] queued, on the offering thread, once the offer
+ * left the queue and before it answers [Offered.Queued]: a length known only once a value is encoded leaves the queue
+ * here, with no object made for it.
+ */
+internal sealed interface Queuing {
+    /** Nobody: an offer whose length is not recorded. */
+    data object Unheard : Queuing
+
+    /** [conn]'s operation trail records the send with its length, and [conn] is handed the queue's feed if it must be. */
+    class Recorded(
+        val conn: Conn,
+    ) : Queuing
+}
+
+/** [queue] queued a datagram of [length] bytes: told to whoever hears it. */
+internal fun Queuing.queued(
+    queue: DatagramQueue,
+    length: Int,
+) = when (this) {
+    is Queuing.Unheard -> Unit
+    is Queuing.Recorded -> {
+        val mark = conn.ops.mark(OpKind.DatagramSend)
+        conn.ops.submitted(mark, 0L) {
+            if (queue.wantsFeed() == Feed.Hand) conn.placed(queue.feedWork, CallerPlace.HandToLoop) else OpPlace.Queued
+        }
+        conn.ops.completed(mark, 0L, OpOutcome.Sent, length.toLong())
+    }
 }
 
 /** Whether the queue takes datagrams, or was closed at the connection's close point with how it ended. */

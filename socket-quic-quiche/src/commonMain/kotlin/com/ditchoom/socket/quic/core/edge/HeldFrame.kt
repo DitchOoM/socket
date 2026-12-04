@@ -6,6 +6,7 @@ import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.codec.PeekResult
 import com.ditchoom.buffer.stream.StreamProcessor
+import com.ditchoom.socket.quic.FrameSlot
 import com.ditchoom.socket.quic.QuicFrameFailure
 import com.ditchoom.socket.quic.ScopedRead
 
@@ -55,31 +56,44 @@ internal fun heldFrame(
 }
 
 /**
- * Decodes the first [size] of [bytes] in place, shown to [decoder] up to the frame's end, and moves [bytes] past them.
- * Answers the value as [com.ditchoom.socket.quic.QuicReceiveStream.receiveNext] does: a value that could be mistaken for
- * why there was none ([ScopedRead.NoData], a [ScopedRead], or null) goes inside [ScopedRead.data]. What [decoder] throws
- * is a [QuicFrameFailure.Rejected] handed to [refused].
+ * Decodes the first [size] of [bytes] in place, shown to [decoder] up to the frame's end, moves [bytes] past them and
+ * answers the value. What [decoder] throws is a [QuicFrameFailure.Rejected] handed to [refused].
  */
-internal inline fun decodeHeld(
-    decoder: Decoder<*>,
+internal inline fun <T> decodeHeld(
+    decoder: Decoder<T>,
     bytes: ReadBuffer,
     size: Int,
     refused: (QuicFrameFailure) -> Nothing,
-): Any {
+): T {
     val start = bytes.position()
     val limit = bytes.limit()
     bytes.setLimit(start + size)
-    val value = userCode(failed = { rejected -> RefusedBy(rejected) }) { decoder.decode(bytes, DecodeContext.Empty) }
+    val value =
+        userCode(failed = { rejected ->
+            bytes.setLimit(limit)
+            bytes.position(start + size)
+            refused(QuicFrameFailure.Rejected(rejected))
+        }) { decoder.decode(bytes, DecodeContext.Empty) }
     bytes.setLimit(limit)
     bytes.position(start + size)
-    if (value is RefusedBy) refused(QuicFrameFailure.Rejected(value.rejection))
-    return if (value == null || value is ScopedRead.NoData || value is ScopedRead<*>) ScopedRead.data(value) else value
+    return value
 }
 
-/** What a decoder threw, kept apart from any value it decodes. */
-internal class RefusedBy(
-    val rejection: Exception,
-)
+/** Whether a stream's frame slot is made: a stream that never receives a frame makes none. */
+internal sealed interface FrameHolder {
+    data object Unmade : FrameHolder
+
+    class Made :
+        FrameSlot(),
+        FrameHolder
+}
+
+/** The stream's frame slot, made by [made] for its first frame. */
+internal inline fun FrameHolder.made(made: (FrameHolder.Made) -> Unit): FrameSlot =
+    when (this) {
+        is FrameHolder.Made -> this
+        is FrameHolder.Unmade -> FrameHolder.Made().also(made)
+    }
 
 /** What a receive answers when the stream gave no bytes: an end inside a frame of [held] bytes is a truncated frame. */
 internal fun frameless(

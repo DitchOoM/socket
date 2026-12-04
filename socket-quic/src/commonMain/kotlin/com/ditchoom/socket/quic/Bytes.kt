@@ -5,26 +5,24 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.UnsafeMemory
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.codec.EncodeContext
-import com.ditchoom.buffer.codec.Encoder
-import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.managedMemoryAccess
 import com.ditchoom.buffer.nativeMemoryAccess
 
 /**
  * Raw bytes as a value: a [ReadBuffer]'s remaining bytes, copied as they are. The source is read in place and never
- * moved, so one buffer may be sent by several callers at once. Its size is [WireSize.Exact].
+ * moved, so one buffer may be sent by several callers at once. Its size is stated, as [SizedEncoder.encodedBytes].
  */
-object Bytes : Encoder<ReadBuffer> {
+object Bytes : SizedEncoder<ReadBuffer> {
     override fun encode(
         buffer: WriteBuffer,
         value: ReadBuffer,
         context: EncodeContext,
     ) = buffer.writeUnmoved(value)
 
-    override fun wireSize(
+    override fun encodedBytes(
         value: ReadBuffer,
         context: EncodeContext,
-    ): WireSize = WireSize.Exact(value.remaining())
+    ): Int = value.remaining()
 
     override fun sizeHint(
         value: ReadBuffer,
@@ -43,14 +41,15 @@ fun QuicSendStream.trySend(
 ): StreamSend = trySend(bytes, Bytes, end)
 
 /**
- * Writes [source]'s remaining bytes at this buffer's position and moves only this buffer past them: by address when both
- * have one, from [source]'s heap array when it has one, else through a view of [source], which leaves [source]'s
+ * Writes [source]'s remaining bytes at this buffer's position and moves only this buffer past them: by the writer's own
+ * [RangeWriter.writeRange] when it has one, by address when both have one, from [source]'s heap array when it has one, else through a view of [source], which leaves [source]'s
  * position and limit as they were. A writer whose limit runs past its memory's [NativeMemoryAccess.nativeSize] (one that
  * counts what it cannot hold) is moved past bytes its memory cannot take without keeping them.
  */
 internal fun WriteBuffer.writeUnmoved(source: ReadBuffer) {
     val length = source.remaining()
     if (length == 0) return
+    if (this is RangeWriter) return writeRange(source, source.position(), length)
     val from = source.nativeMemoryAccess
     val to = nativeMemoryAccess
     val at = position()

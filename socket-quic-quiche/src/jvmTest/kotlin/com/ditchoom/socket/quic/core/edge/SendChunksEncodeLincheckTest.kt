@@ -237,7 +237,7 @@ abstract class SendChunksEncodeModel internal constructor(
     private fun wireOf(
         value: EncodeValue,
         stated: Boolean,
-    ): WireSize = if (stated) WireSize.Exact(value.bytes.size) else WireSize.BackPatch
+    ): Stated = if (stated) Stated.exact(value.bytes.size) else Stated.Unstated
 
     private companion object {
         const val SHIFT = 16

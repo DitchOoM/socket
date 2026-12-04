@@ -12,7 +12,6 @@ import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.http3.codec.CriticalStreamGuard
 import com.ditchoom.socket.http3.codec.CriticalStreamType
 import com.ditchoom.socket.http3.codec.DecoderStreamWrite
-import com.ditchoom.socket.http3.codec.Http3DataPiece
 import com.ditchoom.socket.http3.codec.Http3ErrorCode
 import com.ditchoom.socket.http3.codec.Http3Frame
 import com.ditchoom.socket.http3.codec.Http3FrameContext

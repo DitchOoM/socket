@@ -15,6 +15,7 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.http3.codec.Http3ErrorCode
+import com.ditchoom.socket.quic.NextFrame
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicCloseChoice
 import com.ditchoom.socket.quic.QuicConnection
@@ -168,12 +169,12 @@ internal class H3Stream private constructor(
      * held until [receiveDone], or the [ScopedRead.NoData] that says why there is none. A stream with no receiving
      * direction is finished.
      */
-    suspend fun receiveNext(
-        decoder: Decoder<*>,
+    suspend fun <T> receiveNext(
+        decoder: Decoder<T>,
         framing: FrameDetector,
         maxFrameBytes: Int,
         deadline: Duration,
-    ): Any =
+    ): NextFrame<T> =
         when (receiving) {
             is Receiving.From -> receiving.stream.receiveNext(decoder, framing, maxFrameBytes, readPolicyFor(deadline))
             Receiving.Absent -> ScopedRead.End.PeerFinished
@@ -220,7 +221,7 @@ internal class H3Stream private constructor(
      * failures. A read's ends leave the receiving direction, all but the connection's, which leaves the whole stream.
      * Inline, so a read made through it costs its caller nothing more.
      */
-    inline fun reading(read: () -> Any): Any {
+    inline fun <A : Any> reading(read: () -> A): A {
         val got =
             try {
                 read()

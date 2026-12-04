@@ -15,39 +15,38 @@ import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.http3.codec.QpackDecoderInstruction
 import com.ditchoom.socket.http3.codec.QpackEncoderInstruction
 import com.ditchoom.socket.quic.QuicFrameFailure
-import com.ditchoom.socket.quic.ScopedRead
 
 // What a receive makes of the bytes a test double holds, as the core's receive does: the doubles that stand for a QUIC
 // stream answer QuicReceiveStream.receiveNext with it.
 
 /** Where the bytes at a buffer's position stand against the next frame, as a receive finds it. */
-internal sealed interface HeldFrame {
-    /** The whole frame is held: [value] is what the decoder made of it, answered as the core answers it. */
-    class Whole(
-        val value: Any,
-    ) : HeldFrame
+internal sealed interface HeldFrame<out T> {
+    /** The whole frame is held: [value] is what the decoder made of it. */
+    class Whole<out T>(
+        val value: T,
+    ) : HeldFrame<T>
 
     /** Part of a frame is held: the next read waits for [need] bytes in one piece. */
     class Partial(
         val need: Int,
-    ) : HeldFrame
+    ) : HeldFrame<Nothing>
 
     /** The frame can never be read, as [failure] says. */
     class Refused(
         val failure: QuicFrameFailure,
-    ) : HeldFrame
+    ) : HeldFrame<Nothing>
 }
 
 /**
  * The frame at [bytes]' position as [framing] finds its end, never past [bound], decoded in place by [decoder] when it
  * is whole: [bytes] then moves past it. What [framing] or [decoder] throws refuses the frame.
  */
-internal fun frameAt(
+internal fun <T> frameAt(
     bytes: ReadBuffer,
-    decoder: Decoder<*>,
+    decoder: Decoder<T>,
     framing: FrameDetector,
     bound: Int,
-): HeldFrame {
+): HeldFrame<T> {
     val held = bytes.remaining()
     val peek =
         try {
@@ -68,11 +67,11 @@ internal fun frameAt(
     }
 }
 
-private fun decodedAt(
+private fun <T> decodedAt(
     bytes: ReadBuffer,
-    decoder: Decoder<*>,
+    decoder: Decoder<T>,
     size: Int,
-): HeldFrame {
+): HeldFrame<T> {
     val start = bytes.position()
     val limit = bytes.limit()
     bytes.setLimit(start + size)
@@ -86,7 +85,7 @@ private fun decodedAt(
         }
     bytes.setLimit(limit)
     bytes.position(start + size)
-    return HeldFrame.Whole(if (value == null || value is ScopedRead.NoData || value is ScopedRead<*>) ScopedRead.data(value) else value)
+    return HeldFrame.Whole(value)
 }
 
 /** The bytes from [bytes]' position as the [StreamProcessor] a [FrameDetector] peeks. */

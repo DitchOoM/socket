@@ -16,6 +16,7 @@ import com.ditchoom.socket.http3.codec.QpackEncoderInstruction
 import com.ditchoom.socket.http3.codec.QpackEncoderInstructionCodec
 import com.ditchoom.socket.http3.codec.QpackStream
 import com.ditchoom.socket.quic.QuicFrameFailure
+import com.ditchoom.socket.quic.ReceivedFrame
 import com.ditchoom.socket.quic.ScopedRead
 import kotlin.time.Duration
 
@@ -34,12 +35,12 @@ internal class QpackInstructionReader<T> private constructor(
     /** The next complete instruction, or null once the stream cleanly ends between instructions. */
     suspend fun next(timeout: Duration = Duration.INFINITE): T? {
         val got = stream.reading { stream.receiveNext(instructions, instructions, MAX_RECEIVED_FRAME_BYTES, timeout) }
-        if (got !is ScopedRead.NoData) {
-            stream.receiveDone()
-            @Suppress("UNCHECKED_CAST")
-            return got as T
-        }
         return when (got) {
+            is ReceivedFrame -> {
+                val value = got.value
+                stream.receiveDone()
+                value
+            }
             ScopedRead.End.PeerFinished -> null
             // A QPACK encoder/decoder stream is critical; the peer resetting it is fatal (§4.2).
             is ScopedRead.End.PeerReset -> throw Http3StreamException(Http3Violation.QpackStreamReset(got.code.value))
@@ -56,7 +57,8 @@ internal class QpackInstructionReader<T> private constructor(
             is QuicFrameFailure.Unsized -> Http3Violation.FrameOverReadBound(failure.capBytes, failure.capBytes.toInt())
             // The buffer layer's DecodeException, or a platform-specific buffer or decoding error, all from the wire.
             is QuicFrameFailure.Rejected -> Http3Violation.MalformedQpackInstruction(qpackStream, failure.rejection)
-            QuicFrameFailure.Unframed -> Http3Violation.MalformedQpackInstruction(qpackStream)
+            // HTTP/3's own bounds are within what a stream holds, so BoundOutOfRange is not met here.
+            QuicFrameFailure.Unframed, is QuicFrameFailure.BoundOutOfRange -> Http3Violation.MalformedQpackInstruction(qpackStream)
         }
 
     /** One direction's instructions: where each ends, and the owned value it decodes to. */

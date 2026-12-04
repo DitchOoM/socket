@@ -5,6 +5,7 @@ package com.ditchoom.socket.quic.core.edge
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.socket.quic.QuicStreamId
+import com.ditchoom.socket.quic.ReceivedFrame
 import com.ditchoom.socket.quic.ScopedRead
 import com.ditchoom.socket.quic.core.conn.CallerPlace
 import com.ditchoom.socket.quic.core.conn.ConnWork
@@ -71,6 +72,12 @@ internal class ReadInbox(
 
     /** Inside, once a receiver took the stream ([passOn]): how many bytes the buffer keeps for it. */
     fun keptCount(): Int = buffer.bytes.until - buffer.bytes.from
+
+    /** The caller's: the slot a receive holds its frames in, made for the stream's first frame. */
+    private var frames: FrameHolder = FrameHolder.Unmade
+
+    /** The caller's: [value], the frame a receive decoded, in the stream's one slot. */
+    fun <T> received(value: T): ReceivedFrame<T> = frames.made { frames = it }.holding(value)
 
     /** A receive's block has the frame in [bytes] until [frameDone]: see [ReadLend.holdsFrame]. */
     fun holdsFrame(bytes: ReadBuffer) = buffer.holdsFrame(bytes)

@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic.core.edge
 
+import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.socket.quic.QuicSendStream
 import com.ditchoom.socket.quic.StreamSend
 import com.ditchoom.socket.quic.core.loop.LoopSet
@@ -25,7 +26,13 @@ class StreamValueAllocationTests {
     fun closeLoops() = loops.close()
 
     @Test
-    fun aSmallValueThatJoinsTheOpenChunkAllocatesNothing() =
+    fun aSmallValueThatJoinsTheOpenChunkAllocatesNothing() = joining(Framed)
+
+    /** A size an encoder states as a plain Int is read without a box: the send still allocates nothing. */
+    @Test
+    fun aSmallValueWhoseSizeIsStatedAsAnIntAllocatesNothing() = joining(SizedFramed)
+
+    private fun joining(encoder: Encoder<String>) =
         recordedBlocking {
             withCoreServer(onConnection = { core ->
                 core.public().handleStreams { incoming ->
@@ -38,14 +45,16 @@ class StreamValueAllocationTests {
                 val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
                 val self = Thread.currentThread().id
                 val counter = Allocated { threads.getThreadAllocatedBytes(self) }
-                repeat(WARM_UP) { sent(send, value, counter) }
+                repeat(WARM_UP) { sent(send, value, encoder, counter) }
                 val rounds =
                     LongArray(ROUNDS) {
                         var allocated = 0L
-                        repeat(PER_ROUND) { allocated += sent(send, value, counter) }
+                        repeat(PER_ROUND) { allocated += sent(send, value, encoder, counter) }
                         allocated
                     }
-                println("[stream value send allocation] $PER_ROUND sends of $SMALL B: ${rounds.joinToString()} B")
+                println(
+                    "[stream value send allocation, ${encoder::class.simpleName}] $PER_ROUND sends of $SMALL B: ${rounds.joinToString()} B",
+                )
                 assertEquals(GATE, rounds.min(), "a value that joins the open chunk allocates nothing: ${rounds.joinToString()} B")
                 client.close()
             }
@@ -60,11 +69,12 @@ class StreamValueAllocationTests {
     private suspend fun sent(
         send: QuicSendStream,
         value: String,
+        encoder: Encoder<String>,
         counter: Allocated,
     ): Long {
         while (true) {
             val before = counter.now()
-            val sent = send.trySend(value, Framed)
+            val sent = send.trySend(value, encoder)
             val after = counter.now()
             when (sent) {
                 StreamSend.Sent -> return after - before

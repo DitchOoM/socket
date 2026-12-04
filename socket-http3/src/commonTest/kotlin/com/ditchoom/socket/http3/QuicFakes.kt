@@ -17,6 +17,8 @@ import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.http3.codec.Http3ErrorCode
 import com.ditchoom.socket.quic.DatagramReceive
 import com.ditchoom.socket.quic.DatagramSend
+import com.ditchoom.socket.quic.FrameSlot
+import com.ditchoom.socket.quic.NextFrame
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicCloseChoice
 import com.ditchoom.socket.quic.QuicCloseOutcome
@@ -232,13 +234,16 @@ internal class FakeReceive(
     /** The bytes a receive's frame is in, held until [receiveDone]. */
     private var framed: Kept = Kept.Nothing
 
+    /** What a receive answers its frames in, as the core's stream holds them. */
+    private val received = FrameSlot()
+
     /** As the core answers: a frame whole in the kept bytes, decoded in place, or why there is none. */
-    override suspend fun receiveNext(
-        decoder: Decoder<*>,
+    override suspend fun <T> receiveNext(
+        decoder: Decoder<T>,
         framing: FrameDetector,
         maxFrameBytes: Int,
         policy: ReadPolicy,
-    ): Any {
+    ): NextFrame<T> {
         var need = 1
         while (true) {
             val got = keptAtLeast(policy, need)
@@ -253,7 +258,7 @@ internal class FakeReceive(
                 ) {
                     ScopedRead.Broken(QuicFrameFailure.Truncated(held.toLong()))
                 } else {
-                    got
+                    got as ScopedRead.NoData
                 }
             }
             when (val frame = frameAt(got, decoder, framing, maxFrameBytes)) {
@@ -268,7 +273,7 @@ internal class FakeReceive(
                 }
                 is HeldFrame.Whole -> {
                     framed = Kept.Bytes(got)
-                    return frame.value
+                    return received.holding(frame.value)
                 }
             }
         }

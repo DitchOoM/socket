@@ -18,6 +18,7 @@ import com.ditchoom.socket.quic.QuicReceiveStream
 import com.ditchoom.socket.quic.QuicSendStream
 import com.ditchoom.socket.quic.QuicStreamClosedException
 import com.ditchoom.socket.quic.QuicStreamId
+import com.ditchoom.socket.quic.ReceivedFrame
 import com.ditchoom.socket.quic.ScopedRead
 import com.ditchoom.socket.quic.SendEnd
 import com.ditchoom.socket.quic.StreamSend
@@ -124,7 +125,7 @@ internal class WebTransportSendStream(
     ): WebTransportSend =
         trying(end) {
             headed(StreamSend.NotSent.SenderBusy, { it === StreamSend.Sent }, { quic.trySend(value, encoder, end) }) {
-                quic.trySend(value, HeaderFirst(it, encoder), end)
+                quic.trySend(value, headerFirst(it, encoder), end)
             }
         }
 
@@ -137,7 +138,7 @@ internal class WebTransportSendStream(
     ): WebTransportWrite =
         answer(end) {
             headed(StreamWrite.NotWritten.SenderBusy, { it === StreamWrite.Written }, { quic.send(value, encoder, end, policy) }) {
-                quic.send(value, HeaderFirst(it, encoder), end, policy)
+                quic.send(value, headerFirst(it, encoder), end, policy)
             }
         }
 
@@ -214,10 +215,10 @@ internal class WebTransportSendStream(
         end: SendEnd,
         policy: WritePolicy,
     ): StreamWrite {
-        val whole = quic.send(bytes, HeaderFirst(owed, Bytes), end, policy)
+        val whole = quic.send(bytes, SizedHeaderFirst(owed, Bytes), end, policy)
         if (whole !is StreamWrite.NotWritten.TooLarge) return whole
         val piece = whole.maxBytes - owed.bytes
-        val first = quic.send(bytes, HeaderFirst(owed, BytesPiece(piece)), SendEnd.More, policy)
+        val first = quic.send(bytes, SizedHeaderFirst(owed, BytesPiece(piece)), SendEnd.More, policy)
         if (first !== StreamWrite.Written) return first
         header.store(HeaderDue.Clear)
         // A view of the rest, so [bytes] stay where the caller left them.
@@ -369,17 +370,6 @@ internal class WebTransportReceiveStream(
     /** What [read] is inlined over: its block is done with [bytes]. */
     fun readDone(bytes: ReadBuffer) = quic.readDone(bytes)
 
-    /**
-     * What [receive] is inlined over, once the core answered [got] for the next frame: the [WebTransportRead.NoData] that
-     * says why there is none, or the frame's value, made [WebTransportRead.Kept] when it is itself a
-     * [WebTransportRead.NoData] or [WebTransportRead.Kept]. Not a suspend call, so a receive allocates no frame of its own.
-     */
-    fun frameOf(got: Any): Any? {
-        if (got is ScopedRead.NoData) return noData(got)
-        val value = if (got is ScopedRead<*>) got.fold({ it }, { it }) else got
-        return if (value is WebTransportRead.NoData || value is WebTransportRead.Kept) WebTransportRead.Kept(value) else value
-    }
-
     /** What [receive] is inlined over when the core refused a read of a stopped stream: the session's end, else [closed]. */
     fun closed(closed: QuicStreamClosedException): WebTransportRead.NoData =
         WebTransportRead.End.SessionEnded(live.session.endOr { throw closed })
@@ -448,16 +438,18 @@ internal suspend inline fun <T, R> WebTransportReceiveStream.receive(
     }
     val got =
         try {
-            frameOf(quic.receiveNext(decoder, framing, maxFrameBytes, policy))
+            quic.receiveNext(decoder, framing, maxFrameBytes, policy)
         } catch (stopped: QuicStreamClosedException) {
             return WebTransportRead.noData(closed(stopped))
         }
-    if (got is WebTransportRead.NoData) return WebTransportRead.noData(got)
-    try {
-        @Suppress("UNCHECKED_CAST")
-        return WebTransportRead.data(block((if (got is WebTransportRead.Kept) got.value else got) as T))
-    } finally {
-        receiveDone()
+    when (got) {
+        is ScopedRead.NoData -> return WebTransportRead.noData(noData(got))
+        is ReceivedFrame ->
+            try {
+                return WebTransportRead.data(block(got.value))
+            } finally {
+                receiveDone()
+            }
     }
 }
 

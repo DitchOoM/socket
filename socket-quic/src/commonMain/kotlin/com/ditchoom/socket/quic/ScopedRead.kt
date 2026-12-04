@@ -38,7 +38,7 @@ value class ScopedRead<out R>
         override fun toString(): String = fold({ "Data($it)" }, { it.toString() })
 
         /** Why a read gave its block no bytes. */
-        sealed interface NoData
+        sealed interface NoData : NextFrame<Nothing>
 
         /** The stream gives no more bytes. */
         sealed interface End : NoData {
@@ -111,6 +111,12 @@ sealed interface QuicFrameFailure {
 
     /** The decoder has no way to find a frame's end in a stream. */
     data object Unframed : QuicFrameFailure
+
+    /** The receive's bound, [boundBytes], is outside one to the [mostBytes] a stream holds for one frame. */
+    data class BoundOutOfRange(
+        val boundBytes: Long,
+        val mostBytes: Long,
+    ) : QuicFrameFailure
 
     /** The peer finished the stream with [heldBytes] of an incomplete frame. */
     data class Truncated(

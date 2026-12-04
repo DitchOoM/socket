@@ -21,6 +21,7 @@ import com.ditchoom.socket.http3.codec.headSize
 import com.ditchoom.socket.http3.codec.varIntAt
 import com.ditchoom.socket.quic.QuicFrameFailure
 import com.ditchoom.socket.quic.ReadAtLeast
+import com.ditchoom.socket.quic.ReceivedFrame
 import com.ditchoom.socket.quic.ScopedRead
 import kotlinx.coroutines.CancellationException
 import kotlin.time.Duration
@@ -74,7 +75,7 @@ internal class Http3StreamReader(
                                         continue
                                     }
                                     is ScopedRead.NoData -> notRead(got, timeout)
-                                    else -> received(got as FrameStart)
+                                    is ReceivedFrame -> received(got.value)
                                 }
                             }
                         }
@@ -137,9 +138,10 @@ internal class Http3StreamReader(
                         is ScopedRead.Broken -> fail(Http3StreamException(Http3Violation.VarIntTruncatedAtEnd))
                         is ScopedRead.End.ConnectionEnded -> drain(got, timeout)
                         is ScopedRead.NoData -> notRead(got, timeout)
-                        else -> {
+                        is ReceivedFrame -> {
+                            val value = got.value
                             stream.receiveDone()
-                            return got as Long
+                            return value
                         }
                     }
             }
@@ -451,7 +453,8 @@ private fun violationOf(failure: QuicFrameFailure): Http3Violation =
         is QuicFrameFailure.Rejected ->
             (failure.rejection as? Http3StreamException)?.violation
                 ?: Http3Violation.MalformedFrame(failure.rejection)
-        is QuicFrameFailure.Unsized, QuicFrameFailure.Unframed -> Http3Violation.MalformedFrame()
+        // HTTP/3's own bounds are within what a stream holds, so BoundOutOfRange is not met here.
+        is QuicFrameFailure.Unsized, QuicFrameFailure.Unframed, is QuicFrameFailure.BoundOutOfRange -> Http3Violation.MalformedFrame()
     }
 
 private fun Long.toTruncatedCount(): Int = coerceAtMost(Int.MAX_VALUE.toLong()).toInt()

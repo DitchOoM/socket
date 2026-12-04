@@ -21,6 +21,8 @@ import com.ditchoom.socket.http3.codec.Http3Setting
 import com.ditchoom.socket.http3.codec.Http3SettingId
 import com.ditchoom.socket.http3.codec.Http3StreamException
 import com.ditchoom.socket.http3.codec.Http3Violation
+import com.ditchoom.socket.quic.FrameSlot
+import com.ditchoom.socket.quic.NextFrame
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicError
@@ -248,6 +250,7 @@ class Http3InPlaceReadTests {
         private var kept: List<ReadBuffer> = emptyList()
         private var framed: List<ReadBuffer> = emptyList()
         private val end = ScopedRead.End.ConnectionEnded(QuicConnectionEnd.ByPeerTransport(QuicError.NoError))
+        private val received = FrameSlot()
         override val id = QuicStreamId(3)
         override val readPolicy: ReadPolicy = ReadPolicy.Bounded(15.seconds)
         override val origin: QuicStreamOrigin = QuicStreamOrigin.Confirmed
@@ -274,17 +277,17 @@ class Http3InPlaceReadTests {
         }
 
         // A frame in a piece is received; one cut across pieces is the end, the piece kept, as the core answers it.
-        override suspend fun receiveNext(
-            decoder: Decoder<*>,
+        override suspend fun <T> receiveNext(
+            decoder: Decoder<T>,
             framing: FrameDetector,
             maxFrameBytes: Int,
             policy: ReadPolicy,
-        ): Any {
+        ): NextFrame<T> {
             val next = readNextKeeping(policy, ReadAtLeast.Any) as? ReadBuffer ?: return end
             return when (val frame = frameAt(next, decoder, framing, maxFrameBytes)) {
                 is HeldFrame.Whole -> {
                     framed = listOf(next)
-                    frame.value
+                    received.holding(frame.value)
                 }
                 is HeldFrame.Partial -> {
                     kept = listOf(next)

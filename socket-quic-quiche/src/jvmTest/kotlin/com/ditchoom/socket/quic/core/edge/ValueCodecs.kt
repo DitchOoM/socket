@@ -10,6 +10,7 @@ import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.codec.PeekResult
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.stream.StreamProcessor
+import com.ditchoom.socket.quic.SizedEncoder
 
 /**
  * A string after its two-byte length. Its size is [WireSize.BackPatch]: the encoder writes a placeholder, the text, then
@@ -53,6 +54,38 @@ internal object Framed : Codec<String> {
         val text = value.encodeToByteArray()
         return byteArrayOf((text.size shr Byte.SIZE_BITS).toByte(), text.size.toByte()) + text
     }
+}
+
+/** [Framed]'s encoding of an ASCII value, its size stated as a plain Int: the text's length after its two-byte prefix. */
+internal object SizedFramed : SizedEncoder<String> {
+    override fun encode(
+        buffer: WriteBuffer,
+        value: String,
+        context: EncodeContext,
+    ) = Framed.encode(buffer, value, context)
+
+    override fun encodedBytes(
+        value: String,
+        context: EncodeContext,
+    ): Int = 2 + value.length
+}
+
+/** [size] bytes counting up from zero, their size stated as a plain Int. */
+internal class SizedFiller(
+    private val size: Int,
+) : SizedEncoder<Unit> {
+    override fun encode(
+        buffer: WriteBuffer,
+        value: Unit,
+        context: EncodeContext,
+    ) {
+        repeat(size) { buffer.writeByte(it.toByte()) }
+    }
+
+    override fun encodedBytes(
+        value: Unit,
+        context: EncodeContext,
+    ): Int = size
 }
 
 /** [size] bytes counting up from zero, as [wire] states its size. */

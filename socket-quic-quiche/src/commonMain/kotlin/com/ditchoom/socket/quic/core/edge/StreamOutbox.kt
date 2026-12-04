@@ -4,9 +4,7 @@ package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
-import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.quic.Bytes
 import com.ditchoom.socket.quic.QuicStreamId
@@ -121,11 +119,8 @@ internal class StreamOutbox(
         end: WriteEnd,
     ): Placed {
         if (encoder === Bytes && value is ReadBuffer) return placeBytes(value, end)
-        val stated = encoder.wireSize(value, EncodeContext.Empty)
-        when (stated) {
-            is WireSize.Exact -> if (stated.bytes > VALUE_MAX_BYTES) return Placed.TooLarge(stated.bytes)
-            is WireSize.BackPatch -> Unit
-        }
+        val stated = encoder.stated(value)
+        stated.fold({ bytes -> if (bytes > VALUE_MAX_BYTES) return Placed.TooLarge(bytes) }, {})
         when (val open = refusal(host)) {
             is Queued.Ended -> return open
             is SendOpen.Takes -> Unit

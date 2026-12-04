@@ -17,6 +17,7 @@ import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.QuicTlsConfig
 import com.ditchoom.socket.quic.SendEnd
+import com.ditchoom.socket.quic.SizedEncoder
 import com.ditchoom.socket.quic.StreamWrite
 import com.ditchoom.socket.quic.connectQuic
 import com.ditchoom.socket.quic.getOrElse
@@ -187,8 +188,8 @@ class WebTransportStreamAllocationTest {
     /** The one value sent, so no send allocates one. */
     private object Tick
 
-    /** A one-byte length, then [SIZE] - 1 bytes; it decodes to its size, a cached boxed Int. */
-    private object TickCodec : Codec<Any> {
+    /** A one-byte length, then [SIZE] - 1 bytes, its size stated as an Int; it decodes to its size, a cached boxed Int. */
+    private object TickCodec : Codec<Any>, SizedEncoder<Any> {
         const val SIZE = 16
 
         override fun encode(
@@ -200,8 +201,7 @@ class WebTransportStreamAllocationTest {
             repeat(SIZE - 1) { buffer.writeByte(it.toByte()) }
         }
 
-        // No stated size: the core boxes a stated WireSize.Exact on every send (16 B), its cost and not the stream's.
-        override fun sizeHint(
+        override fun encodedBytes(
             value: Any,
             context: EncodeContext,
         ): Int = SIZE

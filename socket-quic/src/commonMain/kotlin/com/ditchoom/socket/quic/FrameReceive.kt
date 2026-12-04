@@ -15,8 +15,9 @@ import com.ditchoom.buffer.flow.ReadPolicy
  * A frame over the bound, one whose size [framing] cannot tell within it, or one [decoder] or [framing] throws on is
  * [ScopedRead.Broken] with its [QuicFrameFailure], and the stream is stopped with its connection's
  * [QuicAbortCodes.brokenFrame]. A length the peer declares over [maxFrameBytes] is refused once its prefix arrives. A
- * stream the peer finished inside a frame is [ScopedRead.Broken] with [QuicFrameFailure.Truncated]. Every other end is
- * a [ScopedRead.End], a reset with its code.
+ * stream the peer finished inside a frame is [ScopedRead.Broken] with [QuicFrameFailure.Truncated]. A [maxFrameBytes]
+ * outside one to [QuicReceiveStream.MAX_FRAME_BYTES] is [ScopedRead.Broken] with [QuicFrameFailure.BoundOutOfRange],
+ * nothing read. Every other end is a [ScopedRead.End], a reset with its code.
  *
  * @throws QuicStreamClosedException after [QuicReceiveStream.stop].
  * @throws QuicStreamReadException with [QuicStreamReadError.ReadInProgress] for a read made while another is out.
@@ -28,13 +29,14 @@ suspend inline fun <T, R> QuicReceiveStream.receive(
     policy: ReadPolicy = readPolicy,
     block: (T) -> R,
 ): ScopedRead<R> {
-    val got = receiveNext(decoder, framing, maxFrameBytes, policy)
-    if (got is ScopedRead.NoData) return ScopedRead.noData(got)
-    try {
-        @Suppress("UNCHECKED_CAST")
-        return ScopedRead.data(block((if (got is ScopedRead<*>) got.fold({ it }, { it }) else got) as T))
-    } finally {
-        receiveDone()
+    when (val got = receiveNext(decoder, framing, maxFrameBytes, policy)) {
+        is ScopedRead.NoData -> return ScopedRead.noData(got)
+        is ReceivedFrame ->
+            try {
+                return ScopedRead.data(block(got.value))
+            } finally {
+                receiveDone()
+            }
     }
 }
 

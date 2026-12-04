@@ -6,7 +6,7 @@ import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.socket.http3.codec.VarIntCodec
-import com.ditchoom.socket.http3.codec.writeUnmoved
+import com.ditchoom.socket.quic.SizedEncoder
 
 // A stream this side opens in a session starts with its header (draft-ietf-webtrans-http3-17 §4.2, §4.3): the stream's
 // type or signal, then the session id. It is encoded in front of the stream's first value, in that value's one send.
@@ -40,6 +40,12 @@ internal sealed interface HeaderDue {
     data object Clear : Initial
 }
 
+/** [owed]'s header in front of the stream's first value, which [inner] encodes: its size stated as an Int when [inner]'s is. */
+internal fun <T> headerFirst(
+    owed: HeaderDue.Owed,
+    inner: Encoder<T>,
+): Encoder<T> = if (inner is SizedEncoder<T>) SizedHeaderFirst(owed, inner) else HeaderFirst(owed, inner)
+
 /** [owed]'s header, then [inner]'s encoding of the value: the stream's first value with the header in front. */
 internal class HeaderFirst<T>(
     private val owed: HeaderDue.Owed,
@@ -69,32 +75,52 @@ internal class HeaderFirst<T>(
     ): Int = owed.bytes + inner.sizeHint(value, context)
 }
 
+/** [HeaderFirst] over an [inner] that states its size as an Int, as this does. */
+internal class SizedHeaderFirst<T>(
+    private val owed: HeaderDue.Owed,
+    private val inner: SizedEncoder<T>,
+) : SizedEncoder<T> {
+    override fun encode(
+        buffer: WriteBuffer,
+        value: T,
+        context: EncodeContext,
+    ) {
+        owed.encode(buffer, context)
+        inner.encode(buffer, value, context)
+    }
+
+    override fun encodedBytes(
+        value: T,
+        context: EncodeContext,
+    ): Int = owed.bytes + inner.encodedBytes(value, context)
+}
+
 /** The header alone: what finishing a stream that never sent a value sends, with its FIN. */
-internal object HeaderOnly : Encoder<HeaderDue.Owed> {
+internal object HeaderOnly : SizedEncoder<HeaderDue.Owed> {
     override fun encode(
         buffer: WriteBuffer,
         value: HeaderDue.Owed,
         context: EncodeContext,
     ) = value.encode(buffer, context)
 
-    override fun wireSize(
+    override fun encodedBytes(
         value: HeaderDue.Owed,
         context: EncodeContext,
-    ): WireSize = WireSize.Exact(value.bytes)
+    ): Int = value.bytes
 }
 
 /** The first [length] of a buffer's remaining bytes, read in place and never moved. */
 internal class BytesPiece(
     private val length: Int,
-) : Encoder<ReadBuffer> {
+) : SizedEncoder<ReadBuffer> {
     override fun encode(
         buffer: WriteBuffer,
         value: ReadBuffer,
         context: EncodeContext,
     ) = buffer.writeUnmoved(value, value.position(), length)
 
-    override fun wireSize(
+    override fun encodedBytes(
         value: ReadBuffer,
         context: EncodeContext,
-    ): WireSize = WireSize.Exact(length)
+    ): Int = length
 }

@@ -101,12 +101,12 @@ class ScopedReadTests {
 
         override fun readKept(bytes: ReadBuffer) = readDone(bytes)
 
-        override suspend fun receiveNext(
-            decoder: Decoder<*>,
+        override suspend fun <T> receiveNext(
+            decoder: Decoder<T>,
             framing: FrameDetector,
             maxFrameBytes: Int,
             policy: ReadPolicy,
-        ): Any = throw UnsupportedOperationException()
+        ): NextFrame<T> = throw UnsupportedOperationException()
 
         override fun receiveDone() = Unit
 

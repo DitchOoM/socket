@@ -102,7 +102,9 @@ internal class ConnectStreamReader(
                     // The peer's FIN inside a frame's head.
                     is QuicFrameFailure.Truncated ->
                         violated(WebTransportViolation.Framing(Http3Violation.FrameTruncatedAtEnd(failure.heldBytes.toInt())))
-                    is QuicFrameFailure.Oversized, is QuicFrameFailure.Unsized, is QuicFrameFailure.Rejected, QuicFrameFailure.Unframed ->
+                    is QuicFrameFailure.Oversized, is QuicFrameFailure.Unsized, is QuicFrameFailure.Rejected, QuicFrameFailure.Unframed,
+                    is QuicFrameFailure.BoundOutOfRange,
+                    ->
                         violated(WebTransportViolation.Framing(Http3Violation.MalformedFrame()))
                 }
             // A read under ReadPolicy.UntilClosed never passes its deadline; were one to, the stream's framing is broken.
