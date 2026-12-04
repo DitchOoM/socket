@@ -20,11 +20,11 @@ sealed interface QuicIncomingStream {
 /**
  * The sending direction of a stream. Every call suspends, never blocks a thread, and is safe from a main thread.
  *
- * A write that is not [StreamWrite.Written] ends this direction: every later [write], [writeAndFinish] and [finish]
- * answers the same [StreamWrite.NotWritten] at once. So a sender may write without looking and read [finish]'s answer.
+ * A write that is not [StreamWrite.Written] ends this direction: every later [write], [send] and [finish] answers the
+ * same [StreamWrite.NotWritten] at once. So a sender may write without looking and read [finish]'s answer.
  * [StreamWrite.NotWritten.SenderBusy] and [StreamWrite.NotWritten.TooLarge] are the exceptions: they end nothing.
  *
- * A stream has one sender at a time. [write], [writeAndFinish], [finish], [trySend], [tryFinish], [send],
+ * A stream has one sender at a time. [write], [finish], [trySend], [tryFinish], [send],
  * [sendAndFinish] and [StreamSend.NotSent.WindowFull.awaitRoom] each hold it from call to return, a write that waits for
  * room included; one made while another holds it does not wait: it queues nothing and answers
  * [StreamWrite.NotWritten.SenderBusy], [StreamSend.NotSent.SenderBusy], or [LentSend.NotSent] with
@@ -38,10 +38,11 @@ interface QuicSendStream {
     val writePolicy: WritePolicy
 
     /**
-     * Writes every remaining byte of [bytes], suspending while the stream's send queue has no room: [trySend] in a loop
-     * with [StreamSend.NotSent.WindowFull.awaitRoom]. The queue holds a copy, so [bytes] may be any memory, and it stays
-     * the caller's. With [SendEnd.Finish] our FIN follows the last of them, as [writeAndFinish] sends it. After [finish],
-     * [writeAndFinish] or [reset] it answers [StreamWrite.NotWritten.Finished].
+     * Writes every remaining byte of [bytes], taken in pieces as the stream's send queue makes room, suspending while it
+     * has none. [bytes] are read in place and never moved: their position and limit stay as the caller left them, and
+     * the queue holds a copy, so they may be any memory and stay the caller's. A deadline that passes reports the bytes
+     * taken. With [SendEnd.Finish] our FIN follows the last of them, in their packet when they fit one, and the write
+     * answers once quiche took it. After [finish] or [reset] it answers [StreamWrite.NotWritten.Finished].
      */
     suspend fun write(
         bytes: ReadBuffer,
@@ -75,15 +76,6 @@ interface QuicSendStream {
     ): StreamWrite
 
     /**
-     * [write], then [finish], with the stream's end carried by the last bytes: a message that fits one packet leaves in
-     * one.
-     */
-    suspend fun writeAndFinish(
-        buffer: ReadBuffer,
-        policy: WritePolicy = writePolicy,
-    ): StreamWrite
-
-    /**
      * Ends this direction: the peer reads everything written, then the end. Answers [StreamWrite.Written] when every
      * write before it was, and the failure that ended this direction otherwise. Finishing twice answers the same.
      */
@@ -92,23 +84,8 @@ interface QuicSendStream {
     /** Abandons this direction with [code] (RESET_STREAM): the peer may never read what was written. Once only. */
     fun reset(code: QuicAppErrorCode)
 
-    /**
-     * Queues as much of [bytes] as the stream's send queue has room for, and returns at once: never suspends, never
-     * blocks, and is safe from any thread, a [QuicStreamReceiver]'s callback included. [bytes] moves past what was taken
-     * and stays the caller's; the queue holds a copy. [write] is this in a loop with [StreamSend.NotSent.WindowFull.awaitRoom].
-     * Made while another call sends on this stream, it takes nothing and answers [StreamSend.NotSent.SenderBusy].
-     */
-    fun trySend(bytes: ReadBuffer): StreamSend
-
     /** Queues our FIN after the bytes queued before it, and returns at once, as [trySend] does. */
     fun tryFinish(): StreamSend
-
-    /**
-     * [trySend] of the stream's [lastBytes] with our FIN: when all of them fit, the FIN is queued in the same step, so it
-     * leaves with them, in their packet. When only some fit, the FIN is not queued: the answer is
-     * [StreamSend.NotSent.WindowFull] and the call is made again with the rest. [writeAndFinish] is this in a loop.
-     */
-    fun tryFinish(lastBytes: ReadBuffer): StreamSend
 
     /**
      * A buffer of at least [size] bytes from the connection's pool, empty and ready to be written. Fill it, flip it with
@@ -124,7 +101,7 @@ interface QuicSendStream {
      */
     fun trySend(lent: LentBuffer): LentSend
 
-    /** [trySend] of [lent] with our FIN after its bytes, as [tryFinish] with last bytes does. */
+    /** [trySend] of [lent] with our FIN after its bytes, in the same step. */
     fun tryFinish(lent: LentBuffer): LentSend
 
     /**
@@ -176,7 +153,7 @@ sealed interface LentSend {
  * ```
  * when (val r = send.trySend(bytes)) {
  *     StreamSend.Sent -> Unit
- *     is StreamSend.NotSent.WindowFull -> r.awaitRoom()   // bytes moved past what was taken; send the rest after
+ *     is StreamSend.NotSent.WindowFull -> r.awaitRoom()   // nothing was taken; send it again after
  *     StreamSend.NotSent.SenderBusy -> Unit               // another call sends on this stream; nothing was taken
  *     is StreamSend.NotSent.TooLarge -> split(r.maxBytes)  // a value that can never go as one; nothing was taken
  *     is StreamSend.NotSent.Over -> stop(r)               // Finished, PeerStopped or ConnectionEnded
@@ -189,8 +166,8 @@ sealed interface StreamSend {
 
     sealed interface NotSent : StreamSend {
         /**
-         * The send queue had room for part of the bytes or for none: the buffer moved past what was taken. Wait with
-         * [awaitRoom] and send the rest, or stop. The queue empties as the peer's flow control and the congestion
+         * The send queue had no room for all of the value: nothing was taken. Wait with [awaitRoom] and send it again,
+         * or stop. The queue empties as the peer's flow control and the congestion
          * window let the connection send.
          */
         data class WindowFull(
@@ -532,7 +509,7 @@ sealed interface StreamWrite {
         ) : NotWritten
 
         /**
-         * This side already ended the direction, by [QuicSendStream.finish], [QuicSendStream.writeAndFinish] or
+         * This side already ended the direction, by [QuicSendStream.finish], a write with [SendEnd.Finish] or
          * [QuicSendStream.reset]: nothing was queued, as [StreamSend.NotSent.Finished] answers [QuicSendStream.trySend].
          */
         data object Finished : NotWritten

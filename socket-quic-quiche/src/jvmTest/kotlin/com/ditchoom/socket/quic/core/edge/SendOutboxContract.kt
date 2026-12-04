@@ -29,8 +29,9 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 
 /** A connection as a send queue sees it, for tests: native pool memory, never ended, and a loop the test plays. */
-internal class TestOutboxHost : OutboxHost {
-    override val bufferFactory: BufferFactory = BufferFactory.network()
+internal class TestOutboxHost(
+    override val bufferFactory: BufferFactory = BufferFactory.network(),
+) : OutboxHost {
     val handed = ArrayList<ConnWork>()
 
     override fun end(): EdgeEnd = EdgeEnd.Open
@@ -64,19 +65,19 @@ abstract class SendOutboxContract {
         val first = bytes(0, 3_000)
         val lent = outbox.lend(5_000).also { it.bytes.writeBytes(bytes(3_000, 5_000)) }
         lent.bytes.resetForRead()
-        assertSame(Queued.All, outbox.queue(heap(first), WriteEnd.More))
+        assertSame(Queued.All, outbox.queue(heap(first), 0, WriteEnd.More))
         assertSame(Queued.All, outbox.handOver(lent, WriteEnd.More))
-        assertSame(Queued.All, outbox.queue(native(bytes(8_000, 100)), WriteEnd.More))
+        assertSame(Queued.All, outbox.queue(native(bytes(8_000, 100)), 0, WriteEnd.More))
         assertContentEquals(bytes(0, 8_100), drain())
         assertEquals(8_100L, outbox.headAt())
     }
 
     @Test
-    fun aCopyMovesThePositionPastTheBytesTakenAndLeavesTheLimit() {
+    fun aCopyReadsFromTheIndexGivenAndNeverMovesTheBuffer() {
         val source = heap(bytes(0, 100))
         source.position(10)
-        assertSame(Queued.All, outbox.queue(source, WriteEnd.More))
-        assertEquals(100, source.position())
+        assertSame(Queued.All, outbox.queue(source, source.position(), WriteEnd.More))
+        assertEquals(10, source.position())
         assertEquals(100, source.limit())
         assertContentEquals(bytes(10, 90), drain())
     }
@@ -108,8 +109,8 @@ abstract class SendOutboxContract {
     @Test
     fun ourFinGoesWithTheStepThatEndsWhereItWasAsked() =
         recordedBlocking {
-            assertSame(Queued.All, outbox.queue(heap(bytes(0, 10)), WriteEnd.More))
-            assertSame(Queued.All, outbox.queue(heap(bytes(10, 20)), WriteEnd.Finish))
+            assertSame(Queued.All, outbox.queue(heap(bytes(0, 10)), 0, WriteEnd.More))
+            assertSame(Queued.All, outbox.queue(heap(bytes(10, 20)), 0, WriteEnd.Finish))
             assertFalse(outbox.isOpen())
             assertEquals(WriteEnd.Finish, stepEnd(outbox.stateNow(), 0, 30))
             assertEquals(WriteEnd.More, stepEnd(outbox.stateNow(), 0, 10))
@@ -129,7 +130,7 @@ abstract class SendOutboxContract {
         assertSame(Queued.All, outbox.finishAsked())
         assertEquals(0L, (outbox.stateNow() as OutboxState.FinishAsked).at)
         assertSame(Queued.FinishedHere, outbox.finishAsked())
-        assertSame(Queued.FinishedHere, outbox.queue(heap(bytes(0, 1)), WriteEnd.More))
+        assertSame(Queued.FinishedHere, outbox.queue(heap(bytes(0, 1)), 0, WriteEnd.More))
         val lent = outbox.lend(1)
         assertSame(Queued.FinishedHere, outbox.handOver(lent, WriteEnd.More))
         lent.bytes.freeNativeMemory()
@@ -152,7 +153,7 @@ abstract class SendOutboxContract {
             outbox.resetHere()
             assertEquals(StreamRoom.Over(StreamSend.NotSent.Finished), waiting.await())
             gate.release()
-            assertSame(Queued.FinishedHere, outbox.queue(heap(bytes(0, 1)), WriteEnd.More))
+            assertSame(Queued.FinishedHere, outbox.queue(heap(bytes(0, 1)), 0, WriteEnd.More))
             assertEquals(GateEntry.Closed, outbox.loopEnters())
         }
 
@@ -166,16 +167,16 @@ abstract class SendOutboxContract {
             outbox.over(why)
             assertEquals(StreamRoom.Over(why), waiting.await())
             gate.release()
-            assertEquals(why, (outbox.queue(heap(bytes(0, 1)), WriteEnd.More) as OutboxState.Over).why)
+            assertEquals(why, (outbox.queue(heap(bytes(0, 1)), 0, WriteEnd.More) as OutboxState.Over).why)
         }
 
     @Test
     fun aSendHandsTheFeedToTheLoopOnceUntilTheLoopPicksItUp() {
-        outbox.queue(heap(bytes(0, 1)), WriteEnd.More)
-        outbox.queue(heap(bytes(1, 1)), WriteEnd.More)
+        outbox.queue(heap(bytes(0, 1)), 0, WriteEnd.More)
+        outbox.queue(heap(bytes(1, 1)), 0, WriteEnd.More)
         assertEquals(1, host.handed.size)
         outbox.fed()
-        outbox.queue(heap(bytes(2, 1)), WriteEnd.More)
+        outbox.queue(heap(bytes(2, 1)), 0, WriteEnd.More)
         assertEquals(2, host.handed.size)
         assertTrue(host.handed.all { it is OutboxFeed })
     }
@@ -212,8 +213,9 @@ abstract class SendOutboxContract {
         var taken = 0
         while (true) {
             val chunk = heap(bytes(taken, FILL))
-            val sent = outbox.queue(chunk, WriteEnd.More)
-            taken += chunk.position()
+            val before = outbox.queuedEver()
+            val sent = outbox.queue(chunk, 0, WriteEnd.More)
+            taken += (outbox.queuedEver() - before).toInt()
             if (sent === Queued.Part) return taken
         }
     }

@@ -14,6 +14,7 @@ import com.ditchoom.socket.quic.QuicReceiveStream
 import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.ReadAtLeast
 import com.ditchoom.socket.quic.ScopedRead
+import com.ditchoom.socket.quic.SendEnd
 import com.ditchoom.socket.quic.StreamWrite
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.testing.JDK_BOXED_HANDLES_PER_OP
@@ -121,7 +122,7 @@ class PublicPathAllocationTests {
             suspend fun one() {
                 val (send, receive) = connection.openStream().getOrElse { fail("not opened: $it") }
                 payload.position(0)
-                if (send.writeAndFinish(payload) !== StreamWrite.Written) fail("the request was not written")
+                if (send.write(payload, SendEnd.Finish) !== StreamWrite.Written) fail("the request was not written")
                 while (true) {
                     when (val read = receive.read { take.all(it) }.fold({ Unit }, { it })) {
                         is ScopedRead.End.PeerFinished -> return
@@ -174,7 +175,7 @@ class PublicPathAllocationTests {
             suspend fun one() {
                 val (send, receive) = connection.openStream().getOrElse { fail("not opened: $it") }
                 payload.position(0)
-                if (send.writeAndFinish(payload) !== StreamWrite.Written) fail("the request was not written")
+                if (send.write(payload, SendEnd.Finish) !== StreamWrite.Written) fail("the request was not written")
                 while (true) {
                     when (val read = receive.readKeeping { take.all(it) }.fold({ Unit }, { it })) {
                         is ScopedRead.End.PeerFinished -> return
@@ -196,7 +197,7 @@ class PublicPathAllocationTests {
         measured { port ->
             val connection = connect(port)
             val (send, receive) = connection.openStream().getOrElse { fail("not opened: $it") }
-            if (send.writeAndFinish(byteOf(DOWNLOAD)) !== StreamWrite.Written) fail("the request was not written")
+            if (send.write(byteOf(DOWNLOAD), SendEnd.Finish) !== StreamWrite.Written) fail("the request was not written")
             val take = Take()
             var reads = 0L
             while (take.bytes < WARM_BYTES) {

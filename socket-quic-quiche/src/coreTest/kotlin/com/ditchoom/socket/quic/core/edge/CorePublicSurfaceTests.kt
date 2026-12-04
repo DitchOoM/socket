@@ -18,6 +18,7 @@ import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.QuicStreamLimit
 import com.ditchoom.socket.quic.QuicStreamsAlreadyHandledException
 import com.ditchoom.socket.quic.ScopedRead
+import com.ditchoom.socket.quic.SendEnd
 import com.ditchoom.socket.quic.StreamOpen
 import com.ditchoom.socket.quic.StreamOpenPolicy
 import com.ditchoom.socket.quic.StreamSend
@@ -28,6 +29,7 @@ import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.read
 import com.ditchoom.socket.quic.readEach
+import com.ditchoom.socket.quic.trySend
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
@@ -64,7 +66,7 @@ class CorePublicSurfaceTests {
                 val reply =
                     client
                         .openStream { (send, receive) ->
-                            assertIs<StreamWrite.Written>(send.writeAndFinish(bytes(payload())))
+                            assertIs<StreamWrite.Written>(send.write(bytes(payload()), SendEnd.Finish))
                             assertIs<StreamWrite.Written>(send.finish(), "finishing twice answers the same")
                             collect(receive, ScopedRead.End.PeerFinished)
                         }.orFail()
@@ -152,7 +154,7 @@ class CorePublicSurfaceTests {
                 val reply =
                     client
                         .openStream { (again, echoed) ->
-                            again.writeAndFinish(bytes(payload()))
+                            again.write(bytes(payload()), SendEnd.Finish)
                             collect(echoed, ScopedRead.End.PeerFinished)
                         }.orFail()
                 assertContentEquals(payload(), reply, "the next stream is served")
@@ -199,7 +201,7 @@ class CorePublicSurfaceTests {
                 assertSame(StreamWrite.Written, send.finish())
                 assertSame(StreamSend.NotSent.Finished, send.trySend(bytes(payload())), "the try-send answers a value")
                 assertSame(StreamWrite.NotWritten.Finished, send.write(bytes(payload())), "so does the write")
-                assertSame(StreamWrite.NotWritten.Finished, send.writeAndFinish(bytes(payload())), "and the finishing write")
+                assertSame(StreamWrite.NotWritten.Finished, send.write(bytes(payload()), SendEnd.Finish), "and the finishing write")
                 assertSame(StreamWrite.Written, send.finish(), "finishing twice is still the same answer")
                 client.close(QuicCloseChoice.Immediate())
             }
@@ -254,7 +256,7 @@ class CorePublicSurfaceTests {
                 val (send, receive) = client.openStream().orFail()
                 val second = client.openStream().fold({ throw AssertionError("opened past the peer's limit") }, { it })
                 assertSame<StreamOpen.NotOpened>(StreamOpen.NotOpened.DeadlinePassed, second)
-                assertIs<StreamWrite.Written>(send.writeAndFinish(bytes(payload())))
+                assertIs<StreamWrite.Written>(send.write(bytes(payload()), SendEnd.Finish))
                 assertContentEquals(payload(), collect(receive, ScopedRead.End.PeerFinished), "the open stream is unaffected")
                 client.close(QuicCloseChoice.Immediate())
             }

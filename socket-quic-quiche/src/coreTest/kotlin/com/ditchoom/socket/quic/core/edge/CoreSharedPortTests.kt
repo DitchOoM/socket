@@ -20,6 +20,7 @@ import com.ditchoom.socket.quic.QuicReceiveStream
 import com.ditchoom.socket.quic.QuicServe
 import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.ScopedRead
+import com.ditchoom.socket.quic.SendEnd
 import com.ditchoom.socket.quic.StreamWrite
 import com.ditchoom.socket.quic.connectQuicOnCore
 import com.ditchoom.socket.quic.core.testing.platformTlsConfig
@@ -175,7 +176,7 @@ internal suspend fun assertSharedPortEchoes(
     val echoed =
         connection
             .openStream { (send, receive) ->
-                assertIs<StreamWrite.Written>(send.writeAndFinish(bytes(sent)))
+                assertIs<StreamWrite.Written>(send.write(bytes(sent), SendEnd.Finish))
                 val got = ReceivedBytes(SHARED_PAYLOAD)
                 assertEquals<ScopedRead.NoData>(ScopedRead.End.PeerFinished, withTimeout(10.seconds) { receive.readEach { got.add(it) } })
                 got.toByteArray()

@@ -18,10 +18,10 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * A stream write's copy into the outbox takes part of a caller's buffer and moves its position past it, and never writes
- * its limit: a reader of the buffer on another thread never sees it cut short. The interleaving is forced: the copy stops
- * at the first moment the limit stands changed and the reader reads there; a copy that never changes it lets the reader
- * read after.
+ * A stream write's copy into the outbox takes part of a caller's buffer, read in place: it never moves its position and
+ * never writes its limit, so a reader of the buffer on another thread never sees it cut short. The interleaving is
+ * forced: the copy stops at the first moment the limit stands changed and the reader reads there; a copy that never
+ * changes it lets the reader read after.
  */
 class StreamCopyLeavesTheLimitTests {
     @Test
@@ -39,7 +39,7 @@ class StreamCopyLeavesTheLimitTests {
         val copier =
             thread(name = "copier") {
                 try {
-                    copyInto(source, chunk, TAKEN)
+                    copyInto(source, source.position(), chunk, TAKEN)
                 } catch (t: Throwable) {
                     failure.compareAndSet(null, t)
                 } finally {
@@ -62,7 +62,7 @@ class StreamCopyLeavesTheLimitTests {
         failure.get()?.let { throw AssertionError("a thread failed", it) }
         assertEquals(BYTES.size, seen.get(), "the reader saw the limit cut short mid-copy: ${pause.stopped()}")
         assertEquals(0, source.limitWrites.get(), "the caller's limit was never written")
-        assertEquals(TAKEN, source.position(), "the position moved past the bytes taken")
+        assertEquals(0, source.position(), "the caller's position never moved")
         assertEquals(TAKEN, chunk.position(), "the chunk moved past the bytes copied")
         assertEquals(BYTES.take(TAKEN), List(TAKEN) { chunk[it] })
         chunk.freeNativeMemory()

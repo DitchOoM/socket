@@ -25,6 +25,7 @@ import com.ditchoom.socket.quic.QuicReceiveStream
 import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.QuicStreamLimit
 import com.ditchoom.socket.quic.QuicTlsConfig
+import com.ditchoom.socket.quic.SendEnd
 import com.ditchoom.socket.quic.connectQuic
 import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.read
@@ -100,7 +101,7 @@ class MainActivity : Activity() {
                                     connection
                                         .openStream { (send, receive) ->
                                             small.position(0)
-                                            send.writeAndFinish(small, WritePolicy.Bounded(TIMEOUT))
+                                            send.write(small, SendEnd.Finish, WritePolicy.Bounded(TIMEOUT))
                                             receive.drain(Int.MAX_VALUE)
                                         }.getOrElse { error("no stream was opened: $it") }
                                 }

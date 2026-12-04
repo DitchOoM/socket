@@ -32,6 +32,7 @@ import com.ditchoom.socket.quic.QuicStreamReadException
 import com.ditchoom.socket.quic.QuicStreamSide
 import com.ditchoom.socket.quic.ReadAtLeast
 import com.ditchoom.socket.quic.ScopedRead
+import com.ditchoom.socket.quic.SendEnd
 import com.ditchoom.socket.quic.StreamOpen
 import com.ditchoom.socket.quic.StreamWrite
 import kotlin.concurrent.atomics.AtomicInt
@@ -285,7 +286,7 @@ internal class H3Stream private constructor(
     ) {
         val send = sender()
         sendSide.store(LEFT)
-        written(send.writeAndFinish(buffer, writePolicyFor(deadline)))
+        written(send.write(buffer, SendEnd.Finish, writePolicyFor(deadline)))
     }
 
     /** Finishes this direction: the peer reads everything written, then the end. A finish the peer refused is moot. */

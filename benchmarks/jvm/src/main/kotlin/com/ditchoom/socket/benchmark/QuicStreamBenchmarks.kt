@@ -9,6 +9,7 @@ import com.ditchoom.socket.quic.QuicReceiveStream
 import com.ditchoom.socket.quic.QuicSendStream
 import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.ScopedRead
+import com.ditchoom.socket.quic.SendEnd
 import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.read
 import kotlinx.coroutines.runBlocking
@@ -176,7 +177,7 @@ internal suspend fun QuicSendStream.writeBounded(buffer: com.ditchoom.buffer.Rea
 
 /** The last write of a stream, with its FIN, bounded by [IO_TIMEOUT]. */
 internal suspend fun QuicSendStream.writeAndFinishBounded(buffer: com.ditchoom.buffer.ReadBuffer) =
-    writeAndFinish(buffer, WritePolicy.Bounded(IO_TIMEOUT))
+    write(buffer, SendEnd.Finish, WritePolicy.Bounded(IO_TIMEOUT))
 
 /** Reads until [expected] bytes have arrived; a stream that ends or stalls first stops the benchmark. */
 internal suspend fun QuicReceiveStream.readExactly(expected: Int): Int {

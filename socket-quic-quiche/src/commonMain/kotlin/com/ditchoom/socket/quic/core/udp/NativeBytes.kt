@@ -117,17 +117,18 @@ internal class NativeBytes private constructor(
         }
 
         /**
-         * Copies [length] bytes of [from], from its position on, into [owner] at its position, whose address is [to], as
-         * [copyBuffer] does; [owner] is memory whose position only its one writer, the caller, moves, so it is its own
-         * writer-only view for heap bytes. The copy may move that position; the caller sets it after. Allocates nothing.
+         * Copies [length] bytes of [from], from its index [start] on, into [owner] at its position, whose address is [to];
+         * [from] is read in place and never moved. [owner] is memory whose position only its one writer, the caller, moves,
+         * so it is its own writer-only view for heap bytes. The copy may move that position; the caller sets it after.
+         * Allocates nothing.
          */
         fun copyBufferOwned(
             from: ReadBuffer,
+            start: Int,
             length: Int,
             owner: PlatformBuffer,
             to: Long,
         ) {
-            val start = from.position()
             addressing(
                 from,
                 at = { source -> UnsafeMemory.copyMemory(source + start, to, length.toLong()) },

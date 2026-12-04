@@ -1,12 +1,14 @@
 package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.UnsafeMemory
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.managed
+import com.ditchoom.socket.quic.Bytes
 import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.core.stream.WriteEnd
 import java.io.ByteArrayOutputStream
@@ -44,7 +46,7 @@ class StreamOutboxEncodeTests {
     fun theLoopReadsNothingOfAValueThatJoinsTheOpenChunkBeforeItsEncoderReturns() =
         withOutbox { outbox ->
             val before = ByteArray(FEW) { it.toByte() }
-            outbox.queue(heap(before), WriteEnd.More)
+            outbox.queue(heap(before), 0, WriteEnd.More)
             val seen = ArrayList<ByteArray>()
             val value = Interleaving(VALUE) { seen += drain(outbox) }
             assertSame(Queued.All, outbox.place(Unit, value, WriteEnd.More))
@@ -70,7 +72,7 @@ class StreamOutboxEncodeTests {
     fun anEncoderThatThrowsInTheOpenChunkLeavesItAsItWas() =
         withOutbox { outbox ->
             val before = ByteArray(FEW) { it.toByte() }
-            outbox.queue(heap(before), WriteEnd.More)
+            outbox.queue(heap(before), 0, WriteEnd.More)
             val failure = IllegalStateException("the encoder's own")
             assertSame(failure, assertFailsWith<IllegalStateException> { outbox.place(Unit, Refusing(failure), WriteEnd.Finish) })
             assertSame(OutboxState.Open, outbox.stateNow())
@@ -93,7 +95,7 @@ class StreamOutboxEncodeTests {
     @Test
     fun aValueIsTakenWholeWhileTheQueueIsUnderItsBoundAndRefusedOnceItIsNot() =
         withOutbox { outbox ->
-            outbox.queue(heap(ByteArray(OUTBOX_CAPACITY - FEW)), WriteEnd.More)
+            outbox.queue(heap(ByteArray(OUTBOX_CAPACITY - FEW)), 0, WriteEnd.More)
             assertSame(
                 Queued.All,
                 outbox.place(Unit, Filler(OUTBOX_CAPACITY / 2), WriteEnd.More),
@@ -102,6 +104,42 @@ class StreamOutboxEncodeTests {
             assertSame(Queued.Part, outbox.place(Unit, Filler(1), WriteEnd.More), "past the bound, nothing is taken")
             assertEquals(OUTBOX_CAPACITY - FEW + OUTBOX_CAPACITY / 2, drain(outbox).size)
             assertSame(Queued.All, outbox.place(Unit, Filler(1), WriteEnd.More))
+        }
+
+    @Test
+    fun bytesFillTheOpenChunkAndGoOnInANewOneWholeAndNeverMoved() =
+        withOutbox { outbox ->
+            val before = ByteArray(filledTo(outbox, FEW)) { FILL }
+            val bytes = ByteArray(VALUE) { it.toByte() }
+            val source = heap(bytes)
+            assertSame(Queued.All, outbox.place(source, Bytes, WriteEnd.More))
+            assertEquals(0, source.position(), "the caller's buffer did not move")
+            assertSame(Queued.All, outbox.place(source, Bytes, WriteEnd.Finish))
+            assertEquals(before.size + 2L * VALUE, (outbox.stateNow() as OutboxState.FinishAsked).at, "our FIN follows the last")
+            assertContentEquals(before + bytes + bytes, drain(outbox))
+        }
+
+    @Test
+    fun bytesPastTheBoundGetAChunkOfTheirOwn() =
+        withOutbox { outbox ->
+            outbox.place(TEXT, Framed, WriteEnd.More)
+            val bytes = ByteArray(OUTBOX_CAPACITY + 1) { (it * 3).toByte() }
+            assertSame(Queued.All, outbox.place(heap(bytes), Bytes, WriteEnd.More))
+            val first = drain(outbox)
+            assertSame(Queued.All, outbox.place(TEXT, Framed, WriteEnd.More))
+            val wire = Framed.bytesOf(TEXT)
+            assertContentEquals(wire + bytes + wire, first + drain(outbox))
+        }
+
+    @Test
+    fun bytesAreTakenWholeWhileTheQueueIsUnderItsBoundAndNoneOnceItIsNot() =
+        withOutbox { outbox ->
+            outbox.queue(heap(ByteArray(OUTBOX_CAPACITY - FEW)), 0, WriteEnd.More)
+            assertSame(Queued.All, outbox.place(heap(ByteArray(OUTBOX_CAPACITY / 2)), Bytes, WriteEnd.More))
+            val refused = heap(ByteArray(1))
+            assertSame(Queued.Part, outbox.place(refused, Bytes, WriteEnd.More), "past the bound, nothing is taken")
+            assertEquals(0, refused.position())
+            assertEquals(OUTBOX_CAPACITY - FEW + OUTBOX_CAPACITY / 2, drain(outbox).size)
         }
 
     /** [size] bytes counting up from zero, its size found by encoding; halfway it runs [midway], once per encode. */
@@ -131,8 +169,12 @@ class StreamOutboxEncodeTests {
         ): WireSize = WireSize.BackPatch
     }
 
+    /**
+     * An outbox over unpooled native memory: a chunk is the size asked for, not a larger one another test left in the
+     * network pool, so the offsets the tests place values at are the ones they mean.
+     */
     private fun withOutbox(body: (StreamOutbox) -> Unit) {
-        val outbox = StreamOutbox(TestOutboxHost(), QuicStreamId(0), SenderGate())
+        val outbox = StreamOutbox(TestOutboxHost(BufferFactory.Default), QuicStreamId(0), SenderGate())
         try {
             body(outbox)
         } finally {
@@ -170,9 +212,9 @@ class StreamOutboxEncodeTests {
         outbox: StreamOutbox,
         left: Int,
     ): Int {
-        assertSame(Queued.All, outbox.queue(heap(ByteArray(1) { FILL }), WriteEnd.More))
+        assertSame(Queued.All, outbox.queue(heap(ByteArray(1) { FILL }), 0, WriteEnd.More))
         val more = outbox.openRoom() - left
-        if (more > 0) assertSame(Queued.All, outbox.queue(heap(ByteArray(more) { FILL }), WriteEnd.More))
+        if (more > 0) assertSame(Queued.All, outbox.queue(heap(ByteArray(more) { FILL }), 0, WriteEnd.More))
         assertEquals(left, outbox.openRoom(), "the open chunk's room")
         return 1 + maxOf(more, 0)
     }
