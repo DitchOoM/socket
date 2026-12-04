@@ -221,21 +221,16 @@ internal object QuicPacketOpener {
     }
 
     /** The data of the CRYPTO frames at the front of an Initial or Handshake payload, in offset order. */
-    fun cryptoData(payload: ByteArray): ByteArray {
+    fun cryptoData(payload: ByteArray): ByteArray = cryptoChunks(payload).values.fold(ByteArray(0)) { acc, chunk -> acc + chunk }
+
+    /** The CRYPTO frames at the front of an Initial or Handshake payload, by their offset in the crypto stream. */
+    fun cryptoChunks(payload: ByteArray): Map<Long, ByteArray> {
         val chunks = sortedMapOf<Long, ByteArray>()
         var p = 0
         while (p < payload.size) {
             when (val type = payload[p].toInt() and 0xff) {
                 0x00, 0x01 -> p += 1 // PADDING, PING
-                0x02, 0x03 -> { // ACK: largest, delay, range count, first range, ranges, [ECN counts]
-                    p += 1
-                    repeat(2) { p += varint(payload, p).second }
-                    val (ranges, n) = varint(payload, p)
-                    p += n
-                    p += varint(payload, p).second
-                    repeat(ranges.toInt() * 2) { p += varint(payload, p).second }
-                    if (type == 0x03) repeat(3) { p += varint(payload, p).second }
-                }
+                0x02, 0x03 -> p = skipAck(payload, p, type)
                 0x06 -> { // CRYPTO: offset, length, data
                     p += 1
                     val (offset, a) = varint(payload, p)
@@ -248,8 +243,117 @@ internal object QuicPacketOpener {
                 else -> break
             }
         }
-        return chunks.values.fold(ByteArray(0)) { acc, chunk -> acc + chunk }
+        return chunks
     }
+
+    /**
+     * The `stateless_reset_token` transport parameter (RFC 9000 §18.2, id 0x02) in the server's EncryptedExtensions at the
+     * start of [handshake], the server's Handshake-space crypto stream; null when the server sent none.
+     */
+    fun statelessResetTokenParameter(handshake: ByteArray): ByteArray? {
+        check(handshake[0].toInt() == ENCRYPTED_EXTENSIONS) { "not EncryptedExtensions: handshake type ${handshake[0]}" }
+        var p = 4 + 2 // handshake type and 24-bit length, then the extensions' 16-bit length
+        while (p + 4 <= handshake.size) {
+            val type = u16(handshake, p)
+            val length = u16(handshake, p + 2)
+            p += 4
+            if (type == QUIC_TRANSPORT_PARAMETERS) {
+                var q = p
+                while (q < p + length) {
+                    val (id, a) = varint(handshake, q)
+                    q += a
+                    val (size, b) = varint(handshake, q)
+                    q += b
+                    if (id == STATELESS_RESET_TOKEN_PARAMETER) return handshake.copyOfRange(q, q + size.toInt())
+                    q += size.toInt()
+                }
+                return null
+            }
+            p += length
+        }
+        return null
+    }
+
+    /**
+     * The stateless reset tokens of the NEW_CONNECTION_ID frames (RFC 9000 §19.15) in a 1-RTT [payload]. Walks every
+     * frame RFC 9000 §19 and RFC 9221 define, and fails on any other, so a token is never missed for a frame skipped.
+     */
+    fun newConnectionIdTokens(payload: ByteArray): List<ByteArray> {
+        val tokens = mutableListOf<ByteArray>()
+        var p = 0
+
+        fun skipVarints(count: Int) = repeat(count) { p += varint(payload, p).second }
+
+        fun skipLengthPrefixed() {
+            val (length, n) = varint(payload, p)
+            p += n + length.toInt()
+        }
+        while (p < payload.size) {
+            val type = payload[p].toInt() and 0xff
+            if (type == 0x02 || type == 0x03) {
+                p = skipAck(payload, p, type)
+                continue
+            }
+            p += 1
+            when (type) {
+                0x00, 0x01, 0x1e -> Unit // PADDING, PING, HANDSHAKE_DONE
+                0x04 -> skipVarints(3) // RESET_STREAM
+                0x05 -> skipVarints(2) // STOP_SENDING
+                0x06 -> { // CRYPTO
+                    skipVarints(1)
+                    skipLengthPrefixed()
+                }
+                0x07 -> skipLengthPrefixed() // NEW_TOKEN
+                in 0x08..0x0f -> { // STREAM: id, then an offset and a length when its bits say so, else to the end
+                    skipVarints(1)
+                    if (type and 0x04 != 0) skipVarints(1)
+                    if (type and 0x02 != 0) skipLengthPrefixed() else p = payload.size
+                }
+                0x10, 0x12, 0x13, 0x14, 0x16, 0x17, 0x19 -> skipVarints(1)
+                0x11, 0x15 -> skipVarints(2)
+                0x18 -> { // NEW_CONNECTION_ID: sequence, retire prior to, a length byte, the id, then the 16-byte token
+                    skipVarints(2)
+                    p += 1 + (payload[p].toInt() and 0xff)
+                    tokens += payload.copyOfRange(p, p + RESET_TOKEN_LENGTH)
+                    p += RESET_TOKEN_LENGTH
+                }
+                0x1a, 0x1b -> p += 8 // PATH_CHALLENGE, PATH_RESPONSE
+                0x1c -> { // CONNECTION_CLOSE (transport): code, frame type, reason
+                    skipVarints(2)
+                    skipLengthPrefixed()
+                }
+                0x1d -> { // CONNECTION_CLOSE (application): code, reason
+                    skipVarints(1)
+                    skipLengthPrefixed()
+                }
+                0x30 -> p = payload.size // DATAGRAM to the end
+                0x31 -> skipLengthPrefixed() // DATAGRAM with a length
+                else -> throw AssertionError("frame type 0x${type.toString(16)} at $p: not one this reader walks")
+            }
+        }
+        return tokens
+    }
+
+    /** Past the ACK frame of [type] at [at]: largest, delay, range count, first range, the ranges, and ECN counts for 0x03. */
+    private fun skipAck(
+        payload: ByteArray,
+        at: Int,
+        type: Int,
+    ): Int {
+        var p = at + 1
+        repeat(2) { p += varint(payload, p).second }
+        val (ranges, n) = varint(payload, p)
+        p += n
+        p += varint(payload, p).second
+        repeat(ranges.toInt() * 2) { p += varint(payload, p).second }
+        if (type == 0x03) repeat(3) { p += varint(payload, p).second }
+        return p
+    }
+
+    private fun u16(
+        bytes: ByteArray,
+        at: Int,
+    ): Int = ((bytes[at].toInt() and 0xff) shl 8) or (bytes[at + 1].toInt() and 0xff)
 
     /** The 32-byte random of the ClientHello or ServerHello at the start of [handshake] (RFC 8446 §4.1.2). */
     fun helloRandom(handshake: ByteArray): ByteArray = handshake.copyOfRange(6, 38)
@@ -361,6 +465,12 @@ internal object QuicPacketOpener {
         return value to length
     }
 
+    /** A stateless reset token's length, and the trailing bytes of a stateless reset that carry it (RFC 9000 §10.3). */
+    const val RESET_TOKEN_LENGTH = 16
+
+    private const val ENCRYPTED_EXTENSIONS = 8
+    private const val QUIC_TRANSPORT_PARAMETERS = 0x39
+    private const val STATELESS_RESET_TOKEN_PARAMETER = 0x02L
     private const val SEALED_PN_LENGTH = 4
     private const val AEAD_TAG_LENGTH = 16
 

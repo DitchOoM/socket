@@ -522,6 +522,9 @@ fun downloadQuicheSource(
     // A client whose 0-RTT was rejected keeps none of its streams, when the connection asks (RFC 9001 §4.6.2): the core
     // replays what it wrote. Idempotent, fails loudly on drift. See the KDoc.
     patchQuicheRejectedEarlyDataIsDropped(sourceDir)
+    // A resumed client forgets the ticket's stateless reset token (RFC 9000 §7.4.1), so a reset for the ticket's
+    // connection does not end the new one. Idempotent, fails loudly on drift. See the KDoc.
+    patchQuicheResumedSessionForgetsResetToken(sourceDir)
     // A new_scid refused at capacity raises no Retire Prior To. Idempotent, fails loudly on drift. See the KDoc.
     patchQuicheNewScidChecksCapacityFirst(sourceDir)
     // What a client's push-out of its own ids is decided on, read from quiche. Idempotent, fails loudly on drift.
@@ -3071,6 +3074,50 @@ fun patchQuicheResumedStreamLimitsFromTheHandshake(sourceDir: File) {
         |const SOCKET_EARLY_DATA_ACCEPTED: u32 = 2;
         |
         """.trimMargin(),
+    )
+}
+
+/**
+ * A resumed client does not take the stateless reset token its ticket remembers. RFC 9000 §7.4.1: a client MUST NOT use
+ * a remembered `stateless_reset_token`. quiche's `set_session` applies every parameter the ticket remembers, the token
+ * among them, and until the new handshake's parameters replace it each datagram the client cannot open is compared with
+ * it (`is_stateless_reset`): a reset its server sends for the first id of the connection the ticket came from, whose
+ * late packets drew it, ends the new connection with no error recorded. Here the token is dropped before the
+ * remembered parameters are applied. Marker-guarded, loud on drift.
+ */
+fun patchQuicheResumedSessionForgetsResetToken(sourceDir: File) {
+    val marker = "socket-resumed-session-forgets-reset-token"
+    val libRs = sourceDir.resolve("quiche/src/lib.rs")
+    if (!libRs.exists()) return
+    val text = libRs.readText()
+    if (text.contains(marker)) return
+    val anchor =
+        "        let peer_params = TransportParams::decode(\n            raw_params_bytes.as_ref(),\n" +
+            "            self.is_server,\n            self.peer_transport_params_track_unknown,\n        )?;\n\n" +
+            "        self.process_peer_transport_params(peer_params)?;\n"
+    if (text.split(anchor).size != 2) {
+        throw GradleException(
+            "$marker: `set_session`'s decode of the remembered parameters was not found exactly once in lib.rs: a quiche " +
+                "bump moved it. Re-fit patchQuicheResumedSessionForgetsResetToken, or delete it if quiche forgets the token.",
+        )
+    }
+    libRs.writeText(
+        text.replace(
+            anchor,
+            """
+            |        let mut peer_params = TransportParams::decode(
+            |            raw_params_bytes.as_ref(),
+            |            self.is_server,
+            |            self.peer_transport_params_track_unknown,
+            |        )?;
+            |
+            |        // $marker: RFC 9000 §7.4.1, a remembered token is not used.
+            |        peer_params.stateless_reset_token = None;
+            |
+            |        self.process_peer_transport_params(peer_params)?;
+            |
+            """.trimMargin(),
+        ),
     )
 }
 
