@@ -460,6 +460,9 @@ fun downloadQuicheSource(
     // ClientHello shows it was lost and on every PTO before confirmation, instead of one space per PTO.
     // Idempotent, fails loudly on drift. See the KDoc.
     patchQuicheLostFlightIsResentWhole(sourceDir)
+    // An Initial PTO probe's datagram carries the Handshake packets behind it even when a second probe is due.
+    // Applied after patchQuicheLostFlightIsResentWhole. Idempotent, fails loudly on drift. See the KDoc.
+    patchQuicheProbeDatagramCarriesHandshake(sourceDir)
     // A server's PTO probe carries HANDSHAKE_DONE while the client has not acknowledged it, rather than a
     // bare PING. Idempotent, fails loudly on drift. See the KDoc.
     patchQuicheHandshakeDoneRidesEveryProbe(sourceDir)
@@ -1750,6 +1753,106 @@ fun patchQuicheLostFlightIsResentWhole(sourceDir: File) {
     )
     libRs.writeText(text)
     logger.lifecycle("Patched quiche source: a lost handshake flight is re-sent whole, early on a repeated ClientHello")
+}
+
+/**
+ * Coalesce the Handshake packets behind an Initial PTO probe even when a second probe is due, so the first probe
+ * datagram carries the whole lost flight.
+ *
+ * **Why.** From its second PTO quiche sends two probes and puts each in a datagram of its own, breaking off a
+ * datagram after any probe while another is due. The Initial probe then leaves alone, padded to 1200 bytes, and the
+ * Handshake packets [patchQuicheLostFlightIsResentWhole] queued wait for the next datagram, which an unvalidated
+ * server's anti-amplification budget often cannot pay for. quic-interop-runner `handshakecorruption` against s2n-quic
+ * (run 47342285260): the two of our six datagrams that got through were Initial-only probes of second PTOs, each the
+ * last the budget allowed, every copy of the Handshake flight was corrupted, and the client never got it. RFC 9002
+ * §6.2.4 has a probe coalesce the other spaces' data in flight. Reproduced by
+ * `QuichePatchHandshakeTests.aServersSecondPtoCoalescesTheHandshakeFlightIntoItsFirstProbe`.
+ *
+ * The edits: `socket_datagram_floor`, the lowest packet number space the datagram being built may still take a packet
+ * from, is Initial at the start of every `send_on_path` and bounds `write_pkt_type`'s scan. After an Initial probe with
+ * another due, the floor rises to Handshake and the datagram goes on when the next packet would be a Handshake one; the
+ * second Initial probe still leaves in a datagram of its own. Applied after [patchQuicheLostFlightIsResentWhole], whose
+ * field it sits beside.
+ *
+ * **Idempotent and loud** (the [patchQuicheForCallerClock] discipline).
+ */
+fun patchQuicheProbeDatagramCarriesHandshake(sourceDir: File) {
+    val marker = "socket-probe-datagram-carries-handshake"
+    val libRs = sourceDir.resolve("quiche/src/lib.rs")
+    if (!libRs.exists()) return
+    var text = libRs.readText()
+    if (text.contains(marker)) return
+
+    fun edit(
+        anchor: String,
+        replacement: String,
+    ) {
+        if (text.split(anchor).size != 2) {
+            throw GradleException(
+                "$marker: an anchor was not found exactly once in quiche's lib.rs — a quiche bump moved it. Re-fit " +
+                    "patchQuicheProbeDatagramCarriesHandshake (or delete it if quiche now coalesces the other spaces " +
+                    "into a PTO's first probe) and re-verify with " +
+                    "QuichePatchHandshakeTests.aServersSecondPtoCoalescesTheHandshakeFlightIntoItsFirstProbe. Anchor:\n$anchor",
+            )
+        }
+        text = text.replace(anchor, replacement)
+    }
+
+    edit(
+        "\n    socket_flight_resends: u8,\n",
+        "\n    socket_flight_resends: u8,\n\n" +
+            "    // $marker: the lowest space the datagram being built may take a packet from.\n" +
+            "    socket_datagram_floor: packet::Epoch,\n",
+    )
+    edit(
+        "\n            socket_flight_resends: 0,\n",
+        "\n            socket_flight_resends: 0,\n\n            socket_datagram_floor: packet::Epoch::Initial,\n",
+    )
+    edit(
+        "\n        let mut has_initial = false;\n",
+        "\n        // $marker: a new datagram may take a packet from any space.\n" +
+            "        self.socket_datagram_floor = packet::Epoch::Initial;\n\n" +
+            "        let mut has_initial = false;\n",
+    )
+    edit(
+        """
+        |                if self.paths.get_mut(send_pid)?.recovery.loss_probes(epoch) > 0 {
+        |                    break;
+        |                }
+        """.trimMargin(),
+        """
+        |                if self.paths.get_mut(send_pid)?.recovery.loss_probes(epoch) > 0 {
+        |                    // $marker: an Initial probe's datagram still carries the
+        |                    // Handshake packets (RFC 9002 §6.2.4); the next Initial probe waits.
+        |                    if epoch != packet::Epoch::Initial {
+        |                        break;
+        |                    }
+        |                    self.socket_datagram_floor = packet::Epoch::Handshake;
+        |                    if !matches!(self.write_pkt_type(send_pid), Ok(Type::Handshake)) {
+        |                        break;
+        |                    }
+        |                }
+        """.trimMargin(),
+    )
+    edit(
+        """
+        |        for &epoch in packet::Epoch::epochs(
+        |            packet::Epoch::Initial..=packet::Epoch::Application,
+        |        ) {
+        |            let crypto_ctx = &self.crypto_ctx[epoch];
+        |            let pkt_space = &self.pkt_num_spaces[epoch];
+        """.trimMargin(),
+        """
+        |        for &epoch in packet::Epoch::epochs(
+        |            // $marker: no space below the datagram's floor.
+        |            self.socket_datagram_floor..=packet::Epoch::Application,
+        |        ) {
+        |            let crypto_ctx = &self.crypto_ctx[epoch];
+        |            let pkt_space = &self.pkt_num_spaces[epoch];
+        """.trimMargin(),
+    )
+    libRs.writeText(text)
+    logger.lifecycle("Patched quiche source: an Initial PTO probe's datagram carries the Handshake packets behind it")
 }
 
 /**
