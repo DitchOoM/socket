@@ -578,7 +578,11 @@ class CoreRecordingReplayTests {
     fun aRunWhoseClientWasSlowToSetUpIsFollowedWholeByItsReplayTwice() =
         replayTest("aRunWhoseClientWasSlowToSetUpIsFollowedWholeByItsReplayTwice") {
             val recorded = recordAnEcho(ClientHost.SlowToSetUp)
-            val finished = recorded.client.filterIsInstance<TraceEvent.DgramOut>().last { carriesInitial(it.payloadHex) }.at
+            val finished =
+                recorded.client
+                    .filterIsInstance<TraceEvent.DgramOut>()
+                    .last { carriesInitial(it.payloadHex) }
+                    .at
             val established =
                 recorded.client
                     .filterIsInstance<TraceEvent.State>()
