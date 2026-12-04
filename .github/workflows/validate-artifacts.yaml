@@ -522,3 +522,23 @@ jobs:
         run: |
           ./gradlew -p .ci/consumer-smoke jvmTest --tests LoopbackSmokeTest \
             -PsocketVersion="$RESOLVED_VERSION" -PmavenRepoPath="$MERGED_REPO" -PsmokeBackend=${{ matrix.backend }} --no-daemon
+      # A test JVM that died leaves only "exit value N" above; the phase markers and a native abort's frames are
+      # in the log, and a JVM crash's hs_err file is printed here and kept with the test results.
+      - name: Print the test JVM's crash file
+        if: failure()
+        run: |
+          shopt -s nullglob
+          crashes=(.ci/consumer-smoke/build/jvm-crash/hs_err_pid*.log)
+          [ ${#crashes[@]} -gt 0 ] || { echo "No hs_err file: the test JVM did not end in the JVM's own crash handler."; exit 0; }
+          for crash in "${crashes[@]}"; do echo "=== $crash"; cat "$crash"; done
+      - name: Keep the test JVM's evidence
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-consumer-${{ matrix.backend }}-evidence
+          path: |
+            .ci/consumer-smoke/build/jvm-crash
+            .ci/consumer-smoke/build/test-results
+            .ci/consumer-smoke/build/reports/tests
+          if-no-files-found: ignore
+          retention-days: 14

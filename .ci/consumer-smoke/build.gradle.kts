@@ -41,6 +41,10 @@ kotlin {
             executionTask.configure {
                 testLogging { showStandardStreams = true }
                 jvmArgs("--add-opens", "java.base/java.nio=ALL-UNNAMED")
+                // A JVM crash leaves its hs_err file where CI uploads it from on failure; the JVM creates no directory.
+                val crashDir = layout.buildDirectory.dir("jvm-crash").get().asFile
+                jvmArgs("-XX:ErrorFile=${crashDir.path}/hs_err_pid%p.log")
+                doFirst { crashDir.mkdirs() }
                 // -PsmokeBackend=jni switches the jar's multi-release classes off, so the JNI backend a JDK < 21
                 // consumer gets loads on this JDK 21 launcher; otherwise JDK 21 selects FFM.
                 if (findProperty("smokeBackend") == "jni") jvmArgs("-Djdk.util.jar.enableMultiRelease=false")
