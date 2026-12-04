@@ -113,8 +113,8 @@ object QpackPrefixedInteger {
     /**
      * Peek the prefixed integer starting at [offset] in [stream] without consuming, or null if not
      * enough bytes are buffered yet (the caller reads more and retries — RFC 9204 instructions are
-     * not length-framed, so the reader must discover each one's length this way). Used by the
-     * instruction-stream `peekLength` helpers; value bounds are re-validated on the consuming [decode].
+     * not length-framed, so the reader must discover each one's length this way). Bounded as [decode]
+     * is: a value past [MAX_VALUE] throws the same [DecodeException].
      */
     fun peek(
         stream: StreamProcessor,
@@ -130,7 +130,15 @@ object QpackPrefixedInteger {
         while (true) {
             if (stream.available() < offset + length + 1) return null
             val byte = stream.peekByte(offset + length).toInt() and 0xFF
-            if (shift <= 56) value += (byte.toLong() and 0x7F) shl shift
+            if (shift > 56 || value > MAX_VALUE - ((byte.toLong() and 0x7F) shl shift)) {
+                throw DecodeException(
+                    fieldPath = "QpackPrefixedInteger",
+                    bufferPosition = offset + length,
+                    expected = "an integer in 0..$MAX_VALUE",
+                    actual = "a continuation run exceeding $MAX_VALUE",
+                )
+            }
+            value += (byte.toLong() and 0x7F) shl shift
             length++
             if (byte and 0x80 == 0) break
             shift += 7

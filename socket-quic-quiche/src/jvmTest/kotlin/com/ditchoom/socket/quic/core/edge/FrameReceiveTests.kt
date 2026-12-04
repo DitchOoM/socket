@@ -225,7 +225,14 @@ class FrameReceiveTests {
         override fun peekFrameSize(
             stream: StreamProcessor,
             baseOffset: Int,
-        ): PeekResult = if (stream.available() < baseOffset + HEAD) PeekResult.NeedsMoreData else PeekResult.Complete(stream.peekInt(baseOffset))
+        ): PeekResult =
+            if (stream.available() <
+                baseOffset + HEAD
+            ) {
+                PeekResult.NeedsMoreData
+            } else {
+                PeekResult.Complete(stream.peekInt(baseOffset))
+            }
 
         override fun decode(
             buffer: ReadBuffer,

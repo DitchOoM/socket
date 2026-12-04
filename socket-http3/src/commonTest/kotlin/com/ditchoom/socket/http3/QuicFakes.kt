@@ -239,6 +239,8 @@ internal class FakeReceive(
         maxFrameBytes: Int,
         policy: ReadPolicy,
     ): Any {
+        // The core's bound: a frame is assembled in at most 16 MiB - 1 (its ReadWant.FRAME_MAX_BYTES).
+        val bound = maxFrameBytes.coerceIn(1, (1 shl 24) - 1)
         var need = 1
         while (true) {
             val got = keptAtLeast(policy, need)
@@ -256,7 +258,7 @@ internal class FakeReceive(
                     got
                 }
             }
-            when (val frame = frameAt(got, decoder, framing, maxFrameBytes)) {
+            when (val frame = frameAt(got, decoder, framing, bound)) {
                 is HeldFrame.Partial -> {
                     kept = Kept.Bytes(got)
                     need = frame.need
