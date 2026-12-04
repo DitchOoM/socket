@@ -40,6 +40,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
@@ -274,27 +275,19 @@ class CoreEarlyDataServerTests {
 
                         hold.holdHandshakes()
                         coroutineScope {
-                            val client = CompletableDeferred<Throwable>()
-                            val abandoned =
-                                launch {
-                                    try {
-                                        earlyReconnect(server.port, ticket) { stream -> stream.readToEnd() }
-                                    } catch (e: Exception) {
-                                        // The client idles out too (the server's idle timeout bounds both ends);
-                                        // what it saw is kept only to explain a stall.
-                                        client.complete(e)
-                                    }
-                                }
+                            val client = async { earlyReconnect(server.port, ticket) { stream -> stream.readToEnd() } }
                             val failed =
                                 withTimeoutOrNull(STEP) { outcomes.receive() }
-                                    ?: fail("no handler outcome; client ended with ${client.takeIf { it.isCompleted }?.getCompleted()}")
-                            abandoned.cancel()
+                                    ?: fail("no handler outcome; client still reading: ${client.isActive}")
                             assertIs<HandlerOutcome.Closed>(failed, "the handler must see its connection end, typed. Saw $failed")
                             assertEquals(
                                 ConnectionPhase.Handshaking,
                                 failed.stateAtStart,
                                 "the handler started before the handshake failed",
                             )
+                            // The client's end is awaited, not raced by a cancel: CI run 47357985307 saw the server's
+                            // stateless reset end it before the test's cancel did.
+                            withTimeout(STEP) { client.await() }
                         }
 
                         hold.release()
