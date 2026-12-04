@@ -206,7 +206,9 @@ collect_lane() { # <worktree> <out> <lane>: reports, results, flight bundles, cr
 
 kill_groups() {
   local g
-  for g in "${PGIDS[@]:-}"; do [ -n "$g" ] && kill_tree "$g"; done
+  for g in "${PGIDS[@]:-}"; do
+    if [ -n "$g" ]; then kill_tree "$g"; fi
+  done
 }
 
 ensure_worktree() { # <repo git dir> <root> <name> <sha>
