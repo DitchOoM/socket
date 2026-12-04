@@ -4,7 +4,6 @@ import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.WireSize
-import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.utf8Size
@@ -33,6 +32,7 @@ import com.ditchoom.socket.http3.codec.QpackInstructionReader
 import com.ditchoom.socket.http3.codec.QpackScratchPoolKey
 import com.ditchoom.socket.http3.codec.VarIntCodec
 import com.ditchoom.socket.http3.codec.wireType
+import com.ditchoom.socket.quic.Bytes
 import com.ditchoom.socket.quic.QuicConnection
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
@@ -54,7 +54,7 @@ import kotlin.concurrent.Volatile
  *     client-initiated **bidirectional** stream as one request;
  *  3. for a request stream, reads the HEADERS frame (and any DATA frames) via [Http3StreamReader] +
  *     [QpackFieldSectionCodec], invokes [respond], then writes the response HEADERS (+ optional DATA)
- *     frame(s) and FINs the send side ([H3Stream.shutdownSend]).
+ *     frame(s) and FINs the send side ([H3Stream.finish]).
  *
  * With [qpackCapacity] > 0 the server also speaks **dynamic QPACK** (RFC 9204): it advertises the
  * capacity, decodes requests through a [QpackDecoder] fed by the client's encoder stream, and
@@ -346,7 +346,7 @@ internal class Http3LoopbackServer(
             VarIntCodec.encode(header, Http3StreamType.PUSH, EncodeContext.Empty)
             VarIntCodec.encode(header, pushId, EncodeContext.Empty)
             header.resetForRead()
-            pushStream.writeFully(header, config.writePolicy.toDeadline())
+            pushStream.send(header, Bytes)
         } finally {
             header.freeIfNeeded()
         }
@@ -419,7 +419,7 @@ internal class Http3LoopbackServer(
                 bodyBuffer.freeIfNeeded()
             }
         }
-        stream.shutdownSend()
+        stream.finish()
     }
 
     /** Control stream: the type prefix `0x00` immediately followed by the SETTINGS frame. */
@@ -437,7 +437,7 @@ internal class Http3LoopbackServer(
             VarIntCodec.encode(buffer, Http3StreamType.CONTROL, EncodeContext.Empty)
             HandwrittenHttp3FrameCodec.encode(buffer, settings, EncodeContext.Empty)
             buffer.resetForRead()
-            control.writeFully(buffer, config.writePolicy.toDeadline())
+            control.send(buffer, Bytes)
         } finally {
             buffer.freeIfNeeded()
         }
@@ -453,7 +453,7 @@ internal class Http3LoopbackServer(
         try {
             HandwrittenHttp3FrameCodec.encode(buffer, frame, EncodeContext.Empty)
             buffer.resetForRead()
-            stream.writeFully(buffer, config.writePolicy.toDeadline())
+            stream.send(buffer, Bytes)
         } finally {
             buffer.freeIfNeeded()
         }
@@ -468,7 +468,7 @@ internal class Http3LoopbackServer(
         try {
             VarIntCodec.encode(buffer, type, EncodeContext.Empty)
             buffer.resetForRead()
-            stream.writeFully(buffer, config.writePolicy.toDeadline())
+            stream.send(buffer, Bytes)
         } finally {
             buffer.freeIfNeeded()
         }
@@ -487,7 +487,7 @@ internal class Http3LoopbackServer(
         try {
             QpackEncoderInstructionCodec.encode(buffer, instruction)
             buffer.resetForRead()
-            encoderStreamWriteMutex.withLock { stream.writeFully(buffer, config.writePolicy.toDeadline()) }
+            encoderStreamWriteMutex.withLock { stream.send(buffer, Bytes) }
         } finally {
             buffer.freeIfNeeded()
         }
@@ -500,7 +500,7 @@ internal class Http3LoopbackServer(
             QpackDecoderInstructionCodec.encode(buffer, instruction)
             buffer.resetForRead()
             // Already serialized by [decoderAcks]'s lock — this is called only from its `write`.
-            stream.writeFully(buffer, config.writePolicy.toDeadline())
+            stream.send(buffer, Bytes)
         } finally {
             buffer.freeIfNeeded()
         }

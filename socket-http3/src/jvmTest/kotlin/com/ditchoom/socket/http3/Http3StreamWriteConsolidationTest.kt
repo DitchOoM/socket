@@ -6,33 +6,20 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 
 /**
- * Every byte HTTP/3 puts on a stream must go through [Http3StreamWriter], which calls
- * `ByteSink.writeFully`. A bare `stream.write(...)` returns
- * [BytesWritten][com.ditchoom.buffer.flow.BytesWritten] and may be **partial**; a caller that discards
- * the count truncates the frame, and for a length-prefixed protocol that is corruption rather than
- * loss — the peer reads on to the already-declared length and swallows the frames that follow, and the
- * stream never re-aligns.
+ * Every byte HTTP/3 puts on one of its streams goes through [Http3StreamWriter], whose entry points each send one value
+ * with an encoder that states its exact size and writes straight into QUIC's send queue. A send elsewhere would be a
+ * second place to get framing, sizing or the FIN wrong, so this guard keeps them in one file.
  *
- * Every write site in this module had exactly that bug, in four separate copies of the same
- * encode-write-free triple. Consolidating them is what made it fixable once; this guard is what keeps
- * them consolidated, because a new direct `write` silently opts back out of the fix.
- *
- * Implemented as an **inventory ratchet** rather than a cleverer parse: the only legitimate direct
- * `write` calls are implementations of the sink contract itself, which must faithfully report a partial
- * count to *their* caller. Those are enumerated below. Any new occurrence — or the disappearance of an
- * expected one — fails, which is the point: adding a write path should be a deliberate act.
+ * Implemented as an **inventory ratchet** rather than a cleverer parse: the expected count of stream sends and writes per
+ * file is enumerated below. Any new occurrence, or the disappearance of an expected one, fails, which is the point:
+ * adding a send path should be a deliberate act.
  */
 class Http3StreamWriteConsolidationTest {
-    /**
-     * Files permitted to call `.write(` on a stream, and how many times.
-     *
-     * None: the one `ByteSink.write` implementation, `H3Stream` in `QuicSeam.kt`, writes through the 5.0
-     * `QuicSendStream.write`, which takes every byte or answers why not, so it has no partial count to lose.
-     */
-    private val sinkImplementations = emptyMap<String, Int>()
+    /** Files permitted to send or write on a stream, and how many times: the writer's six entry points. */
+    private val sendSites = mapOf("Http3StreamWriter.kt" to 6)
 
     @Test
-    fun onlySinkImplementationsWriteToAStreamDirectly() {
+    fun onlyTheStreamWriterSendsOnAStream() {
         val commonMain = File(repoRoot(), "socket-http3/src/commonMain/kotlin")
         assertTrue(commonMain.isDirectory, "HTTP/3 commonMain is missing at $commonMain — guard is stale")
 
@@ -43,8 +30,7 @@ class Http3StreamWriteConsolidationTest {
             .filter { it.isFile && it.extension == "kt" }
             .forEach { file ->
                 file.readText().split("\n").forEachIndexed { index, line ->
-                    // Match the expression, not the prose: this very rule is DESCRIBED in
-                    // Http3StreamWriter's KDoc, which a naive grep then reports as a violation.
+                    // Match the expression, not the prose: a KDoc that describes a send is not one.
                     if (line.isComment()) return@forEachIndexed
                     if (!STREAM_WRITE.containsMatchIn(line)) return@forEachIndexed
                     found[file.name] = (found[file.name] ?: 0) + 1
@@ -52,17 +38,13 @@ class Http3StreamWriteConsolidationTest {
                 }
             }
 
-        if (found != sinkImplementations) {
+        if (found != sendSites) {
             fail(
-                "HTTP/3 stream-write inventory changed.\n" +
-                    "expected: $sinkImplementations\n" +
+                "HTTP/3 stream-send inventory changed.\n" +
+                    "expected: $sendSites\n" +
                     "found:    $found\n\n" +
-                    "A direct stream.write(...) may accept only PART of the buffer; discarding the " +
-                    "returned count truncates the frame and desynchronizes the stream. Route the write " +
-                    "through Http3StreamWriter (writeFrame / writeVarInts / writeEncoderInstruction / " +
-                    "writeDecoderInstruction), which calls ByteSink.writeFully.\n" +
-                    "Only update the inventory above if the new site genuinely IMPLEMENTS " +
-                    "ByteSink.write and propagates the partial count to its caller.\n\n" +
+                    "Route the send through Http3StreamWriter (writeFrame / writeBody / writeStreamType / " +
+                    "writePushStreamHeader / writeEncoderInstruction / writeDecoderInstruction).\n\n" +
                     sites.joinToString("\n"),
             )
         }
@@ -88,9 +70,9 @@ class Http3StreamWriteConsolidationTest {
 
     private companion object {
         /**
-         * A stream-ish receiver's `.write(`. `buffer.write(...)` on a `WriteBuffer` is a different
-         * method that returns Unit, so buffer receivers are deliberately not matched.
+         * A stream-ish receiver's `.send(` or `.write(`. `buffer.write(...)` on a `WriteBuffer` is a different
+         * method, so buffer receivers are deliberately not matched.
          */
-        val STREAM_WRITE = Regex("""\b(\w*[Ss]tream|control|delegate|sink)\w*\.write\s*\(""")
+        val STREAM_WRITE = Regex("""\b(\w*[Ss]tream|control|delegate|sink)\w*\.(send|write)\s*\(""")
     }
 }

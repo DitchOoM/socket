@@ -37,6 +37,7 @@ import com.ditchoom.socket.http3.codec.rejectIfReservedHttp2Frame
 import com.ditchoom.socket.http3.codec.wireType
 import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicStreamOrigin
+import com.ditchoom.socket.quic.SendEnd
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -75,9 +76,6 @@ class Http3ServerConnection internal constructor(
     private val webTransport: WebTransportRouting = WebTransportRouting.Off,
 ) {
     private val pool = link.pool
-
-    // The one place this connection puts bytes on a stream — see Http3StreamWriter.
-    private val streamWriter = Http3StreamWriter(pool, config)
 
     // Declared before [serverDecoder] because that initializer takes it. Reads `qpackDecoderStream`
     // (assigned later, when the uni stream opens) only inside `write`, which cannot run until the
@@ -556,7 +554,7 @@ class Http3ServerConnection internal constructor(
                     decodeFields = { decodeSection(it, streamId) },
                 )
             val response =
-                Http3ServerResponse(stream, pool, config) { sectionFields -> encodeSection(sectionFields, streamId) }
+                Http3ServerResponse(stream) { sectionFields -> encodeSection(sectionFields, streamId) }
             val exchange =
                 Http3ServerExchange(request, response) { spec, respond -> pushResource(stream, spec, respond) }
             if (!replaySafety.isReplaySafe(request)) awaitHandshakeConfirmed(stream)
@@ -632,7 +630,7 @@ class Http3ServerConnection internal constructor(
     private suspend fun refuseExtendedConnect(stream: H3Stream) {
         val section = encodeSection(listOf(QpackHeaderField(":status", "501")), stream.streamId.toHttp3StreamId())
         try {
-            streamWriter.writeFinalFrame(stream, Http3Frame.Headers(section))
+            Http3StreamWriter.writeFrame(stream, Http3Frame.Headers(section), SendEnd.Finish)
         } finally {
             section.freeIfNeeded()
         }
@@ -741,7 +739,7 @@ class Http3ServerConnection internal constructor(
         // PUSH_PROMISE rides the request stream; its field section uses that stream's QPACK context.
         val section = encodeSection(promiseFields, requestStream.streamId.toHttp3StreamId())
         try {
-            writeFrame(requestStream, Http3Frame.PushPromise(pushId, section))
+            Http3StreamWriter.writeFrame(requestStream, Http3Frame.PushPromise(pushId, section))
         } catch (e: CancellationException) {
             throw e
         } catch (_: Throwable) {
@@ -755,7 +753,7 @@ class Http3ServerConnection internal constructor(
                 val pushStream = link.openUniStream()
                 writePushStreamHeader(pushStream, pushId)
                 val pushResponse =
-                    Http3ServerResponse(pushStream, pool, config) { fields -> encodeSection(fields, pushStream.streamId.toHttp3StreamId()) }
+                    Http3ServerResponse(pushStream) { fields -> encodeSection(fields, pushStream.streamId.toHttp3StreamId()) }
                 pushResponse.respond()
                 pushResponse.finish()
             } catch (e: CancellationException) {
@@ -772,14 +770,8 @@ class Http3ServerConnection internal constructor(
         stream: H3Stream,
         pushId: Long,
     ) {
-        streamWriter.writeVarInts(stream, Http3StreamType.PUSH, pushId)
+        Http3StreamWriter.writePushStreamHeader(stream, pushId)
     }
-
-    /** Encode [frame] into a pooled buffer and write the whole frame to [stream]. */
-    private suspend fun writeFrame(
-        stream: H3Stream,
-        frame: Http3Frame,
-    ) = streamWriter.writeFrame(stream, frame)
 
     /** Control stream: the type prefix `0x00` immediately followed by the SETTINGS frame. */
     private suspend fun writeControlStreamHeader(control: H3Stream) {
@@ -789,18 +781,18 @@ class Http3ServerConnection internal constructor(
                 Http3Setting(Http3SettingId.QPACK_BLOCKED_STREAMS, if (qpackCapacity > 0) BLOCKED_STREAMS else 0L),
             )
         val settings = Http3Frame.Settings(entries)
-        streamWriter.writeVarInts(control, Http3StreamType.CONTROL)
-        streamWriter.writeFrame(control, settings)
+        Http3StreamWriter.writeStreamType(control, Http3StreamType.CONTROL)
+        Http3StreamWriter.writeFrame(control, settings)
     }
 
     private suspend fun writeStreamType(
         stream: H3Stream,
         type: Long,
-    ) = streamWriter.writeVarInts(stream, type)
+    ) = Http3StreamWriter.writeStreamType(stream, type)
 
     private suspend fun writeQpackEncoderInstruction(instruction: QpackEncoderInstruction) {
         val stream = qpackEncoderStream ?: return
-        streamWriter.writeEncoderInstruction(stream, encoderStreamWriteMutex, instruction)
+        Http3StreamWriter.writeEncoderInstruction(stream, encoderStreamWriteMutex, instruction)
     }
 
     private suspend fun writeQpackDecoderInstruction(instruction: QpackDecoderInstruction): DecoderStreamWrite {
@@ -809,7 +801,7 @@ class Http3ServerConnection internal constructor(
         // construction, and the owner must not advance its count for bytes that never left. Unlike the
         // client's swallowed close, this one would happen on a LIVE connection.
         val stream = qpackDecoderStream ?: return DecoderStreamWrite.NotSent(DecoderStreamWrite.NotSentReason.StreamNotOpen)
-        streamWriter.writeDecoderInstruction(stream, instruction)
+        Http3StreamWriter.writeDecoderInstruction(stream, instruction)
         return DecoderStreamWrite.Sent
     }
 

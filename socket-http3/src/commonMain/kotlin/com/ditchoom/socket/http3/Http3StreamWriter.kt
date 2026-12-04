@@ -1,194 +1,91 @@
 package com.ditchoom.socket.http3
 
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.codec.EncodeContext
-import com.ditchoom.buffer.flow.ByteSink
-import com.ditchoom.buffer.flow.ByteSinkStalledException
-import com.ditchoom.buffer.flow.writeFully
-import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.buffer.pool.BufferPool
-import com.ditchoom.buffer.utf8Size
-import com.ditchoom.socket.SocketWriteStalledException
-import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.http3.codec.Http3DataPiece
 import com.ditchoom.socket.http3.codec.Http3Frame
-import com.ditchoom.socket.http3.codec.Http3FrameCodec
+import com.ditchoom.socket.http3.codec.Http3FrameEncoder
+import com.ditchoom.socket.http3.codec.PushStreamHeader
 import com.ditchoom.socket.http3.codec.QpackDecoderInstruction
-import com.ditchoom.socket.http3.codec.QpackDecoderInstructionCodec
+import com.ditchoom.socket.http3.codec.QpackDecoderInstructionEncoder
 import com.ditchoom.socket.http3.codec.QpackDecoderStream
 import com.ditchoom.socket.http3.codec.QpackEncoderInstruction
-import com.ditchoom.socket.http3.codec.QpackEncoderInstructionCodec
+import com.ditchoom.socket.http3.codec.QpackEncoderInstructionEncoder
 import com.ditchoom.socket.http3.codec.VarIntCodec
+import com.ditchoom.socket.quic.SendEnd
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /**
- * The one place HTTP/3 puts bytes on a stream.
+ * The one place HTTP/3 puts bytes on a stream. Each shape this layer sends (a frame, a body's DATA frames, a stream-type
+ * prefix, a push-stream header, a QPACK instruction) is one [H3Stream.send] of a value with its encoder, which writes it
+ * straight into QUIC's send queue, all of it or none. Nothing is staged in a buffer of HTTP/3's own.
  *
- * Every outbound shape this layer has — a frame, a unidirectional stream-type prefix, a push-stream
- * header, a WebTransport stream prefix, a QPACK encoder/decoder instruction — is the same three steps:
- * encode into a pooled buffer, write it to the stream, free the buffer on every path. That triple was
- * copied across [Http3Connection], [Http3ServerConnection], [Http3ServerResponse] and the loopback
- * test server — `writeFrame` alone existed in four byte-identical copies — so each one
- * was free to be *separately* wrong.
- *
- * They were: all of them issued a single `stream.write(...)` and discarded the returned
- * [BytesWritten][com.ditchoom.buffer.flow.BytesWritten], even where the KDoc promised to "write the
- * whole frame". A [ByteSink][com.ditchoom.buffer.flow.ByteSink] may accept a write only in PART — a
- * QUIC stream does exactly that at a flow-control boundary — and for a length-prefixed protocol the
- * dropped tail is corruption rather than loss: the frame's length varint has already told the peer how
- * many bytes to expect, so it reads on and swallows the frames that FOLLOW as this one's tail, and the
- * stream never re-aligns.
- *
- * Consolidating is what makes that fixable once: [writeFully] is called in exactly two places below,
- * and every HTTP/3 write inherits it. `Http3StreamWriteConsolidationTest` fails the build if a new
- * direct `stream.write(...)` appears in this module.
- *
- * Not thread-safe by itself. The control and QPACK **encoder** streams pass their owner's [Mutex] to
- * the methods that take one; the QPACK **decoder** stream does not appear here, because
- * [QpackDecoderStream] owns its lock together with the accounting ordered against it.
+ * Not thread-safe by itself: a stream has one sender at a time. The QPACK **encoder** stream's writes take their owner's
+ * [Mutex]; the QPACK **decoder** stream's are serialized by [QpackDecoderStream], which owns its lock together with the
+ * accounting ordered against it.
  */
-internal class Http3StreamWriter(
-    private val pool: BufferPool,
-    private val config: TransportConfig,
-) {
-    /**
-     * Every byte this layer sends passes through here — the single [writeFully] seam.
-     *
-     * Being the one seam is also what makes the error mapping a single line: `writeFully` raises
-     * buffer's [ByteSinkStalledException], an `IllegalStateException`, and letting that escape would put
-     * it outside the [SocketException][com.ditchoom.socket.SocketException] family every other error
-     * this layer raises belongs to — on JVM, outside `catch (e: IOException)` too.
-     */
-    private suspend fun ByteSink.emit(buffer: ReadBuffer) =
-        try {
-            writeFully(buffer, config.writePolicy.toDeadline())
-        } catch (e: ByteSinkStalledException) {
-            throw SocketWriteStalledException(e)
-        }
-
-    /** Encode [frame] into a pooled buffer and write the whole frame to [stream]. */
+internal object Http3StreamWriter {
+    /** Sends [frame]; with [SendEnd.Finish] the stream's FIN leaves with its last bytes. */
     suspend fun writeFrame(
-        stream: ByteSink,
-        frame: Http3Frame,
-    ) {
-        // The generated framed encode owns allocation (slicing scheme over the pool) and returns a
-        // ReadBuffer spanning exactly the frame's wire bytes.
-        val buffer = Http3FrameCodec.encode(frame, EncodeContext.Empty, pool)
-        try {
-            stream.emit(buffer)
-        } finally {
-            // Free on both paths: write is zero-copy and does not take ownership.
-            buffer.freeIfNeeded()
-        }
-    }
-
-    /**
-     * Encode [frame] and write it as the last thing [stream] sends: the stream's FIN leaves with the
-     * frame's last bytes, so a frame that fits a packet costs one packet, not one for it and one for the FIN.
-     */
-    suspend fun writeFinalFrame(
         stream: H3Stream,
         frame: Http3Frame,
-    ) {
-        val buffer = Http3FrameCodec.encode(frame, EncodeContext.Empty, pool)
-        try {
-            stream.writeFullyAndShutdownSend(buffer, config.writePolicy.toDeadline())
-        } catch (e: ByteSinkStalledException) {
-            throw SocketWriteStalledException(e)
-        } finally {
-            // Free on both paths: write is zero-copy and does not take ownership.
-            buffer.freeIfNeeded()
-        }
-    }
-
-    /** [writeFrame] under [mutex] — for a stream whose writes must not interleave. */
-    suspend fun writeFrame(
-        stream: ByteSink,
-        mutex: Mutex,
-        frame: Http3Frame,
-    ) = mutex.withLock { writeFrame(stream, frame) }
+        end: SendEnd = SendEnd.More,
+    ) = stream.send(frame, Http3FrameEncoder, end)
 
     /**
-     * Write [values] as consecutive QUIC variable-length integers — the shape behind every prefix this
-     * layer emits: a bare stream-type prefix (RFC 9114 §6.2), a push-stream header (§4.6, type + push
-     * id), and a WebTransport stream prefix (type + session id).
+     * Sends [body]'s remaining bytes as DATA frames of at most [MAX_DATA_PIECE] bytes, each encoded by [piece] from the
+     * body's own memory, which is never moved. With [SendEnd.Finish] the FIN leaves with the last frame; an empty body
+     * sends no frame, only that FIN.
      */
-    suspend fun writeVarInts(
-        stream: ByteSink,
-        vararg values: Long,
+    suspend fun writeBody(
+        stream: H3Stream,
+        body: ReadBuffer,
+        piece: Http3DataPiece,
+        end: SendEnd,
     ) {
-        var capacity = 0
-        for (value in values) capacity += VarIntCodec.encodedLength(value)
-        val buffer = pool.allocate(capacity)
-        try {
-            for (value in values) VarIntCodec.encode(buffer, value, EncodeContext.Empty)
-            buffer.resetForRead()
-            stream.emit(buffer)
-        } finally {
-            buffer.freeIfNeeded()
+        val total = body.remaining()
+        if (total == 0) {
+            if (end == SendEnd.Finish) stream.finish()
+            return
+        }
+        var offset = 0
+        while (offset < total) {
+            val length = minOf(MAX_DATA_PIECE, total - offset)
+            piece.offset = offset
+            piece.length = length
+            offset += length
+            stream.send(body, piece, if (offset == total) end else SendEnd.More)
         }
     }
 
-    /** Encode and write one QPACK encoder-stream instruction (RFC 9204 §4.3) under [mutex]. */
+    /** Sends a unidirectional stream's type (RFC 9114 §6.2) as its first bytes. */
+    suspend fun writeStreamType(
+        stream: H3Stream,
+        type: Long,
+    ) = stream.send(type, VarIntCodec)
+
+    /** Sends a push stream's header (RFC 9114 §4.6): its type, then [pushId]. */
+    suspend fun writePushStreamHeader(
+        stream: H3Stream,
+        pushId: Long,
+    ) = stream.send(pushId, PushStreamHeader)
+
+    /** Sends one QPACK encoder-stream instruction (RFC 9204 §4.3) under [mutex]. */
     suspend fun writeEncoderInstruction(
-        stream: ByteSink,
+        stream: H3Stream,
         mutex: Mutex,
         instruction: QpackEncoderInstruction,
-    ) {
-        val capacity =
-            when (instruction) {
-                is QpackEncoderInstruction.InsertWithNameRef -> INSTRUCTION_OVERHEAD + instruction.value.utf8Size()
-                is QpackEncoderInstruction.InsertWithLiteralName ->
-                    INSTRUCTION_OVERHEAD + instruction.name.utf8Size() + instruction.value.utf8Size()
-                // SetCapacity / Duplicate: a single prefixed integer
-                else -> INSTRUCTION_OVERHEAD
-            }
-        val buffer = pool.allocate(capacity)
-        try {
-            QpackEncoderInstructionCodec.encode(buffer, instruction)
-            buffer.resetForRead()
-            mutex.withLock { stream.emit(buffer) }
-        } finally {
-            buffer.freeIfNeeded()
-        }
-    }
+    ) = mutex.withLock { stream.send(instruction, QpackEncoderInstructionEncoder) }
 
     /**
-     * Encode and write one QPACK decoder-stream instruction (RFC 9204 §4.4).
-     *
-     * No `mutex` parameter, unlike its encoder-stream sibling: serialization for this stream belongs to
-     * [QpackDecoderStream], which holds the lock *and* the acknowledgment accounting that must be
-     * ordered with the write. Taking a lock here as well would be the second lock on one stream that
-     * owner exists to remove.
+     * Sends one QPACK decoder-stream instruction (RFC 9204 §4.4). No lock here: [QpackDecoderStream] holds it, with the
+     * acknowledgment accounting that must be ordered with the send.
      */
     suspend fun writeDecoderInstruction(
-        stream: ByteSink,
+        stream: H3Stream,
         instruction: QpackDecoderInstruction,
-    ) {
-        val buffer = pool.allocate(DECODER_INSTRUCTION_CAPACITY)
-        try {
-            QpackDecoderInstructionCodec.encode(buffer, instruction)
-            buffer.resetForRead()
-            stream.emit(buffer)
-        } finally {
-            buffer.freeIfNeeded()
-        }
-    }
+    ) = stream.send(instruction, QpackDecoderInstructionEncoder)
 
-    private companion object {
-        /** Headroom for an instruction's prefixed integers, on top of any string payload. */
-        const val INSTRUCTION_OVERHEAD = 32
-
-        /** A decoder instruction is a single prefixed integer (≤ ~9 bytes). */
-        const val DECODER_INSTRUCTION_CAPACITY = 16
-    }
-}
-
-/** Whether the HEADERS frame being written is the last thing its stream sends. */
-internal enum class AfterHeaders {
-    /** More follows on the stream: a body, trailers, or a FIN sent later. */
-    BodyFollows,
-
-    /** Nothing follows: the stream's FIN leaves with the frame. */
-    StreamEnds,
+    /** The most body bytes one DATA frame carries: a frame never needs a send-queue chunk of its own. */
+    const val MAX_DATA_PIECE = 16 * 1024
 }
