@@ -40,8 +40,9 @@ import kotlin.time.Duration.Companion.seconds
  * What a WebTransport session's stream allocates on the caller's thread, on a real connection, beside the core's own
  * stream on the same connection, in interleaved rounds. A value tried after the first (which carries the stream's
  * header) is encoded straight into the core's open chunk and allocates nothing; a suspending send and a frame received
- * cost what the core's do, plus at most the stream's own pinned share. The smallest of the rounds is compared (a C2
- * compile request can charge string resolution to the thread in one round, never in all).
+ * cost what the core's do, plus at most the stream's own pinned share. A try-send's smallest round is compared (a C2
+ * compile request can charge string resolution to the thread in one round, never in all); a send's and a receive's
+ * middle round beside the core's, as a one-off lands on either side, above or below (a core round once took 144 B less).
  */
 class WebTransportStreamAllocationTest {
     @Test
@@ -154,7 +155,7 @@ class WebTransportStreamAllocationTest {
         }
     }
 
-    // The session stream's rounds beside the core's: its smallest may exceed theirs by [extraMaxBytes] and no more.
+    // The session stream's rounds beside the core's: its middle round may exceed theirs by [extraMaxBytes] and no more.
     private fun compare(
         what: String,
         perRound: Int,
@@ -162,7 +163,7 @@ class WebTransportStreamAllocationTest {
         cores: List<Long>,
         extraMaxBytes: Long,
     ) {
-        val extra = ours.min() - cores.min()
+        val extra = ours.sorted()[ours.size / 2] - cores.sorted()[cores.size / 2]
         println(
             "[webtransport stream $what allocation] $perRound per round, ours ${ours.joinToString()} B; " +
                 "the core's ${cores.joinToString()} B; ours adds ${extra.toDouble() / perRound} B each",
@@ -233,8 +234,8 @@ class WebTransportStreamAllocationTest {
         const val MAX_FRAME = 64
         val DRAIN = 20.milliseconds
 
-        // Measured on a Mac (JVM 21): the stream adds 0 B to the core's 128 B send and 376 B receive (a 16-byte frame,
-        // its waits included). Its own suspend frame was 80 B a send and 56 B a receive before both were inlined.
+        // Measured on a Mac (JVM 21, `http3AllocationTest`): the stream adds 0 B to the core's 128 B send and 552 B
+        // receive (a 16-byte frame, its waits included). Its own suspend frame was 80 B a send and 56 B a receive before both were inlined.
         const val SENT_EXTRA_MAX_BYTES = 0L
         const val RECEIVED_EXTRA_MAX_BYTES = 0L
     }
