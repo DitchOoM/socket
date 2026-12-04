@@ -51,8 +51,7 @@ interface QuicSendStream {
      * and is safe from any thread. [value] is read and never moved. With [SendEnd.Finish] our FIN follows its bytes.
      *
      * A value whose encoding needs more than the stream takes for one value is [StreamSend.NotSent.TooLarge], and nothing
-     * is queued. [encoder] may run more than once for one value, so it must not change it, and it must not suspend or
-     * block. An exception [encoder] throws is rethrown unchanged, with nothing queued and the stream as it was.
+     * is queued. [encoder] runs once, and must not suspend or block. An exception [encoder] throws is rethrown unchanged, with nothing queued and the stream as it was.
      */
     fun <T> trySend(
         value: T,

@@ -1,5 +1,3 @@
-@file:OptIn(ExperimentalAtomicApi::class)
-
 package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.BufferFactory
@@ -14,7 +12,6 @@ import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.core.stream.WriteEnd
 import java.io.ByteArrayOutputStream
 import java.nio.charset.CharacterCodingException
-import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -23,13 +20,11 @@ import kotlin.test.assertIs
 import kotlin.test.assertSame
 
 /**
- * A value sent on a stream is encoded in place into its send queue's memory, by either [ValuePlacing]: into the open
- * chunk when it fits, else into fresh chunks. The test plays the loop and quiche, reading the head's memory by address;
+ * A value sent on a stream is encoded in place into its send queue's memory, its encoder run once: into the open
+ * chunk, then on into fresh chunks. The test plays the loop and quiche, reading the head's memory by address;
  * the forced interleavings run the loop from inside the encoder, while the value is half written.
  */
-abstract class StreamOutboxEncodeContract internal constructor(
-    private val placing: ValuePlacing,
-) {
+abstract class StreamOutboxEncodeContract {
     @Test
     fun aValueEncodedAtEveryStartOffsetWithinAChunkArrivesByteExact() {
         val wire = Framed.bytesOf(TEXT)
@@ -163,7 +158,7 @@ abstract class StreamOutboxEncodeContract internal constructor(
     }
 
     internal fun withOutbox(body: (StreamOutbox) -> Unit) {
-        val outbox = withPlacing(placing) { StreamOutbox(TestOutboxHost(), QuicStreamId(0), SenderGate()) }
+        val outbox = StreamOutbox(TestOutboxHost(), QuicStreamId(0), SenderGate())
         try {
             body(outbox)
         } finally {
@@ -216,19 +211,6 @@ abstract class StreamOutboxEncodeContract internal constructor(
         const val FILL: Byte = 0x55
         const val FEW = 10
         const val VALUE = 20
-    }
-}
-
-/** A queue made while [placing] is the scheme: the switch is read when the queue is made. */
-internal fun <R> withPlacing(
-    placing: ValuePlacing,
-    make: () -> R,
-): R {
-    val was = valuePlacing.exchange(placing)
-    try {
-        return make()
-    } finally {
-        valuePlacing.store(was)
     }
 }
 

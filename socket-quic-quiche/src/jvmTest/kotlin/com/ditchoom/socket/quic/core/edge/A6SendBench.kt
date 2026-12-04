@@ -30,15 +30,14 @@ import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * The value-placement comparison, over a real loopback QUIC connection on the JVM. Skipped unless the environment
- * names it: `A6_BENCH=placement` (ROLLBACK against CONTINUE) or `A6_BENCH=all`. `A6_ROUNDS` sets the measured rounds per
- * arm (default 9), `A6_WARMUP` the discarded ones (default 2), `A6_SCALE` the sends per round (default 1.0).
+ * Value placement in send queues, over a real loopback QUIC connection on the JVM. Skipped unless the environment
+ * names it: `A6_BENCH=placement` or `A6_BENCH=all`. `A6_ROUNDS` sets the measured rounds per
+ * case (default 9), `A6_WARMUP` the discarded ones (default 2), `A6_SCALE` the sends per round (default 1.0).
  *
- * Rounds are interleaved A, B, A, B, each on a stream of its own opened after [valuePlacing] is set, so each stream's
- * queue takes the arm's scheme. A round times the caller's send loop (ns per send), counts what the caller's thread and
+ * Each round runs on a stream of its own. A round times the caller's send loop (ns per send), counts what the caller's thread and
  * the client's loop thread allocated over it (B per send), and times until the server read the stream's FIN (MiB/s). The
- * server counts every byte; in each arm's first warm-up round it also checks a positional hash of the whole stream, so a
- * scheme that misplaces a byte fails instead of looking fast.
+ * server counts every byte; in each case's first warm-up round it also checks a positional hash of the whole stream, so
+ * a misplaced byte fails instead of looking fast.
  */
 class A6SendBench {
     private val loops = LoopSet(1, stack = testNetStack)
@@ -57,29 +56,18 @@ class A6SendBench {
     // ---- cases ----
 
     private fun placementCases(): List<Case> {
-        val rollback = ValuePlacing.Rollback
-        val goOn = ValuePlacing.Continue
-
-        fun twoArms(
-            values: List<Any>,
-            encoder: Encoder<Any>,
-        ): List<Arm> =
-            listOf(
-                Arm("ROLLBACK", rollback, ValuesSender(values, encoder)),
-                Arm("CONTINUE", goOn, ValuesSender(values, encoder)),
-            )
         val small = (16..64 step 8).map { payload(it - 1) }
         val near = listOf(5 * KIB, 7 * KIB, 9 * KIB).map { payload(it) }
         val text = listOf(6 * KIB, 7 * KIB, 8 * KIB).map { textOf(it) }
         val four = listOf(payload(4 * KIB))
         val bulk = listOf(payload(64 * KIB))
         return listOf(
-            Case("small 16-64 B, BackPatch", sends(1_500_000), twoArms(small, BytesFrame(stated = false))),
-            Case("near room 5/7/9 KiB, BackPatch", sends(20_000), twoArms(near, BytesFrame(stated = false))),
-            Case("near room 5/7/9 KiB, Exact", sends(20_000), twoArms(near, BytesFrame(stated = true))),
-            Case("near room UTF-8 6/7/8 KiB, patched", sends(20_000), twoArms(text, TextFrame)),
-            Case("4 KiB, BackPatch", sends(40_000), twoArms(four, BytesFrame(stated = false))),
-            Case("64 KiB bulk, BackPatch", sends(3_000), twoArms(bulk, BytesFrame(stated = false))),
+            Case("small 16-64 B, BackPatch", sends(1_500_000), ValuesSender(small, BytesFrame(stated = false))),
+            Case("near room 5/7/9 KiB, BackPatch", sends(20_000), ValuesSender(near, BytesFrame(stated = false))),
+            Case("near room 5/7/9 KiB, Exact", sends(20_000), ValuesSender(near, BytesFrame(stated = true))),
+            Case("near room UTF-8 6/7/8 KiB, patched", sends(20_000), ValuesSender(text, TextFrame)),
+            Case("4 KiB, BackPatch", sends(40_000), ValuesSender(four, BytesFrame(stated = false))),
+            Case("64 KiB bulk, BackPatch", sends(3_000), ValuesSender(bulk, BytesFrame(stated = false))),
         )
     }
 
@@ -129,21 +117,20 @@ class A6SendBench {
             say(
                 "[a6] $name: client loop threads ${loopThreads.map {
                     it.name
-                }}; warm-up $warmUp, measured $measured rounds per arm, interleaved",
+                }}; warm-up $warmUp, measured $measured rounds",
             )
             for (case in cases) {
                 val expected = expectedOf(case)
-                val samples = case.arms.associateWith { ArrayList<Sample>() }
+                val samples = ArrayList<Sample>()
                 for (round in 0 until warmUp + measured) {
-                    for (arm in case.arms) {
+                    run {
                         val checking = if (round == 0) Check.Hash else Check.CountOnly
-                        valuePlacing.store(arm.placing)
                         check.store(checking)
                         val (send, _) = client.openStream().getOrElse { fail("no stream was opened: $it") }
                         val loopBefore = loopAllocated()
                         val callerBefore = threads.getThreadAllocatedBytes(self)
                         val start = System.nanoTime()
-                        arm.sender.sendAll(send, case.sends)
+                        case.sender.sendAll(send, case.sends)
                         val sent = System.nanoTime()
                         val callerAfter = threads.getThreadAllocatedBytes(self)
                         send.finish()
@@ -153,15 +140,15 @@ class A6SendBench {
                         if (received.bytes !=
                             expected.bytes
                         ) {
-                            fail("${case.name} ${arm.name}: received ${received.bytes} B, sent ${expected.bytes} B")
+                            fail("${case.name}: received ${received.bytes} B, sent ${expected.bytes} B")
                         }
                         if (checking == Check.Hash &&
                             received.hash != expected.hash
                         ) {
-                            fail("${case.name} ${arm.name}: the stream's bytes differ from the values sent")
+                            fail("${case.name}: the stream's bytes differ from the values sent")
                         }
                         if (round >= warmUp) {
-                            samples.getValue(arm) +=
+                            samples +=
                                 Sample(
                                     nsPerSend = (sent - start).toDouble() / case.sends,
                                     callerBytes = (callerAfter - callerBefore).toDouble() / case.sends,
@@ -172,28 +159,15 @@ class A6SendBench {
                     }
                 }
                 say("[a6] ${case.name}: ${case.sends} sends/round, ${expected.bytes / case.sends} B/send on the wire")
-                for (arm in case.arms) {
-                    val s = samples.getValue(arm)
-                    say(
-                        "[a6]   %-9s ns/send %s | caller B/send %s | loop B/send %s | MiB/s %s".format(
-                            arm.name,
-                            spread(s.map { it.nsPerSend }),
-                            spread(s.map { it.callerBytes }),
-                            spread(s.map { it.loopBytes }),
-                            spread(s.map { it.mibPerSecond }),
-                        ),
-                    )
-                }
-                val (a, b) = case.arms
-                val ma = median(samples.getValue(a).map { it.nsPerSend })
-                val mb = median(samples.getValue(b).map { it.nsPerSend })
-                val ta = median(samples.getValue(a).map { it.mibPerSecond })
-                val tb = median(samples.getValue(b).map { it.mibPerSecond })
                 say(
-                    "[a6]   ${b.name} vs ${a.name}: ns/send %+.1f %%, MiB/s %+.1f %%".format((mb - ma) / ma * 100, (tb - ta) / ta * 100),
+                    "[a6]   ns/send %s | caller B/send %s | loop B/send %s | MiB/s %s".format(
+                        spread(samples.map { it.nsPerSend }),
+                        spread(samples.map { it.callerBytes }),
+                        spread(samples.map { it.loopBytes }),
+                        spread(samples.map { it.mibPerSecond }),
+                    ),
                 )
             }
-            valuePlacing.store(ValuePlacing.Rollback)
             File("build/a6-bench").mkdirs()
             File("build/a6-bench/$name.txt").writeText(report.toString())
             client.close()
@@ -202,11 +176,7 @@ class A6SendBench {
 
     /** The bytes and positional hash a round of [case] puts on the wire, from its values encoded once on the heap. */
     private fun expectedOf(case: Case): Expected {
-        val wires =
-            case.arms
-                .first()
-                .sender
-                .wires()
+        val wires = case.sender.wires()
         var bytes = 0L
         var hash = 0L
         for (i in 0 until case.sends) {
@@ -306,12 +276,6 @@ class A6SendBench {
     private class Case(
         val name: String,
         val sends: Int,
-        val arms: List<Arm>,
-    )
-
-    private class Arm(
-        val name: String,
-        val placing: ValuePlacing,
         val sender: Sender,
     )
 

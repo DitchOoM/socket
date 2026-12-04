@@ -105,16 +105,15 @@ class EncoderRefused : IllegalStateException()
 enum class LoopReach { Answered, OnePast }
 
 /**
- * [ValueChunks.encodeIn] against the loop, by either [ValuePlacing]: one sender encodes values in place (joining the open
- * chunk; a value that outgrows it rolled back and encoded again into a fresh chunk, past two bytes its own, or going on
- * into fresh chunks published when the encoder returns; an encoder that throws) while the loop hands quiche what waits and may close the queue. The audit, after everything ran, the loop
+ * [ValueChunks.encodeIn] against the loop: one sender encodes values in place (joining the open chunk; a value that
+ * outgrows it going on into fresh chunks published when the encoder returns; an encoder that throws) while the loop
+ * hands quiche what waits and may close the queue. The audit, after everything ran, the loop
  * took what was left and the queue closed: quiche was handed exactly the bytes of the values placed, in order, read from
  * the chunks' memory, all of them unless the queue was closed first; every chunk made went back exactly once, and nobody
  * touched a chunk after it went back.
  */
 abstract class SendChunksEncodeModel internal constructor(
     private val reach: LoopReach,
-    private val placing: ValuePlacing,
 ) {
     private val ids = AtomicInteger()
     private val contents = AtomicInteger()
@@ -125,9 +124,7 @@ abstract class SendChunksEncodeModel internal constructor(
     private val shutDown = AtomicInteger()
     private val q = Cells()
 
-    private inner class Cells : ValueChunks(placing) {
-        override val ownChunkPast: Int get() = OWN_PAST
-
+    private inner class Cells : ValueChunks() {
         override fun free(chunk: PlatformBuffer) {
             (chunk as EncodeCell).frees.incrementAndGet()
         }
@@ -148,7 +145,7 @@ abstract class SendChunksEncodeModel internal constructor(
     @Operation(nonParallelGroup = "sender")
     fun two() = place(2, stated = true, failing = false)
 
-    /** Three bytes, their size found by encoding: past a chunk, so rolled back into a chunk of their own, or spanning two. */
+    /** Three bytes, their size found by encoding: past a chunk, so spanning two or more. */
     @Operation(nonParallelGroup = "sender")
     fun own() = place(3, stated = false, failing = false)
 
@@ -248,13 +245,10 @@ abstract class SendChunksEncodeModel internal constructor(
 
         /** The smallest chunk the model makes: two bytes, so a second byte joins and a two-byte value outgrows one byte of room. */
         const val CHUNK = 2
-
-        /** A value past two bytes gets a chunk of its own. */
-        const val OWN_PAST = 2
     }
 }
 
-class SendChunksEncodeLincheckTest : SendChunksEncodeModel(LoopReach.Answered, ValuePlacing.Rollback) {
+class SendChunksEncodeLincheckTest : SendChunksEncodeModel(LoopReach.Answered) {
     @Test
     fun theLoopHandsExactlyThePlacedValuesAndEveryChunkGoesBackOnce() {
         options().check(this::class)
@@ -262,22 +256,7 @@ class SendChunksEncodeLincheckTest : SendChunksEncodeModel(LoopReach.Answered, V
 }
 
 /** The control: a loop that reads one byte past what the queue answered, into a value still being encoded. The model must catch it. */
-class SendChunksEncodeReadingPastLincheckTest : SendChunksEncodeModel(LoopReach.OnePast, ValuePlacing.Rollback) {
-    @Test
-    fun theModelCatchesALoopReadingPastTheCountedBytes() {
-        assertFailsWith<LincheckAssertionError> { options().check(this::class) }
-    }
-}
-
-class SendChunksContinueLincheckTest : SendChunksEncodeModel(LoopReach.Answered, ValuePlacing.Continue) {
-    @Test
-    fun theLoopHandsExactlyThePlacedValuesAndEveryChunkGoesBackOnce() {
-        options().check(this::class)
-    }
-}
-
-/** The control for [ValuePlacing.Continue]: a loop reading one byte past what the queue answered is caught. */
-class SendChunksContinueReadingPastLincheckTest : SendChunksEncodeModel(LoopReach.OnePast, ValuePlacing.Continue) {
+class SendChunksEncodeReadingPastLincheckTest : SendChunksEncodeModel(LoopReach.OnePast) {
     @Test
     fun theModelCatchesALoopReadingPastTheCountedBytes() {
         assertFailsWith<LincheckAssertionError> { options().check(this::class) }

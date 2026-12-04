@@ -1,5 +1,3 @@
-@file:OptIn(ExperimentalAtomicApi::class)
-
 package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.BufferFactory
@@ -13,15 +11,14 @@ import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.core.stream.WriteEnd
 import java.io.File
 import java.lang.management.ManagementFactory
-import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.fail
 
 /**
- * The placement alone, ROLLBACK against CONTINUE, with no connection: one [StreamOutbox] per round, values placed on
+ * The placement alone, with no connection: one [StreamOutbox] per round, values placed on
  * the caller's thread, the queue drained (untimed) whenever it refuses or passes 48 KiB, as quiche taking it would.
- * Skipped unless `A6_BENCH=micro` (or `all`). Rounds interleave the arms; the first [WARMUP] per arm are discarded.
+ * Skipped unless `A6_BENCH=micro` (or `all`). The first [WARMUP] rounds are discarded.
  * Reports ns and caller bytes per placed value, and checks every value's bytes reached the drain.
  */
 class A6PlaceMicroBench {
@@ -31,34 +28,21 @@ class A6PlaceMicroBench {
         if (which != "micro" && which != "all") return
         val out = StringBuilder()
         for (case in cases()) {
-            val samples = mapOf(ValuePlacing.Rollback to ArrayList<DoubleArray>(), ValuePlacing.Continue to ArrayList())
+            val samples = ArrayList<DoubleArray>()
             repeat(WARMUP + rounds()) { round ->
-                for (arm in listOf(ValuePlacing.Rollback, ValuePlacing.Continue)) {
-                    val sample = round(case, arm)
-                    if (round >= WARMUP) samples.getValue(arm) += sample
-                }
+                val sample = round(case)
+                if (round >= WARMUP) samples += sample
             }
             out.appendLine("[a6micro] ${case.name}")
-            val medians =
-                samples.mapValues { (arm, s) ->
-                    val ns = s.map { it[0] }
-                    val bytes = s.map { it[1] }
-                    out.appendLine("[a6micro]   ${arm.name.padEnd(8)} ns/value ${spread(ns)} | caller B/value ${spread(bytes)}")
-                    median(ns)
-                }
-            val delta = 100.0 * (medians.getValue(ValuePlacing.Continue) / medians.getValue(ValuePlacing.Rollback) - 1)
-            out.appendLine("[a6micro]   CONTINUE vs ROLLBACK: ns/value %+.1f %%".format(delta))
+            out.appendLine("[a6micro]   ns/value ${spread(samples.map { it[0] })} | caller B/value ${spread(samples.map { it[1] })}")
         }
         println(out)
         File("build/a6-bench").mkdirs()
         File("build/a6-bench/micro.txt").writeText(out.toString())
     }
 
-    private fun round(
-        case: Case,
-        arm: ValuePlacing,
-    ): DoubleArray {
-        val outbox = withPlacing(arm) { StreamOutbox(TestOutboxHost(), QuicStreamId(0), SenderGate()) }
+    private fun round(case: Case): DoubleArray {
+        val outbox = StreamOutbox(TestOutboxHost(), QuicStreamId(0), SenderGate())
         val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
         val self = Thread.currentThread().threadId()
         var placed = 0

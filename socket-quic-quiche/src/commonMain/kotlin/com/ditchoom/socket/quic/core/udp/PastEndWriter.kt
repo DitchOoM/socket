@@ -18,8 +18,7 @@ import com.ditchoom.socket.quic.core.observe.CallerSide
 internal class PastEndWriter(
     private var into: PlatformBuffer,
     private var room: Int,
-) : WriteBuffer,
-    ValueWriter {
+) : WriteBuffer {
     private var start = 0
     private var at = 0
     private var reach = 0

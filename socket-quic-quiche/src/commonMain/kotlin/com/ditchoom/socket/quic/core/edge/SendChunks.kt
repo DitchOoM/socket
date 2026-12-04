@@ -14,6 +14,9 @@ internal enum class GateEntry { In, Closed }
 /** What a side leaving, or the close, owes: nothing, or freeing the queue's chunks, which falls to exactly one of them. */
 internal enum class GateExit { Stay, FreeNow }
 
+/** Whether bytes may still join a chunk: the queue's own chunk, or one value's own chunk. */
+internal enum class ChunkKind { Copies, Own }
+
 /**
  * A stream's send queue as chunks of memory in order: chunks sealed whole, and the queue's own chunk that copied
  * bytes join while it is the last. One sender and the loop: the sender owns the tail, the loop the head, and each

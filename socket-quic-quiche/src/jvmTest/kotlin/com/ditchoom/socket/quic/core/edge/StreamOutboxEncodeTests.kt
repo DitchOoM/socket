@@ -18,27 +18,11 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertSame
 
-/** [ValuePlacing.Rollback]: a value that outgrows the open chunk is rolled back and encoded again into a fresh chunk. */
-class StreamOutboxRollbackEncodeTests : StreamOutboxEncodeContract(ValuePlacing.Rollback) {
-    @Test
-    fun theLoopReadsNothingOfAValueRolledBackOutOfTheOpenChunkOrOfItsFreshChunkBeforeItsEncoderReturns() =
-        withOutbox { outbox ->
-            val before = ByteArray(filledTo(outbox, FEW)) { FILL }
-            val seen = ArrayList<ByteArray>()
-            val value = Interleaving(VALUE) { seen += drain(outbox) }
-            assertSame(Queued.All, outbox.place(Unit, value, WriteEnd.More))
-            assertEquals(2, value.ran, "the value outgrew the open chunk and was encoded again into a fresh one")
-            assertContentEquals(before, seen[0], "mid-encode into the open chunk, the loop read the bytes before the value")
-            assertEquals(0, seen[1].size, "mid-encode into the fresh chunk, the loop read nothing")
-            assertContentEquals(value.bytes(), drain(outbox), "the rolled-back bytes never reached the loop")
-        }
-}
-
 /**
- * [ValuePlacing.Continue]: a value that outgrows the open chunk goes on into fresh chunks, encoded once, and its chunks
- * are published together when the encoder returns.
+ * A value that outgrows the open chunk goes on into fresh chunks, encoded once, and its chunks are published together
+ * when the encoder returns.
  */
-class StreamOutboxContinueEncodeTests : StreamOutboxEncodeContract(ValuePlacing.Continue) {
+class StreamOutboxEncodeTests : StreamOutboxEncodeContract() {
     @Test
     fun theLoopReadsNothingOfAValueContinuedIntoAFreshChunkBeforeItsEncoderReturns() =
         withOutbox { outbox ->
@@ -75,10 +59,7 @@ class StreamOutboxContinueEncodeTests : StreamOutboxEncodeContract(ValuePlacing.
             assertContentEquals(before + Framed.bytesOf(TEXT), drain(outbox), "the next value joined where the failed one began")
         }
 
-    /**
-     * Encoded once, so a caller's buffer the encoder takes is read once. (Rollback encodes such a value again after the
-     * first pass moved the buffer to its limit, and queues it empty: this test fails under [ValuePlacing.Rollback].)
-     */
+    /** Encoded once, so a caller's buffer the encoder takes is read once, and none of it is lost. */
     @Test
     fun aBufferWrittenAcrossTheChunksEndArrivesByteExactFromHeapOrNativeMemory() {
         val payload = ByteArray(3 * FEW) { (it * 7).toByte() }
