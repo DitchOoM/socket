@@ -408,7 +408,8 @@ android_lane() {
   "$sdk/emulator/emulator" -avd "$avd" -port 5616 -no-snapshot-save -no-window -gpu swiftshader_indirect -writable-system \
     -noaudio -no-boot-anim -camera-back none > emulator-console.log 2>&1 &
   local emu=$! adb="$sdk/platform-tools/adb"
-  trap '"$adb" -s "$ANDROID_SERIAL" emu kill >/dev/null 2>&1; sleep 3; kill "$emu" 2>/dev/null; "$adb" kill-server' EXIT
+  # Expanded now: the EXIT trap runs after this function's locals are gone.
+  trap "${adb@Q} -s $ANDROID_SERIAL emu kill >/dev/null 2>&1; sleep 3; kill $emu 2>/dev/null; ${adb@Q} kill-server" EXIT
   timeout 600 "$adb" wait-for-device || { echo "emulator never reached adb in 600 s"; return 1; }
   local deadline=$(( $(date +%s) + 600 ))
   until [ "$("$adb" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do
@@ -416,6 +417,9 @@ android_lane() {
     sleep 5
   done
   for s in window_animation_scale transition_animation_scale animator_duration_scale; do "$adb" shell settings put global "$s" 0; done
+  # A tree from before ANDROID_LANE_INPUTS=caller would download CI artifacts; it gets the gate's copy
+  # of the runner (its sibling scripts stay the tree's own).
+  grep -q ANDROID_LANE_INPUTS scripts/android-emulator-tests.sh || cp "$PREPUSH_ROOT/android-emulator-tests.sh" scripts/
   PATH="$sdk/platform-tools:$PATH" bash scripts/android-emulator-tests.sh "$api"
 }
 
@@ -535,6 +539,7 @@ main() {
   ssh "${ssh_opts[@]}" "$host" true 2> "$evid/ssh.err" ||
     die "ssh $host failed without prompting (BatchMode): $(cat "$evid/ssh.err") — a security-key touch may be needed; open a ControlMaster first"
   ssh "${ssh_opts[@]}" "$host" "mkdir -p $rdir && { [ -d $rdir/repo.git ] || git init -q --bare $rdir/repo.git; } && cat > $rdir/prepush.sh" < "$0"
+  ssh "${ssh_opts[@]}" "$host" "cat > $rdir/android-emulator-tests.sh" < "$(dirname "$0")/android-emulator-tests.sh"
   git push -q --no-verify "$host:$rdir/repo.git" "+$sha:refs/prepush/head"
 
   remote() { ssh "${ssh_opts[@]}" "$host" "bash $rdir/prepush.sh linux-side $rdir $sha $tree $*" < /dev/null; }
