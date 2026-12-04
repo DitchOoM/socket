@@ -8,6 +8,7 @@ import com.ditchoom.socket.http3.codec.WebTransportWire
 import com.ditchoom.socket.quic.Bytes
 import com.ditchoom.socket.quic.DatagramReceive
 import com.ditchoom.socket.quic.DatagramSend
+import com.ditchoom.socket.quic.NeverThis
 import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicIncomingStream
@@ -111,9 +112,9 @@ class QuicSeamWebTransportTests {
 
     @Test
     fun aDatagramTheCoreRefusesAnswersTheCoresOwnReason() {
-        val datagrams = FakeDatagrams(nextSend = DatagramSend.NotSent.TooLarge(1100, 1200))
+        val datagrams = FakeDatagrams(nextSend = NeverThis.TooLarge(1200, 1100))
         val link = QuicLink(FakeQuicConnection(datagrams = datagrams), config)
-        assertEquals(DatagramSend.NotSent.TooLarge(1100, 1200), link.sendDatagram(chunk(2), SessionPrefixed(1, Bytes)))
+        assertEquals(NeverThis.TooLarge(1200, 1100), link.sendDatagram(chunk(2), SessionPrefixed(1, Bytes)))
         assertEquals(emptyList(), datagrams.sent)
     }
 
@@ -126,7 +127,7 @@ class QuicSeamWebTransportTests {
             val second = chunk(2, 20)
             datagrams.arrive(first)
             datagrams.arrive(second)
-            val end = QuicConnectionEnd.ByPeerTransport(QuicError.NoError)
+            val end = QuicConnectionEnd.ByASide.ByPeerTransport(QuicError.NoError)
             datagrams.endWith(end)
 
             val lent = mutableListOf<ReadBuffer>()
@@ -146,7 +147,7 @@ class QuicSeamWebTransportTests {
             val running = launch { first.complete(link.receiveDatagrams { }) }
             kotlinx.coroutines.yield()
             assertEquals(DatagramReceive.NotReceived.ReceiverBusy, link.receiveDatagrams { })
-            datagrams.endWith(QuicConnectionEnd.ByPeerTransport(QuicError.NoError))
+            datagrams.endWith(QuicConnectionEnd.ByASide.ByPeerTransport(QuicError.NoError))
             running.join()
         }
 

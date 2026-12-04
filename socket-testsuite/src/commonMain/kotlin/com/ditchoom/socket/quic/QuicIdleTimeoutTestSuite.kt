@@ -18,7 +18,7 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * Shared **idle-timeout / keepalive** test suite. Verifies the two halves of QUIC idle behaviour:
  *  - an idle connection times out, and a read pending on it ends with the connection's local idle timeout
- *    ([ScopedRead.End.ConnectionEnded] with [QuicConnectionEnd.IdleTimeout]) — not the peer's FIN, not the read's own
+ *    ([ScopedRead.End.ConnectionEnded] with [QuicConnectionEnd.TimedOut.Idle]) — not the peer's FIN, not the read's own
  *    deadline;
  *  - **keepalive resets the idle timer**: with [QuicOptions.keepAlive] below the idle timeout, an otherwise
  *    idle connection stays alive well past that timeout.
@@ -84,7 +84,7 @@ abstract class QuicIdleTimeoutTestSuite {
                                     "the pending read ends with the connection, within $READ_TIMEOUT",
                                 )
                             assertEquals<QuicConnectionEnd>(
-                                QuicConnectionEnd.IdleTimeout,
+                                QuicConnectionEnd.TimedOut.Idle,
                                 ended.end,
                                 "the pending read must end in the local idle timeout that ended the connection",
                             )
@@ -284,7 +284,7 @@ abstract class QuicIdleTimeoutTestSuite {
 
     /**
      * A handshake that stalls past the caller's bound — the bound being SHORTER than the idle timeout, the production
-     * shape — answers [QuicConnect.Failed] with [QuicConnectionEnd.HandshakeTimedOut], not the caller's cancellation and
+     * shape — answers [QuicConnect.Failed] with [QuicConnectionEnd.TimedOut.Handshake], not the caller's cancellation and
      * not the idle timer.
      *
      * The peer is a UDP socket that is bound and never reads: the client's Initials land in a buffer nobody drains,
@@ -305,7 +305,7 @@ abstract class QuicIdleTimeoutTestSuite {
                         }
                     val failed = assertIs<QuicConnect.Failed>(connect, "a stalled handshake is a connect that answers Failed")
                     val stalled =
-                        assertIs<QuicConnectionEnd.HandshakeTimedOut>(
+                        assertIs<QuicConnectionEnd.TimedOut.Handshake>(
                             failed.end,
                             "the end must name the bound that fired: it was the establishment deadline — not the idle " +
                                 "timer, which is $STALLED_HANDSHAKE_IDLE away",

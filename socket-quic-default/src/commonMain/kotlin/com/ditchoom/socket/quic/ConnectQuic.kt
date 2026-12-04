@@ -14,7 +14,7 @@ import kotlin.time.Duration.Companion.seconds
  *
  * The connection is the caller's to [close][QuicConnection.close]. [timeout] bounds the whole connect: resolving the
  * name, its setup and every candidate's handshake; past it the connect answers [QuicConnect.Failed] with
- * [QuicConnectionEnd.HandshakeTimedOut]. The peer may open streams as [QuicOptions.incomingStreams] says: none by
+ * [QuicConnectionEnd.TimedOut.Handshake]. The peer may open streams as [QuicOptions.incomingStreams] says: none by
  * default on a client.
  */
 suspend fun connectQuic(
@@ -85,7 +85,7 @@ suspend fun <R> serveQuic(
  * [serverName] is the identity presented and verified. The connection never closes [channel] and cannot move off it, so
  * closing the connection leaves the port serving everything else on it. GREASE of the fixed bit is off, since a greased
  * first byte lands in the DTLS and STUN ranges (RFC 9443 section 3). A channel carries one QUIC role at a time, a client
- * or a server: while one holds it, this is [QuicConnect.Refused] with [QuicRefusal.ChannelInUse]. Answers as
+ * or a server: while one holds it, this is [QuicConnect.Refused] with [QuicRefusal.InUse.Channel]. Answers as
  * [connectQuic] does.
  */
 @OptIn(ExperimentalDatagramApi::class)

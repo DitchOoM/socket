@@ -3,7 +3,7 @@ package com.ditchoom.socket.quic
 import com.ditchoom.socket.transport.NetworkKind
 import kotlin.time.Duration
 
-/** Why a [MigrationPolicy.Pinned] connect was refused before any socket opened; [QuicRefusal.RadioNotPinnable] carries it. */
+/** Why a [MigrationPolicy.Pinned] connect was refused before any socket opened; [QuicRefusal.Platform.RadioNotPinnable] carries it. */
 sealed interface PinnedRadioRefusal {
     /** This platform cannot pin a socket to the radio. */
     data object EngineCannotPin : PinnedRadioRefusal
@@ -23,7 +23,7 @@ sealed interface PinnedRadioUnavailable {
      * The platform refused to request the radio's network; [cause] is its exception. Android, when the
      * merged manifest lacks `android.permission.CHANGE_NETWORK_STATE`, or the app already holds the 100
      * network requests Android allows it; Apple's 4.x engine, when the user turned the radio's data off
-     * for this app (the core ends that connect as [QuicConnectionEnd.AccessDenied], naming the access).
+     * for this app (the core ends that connect as [QuicConnectionEnd.Refused.AccessDenied], naming the access).
      */
     data class NotPermitted(
         val cause: Throwable,

@@ -79,11 +79,11 @@ private fun standbyVerdict(
             when (migration) {
                 is MigrationPolicy.Forbidden, is MigrationPolicy.Manual, is MigrationPolicy.Pinned ->
                     refused(
-                        QuicRefusal.StandbyLinkNotHeld,
+                        QuicRefusal.Platform.StandbyLinkNotHeld,
                     )
                 is MigrationPolicy.Automatic ->
                     when (standby) {
-                        is StandbySource.None -> refused(QuicRefusal.StandbyLinkNotHeld)
+                        is StandbySource.None -> refused(QuicRefusal.Platform.StandbyLinkNotHeld)
                         is StandbySource.Holdable ->
                             when (val standing = standby.standing()) {
                                 is Standing.Grantable -> OptionVerdict.Honoured
@@ -107,7 +107,7 @@ private fun earlyDataVerdict(
             if (resumption.ticket.protocol in alpnProtocols) {
                 OptionVerdict.Honoured
             } else {
-                refused(QuicRefusal.EarlyDataProtocolNotOffered(resumption.ticket.protocol, alpnProtocols))
+                refused(QuicRefusal.Option.EarlyData.ProtocolNotOffered(resumption.ticket.protocol, alpnProtocols))
             }
     }
 
@@ -164,8 +164,8 @@ internal const val MIN_UDP_PAYLOAD = 1200
 /** A payload within [MIN_UDP_PAYLOAD] and the [MAX_DATAGRAM] the core's receive buffers hold; outside it, a refusal. */
 private fun payloadVerdict(maxUdpPayloadSize: Int): OptionVerdict =
     when {
-        maxUdpPayloadSize < MIN_UDP_PAYLOAD -> refused(QuicRefusal.MaxUdpPayloadTooSmall(maxUdpPayloadSize, MIN_UDP_PAYLOAD))
-        maxUdpPayloadSize > MAX_DATAGRAM -> refused(QuicRefusal.MaxUdpPayloadTooLarge(maxUdpPayloadSize, MAX_DATAGRAM))
+        maxUdpPayloadSize < MIN_UDP_PAYLOAD -> refused(QuicRefusal.Option.MaxUdpPayload.TooSmall(maxUdpPayloadSize, MIN_UDP_PAYLOAD))
+        maxUdpPayloadSize > MAX_DATAGRAM -> refused(QuicRefusal.Option.MaxUdpPayload.TooLarge(maxUdpPayloadSize, MAX_DATAGRAM))
         else -> OptionVerdict.Honoured
     }
 
@@ -181,7 +181,7 @@ private fun datagramVerdict(options: DatagramOptions): OptionVerdict {
         if (options.sendQueueLen >= MIN_SEND_DEPTH) {
             OptionVerdict.Honoured
         } else {
-            refused(QuicRefusal.DatagramSendQueueTooShort(options.sendQueueLen, MIN_SEND_DEPTH))
+            refused(QuicRefusal.Option.DatagramSendQueue.TooShort(options.sendQueueLen, MIN_SEND_DEPTH))
         }
     return firstRefused(depth, ageVerdict(options.outgoingMaxAge), ageVerdict(options.incomingMaxAge))
 }
@@ -190,5 +190,5 @@ private fun ageVerdict(age: DatagramMaxAge): OptionVerdict =
     when (age) {
         is DatagramMaxAge.Unbounded -> OptionVerdict.Honoured
         is DatagramMaxAge.Within ->
-            if (age.age.isPositive()) OptionVerdict.Honoured else refused(QuicRefusal.DatagramMaxAgeNotPositive(age.age))
+            if (age.age.isPositive()) OptionVerdict.Honoured else refused(QuicRefusal.Option.DatagramMaxAge.NotPositive(age.age))
     }

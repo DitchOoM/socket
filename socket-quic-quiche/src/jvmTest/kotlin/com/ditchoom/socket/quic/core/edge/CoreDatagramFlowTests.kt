@@ -6,6 +6,9 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.quic.DatagramOptions
 import com.ditchoom.socket.quic.DatagramSend
 import com.ditchoom.socket.quic.DatagramSupport
+import com.ditchoom.socket.quic.Gone
+import com.ditchoom.socket.quic.NeverThis
+import com.ditchoom.socket.quic.NotNow
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.ready.NetStack
@@ -126,8 +129,8 @@ class CoreDatagramFlowTests {
         while (queued < count) {
             when (val sent = channel.send(payload)) {
                 is DatagramSend.Sent -> queued++
-                is DatagramSend.NotSent.QueueFull -> sent.awaitRoom()
-                is DatagramSend.NotSent.TooLarge, is DatagramSend.NotSent.Unavailable -> error("unexpected: $sent")
+                is NotNow.QueueFull -> sent.awaitRoom()
+                is NeverThis.TooLarge, is Gone -> error("unexpected: $sent")
             }
         }
         return queued

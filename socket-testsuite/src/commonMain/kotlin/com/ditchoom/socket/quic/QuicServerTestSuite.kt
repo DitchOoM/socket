@@ -587,7 +587,7 @@ abstract class QuicServerTestSuite {
         }
 
     /**
-     * A peer stopping ONE stream reaches a write on that stream as [StreamWrite.NotWritten.PeerStopped] with the peer's
+     * A peer stopping ONE stream reaches a write on that stream as [Gone.PeerStopped] with the peer's
      * code — never as the connection's end — and the connection stays usable: a fresh stream still round-trips. A peer
      * cancelling one stream must not tear down a healthy connection.
      */
@@ -632,7 +632,7 @@ abstract class QuicServerTestSuite {
                                 delay(100)
                             }
                             val stopped =
-                                assertIs<StreamWrite.NotWritten.PeerStopped>(
+                                assertIs<Gone.PeerStopped>(
                                     outcome,
                                     "a peer stream stop must be the stream's PeerStopped, not the connection's end",
                                 )
@@ -657,12 +657,12 @@ abstract class QuicServerTestSuite {
 
     /**
      * How a peer's connection ended when the remote closed the whole CONNECTION with an application error code (RFC
-     * 9000 §19.19, CONNECTION_CLOSE frame type 0x1d): [QuicConnectionEnd.ByPeerApplication] with that code. Which side closed is
+     * 9000 §19.19, CONNECTION_CLOSE frame type 0x1d): [QuicConnectionEnd.ByASide.ByPeerApplication] with that code. Which side closed is
      * half the contract: a connection the remote ended must not read as one this side ended.
      */
     protected open fun assertConnectionCloseErrorObservedByPeer(observed: QuicConnectionEnd) {
         assertEquals<QuicConnectionEnd>(
-            QuicConnectionEnd.ByPeerApplication(QuicAppErrorCode(CONNECTION_CLOSE_APP_CODE)),
+            QuicConnectionEnd.ByASide.ByPeerApplication(QuicAppErrorCode(CONNECTION_CLOSE_APP_CODE)),
             observed,
             "the peer's CONNECTION_CLOSE must round-trip as a typed QuicError attributed to the peer",
         )
@@ -702,7 +702,7 @@ abstract class QuicServerTestSuite {
                             assertIs<StreamWrite.Written>(send.writeText("hello"))
                             val end = withTimeout(10.seconds) { connection.awaitEnd() }
                             assertConnectionCloseErrorObservedByPeer(end)
-                            val write = assertIs<StreamWrite.NotWritten.ConnectionEnded>(send.writeText("ping"))
+                            val write = assertIs<Gone.ConnectionEnded>(send.writeText("ping"))
                             assertEquals(end, write.end, "a write after the peer's close answers the connection's end")
                         }
                     } finally {
@@ -840,7 +840,7 @@ abstract class QuicServerTestSuite {
                                 .openStream { (send, receive) ->
                                     assertIs<StreamWrite.Written>(send.writeText("ping", Finish.Yes))
                                     val end = withTimeout(15.seconds) { connection.awaitEnd() }
-                                    assertIs<QuicConnectionEnd.ByPeerTransport>(end, "the server closed the connection")
+                                    assertIs<QuicConnectionEnd.ByASide.ByPeerTransport>(end, "the server closed the connection")
                                     val (reply, why) = receive.readToEnd(BOUNDED_READ)
                                     assertEquals("ping", reply, "the reply read after the peer's close (it ended: $why)")
                                 }.orFail()

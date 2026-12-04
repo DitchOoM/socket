@@ -129,19 +129,19 @@ class QuicConnectRaceTests {
                 is Answer.Fails -> {
                     delay(answer.after)
                     throw QuicCloseException(
-                        QuicConnectionEnd.ByLocal(QuicError.InternalError("no QUIC endpoint at $endpoint")),
+                        QuicConnectionEnd.ByASide.ByLocal(QuicError.InternalError("no QUIC endpoint at $endpoint")),
                         QuicCloseCircumstance.HandshakeFailed,
                     )
                 }
                 is Answer.Completes -> delay(answer.after)
                 is Answer.CompletesRegardless -> withContext(NonCancellable) { delay(answer.after) }
                 Answer.RefusesTheArguments ->
-                    throw QuicRefusedException(QuicRefusal.EarlyDataProtocolNotOffered("resume-proto", quicOptions.alpnProtocols))
+                    throw QuicRefusedException(QuicRefusal.Option.EarlyData.ProtocolNotOffered("resume-proto", quicOptions.alpnProtocols))
                 is Answer.RejectsTheCertificate -> {
                     delay(answer.after)
                     // unknown_ca (48), exactly as quiche reports a TLS alert through a CRYPTO_ERROR.
                     throw QuicCloseException(
-                        QuicConnectionEnd.ByLocal(QuicError.CryptoError(48)),
+                        QuicConnectionEnd.ByASide.ByLocal(QuicError.CryptoError(48)),
                         QuicCloseCircumstance.HandshakeFailed,
                     )
                 }
@@ -319,7 +319,7 @@ class QuicConnectRaceTests {
                     )
                 }
 
-            assertEquals(QuicCloseReason.ByLocal(QuicError.CryptoError(48)), thrown.closeReason)
+            assertEquals(QuicError.CryptoError(48), thrown.quicError)
             assertEquals(
                 listOf(0L),
                 engine.startedAt,

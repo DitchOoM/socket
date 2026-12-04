@@ -111,7 +111,7 @@ private suspend fun connectOne(
  * Connects to [peer] over [channel], which the caller lent and keeps, as on a port it shares with ICE and STUN: one
  * attempt, no race. The connection never closes the channel and never moves off it. A connect whose options cannot be
  * honoured is refused before it claims the channel or loads anything; a channel that already carries a QUIC connection or
- * listener is refused ([QuicRefusal.ChannelInUse]).
+ * listener is refused ([QuicRefusal.InUse.Channel]).
  */
 internal suspend fun connectOverLent(
     channel: AddressedDatagramChannel,
@@ -130,7 +130,7 @@ internal suspend fun connectOverLent(
     val lent =
         when (val claimed = LentChannels.claim(channel)) {
             is Claimed.Lent -> claimed.channel
-            is Claimed.InUse -> return QuicConnect.Refused(QuicRefusal.ChannelInUse)
+            is Claimed.InUse -> return QuicConnect.Refused(QuicRefusal.InUse.Channel)
         }
     var handed = Handed.No
     try {
@@ -167,7 +167,7 @@ internal suspend fun connectOverLent(
 
 /**
  * Serves on [channel], which the caller lent and keeps. A channel that already carries a QUIC connection or listener is
- * refused ([QuicRefusal.ChannelInUse]); so is a serve whose options cannot be honoured, by [coreServeLent].
+ * refused ([QuicRefusal.InUse.Channel]); so is a serve whose options cannot be honoured, by [coreServeLent].
  */
 internal suspend fun serveOverLent(
     channel: AddressedDatagramChannel,
@@ -178,7 +178,7 @@ internal suspend fun serveOverLent(
     val lent =
         when (val claimed = LentChannels.claim(channel)) {
             is Claimed.Lent -> claimed.channel
-            is Claimed.InUse -> return QuicServe.Refused(QuicRefusal.ChannelInUse)
+            is Claimed.InUse -> return QuicServe.Refused(QuicRefusal.InUse.Channel)
         }
     var handed = Handed.No
     try {

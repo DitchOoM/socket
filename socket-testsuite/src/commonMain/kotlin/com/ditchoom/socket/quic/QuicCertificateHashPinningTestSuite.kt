@@ -21,7 +21,7 @@ import kotlin.time.Duration.Companion.seconds
  * quiche-backend verifier end-to-end against a real loopback server: handshake (with `verify_peer` off under the
  * default [CertificateHashVerification.HashOnly]), then the post-handshake `quiche_conn_peer_cert` read → SHA-256 →
  * compare → (once matched) the W3C constraint check (validity ≤ 14 days, currently valid, ECDSA P-256). A refused
- * server is [QuicConnect.Failed] with [QuicConnectionEnd.ServerCertificateRefused] naming the pin's own reason.
+ * server is [QuicConnect.Failed] with [QuicConnectionEnd.Refused.ServerCertificate] naming the pin's own reason.
  *
  * Same 3-tier shape as the other suites: this commonMain abstract drives the tests against the build's
  * generated fixture matrix; per-platform subclasses resolve a fixture's TLS config + the expected pin
@@ -110,7 +110,7 @@ abstract class QuicCertificateHashPinningTestSuite {
 
     /**
      * Pinning a non-matching hash refuses the server: the connect answers [QuicConnect.Failed] with the
-     * [QuicConnectionEnd.ServerCertificateRefused] with the HashMismatch it was, and the caller's block never runs.
+     * [QuicConnectionEnd.Refused.ServerCertificate] with the HashMismatch it was, and the caller's block never runs.
      */
     @Test
     fun rejectsWrongLeafHash() =
@@ -215,15 +215,11 @@ abstract class QuicCertificateHashPinningTestSuite {
         var blockRan = false
         val connect = connectQuic("127.0.0.1", port, pinned, timeout = 10.seconds.scaled) { blockRan = true }
         val failed = assertIs<QuicConnect.Failed>(connect, "$case must refuse the server")
-        val refused = assertIs<QuicConnectionEnd.ServerCertificateRefused>(failed.end, "$case: the end says why the server was refused")
+        val refused = assertIs<QuicConnectionEnd.Refused.ServerCertificate>(failed.end, "$case: the end says why the server was refused")
         expected(assertIs<ServerCertificateRefusal.Pin>(refused.refusal, "$case: refused by its pin").failure)
-        assertEquals(QuicError.CryptoError(42), refused.closeReasonError(), "$case: the server is told with bad_certificate")
+        assertEquals(QuicError.CryptoError(42), refused.quicError, "$case: the server is told with bad_certificate")
         assertEquals(false, blockRan, "$case: a refused server is never handed to the caller")
     }
-
-    /** The error the refused server's CONNECTION_CLOSE carries. */
-    private fun QuicConnectionEnd.ServerCertificateRefused.closeReasonError(): QuicError =
-        assertIs<QuicCloseReason.ByLocal>(closeReason).error
 
     private fun generatedPeerCertificates(): PeerCertificateSupport.Available =
         when (val support = peerCertificates) {

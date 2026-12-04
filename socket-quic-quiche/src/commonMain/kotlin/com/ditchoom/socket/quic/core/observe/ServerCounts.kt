@@ -15,6 +15,7 @@ internal class ServerCounts {
     private val replies = Counter()
     private val retries = Counter()
     private val negotiations = Counter()
+    private val resets = Counter()
     private val recvInfos = Counter()
     private val unsettled = Counter()
 
@@ -51,6 +52,9 @@ internal class ServerCounts {
 
     val versionNegotiationsSent: Long get() = negotiations.value()
 
+    /** Stateless resets sent, each for a short-header datagram whose id no connection held. */
+    val resetsSent: Long get() = resets.value()
+
     /** `recv_info` structures built: one per accepted connection, never per datagram. */
     val recvInfosBuilt: Long get() = recvInfos.value()
 
@@ -79,6 +83,8 @@ internal class ServerCounts {
     fun retrySent() = retries.increment()
 
     fun negotiationSent() = negotiations.increment()
+
+    fun resetSent() = resets.increment()
 
     fun recvInfoBuilt() = recvInfos.increment()
 

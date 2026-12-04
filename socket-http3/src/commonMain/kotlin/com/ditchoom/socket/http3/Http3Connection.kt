@@ -519,7 +519,7 @@ class Http3Connection private constructor(
             Http3StreamWriter.writeDecoderInstruction(qpackDecoderStream, instruction)
             DecoderStreamWrite.Sent
         } catch (e: Http3TransportException) {
-            if (e.failure !is Http3TransportFailure.ConnectionEnded) throw e
+            if (e.failure !is Http3TransportFailure.Gone.ConnectionEnded) throw e
             // Connection already closed — the ack/ICI is moot, so this is still swallowed rather than
             // propagated (it must not cancel the router). But it is REPORTED, not hidden: the owner
             // decides what an unsent instruction means for its accounting, and "the connection is gone
@@ -833,16 +833,16 @@ class Http3Connection private constructor(
             // dying must be a typed connection abort (RFC 9204 §4.2), not something the connection survives blind.
             // The connection ending, or the peer stopping the stream, is the router's to take.
             when (e.failure) {
-                is Http3TransportFailure.ReadDeadlinePassed ->
+                is Http3TransportFailure.NotNow.ReadDeadlinePassed ->
                     abortConnection(Http3StreamException(Http3Violation.QpackPumpDeadlineExpired(qpackStream, e)))
-                is Http3TransportFailure.ConnectionEnded,
-                is Http3TransportFailure.PeerStopped,
-                is Http3TransportFailure.WriteDeadlinePassed,
-                Http3TransportFailure.OpenDeadlinePassed,
-                is Http3TransportFailure.ReadingStopped,
+                is Http3TransportFailure.Gone.ConnectionEnded,
+                is Http3TransportFailure.Gone.PeerStopped,
+                is Http3TransportFailure.Gone.WriteDeadlinePassed,
+                Http3TransportFailure.NotNow.OpenDeadlinePassed,
+                is Http3TransportFailure.Gone.ReadingStopped,
                 is Http3TransportFailure.ReadRefused,
-                is Http3TransportFailure.SenderBusy,
-                is Http3TransportFailure.TooLarge,
+                is Http3TransportFailure.NotNow.SenderBusy,
+                is Http3TransportFailure.NeverThis.TooLarge,
                 -> throw e
             }
         } catch (e: CancellationException) {
@@ -1101,15 +1101,15 @@ class Http3Connection private constructor(
             // transport failure fails the waiting push as the stream's error.
             val failure =
                 when (e.failure) {
-                    is Http3TransportFailure.ReadDeadlinePassed -> abandonStalledStream(stream, config.readPolicy.toDeadline(), e)
-                    is Http3TransportFailure.ConnectionEnded,
-                    is Http3TransportFailure.PeerStopped,
-                    is Http3TransportFailure.WriteDeadlinePassed,
-                    Http3TransportFailure.OpenDeadlinePassed,
-                    is Http3TransportFailure.ReadingStopped,
+                    is Http3TransportFailure.NotNow.ReadDeadlinePassed -> abandonStalledStream(stream, config.readPolicy.toDeadline(), e)
+                    is Http3TransportFailure.Gone.ConnectionEnded,
+                    is Http3TransportFailure.Gone.PeerStopped,
+                    is Http3TransportFailure.Gone.WriteDeadlinePassed,
+                    Http3TransportFailure.NotNow.OpenDeadlinePassed,
+                    is Http3TransportFailure.Gone.ReadingStopped,
                     is Http3TransportFailure.ReadRefused,
-                    is Http3TransportFailure.SenderBusy,
-                    is Http3TransportFailure.TooLarge,
+                    is Http3TransportFailure.NotNow.SenderBusy,
+                    is Http3TransportFailure.NeverThis.TooLarge,
                     -> Http3StreamException(Http3Violation.PushStreamError(e))
                 }
             entry?.let { if (!it.responseDeferred.isCompleted) it.responseDeferred.completeExceptionally(failure) }
@@ -1132,7 +1132,7 @@ class Http3Connection private constructor(
         val response = entry.responseDeferred.await()
         entry.taking.compareAndSet(UNTAKEN, TAKEN)
         return when (entry.taking.load()) {
-            ABANDONED -> throw Http3TransportException(Http3TransportFailure.ConnectionEnded(link.awaitEnd()))
+            ABANDONED -> throw Http3TransportException(Http3TransportFailure.Gone.ConnectionEnded(link.awaitEnd()))
             else -> response
         }
     }

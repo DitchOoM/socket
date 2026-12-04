@@ -6,10 +6,11 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.nativeMemoryAccess
+import com.ditchoom.socket.quic.Gone
+import com.ditchoom.socket.quic.NotNow
 import com.ditchoom.socket.quic.QuicCloseCircumstance
 import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.StreamRoom
-import com.ditchoom.socket.quic.StreamSend
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.stream.SendRefusal
 import com.ditchoom.socket.quic.core.stream.WriteEnd
@@ -34,7 +35,7 @@ internal sealed interface OutboxState {
 
     /** The peer stopped the direction, or the connection ended it. */
     class Over(
-        val why: StreamSend.NotSent.Over,
+        val why: Gone.Over,
     ) : OutboxState,
         Queued.Ended
 }
@@ -95,8 +96,8 @@ internal fun readiness(
     roomy: Boolean,
 ): OutboxReadiness =
     when (state) {
-        is OutboxState.Over -> OutboxReadiness.Now(StreamRoom.Over(state.why))
-        is OutboxState.ResetHere -> OutboxReadiness.Now(StreamRoom.Over(StreamSend.NotSent.Finished))
+        is OutboxState.Over -> OutboxReadiness.Now(state.why)
+        is OutboxState.ResetHere -> OutboxReadiness.Now(Gone.Finished)
         is OutboxState.FinTaken -> OUTBOX_ROOM_NOW
         is OutboxState.Open, is OutboxState.FinishAsked ->
             when (wants) {
@@ -136,7 +137,7 @@ internal fun RoomSource.listen(room: RoomListener) =
         is NoRoomSource -> Unit
     }
 
-/** The bytes one stream queues at most: past them a send is told [StreamSend.NotSent.WindowFull]. */
+/** The bytes one stream queues at most: past them a send is told [NotNow.WindowFull]. */
 internal const val OUTBOX_CAPACITY = 65_536
 
 /** The smallest chunk the queue takes from the pool for copied bytes or a value: later small sends join it. */

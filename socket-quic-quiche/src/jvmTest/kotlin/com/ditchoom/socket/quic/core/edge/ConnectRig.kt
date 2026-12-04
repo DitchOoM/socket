@@ -7,6 +7,7 @@ import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.ServerCertVerdict
 import com.ditchoom.socket.quic.ServerCertVerifier
+import com.ditchoom.socket.quic.describe
 import com.ditchoom.socket.quic.replay.conditions.ReplayClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -42,8 +43,8 @@ internal fun CoroutineScope.connectOf(
                 RETURNED
             } catch (failed: QuicCloseException) {
                 when (val end = failed.end) {
-                    is QuicConnectionEnd.ServerCertificateRefused -> "$REFUSED ${end.refusal}"
-                    else -> "$FAILED ${failed.closeReason} ${failed.circumstance}"
+                    is QuicConnectionEnd.Refused.ServerCertificate -> "$REFUSED ${end.refusal}"
+                    else -> "$FAILED ${end.describe()} ${failed.circumstance}"
                 }
             }
     }

@@ -1078,7 +1078,7 @@ private fun connectFailure(connect: QuicConnect.NotConnected): ConnectFailure =
     when (connect) {
         is QuicConnect.Failed ->
             when (connect.end) {
-                QuicConnectionEnd.NoUsablePath -> ConnectFailure.UnresolvedRoute
+                QuicConnectionEnd.Network.NoUsablePath -> ConnectFailure.UnresolvedRoute
                 else -> ConnectFailure.Threw(connect.end::class.simpleName ?: "QuicConnectionEnd")
             }
         is QuicConnect.Refused -> ConnectFailure.Threw("Refused(${connect.refusal})")
@@ -1095,8 +1095,7 @@ private class ExchangeFailed(
 ) : Exception(detail)
 
 /** The connection's own account of how it ended: the typed close reason when it has one, else the end itself. */
-private fun endText(end: QuicConnectionEnd): String =
-    end.closeReason.let { reason -> if (reason == QuicCloseReason.Unspecified) end.toString() else reason.describe() }
+private fun endText(end: QuicConnectionEnd): String = end.describe()
 
 /** A [ConnectionEndedUnderStream] is the connection closing under the stream; anything else fails one exchange. */
 private fun connectionClosedBy(e: Throwable): EchoFailure =
@@ -1125,7 +1124,7 @@ private class QuicEchoStream(
             // bounded write says how far it got when the deadline wins.
             return when (val written = stream.send.write(out, policy = WritePolicy.Bounded(deadline))) {
                 StreamWrite.Written -> EchoWrite.Written
-                is StreamWrite.NotWritten.DeadlinePassed ->
+                is Gone.DeadlinePassed ->
                     if (written.bytesTaken ==
                         0L
                     ) {
@@ -1133,11 +1132,11 @@ private class QuicEchoStream(
                     } else {
                         EchoWrite.Torn(written.bytesTaken.toInt(), total - written.bytesTaken.toInt())
                     }
-                is StreamWrite.NotWritten.ConnectionEnded -> throw ConnectionEndedUnderStream(written.end)
-                is StreamWrite.NotWritten.PeerStopped -> throw ExchangeFailed("the peer stopped the stream: $written")
-                StreamWrite.NotWritten.Finished -> throw ExchangeFailed("the probe wrote after it finished the stream")
-                StreamWrite.NotWritten.SenderBusy -> throw ExchangeFailed("the probe wrote while another write was sending on the stream")
-                is StreamWrite.NotWritten.TooLarge -> throw ExchangeFailed("the probe's record is past the stream's bound: $written")
+                is Gone.ConnectionEnded -> throw ConnectionEndedUnderStream(written.end)
+                is Gone.PeerStopped -> throw ExchangeFailed("the peer stopped the stream: $written")
+                Gone.Finished -> throw ExchangeFailed("the probe wrote after it finished the stream")
+                NotNow.SenderBusy -> throw ExchangeFailed("the probe wrote while another write was sending on the stream")
+                is NeverThis.TooLarge -> throw ExchangeFailed("the probe's record is past the stream's bound: $written")
             }
         } finally {
             out.freeIfNeeded()

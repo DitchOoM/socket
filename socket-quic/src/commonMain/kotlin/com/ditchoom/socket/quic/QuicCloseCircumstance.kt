@@ -2,7 +2,7 @@ package com.ditchoom.socket.quic
 
 /**
  * What the local endpoint was doing when a connection ended, as a type — the part of a close that
- * [QuicCloseReason] does not say. Read it from [QuicCloseException.circumstance]; the exception's
+ * [QuicConnectionEnd] does not say. Read it from [QuicCloseException.circumstance]; the exception's
  * message is only a rendering of it.
  */
 sealed interface QuicCloseCircumstance {

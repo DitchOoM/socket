@@ -44,15 +44,15 @@ internal suspend fun abandonIfStalled(
     failure: Http3TransportException,
 ) {
     when (failure.failure) {
-        is Http3TransportFailure.ReadDeadlinePassed -> abandonStalledStream(stream, deadline, failure)
-        is Http3TransportFailure.ConnectionEnded,
-        is Http3TransportFailure.PeerStopped,
-        is Http3TransportFailure.WriteDeadlinePassed,
-        Http3TransportFailure.OpenDeadlinePassed,
-        is Http3TransportFailure.ReadingStopped,
+        is Http3TransportFailure.NotNow.ReadDeadlinePassed -> abandonStalledStream(stream, deadline, failure)
+        is Http3TransportFailure.Gone.ConnectionEnded,
+        is Http3TransportFailure.Gone.PeerStopped,
+        is Http3TransportFailure.Gone.WriteDeadlinePassed,
+        Http3TransportFailure.NotNow.OpenDeadlinePassed,
+        is Http3TransportFailure.Gone.ReadingStopped,
         is Http3TransportFailure.ReadRefused,
-        is Http3TransportFailure.SenderBusy,
-        is Http3TransportFailure.TooLarge,
+        is Http3TransportFailure.NotNow.SenderBusy,
+        is Http3TransportFailure.NeverThis.TooLarge,
         -> Unit
     }
 }

@@ -26,7 +26,7 @@ class ScopedReadTests {
             listOf(
                 ScopedRead.End.PeerFinished,
                 ScopedRead.End.PeerReset(QuicAppErrorCode(0x10cL)),
-                ScopedRead.End.ConnectionEnded(QuicConnectionEnd.IdleTimeout),
+                ScopedRead.End.ConnectionEnded(QuicConnectionEnd.TimedOut.Idle),
                 ScopedRead.DeadlinePassed,
                 ScopedRead.Broken(QuicFrameFailure.Unframed),
             )
@@ -52,7 +52,7 @@ class ScopedReadTests {
     @Test
     fun anOpenGivesItsStreamOrWhyThereIsNone() {
         assertEquals(7, StreamOpen.opened(7).getOrElse { 0 })
-        val ended = StreamOpen.NotOpened.ConnectionEnded(QuicConnectionEnd.IdleTimeout)
+        val ended = StreamOpen.NotOpened.ConnectionEnded(QuicConnectionEnd.TimedOut.Idle)
         for (reason in listOf(ended, StreamOpen.NotOpened.DeadlinePassed)) {
             val open: StreamOpen<Int> = StreamOpen.notOpened(reason)
             assertSame(reason, open.fold({ ended }, { it }))

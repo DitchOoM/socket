@@ -3,16 +3,16 @@ package com.ditchoom.socket.quic
 import kotlin.time.Duration
 
 /**
- * What one RFC 9221 datagram send came to, grouped by what the caller does next. No outcome is an exception: a send
- * returns at once with one of these. [Sent] and a channel's [NotSent.QueueFull] are made once, so a sender told again
- * and again that the queue is full allocates nothing.
+ * What one RFC 9221 datagram send came to: [Sent], or a reason grouped by what to do next ([Gone], [NotNow],
+ * [NeverThis]). No outcome is an exception: a send returns at once with one of these. [Sent] and a channel's
+ * [NotNow.QueueFull] are made once, so a sender told again and again that the queue is full allocates nothing.
  *
  * ```
  * when (val r = datagrams.send(frame)) {
  *     DatagramSend.Sent -> Unit
- *     is DatagramSend.NotSent.QueueFull -> r.awaitRoom()             // or drop the frame and move on
- *     is DatagramSend.NotSent.TooLarge -> split(frame, r.maxBytes)
- *     is DatagramSend.NotSent.Unavailable -> stop(r)                  // NotNegotiated, or ConnectionEnded(end)
+ *     is NotNow.QueueFull -> r.awaitRoom()             // or drop the frame and move on
+ *     is NeverThis.TooLarge -> split(frame, r.maxBytes)
+ *     is Gone -> stop(r)                               // NotNegotiated, or ConnectionEnded(end)
  * }
  * ```
  */
@@ -20,65 +20,24 @@ sealed interface DatagramSend {
     /** The datagram is queued to be sent. A datagram is never retransmitted: it may still be lost on the way. */
     data object Sent : DatagramSend
 
-    /** Nothing was queued. */
-    sealed interface NotSent : DatagramSend {
-        /**
-         * The send queue had no place for the datagram: wait with [awaitRoom] and send again, or drop the datagram. One
-         * per channel, made by the connection.
-         *
-         * Under [DatagramOverflow.RefuseNew] the queue is at its high-water mark. Under [DatagramOverflow.EvictOldest] a
-         * send from one thread at a time is never refused; with sends from several threads at once it is refused only
-         * when other threads held what it needed for longer than a send waits: every place in the queue taken by sends
-         * still copying their datagrams, with none queued to evict; more sends copying at once than the engine keeps
-         * spare memory slots for (64); or the queue's next cell still being emptied by the connection.
-         */
-        data class QueueFull(
-            private val room: DatagramRoomWait,
-        ) : NotSent {
-            /**
-             * Suspends until the send queue has drained to its low-water mark, or the channel became unavailable;
-             * callers waiting together are woken in the order they began to wait. Returns at once, allocating
-             * nothing, when the queue is already that low.
-             */
-            suspend fun awaitRoom() = room.awaitRoom()
-        }
-
-        /**
-         * This datagram can never go as it is: it needs [neededBytes], and [maxBytes] is the largest payload one datagram
-         * carries now. Split it.
-         */
-        data class TooLarge(
-            val maxBytes: Int,
-            val neededBytes: Int,
-        ) : NotSent
-
-        /** The channel carries no datagram any more, or never did: stop sending. */
-        sealed interface Unavailable : NotSent {
-            /** Datagrams are off on this endpoint, or the peer did not advertise them. */
-            data object NotNegotiated : Unavailable
-
-            /** The connection ended, or passed its close point, with [end]. */
-            data class ConnectionEnded(
-                val end: QuicConnectionEnd,
-            ) : Unavailable
-        }
-    }
+    /** Nothing was queued: [Gone.NotNegotiated], [Gone.ConnectionEnded], [NotNow.QueueFull] or [NeverThis.TooLarge]. */
+    sealed interface NotSent : DatagramSend
 }
 
-/** How a channel waits for room in its send queue; what [DatagramSend.NotSent.QueueFull.awaitRoom] calls. */
+/** How a channel waits for room in its send queue; what [NotNow.QueueFull.awaitRoom] calls. */
 fun interface DatagramRoomWait {
     suspend fun awaitRoom()
 }
 
 /** What a send queue at its high-water mark does with one more datagram. */
 sealed interface DatagramOverflow {
-    /** The new datagram is refused with [DatagramSend.NotSent.QueueFull]; those queued stay. */
+    /** The new datagram is refused with [NotNow.QueueFull]; those queued stay. */
     data object RefuseNew : DatagramOverflow
 
     /**
      * The oldest queued datagram not yet being handed to the network is dropped, and counted: the send succeeds. Sends
-     * from several threads at once can still be told [DatagramSend.NotSent.QueueFull] when they hold every place
-     * between them; [DatagramSend.NotSent.QueueFull] says when.
+     * from several threads at once can still be told [NotNow.QueueFull] when they hold every place
+     * between them; [NotNow.QueueFull] says when.
      */
     data object EvictOldest : DatagramOverflow
 }

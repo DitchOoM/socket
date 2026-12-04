@@ -105,7 +105,7 @@ class CoreOpenAtLimitVirtualTests {
             launch { server.close(QuicError.ApplicationError(CLOSE_CODE)) }
             pair.runUntil { failure != null }
             val end = assertIs<QuicCloseException>(failure, "a waiting open fails with the close: $failure").end
-            assertEquals(QuicConnectionEnd.ByPeerApplication(QuicAppErrorCode(CLOSE_CODE)), end)
+            assertEquals(QuicConnectionEnd.ByASide.ByPeerApplication(QuicAppErrorCode(CLOSE_CODE)), end)
         }
 
     @Test

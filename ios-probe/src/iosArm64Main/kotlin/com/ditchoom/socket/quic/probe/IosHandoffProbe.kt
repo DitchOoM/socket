@@ -2,6 +2,9 @@
 
 package com.ditchoom.socket.quic.probe
 
+import com.ditchoom.socket.quic.Gone
+import com.ditchoom.socket.quic.NotNow
+import com.ditchoom.socket.quic.NeverThis
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Default
@@ -14,7 +17,6 @@ import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.KeepAlivePolicy
 import com.ditchoom.socket.quic.MigrationPolicy
-import com.ditchoom.socket.quic.QuicCloseReason
 import com.ditchoom.socket.quic.QuicConnect
 import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicOptions
@@ -23,7 +25,6 @@ import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.ScopedRead
 import com.ditchoom.socket.quic.StreamWrite
 import com.ditchoom.socket.quic.Tracing
-import com.ditchoom.socket.quic.closeReason
 import com.ditchoom.socket.quic.connectQuic
 import com.ditchoom.socket.quic.describe
 import com.ditchoom.socket.quic.getOrElse
@@ -956,7 +957,7 @@ private fun connectFailure(connect: QuicConnect.NotConnected): ConnectFailure =
     when (connect) {
         is QuicConnect.Failed ->
             when (connect.end) {
-                QuicConnectionEnd.NoUsablePath -> ConnectFailure.UnresolvedRoute
+                QuicConnectionEnd.Network.NoUsablePath -> ConnectFailure.UnresolvedRoute
                 else -> ConnectFailure.Threw(connect.end::class.simpleName ?: "QuicConnectionEnd")
             }
         is QuicConnect.Refused -> ConnectFailure.Threw("Refused(${connect.refusal})")
@@ -974,7 +975,7 @@ private class ExchangeFailed(
 
 /** The connection's own account of how it ended: the typed close reason when it has one, else the end itself. */
 private fun endText(end: QuicConnectionEnd): String =
-    end.closeReason.let { reason -> if (reason == QuicCloseReason.Unspecified) end.toString() else reason.describe() }
+    end.describe()
 
 /** A [ConnectionEndedUnderStream] is the connection closing under the stream; anything else fails one exchange. */
 private fun connectionClosedBy(e: Throwable): EchoFailure =
@@ -1003,13 +1004,13 @@ private class QuicEchoStream(
             // bounded write says how far it got when the deadline wins.
             return when (val written = stream.send.write(out, policy = WritePolicy.Bounded(deadline))) {
                 StreamWrite.Written -> EchoWrite.Written
-                is StreamWrite.NotWritten.DeadlinePassed ->
+                is Gone.DeadlinePassed ->
                     if (written.bytesTaken == 0L) EchoWrite.TimedOut else EchoWrite.Torn(written.bytesTaken.toInt(), total - written.bytesTaken.toInt())
-                is StreamWrite.NotWritten.ConnectionEnded -> throw ConnectionEndedUnderStream(written.end)
-                is StreamWrite.NotWritten.PeerStopped -> throw ExchangeFailed("the peer stopped the stream: $written")
-                StreamWrite.NotWritten.Finished -> throw ExchangeFailed("the probe wrote after it finished the stream")
-                StreamWrite.NotWritten.SenderBusy -> throw ExchangeFailed("the probe wrote while another write was sending on the stream")
-                is StreamWrite.NotWritten.TooLarge -> throw ExchangeFailed("the probe's record is past the stream's bound: $written")
+                is Gone.ConnectionEnded -> throw ConnectionEndedUnderStream(written.end)
+                is Gone.PeerStopped -> throw ExchangeFailed("the peer stopped the stream: $written")
+                Gone.Finished -> throw ExchangeFailed("the probe wrote after it finished the stream")
+                NotNow.SenderBusy -> throw ExchangeFailed("the probe wrote while another write was sending on the stream")
+                is NeverThis.TooLarge -> throw ExchangeFailed("the probe's record is past the stream's bound: $written")
             }
         } finally {
             out.freeIfNeeded()

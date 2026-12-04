@@ -28,7 +28,7 @@ internal actual val standbySourceOfThisRuntime: StandbySource =
 /** Refused while the process's cellular request stands refused: a missing permission, or no application `Context`. */
 internal fun standingOf(state: CellularStandbyState): Standing =
     when (state) {
-        is CellularStandbyState.Refused -> Standing.Refused(QuicRefusal.StandbyLinkNotHeld)
+        is CellularStandbyState.Refused -> Standing.Refused(QuicRefusal.Platform.StandbyLinkNotHeld)
         CellularStandbyState.Released, is CellularStandbyState.Requesting, is CellularStandbyState.Attached -> Standing.Grantable
     }
 

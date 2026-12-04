@@ -16,7 +16,7 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /** Where a client's standby link comes from on this runtime. */
 internal sealed interface StandbySource {
-    /** No standby link can be held here: [StandbyLink.KeepCellularReady] is answered [QuicRefusal.StandbyLinkNotHeld]. */
+    /** No standby link can be held here: [StandbyLink.KeepCellularReady] is answered [QuicRefusal.Platform.StandbyLinkNotHeld]. */
     data object None : StandbySource
 
     /**
@@ -138,7 +138,7 @@ internal fun StandbyDoor.change(link: StandbyLink): StandbyLinkChange =
         is StandbyDoor.Shut ->
             when (link) {
                 is StandbyLink.OnDemand -> StandbyLinkChange.Asked
-                is StandbyLink.KeepCellularReady -> StandbyLinkChange.Refused(QuicRefusal.StandbyLinkNotHeld)
+                is StandbyLink.KeepCellularReady -> StandbyLinkChange.Refused(QuicRefusal.Platform.StandbyLinkNotHeld)
             }
         is StandbyDoor.Open ->
             when (link) {

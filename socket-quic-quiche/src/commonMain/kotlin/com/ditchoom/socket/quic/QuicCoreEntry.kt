@@ -143,7 +143,7 @@ private suspend fun connected(
  * shares with ICE and STUN (`MultiplexedUdpSocket.quic`). The connection dials [peer] once, presents [serverName], and
  * runs with GREASE of the fixed bit off (RFC 9443 section 3). It never closes [channel] and never moves off it: closing
  * the connection leaves the port serving everything else on it. A channel carries one QUIC role at a time: while a
- * connection or listener holds it, another connect or serve on it is refused with [QuicRefusal.ChannelInUse].
+ * connection or listener holds it, another connect or serve on it is refused with [QuicRefusal.InUse.Channel].
  */
 @OptIn(ExperimentalDatagramApi::class)
 suspend fun connectQuicOnCore(
@@ -185,14 +185,14 @@ private suspend fun answered(connect: suspend () -> QuicConnect<CoreQuicConnecti
     } catch (refused: QuicRefusedException) {
         QuicConnect.Refused(refused.refusal)
     } catch (unknown: SocketUnknownHostException) {
-        QuicConnect.Failed(QuicConnectionEnd.NoUsablePath)
+        QuicConnect.Failed(QuicConnectionEnd.Network.NoUsablePath)
     } catch (unrouted: UnresolvedRouteSourceException) {
-        QuicConnect.Failed(QuicConnectionEnd.NoUsablePath)
+        QuicConnect.Failed(QuicConnectionEnd.Network.NoUsablePath)
     } catch (unpinned: PinnedRadioUnavailableException) {
-        QuicConnect.Failed(QuicConnectionEnd.NoUsablePath)
+        QuicConnect.Failed(QuicConnectionEnd.Network.NoUsablePath)
     } catch (thrown: Exception) {
         when (socketOpenRefusalOf(thrown)) {
-            SocketOpenRefusal.Refused -> QuicConnect.Failed(QuicConnectionEnd.SocketFailed(QuicSocketFault.OpenRefused(thrown)))
+            SocketOpenRefusal.Refused -> QuicConnect.Failed(QuicConnectionEnd.Network.SocketFailed(QuicSocketFault.OpenRefused(thrown)))
             SocketOpenRefusal.NotARefusal -> throw thrown
         }
     }

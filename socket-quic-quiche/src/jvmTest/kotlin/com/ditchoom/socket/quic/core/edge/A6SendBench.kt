@@ -11,6 +11,7 @@ import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.managed
 import com.ditchoom.socket.quic.FlowControl
 import com.ditchoom.socket.quic.IdleTimeout
+import com.ditchoom.socket.quic.NotNow
 import com.ditchoom.socket.quic.QuicSendStream
 import com.ditchoom.socket.quic.StreamSend
 import com.ditchoom.socket.quic.core.loop.LoopSet
@@ -222,7 +223,7 @@ class A6SendBench {
             while (i < count) {
                 when (val sent = send.trySend(all[i % all.size], encoder)) {
                     StreamSend.Sent -> i++
-                    is StreamSend.NotSent.WindowFull -> {
+                    is NotNow.WindowFull -> {
                         waits++
                         sent.awaitRoom()
                     }

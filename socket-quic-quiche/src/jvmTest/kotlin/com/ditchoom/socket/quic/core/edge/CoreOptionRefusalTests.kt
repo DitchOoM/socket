@@ -109,14 +109,14 @@ class CoreOptionRefusalTests {
     @Test
     fun aConnectPinnedToARadioIsRefusedOnTheDesktopJvmWhichPinsNoRadio() {
         val refusal = refusedConnect(traced.copy(migration = MigrationPolicy.Pinned(NetworkKind.Cellular)))
-        assertEquals(QuicRefusal.RadioNotPinnable(NetworkKind.Cellular, PinnedRadioRefusal.EngineCannotPin), refusal)
+        assertEquals(QuicRefusal.Platform.RadioNotPinnable(NetworkKind.Cellular, PinnedRadioRefusal.EngineCannotPin), refusal)
         assertTrue(factoryThreads.isEmpty(), "a refused connect never asks the application's trace factory")
     }
 
     @Test
     fun aConnectAdvertisingAPayloadTheCoreCannotReceiveIsRefused() {
         val refusal = refusedConnect(traced.copy(maxUdpPayloadSize = JUMBO))
-        assertEquals<QuicRefusal>(QuicRefusal.MaxUdpPayloadTooLarge(JUMBO, MAX_DATAGRAM), refusal)
+        assertEquals<QuicRefusal>(QuicRefusal.Option.MaxUdpPayload.TooLarge(JUMBO, MAX_DATAGRAM), refusal)
         assertTrue(factoryThreads.isEmpty(), "a refused connect never asks the application's trace factory")
     }
 
@@ -125,7 +125,7 @@ class CoreOptionRefusalTests {
         recordedBlocking {
             skipOnMissingNativeLib(CoreOptionRefusalTests::class) {
                 val e = assertFailsWith<QuicRefusedException> { serveWith(traced.copy(maxUdpPayloadSize = JUMBO)) }
-                assertEquals<QuicRefusal>(QuicRefusal.MaxUdpPayloadTooLarge(JUMBO, MAX_DATAGRAM), e.refusal)
+                assertEquals<QuicRefusal>(QuicRefusal.Option.MaxUdpPayload.TooLarge(JUMBO, MAX_DATAGRAM), e.refusal)
                 assertTrue(factoryThreads.isEmpty())
             }
         }
@@ -133,7 +133,7 @@ class CoreOptionRefusalTests {
     @Test
     fun aConnectAdvertisingAPayloadBelowWhatEveryPathCarriesIsRefused() {
         val refusal = refusedConnect(traced.copy(maxUdpPayloadSize = TINY))
-        assertEquals<QuicRefusal>(QuicRefusal.MaxUdpPayloadTooSmall(TINY, MIN_UDP_PAYLOAD), refusal)
+        assertEquals<QuicRefusal>(QuicRefusal.Option.MaxUdpPayload.TooSmall(TINY, MIN_UDP_PAYLOAD), refusal)
         assertTrue(factoryThreads.isEmpty(), "a refused connect never asks the application's trace factory")
     }
 
@@ -142,7 +142,7 @@ class CoreOptionRefusalTests {
         recordedBlocking {
             skipOnMissingNativeLib(CoreOptionRefusalTests::class) {
                 val e = assertFailsWith<QuicRefusedException> { serveWith(traced.copy(maxUdpPayloadSize = TINY)) }
-                assertEquals<QuicRefusal>(QuicRefusal.MaxUdpPayloadTooSmall(TINY, MIN_UDP_PAYLOAD), e.refusal)
+                assertEquals<QuicRefusal>(QuicRefusal.Option.MaxUdpPayload.TooSmall(TINY, MIN_UDP_PAYLOAD), e.refusal)
                 assertTrue(factoryThreads.isEmpty())
             }
         }
@@ -150,7 +150,7 @@ class CoreOptionRefusalTests {
     @Test
     fun aStandbyLinkIsRefusedBecauseTheCoreHoldsNone() {
         val refusal = refusedConnect(traced.copy(standbyLink = StandbyLink.KeepCellularReady))
-        assertEquals<QuicRefusal>(QuicRefusal.StandbyLinkNotHeld, refusal)
+        assertEquals<QuicRefusal>(QuicRefusal.Platform.StandbyLinkNotHeld, refusal)
         assertTrue(factoryThreads.isEmpty(), "a refused connect never asks the application's trace factory")
     }
 
@@ -184,7 +184,10 @@ class CoreOptionRefusalTests {
                     assertFailsWith<QuicRefusedException> {
                         serveWith(traced.copy(migration = MigrationPolicy.Pinned(NetworkKind.Wifi)))
                     }
-                assertEquals<QuicRefusal>(QuicRefusal.RadioNotPinnable(NetworkKind.Wifi, PinnedRadioRefusal.EngineCannotPin), e.refusal)
+                assertEquals<QuicRefusal>(
+                    QuicRefusal.Platform.RadioNotPinnable(NetworkKind.Wifi, PinnedRadioRefusal.EngineCannotPin),
+                    e.refusal,
+                )
                 assertTrue(factoryThreads.isEmpty())
             }
         }
@@ -199,7 +202,7 @@ class CoreOptionRefusalTests {
                             coreTestOptions.copy(standbyLink = StandbyLink.KeepCellularReady),
                         )
                     }
-                assertEquals<QuicRefusal>(QuicRefusal.StandbyLinkNotHeld, e.refusal)
+                assertEquals<QuicRefusal>(QuicRefusal.Platform.StandbyLinkNotHeld, e.refusal)
             }
         }
 

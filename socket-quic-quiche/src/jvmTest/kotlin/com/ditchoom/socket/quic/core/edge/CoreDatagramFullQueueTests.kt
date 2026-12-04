@@ -12,6 +12,7 @@ import com.ditchoom.socket.quic.DatagramRefusal
 import com.ditchoom.socket.quic.DatagramSend
 import com.ditchoom.socket.quic.DatagramSupport
 import com.ditchoom.socket.quic.IdleTimeout
+import com.ditchoom.socket.quic.NotNow
 import com.ditchoom.socket.quic.QuicDatagramRefused
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.network
@@ -27,7 +28,7 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * A datagram send over a full send queue is refused at once, typed, and never waits for the queue to drain: the
- * sender that wants room asks for it ([DatagramSend.NotSent.QueueFull.awaitRoom]) and is woken once the queue has drained.
+ * sender that wants room asks for it ([NotNow.QueueFull.awaitRoom]) and is woken once the queue has drained.
  */
 class CoreDatagramFullQueueTests {
     private val options =
@@ -54,7 +55,7 @@ class CoreDatagramFullQueueTests {
             val refusal = assertIs<QuicDatagramRefused>(suspended.await().exceptionOrNull())
             assertEquals(DatagramRefusal.QueueFull, refusal.refusal)
 
-            val full = assertIs<DatagramSend.NotSent.QueueFull>(channel.send(payload))
+            val full = assertIs<NotNow.QueueFull>(channel.send(payload))
             val waiting = async(start = CoroutineStart.UNDISPATCHED) { full.awaitRoom() }
             pair.runFor(100.milliseconds)
             assertTrue(waiting.isCompleted, "the drained queue woke the waiter")

@@ -96,7 +96,7 @@ internal class Http3StreamReader(
                                         fail(Http3StreamException(Http3Violation.FrameTruncatedAtEnd(at.seen.toTruncatedCount())))
                                     // What the connection held for the stream is lent a piece at a time: none is kept inside a payload.
                                     is ScopedRead.End.ConnectionEnded ->
-                                        fail(Http3TransportException(Http3TransportFailure.ConnectionEnded(got.end)))
+                                        fail(Http3TransportException(Http3TransportFailure.Gone.ConnectionEnded(got.end)))
                                     is ScopedRead.NoData -> notRead(got, timeout)
                                     else -> error("a read answers bytes or why there are none") // unreachable: readNextKeeping's contract
                                 }
@@ -224,7 +224,7 @@ internal class Http3StreamReader(
             is ScopedRead.Broken -> fail(Http3StreamException(violationOf(why.failure)))
             ScopedRead.DeadlinePassed -> throw stream.readDeadlinePassed(timeout)
             ScopedRead.End.PeerFinished -> fail(Http3StreamException(Http3Violation.FrameTruncatedAtEnd(0)))
-            is ScopedRead.End.ConnectionEnded -> fail(Http3TransportException(Http3TransportFailure.ConnectionEnded(why.end)))
+            is ScopedRead.End.ConnectionEnded -> fail(Http3TransportException(Http3TransportFailure.Gone.ConnectionEnded(why.end)))
         }
 
     // The connection ended with part of a frame kept: what it held for the stream is lent a piece at a time and not
@@ -233,7 +233,7 @@ internal class Http3StreamReader(
         ended: ScopedRead.End.ConnectionEnded,
         timeout: Duration,
     ) {
-        val failure = Http3TransportException(Http3TransportFailure.ConnectionEnded(ended.end))
+        val failure = Http3TransportException(Http3TransportFailure.Gone.ConnectionEnded(ended.end))
         var into: PlatformBuffer = stream.allocate(DRAIN_START_BYTES)
         try {
             while (true) {

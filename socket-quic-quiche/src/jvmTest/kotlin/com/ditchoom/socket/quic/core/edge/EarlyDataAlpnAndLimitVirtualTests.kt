@@ -116,7 +116,7 @@ class EarlyDataAlpnAndLimitVirtualTests {
                 )
             }
         val refused = assertIs<QuicConnect.Refused>(connect, "a connect whose options cannot be honoured is answered refused")
-        assertEquals(QuicRefusal.EarlyDataProtocolNotOffered(PROTOCOL, listOf(OTHER_PROTOCOL)), refused.refusal)
+        assertEquals(QuicRefusal.Option.EarlyData.ProtocolNotOffered(PROTOCOL, listOf(OTHER_PROTOCOL)), refused.refusal)
         assertEquals(0, namesAsked.get(), "nothing was resolved or opened")
     }
 
@@ -149,7 +149,7 @@ class EarlyDataAlpnAndLimitVirtualTests {
                 }
             }
         assertEquals(
-            QuicRefusal.EarlyDataProtocolNotOffered(PROTOCOL, listOf(OTHER_PROTOCOL)),
+            QuicRefusal.Option.EarlyData.ProtocolNotOffered(PROTOCOL, listOf(OTHER_PROTOCOL)),
             refused.refusal,
             "the refusal names the session's protocol and what the options list",
         )

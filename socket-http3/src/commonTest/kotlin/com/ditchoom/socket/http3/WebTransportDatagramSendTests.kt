@@ -7,7 +7,10 @@ import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.socket.TransportConfig
-import com.ditchoom.socket.quic.DatagramSend
+import com.ditchoom.socket.quic.Gone
+import com.ditchoom.socket.quic.NeverThis
+import com.ditchoom.socket.quic.NotNow
+import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlin.test.Test
@@ -88,10 +91,10 @@ class WebTransportDatagramSendTests {
     fun theLargestPayloadIsUnknownUntilARefusalNamesIt() {
         val send = demux.registerQueued(session(0))
         assertSame(MaxPayload.Unknown, send.maxPayload())
-        datagrams.nextSend = DatagramSend.NotSent.TooLarge(1100, 1200)
-        assertEquals(WebTransportDatagramSend.TooLarge(1099), send.send(payload(1)), "the datagram's room less the one-byte id")
+        datagrams.nextSend = NeverThis.TooLarge(1200, 1100)
+        assertEquals(WebTransportNeverThis.TooLarge(1199, 1099), send.send(payload(1)), "the datagram's room less the one-byte id")
         assertEquals(MaxPayload.Known(1099), send.maxPayload())
-        datagrams.nextSend = DatagramSend.NotSent.TooLarge(1000, 1200) // the path MTU moved
+        datagrams.nextSend = NeverThis.TooLarge(1200, 1000) // the path MTU moved
         send.send(payload(1))
         assertEquals(MaxPayload.Known(999), send.maxPayload())
     }
@@ -103,24 +106,24 @@ class WebTransportDatagramSendTests {
             val send = demux.registerQueued(core)
             val end = WebTransportSessionEnd.ByPeer(WebTransportClose.Clean)
             core.settle(end)
-            assertEquals(WebTransportDatagramSend.SessionEnded(end), send.send(payload(1)))
+            assertEquals(WebTransportGone.SessionEnded(end), send.send(payload(1)))
 
             val refused = (table.admit(QuicStreamId(4)) as SessionAdmit.Admitted).session
             val refusedSend = demux.registerQueued(refused)
             refused.notEstablished(H3Stream.both(FakeStream(4, ConnectStreamPeer()), BufferFactory.Default, TransportConfig()))
-            assertSame(WebTransportDatagramSend.SessionNotEstablished, refusedSend.send(payload(1)))
+            assertSame(WebTransportGone.SessionNotEstablished, refusedSend.send(payload(1)))
             assertEquals(emptyList(), datagrams.sent)
         }
 
     @Test
     fun aFullSendQueueAndAnEndedConnectionAreTheCoresAnswersPassedOn() {
         val send = demux.registerQueued(session(0))
-        datagrams.nextSend = DatagramSend.NotSent.Unavailable.NotNegotiated
-        assertEquals(
-            WebTransportDatagramSend.ConnectionUnavailable(DatagramSend.NotSent.Unavailable.NotNegotiated),
-            send.send(payload(1)),
-        )
-        datagrams.nextSend = DatagramSend.NotSent.QueueFull { }
-        assertIs<WebTransportDatagramSend.QueueFull>(send.send(payload(1)))
+        datagrams.nextSend = Gone.NotNegotiated
+        assertSame(WebTransportGone.NotNegotiated, send.send(payload(1)))
+        val end = QuicConnectionEnd.Network.Lost
+        datagrams.nextSend = Gone.ConnectionEnded(end)
+        assertEquals(WebTransportGone.SessionEnded(WebTransportSessionEnd.ConnectionEnded(end)), send.send(payload(1)))
+        datagrams.nextSend = NotNow.QueueFull { }
+        assertIs<WebTransportNotNow.QueueFull>(send.send(payload(1)))
     }
 }

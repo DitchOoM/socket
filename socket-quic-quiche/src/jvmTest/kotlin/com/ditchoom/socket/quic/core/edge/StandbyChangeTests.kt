@@ -148,14 +148,14 @@ class StandbyChangeTests {
     @Test
     fun keepingAStandbyLinkWhereNoneCanBeHeldIsRefusedTyped() {
         val change = StandbyDoor.Shut.change(StandbyLink.KeepCellularReady)
-        assertEquals<QuicRefusal>(QuicRefusal.StandbyLinkNotHeld, assertIs<StandbyLinkChange.Refused>(change).refusal)
+        assertEquals<QuicRefusal>(QuicRefusal.Platform.StandbyLinkNotHeld, assertIs<StandbyLinkChange.Refused>(change).refusal)
         assertIs<StandbyLinkChange.Asked>(StandbyDoor.Shut.change(StandbyLink.OnDemand))
     }
 
     /** A standby link the platform refused (a missing permission) is answered typed by a change, never asked. */
     @Test
     fun keepingAStandbyLinkThePlatformRefusedIsRefusedTyped() {
-        val refused = QuicRefusal.StandbyLinkNotHeld
+        val refused = QuicRefusal.Platform.StandbyLinkNotHeld
         val source = StandbySource.Holdable({ Standing.Refused(refused) }) { throw AssertionError("a refused link was held") }
         val door = StandbyDoor.Open(StandbyAsks(FeedWake(), StandbyLink.OnDemand), source)
         assertEquals<QuicRefusal>(refused, assertIs<StandbyLinkChange.Refused>(door.change(StandbyLink.KeepCellularReady)).refusal)

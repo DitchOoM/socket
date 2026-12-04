@@ -104,7 +104,7 @@ class CoreAccessDeniedTests {
                 failure { connect("192.0.2.10", guard, wrapIo = { RefusesEverySend(it, UdpError.PermissionDenied) }) }
 
             val closed = assertIs<QuicCloseException>(thrown)
-            val end = assertIs<QuicConnectionEnd.AccessDenied>(closed.end)
+            val end = assertIs<QuicConnectionEnd.Refused.AccessDenied>(closed.end)
             assertSame(QuicAccessDenial.AndroidPermissionNotHeld, end.denial)
             assertEquals(NetworkAccess.LocalNetwork, end.denial.access)
             assertTrue("ACCESS_LOCAL_NETWORK" in closed.message.orEmpty(), "message was: ${closed.message}")
@@ -120,7 +120,7 @@ class CoreAccessDeniedTests {
                 val (thrown, took) =
                     failure { connect(host, guard, wrapIo = { RefusesEverySend(it, UdpError.PermissionDenied) }) }
 
-                val end = assertIs<QuicConnectionEnd.HandshakeSendRefused>(assertIs<QuicCloseException>(thrown).end, host)
+                val end = assertIs<QuicConnectionEnd.Refused.HandshakeSend>(assertIs<QuicCloseException>(thrown).end, host)
                 assertEquals(QuicSendRefusal.PermissionDenied, end.refusal, host)
                 assertTrue(took >= BOUND, "$host ended after $took, before the bound")
             }
@@ -132,7 +132,7 @@ class CoreAccessDeniedTests {
             val (thrown, took) = failure { connect("192.0.2.10", AccessGuard.MacosPrivacy(docNet), routeSource = noRoute) }
 
             val closed = assertIs<QuicCloseException>(thrown)
-            val end = assertIs<QuicConnectionEnd.AccessDenied>(closed.end)
+            val end = assertIs<QuicConnectionEnd.Refused.AccessDenied>(closed.end)
             assertIs<QuicAccessDenial.Likely>(end.denial)
             assertSame(QuicAccessDenial.MacosNoRouteOnLink, end.denial)
             assertTrue("Local Network" in closed.message.orEmpty(), "message was: ${closed.message}")
@@ -170,7 +170,7 @@ class CoreAccessDeniedTests {
                     connect("192.0.2.10", AccessGuard.MacosPrivacy(docNet), wrapIo = { RefusesEverySend(it, UdpError.HostUnreachable) })
                 }
 
-            val end = assertIs<QuicConnectionEnd.HandshakeSendRefused>(assertIs<QuicCloseException>(thrown).end)
+            val end = assertIs<QuicConnectionEnd.Refused.HandshakeSend>(assertIs<QuicCloseException>(thrown).end)
             assertEquals(QuicSendRefusal.HostUnreachable, end.refusal)
             assertTrue(took >= BOUND, "ended after $took, before the bound")
         }
@@ -187,7 +187,7 @@ class CoreAccessDeniedTests {
                     )
                 }
 
-            val end = assertIs<QuicConnectionEnd.HandshakeSendRefused>(assertIs<QuicCloseException>(thrown).end)
+            val end = assertIs<QuicConnectionEnd.Refused.HandshakeSend>(assertIs<QuicCloseException>(thrown).end)
             assertEquals(QuicSendRefusal.HostUnreachable, end.refusal)
             assertTrue(took >= BOUND, "ended after $took, before the bound")
         }

@@ -1,6 +1,7 @@
 package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.codec.Encoder
+import com.ditchoom.socket.quic.NotNow
 import com.ditchoom.socket.quic.QuicSendStream
 import com.ditchoom.socket.quic.StreamSend
 import com.ditchoom.socket.quic.core.loop.LoopSet
@@ -78,7 +79,7 @@ class StreamValueAllocationTests {
             val after = counter.now()
             when (sent) {
                 StreamSend.Sent -> return after - before
-                is StreamSend.NotSent.WindowFull -> sent.awaitRoom()
+                is NotNow.WindowFull -> sent.awaitRoom()
                 else -> fail("not sent: $sent")
             }
         }

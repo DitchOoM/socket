@@ -66,6 +66,12 @@ internal class NativeBytes private constructor(
     /** The byte at [offset], as an unsigned value. */
     fun byteAt(offset: Int): Int = UnsafeMemory.getByte(address + offset).toInt() and BYTE_MASK
 
+    /** Writes the byte [value] at [offset]. */
+    fun putByte(
+        offset: Int,
+        value: Byte,
+    ) = UnsafeMemory.putByte(address + offset, value)
+
     /** The eight bytes at [offset], in native order: a tag, never a number to compute with. */
     fun longAt(offset: Int): Long = UnsafeMemory.getLong(address + offset)
 

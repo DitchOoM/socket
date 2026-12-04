@@ -5,68 +5,90 @@ import kotlin.time.Duration
 
 /**
  * Why a connect or a serve was refused before any socket opened: what it asked for cannot be done here, so it fails
- * with the reason instead of running without it.
+ * with the reason instead of running without it. Named subject first: an [Option] out of range, what this [Platform]
+ * lacks, or a resource already [InUse].
  */
 sealed interface QuicRefusal {
-    /** [StandbyLink.KeepCellularReady]: no standby link can be held here; use [StandbyLink.OnDemand]. */
-    data object StandbyLinkNotHeld : QuicRefusal
+    /** An option's value can never work. */
+    sealed interface Option : QuicRefusal {
+        /** [QuicOptions.maxUdpPayloadSize] out of range. */
+        sealed interface MaxUdpPayload : Option {
+            /**
+             * [requested], below the [smallest] payload every QUIC path carries (RFC 9000): the peer would be told this
+             * endpoint accepts packets too small to hold a handshake.
+             */
+            data class TooSmall(
+                val requested: Int,
+                val smallest: Int,
+            ) : MaxUdpPayload
 
-    /**
-     * A [DatagramOptions.sendQueueLen] of [sendQueueLen], below the [minimum] a send queue holds: one datagram handed to
-     * the QUIC stack, one waiting for it, and one in the queue a send copies into.
-     */
-    data class DatagramSendQueueTooShort(
-        val sendQueueLen: Int,
-        val minimum: Int,
-    ) : QuicRefusal
+            /**
+             * [requested], above the [largest] payload this stack receives: the peer would be told packets that big are
+             * accepted, and they would arrive truncated.
+             */
+            data class TooLarge(
+                val requested: Int,
+                val largest: Int,
+            ) : MaxUdpPayload
+        }
 
-    /** A [DatagramMaxAge.Within] of [age], which is not positive: every datagram would be dropped. */
-    data class DatagramMaxAgeNotPositive(
-        val age: Duration,
-    ) : QuicRefusal
+        /** A [com.ditchoom.socket.quic.DatagramMaxAge.Within] out of range. */
+        sealed interface DatagramMaxAge : Option {
+            /** [age] is not positive: every datagram would be dropped. */
+            data class NotPositive(
+                val age: Duration,
+            ) : DatagramMaxAge
+        }
 
-    /** A [MigrationPolicy.Pinned] connection cannot be pinned to [radio], for [reason]. */
-    data class RadioNotPinnable(
-        val radio: NetworkKind.Radio,
-        val reason: PinnedRadioRefusal,
-    ) : QuicRefusal
+        /** A [DatagramOptions.sendQueueLen] out of range. */
+        sealed interface DatagramSendQueue : Option {
+            /**
+             * [sendQueueLen], below the [minimum] a send queue holds: one datagram handed to the QUIC stack, one waiting
+             * for it, and one in the queue a send copies into.
+             */
+            data class TooShort(
+                val sendQueueLen: Int,
+                val minimum: Int,
+            ) : DatagramSendQueue
+        }
 
-    /**
-     * The datagram channel lent to this connect or serve already carries a QUIC connection or listener: a channel
-     * carries one QUIC role at a time, and is free again once that one has ended and let go of it.
-     */
-    data object ChannelInUse : QuicRefusal
+        /** A [QuicResumption.ResumeWithEarlyData] connect the options cannot carry. */
+        sealed interface EarlyData : Option {
+            /**
+             * The connect offers exactly [sessionProtocol], the protocol its ticket's session speaks, and [offered] — its
+             * [QuicOptions.alpnProtocols] — does not list it: the connection would speak a protocol the caller did not
+             * ask for.
+             */
+            data class ProtocolNotOffered(
+                val sessionProtocol: String,
+                val offered: List<String>,
+            ) : EarlyData
+        }
+    }
 
-    /**
-     * A [QuicResumption.ResumeWithEarlyData] connect offers exactly [sessionProtocol], the protocol its ticket's session
-     * speaks, and [offered] — its [QuicOptions.alpnProtocols] — does not list it: the connection would speak a protocol
-     * the caller did not ask for.
-     */
-    data class EarlyDataProtocolNotOffered(
-        val sessionProtocol: String,
-        val offered: List<String>,
-    ) : QuicRefusal
+    /** This platform cannot do what was asked. */
+    sealed interface Platform : QuicRefusal {
+        /** This target has no QUIC. */
+        data object NoQuic : Platform
 
-    /**
-     * A [QuicOptions.maxUdpPayloadSize] of [requested], below the [smallest] payload every QUIC path carries (RFC 9000): the
-     * peer would be told this endpoint accepts packets too small to hold a handshake.
-     */
-    data class MaxUdpPayloadTooSmall(
-        val requested: Int,
-        val smallest: Int,
-    ) : QuicRefusal
+        /** A [MigrationPolicy.Pinned] connection cannot be pinned to [radio], for [reason]. */
+        data class RadioNotPinnable(
+            val radio: NetworkKind.Radio,
+            val reason: PinnedRadioRefusal,
+        ) : Platform
 
-    /**
-     * A [QuicOptions.maxUdpPayloadSize] of [requested], above the [largest] payload this stack receives: the peer would be
-     * told packets that big are accepted, and they would arrive truncated.
-     */
-    data class MaxUdpPayloadTooLarge(
-        val requested: Int,
-        val largest: Int,
-    ) : QuicRefusal
+        /** [StandbyLink.KeepCellularReady]: no standby link can be held here; use [StandbyLink.OnDemand]. */
+        data object StandbyLinkNotHeld : Platform
+    }
 
-    /** This target has no QUIC. */
-    data object NoQuicOnThisPlatform : QuicRefusal
+    /** What the connect or serve needs is already taken. */
+    sealed interface InUse : QuicRefusal {
+        /**
+         * The datagram channel lent to this connect or serve already carries a QUIC connection or listener: a channel
+         * carries one QUIC role at a time, and is free again once that one has ended and let go of it.
+         */
+        data object Channel : InUse
+    }
 }
 
 /** A connect or a serve refused for [refusal], raised before any socket opens. */
@@ -78,4 +100,4 @@ class QuicRefusedException(
 fun notPinnable(
     radio: NetworkKind.Radio,
     reason: PinnedRadioRefusal,
-): QuicRefusedException = QuicRefusedException(QuicRefusal.RadioNotPinnable(radio, reason))
+): QuicRefusedException = QuicRefusedException(QuicRefusal.Platform.RadioNotPinnable(radio, reason))

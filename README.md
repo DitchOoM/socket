@@ -68,7 +68,7 @@ serveQuic(QuicTlsConfig(certChainPath, privKeyPath), quicOptions, port = 4433) {
 }
 ```
 
-Backed by quiche on every platform: JVM/Android (JNI on JDK ≤20, FFM on JDK 21+), quiche cinterop on Linux native, and quiche cinterop on Apple (client UDP rides `NWConnection` for path-migration awareness; the server uses a dual-stack POSIX UDP socket). tvOS, watchOS and JS/wasmJs have no QUIC: every connect and serve is refused with `QuicRefusal.NoQuicOnThisPlatform`.
+Backed by quiche on every platform: JVM/Android (JNI on JDK ≤20, FFM on JDK 21+), quiche cinterop on Linux native, and quiche cinterop on Apple (client UDP rides `NWConnection` for path-migration awareness; the server uses a dual-stack POSIX UDP socket). tvOS, watchOS and JS/wasmJs have no QUIC: every connect and serve is refused with `QuicRefusal.Platform.NoQuic`.
 
 Each `QuicStream` has independent send/receive sides: `send.write()` / `receive.read { … }` for bytes, `send.finish()` to half-close the send side (FIN) for request/response, `send.reset(code)` to abandon it and `receive.stop(code)` to ask the peer to stop sending.
 

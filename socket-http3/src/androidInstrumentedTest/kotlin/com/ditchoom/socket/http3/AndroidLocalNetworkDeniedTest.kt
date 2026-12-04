@@ -49,7 +49,7 @@ class AndroidLocalNetworkDeniedTest {
                 }
             }
 
-        val denied = assertIs<QuicConnectionEnd.AccessDenied>(assertIs<QuicConnect.Failed>(answer).end)
+        val denied = assertIs<QuicConnectionEnd.Refused.AccessDenied>(assertIs<QuicConnect.Failed>(answer).end)
         assertEquals(NetworkAccess.LocalNetwork, denied.denial.access)
         assertEquals(QuicAccessRemedy.RequestAndroidLocalNetworkPermission, denied.denial.remedy, "the denial names the permission")
         assertTrue(took < 2.seconds, "the denial took $took, so the connect waited instead of failing on the refused send")

@@ -15,7 +15,10 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.http3.codec.Http3ErrorCode
+import com.ditchoom.socket.quic.Gone
+import com.ditchoom.socket.quic.NeverThis
 import com.ditchoom.socket.quic.NextFrame
+import com.ditchoom.socket.quic.NotNow
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicCloseChoice
 import com.ditchoom.socket.quic.QuicConnection
@@ -89,8 +92,8 @@ internal class QuicLink(
     private fun notOpened(why: StreamOpen.NotOpened): Http3TransportException =
         Http3TransportException(
             when (why) {
-                is StreamOpen.NotOpened.ConnectionEnded -> Http3TransportFailure.ConnectionEnded(why.end)
-                StreamOpen.NotOpened.DeadlinePassed -> Http3TransportFailure.OpenDeadlinePassed
+                is StreamOpen.NotOpened.ConnectionEnded -> Http3TransportFailure.Gone.ConnectionEnded(why.end)
+                StreamOpen.NotOpened.DeadlinePassed -> Http3TransportFailure.NotNow.OpenDeadlinePassed
             },
         )
 }
@@ -211,7 +214,7 @@ internal class H3Stream private constructor(
 
     /** The failure a read that waited [deadline] for no bytes raises. */
     fun readDeadlinePassed(deadline: Duration): Http3TransportException =
-        Http3TransportException(Http3TransportFailure.ReadDeadlinePassed(streamId.toHttp3StreamId(), deadline))
+        Http3TransportException(Http3TransportFailure.NotNow.ReadDeadlinePassed(streamId.toHttp3StreamId(), deadline))
 
     /** A buffer of [size] bytes from the connection's memory, owned by the reader that asked. */
     fun allocate(size: Int): PlatformBuffer = buffers.allocate(size)
@@ -236,7 +239,7 @@ internal class H3Stream private constructor(
 
     /** The failure a read after this side stopped reading raises. */
     fun readingStopped(): Http3TransportException =
-        Http3TransportException(Http3TransportFailure.ReadingStopped(streamId.toHttp3StreamId()))
+        Http3TransportException(Http3TransportFailure.Gone.ReadingStopped(streamId.toHttp3StreamId()))
 
     /** The failure a read QUIC [refused] raises. */
     fun readRefused(refused: QuicStreamReadException): Http3TransportException =
@@ -259,7 +262,7 @@ internal class H3Stream private constructor(
                     readKept(got)
                 }
                 is ScopedRead.End.ConnectionEnded ->
-                    throw Http3TransportException(Http3TransportFailure.ConnectionEnded(got.end))
+                    throw Http3TransportException(Http3TransportFailure.Gone.ConnectionEnded(got.end))
                 ScopedRead.DeadlinePassed -> throw readDeadlinePassed(deadline)
                 else -> return
             }
@@ -284,8 +287,8 @@ internal class H3Stream private constructor(
                 val outcome = send.send(value, encoder, end, writePolicy)
                 when (outcome) {
                     // Neither ends the direction: no FIN left, so it stays open, as a refused finish leaves it.
-                    StreamWrite.NotWritten.SenderBusy, is StreamWrite.NotWritten.TooLarge -> sendSide.store(OPEN)
-                    else -> Unit
+                    is NotNow, is NeverThis -> sendSide.store(OPEN)
+                    StreamWrite.Written, is Gone -> Unit
                 }
                 written(outcome)
             }
@@ -303,12 +306,12 @@ internal class H3Stream private constructor(
     // A FIN another sender's write refused is not sent: the direction stays open and the refusal is loud, never dropped.
     private fun finished(outcome: StreamWrite) {
         when (outcome) {
-            StreamWrite.NotWritten.SenderBusy -> {
+            NotNow.SenderBusy -> {
                 sendSide.store(OPEN)
-                throw Http3TransportException(Http3TransportFailure.SenderBusy(streamId.toHttp3StreamId()))
+                throw Http3TransportException(Http3TransportFailure.NotNow.SenderBusy(streamId.toHttp3StreamId()))
             }
-            StreamWrite.Written, StreamWrite.NotWritten.Finished, is StreamWrite.NotWritten.PeerStopped,
-            is StreamWrite.NotWritten.ConnectionEnded, is StreamWrite.NotWritten.DeadlinePassed, is StreamWrite.NotWritten.TooLarge,
+            StreamWrite.Written, Gone.Finished, is Gone.PeerStopped,
+            is Gone.ConnectionEnded, is Gone.DeadlinePassed, is NeverThis.TooLarge,
             -> Unit
         }
     }
@@ -346,21 +349,21 @@ internal class H3Stream private constructor(
         when (outcome) {
             StreamWrite.Written -> Unit
             // The seam's contract throws for a send after this side ended the direction, as the 4.x seam did.
-            StreamWrite.NotWritten.Finished -> throw QuicStreamClosedException(streamId.id, QuicStreamSide.Write)
+            Gone.Finished -> throw QuicStreamClosedException(streamId.id, QuicStreamSide.Write)
             // Two writes at once on one stream are this module's own bug: thrown as the read side's ReadRefused is.
-            StreamWrite.NotWritten.SenderBusy ->
-                throw Http3TransportException(Http3TransportFailure.SenderBusy(streamId.toHttp3StreamId()))
-            is StreamWrite.NotWritten.TooLarge ->
+            NotNow.SenderBusy ->
+                throw Http3TransportException(Http3TransportFailure.NotNow.SenderBusy(streamId.toHttp3StreamId()))
+            is NeverThis.TooLarge ->
                 throw Http3TransportException(
-                    Http3TransportFailure.TooLarge(streamId.toHttp3StreamId(), outcome.neededBytes, outcome.maxBytes),
+                    Http3TransportFailure.NeverThis.TooLarge(streamId.toHttp3StreamId(), outcome.neededBytes, outcome.maxBytes),
                 )
-            is StreamWrite.NotWritten.PeerStopped ->
-                throw Http3TransportException(Http3TransportFailure.PeerStopped(streamId.toHttp3StreamId(), outcome.code))
-            is StreamWrite.NotWritten.ConnectionEnded ->
-                throw Http3TransportException(Http3TransportFailure.ConnectionEnded(outcome.end))
-            is StreamWrite.NotWritten.DeadlinePassed ->
+            is Gone.PeerStopped ->
+                throw Http3TransportException(Http3TransportFailure.Gone.PeerStopped(streamId.toHttp3StreamId(), outcome.code))
+            is Gone.ConnectionEnded ->
+                throw Http3TransportException(Http3TransportFailure.Gone.ConnectionEnded(outcome.end))
+            is Gone.DeadlinePassed ->
                 throw Http3TransportException(
-                    Http3TransportFailure.WriteDeadlinePassed(streamId.toHttp3StreamId(), outcome.bytesTaken),
+                    Http3TransportFailure.Gone.WriteDeadlinePassed(streamId.toHttp3StreamId(), outcome.bytesTaken),
                 )
         }
     }

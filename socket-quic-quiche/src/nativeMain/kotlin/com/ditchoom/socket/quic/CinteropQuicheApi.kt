@@ -36,6 +36,7 @@ import com.ditchoom.socket.quic.quiche.quiche_config_set_max_pacing_rate
 import com.ditchoom.socket.quic.quiche.quiche_config_set_max_recv_udp_payload_size
 import com.ditchoom.socket.quic.quiche.quiche_config_set_max_send_udp_payload_size
 import com.ditchoom.socket.quic.quiche.quiche_config_set_max_stream_window
+import com.ditchoom.socket.quic.quiche.quiche_config_set_stateless_reset_token
 import com.ditchoom.socket.quic.quiche.quiche_config_set_ticket_key
 import com.ditchoom.socket.quic.quiche.quiche_config_verify_peer
 import com.ditchoom.socket.quic.quiche.quiche_conn_active_scids
@@ -292,6 +293,11 @@ internal object CinteropQuicheApi : QuicheApi, QuicheClockPin, QuicheVirtualCloc
         keyAddr: Long,
         keyLen: Int,
     ): Int = quiche_config_set_ticket_key(config.handle.toCPointer()!!, keyAddr.toCPointer()!!, keyLen.convert())
+
+    override fun configSetStatelessResetToken(
+        config: QuicheConfig,
+        tokenAddr: Long,
+    ) = quiche_config_set_stateless_reset_token(config.handle.toCPointer()!!, tokenAddr.toCPointer()!!)
 
     override fun configGrease(
         config: QuicheConfig,

@@ -3,7 +3,7 @@ package com.ditchoom.socket.quic.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.socket.quic.QuicCloseException
-import com.ditchoom.socket.quic.QuicCloseReason
+import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicUnreadAtClose
 import com.ditchoom.socket.quic.ScopedReadResult
@@ -48,7 +48,9 @@ class CoreUnreadAtCloseTests {
                 val began = TimeSource.Monotonic.markNow()
                 val closed = assertFailsWith<QuicCloseException> { connection.runUntilEnded(LINGER) { awaitCancellation() } }
                 val took = began.elapsedNow()
-                assertIs<QuicCloseReason.ByPeer>(closed.closeReason)
+                assertIs<QuicConnectionEnd.ByASide>(
+                    closed.end,
+                ).also { assertTrue(it !is QuicConnectionEnd.ByASide.ByLocal, "the peer closed: $it") }
                 assertTrue(took < LINGER / 4, "the block ended $took after the peer closed; the linger is $LINGER")
                 assertEquals<QuicUnreadAtClose>(QuicUnreadAtClose.AllRead, connection.unreadAtClose.value)
             }

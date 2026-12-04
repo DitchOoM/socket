@@ -2,10 +2,11 @@ package com.ditchoom.socket.http3
 
 import com.ditchoom.socket.http3.codec.Http3ErrorCode
 import com.ditchoom.socket.http3.codec.WebTransportWire
+import com.ditchoom.socket.quic.Gone
+import com.ditchoom.socket.quic.NotNow
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicError
-import com.ditchoom.socket.quic.StreamWrite
 import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -71,7 +72,7 @@ class WebTransportSessionPeerEndTests {
     fun aPeersStopSendingSeenOnAControlWriteAbortsTheSessionWithItsCode() =
         recordedTest {
             val running = runSession()
-            running.stream.send.refuseWith = StreamWrite.NotWritten.PeerStopped(QuicAppErrorCode(0x99))
+            running.stream.send.refuseWith = Gone.PeerStopped(QuicAppErrorCode(0x99))
             assertEquals(WebTransportDrainAsk.Asked, running.control.await().drain())
 
             assertEquals(WebTransportSessionEnd.AbortedByPeer(QuicAppErrorCode(0x99)), running.end.await())
@@ -81,7 +82,7 @@ class WebTransportSessionPeerEndTests {
     fun aControlWriteRefusedForAnotherCallsWriteAbortsTheSessionAsOurOwnFailure() =
         recordedTest {
             val running = runSession()
-            running.stream.send.refuseWith = StreamWrite.NotWritten.SenderBusy
+            running.stream.send.refuseWith = NotNow.SenderBusy
             assertEquals(WebTransportDrainAsk.Asked, running.control.await().drain())
 
             assertEquals(WebTransportSessionEnd.AbortedByLocal(WebTransportAbort.ControlStreamBusy), running.end.await())
@@ -93,7 +94,7 @@ class WebTransportSessionPeerEndTests {
     fun theConnectionEndingUnderTheSessionEndsItWithTheConnectionsEndAndSendsNothing() =
         recordedTest {
             val running = runSession()
-            val connectionEnd = QuicConnectionEnd.ByPeerTransport(QuicError.NoError)
+            val connectionEnd = QuicConnectionEnd.ByASide.ByPeerTransport(QuicError.NoError)
             running.peer.connectionGone(connectionEnd)
 
             assertEquals(WebTransportSessionEnd.ConnectionEnded(connectionEnd), running.end.await())

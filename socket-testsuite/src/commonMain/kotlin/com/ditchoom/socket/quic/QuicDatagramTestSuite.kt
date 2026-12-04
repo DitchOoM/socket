@@ -156,7 +156,7 @@ abstract class QuicDatagramTestSuite {
                                 buf.writeInt(1)
                                 buf.resetForRead()
                                 assertEquals<DatagramSend>(
-                                    DatagramSend.NotSent.Unavailable.NotNegotiated,
+                                    Gone.NotNegotiated,
                                     connection.datagrams.send(buf),
                                     "datagrams are not enabled on this connection",
                                 )
@@ -177,7 +177,7 @@ abstract class QuicDatagramTestSuite {
         }
 
     /**
-     * A datagram larger than one packet carries is refused as [DatagramSend.NotSent.TooLarge] naming the largest that
+     * A datagram larger than one packet carries is refused as [NeverThis.TooLarge] naming the largest that
      * fits; one byte over that is refused the same way, and exactly that many is sent. The server holds each connection
      * until the client closes it, so the refusal is never a closed connection's.
      */
@@ -189,10 +189,10 @@ abstract class QuicDatagramTestSuite {
                     val serving = launch { listener.handleConnections { connection -> connection.datagrams.receiveEach { } } }
                     try {
                         withConnection("localhost", listener.port, dgramOptions, timeout = 10.seconds) { connection ->
-                            val max = assertIs<DatagramSend.NotSent.TooLarge>(sendZeros(connection, OVERSIZED)).maxBytes
+                            val max = assertIs<NeverThis.TooLarge>(sendZeros(connection, OVERSIZED)).maxBytes
                             assertTrue(max in 1 until OVERSIZED, "the largest datagram is positive and below $OVERSIZED: $max")
                             assertEquals(
-                                DatagramSend.NotSent.TooLarge(max, max + 1),
+                                NeverThis.TooLarge(max + 1, max),
                                 sendZeros(connection, max + 1),
                                 "one byte over the largest",
                             )

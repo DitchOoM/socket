@@ -7,6 +7,7 @@ import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.socket.quic.NeverThis
 import com.ditchoom.socket.quic.QuicSendStream
 import com.ditchoom.socket.quic.SendEnd
 import com.ditchoom.socket.quic.StreamSend
@@ -39,7 +40,7 @@ internal class ValueSend(
         end: SendEnd,
     ): StreamSend {
         trySendRefusal?.let { return it }
-        val encoded = encoded(value, encoder) ?: return StreamSend.NotSent.TooLarge(tooLarge(value, encoder), valueMaxBytes)
+        val encoded = encoded(value, encoder) ?: return NeverThis.TooLarge(tooLarge(value, encoder), valueMaxBytes)
         peer.written(encoded, fin = end == SendEnd.Finish)
         afterTaken()
         return StreamSend.Sent
@@ -51,7 +52,7 @@ internal class ValueSend(
         end: SendEnd,
         policy: WritePolicy,
     ): StreamWrite {
-        val encoded = encoded(value, encoder) ?: return StreamWrite.NotWritten.TooLarge(tooLarge(value, encoder), valueMaxBytes)
+        val encoded = encoded(value, encoder) ?: return NeverThis.TooLarge(tooLarge(value, encoder), valueMaxBytes)
         peer.written(encoded, fin = end == SendEnd.Finish)
         afterTaken()
         return StreamWrite.Written

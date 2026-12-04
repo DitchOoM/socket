@@ -14,10 +14,12 @@ import com.ditchoom.buffer.codec.PeekResult
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.stream.StreamProcessor
-import com.ditchoom.socket.http3.codec.WebTransportErrorCode
+import com.ditchoom.socket.http3.codec.WebTransportAppErrorCode
 import com.ditchoom.socket.http3.codec.WebTransportStreamCode
 import com.ditchoom.socket.http3.codec.WebTransportWire
+import com.ditchoom.socket.quic.Gone
 import com.ditchoom.socket.quic.NextFrame
+import com.ditchoom.socket.quic.NotNow
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicFrameFailure
 import com.ditchoom.socket.quic.QuicReceiveStream
@@ -29,10 +31,7 @@ import com.ditchoom.socket.quic.ReadAtLeast
 import com.ditchoom.socket.quic.ScopedRead
 import com.ditchoom.socket.quic.SendEnd
 import com.ditchoom.socket.quic.StreamReceive
-import com.ditchoom.socket.quic.StreamRoom
 import com.ditchoom.socket.quic.StreamRoomWait
-import com.ditchoom.socket.quic.StreamSend
-import com.ditchoom.socket.quic.StreamWrite
 import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.runCurrent
@@ -161,7 +160,7 @@ class WebTransportSessionStreamsTests {
             }
 
             assertEquals(WebTransportSend.Sent, send.trySend(buffer(1)))
-            assertEquals(listOf<WebTransportSend>(WebTransportSend.SenderBusy), raced)
+            assertEquals(listOf<WebTransportSend>(WebTransportNotNow.SenderBusy), raced)
             assertEquals(WebTransportSend.Sent, send.trySend(buffer(2)))
             assertEquals(
                 listOf<EndpointDid>(EndpointDid.Wrote(uniHeader(0) + 1, fin = false), EndpointDid.Wrote(listOf(2), fin = false)),
@@ -181,8 +180,8 @@ class WebTransportSessionStreamsTests {
             val session = open((sessions.admit(QuicStreamId(0)) as SessionAdmit.Admitted).session)
             val send = (session.control.await().openSendStream() as WebTransportStreamOpen.Opened).stream
 
-            assertEquals(WebTransportSend.TooLarge(max + 1, max), send.trySend(0x0102, TwoBytes))
-            assertEquals(WebTransportWrite.TooLarge(max + 1, max), send.send(0x0102, TwoBytes))
+            assertEquals(WebTransportNeverThis.TooLarge(max + 1, max), send.trySend(0x0102, TwoBytes))
+            assertEquals(WebTransportNeverThis.TooLarge(max + 1, max), send.send(0x0102, TwoBytes))
             assertEquals(emptyList(), peer.did)
             assertEquals(WebTransportSend.Sent, send.trySend(buffer(7)))
             assertEquals(listOf<EndpointDid>(EndpointDid.Wrote(uniHeader(0) + 7, fin = false)), peer.did)
@@ -210,18 +209,18 @@ class WebTransportSessionStreamsTests {
             val core = (testSessions().admit(QuicStreamId(0)) as SessionAdmit.Admitted).session
             val session = open(core)
             session.control.await()
-            val stopped = StreamRoom.Over(StreamSend.NotSent.PeerStopped(QuicAppErrorCode(gone)))
+            val stopped = Gone.PeerStopped(QuicAppErrorCode(gone))
             val send =
                 ValueSend(3, ConnectStreamPeer()).apply {
-                    trySendRefusal = StreamSend.NotSent.WindowFull(StreamRoomWait { stopped })
+                    trySendRefusal = NotNow.WindowFull(StreamRoomWait { stopped })
                 }
             val adopted = (core.streams.adopt(RawStream.SendOnly(send)) as StreamAdoption.Adopted).stream
             val stream = WebTransportSendStream(send, adopted, HeaderDue.Clear)
 
-            val full = assertIs<WebTransportSend.WindowFull>(stream.trySend(buffer(1)))
+            val full = assertIs<WebTransportNotNow.WindowFull>(stream.trySend(buffer(1)))
             assertSame(full, stream.trySend(buffer(1)), "the answer is made once")
             assertEquals(1, core.streams.liveCount)
-            assertEquals(WebTransportRoom.Over(WebTransportSend.PeerStopped(WebTransportStreamCode.SessionGone)), full.awaitRoom())
+            assertEquals(WebTransportGone.PeerStopped(WebTransportStreamCode.SessionGone), full.awaitRoom())
             assertEquals(0, core.streams.liveCount, "an over direction leaves the session")
             session.connect.fin()
         }
@@ -274,7 +273,7 @@ class WebTransportSessionStreamsTests {
             for (peer in listOf(opened, incoming)) {
                 assertEquals(listOf(EndpointDid.Reset(gone), EndpointDid.Stopped(gone)), peer.did.filterNot { it is EndpointDid.Wrote })
             }
-            assertEquals(WebTransportWrite.SessionEnded(end), mine.send.write(buffer(1)))
+            assertEquals(WebTransportGone.SessionEnded(end), mine.send.write(buffer(1)))
             assertEquals(WebTransportRead.End.SessionEnded(end), theirs.receive.read { it }.fold({ it }, { it }))
             assertEquals(WebTransportStreamOpen.SessionEnded(end), control.openStream(), "draft-17 §6: no new stream")
             assertEquals(0, session.core.streams.liveCount)
@@ -307,8 +306,8 @@ class WebTransportSessionStreamsTests {
                     rig.admitted(0),
                     Handles {
                         val (send, receive) = it as WebTransportStream
-                        send.reset(WebTransportErrorCode(0x1e7u))
-                        receive.stop(WebTransportErrorCode(0x1e7u))
+                        send.reset(WebTransportAppErrorCode(0x1e7u))
+                        receive.stop(WebTransportAppErrorCode(0x1e7u))
                     },
                 )
             val peer = ConnectStreamPeer().apply { send(bidiHeader(0)) }
@@ -329,13 +328,13 @@ class WebTransportSessionStreamsTests {
             val reset = ScopedRead.End.PeerReset(QuicAppErrorCode(code0x1e7))
             val receive = receiveOf(core, OneAnswer(reset))
             assertEquals(
-                WebTransportRead.End.PeerReset(WebTransportStreamCode.Application(WebTransportErrorCode(0x1e7u))),
+                WebTransportRead.End.PeerReset(WebTransportStreamCode.Application(WebTransportAppErrorCode(0x1e7u))),
                 receive.read { it }.fold({ it }, { it }),
             )
-            val send = FakeSend(3, ConnectStreamPeer()).apply { refuseWith = StreamWrite.NotWritten.PeerStopped(QuicAppErrorCode(gone)) }
+            val send = FakeSend(3, ConnectStreamPeer()).apply { refuseWith = Gone.PeerStopped(QuicAppErrorCode(gone)) }
             val adopted = (core.streams.adopt(RawStream.SendOnly(send)) as StreamAdoption.Adopted).stream
             assertEquals(
-                WebTransportWrite.PeerStopped(WebTransportStreamCode.SessionGone),
+                WebTransportGone.PeerStopped(WebTransportStreamCode.SessionGone),
                 WebTransportSendStream(send, adopted, HeaderDue.Clear).write(buffer(1)),
             )
             session.connect.fin()
@@ -347,10 +346,10 @@ class WebTransportSessionStreamsTests {
             val core = (testSessions().admit(QuicStreamId(0)) as SessionAdmit.Admitted).session
             val session = open(core)
             session.control.await()
-            val send = FakeSend(3, ConnectStreamPeer()).apply { refuseWith = StreamWrite.NotWritten.Finished }
+            val send = FakeSend(3, ConnectStreamPeer()).apply { refuseWith = Gone.Finished }
             val adopted = (core.streams.adopt(RawStream.SendOnly(send)) as StreamAdoption.Adopted).stream
 
-            assertEquals(WebTransportWrite.Finished, WebTransportSendStream(send, adopted, HeaderDue.Clear).write(buffer(1)))
+            assertEquals(WebTransportGone.Finished, WebTransportSendStream(send, adopted, HeaderDue.Clear).write(buffer(1)))
             assertIs<SessionState.Open>(core.state())
             session.connect.fin()
         }
@@ -361,11 +360,11 @@ class WebTransportSessionStreamsTests {
             val core = (testSessions().admit(QuicStreamId(0)) as SessionAdmit.Admitted).session
             val session = open(core)
             session.control.await()
-            val send = FakeSend(3, ConnectStreamPeer()).apply { refuseWith = StreamWrite.NotWritten.SenderBusy }
+            val send = FakeSend(3, ConnectStreamPeer()).apply { refuseWith = NotNow.SenderBusy }
             val adopted = (core.streams.adopt(RawStream.SendOnly(send)) as StreamAdoption.Adopted).stream
             val stream = WebTransportSendStream(send, adopted, HeaderDue.Clear)
 
-            assertEquals(WebTransportWrite.SenderBusy, stream.write(buffer(1)))
+            assertEquals(WebTransportNotNow.SenderBusy, stream.write(buffer(1)))
             assertEquals(1, core.streams.liveCount, "the refusal ended nothing: the session still tracks the stream")
             send.refuseWith = null
             assertEquals(WebTransportWrite.Written, stream.write(buffer(2), SendEnd.Finish))

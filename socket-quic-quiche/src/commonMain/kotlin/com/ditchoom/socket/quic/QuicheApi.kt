@@ -154,6 +154,16 @@ interface QuicheApi {
         keyLen: Int,
     ): Int
 
+    /**
+     * Set the stateless reset token (`quiche_config_set_stateless_reset_token`, RFC 9000 §10.3) a server advertises
+     * for the first connection id of each connection it next accepts from [config]: the 16 bytes at [tokenAddr]. quiche
+     * copies them into the connection at `quiche_accept`, so a server sets the token of each id before accepting it.
+     */
+    fun configSetStatelessResetToken(
+        config: QuicheConfig,
+        tokenAddr: Long,
+    )
+
     fun configGrease(
         config: QuicheConfig,
         v: Boolean,

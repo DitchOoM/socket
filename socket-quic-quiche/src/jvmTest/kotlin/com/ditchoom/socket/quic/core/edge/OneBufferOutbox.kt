@@ -8,8 +8,8 @@ import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.socket.quic.Gone
 import com.ditchoom.socket.quic.QuicStreamId
-import com.ditchoom.socket.quic.StreamSend
 import com.ditchoom.socket.quic.core.stream.WriteEnd
 import com.ditchoom.socket.quic.core.udp.NativeBytes
 import com.ditchoom.socket.quic.core.udp.PastEndWriter
@@ -219,7 +219,7 @@ internal class OneBufferOutbox(
             outgrown.clear()
         }
 
-    override fun over(why: StreamSend.NotSent.Over) {
+    override fun over(why: Gone.Over) {
         if (state.settle { OutboxState.Over(why) } == StateMove.Stayed) return
         letGo()
         gate.wake(this)

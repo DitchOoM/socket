@@ -92,8 +92,8 @@ class QuicPublicEndpointInteropTests {
                         is QuicConnect.Failed -> {
                             // A server that answered and closed the handshake refused us: that is a failure, not a skip.
                             val end = connect.end
-                            if (end is QuicConnectionEnd.ByPeerTransport ||
-                                end is QuicConnectionEnd.ByPeerApplication
+                            if (end is QuicConnectionEnd.ByASide.ByPeerTransport ||
+                                end is QuicConnectionEnd.ByASide.ByPeerApplication
                             ) {
                                 throw AssertionError("$host:$port refused the handshake: $end")
                             }
@@ -124,7 +124,13 @@ class QuicPublicEndpointInteropTests {
         when (why) {
             is StreamOpen.NotOpened.ConnectionEnded -> {
                 val end = why.end
-                if (end is QuicConnectionEnd.ByPeerApplication && end.code == EDGE_CLOSE) PeerClose.ByItsApplication else PeerClose.NotSo
+                if (end is QuicConnectionEnd.ByASide.ByPeerApplication &&
+                    end.code == EDGE_CLOSE
+                ) {
+                    PeerClose.ByItsApplication
+                } else {
+                    PeerClose.NotSo
+                }
             }
             StreamOpen.NotOpened.DeadlinePassed -> PeerClose.NotSo
         }

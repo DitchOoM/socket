@@ -118,7 +118,7 @@ sealed interface QuicResumption {
      * accepts 0-RTT, and not when it declines and they are replayed after the handshake.
      * [QuicOptions.alpnProtocols] must still list that protocol — it is what the caller says this
      * connection may speak — or the connect answers [QuicConnect.Refused] with
-     * [QuicRefusal.EarlyDataProtocolNotOffered] before anything is opened.
+     * [QuicRefusal.Option.EarlyData.ProtocolNotOffered] before anything is opened.
      *
      * [write] runs before the connection is handed out. Its writes are queued, not sent, until it
      * returns — so it must not wait on the peer; a read, or a write the session's remembered flow
@@ -132,7 +132,7 @@ sealed interface QuicResumption {
      * protocol, the stream limits the bytes need and its datagram size; it frees the copy once the
      * server accepted 0-RTT or the replay is handed over. When the server changed what they relied on,
      * nothing is replayed and the connect answers [QuicConnect.Failed] with
-     * [QuicConnectionEnd.EarlyDataRejected], whose [QuicEarlyDataChange] says what changed.
+     * [QuicConnectionEnd.Refused.EarlyData], whose [QuicEarlyDataChange] says what changed.
      * [QuicHandshakeFacts.resumption] says which happened.
      *
      * ## ⚠️ One connect is not one attempt
@@ -262,7 +262,7 @@ sealed interface QuicEarlyDataRejection {
 
 /**
  * What a server that rejected 0-RTT changed since its ticket that the client's early bytes relied on, so they were not
- * replayed (RFC 9000 §7.4.1, RFC 9001 §4.6.2). Carried by [QuicConnectionEnd.EarlyDataRejected].
+ * replayed (RFC 9000 §7.4.1, RFC 9001 §4.6.2). Carried by [QuicConnectionEnd.Refused.EarlyData].
  */
 sealed interface QuicEarlyDataChange {
     /** The server negotiated [negotiated], not the [remembered] protocol the bytes were written for. */

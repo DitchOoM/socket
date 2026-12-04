@@ -49,7 +49,7 @@ class CoreConnectTimeoutTests {
                 val connect = connectQuicOnCore(peerOn(port), options, TransportConfig(), TIMEOUT) { ran = true }
                 val took = started.elapsedNow()
                 val failed = assertIs<QuicConnect.Failed>(connect, "a connect its timeout cut short answered $connect")
-                assertIs<QuicConnectionEnd.HandshakeTimedOut>(failed.end, "ended ${failed.end}")
+                assertIs<QuicConnectionEnd.TimedOut.Handshake>(failed.end, "ended ${failed.end}")
                 assertFalse(ran, "the block ran for a handshake that never completed")
                 assertTrue(took < IDLE, "the connect's timeout of $TIMEOUT held it $took")
             }
@@ -63,7 +63,7 @@ class CoreConnectTimeoutTests {
                 val bounded = options.copy(handshakePolicy = HandshakePolicy.Bounded(TIMEOUT))
                 val connect = connectQuicOnCore(peerOn(port), bounded, TransportConfig(), IDLE)
                 val took = started.elapsedNow()
-                assertIs<QuicConnectionEnd.HandshakeTimedOut>(assertIs<QuicConnect.Failed>(connect, "$connect").end)
+                assertIs<QuicConnectionEnd.TimedOut.Handshake>(assertIs<QuicConnect.Failed>(connect, "$connect").end)
                 assertTrue(took < IDLE, "the policy's bound of $TIMEOUT held the connect $took")
             }
         }

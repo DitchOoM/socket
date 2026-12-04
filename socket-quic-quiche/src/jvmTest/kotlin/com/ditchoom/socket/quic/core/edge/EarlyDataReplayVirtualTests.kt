@@ -40,7 +40,7 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * A server that rejects a client's 0-RTT (RFC 9001 §4.6.2) never sees it, and quiche keeps none of it: the core replays
  * the bytes the early-data block wrote on fresh 1-RTT streams when the server kept what they relied on, and ends the
- * connection with [QuicConnectionEnd.EarlyDataRejected] when it did not. The block runs once either way.
+ * connection with [QuicConnectionEnd.Refused.EarlyData] when it did not. The block runs once either way.
  */
 class EarlyDataReplayVirtualTests {
     private fun options(
@@ -138,7 +138,7 @@ class EarlyDataReplayVirtualTests {
             pair.runUntil { client.connection.end() is EdgeEnd.Ended && failed != null }
             pair.runFor(pair.oneWay * 6)
             val expected =
-                QuicConnectionEnd.EarlyDataRejected(
+                QuicConnectionEnd.Refused.EarlyData(
                     QuicEarlyDataRejection.DeclinedByPeer,
                     QuicEarlyDataChange.UnidirectionalStreams(remembered = 100, granted = 1, opened = 2),
                 )

@@ -6,8 +6,9 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.socket.ServerCertificateRejection
 import com.ditchoom.socket.quic.PeerCertificate
 import com.ditchoom.socket.quic.PlatformChainTrust
+import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicCloseException
-import com.ditchoom.socket.quic.QuicCloseReason
+import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicFullHandshakeReason
 import com.ditchoom.socket.quic.QuicResumption
@@ -61,9 +62,9 @@ class CorePeerClosesAtOnceTests {
                     val connection = connectCore(port, loops = loops, options = pinned).connection
                     withTimeout(10.seconds) { connection.state.first { it is ConnectionPhase.Closed } }
                     val opened = assertFailsWith<QuicCloseException> { connection.openStream() }
-                    assertEquals<QuicCloseReason>(QuicCloseReason.ByPeer(QuicError.ApplicationError(APP_CODE)), opened.closeReason)
+                    assertEquals<QuicConnectionEnd>(QuicConnectionEnd.ByASide.ByPeerApplication(QuicAppErrorCode(APP_CODE)), opened.end)
                     val accepted = assertFailsWith<QuicCloseException> { connection.acceptStream() }
-                    assertEquals(opened.closeReason, accepted.closeReason)
+                    assertEquals(opened.end, accepted.end)
                     assertEquals("test", connection.negotiatedAlpn)
                     assertEquals(QuicResumptionOutcome.FullHandshake(QuicFullHandshakeReason.NoTicketOffered), connection.resumption)
                 }
@@ -128,9 +129,9 @@ class CorePeerClosesAtOnceTests {
                                 val connection = connectCore(port, loops = loops, options = options).connection
                                 assertIs<EdgeEnd.Ended>(connection.end(), "the close landed while the server was being checked")
                                 val opened = assertFailsWith<QuicCloseException> { connection.openStream() }
-                                assertEquals<QuicCloseReason>(
-                                    QuicCloseReason.ByPeer(QuicError.ApplicationError(APP_CODE)),
-                                    opened.closeReason,
+                                assertEquals<QuicConnectionEnd>(
+                                    QuicConnectionEnd.ByASide.ByPeerApplication(QuicAppErrorCode(APP_CODE)),
+                                    opened.end,
                                 )
                             }
                             is ServerCertVerdict.Rejected ->

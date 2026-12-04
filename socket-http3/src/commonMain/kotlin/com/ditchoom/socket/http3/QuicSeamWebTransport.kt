@@ -3,6 +3,7 @@ package com.ditchoom.socket.http3
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.socket.quic.DatagramReceive
 import com.ditchoom.socket.quic.DatagramSend
+import com.ditchoom.socket.quic.NeverThis
 import com.ditchoom.socket.quic.QuicReceiveStream
 import com.ditchoom.socket.quic.QuicSendStream
 import com.ditchoom.socket.quic.QuicStream
@@ -64,7 +65,7 @@ internal suspend fun QuicLink.openRawSendStream(): StreamOpen<QuicSendStream> = 
 
 /**
  * Queues [value] as one datagram behind its session's Quarter Stream ID, [prefixed], encoded straight into the core's
- * send queue, never suspending: the core's answer, whole. [DatagramSend.NotSent.TooLarge] is the whole datagram's.
+ * send queue, never suspending: the core's answer, whole. [NeverThis.TooLarge] is the whole datagram's.
  */
 internal fun <T> QuicLink.sendDatagram(
     value: T,

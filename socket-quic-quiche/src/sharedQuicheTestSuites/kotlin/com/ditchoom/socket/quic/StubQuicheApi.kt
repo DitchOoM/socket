@@ -188,6 +188,16 @@ internal class StubQuicheApi(
         keyLen: Int,
     ) = 0
 
+    override fun configSetStatelessResetToken(
+        config: QuicheConfig,
+        tokenAddr: Long,
+    ) {
+        resetTokens += ByteArray(RESET_TOKEN_BYTES) { UnsafeMemory.getByte(tokenAddr + it) }
+    }
+
+    /** Every stateless reset token [configSetStatelessResetToken] set, in order: one per accept on a server. */
+    val resetTokens: MutableList<ByteArray> = mutableListOf()
+
     override fun configGrease(
         config: QuicheConfig,
         v: Boolean,
@@ -1238,6 +1248,9 @@ internal class StubQuicheApi(
         /** Live-iterator handles: distinct so [streamIterNext] knows which queue it is draining. */
         const val READABLE_ITER = 2L
         const val WRITABLE_ITER = 1L
+
+        /** RFC 9000 §10.3: a stateless reset token is 16 bytes. */
+        const val RESET_TOKEN_BYTES = 16
     }
 }
 

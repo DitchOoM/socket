@@ -223,6 +223,13 @@ class FfmQuicheApi private constructor(
         keyLen: Int,
     ): Int = ConfigCalls.hSetTicketKey.invokeExact(config.handle, keyAddr, keyLen.toLong()) as Int
 
+    override fun configSetStatelessResetToken(
+        config: QuicheConfig,
+        tokenAddr: Long,
+    ) {
+        ConfigCalls.hSetStatelessResetToken.invokeExact(config.handle, tokenAddr)
+    }
+
     override fun configGrease(
         config: QuicheConfig,
         v: Boolean,

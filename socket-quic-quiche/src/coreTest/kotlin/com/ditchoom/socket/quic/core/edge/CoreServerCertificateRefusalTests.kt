@@ -29,7 +29,7 @@ import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * A server the client's check refused is answered with why: [QuicConnectionEnd.ServerCertificateRefused] carrying the
+ * A server the client's check refused is answered with why: [QuicConnectionEnd.Refused.ServerCertificate] carrying the
  * pin's or the verifier's own reason, never a bare TLS alert.
  */
 class CoreServerCertificateRefusalTests {
@@ -61,7 +61,7 @@ class CoreServerCertificateRefusalTests {
             val peer = QuicPeer.Candidates(listOf(QuicEndpoint(ResolvedAddress(LOOPBACK, IpFamily.V4), listener.port)), "localhost")
             val connect = connectQuicOnCore(peer, options, TransportConfig(), WAIT) { }
             val failed = assertIs<QuicConnect.Failed>(connect, "a refused server does not connect")
-            return assertIs<QuicConnectionEnd.ServerCertificateRefused>(failed.end, "a refused server is answered with why").refusal
+            return assertIs<QuicConnectionEnd.Refused.ServerCertificate>(failed.end, "a refused server is answered with why").refusal
         } finally {
             serving.cancel()
             listener.close()

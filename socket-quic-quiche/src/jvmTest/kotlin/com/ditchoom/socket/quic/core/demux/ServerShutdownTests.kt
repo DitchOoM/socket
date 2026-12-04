@@ -2,7 +2,7 @@ package com.ditchoom.socket.quic.core.demux
 
 import com.ditchoom.socket.quic.QuicCloseCircumstance
 import com.ditchoom.socket.quic.QuicCloseException
-import com.ditchoom.socket.quic.QuicCloseReason
+import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.StubQuicheApi
 import com.ditchoom.socket.quic.core.conn.CallerPlace
@@ -13,11 +13,12 @@ import com.ditchoom.socket.quic.core.demux.BoundedIo.Companion.CLOSED
 import com.ditchoom.socket.quic.core.demux.BoundedIo.Companion.SENT
 import com.ditchoom.socket.quic.core.demux.ServerRig.Companion.initial
 import com.ditchoom.socket.quic.core.demux.ServerRig.Companion.peer
-import com.ditchoom.socket.quic.core.edge.closeReasonOf
 import com.ditchoom.socket.quic.core.edge.endedWith
+import com.ditchoom.socket.quic.core.edge.publicEndOf
 import com.ditchoom.socket.quic.core.life.CloseChoice
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.sched.SleepPlan
+import com.ditchoom.socket.quic.quicError
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.random.Random
@@ -112,14 +113,11 @@ class ServerShutdownTests {
                 .single()
                 .ended
                 .single()
-        val reason = closeReasonOf(end)
-        assertNotEquals<QuicCloseReason>(
-            QuicCloseReason.ByLocal(QuicError.NoError),
-            reason,
-            "a close the peer never got is not a clean one",
-        )
-        assertEquals<QuicCloseReason>(QuicCloseReason.ByLocal(QuicError.ServerStoppedBeforeCloseSent), reason)
-        assertEquals(reason, (endedWith(end, QuicCloseCircumstance.Ended) as QuicCloseException).closeReason)
+        val reason = publicEndOf(end)
+        assertNotEquals<QuicError>(QuicError.NoError, reason.quicError, "a close the peer never got is not a clean one")
+        assertEquals<QuicConnectionEnd>(QuicConnectionEnd.Lifecycle.ServerClosedUnsettled, reason)
+        assertEquals(QuicError.ServerStoppedBeforeCloseSent, reason.quicError)
+        assertEquals(reason, (endedWith(end, QuicCloseCircumstance.Ended) as QuicCloseException).end)
     }
 
     @Test

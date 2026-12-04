@@ -9,7 +9,7 @@ import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.QuicByteStream
 import com.ditchoom.socket.quic.QuicCloseCircumstance
 import com.ditchoom.socket.quic.QuicCloseException
-import com.ditchoom.socket.quic.QuicCloseReason
+import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicStreamClosedException
@@ -19,6 +19,7 @@ import com.ditchoom.socket.quic.core.conn.MismatchResponse
 import com.ditchoom.socket.quic.core.demux.echoStream
 import com.ditchoom.socket.quic.core.demux.withCoreStreamServer
 import com.ditchoom.socket.quic.loadQuicheApi
+import com.ditchoom.socket.quic.quicError
 import com.ditchoom.socket.quic.read
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
 import com.ditchoom.socket.testkit.flight.recordedBlocking
@@ -85,7 +86,7 @@ class CoreEdgeTests {
     fun closeReportsALocalGracefulClose() =
         withCoreClient(closeAtEnd = false) { connection ->
             connection.close(QuicError.NoError)
-            assertEquals(ConnectionPhase.Closed(QuicCloseReason.ByLocal(QuicError.NoError)), connection.state.value)
+            assertEquals(ConnectionPhase.Closed(QuicConnectionEnd.ByASide.ByLocal(QuicError.NoError)), connection.state.value)
         }
 
     @Test
@@ -136,7 +137,10 @@ class CoreEdgeTests {
                             }
                         }
                     assertEquals(QuicCloseCircumstance.HandshakeFailed, failure.circumstance)
-                    assertTrue(failure.closeReason !is QuicCloseReason.Graceful, "the reason says why: ${failure.closeReason}")
+                    assertTrue(
+                        failure.end !is QuicConnectionEnd.ByASide || failure.quicError !is QuicError.NoError,
+                        "the end says why: ${failure.end}",
+                    )
                 }
             }
         }

@@ -66,7 +66,7 @@ class CoreConnectionEndContractTests {
                 withTimeout(CLOSE_BOUND) { offered.await() }
                 client.close(QuicCloseChoice.Immediate(QuicError.ApplicationError(CLIENT_CODE)))
                 assertEquals<QuicConnectionEnd>(
-                    QuicConnectionEnd.ByPeerApplication(QuicAppErrorCode(CLIENT_CODE)),
+                    QuicConnectionEnd.ByASide.ByPeerApplication(QuicAppErrorCode(CLIENT_CODE)),
                     withTimeout(CLOSE_BOUND) { handled.await() },
                 )
                 serving.cancel()
@@ -81,7 +81,7 @@ class CoreConnectionEndContractTests {
                 val serving = launch { listener.handleConnections { } }
                 val connect = connectBlock(listener.port, options) { it.awaitEnd() }
                 val end = assertIs<QuicConnect.Connected<QuicConnectionEnd>>(connect, "$connect").value
-                assertEquals<QuicConnectionEnd>(QuicConnectionEnd.ByPeerTransport(QuicError.NoError), end)
+                assertEquals<QuicConnectionEnd>(QuicConnectionEnd.ByASide.ByPeerTransport(QuicError.NoError), end)
                 serving.cancel()
             }
         }
@@ -101,7 +101,7 @@ class CoreConnectionEndContractTests {
                 val (outcome, life) = assertIs<QuicConnect.Connected<Pair<QuicCloseOutcome, QuicConnectionLife>>>(connect, "$connect").value
                 assertEquals<QuicCloseOutcome>(QuicCloseOutcome.Immediate, outcome)
                 assertEquals<QuicConnectionEnd>(
-                    QuicConnectionEnd.ByLocal(QuicError.ApplicationError(CLIENT_CODE)),
+                    QuicConnectionEnd.ByASide.ByLocal(QuicError.ApplicationError(CLIENT_CODE)),
                     assertIs<QuicConnectionLife.Ended>(life).end,
                 )
                 serving.cancel()
@@ -117,10 +117,10 @@ class CoreConnectionEndContractTests {
                 val serving = launch { listener.handleConnections { handled.complete(it.handleStreams { }) } }
                 val connect = connectBlock(listener.port, idle) { withTimeout(IDLE_BOUND) { it.awaitEnd() } }
                 assertEquals<QuicConnectionEnd>(
-                    QuicConnectionEnd.IdleTimeout,
+                    QuicConnectionEnd.TimedOut.Idle,
                     assertIs<QuicConnect.Connected<QuicConnectionEnd>>(connect).value,
                 )
-                assertEquals<QuicConnectionEnd>(QuicConnectionEnd.IdleTimeout, withTimeout(IDLE_BOUND) { handled.await() })
+                assertEquals<QuicConnectionEnd>(QuicConnectionEnd.TimedOut.Idle, withTimeout(IDLE_BOUND) { handled.await() })
                 serving.cancel()
             }
         }
@@ -154,7 +154,7 @@ class CoreConnectionEndContractTests {
                         withTimeout(CLOSE_BOUND) { connection.awaitEnd() }
                     }
                 assertEquals<QuicConnectionEnd>(
-                    QuicConnectionEnd.ByPeerTransport(QuicError.NoError),
+                    QuicConnectionEnd.ByASide.ByPeerTransport(QuicError.NoError),
                     assertIs<QuicConnect.Connected<QuicConnectionEnd>>(connect, "$connect").value,
                 )
                 serving.cancel()

@@ -51,7 +51,7 @@ class CoreServerClosesAfterHandshakeTests {
                     val client = connected(connect(listener.port, pinned))
                     val end = withTimeout(WAIT) { client.awaitEnd() }
                     assertEquals<QuicConnectionEnd>(
-                        QuicConnectionEnd.ByPeerTransport(QuicError.NoError),
+                        QuicConnectionEnd.ByASide.ByPeerTransport(QuicError.NoError),
                         end,
                         "the handler's return closed it gracefully",
                     )

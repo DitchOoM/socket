@@ -90,7 +90,7 @@ interface QuicConnection {
     fun changeStandbyLink(link: StandbyLink): StandbyLinkChange =
         when (link) {
             is StandbyLink.OnDemand -> StandbyLinkChange.Asked
-            is StandbyLink.KeepCellularReady -> StandbyLinkChange.Refused(QuicRefusal.StandbyLinkNotHeld)
+            is StandbyLink.KeepCellularReady -> StandbyLinkChange.Refused(QuicRefusal.Platform.StandbyLinkNotHeld)
         }
 }
 
@@ -121,7 +121,7 @@ interface QuicDatagramSender {
 
     /**
      * Encodes [value] with [encoder] on the caller's thread straight into the send queue, as one datagram. [value] is
-     * read and never moved, so one value may be sent by several threads at once. A value whose encoding is larger than one datagram carries is [DatagramSend.NotSent.TooLarge], and nothing is
+     * read and never moved, so one value may be sent by several threads at once. A value whose encoding is larger than one datagram carries is [NeverThis.TooLarge], and nothing is
      * queued; no refusal is an exception. [encoder] must not suspend or block. An exception [encoder] throws is rethrown
      * unchanged, with nothing queued.
      */

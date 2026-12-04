@@ -42,7 +42,7 @@ class CoreLentRefusalTests {
                     val connect = withTimeout(HANG_GUARD) { connectQuicOnCore(channel, at, "localhost", pinned, TIMEOUT) }
                     val took = started.elapsedNow()
                     assertEquals<QuicRefusal>(
-                        QuicRefusal.RadioNotPinnable(NetworkKind.Wifi, PinnedRadioRefusal.EngineCannotPin),
+                        QuicRefusal.Platform.RadioNotPinnable(NetworkKind.Wifi, PinnedRadioRefusal.EngineCannotPin),
                         assertIs<QuicConnect.Refused>(connect).refusal,
                     )
                     assertTrue(took < SLACK, "the refusal waited for nothing, the held lane least of all: it took $took")

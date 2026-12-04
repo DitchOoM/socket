@@ -59,7 +59,7 @@ abstract class QuicLargePayloadTestSuite {
      */
     protected enum class WritePath {
         /**
-         * This suite's own loop over [QuicSendStream.trySend] and [StreamSend.NotSent.WindowFull.awaitRoom]: an
+         * This suite's own loop over [QuicSendStream.trySend] and [NotNow.WindowFull.awaitRoom]: an
          * *independent control* that the transport carries the bytes across a window boundary without depending on the
          * production write being correct.
          */
@@ -253,11 +253,11 @@ abstract class QuicLargePayloadTestSuite {
                     at += piece
                     progress.clientWrote(piece)
                 }
-                is StreamSend.NotSent.WindowFull ->
+                is NotNow.WindowFull ->
                     assertEquals<StreamRoom>(StreamRoom.Room, sent.awaitRoom(WritePolicy.Bounded(15.seconds)), "room in the send queue")
-                StreamSend.NotSent.SenderBusy -> throw AssertionError("this stream has one sender, yet another call was sending")
-                is StreamSend.NotSent.TooLarge -> throw AssertionError("a piece of $piece B is never one value too large: $sent")
-                is StreamSend.NotSent.Over -> throw AssertionError("the stream ended with ${total - at} bytes unsent: $sent")
+                NotNow.SenderBusy -> throw AssertionError("this stream has one sender, yet another call was sending")
+                is NeverThis.TooLarge -> throw AssertionError("a piece of $piece B is never one value too large: $sent")
+                is Gone.Over -> throw AssertionError("the stream ended with ${total - at} bytes unsent: $sent")
             }
         }
     }

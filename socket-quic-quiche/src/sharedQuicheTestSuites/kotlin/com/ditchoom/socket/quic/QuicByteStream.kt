@@ -108,7 +108,7 @@ class QuicByteStream(
      *
      * @throws QuicCloseException when the connection ends without the peer's FIN or reset for this
      *   stream — an idle timeout, a CONNECTION_CLOSE from either side — after any bytes the transport
-     *   already accepted have been delivered. [QuicCloseException.closeReason] says why.
+     *   already accepted have been delivered. [QuicCloseException.end] says why.
      * @throws QuicStreamClosedException after [close].
      */
     override suspend fun read(deadline: Duration): ReadResult {

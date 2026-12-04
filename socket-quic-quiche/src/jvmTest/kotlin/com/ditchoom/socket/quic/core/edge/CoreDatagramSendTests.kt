@@ -15,7 +15,10 @@ import com.ditchoom.socket.quic.DatagramOverflow
 import com.ditchoom.socket.quic.DatagramRefusal
 import com.ditchoom.socket.quic.DatagramSend
 import com.ditchoom.socket.quic.DatagramSupport
+import com.ditchoom.socket.quic.Gone
 import com.ditchoom.socket.quic.IdleTimeout
+import com.ditchoom.socket.quic.NeverThis
+import com.ditchoom.socket.quic.NotNow
 import com.ditchoom.socket.quic.QuicCloseException
 import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicConnectionStats
@@ -59,21 +62,21 @@ class CoreDatagramSendTests {
             val payload = payloadOf(SMALL)
             // The loop does not run while the test sends, so the queue fills to its depth exactly.
             repeat(QUEUED) { assertSame(DatagramSend.Sent, channel.send(payload), "send $it") }
-            val full = assertIs<DatagramSend.NotSent.QueueFull>(channel.send(payload))
+            val full = assertIs<NotNow.QueueFull>(channel.send(payload))
             assertSame(full, channel.send(payload), "a channel's QueueFull is made once")
             val max = channel.maxWritableSize
-            assertEquals(DatagramSend.NotSent.TooLarge(max, max + 1), channel.send(payloadOf(max + 1)))
+            assertEquals(NeverThis.TooLarge(max + 1, max), channel.send(payloadOf(max + 1)))
             pair.runFor(100.milliseconds)
             assertSame(DatagramSend.Sent, channel.send(payload), "the queue drained into quiche")
             pair.client.connection.closeNow(QuicError.NoError)
             pair.runFor(1.milliseconds)
-            assertIs<DatagramSend.NotSent.Unavailable.ConnectionEnded>(
+            assertIs<Gone.ConnectionEnded>(
                 channel.send(payload),
                 "a send after the close point is refused, not queued to never leave",
             )
             pair.runUntil { pair.client.connection.end() is EdgeEnd.Ended }
-            val ended = assertIs<DatagramSend.NotSent.Unavailable.ConnectionEnded>(channel.send(payload))
-            assertIs<QuicConnectionEnd.ByLocal>(ended.end)
+            val ended = assertIs<Gone.ConnectionEnded>(channel.send(payload))
+            assertIs<QuicConnectionEnd.ByASide.ByLocal>(ended.end)
             assertFailsWith<QuicCloseException>("the buffer-flow send still raises the close") {
                 (channel as ConnectedDatagramChannel).send(payload)
             }
@@ -92,7 +95,7 @@ class CoreDatagramSendTests {
             pair.runUntil { pair.client.connection.end() is EdgeEnd.Ended }
             assertEquals(QUEUED.toLong(), pair.client.connection.counts.datagramsDroppedAtClose, "dropped at the close point, counted")
             assertEquals(0L, serverSide.counts.datagramsOverflowed + received(pair, serverSide), "none of them left")
-            assertIs<DatagramSend.NotSent.Unavailable.ConnectionEnded>(channel.send(payload))
+            assertIs<Gone.ConnectionEnded>(channel.send(payload))
             payload.freeIfNeeded()
         }
 
@@ -114,7 +117,7 @@ class CoreDatagramSendTests {
         VirtualPair.with(options(DatagramOptions()).copy(datagrams = DatagramSupport.Disabled)) { pair ->
             pair.accept()
             val channel = pair.client.connection.coreDatagrams
-            assertSame(DatagramSend.NotSent.Unavailable.NotNegotiated, channel.send(payloadOf(SMALL)))
+            assertSame(Gone.NotNegotiated, channel.send(payloadOf(SMALL)))
             assertSame(SingleDatagramReceive.NotReceived.Unavailable.NotNegotiated, channel.receiveDatagram())
         }
 
@@ -161,7 +164,7 @@ class CoreDatagramSendTests {
             val before = threads.getThreadAllocatedBytes(self)
             while (channel.send(payload) === DatagramSend.Sent) sent++
             val full = threads.getThreadAllocatedBytes(self)
-            repeat(REFUSED) { if (channel.send(payload) !is DatagramSend.NotSent.QueueFull) answeredOtherwise++ }
+            repeat(REFUSED) { if (channel.send(payload) !is NotNow.QueueFull) answeredOtherwise++ }
             val after = threads.getThreadAllocatedBytes(self)
             assertEquals(QUEUED, sent, "round $round: the queue was empty when the measured sends began")
             queued[round] = full - before
@@ -258,8 +261,8 @@ class CoreDatagramSendTests {
                 repeat(BURST) {
                     when (client.send(payload)) {
                         is DatagramSend.Sent -> accepted++
-                        is DatagramSend.NotSent.QueueFull -> refused++
-                        is DatagramSend.NotSent.TooLarge, is DatagramSend.NotSent.Unavailable -> error("unexpected")
+                        is NotNow.QueueFull -> refused++
+                        is NeverThis.TooLarge, is Gone -> error("unexpected")
                     }
                 }
                 pair.runFor(AGE / 2)

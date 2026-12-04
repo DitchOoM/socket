@@ -10,6 +10,7 @@ import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.quic.DatagramSend
 import com.ditchoom.socket.quic.DatagramSupport
 import com.ditchoom.socket.quic.FlowControl
+import com.ditchoom.socket.quic.Gone
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.IncomingStreams
 import com.ditchoom.socket.quic.MigrationPolicy
@@ -18,7 +19,6 @@ import com.ditchoom.socket.quic.QuicAccept
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicCandidateRace
 import com.ditchoom.socket.quic.QuicCloseChoice
-import com.ditchoom.socket.quic.QuicCloseReason
 import com.ditchoom.socket.quic.QuicConnect
 import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicConnectionEnd
@@ -41,11 +41,11 @@ import com.ditchoom.socket.quic.StandbyLink
 import com.ditchoom.socket.quic.StreamOpen
 import com.ditchoom.socket.quic.StreamOpenPolicy
 import com.ditchoom.socket.quic.StreamWrite
-import com.ditchoom.socket.quic.closeReason
 import com.ditchoom.socket.quic.connectQuicOnCore
 import com.ditchoom.socket.quic.core.testing.platformTlsConfig
 import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.network
+import com.ditchoom.socket.quic.quicError
 import com.ditchoom.socket.quic.readEach
 import com.ditchoom.socket.quic.serveQuicOnCore
 import com.ditchoom.socket.testkit.flight.recordedBlocking
@@ -134,10 +134,10 @@ class CoreEntryTests {
             val held = clientOptions.copy(standbyLink = StandbyLink.KeepCellularReady, migration = MigrationPolicy.Forbidden)
             var ran = 0
             val connect = connectQuicOnCore(QuicPeer.Candidates(listOf(local(1)), "localhost"), held, TransportConfig(), WAIT) { ran++ }
-            assertEquals<QuicRefusal>(QuicRefusal.StandbyLinkNotHeld, assertIs<QuicConnect.Refused>(connect).refusal)
+            assertEquals<QuicRefusal>(QuicRefusal.Platform.StandbyLinkNotHeld, assertIs<QuicConnect.Refused>(connect).refusal)
             assertEquals(0, ran, "the block of a refused connect does not run")
             val serve = serveQuicOnCore(0, LOOPBACK, platformTlsConfig(), held) { ran++ }
-            assertEquals<QuicRefusal>(QuicRefusal.StandbyLinkNotHeld, assertIs<QuicServe.Refused>(serve).refusal)
+            assertEquals<QuicRefusal>(QuicRefusal.Platform.StandbyLinkNotHeld, assertIs<QuicServe.Refused>(serve).refusal)
             assertEquals(0, ran)
         }
 
@@ -211,7 +211,7 @@ class CoreEntryTests {
                 val client = connect(listener.port, clientOptions.copy(abortCodes = codes)).getOrElse { throw AssertionError("$it") }
                 val (send, _) = client.openStream().orFail()
                 val cut = send.write(bytes(ByteArray(WINDOW * 4)), SendEnd.Finish, WritePolicy.Bounded(300.milliseconds))
-                assertIs<StreamWrite.NotWritten.DeadlinePassed>(cut, "the peer's window holds a quarter of the bytes")
+                assertIs<Gone.DeadlinePassed>(cut, "the peer's window holds a quarter of the bytes")
                 release.complete(Unit)
                 val reset = assertIs<ScopedRead.End.PeerReset>(withTimeout(WAIT) { why.await() })
                 assertEquals(QuicAppErrorCode(CUT_CODE), reset.code)
@@ -333,7 +333,7 @@ class CoreEntryTests {
         recordedBlocking {
             serving(serverOptions) { listener ->
                 val client = connect(listener.port, clientOptions).getOrElse { throw AssertionError("$it") }
-                assertIs<DatagramSend.NotSent.Unavailable.NotNegotiated>(client.datagrams.send(bytes(payload(16))))
+                assertIs<Gone.NotNegotiated>(client.datagrams.send(bytes(payload(16))))
                 client.close(QuicCloseChoice.Immediate())
             }
             val withDatagrams = serverOptions.copy(datagrams = DatagramSupport.Enabled())
@@ -353,7 +353,7 @@ class CoreEntryTests {
         recordedBlocking {
             serving(serverOptions.copy(alpnProtocols = listOf("other"))) { listener ->
                 val failed = assertIs<QuicConnect.Failed>(connect(listener.port, clientOptions))
-                val end = assertIs<QuicConnectionEnd.ByPeerTransport>(failed.end, "the server refused the protocol: ${failed.end}")
+                val end = assertIs<QuicConnectionEnd.ByASide.ByPeerTransport>(failed.end, "the server refused the protocol: ${failed.end}")
                 assertEquals<QuicError>(QuicError.CryptoError(ALERT_NO_APPLICATION_PROTOCOL), end.error)
             }
             mint().use { pinned ->
@@ -361,13 +361,13 @@ class CoreEntryTests {
                     withMintedCoreServer(served, onConnection = { }) { port ->
                         val failed =
                             assertIs<QuicConnect.Failed>(connect(port, clientOptions.copy(serverCertificateHashes = listOf(pinned.hash))))
-                        val refused = assertIs<QuicConnectionEnd.ServerCertificateRefused>(failed.end, "the check refused the server")
+                        val refused = assertIs<QuicConnectionEnd.Refused.ServerCertificate>(failed.end, "the check refused the server")
                         assertIs<CertificateHashPinningFailure.HashMismatch>(
                             assertIs<ServerCertificateRefusal.Pin>(refused.refusal).failure,
                         )
-                        assertEquals<QuicCloseReason>(
-                            QuicCloseReason.ByLocal(QuicError.CryptoError(ALERT_BAD_CERTIFICATE)),
-                            refused.closeReason,
+                        assertEquals<QuicError>(
+                            QuicError.CryptoError(ALERT_BAD_CERTIFICATE),
+                            refused.quicError,
                         )
                     }
                 }

@@ -5,8 +5,8 @@ package com.ditchoom.socket.quic.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Encoder
+import com.ditchoom.socket.quic.Gone
 import com.ditchoom.socket.quic.QuicStreamId
-import com.ditchoom.socket.quic.StreamSend
 import com.ditchoom.socket.quic.core.conn.ConnWork
 import com.ditchoom.socket.quic.core.stream.WriteEnd
 import kotlin.concurrent.atomics.AtomicReference
@@ -104,7 +104,7 @@ internal interface SendOutbox : RoomSource {
     fun letGo()
 
     /** The direction is over for [why]: what waits is dropped and its memory goes back. */
-    fun over(why: StreamSend.NotSent.Over)
+    fun over(why: Gone.Over)
 }
 
 /** What a stream's send queue takes from its connection: memory, whether the connection ended, and the loop. */
@@ -125,7 +125,7 @@ internal enum class StateMove { Moved, Stayed }
 /** A connection that ended ends the direction too, before anything more is queued. */
 internal fun SendOutbox.noteEnd(host: OutboxHost) {
     when (val end = host.end()) {
-        is EdgeEnd.Ended -> if (stateNow() !is OutboxState.Over) over(StreamSend.NotSent.ConnectionEnded(publicEndOf(end.end)))
+        is EdgeEnd.Ended -> if (stateNow() !is OutboxState.Over) over(Gone.ConnectionEnded(publicEndOf(end.end)))
         is EdgeEnd.Open -> Unit
     }
 }

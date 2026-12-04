@@ -1,6 +1,6 @@
 package com.ditchoom.socket.quic.core.edge
 
-import com.ditchoom.socket.quic.QuicCloseReason
+import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicResumptionOutcome
 
 /** Where a connection is for the waits inside the core: handshaking, established, or closed. */
@@ -14,8 +14,8 @@ internal sealed interface ConnectionPhase {
         val resumption: QuicResumptionOutcome,
     ) : ConnectionPhase
 
-    /** The connection closed, for [reason]. */
+    /** The connection closed, as [end] says. */
     data class Closed(
-        val reason: QuicCloseReason,
+        val end: QuicConnectionEnd,
     ) : ConnectionPhase
 }

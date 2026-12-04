@@ -9,6 +9,9 @@ import com.ditchoom.socket.http3.codec.Http3ErrorCode
 import com.ditchoom.socket.http3.codec.Http3FrameType
 import com.ditchoom.socket.http3.codec.VarIntCodec
 import com.ditchoom.socket.http3.codec.WebTransportWire
+import com.ditchoom.socket.quic.Gone
+import com.ditchoom.socket.quic.NeverThis
+import com.ditchoom.socket.quic.NotNow
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.SendEnd
 import com.ditchoom.socket.quic.StreamWrite
@@ -124,14 +127,14 @@ internal class ControlWire(
     private fun endOf(refused: StreamWrite.NotWritten): WebTransportSessionEnd =
         when (refused) {
             // Our FIN already went: this side closed the session cleanly.
-            StreamWrite.NotWritten.Finished -> WebTransportSessionEnd.ByLocal(WebTransportClose.Clean)
+            Gone.Finished -> WebTransportSessionEnd.ByLocal(WebTransportClose.Clean)
             // The capsule did not go, and the stream is left as it was: the session cannot say what it meant to.
-            StreamWrite.NotWritten.SenderBusy -> WebTransportSessionEnd.AbortedByLocal(WebTransportAbort.ControlStreamBusy)
-            is StreamWrite.NotWritten.TooLarge ->
+            NotNow.SenderBusy -> WebTransportSessionEnd.AbortedByLocal(WebTransportAbort.ControlStreamBusy)
+            is NeverThis.TooLarge ->
                 WebTransportSessionEnd.AbortedByLocal(WebTransportAbort.CapsuleTooLarge(refused.neededBytes, refused.maxBytes))
-            is StreamWrite.NotWritten.PeerStopped -> WebTransportSessionEnd.AbortedByPeer(refused.code)
-            is StreamWrite.NotWritten.ConnectionEnded -> WebTransportSessionEnd.ConnectionEnded(refused.end)
-            is StreamWrite.NotWritten.DeadlinePassed ->
+            is Gone.PeerStopped -> WebTransportSessionEnd.AbortedByPeer(refused.code)
+            is Gone.ConnectionEnded -> WebTransportSessionEnd.ConnectionEnded(refused.end)
+            is Gone.DeadlinePassed ->
                 WebTransportSessionEnd.AbortedByLocal(WebTransportAbort.WriteDeadlinePassed(refused.bytesTaken))
         }
 }

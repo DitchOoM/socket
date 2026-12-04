@@ -81,7 +81,7 @@ internal fun ClientRide.pinVerdict(policy: MigrationPolicy): OptionVerdict =
 private fun notPinnable(
     radio: NetworkKind.Radio,
     reason: PinnedRadioRefusal,
-) = OptionVerdict.Refused(QuicRefusal.RadioNotPinnable(radio, reason))
+) = OptionVerdict.Refused(QuicRefusal.Platform.RadioNotPinnable(radio, reason))
 
 /**
  * The first socket's pin under [policy]: none, or the network of the pinned radio, asked of [source]. The wait for the

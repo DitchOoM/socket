@@ -6,10 +6,10 @@ import com.ditchoom.buffer.UnsafeMemory
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.managed
+import com.ditchoom.socket.quic.Gone
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.StreamRoom
-import com.ditchoom.socket.quic.StreamSend
 import com.ditchoom.socket.quic.core.conn.ConnWork
 import com.ditchoom.socket.quic.core.stream.WriteEnd
 import com.ditchoom.socket.quic.network
@@ -145,7 +145,7 @@ abstract class SendOutboxContract {
             assertEquals(SenderClaim.Taken, gate.claim())
             val waiting = async(start = CoroutineStart.UNDISPATCHED) { outbox.awaitRoom(WritePolicy.UntilClosed) }
             outbox.resetHere()
-            assertEquals(StreamRoom.Over(StreamSend.NotSent.Finished), waiting.await())
+            assertEquals(Gone.Finished, waiting.await())
             gate.release()
             assertSame(Queued.FinishedHere, outbox.queue(heap(bytes(0, 1)), 0, WriteEnd.More))
             assertEquals(GateEntry.Closed, outbox.loopEnters())
@@ -155,11 +155,11 @@ abstract class SendOutboxContract {
     fun anEndAnswersTheWaitingSenderWithItsWhyAndEverySendAfter() =
         recordedBlocking {
             fill()
-            val why = StreamSend.NotSent.PeerStopped(QuicAppErrorCode(7))
+            val why = Gone.PeerStopped(QuicAppErrorCode(7))
             assertEquals(SenderClaim.Taken, gate.claim())
             val waiting = async(start = CoroutineStart.UNDISPATCHED) { outbox.awaitRoom(WritePolicy.UntilClosed) }
             outbox.over(why)
-            assertEquals(StreamRoom.Over(why), waiting.await())
+            assertEquals(why, waiting.await())
             gate.release()
             assertEquals(why, (outbox.queue(heap(bytes(0, 1)), 0, WriteEnd.More) as OutboxState.Over).why)
         }

@@ -47,7 +47,7 @@ import kotlin.time.TimeSource
 
 /**
  * A connect's deadline and its caller's cancellation bound its wait for the setup lane even while the lane's one worker
- * is blocked, not suspended: the connect ends at its deadline as [QuicConnectionEnd.NeverSent], naming what of the lane
+ * is blocked, not suspended: the connect ends at its deadline as [QuicConnectionEnd.Lifecycle.NeverSent], naming what of the lane
  * held it, a cancelled caller returns at once, and a setup that finishes after its caller left is released whole by the
  * lane, having sent nothing. A connect that sent its Initial and then waits out its deadline is a handshake timeout.
  */
@@ -64,7 +64,7 @@ class CoreBusyLaneTests {
                 val started = TimeSource.Monotonic.markNow()
                 val connect = withTimeout(HANG_GUARD) { connectQuicOnCore(peer(UNUSED_PORT), coreTestOptions, TransportConfig(), TIMEOUT) }
                 val took = started.elapsedNow()
-                val neverSent = assertIs<QuicConnectionEnd.NeverSent>(assertIs<QuicConnect.Failed>(connect).end)
+                val neverSent = assertIs<QuicConnectionEnd.Lifecycle.NeverSent>(assertIs<QuicConnect.Failed>(connect).end)
                 assertIs<QuicPreSendHold.SetupQueued>(neverSent.held, "the lane never took the connect: $neverSent")
                 assertTrue(took < TIMEOUT + SLACK, "the connect ended within its $TIMEOUT while the lane was blocked: it took $took")
             }
@@ -80,7 +80,7 @@ class CoreBusyLaneTests {
                         withTimeout(HANG_GUARD) { connect(UNUSED_PORT, BufferFactory.network()) }
                     }
                 val took = started.elapsedNow()
-                val neverSent = assertIs<QuicConnectionEnd.NeverSent>(ended.end)
+                val neverSent = assertIs<QuicConnectionEnd.Lifecycle.NeverSent>(ended.end)
                 assertIs<QuicPreSendHold.SetupQueued>(neverSent.held, "the lane never took the connect: $neverSent")
                 assertTrue(took < TIMEOUT + SLACK, "the core connect ended within its $TIMEOUT while the lane was blocked: it took $took")
             }
@@ -121,7 +121,7 @@ class CoreBusyLaneTests {
                     }
                 val took = started.elapsedNow()
                 probe.countDown()
-                val neverSent = assertIs<QuicConnectionEnd.NeverSent>(ended.end)
+                val neverSent = assertIs<QuicConnectionEnd.Lifecycle.NeverSent>(ended.end)
                 assertIs<QuicPreSendHold.InSetup>(neverSent.held, "the lane took the connect and its setup ran: $neverSent")
                 assertTrue(took < TIMEOUT + SLACK, "the connect ended within its $TIMEOUT while its own setup blocked: it took $took")
                 val unfreed = withTimeout(HANG_GUARD) { factory.unfreedOnceTheLaneEnded() }
@@ -150,7 +150,7 @@ class CoreBusyLaneTests {
                     } finally {
                         gate.complete(Unit)
                     }
-                val neverSent = assertIs<QuicConnectionEnd.NeverSent>(ended.end, "ended ${ended.end}")
+                val neverSent = assertIs<QuicConnectionEnd.Lifecycle.NeverSent>(ended.end, "ended ${ended.end}")
                 val held = assertIs<QuicPreSendHold.InSetup>(neverSent.held, "the lane took the connect at once: $neverSent")
                 assertTrue(held.queued < neverSent.waited, "it queued ${held.queued} of the ${neverSent.waited} it waited")
                 assertTrue(neverSent.waited >= TIMEOUT, "it waited ${neverSent.waited}, its deadline is $TIMEOUT")
@@ -168,7 +168,7 @@ class CoreBusyLaneTests {
                     assertFailsWith<QuicCloseException> {
                         withTimeout(HANG_GUARD) { connect(silent.localPort, BufferFactory.network()) }
                     }
-                assertIs<QuicConnectionEnd.HandshakeTimedOut>(ended.end, "ended ${ended.end}")
+                assertIs<QuicConnectionEnd.TimedOut.Handshake>(ended.end, "ended ${ended.end}")
                 silent.soTimeout = RECEIVE_WAIT_MILLIS
                 silent.receive(DatagramPacket(ByteArray(MAX_DATAGRAM), MAX_DATAGRAM))
             }

@@ -7,8 +7,9 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.quic.Bytes
+import com.ditchoom.socket.quic.Gone
+import com.ditchoom.socket.quic.NotNow
 import com.ditchoom.socket.quic.QuicStreamId
-import com.ditchoom.socket.quic.StreamSend
 import com.ditchoom.socket.quic.core.observe.Queue
 import com.ditchoom.socket.quic.core.stream.WriteEnd
 import kotlin.concurrent.atomics.AtomicReference
@@ -20,7 +21,7 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  * that chunk when it fits, else into a fresh one ([ValueChunks.encodeIn]). The loop hands quiche each chunk's
  * bytes in place, in order, then our FIN when it was asked for, and returns every chunk to the pool once quiche took it.
  * The sender owns the tail, the loop the head. Bounded: past [OUTBOX_CAPACITY] queued bytes or [SEND_SLOTS] chunks, a
- * send is told [StreamSend.NotSent.WindowFull]. A value
+ * send is told [NotNow.WindowFull]. A value
  * is taken whole while the queue is under its bound, so it passes the bound by at most one value.
  */
 @Queue
@@ -232,7 +233,7 @@ internal class StreamOutbox(
 
     override fun letGo() = closeFreeing()
 
-    override fun over(why: StreamSend.NotSent.Over) {
+    override fun over(why: Gone.Over) {
         if (state.settle { OutboxState.Over(why) } == StateMove.Stayed) return
         closeFreeing()
         gate.wake(this)

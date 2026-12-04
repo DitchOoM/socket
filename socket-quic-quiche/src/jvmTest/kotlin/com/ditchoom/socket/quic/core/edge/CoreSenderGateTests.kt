@@ -4,6 +4,9 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.socket.quic.Gone
+import com.ditchoom.socket.quic.NeverThis
+import com.ditchoom.socket.quic.NotNow
 import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicReceiveStream
 import com.ditchoom.socket.quic.QuicSendStream
@@ -42,7 +45,7 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * A stream has one sender at a time, enforced: a sending call made while another holds the sender answers
- * [StreamSend.NotSent.SenderBusy] or [StreamWrite.NotWritten.SenderBusy] at once, sends nothing and leaves the other
+ * [NotNow.SenderBusy] or [NotNow.SenderBusy] at once, sends nothing and leaves the other
  * call and the stream as they were. The first call is held inside its send by the peer's flow control: the server reads
  * nothing until the test lets it, and the payload is larger than the stream's window and send queue together, so the
  * holding call cannot return before then. The sender is given back on every way out: a return, a cancellation, a throw.
@@ -67,12 +70,12 @@ class CoreSenderGateTests {
                 assertFalse(first.isCompleted, "a write larger than the window and the queue waits for the peer")
 
                 val other = bytes(OTHER)
-                assertSame<StreamSend>(StreamSend.NotSent.SenderBusy, send.trySend(other))
-                assertSame<StreamSend>(StreamSend.NotSent.SenderBusy, send.trySend(other, SendEnd.Finish))
-                assertSame<StreamSend>(StreamSend.NotSent.SenderBusy, send.tryFinish())
-                assertSame<StreamWrite>(StreamWrite.NotWritten.SenderBusy, send.write(other))
-                assertSame<StreamWrite>(StreamWrite.NotWritten.SenderBusy, send.write(other, SendEnd.Finish))
-                assertSame<StreamWrite>(StreamWrite.NotWritten.SenderBusy, send.finish())
+                assertSame<StreamSend>(NotNow.SenderBusy, send.trySend(other))
+                assertSame<StreamSend>(NotNow.SenderBusy, send.trySend(other, SendEnd.Finish))
+                assertSame<StreamSend>(NotNow.SenderBusy, send.tryFinish())
+                assertSame<StreamWrite>(NotNow.SenderBusy, send.write(other))
+                assertSame<StreamWrite>(NotNow.SenderBusy, send.write(other, SendEnd.Finish))
+                assertSame<StreamWrite>(NotNow.SenderBusy, send.finish())
                 assertEquals(OTHER.size, other.remaining(), "a refused send took nothing of its buffer")
                 assertFalse(first.isCompleted, "the refusals left the waiting write alone")
 
@@ -95,8 +98,8 @@ class CoreSenderGateTests {
                 val payload = payload()
                 val (full, room, at) = waiting(send, payload)
                 val other = bytes(OTHER)
-                assertSame<StreamSend>(StreamSend.NotSent.SenderBusy, send.trySend(other))
-                assertSame<StreamWrite>(StreamWrite.NotWritten.SenderBusy, send.write(other))
+                assertSame<StreamSend>(NotNow.SenderBusy, send.trySend(other))
+                assertSame<StreamWrite>(NotNow.SenderBusy, send.write(other))
                 assertSame<StreamRoom>(StreamRoom.Room, full.awaitRoom(), "a second wait answers at once")
                 assertEquals(OTHER.size, other.remaining())
 
@@ -117,12 +120,12 @@ class CoreSenderGateTests {
                 val client = connect(server.port)
                 val (send, _) = client.openStream().orFail()
                 val writer = launch(start = CoroutineStart.UNDISPATCHED) { send.write(bytes(payload()), policy = WritePolicy.UntilClosed) }
-                assertSame<StreamSend>(StreamSend.NotSent.SenderBusy, send.trySend(bytes(OTHER)), "the write holds the sender")
+                assertSame<StreamSend>(NotNow.SenderBusy, send.trySend(bytes(OTHER)), "the write holds the sender")
                 writer.cancelAndJoin()
                 // The send is now answered for the queue's room, whatever it is, and not refused.
                 when (val sent = send.trySend(bytes(OTHER))) {
-                    StreamSend.Sent, is StreamSend.NotSent.WindowFull -> Unit
-                    StreamSend.NotSent.SenderBusy, is StreamSend.NotSent.Over, is StreamSend.NotSent.TooLarge ->
+                    StreamSend.Sent, is NotNow.WindowFull -> Unit
+                    NotNow.SenderBusy, is Gone.Over, is NeverThis.TooLarge ->
                         fail("the cancelled write kept the sender: $sent")
                 }
                 read.complete(Unit)
@@ -155,18 +158,18 @@ class CoreSenderGateTests {
     private suspend fun CoroutineScope.waiting(
         send: QuicSendStream,
         payload: ByteArray,
-    ): Triple<StreamSend.NotSent.WindowFull, Deferred<StreamRoom>, Int> {
+    ): Triple<NotNow.WindowFull, Deferred<StreamRoom>, Int> {
         var at = 0
         while (at < payload.size) {
             val until = minOf(at + SEND_PIECE, payload.size)
             when (val sent = send.trySend(bytes(payload.copyOfRange(at, until)))) {
                 StreamSend.Sent -> at = until
-                is StreamSend.NotSent.WindowFull -> {
+                is NotNow.WindowFull -> {
                     val room = async(start = CoroutineStart.UNDISPATCHED) { sent.awaitRoom() }
                     if (!room.isCompleted) return Triple(sent, room, at)
                     assertSame<StreamRoom>(StreamRoom.Room, room.await())
                 }
-                StreamSend.NotSent.SenderBusy, is StreamSend.NotSent.Over, is StreamSend.NotSent.TooLarge ->
+                NotNow.SenderBusy, is Gone.Over, is NeverThis.TooLarge ->
                     fail("the stream refused its one sender: $sent")
             }
         }

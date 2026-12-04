@@ -1,7 +1,7 @@
 package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.socket.quic.QuicCloseException
-import com.ditchoom.socket.quic.QuicCloseReason
+import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.QuicheSendInfo
 import com.ditchoom.socket.quic.core.loop.LoopSet
@@ -36,12 +36,13 @@ class CoreLocalFailureTests {
                     try {
                         val connection = connectCore(server.port, loops = loops).connection
                         val closed = withTimeout(STATE_WITHIN) { connection.state.first { it is ConnectionPhase.Closed } }
-                        assertIs<ConnectionPhase.Closed>(closed).reason
+                        assertIs<ConnectionPhase.Closed>(closed).end
                     } catch (failed: QuicCloseException) {
-                        failed.closeReason
+                        failed.end
                     }
                 // Had the close not reached it, the client would end at its own handshake bound, not by its peer.
-                val byPeer = assertIs<QuicCloseReason.ByPeer>(reason, "the client read the server's close, not its own bound")
+                val byPeer =
+                    assertIs<QuicConnectionEnd.ByASide.ByPeerTransport>(reason, "the client read the server's close, not its own bound")
                 assertEquals(INTERNAL_ERROR, byPeer.error.code)
             }
         }

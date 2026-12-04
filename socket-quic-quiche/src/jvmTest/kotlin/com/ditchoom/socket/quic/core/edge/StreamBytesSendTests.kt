@@ -1,6 +1,7 @@
 package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.socket.quic.NotNow
 import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicSendStream
 import com.ditchoom.socket.quic.SendEnd
@@ -35,7 +36,7 @@ class StreamBytesSendTests {
         withHeldStream { send ->
             val payload = ValueSendTests.bytes(ByteArray(LARGE) { it.toByte() })
             val sent = send.trySend(payload)
-            assertTrue(sent === StreamSend.Sent || sent is StreamSend.NotSent.WindowFull, "answered $sent")
+            assertTrue(sent === StreamSend.Sent || sent is NotNow.WindowFull, "answered $sent")
             assertEquals(0, payload.position(), "the caller's buffer moved by ${payload.position()} B")
         }
 

@@ -18,7 +18,10 @@ import com.ditchoom.socket.http3.codec.Http3ErrorCode
 import com.ditchoom.socket.quic.DatagramReceive
 import com.ditchoom.socket.quic.DatagramSend
 import com.ditchoom.socket.quic.FrameSlot
+import com.ditchoom.socket.quic.Gone
+import com.ditchoom.socket.quic.NeverThis
 import com.ditchoom.socket.quic.NextFrame
+import com.ditchoom.socket.quic.NotNow
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicCloseChoice
 import com.ditchoom.socket.quic.QuicCloseOutcome
@@ -97,7 +100,7 @@ internal interface PeerSees {
  * [ScopedRead.End.ConnectionEnded] with [end], as the core does.
  */
 internal class PeerConnectionGone(
-    val end: QuicConnectionEnd = QuicConnectionEnd.ByPeerTransport(QuicError.NoError),
+    val end: QuicConnectionEnd = QuicConnectionEnd.ByASide.ByPeerTransport(QuicError.NoError),
 ) : Exception("connection closed with the stream unfinished")
 
 /**
@@ -348,7 +351,7 @@ internal class FakeSend(
                 else -> sees.written(buffer, fin)
             }
         } catch (gone: PeerConnectionGone) {
-            return StreamWrite.NotWritten.ConnectionEnded(gone.end)
+            return Gone.ConnectionEnded(gone.end)
         }
         return StreamWrite.Written
     }
@@ -375,12 +378,12 @@ internal class FakeSend(
         encoded.resetForRead()
         return when (val taken = take(encoded, fin = end == SendEnd.Finish)) {
             StreamWrite.Written -> StreamSend.Sent
-            is StreamWrite.NotWritten.PeerStopped -> StreamSend.NotSent.PeerStopped(taken.code)
-            is StreamWrite.NotWritten.ConnectionEnded -> StreamSend.NotSent.ConnectionEnded(taken.end)
-            is StreamWrite.NotWritten.DeadlinePassed -> StreamSend.NotSent.Finished
-            StreamWrite.NotWritten.Finished -> StreamSend.NotSent.Finished
-            StreamWrite.NotWritten.SenderBusy -> StreamSend.NotSent.SenderBusy
-            is StreamWrite.NotWritten.TooLarge -> StreamSend.NotSent.TooLarge(taken.neededBytes, taken.maxBytes)
+            is Gone.PeerStopped -> Gone.PeerStopped(taken.code)
+            is Gone.ConnectionEnded -> Gone.ConnectionEnded(taken.end)
+            is Gone.DeadlinePassed -> Gone.Finished
+            Gone.Finished -> Gone.Finished
+            NotNow.SenderBusy -> NotNow.SenderBusy
+            is NeverThis.TooLarge -> NeverThis.TooLarge(taken.neededBytes, taken.maxBytes)
         }
     }
 
@@ -531,7 +534,7 @@ internal class FakeQuicConnection(
     override suspend fun stats(): QuicStatsRead = QuicStatsRead.Ended
 
     private companion object {
-        val ENDED: QuicConnectionEnd = QuicConnectionEnd.ByPeerTransport(QuicError.NoError)
+        val ENDED: QuicConnectionEnd = QuicConnectionEnd.ByASide.ByPeerTransport(QuicError.NoError)
     }
 }
 
