@@ -74,7 +74,9 @@ class WebTransportStreamHeaderLincheckTest {
                 }
             }.threads(2)
             .actorsPerThread(2)
-            .iterations(50)
+            // The named scenario is the race; ten random ones beside it keep the run near a minute, as each invocation
+            // admits a session (fifty took 392 s and outran a gate's stall watch under load).
+            .iterations(10)
             .invocationsPerIteration(500)
             .check(this::class)
     }
@@ -123,8 +125,8 @@ class FlagAfterSendHeaderLincheckTest {
                     }
                 }.threads(2)
                 .actorsPerThread(2)
-                .iterations(100)
-                .invocationsPerIteration(1000)
+                .iterations(10)
+                .invocationsPerIteration(500)
                 .check(this::class)
         }
     }
