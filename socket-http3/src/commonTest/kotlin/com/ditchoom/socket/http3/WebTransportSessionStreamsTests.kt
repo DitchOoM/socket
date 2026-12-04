@@ -71,7 +71,7 @@ class WebTransportSessionStreamsTests {
     fun anOpenedUniStreamSendsItsTypeAndSessionIdInFrontOfItsFirstEncodedValue() =
         recordedTest {
             val peer = ConnectStreamPeer()
-            val sessions = testSessions(FakeQuicConnection(outgoing = ArrayDeque(listOf<QuicSendStream>(FakeSend(2, peer)))))
+            val sessions = testSessions(FakeQuicConnection(outgoing = ArrayDeque(listOf<QuicSendStream>(ValueSend(2, peer)))))
             val session = open((sessions.admit(QuicStreamId(0)) as SessionAdmit.Admitted).session)
             val send = assertIs<WebTransportStreamOpen.Opened<WebTransportSendStream>>(session.control.await().openSendStream()).stream
 
@@ -86,7 +86,7 @@ class WebTransportSessionStreamsTests {
     fun aTrySendCarriesTheHeaderOnceAndLaterTriesSendTheValueAlone() =
         recordedTest {
             val peer = ConnectStreamPeer()
-            val sessions = testSessions(FakeQuicConnection(outgoing = ArrayDeque(listOf<QuicSendStream>(FakeSend(2, peer)))))
+            val sessions = testSessions(FakeQuicConnection(outgoing = ArrayDeque(listOf<QuicSendStream>(ValueSend(2, peer)))))
             val session = open((sessions.admit(QuicStreamId(0)) as SessionAdmit.Admitted).session)
             val send = (session.control.await().openSendStream() as WebTransportStreamOpen.Opened).stream
 
@@ -104,7 +104,7 @@ class WebTransportSessionStreamsTests {
         recordedTest {
             val peers = listOf(ConnectStreamPeer(), ConnectStreamPeer())
             val sessions =
-                testSessions(FakeQuicConnection(outgoing = ArrayDeque(listOf<QuicSendStream>(FakeSend(2, peers[0]), FakeSend(6, peers[1])))))
+                testSessions(FakeQuicConnection(outgoing = ArrayDeque(listOf<QuicSendStream>(ValueSend(2, peers[0]), ValueSend(6, peers[1])))))
             val session = open((sessions.admit(QuicStreamId(0)) as SessionAdmit.Admitted).session)
             val control = session.control.await()
             val finished = (control.openSendStream() as WebTransportStreamOpen.Opened).stream
@@ -121,7 +121,7 @@ class WebTransportSessionStreamsTests {
     fun aFirstWriteLargerThanOneValueSendsTheHeaderWithItsFirstPieceAndLeavesTheCallersBufferWhereItWas() =
         recordedTest {
             val peer = ConnectStreamPeer()
-            val quic = FakeSend(2, peer).apply { valueMaxBytes = 4 }
+            val quic = ValueSend(2, peer).apply { valueMaxBytes = 4 }
             val sessions = testSessions(FakeQuicConnection(outgoing = ArrayDeque(listOf<QuicSendStream>(quic))))
             val session = open((sessions.admit(QuicStreamId(0)) as SessionAdmit.Admitted).session)
             val send = (session.control.await().openSendStream() as WebTransportStreamOpen.Opened).stream
@@ -146,7 +146,7 @@ class WebTransportSessionStreamsTests {
     fun aSecondSendWhileTheFirstCarriesTheHeaderIsASecondSenderEvenAfterTheQueueTookTheFirst() =
         recordedTest {
             val peer = ConnectStreamPeer()
-            val quic = FakeSend(2, peer)
+            val quic = ValueSend(2, peer)
             val sessions = testSessions(FakeQuicConnection(outgoing = ArrayDeque(listOf<QuicSendStream>(quic))))
             val session = open((sessions.admit(QuicStreamId(0)) as SessionAdmit.Admitted).session)
             val send = (session.control.await().openSendStream() as WebTransportStreamOpen.Opened).stream
@@ -173,7 +173,7 @@ class WebTransportSessionStreamsTests {
             val peer = ConnectStreamPeer()
             // The header and one byte fit; the header and two do not.
             val max = uniHeader(0).size + 1
-            val quic = FakeSend(2, peer).apply { valueMaxBytes = max }
+            val quic = ValueSend(2, peer).apply { valueMaxBytes = max }
             val sessions = testSessions(FakeQuicConnection(outgoing = ArrayDeque(listOf<QuicSendStream>(quic))))
             val session = open((sessions.admit(QuicStreamId(0)) as SessionAdmit.Admitted).session)
             val send = (session.control.await().openSendStream() as WebTransportStreamOpen.Opened).stream
@@ -191,7 +191,7 @@ class WebTransportSessionStreamsTests {
     fun anEncoderThatThrowsOnTheFirstSendLeavesTheHeaderOwed() =
         recordedTest {
             val peer = ConnectStreamPeer()
-            val sessions = testSessions(FakeQuicConnection(outgoing = ArrayDeque(listOf<QuicSendStream>(FakeSend(2, peer)))))
+            val sessions = testSessions(FakeQuicConnection(outgoing = ArrayDeque(listOf<QuicSendStream>(ValueSend(2, peer)))))
             val session = open((sessions.admit(QuicStreamId(0)) as SessionAdmit.Admitted).session)
             val send = (session.control.await().openSendStream() as WebTransportStreamOpen.Opened).stream
 
@@ -209,7 +209,7 @@ class WebTransportSessionStreamsTests {
             session.control.await()
             val stopped = StreamRoom.Over(StreamSend.NotSent.PeerStopped(QuicAppErrorCode(gone)))
             val send =
-                FakeSend(3, ConnectStreamPeer()).apply {
+                ValueSend(3, ConnectStreamPeer()).apply {
                     trySendRefusal = StreamSend.NotSent.WindowFull(StreamRoomWait { stopped })
                 }
             val adopted = (core.streams.adopt(RawStream.SendOnly(send)) as StreamAdoption.Adopted).stream
