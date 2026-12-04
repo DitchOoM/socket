@@ -42,6 +42,7 @@ import com.ditchoom.socket.quic.core.conn.HeldDatagrams
 import com.ditchoom.socket.quic.core.conn.Negotiation
 import com.ditchoom.socket.quic.core.conn.Offered
 import com.ditchoom.socket.quic.core.conn.QueueLife
+import com.ditchoom.socket.quic.core.conn.Queuing
 import com.ditchoom.socket.quic.core.conn.RoomWait
 import com.ditchoom.socket.quic.core.conn.RoomWithdraw
 import com.ditchoom.socket.quic.core.conn.maxBytes
@@ -59,9 +60,6 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
-
-/** The bytes recorded for a value send whose encoder states no size: it is counted as it is encoded. */
-private const val UNSTATED = 0
 
 /**
  * A core connection's RFC 9221 datagrams. [send] never suspends and never throws a refusal: it copies the datagram into
@@ -81,6 +79,16 @@ internal class CoreDatagramChannel(
     private val receiving = AtomicInt(RECEIVER_FREE)
     private val full = DatagramSend.NotSent.QueueFull(DatagramRoomWait { awaitRoom() })
 
+    /** A datagram queued is recorded with the bytes queued, and the connection handed the queue's feed if it must be. */
+    private val queuing =
+        Queuing { queue, length ->
+            val mark = conn.ops.mark(OpKind.DatagramSend)
+            conn.ops.submitted(mark, 0L) {
+                if (queue.wantsFeed() == Feed.Hand) conn.placed(queue.feedWork, CallerPlace.HandToLoop) else OpPlace.Queued
+            }
+            conn.ops.completed(mark, 0L, OpOutcome.Sent, length.toLong())
+        }
+
     override val isOpen: Boolean get() = edge.end() is EdgeEnd.Open
 
     override val localAddress: LocalAddress = LocalAddress.Unknown
@@ -94,7 +102,7 @@ internal class CoreDatagramChannel(
         opened { out, max ->
             val length = payload.remaining()
             if (length > max) return@opened DatagramSend.NotSent.TooLarge(max, length)
-            answer(out, out.queue.offer(payload, length), max, length)
+            answer(out, out.queue.offer(payload, length, queuing), max)
         }
 
     override fun <T> send(
@@ -102,12 +110,11 @@ internal class CoreDatagramChannel(
         encoder: Encoder<T>,
     ): DatagramSend =
         opened { out, max ->
-            val stated =
-                when (val wire = encoder.wireSize(value, EncodeContext.Empty)) {
-                    is WireSize.Exact -> if (wire.bytes > max) return@opened DatagramSend.NotSent.TooLarge(max, wire.bytes) else wire.bytes
-                    is WireSize.BackPatch -> UNSTATED
-                }
-            answer(out, out.queue.offer(value, encoder, max), max, stated)
+            when (val wire = encoder.wireSize(value, EncodeContext.Empty)) {
+                is WireSize.Exact -> if (wire.bytes > max) return@opened DatagramSend.NotSent.TooLarge(max, wire.bytes)
+                is WireSize.BackPatch -> Unit
+            }
+            answer(out, out.queue.offer(value, encoder, max, queuing), max)
         }
 
     /** [open] with the send queue and the largest datagram it takes now, or why the channel takes none. */
@@ -129,25 +136,14 @@ internal class CoreDatagramChannel(
         }
     }
 
-    /**
-     * What the send queue's answer to an offer of at most [max] bytes is to the sender; a queued one is recorded with the
-     * [stated] bytes of its send, [UNSTATED] for a value counted as it was encoded, and the feed handed on if it must be.
-     */
+    /** What the send queue's answer to an offer of at most [max] bytes is to the sender; [queuing] recorded a queued one. */
     private fun answer(
         out: DatagramSender,
         offered: Offered,
         max: Int,
-        stated: Int,
     ): DatagramSend =
         when (offered) {
-            is Offered.Queued -> {
-                val mark = conn.ops.mark(OpKind.DatagramSend)
-                conn.ops.submitted(mark, 0L) {
-                    if (out.queue.wantsFeed() == Feed.Hand) conn.placed(out.queue.feedWork, CallerPlace.HandToLoop) else OpPlace.Queued
-                }
-                conn.ops.completed(mark, 0L, OpOutcome.Sent, stated.toLong())
-                DatagramSend.Sent
-            }
+            is Offered.Queued -> DatagramSend.Sent
             is Offered.TooLarge -> DatagramSend.NotSent.TooLarge(max, offered.needed)
             is Offered.Full -> {
                 conn.counts.datagramRefusedQueueFull()

@@ -27,6 +27,23 @@ internal sealed interface Offered {
     ) : Offered
 }
 
+/**
+ * Hears the length of each datagram an offer to a [DatagramQueue] queued, on the offering thread, once the offer left the
+ * queue and before it answers [Offered.Queued]: a length known only once a value is encoded leaves the queue here, with
+ * no object made for it.
+ */
+internal fun interface Queuing {
+    fun queued(
+        queue: DatagramQueue,
+        length: Int,
+    )
+
+    companion object {
+        /** For an offer whose length nobody records. */
+        val Unheard = Queuing { _, _ -> }
+    }
+}
+
 /** Whether the queue takes datagrams, or was closed at the connection's close point with how it ended. */
 internal sealed interface QueueLife {
     data object Open : QueueLife

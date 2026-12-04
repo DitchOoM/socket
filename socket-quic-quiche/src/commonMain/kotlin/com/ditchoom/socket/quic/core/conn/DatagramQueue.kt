@@ -59,23 +59,34 @@ internal class DatagramQueue(
     fun parts(): QueueParts = parts.load()
 
     /**
-     * Any thread: queues the [length] remaining bytes of [payload] as one datagram, copied once into a slot.
+     * Any thread: queues the [length] remaining bytes of [payload] as one datagram, copied once into a slot; [queuing]
+     * hears its length once the offer has left the queue.
      */
     fun offer(
         payload: ReadBuffer,
         length: Int,
-    ): Offered = entered { made -> placed(made, length) { memory -> copied(memory, payload, length) } }
+        queuing: Queuing = Queuing.Unheard,
+    ): Offered =
+        entered { made -> placed(made, length) { memory -> copied(memory, payload, length) } }
+            .also { if (it === Offered.Queued) queuing.queued(this, length) }
 
     /**
-     * Any thread: encodes [value] with [encoder] straight into a slot, as one datagram of at most [room] bytes. A value
-     * that needs more is [Offered.TooLarge], found by the encode, and its slot goes back; nothing is evicted for it. What
-     * [encoder] throws is rethrown unchanged, with the slot back.
+     * Any thread: encodes [value] with [encoder] straight into a slot, as one datagram of at most [room] bytes; [queuing]
+     * hears the length it was encoded to once the offer has left the queue. A value that needs more is
+     * [Offered.TooLarge], found by the encode, and its slot goes back; nothing is evicted for it. What [encoder] throws is
+     * rethrown unchanged, with the slot back.
      */
     fun <T> offer(
         value: T,
         encoder: Encoder<T>,
         room: Int,
-    ): Offered = entered { made -> placed(made, room) { memory -> encoded(memory, value, encoder, room) } }
+        queuing: Queuing = Queuing.Unheard,
+    ): Offered {
+        var length = 0
+        val offered = entered { made -> placed(made, room) { memory -> encoded(memory, value, encoder, room).also { length = it } } }
+        if (offered === Offered.Queued) queuing.queued(this, length)
+        return offered
+    }
 
     /** [open] with the queue's parts while the queue is open, counted inside, so its memory stays until the offer leaves. */
     private inline fun entered(open: (QueueParts.Made) -> Offered): Offered {
