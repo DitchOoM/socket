@@ -134,11 +134,14 @@ run_lanes() {
   shift 2
   declare -A pid start done_
   for lane in "$@"; do
+    # A temp dir per lane: lanes run side by side, and a test that checks it left no file behind
+    # must not see another lane's files (CI's lanes each have a machine of their own).
+    rm -rf "$root/tmp/$lane" && mkdir -p "$root/tmp/$lane"
     touch "$out/$lane.start"
     start[$lane]=$(date +%s)
     # shellcheck disable=SC2046
     python3 -c 'import os, sys; os.setsid(); os.execvp(sys.argv[1], sys.argv[1:])' \
-      bash -c "cd '$root/wt/$lane' && export $(lane_env "$lane") PREPUSH_LANE=$lane && $(lane_command "$lane") ${GRADLE_COMMON[*]@Q} --max-workers=$(lane_workers "$lane")" \
+      bash -c "cd '$root/wt/$lane' && export $(lane_env "$lane") PREPUSH_LANE=$lane JAVA_TOOL_OPTIONS='-Djava.io.tmpdir=$root/tmp/$lane' && $(lane_command "$lane") ${GRADLE_COMMON[*]@Q} --max-workers=$(lane_workers "$lane")" \
       > "$out/$lane.log" 2>&1 < /dev/null &
     pid[$lane]=$!
     PGIDS+=("$!")
@@ -372,7 +375,7 @@ linux_cleanup() {
 # emulator on a private adb server port, and run CI's emulator script against the shared harness.
 android_lane() {
   local api="$ANDROID_API" sdk="$ANDROID_HOME" avd="prepush-api$ANDROID_API"
-  export ANDROID_AVD_HOME="$PREPUSH_ROOT/avd" ANDROID_ADB_SERVER_PORT=5617 ANDROID_SERIAL=emulator-5616
+  export ANDROID_AVD_HOME="$PREPUSH_ROOT/avd" ANDROID_ADB_SERVER_PORT=5137 ANDROID_SERIAL=emulator-5616 # emulator console 5616, its adbd 5617
   export ORG_GRADLE_PROJECT_linuxTargets=false ORG_GRADLE_PROJECT_quicheAndroidAbis=x86_64 ANDROID_LANE_INPUTS=caller
   export PERFETTO_RING=1 ANDROID_EMULATOR_WAIT_TIME_BEFORE_KILL=1
   export ANDROID_TESTS_STEP_DEADLINE=$(( $(date +%s) + 19 * 60 + 15 * 60 )) # CI's 19 min + the native build here
@@ -387,7 +390,7 @@ android_lane() {
     -noaudio -no-boot-anim -camera-back none > emulator-console.log 2>&1 &
   local emu=$! adb="$sdk/platform-tools/adb"
   trap '"$adb" -s "$ANDROID_SERIAL" emu kill >/dev/null 2>&1; sleep 3; kill "$emu" 2>/dev/null; "$adb" kill-server' EXIT
-  "$adb" wait-for-device
+  timeout 600 "$adb" wait-for-device || { echo "emulator never reached adb in 600 s"; return 1; }
   local deadline=$(( $(date +%s) + 600 ))
   until [ "$("$adb" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do
     [ "$(date +%s)" -lt "$deadline" ] || { echo "emulator did not boot in 600 s"; return 1; }
