@@ -106,6 +106,17 @@ internal class NativeSend(
                 segmentLimit.refuse(longest)
                 continue
             }
+            if (went == 0 && used !is BatchCapability.OneByOne && SendCallsCell.refusedBy(SocketRefusal.of(code)) == RefusedBy.CallOrDatagram) {
+                // The batched call may be what the kernel refuses: the datagram alone says which.
+                val alone = sendFrom(batch, records, skip + taken, 1, BatchCapability.OneByOne, cell, family)
+                if (NativeResult.count(alone) == 1) {
+                    calls.refuseBatched(SocketRefusal.of(code))
+                    taken++
+                    if (taken == count) return SendBatchResult.AllTaken
+                    continue
+                }
+                return SendBatchResult.Partial(taken, NativeResult.errorOf(NativeResult.code(alone)))
+            }
             return SendBatchResult.Partial(taken, error)
         }
     }
