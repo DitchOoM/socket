@@ -191,7 +191,7 @@ internal class ServerSetup(
         // The loop alone draws from it: a shared source's lock would let a client thread hold up the receive phase.
         val ids = SystemEntropy.unshared()
         val counts = ServerCounts()
-        val resets = ResetTokens(factory, config.statelessReset, ids)
+        val resets = ResetTokens(config.statelessReset, ids)
         val stateless = Stateless(api, Tokens.of(config, factory, ids), ids, resets, localKey, counts)
         val hold =
             MemoryHold<LoopEnd>(
