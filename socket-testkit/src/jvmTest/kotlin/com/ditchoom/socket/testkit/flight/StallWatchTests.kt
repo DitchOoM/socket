@@ -27,7 +27,21 @@ import kotlin.time.Duration.Companion.seconds
 
 /** A recorded body that runs past its stall bound has its evidence written while it still runs, once, and is not failed. */
 class StallWatchTests {
-    private val directory = Files.createTempDirectory("stalls").toFile()
+    private val directory = Files.createTempDirectory(keep, "run-").toFile()
+
+    private companion object {
+        /**
+         * Under the build's own core-flight directory (the one CI uploads on failure), in a parent cleared once when
+         * the class loads: each test gets a fresh subdirectory that survives it, so a failing test's bundle is kept.
+         */
+        val keep: java.nio.file.Path =
+            File(System.getProperty("core.flight.dir") ?: System.getProperty("java.io.tmpdir"), "StallWatchTests-evidence")
+                .also {
+                    it.deleteRecursively()
+                    it.mkdirs()
+                }.toPath()
+    }
+
     private val settings = listOf("core.flight.dir", "core.flight.root", "core.flight.lane", "core.flight.stall")
     private val before = settings.associateWith { System.getProperty(it) }
 
@@ -45,7 +59,7 @@ class StallWatchTests {
     @AfterTest
     fun back() {
         for ((key, value) in before) if (value == null) System.clearProperty(key) else System.setProperty(key, value)
-        directory.deleteRecursively()
+        // The directory stays: a failing run's bundle is what CI uploads from build/core-flight.
     }
 
     /** Whether [manifest] holds a whole line: the watch's append ends with its newline, and the file exists before it. */
