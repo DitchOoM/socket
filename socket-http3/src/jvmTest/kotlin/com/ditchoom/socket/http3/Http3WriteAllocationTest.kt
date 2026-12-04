@@ -124,20 +124,11 @@ class Http3WriteAllocationTest {
             return StreamWrite.Written
         }
 
-        override suspend fun writeAndFinish(
-            buffer: ReadBuffer,
-            policy: WritePolicy,
-        ): StreamWrite = write(buffer, SendEnd.Finish, policy)
-
         override suspend fun finish(): StreamWrite = StreamWrite.Written
 
         override fun reset(code: QuicAppErrorCode) = Unit
 
-        override fun trySend(bytes: ReadBuffer): StreamSend = throw UnsupportedOperationException("HTTP/3 sends")
-
         override fun tryFinish(): StreamSend = throw UnsupportedOperationException("HTTP/3 sends")
-
-        override fun tryFinish(lastBytes: ReadBuffer): StreamSend = throw UnsupportedOperationException("HTTP/3 sends")
 
         override fun lend(size: Int): LentBuffer = throw UnsupportedOperationException("HTTP/3 sends")
 

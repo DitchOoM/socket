@@ -348,7 +348,7 @@ private suspend fun sendFile(
                     ) {
                         send.write(buf, policy = WritePolicy.UntilClosed)
                     } else {
-                        send.writeAndFinish(buf, WritePolicy.UntilClosed)
+                        send.write(buf, SendEnd.Finish, WritePolicy.UntilClosed)
                     }
                 if (written !is StreamWrite.Written) return written
             }

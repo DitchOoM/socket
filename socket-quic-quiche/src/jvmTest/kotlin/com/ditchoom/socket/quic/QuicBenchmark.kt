@@ -205,7 +205,7 @@ private suspend fun requestResponse(
                 val (send, receive) = connection.openBenchStream()
                 request.position(0)
                 request.setLimit(64)
-                send.writeAndFinish(request, WritePolicy.Bounded(30.seconds))
+                send.write(request, SendEnd.Finish, WritePolicy.Bounded(30.seconds))
                 var got = 0
                 val policy = ReadPolicy.Bounded(30.seconds)
                 while (got < 64) {

@@ -16,6 +16,7 @@ import com.ditchoom.socket.quic.QuicPeer
 import com.ditchoom.socket.quic.QuicReceiveStream
 import com.ditchoom.socket.quic.QuicServe
 import com.ditchoom.socket.quic.QuicStream
+import com.ditchoom.socket.quic.SendEnd
 import com.ditchoom.socket.quic.StreamWrite
 import com.ditchoom.socket.quic.Tracing
 import com.ditchoom.socket.quic.connectQuicOnCore
@@ -113,7 +114,7 @@ class CoreApplicationCodeTests {
                         client
                             .openStream { (send, receive) ->
                                 probe.note("client stream block")
-                                assertIs<StreamWrite.Written>(send.writeAndFinish(bytes(ByteArray(PAYLOAD) { it.toByte() })))
+                                assertIs<StreamWrite.Written>(send.write(bytes(ByteArray(PAYLOAD) { it.toByte() }), SendEnd.Finish))
                                 probe.note("client after the write")
                                 var got = 0
                                 receive.readEach {

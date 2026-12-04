@@ -28,6 +28,7 @@ import com.ditchoom.socket.quic.QuicSessionStore
 import com.ditchoom.socket.quic.QuicSessionTicket
 import com.ditchoom.socket.quic.QuicSessionTicketState
 import com.ditchoom.socket.quic.QuicTlsConfig
+import com.ditchoom.socket.quic.SendEnd
 import com.ditchoom.socket.quic.StreamWrite
 import com.ditchoom.socket.quic.connectQuic
 import com.ditchoom.socket.quic.getOrElse
@@ -190,7 +191,7 @@ class JvmHttp3EarlyDataTest {
             connectQuic("127.0.0.1", port, options, timeout = STEP) { connection ->
                 connection
                     .openStream { (send, receive) ->
-                        send.writeAndFinish(requestBytes(Request("GET", "/first")))
+                        send.write(requestBytes(Request("GET", "/first")), SendEnd.Finish)
                         readStatus(receive)
                     }.getOrElse { fail("no stream: $it") }
             }.getOrElse { fail("not connected: $it") }
@@ -217,7 +218,11 @@ class JvmHttp3EarlyDataTest {
                         early.complete(
                             requests.map { request ->
                                 val (send, receive) = openStream().getOrElse { throw AssertionError("no stream for $request: $it") }
-                                assertEquals<StreamWrite>(StreamWrite.Written, send.writeAndFinish(requestBytes(request)), "$request")
+                                assertEquals<StreamWrite>(
+                                    StreamWrite.Written,
+                                    send.write(requestBytes(request), SendEnd.Finish),
+                                    "$request",
+                                )
                                 receive
                             },
                         )

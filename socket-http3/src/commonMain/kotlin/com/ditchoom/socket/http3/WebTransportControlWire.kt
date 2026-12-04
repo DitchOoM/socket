@@ -10,6 +10,7 @@ import com.ditchoom.socket.http3.codec.Http3FrameType
 import com.ditchoom.socket.http3.codec.VarIntCodec
 import com.ditchoom.socket.http3.codec.WebTransportWire
 import com.ditchoom.socket.quic.QuicAppErrorCode
+import com.ditchoom.socket.quic.SendEnd
 import com.ditchoom.socket.quic.StreamWrite
 
 /** What a control capsule's write came to. */
@@ -101,7 +102,7 @@ internal class ControlWire(
                 WebTransportWire.writeCloseSessionCapsule(it, close.code.toInt(), close.reason, close.reasonBytes)
             }
         return try {
-            connect.send.writeAndFinish(frame, policy)
+            connect.send.write(frame, SendEnd.Finish, policy)
         } finally {
             frame.freeIfNeeded()
         }

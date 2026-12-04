@@ -166,7 +166,7 @@ class QuicHarnessIntegrationTests {
                     val echoed =
                         connection
                             .openStream { (send, receive) ->
-                                assertEquals<StreamWrite>(StreamWrite.Written, send.writeAndFinish(text(connection, payload)))
+                                assertEquals<StreamWrite>(StreamWrite.Written, send.write(text(connection, payload), SendEnd.Finish))
                                 readAll(receive)
                             }.getOrElse { throw AssertionError("no stream: $it") }
                     assertEquals(payload, echoed)

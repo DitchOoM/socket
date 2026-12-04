@@ -348,7 +348,7 @@ private suspend fun InteropHost.zeroRtt(
                     val request = requestOf(url, bufferFactory)
                     val written =
                         try {
-                            send.writeAndFinish(request, WritePolicy.Bounded(30.seconds))
+                            send.write(request, SendEnd.Finish, WritePolicy.Bounded(30.seconds))
                         } finally {
                             request.freeIfNeeded()
                         }
@@ -429,7 +429,7 @@ private suspend fun QuicConnection.download(
         val request = requestOf(url, bufferFactory)
         val written =
             try {
-                send.writeAndFinish(request, WritePolicy.UntilClosed)
+                send.write(request, SendEnd.Finish, WritePolicy.UntilClosed)
             } finally {
                 request.freeIfNeeded()
             }

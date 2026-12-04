@@ -47,7 +47,7 @@ private suspend fun sendGreeting(
     try {
         greeting.writeString(GREETING, Charset.UTF8)
         greeting.resetForRead()
-        return send.writeAndFinish(greeting)
+        return send.write(greeting, SendEnd.Finish)
     } finally {
         greeting.freeIfNeeded()
     }

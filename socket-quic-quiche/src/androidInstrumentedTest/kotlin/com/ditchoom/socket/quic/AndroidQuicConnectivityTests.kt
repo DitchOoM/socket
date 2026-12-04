@@ -90,7 +90,10 @@ class AndroidQuicConnectivityTests {
                             try {
                                 out.writeString("hello", Charset.UTF8)
                                 out.resetForRead()
-                                assertEquals<StreamWrite>(StreamWrite.Written, send.writeAndFinish(out, WritePolicy.Bounded(5.seconds)))
+                                assertEquals<StreamWrite>(
+                                    StreamWrite.Written,
+                                    send.write(out, SendEnd.Finish, WritePolicy.Bounded(5.seconds)),
+                                )
                             } finally {
                                 out.freeNativeMemory()
                             }

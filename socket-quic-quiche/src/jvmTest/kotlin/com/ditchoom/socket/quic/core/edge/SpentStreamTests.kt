@@ -6,6 +6,7 @@ import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.ScopedRead
+import com.ditchoom.socket.quic.SendEnd
 import com.ditchoom.socket.quic.StreamWrite
 import com.ditchoom.socket.quic.core.conn.CallerPlace
 import com.ditchoom.socket.quic.core.conn.ConnWork
@@ -72,7 +73,7 @@ class SpentStreamTests {
                     repeat(STREAMS) {
                         val (send, receive) = connection.openStream().getOrElse { fail("not opened: $it") }
                         payload.resetForRead()
-                        if (send.writeAndFinish(payload) !== StreamWrite.Written) fail("the request was not written")
+                        if (send.write(payload, SendEnd.Finish) !== StreamWrite.Written) fail("the request was not written")
                         while (true) {
                             when (val read = receive.read { it.position(it.limit()) }.fold({ Unit }, { it })) {
                                 is ScopedRead.End.PeerFinished -> break

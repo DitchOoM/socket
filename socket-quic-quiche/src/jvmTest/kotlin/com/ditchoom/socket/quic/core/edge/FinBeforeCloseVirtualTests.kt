@@ -11,6 +11,7 @@ import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicReceiveStream
 import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.ScopedRead
+import com.ditchoom.socket.quic.SendEnd
 import com.ditchoom.socket.quic.StreamWrite
 import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.read
@@ -65,7 +66,7 @@ class FinBeforeCloseVirtualTests {
 
             var closed = false
             launch {
-                assertIs<StreamWrite.Written>(stream.send.writeAndFinish(bytes()))
+                assertIs<StreamWrite.Written>(stream.send.write(bytes(), SendEnd.Finish))
                 client.close(QuicCloseChoice.Graceful())
                 closed = true
             }
@@ -108,7 +109,7 @@ class FinBeforeCloseVirtualTests {
             var finished = false
             launch {
                 val stream = client.openStream().getOrElse { throw AssertionError("no stream: $it") }
-                assertIs<StreamWrite.Written>(stream.send.writeAndFinish(bytes()))
+                assertIs<StreamWrite.Written>(stream.send.write(bytes(), SendEnd.Finish))
                 finished = true
             }
             pair.runUntil { finished && incoming.isCompleted }

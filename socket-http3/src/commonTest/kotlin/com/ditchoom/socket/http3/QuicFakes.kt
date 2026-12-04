@@ -319,12 +319,15 @@ internal class FakeSend(
         bytes: ReadBuffer,
         end: SendEnd,
         policy: WritePolicy,
-    ): StreamWrite = take(bytes, fin = end == SendEnd.Finish)
-
-    override suspend fun writeAndFinish(
-        buffer: ReadBuffer,
-        policy: WritePolicy,
-    ): StreamWrite = take(buffer, fin = true)
+    ): StreamWrite {
+        // The real stream reads the caller's bytes in place; the fake reads them through and puts the position back.
+        val at = bytes.position()
+        return try {
+            take(bytes, fin = end == SendEnd.Finish)
+        } finally {
+            bytes.position(at)
+        }
+    }
 
     private fun take(
         buffer: ReadBuffer,
@@ -353,9 +356,16 @@ internal class FakeSend(
         (double as? PeerSees)?.reset(code.value)
     }
 
-    /** Takes [bytes] whole, as a send queue with room does: how a WebTransport stream's header is queued at its open. */
-    override fun trySend(bytes: ReadBuffer): StreamSend =
-        when (val taken = take(bytes, fin = false)) {
+    /** Takes [value] whole, as a send queue with room does: how a WebTransport stream's header is queued at its open. */
+    override fun <T> trySend(
+        value: T,
+        encoder: Encoder<T>,
+        end: SendEnd,
+    ): StreamSend {
+        val encoded = BufferFactory.Default.allocate(encoder.sizeHint(value, EncodeContext.Empty))
+        encoder.encode(encoded, value, EncodeContext.Empty)
+        encoded.resetForRead()
+        return when (val taken = take(encoded, fin = end == SendEnd.Finish)) {
             StreamWrite.Written -> StreamSend.Sent
             is StreamWrite.NotWritten.PeerStopped -> StreamSend.NotSent.PeerStopped(taken.code)
             is StreamWrite.NotWritten.ConnectionEnded -> StreamSend.NotSent.ConnectionEnded(taken.end)
@@ -364,12 +374,7 @@ internal class FakeSend(
             StreamWrite.NotWritten.SenderBusy -> StreamSend.NotSent.SenderBusy
             is StreamWrite.NotWritten.TooLarge -> StreamSend.NotSent.TooLarge(taken.neededBytes, taken.maxBytes)
         }
-
-    override fun <T> trySend(
-        value: T,
-        encoder: Encoder<T>,
-        end: SendEnd,
-    ): StreamSend = throw UnsupportedOperationException("HTTP/3 writes")
+    }
 
     /** Encodes [value] as the core does, all of it or none, and takes the bytes whole: the encoder must state its size. */
     override suspend fun <T> send(
@@ -388,8 +393,6 @@ internal class FakeSend(
     }
 
     override fun tryFinish(): StreamSend = throw UnsupportedOperationException("HTTP/3 writes")
-
-    override fun tryFinish(lastBytes: ReadBuffer): StreamSend = throw UnsupportedOperationException("HTTP/3 writes")
 
     override fun lend(size: Int): LentBuffer = throw UnsupportedOperationException("HTTP/3 writes")
 

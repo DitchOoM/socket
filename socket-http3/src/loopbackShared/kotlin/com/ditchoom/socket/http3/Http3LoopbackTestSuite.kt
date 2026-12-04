@@ -17,6 +17,7 @@ import com.ditchoom.socket.quic.QuicListener
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.QuicTlsConfig
+import com.ditchoom.socket.quic.SendEnd
 import com.ditchoom.socket.quic.StreamWrite
 import com.ditchoom.socket.quic.Tracing
 import com.ditchoom.socket.quic.connectQuic
@@ -1287,7 +1288,7 @@ abstract class Http3LoopbackTestSuite {
                                             receive.readEach { text.append(it.readString(it.remaining(), Charset.UTF8)) }
                                             val out = textBuffer("raw:$text")
                                             try {
-                                                send.writeAndFinish(out)
+                                                send.write(out, SendEnd.Finish)
                                             } finally {
                                                 out.freeIfNeeded()
                                             }
@@ -1326,7 +1327,7 @@ abstract class Http3LoopbackTestSuite {
                                         .openStream { (send, receive) ->
                                             val ping = textBuffer("ping")
                                             try {
-                                                assertEquals(StreamWrite.Written, send.writeAndFinish(ping))
+                                                assertEquals(StreamWrite.Written, send.write(ping, SendEnd.Finish))
                                             } finally {
                                                 ping.freeIfNeeded()
                                             }

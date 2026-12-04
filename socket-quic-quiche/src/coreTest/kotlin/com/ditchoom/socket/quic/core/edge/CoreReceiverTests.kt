@@ -13,6 +13,7 @@ import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.QuicStreamClosedException
 import com.ditchoom.socket.quic.QuicStreamReceiver
 import com.ditchoom.socket.quic.ScopedRead
+import com.ditchoom.socket.quic.SendEnd
 import com.ditchoom.socket.quic.StreamReceive
 import com.ditchoom.socket.quic.StreamRoom
 import com.ditchoom.socket.quic.StreamSend
@@ -23,6 +24,7 @@ import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.read
 import com.ditchoom.socket.quic.readEach
+import com.ditchoom.socket.quic.trySend
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.TimeoutCancellationException
@@ -62,7 +64,7 @@ class CoreReceiverTests {
                 val (send, receive) = client.openStream().orFail()
                 val collected = Collected()
                 assertSame(StreamReceive.Receiving, receive.receive(collected))
-                assertIs<StreamWrite.Written>(send.writeAndFinish(bytes(big())))
+                assertIs<StreamWrite.Written>(send.write(bytes(big()), SendEnd.Finish))
                 assertSame<ScopedRead.End>(ScopedRead.End.PeerFinished, withTimeout(WAIT) { collected.end.await() })
                 assertSameBytes(big(), collected.bytes()) { "server ${echoed.describe()}; client receiver ${collected.describe()}" }
                 client.close()
@@ -81,7 +83,7 @@ class CoreReceiverTests {
                         object : QuicStreamReceiver {
                             override fun onBytes(bytes: ReadBuffer) {
                                 when (val sent = stream.send.trySend(bytes)) {
-                                    is StreamSend.Sent -> Unit
+                                    is StreamSend.Sent -> bytes.position(bytes.limit())
                                     else -> refused.complete(sent)
                                 }
                             }
@@ -111,20 +113,22 @@ class CoreReceiverTests {
         }
 
     @Test
-    fun aReplyLargerThanTheSendQueueIsTakenInPartsAndArrivesWhole() =
+    fun aReplyTheFullSendQueueRefusesIsOfferedAgainWholeAndArrivesWhole() =
         recordedBlocking {
-            val partial = CompletableDeferred<Unit>()
+            val left = CompletableDeferred<Unit>()
             withCoreServer(onConnection = { core ->
                 core.public().handleStreams { incoming ->
                     val stream = incoming as QuicStream
                     val ended = CompletableDeferred<ScopedRead.End>()
-                    // The reply is the bytes themselves: trySend takes what the send queue has room for, and the
-                    // receiver leaves the rest, which is offered again once the queue made room.
+                    // The reply is the bytes themselves: trySend takes all of them or none, and the receiver reads them
+                    // only when taken, so a call refused for want of room is offered again once the queue made room.
                     val echo =
                         object : QuicStreamReceiver {
                             override fun onBytes(bytes: ReadBuffer) {
-                                stream.send.trySend(bytes)
-                                if (bytes.remaining() > 0) partial.complete(Unit)
+                                when (stream.send.trySend(bytes)) {
+                                    StreamSend.Sent -> bytes.position(bytes.limit())
+                                    else -> left.complete(Unit)
+                                }
                             }
 
                             override fun onEnd(end: ScopedRead.End) {
@@ -152,11 +156,11 @@ class CoreReceiverTests {
                         assertIs<StreamWrite.Written>(send.finish())
                     }
                     // Unread, the reply fills this stream's window and then the server's send queue: the receiver must
-                    // take a call in parts before anything is read.
+                    // leave a call's bytes for the next before anything is read.
                     try {
-                        withTimeout(LONG_WAIT) { partial.await() }
+                        withTimeout(LONG_WAIT) { left.await() }
                     } catch (_: TimeoutCancellationException) {
-                        fail("the receiver never left part of a call for the next")
+                        fail("the receiver never left a call's bytes for the next")
                     }
                     var got = 0
                     val end =
@@ -197,8 +201,8 @@ class CoreReceiverTests {
                         object : QuicStreamReceiver {
                             override fun onBytes(bytes: ReadBuffer) {
                                 val offered = bytes.remaining()
-                                stream.send.trySend(bytes)
-                                val taken = offered - bytes.remaining()
+                                val taken = if (stream.send.trySend(bytes) === StreamSend.Sent) offered else 0
+                                bytes.position(bytes.position() + taken)
                                 queued.addAndFetch(taken.toLong())
                                 if (taken > 0 || offered < WHOLE_CALL || refused.isCompleted) return
                                 refused.complete(Unit)

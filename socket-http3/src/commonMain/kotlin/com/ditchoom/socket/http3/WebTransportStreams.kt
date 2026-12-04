@@ -14,6 +14,7 @@ import com.ditchoom.socket.quic.QuicSendStream
 import com.ditchoom.socket.quic.QuicStreamClosedException
 import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.ScopedRead
+import com.ditchoom.socket.quic.SendEnd
 import com.ditchoom.socket.quic.StreamWrite
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -106,7 +107,7 @@ internal class WebTransportSendStream(
     suspend fun writeAndFinish(
         buffer: ReadBuffer,
         policy: WritePolicy = writePolicy,
-    ): WebTransportWrite = answer(LiveStream.SEND) { send.writeAndFinish(buffer, policy) }
+    ): WebTransportWrite = answer(LiveStream.SEND) { send.write(buffer, SendEnd.Finish, policy) }
 
     /** Ends this direction: the peer reads everything written, then the end. */
     suspend fun finish(): WebTransportWrite = answer(LiveStream.SEND) { send.finish() }

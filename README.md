@@ -51,7 +51,7 @@ dependencies {
 // Client — handshake completes before the block runs; connection closes on block exit.
 connectQuic("example.com", 443, QuicOptions(alpnProtocols = listOf("h3"))) { connection ->
     connection.openStream { stream ->
-        stream.send.writeAndFinish(buf)                 // the queue holds a copy; you keep `buf` and free it
+        stream.send.write(buf, SendEnd.Finish)          // read in place, never moved; you keep `buf` and free it
         // Scoped read: your block gets the bytes, the buffer is released on every exit path.
         stream.receive.read { it.readString(it.remaining(), Charset.UTF8) }
             .fold({ response -> response }, { noData -> "no response: $noData" })

@@ -18,6 +18,7 @@ import com.ditchoom.socket.quic.QuicSessionTicketState
 import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.QuicheConn
 import com.ditchoom.socket.quic.ScopedReadResult
+import com.ditchoom.socket.quic.SendEnd
 import com.ditchoom.socket.quic.ServerCertVerdict
 import com.ditchoom.socket.quic.ServerCertVerifier
 import com.ditchoom.socket.quic.core.conn.Offer
@@ -228,7 +229,7 @@ class CoreServerCheckVirtualTests {
         also: () -> Unit,
     ) = QuicResumption.ResumeWithEarlyData(ticket) {
         also()
-        openStream().fold({ it.send.writeAndFinish(text(REQUEST), WritePolicy.Bounded(REPLAY_DEADLINE)) }, { })
+        openStream().fold({ it.send.write(text(REQUEST), SendEnd.Finish, WritePolicy.Bounded(REPLAY_DEADLINE)) }, { })
     }
 
     /** What every connection the server offers received on its streams. */

@@ -234,30 +234,37 @@ abstract class QuicLargePayloadTestSuite {
     }
 
     /**
-     * Queues the whole buffer with [QuicSendStream.trySend], which moves the buffer past what it took; when the send
-     * queue is full, waits for room — no delay-poll: the wait resumes when the peer's `MAX_STREAM_DATA` reopens it.
+     * Queues the whole buffer in [SEND_PIECE] pieces with [QuicSendStream.trySend], which takes a piece all or none and
+     * never moves it; when the send queue is full, waits for room — no delay-poll: the wait resumes when the peer's
+     * `MAX_STREAM_DATA` reopens it.
      */
     private suspend fun QuicSendStream.sendAll(
         buf: PlatformBuffer,
         progress: TransferProgress,
     ) {
-        while (buf.remaining() > 0) {
-            val before = buf.remaining()
-            val sent = trySend(buf)
-            progress.clientWrote(before - buf.remaining())
-            when (sent) {
-                StreamSend.Sent -> Unit
+        val total = buf.limit()
+        var at = buf.position()
+        while (at < total) {
+            val piece = minOf(SEND_PIECE, total - at)
+            buf.setLimit(at + piece)
+            buf.position(at)
+            when (val sent = trySend(buf)) {
+                StreamSend.Sent -> {
+                    at += piece
+                    progress.clientWrote(piece)
+                }
                 is StreamSend.NotSent.WindowFull ->
                     assertEquals<StreamRoom>(StreamRoom.Room, sent.awaitRoom(WritePolicy.Bounded(15.seconds)), "room in the send queue")
                 StreamSend.NotSent.SenderBusy -> throw AssertionError("this stream has one sender, yet another call was sending")
-                is StreamSend.NotSent.TooLarge -> throw AssertionError("bytes sent as they come are never one value too large: $sent")
-                is StreamSend.NotSent.Over -> throw AssertionError("the stream ended with ${buf.remaining()} bytes unsent: $sent")
+                is StreamSend.NotSent.TooLarge -> throw AssertionError("a piece of $piece B is never one value too large: $sent")
+                is StreamSend.NotSent.Over -> throw AssertionError("the stream ended with ${total - at} bytes unsent: $sent")
             }
         }
     }
 
     private companion object {
         private const val SINGLE_PAYLOAD = 1 * 1024 * 1024
+        private const val SEND_PIECE = 16 * 1024
         private const val MULTI_STREAMS = 4
         private const val MULTI_PER_STREAM = 256 * 1024
 
