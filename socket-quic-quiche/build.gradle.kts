@@ -9115,6 +9115,9 @@ kotlin {
         findByName("nativeTest")?.kotlin?.srcDir("src/coreTest/kotlin")
         // The core's allocation gates, counted by nativeTest's platformAllocationGate (the collector's heap account).
         findByName("nativeTest")?.kotlin?.srcDir("src/allocationGateTest/kotlin")
+        // The counting itself, shared with socket-http3's gates: Rig and Spread, and each platform's counter.
+        findByName("nativeTest")?.kotlin?.srcDir("src/allocationCountTest/kotlin")
+        findByName("nativeTest")?.kotlin?.srcDir("src/allocationCountNativeTest/kotlin")
         jvmTest.dependencies {
             // recordedTest / recordedBlocking dump every coroutine of a failed test through DebugProbes when it is on the classpath.
             implementation(libs.kotlinx.coroutines.debug)
@@ -9155,6 +9158,8 @@ kotlin {
             // The core's allocation gates on ART, counted by this source set's platformAllocationGate; run by
             // androidAllocationGate, not by connectedAndroidTest.
             kotlin.srcDir("src/allocationGateTest/kotlin")
+            kotlin.srcDir("src/allocationCountTest/kotlin")
+            kotlin.srcDir("src/allocationCountArtTest/kotlin")
             dependencies {
                 implementation(kotlin("test"))
                 implementation(libs.kotlinx.coroutines.test)

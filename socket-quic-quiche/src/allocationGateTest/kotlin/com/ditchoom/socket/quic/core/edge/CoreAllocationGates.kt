@@ -6,8 +6,11 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.codec.Codec
+import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
+import com.ditchoom.buffer.codec.PeekResult
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.flow.ConnectedDatagramChannel
 import com.ditchoom.buffer.flow.DatagramReadResult
@@ -17,9 +20,13 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.managedMemoryAccess
 import com.ditchoom.buffer.nativeMemoryAccess
+import com.ditchoom.buffer.stream.StreamProcessor
+import com.ditchoom.socket.allocation.Rig
 import com.ditchoom.socket.quic.DatagramSupport
 import com.ditchoom.socket.quic.QuicByteStream
 import com.ditchoom.socket.quic.QuicError
+import com.ditchoom.socket.quic.QuicReceiveStream
+import com.ditchoom.socket.quic.QuicSendStream
 import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.StreamWrite
 import com.ditchoom.socket.quic.core.demux.withCoreEchoServer
@@ -29,6 +36,7 @@ import com.ditchoom.socket.quic.core.udp.heapIntoOf
 import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.read
+import com.ditchoom.socket.quic.receive
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -100,6 +108,39 @@ class CoreAllocationGates {
                 client.connection.close(QuicError.NoError)
             }
         }
+
+    /**
+     * A 12 B value echoed with `send(value, codec)` and `receive(codec, maxFrameBytes)` on both sides, one at a time: each
+     * receive waits for its frame (unified-io A5, the JVM's FrameReceiveAllocationTests ping-pong).
+     */
+    @Test
+    fun aFrameEcho() = frameEchoes(CoreGate.FrameEcho, batch = 1)
+
+    /** [FRAME_BATCH] values sent before their echoes are read, so most receives find their frame held already. */
+    @Test
+    fun aBatchOfFrameEchoesPipelined() = frameEchoes(CoreGate.FrameEchoesPipelined, batch = FRAME_BATCH)
+
+    private fun frameEchoes(
+        which: CoreGate,
+        batch: Int,
+    ) = recordedBlocking {
+        withCoreServer(onConnection = { echoFrames(it) }) { server ->
+            val client = connectCore(server.port, factory = BufferFactory.network())
+            val (send, receive) =
+                client.connection
+                    .public()
+                    .openStream()
+                    .getOrElse { fail("not opened: $it") }
+            gate.check(
+                which,
+                object : Rig(FRAME_ECHOES / batch) {
+                    override suspend fun op() = frameEcho(send, receive, batch)
+                },
+            )
+            send.finish()
+            client.connection.close(QuicError.NoError)
+        }
+    }
 
     /**
      * A caller's buffer with neither an address nor an array (a slice behind an interface) is copied into wire memory
@@ -175,6 +216,17 @@ class CoreAllocationGates {
         }
     }
 
+    private suspend fun echoFrames(connection: CoreConnection) {
+        connection.public().handleStreams { incoming ->
+            val (send, receive) = incoming as QuicStream
+            while (true) {
+                val tick = receive.receive(TickCodec, FRAME_BOUND).getOrElse { break }
+                send.send(tick, TickCodec)
+            }
+            send.finish()
+        }
+    }
+
     private suspend fun echoDatagrams(channel: ConnectedDatagramChannel) {
         while (true) {
             when (val result = channel.receive()) {
@@ -200,6 +252,8 @@ class CoreAllocationGates {
         const val TO_OFFSET = 5
         const val INDEXED_COPY = 1_200
         const val COPIES = 2_000
+        const val FRAME_ECHOES = 4_096
+        const val FRAME_BATCH = 32
         val COPY_LENGTHS = intArrayOf(1, 64, 1_200, 16 * 1024, COPY_MEMORY - SLICE_TAIL - FROM)
     }
 }
@@ -212,16 +266,8 @@ internal enum class CoreGate(
     DatagramEcho("64 B datagram echo"),
     ValueSend("1 KiB value sent in place"),
     IndexedCopy("1200 B copy of a buffer with neither address nor array"),
-}
-
-/**
- * [ops] runs of [op] make one round; the platform warms up with rounds of its own first. Each [op] is a tail call or no
- * suspend call at all, so the rig adds no continuation of its own to what is counted (a suspend lambda would add one).
- */
-internal abstract class Rig(
-    val ops: Int,
-) {
-    abstract suspend fun op()
+    FrameEcho("12 B frame echo, send(value, codec) and receive(codec)"),
+    FrameEchoesPipelined("32 12 B frame echoes pipelined (one op is all 32)"),
 }
 
 /** What a platform counts of an operation's allocation, against the pins it was measured to. */
@@ -295,27 +341,53 @@ private suspend fun datagramRoundTrip(
     }
 }
 
-/** Rounds' totals as per-operation least, median and most. */
-internal class Spread(
-    val min: Double,
-    val median: Double,
-    val max: Double,
+/** Sends [batch] values on [send], then receives their [batch] echoes on [receive], each checked. */
+private suspend fun frameEcho(
+    send: QuicSendStream,
+    receive: QuicReceiveStream,
+    batch: Int,
 ) {
-    override fun toString() = "${min.oneDecimal()} (median ${median.oneDecimal()}, max ${max.oneDecimal()})"
-
-    companion object {
-        fun of(
-            totals: List<Long>,
-            ops: Int,
-        ): Spread {
-            val sorted = totals.sorted().map { it.toDouble() / ops }
-            return Spread(sorted.first(), sorted[sorted.size / 2], sorted.last())
-        }
-    }
+    for (i in 0 until batch) if (send.send(Tick(i.toLong()), TickCodec) !== StreamWrite.Written) fail("not sent")
+    for (i in 0 until batch) if (receive.receive(TickCodec, FRAME_BOUND).getOrElse { fail("no echo: $it") }.n != i.toLong()) fail("echo $i")
 }
 
-private fun Double.oneDecimal(): String =
-    kotlin.math
-        .round(this * 10)
-        .toLong()
-        .let { "${it / 10}.${kotlin.math.abs(it % 10)}" }
+/** The most a frame may be: far above the 12 B a [Tick] takes. */
+private const val FRAME_BOUND = 4_096
+
+/** A message of one 8-byte field: the least a value can force on a codec. */
+private class Tick(
+    val n: Long,
+)
+
+/** A 4-byte count of the bytes after it, then the field. */
+private object TickCodec : Codec<Tick> {
+    private const val HEADER = 4
+
+    override fun encode(
+        buffer: WriteBuffer,
+        value: Tick,
+        context: EncodeContext,
+    ) {
+        buffer.writeInt(Long.SIZE_BYTES)
+        buffer.writeLong(value.n)
+    }
+
+    override fun wireSize(
+        value: Tick,
+        context: EncodeContext,
+    ): WireSize = WireSize.Exact(HEADER + Long.SIZE_BYTES)
+
+    override fun decode(
+        buffer: ReadBuffer,
+        context: DecodeContext,
+    ): Tick {
+        buffer.readInt()
+        return Tick(buffer.readLong())
+    }
+
+    override fun peekFrameSize(
+        stream: StreamProcessor,
+        baseOffset: Int,
+    ): PeekResult =
+        if (stream.available() < baseOffset + HEADER) PeekResult.NeedsMoreData else PeekResult.Complete(HEADER + stream.peekInt(baseOffset))
+}
