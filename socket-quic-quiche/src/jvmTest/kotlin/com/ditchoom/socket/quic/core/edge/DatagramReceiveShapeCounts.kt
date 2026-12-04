@@ -31,12 +31,16 @@ import com.ditchoom.socket.quic.core.udp.ReadAddress
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
 import com.ditchoom.socket.testkit.flight.recordedBlocking
+import com.ditchoom.socket.testkit.scaled
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
@@ -53,6 +57,7 @@ import kotlin.test.Test
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.test.fail
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -116,6 +121,8 @@ class DatagramReceiveShapeCounts {
                             val shape = make(client.connection)
                             val dispatcher = CountingDispatcher("dgram-shape-echo")
                             val before = statsOf(client.connection)
+                            val echoed = AtomicLong()
+                            val resender = Resender(client.connection.coreDatagrams, echoed)
                             val row =
                                 onDispatcher(dispatcher) {
                                     val channel = client.connection.coreDatagrams
@@ -124,15 +131,18 @@ class DatagramReceiveShapeCounts {
                                         payload.position(0)
                                         assertIs<DatagramSend.Sent>(channel.send(payload))
                                         if (shape.receive() != 1) fail("the echo ended early")
+                                        echoed.incrementAndGet()
                                     }
                                     repeat(ECHO_WARM_UP) { once() }
                                     val counters = Counters(threadId(client.loop.name), Thread.currentThread().id, dispatcher)
                                     repeat(ECHOES) { once() }
                                     counters.since()
                                 }
+                            val resent = resender.stop()
+                            assertTrue(resent > 0, "${shape.label}: the echo the server lost was never sent again")
                             val after = statsOf(client.connection)
                             val wire = (after.packetsSent + after.packetsReceived - before.packetsSent - before.packetsReceived).toDouble()
-                            report("echo 64 B", shape.label, row, ECHOES.toLong(), wire / (ECHO_WARM_UP + ECHOES), "n/a")
+                            report("echo 64 B", shape.label, row, ECHOES.toLong(), wire / (ECHO_WARM_UP + ECHOES), "resent $resent")
                             client.connection.close(QuicError.NoError)
                             dispatcher.close()
                         }
@@ -340,6 +350,39 @@ class DatagramReceiveShapeCounts {
         }
     }
 
+    /**
+     * Sends the ping again each time [echoed] holds still for [LOST_AFTER]: a lost DATAGRAM frame is never retransmitted
+     * (RFC 9221), so without this a lost ping or echo parks the ping-pong until the idle timeout ends the connection. Off
+     * the measured threads: the loop sees only the pings sent again.
+     */
+    private inner class Resender(
+        channel: CoreDatagramChannel,
+        echoed: AtomicLong,
+    ) {
+        private val spare = payloadOf(ECHO_BYTES)
+        private val resent = AtomicLong()
+        private val job =
+            CoroutineScope(Dispatchers.Default).launch {
+                var seen = echoed.get()
+                while (true) {
+                    delay(LOST_AFTER)
+                    val now = echoed.get()
+                    if (now == seen) {
+                        spare.position(0)
+                        if (channel.send(spare) is DatagramSend.Sent) resent.incrementAndGet()
+                    }
+                    seen = now
+                }
+            }
+
+        /** Stops sending again; answers how many pings were. */
+        suspend fun stop(): Long {
+            job.cancelAndJoin()
+            spare.freeIfNeeded()
+            return resent.get()
+        }
+    }
+
     private fun <T> onDispatcher(
         dispatcher: CoroutineDispatcher,
         block: suspend () -> T,
@@ -372,6 +415,9 @@ class DatagramReceiveShapeCounts {
 
         /** The warm-up echo the server loses on purpose, as the network may lose any. */
         const val LOST_ECHO = 100
+
+        /** How long the ping-pong holds still before its ping is sent again; well inside the idle timeout at any scale. */
+        val LOST_AFTER = 500.milliseconds.scaled
         const val ECHOES = 5_000
         const val FLOOD_WARM_UP_MS = 500L
         const val FLOOD_MS = 2_500L
