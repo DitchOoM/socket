@@ -3,6 +3,7 @@ package com.ditchoom.socket.quic.core.udp
 import com.ditchoom.socket.quic.NetShim
 import com.ditchoom.socket.quic.ReplySource
 import com.ditchoom.socket.quic.SendTarget
+import com.ditchoom.socket.quic.SocketRefusal
 
 /**
  * The send half of [NativeIo]: a batch's lengths, targets and reply sources go into its lane's native records
@@ -10,7 +11,8 @@ import com.ditchoom.socket.quic.SendTarget
  * datagrams for the same socket. Safe from any thread, one
  * thread per lane. A device that refuses segmented sends steps [mode] down to [BatchCapability.Multi] for good; a link
  * whose MTU is below a datagram size (EMSGSIZE) sends that batch without segments, and takes segments only for smaller
- * datagrams after ([segmentLimit]).
+ * datagrams after ([segmentLimit]). A kernel that refuses the batched call itself while it takes the same datagram sent
+ * alone steps the socket to one datagram per call for good ([SendCalls]); every datagram of the refused batch is kept.
  */
 internal class NativeSend(
     private val shim: NetShim,
@@ -19,6 +21,10 @@ internal class NativeSend(
     private val mode: CapabilityCell,
 ) {
     private val segmentLimit = SegmentLimit()
+    private val calls = SendCallsCell()
+
+    /** Whether this socket's sends are batched as probed, or went one per call once the batched call was refused. */
+    val sendCalls: SendCalls get() = calls.load()
 
     fun send(batch: SendBatch): SendBatchResult {
         val count = batch.pending
@@ -81,12 +87,17 @@ internal class NativeSend(
     ): SendBatchResult {
         var taken = 0
         while (true) {
-            val capability = mode.load()
+            val capability =
+                when (calls.load()) {
+                    is SendCalls.AsProbed -> mode.load()
+                    is SendCalls.OneByOne -> BatchCapability.OneByOne
+                }
             val segmented = capability is BatchCapability.Segmented && capability.send is Gso.On && segmentLimit.allows(longest)
-            val result =
-                sendFrom(batch, records, skip + taken, count - taken, if (segmented) capability else unsegmented(capability), cell, family)
+            val used = if (segmented) capability else unsegmented(capability)
+            val result = sendFrom(batch, records, skip + taken, count - taken, used, cell, family)
             if (result and NativeResult.SEGMENT_REFUSED != 0L) mode.stepDown(capability)
-            taken += NativeResult.count(result)
+            val went = NativeResult.count(result)
+            taken += went
             val code = NativeResult.code(result)
             if (code == 0) return SendBatchResult.AllTaken
             val error = NativeResult.errorOf(code)
@@ -94,6 +105,20 @@ internal class NativeSend(
                 // The link's MTU is below this datagram size: send the rest without segments, and remember the size.
                 segmentLimit.refuse(longest)
                 continue
+            }
+            if (went == 0 &&
+                used !is BatchCapability.OneByOne &&
+                SendCallsCell.refusedBy(SocketRefusal.of(code)) == RefusedBy.CallOrDatagram
+            ) {
+                // The batched call may be what the kernel refuses: the datagram alone says which.
+                val alone = sendFrom(batch, records, skip + taken, 1, BatchCapability.OneByOne, cell, family)
+                if (NativeResult.count(alone) == 1) {
+                    calls.refuseBatched(SocketRefusal.of(code))
+                    taken++
+                    if (taken == count) return SendBatchResult.AllTaken
+                    continue
+                }
+                return SendBatchResult.Partial(taken, NativeResult.errorOf(NativeResult.code(alone)))
             }
             return SendBatchResult.Partial(taken, error)
         }
