@@ -105,14 +105,14 @@ class EncoderRefused : IllegalStateException()
 enum class LoopReach { Answered, OnePast }
 
 /**
- * [ValueChunks.encodeIn] against the loop: one sender encodes values in place (joining the open chunk, rolling back when
- * a value outgrows it and encoding it again into a fresh chunk, a value past two bytes into its own chunk, an encoder
- * that throws) while the loop hands quiche what waits and may close the queue. The audit, after everything ran, the loop
+ * [ValueChunks.encodeIn] against the loop: one sender encodes values in place (joining the open chunk; a value that
+ * outgrows it going on into fresh chunks published when the encoder returns; an encoder that throws) while the loop
+ * hands quiche what waits and may close the queue. The audit, after everything ran, the loop
  * took what was left and the queue closed: quiche was handed exactly the bytes of the values placed, in order, read from
  * the chunks' memory, all of them unless the queue was closed first; every chunk made went back exactly once, and nobody
  * touched a chunk after it went back.
  */
-abstract class SendChunksEncodeModel(
+abstract class SendChunksEncodeModel internal constructor(
     private val reach: LoopReach,
 ) {
     private val ids = AtomicInteger()
@@ -125,8 +125,6 @@ abstract class SendChunksEncodeModel(
     private val q = Cells()
 
     private inner class Cells : ValueChunks() {
-        override val ownChunkPast: Int get() = OWN_PAST
-
         override fun free(chunk: PlatformBuffer) {
             (chunk as EncodeCell).frees.incrementAndGet()
         }
@@ -147,7 +145,7 @@ abstract class SendChunksEncodeModel(
     @Operation(nonParallelGroup = "sender")
     fun two() = place(2, stated = true, failing = false)
 
-    /** Three bytes, their size found by encoding: rolled back out of the open chunk, then encoded into a chunk of their own. */
+    /** Three bytes, their size found by encoding: past a chunk, so spanning two or more. */
     @Operation(nonParallelGroup = "sender")
     fun own() = place(3, stated = false, failing = false)
 
@@ -247,9 +245,6 @@ abstract class SendChunksEncodeModel(
 
         /** The smallest chunk the model makes: two bytes, so a second byte joins and a two-byte value outgrows one byte of room. */
         const val CHUNK = 2
-
-        /** A value past two bytes gets a chunk of its own. */
-        const val OWN_PAST = 2
     }
 }
 

@@ -5,7 +5,6 @@ package com.ditchoom.socket.quic.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Encoder
-import com.ditchoom.socket.quic.LentBuffer
 import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.StreamSend
 import com.ditchoom.socket.quic.core.conn.ConnWork
@@ -46,12 +45,6 @@ internal interface SendOutbox : RoomSource {
     /** The count the next queued byte gets: moved only by the sender, so the sender reads what its queueing took. */
     fun queuedEver(): Long
 
-    /** Takes [lent] whole when there is room, the queue's from then on, else leaves it the caller's; [end] says whether our FIN follows. */
-    fun handOver(
-        lent: LentBuffer,
-        end: WriteEnd,
-    ): Queued
-
     /**
      * Places [value], as [encoder] writes it, all or none: [Queued.All] when queued, with our FIN after it on
      * [WriteEnd.Finish]; [Queued.Part] when it does not fit now, nothing queued; [Placed.TooLarge] when its encoding is
@@ -62,9 +55,6 @@ internal interface SendOutbox : RoomSource {
         encoder: Encoder<T>,
         end: WriteEnd,
     ): Placed
-
-    /** Memory of at least [size] bytes, from the connection's pool, for the caller to fill and [handOver]. */
-    fun lend(size: Int): LentBuffer
 
     /** Asks for our FIN after the bytes queued so far. */
     fun finishAsked(): Queued.Settled

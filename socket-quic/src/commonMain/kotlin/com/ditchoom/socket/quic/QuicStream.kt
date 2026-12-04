@@ -1,6 +1,5 @@
 package com.ditchoom.socket.quic
 
-import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.Encoder
@@ -24,12 +23,10 @@ sealed interface QuicIncomingStream {
  * same [StreamWrite.NotWritten] at once. So a sender may write without looking and read [finish]'s answer.
  * [StreamWrite.NotWritten.SenderBusy] and [StreamWrite.NotWritten.TooLarge] are the exceptions: they end nothing.
  *
- * A stream has one sender at a time. [write], [finish], [trySend], [tryFinish], [send],
- * [sendAndFinish] and [StreamSend.NotSent.WindowFull.awaitRoom] each hold it from call to return, a write that waits for
+ * A stream has one sender at a time. [write], [finish], [trySend], [tryFinish], [send] and
+ * [StreamSend.NotSent.WindowFull.awaitRoom] each hold it from call to return, a write that waits for
  * room included; one made while another holds it does not wait: it queues nothing and answers
- * [StreamWrite.NotWritten.SenderBusy], [StreamSend.NotSent.SenderBusy], or [LentSend.NotSent] with
- * [StreamSend.NotSent.SenderBusy] and the buffer the caller's, untouched. [lend] and [reset] are not sends and are never
- * refused.
+ * [StreamWrite.NotWritten.SenderBusy] or [StreamSend.NotSent.SenderBusy]. [reset] is not a send and is never refused.
  */
 interface QuicSendStream {
     val id: QuicStreamId
@@ -55,8 +52,8 @@ interface QuicSendStream {
      * and is safe from any thread. [value] is read and never moved. With [SendEnd.Finish] our FIN follows its bytes.
      *
      * A value whose encoding needs more than the stream takes for one value is [StreamSend.NotSent.TooLarge], and nothing
-     * is queued. [encoder] may run more than once for one value, so it must not change it, and it must not suspend or
-     * block. An exception [encoder] throws is rethrown unchanged, with nothing queued and the stream as it was.
+     * is queued. [encoder] runs once, and must not suspend or block. An exception [encoder] throws is rethrown unchanged,
+     * with nothing queued and the stream as it was.
      */
     fun <T> trySend(
         value: T,
@@ -86,64 +83,6 @@ interface QuicSendStream {
 
     /** Queues our FIN after the bytes queued before it, and returns at once, as [trySend] does. */
     fun tryFinish(): StreamSend
-
-    /**
-     * A buffer of at least [size] bytes from the connection's pool, empty and ready to be written. Fill it, flip it with
-     * `resetForRead()`, and hand its remaining bytes over with [send] or [trySend]: the stream sends them from that
-     * memory, with no copy, and returns it to the pool once the QUIC stack took them. A buffer the stream refused comes
-     * back in [LentSend.NotSent]. Never suspends, safe from any thread.
-     */
-    fun lend(size: Int): LentBuffer
-
-    /**
-     * Hands [lent] over whole when the send queue has room, and returns at once, as [trySend] does: [LentSend.Sent] and
-     * the buffer is the stream's, or [LentSend.NotSent] with the buffer the caller's again, untouched.
-     */
-    fun trySend(lent: LentBuffer): LentSend
-
-    /** [trySend] of [lent] with our FIN after its bytes, in the same step. */
-    fun tryFinish(lent: LentBuffer): LentSend
-
-    /**
-     * Hands [lent] over whole, suspending while the send queue has no room: [trySend] with
-     * [StreamSend.NotSent.WindowFull.awaitRoom]. No room before [policy]'s deadline answers [LentSend.NotSent] with
-     * [StreamSend.NotSent.WindowFull] and leaves the direction open. A cancelled send returns [lent] to the pool.
-     */
-    suspend fun send(
-        lent: LentBuffer,
-        policy: WritePolicy = writePolicy,
-    ): LentSend
-
-    /** [send] of [lent] with our FIN after its bytes: [LentSend.Sent] once both are queued. [finish] waits for the FIN to be taken. */
-    suspend fun sendAndFinish(
-        lent: LentBuffer,
-        policy: WritePolicy = writePolicy,
-    ): LentSend
-}
-
-/**
- * A send buffer [QuicSendStream.lend] lent: [bytes] is the caller's to fill until it is handed over, then the stream's.
- * Touching [bytes] after a [LentSend.Sent] is a misuse: once the stream returned it to the pool, every use throws.
- */
-@JvmInline
-value class LentBuffer
-    @InternalQuicApi
-    constructor(
-        val bytes: PlatformBuffer,
-    )
-
-/** What handing a [LentBuffer] to a stream came to: taken whole, or refused whole with the buffer back. */
-sealed interface LentSend {
-    /** The stream took the buffer: it sends its bytes, in order after those before them, then returns it to the pool. */
-    data object Sent : LentSend
-
-    /** The stream took none of it: [lent] is the caller's again, its position where it was; [why] says why. */
-    data class NotSent(
-        val lent: LentBuffer,
-        val why: StreamSend.NotSent,
-    ) : LentSend {
-        override fun toString(): String = "NotSent($why)"
-    }
 }
 
 /**

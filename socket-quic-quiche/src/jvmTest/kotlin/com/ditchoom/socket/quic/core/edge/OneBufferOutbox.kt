@@ -8,8 +8,6 @@ import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.socket.quic.InternalQuicApi
-import com.ditchoom.socket.quic.LentBuffer
 import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.StreamSend
 import com.ditchoom.socket.quic.core.stream.WriteEnd
@@ -20,9 +18,9 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /**
  * A [SendOutbox] as plain as one can be, for tests only: one native buffer that grows by doubling, every member under one
- * lock, hand-overs copied in. It proves the contract's users and its suite depend on no part of [StreamOutbox]. Memory
- * outgrown stays until the queue lets go, so growth never frees an address the loop read; a reset or an end frees at
- * once, so the loop and they must not overlap, as they do not in the contract suite.
+ * lock, values encoded aside and copied in. It proves the contract's users and its suite depend on no part of
+ * [StreamOutbox]. Memory outgrown stays until the queue lets go, so growth never frees an address the loop read; a reset
+ * or an end frees at once, so the loop and they must not overlap, as they do not in the contract suite.
  */
 internal class OneBufferOutbox(
     private val host: OutboxHost,
@@ -79,23 +77,48 @@ internal class OneBufferOutbox(
         value: T,
         encoder: Encoder<T>,
         end: WriteEnd,
-    ): Placed = placeLent(value, encoder, end)
+    ): Placed {
+        val context = EncodeContext.Empty
+        var size =
+            when (val wire = encoder.wireSize(value, context)) {
+                is WireSize.Exact -> if (wire.bytes > VALUE_MAX_BYTES) return Placed.TooLarge(wire.bytes) else wire.bytes
+                is WireSize.BackPatch -> encoder.sizeHint(value, context).coerceIn(1, VALUE_MAX_BYTES)
+            }
+        while (true) {
+            val bytes = host.bufferFactory.allocate(maxOf(size, 1))
+            val room = minOf(bytes.capacity, VALUE_MAX_BYTES)
+            val writer = PastEndWriter(bytes, room)
+            freedIfThrown({ bytes.freeIfNeeded() }) { encoder.encode(writer, value, context) }
+            val needed = writer.needed()
+            if (needed <= room) {
+                writer.flip()
+                return try {
+                    copiedWhole(bytes, end)
+                } finally {
+                    bytes.freeIfNeeded()
+                }
+            }
+            bytes.freeIfNeeded()
+            if (needed > VALUE_MAX_BYTES) return Placed.TooLarge(needed)
+            size = needed
+        }
+    }
 
-    override fun handOver(
-        lent: LentBuffer,
+    /** One value's encoded [bytes], copied in whole while the queue is under its bound. */
+    private fun copiedWhole(
+        bytes: ReadBuffer,
         end: WriteEnd,
     ): Queued {
         when (val open = refusal(host)) {
             is Queued.Ended -> return open
             is SendOpen.Takes -> Unit
         }
-        val length = lent.bytes.remaining()
+        val length = bytes.remaining()
         if (length > 0 && synchronized(lock) { tail - head >= capacity }) return Queued.Part
-        when (copied(lent.bytes, lent.bytes.position(), length, end)) {
+        when (copied(bytes, bytes.position(), length, end)) {
             is Memory.Gone -> return closedRefusal(host)
             is Memory.Held -> Unit
         }
-        lent.bytes.freeIfNeeded()
         schedule()
         return Queued.All
     }
@@ -131,9 +154,6 @@ internal class OneBufferOutbox(
     }
 
     override fun queuedEver(): Long = synchronized(lock) { tail }
-
-    @OptIn(InternalQuicApi::class)
-    override fun lend(size: Int): LentBuffer = LentBuffer(host.bufferFactory.allocate(size))
 
     override fun finishAsked(): Queued.Settled {
         noteEnd(host)
@@ -207,44 +227,5 @@ internal class OneBufferOutbox(
 
     private companion object {
         const val INITIAL = 1_024
-    }
-}
-
-/**
- * [SendOutbox.place] as a [SendOutbox.lend] and a [SendOutbox.handOver]: encodes [value] into lent memory, through a
- * [PastEndWriter], and hands it over whole. A value larger than the memory first lent is encoded once more into memory
- * of the size it needs. What [encoder] throws frees the memory and is rethrown unchanged.
- */
-internal fun <T> SendOutbox.placeLent(
-    value: T,
-    encoder: Encoder<T>,
-    end: WriteEnd,
-): Placed {
-    val context = EncodeContext.Empty
-    var size =
-        when (val wire = encoder.wireSize(value, context)) {
-            is WireSize.Exact -> if (wire.bytes > VALUE_MAX_BYTES) return Placed.TooLarge(wire.bytes) else wire.bytes
-            is WireSize.BackPatch -> encoder.sizeHint(value, context).coerceIn(1, VALUE_MAX_BYTES)
-        }
-    while (true) {
-        val lent = lend(maxOf(size, 1))
-        val bytes = lent.bytes
-        bytes.resetForWrite()
-        val room = minOf(bytes.capacity, VALUE_MAX_BYTES)
-        val writer = PastEndWriter(bytes, room)
-        freedIfThrown({ bytes.freeIfNeeded() }) { encoder.encode(writer, value, context) }
-        val needed = writer.needed()
-        if (needed <= room) {
-            writer.flip()
-            val queued = handOver(lent, end)
-            when (queued) {
-                is Queued.All -> Unit
-                is Queued.Part, is Queued.Ended -> bytes.freeIfNeeded()
-            }
-            return queued
-        }
-        bytes.freeIfNeeded()
-        if (needed > VALUE_MAX_BYTES) return Placed.TooLarge(needed)
-        size = needed
     }
 }

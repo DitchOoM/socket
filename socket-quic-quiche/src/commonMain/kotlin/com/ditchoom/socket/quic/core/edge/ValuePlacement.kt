@@ -7,8 +7,8 @@ import com.ditchoom.socket.quic.StreamRoom
 import com.ditchoom.socket.quic.StreamSend
 import com.ditchoom.socket.quic.core.stream.WriteEnd
 
-/** The most bytes one value sent on a stream may take: the queue's bound for memory handed over whole, 1 MiB. */
-internal const val VALUE_MAX_BYTES = OUTBOX_LENT_CAPACITY
+/** The most bytes one value sent on a stream may take, 1 MiB. */
+internal const val VALUE_MAX_BYTES = 16 * OUTBOX_CAPACITY
 
 /** What placing one encoded value in a stream's queue came to: what the queue answered, or [TooLarge]. */
 internal sealed interface Placed {

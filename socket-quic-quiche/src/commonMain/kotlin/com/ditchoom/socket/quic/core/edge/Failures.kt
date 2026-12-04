@@ -27,7 +27,6 @@ import com.ditchoom.socket.quic.core.stream.QUICHE_ERR_STREAM_STOPPED
 import com.ditchoom.socket.quic.core.udp.SpecLayoutMismatch
 import com.ditchoom.socket.quic.legacyStreamDeadlinePassed
 import kotlinx.coroutines.CancellableContinuation
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.InternalCoroutinesApi
 import kotlinx.coroutines.job
 import kotlin.coroutines.Continuation
@@ -66,9 +65,6 @@ internal fun OptionVerdict.orRefuse() {
         is OptionVerdict.Refused -> throw QuicRefusedException(refusal)
     }
 }
-
-/** A cancellation a release ran for leaves as it came. */
-internal fun rethrown(cancelled: CancellationException): Nothing = throw cancelled
 
 /** A caller's own failure a release ran for leaves as it came. */
 internal fun rethrownUnchanged(failure: Throwable): Nothing = throw failure

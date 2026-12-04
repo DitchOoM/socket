@@ -9,8 +9,6 @@ import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.quic.Bytes
-import com.ditchoom.socket.quic.InternalQuicApi
-import com.ditchoom.socket.quic.LentBuffer
 import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.StreamSend
 import com.ditchoom.socket.quic.core.observe.Queue
@@ -19,12 +17,12 @@ import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /**
- * A [SendOutbox] of chunks of pool memory in order. A [LentBuffer] handed over is queued whole as its own chunk, with no
- * copy; copied bytes, read in place from the caller's buffer, join the queue's own chunk while it is the last, else a new one; a value is encoded in place, into
+ * A [SendOutbox] of chunks of pool memory in order. Copied bytes, read in place from the caller's buffer, join the
+ * queue's own chunk while it is the last, else a new one; a value is encoded in place, into
  * that chunk when it fits, else into a fresh one ([ValueChunks.encodeIn]). The loop hands quiche each chunk's
  * bytes in place, in order, then our FIN when it was asked for, and returns every chunk to the pool once quiche took it.
- * The sender owns the tail, the loop the head. Bounded: past [OUTBOX_CAPACITY] queued bytes for a copy or a value,
- * [OUTBOX_LENT_CAPACITY] for a hand-over, or [SEND_SLOTS] chunks, a send is told [StreamSend.NotSent.WindowFull]. A value
+ * The sender owns the tail, the loop the head. Bounded: past [OUTBOX_CAPACITY] queued bytes or [SEND_SLOTS] chunks, a
+ * send is told [StreamSend.NotSent.WindowFull]. A value
  * is taken whole while the queue is under its bound, so it passes the bound by at most one value.
  */
 @Queue
@@ -57,9 +55,6 @@ internal class StreamOutbox(
     }
 
     // ---- the sender ----
-
-    @OptIn(InternalQuicApi::class)
-    override fun lend(size: Int): LentBuffer = LentBuffer(host.bufferFactory.allocate(size))
 
     /**
      * With [WriteEnd.Finish] and all fitting, the FIN is asked for at the tail after the bytes before that tail is
@@ -177,48 +172,6 @@ internal class StreamOutbox(
             }
         if (placed === Queued.All) schedule()
         return placed
-    }
-
-    override fun handOver(
-        lent: LentBuffer,
-        end: WriteEnd,
-    ): Queued {
-        when (val open = refusal(host)) {
-            is Queued.Ended -> return open
-            is SendOpen.Takes -> Unit
-        }
-        val bytes = lent.bytes
-        val length = bytes.remaining()
-        if (length == 0) return handOverEmpty(lent, end)
-        checkedAddress(stream, bytes)
-        when (enter(SENDER)) {
-            GateEntry.In -> Unit
-            GateEntry.Closed -> return closedRefusal(host)
-        }
-        try {
-            if (queued() >= OUTBOX_LENT_CAPACITY || slotsFree() == 0) return Queued.Part
-            if (end == WriteEnd.Finish) state.compareAndSet(OutboxState.Open, OutboxState.FinishAsked(tailCount() + length))
-            publish(bytes, length, ChunkKind.HandedOver)
-        } finally {
-            leaveFreeing(SENDER)
-        }
-        schedule()
-        return Queued.All
-    }
-
-    /** A lent buffer with no bytes: nothing to queue, so it goes back to the pool now, and our FIN is asked for if wanted. */
-    private fun handOverEmpty(
-        lent: LentBuffer,
-        end: WriteEnd,
-    ): Queued {
-        if (end == WriteEnd.Finish) {
-            when (val asked = finishAsked()) {
-                is Queued.Ended -> return asked
-                is Queued.All -> Unit
-            }
-        }
-        lent.bytes.freeIfNeeded()
-        return Queued.All
     }
 
     override fun finishAsked(): Queued.Settled {

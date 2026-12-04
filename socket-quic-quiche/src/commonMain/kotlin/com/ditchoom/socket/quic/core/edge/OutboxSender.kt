@@ -3,8 +3,6 @@
 package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.flow.WritePolicy
-import com.ditchoom.socket.quic.LentBuffer
-import com.ditchoom.socket.quic.LentSend
 import com.ditchoom.socket.quic.StreamRoom
 import com.ditchoom.socket.quic.StreamSend
 import com.ditchoom.socket.quic.StreamWrite
@@ -187,17 +185,3 @@ internal fun Queued.answer(full: StreamSend.NotSent.WindowFull): StreamSend =
         is Queued.Part -> full
         is Queued.Ended -> why()
     }
-
-/** What a hand-over of [lent] answers for [this]: taken whole, or refused whole with [lent] the caller's again. */
-internal fun Queued.lent(
-    lent: LentBuffer,
-    full: StreamSend.NotSent.WindowFull,
-): LentSend =
-    when (this) {
-        is Queued.All -> LentSend.Sent
-        is Queued.Part -> LentSend.NotSent(lent, full)
-        is Queued.Ended -> LentSend.NotSent(lent, why())
-    }
-
-/** A hand-over refused for another call sending on the stream: [lent] is the caller's again, untouched. */
-internal fun lentBusy(lent: LentBuffer): LentSend = LentSend.NotSent(lent, StreamSend.NotSent.SenderBusy)

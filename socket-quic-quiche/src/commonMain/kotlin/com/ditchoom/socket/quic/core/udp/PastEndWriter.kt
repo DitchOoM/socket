@@ -18,8 +18,7 @@ import com.ditchoom.socket.quic.core.observe.CallerSide
 internal class PastEndWriter(
     private var into: PlatformBuffer,
     private var room: Int,
-) : WriteBuffer,
-    ValueWriter {
+) : WriteBuffer {
     private var start = 0
     private var at = 0
     private var reach = 0
@@ -169,10 +168,13 @@ internal class PastEndWriter(
     }
 }
 
-/** The UTF-8 length of [text], a lone surrogate counted as three bytes, the most a platform writes for one. */
-internal fun utf8Bytes(text: CharSequence): Int {
+/** The UTF-8 length of [text] from [from], a lone surrogate counted as three bytes, the most a platform writes for one. */
+internal fun utf8Bytes(
+    text: CharSequence,
+    from: Int = 0,
+): Int {
     var bytes = 0
-    var i = 0
+    var i = from
     while (i < text.length) {
         val c = text[i]
         when {

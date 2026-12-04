@@ -13,8 +13,6 @@ import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.socket.TransportConfig
-import com.ditchoom.socket.quic.LentBuffer
-import com.ditchoom.socket.quic.LentSend
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicSendStream
 import com.ditchoom.socket.quic.QuicStreamId
@@ -130,22 +128,6 @@ class Http3WriteAllocationTest {
         override fun reset(code: QuicAppErrorCode) = Unit
 
         override fun tryFinish(): StreamSend = throw UnsupportedOperationException("HTTP/3 sends")
-
-        override fun lend(size: Int): LentBuffer = throw UnsupportedOperationException("HTTP/3 sends")
-
-        override fun trySend(lent: LentBuffer): LentSend = throw UnsupportedOperationException("HTTP/3 sends")
-
-        override fun tryFinish(lent: LentBuffer): LentSend = throw UnsupportedOperationException("HTTP/3 sends")
-
-        override suspend fun send(
-            lent: LentBuffer,
-            policy: WritePolicy,
-        ): LentSend = throw UnsupportedOperationException("HTTP/3 sends")
-
-        override suspend fun sendAndFinish(
-            lent: LentBuffer,
-            policy: WritePolicy,
-        ): LentSend = throw UnsupportedOperationException("HTTP/3 sends")
     }
 
     /** Writes into [into] through no address of its own, as the core's value writer does. */

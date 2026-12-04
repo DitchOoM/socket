@@ -4,7 +4,6 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.socket.quic.LentSend
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.StreamWrite
 import com.ditchoom.socket.quic.core.loop.LoopSet
@@ -33,10 +32,10 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * What a write's copy costs, counted: 16 MiB one way in 1 KiB and 64 KiB writes through (a) the public write, which
  * copies into the stream's send queue before quiche copies it again; (b) the zero-copy write the public path had before
- * the queue (quiche reads the caller's buffer in place); (c) a send buffer lent from the connection's pool, filled by
- * the caller and handed over, which the loop gives quiche in place and returns to the pool once quiche took it. Every row fills its buffer from the same source first, as an application producing the bytes would.
+ * the queue (quiche reads the caller's buffer in place); (c) the bytes sent as one value, encoded in place into the
+ * send queue. Every row fills its buffer from the same source first, as an application producing the bytes would.
  * Per write: the bytes the caller's thread and the loop allocate, the caller's resumes; per MiB: the CPU both threads
- * spent. Reported; the lent send (c), the public path, is gated.
+ * spent. Reported, not gated: the core's allocation gates pin the value send.
  */
 class WriteCopyAllocationTests {
     private val loops = LoopSet(1, stack = testNetStack)
@@ -49,7 +48,7 @@ class WriteCopyAllocationTests {
     ) {
         Queue("(a) copy into the send queue (public write)"),
         InPlace("(b) zero-copy, quiche reads the caller's buffer (pre-#1050 write)"),
-        HandOver("(c) pool-lent buffer handed over, recycled after quiche took it"),
+        Value("(c) one value encoded in place into the send queue"),
     }
 
     @Test
@@ -59,10 +58,7 @@ class WriteCopyAllocationTests {
                 skipOnMissingNativeLib(WriteCopyAllocationTests::class) {
                     withCoreServer(onConnection = { drain(it) }) { server ->
                         for (size in listOf(1_024, 65_536)) {
-                            for (shape in Shape.values()) {
-                                val counted = row(server.port, shape, size)
-                                if (shape == Shape.HandOver) gate(size, counted)
-                            }
+                            for (shape in Shape.values()) row(server.port, shape, size)
                         }
                     }
                 }
@@ -93,20 +89,6 @@ class WriteCopyAllocationTests {
         val leastLoop: Double,
         val rounds: String,
     )
-
-    /** The lent send is the public path: its allocation per write is pinned at both sizes. */
-    private fun gate(
-        size: Int,
-        counted: Counted,
-    ) {
-        val (caller, loop) = if (size == 1_024) LENT_1K_CALLER_GATE to LENT_1K_LOOP_GATE else LENT_64K_CALLER_GATE to LENT_64K_LOOP_GATE
-        if (counted.leastCaller > caller || counted.leastLoop > loop) {
-            fail(
-                "a $size B lent send allocated, in its least round, caller ${counted.leastCaller} B (gate $caller), loop " +
-                    "${counted.leastLoop} B (gate $loop); rounds caller/loop B per write: ${counted.rounds}",
-            )
-        }
-    }
 
     private suspend fun row(
         port: Int,
@@ -147,16 +129,16 @@ class WriteCopyAllocationTests {
                         }
                         w
                     }
-                    Shape.HandOver -> {
+                    Shape.Value -> {
                         val stream =
                             client.connection
                                 .public()
                                 .openStream()
                                 .getOrElse { fail("not opened: $it") }
+                        val mine = BufferFactory.network().allocate(size)
                         val w: suspend () -> Unit = {
-                            val lent = stream.send.lend(size)
-                            fill(lent.bytes, source)
-                            if (stream.send.send(lent) !== LentSend.Sent) fail("not sent")
+                            fill(mine, source)
+                            if (stream.send.send(mine, Remaining) !== StreamWrite.Written) fail("not sent")
                         }
                         w
                     }
@@ -262,17 +244,29 @@ class WriteCopyAllocationTests {
         const val TOTAL = 16 * 1_048_576
         const val WARM_WRITES = 256
 
-        /** Rounds the measured writes are split into: 64 KiB writes make 64 a round, four of the lent cap's waits. */
+        /** Rounds the measured writes are split into: 64 KiB writes make 64 a round. */
         const val ROUNDS = 4
         val END_WAIT = 10.seconds
-
-        // Measured on the JDK stack (macOS arm64, 12-03, 6 interleaved rounds, the 1 MiB lent cap): 1 KiB caller
-        // 141.1-147.8 B, loop 24.3-24.8 B; 64 KiB caller 183.5-184.5 B, loop 25.0-25.1 B. The caller's share is the pool's
-        // wrapper per lend plus a timed wait for room one in sixteen 64 KiB sends makes; the loop's is the pool's own
-        // node per buffer returned.
-        const val LENT_1K_CALLER_GATE = 160.0
-        const val LENT_1K_LOOP_GATE = 30.0
-        const val LENT_64K_CALLER_GATE = 200.0
-        const val LENT_64K_LOOP_GATE = 30.0
     }
+}
+
+/** A buffer's remaining bytes, its size stated. */
+private object Remaining : com.ditchoom.buffer.codec.Encoder<com.ditchoom.buffer.ReadBuffer> {
+    override fun encode(
+        buffer: com.ditchoom.buffer.WriteBuffer,
+        value: com.ditchoom.buffer.ReadBuffer,
+        context: com.ditchoom.buffer.codec.EncodeContext,
+    ) {
+        // The test's own buffer, one thread: put back where it was, so the encoder leaves the value as it found it.
+        val start = value.position()
+        buffer.write(value)
+        value.position(start)
+    }
+
+    override fun wireSize(
+        value: com.ditchoom.buffer.ReadBuffer,
+        context: com.ditchoom.buffer.codec.EncodeContext,
+    ): com.ditchoom.buffer.codec.WireSize =
+        com.ditchoom.buffer.codec.WireSize
+            .Exact(value.remaining())
 }
