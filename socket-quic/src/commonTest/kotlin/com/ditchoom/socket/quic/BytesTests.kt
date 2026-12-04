@@ -2,13 +2,17 @@ package com.ditchoom.socket.quic
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.ManagedMemoryAccess
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.managedMemoryAccess
+import com.ditchoom.buffer.nativeMemoryAccess
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 /** [Bytes] copies a buffer's remaining bytes and leaves the buffer as it was, from and into any memory. */
 class BytesTests {
@@ -25,12 +29,16 @@ class BytesTests {
     fun aDefaultBufferIsCopiedIntoAHeapBufferUnmoved() = copiedUnmoved(BufferFactory.Default, BufferFactory.managed())
 
     @Test
-    fun aBufferWithNeitherAddressNorArrayIsCopiedUnmoved() {
-        val source = Indexed(window(BufferFactory.managed()))
-        val into = BufferFactory.Default.allocate(SIZE)
-        Bytes.encode(into, source, EncodeContext.Empty)
-        assertWindowCopied(source, into)
-    }
+    fun aBufferWithNeitherAddressNorArrayIsCopiedIntoADefaultBufferNeverMoved() = neverMoved(::Watched, BufferFactory.Default)
+
+    @Test
+    fun aBufferWithNeitherAddressNorArrayIsCopiedIntoAHeapBufferNeverMoved() = neverMoved(::Watched, BufferFactory.managed())
+
+    @Test
+    fun aHeapArrayWithoutAnAddressIsCopiedIntoADefaultBufferNeverMoved() = neverMoved(::WatchedArray, BufferFactory.Default)
+
+    @Test
+    fun aHeapArrayWithoutAnAddressIsCopiedIntoAHeapBufferNeverMoved() = neverMoved(::WatchedArray, BufferFactory.managed())
 
     @Test
     fun itsSizeIsExactlyTheRemainingBytes() {
@@ -58,6 +66,19 @@ class BytesTests {
         assertWindowCopied(source, into, ahead = 1)
     }
 
+    /** Not even moved and put back: the copy writes neither the position nor the limit of a buffer without an address. */
+    private fun neverMoved(
+        watch: (PlatformBuffer) -> Watched,
+        to: BufferFactory,
+    ) {
+        val source = watch(window(BufferFactory.managed()))
+        assertNull(source.nativeMemoryAccess, "the source has no address")
+        val into = to.allocate(SIZE)
+        Bytes.encode(into, source, EncodeContext.Empty)
+        assertEquals(0, source.moves, "writes to the source's position or limit")
+        assertWindowCopied(source, into)
+    }
+
     private fun assertWindowCopied(
         source: ReadBuffer,
         into: PlatformBuffer,
@@ -77,9 +98,28 @@ class BytesTests {
             setLimit(LIMIT)
         }
 
-    private class Indexed(
+    /** A buffer seen through [ReadBuffer] alone, so with neither address nor array, that counts every move. */
+    private open class Watched(
+        private val inner: PlatformBuffer,
+    ) : ReadBuffer by inner {
+        var moves = 0
+
+        override fun position(newPosition: Int) {
+            moves++
+            inner.position(newPosition)
+        }
+
+        override fun setLimit(limit: Int) {
+            moves++
+            inner.setLimit(limit)
+        }
+    }
+
+    /** [Watched] that shows its heap array, as a JVM heap buffer or a JS typed array does, and still no address. */
+    private class WatchedArray(
         inner: PlatformBuffer,
-    ) : ReadBuffer by inner
+    ) : Watched(inner),
+        ManagedMemoryAccess by checkNotNull(inner.managedMemoryAccess)
 
     private companion object {
         const val SIZE = 64
