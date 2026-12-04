@@ -80,7 +80,10 @@ internal class CoreReceiveStream(
         maxFrameBytes: Int,
         policy: ReadPolicy,
     ): NextFrame<T> {
-        val bound = maxFrameBytes.coerceIn(1, ReadWant.FRAME_MAX_BYTES)
+        val bound = maxFrameBytes
+        if (bound !in 1..ReadWant.FRAME_MAX_BYTES) {
+            return broke(QuicFrameFailure.BoundOutOfRange(bound.toLong(), ReadWant.FRAME_MAX_BYTES.toLong()))
+        }
         var want = ReadWant.frame(1)
         var held = 0
         while (true) {
