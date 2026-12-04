@@ -97,6 +97,16 @@ object QpackEncoderInstructionCodec {
     fun peekLength(
         stream: StreamProcessor,
         baseOffset: Int,
+    ): PeekResult = peekLength(stream, baseOffset, Int.MAX_VALUE)
+
+    /**
+     * [peekLength], with an instruction over [maxBytes] thrown as [Http3Violation.FrameOverReadBound] as soon as its
+     * head says so: its declared size, or the least it can be when its value literal is not yet in sight.
+     */
+    internal fun peekLength(
+        stream: StreamProcessor,
+        baseOffset: Int,
+        maxBytes: Int,
     ): PeekResult {
         if (stream.available() < baseOffset + 1) return PeekResult.NeedsMoreData
         val first = stream.peekByte(baseOffset).toInt() and 0xFF
@@ -106,12 +116,16 @@ object QpackEncoderInstructionCodec {
                 val value =
                     QpackStringLiteral.peekLength(stream, baseOffset + name.byteLength, prefixBits = 7)
                         ?: return PeekResult.NeedsMoreData
-                PeekResult.Complete(name.byteLength + value)
+                within(name.byteLength + value, maxBytes)
             }
             first and INSERT_LITERAL_NAME != 0 -> {
                 val name = QpackStringLiteral.peekLength(stream, baseOffset, prefixBits = 5) ?: return PeekResult.NeedsMoreData
-                val value = QpackStringLiteral.peekLength(stream, baseOffset + name, prefixBits = 7) ?: return PeekResult.NeedsMoreData
-                PeekResult.Complete(name + value)
+                // The value literal takes a byte at least.
+                within(name + 1, maxBytes)
+                val value =
+                    QpackStringLiteral.peekLength(stream, baseOffset + name.toInt(), prefixBits = 7)
+                        ?: return PeekResult.NeedsMoreData
+                within(name + value, maxBytes)
             }
             else -> {
                 // Set Capacity (001) and Duplicate (000) are both a single 5-bit-prefix integer.
@@ -120,6 +134,16 @@ object QpackEncoderInstructionCodec {
             }
         }
     }
+
+    private fun within(
+        bytes: Long,
+        maxBytes: Int,
+    ): PeekResult.Complete =
+        if (bytes > maxBytes) {
+            throw Http3StreamException(Http3Violation.FrameOverReadBound(bytes, maxBytes))
+        } else {
+            PeekResult.Complete(bytes.toInt())
+        }
 
     fun decode(
         buffer: ReadBuffer,

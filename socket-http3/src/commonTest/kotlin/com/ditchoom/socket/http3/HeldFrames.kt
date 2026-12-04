@@ -39,7 +39,8 @@ internal sealed interface HeldFrame<out T> {
 
 /**
  * The frame at [bytes]' position as [framing] finds its end, never past [bound], decoded in place by [decoder] when it
- * is whole: [bytes] then moves past it. What [framing] or [decoder] throws refuses the frame.
+ * is whole: [bytes] then moves past it. What [framing] or [decoder] throws refuses the frame, and so does a size under
+ * one byte, which no frame has: the core's `heldFrame` and `decodeHeld`, step for step.
  */
 internal fun <T> frameAt(
     bytes: ReadBuffer,
@@ -57,6 +58,7 @@ internal fun <T> frameAt(
     return when (peek) {
         is PeekResult.Complete ->
             when {
+                peek.bytes < 1 -> HeldFrame.Refused(QuicFrameFailure.Unframed)
                 peek.bytes > bound -> HeldFrame.Refused(QuicFrameFailure.Oversized(peek.bytes.toLong(), bound.toLong()))
                 peek.bytes > held -> HeldFrame.Partial(peek.bytes)
                 else -> decodedAt(bytes, decoder, peek.bytes)
@@ -108,9 +110,10 @@ internal class HeldView(
         offset: Int,
         maxBytes: Int,
     ): ReadBuffer {
+        val at = offset.coerceIn(0, bytes.remaining())
         val view = bytes.slice()
-        view.position(offset)
-        view.setLimit(offset + minOf(maxBytes, bytes.remaining() - offset))
+        view.setLimit(at + minOf(maxBytes, bytes.remaining() - at))
+        view.position(at)
         return view.slice()
     }
 

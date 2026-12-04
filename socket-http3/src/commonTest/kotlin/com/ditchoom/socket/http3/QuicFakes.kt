@@ -244,6 +244,11 @@ internal class FakeReceive(
         maxFrameBytes: Int,
         policy: ReadPolicy,
     ): NextFrame<T> {
+        // The core's bound: a frame is assembled in at most MAX_FRAME_BYTES; any other bound is refused, nothing read.
+        if (maxFrameBytes !in 1..QuicReceiveStream.MAX_FRAME_BYTES) {
+            return ScopedRead.Broken(QuicFrameFailure.BoundOutOfRange(maxFrameBytes.toLong(), QuicReceiveStream.MAX_FRAME_BYTES.toLong()))
+        }
+        val bound = maxFrameBytes
         var need = 1
         while (true) {
             val got = keptAtLeast(policy, need)
@@ -261,7 +266,7 @@ internal class FakeReceive(
                     got as ScopedRead.NoData
                 }
             }
-            when (val frame = frameAt(got, decoder, framing, maxFrameBytes)) {
+            when (val frame = frameAt(got, decoder, framing, bound)) {
                 is HeldFrame.Partial -> {
                     kept = Kept.Bytes(got)
                     need = frame.need

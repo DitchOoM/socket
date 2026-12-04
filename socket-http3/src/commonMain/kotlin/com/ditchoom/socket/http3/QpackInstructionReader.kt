@@ -55,8 +55,11 @@ internal class QpackInstructionReader<T> private constructor(
             is QuicFrameFailure.Truncated -> Http3Violation.QpackInstructionTruncated(qpackStream)
             is QuicFrameFailure.Oversized -> Http3Violation.FrameOverReadBound(failure.declaredBytes, failure.capBytes.toInt())
             is QuicFrameFailure.Unsized -> Http3Violation.FrameOverReadBound(failure.capBytes, failure.capBytes.toInt())
-            // The buffer layer's DecodeException, or a platform-specific buffer or decoding error, all from the wire.
-            is QuicFrameFailure.Rejected -> Http3Violation.MalformedQpackInstruction(qpackStream, failure.rejection)
+            // An instruction over the read bound, the buffer layer's DecodeException, or a platform-specific buffer or
+            // decoding error, all from the wire.
+            is QuicFrameFailure.Rejected ->
+                (failure.rejection as? Http3StreamException)?.violation
+                    ?: Http3Violation.MalformedQpackInstruction(qpackStream, failure.rejection)
             // HTTP/3's own bounds are within what a stream holds, so BoundOutOfRange is not met here.
             QuicFrameFailure.Unframed, is QuicFrameFailure.BoundOutOfRange -> Http3Violation.MalformedQpackInstruction(qpackStream)
         }
@@ -90,7 +93,9 @@ internal class QpackInstructionReader<T> private constructor(
             QpackInstructionReader(
                 stream,
                 QpackStream.ENCODER,
-                Instructions({ QpackEncoderInstructionCodec.peekLength(it, 0) }, { QpackEncoderInstructionCodec.decode(it, scratchPool) }),
+                Instructions({
+                    QpackEncoderInstructionCodec.peekLength(it, 0, MAX_RECEIVED_FRAME_BYTES)
+                }, { QpackEncoderInstructionCodec.decode(it, scratchPool) }),
             )
 
         /** Reader for the peer's QPACK **decoder** stream (its instructions drive our encoder). */

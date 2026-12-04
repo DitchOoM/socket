@@ -30,7 +30,8 @@ internal sealed interface HeldFrame {
 
 /**
  * Finds the next frame's end in [bytes], from their position, with [framing], never past [bound]: a length declared
- * over [bound] is refused as soon as it can be read. What [framing] throws refuses the frame too.
+ * over [bound] is refused as soon as it can be read. What [framing] throws refuses the frame too, and so does a size
+ * under one byte, which no frame has.
  */
 internal fun heldFrame(
     bytes: ReadBuffer,
@@ -45,6 +46,7 @@ internal fun heldFrame(
     return when (peek) {
         is PeekResult.Complete ->
             when {
+                peek.bytes < 1 -> HeldFrame.Refused(QuicFrameFailure.Unframed)
                 peek.bytes > bound -> HeldFrame.Refused(QuicFrameFailure.Oversized(peek.bytes.toLong(), bound.toLong()))
                 peek.bytes > held -> HeldFrame.Partial(peek.bytes)
                 else -> HeldFrame.Whole(peek.bytes)

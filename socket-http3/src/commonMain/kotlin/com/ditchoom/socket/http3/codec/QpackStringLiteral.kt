@@ -51,17 +51,16 @@ internal object QpackStringLiteral {
     }
 
     /**
-     * Total bytes the string literal at [offset] occupies (its length prefix + content), or null if
-     * not enough is buffered yet. For peeking instruction lengths off an unframed stream.
+     * Total bytes the string literal at [offset] declares (its length prefix + content), or null until its length
+     * prefix is buffered. For peeking instruction lengths off an unframed stream.
      */
     fun peekLength(
         stream: StreamProcessor,
         offset: Int,
         prefixBits: Int,
-    ): Int? {
+    ): Long? {
         val lengthPrefix = QpackPrefixedInteger.peek(stream, offset, prefixBits) ?: return null
-        val total = lengthPrefix.byteLength + lengthPrefix.value.toInt()
-        return if (stream.available() >= offset + total) total else null
+        return lengthPrefix.byteLength + lengthPrefix.value
     }
 
     /** Read a string literal whose first byte hasn't been consumed yet. */
@@ -81,7 +80,7 @@ internal object QpackStringLiteral {
         scratchPool: BufferPool?,
     ): String {
         val huffman = firstByte and (1 shl prefixBits) != 0
-        val length = QpackPrefixedInteger.decodeFromFirstByte(buffer, firstByte, prefixBits).toInt()
+        val length = QpackPrefixedInteger.decodeFromFirstByte(buffer, firstByte, prefixBits)
         // A truncated/hostile literal can declare a length past the buffer; reject rather than over-read.
         if (length > buffer.remaining()) {
             throw DecodeException(
@@ -92,9 +91,9 @@ internal object QpackStringLiteral {
             )
         }
         return if (huffman) {
-            QpackHuffman.decode(buffer, length, fieldName, scratchPool)
+            QpackHuffman.decode(buffer, length.toInt(), fieldName, scratchPool)
         } else {
-            buffer.readQpackText(length, fieldName)
+            buffer.readQpackText(length.toInt(), fieldName)
         }
     }
 }
