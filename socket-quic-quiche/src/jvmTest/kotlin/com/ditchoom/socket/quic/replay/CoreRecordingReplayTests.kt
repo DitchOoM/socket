@@ -80,7 +80,7 @@ import kotlin.time.Duration.Companion.seconds
  * connection ending as recorded, and does so the same way twice: the schedule, not the run, decides what happens.
  */
 class CoreRecordingReplayTests {
-    /** Loses the client's first datagram after the handshake's that is at least [DATA] bytes; sends the rest itself. */
+    /** Loses the client's first datagram that carries the payload ([carriesPayload]); sends the rest itself. */
     private class LossyLink(
         private val real: DatagramBatchIo,
         private val host: ClientHost,
@@ -138,14 +138,9 @@ class CoreRecordingReplayTests {
                 }
             for (n in 0 until batch.pending) {
                 val this0 = ordinal++
-                handed +=
-                    Handed(
-                        this0,
-                        System.nanoTime(),
-                        Thread.currentThread().name,
-                        hexOf(batch.storage, batch.offsetOf(n), batch.lengthOf(n)),
-                    )
-                if (dropped.isEmpty() && this0 >= HANDSHAKE_DATAGRAMS && batch.lengthOf(n) >= DATA) {
+                val hex = hexOf(batch.storage, batch.offsetOf(n), batch.lengthOf(n))
+                handed += Handed(this0, System.nanoTime(), Thread.currentThread().name, hex)
+                if (dropped.isEmpty() && carriesPayload(hex)) {
                     dropped += this0
                     continue
                 }
@@ -583,7 +578,7 @@ class CoreRecordingReplayTests {
     fun aRunWhoseClientWasSlowToSetUpIsFollowedWholeByItsReplayTwice() =
         replayTest("aRunWhoseClientWasSlowToSetUpIsFollowedWholeByItsReplayTwice") {
             val recorded = recordAnEcho(ClientHost.SlowToSetUp)
-            val finished = recorded.client.filterIsInstance<TraceEvent.DgramOut>()[HANDSHAKE_DATAGRAMS - 1].at
+            val finished = recorded.client.filterIsInstance<TraceEvent.DgramOut>().last { carriesInitial(it.payloadHex) }.at
             val established =
                 recorded.client
                     .filterIsInstance<TraceEvent.State>()
@@ -1133,23 +1128,18 @@ class CoreRecordingReplayTests {
         }
 
     /**
-     * The client's application wrote the payload on its first stream when its first datagram carrying it left: the first
-     * after the handshake's at least [DATA] long, the one the link loses. It may lead with a Handshake probe the same turn
-     * coalesced with it.
+     * The client's application wrote the payload on its first stream when its first datagram carrying it left, the one
+     * the link loses ([carriesPayload]). It may lead with a Handshake probe the same turn coalesced with it.
      */
     private fun writeOf(recording: List<TraceEvent>): RecordingToSchedule.RecordedAction {
         val first =
             recording
                 .filterIsInstance<TraceEvent.DgramOut>()
-                .drop(HANDSHAKE_DATAGRAMS)
-                .first { it.len >= DATA }
+                .first { carriesPayload(it.payloadHex) }
         return RecordingToSchedule.RecordedAction(first.at, OurAction.Write(stream = 0, bytes = PAYLOAD, end = StreamEnd.Open))
     }
 
     private companion object {
-        /** The handshake's datagrams of the client: its Initial, then its Initial and Handshake coalesced. */
-        const val HANDSHAKE_DATAGRAMS = 2
-
         /** A datagram this long carries the payload; acknowledgements are far shorter, and the handshake's come first. */
         const val DATA = 500
         const val PAYLOAD = 600
@@ -1161,6 +1151,12 @@ class CoreRecordingReplayTests {
             offset: Int,
             length: Int,
         ): String = (offset until offset + length).joinToString("") { "%02x".format(bytes.byteAt(it)) }
+
+        /**
+         * Whether the client's datagram [hex] carries the payload: at least [DATA] long and no Initial in it. Every datagram
+         * of the client's handshake carries an Initial, however many it sent: two, or three when it sent its first again.
+         */
+        fun carriesPayload(hex: String): Boolean = hex.length / 2 >= DATA && !carriesInitial(hex)
 
         /** Whether the datagram [hex] coalesces an Initial packet: the client's do until its handshake is finished. */
         fun carriesInitial(hex: String): Boolean =
