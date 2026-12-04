@@ -951,6 +951,26 @@ class CoreRecordingReplayTests {
             )
         }
 
+    /**
+     * A kept local recording (macOS JDK 21 FFM) whose client never read the server's first flight: it sent its Initial
+     * again at 999.56 ms, so its handshake took three datagrams, and the link lost the third, which finished it. The
+     * payload left 0.6 ms later on its own, written then, not with the handshake's last datagram (local gate: "our
+     * datagram 3 [OneRtt], captured at 1.044525375s, was not sent").
+     */
+    @Test
+    fun aWriteAfterAHandshakeOfThreeDatagramsIsReplayedAfterTheHandshakesLast() =
+        replayTest("aWriteAfterAHandshakeOfThreeDatagramsIsReplayedAfterTheHandshakesLast") {
+            val client = keptRecording("handshake-flight-lost-initial-retransmitted.client.trace")
+            assertEquals(
+                3,
+                client.filterIsInstance<TraceEvent.DgramOut>().count { carriesInitial(it.payloadHex) },
+                "the recorded client sent its Initial twice, then finished the handshake",
+            )
+            assertFollowedWholeTwice(
+                scheduleOf(Recorded(client, keptRecording("handshake-flight-lost-initial-retransmitted.server.trace"), 1)),
+            )
+        }
+
     private fun keptRecording(name: String): List<TraceEvent> =
         TraceEvent.parseAll(
             assertNotNull(this::class.java.classLoader.getResource("replay-recordings/$name"), "no kept recording $name").readText(),
@@ -1141,6 +1161,13 @@ class CoreRecordingReplayTests {
             offset: Int,
             length: Int,
         ): String = (offset until offset + length).joinToString("") { "%02x".format(bytes.byteAt(it)) }
+
+        /** Whether the datagram [hex] coalesces an Initial packet: the client's do until its handshake is finished. */
+        fun carriesInitial(hex: String): Boolean =
+            packetSpans(ByteArray(hex.length / 2) { hex.substring(2 * it, 2 * it + 2).toInt(HEX).toByte() })
+                .any { it.kind == PacketKind.Initial }
+
+        const val HEX = 16
 
         /** The spare ids a core client hands its peer as its handshake completes, with the default limit of 8. */
         const val SPARE_IDS = 7
