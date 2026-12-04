@@ -41,14 +41,15 @@ fun QuicSendStream.trySend(
 ): StreamSend = trySend(bytes, Bytes, end)
 
 /**
- * Writes [source]'s remaining bytes at this buffer's position and moves only this buffer past them: by address when both
- * have one, from [source]'s heap array when it has one, else through a view of [source], which leaves [source]'s
+ * Writes [source]'s remaining bytes at this buffer's position and moves only this buffer past them: by the writer's own
+ * [RangeWriter.writeRange] when it has one, by address when both have one, from [source]'s heap array when it has one, else through a view of [source], which leaves [source]'s
  * position and limit as they were. A writer whose limit runs past its memory's [NativeMemoryAccess.nativeSize] (one that
  * counts what it cannot hold) is moved past bytes its memory cannot take without keeping them.
  */
 internal fun WriteBuffer.writeUnmoved(source: ReadBuffer) {
     val length = source.remaining()
     if (length == 0) return
+    if (this is RangeWriter) return writeRange(source, source.position(), length)
     val from = source.nativeMemoryAccess
     val to = nativeMemoryAccess
     val at = position()

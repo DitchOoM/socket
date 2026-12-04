@@ -5,10 +5,12 @@ import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.socket.quic.RangeWriter
 import com.ditchoom.socket.quic.core.observe.CallerSide
 
 /**
- * The [WriteBuffer] a caller's encoder writes one stream value through, over [links]. Positions are the value's own,
+ * The [WriteBuffer] a caller's encoder writes one stream value through, over [links]. A range of another buffer is
+ * copied in by its address, with no view of it ([writeRange]). Positions are the value's own,
  * from zero, and a seek may go back into any link, so a length patched in after the body lands in place. A primitive,
  * a byte run or a UTF-8 sequence that straddles two links is written across them byte by byte. Past [most] bytes
  * nothing more is kept, only counted, so a value too large is known by [needed] with no exception thrown. Nothing
@@ -19,7 +21,7 @@ internal class ChainWriter(
     private val most: Int,
     fresh: (Int) -> PlatformBuffer,
     release: (PlatformBuffer) -> Unit,
-) : WriteBuffer,
+) : RangeWriter,
     ValueWriter {
     val links = ChainLinks(most, fresh, release)
     private var at = 0
@@ -160,16 +162,24 @@ internal class ChainWriter(
             moved(length)
             return
         }
+        writeRange(buffer, buffer.position(), length)
+        buffer.position(buffer.limit())
+    }
+
+    /** Copies [length] bytes of [source] from its index [from] across the links, by address where there is one. */
+    override fun writeRange(
+        source: ReadBuffer,
+        from: Int,
+        length: Int,
+    ) {
         var done = 0
         while (done < length) {
             if (links.locate(at) == LinkPlacement.Counted) {
-                buffer.position(buffer.limit())
                 moved(length - done)
                 return
             }
             val piece = minOf(length - done, links.linkEnd - at)
-            copyPiece(buffer, buffer.position(), piece)
-            buffer.position(buffer.position() + piece)
+            copyPiece(source, from + done, piece)
             moved(piece)
             done += piece
         }

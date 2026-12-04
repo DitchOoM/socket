@@ -7,6 +7,7 @@ import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.managedMemoryAccess
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.socket.quic.Bytes
+import com.ditchoom.socket.quic.RangeWriter
 import com.ditchoom.socket.quic.SizedEncoder
 
 /**
@@ -129,8 +130,9 @@ internal object PushStreamHeader : SizedEncoder<Long> {
 }
 
 /**
- * Writes [length] bytes of [source] from its index [from] at this buffer's position, moving only this buffer: from
- * [source]'s heap array when it has one, by address when both have one, else through a view of [source].
+ * Writes [length] bytes of [source] from its index [from] at this buffer's position, moving only this buffer: by the
+ * writer's own [RangeWriter.writeRange] when it has one, from [source]'s heap array when it has one, by address when both
+ * have one, else through a view of [source].
  */
 internal fun WriteBuffer.writeUnmoved(
     source: ReadBuffer,
@@ -138,6 +140,7 @@ internal fun WriteBuffer.writeUnmoved(
     length: Int,
 ) {
     if (length == 0) return
+    if (this is RangeWriter) return writeRange(source, from, length)
     val heap = source.managedMemoryAccess
     if (heap != null) {
         writeBytes(heap.backingArray, heap.arrayOffset + from, length)
