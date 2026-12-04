@@ -24,6 +24,7 @@ import org.junit.Rule
 import java.net.InetSocketAddress
 import java.nio.ByteBuffer
 import java.nio.channels.DatagramChannel
+import java.util.concurrent.ConcurrentLinkedDeque
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.thread
@@ -117,11 +118,23 @@ class CoreServerCloseTests {
         }
 
     @Test
-    fun oneConnectionsPlantedFailureEndsOnlyThatConnection() =
+    fun oneConnectionsPlantedFailureEndsOnlyThatConnection() = plantedFailureEndsOnlyThatConnection(OfferOrder.AsOffered)
+
+    /** The server offers connections from its pool's lanes, so the doomed one may be offered second ([CoreServer.accept]). */
+    @Test
+    fun oneConnectionsPlantedFailureEndsOnlyThatConnectionWhicheverWasOfferedFirst() =
+        plantedFailureEndsOnlyThatConnection(OfferOrder.Reversed)
+
+    private fun plantedFailureEndsOnlyThatConnection(order: OfferOrder) =
         recordedBlocking {
             val api = PlantingApi(loadQuicheApi())
-            val accepted = ConcurrentLinkedQueue<CoreConnection>()
-            withCoreEchoServer(api = api, onAccepted = accepted::add) { server ->
+            val accepted = ConcurrentLinkedDeque<CoreConnection>()
+            val keep: (CoreConnection) -> Unit =
+                when (order) {
+                    OfferOrder.AsOffered -> accepted::addLast
+                    OfferOrder.Reversed -> accepted::addFirst
+                }
+            withCoreEchoServer(api = api, onAccepted = keep) { server ->
                 val doomed = connectCore(server.port, loops = loops)
                 val healthy = connectCore(server.port, loops = loops)
                 val doomedStream = doomed.connection.openStream()
@@ -147,6 +160,9 @@ class CoreServerCloseTests {
                 healthy.connection.close(QuicError.NoError)
             }
         }
+
+    /** The order the test keeps the server's offered connections in: as offered, or the reverse. */
+    private enum class OfferOrder { AsOffered, Reversed }
 
     /** Sends random 1200-byte datagrams at [port] as fast as the socket takes them, until stopped. */
     private class Flood(
