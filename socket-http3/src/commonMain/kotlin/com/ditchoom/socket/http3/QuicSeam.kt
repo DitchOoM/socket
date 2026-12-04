@@ -6,9 +6,8 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Decoder
+import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.codec.FrameDetector
-import com.ditchoom.buffer.flow.ByteSink
-import com.ditchoom.buffer.flow.BytesWritten
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.Resettable
 import com.ditchoom.buffer.flow.WritePolicy
@@ -32,6 +31,7 @@ import com.ditchoom.socket.quic.QuicStreamReadException
 import com.ditchoom.socket.quic.QuicStreamSide
 import com.ditchoom.socket.quic.ReadAtLeast
 import com.ditchoom.socket.quic.ScopedRead
+import com.ditchoom.socket.quic.SendEnd
 import com.ditchoom.socket.quic.StreamOpen
 import com.ditchoom.socket.quic.StreamWrite
 import kotlin.concurrent.atomics.AtomicInt
@@ -43,8 +43,7 @@ import kotlin.time.Duration
 
 /**
  * HTTP/3's view of one QUIC connection: its streams as [H3Stream]s, the pool every HTTP/3 buffer comes from, and the
- * close HTTP/3 aborts with. The pool takes its memory from the connection's own factory, so a write hands QUIC the
- * memory it reads in place.
+ * close HTTP/3 aborts with. The pool takes its memory from the connection's own factory.
  */
 internal class QuicLink(
     internal val connection: QuicConnection, // QuicSeamWebTransport.kt, the seam's second file, reaches the datagrams through it
@@ -103,8 +102,8 @@ internal enum class BlockEnding {
 
 /**
  * One QUIC stream as HTTP/3 reads and writes it, either direction of which may be absent. HTTP/3's frame and instruction
- * readers [receiveNext] and [readNextKeeping] the stream's own bytes in place; a write hands the caller's buffer to QUIC
- * in place. A read or write that does not complete raises [Http3TransportException]; every end of the receiving
+ * readers [receiveNext] and [readNextKeeping] the stream's own bytes in place; a [send] encodes its value straight into
+ * QUIC's send queue. A read or send that does not complete raises [Http3TransportException]; every end of the receiving
  * direction, a reset with the peer's code, is answered as the [ScopedRead.NoData] the stream gave.
  *
  * Each direction is left once: by its end, a finish, a reset or a stop, whichever comes first. Leaving it again is a
@@ -116,9 +115,8 @@ internal class H3Stream private constructor(
     private val receiving: Receiving,
     private val buffers: BufferFactory,
     private val readPolicy: ReadPolicy,
-    override val writePolicy: WritePolicy,
-) : ByteSink,
-    Resettable {
+    private val writePolicy: WritePolicy,
+) : Resettable {
     private val sendSide = AtomicInt(OPEN)
     private val receiveSide = AtomicInt(OPEN)
     private val handedOver = AtomicInt(OPEN)
@@ -164,8 +162,6 @@ internal class H3Stream private constructor(
             Receiving.Absent -> Unit
         }
     }
-
-    override val isOpen: Boolean get() = sendSide.load() == OPEN || receiveSide.load() == OPEN
 
     /**
      * [QuicReceiveStream.receiveNext] within [deadline], made inside [reading]: the value [decoder] made of the next frame,
@@ -269,27 +265,34 @@ internal class H3Stream private constructor(
         }
     }
 
-    override suspend fun write(
-        buffer: ReadBuffer,
-        deadline: Duration,
-    ): BytesWritten {
-        val bytes = buffer.remaining()
-        written(sender().write(buffer, policy = writePolicyFor(deadline)))
-        return BytesWritten(bytes)
-    }
-
-    /** Writes every byte of [buffer] with this direction's FIN on the last of them, and leaves the direction. */
-    suspend fun writeFullyAndShutdownSend(
-        buffer: ReadBuffer,
-        deadline: Duration = writePolicy.toDeadline(),
+    /**
+     * Encodes [value] with [encoder] straight into QUIC's send queue, all of it or none, waiting for room as the write
+     * policy allows; [value] is read in place and never moved. With [SendEnd.Finish] our FIN leaves with its last bytes
+     * and the direction is left. A send QUIC refuses raises [Http3TransportException].
+     */
+    suspend fun <T> send(
+        value: T,
+        encoder: Encoder<T>,
+        end: SendEnd = SendEnd.More,
     ) {
         val send = sender()
-        sendSide.store(LEFT)
-        written(send.writeAndFinish(buffer, writePolicyFor(deadline)))
+        when (end) {
+            SendEnd.More -> written(send.send(value, encoder, end, writePolicy))
+            SendEnd.Finish -> {
+                sendSide.store(LEFT)
+                val outcome = send.send(value, encoder, end, writePolicy)
+                when (outcome) {
+                    // Neither ends the direction: no FIN left, so it stays open, as a refused finish leaves it.
+                    StreamWrite.NotWritten.SenderBusy, is StreamWrite.NotWritten.TooLarge -> sendSide.store(OPEN)
+                    else -> Unit
+                }
+                written(outcome)
+            }
+        }
     }
 
-    /** Finishes this direction: the peer reads everything written, then the end. A finish the peer refused is moot. */
-    suspend fun shutdownSend() {
+    /** Finishes this direction: the peer reads everything sent, then the end. A finish the peer refused is moot. */
+    suspend fun finish() {
         when (sending) {
             is Sending.To -> if (sendSide.compareAndSet(OPEN, LEFT)) finished(sending.stream.finish())
             Sending.Absent -> Unit
@@ -310,8 +313,8 @@ internal class H3Stream private constructor(
     }
 
     /** Finishes the sending direction and stops a receiving one not read to its end with `H3_NO_ERROR`. */
-    override suspend fun close() {
-        shutdownSend()
+    suspend fun close() {
+        finish()
         stopReading(Http3ErrorCode.NO_ERROR)
     }
 
@@ -341,7 +344,7 @@ internal class H3Stream private constructor(
     private fun written(outcome: StreamWrite) {
         when (outcome) {
             StreamWrite.Written -> Unit
-            // The seam's contract throws for a write after this side ended the direction, as the 4.x seam did.
+            // The seam's contract throws for a send after this side ended the direction, as the 4.x seam did.
             StreamWrite.NotWritten.Finished -> throw QuicStreamClosedException(streamId.id, QuicStreamSide.Write)
             // Two writes at once on one stream are this module's own bug: thrown as the read side's ReadRefused is.
             StreamWrite.NotWritten.SenderBusy ->
@@ -361,19 +364,12 @@ internal class H3Stream private constructor(
         }
     }
 
-    // The policies a read or write names most: the configured one, handed back as it is, so no call allocates one.
+    // The policy a read names most: the configured one, handed back as it is, so no call allocates one.
     private fun readPolicyFor(deadline: Duration): ReadPolicy =
         when {
             deadline == readPolicy.toDeadline() -> readPolicy
             deadline.isInfinite() -> ReadPolicy.UntilClosed
             else -> ReadPolicy.Bounded(deadline)
-        }
-
-    private fun writePolicyFor(deadline: Duration): WritePolicy =
-        when {
-            deadline == writePolicy.toDeadline() -> writePolicy
-            deadline.isInfinite() -> WritePolicy.UntilClosed
-            else -> WritePolicy.Bounded(deadline)
         }
 
     private sealed interface Sending {

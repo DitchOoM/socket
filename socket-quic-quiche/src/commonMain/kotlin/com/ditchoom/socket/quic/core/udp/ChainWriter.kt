@@ -168,28 +168,26 @@ internal class ChainWriter(
                 return
             }
             val piece = minOf(length - done, links.linkEnd - at)
-            copyPiece(buffer, piece)
+            copyPiece(buffer, buffer.position(), piece)
+            buffer.position(buffer.position() + piece)
             moved(piece)
             done += piece
         }
     }
 
-    /** [length] bytes of [from] into the aimed link at the position, moving [from] past them. */
+    /** [length] bytes of [from] at its index [start] into the aimed link at the position; [from] is not moved. */
     private fun copyPiece(
         from: ReadBuffer,
+        start: Int,
         length: Int,
     ) {
         val chunk = links.aimed()
         val into = links.linkStart + at - links.linkBase
         NativeBytes.addressing(
             chunk,
-            at = { address -> NativeBytes.copyBufferOwned(from, length, chunk, address + into) },
-            notAddressable = {
-                val first = from.position()
-                for (i in 0 until length) chunk[into + i] = from[first + i]
-            },
+            at = { address -> NativeBytes.copyBufferOwned(from, start, length, chunk, address + into) },
+            notAddressable = { for (i in 0 until length) chunk[into + i] = from[start + i] },
         )
-        from.position(from.position() + length)
     }
 
     /**

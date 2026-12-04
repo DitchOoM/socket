@@ -2,11 +2,11 @@ package com.ditchoom.socket.http3
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.buffer.pool.BufferPool
-import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.http3.codec.Http3DataPiece
 import com.ditchoom.socket.http3.codec.Http3Frame
 import com.ditchoom.socket.http3.codec.Http3ServerRequest
 import com.ditchoom.socket.http3.codec.QpackHeaderField
+import com.ditchoom.socket.quic.SendEnd
 
 /**
  * The response side of a server [Http3ServerExchange] (RFC 9114 §4.1). Write a response either in one
@@ -16,12 +16,10 @@ import com.ditchoom.socket.http3.codec.QpackHeaderField
  */
 class Http3ServerResponse internal constructor(
     private val stream: H3Stream,
-    private val pool: BufferPool,
-    private val config: TransportConfig,
     // Encodes a field section through the server's QPACK (dynamic when capacity > 0, else static).
     private val encodeSection: suspend (List<QpackHeaderField>) -> ReadBuffer,
 ) {
-    private val streamWriter = Http3StreamWriter(pool, config)
+    private val piece = Http3DataPiece()
 
     private var headersSent = false
     private var finished = false
@@ -30,12 +28,12 @@ class Http3ServerResponse internal constructor(
     suspend fun sendHeaders(
         status: Int,
         headers: List<QpackHeaderField> = emptyList(),
-    ) = sendHeaders(status, headers, AfterHeaders.BodyFollows)
+    ) = sendHeaders(status, headers, SendEnd.More)
 
     private suspend fun sendHeaders(
         status: Int,
         headers: List<QpackHeaderField>,
-        after: AfterHeaders,
+        end: SendEnd,
     ) {
         check(!headersSent) { "response HEADERS already sent" }
         check(!finished) { "response already finished" }
@@ -46,21 +44,21 @@ class Http3ServerResponse internal constructor(
             }
         val section = encodeSection(fields)
         try {
-            when (after) {
-                AfterHeaders.BodyFollows -> writeFrame(Http3Frame.Headers(section))
-                AfterHeaders.StreamEnds -> streamWriter.writeFinalFrame(stream, Http3Frame.Headers(section))
-            }
+            Http3StreamWriter.writeFrame(stream, Http3Frame.Headers(section), end)
         } finally {
             section.freeIfNeeded()
         }
         headersSent = true
     }
 
-    /** Send one response-body DATA frame. Call [sendHeaders] first. Zero-copy; does not take ownership. */
+    /**
+     * Send [chunk]'s remaining bytes as response-body DATA frames. Call [sendHeaders] first. [chunk] is read in place
+     * and never moved; it stays the caller's.
+     */
     suspend fun writeBody(chunk: ReadBuffer) {
         check(headersSent) { "call sendHeaders before writeBody" }
         check(!finished) { "response already finished" }
-        if (chunk.remaining() > 0) writeFrame(Http3Frame.Data(chunk))
+        Http3StreamWriter.writeBody(stream, chunk, piece, SendEnd.More)
     }
 
     /** Send a trailing field section (RFC 9114 §4.1). Ends the body; no DATA may follow. */
@@ -69,24 +67,24 @@ class Http3ServerResponse internal constructor(
         check(!finished) { "response already finished" }
         val section = encodeSection(trailers)
         try {
-            writeFrame(Http3Frame.Headers(section))
+            Http3StreamWriter.writeFrame(stream, Http3Frame.Headers(section))
         } finally {
             section.freeIfNeeded()
         }
     }
 
-    /** Buffered convenience: HEADERS (`:status` + [headers]), an optional single DATA, then finish. */
+    /** Buffered convenience: HEADERS (`:status` + [headers]), the body as DATA frames when there is one, then finish. */
     suspend fun send(
         status: Int,
         headers: List<QpackHeaderField> = emptyList(),
         body: ReadBuffer? = null,
     ) {
         if (body == null || body.remaining() == 0) {
-            sendHeaders(status, headers, AfterHeaders.StreamEnds)
+            sendHeaders(status, headers, SendEnd.Finish)
         } else {
-            sendHeaders(status, headers, AfterHeaders.BodyFollows)
+            sendHeaders(status, headers, SendEnd.More)
             check(!finished) { "response already finished" }
-            streamWriter.writeFinalFrame(stream, Http3Frame.Data(body))
+            Http3StreamWriter.writeBody(stream, body, piece, SendEnd.Finish)
         }
         finished = true
     }
@@ -95,11 +93,9 @@ class Http3ServerResponse internal constructor(
     internal suspend fun finish() {
         if (finished) return
         if (!headersSent) sendHeaders(500)
-        stream.shutdownSend()
+        stream.finish()
         finished = true
     }
-
-    private suspend fun writeFrame(frame: Http3Frame) = streamWriter.writeFrame(stream, frame)
 }
 
 /** The promised request line of a server push, encoded into the PUSH_PROMISE field section. */

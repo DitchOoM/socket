@@ -5,6 +5,7 @@ import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.QuicheConn
+import com.ditchoom.socket.quic.SendEnd
 import com.ditchoom.socket.quic.StreamSendStep
 import com.ditchoom.socket.quic.StreamWrite
 import com.ditchoom.socket.quic.core.loop.LoopSet
@@ -77,7 +78,7 @@ class PublicFinWithDataTests {
                         repeat(REQUESTS) {
                             val stream = client.openStream().getOrElse { fail("not opened: $it") }
                             request.position(0)
-                            if (stream.send.writeAndFinish(request) !== StreamWrite.Written) fail("request $it was not written")
+                            if (stream.send.write(request, SendEnd.Finish) !== StreamWrite.Written) fail("request $it was not written")
                             stream.receive.readEach { }
                         }
                         val alone = offers.filter { it.fin && it.bytes == 0 }

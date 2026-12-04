@@ -80,7 +80,7 @@ class QuicImpairedHarnessTests {
                     try {
                         out.writeString(payload, Charset.UTF8)
                         out.resetForRead()
-                        send.writeAndFinish(out, WritePolicy.Bounded(60.seconds))
+                        send.write(out, SendEnd.Finish, WritePolicy.Bounded(60.seconds))
                     } finally {
                         out.freeNativeMemory()
                     }

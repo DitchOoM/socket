@@ -1,6 +1,7 @@
 package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.UnsafeMemory
 import com.ditchoom.buffer.WriteBuffer
@@ -46,7 +47,7 @@ abstract class StreamOutboxEncodeContract {
     fun theLoopReadsNothingOfAValueThatJoinsTheOpenChunkBeforeItsEncoderReturns() =
         withOutbox { outbox ->
             val before = ByteArray(FEW) { it.toByte() }
-            outbox.queue(heap(before), WriteEnd.More)
+            outbox.queue(heap(before), 0, WriteEnd.More)
             val seen = ArrayList<ByteArray>()
             val value = Interleaving(VALUE) { seen += drain(outbox) }
             assertSame(Queued.All, outbox.place(Unit, value, WriteEnd.More))
@@ -59,7 +60,7 @@ abstract class StreamOutboxEncodeContract {
     fun anEncoderThatThrowsInTheOpenChunkLeavesItAsItWas() =
         withOutbox { outbox ->
             val before = ByteArray(FEW) { it.toByte() }
-            outbox.queue(heap(before), WriteEnd.More)
+            outbox.queue(heap(before), 0, WriteEnd.More)
             val failure = IllegalStateException("the encoder's own")
             assertSame(failure, assertFailsWith<IllegalStateException> { outbox.place(Unit, Refusing(failure), WriteEnd.Finish) })
             assertSame(OutboxState.Open, outbox.stateNow())
@@ -82,7 +83,7 @@ abstract class StreamOutboxEncodeContract {
     @Test
     fun aValueIsTakenWholeWhileTheQueueIsUnderItsBoundAndRefusedOnceItIsNot() =
         withOutbox { outbox ->
-            outbox.queue(heap(ByteArray(OUTBOX_CAPACITY - FEW)), WriteEnd.More)
+            outbox.queue(heap(ByteArray(OUTBOX_CAPACITY - FEW)), 0, WriteEnd.More)
             assertSame(
                 Queued.All,
                 outbox.place(Unit, Filler(OUTBOX_CAPACITY / 2), WriteEnd.More),
@@ -157,8 +158,12 @@ abstract class StreamOutboxEncodeContract {
         ): WireSize = WireSize.BackPatch
     }
 
+    /**
+     * An outbox over unpooled native memory: a chunk is the size asked for, not a larger one another test left in the
+     * network pool, so the offsets the tests place values at are the ones they mean.
+     */
     internal fun withOutbox(body: (StreamOutbox) -> Unit) {
-        val outbox = StreamOutbox(TestOutboxHost(), QuicStreamId(0), SenderGate())
+        val outbox = StreamOutbox(TestOutboxHost(BufferFactory.Default), QuicStreamId(0), SenderGate())
         try {
             body(outbox)
         } finally {
@@ -196,9 +201,9 @@ abstract class StreamOutboxEncodeContract {
         outbox: StreamOutbox,
         left: Int,
     ): Int {
-        assertSame(Queued.All, outbox.queue(heap(ByteArray(1) { FILL }), WriteEnd.More))
+        assertSame(Queued.All, outbox.queue(heap(ByteArray(1) { FILL }), 0, WriteEnd.More))
         val more = outbox.openRoom() - left
-        if (more > 0) assertSame(Queued.All, outbox.queue(heap(ByteArray(more) { FILL }), WriteEnd.More))
+        if (more > 0) assertSame(Queued.All, outbox.queue(heap(ByteArray(more) { FILL }), 0, WriteEnd.More))
         assertEquals(left, outbox.openRoom(), "the open chunk's room")
         return 1 + maxOf(more, 0)
     }

@@ -8,6 +8,7 @@ import com.ditchoom.socket.http3.codec.VarIntCodec
 import com.ditchoom.socket.http3.codec.WebTransportWire
 import com.ditchoom.socket.quic.QuicSendStream
 import com.ditchoom.socket.quic.StreamOpen
+import com.ditchoom.socket.quic.trySend
 import kotlinx.coroutines.CancellationException
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference

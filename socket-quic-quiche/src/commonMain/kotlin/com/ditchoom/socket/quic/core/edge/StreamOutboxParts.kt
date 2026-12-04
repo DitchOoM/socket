@@ -54,23 +54,23 @@ internal sealed interface OutboxReadiness {
 internal val OUTBOX_ROOM_NOW = OutboxReadiness.Now(StreamRoom.Room)
 
 /**
- * Copies [length] bytes of [from] into [chunk] at its position, moving both past them. The sender owns [chunk]'s position
- * (the stream's one sender, by its gate), so [chunk] is its own writer-only view for a caller's heap bytes. [from]'s
- * limit is never written, and its position only once, past the bytes taken. [chunk] was checked native when made.
+ * Copies [length] bytes of [from], from its index [at] on, into [chunk] at its position, moving only [chunk] past them:
+ * [from]'s position and limit are never written. The sender owns [chunk]'s position (the stream's one sender, by its
+ * gate), so [chunk] is its own writer-only view for a caller's heap bytes. [chunk] was checked native when made.
  */
 internal fun copyInto(
     from: ReadBuffer,
+    at: Int,
     chunk: PlatformBuffer,
     length: Int,
 ) {
     val into = chunk.position()
     NativeBytes.addressing(
         chunk,
-        at = { address -> NativeBytes.copyBufferOwned(from, length, chunk, address + into) },
+        at = { address -> NativeBytes.copyBufferOwned(from, at, length, chunk, address + into) },
         notAddressable = { raise(Raised.FactoryNotNative(chunk), QuicCloseCircumstance.Ended) },
     )
     chunk.position(into + length)
-    from.position(from.position() + length)
 }
 
 /**

@@ -9,6 +9,7 @@ import com.ditchoom.socket.quic.QuicReceiveStream
 import com.ditchoom.socket.quic.QuicSendStream
 import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.ScopedRead
+import com.ditchoom.socket.quic.SendEnd
 import com.ditchoom.socket.quic.StreamOpen
 import com.ditchoom.socket.quic.StreamRoom
 import com.ditchoom.socket.quic.StreamSend
@@ -18,6 +19,7 @@ import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.readEach
+import com.ditchoom.socket.quic.trySend
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -66,10 +68,10 @@ class CoreSenderGateTests {
 
                 val other = bytes(OTHER)
                 assertSame<StreamSend>(StreamSend.NotSent.SenderBusy, send.trySend(other))
-                assertSame<StreamSend>(StreamSend.NotSent.SenderBusy, send.tryFinish(other))
+                assertSame<StreamSend>(StreamSend.NotSent.SenderBusy, send.trySend(other, SendEnd.Finish))
                 assertSame<StreamSend>(StreamSend.NotSent.SenderBusy, send.tryFinish())
                 assertSame<StreamWrite>(StreamWrite.NotWritten.SenderBusy, send.write(other))
-                assertSame<StreamWrite>(StreamWrite.NotWritten.SenderBusy, send.writeAndFinish(other))
+                assertSame<StreamWrite>(StreamWrite.NotWritten.SenderBusy, send.write(other, SendEnd.Finish))
                 assertSame<StreamWrite>(StreamWrite.NotWritten.SenderBusy, send.finish())
                 assertEquals(OTHER.size, other.remaining(), "a refused send took nothing of its buffer")
                 assertFalse(first.isCompleted, "the refusals left the waiting write alone")
@@ -91,8 +93,7 @@ class CoreSenderGateTests {
                 val client = connect(server.port)
                 val (send, _) = client.openStream().orFail()
                 val payload = payload()
-                val source = bytes(payload)
-                val (full, room) = waiting(send, source)
+                val (full, room, at) = waiting(send, payload)
                 val other = bytes(OTHER)
                 assertSame<StreamSend>(StreamSend.NotSent.SenderBusy, send.trySend(other))
                 assertSame<StreamWrite>(StreamWrite.NotWritten.SenderBusy, send.write(other))
@@ -101,7 +102,7 @@ class CoreSenderGateTests {
 
                 read.complete(Unit)
                 assertSame<StreamRoom>(StreamRoom.Room, room.await())
-                assertSame<StreamWrite>(StreamWrite.Written, send.writeAndFinish(source))
+                assertSame<StreamWrite>(StreamWrite.Written, send.write(bytes(payload.copyOfRange(at, payload.size)), SendEnd.Finish))
                 assertSameBytes(payload, withTimeout(WAIT) { received.receive() })
                 client.close()
             }
@@ -139,33 +140,37 @@ class CoreSenderGateTests {
                 val (send, _) = client.openStream().orFail()
                 assertFailsWith<CallerBufferFailed> { send.write(Throwing(bytes(OTHER))) }
                 assertFailsWith<CallerBufferFailed> { send.trySend(Throwing(bytes(OTHER))) }
-                assertSame<StreamWrite>(StreamWrite.Written, send.writeAndFinish(bytes(OTHER)))
+                assertSame<StreamWrite>(StreamWrite.Written, send.write(bytes(OTHER), SendEnd.Finish))
                 assertSameBytes(OTHER, withTimeout(WAIT) { received.receive() })
                 client.close()
             }
         }
 
     /**
-     * Sends [source] with [QuicSendStream.trySend] and waits for room, until a wait suspends: the peer's window is spent,
-     * so it waits on. Its wait runs until its first suspension; any resume of it is dispatched to this test's one thread,
-     * which runs nothing else until the test suspends, so the wait holds the sender until then.
+     * Sends [payload] in pieces with [QuicSendStream.trySend] and waits for room, until a wait suspends: the peer's window
+     * is spent, so it waits on. Its wait runs until its first suspension; any resume of it is dispatched to this test's one
+     * thread, which runs nothing else until the test suspends, so the wait holds the sender until then. Answers the wait
+     * and how far into [payload] the queue took.
      */
     private suspend fun CoroutineScope.waiting(
         send: QuicSendStream,
-        source: ReadBuffer,
-    ): Pair<StreamSend.NotSent.WindowFull, Deferred<StreamRoom>> {
-        while (true) {
-            when (val sent = send.trySend(source)) {
+        payload: ByteArray,
+    ): Triple<StreamSend.NotSent.WindowFull, Deferred<StreamRoom>, Int> {
+        var at = 0
+        while (at < payload.size) {
+            val until = minOf(at + SEND_PIECE, payload.size)
+            when (val sent = send.trySend(bytes(payload.copyOfRange(at, until)))) {
+                StreamSend.Sent -> at = until
                 is StreamSend.NotSent.WindowFull -> {
                     val room = async(start = CoroutineStart.UNDISPATCHED) { sent.awaitRoom() }
-                    if (!room.isCompleted) return sent to room
+                    if (!room.isCompleted) return Triple(sent, room, at)
                     assertSame<StreamRoom>(StreamRoom.Room, room.await())
                 }
-                StreamSend.Sent -> fail("the whole payload fit the peer's window and the queue")
                 StreamSend.NotSent.SenderBusy, is StreamSend.NotSent.Over, is StreamSend.NotSent.TooLarge ->
                     fail("the stream refused its one sender: $sent")
             }
         }
+        fail("the whole payload fit the peer's window and the queue")
     }
 
     /** The server: holds each stream unread until [read], then reads it to its end and hands its bytes to [received]. */
@@ -215,6 +220,8 @@ class CoreSenderGateTests {
         inner: ReadBuffer,
     ) : ReadBuffer by inner {
         override fun remaining(): Int = throw CallerBufferFailed()
+
+        override fun limit(): Int = throw CallerBufferFailed()
     }
 
     private class CallerBufferFailed : RuntimeException()
@@ -223,5 +230,6 @@ class CoreSenderGateTests {
         const val PAYLOAD = 4 * 1_048_576
         val OTHER = ByteArray(10) { 7 }
         val WAIT = 30.seconds
+        const val SEND_PIECE = 16_384
     }
 }

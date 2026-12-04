@@ -53,17 +53,19 @@ internal class OneBufferOutbox(
 
     override fun queue(
         bytes: ReadBuffer,
+        from: Int,
         end: WriteEnd,
     ): Queued {
         when (val open = refusal(host)) {
             is Queued.Ended -> return open
             is SendOpen.Takes -> Unit
         }
-        if (bytes.remaining() == 0) return if (end == WriteEnd.Finish) finishAsked() else Queued.All
-        val taking = synchronized(lock) { minOf(capacity - (tail - head).toInt(), bytes.remaining()) }
+        val left = bytes.limit() - from
+        if (left == 0) return if (end == WriteEnd.Finish) finishAsked() else Queued.All
+        val taking = synchronized(lock) { minOf(capacity - (tail - head).toInt(), left) }
         if (taking <= 0) return Queued.Part
-        val all = taking == bytes.remaining()
-        when (copied(bytes, taking, if (all) end else WriteEnd.More)) {
+        val all = taking == left
+        when (copied(bytes, from, taking, if (all) end else WriteEnd.More)) {
             is Memory.Gone -> return closedRefusal(host)
             is Memory.Held -> Unit
         }
@@ -113,7 +115,7 @@ internal class OneBufferOutbox(
         }
         val length = bytes.remaining()
         if (length > 0 && synchronized(lock) { tail - head >= capacity }) return Queued.Part
-        when (copied(bytes, length, end)) {
+        when (copied(bytes, bytes.position(), length, end)) {
             is Memory.Gone -> return closedRefusal(host)
             is Memory.Held -> Unit
         }
@@ -121,9 +123,10 @@ internal class OneBufferOutbox(
         return Queued.All
     }
 
-    /** Copies [length] bytes of [from] to the tail, growing the memory as needed; with [end] Finish, our FIN follows. */
+    /** Copies [length] bytes of [from] at its index [at] to the tail, growing the memory as needed; with [end] Finish, our FIN follows. */
     private fun copied(
         from: ReadBuffer,
+        at: Int,
         length: Int,
         end: WriteEnd,
     ): Memory =
@@ -132,7 +135,7 @@ internal class OneBufferOutbox(
             val into = roomFor(held.buffer, length)
             if (end == WriteEnd.Finish) state.askFinish(tail + length)
             into.position((tail - base).toInt())
-            if (length > 0) copyInto(from, into, length)
+            if (length > 0) copyInto(from, at, into, length)
             tail += length
             memory
         }
@@ -149,6 +152,8 @@ internal class OneBufferOutbox(
         memory = Memory.Held(grown)
         return grown
     }
+
+    override fun queuedEver(): Long = synchronized(lock) { tail }
 
     override fun finishAsked(): Queued.Settled {
         noteEnd(host)

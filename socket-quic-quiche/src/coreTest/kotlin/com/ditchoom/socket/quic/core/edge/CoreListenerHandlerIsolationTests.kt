@@ -11,6 +11,7 @@ import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicPeer
 import com.ditchoom.socket.quic.QuicServe
 import com.ditchoom.socket.quic.QuicStream
+import com.ditchoom.socket.quic.SendEnd
 import com.ditchoom.socket.quic.StreamWrite
 import com.ditchoom.socket.quic.connectQuicOnCore
 import com.ditchoom.socket.quic.core.testing.platformTlsConfig
@@ -73,7 +74,7 @@ class CoreListenerHandlerIsolationTests {
                                         val out = BufferFactory.network().allocate(4)
                                         out.writeInt(0x0102_0304)
                                         out.resetForRead()
-                                        assertEquals(StreamWrite.Written, send.writeAndFinish(out))
+                                        assertEquals(StreamWrite.Written, send.write(out, SendEnd.Finish))
                                         var got = 0
                                         receive.readEach { got += it.remaining() }
                                         got

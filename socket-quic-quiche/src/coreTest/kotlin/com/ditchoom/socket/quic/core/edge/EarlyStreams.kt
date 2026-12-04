@@ -7,6 +7,7 @@ import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.socket.quic.QuicReceiveStream
 import com.ditchoom.socket.quic.QuicSendStream
 import com.ditchoom.socket.quic.ScopedRead
+import com.ditchoom.socket.quic.SendEnd
 import com.ditchoom.socket.quic.StreamOpen
 import com.ditchoom.socket.quic.StreamWrite
 import com.ditchoom.socket.quic.getOrElse
@@ -26,7 +27,7 @@ internal suspend fun QuicSendStream.sendAndFinish(
     bytes: ReadBuffer,
     deadline: Duration,
 ) {
-    val written = writeAndFinish(bytes, WritePolicy.Bounded(deadline))
+    val written = write(bytes, SendEnd.Finish, WritePolicy.Bounded(deadline))
     if (written != StreamWrite.Written) throw AssertionError("stream ${id.id} was not written: $written")
 }
 

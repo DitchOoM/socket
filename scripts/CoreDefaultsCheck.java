@@ -464,6 +464,8 @@ public class CoreDefaultsCheck {
         SEAMS.put("SendChunks", "edge");
         // The same queue as the sender encodes values into it, which a model checker drives with model chunks.
         SEAMS.put("ValueChunks", "edge");
+        // What a stream's receive inbox takes from its connection, which a test drives in a forced order.
+        SEAMS.put("InboxHost", "edge");
         // A stream's send queue as the stream and its sender gate use it, and what a queue takes from its connection: a
         // second, test-only queue runs the same contract suite.
         SEAMS.put("SendOutbox", "edge");

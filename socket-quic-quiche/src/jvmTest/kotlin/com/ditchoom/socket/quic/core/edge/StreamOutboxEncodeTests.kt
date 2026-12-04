@@ -6,6 +6,7 @@ import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.managed
+import com.ditchoom.socket.quic.Bytes
 import com.ditchoom.socket.quic.core.edge.StreamOutboxEncodeContract.Companion.FEW
 import com.ditchoom.socket.quic.core.edge.StreamOutboxEncodeContract.Companion.FILL
 import com.ditchoom.socket.quic.core.edge.StreamOutboxEncodeContract.Companion.TEXT
@@ -77,6 +78,60 @@ class StreamOutboxEncodeTests : StreamOutboxEncodeContract() {
             }
         }
     }
+
+    @Test
+    fun bytesFillTheOpenChunkAndGoOnInANewOneWholeAndNeverMoved() =
+        withOutbox { outbox ->
+            val before = ByteArray(filledTo(outbox, FEW)) { FILL }
+            val bytes = ByteArray(VALUE) { it.toByte() }
+            val source = heap(bytes)
+            assertSame(Queued.All, outbox.place(source, Bytes, WriteEnd.More))
+            assertEquals(0, source.position(), "the caller's buffer did not move")
+            assertSame(Queued.All, outbox.place(source, Bytes, WriteEnd.Finish))
+            assertEquals(before.size + 2L * VALUE, (outbox.stateNow() as OutboxState.FinishAsked).at, "our FIN follows the last")
+            assertContentEquals(before + bytes + bytes, drain(outbox))
+        }
+
+    @Test
+    fun bytesFromNativeMemoryAcrossTheChunksEndArriveWholeAndNeverMoved() {
+        val payload = ByteArray(3 * FEW) { (it * 5).toByte() }
+        for (left in listOf(0, 1, FEW, payload.size, payload.size + 1)) {
+            withOutbox { outbox ->
+                val before = filledTo(outbox, left)
+                val source = BufferFactory.network().allocate(payload.size + 2)
+                source.writeBytes(byteArrayOf(9) + payload + byteArrayOf(9))
+                source.position(1)
+                source.setLimit(1 + payload.size)
+                assertSame(Queued.All, outbox.place(source, Bytes, WriteEnd.More))
+                assertEquals(1, source.position(), "the caller's buffer did not move")
+                assertEquals(1 + payload.size, source.limit())
+                assertContentEquals(payload, drain(outbox, skipping = before), "$left bytes before the chunk's end")
+            }
+        }
+    }
+
+    @Test
+    fun bytesPastTheBoundArriveWholeBetweenTheValuesAroundThem() =
+        withOutbox { outbox ->
+            outbox.place(TEXT, Framed, WriteEnd.More)
+            val bytes = ByteArray(OUTBOX_CAPACITY + 1) { (it * 3).toByte() }
+            assertSame(Queued.All, outbox.place(heap(bytes), Bytes, WriteEnd.More))
+            val first = drain(outbox)
+            assertSame(Queued.All, outbox.place(TEXT, Framed, WriteEnd.More))
+            val wire = Framed.bytesOf(TEXT)
+            assertContentEquals(wire + bytes + wire, first + drain(outbox))
+        }
+
+    @Test
+    fun bytesAreTakenWholeWhileTheQueueIsUnderItsBoundAndNoneOnceItIsNot() =
+        withOutbox { outbox ->
+            outbox.queue(heap(ByteArray(OUTBOX_CAPACITY - FEW)), 0, WriteEnd.More)
+            assertSame(Queued.All, outbox.place(heap(ByteArray(OUTBOX_CAPACITY / 2)), Bytes, WriteEnd.More))
+            val refused = heap(ByteArray(1))
+            assertSame(Queued.Part, outbox.place(refused, Bytes, WriteEnd.More), "past the bound, nothing is taken")
+            assertEquals(0, refused.position())
+            assertEquals(OUTBOX_CAPACITY - FEW + OUTBOX_CAPACITY / 2, drain(outbox).size)
+        }
 
     /** [Framed]'s [text], its length patched in after the body; between the two it runs [midway]. */
     private class Patching(

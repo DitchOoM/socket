@@ -12,14 +12,15 @@ import com.ditchoom.socket.quic.core.conn.ConnWork
 import com.ditchoom.socket.quic.core.conn.Inside
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.observe.Queue
-import com.ditchoom.socket.quic.core.sched.HandlerLane
 import com.ditchoom.socket.quic.core.sched.HandlerSite
+import com.ditchoom.socket.quic.core.sched.QueuedOnce
 import com.ditchoom.socket.quic.core.stream.Retry
 import com.ditchoom.socket.quic.core.stream.Side
 import com.ditchoom.socket.quic.core.stream.StreamTable
 import com.ditchoom.socket.quic.core.stream.Waiter
 import com.ditchoom.socket.quic.core.udp.NativeBytes
 import com.ditchoom.socket.quic.core.udp.ReadAddress
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Runnable
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
@@ -37,16 +38,15 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  * stream's own send queue makes room (a reply the queue could not take). Until the held bytes are taken, the buffer's
  * room is what the loop reads into, so a receiver that takes nothing holds the peer back.
  *
- * A stream that reads read first starts with what they kept, copied once into the buffer as bytes held for the first
- * call, and with the end they met.
+ * A stream read before starts with what those reads kept, copied once into the buffer, and with the end they met.
  *
  * The loop owns the buffer while no delivery is out, the lane while one is; the hand-offs between them order the two.
  */
 @Queue
 internal class StreamInbox(
-    private val connection: CoreConnection,
+    private val connection: InboxHost,
     private val stream: QuicStreamId,
-    private val lane: HandlerLane,
+    private val lane: CoroutineDispatcher,
     private val receiver: QuicStreamReceiver,
     private val failedCode: com.ditchoom.socket.quic.QuicAppErrorCode,
     before: InboxBefore = InboxBefore.Nothing,
@@ -71,7 +71,9 @@ internal class StreamInbox(
     /** Inside only: the reads whose kept bytes this has yet to take. */
     private var before = before
     private val deliver = Runnable { deliverOnLane() }
-    private val again = Again()
+
+    /** The read-again work, queued at most once: the lane hands it after each call and the loop when send room is made. */
+    private val again = QueuedOnce<ConnWork>(Again(), connection::handToLoop)
 
     // ---- the loop ----
 
@@ -243,7 +245,7 @@ internal class StreamInbox(
         }
         out.store(IDLE)
         // A receiver that took none waits for new bytes, which wake the parked reader, or for send room ([roomMade]).
-        if (pace.load() == InboxPace.Moving) connection.handToLoop(again)
+        if (pace.load() == InboxPace.Moving) again.hand()
     }
 
     /**
@@ -253,7 +255,7 @@ internal class StreamInbox(
     fun roomMade() {
         while (true) {
             when (val now = pace.load()) {
-                InboxPace.Stalled -> if (pace.compareAndSet(now, InboxPace.Moving)) return connection.handToLoop(again)
+                InboxPace.Stalled -> if (pace.compareAndSet(now, InboxPace.Moving)) return again.hand()
                 InboxPace.InCall -> if (pace.compareAndSet(now, InboxPace.RoomInCall)) return
                 InboxPace.Moving, InboxPace.RoomInCall -> return
             }
@@ -262,12 +264,13 @@ internal class StreamInbox(
 
     private fun letGo() {
         lent.freeIfNeeded()
-        connection.handlers.left()
+        connection.receiverLeft()
     }
 
     /** Back inside after a delivery: reads what quiche held meanwhile, since no new datagram may come to wake the reader. */
     private inner class Again : ConnWork() {
         override fun run(inside: Inside) {
+            again.running()
             if (drain(inside.streams) == Retry.Settled) inside.streams.unpark(stream, this@StreamInbox)
         }
 

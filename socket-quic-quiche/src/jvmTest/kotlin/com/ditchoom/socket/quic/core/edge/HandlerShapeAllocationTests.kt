@@ -14,6 +14,7 @@ import com.ditchoom.socket.quic.QuicStatsRead
 import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.ScopedRead
+import com.ditchoom.socket.quic.SendEnd
 import com.ditchoom.socket.quic.StreamWrite
 import com.ditchoom.socket.quic.core.conn.CallerPlace
 import com.ditchoom.socket.quic.core.conn.Conn
@@ -226,7 +227,7 @@ class HandlerShapeAllocationTests {
             val stream = connection.openStream().getOrElse { fail("not opened: $it") }
             val before = stats()
             val count = ReadCount(WARM_READS) { snapshot() }
-            if (stream.send.writeAndFinish(byteOf(DOWNLOAD)) !== StreamWrite.Written) fail("not written")
+            if (stream.send.write(byteOf(DOWNLOAD), SendEnd.Finish) !== StreamWrite.Written) fail("not written")
             when (shape) {
                 is Shape.Suspend -> stream.receive.readEach { count.onData(it) }
                 is Shape.Registered -> register(stream, count).awaitEnd()
@@ -248,7 +249,7 @@ class HandlerShapeAllocationTests {
             payload.position(0)
             when (shape) {
                 is Shape.Suspend -> {
-                    if (stream.send.writeAndFinish(payload) !== StreamWrite.Written) fail("not written")
+                    if (stream.send.write(payload, SendEnd.Finish) !== StreamWrite.Written) fail("not written")
                     var got = 0
                     while (true) {
                         got +=
@@ -260,7 +261,7 @@ class HandlerShapeAllocationTests {
                 }
                 is Shape.Registered -> {
                     val reader = register(stream, EchoCount(Int.MAX_VALUE, signal))
-                    if (stream.send.writeAndFinish(payload) !== StreamWrite.Written) fail("not written")
+                    if (stream.send.write(payload, SendEnd.Finish) !== StreamWrite.Written) fail("not written")
                     reader.awaitEnd()
                 }
             }
@@ -615,7 +616,7 @@ class HandlerShapeAllocationTests {
             suspend fun one() {
                 val s = connection.openStream().getOrElse { fail("not opened: $it") }
                 payload.position(0)
-                s.send.writeAndFinish(payload)
+                s.send.write(payload, SendEnd.Finish)
                 while (true) s.receive.read { it.remaining() }.getOrElse { return }
             }
             repeat(NEW_WARM_UP) { one() }

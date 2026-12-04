@@ -20,6 +20,7 @@ import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicPeer
 import com.ditchoom.socket.quic.QuicServe
 import com.ditchoom.socket.quic.QuicStream
+import com.ditchoom.socket.quic.SendEnd
 import com.ditchoom.socket.quic.StreamWrite
 import com.ditchoom.socket.quic.connectQuicOnCore
 import com.ditchoom.socket.quic.core.testing.platformTlsConfig
@@ -138,7 +139,7 @@ class CoreConnectionEndContractTests {
                                 connection.handleStreams { incoming ->
                                     val stream = incoming as QuicStream
                                     stream.receive.readEach { }
-                                    stream.send.writeAndFinish(text(REPLY))
+                                    stream.send.write(text(REPLY), SendEnd.Finish)
                                     replied.complete(Unit)
                                 }
                             }
@@ -149,7 +150,7 @@ class CoreConnectionEndContractTests {
                 val connect =
                     connectBlock(listener.port, patient) { connection ->
                         val stream = connection.openStream().getOrElse { throw AssertionError("no stream: $it") }
-                        assertIs<StreamWrite.Written>(stream.send.writeAndFinish(text(REQUEST)))
+                        assertIs<StreamWrite.Written>(stream.send.write(text(REQUEST), SendEnd.Finish))
                         withTimeout(CLOSE_BOUND) { connection.awaitEnd() }
                     }
                 assertEquals<QuicConnectionEnd>(

@@ -8,6 +8,7 @@ import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.socket.quic.Bytes
 import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.StreamSend
 import com.ditchoom.socket.quic.core.observe.Queue
@@ -16,7 +17,8 @@ import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /**
- * A [SendOutbox] of chunks of pool memory in order. Copied bytes join the queue's own chunk while it is the last, else a new one; a value is encoded in place, into
+ * A [SendOutbox] of chunks of pool memory in order. Copied bytes, read in place from the caller's buffer, join the
+ * queue's own chunk while it is the last, else a new one; a value is encoded in place, into
  * that chunk when it fits, else into a fresh one ([ValueChunks.encodeIn]). The loop hands quiche each chunk's
  * bytes in place, in order, then our FIN when it was asked for, and returns every chunk to the pool once quiche took it.
  * The sender owns the tail, the loop the head. Bounded: past [OUTBOX_CAPACITY] queued bytes or [SEND_SLOTS] chunks, a
@@ -60,50 +62,54 @@ internal class StreamOutbox(
      */
     override fun queue(
         bytes: ReadBuffer,
+        from: Int,
         end: WriteEnd,
     ): Queued {
         when (val open = refusal(host)) {
             is Queued.Ended -> return open
             is SendOpen.Takes -> Unit
         }
-        if (bytes.remaining() == 0) return if (end == WriteEnd.Finish) finishAsked() else Queued.All
+        val left = bytes.limit() - from
+        if (left == 0) return if (end == WriteEnd.Finish) finishAsked() else Queued.All
         when (enter(SENDER)) {
             GateEntry.In -> Unit
             GateEntry.Closed -> return closedRefusal(host)
         }
-        val before = bytes.remaining()
+        val before = tailCount()
         val sent =
             try {
-                copyIn(bytes, end)
+                copyIn(bytes, from, left, end)
             } finally {
                 leaveFreeing(SENDER)
             }
-        if (bytes.remaining() != before) schedule()
+        if (tailCount() != before) schedule()
         return sent
     }
 
-    /** Inside the gate: copies what the queue has room for, into the open chunk first, then a new one. */
+    /** Inside the gate: copies what the queue has room for of the [left] bytes at [from], into the open chunk first, then a new one. */
     private fun copyIn(
         bytes: ReadBuffer,
+        from: Int,
+        left: Int,
         end: WriteEnd,
     ): Queued {
         val joining = openRoom()
         val fits = OUTBOX_CAPACITY - queued()
         val reach = if (slotsFree() > 0) fits else minOf(fits, joining)
-        val taking = minOf(reach, bytes.remaining())
+        val taking = minOf(reach, left)
         if (taking <= 0) return Queued.Part
-        val all = taking == bytes.remaining()
+        val all = taking == left
         if (all && end == WriteEnd.Finish) state.compareAndSet(OutboxState.Open, OutboxState.FinishAsked(tailCount() + taking))
         val joined = minOf(joining, taking)
         if (joined > 0) {
-            copyInto(bytes, openChunk(), joined)
+            copyInto(bytes, from, openChunk(), joined)
             extend(joined)
         }
         val rest = taking - joined
         if (rest > 0) {
             val chunk = host.bufferFactory.allocate(maxOf(rest, OUTBOX_COPY_CHUNK))
             nativeOrFreed(chunk)
-            copyInto(bytes, chunk, rest)
+            copyInto(bytes, from + joined, chunk, rest)
             publish(chunk, rest, ChunkKind.Copies)
         }
         return if (all) Queued.All else Queued.Part
@@ -114,6 +120,7 @@ internal class StreamOutbox(
         encoder: Encoder<T>,
         end: WriteEnd,
     ): Placed {
+        if (encoder === Bytes && value is ReadBuffer) return placeBytes(value, end)
         val stated = encoder.wireSize(value, EncodeContext.Empty)
         when (stated) {
             is WireSize.Exact -> if (stated.bytes > VALUE_MAX_BYTES) return Placed.TooLarge(stated.bytes)
@@ -130,6 +137,36 @@ internal class StreamOutbox(
         val placed =
             try {
                 if (queued() >= OUTBOX_CAPACITY) Queued.Part else encodeIn(value, encoder, end, stated)
+            } finally {
+                leaveFreeing(SENDER)
+            }
+        if (placed === Queued.All) schedule()
+        return placed
+    }
+
+    /**
+     * [place] of raw bytes, [Bytes]: all or none, taken whole while the queue is under its bound as a value is, but copied
+     * by address with no writer, so a send that joins allocates nothing. Bytes need not lie in one piece of memory, so
+     * they fill the open chunk and go on in a new one; past [OUTBOX_CAPACITY] they get a chunk of their own.
+     */
+    private fun placeBytes(
+        bytes: ReadBuffer,
+        end: WriteEnd,
+    ): Placed {
+        val length = bytes.remaining()
+        if (length > VALUE_MAX_BYTES) return Placed.TooLarge(length)
+        when (val open = refusal(host)) {
+            is Queued.Ended -> return open
+            is SendOpen.Takes -> Unit
+        }
+        if (length == 0) return if (end == WriteEnd.Finish) finishAsked() else Queued.All
+        when (enter(SENDER)) {
+            GateEntry.In -> Unit
+            GateEntry.Closed -> return closedRefusal(host)
+        }
+        val placed =
+            try {
+                copyWhole(bytes, length, { fresh(it) }) { at -> if (end == WriteEnd.Finish) asksFinAt(at) }
             } finally {
                 leaveFreeing(SENDER)
             }
@@ -156,8 +193,7 @@ internal class StreamOutbox(
         )}, sender ${reportOf(gate.now())}, feed ${feedNow()}; " +
             counts() + " (gate bits: 1 sender in, 2 loop in, 4 closed, 8 freed, 16 feed scheduled)"
 
-    /** Test seam: the count the next queued byte gets. */
-    internal fun queuedEver(): Long = tailCount()
+    override fun queuedEver(): Long = tailCount()
 
     override fun ready(wants: OutboxWants): OutboxReadiness =
         readiness(

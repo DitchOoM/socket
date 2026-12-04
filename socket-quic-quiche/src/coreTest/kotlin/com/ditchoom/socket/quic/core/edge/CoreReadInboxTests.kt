@@ -11,6 +11,7 @@ import com.ditchoom.socket.quic.QuicStreamReadError
 import com.ditchoom.socket.quic.QuicStreamReadException
 import com.ditchoom.socket.quic.QuicStreamReceiver
 import com.ditchoom.socket.quic.ScopedRead
+import com.ditchoom.socket.quic.SendEnd
 import com.ditchoom.socket.quic.StreamReceive
 import com.ditchoom.socket.quic.StreamWrite
 import com.ditchoom.socket.quic.core.loop.LoopSet
@@ -160,7 +161,7 @@ class CoreReadInboxTests {
             }) { server ->
                 val client = connect(server.port)
                 val (send, receive) = client.openStream().orFail()
-                assertIs<StreamWrite.Written>(send.writeAndFinish(bytes(message(0))))
+                assertIs<StreamWrite.Written>(send.write(bytes(message(0)), SendEnd.Finish))
                 assertContentEquals(message(0), readExactly(receive, MESSAGE))
                 repeat(
                     3,

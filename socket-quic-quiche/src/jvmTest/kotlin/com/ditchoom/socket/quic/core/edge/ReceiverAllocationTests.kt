@@ -9,6 +9,7 @@ import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.QuicStreamReceiver
 import com.ditchoom.socket.quic.ScopedRead
+import com.ditchoom.socket.quic.SendEnd
 import com.ditchoom.socket.quic.StreamReceive
 import com.ditchoom.socket.quic.StreamSend
 import com.ditchoom.socket.quic.StreamWrite
@@ -21,6 +22,7 @@ import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.read
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
+import com.ditchoom.socket.quic.trySend
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeout
@@ -71,7 +73,7 @@ class ReceiverAllocationTests {
             val stream = connection.openStream().getOrElse { fail("not opened: $it") }
             val count = Counting(WARM_READS)
             assertSame(StreamReceive.Receiving, stream.receive.receive(count))
-            if (stream.send.writeAndFinish(byteOf(DOWNLOAD)) !== StreamWrite.Written) fail("the request was not written")
+            if (stream.send.write(byteOf(DOWNLOAD), SendEnd.Finish) !== StreamWrite.Written) fail("the request was not written")
             withTimeout(WAIT_SECONDS.seconds) { count.end.await() }
             assertTrue(count.bytes == CHUNK.toLong() * CHUNKS, "every byte arrived: ${count.bytes}")
             val row = count.from.per(count.calls - WARM_READS)

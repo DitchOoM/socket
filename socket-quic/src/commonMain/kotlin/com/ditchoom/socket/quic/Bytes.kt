@@ -32,10 +32,14 @@ object Bytes : Encoder<ReadBuffer> {
     ): Int = value.remaining()
 }
 
-/** Queues all of [bytes] or none, and returns at once: [QuicSendStream.trySend] of [bytes] with [Bytes]. */
+/**
+ * Queues all of [bytes] or none, and returns at once: [QuicSendStream.trySend] of [bytes] with [Bytes]. [bytes] are read
+ * in place and never moved. Past the bytes one value may take it is [StreamSend.NotSent.TooLarge]: [QuicSendStream.write]
+ * takes any length, in pieces.
+ */
 fun QuicSendStream.trySend(
     bytes: ReadBuffer,
-    end: SendEnd,
+    end: SendEnd = SendEnd.More,
 ): StreamSend = trySend(bytes, Bytes, end)
 
 /**

@@ -51,7 +51,7 @@ class AndroidHeapCopyTests {
         for (length in LENGTHS) {
             for (i in 0 until MEMORY step 4) memory.putInt(i, 0)
             memory.owner.position(TO_OFFSET)
-            NativeBytes.copyBufferOwned(source, length, memory.owner, memory.address + TO_OFFSET)
+            NativeBytes.copyBufferOwned(source, source.position(), length, memory.owner, memory.address + TO_OFFSET)
             assertEquals(FROM, source.position(), "the caller's position")
             assertEquals(source.capacity, source.limit(), "the caller's limit")
             for (i in 0 until length) {
@@ -71,7 +71,7 @@ class AndroidHeapCopyTests {
         for (length in LENGTHS) {
             val copy = {
                 owner.position(TO_OFFSET)
-                NativeBytes.copyBufferOwned(source, length, owner, memory.address + TO_OFFSET)
+                NativeBytes.copyBufferOwned(source, source.position(), length, owner, memory.address + TO_OFFSET)
             }
             repeat(WARM_UP) { copy() }
             val rounds = LongArray(MEASURED_ROUNDS) { counted { repeat(COPIES) { copy() } } }

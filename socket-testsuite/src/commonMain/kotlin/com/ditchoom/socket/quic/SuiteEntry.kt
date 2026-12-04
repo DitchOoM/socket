@@ -92,8 +92,8 @@ internal suspend fun QuicSendStream.writeText(
     val out = nativeText(text)
     return try {
         when (finish) {
-            Finish.No -> write(out, policy = policy)
-            Finish.Yes -> writeAndFinish(out, policy)
+            Finish.No -> write(out, SendEnd.More, policy)
+            Finish.Yes -> write(out, SendEnd.Finish, policy)
         }
     } finally {
         out.freeIfNeeded()

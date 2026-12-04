@@ -32,14 +32,18 @@ internal interface SendOutbox : RoomSource {
     fun report(): String
 
     /**
-     * Copies what fits of [bytes] into the queue's own memory, moving their position past the bytes taken and never
-     * writing their limit: the one place a caller's bytes are copied in. With [WriteEnd.Finish] and all of them taken,
-     * our FIN follows them.
+     * Copies what fits of [bytes] from their index [from] to their limit into the queue's own memory: the one place a
+     * caller's bytes are copied in. [bytes] are read in place and never moved; [queuedEver] tells how many were taken.
+     * With [WriteEnd.Finish] and all of them taken, our FIN follows them.
      */
     fun queue(
         bytes: ReadBuffer,
+        from: Int,
         end: WriteEnd,
     ): Queued
+
+    /** The count the next queued byte gets: moved only by the sender, so the sender reads what its queueing took. */
+    fun queuedEver(): Long
 
     /**
      * Places [value], as [encoder] writes it, all or none: [Queued.All] when queued, with our FIN after it on

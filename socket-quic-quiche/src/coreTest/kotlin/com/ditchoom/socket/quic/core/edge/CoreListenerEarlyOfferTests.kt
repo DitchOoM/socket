@@ -20,6 +20,7 @@ import com.ditchoom.socket.quic.QuicSessionTicketState
 import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.QuicStreamOrigin
 import com.ditchoom.socket.quic.ScopedReadResult
+import com.ditchoom.socket.quic.SendEnd
 import com.ditchoom.socket.quic.core.conn.MismatchResponse
 import com.ditchoom.socket.quic.core.demux.loopbackV4
 import com.ditchoom.socket.quic.core.loop.LoopSet
@@ -79,7 +80,7 @@ class CoreListenerEarlyOfferTests {
                                 val payload = StringBuilder()
                                 receive.readEach { payload.append(it.readString(it.remaining(), Charset.UTF8)) }
                                 handled.send(receive.origin)
-                                send.writeAndFinish(text("ack:$payload"))
+                                send.write(text("ack:$payload"), SendEnd.Finish)
                             }
                         }
                     }
