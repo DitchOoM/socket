@@ -105,15 +105,16 @@ class EncoderRefused : IllegalStateException()
 enum class LoopReach { Answered, OnePast }
 
 /**
- * [ValueChunks.encodeIn] against the loop: one sender encodes values in place (joining the open chunk, rolling back when
- * a value outgrows it and encoding it again into a fresh chunk, a value past two bytes into its own chunk, an encoder
- * that throws) while the loop hands quiche what waits and may close the queue. The audit, after everything ran, the loop
+ * [ValueChunks.encodeIn] against the loop, by either [ValuePlacing]: one sender encodes values in place (joining the open
+ * chunk; a value that outgrows it rolled back and encoded again into a fresh chunk, past two bytes its own, or going on
+ * into fresh chunks published when the encoder returns; an encoder that throws) while the loop hands quiche what waits and may close the queue. The audit, after everything ran, the loop
  * took what was left and the queue closed: quiche was handed exactly the bytes of the values placed, in order, read from
  * the chunks' memory, all of them unless the queue was closed first; every chunk made went back exactly once, and nobody
  * touched a chunk after it went back.
  */
-abstract class SendChunksEncodeModel(
+abstract class SendChunksEncodeModel internal constructor(
     private val reach: LoopReach,
+    private val placing: ValuePlacing,
 ) {
     private val ids = AtomicInteger()
     private val contents = AtomicInteger()
@@ -124,7 +125,7 @@ abstract class SendChunksEncodeModel(
     private val shutDown = AtomicInteger()
     private val q = Cells()
 
-    private inner class Cells : ValueChunks() {
+    private inner class Cells : ValueChunks(placing) {
         override val ownChunkPast: Int get() = OWN_PAST
 
         override fun free(chunk: PlatformBuffer) {
@@ -147,7 +148,7 @@ abstract class SendChunksEncodeModel(
     @Operation(nonParallelGroup = "sender")
     fun two() = place(2, stated = true, failing = false)
 
-    /** Three bytes, their size found by encoding: rolled back out of the open chunk, then encoded into a chunk of their own. */
+    /** Three bytes, their size found by encoding: past a chunk, so rolled back into a chunk of their own, or spanning two. */
     @Operation(nonParallelGroup = "sender")
     fun own() = place(3, stated = false, failing = false)
 
@@ -253,7 +254,7 @@ abstract class SendChunksEncodeModel(
     }
 }
 
-class SendChunksEncodeLincheckTest : SendChunksEncodeModel(LoopReach.Answered) {
+class SendChunksEncodeLincheckTest : SendChunksEncodeModel(LoopReach.Answered, ValuePlacing.Rollback) {
     @Test
     fun theLoopHandsExactlyThePlacedValuesAndEveryChunkGoesBackOnce() {
         options().check(this::class)
@@ -261,7 +262,22 @@ class SendChunksEncodeLincheckTest : SendChunksEncodeModel(LoopReach.Answered) {
 }
 
 /** The control: a loop that reads one byte past what the queue answered, into a value still being encoded. The model must catch it. */
-class SendChunksEncodeReadingPastLincheckTest : SendChunksEncodeModel(LoopReach.OnePast) {
+class SendChunksEncodeReadingPastLincheckTest : SendChunksEncodeModel(LoopReach.OnePast, ValuePlacing.Rollback) {
+    @Test
+    fun theModelCatchesALoopReadingPastTheCountedBytes() {
+        assertFailsWith<LincheckAssertionError> { options().check(this::class) }
+    }
+}
+
+class SendChunksContinueLincheckTest : SendChunksEncodeModel(LoopReach.Answered, ValuePlacing.Continue) {
+    @Test
+    fun theLoopHandsExactlyThePlacedValuesAndEveryChunkGoesBackOnce() {
+        options().check(this::class)
+    }
+}
+
+/** The control for [ValuePlacing.Continue]: a loop reading one byte past what the queue answered is caught. */
+class SendChunksContinueReadingPastLincheckTest : SendChunksEncodeModel(LoopReach.OnePast, ValuePlacing.Continue) {
     @Test
     fun theModelCatchesALoopReadingPastTheCountedBytes() {
         assertFailsWith<LincheckAssertionError> { options().check(this::class) }

@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalAtomicApi::class)
+
 package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.PlatformBuffer
@@ -6,8 +8,22 @@ import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.socket.quic.core.observe.Queue
 import com.ditchoom.socket.quic.core.stream.WriteEnd
+import com.ditchoom.socket.quic.core.udp.ChainStart
+import com.ditchoom.socket.quic.core.udp.ChainWriter
 import com.ditchoom.socket.quic.core.udp.PastEndWriter
 import com.ditchoom.socket.quic.core.udp.ValueWriter
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
+
+/**
+ * How a stream value that outgrows the open chunk is placed: [Rollback] encodes it again into a fresh chunk of the size
+ * it needs; [Continue] goes on into fresh pool chunks and publishes the value's chunks together when its encoder returns.
+ * Two schemes only while they are measured against each other; the one that loses is deleted with this switch.
+ */
+internal enum class ValuePlacing { Rollback, Continue }
+
+/** The scheme each new stream's queue uses, read once when the queue is made. Set by the measurement only. */
+internal val valuePlacing = AtomicReference(ValuePlacing.Rollback)
 
 /** Whether bytes may still join a chunk: the queue's own chunk, a buffer handed over whole, or one value's own chunk. */
 internal enum class ChunkKind { Copies, HandedOver, Own }
@@ -18,7 +34,9 @@ internal enum class ChunkKind { Copies, HandedOver, Own }
  * encoded or rolled back.
  */
 @Queue
-internal abstract class ValueChunks : SendChunks() {
+internal abstract class ValueChunks(
+    private val placing: ValuePlacing = valuePlacing.load(),
+) : SendChunks() {
     /** The bytes past which a value gets a chunk of its own. */
     protected open val ownChunkPast: Int get() = OUTBOX_CAPACITY
 
@@ -38,6 +56,17 @@ internal abstract class ValueChunks : SendChunks() {
      * [Placed.TooLarge] past [VALUE_MAX_BYTES]. What [encoder] throws leaves the queue as it was and is rethrown unchanged.
      */
     fun <T> encodeIn(
+        value: T,
+        encoder: Encoder<T>,
+        end: WriteEnd,
+        stated: WireSize,
+    ): Placed =
+        when (placing) {
+            ValuePlacing.Rollback -> rolledBackIn(value, encoder, end, stated)
+            ValuePlacing.Continue -> continuedIn(value, encoder, end, stated)
+        }
+
+    private fun <T> rolledBackIn(
         value: T,
         encoder: Encoder<T>,
         end: WriteEnd,
@@ -88,7 +117,7 @@ internal abstract class ValueChunks : SendChunks() {
     ): PastEndWriter =
         when (val made = writer) {
             is PastEndWriter -> made.also { it.aim(into, start, room) }
-            is ValueWriter.Unmade -> PastEndWriter(into, room).also { it.aim(into, start, room) }.also { writer = it }
+            is ValueWriter.Unmade, is ChainWriter -> PastEndWriter(into, room).also { it.aim(into, start, room) }.also { writer = it }
         }
 
     /** Queues a value of [length] bytes encoded from the start of [chunk]: its own chunk when past [ownChunkPast]. */
@@ -111,5 +140,72 @@ internal abstract class ValueChunks : SendChunks() {
             publish(chunk, length, ChunkKind.Copies)
         }
         return Queued.All
+    }
+
+    /**
+     * [ValuePlacing.Continue]: the value is encoded into the rest of the open chunk, then into fresh pool chunks as it fills, each
+     * written once. Its chunks are published together when the encoder returned, so a length patched into an earlier
+     * chunk lands before the loop can read it, and what the encoder throws drops them. [Queued.Part] when its chunks
+     * need more slots than are free.
+     */
+    private fun <T> continuedIn(
+        value: T,
+        encoder: Encoder<T>,
+        end: WriteEnd,
+        stated: WireSize,
+    ): Placed {
+        val context = EncodeContext.Empty
+        val hint =
+            when (stated) {
+                is WireSize.Exact -> stated.bytes
+                is WireSize.BackPatch -> encoder.sizeHint(value, context).coerceIn(1, VALUE_MAX_BYTES)
+            }
+        val open = openRoom()
+        val outgrows = open == 0 || (stated is WireSize.Exact && stated.bytes > open)
+        if (outgrows && slotsFree() == 0) return Queued.Part
+        val chain = chain()
+        if (open > 0) chain.beginIn(openChunk(), openChunk().position(), open, hint) else chain.beginFresh(hint)
+        freedIfThrown({ chain.abandon() }) { encoder.encode(chain, value, context) }
+        val needed = chain.needed()
+        if (needed > VALUE_MAX_BYTES) {
+            chain.abandon()
+            return Placed.TooLarge(needed)
+        }
+        if (chain.freshHolding(needed) > slotsFree()) {
+            chain.abandon()
+            return Queued.Part
+        }
+        if (end == WriteEnd.Finish) asksFinAt(tailCount() + needed)
+        for (link in 0 until chain.links()) {
+            val chunk = chain.chunkOf(link)
+            val bytes = chain.bytesIn(link, needed)
+            when {
+                link == 0 && chain.startedIn() == ChainStart.InOpen -> {
+                    chunk.position(chain.startOf(0) + bytes)
+                    if (bytes > 0) extend(bytes)
+                }
+                bytes == 0 -> free(chunk)
+                else -> {
+                    chunk.position(bytes)
+                    publish(chunk, bytes, ChunkKind.Copies)
+                }
+            }
+        }
+        chain.handedOn()
+        return Queued.All
+    }
+
+    /** The sender's chain writer, made for its first value. */
+    private fun chain(): ChainWriter =
+        when (val made = writer) {
+            is ChainWriter -> made
+            is ValueWriter.Unmade, is PastEndWriter -> Links().also { writer = it }
+        }
+
+    /** A chain over this queue's pool. */
+    private inner class Links : ChainWriter(VALUE_MAX_BYTES) {
+        override fun fresh(size: Int): PlatformBuffer = this@ValueChunks.fresh(size)
+
+        override fun release(chunk: PlatformBuffer) = free(chunk)
     }
 }
