@@ -39,7 +39,9 @@ if stat -c %Y / > /dev/null 2>&1; then mtime() { stat -c %Y "$1"; }; else mtime(
 # <pid> and every process below it. Gradle's single-use daemon leaves the lane's process group
 # (setsid), so a group kill alone would orphan it and its test workers; the parent links still hold.
 tree_pids() {
-  ps -A -o pid= -o ppid= | awk -v root="$1" '{ parent[$1] = $2 } END {
+  # Also, where ps has `sid` (Linux), what stayed in the lane's session after its parent died: the
+  # emulator and the runner's logcat pipe outlived a failed Android lane that way.
+  { ps -A -o pid= -o ppid= -o sid= 2>/dev/null || ps -A -o pid= -o ppid=; } | awk -v root="$1" '{ parent[$1] = $2; if ($3 == root) want[$1] = 1 } END {
     want[root] = 1; changed = 1
     while (changed) { changed = 0; for (p in parent) if (!(p in want) && (parent[p] in want)) { want[p] = 1; changed = 1 } }
     for (p in want) print p }'
@@ -179,6 +181,7 @@ run_lanes() {
       if ! kill -0 "${pid[$lane]}" 2>/dev/null; then
         wait "${pid[$lane]}" && status=pass || status=fail
         done_[$lane]=$status
+        kill_tree "${pid[$lane]}" # what the lane left behind in its session
         finish_lane "$root" "$out" "$lane" "$status" "${start[$lane]}"
         continue
       fi
