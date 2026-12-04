@@ -22,9 +22,6 @@ import java.lang.foreign.SymbolLookup
  */
 fun loadQuicheApi(): QuicheApi = ffmQuicheApi
 
-/** The caller-entropy binding of the backend [loadQuicheApi] returns. Deterministic simulation only. */
-internal fun loadQuicheRandomPin(): QuicheRandomPin = ffmBackend.randomPin
-
 /**
  * Process-wide singleton. `loadQuicheApi()` is called per connection/server; loading per call
  * mapped a fresh ~5 MB libquiche copy each time AND made every copy GC-unloadable via its
@@ -34,7 +31,7 @@ internal fun loadQuicheRandomPin(): QuicheRandomPin = ffmBackend.randomPin
  */
 private val ffmQuicheApi: QuicheApi by lazy { maybeGuardRecvInfo(ffmBackend) }
 
-/** The bare backend under [ffmQuicheApi]'s guard — what [loadQuicheRandomPin] binds. */
+/** The bare backend under [ffmQuicheApi]'s guard. */
 private val ffmBackend: FfmQuicheApi by lazy { loadFfmBackend() }
 
 private fun loadFfmBackend(): FfmQuicheApi =
@@ -85,7 +82,7 @@ internal fun openFfmQuicheLibrary(): SymbolLookup {
 
 private fun extractToTemp(resourcePath: String): String {
     val ext = resourcePath.substringAfterLast('.')
-    return extractFfmNative(resourcePath, "libquiche.$ext")
+    return extractFfmNative(resourcePath, "lib${QuicheNativeNames.engine()}.$ext")
 }
 
 /**
@@ -136,10 +133,10 @@ private fun quicheFfmResourceCandidates(): List<String> {
     val dir = "META-INF/native/$os-$arch"
     return if (os == "windows") {
         // Windows ships only the self-contained quiche_jni.dll (no separate quiche.dll).
-        listOf("$dir/quiche_jni.dll")
+        listOf("$dir/${QuicheNativeNames.shim()}.dll")
     } else {
         val ext = if (os == "macos") "dylib" else "so"
-        listOf("$dir/libquiche.$ext")
+        listOf("$dir/lib${QuicheNativeNames.engine()}.$ext")
     }
 }
 
@@ -151,5 +148,6 @@ internal fun extractedJniShim(): String {
     loadQuicheApi()
     val base = quicheFfmResourceCandidates().first()
     val ext = base.substringAfterLast('.')
-    return extractFfmNative(base.substringBeforeLast('/') + "/libquiche_jni.$ext", "libquiche_jni.$ext")
+    val shim = "lib${QuicheNativeNames.shim()}.$ext"
+    return extractFfmNative(base.substringBeforeLast('/') + "/$shim", shim)
 }

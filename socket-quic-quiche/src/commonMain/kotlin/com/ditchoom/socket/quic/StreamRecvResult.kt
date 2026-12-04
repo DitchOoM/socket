@@ -11,7 +11,7 @@ package com.ditchoom.socket.quic
  */
 sealed interface StreamRecvResult {
     /** Data was received. [bytesRead] bytes are in the caller's buffer. [fin] indicates stream end. */
-    class Data(
+    data class Data(
         val bytesRead: Int,
         val fin: Boolean,
     ) : StreamRecvResult
@@ -20,7 +20,7 @@ sealed interface StreamRecvResult {
     data object Done : StreamRecvResult
 
     /** Stream error (reset, etc.). [code] is the quiche error code. */
-    class Error(
+    data class Error(
         val code: Int,
     ) : StreamRecvResult
 
@@ -28,7 +28,7 @@ sealed interface StreamRecvResult {
      * The peer aborted the stream with RESET_STREAM (quiche STREAM_RESET, -16).
      * [applicationErrorCode] is the peer's code from `out_error_code`.
      */
-    class Reset(
+    data class Reset(
         val applicationErrorCode: QuicAppErrorCode,
     ) : StreamRecvResult
 

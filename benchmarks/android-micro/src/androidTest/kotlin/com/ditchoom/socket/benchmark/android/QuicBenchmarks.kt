@@ -4,9 +4,9 @@ import androidx.benchmark.junit4.BenchmarkRule
 import androidx.benchmark.junit4.measureRepeated
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.socket.quic.QuicByteStream
+import com.ditchoom.socket.quic.QuicStream
+import com.ditchoom.socket.quic.getOrElse
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -54,15 +54,12 @@ class QuicBenchmarks {
         try {
             benchmarkRule.measureRepeated {
                 runBlocking {
-                    val stream = loopback.client.openStream()
-                    try {
-                        request.position(0)
-                        stream.writeFully(request, IO_TIMEOUT)
-                        stream.shutdownSend()
-                        stream.readToEnd()
-                    } finally {
-                        stream.close()
-                    }
+                    loopback.client
+                        .openStream { (send, receive) ->
+                            request.position(0)
+                            send.writeAndFinishBounded(request)
+                            receive.readToEnd()
+                        }.getOrElse { error("no stream was opened: $it") }
                 }
             }
         } finally {
@@ -77,18 +74,16 @@ class QuicBenchmarks {
         try {
             benchmarkRule.measureRepeated {
                 runBlocking {
-                    val stream = loopback.client.openStream()
-                    try {
-                        repeat(1024 * 1024 / CHUNK) {
-                            chunk.position(0)
-                            chunk.setLimit(CHUNK)
-                            stream.writeFully(chunk, IO_TIMEOUT)
-                        }
-                        stream.shutdownSend()
-                        stream.readToEnd()
-                    } finally {
-                        stream.close()
-                    }
+                    loopback.client
+                        .openStream { (send, receive) ->
+                            repeat(1024 * 1024 / CHUNK) {
+                                chunk.position(0)
+                                chunk.setLimit(CHUNK)
+                                send.writeBounded(chunk)
+                            }
+                            send.finish()
+                            receive.readToEnd()
+                        }.getOrElse { error("no stream was opened: $it") }
                 }
             }
         } finally {
@@ -97,27 +92,24 @@ class QuicBenchmarks {
     }
 
     private fun longLivedRoundTrip(size: Int) {
-        val stream: QuicByteStream = runBlocking { loopback.client.openStream() }
+        val stream: QuicStream = runBlocking { loopback.client.openBenchStream() }
         val request = filled(size, echo = true)
         try {
             // One unmeasured exchange proves the echo path end to end under R8 before timing starts.
             runBlocking {
-                stream.writeFully(request, IO_TIMEOUT)
-                assertEquals(size, stream.readExactly(size))
+                stream.send.writeBounded(request)
+                assertEquals(size, stream.receive.readExactly(size))
             }
             benchmarkRule.measureRepeated {
                 runBlocking {
                     request.position(0)
-                    stream.writeFully(request, IO_TIMEOUT)
-                    stream.readExactly(size)
+                    stream.send.writeBounded(request)
+                    stream.receive.readExactly(size)
                 }
             }
         } finally {
             request.freeIfNeeded()
-            runBlocking {
-                stream.shutdownSend()
-                stream.close()
-            }
+            runBlocking { stream.send.finish() }
         }
     }
 

@@ -19,11 +19,11 @@ import com.ditchoom.socket.SSLHandshakeFailedException
 import com.ditchoom.socket.SocketClosedException
 import com.ditchoom.socket.SocketConnectionException
 import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.testkit.flight.recordedTest
 import com.ditchoom.socket.transport.MemoryTransport
 import com.ditchoom.socket.transport.use
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -38,7 +38,7 @@ import kotlin.test.assertTrue
 class WebTransportTransportTest {
     @Test
     fun connect_buildsUrlFromHostPortAndPath_andProjectsOneStream() =
-        runTest {
+        recordedTest {
             val support = FakeWebTransportSupport()
             val stream = WebTransportTransport(path = "/mqtt", support = support).connect("example.com", 443, TransportConfig())
 
@@ -59,7 +59,7 @@ class WebTransportTransportTest {
 
     @Test
     fun connect_normalizesPathMissingLeadingSlash() =
-        runTest {
+        recordedTest {
             val support = FakeWebTransportSupport()
             WebTransportTransport(path = "chat", support = support).connect("h", 8443, TransportConfig()).close()
             assertEquals("https://h:8443/chat", support.lastUrl)
@@ -67,7 +67,7 @@ class WebTransportTransportTest {
 
     @Test
     fun connect_certFailure_mapsToSSLHandshakeFailed() =
-        runTest {
+        recordedTest {
             // Typed TlsHandshake(badCertificate = true) → SSLHandshakeFailedException with the
             // TlsBadCertificate reason, decided by the typed field (not a "bad certificate" message match).
             val support =
@@ -83,7 +83,7 @@ class WebTransportTransportTest {
 
     @Test
     fun connect_tlsHandshakeFailure_mapsToSSLHandshakeFailed_notCert() =
-        runTest {
+        recordedTest {
             // A generic (non-cert) TLS handshake failure maps to the TlsHandshake reason, distinct from
             // the certificate case above — the discrimination is by the typed `badCertificate` flag.
             val support =
@@ -102,7 +102,7 @@ class WebTransportTransportTest {
 
     @Test
     fun connect_genericFailure_mapsToSocketConnectionOther() =
-        runTest {
+        recordedTest {
             val support = FakeWebTransportSupport(failWith = WebTransportException(WebTransportFailure.PeerDoesNotSupport))
             val e =
                 assertFailsWith<SocketConnectionException.Other> {
@@ -113,7 +113,7 @@ class WebTransportTransportTest {
 
     @Test
     fun connect_streamReset_mapsToConnectionReset() =
-        runTest {
+        recordedTest {
             val support = FakeWebTransportSupport(streamAbortCode = 7u)
             val stream = WebTransportTransport(support = support).connect("h", 443, TransportConfig())
             val e =
@@ -128,7 +128,7 @@ class WebTransportTransportTest {
 
     @Test
     fun multiplexingTransport_withMux_opensTypedBidiStream_andClosesSession() =
-        runTest {
+        recordedTest {
             val support = FakeWebTransportSupport()
             val out =
                 WebTransportTransport(path = "/m", support = support).withMux("h", 443, MuxStringCodec) {
@@ -148,7 +148,7 @@ class WebTransportTransportTest {
 
     @Test
     fun sessionTransport_use_closesSession() =
-        runTest {
+        recordedTest {
             val support = FakeWebTransportSupport()
             val out =
                 WebTransportSessionTransport(path = "/s", support = support).use("h", 443) { session ->

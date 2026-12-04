@@ -8,6 +8,39 @@ static int32_t qn_spec_int(int64_t spec, int offset) {
 
 static void qn_spec_put(int64_t spec, int offset, int32_t v) { memcpy(qn_at(spec) + offset, &v, 4); }
 
+static int64_t qn_spec_long(int64_t spec, int offset) {
+    int64_t v;
+    memcpy(&v, qn_at(spec) + offset, 8);
+    return v;
+}
+
+/* android_setsocknetwork(net_handle_t, int): 0, or -1 with errno set. */
+typedef int (*qn_pin_fn)(uint64_t network, int fd);
+
+#if defined(QN_SELFTEST)
+/* The selftest's own pin, which it sets: a refused pin is proved below every binding, on any host. */
+static qn_pin_fn qn_selftest_pin;
+static qn_pin_fn qn_pin_call(void) { return qn_selftest_pin; }
+#elif defined(__ANDROID__)
+/* android_setsocknetwork, looked up once in libandroid (API 23+) rather than linked, so the library loads on any API:
+ * 0 = not looked up yet, 1 = absent, else its address. Two first callers find the same answer. */
+static uintptr_t qn_pin_at;
+
+static qn_pin_fn qn_pin_call(void) {
+    uintptr_t at = __atomic_load_n(&qn_pin_at, __ATOMIC_ACQUIRE);
+    if (at == 0) {
+        void *lib = dlopen("libandroid.so", RTLD_NOW);
+        void *found = lib == NULL ? NULL : dlsym(lib, "android_setsocknetwork");
+        at = found == NULL ? 1 : (uintptr_t)found;
+        __atomic_store_n(&qn_pin_at, at, __ATOMIC_RELEASE);
+    }
+    return at == 1 ? NULL : (qn_pin_fn)at;
+}
+#else
+/* No other platform pins a socket to a network here. */
+static qn_pin_fn qn_pin_call(void) { return NULL; }
+#endif
+
 #if QN_KQUEUE
 static int qn_msg_x_available(void);
 #endif
@@ -172,8 +205,17 @@ QN_EXPORT int32_t qn_udp_open_socket(int64_t spec) {
     struct sockaddr_storage bind_addr, peer_addr, local;
     socklen_t bind_len = qn_to_sockaddr(s + QN_SPEC_BIND, family, &bind_addr);
     if (bind_len == 0) return -QN_EINVAL;
+    int64_t network = qn_spec_long(spec, QN_SPEC_NET);
+    qn_pin_fn pin = network == 0 ? NULL : qn_pin_call();
+    if (network != 0 && pin == NULL) return -QN_EUNPINNABLE;
     int fd = socket(family, SOCK_DGRAM, 0);
     if (fd < 0) return -qn_code(errno);
+    /* Pinned before it binds or connects: the network's routing table chooses its source address and route. */
+    if (pin != NULL && pin((uint64_t)network, fd) != 0) {
+        int32_t cause = qn_code(errno);
+        close(fd);
+        return -(QN_EPINREFUSED | cause << QN_CAUSE_SHIFT);
+    }
     int e = 0;
     if (fcntl(fd, F_SETFD, FD_CLOEXEC) < 0 || fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK) < 0) goto failed;
     if (family == AF_INET6) {

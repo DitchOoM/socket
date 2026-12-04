@@ -9,32 +9,29 @@ import com.ditchoom.socket.quic.trace.record
 import kotlinx.coroutines.CoroutineScope
 
 /*
- * Translates the public capture opt-in (QuicOptions.trace) into the internal driver seam
- * (QuicheDriverTuning.recorder) — the one hop the three QuicheEngine actuals share so a consumer's
- * QuicTraceCapture reaches every QuicheDriver built for a connection or server. The internal
- * QuicheDriverTuning seam is deliberately left untouched (tests keep injecting their own tuning
- * directly); these helpers only bridge the public surface onto it.
+ * Translates the public capture opt-in (QuicOptions.trace) into the recorder a connection or server writes to.
  */
 
 /**
- * Build the opt-in [QuicTraceRecorder] for [quicOptions], or `null` when capture is off. The
- * recorder defaults its clock to [RealDriverClock] — the same singleton [QuicheDriverTuning.clock]
- * defaults to — so trace timestamps and driver timers share one clock (RFC §5 "one clock").
+ * The [QuicTraceRecorder] [quicOptions] ask for, or [TraceCapture.Off] when capture is off. The
+ * recorder reads one monotonic clock, so every trace timestamp shares it.
  */
 internal fun traceRecorderFor(quicOptions: QuicOptions): TraceCapture =
-    quicOptions.trace?.let {
-        val connection = it.captureFor()
-        // The sink is application code: it is called off the transport's threads, never on a loop.
-        val sink = OffLoopTraceSink(connection.sink)
-        TraceCapture.On(QuicTraceRecorder(sink), connection.qlog, connection.trafficSecrets)
-    } ?: TraceCapture.Off
+    when (val trace = quicOptions.trace) {
+        is Tracing.Off -> TraceCapture.Off
+        is Tracing.Captured -> {
+            val connection = trace.capture.captureFor()
+            // The sink is application code: it is called off the transport's threads, never on a loop.
+            val sink = OffLoopTraceSink(connection.sink)
+            TraceCapture.On(QuicTraceRecorder(sink), connection.qlog, connection.trafficSecrets)
+        }
+    }
 
 /**
  * Client-side connectivity tap (RFC §5.1): when the capture opt-in asked for network observations,
  * record [monitor]'s capability once (NET_CAP), then collect its single `state` flow into [recorder] for
  * the connection's lifetime (NET — one collector, so the recorded stream is time-ordered rather than
- * scheduling-interleaved). [scope] is the connection itself (every `QuicConnection` is a
- * [CoroutineScope]), so the collector is cancelled when the connection closes.
+ * scheduling-interleaved). [scope] is the connection's own, so the collector is cancelled when the connection closes.
  *
  * [monitor] is the connection's **own** resolved monitor, passed in rather than read from a field on
  * [QuicTraceCapture]: a second monitor — one for auto-migration, one for the trace — would give a
@@ -49,6 +46,8 @@ internal fun wireClientConnectivityTap(
     scope: CoroutineScope,
     monitor: NetworkMonitor,
 ) {
-    if (quicOptions.trace?.recordNetworkObservations != true) return
-    capture.record { it.observe(monitor, scope) }
+    when (val trace = quicOptions.trace) {
+        is Tracing.Off -> Unit
+        is Tracing.Captured -> if (trace.capture.recordNetworkObservations) capture.record { it.observe(monitor, scope) }
+    }
 }

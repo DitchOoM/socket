@@ -3,6 +3,10 @@ package com.ditchoom.socket.quic
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.toNativeData
+import com.ditchoom.socket.quic.core.edge.OnSetupLane
+import com.ditchoom.socket.quic.core.ready.SetupLaneProof
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -39,37 +43,58 @@ internal object JcaPeerCertificateBackend : PeerCertificateBackend {
         privateKeyPem: ReadBuffer,
         block: suspend (QuicTlsConfig) -> R,
     ): R {
-        val certificate = writeOwnerOnly("ditchoom-peer-cert", certificatePem)
+        // The files are written and removed on the setup lane, never on the caller's thread, which may be a main thread.
+        // Each file is recorded as the lane creates it, where the lane removes it: a write that fails, or a caller cancelled
+        // while the lane writes, whose resume is discarded, still removes every file that was made.
+        val written = WrittenPemFiles()
         try {
-            val key = writeOwnerOnly("ditchoom-peer-key", privateKeyPem)
-            try {
-                return block(QuicTlsConfig(certChainPath = certificate.absolutePath, privKeyPath = key.absolutePath))
-            } finally {
-                removePemFile(key)
-            }
+            val tls =
+                OnSetupLane.run {
+                    val certificate = written.write(this, "ditchoom-peer-cert", certificatePem)
+                    val key = written.write(this, "ditchoom-peer-key", privateKeyPem)
+                    QuicTlsConfig(certChainPath = certificate.absolutePath, privKeyPath = key.absolutePath)
+                }
+            return block(tls)
         } finally {
-            removePemFile(certificate)
+            withContext(NonCancellable) { OnSetupLane.run { written.removeAll(this) } }
         }
     }
 
-    private fun writeOwnerOnly(
-        prefix: String,
+    /** The PEM files one call made, touched only on the setup lane: each is recorded as it is created, before any write. */
+    private class WrittenPemFiles {
+        private val files = ArrayList<File>(2)
+
+        fun write(
+            lane: SetupLaneProof,
+            prefix: String,
+            content: ReadBuffer,
+        ): File {
+            val file = lane.createPemFile(prefix).also { files += it }
+            lane.writeInto(file, content)
+            return file
+        }
+
+        fun removeAll(lane: SetupLaneProof) = files.forEach { lane.removePemFile(it) }
+    }
+
+    private fun SetupLaneProof.createPemFile(prefix: String): File =
+        try {
+            createOwnerOnlyTempFile(prefix)
+        } catch (e: IOException) {
+            throw PeerCertificateException(PeerCertificateFailure.PemFilesFailed(e.toString()), e)
+        }
+
+    /** Writes [content] into [file]; a write that fails, however, leaves [file] to the call's removal. */
+    private fun SetupLaneProof.writeInto(
+        file: File,
         content: ReadBuffer,
-    ): File {
-        val file =
-            try {
-                createOwnerOnlyTempFile(prefix)
-            } catch (e: IOException) {
-                throw PeerCertificateException(PeerCertificateFailure.PemFilesFailed(e.toString()), e)
-            }
+    ) {
         try {
             FileOutputStream(file).use { out ->
                 val bytes = content.toNativeData().byteBuffer
                 while (bytes.hasRemaining()) out.channel.write(bytes)
             }
-            return file
         } catch (e: IOException) {
-            file.delete()
             throw PeerCertificateException(PeerCertificateFailure.PemFilesFailed(e.toString()), e)
         }
     }
@@ -79,12 +104,12 @@ internal object JcaPeerCertificateBackend : PeerCertificateBackend {
  * Deletes [file] now or, when the platform refuses (Windows keeps a file another process holds open, a
  * virus scanner say), when the JVM exits: the key must never outlive the process.
  */
-private fun removePemFile(file: File) {
+private fun SetupLaneProof.removePemFile(file: File) {
     if (!file.delete() && file.exists()) file.deleteOnExit()
 }
 
 /** An empty file only the current user can read or write, created that way (never widened, then narrowed). */
-internal expect fun createOwnerOnlyTempFile(prefix: String): File
+internal expect fun SetupLaneProof.createOwnerOnlyTempFile(prefix: String): File
 
 /** JCA keys cannot be wiped; [close] drops nothing and the pair is released when unreachable. */
 private class JcaP256KeyPair(

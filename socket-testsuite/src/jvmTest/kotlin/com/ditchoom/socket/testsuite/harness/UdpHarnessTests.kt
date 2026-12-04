@@ -9,10 +9,10 @@ import com.ditchoom.buffer.flow.DatagramChannel
 import com.ditchoom.buffer.flow.DatagramReadResult
 import com.ditchoom.buffer.flow.ExperimentalDatagramApi
 import com.ditchoom.socket.testkit.fault.FaultSchedule
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.udp.UdpSocket
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.Test
@@ -65,7 +65,7 @@ class UdpHarnessTests {
 
     @Test
     fun udpEcho_roundTripsADatagram() {
-        runBlocking(Dispatchers.IO) {
+        recordedBlocking(Dispatchers.IO) {
             withNetworkHarness {
                 val endpoint = udpEcho()
                 val channel = UdpSocket.connect(endpoint.host, endpoint.port)
@@ -81,7 +81,7 @@ class UdpHarnessTests {
 
     @Test
     fun impairedUdp_cleanScheduleForwardsBothWays() {
-        runBlocking(Dispatchers.IO) {
+        recordedBlocking(Dispatchers.IO) {
             withNetworkHarness {
                 impairedUdp(FaultSchedule.CLEAN) { relay ->
                     val channel = UdpSocket.connect(relay.host, relay.port)
@@ -98,7 +98,7 @@ class UdpHarnessTests {
 
     @Test
     fun impairedUdp_dropsTheSelectedDatagram() {
-        runBlocking(Dispatchers.IO) {
+        recordedBlocking(Dispatchers.IO) {
             withNetworkHarness {
                 // The relay drops the 1st (0-based) client→server datagram; the echo never sees "m1", so
                 // it can never echo back. The other three cross cleanly.

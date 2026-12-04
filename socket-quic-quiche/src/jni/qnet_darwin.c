@@ -25,6 +25,7 @@ static int64_t qn_recv_x(int fd, uint8_t *recs, int32_t count, int32_t size) {
 
 #include <dlfcn.h>
 #include <pthread.h>
+#include <sys/time.h>
 
 struct qn_msghdr_x {
     void *msg_name;
@@ -43,14 +44,94 @@ static qn_msg_x_fn qn_sendmsg_x;
 static qn_msg_x_fn qn_recvmsg_x;
 static pthread_once_t qn_msg_x_once = PTHREAD_ONCE_INIT;
 
+/* What this process found of the batched calls, once: 0 = not looked at yet. */
+#define QN_MSG_X_USABLE 1
+#define QN_MSG_X_ABSENT 2  /* not exported by this system */
+#define QN_MSG_X_FAILED 3  /* exported, but the self-test below did not get back what it sent */
+static int qn_msg_x_state;
+
+/* Two datagrams of different lengths and bytes through sendmsg_x on a connected loopback pair of `family`, the peer
+ * named as `peer_family` sees it (an IPv4 peer of an IPv6 socket is IPv4-mapped, as on a dual-stack client), read back
+ * with plain recv: 1 when both arrive whole, in order, byte for byte. */
+static int qn_msg_x_pair_works(int family, int peer_family) {
+    int ok = 0;
+    int receiver = socket(peer_family, SOCK_DGRAM, 0), sender = socket(family, SOCK_DGRAM, 0);
+    struct sockaddr_storage at;
+    memset(&at, 0, sizeof at);
+    socklen_t at_len;
+    if (receiver < 0 || sender < 0) goto done;
+    if (peer_family == AF_INET) {
+        struct sockaddr_in *a = (struct sockaddr_in *)&at;
+        a->sin_len = sizeof *a;
+        a->sin_family = AF_INET;
+        a->sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        at_len = sizeof *a;
+    } else {
+        struct sockaddr_in6 *a = (struct sockaddr_in6 *)&at;
+        a->sin6_len = sizeof *a;
+        a->sin6_family = AF_INET6;
+        a->sin6_addr = in6addr_loopback;
+        at_len = sizeof *a;
+    }
+    if (bind(receiver, (struct sockaddr *)&at, at_len) < 0 || getsockname(receiver, (struct sockaddr *)&at, &at_len) < 0) goto done;
+    struct sockaddr_storage to;
+    socklen_t to_len = at_len;
+    memcpy(&to, &at, sizeof to);
+    if (family == AF_INET6 && peer_family == AF_INET) {
+        int off = 0;
+        setsockopt(sender, IPPROTO_IPV6, IPV6_V6ONLY, &off, sizeof off);
+        struct sockaddr_in6 *m = (struct sockaddr_in6 *)&to;
+        uint16_t port = ((struct sockaddr_in *)&at)->sin_port;
+        memset(&to, 0, sizeof to);
+        m->sin6_len = sizeof *m;
+        m->sin6_family = AF_INET6;
+        m->sin6_port = port;
+        m->sin6_addr.s6_addr[10] = 0xff;
+        m->sin6_addr.s6_addr[11] = 0xff;
+        memcpy(&m->sin6_addr.s6_addr[12], &((struct sockaddr_in *)&at)->sin_addr, 4);
+        to_len = sizeof *m;
+    }
+    if (connect(sender, (struct sockaddr *)&to, to_len) < 0) goto done;
+    struct timeval wait = {1, 0};
+    setsockopt(receiver, SOL_SOCKET, SO_RCVTIMEO, &wait, sizeof wait);
+    uint8_t first[97], second[1201], got[1300];
+    memset(first, 0xa5, sizeof first);
+    for (size_t i = 0; i < sizeof second; i++) second[i] = (uint8_t)i;
+    struct iovec iov[2] = {{first, sizeof first}, {second, sizeof second}};
+    struct qn_msghdr_x msgs[2];
+    memset(msgs, 0, sizeof msgs);
+    for (int i = 0; i < 2; i++) {
+        msgs[i].msg_iov = &iov[i];
+        msgs[i].msg_iovlen = 1;
+    }
+    if (qn_sendmsg_x(sender, msgs, 2, 0) != 2) goto done;
+    if (recv(receiver, got, sizeof got, 0) != (ssize_t)sizeof first || memcmp(got, first, sizeof first) != 0) goto done;
+    if (recv(receiver, got, sizeof got, 0) != (ssize_t)sizeof second || memcmp(got, second, sizeof second) != 0) goto done;
+    ok = 1;
+done:
+    if (receiver >= 0) close(receiver);
+    if (sender >= 0) close(sender);
+    return ok;
+}
+
+/* The batched calls are used only if exported and only once the self-test proved they deliver what they are given on
+ * every connected shape a client opens: IPv4, IPv6, and an IPv6 socket to an IPv4-mapped peer. Anything else and the
+ * whole process sends and receives one datagram per call. */
 static void qn_msg_x_resolve(void) {
     qn_sendmsg_x = (qn_msg_x_fn)dlsym(RTLD_DEFAULT, "sendmsg_x");
     qn_recvmsg_x = (qn_msg_x_fn)dlsym(RTLD_DEFAULT, "recvmsg_x");
+    if (qn_sendmsg_x == NULL || qn_recvmsg_x == NULL) {
+        qn_msg_x_state = QN_MSG_X_ABSENT;
+        return;
+    }
+    int works = qn_msg_x_pair_works(AF_INET, AF_INET) && qn_msg_x_pair_works(AF_INET6, AF_INET6) &&
+                qn_msg_x_pair_works(AF_INET6, AF_INET);
+    qn_msg_x_state = works ? QN_MSG_X_USABLE : QN_MSG_X_FAILED;
 }
 
 static int qn_msg_x_available(void) {
     pthread_once(&qn_msg_x_once, qn_msg_x_resolve);
-    return qn_sendmsg_x != NULL && qn_recvmsg_x != NULL;
+    return qn_msg_x_state == QN_MSG_X_USABLE;
 }
 
 /* sendmsg_x on a connected socket: every record targets the connected peer (sendmsg_x takes no destination).

@@ -8,11 +8,11 @@ import com.ditchoom.socket.quic.QuicByteStream
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.runBlocking
 import java.lang.management.ManagementFactory
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
@@ -34,7 +34,7 @@ import kotlin.time.Duration.Companion.seconds
 class ReadDeliveryAllocationTests {
     @Test
     fun aReadTheLoopAnswersAllocatesWhatAReadAnsweredInPlaceDoesOnTheLoop() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(ReadDeliveryAllocationTests::class) {
                 withEchoServer { port ->
                     val client = connectCore(port, factory = BufferFactory.network())

@@ -202,7 +202,7 @@ class NativeIoTests {
     ) {
         val at = nextOffset()
         for (b in 0 until length step 8) storage.putLong(at + minOf(b, length - 8), index * 0x0101010101010101L)
-        commit(length, target)
+        commit(length, 0L, target)
     }
 
     /** (length, the value every byte holds, source) of each datagram, in arrival order. */

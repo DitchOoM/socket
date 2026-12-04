@@ -116,8 +116,8 @@ internal class DatagramLedger(
     }
 
     /**
-     * Give up ownership of a datagram handed to a driver. `QuicheCmd.RecvPacket` frees its buffer once
-     * the command is executed or failed, so the pipe must not also free it — but it is no longer
+     * Give up ownership of a datagram handed to a connection, which frees its buffer once
+     * it has processed it or failed, so the pipe must not also free it — but it is no longer
      * outstanding either.
      */
     fun transfer(datagram: PipeDatagram) {

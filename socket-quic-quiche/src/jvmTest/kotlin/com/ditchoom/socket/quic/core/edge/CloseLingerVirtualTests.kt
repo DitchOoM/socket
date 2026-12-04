@@ -3,10 +3,12 @@ package com.ditchoom.socket.quic.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.flow.writeFully
+import com.ditchoom.socket.quic.IdleTimeout
+import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicCloseLinger
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicOptions
-import com.ditchoom.socket.quic.ScopedRead
+import com.ditchoom.socket.quic.ScopedReadResult
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.time.RttPrior
 import com.ditchoom.socket.quic.read
@@ -28,7 +30,12 @@ import kotlin.time.Duration.Companion.seconds
  */
 class CloseLingerVirtualTests {
     private val options =
-        QuicOptions(alpnProtocols = listOf("test"), verifyPeer = false, idleTimeout = 30.seconds, enablePmtuDiscovery = false)
+        QuicOptions(
+            alpnProtocols = listOf("test"),
+            verifyPeer = false,
+            idleTimeout = IdleTimeout.After(30.seconds),
+            enablePmtuDiscovery = false,
+        )
 
     @Test
     fun closeReturnsInThePassThatSentItsConnectionCloseNotAfterTheDrainingTime() =
@@ -50,7 +57,7 @@ class CloseLingerVirtualTests {
             )
             pair.runUntil { serverSide.end() is EdgeEnd.Ended }
             val end = assertIs<EdgeEnd.Ended>(serverSide.end()).end
-            assertEquals(QuicError.NoError, assertIs<ConnEnd.ByPeer>(end).error, "the server read the client's close")
+            assertEquals(QuicError.NoError, assertIs<ConnEnd.ByPeerTransport>(end).error, "the server read the client's close")
         }
 
     @Test
@@ -83,7 +90,7 @@ class CloseLingerVirtualTests {
 
     @Test
     fun theLingerLastsQuichesDrainingTimeEvenWithAShorterIdleTimeoutAndTheEndStaysTheClose() {
-        val short = options.copy(idleTimeout = 100.milliseconds)
+        val short = options.copy(idleTimeout = IdleTimeout.After(100.milliseconds))
         VirtualPair.with(short) { pair ->
             pair.accept()
             val asked = pair.now()
@@ -149,14 +156,14 @@ class CloseLingerVirtualTests {
             pair.runUntil { serverSide.end() is EdgeEnd.Ended }
             assertTrue(got[0] < BULK, "the lost bytes were never resent: ${got[0]} of $BULK arrived")
             val end = assertIs<EdgeEnd.Ended>(serverSide.end()).end
-            assertEquals(QuicError.ApplicationError(APP_CODE), assertIs<ConnEnd.ByPeer>(end).error)
+            assertEquals(QuicAppErrorCode(APP_CODE), assertIs<ConnEnd.ByPeerApplication>(end).code)
         }
 
     @Test
     fun aCloseAskedInTheInstantTheSocketMovesEndsByTheCloseAndThePeerReadsIt() =
         VirtualPair.with(options) { pair ->
             val serverSide = pair.accept()
-            pair.client.parts.migrate(pair.client.local, RttPrior.CONFIGURED)
+            pair.client.parts.migrate(pair.client.local, RttPrior.CONFIGURED, MOVE_NETWORK)
             var returned = false
             launch {
                 pair.client.connection.close(QuicError.NoError)
@@ -167,7 +174,11 @@ class CloseLingerVirtualTests {
             assertEquals(QuicError.NoError, assertIs<ConnEnd.ByLocal>(end).error)
             pair.runUntil { serverSide.end() is EdgeEnd.Ended }
             val peer = assertIs<EdgeEnd.Ended>(serverSide.end()).end
-            assertEquals(QuicError.NoError, assertIs<ConnEnd.ByPeer>(peer).error, "the server read the close from the moved socket")
+            assertEquals(
+                QuicError.NoError,
+                assertIs<ConnEnd.ByPeerTransport>(peer).error,
+                "the server read the close from the moved socket",
+            )
         }
 
     @Test
@@ -180,7 +191,7 @@ class CloseLingerVirtualTests {
                 returned = true
             }
             pair.runUntil { returned }
-            pair.client.parts.migrate(pair.client.local, RttPrior.CONFIGURED)
+            pair.client.parts.migrate(pair.client.local, RttPrior.CONFIGURED, MOVE_NETWORK)
             pair.runUntil(within = 5.seconds) { !pair.client.scope.isActive }
             val end = assertIs<EdgeEnd.Ended>(pair.client.connection.end()).end
             assertEquals(QuicError.NoError, assertIs<ConnEnd.ByLocal>(end).error)
@@ -192,7 +203,7 @@ class CloseLingerVirtualTests {
     ) {
         try {
             val stream = connection.acceptStream()
-            while (stream.read(1.hours) { got[0] += it.remaining() } is ScopedRead.Data<*>) Unit
+            while (stream.read(1.hours) { got[0] += it.remaining() } is ScopedReadResult.Data<*>) Unit
         } catch (ended: Exception) {
             // The connection ended under the read: what arrived is counted.
         }

@@ -1,6 +1,5 @@
 package com.ditchoom.socket.benchmark
 
-import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.buffer.freeIfNeeded
 import kotlinx.coroutines.runBlocking
 import kotlin.system.exitProcess
@@ -21,7 +20,7 @@ fun main(args: Array<String>) {
     val samples =
         QuicLoopback().use { loopback ->
             runBlocking {
-                val stream = loopback.client.openStream()
+                val stream = loopback.client.openBenchStream()
                 val request = loopback.client.bufferFactory.allocate(SIZE)
                 try {
                     request.writeByte(ECHO_MARKER)
@@ -31,16 +30,15 @@ fun main(args: Array<String>) {
                     suspend fun once(): Long {
                         val start = TimeSource.Monotonic.markNow()
                         request.position(0)
-                        stream.writeFully(request, IO_TIMEOUT)
-                        check(stream.readExactly(SIZE) == SIZE) { "short echo" }
+                        stream.send.writeBounded(request)
+                        check(stream.receive.readExactly(SIZE) == SIZE) { "short echo" }
                         return start.elapsedNow().inWholeNanoseconds
                     }
                     repeat(WARMUP) { once() }
                     LongArray(ROUNDS) { once() }.sorted()
                 } finally {
                     request.freeIfNeeded()
-                    stream.shutdownSend()
-                    stream.close()
+                    stream.send.finish()
                 }
             }
         }

@@ -1,0 +1,28 @@
+package com.ditchoom.socket.quic.core.edge
+
+import com.ditchoom.socket.quic.core.udp.PinHandle
+import com.ditchoom.socket.quic.core.udp.SocketPin
+import com.ditchoom.socket.transport.NetworkId
+import com.ditchoom.socket.transport.NetworkKind
+import kotlinx.coroutines.flow.emptyFlow
+
+/**
+ * Network.framework requires a connection to use an interface of either radio's type
+ * (`nw_parameters_set_required_interface_type`): nothing is requested or held, so there is nothing to let go and no
+ * state to follow. A radio with no interface leaves the connection unsatisfied, which its connect answers as no path; one
+ * the user turned off for this app is answered as the access it withholds; a connection whose interface goes away fails
+ * on its own.
+ */
+internal actual val radioSourceOfThisRuntime: RadioSource =
+    RadioSource.Pinnable(setOf(NetworkKind.Wifi, NetworkKind.Cellular)) { radio ->
+        RadioRequest(
+            answer = { RadioAnswer.Attached(SocketPin.Network(NetworkId.KindOnly(radio), interfaceOf(radio)), emptyFlow()) },
+            release = {},
+        )
+    }
+
+private fun interfaceOf(radio: NetworkKind.Radio): PinHandle =
+    when (radio) {
+        NetworkKind.Wifi -> PinHandle.WifiInterface
+        NetworkKind.Cellular -> PinHandle.CellularInterface
+    }

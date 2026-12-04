@@ -141,7 +141,7 @@ jobs:
           threshold = float(os.environ["THRESHOLD_PCT"])
           # Higher is better for rates, lower for latencies.
           higher_better = lambda k: not k.endswith("_us")
-          lines = ["## QUIC benchmark", ""]
+          lines = []
           for label in ("loopback", "netem"):
               cur = json.load(open(f"/tmp/bench/{label}.json"))["results"]
               base_path = f"/tmp/baseline/{label}.json"
@@ -160,7 +160,11 @@ jobs:
                   else:
                       lines.append(f"| {k} | {v} | – | – |")
               lines.append("")
-          lines.append(f"⚠️ = more than {threshold:.0f}% worse than the last main run. Warnings only; hosted runners are noisy.")
+          flagged = sum(1 for l in lines if l.endswith("⚠️ |"))
+          verdict = (f"## ⚠️ QUIC benchmark — {flagged} metric(s) more than {threshold:.0f}% worse than the last main run"
+                     if flagged else f"## ✅ QUIC benchmark — no metric more than {threshold:.0f}% worse than the last main run")
+          lines = [verdict, ""] + lines
+          lines.append("✅ within the threshold · ⚠️ worse than it. Warnings only; hosted runners are noisy.")
           open(os.environ["GITHUB_STEP_SUMMARY"], "a").write("\n".join(lines) + "\n")
           EOF
 
@@ -241,8 +245,9 @@ jobs:
       - name: Summarise the delta
         run: |
           set -euo pipefail
+          body=/tmp/ab/delta.md
           {
-            echo "## JVM benchmarks: base ${BASE_SHA:0:8} vs head ${GITHUB_SHA:0:8}"
+            echo "Base ${BASE_SHA:0:8} vs head ${GITHUB_SHA:0:8}."
             echo
             for backend in ffm jni; do
               base=/tmp/ab/base-$backend.json
@@ -253,7 +258,15 @@ jobs:
             echo "### FFM vs JNI on the head"
             echo
             python3 .github/scripts/bench-delta.py "base = JNI, head = FFM" /tmp/ab/head-jni.json /tmp/ab/head-ffm.json "$BENCH_FLAG_PCT"
-          } | tee -a "$GITHUB_STEP_SUMMARY"
+          } > "$body"
+          # One leading verdict line; the table rows carry the ⚠️ markers it counts.
+          flagged=$(grep -c '| [-+][0-9.]*% ⚠️ |' "$body" || true)
+          if [ "$flagged" -gt 0 ]; then
+            heading="## ⚠️ JVM benchmarks — $flagged metric(s) more than ${BENCH_FLAG_PCT}% worse"
+          else
+            heading="## ✅ JVM benchmarks — no metric more than ${BENCH_FLAG_PCT}% worse"
+          fi
+          { echo "$heading"; echo; cat "$body"; } | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Upload results
         if: ${{ !cancelled() }}

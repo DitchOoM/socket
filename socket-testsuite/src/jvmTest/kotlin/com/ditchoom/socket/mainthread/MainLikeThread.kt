@@ -1,8 +1,8 @@
 package com.ditchoom.socket.mainthread
 
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.asCoroutineDispatcher
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import reactor.blockhound.BlockHound
@@ -112,7 +112,7 @@ fun runOnMainLike(
     val executor = Executors.newSingleThreadScheduledExecutor { MainLikeThread(it) }
     var failure: Throwable? = null
     try {
-        runBlocking {
+        recordedBlocking {
             withContext(executor.asCoroutineDispatcher()) {
                 check(Thread.currentThread() is MainLikeThread) { "not on the main-like thread" }
                 withTimeout(timeout) { block() }

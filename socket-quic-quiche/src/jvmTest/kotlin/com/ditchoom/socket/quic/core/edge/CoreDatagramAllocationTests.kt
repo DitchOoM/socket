@@ -8,15 +8,16 @@ import com.ditchoom.buffer.flow.ConnectedDatagramChannel
 import com.ditchoom.buffer.flow.DatagramReadResult
 import com.ditchoom.buffer.flow.ExperimentalDatagramApi
 import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.socket.quic.DatagramOptions
+import com.ditchoom.socket.quic.DatagramSupport
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.core.ready.NetStack
-import com.ditchoom.socket.quic.core.ready.netStackOfThisRuntime
+import com.ditchoom.socket.quic.core.testing.PerfGates
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.core.testing.withDescriptorsAbove127
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.runBlocking
 import java.lang.management.ManagementFactory
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
@@ -36,10 +37,10 @@ import kotlin.test.fail
 class CoreDatagramAllocationTests {
     @Test
     fun aDatagramEchoAllocatesNothingOnTheLoop() =
-        runBlocking {
+        recordedBlocking {
             withDescriptorsAbove127 {
                 skipOnMissingNativeLib(CoreDatagramAllocationTests::class) {
-                    val on = coreTestOptions.copy(datagrams = DatagramOptions())
+                    val on = coreTestOptions.copy(datagrams = DatagramSupport.Enabled())
                     withCoreServer(options = on, onConnection = { echoDatagrams(it.datagramChannel()) }) { server ->
                         val client = connectCore(server.port, factory = BufferFactory.network(), options = on)
                         val dispatcher = ArrayQueueDispatcher(CALLER_THREAD)
@@ -51,10 +52,13 @@ class CoreDatagramAllocationTests {
                         client.connection.close(QuicError.NoError)
                         dispatcher.close()
                         val loopGate =
-                            when (netStackOfThisRuntime) {
+                            when (testNetStack) {
                                 is NetStack.Native -> LOOP_GATE
                                 is NetStack.Jdk -> JDK_LOOP_GATE
                             }
+                        val owner = CoreDatagramAllocationTests::class.java
+                        PerfGates.record(owner, "datagram-echo", "loop-bytes", loop, loopGate.toDouble(), "B-per-echo")
+                        PerfGates.record(owner, "datagram-echo", "caller-bytes", caller, CALLER_GATE.toDouble(), "B-per-echo")
                         assertTrue(loop <= loopGate, "loop thread: %.1f B/datagram echo (gate %d)".format(loop, loopGate))
                         assertTrue(caller <= CALLER_GATE, "caller thread: %.1f B/datagram echo (gate %d)".format(caller, CALLER_GATE))
                     }

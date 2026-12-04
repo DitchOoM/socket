@@ -1,0 +1,3 @@
+client exited with code 0
+2026-12-02 13:07:54,339 Container exits: b'\x1b[Kclient exited with code 0'
+2026-12-02 13:07:56,046 Missing files: ['sufficient-navy-bicycle']

@@ -62,16 +62,21 @@ def main():
             at_ns, kind = int(parts[1]), parts[2]
             rest = parts[3] + (" " + parts[4] if len(parts) > 4 else "") if len(parts) > 3 else ""
             secs = at_ns / 1e9
-            if kind in ("DGRAM_IN", "DGRAM_OUT"):
-                if kind == "DGRAM_IN":
+            if kind in ("DGRAM_IN", "DGRAM_OUT", "DGRAM_IN_OVERWRITTEN", "DGRAM_OUT_OVERWRITTEN"):
+                arrived = kind.startswith("DGRAM_IN")
+                if arrived:
                     last_in = secs
                 if at_ns < lo_ns or at_ns > hi_ns:
                     continue
-                size, path, payload = parts[3], parts[4].split(" ", 1)[0], parts[4].split(" ", 1)[1]
+                # An _OVERWRITTEN line is a recorded datagram whose payload was overwritten: len and path, no hex.
+                size, path = parts[3], parts[4].split(" ", 1)[0]
                 counts = tally.setdefault(path, [0, 0])
-                counts[0 if kind == "DGRAM_OUT" else 1] += 1
+                counts[1 if arrived else 0] += 1
                 if args.datagrams:
-                    form, dcid = header_of(payload, args.cid_len)
+                    if kind.endswith("_OVERWRITTEN"):
+                        form, dcid = "-", "overwritten"
+                    else:
+                        form, dcid = header_of(parts[4].split(" ", 1)[1], args.cid_len)
                     print(f"{secs:12.3f} {kind:<9} {size:>5} {path:<24} {form:<5} dcid={dcid}")
                 continue
             if at_ns < lo_ns or at_ns > hi_ns:

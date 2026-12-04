@@ -6,16 +6,36 @@ import com.ditchoom.socket.quic.RETIRED_SCID_SLOT_BYTES
 import com.ditchoom.socket.quic.core.life.QuicheConnRef
 import com.ditchoom.socket.quic.core.life.RetiredId
 import com.ditchoom.socket.quic.core.life.SpareId
+import com.ditchoom.socket.quic.core.observe.Confined
 import com.ditchoom.socket.quic.core.udp.Addressed
 import com.ditchoom.socket.quic.core.udp.NativeBytes
 import kotlin.jvm.JvmInline
-import kotlin.random.Random
 
-/** How many ids [IdIssuer.issue] handed quiche. */
+/** How many ids a client handed quiche at once. */
 @JvmInline
 internal value class Issued(
     val count: Int,
 )
+
+/** Whether quiche may take an id while the peer already holds its `active_connection_id_limit` of ours (RFC 9000 §5.1.1). */
+internal enum class AtLimit {
+    /** quiche refuses the id. */
+    Refuse,
+
+    /** quiche takes it and asks the peer to retire the lowest id not yet asked for (Retire Prior To, RFC 9000 §5.1.2). */
+    PushOut,
+}
+
+/** What quiche did with an id handed to it. */
+internal sealed interface Taken {
+    /** quiche took it as sequence number [seq]. */
+    class Seq(
+        val seq: Long,
+    ) : Taken
+
+    /** quiche refused it, or no native scratch could be made. */
+    data object Refused : Taken
+}
 
 /**
  * Hands quiche the source connection ids its peer may use for a new path (quiche issues none itself): what a client
@@ -28,29 +48,16 @@ internal class IdIssuer(
 ) {
     private val scratch = ArrayList<NativeBytes>(1)
 
-    /** As many fresh ids drawn from [random] as quiche may hand the peer now. */
-    fun issueAll(
-        q: QuicheConnRef,
-        random: Random,
-    ): Issued {
-        var issued = 0
-        while (q.api.connScidsLeft(q.handle) > 0L) {
-            val id = SpareId(random.nextLong(), random.nextLong(), random.nextLong(), random.nextLong())
-            if (issue(q, id).count == 0) break
-            issued++
-        }
-        return Issued(issued)
-    }
-
-    /** Hands quiche [id]; nothing when quiche refuses it or no native scratch could be made. */
+    /** Hands quiche [id], refused at the peer's limit unless [atLimit] pushes the lowest id out. */
     fun issue(
         q: QuicheConnRef,
         id: SpareId,
-    ): Issued {
+        atLimit: AtLimit = AtLimit.Refuse,
+    ): Taken {
         val bytes =
             when (val held = held()) {
                 is Addressed.Native -> held.bytes
-                is Addressed.NotAddressable -> return Issued(0)
+                is Addressed.NotAddressable -> return Taken.Refused
             }
         // Big-endian, as the server's routes read an id's bytes into its two halves.
         val out = bytes.owner
@@ -60,8 +67,14 @@ internal class IdIssuer(
         out.writeLong(id.token0)
         out.writeLong(id.token1)
         val at = bytes.address
-        val seq = q.api.connNewScid(q.handle, at + CID, QUIC_ISSUED_CONN_ID_LEN, at + TOKEN, false, at + SEQ)
-        return Issued(if (seq >= 0) 1 else 0)
+        val pushOut =
+            when (atLimit) {
+                AtLimit.Refuse -> false
+                AtLimit.PushOut -> true
+            }
+        val rc = q.api.connNewScid(q.handle, at + CID, QUIC_ISSUED_CONN_ID_LEN, at + TOKEN, pushOut, at + SEQ)
+        // quiche writes the sequence number out as a native `uint64_t`.
+        return if (rc >= 0) Taken.Seq(bytes.longAt(SEQ)) else Taken.Refused
     }
 
     fun free() {
@@ -93,20 +106,27 @@ internal class IdIssuer(
  * Reads the ids the peer retired out of quiche, which drops them as it reads: the native slots they are written into
  * are the connection's own, made when the first id is retired and freed with the connection.
  */
+@Confined
 internal class RetiredReader(
     private val factory: BufferFactory,
 ) {
     private val scratch = ArrayList<NativeBytes>(1)
+    private var slots = 0
 
-    /** The ids of [QUIC_ISSUED_CONN_ID_LEN] bytes the peer retired since the last read, at most [SLOTS] of them. */
+    /**
+     * Every id the peer retired since the last read, however many quiche holds: the slots grow to the count quiche
+     * reports before it drains them all. Each is [QUIC_ISSUED_CONN_ID_LEN] bytes, as every id a connection here hands
+     * quiche is (the handshake id included); a slot of another length is no id of ours and is passed over.
+     */
     fun read(q: QuicheConnRef): List<RetiredId> {
-        if (q.api.connRetiredScids(q.handle) == 0) return emptyList()
+        val count = q.api.connRetiredScids(q.handle)
+        if (count == 0) return emptyList()
         val bytes =
-            when (val held = held()) {
+            when (val held = held(maxOf(count, SLOTS))) {
                 is Addressed.Native -> held.bytes
                 is Addressed.NotAddressable -> return emptyList()
             }
-        val yielded = minOf(q.api.connDrainRetiredScids(q.handle, bytes.address, SLOTS), SLOTS)
+        val yielded = minOf(q.api.connDrainRetiredScids(q.handle, bytes.address, slots), slots)
         val ids = ArrayList<RetiredId>(yielded)
         for (slot in 0 until yielded) {
             val at = slot * RETIRED_SCID_SLOT_BYTES
@@ -118,13 +138,19 @@ internal class RetiredReader(
     fun free() {
         for (bytes in scratch) bytes.free()
         scratch.clear()
+        slots = 0
     }
 
-    private fun held(): Addressed {
-        if (scratch.isNotEmpty()) return Addressed.Native(scratch[0])
-        val made = NativeBytes.of(factory.allocate(SLOTS * RETIRED_SCID_SLOT_BYTES))
+    /** Scratch of at least [wanted] slots: the one held, or a larger one in its place. */
+    private fun held(wanted: Int): Addressed {
+        if (scratch.isNotEmpty() && slots >= wanted) return Addressed.Native(scratch[0])
+        free()
+        val made = NativeBytes.of(factory.allocate(wanted * RETIRED_SCID_SLOT_BYTES))
         when (made) {
-            is Addressed.Native -> scratch.add(made.bytes)
+            is Addressed.Native -> {
+                scratch.add(made.bytes)
+                slots = wanted
+            }
             is Addressed.NotAddressable -> Unit
         }
         return made

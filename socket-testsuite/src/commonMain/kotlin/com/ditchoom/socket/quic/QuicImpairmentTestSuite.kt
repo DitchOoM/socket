@@ -1,32 +1,24 @@
 package com.ditchoom.socket.quic
 
-import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Charset
-import com.ditchoom.buffer.deterministic
-import com.ditchoom.buffer.flow.ReadResult
-import com.ditchoom.buffer.flow.writeFully
-import com.ditchoom.buffer.freeIfNeeded
-import kotlinx.coroutines.CompletableDeferred
+import com.ditchoom.buffer.flow.ReadPolicy
+import com.ditchoom.buffer.flow.WritePolicy
 import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
-import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * Shared **network-impairment** test suite (issue #87, suite #1). Drives deterministic packet loss /
+ * Shared **network-impairment** test suite. Drives deterministic packet loss /
  * reordering / duplication / latency+jitter / burst-blackhole on the QUIC data path and asserts the
  * connection survives and a multi-datagram payload still round-trips byte-for-byte — i.e. QUIC's
  * retransmit / ACK / loss-recovery / reassembly / dedup logic actually works.
  *
- * Same 3-tier shape as [QuicPassiveMigrationTestSuite]: each platform supplies a [testTlsConfig] and a
- * [createImpairingProxy]; the test bodies are inherited, guaranteeing parity across JVM, Linux K/N, and
- * any future common-test platform. (Android's equivalent is a parallel copy in `androidInstrumentedTest`,
- * which can't see `commonTest` — see `AndroidQuicImpairmentTests`.)
+ * Same shape as [QuicPassiveMigrationTestSuite]: each platform supplies a [testTlsConfig] and a
+ * [createImpairingProxy]; the test bodies are inherited, guaranteeing parity across JVM, Android, Linux and Apple.
  *
  * **Determinism (hard constraint).** No randomness, no `Math.random` (unavailable on K/N), no
  * probabilistic flake-catchers. Impairment is driven purely by a per-direction datagram **index
@@ -59,7 +51,7 @@ abstract class QuicImpairmentTestSuite {
             verifyPeer = false,
             // Generous so idle-timeout never races loss/PTO recovery — the impairment is data-phase only.
             // Scaled so it stays above the (also-scaled) runQuicTest cap on a loaded runner.
-            idleTimeout = 30.seconds.scaled,
+            idleTimeout = IdleTimeout.After(30.seconds.scaled),
         )
 
     // ---- tests -------------------------------------------------------------------------------------
@@ -148,102 +140,41 @@ abstract class QuicImpairmentTestSuite {
     }
 
     /**
-     * Stands up the in-process echo server, an impairing proxy in front of it, and a client that connects
-     * *through* the proxy and opens one stream. Does a clean pass-through warm-up echo (so the handshake +
-     * stream are established before any [ImpairingProxy.arm]), then hands the open stream + proxy to [body].
+     * Stands up the in-process echo server, an impairing proxy in front of it, and a client that connects *through* the
+     * proxy and opens one stream. Does a clean pass-through warm-up echo (so the handshake + stream are established
+     * before any [ImpairingProxy.arm]), then hands the open stream + proxy to [body].
      */
     private suspend fun withImpairedServerAndClient(
         policy: ImpairmentPolicy,
-        body: suspend (stream: QuicByteStream, proxy: ImpairingProxy) -> Unit,
-    ) = coroutineScope {
-        withQuicServer(port = 0, tlsConfig = testTlsConfig(), quicOptions = impairOptions) {
-            // Echo loop: mirror every chunk back until the stream ends.
-            val serverJob =
-                launch {
-                    connections {
-                        val stream = acceptStream()
-                        while (true) {
-                            val data = stream.read(15.seconds.scaled)
-                            if (data is ReadResult.Data) {
-                                try {
-                                    stream.writeFully(data.buffer, 10.seconds.scaled)
-                                } finally {
-                                    // read transfers ownership; write is zero-copy and takes none — without this
-                                    // free every echoed chunk leaks, and accumulated echo leaks were the #401
-                                    // corruption's primer. writeFully because a QUIC write may be partial.
-                                    data.buffer.freeIfNeeded()
-                                }
-                            } else {
-                                break
-                            }
-                        }
-                        stream.close()
-                    }
-                }
-
-            val proxy = createImpairingProxy(port, policy)
-            val done = CompletableDeferred<Unit>()
-
-            val clientJob =
-                launch {
-                    try {
-                        withQuicConnection("127.0.0.1", proxy.proxyPort, impairOptions, timeout = 15.seconds.scaled) {
-                            val stream = openStream()
-                            // Pass-through warm-up: proves handshake + stream are up before impairment arms.
-                            assertEquals(WARMUP, stream.echoExact(WARMUP), "warm-up echo failed before impairment")
-                            body(stream, proxy)
-                            stream.close()
-                        }
-                        done.complete(Unit)
-                    } catch (t: Throwable) {
-                        done.completeExceptionally(t)
-                    }
-                }
-
-            try {
-                done.await()
-            } finally {
-                clientJob.cancel()
-                serverJob.cancel()
-                proxy.close()
+        body: suspend (stream: QuicStream, proxy: ImpairingProxy) -> Unit,
+    ) = withListener(testTlsConfig(), impairOptions) { listener ->
+        val serving = launch { listener.handleConnections { it.handleStreams(::echoStream) } }
+        val proxy = createImpairingProxy(listener.port, policy)
+        try {
+            withConnection("127.0.0.1", proxy.proxyPort, impairOptions, timeout = 15.seconds.scaled) { connection ->
+                connection
+                    .openStream { stream ->
+                        // Pass-through warm-up: proves handshake + stream are up before impairment arms.
+                        assertEquals(WARMUP, stream.echoExact(WARMUP), "warm-up echo failed before impairment")
+                        body(stream, proxy)
+                    }.orFail()
+                // At once: under a blackhole a graceful close would wait out its limit for acknowledgements that never come.
+                connection.close(QuicCloseChoice.Immediate())
             }
+        } finally {
+            serving.cancel()
+            proxy.close()
         }
     }
 
     /**
-     * Write [payload], then read exactly [payload].length bytes back, returning what came back. The
-     * connection's initial flow-control windows comfortably exceed [PAYLOAD_SIZE], so `write` buffers the
-     * whole payload into quiche and returns without waiting on the reader — no sequential-echo deadlock at
-     * these sizes. The write/read buffers are freed (the suite also runs on K/N, where they are native).
+     * Write [payload], then read exactly [payload].length bytes back, returning what came back. The connection's initial
+     * flow-control windows comfortably exceed [PAYLOAD_SIZE], so the write queues the whole payload and returns without
+     * waiting on the reader — no sequential-echo deadlock at these sizes.
      */
-    private suspend fun QuicByteStream.echoExact(payload: String): String {
-        val out = BufferFactory.deterministic().allocate(payload.length)
-        out.writeString(payload, Charset.UTF8)
-        out.resetForRead()
-        try {
-            write(out, ECHO_TIMEOUT)
-        } finally {
-            out.freeNativeMemory()
-        }
-        return readExactly(payload.length, ECHO_TIMEOUT)
-    }
-
-    /** Accumulate stream reads until [total] characters have arrived (ASCII-only payloads never split a codepoint). */
-    private suspend fun QuicByteStream.readExactly(
-        total: Int,
-        timeout: Duration,
-    ): String {
-        val sb = StringBuilder(total)
-        while (sb.length < total) {
-            val r = read(timeout)
-            if (r is ReadResult.Data) {
-                sb.append(r.buffer.readString(r.buffer.remaining(), Charset.UTF8))
-                r.buffer.freeIfNeeded() // read transfers buffer ownership to us (see QuicheStreamAdapter)
-            } else {
-                break
-            }
-        }
-        return sb.toString()
+    private suspend fun QuicStream.echoExact(payload: String): String {
+        assertIs<StreamWrite.Written>(send.writeText(payload, policy = WritePolicy.Bounded(ECHO_TIMEOUT)))
+        return receive.readExactly(payload.length, ReadPolicy.Bounded(ECHO_TIMEOUT))
     }
 
     private fun payload(): String = deterministicAscii(PAYLOAD_SIZE)

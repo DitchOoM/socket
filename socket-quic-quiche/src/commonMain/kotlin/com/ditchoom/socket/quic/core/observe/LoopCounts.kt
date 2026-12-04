@@ -1,5 +1,7 @@
 package com.ditchoom.socket.quic.core.observe
 
+import com.ditchoom.socket.testkit.trace.LoopTally
+
 /** What one loop did, counted on its thread; read on that thread or after the loop stopped. */
 @LoopOnly
 internal class LoopCounts {
@@ -70,4 +72,7 @@ internal class LoopCounts {
     fun ran(count: Int) {
         work += count
     }
+
+    /** What these counts say, as a failure's evidence keeps it. */
+    fun tally(): LoopTally = LoopTally(passes, waits, datagramsIn, datagramsOut, sendRefusals, receiveFailures, lanesCut)
 }

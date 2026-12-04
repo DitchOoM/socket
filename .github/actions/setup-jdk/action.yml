@@ -1,0 +1,63 @@
+name: "Set up a JDK, with a distribution fallback"
+description: >-
+  actions/setup-java that survives its distribution vendor's metadata API being down. Tries zulu
+  first (the distribution every job used before), then temurin, then microsoft, each only when the
+  previous one failed, and logs which one supplied the JDK. One place for the chain so the jobs
+  cannot drift apart. Takes the same java-version as setup-java, including a multi-line list, and
+  exposes setup-java's path, version and distribution outputs.
+
+inputs:
+  java-version:
+    description: >-
+      The java-version passed to setup-java, unchanged: a single version, or a multi-line list whose
+      last entry becomes JAVA_HOME.
+    required: true
+
+outputs:
+  path:
+    description: Home directory of the last JDK installed, whichever distribution supplied it.
+    value: ${{ steps.zulu.outputs.path || steps.temurin.outputs.path || steps.microsoft.outputs.path }}
+  version:
+    description: Version of the last JDK installed.
+    value: ${{ steps.zulu.outputs.version || steps.temurin.outputs.version || steps.microsoft.outputs.version }}
+  distribution:
+    description: Distribution that supplied the JDK.
+    value: ${{ steps.zulu.outputs.distribution || steps.temurin.outputs.distribution || steps.microsoft.outputs.distribution }}
+
+runs:
+  using: composite
+  steps:
+    - name: JDK from zulu
+      id: zulu
+      continue-on-error: true
+      uses: actions/setup-java@v6
+      with:
+        distribution: zulu
+        java-version: ${{ inputs.java-version }}
+
+    - name: JDK from temurin (zulu failed)
+      id: temurin
+      if: steps.zulu.outcome == 'failure'
+      continue-on-error: true
+      uses: actions/setup-java@v6
+      with:
+        distribution: temurin
+        java-version: ${{ inputs.java-version }}
+
+    - name: JDK from microsoft (zulu and temurin failed)
+      id: microsoft
+      if: steps.zulu.outcome == 'failure' && steps.temurin.outcome == 'failure'
+      continue-on-error: true
+      uses: actions/setup-java@v6
+      with:
+        distribution: microsoft
+        java-version: ${{ inputs.java-version }}
+
+    - name: Name the JDK source
+      shell: bash
+      env:
+        JAVA_VERSION: ${{ inputs.java-version }}
+        ZULU: ${{ steps.zulu.outcome }}
+        TEMURIN: ${{ steps.temurin.outcome }}
+        MICROSOFT: ${{ steps.microsoft.outcome }}
+      run: '"$GITHUB_WORKSPACE/.github/scripts/jdk-source.sh" "$JAVA_VERSION" "$ZULU" "$TEMURIN" "$MICROSOFT"'

@@ -14,6 +14,7 @@ import com.ditchoom.socket.quic.QuicRole
 import com.ditchoom.socket.quic.QuicheConn
 import com.ditchoom.socket.quic.SendTarget
 import com.ditchoom.socket.quic.applyQuicOptions
+import com.ditchoom.socket.quic.clearThreadVirtualTime
 import com.ditchoom.socket.quic.core.conn.MismatchResponse
 import com.ditchoom.socket.quic.core.edge.CoreServer
 import com.ditchoom.socket.quic.core.edge.LoopDriver
@@ -21,6 +22,7 @@ import com.ditchoom.socket.quic.core.edge.addressOf
 import com.ditchoom.socket.quic.core.edge.coreServe
 import com.ditchoom.socket.quic.core.edge.coreTestOptions
 import com.ditchoom.socket.quic.core.edge.coreTlsConfig
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.core.time.LoopClock
 import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.core.udp.ArrivedOn
@@ -36,11 +38,12 @@ import com.ditchoom.socket.quic.core.udp.SocketClosed
 import com.ditchoom.socket.quic.core.udp.SocketProbe
 import com.ditchoom.socket.quic.core.udp.toPathKey
 import com.ditchoom.socket.quic.encodeAlpnList
-import com.ditchoom.socket.quic.generateScid
 import com.ditchoom.socket.quic.loadQuicheApi
+import com.ditchoom.socket.quic.setThreadVirtualTimeNanos
+import com.ditchoom.socket.quic.testScid
 import com.ditchoom.socket.quic.toNativeSockAddr
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.async
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import org.junit.Rule
 import java.net.InetSocketAddress
@@ -111,7 +114,7 @@ class CoreServerStartupHerdTests {
             List<Client>,
             Long,
         ) -> Unit = { _, _, _, _ -> },
-    ) = runBlocking {
+    ) = recordedBlocking {
         val api = loadQuicheApi()
         val factory = BufferFactory.Default
         val network = MemoryNetwork(kernelBuffer)
@@ -128,6 +131,7 @@ class CoreServerStartupHerdTests {
                 wrapIo = { network },
                 clock = LoopClock { Nanos(network.now) },
                 driver = LoopDriver.Caller,
+                stack = testNetStack,
             )
         val serverAddress = InetSocketAddress("127.0.0.1", server.port)
         val peer = serverAddress.toNativeSockAddr(factory)
@@ -152,7 +156,7 @@ class CoreServerStartupHerdTests {
                 val localNative = local.toNativeSockAddr(factory)
                 network.now = START
                 api.setThreadVirtualTimeNanos(START)
-                val scid = generateScid(factory, Random(i))
+                val scid = testScid(factory, Random(i))
                 val conn =
                     api.connect(
                         addressOf(serverName),
@@ -323,9 +327,6 @@ class CoreServerStartupHerdTests {
         override fun probe(): SocketProbe = SocketProbe.Open
 
         override fun reopen(): Reopened = Reopened.SameEndpoint
-
-        override fun moveTo(bind: com.ditchoom.socket.quic.PathKey): com.ditchoom.socket.quic.core.udp.Moved =
-            com.ditchoom.socket.quic.core.udp.Moved.Unsupported
 
         override fun close(): SocketClosed = SocketClosed
     }

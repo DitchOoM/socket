@@ -15,11 +15,11 @@ package com.ditchoom.socket.quic
  * unanswered PATH_CHALLENGE permanently costs the connection one CID, and a handful of them park
  * migration for the rest of its life with `NoSpareConnectionId`.
  * Returning the sequence as a value rather than writing it into scratch memory is
- * what makes that leak impossible to write: [QuicheDriver] cannot open a path entry without the id
+ * what makes that leak impossible to write: a caller cannot open a path entry without the id
  * that path holds.
  *
  * Each [QuicheApi] implementation decodes its platform-specific format into this hierarchy, so the
- * driver never deals with raw packed values.
+ * caller never deals with raw packed values.
  */
 sealed interface ProbeOutcome {
     /**
@@ -27,7 +27,7 @@ sealed interface ProbeOutcome {
      * linked to that path, and which the driver owes a `quiche_conn_retire_dcid` the moment the path
      * stops being used — whether it validates, fails, or is abandoned on the RFC 9000 §8.2.4 timer.
      */
-    class Probed(
+    data class Probed(
         val dcidSeq: Long,
     ) : ProbeOutcome
 
@@ -41,7 +41,7 @@ sealed interface ProbeOutcome {
      * a path with no destination CID. The driver keeps every such 4-tuple's local port bound until
      * quiche evicts the path, so a fresh socket cannot name one.
      */
-    class Rejected(
+    data class Rejected(
         val code: Int,
     ) : ProbeOutcome
 }

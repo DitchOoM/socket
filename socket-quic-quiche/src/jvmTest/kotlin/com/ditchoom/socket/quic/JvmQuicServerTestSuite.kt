@@ -3,9 +3,8 @@ package com.ditchoom.socket.quic
 /**
  * JVM subclass of [QuicServerTestSuite].
  *
- * The base suite calls the top-level [withQuicServer] / [withQuicConnection]
- * helpers directly. Native-lib absence (`UnsatisfiedLinkError` from the
- * lazy `loadQuicheApi()` inside those helpers) is converted to a JUnit
+ * The base suite calls the top-level `serveQuic` / `connectQuic` entry points directly.
+ * Native-lib absence (`UnsatisfiedLinkError` from the lazy `loadQuicheApi()` inside them) is converted to a JUnit
  * assumption by [wrapTestBody] so the test is skipped instead of failing
  * on machines where the quiche JNI hasn't been built (typically non-Linux
  * / non-macOS hosts).

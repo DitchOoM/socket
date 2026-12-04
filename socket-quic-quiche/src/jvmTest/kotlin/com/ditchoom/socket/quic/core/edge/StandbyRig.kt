@@ -1,0 +1,262 @@
+package com.ditchoom.socket.quic.core.edge
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.flow.HalfCloseable
+import com.ditchoom.buffer.flow.ReadResult
+import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.socket.InternetAccess
+import com.ditchoom.socket.LinkAddresses
+import com.ditchoom.socket.NetworkMonitor
+import com.ditchoom.socket.NetworkState
+import com.ditchoom.socket.quic.IdleTimeout
+import com.ditchoom.socket.quic.PathKey
+import com.ditchoom.socket.quic.QuicOptions
+import com.ditchoom.socket.quic.QuicheApi
+import com.ditchoom.socket.quic.RouteSource
+import com.ditchoom.socket.quic.core.conn.Carried
+import com.ditchoom.socket.quic.core.udp.PinHandle
+import com.ditchoom.socket.quic.core.udp.Pinning
+import com.ditchoom.socket.quic.core.udp.SocketPin
+import com.ditchoom.socket.quic.core.udp.toPathKey
+import com.ditchoom.socket.quic.read
+import com.ditchoom.socket.transport.NetworkId
+import com.ditchoom.socket.transport.NetworkKind
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import java.net.InetSocketAddress
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * A standby link a test attaches and detaches by hand, counting the holds the connection takes and releases: what
+ * Android's cellular standby is to the core.
+ */
+internal class ScriptedStandby(
+    /** What the platform does once the last hold is released: on Android, cellular is torn down. */
+    private val onRelease: () -> Unit = {},
+) {
+    private val state = MutableStateFlow<StandbyNow>(StandbyNow.Unattached)
+    var holds = 0
+        private set
+    var releases = 0
+        private set
+
+    val source =
+        StandbySource.Holdable {
+            holds++
+            object : StandbyHold {
+                override fun now(): StandbyNow = state.value
+
+                override val changes: Flow<StandbyNow> = state
+
+                override fun release() {
+                    releases++
+                    onRelease()
+                }
+            }
+        }
+
+    fun detach() {
+        state.value = StandbyNow.Unattached
+    }
+
+    fun attach(network: NetworkId = STANDBY_CELLULAR) {
+        state.value = StandbyNow.Attached(SocketPin.Network(network, PinHandle.Channel { Pinning.Pinned }))
+    }
+}
+
+/** A monitor whose state and link addresses a test sets. */
+internal class ScriptedMonitor(
+    first: NetworkId,
+) : NetworkMonitor {
+    override val state = MutableStateFlow<NetworkState>(NetworkState.Routable(first, InternetAccess.Observed.Confirmed))
+    override val linkAddresses = MutableStateFlow<LinkAddresses>(LinkAddresses.NotReported)
+
+    fun names(network: NetworkId) {
+        state.value = NetworkState.Routable(network, InternetAccess.Observed.Confirmed)
+    }
+
+    override fun close() = Unit
+}
+
+/** A pair whose client keeps [standby] and whose real network feed runs on the pair's virtual time. */
+internal class StandbyRun(
+    val pair: VirtualPair,
+    val standby: ScriptedStandby,
+) {
+    val monitor = ScriptedMonitor(STANDBY_WIFI)
+    var route: RouteSource = RouteSource.Resolved(LOCALHOST_ADDRESS)
+    private var feed: Job = Job()
+    private var echo: Job = Job()
+
+    /** The client stops echoing: the connection is idle from now on. */
+    fun stopEcho() = echo.cancel()
+
+    val carried: Carried get() =
+        pair.client.parts.carried
+            .read()
+
+    /** Second sockets asked pinned to the standby link, and on the default route. */
+    val pinned: Int get() = pair.pins.count { it is SocketPin.Network }
+    val unpinned: Int get() = pair.pins.count { it is SocketPin.Default }
+
+    fun start(scope: CoroutineScope) {
+        pair.unpinnedHost = InetSocketAddress(LOCALHOST_ADDRESS, 0).toPathKey()
+        feed =
+            pair.client.scope.feedNetwork(
+                monitor,
+                ClientFeed(pair.client.connection, pair.client.parts),
+                { route },
+                OnMove.Migrate,
+                scope.coroutineContext.minusKey(Job),
+                pair.feedTimer,
+            ) { host -> InetSocketAddress(host, 0).toPathKey() }
+    }
+
+    /** The server echoes each stream; the client echoes one every [ECHO_EVERY], each held until answered. */
+    fun echoing(scope: CoroutineScope): Job {
+        // The server's side ends with the connection, by an exception: the test is not about how.
+        scope.launch {
+            runCatching {
+                val server = pair.accept()
+                while (true) {
+                    val stream = server.acceptStream()
+                    scope.launch {
+                        runCatching {
+                            while (true) {
+                                when (val read = stream.read(2.seconds)) {
+                                    is ReadResult.Data -> stream.write(read.buffer, 1.seconds)
+                                    else -> break
+                                }
+                            }
+                            (stream as HalfCloseable).shutdownSend()
+                        }
+                    }
+                }
+            }
+        }
+        echo =
+            scope.launch {
+                while (true) {
+                    runCatching { echo() }
+                    pair.feedTimer.until(pair.feedTimer.now() + ECHO_EVERY_NANOS)
+                }
+            }
+        return echo
+    }
+
+    private suspend fun echo() {
+        val stream = pair.client.connection.openStream()
+        stream.write(payload(), 1.seconds)
+        (stream as HalfCloseable).shutdownSend()
+        while (true) {
+            when (val read = stream.read(2.seconds)) {
+                is ReadResult.Data -> read.buffer.freeIfNeeded()
+                else -> return
+            }
+        }
+    }
+
+    /** Runs until the standby link carries the connection, the default route dark. */
+    suspend fun onStandby() {
+        pair.defaultDark = true
+        val until = pair.now() + 30.seconds.inWholeNanoseconds
+        while (carried.pin !is SocketPin.Network) {
+            if (pair.now() > until) {
+                throw AssertionError(
+                    "never on the standby link: pins ${pair.pins}, news ${pair.client.parts.news.told().silences} " +
+                        "${pair.client.parts.news.read()}, sockets ${pair.clientSockets}, end ${pair.client.connection.end()}",
+                )
+            }
+            pair.runFor(100.milliseconds)
+        }
+    }
+
+    /** Runs until the default route carries the connection again, the default route answering. */
+    suspend fun returned() {
+        pair.defaultDark = false
+        val until = pair.now() + 30.seconds.inWholeNanoseconds
+        while (carried.pin !is SocketPin.Default) {
+            if (pair.now() > until) {
+                val marks = ArrayList<String>()
+                var done = false
+                kotlinx.coroutines.coroutineScope {
+                    launch {
+                        pair.client.connection.dumpFlight(
+                            com.ditchoom.socket.testkit.trace.TraceSink {
+                                if (it is com.ditchoom.socket.testkit.trace.TraceEvent.PathState) {
+                                    marks += "${it.phase}@${it.at.inWholeMilliseconds}:${it.localPort}"
+                                }
+                            },
+                        )
+                        done = true
+                    }
+                    pair.runUntil { done }
+                }
+                throw AssertionError(
+                    "never back on the default route at ${pair.now() / 1_000_000} ms: $marks, pins ${pair.pins}, " +
+                        "sockets ${pair.clientSockets}, closed ${pair.secondsClosed}, spare ids ${pair.clientSpareIds()}, " +
+                        "end ${pair.client.connection.end()}",
+                )
+            }
+            pair.runFor(100.milliseconds)
+        }
+    }
+
+    fun stop() = feed.cancel()
+
+    private fun payload(): PlatformBuffer =
+        BufferFactory.Default.allocate(PAYLOAD).apply {
+            repeat(PAYLOAD) { writeByte(it.toByte()) }
+            resetForRead()
+        }
+
+    companion object {
+        const val PAYLOAD = 200
+        const val ECHO_EVERY_NANOS = 250_000_000L
+        val ECHO_PAUSE = 250.milliseconds
+    }
+}
+
+/** Runs [body] on a pair whose client keeps a scripted standby link, its feed and echo running. */
+internal fun standbyRun(
+    options: QuicOptions = STANDBY_OPTIONS,
+    attached: Boolean = true,
+    standby: ScriptedStandby = ScriptedStandby(),
+    clientApi: (QuicheApi) -> QuicheApi = { it },
+    body: suspend CoroutineScope.(StandbyRun) -> Unit,
+) {
+    if (attached) standby.attach()
+    VirtualPair.with(options, standby = standby.source, clientApi = clientApi) { pair ->
+        val run = StandbyRun(pair, standby)
+        run.start(this)
+        val echo = run.echoing(this)
+        try {
+            body(run)
+        } finally {
+            echo.cancel()
+            run.stop()
+        }
+    }
+}
+
+internal val STANDBY_WIFI = NetworkId.Link(NetworkKind.Wifi, 1L)
+internal val STANDBY_CELLULAR = NetworkId.Link(NetworkKind.Cellular, 2L)
+internal val STANDBY_ETHERNET = NetworkId.Link(NetworkKind.Ethernet, 3L)
+internal const val LOCALHOST_ADDRESS = "127.0.0.1"
+
+internal val STANDBY_OPTIONS =
+    QuicOptions(
+        alpnProtocols = listOf("test"),
+        verifyPeer = false,
+        idleTimeout = IdleTimeout.After(30.seconds),
+        enablePmtuDiscovery = false,
+        standbyLink = com.ditchoom.socket.quic.StandbyLink.KeepCellularReady,
+    )
+
+internal val ANY_V4 = PathKey(family = 4, port = 0, hi = 0L, lo = 0L)

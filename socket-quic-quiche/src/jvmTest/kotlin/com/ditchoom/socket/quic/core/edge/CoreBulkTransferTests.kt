@@ -9,9 +9,9 @@ import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -22,7 +22,7 @@ import kotlin.time.Duration.Companion.seconds
 class CoreBulkTransferTests {
     @Test
     fun sixteenMebibytesEchoThroughTheCoreAndTheReadBufferGrowsToItsCeiling() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(CoreBulkTransferTests::class) {
                 withEchoServer { port ->
                     // An exact-size factory: a pooled one returns whatever larger buffer is idle, so its capacity says nothing of the read size.

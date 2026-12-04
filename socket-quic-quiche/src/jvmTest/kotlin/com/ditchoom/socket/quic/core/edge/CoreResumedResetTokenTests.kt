@@ -1,0 +1,186 @@
+package com.ditchoom.socket.quic.core.edge
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Charset
+import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.flow.ReadResult
+import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.socket.quic.QuicCloseException
+import com.ditchoom.socket.quic.QuicConnectionEnd
+import com.ditchoom.socket.quic.QuicError
+import com.ditchoom.socket.quic.QuicPacketOpener
+import com.ditchoom.socket.quic.QuicSessionMemory
+import com.ditchoom.socket.quic.QuicSessionStore
+import com.ditchoom.socket.quic.SystemEntropy
+import com.ditchoom.socket.quic.Tracing
+import com.ditchoom.socket.quic.core.demux.ResetKey
+import com.ditchoom.socket.quic.core.demux.ResetTokens
+import com.ditchoom.socket.quic.core.demux.ServerConfig
+import com.ditchoom.socket.quic.core.demux.withCoreEchoServer
+import com.ditchoom.socket.quic.core.testing.nativeBytes
+import com.ditchoom.socket.quic.hexToBytes
+import com.ditchoom.socket.quic.network
+import com.ditchoom.socket.quic.skipOnMissingNativeLib
+import com.ditchoom.socket.quic.trace.QlogDeclaration
+import com.ditchoom.socket.quic.trace.QuicConnectionCapture
+import com.ditchoom.socket.quic.trace.QuicTraceCapture
+import com.ditchoom.socket.testkit.flight.recordedBlocking
+import com.ditchoom.socket.testkit.trace.TraceEvent
+import com.ditchoom.socket.testkit.trace.TraceSink
+import kotlinx.coroutines.job
+import kotlinx.coroutines.withTimeout
+import java.net.InetSocketAddress
+import java.nio.ByteBuffer
+import java.nio.channels.DatagramChannel
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.concurrent.thread
+import kotlin.random.Random
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.fail
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * A resumed connection is not reset with the token of the connection its ticket came from. RFC 9000 §7.4.1: a client
+ * MUST NOT use a remembered `stateless_reset_token`; the token is the server's for that connection's first id, and a
+ * reset for that id (its late packets drawing one, say) is not a reset of the new connection. quiche restores every
+ * parameter a ticket remembers, the token among them, and compares each undecryptable datagram with it until the new
+ * handshake replaces it.
+ *
+ * Forced order: the first connection ends after its ticket arrived; then, from the server's address, the second one's
+ * Initial is answered only with a reset carrying the first connection's token, as a server under the same reset key
+ * derives it. A client that took the token ends at once with no error recorded; one that did not waits out its handshake.
+ */
+class CoreResumedResetTokenTests {
+    private class Recording : TraceSink {
+        private val recorded = ConcurrentLinkedQueue<TraceEvent>()
+
+        val events: List<TraceEvent> get() = recorded.toList()
+
+        override fun emit(event: TraceEvent) {
+            recorded.add(event)
+        }
+    }
+
+    @Test
+    fun aResetForTheTicketsConnectionDoesNotEndTheResumedOne() =
+        recordedBlocking {
+            skipOnMissingNativeLib(CoreResumedResetTokenTests::class) {
+                val key = ResetKey.Shared.drawn()
+                val sink = Recording()
+                val store = QuicSessionStore.InMemory(QuicSessionMemory())
+                val first =
+                    coreTestOptions.copy(
+                        sessionStore = store,
+                        trace =
+                            Tracing.Captured(
+                                QuicTraceCapture(captureFor = { QuicConnectionCapture(sink) }, qlog = QlogDeclaration.NotBudgeted),
+                            ),
+                    )
+                var port = 0
+                withCoreEchoServer(config = ServerConfig(statelessReset = key)) { server ->
+                    port = server.port
+                    val client = connectCore(server.port, options = first)
+                    client.connection.echoOnce()
+                    client.connection.close(QuicError.NoError)
+                    val job = client.connection.coroutineContext.job
+                    withTimeout(WAIT) { job.join() }
+                }
+                // The server's first id for the first connection: the source id of its first long header.
+                val serverInitial =
+                    sink.events
+                        .filterIsInstance<TraceEvent.DgramIn>()
+                        .first()
+                        .payloadHex
+                        .hexToBytes()
+                val firstId = (QuicPacketOpener.locate(serverInitial, 0).first() as QuicPacketOpener.Located.Long).scid
+                val token = tokenOf(key, firstId)
+
+                val offeredTicket = AtomicReference<Boolean>()
+                DatagramChannel.open().bind(InetSocketAddress("127.0.0.1", port)).use { address ->
+                    val answering =
+                        thread(isDaemon = true, name = "reset-for-the-ticket") {
+                            val buf = ByteBuffer.allocate(MAX_DATAGRAM)
+                            val from = address.receive(buf)
+                            val initial = ByteArray(buf.flip().remaining()).also { buf.get(it) }
+                            offeredTicket.set(offersAPreSharedKey(initial))
+                            val reset = Random.nextBytes(RESET_LENGTH - token.size) + token
+                            reset[0] = ((reset[0].toInt() and UNPREDICTABLE_FIRST) or SHORT_FIXED).toByte()
+                            address.send(ByteBuffer.wrap(reset), from)
+                        }
+                    val second = coreTestOptions.copy(sessionStore = store)
+                    val failure = runCatching { connectCore(port, options = second, timeout = HANDSHAKE_BOUND) }.exceptionOrNull()
+                    answering.join(WAIT.inWholeMilliseconds)
+                    assertEquals(true, offeredTicket.get(), "the second connection resumed with the first one's ticket")
+                    val end = assertIs<QuicCloseException>(failure, "nothing answered the handshake").end
+                    assertIs<QuicConnectionEnd.TimedOut.Handshake>(end, "the old connection's token ended the resumed one")
+                }
+            }
+        }
+
+    private suspend fun CoreConnection.echoOnce() {
+        val stream = openStream()
+        val out = BufferFactory.network().allocate(PAYLOAD.length)
+        out.writeString(PAYLOAD, Charset.UTF8)
+        out.resetForRead()
+        stream.write(out, WAIT)
+        val back = stream.read(WAIT)
+        if (back !is ReadResult.Data) fail("no echo: $back")
+        back.buffer.freeIfNeeded()
+    }
+
+    /** The token a server holding [key] derives for the 16-byte [id]. */
+    private fun tokenOf(
+        key: ResetKey,
+        id: ByteArray,
+    ): ByteArray {
+        check(id.size == 2 * Long.SIZE_BYTES) { "a 16-byte id: ${id.size}" }
+
+        fun half(from: Int) = (from until from + Long.SIZE_BYTES).fold(0L) { acc, i -> (acc shl 8) or (id[i].toLong() and 0xff) }
+        val tokens = ResetTokens(BufferFactory.Default, key, SystemEntropy.shared)
+        val out = nativeBytes(ResetTokens.TOKEN_BYTES)
+        try {
+            tokens.write(half(0), half(Long.SIZE_BYTES), out, 0)
+            return ByteArray(ResetTokens.TOKEN_BYTES) { out.byteAt(it).toByte() }
+        } finally {
+            out.free()
+            tokens.free()
+        }
+    }
+
+    /** Whether the ClientHello in the client's first Initial carries `pre_shared_key` (RFC 8446 §4.2.11): it resumes. */
+    private fun offersAPreSharedKey(datagram: ByteArray): Boolean {
+        val initial = QuicPacketOpener.locate(datagram, 0).first() as QuicPacketOpener.Located.Long
+        val keys = QuicPacketOpener.initialKeys(initial.dcid).first
+        val hello = QuicPacketOpener.cryptoData(QuicPacketOpener.open(datagram, initial, keys, -1).payload)
+        var p = 4 + 2 + 32
+        p += 1 + (hello[p].toInt() and 0xff) // legacy_session_id
+        p += 2 + u16(hello, p) // cipher_suites
+        p += 1 + (hello[p].toInt() and 0xff) // legacy_compression_methods
+        val end = p + 2 + u16(hello, p)
+        p += 2
+        while (p < end) {
+            if (u16(hello, p) == PRE_SHARED_KEY) return true
+            p += 4 + u16(hello, p + 2)
+        }
+        return false
+    }
+
+    private fun u16(
+        bytes: ByteArray,
+        at: Int,
+    ): Int = ((bytes[at].toInt() and 0xff) shl 8) or (bytes[at + 1].toInt() and 0xff)
+
+    private companion object {
+        const val PAYLOAD = "a ticket"
+        val WAIT = 10.seconds
+        val HANDSHAKE_BOUND = 2.seconds
+        const val MAX_DATAGRAM = 2_048
+        const val RESET_LENGTH = 40
+        const val PRE_SHARED_KEY = 0x29
+        const val SHORT_FIXED = 0x40
+        const val UNPREDICTABLE_FIRST = 0x3F
+    }
+}

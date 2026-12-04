@@ -10,7 +10,7 @@ package com.ditchoom.socket.quic
  * monitor is the idiom `Reference.reachabilityFence`'s own javadoc names for exactly that gap: the
  * `monitorenter`/`monitorexit` pair keeps [owner] live to this point, and HotSpot's lock elimination
  * cannot remove it because [owner] escaped its allocation site long before it got here (it arrived
- * through a [QuicheCmd] field).
+ * through a field).
  *
  * The cost is one uncontended monitor per quiche call that touches a buffer — nothing measurable
  * beside the FFI transition and the command allocation it accompanies. Nobody else ever locks a
