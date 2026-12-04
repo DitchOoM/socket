@@ -202,10 +202,39 @@ class MigrationPeerNeverAnsweredPathChallenge:
         return NotMatched()
 
 
+class PeerResetPathItNeverValidated:
+    """The peer held the path of our last move at its anti-amplification limit and then answered us with stateless
+    resets: until its first reset it sent at least min_kb KiB to the port we last moved to, all the while between
+    PINNED_SHARE and 1 of three times what it received from there (RFC 9000 §8: three times, until the address is
+    validated), and at least one datagram of its bore a reset token it gave the connection (RFC 9000 §10.3). It never
+    validated our new address, and dropped the connection rather than fall back."""
+
+    kind = "peer-reset-path-it-never-validated"
+
+    def __init__(self, fields):
+        self.min_bytes = positive_int(self.kind, fields, "min_kb") * 1024
+
+    def match(self, test_evidence, peer_role):
+        resets = [c["peer_stateless_resets"] for c in test_evidence.get("connections", []) if "peer_stateless_resets" in c]
+        reset = sum(r["datagrams"] for r in resets)
+        for d in test_evidence.get("peer_new_destinations", []):
+            sent, received = d.get("peer_bytes", 0), d.get("our_bytes", 0)
+            limit = AMPLIFICATION_FACTOR * received
+            if d["last_to"] and reset and sent >= self.min_bytes and PINNED_SHARE * limit <= sent <= limit:
+                seqs = sorted({s for r in resets for s in r["id_seqs"]})
+                return Matched(
+                    f"the peer sent {sent} bytes to {d['to']}, {sent / received:.3f} times the {received} it received "
+                    f"from there, then {reset} stateless reset(s) with the token of its id(s) {seqs}"
+                )
+        return NotMatched()
+
+
 NOT_ESTABLISHED = "Failed to establish connection"
 SMALLEST_SERVER_HELLO = 90
 MIN_INITIAL_DATAGRAM = 1200
 AMPLIFICATION_FACTOR = 3
+# A peer held at its anti-amplification limit sends at least this share of it: it spends the allowance at each receipt.
+PINNED_SHARE = 0.95
 
 
 def no_fields(kind, fields):
@@ -1077,6 +1106,7 @@ SIGNATURES = {
         MigrationOutOfIdsPeerRetiredNothing,
         MigrationPeerRetiredUnasked,
         MigrationPeerNeverAnsweredPathChallenge,
+        PeerResetPathItNeverValidated,
         FrameEncodingErrorFromZeroLengthCidPeer,
         PeerSilentUntilOurTimeout,
         PeerNeverResentServerHello,
