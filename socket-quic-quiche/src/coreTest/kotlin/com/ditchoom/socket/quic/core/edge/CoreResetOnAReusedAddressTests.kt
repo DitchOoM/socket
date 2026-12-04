@@ -24,6 +24,7 @@ import com.ditchoom.socket.udp.demultiplex
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import kotlin.random.Random
@@ -38,9 +39,10 @@ import kotlin.test.assertIs
  * new connection resumes with that ticket and must not take the token (RFC 9000 §7.4.1).
  *
  * Forced order, every step awaited on a fact: the first connection echoes and holds its ticket, closes, and the server
- * ends it; its last short-header datagram, sent again from the same port, draws the server's reset, which waits in the
- * lent channel's queue; only then does the second connection start on that channel, so it reads the reset before the
- * server's Initial.
+ * lets its ids go, which it does only after the drain that follows the close (RFC 9000 §10.2.2), not when the connection
+ * ends for its callers; its last short-header datagram, sent again from the same port, then draws a reset of its own,
+ * which waits in the lent channel's queue; only then does the second connection start on that channel, so it reads the
+ * reset before the server's Initial.
  */
 class CoreResetOnAReusedAddressTests {
     @Test
@@ -58,11 +60,14 @@ class CoreResetOnAReusedAddressTests {
                     val ticket = first.connection.sessionTicket
                     withTimeout(LENT_WAIT) { ticket.filterIsInstance<QuicSessionTicketState.Issued>().first() }
                     first.connection.public().close(QuicCloseChoice.Immediate())
+                    // The server's scope is cancelled once its demux unrouted the connection's ids, after the drain.
                     val serverSide = ended.await()
-                    withTimeout(LENT_WAIT) { serverSide.edge.closed.await() }
+                    withTimeout(LENT_WAIT) { serverSide.coroutineContext.job.join() }
 
+                    // The first connection's repeated closes may have drawn resets already: this one is the resent datagram's.
+                    val before = server.counts.resetsSent
                     channel.sendLastAgain()
-                    withTimeout(LENT_WAIT) { while (server.counts.resetsSent == 0L) yield() }
+                    withTimeout(LENT_WAIT) { while (server.counts.resetsSent == before) yield() }
 
                     val second = connectOn(channel, server.port, store)
                     try {
