@@ -33,7 +33,8 @@ STALL_SECONDS=900 # build-linux.yaml's hang watchdog: 15 min of total log silenc
 ANDROID_API=36
 
 die() { echo "prepush: $*" >&2; exit 2; }
-mtime() { stat -c %Y "$1" 2>/dev/null || stat -f %m "$1"; }
+# GNU and BSD stat spell it differently; a fallback would read GNU's `-f` (file system status) on a miss.
+if stat -c %Y / > /dev/null 2>&1; then mtime() { stat -c %Y "$1"; }; else mtime() { stat -f %m "$1"; }; fi
 
 # <pid> and every process below it. Gradle's single-use daemon leaves the lane's process group
 # (setsid), so a group kill alone would orphan it and its test workers; the parent links still hold.
@@ -139,6 +140,7 @@ start_lane() { # <root> <out> <lane>: starts it in a session of its own; its pid
   # must not see another lane's files (CI's lanes each have a machine of their own).
   rm -rf "$root/tmp/$lane" && mkdir -p "$root/tmp/$lane"
   touch "$out/$lane.start"
+  : > "$out/$lane.log" # exists before the stall watch reads it, not when the child gets round to it
   [ -z "${TRUST_VIEW:-}" ] || wrap=(bash "$PREPUSH_SELF" trust-exec "$TRUST_VIEW")
   # shellcheck disable=SC2046
   python3 -c 'import os, sys; os.setsid(); os.execvp(sys.argv[1], sys.argv[1:])' "${wrap[@]}" \
