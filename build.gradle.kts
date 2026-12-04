@@ -1070,7 +1070,15 @@ project(":socket-quic-quiche") {
         tasks.named<Test>("lincheckTest") {
             testClassesDirs = jvmTestTask.testClassesDirs
             classpath = jvmTestTask.classpath
-            filter { includeTestsMatching("*Lincheck*") }
+            filter {
+                includeTestsMatching("*Lincheck*")
+                // CI spreads these model checks over runners (build-linux.yaml's lincheck-quiche): one shard
+                // names its classes with --tests, the other leaves them out with -PlincheckExclude=<pattern>[,<pattern>].
+                val excluded = providers.gradleProperty("lincheckExclude").orNull.orEmpty()
+                for (pattern in excluded.split(',')) {
+                    if (pattern.isNotBlank()) excludeTestsMatching(pattern.trim())
+                }
+            }
         }
         tasks.named<Test>("mainThreadSafetyTest") {
             testClassesDirs = jvmTestTask.testClassesDirs
