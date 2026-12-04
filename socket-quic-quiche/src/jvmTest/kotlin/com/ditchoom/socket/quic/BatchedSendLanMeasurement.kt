@@ -18,7 +18,7 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * MEASUREMENT, not a gate: bulk between two processes, on two machines, with the sending end's datagrams batched
- * ([UdpBatching.Newest]) against one datagram per call ([UdpBatching.OneDatagramPerCall]); the receiving end always
+ * ([UdpBatching.Newest], or the mode `MEASURE_LAN_BATCHED` names) against one datagram per call ([UdpBatching.OneDatagramPerCall]); the receiving end always
  * batches. The server serves `MEASURE_LAN_PORT` batched and the next port unbatched, until a client asks it to stop or
  * `MEASURE_LAN_MINUTES` pass. The client runs each cell once a round, in alternating order, and drops the first
  * `MEASURE_WARMUP` rounds. Per cell: MiB/s and each end's process CPU ms per MiB, the server's asked for over a stream
@@ -69,7 +69,7 @@ class BatchedSendLanMeasurement {
         val stopped = CompletableDeferred<Unit>()
         recordedBlocking(Dispatchers.IO) {
             val listeners =
-                listOf(UdpBatching.Newest, UdpBatching.OneDatagramPerCall).mapIndexed { offset, mode ->
+                listOf(batched, UdpBatching.OneDatagramPerCall).mapIndexed { offset, mode ->
                     when (val served = serveQuic(platformTlsConfig(), options.copy(udpBatching = mode), port + offset, bind)) {
                         is QuicServe.Serving -> served.value
                         is QuicServe.NotServing -> fail("port ${port + offset} ($mode) not served: $served")
@@ -146,7 +146,7 @@ class BatchedSendLanMeasurement {
                         is QuicConnect.NotConnected -> fail("no connection to $host:$serverPort: $connect")
                     }
                 }
-            val modes = listOf(UdpBatching.Newest, UdpBatching.OneDatagramPerCall)
+            val modes = listOf(batched, UdpBatching.OneDatagramPerCall)
             val cells =
                 directions.flatMap { direction ->
                     modes.mapIndexed { offset, mode ->
@@ -307,6 +307,9 @@ class BatchedSendLanMeasurement {
         /** A request is shorter than this; an upload is longer. */
         const val HEAD = 16
         val IO_TIMEOUT = 60.seconds
+
+        /** The batched side of each pair; both ends of a run must name the same. */
+        val batched = UdpBatching.valueOf(System.getenv("MEASURE_LAN_BATCHED") ?: UdpBatching.Newest.name)
 
         val options =
             QuicOptions(
