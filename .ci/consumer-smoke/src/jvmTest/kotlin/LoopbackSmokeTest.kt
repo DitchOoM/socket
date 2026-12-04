@@ -17,6 +17,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import java.io.FileDescriptor
+import java.io.FileOutputStream
+import java.io.PrintStream
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.fail
@@ -46,22 +49,41 @@ class LoopbackSmokeTest {
                     tlsConfig = tls,
                     quicOptions = serverOpts,
                     connectionOptions = connOpts,
-                    onRequest = { response.send(200) },
+                    onRequest = {
+                        phase("server answering a request")
+                        response.send(200)
+                    },
                 ) {
+                    phase("server bound on port $port")
                     delay(100)
                     val status =
                         withHttp3Connection("localhost", port, clientOpts, connOpts, 15.seconds) {
+                            phase("client connected")
                             val r = request(Http3Request(method = "GET", authority = "localhost", path = "/"))
+                            phase("response headers read")
                             try {
                                 r.readFullBody().freeIfNeeded()
+                                phase("response body read")
                                 r.status
                             } finally {
                                 r.close()
                             }
                         }.getOrElse { fail("not connected: $it") }
+                    phase("client closed")
                     assertEquals(200, status, "loopback HTTP/3 GET should return the server's 200")
                     println("[consumer-smoke] HTTP/3 loopback OK — status=$status from published artifacts")
                 }.getOrElse { fail("not serving: $it") }
+                phase("server closed")
             }
         }
+
+    /**
+     * Marks how far the loopback got on the process's own stderr, which reaches the build log even when the test JVM
+     * dies at once: the test framework's captured output is sent to Gradle in batches and lost with the process.
+     */
+    private fun phase(name: String) = nativeStderr.println("[consumer-smoke phase] $name")
+
+    private companion object {
+        val nativeStderr = PrintStream(FileOutputStream(FileDescriptor.err), true)
+    }
 }
