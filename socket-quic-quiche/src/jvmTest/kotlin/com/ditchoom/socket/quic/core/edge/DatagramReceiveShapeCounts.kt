@@ -109,7 +109,7 @@ class DatagramReceiveShapeCounts {
         recordedBlocking {
             withDescriptorsAbove127 {
                 skipOnMissingNativeLib(DatagramReceiveShapeCounts::class) {
-                    withCoreServer(options = ON, onConnection = { echo(it.coreDatagrams) }) { server ->
+                    withCoreServer(options = ON, onConnection = { echo(it.coreDatagrams, losing = LOST_ECHO) }) { server ->
                         val payload = payloadOf(ECHO_BYTES)
                         for (make in listOf<(CoreConnection) -> Shape>({ Suspending(it.coreDatagrams) }, { Batched(BatchReceiver(it)) })) {
                             val client = connectCore(server.port, loops = loops, factory = BufferFactory.network(), options = ON)
@@ -320,11 +320,19 @@ class DatagramReceiveShapeCounts {
             ),
     )
 
-    private suspend fun echo(channel: CoreDatagramChannel) {
+    /**
+     * Echoes each datagram back, except the one numbered [losing] (from 1), which it lets go as the network would: a
+     * DATAGRAM frame is never retransmitted (RFC 9221), so every run proves the ping-pong outlives a lost echo.
+     */
+    private suspend fun echo(
+        channel: CoreDatagramChannel,
+        losing: Int,
+    ) {
+        var number = 0
         while (true) {
             when (val received = channel.receiveDatagram()) {
                 is SingleDatagramReceive.Received -> {
-                    channel.send(received.buffer)
+                    if (++number != losing) channel.send(received.buffer)
                     received.buffer.freeIfNeeded()
                 }
                 is SingleDatagramReceive.NotReceived -> return
@@ -361,6 +369,9 @@ class DatagramReceiveShapeCounts {
         const val ECHO_BYTES = 64
         const val FLOOD_BYTES = 1000
         const val ECHO_WARM_UP = 2_000
+
+        /** The warm-up echo the server loses on purpose, as the network may lose any. */
+        const val LOST_ECHO = 100
         const val ECHOES = 5_000
         const val FLOOD_WARM_UP_MS = 500L
         const val FLOOD_MS = 2_500L
