@@ -50,6 +50,7 @@ class Http3DecoderCorpusFuzzTests {
             "qpack_dec_instr_truncated" to hex("3fffff"),
             "qpack_dyn_empty_table" to hex("000080"),
             "qpack_enc_instr_len_overflow" to hex("5fffffffffff"),
+            "qpack_enc_instr_value_len_wraps_int" to hex("ffff6dffffffffff0b01"),
             "qpack_huffman_invalid" to hex("000050811e"),
             "qpack_postbase_empty" to hex("000010"),
             "qpack_valid_static" to hex("0000d1"),

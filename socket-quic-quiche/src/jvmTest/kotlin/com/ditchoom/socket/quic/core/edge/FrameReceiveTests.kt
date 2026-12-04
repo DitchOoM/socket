@@ -5,6 +5,9 @@ package com.ditchoom.socket.quic.core.edge
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.Decoder
+import com.ditchoom.buffer.codec.FrameDetector
+import com.ditchoom.buffer.codec.PeekResult
+import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.socket.quic.QuicAbortCodes
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicConnection
@@ -75,6 +78,27 @@ class FrameReceiveTests {
             write(send, declared.copyOfRange(0, PREFIX_SENT))
             stopped.complete(withTimeout(ValueSendTests.WAIT) { writtenUntilRefused(send) })
         }.also { assertEquals(ScopedRead.Broken(QuicFrameFailure.Oversized(PREFIXED + 2L, PREFIX_BOUND.toLong())).toString(), it) }
+        assertEquals<StreamWrite>(StreamWrite.NotWritten.PeerStopped(QuicAbortCodes().brokenFrame), stopped.getCompleted())
+    }
+
+    @Test
+    fun aSizeDeclaredNearTheIntRangeIsBrokenOversizedFromItsHeadAlone() {
+        for (declared in listOf(NEAR_2_30, Int.MAX_VALUE)) {
+            withStream(serve = { receive -> receive.receive(Echoed, Echoed, MAX_FRAME) { it }.toString() }) { send ->
+                write(send, Echoed.head(declared))
+            }.also { assertEquals(ScopedRead.Broken(QuicFrameFailure.Oversized(declared.toLong(), MAX_FRAME.toLong())).toString(), it) }
+        }
+    }
+
+    // What the QPACK instruction detector answered for the http3-codec fuzzer's crash input: a declared 3 GiB literal,
+    // its size wrapped through an Int.
+    @Test
+    fun aSizeNoFrameCanHaveIsBrokenUnframedAndTheStreamIsStopped() {
+        val stopped = CompletableDeferred<StreamWrite>()
+        withStream(serve = { receive -> receive.receive(Echoed, Echoed, MAX_FRAME) { it }.toString() }) { send ->
+            write(send, Echoed.head(WRAPPED))
+            stopped.complete(withTimeout(ValueSendTests.WAIT) { writtenUntilRefused(send) })
+        }.also { assertEquals(ScopedRead.Broken(QuicFrameFailure.Unframed).toString(), it) }
         assertEquals<StreamWrite>(StreamWrite.NotWritten.PeerStopped(QuicAbortCodes().brokenFrame), stopped.getCompleted())
     }
 
@@ -192,6 +216,23 @@ class FrameReceiveTests {
 
     private suspend fun connect(port: Int): QuicConnection = connectCore(port, loops = loops).connection.public()
 
+    /** A frame whose size is the four bytes at its start, taken as they are: what a framing that wraps a size answers. */
+    private object Echoed : Decoder<String>, FrameDetector {
+        private const val HEAD = 4
+
+        fun head(size: Int): ByteArray = ByteArray(HEAD) { (size ushr (Byte.SIZE_BITS * (HEAD - 1 - it))).toByte() }
+
+        override fun peekFrameSize(
+            stream: StreamProcessor,
+            baseOffset: Int,
+        ): PeekResult = if (stream.available() < baseOffset + HEAD) PeekResult.NeedsMoreData else PeekResult.Complete(stream.peekInt(baseOffset))
+
+        override fun decode(
+            buffer: ReadBuffer,
+            context: DecodeContext,
+        ): String = "${buffer.remaining()} bytes"
+    }
+
     private companion object {
         const val MAX_FRAME = ValueSendTests.MAX_FRAME
         const val SMALL_BOUND = 100
@@ -204,5 +245,7 @@ class FrameReceiveTests {
         const val LARGE = 40_000
         val OWN_CODE = QuicAppErrorCode(0x77)
         const val PAUSE = 100L
+        const val NEAR_2_30 = (1 shl 30) + 135
+        const val WRAPPED = -1_073_741_689
     }
 }
