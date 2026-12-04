@@ -185,6 +185,7 @@ class CoreTrafficSecretsLogTests {
                 val received = sink.events.filterIsInstance<TraceEvent.DgramIn>().map { it.payloadHex.hexToBytes() }
                 val report = TraceDecryption(sent, received, secrets, PAYLOAD).run()
                 assertTrue(report.failures.isEmpty(), "packets the key log did not open:\n${report.failures.joinToString("\n")}\n$report")
+                assertTrue(report.statelessResets > 0, "the reset that ended the client is in the trace: $report")
             }
         }
 
