@@ -4,6 +4,7 @@ import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.QuicRole
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.observe.Confined
+import com.ditchoom.socket.quic.core.observe.DriverActions
 import com.ditchoom.socket.quic.core.observe.FlightKind
 import com.ditchoom.socket.quic.core.observe.FlightRing
 import com.ditchoom.socket.quic.core.observe.OpRecord
@@ -22,9 +23,6 @@ import com.ditchoom.socket.testkit.trace.TraceEvent
 import com.ditchoom.socket.testkit.trace.TracePath
 import com.ditchoom.socket.testkit.trace.TraceSink
 import kotlin.time.Duration.Companion.nanoseconds
-
-/** The trace's [TraceEvent.Error.type] for a [PacingClockMismatch]: its qualified name. */
-private const val PACING_MISMATCH_TYPE = "com.ditchoom.socket.quic.core.conn.PacingClockMismatch"
 
 /**
  * How many records a connection's flight recording holds, their payload kept in its loop's [FlightArena], and how many
@@ -63,6 +61,9 @@ internal class ConnFlight(
 
     /** Where a caller inside the connection records its in-place sends' answers (`SendPort.sendInPlace`). */
     val sends: FlightRing get() = ring
+
+    /** Where the parts that hand quiche the application's writes, a close and our ids record them. */
+    val actions = DriverActions(ring)
     private val path = TracePath(peer.family, peer.port, peer.hi, peer.lo)
     private val peerId = ring.bindAddress(peer.family, peer.port, peer.hi, peer.lo)
     private val toTrace: TraceSink =
@@ -74,6 +75,9 @@ internal class ConnFlight(
     private var opsTraced = 0L
     private var opsRead = 0L
     private val opRecords = ArrayList<OpRecord>()
+
+    /** The datagrams out since the last pass was recorded. */
+    private var passOut = 0
 
     fun datagramIn(
         now: Nanos,
@@ -87,7 +91,10 @@ internal class ConnFlight(
         bytes: NativeBytes,
         offset: Int,
         length: Int,
-    ) = datagram(FlightKind.DatagramOut, now, bytes, offset, length)
+    ) {
+        passOut++
+        datagram(FlightKind.DatagramOut, now, bytes, offset, length)
+    }
 
     /** The connection was told the network changed: [code] is the change's ordinal. */
     fun network(
@@ -114,6 +121,23 @@ internal class ConnFlight(
 
     /** The connection's deadline fell due and quiche's timeout runs at [now]. */
     fun timerFired(now: Nanos) = ring.event(FlightKind.TimerFire, now.value, 0, 0, peerId, 0L, 0L)
+
+    /**
+     * A write-out pass ended as [wrote]: recorded after its datagrams, with how many, at the newest record's time. One that
+     * wrote nothing and ended nothing is not, as every turn makes one.
+     */
+    fun passed(wrote: Wrote): Wrote {
+        when (wrote) {
+            Wrote.All, Wrote.Paced, Wrote.BatchFull -> if (passOut > 0) pass(wrote)
+            Wrote.ClockMismatch, Wrote.Refused, Wrote.DatagramRefused -> pass(wrote)
+        }
+        return wrote
+    }
+
+    private fun pass(wrote: Wrote) {
+        ring.put(FlightKind.PassEnded, ring.nanosAt(maxOf(ring.size - 1, 0)), wrote.ordinal, 0, 0, minOf(passOut, MAX_LENGTH), 0L, 0L)
+        passOut = 0
+    }
 
     /** The connection's path changed as [mark] says. */
     fun path(
@@ -218,36 +242,28 @@ internal class ConnFlight(
         for (n in maxOf(from, oldest) until total) {
             val i = (n - oldest).toInt()
             while (op < opRecords.size && opRecords[op].nanos <= ring.nanosAt(i)) emit.emit(opAt(opRecords[op++]))
-            val kind = ring.kindAt(i)
-            if (kind == FlightKind.NetworkEvent) {
-                emit.emit(TraceEvent.PathState(sinceOrigin(i), NetworkChange.entries[ring.subAt(i)].name, null, 0))
-                continue
-            }
-            if (kind == FlightKind.TimerFire) {
-                emit.emit(TraceEvent.TimerFired(sinceOrigin(i)))
-                continue
-            }
-            if (kind == FlightKind.QuichePathEvent) {
-                emit.emit(TraceEvent.PathState(sinceOrigin(i), PathMark.entries[ring.subAt(i)].name, null, 0))
-                continue
-            }
-            if (kind == FlightKind.DatagramDropped) {
-                emit.emit(droppedAt(i))
-                continue
-            }
-            if (kind == FlightKind.PacingClockMismatch) {
-                emit.emit(TraceEvent.Error(sinceOrigin(i), PACING_MISMATCH_TYPE, mismatchText(ring.aAt(i))))
-                continue
-            }
-            if (kind == FlightKind.HandOff || kind == FlightKind.SendGate) {
-                emit.emit(ring.sendAt(i, sinceOrigin(i)))
-                continue
-            }
-            if (kind != FlightKind.DatagramIn && kind != FlightKind.DatagramOut) continue
-            val length = ring.lengthAt(i)
-            when (val read = arena.hex(ring.aAt(i), length)) {
-                is ArenaRead.Hex -> emitDatagram(kind, i, length, read.text, emit)
-                is ArenaRead.Overwritten -> emit.emit(TraceEvent.DgramOverwritten(sinceOrigin(i), directionOf(kind), length, path))
+            val at = sinceOrigin(i)
+            when (val kind = ring.kindAt(i)) {
+                FlightKind.DatagramIn, FlightKind.DatagramOut -> {
+                    val length = ring.lengthAt(i)
+                    when (val read = arena.hex(ring.aAt(i), length)) {
+                        is ArenaRead.Hex -> emitDatagram(kind, i, length, read.text, emit)
+                        is ArenaRead.Overwritten -> emit.emit(TraceEvent.DgramOverwritten(at, directionOf(kind), length, path))
+                    }
+                }
+                FlightKind.NetworkEvent -> emit.emit(TraceEvent.PathState(at, NetworkChange.entries[ring.subAt(i)].name, null, 0))
+                FlightKind.TimerFire -> emit.emit(TraceEvent.TimerFired(at))
+                FlightKind.QuichePathEvent -> emit.emit(TraceEvent.PathState(at, PathMark.entries[ring.subAt(i)].name, null, 0))
+                FlightKind.DatagramDropped -> emit.emit(ring.droppedAt(i, at))
+                FlightKind.PacingClockMismatch -> emit.emit(ring.mismatchAt(i, at))
+                FlightKind.HandOff, FlightKind.SendGate -> emit.emit(ring.sendAt(i, at))
+                FlightKind.StreamWrite -> emit.emit(ring.streamWriteAt(i, at))
+                FlightKind.CloseAsked -> emit.emit(ring.closeAskedAt(i, at))
+                FlightKind.PassEnded -> emit.emit(ring.passAt(i, at))
+                FlightKind.IdIssued -> emit.emit(ring.idIssuedAt(i, at))
+                FlightKind.TimerArm, FlightKind.OpSubmit, FlightKind.OpPark, FlightKind.OpWake, FlightKind.OpResume,
+                FlightKind.OpComplete, FlightKind.OpEnd, FlightKind.ConnEnd, FlightKind.Wake,
+                -> Unit
             }
         }
         while (op < opRecords.size) emit.emit(opAt(opRecords[op++]))
@@ -257,16 +273,6 @@ internal class ConnFlight(
     private fun opAt(record: OpRecord) = opEvent(record, (record.nanos - originNanos).nanoseconds)
 
     private fun directionOf(kind: FlightKind) = if (kind == FlightKind.DatagramOut) TraceDirection.Out else TraceDirection.In
-
-    private fun droppedAt(i: Int): TraceEvent.Drop {
-        val id = ring.localAt(i)
-        val hi = ring.hiOf(id).toULong().toString(HEX_RADIX)
-        val lo = ring.loOf(id).toULong().toString(HEX_RADIX)
-        val address = "${ring.familyOf(id)}:${ring.portOf(id)}:$hi:$lo"
-        return TraceEvent.Drop(sinceOrigin(i), DropWhy.entries[ring.subAt(i)].type, "${ring.lengthAt(i)} bytes, address $address")
-    }
-
-    private fun mismatchText(offsetNanos: Long) = "the first datagram's send time was $offsetNanos ns off the loop's clock"
 
     private fun sinceOrigin(i: Int) = (ring.nanosAt(i) - originNanos).nanoseconds
 
@@ -288,6 +294,7 @@ internal class ConnFlight(
     }
 
     private companion object {
-        const val HEX_RADIX = 16
+        /** The most a record's 16-bit length field holds. */
+        const val MAX_LENGTH = 0xFFFF
     }
 }

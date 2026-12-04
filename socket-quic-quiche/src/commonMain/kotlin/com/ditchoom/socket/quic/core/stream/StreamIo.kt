@@ -6,6 +6,7 @@ import com.ditchoom.socket.quic.StreamRecvStep
 import com.ditchoom.socket.quic.StreamSendStep
 import com.ditchoom.socket.quic.core.life.QuicheConnRef
 import com.ditchoom.socket.quic.core.observe.Confined
+import com.ditchoom.socket.quic.core.observe.DriverActions
 import kotlinx.coroutines.Runnable
 
 /** Whether a write ends our side of the stream. */
@@ -23,6 +24,8 @@ internal class StreamIo(
     private val q: QuicheConnRef,
     /** The code our side is reset with when a write that ends it stops part way. */
     val cutCode: QuicAppErrorCode,
+    /** Where each write handed to quiche is recorded. */
+    val actions: DriverActions,
 ) {
     /** Monotonic: sends that gave quiche bytes or a FIN, and shutdowns, each something the peer will be sent. */
     var output = 0L
@@ -145,6 +148,17 @@ internal class StreamSend(
         end: WriteEnd,
     ): StreamSendStep {
         val sent = q.api.connStreamSendStep(q.handle, stream, address, length, end == WriteEnd.Finish)
+        io.actions.streamWrite(
+            stream.id,
+            length,
+            sent.fold(took = { it }, full = { StreamSendStep.QUICHE_ERR_DONE_CODE }, refused = {
+                code,
+                _,
+                ->
+                code
+            }),
+            end.ordinal,
+        )
         return sent.fold(
             took = { took ->
                 if (took > 0 || end == WriteEnd.Finish) io.counted()

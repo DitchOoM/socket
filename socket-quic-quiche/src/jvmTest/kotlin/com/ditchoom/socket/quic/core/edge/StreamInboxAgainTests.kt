@@ -12,6 +12,7 @@ import com.ditchoom.socket.quic.StreamRecvStep
 import com.ditchoom.socket.quic.StubQuicheApi
 import com.ditchoom.socket.quic.core.conn.ConnWork
 import com.ditchoom.socket.quic.core.life.QuicheConnRef
+import com.ditchoom.socket.quic.core.observe.testDriverActions
 import com.ditchoom.socket.quic.core.sched.WorkInbox
 import com.ditchoom.socket.quic.core.stream.EarlyCopy
 import com.ditchoom.socket.quic.core.stream.StreamIo
@@ -35,7 +36,8 @@ import kotlin.test.assertIs
 class StreamInboxAgainTests {
     private val api = StubQuicheApi()
     private val q = QuicheConnRef(api, QuicheConn(1L))
-    private val table = StreamTable(q, StreamIo(q, QuicAppErrorCode(0L)), QuicRole.Client, testLoopMemory().drains, EarlyCopy.Off)
+    private val table =
+        StreamTable(q, StreamIo(q, QuicAppErrorCode(0L), testDriverActions()), QuicRole.Client, testLoopMemory().drains, EarlyCopy.Off)
     private val stream = QuicStreamId(0L)
     private val host = LoopInboxHost()
     private val lane = PlayedLane()

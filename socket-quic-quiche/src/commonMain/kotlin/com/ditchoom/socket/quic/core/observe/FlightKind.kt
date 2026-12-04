@@ -16,6 +16,10 @@ package com.ditchoom.socket.quic.core.observe
  * | [HandOff] | 0 | datagram bytes | its [HandOffOutcome] | its last 8 bytes | when it was written into its batch |
  * | [SendGate] | 0 | 0 | the [GateState] it moved to | datagrams the send held | 0 |
  * | [Wake] | 0 | 0 | the wake cause's ordinal | when the wait began | 0 |
+ * | [StreamWrite] | 0 | 0 | its `WriteEnd` | the stream id | bytes offered (high 32 bits), taken or quiche's code (low 32) |
+ * | [CloseAsked] | 0 | 0 | its [CloseSpace] | the error code | 0 |
+ * | [PassEnded] | 0 | datagrams quiche wrote in the pass | its `Wrote` | 0 | 0 |
+ * | [IdIssued] | 0 | 0 | its `AtLimit` | the id's sequence number | 0 |
  *
  * The operation stages, [OpSubmit] to [OpEnd], are records of an [OpTrail]: operation kind and id where the addresses
  * are, the stage's detail ([OpPlace], [OpThread], [OpOutcome] or [OpEndWhy]) where the length is, the stream id in `a`
@@ -58,7 +62,22 @@ internal enum class FlightKind {
 
     /** The loop's wait for its sockets returned. */
     Wake,
+
+    /** The application's write was handed to quiche. */
+    StreamWrite,
+
+    /** quiche was asked to close the connection. */
+    CloseAsked,
+
+    /** A write-out pass ended. */
+    PassEnded,
+
+    /** quiche took one more connection id of ours for the peer. */
+    IdIssued,
 }
+
+/** Which close quiche was asked for: a transport close, or the application's (RFC 9000 §19.19). */
+internal enum class CloseSpace { Transport, Application }
 
 /** What a socket answered a datagram handed to it: [Sent], or the refusal, one kind per refusal the io reports. */
 internal enum class HandOffOutcome {

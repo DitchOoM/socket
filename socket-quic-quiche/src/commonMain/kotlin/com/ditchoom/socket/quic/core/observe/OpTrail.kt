@@ -99,6 +99,7 @@ internal class OpTrail(
                     FlightKind.DatagramIn, FlightKind.DatagramOut, FlightKind.TimerArm, FlightKind.TimerFire,
                     FlightKind.NetworkEvent, FlightKind.QuichePathEvent, FlightKind.ConnEnd, FlightKind.DatagramDropped,
                     FlightKind.PacingClockMismatch, FlightKind.HandOff, FlightKind.SendGate, FlightKind.Wake,
+                    FlightKind.StreamWrite, FlightKind.CloseAsked, FlightKind.PassEnded, FlightKind.IdIssued,
                     -> continue
                 }
             into += OpRecord(nanos, OpMark(packed and OP_MASK), stream, stage)

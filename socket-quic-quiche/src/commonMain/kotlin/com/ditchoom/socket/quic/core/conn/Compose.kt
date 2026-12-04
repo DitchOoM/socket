@@ -104,8 +104,8 @@ internal fun buildConn(
             side,
             address,
             memory,
-            flight,
-            capture,
+            // Its ring records what the parts below hand quiche, so the recorder is made first and handed to each.
+            ConnFlight(flight, memory.shared.arena, address.peerKey, capture, flightOrigin(capture, clock.now()), clock),
             qlog,
             port,
             socket,
@@ -124,8 +124,7 @@ private fun composed(
     side: ConnSide,
     address: ConnAddress,
     memory: ConnMemory,
-    flight: FlightSize,
-    capture: TraceCapture,
+    flight: ConnFlight,
     qlog: Qlog,
     port: LoopPort,
     socket: SendPort,
@@ -161,7 +160,7 @@ private fun composed(
                                 q,
                                 first,
                                 memory.factory,
-                                IdIssuer(memory.factory),
+                                IdIssuer(memory.factory, flight.actions),
                                 side.ids,
                                 { info, made -> q.freeInfo(info, made) },
                                 side.ask,
@@ -176,7 +175,7 @@ private fun composed(
                                 address.peerKey,
                                 address.localKey,
                                 memory.factory,
-                                IdIssuer(memory.factory),
+                                IdIssuer(memory.factory, flight.actions),
                                 IdsWanted(),
                                 IdsRetired(),
                                 { info, made -> q.freeInfo(info, made) },
@@ -211,15 +210,15 @@ private fun composed(
     val parts =
         ConnParts(
             role = side.role(),
-            life = ConnLife(q, Linger(memory.factory, counts), rules.close, memory.factory),
+            life = ConnLife(q, Linger(memory.factory, counts), rules.close, memory.factory, flight.actions),
             handshake = Handshake(q, rules.handshake, clock.now().value, memory.alpn, side.chainSource(), memory.factory),
-            streams = StreamTable(q, StreamIo(q, rules.writeCut), side.role(), memory.shared.drains, side.earlyCopy()),
+            streams = StreamTable(q, StreamIo(q, rules.writeCut, flight.actions), side.role(), memory.shared.drains, side.earlyCopy()),
             timer = ConnTimer(q, port, WakeSink(), counts.timer),
             ingress = Ingress(q, memory.shared, memory.factory, counts, turnClock),
             egress = Egress(q, counts, turnClock),
             release = Release(q, qlog, sink),
             network = NetworkWatch(),
-            flight = ConnFlight(flight, memory.shared.arena, address.peerKey, capture, flightOrigin(capture, clock.now()), clock),
+            flight = flight,
             inbox = WorkInbox(),
             slots = chosen,
             sink = sink,
@@ -230,7 +229,7 @@ private fun composed(
                     is ConnSide.Client -> side.access
                     is ConnSide.Server -> SendsAccess.NeverDenied
                 },
-            endHold = EndHold(StreamIo(q, rules.writeCut), memory.factory),
+            endHold = EndHold(StreamIo(q, rules.writeCut, flight.actions), memory.factory),
         )
     return Conn(Turn(parts, turnClock, port), port, socket, turnClock, loopEntrant, counts)
 }
