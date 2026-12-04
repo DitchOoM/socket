@@ -2,6 +2,9 @@ package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.socket.quic.Gone
+import com.ditchoom.socket.quic.NeverThis
+import com.ditchoom.socket.quic.NotNow
 import com.ditchoom.socket.quic.SendEnd
 import com.ditchoom.socket.quic.StreamRoom
 import com.ditchoom.socket.quic.StreamSend
@@ -31,7 +34,7 @@ internal sealed interface ValueWritten {
     data object DeadlinePassed : ValueWritten
 
     class Over(
-        val why: StreamSend.NotSent.Over,
+        val why: Gone.Over,
     ) : ValueWritten
 }
 
@@ -42,10 +45,10 @@ internal fun SendEnd.writeEnd(): WriteEnd =
     }
 
 /** What a try-send of one value answers. */
-internal fun Placed.answer(full: StreamSend.NotSent.WindowFull): StreamSend =
+internal fun Placed.answer(full: NotNow.WindowFull): StreamSend =
     when (this) {
         is Queued -> answer(full)
-        is Placed.TooLarge -> StreamSend.NotSent.TooLarge(needed, VALUE_MAX_BYTES)
+        is Placed.TooLarge -> NeverThis.TooLarge(needed, VALUE_MAX_BYTES)
     }
 
 /** As the sender: [SendOutbox.place], waiting for room as [policy] allows; each try encodes the value again. */
@@ -65,7 +68,7 @@ internal suspend fun <T> SendOutbox.placeWaiting(
         when (val room = awaitRoom(policy)) {
             is StreamRoom.Room -> Unit
             is StreamRoom.DeadlinePassed -> return ValueWritten.DeadlinePassed
-            is StreamRoom.Over -> return ValueWritten.Over(room.why)
+            is Gone.Over -> return ValueWritten.Over(room)
         }
     }
 }

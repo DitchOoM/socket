@@ -74,7 +74,8 @@ class WebTransportDatagramAllocationTest {
 
     /**
      * Queued receive: each datagram is copied into the session's slot ring and lent to `receive`'s block from there. The
-     * answer, [WebTransportDatagramReceive.Received], is the one object a datagram costs.
+     * answer is a value class over the block's value: with a block that returns a reference ([Unit] here), a datagram
+     * costs nothing.
      */
     @Test
     fun aDatagramQueuedAndReceivedAllocatesNothing() {
@@ -86,8 +87,8 @@ class WebTransportDatagramAllocationTest {
         val core = (table.admit(QuicStreamId(0)) as SessionAdmit.Admitted).session.also { it.opened() }
         val bound = (DatagramQueueBound.of(PER_ROUND) as DatagramQueueBoundOf.Made).bound
         val queued = demux.registerQueued(core, bound)
-        val block: (ReadBuffer) -> Int = { it.remaining() }
         var seen = 0L
+        val block: (ReadBuffer) -> Unit = { seen += it.remaining() }
         val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
         val id = Thread.currentThread().threadId()
 
@@ -96,10 +97,7 @@ class WebTransportDatagramAllocationTest {
                 suspend fun round() {
                     demux.run()
                     repeat(PER_ROUND) {
-                        when (val got = queued.receive(block)) {
-                            is WebTransportDatagramReceive.Received -> seen += got.value
-                            else -> fail("not received: $got")
-                        }
+                        queued.receive(block).fold({ }, { fail("not received: $it") })
                     }
                 }
                 repeat(WARM_UP) { round() }
@@ -113,10 +111,7 @@ class WebTransportDatagramAllocationTest {
         println("[webtransport queued receive allocation] $PER_ROUND datagrams per round: ${perRound.joinToString()} B")
         assertEquals(PER_ROUND.toLong() * (ROUNDS + WARM_UP) * QUEUED_PAYLOAD, seen)
         assertEquals(0L, queued.dropped)
-        assertTrue(
-            smallest < PER_ROUND.toLong() * (ANSWER_BYTES + 1),
-            "queue and receive allocated $smallest bytes over $PER_ROUND datagrams: more than the answer and one byte each",
-        )
+        assertTrue(smallest < PER_ROUND, "queue and receive allocated $smallest bytes over $PER_ROUND datagrams: more than one byte each")
     }
 
     /** A full ring overwrites its oldest: routing into it allocates nothing either. */
@@ -220,7 +215,7 @@ class WebTransportDatagramAllocationTest {
     private class RepeatingDatagrams(
         private val datagram: PlatformBuffer,
     ) : QuicDatagrams {
-        private val end = QuicConnectionEnd.ByPeerTransport(QuicError.NoError)
+        private val end = QuicConnectionEnd.ByASide.ByPeerTransport(QuicError.NoError)
         private var received = false
         private val batch =
             object : QuicDatagramBatch {
@@ -259,8 +254,5 @@ class WebTransportDatagramAllocationTest {
 
         /** The real connection's loop runs beside the sender, and a round can share its allocation: more rounds than the fakes. */
         const val SEND_ROUNDS = 16
-
-        /** [WebTransportDatagramReceive.Received] on HotSpot with compressed references: a header and one reference. */
-        const val ANSWER_BYTES = 16
     }
 }

@@ -102,7 +102,7 @@ class Http3LoopbackDiagnostics {
      * A connection-level close the [Http3LoopbackServer] absorbed as its terminal condition.
      *
      * The server role ends when the peer closes the connection, so the connection's end raised on a
-     * stream mid-flight ([Http3TransportFailure.ConnectionEnded]) is normal termination rather than a failure — see the catch in
+     * stream mid-flight ([Http3TransportFailure.Gone.ConnectionEnded]) is normal termination rather than a failure — see the catch in
      * [Http3LoopbackServer.serve]. It is recorded rather than discarded because the typed
      * [com.ditchoom.socket.quic.QuicConnectionEnd] is the only thing separating the abort a test *asked* for
      * (`ApplicationError(0x105)`, H3_FRAME_UNEXPECTED, from a client rejecting a malformed frame

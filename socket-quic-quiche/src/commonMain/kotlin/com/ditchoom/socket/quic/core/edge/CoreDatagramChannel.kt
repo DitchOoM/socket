@@ -21,15 +21,16 @@ import com.ditchoom.socket.quic.DatagramReceive
 import com.ditchoom.socket.quic.DatagramRefusal
 import com.ditchoom.socket.quic.DatagramRoomWait
 import com.ditchoom.socket.quic.DatagramSend
+import com.ditchoom.socket.quic.Gone
+import com.ditchoom.socket.quic.NeverThis
+import com.ditchoom.socket.quic.NotNow
 import com.ditchoom.socket.quic.QuicCloseCircumstance
-import com.ditchoom.socket.quic.QuicCloseReason
 import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicDatagramBatch
 import com.ditchoom.socket.quic.QuicDatagramRefused
 import com.ditchoom.socket.quic.QuicDatagramTooLarge
 import com.ditchoom.socket.quic.QuicDatagrams
 import com.ditchoom.socket.quic.QuicError
-import com.ditchoom.socket.quic.closeReason
 import com.ditchoom.socket.quic.core.conn.CallerPlace
 import com.ditchoom.socket.quic.core.conn.Conn
 import com.ditchoom.socket.quic.core.conn.DATAGRAM_ROOM
@@ -55,6 +56,7 @@ import com.ditchoom.socket.quic.core.observe.Published
 import com.ditchoom.socket.quic.core.udp.NativeBytes
 import com.ditchoom.socket.quic.core.udp.ReadAddress
 import com.ditchoom.socket.quic.core.udp.Thrown
+import com.ditchoom.socket.quic.quicError
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.concurrent.atomics.AtomicInt
@@ -79,7 +81,7 @@ internal class CoreDatagramChannel(
 ) : ConnectedDatagramChannel,
     QuicDatagrams {
     private val receiving = AtomicInt(RECEIVER_FREE)
-    private val full = DatagramSend.NotSent.QueueFull(DatagramRoomWait { awaitRoom() })
+    private val full = NotNow.QueueFull(DatagramRoomWait { awaitRoom() })
 
     override val isOpen: Boolean get() = edge.end() is EdgeEnd.Open
 
@@ -93,7 +95,7 @@ internal class CoreDatagramChannel(
     override fun send(payload: ReadBuffer): DatagramSend =
         opened { out, max ->
             val length = payload.remaining()
-            if (length > max) return@opened DatagramSend.NotSent.TooLarge(max, length)
+            if (length > max) return@opened NeverThis.TooLarge(length, max)
             answer(out, out.queue.offer(payload, length), max, length)
         }
 
@@ -104,7 +106,7 @@ internal class CoreDatagramChannel(
         opened { out, max ->
             val stated =
                 when (val wire = encoder.wireSize(value, EncodeContext.Empty)) {
-                    is WireSize.Exact -> if (wire.bytes > max) return@opened DatagramSend.NotSent.TooLarge(max, wire.bytes) else wire.bytes
+                    is WireSize.Exact -> if (wire.bytes > max) return@opened NeverThis.TooLarge(wire.bytes, max) else wire.bytes
                     is WireSize.BackPatch -> UNSTATED
                 }
             answer(out, out.queue.offer(value, encoder, max), max, stated)
@@ -114,7 +116,7 @@ internal class CoreDatagramChannel(
     private inline fun opened(open: (DatagramSender, Int) -> DatagramSend): DatagramSend {
         val out =
             when (val datagrams = conn.datagrams()) {
-                is Datagrams.Off -> return DatagramSend.NotSent.Unavailable.NotNegotiated
+                is Datagrams.Off -> return Gone.NotNegotiated
                 is Datagrams.On -> datagrams.out
             }
         when (val life = conn.life()) {
@@ -125,7 +127,7 @@ internal class CoreDatagramChannel(
         val room = out.room()
         return when (room.negotiation()) {
             Negotiation.Negotiated -> open(out, room.maxBytes())
-            Negotiation.None -> DatagramSend.NotSent.Unavailable.NotNegotiated
+            Negotiation.None -> Gone.NotNegotiated
         }
     }
 
@@ -148,7 +150,7 @@ internal class CoreDatagramChannel(
                 conn.ops.completed(mark, 0L, OpOutcome.Sent, stated.toLong())
                 DatagramSend.Sent
             }
-            is Offered.TooLarge -> DatagramSend.NotSent.TooLarge(max, offered.needed)
+            is Offered.TooLarge -> NeverThis.TooLarge(offered.needed, max)
             is Offered.Full -> {
                 conn.counts.datagramRefusedQueueFull()
                 full
@@ -168,7 +170,7 @@ internal class CoreDatagramChannel(
             }
         }
 
-    private fun ended(end: ConnEnd): DatagramSend = DatagramSend.NotSent.Unavailable.ConnectionEnded(publicEndOf(end))
+    private fun ended(end: ConnEnd): DatagramSend = Gone.ConnectionEnded(publicEndOf(end))
 
     /** Suspends until the send queue is at its low-water mark or the channel became unavailable; allocates only to wait. */
     suspend fun awaitRoom() {
@@ -192,10 +194,10 @@ internal class CoreDatagramChannel(
     ) {
         when (val sent = send(payload)) {
             is DatagramSend.Sent -> Unit
-            is DatagramSend.NotSent.QueueFull -> refused(QuicDatagramRefused(DatagramRefusal.QueueFull))
-            is DatagramSend.NotSent.TooLarge -> refused(QuicDatagramTooLarge(payload.remaining(), sent.maxBytes))
-            is DatagramSend.NotSent.Unavailable.NotNegotiated -> refused(QuicDatagramRefused(DatagramRefusal.NotNegotiated))
-            is DatagramSend.NotSent.Unavailable.ConnectionEnded ->
+            is NotNow.QueueFull -> refused(QuicDatagramRefused(DatagramRefusal.QueueFull))
+            is NeverThis.TooLarge -> refused(QuicDatagramTooLarge(payload.remaining(), sent.maxBytes))
+            is Gone.NotNegotiated -> refused(QuicDatagramRefused(DatagramRefusal.NotNegotiated))
+            is Gone.ConnectionEnded ->
                 when (val life = conn.life()) {
                     // Past the close point nothing more is sent, datagrams included.
                     is Life.Closing -> raise(Raised.PastClose(endOf(life)), QuicCloseCircumstance.Ended)
@@ -277,12 +279,7 @@ internal class CoreDatagramChannel(
         }
 
     /** How [end] reads as the error a closed datagram flow reports: a close with no error of its own is [QuicError.NoError]. */
-    private fun closedBy(end: QuicConnectionEnd): QuicError =
-        when (val reason = end.closeReason) {
-            is QuicCloseReason.ByPeer -> reason.error
-            is QuicCloseReason.ByLocal -> reason.error
-            is QuicCloseReason.Graceful, is QuicCloseReason.Unspecified -> QuicError.NoError
-        }
+    private fun closedBy(end: QuicConnectionEnd): QuicError = end.quicError
 
     /** The connection owns the datagram flow's lifecycle; closing the channel alone does nothing. */
     override fun close() = Unit

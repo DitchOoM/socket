@@ -5,7 +5,7 @@ import kotlin.test.assertEquals
 
 /** [WebTransportWire.decodeStreamCode] is total: every wire code lands in exactly one [WebTransportStreamCode]. */
 class WebTransportStreamCodeTests {
-    private fun application(n: UInt) = WebTransportStreamCode.Application(WebTransportErrorCode(n))
+    private fun application(n: UInt) = WebTransportStreamCode.Application(WebTransportAppErrorCode(n))
 
     @Test
     fun errorCodeConstants_matchTheDraft() {

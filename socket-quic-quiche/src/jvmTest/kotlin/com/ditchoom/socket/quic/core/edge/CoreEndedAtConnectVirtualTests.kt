@@ -4,8 +4,9 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.socket.quic.IdleTimeout
+import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicCloseException
-import com.ditchoom.socket.quic.QuicCloseReason
+import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicResumptionOutcome
@@ -54,8 +55,8 @@ class CoreEndedAtConnectVirtualTests {
     /** What a caller sees of a connection whose server closed it at once. */
     private data class Seen(
         val connect: String,
-        val open: QuicCloseReason,
-        val accept: QuicCloseReason,
+        val open: QuicConnectionEnd,
+        val accept: QuicConnectionEnd,
         val alpn: String,
         val resumption: QuicResumptionOutcome,
         val verifierCalls: Int,
@@ -70,7 +71,7 @@ class CoreEndedAtConnectVirtualTests {
         val connectFirst = seen(Order.ConnectFirst)
         assertEquals(connectFirst, closeFirst, "the order of the close and the connect's return changes nothing the caller sees")
         assertEquals(RETURNED, closeFirst.connect)
-        assertEquals<QuicCloseReason>(QuicCloseReason.ByPeer(QuicError.ApplicationError(APP_CODE)), closeFirst.open)
+        assertEquals<QuicConnectionEnd>(QuicConnectionEnd.ByASide.ByPeerApplication(QuicAppErrorCode(APP_CODE)), closeFirst.open)
         assertEquals("test", closeFirst.alpn)
         assertEquals(1, closeFirst.verifierCalls, "the server was checked once, before the connect returned")
         assertTrue(closeFirst.leafBytes > 0, "the verifier read the server's leaf, copied when the handshake completed")
@@ -86,8 +87,8 @@ class CoreEndedAtConnectVirtualTests {
             val ended = assertIs<EdgeEnd.Ended>(client.end())
             assertIs<HandshakeFate.Completed>(ended.handshake)
             assertEquals<CloseOutcome>(CloseOutcome.NotAsked, ended.outcome, "the caller never asked for a close")
-            val reason = assertFailsWith<QuicCloseException> { client.openStream() }.closeReason
-            assertIs<QuicCloseReason.ByPeer>(reason, "the server's close, reported by the first operation")
+            val reason = assertFailsWith<QuicCloseException> { client.openStream() }.end
+            assertTrue(reason.byPeer(), "the server's close, reported by the first operation: $reason")
             assertEquals("test", client.negotiatedAlpn)
         }
 
@@ -140,7 +141,8 @@ class CoreEndedAtConnectVirtualTests {
             launch { closed = assertFailsWith<QuicCloseException> { client.runUntilEnded(LINGER) { awaitCancellation() } } }
             val began = pair.now()
             pair.runUntil { closed != null }
-            assertIs<QuicCloseReason.ByPeer>(checkNotNull(closed).closeReason)
+            val end = checkNotNull(closed).end
+            assertTrue(end.byPeer(), "the peer closed: $end")
             assertTrue(pair.now() - began < LINGER.inWholeNanoseconds / 4, "the block ended at once, not at the linger")
             assertEquals<QuicUnreadAtClose>(QuicUnreadAtClose.AllRead, client.unreadAtClose.value)
         }
@@ -238,8 +240,8 @@ class CoreEndedAtConnectVirtualTests {
             seen =
                 Seen(
                     connect = connect.outcome,
-                    open = assertFailsWith<QuicCloseException> { client.openStream() }.closeReason,
-                    accept = assertFailsWith<QuicCloseException> { client.acceptStream() }.closeReason,
+                    open = assertFailsWith<QuicCloseException> { client.openStream() }.end,
+                    accept = assertFailsWith<QuicCloseException> { client.acceptStream() }.end,
                     alpn = client.negotiatedAlpn,
                     resumption = client.resumption,
                     verifierCalls = verifier.calls,
@@ -257,3 +259,6 @@ class CoreEndedAtConnectVirtualTests {
         val LINGER = 5.seconds
     }
 }
+
+/** Whether the peer's CONNECTION_CLOSE ended the connection, transport or application. */
+private fun QuicConnectionEnd.byPeer(): Boolean = this is QuicConnectionEnd.ByASide.ByPeerTransport || this is QuicConnectionEnd.ByASide.ByPeerApplication

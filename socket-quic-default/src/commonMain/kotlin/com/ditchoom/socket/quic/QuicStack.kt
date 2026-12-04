@@ -6,7 +6,7 @@ import com.ditchoom.socket.TransportConfig
 import kotlin.time.Duration
 
 // The QUIC stack of this platform: its core. On a platform
-// with no QUIC every call is refused with QuicRefusal.NoQuicOnThisPlatform.
+// with no QUIC every call is refused with QuicRefusal.Platform.NoQuic.
 
 /** [connectQuic] on this platform's core. */
 internal expect suspend fun coreConnect(

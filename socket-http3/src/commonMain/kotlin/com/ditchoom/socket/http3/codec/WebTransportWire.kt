@@ -120,7 +120,7 @@ internal object WebTransportWire {
             wire == WT_BUFFERED_STREAM_REJECTED -> WebTransportStreamCode.BufferedStreamRejected
             wire == WT_SESSION_GONE -> WebTransportStreamCode.SessionGone
             wire in WT_ERROR_BASE..WT_ERROR_LAST && (wire - 0x21) % 0x1f != 0L ->
-                WebTransportStreamCode.Application(WebTransportErrorCode(toWebTransportErrorCode(wire).toUInt()))
+                WebTransportStreamCode.Application(WebTransportAppErrorCode(toWebTransportErrorCode(wire).toUInt()))
             else -> WebTransportStreamCode.Other(wire)
         }
 

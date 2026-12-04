@@ -21,12 +21,12 @@ sealed interface QuicIncomingStream {
  *
  * A write that is not [StreamWrite.Written] ends this direction: every later [write], [send] and [finish] answers the
  * same [StreamWrite.NotWritten] at once. So a sender may write without looking and read [finish]'s answer.
- * [StreamWrite.NotWritten.SenderBusy] and [StreamWrite.NotWritten.TooLarge] are the exceptions: they end nothing.
+ * [NotNow.SenderBusy] and [NeverThis.TooLarge] are the exceptions: they end nothing.
  *
  * A stream has one sender at a time. [write], [finish], [trySend], [tryFinish], [send] and
- * [StreamSend.NotSent.WindowFull.awaitRoom] each hold it from call to return, a write that waits for
+ * [NotNow.WindowFull.awaitRoom] each hold it from call to return, a write that waits for
  * room included; one made while another holds it does not wait: it queues nothing and answers
- * [StreamWrite.NotWritten.SenderBusy] or [StreamSend.NotSent.SenderBusy]. [reset] is not a send and is never refused.
+ * [NotNow.SenderBusy]. [reset] is not a send and is never refused.
  */
 interface QuicSendStream {
     val id: QuicStreamId
@@ -39,7 +39,7 @@ interface QuicSendStream {
      * has none. [bytes] are read in place and never moved: their position and limit stay as the caller left them, and
      * the queue holds a copy, so they may be any memory and stay the caller's. A deadline that passes reports the bytes
      * taken. With [SendEnd.Finish] our FIN follows the last of them, in their packet when they fit one, and the write
-     * answers once quiche took it. After [finish] or [reset] it answers [StreamWrite.NotWritten.Finished].
+     * answers once quiche took it. After [finish] or [reset] it answers [Gone.Finished].
      */
     suspend fun write(
         bytes: ReadBuffer,
@@ -51,7 +51,7 @@ interface QuicSendStream {
      * Encodes [value] with [encoder] on the caller's thread and queues all of it, or nothing: never suspends, never blocks,
      * and is safe from any thread. [value] is read and never moved. With [SendEnd.Finish] our FIN follows its bytes.
      *
-     * A value whose encoding needs more than the stream takes for one value is [StreamSend.NotSent.TooLarge], and nothing
+     * A value whose encoding needs more than the stream takes for one value is [NeverThis.TooLarge], and nothing
      * is queued. [encoder] runs once, and must not suspend or block. An exception [encoder] throws is rethrown unchanged,
      * with nothing queued and the stream as it was.
      */
@@ -86,16 +86,17 @@ interface QuicSendStream {
 }
 
 /**
- * What a [QuicSendStream.trySend] or [QuicSendStream.tryFinish] came to. Each is made once per stream, so a sender that
- * is told again and again allocates nothing; only [NotSent.WindowFull.awaitRoom] suspends.
+ * What a [QuicSendStream.trySend] or [QuicSendStream.tryFinish] came to: [Sent], or a reason grouped by what to do next
+ * ([Gone], [NotNow], [NeverThis]). Each answer is made once per stream, so a sender that is told again and again
+ * allocates nothing; only [NotNow.WindowFull.awaitRoom] suspends.
  *
  * ```
  * when (val r = send.trySend(bytes)) {
  *     StreamSend.Sent -> Unit
- *     is StreamSend.NotSent.WindowFull -> r.awaitRoom()   // nothing was taken; send it again after
- *     StreamSend.NotSent.SenderBusy -> Unit               // another call sends on this stream; nothing was taken
- *     is StreamSend.NotSent.TooLarge -> split(r.maxBytes)  // a value that can never go as one; nothing was taken
- *     is StreamSend.NotSent.Over -> stop(r)               // Finished, PeerStopped or ConnectionEnded
+ *     is NotNow.WindowFull -> r.awaitRoom()   // nothing was taken; send it again after
+ *     NotNow.SenderBusy -> Unit               // another call sends on this stream; nothing was taken
+ *     is NeverThis.TooLarge -> split(r.maxBytes)
+ *     is Gone -> stop(r)                      // Finished, PeerStopped or ConnectionEnded
  * }
  * ```
  */
@@ -103,78 +104,20 @@ sealed interface StreamSend {
     /** Every byte was queued, in order after the bytes queued before them, or the FIN was. */
     data object Sent : StreamSend
 
-    sealed interface NotSent : StreamSend {
-        /**
-         * The send queue had no room for all of the value: nothing was taken. Wait with [awaitRoom] and send it again,
-         * or stop. The queue empties as the peer's flow control and the congestion
-         * window let the connection send.
-         */
-        data class WindowFull(
-            private val room: StreamRoomWait,
-        ) : NotSent {
-            /**
-             * Suspends until the send queue has room again, the direction is over, or [policy]'s deadline passes. A
-             * passed deadline leaves the direction open: what was queued still goes. The wait holds the stream's sender;
-             * made while another call holds it, it answers [StreamRoom.Room] at once and the send made next answers
-             * [SenderBusy].
-             */
-            suspend fun awaitRoom(policy: WritePolicy = WritePolicy.UntilClosed): StreamRoom = room.awaitRoom(policy)
-        }
-
-        /**
-         * Another call sends on this stream: a stream has one sender at a time. Nothing was taken, the bytes did not
-         * move, and the direction and the other call go on as they were.
-         */
-        data object SenderBusy : NotSent
-
-        /**
-         * The value can never be queued as one: its encoding needs [neededBytes], more than the [maxBytes] the stream takes
-         * for one value. Nothing was queued and the direction stays open.
-         */
-        data class TooLarge(
-            val neededBytes: Int,
-            val maxBytes: Int,
-        ) : NotSent
-
-        /** The direction is over: nothing more is queued, ever. */
-        sealed interface Over : NotSent
-
-        /** This side ended the direction: it finished or reset it. */
-        data object Finished : Over
-
-        /** The peer asked this side to stop sending, with [code] (STOP_SENDING). */
-        data class PeerStopped(
-            val code: QuicAppErrorCode,
-        ) : Over {
-            override fun toString(): String = "PeerStopped($code)"
-        }
-
-        /** The connection ended, or passed its close point, with [end]. */
-        data class ConnectionEnded(
-            val end: QuicConnectionEnd,
-        ) : Over {
-            override fun toString(): String = "ConnectionEnded($end)"
-        }
-    }
+    /** Nothing was queued: [Gone.Finished], [Gone.PeerStopped], [Gone.ConnectionEnded], [NotNow.WindowFull], [NotNow.SenderBusy] or [NeverThis.TooLarge]. */
+    sealed interface NotSent : StreamSend
 }
 
-/** What [StreamSend.NotSent.WindowFull.awaitRoom] came to. */
+/** What [NotNow.WindowFull.awaitRoom] came to: [Room], [DeadlinePassed], or the [Gone.Over] that ended the direction. */
 sealed interface StreamRoom {
     /** The send queue has room: send again. */
     data object Room : StreamRoom
 
     /** The deadline passed first; the direction is still open. */
     data object DeadlinePassed : StreamRoom
-
-    /** The direction is over, as [why] says. */
-    data class Over(
-        val why: StreamSend.NotSent.Over,
-    ) : StreamRoom {
-        override fun toString(): String = "Over($why)"
-    }
 }
 
-/** How a stream waits for room in its send queue; what [StreamSend.NotSent.WindowFull.awaitRoom] calls. */
+/** How a stream waits for room in its send queue; what [NotNow.WindowFull.awaitRoom] calls. */
 fun interface StreamRoomWait {
     suspend fun awaitRoom(policy: WritePolicy): StreamRoom
 }
@@ -422,61 +365,19 @@ suspend inline fun QuicReceiveStream.readEach(block: (ReadBuffer) -> Unit): Scop
     }
 }
 
-/** What a write on a [QuicSendStream] came to. No outcome of a write is an exception. */
+/**
+ * What a write on a [QuicSendStream] came to: [Written], or a reason grouped by what to do next ([Gone], [NotNow],
+ * [NeverThis]). No outcome of a write is an exception.
+ */
 sealed interface StreamWrite {
     /** The QUIC stack took every byte, and the stream's end when the call asked for it. */
     data object Written : StreamWrite
 
     /**
-     * Not everything was taken: the sending direction is over, or, with [SenderBusy] or [TooLarge], this call took nothing
-     * and the direction goes on.
+     * Not everything was taken: [Gone.Finished], [Gone.PeerStopped], [Gone.ConnectionEnded] or [Gone.DeadlinePassed]
+     * end the direction; [NotNow.SenderBusy] and [NeverThis.TooLarge] took nothing and end nothing.
      */
-    sealed interface NotWritten : StreamWrite {
-        /**
-         * Another call sends on this stream: a stream has one sender at a time. Nothing was taken, the buffer did not
-         * move, and the direction and the other call go on as they were: this answer ends nothing.
-         */
-        data object SenderBusy : NotWritten
-
-        /**
-         * The value can never be written as one: its encoding needs [neededBytes], more than the [maxBytes] the stream takes
-         * for one value. Nothing was taken and the direction stays open, as [StreamSend.NotSent.TooLarge] says.
-         */
-        data class TooLarge(
-            val neededBytes: Int,
-            val maxBytes: Int,
-        ) : NotWritten
-
-        /**
-         * This side already ended the direction, by [QuicSendStream.finish], a write with [SendEnd.Finish] or
-         * [QuicSendStream.reset]: nothing was queued, as [StreamSend.NotSent.Finished] answers [QuicSendStream.trySend].
-         */
-        data object Finished : NotWritten
-
-        /** The peer asked this side to stop sending, with [code] (STOP_SENDING). */
-        data class PeerStopped(
-            val code: QuicAppErrorCode,
-        ) : NotWritten {
-            override fun toString(): String = "PeerStopped($code)"
-        }
-
-        /** The connection ended, or passed its close point, with [end]. */
-        data class ConnectionEnded(
-            val end: QuicConnectionEnd,
-        ) : NotWritten {
-            override fun toString(): String = "ConnectionEnded($end)"
-        }
-
-        /**
-         * The write's deadline passed after the QUIC stack took [bytesTaken] bytes of it. The direction was reset, so the
-         * peer never reads the part as the whole.
-         */
-        data class DeadlinePassed(
-            val bytesTaken: Long,
-        ) : NotWritten {
-            override fun toString(): String = "DeadlinePassed($bytesTaken)"
-        }
-    }
+    sealed interface NotWritten : StreamWrite
 }
 
 /**

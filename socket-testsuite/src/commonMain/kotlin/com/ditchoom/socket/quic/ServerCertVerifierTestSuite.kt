@@ -26,7 +26,7 @@ import kotlin.time.Duration.Companion.seconds
  * [QuicOptions.serverCertVerifiers], against a real server on every quiche backend:
  *
  *  - the verifier is handed the server's **whole** chain, leaf first, as the server sent it;
- *  - a rejection fails the connect — [QuicConnect.Failed] with [QuicConnectionEnd.ServerCertificateRefused] carrying
+ *  - a rejection fails the connect — [QuicConnect.Failed] with [QuicConnectionEnd.Refused.ServerCertificate] carrying
  *    the verifier's own reason — **before** the caller's block runs;
  *  - it is **additive**: a chain the platform's own validation refuses never reaches the verifier, so a verifier that
  *    answers Trusted cannot widen what is trusted.
@@ -129,7 +129,7 @@ abstract class ServerCertVerifierTestSuite {
                         val connect = connectQuic("127.0.0.1", listener.port, rejecting, timeout = 10.seconds.scaled) { blockRan = true }
                         val failed = assertIs<QuicConnect.Failed>(connect, "a rejected server does not connect")
                         assertEquals<QuicConnectionEnd>(
-                            QuicConnectionEnd.ServerCertificateRefused(
+                            QuicConnectionEnd.Refused.ServerCertificate(
                                 ServerCertificateRefusal.Chain(ServerCertificateRejection.RejectedByVerifier("not our key")),
                             ),
                             failed.end,
@@ -177,7 +177,7 @@ abstract class ServerCertVerifierTestSuite {
 
     /**
      * The post-handshake chain check is part of the handshake, so it spends the handshake's budget: a verifier that
-     * never answers ends the connect as an unanswered handshake does, [QuicConnectionEnd.HandshakeTimedOut], rather than
+     * never answers ends the connect as an unanswered handshake does, [QuicConnectionEnd.TimedOut.Handshake], rather than
      * leaving a connect waiting on it forever. The platform trust store (iOS SecTrust) is consulted from the same place,
      * so it is bound the same way.
      */
@@ -203,7 +203,7 @@ abstract class ServerCertVerifierTestSuite {
                             }
                         assertTrue(outcome != null, "the connect was still waiting on the verifier 10 s after its $budget budget")
                         val failed = assertIs<QuicConnect.Failed>(outcome, "a verifier that never answers does not connect")
-                        assertIs<QuicConnectionEnd.HandshakeTimedOut>(failed.end, "the handshake's budget ended the connect")
+                        assertIs<QuicConnectionEnd.TimedOut.Handshake>(failed.end, "the handshake's budget ended the connect")
                     } finally {
                         serving.cancel()
                     }

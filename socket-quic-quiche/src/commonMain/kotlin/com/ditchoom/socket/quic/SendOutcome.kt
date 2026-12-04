@@ -15,7 +15,7 @@ import kotlin.time.Duration
  *
  * - A transient `ENOBUFS`/`EAGAIN` — backpressure that QUIC ordinarily rides out by retransmitting —
  *   would permanently end the session, indistinguishable from a peer saying goodbye (see
- *   [QuicCloseReason], where a close with nothing exchanged is `Unspecified` rather than graceful).
+ *   [QuicConnectionEnd], where a close with nothing exchanged is `Network.NoErrorRecorded`).
  * - Active connection migration could never work. A handoff happens *because* the old path died, so
  *   the first send afterwards would kill the connection before the new path could be validated.
  *

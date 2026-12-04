@@ -33,8 +33,8 @@ Find the latest version on [Maven Central](https://central.sonatype.com/search?q
 | JVM / Android | [quiche](https://github.com/cloudflare/quiche) | FFM on JDK 21+, JNI on JDK ≤20 |
 | Linux (x64/arm64) | quiche cinterop | Static `libquiche.a`, io_uring UDP |
 | Apple (iOS/macOS) | quiche cinterop | Client UDP over `NWConnection` (path-migration aware), server on a dual-stack POSIX UDP socket |
-| tvOS / watchOS | — | Every connect and serve is refused with `QuicRefusal.NoQuicOnThisPlatform` (no quiche build) |
-| JS / wasmJs | — | Every connect and serve is refused with `QuicRefusal.NoQuicOnThisPlatform` (no raw UDP) |
+| tvOS / watchOS | — | Every connect and serve is refused with `QuicRefusal.Platform.NoQuic` (no quiche build) |
+| JS / wasmJs | — | Every connect and serve is refused with `QuicRefusal.Platform.NoQuic` (no raw UDP) |
 
 ## The Shape of the API
 

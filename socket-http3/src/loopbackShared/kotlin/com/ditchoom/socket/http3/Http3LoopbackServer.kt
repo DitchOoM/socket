@@ -174,16 +174,16 @@ internal class Http3LoopbackServer(
                 // The peer took the CONNECTION down while this stream was mid-flight: the server role's
                 // terminal condition, not a failure of it. It is the expected outcome in every test that
                 // asserts the client aborts. Recorded, so an unexpected close still names itself.
-                is Http3TransportFailure.ConnectionEnded -> diagnostics?.recordConnectionClose("S", e)
+                is Http3TransportFailure.Gone.ConnectionEnded -> diagnostics?.recordConnectionClose("S", e)
                 // The client stopped or reset one stream (cancelling a push, RFC 9114 §7.2.3): stream-scoped.
-                is Http3TransportFailure.PeerStopped,
-                is Http3TransportFailure.ReadDeadlinePassed,
-                is Http3TransportFailure.WriteDeadlinePassed,
-                Http3TransportFailure.OpenDeadlinePassed,
-                is Http3TransportFailure.ReadingStopped,
+                is Http3TransportFailure.Gone.PeerStopped,
+                is Http3TransportFailure.NotNow.ReadDeadlinePassed,
+                is Http3TransportFailure.Gone.WriteDeadlinePassed,
+                Http3TransportFailure.NotNow.OpenDeadlinePassed,
+                is Http3TransportFailure.Gone.ReadingStopped,
                 is Http3TransportFailure.ReadRefused,
-                is Http3TransportFailure.SenderBusy,
-                is Http3TransportFailure.TooLarge,
+                is Http3TransportFailure.NotNow.SenderBusy,
+                is Http3TransportFailure.NeverThis.TooLarge,
                 -> Unit
             }
         } catch (e: CancellationException) {

@@ -5,14 +5,14 @@ import com.ditchoom.buffer.flow.ExperimentalDatagramApi
 import com.ditchoom.socket.TransportConfig
 import kotlin.time.Duration
 
-// No QUIC on this platform: every connect and serve is refused with QuicRefusal.NoQuicOnThisPlatform.
+// No QUIC on this platform: every connect and serve is refused with QuicRefusal.Platform.NoQuic.
 
 internal actual suspend fun coreConnect(
     peer: QuicPeer,
     options: QuicOptions,
     transport: TransportConfig,
     timeout: Duration,
-): QuicConnect<QuicConnection> = QuicConnect.Refused(QuicRefusal.NoQuicOnThisPlatform)
+): QuicConnect<QuicConnection> = QuicConnect.Refused(QuicRefusal.Platform.NoQuic)
 
 internal actual suspend fun <R> coreConnect(
     peer: QuicPeer,
@@ -20,14 +20,14 @@ internal actual suspend fun <R> coreConnect(
     transport: TransportConfig,
     timeout: Duration,
     block: suspend (QuicConnection) -> R,
-): QuicConnect<R> = QuicConnect.Refused(QuicRefusal.NoQuicOnThisPlatform)
+): QuicConnect<R> = QuicConnect.Refused(QuicRefusal.Platform.NoQuic)
 
 internal actual suspend fun coreServe(
     port: Int,
     host: String,
     tls: QuicTlsConfig,
     options: QuicOptions,
-): QuicServe<QuicListener> = QuicServe.Refused(QuicRefusal.NoQuicOnThisPlatform)
+): QuicServe<QuicListener> = QuicServe.Refused(QuicRefusal.Platform.NoQuic)
 
 internal actual suspend fun <R> coreServe(
     port: Int,
@@ -35,7 +35,7 @@ internal actual suspend fun <R> coreServe(
     tls: QuicTlsConfig,
     options: QuicOptions,
     block: suspend (QuicListener) -> R,
-): QuicServe<R> = QuicServe.Refused(QuicRefusal.NoQuicOnThisPlatform)
+): QuicServe<R> = QuicServe.Refused(QuicRefusal.Platform.NoQuic)
 
 @OptIn(ExperimentalDatagramApi::class)
 internal actual suspend fun coreConnectOver(
@@ -44,13 +44,13 @@ internal actual suspend fun coreConnectOver(
     serverName: String,
     options: QuicOptions,
     timeout: Duration,
-): QuicConnect<QuicConnection> = QuicConnect.Refused(QuicRefusal.NoQuicOnThisPlatform)
+): QuicConnect<QuicConnection> = QuicConnect.Refused(QuicRefusal.Platform.NoQuic)
 
 @OptIn(ExperimentalDatagramApi::class)
 internal actual suspend fun coreServeOver(
     channel: AddressedDatagramChannel,
     tls: QuicTlsConfig,
     options: QuicOptions,
-): QuicServe<QuicListener> = QuicServe.Refused(QuicRefusal.NoQuicOnThisPlatform)
+): QuicServe<QuicListener> = QuicServe.Refused(QuicRefusal.Platform.NoQuic)
 
 internal actual val stackPeerCertificates: PeerCertificateSupport get() = PeerCertificateSupport.Unavailable

@@ -6,8 +6,9 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.socket.quic.IdleTimeout
+import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicCloseException
-import com.ditchoom.socket.quic.QuicCloseReason
+import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicResumption
@@ -78,7 +79,7 @@ class CoreServerCheckVirtualTests {
         val blockFirst = blockAgainstAClosingServer(CloseOrder.AfterTheConnect)
         assertEquals(blockFirst, closeFirst, "the connect and its first operation do not depend on when the close landed")
         assertEquals(RETURNED, closeFirst.first)
-        assertEquals<QuicCloseReason>(QuicCloseReason.ByPeer(QuicError.ApplicationError(APP_CODE)), closeFirst.second)
+        assertEquals<QuicConnectionEnd>(QuicConnectionEnd.ByASide.ByPeerApplication(QuicAppErrorCode(APP_CODE)), closeFirst.second)
     }
 
     @Test
@@ -169,8 +170,8 @@ class CoreServerCheckVirtualTests {
      * A client whose ticket quiche refused, so its early-data block runs after the handshake and the check, against a
      * server that closes the moment it is offered the connection: the connect's outcome and its first operation's close.
      */
-    private fun blockAgainstAClosingServer(order: CloseOrder): Pair<String, QuicCloseReason> {
-        var seen: Pair<String, QuicCloseReason>? = null
+    private fun blockAgainstAClosingServer(order: CloseOrder): Pair<String, QuicConnectionEnd> {
+        var seen: Pair<String, QuicConnectionEnd>? = null
         VirtualPair.with(options(TRUSTED)) { pair ->
             pair.accept() // the pair's own first connection, so what the server offers next is the client's under test
             val writing = options(TRUSTED).copy(resumption = early(unusableTicket()) {})
@@ -196,7 +197,7 @@ class CoreServerCheckVirtualTests {
                         connect
                     }
                 }
-            seen = connect.outcome to assertFailsWith<QuicCloseException> { client.connection.openStream() }.closeReason
+            seen = connect.outcome to assertFailsWith<QuicCloseException> { client.connection.openStream() }.end
         }
         return checkNotNull(seen)
     }

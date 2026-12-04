@@ -146,7 +146,7 @@ private fun exceptionOf(
         is Raised.RadioUnavailable -> PinnedRadioUnavailableException(failure.radio, failure.reason)
         is Raised.AccessDenied ->
             QuicCloseException(
-                end = QuicConnectionEnd.AccessDenied(failure.denial),
+                end = QuicConnectionEnd.Refused.AccessDenied(failure.denial),
                 circumstance = QuicCloseCircumstance.HandshakeFailed,
             )
     }

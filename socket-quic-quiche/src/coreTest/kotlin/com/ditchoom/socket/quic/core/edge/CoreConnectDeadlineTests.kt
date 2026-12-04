@@ -30,8 +30,8 @@ import kotlin.time.TimeSource
 
 /**
  * The connect's timeout bounds the whole connect: a name that never resolves ends the connect as
- * [QuicConnectionEnd.NeverSent], and a server check that outlasts what was left of it as
- * [QuicConnectionEnd.HandshakeTimedOut] — never as an exception, and never as an end the core does not report. (A peer that never answers is `CoreConnectTimeoutTests`.)
+ * [QuicConnectionEnd.Lifecycle.NeverSent], and a server check that outlasts what was left of it as
+ * [QuicConnectionEnd.TimedOut.Handshake] — never as an exception, and never as an end the core does not report. (A peer that never answers is `CoreConnectTimeoutTests`.)
  */
 class CoreConnectDeadlineTests {
     @Test
@@ -44,7 +44,7 @@ class CoreConnectDeadlineTests {
             try {
                 val silent = coreTestOptions.copy(serverCertVerifiers = listOf(ServerCertVerifier { awaitCancellation() }))
                 val connect = withTimeout(HANG_GUARD) { connectQuicOnCore(peerAt(listener.port), silent, TransportConfig(), TIMEOUT) }
-                val timedOut = assertIs<QuicConnectionEnd.HandshakeTimedOut>(assertIs<QuicConnect.Failed>(connect).end)
+                val timedOut = assertIs<QuicConnectionEnd.TimedOut.Handshake>(assertIs<QuicConnect.Failed>(connect).end)
                 assertEquals(QuicHandshakeReached.PeerAnswered, timedOut.progress.reached, "the handshake itself completed")
             } finally {
                 serving.cancel()
@@ -61,7 +61,7 @@ class CoreConnectDeadlineTests {
             val connect =
                 withTimeout(HANG_GUARD) { connectQuicOnCore(QuicPeer.Named("never.invalid", 443), coreTestOptions, silent, TIMEOUT) }
             val took = started.elapsedNow()
-            val neverSent = assertIs<QuicConnectionEnd.NeverSent>(assertIs<QuicConnect.Failed>(connect).end)
+            val neverSent = assertIs<QuicConnectionEnd.Lifecycle.NeverSent>(assertIs<QuicConnect.Failed>(connect).end)
             assertEquals(QuicPreSendHold.ResolvingName, neverSent.held, "the name never resolved")
             assertTrue(took < TIMEOUT + SLACK, "the connect ended within its $TIMEOUT: it took $took")
         }

@@ -46,7 +46,7 @@ class CoreLocalNetworkDeniedTests {
                 assertFailsWith<QuicCloseException> { recordedBlocking { connectCore(PORT, host = neighbours.first()) } }
             }
 
-        val end = assertIs<QuicConnectionEnd.AccessDenied>(failure.end)
+        val end = assertIs<QuicConnectionEnd.Refused.AccessDenied>(failure.end)
         assertSame(QuicAccessDenial.AndroidPermissionNotHeld, end.denial)
         assertEquals(NetworkAccess.LocalNetwork, end.denial.access)
         assertTrue(AndroidLocalNetworkAccess.PERMISSION in failure.message.orEmpty(), "message was: ${failure.message}")

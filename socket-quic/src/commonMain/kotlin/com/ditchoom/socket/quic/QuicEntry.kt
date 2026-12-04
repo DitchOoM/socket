@@ -30,8 +30,8 @@ sealed interface QuicConnect<out T> {
     /**
      * No candidate's handshake completed: [end] is how the last one attempted ended. A server certificate the check
      * refused ends as the CONNECTION_CLOSE sent for it; a name with no address, or no route to any, as
-     * [QuicConnectionEnd.NoUsablePath]; a 0-RTT the server rejected and could not be replayed, as
-     * [QuicConnectionEnd.EarlyDataRejected]. A handshake its own side refused as it completed (a peer transport
+     * [QuicConnectionEnd.Network.NoUsablePath]; a 0-RTT the server rejected and could not be replayed, as
+     * [QuicConnectionEnd.Refused.EarlyData]. A handshake its own side refused as it completed (a peer transport
      * parameter, say) did not complete.
      */
     data class Failed(

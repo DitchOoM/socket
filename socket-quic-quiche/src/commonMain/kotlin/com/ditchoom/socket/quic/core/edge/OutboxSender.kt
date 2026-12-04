@@ -3,6 +3,8 @@
 package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.socket.quic.Gone
+import com.ditchoom.socket.quic.NotNow
 import com.ditchoom.socket.quic.StreamRoom
 import com.ditchoom.socket.quic.StreamSend
 import com.ditchoom.socket.quic.StreamWrite
@@ -145,8 +147,8 @@ internal inline fun <R> SenderGate.firstTry(
     }
 }
 
-internal val SENDER_BUSY: StreamSend = StreamSend.NotSent.SenderBusy
-internal val WRITE_BUSY: StreamWrite = StreamWrite.NotWritten.SenderBusy
+internal val SENDER_BUSY: StreamSend = NotNow.SenderBusy
+internal val WRITE_BUSY: StreamWrite = NotNow.SenderBusy
 
 /** What queueing as the sender came to: [All] taken, a [Part] or none for want of room, or the direction [Ended]. */
 internal sealed interface Queued : Placed {
@@ -172,14 +174,14 @@ internal sealed interface SendOpen {
 }
 
 /** Why the direction is over. */
-internal fun Queued.Ended.why(): StreamSend.NotSent.Over =
+internal fun Queued.Ended.why(): Gone.Over =
     when (this) {
-        is Queued.FinishedHere -> StreamSend.NotSent.Finished
+        is Queued.FinishedHere -> Gone.Finished
         is OutboxState.Over -> why
     }
 
 /** What a send answers for [this], with [full] the stream's one answer for want of room. */
-internal fun Queued.answer(full: StreamSend.NotSent.WindowFull): StreamSend =
+internal fun Queued.answer(full: NotNow.WindowFull): StreamSend =
     when (this) {
         is Queued.All -> StreamSend.Sent
         is Queued.Part -> full

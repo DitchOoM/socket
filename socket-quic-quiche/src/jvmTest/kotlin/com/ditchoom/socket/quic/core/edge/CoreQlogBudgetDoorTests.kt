@@ -105,7 +105,7 @@ class CoreQlogBudgetDoorTests {
                             )
                         } catch (timedOut: QuicCloseException) {
                             // The attempt never established, ended at its timeout: the storm this test is about.
-                            assertIs<QuicConnectionEnd.HandshakeTimedOut>(timedOut.end)
+                            assertIs<QuicConnectionEnd.TimedOut.Handshake>(timedOut.end)
                         }
                     }
                 }

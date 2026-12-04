@@ -10,9 +10,12 @@ import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.codec.ViewCodec
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
-import com.ditchoom.socket.http3.codec.WebTransportErrorCode
+import com.ditchoom.socket.http3.codec.WebTransportAppErrorCode
 import com.ditchoom.socket.http3.codec.WebTransportWire
 import com.ditchoom.socket.quic.Bytes
+import com.ditchoom.socket.quic.Gone
+import com.ditchoom.socket.quic.NeverThis
+import com.ditchoom.socket.quic.NotNow
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicReceiveStream
 import com.ditchoom.socket.quic.QuicSendStream
@@ -93,7 +96,7 @@ internal inline fun WebTransportSessionCore.endOr(otherwise: () -> WebTransportS
     }
 
 /** An application code mapped into WebTransport's slice of HTTP/3's code space (draft-17 §4.4). */
-internal fun WebTransportErrorCode.toQuic(): QuicAppErrorCode = QuicAppErrorCode(WebTransportWire.toHttp3ErrorCode(value.toLong()))
+internal fun WebTransportAppErrorCode.toQuic(): QuicAppErrorCode = QuicAppErrorCode(WebTransportWire.toHttp3ErrorCode(value.toLong()))
 
 /**
  * The sending direction of a session's stream: the QUIC stream's surface with WebTransport's answers. A call after the
@@ -123,7 +126,7 @@ internal class WebTransportSendStream(
         end: SendEnd = SendEnd.More,
     ): WebTransportSend =
         trying(end) {
-            headed(StreamSend.NotSent.SenderBusy, { it === StreamSend.Sent }, { quic.trySend(value, encoder, end) }) {
+            headed(NotNow.SenderBusy, { it === StreamSend.Sent }, { quic.trySend(value, encoder, end) }) {
                 quic.trySend(value, HeaderFirst(it, encoder), end)
             }
         }
@@ -136,14 +139,15 @@ internal class WebTransportSendStream(
         policy: WritePolicy = writePolicy,
     ): WebTransportWrite =
         answer(end) {
-            headed(StreamWrite.NotWritten.SenderBusy, { it === StreamWrite.Written }, { quic.send(value, encoder, end, policy) }) {
+            headed(NotNow.SenderBusy, { it === StreamWrite.Written }, { quic.send(value, encoder, end, policy) }) {
                 quic.send(value, HeaderFirst(it, encoder), end, policy)
             }
         }
 
     /**
      * Writes every remaining byte of [bytes], taken in pieces as room appears; [bytes] are read in place and never moved.
-     * The stream's first write sends its header with as many of them as one value takes.
+     * The stream's first write sends its header with as many of them as one value takes; when they are more, the rest
+     * follows as a second write, and [policy]'s deadline applies to each of the two.
      */
     suspend fun write(
         bytes: ReadBuffer,
@@ -151,7 +155,7 @@ internal class WebTransportSendStream(
         policy: WritePolicy = writePolicy,
     ): WebTransportWrite =
         answer(end) {
-            headed(StreamWrite.NotWritten.SenderBusy, { it === StreamWrite.Written }, { quic.write(bytes, end, policy) }) {
+            headed(NotNow.SenderBusy, { it === StreamWrite.Written }, { quic.write(bytes, end, policy) }) {
                 firstWrite(it, bytes, end, policy)
             }
         }
@@ -159,7 +163,7 @@ internal class WebTransportSendStream(
     /** Queues our FIN after the bytes queued before it, and returns at once, as [trySend] does. */
     fun tryFinish(): WebTransportSend =
         trying(SendEnd.Finish) {
-            headed(StreamSend.NotSent.SenderBusy, { it === StreamSend.Sent }, { quic.tryFinish() }) {
+            headed(NotNow.SenderBusy, { it === StreamSend.Sent }, { quic.tryFinish() }) {
                 quic.trySend(it, HeaderOnly, SendEnd.Finish)
             }
         }
@@ -167,13 +171,13 @@ internal class WebTransportSendStream(
     /** Ends this direction: the peer reads everything sent, then the end. */
     suspend fun finish(): WebTransportWrite =
         answer(SendEnd.Finish) {
-            headed(StreamWrite.NotWritten.SenderBusy, { it === StreamWrite.Written }, { quic.finish() }) {
+            headed(NotNow.SenderBusy, { it === StreamWrite.Written }, { quic.finish() }) {
                 quic.send(it, HeaderOnly, SendEnd.Finish, writePolicy)
             }
         }
 
     /** Abandons this direction with the application's [code] (RESET_STREAM). */
-    fun reset(code: WebTransportErrorCode) {
+    fun reset(code: WebTransportAppErrorCode) {
         quic.reset(code.toQuic())
         live.left(LiveStream.SEND)
     }
@@ -215,7 +219,7 @@ internal class WebTransportSendStream(
         policy: WritePolicy,
     ): StreamWrite {
         val whole = quic.send(bytes, HeaderFirst(owed, Bytes), end, policy)
-        if (whole !is StreamWrite.NotWritten.TooLarge) return whole
+        if (whole !is NeverThis.TooLarge) return whole
         val piece = whole.maxBytes - owed.bytes
         val first = quic.send(bytes, HeaderFirst(owed, BytesPiece(piece)), SendEnd.More, policy)
         if (first !== StreamWrite.Written) return first
@@ -224,7 +228,7 @@ internal class WebTransportSendStream(
         val rest = bytes.slice()
         rest.position(piece)
         return when (val written = quic.write(rest, end, policy)) {
-            is StreamWrite.NotWritten.DeadlinePassed -> StreamWrite.NotWritten.DeadlinePassed(piece + written.bytesTaken)
+            is Gone.DeadlinePassed -> Gone.DeadlinePassed(piece + written.bytesTaken)
             else -> written
         }
     }
@@ -235,7 +239,7 @@ internal class WebTransportSendStream(
         sent: () -> StreamSend,
     ): WebTransportSend {
         when (val now = live.session.state()) {
-            is SessionState.Ended -> return WebTransportSend.SessionEnded(now.end)
+            is SessionState.Ended -> return WebTransportGone.SessionEnded(now.end)
             SessionState.Pending, SessionState.NotEstablished, SessionState.Open, is SessionState.Draining -> Unit
         }
         return when (val answer = sent()) {
@@ -243,35 +247,35 @@ internal class WebTransportSendStream(
                 if (end == SendEnd.Finish) live.left(LiveStream.SEND)
                 WebTransportSend.Sent
             }
-            is StreamSend.NotSent.WindowFull -> fullAnswer(answer)
-            StreamSend.NotSent.SenderBusy -> WebTransportSend.SenderBusy
-            is StreamSend.NotSent.TooLarge -> WebTransportSend.TooLarge(answer.neededBytes, answer.maxBytes)
-            is StreamSend.NotSent.Over -> over(answer)
+            is NotNow.WindowFull -> fullAnswer(answer)
+            NotNow.SenderBusy -> WebTransportNotNow.SenderBusy
+            is NeverThis.TooLarge -> WebTransportNeverThis.TooLarge(answer.neededBytes, answer.maxBytes)
+            is Gone.Over -> over(answer)
         }
     }
 
     /** The direction is over, as the core's [why] says: it leaves the session's live streams. */
-    internal fun over(why: StreamSend.NotSent.Over): WebTransportSend.Over {
+    internal fun over(why: Gone.Over): WebTransportGone.Over {
         live.left(LiveStream.SEND)
         return when (val now = live.session.state()) {
-            is SessionState.Ended -> WebTransportSend.SessionEnded(now.end)
+            is SessionState.Ended -> WebTransportGone.SessionEnded(now.end)
             SessionState.Pending, SessionState.NotEstablished, SessionState.Open, is SessionState.Draining ->
                 when (why) {
-                    StreamSend.NotSent.Finished -> WebTransportSend.Finished
-                    is StreamSend.NotSent.PeerStopped -> WebTransportSend.PeerStopped(WebTransportWire.decodeStreamCode(why.code.value))
-                    is StreamSend.NotSent.ConnectionEnded ->
-                        WebTransportSend.SessionEnded(WebTransportSessionEnd.ConnectionEnded(why.end))
+                    Gone.Finished -> WebTransportGone.Finished
+                    is Gone.PeerStopped -> WebTransportGone.PeerStopped(WebTransportWire.decodeStreamCode(why.code.value))
+                    is Gone.ConnectionEnded ->
+                        WebTransportGone.SessionEnded(WebTransportSessionEnd.ConnectionEnded(why.end))
                 }
         }
     }
 
     // The core answers want of room with one object per stream; so does this stream, made at the first.
-    private fun fullAnswer(core: StreamSend.NotSent.WindowFull): WebTransportSend.WindowFull {
+    private fun fullAnswer(core: NotNow.WindowFull): WebTransportNotNow.WindowFull {
         when (val seen = full.load()) {
             is FullAnswer.Seen -> return seen.answer
             FullAnswer.NotSeen -> Unit
         }
-        val made = WebTransportSend.WindowFull(core, this)
+        val made = WebTransportNotNow.WindowFull(core, this)
         return if (full.compareAndSet(FullAnswer.NotSeen, FullAnswer.Seen(made))) made else (full.load() as FullAnswer.Seen).answer
     }
 
@@ -283,14 +287,14 @@ internal class WebTransportSendStream(
     ): WebTransportWrite {
         // The session's end reset the direction: the end is the answer, whether or not the core would still take bytes.
         when (val now = live.session.state()) {
-            is SessionState.Ended -> return WebTransportWrite.SessionEnded(now.end)
+            is SessionState.Ended -> return WebTransportGone.SessionEnded(now.end)
             SessionState.Pending, SessionState.NotEstablished, SessionState.Open, is SessionState.Draining -> Unit
         }
         val written =
             try {
                 write()
             } catch (closed: QuicStreamClosedException) {
-                return WebTransportWrite.SessionEnded(live.session.endOr { throw closed })
+                return WebTransportGone.SessionEnded(live.session.endOr { throw closed })
             }
         return when (written) {
             StreamWrite.Written -> {
@@ -299,8 +303,8 @@ internal class WebTransportSendStream(
             }
             is StreamWrite.NotWritten -> {
                 when (written) {
-                    StreamWrite.NotWritten.SenderBusy, is StreamWrite.NotWritten.TooLarge -> Unit
-                    else -> live.left(LiveStream.SEND)
+                    is NotNow, is NeverThis -> Unit
+                    is Gone -> live.left(LiveStream.SEND)
                 }
                 refused(written)
             }
@@ -309,17 +313,17 @@ internal class WebTransportSendStream(
 
     internal fun refused(written: StreamWrite.NotWritten): WebTransportWrite.NotWritten =
         when (val now = live.session.state()) {
-            is SessionState.Ended -> WebTransportWrite.SessionEnded(now.end)
+            is SessionState.Ended -> WebTransportGone.SessionEnded(now.end)
             SessionState.Pending, SessionState.NotEstablished, SessionState.Open, is SessionState.Draining ->
                 when (written) {
-                    StreamWrite.NotWritten.Finished -> WebTransportWrite.Finished
-                    StreamWrite.NotWritten.SenderBusy -> WebTransportWrite.SenderBusy
-                    is StreamWrite.NotWritten.TooLarge -> WebTransportWrite.TooLarge(written.neededBytes, written.maxBytes)
-                    is StreamWrite.NotWritten.PeerStopped ->
-                        WebTransportWrite.PeerStopped(WebTransportWire.decodeStreamCode(written.code.value))
-                    is StreamWrite.NotWritten.ConnectionEnded ->
-                        WebTransportWrite.SessionEnded(WebTransportSessionEnd.ConnectionEnded(written.end))
-                    is StreamWrite.NotWritten.DeadlinePassed -> WebTransportWrite.DeadlinePassed(written.bytesTaken)
+                    Gone.Finished -> WebTransportGone.Finished
+                    NotNow.SenderBusy -> WebTransportNotNow.SenderBusy
+                    is NeverThis.TooLarge -> WebTransportNeverThis.TooLarge(written.neededBytes, written.maxBytes)
+                    is Gone.PeerStopped ->
+                        WebTransportGone.PeerStopped(WebTransportWire.decodeStreamCode(written.code.value))
+                    is Gone.ConnectionEnded ->
+                        WebTransportGone.SessionEnded(WebTransportSessionEnd.ConnectionEnded(written.end))
+                    is Gone.DeadlinePassed -> WebTransportGone.DeadlinePassed(written.bytesTaken)
                 }
         }
 
@@ -327,7 +331,7 @@ internal class WebTransportSendStream(
         data object NotSeen : FullAnswer
 
         class Seen(
-            val answer: WebTransportSend.WindowFull,
+            val answer: WebTransportNotNow.WindowFull,
         ) : FullAnswer
     }
 }
@@ -388,7 +392,7 @@ internal class WebTransportReceiveStream(
     fun receiveDone() = quic.receiveDone()
 
     /** Reads no more and asks the peer to stop sending, with the application's [code] (STOP_SENDING). */
-    fun stop(code: WebTransportErrorCode) {
+    fun stop(code: WebTransportAppErrorCode) {
         quic.stop(code.toQuic())
         live.left(LiveStream.RECEIVE)
     }

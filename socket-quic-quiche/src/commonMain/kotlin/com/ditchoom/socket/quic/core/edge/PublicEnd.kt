@@ -1,14 +1,12 @@
 package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.socket.quic.QuicCloseCircumstance
-import com.ditchoom.socket.quic.QuicCloseReason
 import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicHandshakeProgress
 import com.ditchoom.socket.quic.QuicHandshakeReached
 import com.ditchoom.socket.quic.QuicRttSample
 import com.ditchoom.socket.quic.QuicSendRefusal
 import com.ditchoom.socket.quic.QuicSocketFault
-import com.ditchoom.socket.quic.closeReason
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.life.HandshakeProgress
 import com.ditchoom.socket.quic.core.life.HandshakeReached
@@ -58,35 +56,32 @@ internal fun publicRefusalOf(refusal: SendRefusal): QuicSendRefusal =
         is SendRefusal.Unnamed -> QuicSendRefusal.Unnamed(refusal.thrown.throwable)
     }
 
-/** How [end] reads in the public close reason: the reason of its [publicEndOf]. */
-internal fun closeReasonOf(end: ConnEnd): QuicCloseReason = publicEndOf(end).closeReason
-
 /** The one mapping from how a connection ended to what callers are told: each [ConnEnd] to its [QuicConnectionEnd]. */
 internal fun publicEndOf(end: ConnEnd): QuicConnectionEnd =
     when (end) {
-        is ConnEnd.ByPeerTransport -> QuicConnectionEnd.ByPeerTransport(end.error, end.frame, end.reason)
-        is ConnEnd.ByPeerApplication -> QuicConnectionEnd.ByPeerApplication(end.code, end.reason)
-        is ConnEnd.ByLocal -> QuicConnectionEnd.ByLocal(end.error)
-        is ConnEnd.IdleTimeout -> QuicConnectionEnd.IdleTimeout
-        is ConnEnd.HandshakeTimedOut -> QuicConnectionEnd.HandshakeTimedOut(publicProgressOf(end.progress))
-        is ConnEnd.NeverSent -> QuicConnectionEnd.NeverSent(end.waited, end.held)
+        is ConnEnd.ByPeerTransport -> QuicConnectionEnd.ByASide.ByPeerTransport(end.error, end.frame, end.reason)
+        is ConnEnd.ByPeerApplication -> QuicConnectionEnd.ByASide.ByPeerApplication(end.code, end.reason)
+        is ConnEnd.ByLocal -> QuicConnectionEnd.ByASide.ByLocal(end.error)
+        is ConnEnd.IdleTimeout -> QuicConnectionEnd.TimedOut.Idle
+        is ConnEnd.HandshakeTimedOut -> QuicConnectionEnd.TimedOut.Handshake(publicProgressOf(end.progress))
+        is ConnEnd.NeverSent -> QuicConnectionEnd.Lifecycle.NeverSent(end.waited, end.held)
         is ConnEnd.HandshakeSendRefused ->
-            QuicConnectionEnd.HandshakeSendRefused(publicProgressOf(end.progress), publicRefusalOf(end.refusal))
-        is ConnEnd.AccessDenied -> QuicConnectionEnd.AccessDenied(end.denial)
-        is ConnEnd.SocketFailed -> QuicConnectionEnd.SocketFailed(publicFaultOf(end.fault))
-        is ConnEnd.ProcessingFailed -> QuicConnectionEnd.ProcessingFailed(end.thrown.throwable)
-        is ConnEnd.CallerFailed -> QuicConnectionEnd.CallerFailed(end.thrown.throwable)
-        is ConnEnd.LoopFailed -> QuicConnectionEnd.LoopFailed(end.loop.failure)
-        is ConnEnd.LoopStopped -> QuicConnectionEnd.LoopStopped
-        is ConnEnd.ServerClosed -> QuicConnectionEnd.ServerClosed
-        is ConnEnd.ServerClosedUnsettled -> QuicConnectionEnd.ServerClosedUnsettled
-        is ConnEnd.NoErrorRecorded -> QuicConnectionEnd.NoErrorRecorded
-        is ConnEnd.Released -> QuicConnectionEnd.Released
-        is ConnEnd.NetworkLost -> QuicConnectionEnd.NetworkLost
-        is ConnEnd.LocalAddressGone -> QuicConnectionEnd.LocalAddressGone
-        is ConnEnd.NoUsablePath -> QuicConnectionEnd.NoUsablePath
-        is ConnEnd.EarlyDataRejected -> QuicConnectionEnd.EarlyDataRejected(end.reason, end.change)
-        is ConnEnd.ServerCertificateRefused -> QuicConnectionEnd.ServerCertificateRefused(end.refusal)
+            QuicConnectionEnd.Refused.HandshakeSend(publicProgressOf(end.progress), publicRefusalOf(end.refusal))
+        is ConnEnd.AccessDenied -> QuicConnectionEnd.Refused.AccessDenied(end.denial)
+        is ConnEnd.SocketFailed -> QuicConnectionEnd.Network.SocketFailed(publicFaultOf(end.fault))
+        is ConnEnd.ProcessingFailed -> QuicConnectionEnd.OurFailure.Processing(end.thrown.throwable)
+        is ConnEnd.CallerFailed -> QuicConnectionEnd.OurFailure.Caller(end.thrown.throwable)
+        is ConnEnd.LoopFailed -> QuicConnectionEnd.OurFailure.Loop(end.loop.failure)
+        is ConnEnd.LoopStopped -> QuicConnectionEnd.OurFailure.LoopStopped
+        is ConnEnd.ServerClosed -> QuicConnectionEnd.Lifecycle.ServerClosed
+        is ConnEnd.ServerClosedUnsettled -> QuicConnectionEnd.Lifecycle.ServerClosedUnsettled
+        is ConnEnd.NoErrorRecorded -> QuicConnectionEnd.Network.NoErrorRecorded
+        is ConnEnd.Released -> QuicConnectionEnd.Lifecycle.Released
+        is ConnEnd.NetworkLost -> QuicConnectionEnd.Network.Lost
+        is ConnEnd.LocalAddressGone -> QuicConnectionEnd.Network.LocalAddressGone
+        is ConnEnd.NoUsablePath -> QuicConnectionEnd.Network.NoUsablePath
+        is ConnEnd.EarlyDataRejected -> QuicConnectionEnd.Refused.EarlyData(end.reason, end.change)
+        is ConnEnd.ServerCertificateRefused -> QuicConnectionEnd.Refused.ServerCertificate(end.refusal)
     }
 
 /** The exception that reports [end] to a caller who was [during] something, for channels that are closed with one. */

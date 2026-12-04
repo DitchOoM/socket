@@ -209,8 +209,7 @@ internal class EdgeState(
         unread.value = if (owing.isEmpty()) QuicUnreadAtClose.AllRead else QuicUnreadAtClose.Unread(owing)
         // A caller that took its bytes before the line above found nothing to leave yet: it leaves here.
         inHand.forEachTaken(::returned)
-        val reason = closeReasonOf(end)
-        publish(ConnectionPhase.Closed(reason))
+        publish(ConnectionPhase.Closed(publicEndOf(end)))
         start.compareAndSet(HandlerStart.NotYet, startAtEnd(handshake))
         wake(ended)
     }

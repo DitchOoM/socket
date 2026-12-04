@@ -42,9 +42,9 @@ class CoreLentClaimTests {
                 val (listener, handlers) = echoingListener(shared.quic)
                 val at = QuicEndpoint(ResolvedAddress(LENT_LOOPBACK, IpFamily.V4), 1)
                 val connect = connectQuicOnCore(shared.quic, at, "localhost", coreTestOptions, LENT_WAIT)
-                assertEquals<QuicRefusal>(QuicRefusal.ChannelInUse, assertIs<QuicConnect.Refused>(connect).refusal)
+                assertEquals<QuicRefusal>(QuicRefusal.InUse.Channel, assertIs<QuicConnect.Refused>(connect).refusal)
                 val serve = serveQuicOnCore(shared.quic, platformTlsConfig(), coreTestOptions)
-                assertEquals<QuicRefusal>(QuicRefusal.ChannelInUse, assertIs<QuicServe.Refused>(serve).refusal)
+                assertEquals<QuicRefusal>(QuicRefusal.InUse.Channel, assertIs<QuicServe.Refused>(serve).refusal)
                 handlers.cancel()
                 listener.close()
                 // Free again once the listener's io has let go of the channel.

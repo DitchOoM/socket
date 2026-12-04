@@ -105,7 +105,7 @@ abstract class QuicServerLifecycleTestSuite {
                                 // asserted below.
                                 withTimeout(8.seconds.scaled) { connection.handleStreams { receiveOf(it).readEach { } } }
                             }
-                        assertEquals<QuicConnectionEnd>(QuicConnectionEnd.IdleTimeout, end, "handleStreams returns the idle end")
+                        assertEquals<QuicConnectionEnd>(QuicConnectionEnd.TimedOut.Idle, end, "handleStreams returns the idle end")
                     } finally {
                         serving.cancel()
                     }

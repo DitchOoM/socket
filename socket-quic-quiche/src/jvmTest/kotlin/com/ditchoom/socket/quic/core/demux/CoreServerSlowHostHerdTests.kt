@@ -39,7 +39,7 @@ class CoreServerSlowHostHerdTests {
 
     /**
      * The same herd bounded at 10 s, the bound it failed at before: at most 833 setups of 12 ms fit in 10 s, so at least
-     * 191 connects are still on the setup lane at their deadline. Each of those ends as [QuicConnectionEnd.NeverSent],
+     * 191 connects are still on the setup lane at their deadline. Each of those ends as [QuicConnectionEnd.Lifecycle.NeverSent],
      * held by the lane, not as a handshake timeout; a connect whose setup finished may still time out its handshake.
      */
     @Test
@@ -64,8 +64,8 @@ class CoreServerSlowHostHerdTests {
                             }
                         }.awaitAll()
                 val failed = ends.filterIsInstance<QuicConnectionEnd>()
-                val neverSent = failed.filterIsInstance<QuicConnectionEnd.NeverSent>()
-                val other = failed.filter { it !is QuicConnectionEnd.NeverSent && it !is QuicConnectionEnd.HandshakeTimedOut }
+                val neverSent = failed.filterIsInstance<QuicConnectionEnd.Lifecycle.NeverSent>()
+                val other = failed.filter { it !is QuicConnectionEnd.Lifecycle.NeverSent && it !is QuicConnectionEnd.TimedOut.Handshake }
                 assertTrue(other.isEmpty(), "ends other than never-sent or a handshake timeout: ${other.take(5)}")
                 assertTrue(
                     neverSent.all { it.held is QuicPreSendHold.SetupLane },

@@ -1,6 +1,6 @@
 package com.ditchoom.socket.quic.core.demux
 
-import com.ditchoom.socket.quic.QuicCloseReason
+import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.QuicheConn
@@ -87,8 +87,10 @@ class CoreServerCloseTests {
                 server.close()
                 // The peer is told, so it ends at once rather than when its idle timeout runs out (10 s here).
                 val closed = withTimeout(3.seconds) { client.connection.state.first { it is ConnectionPhase.Closed } }
-                val reason = assertIs<ConnectionPhase.Closed>(closed).reason
-                assertIs<QuicCloseReason.ByPeer>(reason)
+                val end = assertIs<ConnectionPhase.Closed>(closed).end
+                assertIs<QuicConnectionEnd.ByASide>(
+                    end,
+                ).also { assertTrue(it !is QuicConnectionEnd.ByASide.ByLocal, "the peer closed: $it") }
             }
         }
 
@@ -135,7 +137,7 @@ class CoreServerCloseTests {
 
                 val serverSide = accepted.first()
                 val ended = withTimeout(5.seconds) { serverSide.state.first { it is ConnectionPhase.Closed } }
-                assertEquals(ConnectionPhase.Closed(QuicCloseReason.ByLocal(QuicError.ProcessingFailed)), ended)
+                assertIs<QuicConnectionEnd.OurFailure.Processing>(assertIs<ConnectionPhase.Closed>(ended).end)
 
                 val passes = server.loop.counts.passes
                 val second = Random(5).nextBytes(5_000)

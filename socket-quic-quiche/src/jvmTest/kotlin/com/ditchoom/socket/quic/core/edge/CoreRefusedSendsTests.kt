@@ -57,7 +57,7 @@ class CoreRefusedSendsTests {
     fun aHandshakeWhoseEverySendWasRefusedCarriesTheRefusal() =
         recordedBlocking {
             skipOnMissingNativeLib(CoreRefusedSendsTests::class) {
-                val end = assertIs<QuicConnectionEnd.HandshakeSendRefused>(connectEnd(UdpError.PermissionDenied))
+                val end = assertIs<QuicConnectionEnd.Refused.HandshakeSend>(connectEnd(UdpError.PermissionDenied))
                 assertEquals(QuicSendRefusal.PermissionDenied, end.refusal)
             }
         }
@@ -67,7 +67,7 @@ class CoreRefusedSendsTests {
         recordedBlocking {
             skipOnMissingNativeLib(CoreRefusedSendsTests::class) {
                 val end =
-                    assertIs<QuicConnectionEnd.HandshakeSendRefused>(
+                    assertIs<QuicConnectionEnd.Refused.HandshakeSend>(
                         connectEnd(UdpError.Unnamed(Thrown(NativeSocketRefusal(SocketRefusal.EPipe)))),
                     )
                 val unnamed = assertIs<QuicSendRefusal.Unnamed>(end.refusal)

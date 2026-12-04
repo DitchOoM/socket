@@ -155,7 +155,7 @@ class Http3InPlaceReadTests {
             val reader = readerOver(EndedConnection(listOf(settings.take(3), settings.drop(3))))
             assertEquals(settings(), reader.nextFrame())
             val gone = assertFailsWith<Http3TransportException> { reader.nextFrame() }
-            assertIs<Http3TransportFailure.ConnectionEnded>(gone.failure)
+            assertIs<Http3TransportFailure.Gone.ConnectionEnded>(gone.failure)
         }
 
     @Test
@@ -163,7 +163,7 @@ class Http3InPlaceReadTests {
         recordedTest {
             val reader = readerOver(EndedConnection(listOf(settingsBytes().take(3))))
             val gone = assertFailsWith<Http3TransportException> { reader.nextFrame() }
-            assertIs<Http3TransportFailure.ConnectionEnded>(gone.failure)
+            assertIs<Http3TransportFailure.Gone.ConnectionEnded>(gone.failure)
         }
 
     private suspend fun readAll(reads: List<List<Int>>): List<Any> {
@@ -249,7 +249,7 @@ class Http3InPlaceReadTests {
         private val held = ArrayDeque(pieces.map { bufferOf(it) })
         private var kept: List<ReadBuffer> = emptyList()
         private var framed: List<ReadBuffer> = emptyList()
-        private val end = ScopedRead.End.ConnectionEnded(QuicConnectionEnd.ByPeerTransport(QuicError.NoError))
+        private val end = ScopedRead.End.ConnectionEnded(QuicConnectionEnd.ByASide.ByPeerTransport(QuicError.NoError))
         override val id = QuicStreamId(3)
         override val readPolicy: ReadPolicy = ReadPolicy.Bounded(15.seconds)
         override val origin: QuicStreamOrigin = QuicStreamOrigin.Confirmed

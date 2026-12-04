@@ -115,30 +115,26 @@ public final class com/ditchoom/socket/http3/Http3TransportException : java/lang
 public abstract interface class com/ditchoom/socket/http3/Http3TransportFailure {
 }
 
-public final class com/ditchoom/socket/http3/Http3TransportFailure$ConnectionEnded : com/ditchoom/socket/http3/Http3TransportFailure {
+public abstract interface class com/ditchoom/socket/http3/Http3TransportFailure$Gone : com/ditchoom/socket/http3/Http3TransportFailure {
+}
+
+public final class com/ditchoom/socket/http3/Http3TransportFailure$Gone$ConnectionEnded : com/ditchoom/socket/http3/Http3TransportFailure$Gone {
 	public fun <init> (Lcom/ditchoom/socket/quic/QuicConnectionEnd;)V
 	public final fun component1 ()Lcom/ditchoom/socket/quic/QuicConnectionEnd;
-	public final fun copy (Lcom/ditchoom/socket/quic/QuicConnectionEnd;)Lcom/ditchoom/socket/http3/Http3TransportFailure$ConnectionEnded;
-	public static synthetic fun copy$default (Lcom/ditchoom/socket/http3/Http3TransportFailure$ConnectionEnded;Lcom/ditchoom/socket/quic/QuicConnectionEnd;ILjava/lang/Object;)Lcom/ditchoom/socket/http3/Http3TransportFailure$ConnectionEnded;
+	public final fun copy (Lcom/ditchoom/socket/quic/QuicConnectionEnd;)Lcom/ditchoom/socket/http3/Http3TransportFailure$Gone$ConnectionEnded;
+	public static synthetic fun copy$default (Lcom/ditchoom/socket/http3/Http3TransportFailure$Gone$ConnectionEnded;Lcom/ditchoom/socket/quic/QuicConnectionEnd;ILjava/lang/Object;)Lcom/ditchoom/socket/http3/Http3TransportFailure$Gone$ConnectionEnded;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getEnd ()Lcom/ditchoom/socket/quic/QuicConnectionEnd;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/socket/http3/Http3TransportFailure$OpenDeadlinePassed : com/ditchoom/socket/http3/Http3TransportFailure {
-	public static final field INSTANCE Lcom/ditchoom/socket/http3/Http3TransportFailure$OpenDeadlinePassed;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/socket/http3/Http3TransportFailure$PeerStopped : com/ditchoom/socket/http3/Http3TransportFailure {
+public final class com/ditchoom/socket/http3/Http3TransportFailure$Gone$PeerStopped : com/ditchoom/socket/http3/Http3TransportFailure$Gone {
 	public synthetic fun <init> (JJLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1-Wpn6kis ()J
 	public final fun component2-sdY0TRY ()J
-	public final fun copy-pgukAxQ (JJ)Lcom/ditchoom/socket/http3/Http3TransportFailure$PeerStopped;
-	public static synthetic fun copy-pgukAxQ$default (Lcom/ditchoom/socket/http3/Http3TransportFailure$PeerStopped;JJILjava/lang/Object;)Lcom/ditchoom/socket/http3/Http3TransportFailure$PeerStopped;
+	public final fun copy-pgukAxQ (JJ)Lcom/ditchoom/socket/http3/Http3TransportFailure$Gone$PeerStopped;
+	public static synthetic fun copy-pgukAxQ$default (Lcom/ditchoom/socket/http3/Http3TransportFailure$Gone$PeerStopped;JJILjava/lang/Object;)Lcom/ditchoom/socket/http3/Http3TransportFailure$Gone$PeerStopped;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getCode-sdY0TRY ()J
 	public final fun getStreamId-Wpn6kis ()J
@@ -146,14 +142,77 @@ public final class com/ditchoom/socket/http3/Http3TransportFailure$PeerStopped :
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/socket/http3/Http3TransportFailure$ReadDeadlinePassed : com/ditchoom/socket/http3/Http3TransportFailure {
+public final class com/ditchoom/socket/http3/Http3TransportFailure$Gone$ReadingStopped : com/ditchoom/socket/http3/Http3TransportFailure$Gone {
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-Wpn6kis ()J
+	public final fun copy-wOhkC7E (J)Lcom/ditchoom/socket/http3/Http3TransportFailure$Gone$ReadingStopped;
+	public static synthetic fun copy-wOhkC7E$default (Lcom/ditchoom/socket/http3/Http3TransportFailure$Gone$ReadingStopped;JILjava/lang/Object;)Lcom/ditchoom/socket/http3/Http3TransportFailure$Gone$ReadingStopped;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getStreamId-Wpn6kis ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/http3/Http3TransportFailure$Gone$WriteDeadlinePassed : com/ditchoom/socket/http3/Http3TransportFailure$Gone {
+	public synthetic fun <init> (JJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-Wpn6kis ()J
+	public final fun component2 ()J
+	public final fun copy-WoB2Pd8 (JJ)Lcom/ditchoom/socket/http3/Http3TransportFailure$Gone$WriteDeadlinePassed;
+	public static synthetic fun copy-WoB2Pd8$default (Lcom/ditchoom/socket/http3/Http3TransportFailure$Gone$WriteDeadlinePassed;JJILjava/lang/Object;)Lcom/ditchoom/socket/http3/Http3TransportFailure$Gone$WriteDeadlinePassed;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBytesTaken ()J
+	public final fun getStreamId-Wpn6kis ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/socket/http3/Http3TransportFailure$NeverThis : com/ditchoom/socket/http3/Http3TransportFailure {
+}
+
+public final class com/ditchoom/socket/http3/Http3TransportFailure$NeverThis$TooLarge : com/ditchoom/socket/http3/Http3TransportFailure$NeverThis {
+	public synthetic fun <init> (JIILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-Wpn6kis ()J
+	public final fun component2 ()I
+	public final fun component3 ()I
+	public final fun copy-M9piY9w (JII)Lcom/ditchoom/socket/http3/Http3TransportFailure$NeverThis$TooLarge;
+	public static synthetic fun copy-M9piY9w$default (Lcom/ditchoom/socket/http3/Http3TransportFailure$NeverThis$TooLarge;JIIILjava/lang/Object;)Lcom/ditchoom/socket/http3/Http3TransportFailure$NeverThis$TooLarge;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getMaxBytes ()I
+	public final fun getNeededBytes ()I
+	public final fun getStreamId-Wpn6kis ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/socket/http3/Http3TransportFailure$NotNow : com/ditchoom/socket/http3/Http3TransportFailure {
+}
+
+public final class com/ditchoom/socket/http3/Http3TransportFailure$NotNow$OpenDeadlinePassed : com/ditchoom/socket/http3/Http3TransportFailure$NotNow {
+	public static final field INSTANCE Lcom/ditchoom/socket/http3/Http3TransportFailure$NotNow$OpenDeadlinePassed;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/http3/Http3TransportFailure$NotNow$ReadDeadlinePassed : com/ditchoom/socket/http3/Http3TransportFailure$NotNow {
 	public synthetic fun <init> (JJLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1-Wpn6kis ()J
 	public final fun component2-UwyO8pc ()J
-	public final fun copy-74YBgOw (JJ)Lcom/ditchoom/socket/http3/Http3TransportFailure$ReadDeadlinePassed;
-	public static synthetic fun copy-74YBgOw$default (Lcom/ditchoom/socket/http3/Http3TransportFailure$ReadDeadlinePassed;JJILjava/lang/Object;)Lcom/ditchoom/socket/http3/Http3TransportFailure$ReadDeadlinePassed;
+	public final fun copy-74YBgOw (JJ)Lcom/ditchoom/socket/http3/Http3TransportFailure$NotNow$ReadDeadlinePassed;
+	public static synthetic fun copy-74YBgOw$default (Lcom/ditchoom/socket/http3/Http3TransportFailure$NotNow$ReadDeadlinePassed;JJILjava/lang/Object;)Lcom/ditchoom/socket/http3/Http3TransportFailure$NotNow$ReadDeadlinePassed;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getDeadline-UwyO8pc ()J
+	public final fun getStreamId-Wpn6kis ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/http3/Http3TransportFailure$NotNow$SenderBusy : com/ditchoom/socket/http3/Http3TransportFailure$NotNow {
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-Wpn6kis ()J
+	public final fun copy-wOhkC7E (J)Lcom/ditchoom/socket/http3/Http3TransportFailure$NotNow$SenderBusy;
+	public static synthetic fun copy-wOhkC7E$default (Lcom/ditchoom/socket/http3/Http3TransportFailure$NotNow$SenderBusy;JILjava/lang/Object;)Lcom/ditchoom/socket/http3/Http3TransportFailure$NotNow$SenderBusy;
+	public fun equals (Ljava/lang/Object;)Z
 	public final fun getStreamId-Wpn6kis ()J
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -167,56 +226,6 @@ public final class com/ditchoom/socket/http3/Http3TransportFailure$ReadRefused :
 	public static synthetic fun copy-WoB2Pd8$default (Lcom/ditchoom/socket/http3/Http3TransportFailure$ReadRefused;JLcom/ditchoom/socket/quic/QuicStreamReadError;ILjava/lang/Object;)Lcom/ditchoom/socket/http3/Http3TransportFailure$ReadRefused;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getError ()Lcom/ditchoom/socket/quic/QuicStreamReadError;
-	public final fun getStreamId-Wpn6kis ()J
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/socket/http3/Http3TransportFailure$ReadingStopped : com/ditchoom/socket/http3/Http3TransportFailure {
-	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-Wpn6kis ()J
-	public final fun copy-wOhkC7E (J)Lcom/ditchoom/socket/http3/Http3TransportFailure$ReadingStopped;
-	public static synthetic fun copy-wOhkC7E$default (Lcom/ditchoom/socket/http3/Http3TransportFailure$ReadingStopped;JILjava/lang/Object;)Lcom/ditchoom/socket/http3/Http3TransportFailure$ReadingStopped;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getStreamId-Wpn6kis ()J
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/socket/http3/Http3TransportFailure$SenderBusy : com/ditchoom/socket/http3/Http3TransportFailure {
-	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-Wpn6kis ()J
-	public final fun copy-wOhkC7E (J)Lcom/ditchoom/socket/http3/Http3TransportFailure$SenderBusy;
-	public static synthetic fun copy-wOhkC7E$default (Lcom/ditchoom/socket/http3/Http3TransportFailure$SenderBusy;JILjava/lang/Object;)Lcom/ditchoom/socket/http3/Http3TransportFailure$SenderBusy;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getStreamId-Wpn6kis ()J
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/socket/http3/Http3TransportFailure$TooLarge : com/ditchoom/socket/http3/Http3TransportFailure {
-	public synthetic fun <init> (JIILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-Wpn6kis ()J
-	public final fun component2 ()I
-	public final fun component3 ()I
-	public final fun copy-M9piY9w (JII)Lcom/ditchoom/socket/http3/Http3TransportFailure$TooLarge;
-	public static synthetic fun copy-M9piY9w$default (Lcom/ditchoom/socket/http3/Http3TransportFailure$TooLarge;JIIILjava/lang/Object;)Lcom/ditchoom/socket/http3/Http3TransportFailure$TooLarge;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getMaxBytes ()I
-	public final fun getNeededBytes ()I
-	public final fun getStreamId-Wpn6kis ()J
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/socket/http3/Http3TransportFailure$WriteDeadlinePassed : com/ditchoom/socket/http3/Http3TransportFailure {
-	public synthetic fun <init> (JJLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-Wpn6kis ()J
-	public final fun component2 ()J
-	public final fun copy-WoB2Pd8 (JJ)Lcom/ditchoom/socket/http3/Http3TransportFailure$WriteDeadlinePassed;
-	public static synthetic fun copy-WoB2Pd8$default (Lcom/ditchoom/socket/http3/Http3TransportFailure$WriteDeadlinePassed;JJILjava/lang/Object;)Lcom/ditchoom/socket/http3/Http3TransportFailure$WriteDeadlinePassed;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getBytesTaken ()J
 	public final fun getStreamId-Wpn6kis ()J
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -1641,6 +1650,20 @@ public final class com/ditchoom/socket/http3/codec/VarIntCodec : com/ditchoom/bu
 	public synthetic fun wireSize (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
 }
 
+public final class com/ditchoom/socket/http3/codec/WebTransportAppErrorCode {
+	public static final synthetic fun box-impl (I)Lcom/ditchoom/socket/http3/codec/WebTransportAppErrorCode;
+	public static fun constructor-impl (I)I
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (ILjava/lang/Object;)Z
+	public static final fun equals-impl0 (II)Z
+	public final fun getValue-pVg5ArA ()I
+	public fun hashCode ()I
+	public static fun hashCode-impl (I)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (I)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()I
+}
+
 public final class com/ditchoom/socket/http3/codec/WebTransportCloseInfo {
 	public fun <init> ()V
 	public fun <init> (ILjava/lang/String;)V
@@ -1654,20 +1677,6 @@ public final class com/ditchoom/socket/http3/codec/WebTransportCloseInfo {
 	public final fun getReason ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/socket/http3/codec/WebTransportErrorCode {
-	public static final synthetic fun box-impl (I)Lcom/ditchoom/socket/http3/codec/WebTransportErrorCode;
-	public static fun constructor-impl (I)I
-	public fun equals (Ljava/lang/Object;)Z
-	public static fun equals-impl (ILjava/lang/Object;)Z
-	public static final fun equals-impl0 (II)Z
-	public final fun getValue-pVg5ArA ()I
-	public fun hashCode ()I
-	public static fun hashCode-impl (I)I
-	public fun toString ()Ljava/lang/String;
-	public static fun toString-impl (I)Ljava/lang/String;
-	public final synthetic fun unbox-impl ()I
 }
 
 public abstract interface class com/ditchoom/socket/http3/codec/WebTransportFailure {
@@ -1730,11 +1739,11 @@ public abstract interface class com/ditchoom/socket/http3/codec/WebTransportStre
 
 public final class com/ditchoom/socket/http3/codec/WebTransportStreamCode$Application : com/ditchoom/socket/http3/codec/WebTransportStreamCode {
 	public synthetic fun <init> (ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-otP5YpQ ()I
-	public final fun copy-sWak_Xg (I)Lcom/ditchoom/socket/http3/codec/WebTransportStreamCode$Application;
-	public static synthetic fun copy-sWak_Xg$default (Lcom/ditchoom/socket/http3/codec/WebTransportStreamCode$Application;IILjava/lang/Object;)Lcom/ditchoom/socket/http3/codec/WebTransportStreamCode$Application;
+	public final fun component1-fn4wmmQ ()I
+	public final fun copy-V9OeSoo (I)Lcom/ditchoom/socket/http3/codec/WebTransportStreamCode$Application;
+	public static synthetic fun copy-V9OeSoo$default (Lcom/ditchoom/socket/http3/codec/WebTransportStreamCode$Application;IILjava/lang/Object;)Lcom/ditchoom/socket/http3/codec/WebTransportStreamCode$Application;
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getCode-otP5YpQ ()I
+	public final fun getCode-fn4wmmQ ()I
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }

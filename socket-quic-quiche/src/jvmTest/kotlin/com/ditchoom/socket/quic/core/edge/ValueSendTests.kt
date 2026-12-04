@@ -3,6 +3,7 @@ package com.ditchoom.socket.quic.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.codec.WireSize
+import com.ditchoom.socket.quic.NeverThis
 import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicIncomingStream
 import com.ditchoom.socket.quic.QuicReceiveStream
@@ -52,10 +53,10 @@ class ValueSendTests {
     @Test
     fun aValueOverTheBoundIsTooLargeQueuesNothingAndLeavesTheDirectionOpen() =
         withFramesServer { send, frames ->
-            assertEquals<StreamSend>(StreamSend.NotSent.TooLarge(OVER, VALUE_MAX_BYTES), send.trySend(Unit, Filler(OVER)))
+            assertEquals<StreamSend>(NeverThis.TooLarge(OVER, VALUE_MAX_BYTES), send.trySend(Unit, Filler(OVER)))
             val counted = Filler(OVER + EXTRA, WireSize.BackPatch)
-            assertEquals<StreamSend>(StreamSend.NotSent.TooLarge(OVER + EXTRA, VALUE_MAX_BYTES), send.trySend(Unit, counted))
-            assertEquals<StreamWrite>(StreamWrite.NotWritten.TooLarge(OVER, VALUE_MAX_BYTES), send.send(Unit, Filler(OVER)))
+            assertEquals<StreamSend>(NeverThis.TooLarge(OVER + EXTRA, VALUE_MAX_BYTES), send.trySend(Unit, counted))
+            assertEquals<StreamWrite>(NeverThis.TooLarge(OVER, VALUE_MAX_BYTES), send.send(Unit, Filler(OVER)))
             assertSame<StreamWrite>(StreamWrite.Written, send.send("after", Framed, SendEnd.Finish))
             assertEquals(Frames(listOf("after"), ScopedRead.End.PeerFinished), frames())
         }

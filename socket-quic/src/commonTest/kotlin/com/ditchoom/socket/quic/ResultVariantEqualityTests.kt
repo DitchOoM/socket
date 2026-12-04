@@ -9,12 +9,12 @@ class ResultVariantEqualityTests {
     @Test
     fun aVariantWithAPayloadEqualsAnotherCarryingTheSame() {
         assertEquals(
-            ScopedRead.End.ConnectionEnded(QuicConnectionEnd.IdleTimeout),
-            ScopedRead.End.ConnectionEnded(QuicConnectionEnd.IdleTimeout),
+            ScopedRead.End.ConnectionEnded(QuicConnectionEnd.TimedOut.Idle),
+            ScopedRead.End.ConnectionEnded(QuicConnectionEnd.TimedOut.Idle),
         )
         assertNotEquals<ScopedRead.End>(
-            ScopedRead.End.ConnectionEnded(QuicConnectionEnd.IdleTimeout),
-            ScopedRead.End.ConnectionEnded(QuicConnectionEnd.Released),
+            ScopedRead.End.ConnectionEnded(QuicConnectionEnd.TimedOut.Idle),
+            ScopedRead.End.ConnectionEnded(QuicConnectionEnd.Lifecycle.Released),
         )
     }
 
@@ -22,8 +22,8 @@ class ResultVariantEqualityTests {
     fun aVariantFormerlyWithoutAPayloadIsAnObject() {
         assertEquals(QuicCloseOutcome.LimitReached, QuicCloseOutcome.LimitReached)
         assertEquals(
-            QuicCloseOutcome.EndedFirst(QuicConnectionEnd.Released),
-            QuicCloseOutcome.EndedFirst(QuicConnectionEnd.Released),
+            QuicCloseOutcome.EndedFirst(QuicConnectionEnd.Lifecycle.Released),
+            QuicCloseOutcome.EndedFirst(QuicConnectionEnd.Lifecycle.Released),
         )
     }
 }

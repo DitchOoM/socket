@@ -5,6 +5,9 @@ package com.ditchoom.socket.quic.core.edge
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.socket.quic.Gone
+import com.ditchoom.socket.quic.NeverThis
+import com.ditchoom.socket.quic.NotNow
 import com.ditchoom.socket.quic.QuicAbortCodes
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicCloseCircumstance
@@ -53,7 +56,7 @@ internal class CoreSendStream(
 
     /** A send's one answer for want of room; its wait takes the sender as a call of its own, or answers room at once. */
     val full =
-        StreamSend.NotSent.WindowFull(StreamRoomWait { policy -> gate.held({ StreamRoom.Room }) { outbox.awaitRoom(policy) } })
+        NotNow.WindowFull(StreamRoomWait { policy -> gate.held({ StreamRoom.Room }) { outbox.awaitRoom(policy) } })
 
     private val verdict = AtomicReference<Verdict>(Verdict.Writing)
 
@@ -81,7 +84,7 @@ internal class CoreSendStream(
             }
             when (val sent = outbox.placeWaiting(value, encoder, end.writeEnd(), policy)) {
                 is ValueWritten.Taken -> if (end == SendEnd.Finish) finished(policy) else StreamWrite.Written
-                is ValueWritten.TooLarge -> StreamWrite.NotWritten.TooLarge(sent.needed, VALUE_MAX_BYTES)
+                is ValueWritten.TooLarge -> NeverThis.TooLarge(sent.needed, VALUE_MAX_BYTES)
                 is ValueWritten.DeadlinePassed -> cut(0)
                 is ValueWritten.Over -> notWritten(sent.why, 0)
             }
@@ -162,7 +165,7 @@ internal class CoreSendStream(
                     when (val room = outbox.awaitRoom(policy)) {
                         is StreamRoom.Room -> Unit
                         is StreamRoom.DeadlinePassed -> return cut(taken(start))
-                        is StreamRoom.Over -> return over(room.why, taken(start))
+                        is Gone.Over -> return over(room, taken(start))
                     }
             }
         }
@@ -189,11 +192,8 @@ internal class CoreSendStream(
         return when (val taken = outbox.awaitFinTaken(policy)) {
             is StreamRoom.Room -> StreamWrite.Written
             is StreamRoom.DeadlinePassed -> cut(0)
-            is StreamRoom.Over ->
-                when (val why = taken.why) {
-                    is StreamSend.NotSent.Finished -> StreamWrite.Written
-                    is StreamSend.NotSent.PeerStopped, is StreamSend.NotSent.ConnectionEnded -> notWritten(why, 0)
-                }
+            is Gone.Finished -> StreamWrite.Written
+            is Gone.PeerStopped, is Gone.ConnectionEnded -> notWritten(taken, 0)
         }
     }
 
@@ -224,31 +224,31 @@ internal class CoreSendStream(
 
     /** The deadline passed with [taken] bytes queued: the direction is reset, so the peer reads no part as the whole. */
     private fun cut(taken: Int): StreamWrite.NotWritten {
-        val why = StreamWrite.NotWritten.DeadlinePassed(taken.toLong())
+        val why = Gone.DeadlinePassed(taken.toLong())
         if (!verdict.compareAndSet(Verdict.Writing, Verdict.Failed(why))) return stays()
         reset(codes.writeCut)
         return why
     }
 
     private fun over(
-        why: StreamSend.NotSent.Over,
+        why: Gone.Over,
         taken: Int,
     ): StreamWrite =
         when (why) {
-            is StreamSend.NotSent.Finished -> StreamWrite.NotWritten.Finished
-            is StreamSend.NotSent.PeerStopped, is StreamSend.NotSent.ConnectionEnded -> notWritten(why, taken)
+            is Gone.Finished -> Gone.Finished
+            is Gone.PeerStopped, is Gone.ConnectionEnded -> notWritten(why, taken)
         }
 
     /** The first failure ends the direction and stays. */
     private fun notWritten(
-        why: StreamSend.NotSent.Over,
+        why: Gone.Over,
         taken: Int,
     ): StreamWrite.NotWritten {
         val failure =
             when (why) {
-                is StreamSend.NotSent.PeerStopped -> StreamWrite.NotWritten.PeerStopped(why.code)
-                is StreamSend.NotSent.ConnectionEnded -> StreamWrite.NotWritten.ConnectionEnded(why.end)
-                is StreamSend.NotSent.Finished -> return StreamWrite.NotWritten.Finished
+                is Gone.PeerStopped -> Gone.PeerStopped(why.code)
+                is Gone.ConnectionEnded -> Gone.ConnectionEnded(why.end)
+                is Gone.Finished -> return Gone.Finished
             }
         return if (verdict.compareAndSet(Verdict.Writing, Verdict.Failed(failure))) failure else stays()
     }

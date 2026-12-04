@@ -10,10 +10,14 @@ import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.socket.http3.codec.VarIntCodec
 import com.ditchoom.socket.quic.Bytes
 import com.ditchoom.socket.quic.DatagramSend
+import com.ditchoom.socket.quic.Gone
+import com.ditchoom.socket.quic.NeverThis
+import com.ditchoom.socket.quic.NotNow
 import kotlinx.coroutines.CancellationException
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.jvm.JvmInline
 
 // A WebTransport session's datagrams (draft-ietf-webtrans-http3-17 §4.5): sent behind the session's Quarter Stream ID,
 // received either queued (copied into the session's slot ring, read with `receive`) or lent to a callback (no copy, no
@@ -21,7 +25,7 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /**
  * The largest payload one datagram carries, as this session last learned it. The core has no accessor for it, because it
- * moves with the path MTU: it is learned from a refusal ([WebTransportDatagramSend.TooLarge]).
+ * moves with the path MTU: it is learned from a refusal ([WebTransportNeverThis.TooLarge]).
  */
 internal sealed interface MaxPayload {
     /** No send has been refused for size yet, so the limit has not been seen. */
@@ -33,40 +37,16 @@ internal sealed interface MaxPayload {
     ) : MaxPayload
 }
 
-/** What one send of a session's datagram came to. None is an exception. */
+/**
+ * What one send of a session's datagram came to: [Sent], or a [WebTransportGone], [WebTransportNotNow] or
+ * [WebTransportNeverThis] reason. None is an exception.
+ */
 internal sealed interface WebTransportDatagramSend {
     /** Queued to be sent; a datagram is never retransmitted. */
     data object Sent : WebTransportDatagramSend
 
     /** Nothing was queued. */
     sealed interface NotSent : WebTransportDatagramSend
-
-    /** The connection's send queue is full: wait with [awaitRoom] and send again, or drop. */
-    class QueueFull(
-        /** The core's own answer. */
-        val full: DatagramSend.NotSent.QueueFull,
-    ) : NotSent {
-        /** Suspends until the queue has room again. */
-        suspend fun awaitRoom() = full.awaitRoom()
-    }
-
-    /** The payload does not fit: [maxBytes] is the most one datagram of this session carries now, after its id. */
-    data class TooLarge(
-        val maxBytes: Int,
-    ) : NotSent
-
-    /** The session is over, as [end] says. */
-    data class SessionEnded(
-        val end: WebTransportSessionEnd,
-    ) : NotSent
-
-    /** The session's CONNECT was refused: it never was. */
-    data object SessionNotEstablished : NotSent
-
-    /** The connection carries no datagram any more, or never did. */
-    data class ConnectionUnavailable(
-        val why: DatagramSend.NotSent.Unavailable,
-    ) : NotSent
 }
 
 /**
@@ -91,29 +71,65 @@ internal class SessionPrefixed<T>(
     }
 }
 
-/** What one look at a queued session's slot ring found, before any wait. */
-internal sealed interface ReceivePoll<out R> {
-    /** Nothing is queued: the reader waits for an arrival. */
-    data object Empty : ReceivePoll<Nothing>
+/**
+ * What a queued session's [SessionDatagrams.Queued.receive] answered: the value its block made of one datagram, or why
+ * there was none. Shaped as a stream's read is, so a receive whose block returns a reference (or [Unit]) allocates
+ * nothing for its answer; a primitive the block returns is boxed as any generic value is.
+ */
+@JvmInline
+internal value class WebTransportDatagramReceive<out R>(
+    val held: Any?,
+) {
+    /** [received] of the block's value, or [notReceived] of why there was none. */
+    inline fun <T> fold(
+        received: (R) -> T,
+        notReceived: (NotReceived) -> T,
+    ): T =
+        when (val now = held) {
+            is NotReceived -> notReceived(now)
+            is Kept -> {
+                @Suppress("UNCHECKED_CAST")
+                received(now.value as R)
+            }
+            else -> {
+                @Suppress("UNCHECKED_CAST")
+                received(now as R)
+            }
+        }
 
-    /** The session ended: its ring is closed. */
-    data object Ended : ReceivePoll<Nothing>
-}
-
-/** What a queued session's [SessionDatagrams.Queued.receive] answered. */
-internal sealed interface WebTransportDatagramReceive<out R> : ReceivePoll<R> {
-    /** One datagram's payload was read; [value] is what the block made of it. */
-    class Received<out R>(
-        val value: R,
-    ) : WebTransportDatagramReceive<R>
+    /** Why a receive had no datagram. */
+    sealed interface NotReceived
 
     /** The session is over, as [end] says; nothing is queued for it any more. */
     class SessionEnded(
         val end: WebTransportSessionEnd,
-    ) : WebTransportDatagramReceive<Nothing>
+    ) : NotReceived
 
     /** Another receive of this session is under way: a session's datagrams have one reader at a time. */
-    data object ReceiverBusy : WebTransportDatagramReceive<Nothing>
+    data object ReceiverBusy : NotReceived
+
+    /** A block's value that is itself a [NotReceived], or a ring marker, kept apart from the reason a receive had none. */
+    class Kept(
+        val value: Any?,
+    )
+
+    companion object {
+        /** A receive whose block made [value]. */
+        fun <R> received(value: R): WebTransportDatagramReceive<R> =
+            WebTransportDatagramReceive(if (value is NotReceived || value is RingLook) Kept(value) else value)
+
+        /** A receive that had no datagram, for [why]. */
+        fun notReceived(why: NotReceived): WebTransportDatagramReceive<Nothing> = WebTransportDatagramReceive(why)
+    }
+}
+
+/** What one look at a queued session's slot ring found when it found no datagram, before any wait. */
+internal enum class RingLook {
+    /** Nothing is queued: the reader waits for an arrival. */
+    Empty,
+
+    /** The session ended: its ring is closed. */
+    Ended,
 }
 
 /** The session's answer to the core's full queue, made at the first one and kept, since the core's answer is one object. */
@@ -121,7 +137,7 @@ private sealed interface FullAnswer {
     data object NotSeen : FullAnswer
 
     class Seen(
-        val answer: WebTransportDatagramSend.QueueFull,
+        val answer: WebTransportNotNow.QueueFull,
     ) : FullAnswer
 }
 
@@ -179,26 +195,27 @@ internal sealed class SessionDatagrams(
         prefixed: SessionPrefixed<T>,
     ): WebTransportDatagramSend {
         when (val now = core.state()) {
-            is SessionState.Ended -> return WebTransportDatagramSend.SessionEnded(now.end)
-            SessionState.NotEstablished -> return WebTransportDatagramSend.SessionNotEstablished
+            is SessionState.Ended -> return WebTransportGone.SessionEnded(now.end)
+            SessionState.NotEstablished -> return WebTransportGone.SessionNotEstablished
             SessionState.Pending, SessionState.Open, is SessionState.Draining -> Unit
         }
         return when (val sent = link.sendDatagram(value, prefixed)) {
             DatagramSend.Sent -> WebTransportDatagramSend.Sent
-            is DatagramSend.NotSent.QueueFull -> queueFull(sent)
-            is DatagramSend.NotSent.TooLarge -> {
+            is NotNow.QueueFull -> queueFull(sent)
+            is NeverThis.TooLarge -> {
                 val most = maxOf(sent.maxBytes - prefixed.prefixBytes, 0)
                 learn(most)
-                WebTransportDatagramSend.TooLarge(most)
+                WebTransportNeverThis.TooLarge(sent.neededBytes - prefixed.prefixBytes, most)
             }
-            is DatagramSend.NotSent.Unavailable -> WebTransportDatagramSend.ConnectionUnavailable(sent)
+            Gone.NotNegotiated -> WebTransportGone.NotNegotiated
+            is Gone.ConnectionEnded -> WebTransportGone.SessionEnded(WebTransportSessionEnd.ConnectionEnded(sent.end))
         }
     }
 
-    private fun queueFull(full: DatagramSend.NotSent.QueueFull): WebTransportDatagramSend.QueueFull {
+    private fun queueFull(full: NotNow.QueueFull): WebTransportNotNow.QueueFull {
         val seen = fullAnswer.load()
         if (seen is FullAnswer.Seen && seen.answer.full === full) return seen.answer
-        return WebTransportDatagramSend.QueueFull(full).also { fullAnswer.store(FullAnswer.Seen(it)) }
+        return WebTransportNotNow.QueueFull(full).also { fullAnswer.store(FullAnswer.Seen(it)) }
     }
 
     private fun learn(bytes: Int) {
@@ -236,7 +253,13 @@ internal sealed class SessionDatagrams(
          * session's end. The payload is the ring's until [block] returns.
          */
         suspend fun <R> receive(block: (ReadBuffer) -> R): WebTransportDatagramReceive<R> {
-            if (!receiving.compareAndSet(FREE, TAKEN)) return WebTransportDatagramReceive.ReceiverBusy
+            if (!receiving.compareAndSet(
+                    FREE,
+                    TAKEN,
+                )
+            ) {
+                return WebTransportDatagramReceive.notReceived(WebTransportDatagramReceive.ReceiverBusy)
+            }
             val polled =
                 try {
                     poll(block)
@@ -246,14 +269,14 @@ internal sealed class SessionDatagrams(
                 }
             // Every suspend call below is a tail call, so a receive that finds a datagram allocates no continuation.
             return when (polled) {
-                is WebTransportDatagramReceive -> {
-                    receiving.store(FREE)
-                    polled
-                }
-                ReceivePoll.Empty -> awaited(block)
-                ReceivePoll.Ended -> {
+                RingLook.Empty -> awaited(block)
+                RingLook.Ended -> {
                     receiving.store(FREE)
                     sessionEnded()
+                }
+                else -> {
+                    receiving.store(FREE)
+                    WebTransportDatagramReceive(polled)
                 }
             }
         }
@@ -263,9 +286,9 @@ internal sealed class SessionDatagrams(
             try {
                 while (true) {
                     when (val polled = poll(block)) {
-                        is WebTransportDatagramReceive -> return polled
-                        ReceivePoll.Empty -> ring.awaitArrival()
-                        ReceivePoll.Ended -> return sessionEnded()
+                        RingLook.Empty -> ring.awaitArrival()
+                        RingLook.Ended -> return sessionEnded()
+                        else -> return WebTransportDatagramReceive(polled)
                     }
                 }
             } finally {
@@ -273,10 +296,12 @@ internal sealed class SessionDatagrams(
             }
         }
 
-        private fun <R> poll(block: (ReadBuffer) -> R): ReceivePoll<R> =
-            ring.take({ WebTransportDatagramReceive.Received(block(it)) }, { ReceivePoll.Empty }, { ReceivePoll.Ended })
+        // The answer's held value, never its box, to cross [take]'s generic return; else a [RingLook].
+        private fun <R> poll(block: (ReadBuffer) -> R): Any? =
+            ring.take({ WebTransportDatagramReceive.received(block(it)).held }, { RingLook.Empty }, { RingLook.Ended })
 
-        private suspend fun sessionEnded(): WebTransportDatagramReceive<Nothing> = WebTransportDatagramReceive.SessionEnded(core.awaitEnd())
+        private suspend fun sessionEnded(): WebTransportDatagramReceive<Nothing> =
+            WebTransportDatagramReceive.notReceived(WebTransportDatagramReceive.SessionEnded(core.awaitEnd()))
 
         override fun deliver(lent: ReadBuffer): Delivery {
             when (core.state()) {

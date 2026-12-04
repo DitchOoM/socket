@@ -3,6 +3,7 @@ package com.ditchoom.socket.quic.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.flow.ReadPolicy
+import com.ditchoom.socket.quic.Gone
 import com.ditchoom.socket.quic.IncomingStreams
 import com.ditchoom.socket.quic.QuicAbortCodes
 import com.ditchoom.socket.quic.QuicAppErrorCode
@@ -21,7 +22,6 @@ import com.ditchoom.socket.quic.ScopedRead
 import com.ditchoom.socket.quic.SendEnd
 import com.ditchoom.socket.quic.StreamOpen
 import com.ditchoom.socket.quic.StreamOpenPolicy
-import com.ditchoom.socket.quic.StreamSend
 import com.ditchoom.socket.quic.StreamWrite
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.testing.testNetStack
@@ -73,8 +73,11 @@ class CorePublicSurfaceTests {
                 assertContentEquals(payload(), reply)
                 assertIs<QuicConnectionLife.Open>(client.life())
                 assertIs<QuicCloseOutcome.Drained>(client.close())
-                assertIs<QuicConnectionEnd.ByLocal>(assertIs<QuicConnectionLife.Ended>(client.life()).end)
-                assertIs<QuicConnectionEnd.ByPeerTransport>(withTimeout(WAIT) { serverEnd.await() }, "handleStreams returns the end")
+                assertIs<QuicConnectionEnd.ByASide.ByLocal>(assertIs<QuicConnectionLife.Ended>(client.life()).end)
+                assertIs<QuicConnectionEnd.ByASide.ByPeerTransport>(
+                    withTimeout(WAIT) { serverEnd.await() },
+                    "handleStreams returns the end",
+                )
             }
         }
 
@@ -184,7 +187,7 @@ class CorePublicSurfaceTests {
                         }
                         result
                     }
-                assertEquals(QuicAppErrorCode(STOP_CODE), assertIs<StreamWrite.NotWritten.PeerStopped>(stopped).code)
+                assertEquals(QuicAppErrorCode(STOP_CODE), assertIs<Gone.PeerStopped>(stopped).code)
                 assertSame(stopped, send.write(bytes(payload())), "a later write answers the same failure at once")
                 assertSame(stopped, send.finish(), "and finish gives it as the verdict")
                 client.close(QuicCloseChoice.Immediate())
@@ -200,9 +203,9 @@ class CorePublicSurfaceTests {
                 val (send, _) = client.openStream().orFail()
                 assertSame(StreamWrite.Written, send.write(bytes(payload())))
                 assertSame(StreamWrite.Written, send.finish())
-                assertSame(StreamSend.NotSent.Finished, send.trySend(bytes(payload())), "the try-send answers a value")
-                assertSame(StreamWrite.NotWritten.Finished, send.write(bytes(payload())), "so does the write")
-                assertSame(StreamWrite.NotWritten.Finished, send.write(bytes(payload()), SendEnd.Finish), "and the finishing write")
+                assertSame(Gone.Finished, send.trySend(bytes(payload())), "the try-send answers a value")
+                assertSame(Gone.Finished, send.write(bytes(payload())), "so does the write")
+                assertSame(Gone.Finished, send.write(bytes(payload()), SendEnd.Finish), "and the finishing write")
                 assertSame(StreamWrite.Written, send.finish(), "finishing twice is still the same answer")
                 client.close(QuicCloseChoice.Immediate())
             }
@@ -228,7 +231,7 @@ class CorePublicSurfaceTests {
                 val (send, receive) = client.openStream().orFail()
                 assertSame(StreamWrite.Written, send.write(bytes(payload())))
                 assertEquals(ScopedRead.End.PeerFinished, withTimeout(WAIT) { receive.readEach { } })
-                assertEquals(QuicAppErrorCode(0x0L), assertIs<StreamWrite.NotWritten.PeerStopped>(send.finish()).code)
+                assertEquals(QuicAppErrorCode(0x0L), assertIs<Gone.PeerStopped>(send.finish()).code)
                 client.close(QuicCloseChoice.Immediate())
             }
         }
@@ -245,14 +248,14 @@ class CorePublicSurfaceTests {
                 send.write(bytes(payload()))
                 val why = withTimeout(WAIT) { receive.readEach { } }
                 val end = assertIs<ScopedRead.End.ConnectionEnded>(why).end
-                assertEquals(QuicAppErrorCode(CLOSE_CODE), assertIs<QuicConnectionEnd.ByPeerApplication>(end).code)
-                val refused = assertIs<StreamWrite.NotWritten.ConnectionEnded>(send.write(bytes(payload())))
-                assertIs<QuicConnectionEnd.ByPeerApplication>(refused.end)
+                assertEquals(QuicAppErrorCode(CLOSE_CODE), assertIs<QuicConnectionEnd.ByASide.ByPeerApplication>(end).code)
+                val refused = assertIs<Gone.ConnectionEnded>(send.write(bytes(payload())))
+                assertIs<QuicConnectionEnd.ByASide.ByPeerApplication>(refused.end)
                 assertSame<StreamWrite>(refused, send.finish())
-                assertIs<QuicConnectionEnd.ByPeerApplication>(withTimeout(WAIT) { client.awaitEnd() })
+                assertIs<QuicConnectionEnd.ByASide.ByPeerApplication>(withTimeout(WAIT) { client.awaitEnd() })
                 assertIs<QuicCloseOutcome.EndedFirst>(client.close())
                 val notOpened = client.openStream().fold({ throw AssertionError("opened on an ended connection") }, { it })
-                assertIs<QuicConnectionEnd.ByPeerApplication>(assertIs<StreamOpen.NotOpened.ConnectionEnded>(notOpened).end)
+                assertIs<QuicConnectionEnd.ByASide.ByPeerApplication>(assertIs<StreamOpen.NotOpened.ConnectionEnded>(notOpened).end)
                 var ran = 0
                 assertIs<StreamOpen.NotOpened.ConnectionEnded>(client.openSendStream { ran++ }.fold({ null }, { it }))
                 assertEquals(0, ran, "the block of an open that made no stream does not run")
@@ -268,7 +271,7 @@ class CorePublicSurfaceTests {
                 launch(start = CoroutineStart.UNDISPATCHED) { first.complete(client.handleStreams { }) }
                 assertFailsWith<QuicStreamsAlreadyHandledException> { client.handleStreams { } }
                 assertIs<QuicCloseOutcome.Immediate>(client.close(QuicCloseChoice.Immediate()))
-                assertIs<QuicConnectionEnd.ByLocal>(withTimeout(WAIT) { first.await() })
+                assertIs<QuicConnectionEnd.ByASide.ByLocal>(withTimeout(WAIT) { first.await() })
             }
         }
 

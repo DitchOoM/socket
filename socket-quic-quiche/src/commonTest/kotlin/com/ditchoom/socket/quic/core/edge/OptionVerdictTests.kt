@@ -40,7 +40,7 @@ class OptionVerdictTests {
     fun aPayloadBelowWhatEveryPathCarriesIsRefusedAndTheSmallestIsHonoured() {
         assertHonoured(verdictOn(base.copy(maxUdpPayloadSize = MIN_UDP_PAYLOAD), StandbySource.None))
         assertEquals<QuicRefusal>(
-            QuicRefusal.MaxUdpPayloadTooSmall(MIN_UDP_PAYLOAD - 1, MIN_UDP_PAYLOAD),
+            QuicRefusal.Option.MaxUdpPayload.TooSmall(MIN_UDP_PAYLOAD - 1, MIN_UDP_PAYLOAD),
             refusalOf(verdictOn(base.copy(maxUdpPayloadSize = MIN_UDP_PAYLOAD - 1), StandbySource.None)),
         )
     }
@@ -49,7 +49,7 @@ class OptionVerdictTests {
     fun aPayloadAboveWhatTheCoreReceivesIsRefusedAndTheLargestIsHonoured() {
         assertHonoured(verdictOn(base.copy(maxUdpPayloadSize = MAX_DATAGRAM), StandbySource.None))
         assertEquals<QuicRefusal>(
-            QuicRefusal.MaxUdpPayloadTooLarge(MAX_DATAGRAM + 1, MAX_DATAGRAM),
+            QuicRefusal.Option.MaxUdpPayload.TooLarge(MAX_DATAGRAM + 1, MAX_DATAGRAM),
             refusalOf(verdictOn(base.copy(maxUdpPayloadSize = MAX_DATAGRAM + 1), StandbySource.None)),
         )
     }
@@ -70,7 +70,10 @@ class OptionVerdictTests {
                     assertHonoured(pinnable)
                 }
                 is MigrationPolicy.Pinned -> {
-                    assertEquals(QuicRefusal.RadioNotPinnable(policy.radio, PinnedRadioRefusal.EngineCannotPin), refusalOf(unpinnable))
+                    assertEquals(
+                        QuicRefusal.Platform.RadioNotPinnable(policy.radio, PinnedRadioRefusal.EngineCannotPin),
+                        refusalOf(unpinnable),
+                    )
                     assertHonoured(pinnable)
                 }
             }
@@ -90,7 +93,7 @@ class OptionVerdictTests {
                 }
                 is QuicResumption.ResumeWithEarlyData -> {
                     assertHonoured(listed)
-                    assertEquals(QuicRefusal.EarlyDataProtocolNotOffered("session", listOf("other")), refusalOf(unlisted))
+                    assertEquals(QuicRefusal.Option.EarlyData.ProtocolNotOffered("session", listOf("other")), refusalOf(unlisted))
                 }
             }
         }
@@ -113,7 +116,10 @@ class OptionVerdictTests {
     @Test
     fun everyStandbyLinkIsDecidedWhateverTheMigrationPolicy() {
         val holdable = StandbySource.Holdable { throw AssertionError("a verdict takes no hold") }
-        val refusedHere = StandbySource.Holdable({ Standing.Refused(QuicRefusal.StandbyLinkNotHeld) }) { throw AssertionError("no hold") }
+        val refusedHere =
+            StandbySource.Holdable(
+                { Standing.Refused(QuicRefusal.Platform.StandbyLinkNotHeld) },
+            ) { throw AssertionError("no hold") }
         for (migration in listOf(MigrationPolicy.Automatic, MigrationPolicy.Manual, MigrationPolicy.Forbidden)) {
             for (link in listOf(StandbyLink.OnDemand, StandbyLink.KeepCellularReady)) {
                 val options = base.copy(standbyLink = link, migration = migration)
@@ -123,7 +129,7 @@ class OptionVerdictTests {
                     if (honoured) {
                         assertHonoured(verdict)
                     } else {
-                        assertEquals(QuicRefusal.StandbyLinkNotHeld, refusalOf(verdict), "$link under $migration on $source")
+                        assertEquals(QuicRefusal.Platform.StandbyLinkNotHeld, refusalOf(verdict), "$link under $migration on $source")
                     }
                 }
             }

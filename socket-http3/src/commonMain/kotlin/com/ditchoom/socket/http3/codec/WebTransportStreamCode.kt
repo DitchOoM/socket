@@ -2,17 +2,21 @@ package com.ditchoom.socket.http3.codec
 
 import kotlin.jvm.JvmInline
 
-/** An application's 32-bit error code on a WebTransport stream, before it is mapped into HTTP/3's code space. */
+/**
+ * An application's 32-bit error code on a WebTransport stream, as [com.ditchoom.socket.quic.QuicAppErrorCode] is QUIC's:
+ * what a reset or stop sends, before it is mapped into HTTP/3's code space. What a peer's arrived as is a
+ * [WebTransportStreamCode].
+ */
 @JvmInline
-value class WebTransportErrorCode(
+value class WebTransportAppErrorCode(
     val value: UInt,
 )
 
-/** What a peer's RESET_STREAM or STOP_SENDING carried on a session's stream. */
+/** What a peer's RESET_STREAM or STOP_SENDING carried on a session's stream: an [Application] code, or one of WebTransport's own. */
 sealed interface WebTransportStreamCode {
     /** An application code inside WebTransport's slice of the HTTP/3 code space. */
     data class Application(
-        val code: WebTransportErrorCode,
+        val code: WebTransportAppErrorCode,
     ) : WebTransportStreamCode
 
     /** `WT_SESSION_GONE`: the stream's session ended. */

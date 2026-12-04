@@ -38,7 +38,7 @@ internal class QpackInstructionReader<T> private constructor(
             ScopedRead.End.PeerFinished -> null
             // A QPACK encoder/decoder stream is critical; the peer resetting it is fatal (§4.2).
             is ScopedRead.End.PeerReset -> throw Http3StreamException(Http3Violation.QpackStreamReset(got.code))
-            is ScopedRead.End.ConnectionEnded -> throw Http3TransportException(Http3TransportFailure.ConnectionEnded(got.end))
+            is ScopedRead.End.ConnectionEnded -> throw Http3TransportException(Http3TransportFailure.Gone.ConnectionEnded(got.end))
             ScopedRead.DeadlinePassed -> throw stream.readDeadlinePassed(timeout)
             is ScopedRead.Broken -> throw Http3StreamException(broken(got.failure))
         }

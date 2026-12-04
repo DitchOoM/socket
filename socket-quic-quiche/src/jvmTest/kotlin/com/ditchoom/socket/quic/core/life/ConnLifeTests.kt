@@ -63,7 +63,11 @@ class ConnLifeTests {
             api.peerCloseReason = REFUSED_LIMIT
             val end = assertIs<ConnEnd.ByPeerTransport>(life.quicheEnd())
             assertEquals(
-                QuicConnectionEnd.ByPeerTransport(QuicError.ProtocolViolation, QuicCloseFrameType.Named(CRYPTO_FRAME), REFUSED_LIMIT),
+                QuicConnectionEnd.ByASide.ByPeerTransport(
+                    QuicError.ProtocolViolation,
+                    QuicCloseFrameType.Named(CRYPTO_FRAME),
+                    REFUSED_LIMIT,
+                ),
                 publicEndOf(end),
             )
         }

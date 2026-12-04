@@ -92,11 +92,14 @@ methods map directly onto QUIC frames:
 | `receive.receive(decoder, framing, maxFrameBytes) { value -> … }` | Wait for the next whole frame, decode it in place, and run your block on the value. `receive(codec, maxFrameBytes)` answers an owned value. |
 | `receive.stop(code)` | Stop reading and tell the peer to stop sending (`STOP_SENDING`). |
 
-A write that is not `StreamWrite.Written` ends the send side: every later write answers the same
-`NotWritten` at once, so you may write without looking and read `finish()`'s answer.
+A write or send that did not go answers why, grouped by what you do next: `Gone` (stop: `Finished`, `PeerStopped`,
+`ConnectionEnded`, a write's `DeadlinePassed`), `NotNow` (wait or retry: `SenderBusy`, `WindowFull`, a datagram's
+`QueueFull`) or `NeverThis` (`TooLarge`: split the value). Each reason is one type shared by `StreamWrite`, `StreamSend`
+and `DatagramSend`, so a `when` branches on the group (`is Gone`) or on the case. A `Gone` write ends the send side:
+every later write answers the same at once, so you may write without looking and read `finish()`'s answer.
 
 A value is atomic: it is queued whole or not at all. One whose encoding needs more than a stream takes for one value
-(1 MiB) answers `TooLarge(neededBytes, maxBytes)`, queues nothing and leaves the send side open. Your encoder runs once, on
+(1 MiB) answers `NeverThis.TooLarge(neededBytes, maxBytes)`, queues nothing and leaves the send side open. Your encoder runs once, on
 your thread, and must not suspend or block; what it throws is rethrown unchanged, with nothing queued.
 
 A frame is held in one piece up to `maxFrameBytes`. A frame over it, one whose size the framing cannot tell, or one the
@@ -106,7 +109,7 @@ frame stay for the next read.
 
 A send side has one sender at a time. `write`, `send`, `finish`, `trySend`, `tryFinish` and a `WindowFull.awaitRoom`
 hold it until they return, a write waiting for room included. A call made while another holds it does not wait: it
-sends nothing and answers `StreamWrite.NotWritten.SenderBusy` or `StreamSend.NotSent.SenderBusy`, which end nothing.
+sends nothing and answers `NotNow.SenderBusy`, which ends nothing.
 `reset` is never refused.
 
 Each stream carries an `id: QuicStreamId` whose bits tell you `isClientInitiated` /
@@ -141,7 +144,7 @@ connectQuic("example.com", 443, opts) { connection ->
 ```
 
 `datagrams.send(value, encoder)` encodes a value as one datagram on your thread. A value larger than a datagram carries
-answers `DatagramSend.NotSent.TooLarge(maxBytes, neededBytes)`; no refusal is an exception, and what your encoder throws
+answers `NeverThis.TooLarge(neededBytes, maxBytes)`; no refusal is an exception, and what your encoder throws
 is rethrown unchanged. `datagrams.receiveEach(decoder) { value -> … }` decodes each datagram in place.
 
 `datagrams.receive { batch -> … }` hands your block every datagram the connection holds at once.
@@ -203,7 +206,7 @@ val options = QuicOptions(
 
 Verifiers are **additive**. With `verifyPeer` on, they are consulted only for a chain the platform
 already accepted, so they can narrow trust but never widen it. The first rejection ends the
-connect as `QuicConnect.Failed` with `QuicConnectionEnd.ServerCertificateRefused`, whose `refusal`
+connect as `QuicConnect.Failed` with `QuicConnectionEnd.Refused.ServerCertificate`, whose `refusal`
 says why, and the server is told with the TLS alert the refusal calls for; the connection is never
 handed to your block, so no application data is sent. A resumed connection's trust was settled by the connection that issued its ticket.
 
@@ -211,9 +214,14 @@ handed to your block, so no application data is sent. A resumed connection's tru
 
 A connect, an open, a read, a write and a datagram send answer a typed result rather than throw:
 `QuicConnect`, `StreamOpen`, `ScopedRead`, `StreamWrite`, `DatagramSend`. A result that ends because
-the connection did carries the `QuicConnectionEnd` it ended with, a sealed type you `when` over:
-`ByPeer`, `ByLocal`, `IdleTimeout`, `HandshakeTimedOut`, `NeverSent`, `ServerCertificateRefused`, and so on.
-A connect whose timeout passes before its handshake sent anything ends `NeverSent`, not `HandshakeTimedOut`: its
+the connection did carries the `QuicConnectionEnd` it ended with, a sealed type grouped by who or what ended it:
+`ByASide` (`ByLocal`, `ByPeerApplication`, `ByPeerTransport`), `TimedOut` (`Idle`, `Handshake`), `Network` (`Lost`,
+`LocalAddressGone`, `NoUsablePath`, `SocketFailed`, `NoErrorRecorded`), `Refused` (`AccessDenied`, `ServerCertificate`,
+`EarlyData`, `HandshakeSend`), `OurFailure` (`Loop`, `Caller`, `Processing`, `LoopStopped`) and `Lifecycle` (`Released`,
+`ServerClosed`, `ServerClosedUnsettled`, `NeverSent`). `when` over a group or a case; `end.quicError` is its error code
+alone, and `end.describe()` a log line. A connect or serve refused before any socket opened answers a `QuicRefusal`:
+an `Option` out of range, what this `Platform` lacks, or a resource already `InUse`.
+A connect whose timeout passes before its handshake sent anything ends `Lifecycle.NeverSent`, not `TimedOut.Handshake`: its
 `waited` says how long it waited, and its `held` the step that still held it, such as `SetupQueued(queued)` when it was
 still queued behind other connects' setups.
 `connection.awaitEnd()` suspends until the connection has ended and answers the same.
@@ -227,16 +235,15 @@ Exceptions are for a call-site bug or a failure the library did not name:
   untouched; fix the allocation (see [Buffers](#buffers-bufferfactorynetwork)). `target` says whether
   it was a stream write or a datagram send.
 - **`QuicStreamClosedException`**: a read on a stream this side stopped or closed. A write after this side finished the
-  direction is a value, `StreamWrite.NotWritten.Finished`.
+  direction is a value, `Gone.Finished`.
 
 ```kotlin
 when (val written = stream.send.write(buf)) {
     StreamWrite.Written -> Unit
-    is StreamWrite.NotWritten.PeerStopped -> { /* written.code: the peer's STOP_SENDING code */ }
-    is StreamWrite.NotWritten.ConnectionEnded -> { /* written.end: how the connection ended */ }
-    is StreamWrite.NotWritten.DeadlinePassed -> { /* the direction was reset */ }
-    StreamWrite.NotWritten.Finished -> { /* this side already finished or reset the direction */ }
-    StreamWrite.NotWritten.SenderBusy -> { /* another call sends on this stream; nothing was sent */ }
+    is NeverThis.TooLarge -> { /* split the value: written.maxBytes is the most one takes */ }
+    NotNow.SenderBusy -> { /* another call sends on this stream; nothing was sent */ }
+    is Gone.ConnectionEnded -> { /* written.end: how the connection ended */ }
+    is Gone -> { /* Finished, PeerStopped or DeadlinePassed: stop sending */ }
 }
 ```
 

@@ -5,10 +5,10 @@ import com.ditchoom.socket.MonitorCapability
 import com.ditchoom.socket.NetworkMonitor
 import com.ditchoom.socket.NetworkState
 import com.ditchoom.socket.quic.PathKey
-import com.ditchoom.socket.quic.QuicCloseReason
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicPathStats
 import com.ditchoom.socket.quic.core.edge.ConnectionPhase
+import com.ditchoom.socket.quic.describe
 import com.ditchoom.socket.testkit.trace.TraceEvent
 import com.ditchoom.socket.testkit.trace.TracePath
 import com.ditchoom.socket.testkit.trace.TracePathStats
@@ -108,16 +108,8 @@ class QuicTraceRecorder(
             when (state) {
                 is ConnectionPhase.Handshaking -> null
                 is ConnectionPhase.Established -> state.negotiatedAlpn
-                // Name the side and keep "unexplained" distinct from "graceful" — the trace is the
-                // artifact someone reads after the fact, and collapsing those two is what made the
-                // API-35 teardown undiagnosable.
-                is ConnectionPhase.Closed ->
-                    when (val r = state.reason) {
-                        is QuicCloseReason.ByPeer -> "peer: ${r.error.describe()}"
-                        is QuicCloseReason.ByLocal -> "local: ${r.error.describe()}"
-                        QuicCloseReason.Graceful -> "graceful"
-                        QuicCloseReason.Unspecified -> "unspecified"
-                    }
+                // The end itself, side first: the trace is the artifact someone reads after the fact.
+                is ConnectionPhase.Closed -> state.end.describe()
             }
         record(TraceEvent.State(now(), state::class.qualifiedName ?: "Unknown", detail))
     }

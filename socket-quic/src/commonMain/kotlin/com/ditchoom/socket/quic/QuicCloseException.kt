@@ -16,20 +16,9 @@ class QuicCloseException private constructor(
     val circumstance: QuicCloseCircumstance,
     message: String,
     cause: Throwable?,
-) : SocketClosedException(withReason(message, end.closeReason), cause) {
-    /**
-     * Why the connection ended — including **which side** closed it and whether the protocol explained
-     * the close at all; derived from [end]. Match on it; do not infer the side from [quicError], which
-     * cannot express it.
-     */
-    val closeReason: QuicCloseReason get() = end.closeReason
-
-    /**
-     * The protocol error code this close carries, for callers that want the *why* without the *who*. A close that names
-     * no error, [QuicCloseReason.Graceful] and [QuicCloseReason.Unspecified], answers [QuicError.NoError]; match on
-     * [closeReason] to tell them apart.
-     */
-    val quicError: QuicError get() = closeReason.errorOrNoError()
+) : SocketClosedException(withReason(message, end), cause) {
+    /** The protocol error code [end] carries, for callers that want the *why* without the *who*: see [QuicConnectionEnd.quicError]. */
+    val quicError: QuicError get() = end.quicError
 
     /**
      * A close that names its [end]. The message is derived from [circumstance] and the end's reason; the cause, for
@@ -41,48 +30,36 @@ class QuicCloseException private constructor(
     ) : this(end, circumstance, end.summaryDuring(circumstance), end.thrownForTrace())
 
     private companion object {
-        /** [message] with the reason appended when it names a failure: "connection closed [peer: ProtocolViolation (0xa)]". */
+        /** [message] with the end appended unless it closed cleanly: "connection closed [peer: ProtocolViolation (0xa)]". */
         fun withReason(
             message: String,
-            reason: QuicCloseReason,
-        ): String =
-            when {
-                reason is QuicCloseReason.Graceful -> message
-                reason !is QuicCloseReason.Unspecified && reason.errorOrNoError() is QuicError.NoError -> message
-                else -> "$message [${reason.describe()}]"
+            end: QuicConnectionEnd,
+        ): String = if (end.closedCleanly()) message else "$message [${end.describe()}]"
+
+        /** A side's close with no error, or a server's stop that sent its close: nothing went wrong. */
+        fun QuicConnectionEnd.closedCleanly(): Boolean =
+            when (this) {
+                is QuicConnectionEnd.ByASide -> quicError is QuicError.NoError
+                QuicConnectionEnd.Lifecycle.ServerClosed -> true
+                else -> false
             }
     }
 }
 
-/**
- * The [QuicError] to report for a reason that may name none — [QuicError.NoError] for
- * [QuicCloseReason.Graceful] and [QuicCloseReason.Unspecified].
- *
- * Lossy by construction, and confined to the thrown channel's [QuicCloseException.quicError] and the
- * few places that want an error code and nothing else. Anything deciding *how a connection ended*
- * should match on the reason.
- */
-internal fun QuicCloseReason.errorOrNoError(): QuicError =
-    when (this) {
-        is QuicCloseReason.ByPeer -> error
-        is QuicCloseReason.ByLocal -> error
-        QuicCloseReason.Graceful, QuicCloseReason.Unspecified -> QuicError.NoError
-    }
-
 /** The message of a close that ended with [this] while the endpoint was in [circumstance]: a denial names its remedy. */
 private fun QuicConnectionEnd.summaryDuring(circumstance: QuicCloseCircumstance): String =
     when (this) {
-        is QuicConnectionEnd.AccessDenied -> "${circumstance.summary()}: ${denial.access.description}; ${denial.remedy.summary()}"
+        is QuicConnectionEnd.Refused.AccessDenied -> "${circumstance.summary()}: ${denial.access.description}; ${denial.remedy.summary()}"
         else -> circumstance.summary()
     }
 
 /** The thrown object [this] end carries, kept as an exception's cause for stack traces only. */
 private fun QuicConnectionEnd.thrownForTrace(): Throwable? =
     when (this) {
-        is QuicConnectionEnd.ProcessingFailed -> thrown
-        is QuicConnectionEnd.CallerFailed -> thrown
-        is QuicConnectionEnd.LoopFailed -> thrown
-        is QuicConnectionEnd.SocketFailed ->
+        is QuicConnectionEnd.OurFailure.Processing -> thrown
+        is QuicConnectionEnd.OurFailure.Caller -> thrown
+        is QuicConnectionEnd.OurFailure.Loop -> thrown
+        is QuicConnectionEnd.Network.SocketFailed ->
             when (val fault = fault) {
                 is QuicSocketFault.Unnamed -> fault.thrown
                 is QuicSocketFault.Repeated -> fault.thrown
@@ -91,13 +68,8 @@ private fun QuicConnectionEnd.thrownForTrace(): Throwable? =
                 is QuicSocketFault.OpenRefused -> fault.thrown
                 is QuicSocketFault.Closed -> null
             }
-        is QuicConnectionEnd.ByPeerTransport, is QuicConnectionEnd.ByPeerApplication,
-        is QuicConnectionEnd.ByLocal, is QuicConnectionEnd.IdleTimeout,
-        is QuicConnectionEnd.HandshakeTimedOut, is QuicConnectionEnd.HandshakeSendRefused, is QuicConnectionEnd.AccessDenied,
-        is QuicConnectionEnd.NeverSent, is QuicConnectionEnd.LoopStopped,
-        is QuicConnectionEnd.ServerClosed,
-        is QuicConnectionEnd.ServerClosedUnsettled, is QuicConnectionEnd.NoErrorRecorded, is QuicConnectionEnd.Released,
-        is QuicConnectionEnd.NetworkLost, is QuicConnectionEnd.LocalAddressGone, is QuicConnectionEnd.NoUsablePath,
-        is QuicConnectionEnd.EarlyDataRejected, is QuicConnectionEnd.ServerCertificateRefused,
+        is QuicConnectionEnd.ByASide, is QuicConnectionEnd.TimedOut, is QuicConnectionEnd.Refused, is QuicConnectionEnd.Lifecycle,
+        is QuicConnectionEnd.OurFailure.LoopStopped, is QuicConnectionEnd.Network.Lost, is QuicConnectionEnd.Network.LocalAddressGone,
+        is QuicConnectionEnd.Network.NoUsablePath, is QuicConnectionEnd.Network.NoErrorRecorded,
         -> null
     }

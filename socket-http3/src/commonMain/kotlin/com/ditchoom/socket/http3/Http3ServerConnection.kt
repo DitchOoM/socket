@@ -132,15 +132,15 @@ class Http3ServerConnection internal constructor(
             }
         } catch (e: Http3TransportException) {
             when (e.failure) {
-                is Http3TransportFailure.ConnectionEnded -> return e.failure.end
-                is Http3TransportFailure.PeerStopped,
-                is Http3TransportFailure.ReadDeadlinePassed,
-                is Http3TransportFailure.WriteDeadlinePassed,
-                Http3TransportFailure.OpenDeadlinePassed,
-                is Http3TransportFailure.ReadingStopped,
+                is Http3TransportFailure.Gone.ConnectionEnded -> return e.failure.end
+                is Http3TransportFailure.Gone.PeerStopped,
+                is Http3TransportFailure.NotNow.ReadDeadlinePassed,
+                is Http3TransportFailure.Gone.WriteDeadlinePassed,
+                Http3TransportFailure.NotNow.OpenDeadlinePassed,
+                is Http3TransportFailure.Gone.ReadingStopped,
                 is Http3TransportFailure.ReadRefused,
-                is Http3TransportFailure.SenderBusy,
-                is Http3TransportFailure.TooLarge,
+                is Http3TransportFailure.NotNow.SenderBusy,
+                is Http3TransportFailure.NeverThis.TooLarge,
                 -> throw e
             }
         }
@@ -352,16 +352,16 @@ class Http3ServerConnection internal constructor(
             // dying must be a typed connection abort (RFC 9204 §4.2), not something the connection survives blind.
             // The connection ending, or the client stopping the stream, is [serveStream]'s to take.
             when (e.failure) {
-                is Http3TransportFailure.ReadDeadlinePassed ->
+                is Http3TransportFailure.NotNow.ReadDeadlinePassed ->
                     abortConnection(Http3StreamException(Http3Violation.QpackPumpDeadlineExpired(qpackStream, e)))
-                is Http3TransportFailure.ConnectionEnded,
-                is Http3TransportFailure.PeerStopped,
-                is Http3TransportFailure.WriteDeadlinePassed,
-                Http3TransportFailure.OpenDeadlinePassed,
-                is Http3TransportFailure.ReadingStopped,
+                is Http3TransportFailure.Gone.ConnectionEnded,
+                is Http3TransportFailure.Gone.PeerStopped,
+                is Http3TransportFailure.Gone.WriteDeadlinePassed,
+                Http3TransportFailure.NotNow.OpenDeadlinePassed,
+                is Http3TransportFailure.Gone.ReadingStopped,
                 is Http3TransportFailure.ReadRefused,
-                is Http3TransportFailure.SenderBusy,
-                is Http3TransportFailure.TooLarge,
+                is Http3TransportFailure.NotNow.SenderBusy,
+                is Http3TransportFailure.NeverThis.TooLarge,
                 -> throw e
             }
         } catch (e: CancellationException) {

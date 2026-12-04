@@ -4,7 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.socket.quic.QuicCloseCircumstance
 import com.ditchoom.socket.quic.QuicCloseException
-import com.ditchoom.socket.quic.QuicCloseReason
+import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.ScopedReadResult
@@ -90,7 +90,8 @@ class CoreFailureTierTests {
             val read = assertIs<QuicCloseException>(parkedRead.await().exceptionOrNull())
             assertSame(planted, read.cause)
             assertEquals(QuicCloseCircumstance.ProcessingFailed, read.circumstance)
-            assertEquals(QuicCloseReason.ByLocal(QuicError.ProcessingFailed), read.closeReason)
+            assertIs<QuicConnectionEnd.OurFailure.Processing>(read.end)
+            assertEquals(QuicError.ProcessingFailed, read.quicError)
 
             val first = rig.runOnLoop()
             val second = rig.runOnLoop()

@@ -2,6 +2,9 @@ package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.socket.quic.Gone
+import com.ditchoom.socket.quic.NeverThis
+import com.ditchoom.socket.quic.NotNow
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicCloseChoice
 import com.ditchoom.socket.quic.QuicConnection
@@ -15,7 +18,6 @@ import com.ditchoom.socket.quic.QuicStreamReceiver
 import com.ditchoom.socket.quic.ScopedRead
 import com.ditchoom.socket.quic.SendEnd
 import com.ditchoom.socket.quic.StreamReceive
-import com.ditchoom.socket.quic.StreamRoom
 import com.ditchoom.socket.quic.StreamSend
 import com.ditchoom.socket.quic.StreamWrite
 import com.ditchoom.socket.quic.core.loop.LoopSet
@@ -291,8 +293,8 @@ class CoreReceiverTests {
                 receive.receive(collected)
                 send.write(bytes(ByteArray(MESSAGE)))
                 val end = assertIs<ScopedRead.End.ConnectionEnded>(withTimeout(WAIT) { collected.end.await() })
-                assertIs<QuicConnectionEnd.ByPeerApplication>(end.end)
-                assertIs<StreamSend.NotSent.ConnectionEnded>(send.trySend(bytes(ByteArray(MESSAGE))))
+                assertIs<QuicConnectionEnd.ByASide.ByPeerApplication>(end.end)
+                assertIs<Gone.ConnectionEnded>(send.trySend(bytes(ByteArray(MESSAGE))))
             }
         }
 
@@ -314,20 +316,20 @@ class CoreReceiverTests {
                         while (true) {
                             when (val sent = send.trySend(bytes(chunk))) {
                                 is StreamSend.Sent -> kotlinx.coroutines.delay(10)
-                                is StreamSend.NotSent.WindowFull ->
+                                is NotNow.WindowFull ->
                                     when (val room = sent.awaitRoom()) {
-                                        is StreamRoom.Over -> return@withTimeout room.why
+                                        is Gone.Over -> return@withTimeout room
                                         else -> Unit
                                     }
-                                StreamSend.NotSent.SenderBusy -> fail("this stream has one sender, yet another call was sending")
-                                is StreamSend.NotSent.TooLarge -> fail("bytes sent as they come are never one value too large: $sent")
-                                is StreamSend.NotSent.Over -> return@withTimeout sent
+                                NotNow.SenderBusy -> fail("this stream has one sender, yet another call was sending")
+                                is NeverThis.TooLarge -> fail("bytes sent as they come are never one value too large: $sent")
+                                is Gone.Over -> return@withTimeout sent
                             }
                         }
                         @Suppress("UNREACHABLE_CODE")
-                        StreamSend.NotSent.Finished
+                        Gone.Finished
                     }
-                assertEquals(STOP_CODE, assertIs<StreamSend.NotSent.PeerStopped>(stopped).code.value)
+                assertEquals(STOP_CODE, assertIs<Gone.PeerStopped>(stopped).code.value)
                 assertSame(stopped, send.trySend(bytes(chunk)), "the first failure stays")
                 client.close()
             }

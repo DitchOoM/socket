@@ -1,11 +1,12 @@
 package com.ditchoom.socket.quic.core.conn
 
+import com.ditchoom.socket.quic.NotNow
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import kotlinx.coroutines.CancellableContinuation
 import kotlin.coroutines.resume
 
 /**
- * A caller waiting in [DatagramSend.NotSent.QueueFull.awaitRoom][com.ditchoom.socket.quic.DatagramSend.NotSent.QueueFull.awaitRoom],
+ * A caller waiting in [NotNow.QueueFull.awaitRoom],
  * parked inside the connection until its send queue is at its low-water mark or closed. Answered once.
  */
 internal class RoomWait(

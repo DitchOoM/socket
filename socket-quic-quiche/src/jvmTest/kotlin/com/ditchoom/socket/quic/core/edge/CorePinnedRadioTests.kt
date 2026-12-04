@@ -189,7 +189,7 @@ class CorePinnedRadioTests {
                 val connect =
                     connectQuicOnCoreForTest(QuicOptions(alpnProtocols = listOf("test"), migration = MigrationPolicy.Pinned(radio)))
                 assertEquals<QuicRefusal>(
-                    QuicRefusal.RadioNotPinnable(radio, PinnedRadioRefusal.EngineCannotPin),
+                    QuicRefusal.Platform.RadioNotPinnable(radio, PinnedRadioRefusal.EngineCannotPin),
                     assertIs<QuicConnect.Refused>(connect).refusal,
                 )
             }
@@ -202,7 +202,7 @@ class CorePinnedRadioTests {
         val pinned = { radio: NetworkKind.Radio -> QuicOptions(alpnProtocols = listOf("test"), migration = MigrationPolicy.Pinned(radio)) }
         assertSame(OptionVerdict.Honoured, verdictOn(pinned(NetworkKind.Wifi), radios = wifiOnly))
         assertEquals(
-            QuicRefusal.RadioNotPinnable(NetworkKind.Cellular, PinnedRadioRefusal.EngineCannotPin),
+            QuicRefusal.Platform.RadioNotPinnable(NetworkKind.Cellular, PinnedRadioRefusal.EngineCannotPin),
             assertIs<OptionVerdict.Refused>(verdictOn(pinned(NetworkKind.Cellular), radios = wifiOnly)).refusal,
         )
         assertSame(OptionVerdict.Honoured, ClientRide.OwnSocket.pinVerdict(MigrationPolicy.Pinned(NetworkKind.Wifi)))

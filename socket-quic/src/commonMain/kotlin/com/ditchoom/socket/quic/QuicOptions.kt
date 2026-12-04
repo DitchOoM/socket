@@ -329,7 +329,7 @@ data class QuicOptions(
     /**
      * The largest UDP payload (bytes) this endpoint receives and sends, advertised to the peer. From 1200 (RFC 9000) to
      * 1500, which is all the core receives. A connect or serve outside that range is refused with
-     * [QuicRefusal.MaxUdpPayloadTooSmall] or [QuicRefusal.MaxUdpPayloadTooLarge]; jumbo sizes are not yet carried.
+     * [QuicRefusal.Option.MaxUdpPayload.TooSmall] or [QuicRefusal.Option.MaxUdpPayload.TooLarge]; jumbo sizes are not yet carried.
      */
     val maxUdpPayloadSize: Int = 1350,
     /** The congestion window a connection starts with. */
@@ -489,7 +489,7 @@ data class QuicOptions(
      * **Client-side, under [MigrationPolicy.Automatic]**: whether a second link is kept attached for a
      * dead path to move onto. Defaults to [StandbyLink.OnDemand]; [QuicConnection.changeStandbyLink] changes it while
      * the connection runs. A connect asking for [StandbyLink.KeepCellularReady] is refused with
-     * [QuicRefusal.StandbyLinkNotHeld] where no standby link can be held (every platform but Android with a socket that
+     * [QuicRefusal.Platform.StandbyLinkNotHeld] where no standby link can be held (every platform but Android with a socket that
      * can be pinned) and under every [MigrationPolicy] but [MigrationPolicy.Automatic]. Ignored for the server role.
      */
     val standbyLink: StandbyLink = StandbyLink.OnDemand,

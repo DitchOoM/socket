@@ -4,7 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.socket.quic.QuicCloseCircumstance
 import com.ditchoom.socket.quic.QuicCloseException
-import com.ditchoom.socket.quic.QuicCloseReason
+import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.testing.testNetStack
@@ -18,6 +18,7 @@ import kotlinx.coroutines.delay
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -59,8 +60,8 @@ class CoreCloseTests {
                 delay(PARK)
                 connection.close(QuicError.NoError)
                 for (failure in parked.map { it.await() }) {
-                    assertEquals<QuicCloseReason>(
-                        QuicCloseReason.ByLocal(QuicError.NoError),
+                    assertEquals<QuicConnectionEnd>(
+                        QuicConnectionEnd.ByASide.ByLocal(QuicError.NoError),
                         failure.reason,
                         "${failure.call} failed typed",
                     )
@@ -91,7 +92,7 @@ class CoreCloseTests {
                 delay(PARK)
                 client.connection.close(QuicError.NoError)
                 val failure = write.await()
-                assertEquals<QuicCloseReason>(QuicCloseReason.ByLocal(QuicError.NoError), failure.reason)
+                assertEquals<QuicConnectionEnd>(QuicConnectionEnd.ByASide.ByLocal(QuicError.NoError), failure.reason)
                 assertEquals<QuicCloseCircumstance>(QuicCloseCircumstance.Ended, failure.circumstance, "refused at the close point")
             }
         }
@@ -192,9 +193,9 @@ class CoreCloseTests {
                     10.seconds,
                 )
                 val failure = failureOf(client.connection, "a read the server's close ends") { stream.read(10.seconds) }
-                assertEquals<QuicCloseReason>(
-                    QuicCloseReason.ByPeer(QuicError.NoError),
-                    failure.reason,
+                assertEquals(
+                    QuicError.NoError,
+                    assertIs<QuicConnectionEnd.ByASide.ByPeerTransport>(failure.reason).error,
                     "the client read the server's close",
                 )
                 assertTrue(
@@ -207,7 +208,7 @@ class CoreCloseTests {
     /** How a waiting call failed: its typed reason and circumstance, and whether its connection's end was already published. */
     private class Failure(
         val call: String,
-        val reason: QuicCloseReason,
+        val reason: QuicConnectionEnd,
         val circumstance: QuicCloseCircumstance,
         val endPublished: Boolean,
     )
@@ -225,7 +226,7 @@ class CoreCloseTests {
             } catch (closed: QuicCloseException) {
                 closed
             }
-        return Failure(name, thrown.closeReason, thrown.circumstance, connection.state.value is ConnectionPhase.Closed)
+        return Failure(name, thrown.end, thrown.circumstance, connection.state.value is ConnectionPhase.Closed)
     }
 
     private companion object {

@@ -102,7 +102,7 @@ class CoreDatagramBatchTests {
                 delay(SETTLE)
                 client.connection.close(QuicError.NoError)
                 val end = assertIs<DatagramReceive.NotReceived.Unavailable.ConnectionEnded>(withTimeout(WAIT) { reading.await() })
-                assertIs<QuicConnectionEnd.ByPeerTransport>(end.end)
+                assertIs<QuicConnectionEnd.ByASide.ByPeerTransport>(end.end)
                 val again = server.coreDatagrams.receive { it.size }
                 assertEquals<DatagramReceive<Int>>(end, again, "a receive after the end answers the end")
                 assertEquals(HELD, seen.size)

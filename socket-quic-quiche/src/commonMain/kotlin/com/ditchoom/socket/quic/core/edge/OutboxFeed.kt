@@ -1,8 +1,8 @@
 package com.ditchoom.socket.quic.core.edge
 
+import com.ditchoom.socket.quic.Gone
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicStreamId
-import com.ditchoom.socket.quic.StreamSend
 import com.ditchoom.socket.quic.core.conn.ConnWork
 import com.ditchoom.socket.quic.core.conn.Inside
 import com.ditchoom.socket.quic.core.life.ConnEnd
@@ -39,7 +39,7 @@ internal class OutboxFeed(
 
     override fun retry(table: StreamTable): Retry = drain(table)
 
-    override fun connectionEnded(end: ConnEnd) = outbox.over(StreamSend.NotSent.ConnectionEnded(publicEndOf(end)))
+    override fun connectionEnded(end: ConnEnd) = outbox.over(Gone.ConnectionEnded(publicEndOf(end)))
 
     override fun gone(end: ConnEnd) = connectionEnded(end)
 
@@ -64,7 +64,7 @@ internal class OutboxFeed(
             when (val sender = table.sender()) {
                 is Streams.Open -> sender.send
                 is Sender.Refused -> {
-                    outbox.over(StreamSend.NotSent.ConnectionEnded(publicEndOf(sender.why.end())))
+                    outbox.over(Gone.ConnectionEnded(publicEndOf(sender.why.end())))
                     return Retry.Settled
                 }
             }
@@ -117,7 +117,7 @@ internal class OutboxFeed(
         // quiche answers a peer's STOP_SENDING as a stopped stream; any other refusal of an open stream's bytes is
         // the stream gone the same way, so both read as the peer stopping it.
         if (code == QUICHE_ERR_STREAM_STOPPED) table.stopped(stream)
-        outbox.over(StreamSend.NotSent.PeerStopped(peer))
+        outbox.over(Gone.PeerStopped(peer))
         return Retry.Settled
     }
 

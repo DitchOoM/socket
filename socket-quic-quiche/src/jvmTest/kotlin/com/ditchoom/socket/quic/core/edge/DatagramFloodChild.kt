@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.socket.quic.DatagramSend
 import com.ditchoom.socket.quic.DatagramSupport
+import com.ditchoom.socket.quic.NotNow
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.testing.testNetStack
@@ -71,7 +72,7 @@ internal object DatagramFloodChild {
             payload.position(0)
             when (channel.send(payload)) {
                 is DatagramSend.Sent -> Unit
-                is DatagramSend.NotSent.QueueFull -> channel.awaitRoom()
+                is NotNow.QueueFull -> channel.awaitRoom()
                 is DatagramSend.NotSent -> error("the flood's send was refused")
             }
         }

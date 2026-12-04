@@ -5,6 +5,7 @@ package com.ditchoom.socket.quic.core.edge
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.Decoder
+import com.ditchoom.socket.quic.Gone
 import com.ditchoom.socket.quic.QuicAbortCodes
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicConnection
@@ -64,7 +65,7 @@ class FrameReceiveTests {
             write(send, Framed.bytesOf("y".repeat(SMALL_BOUND)))
             stopped.complete(withTimeout(ValueSendTests.WAIT) { writtenUntilRefused(send) })
         }.also { assertEquals(ScopedRead.Broken(QuicFrameFailure.Oversized(SMALL_BOUND + 2L, SMALL_BOUND.toLong())).toString(), it) }
-        assertEquals<StreamWrite>(StreamWrite.NotWritten.PeerStopped(QuicAbortCodes().brokenFrame), stopped.getCompleted())
+        assertEquals<StreamWrite>(Gone.PeerStopped(QuicAbortCodes().brokenFrame), stopped.getCompleted())
     }
 
     @Test
@@ -75,7 +76,7 @@ class FrameReceiveTests {
             write(send, declared.copyOfRange(0, PREFIX_SENT))
             stopped.complete(withTimeout(ValueSendTests.WAIT) { writtenUntilRefused(send) })
         }.also { assertEquals(ScopedRead.Broken(QuicFrameFailure.Oversized(PREFIXED + 2L, PREFIX_BOUND.toLong())).toString(), it) }
-        assertEquals<StreamWrite>(StreamWrite.NotWritten.PeerStopped(QuicAbortCodes().brokenFrame), stopped.getCompleted())
+        assertEquals<StreamWrite>(Gone.PeerStopped(QuicAbortCodes().brokenFrame), stopped.getCompleted())
     }
 
     @Test
@@ -104,7 +105,7 @@ class FrameReceiveTests {
             write(send, Framed.bytesOf("y".repeat(SMALL_BOUND)))
             stopped.complete(withTimeout(ValueSendTests.WAIT) { writtenUntilRefused(send) })
         }
-        assertEquals<StreamWrite>(StreamWrite.NotWritten.PeerStopped(OWN_CODE), stopped.getCompleted())
+        assertEquals<StreamWrite>(Gone.PeerStopped(OWN_CODE), stopped.getCompleted())
     }
 
     @Test

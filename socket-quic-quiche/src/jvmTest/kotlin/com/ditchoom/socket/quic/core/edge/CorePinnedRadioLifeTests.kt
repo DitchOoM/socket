@@ -70,7 +70,7 @@ import kotlin.time.TimeSource
 /**
  * A pinned connection's radio request and network over its whole life: let go exactly once however the connect or the
  * connection ends (cancelled while it waits, a candidate that lost its race, a close, an idle end); a lost radio ends the
- * connection at once as [QuicConnectionEnd.NetworkLost]; and the network it reports at its end is its radio's, not the
+ * connection at once as [QuicConnectionEnd.Network.Lost]; and the network it reports at its end is its radio's, not the
  * default route's.
  */
 class CorePinnedRadioLifeTests {
@@ -159,7 +159,7 @@ class CorePinnedRadioLifeTests {
                     }
                 silent?.dead = true
                 val end = withTimeout(RIG_WAIT) { client.connection.public().awaitEnd() }
-                assertIs<QuicConnectionEnd.IdleTimeout>(end)
+                assertIs<QuicConnectionEnd.TimedOut.Idle>(end)
                 radios.awaitRelease()
                 assertEquals(1, radios.releases, "an idle connection lets its request go once")
             }
@@ -175,7 +175,7 @@ class CorePinnedRadioLifeTests {
                 val lost = TimeSource.Monotonic.markNow()
                 radios.states.value = RadioNow.Lost
                 val end = withTimeout(RIG_WAIT) { public.awaitEnd() }
-                assertIs<QuicConnectionEnd.NetworkLost>(end, "a pinned connection whose radio is gone ends as the network lost")
+                assertIs<QuicConnectionEnd.Network.Lost>(end, "a pinned connection whose radio is gone ends as the network lost")
                 assertTrue(lost.elapsedNow() < 5.seconds, "it ends at once, not at its 10 s idle timeout")
                 val atEnd = assertIs<NetworkAtClose.Observed>(assertIs<QuicConnectionLife.Ended>(public.life()).network)
                 assertEquals(NetworkState.Offline, atEnd.observation.state)
@@ -243,7 +243,10 @@ class CorePinnedRadioLifeTests {
                             radios = radios.source,
                         )
                     }
-                assertEquals<QuicRefusal>(QuicRefusal.RadioNotPinnable(NetworkKind.Wifi, PinnedRadioRefusal.SharedPort), refused.refusal)
+                assertEquals<QuicRefusal>(
+                    QuicRefusal.Platform.RadioNotPinnable(NetworkKind.Wifi, PinnedRadioRefusal.SharedPort),
+                    refused.refusal,
+                )
                 assertEquals(emptyList(), radios.asked.toList())
             } finally {
                 shared.close()
