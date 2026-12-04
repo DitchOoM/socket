@@ -36,6 +36,11 @@ internal fun trailOf(
     events: Int,
 ): ResumeTrail = if (setting == "on") RingTrail(events) else NoTrail("core.coroutines.dump is not on for this run")
 
+/** Where a ring reads when an event happened, in nanos: the monotonic clock, or a test's. */
+internal fun interface EventClock {
+    fun nanos(): Long
+}
+
 /** Whether a ring still records. */
 private enum class Recording { On, Frozen }
 
@@ -48,8 +53,9 @@ private enum class Recording { On, Frozen }
  */
 internal class RingTrail(
     private val capacity: Int,
+    private val clock: EventClock = EventClock(System::nanoTime),
 ) : ResumeTrail {
-    private val begun = System.nanoTime()
+    private val begun = clock.nanos()
     private val cursor = AtomicLong()
     private val stamps = AtomicLongArray(capacity)
     private val coroutines = AtomicIntegerArray(capacity)
@@ -77,7 +83,7 @@ internal class RingTrail(
         step: Step,
         thread: Thread,
     ): Long {
-        val at = System.nanoTime() - begun
+        val at = clock.nanos() - begun
         val seq = cursor.getAndIncrement()
         val slot = (seq % capacity).toInt()
         stamps.set(slot, 0)
@@ -91,6 +97,9 @@ internal class RingTrail(
     }
 
     override fun freeze() = recording.set(Recording.Frozen)
+
+    /** How many events the ring has counted, kept or since overwritten. */
+    internal fun recorded(): Long = cursor.get()
 
     /** The ring as it stood when the dump began; each coroutine's last event as read after it, so never older than the ring's. */
     override fun dump(): ResumesDump {
@@ -111,7 +120,7 @@ internal class RingTrail(
                 .map { it to it.last() }
                 .sortedWith(compareBy({ (coroutine, last) -> coroutine.ended(last) }, { (coroutine, last) -> last.order(coroutine) }))
         if (all.size <= 1) return ResumesDump.Empty
-        val now = System.nanoTime() - begun
+        val now = clock.nanos() - begun
         val text = StringBuilder()
         val dropped = if (start == 0L) "none dropped" else "the oldest $start dropped"
         val state = if (frozen()) "frozen" else "recording"

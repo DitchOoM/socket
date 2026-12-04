@@ -16,8 +16,11 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.concurrent.thread
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -180,6 +183,41 @@ class RingTrailTests {
                 waiter.cancelAndJoin()
             }
         }
+
+    @Test
+    fun aRecorderUnderWayWhenTheRingFreezesIsCountedByTheFreezeOrNeverKept() {
+        val clock = HeldClock()
+        val trail = RingTrail(64, clock)
+        val element = TrailElement(trail, trail.nextId())
+        clock.holdNextRead()
+        // Its thread leaves the coroutine and starts recording that; the ring freezes while the recording is held.
+        val recorder = thread { element.restoreThreadContext(EmptyCoroutineContext, Unit) }
+        clock.reading.await()
+        trail.freeze()
+        val atTheFreeze = trail.recorded()
+        clock.release.countDown()
+        recorder.join()
+        assertEquals(atTheFreeze, trail.recorded(), "an event the freeze did not count was kept after it")
+        val last = assertIs<LastRead.Settled>(element.last())
+        assertEquals(atTheFreeze, last.events, "the coroutine's own last event agrees with the ring")
+    }
+
+    /** The monotonic clock, except that the read after [holdNextRead] waits for [release]: a recorder held mid-way. */
+    private class HeldClock : EventClock {
+        val reading = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        private val holding = AtomicBoolean(false)
+
+        fun holdNextRead() = holding.set(true)
+
+        override fun nanos(): Long {
+            if (holding.compareAndSet(true, false)) {
+                reading.countDown()
+                release.await()
+            }
+            return System.nanoTime()
+        }
+    }
 
     /**
      * One named thread for a coroutine under test. It runs its tasks in turn, so once [left] returns that thread has left
