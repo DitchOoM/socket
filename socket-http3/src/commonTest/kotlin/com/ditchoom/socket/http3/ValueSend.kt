@@ -77,7 +77,11 @@ internal class ValueSend(
             }
         val encoded = BufferFactory.Default.allocate(room)
         encoder.encode(encoded, value, EncodeContext.Empty)
-        if (stated is WireSize.Exact) check(encoded.position() == stated.bytes) { "stated ${stated.bytes} bytes, wrote ${encoded.position()}" }
+        if (stated is WireSize.Exact) {
+            check(
+                encoded.position() == stated.bytes,
+            ) { "stated ${stated.bytes} bytes, wrote ${encoded.position()}" }
+        }
         if (encoded.position() > valueMaxBytes) return null
         encoded.resetForRead()
         return encoded

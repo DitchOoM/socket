@@ -9,9 +9,9 @@ import com.ditchoom.buffer.codec.PeekResult
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.quic.IdleTimeout
-import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicIncomingStream
+import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicReceiveStream
 import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.QuicStreamId
@@ -218,7 +218,11 @@ class WebTransportStreamAllocationTest {
             stream: StreamProcessor,
             baseOffset: Int,
         ): PeekResult =
-            if (stream.available() < baseOffset + 1) PeekResult.NeedsMoreData else PeekResult.Complete(1 + stream.peekByte(baseOffset).toInt())
+            if (stream.available() < baseOffset + 1) {
+                PeekResult.NeedsMoreData
+            } else {
+                PeekResult.Complete(1 + stream.peekByte(baseOffset).toInt())
+            }
     }
 
     private companion object {

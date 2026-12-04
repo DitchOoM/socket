@@ -381,7 +381,8 @@ internal class WebTransportReceiveStream(
     }
 
     /** What [receive] is inlined over when the core refused a read of a stopped stream: the session's end, else [closed]. */
-    fun closed(closed: QuicStreamClosedException): WebTransportRead.NoData = WebTransportRead.End.SessionEnded(live.session.endOr { throw closed })
+    fun closed(closed: QuicStreamClosedException): WebTransportRead.NoData =
+        WebTransportRead.End.SessionEnded(live.session.endOr { throw closed })
 
     /** What [receive] is inlined over: its block is done with the frame the core answered. */
     fun receiveDone() = quic.receiveDone()

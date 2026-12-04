@@ -104,7 +104,9 @@ class WebTransportSessionStreamsTests {
         recordedTest {
             val peers = listOf(ConnectStreamPeer(), ConnectStreamPeer())
             val sessions =
-                testSessions(FakeQuicConnection(outgoing = ArrayDeque(listOf<QuicSendStream>(ValueSend(2, peers[0]), ValueSend(6, peers[1])))))
+                testSessions(
+                    FakeQuicConnection(outgoing = ArrayDeque(listOf<QuicSendStream>(ValueSend(2, peers[0]), ValueSend(6, peers[1])))),
+                )
             val session = open((sessions.admit(QuicStreamId(0)) as SessionAdmit.Admitted).session)
             val control = session.control.await()
             val finished = (control.openSendStream() as WebTransportStreamOpen.Opened).stream
