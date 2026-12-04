@@ -112,7 +112,8 @@ private fun artPinOf(gate: CoreGate): ArtPin =
     when (gate) {
         CoreGate.OneStreamEcho -> ArtPin(caller = 860.0, process = 2_100.0)
         CoreGate.DatagramEcho -> ArtPin(caller = 640.0, process = 1_450.0)
-        CoreGate.LentWrite -> ArtPin(caller = 140.0, process = 170.0)
+        // The lent write's pin, which a send that joins the open chunk stays under; re-pinned when alpha04 measures it.
+        CoreGate.ValueSend -> ArtPin(caller = 140.0, process = 170.0)
         // Nothing per copy; the process's pin leaves its idle threads 2 KB a round, below one object per copy.
         CoreGate.IndexedCopy -> ArtPin(caller = 0.0, process = 1.0)
     }

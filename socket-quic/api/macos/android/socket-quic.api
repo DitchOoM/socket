@@ -539,43 +539,6 @@ public final class com/ditchoom/socket/quic/KeyMaterialPart : java/lang/Enum {
 	public static fun values ()[Lcom/ditchoom/socket/quic/KeyMaterialPart;
 }
 
-public final class com/ditchoom/socket/quic/LentBuffer {
-	public static final synthetic fun box-impl (Lcom/ditchoom/buffer/PlatformBuffer;)Lcom/ditchoom/socket/quic/LentBuffer;
-	public static fun constructor-impl (Lcom/ditchoom/buffer/PlatformBuffer;)Lcom/ditchoom/buffer/PlatformBuffer;
-	public fun equals (Ljava/lang/Object;)Z
-	public static fun equals-impl (Lcom/ditchoom/buffer/PlatformBuffer;Ljava/lang/Object;)Z
-	public static final fun equals-impl0 (Lcom/ditchoom/buffer/PlatformBuffer;Lcom/ditchoom/buffer/PlatformBuffer;)Z
-	public final fun getBytes ()Lcom/ditchoom/buffer/PlatformBuffer;
-	public fun hashCode ()I
-	public static fun hashCode-impl (Lcom/ditchoom/buffer/PlatformBuffer;)I
-	public fun toString ()Ljava/lang/String;
-	public static fun toString-impl (Lcom/ditchoom/buffer/PlatformBuffer;)Ljava/lang/String;
-	public final synthetic fun unbox-impl ()Lcom/ditchoom/buffer/PlatformBuffer;
-}
-
-public abstract interface class com/ditchoom/socket/quic/LentSend {
-}
-
-public final class com/ditchoom/socket/quic/LentSend$NotSent : com/ditchoom/socket/quic/LentSend {
-	public synthetic fun <init> (Lcom/ditchoom/buffer/PlatformBuffer;Lcom/ditchoom/socket/quic/StreamSend$NotSent;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-PtWCpFs ()Lcom/ditchoom/buffer/PlatformBuffer;
-	public final fun component2 ()Lcom/ditchoom/socket/quic/StreamSend$NotSent;
-	public final fun copy-zff5_Es (Lcom/ditchoom/buffer/PlatformBuffer;Lcom/ditchoom/socket/quic/StreamSend$NotSent;)Lcom/ditchoom/socket/quic/LentSend$NotSent;
-	public static synthetic fun copy-zff5_Es$default (Lcom/ditchoom/socket/quic/LentSend$NotSent;Lcom/ditchoom/buffer/PlatformBuffer;Lcom/ditchoom/socket/quic/StreamSend$NotSent;ILjava/lang/Object;)Lcom/ditchoom/socket/quic/LentSend$NotSent;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getLent-PtWCpFs ()Lcom/ditchoom/buffer/PlatformBuffer;
-	public final fun getWhy ()Lcom/ditchoom/socket/quic/StreamSend$NotSent;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/socket/quic/LentSend$Sent : com/ditchoom/socket/quic/LentSend {
-	public static final field INSTANCE Lcom/ditchoom/socket/quic/LentSend$Sent;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
 public final class com/ditchoom/socket/quic/LinkClass : java/lang/Enum {
 	public static final field Cellular Lcom/ditchoom/socket/quic/LinkClass;
 	public static final field Ethernet Lcom/ditchoom/socket/quic/LinkClass;
@@ -2874,21 +2837,14 @@ public abstract interface class com/ditchoom/socket/quic/QuicSendStream {
 	public abstract fun finish (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getId-2h5TKLY ()J
 	public abstract fun getWritePolicy ()Lcom/ditchoom/buffer/flow/WritePolicy;
-	public abstract fun lend-YVOVTFs (I)Lcom/ditchoom/buffer/PlatformBuffer;
 	public abstract fun reset-yOLykP8 (J)V
 	public abstract fun send (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lcom/ditchoom/socket/quic/SendEnd;Lcom/ditchoom/buffer/flow/WritePolicy;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun send$default (Lcom/ditchoom/socket/quic/QuicSendStream;Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lcom/ditchoom/socket/quic/SendEnd;Lcom/ditchoom/buffer/flow/WritePolicy;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public abstract fun send-2X84DH4 (Lcom/ditchoom/buffer/PlatformBuffer;Lcom/ditchoom/buffer/flow/WritePolicy;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun send-2X84DH4$default (Lcom/ditchoom/socket/quic/QuicSendStream;Lcom/ditchoom/buffer/PlatformBuffer;Lcom/ditchoom/buffer/flow/WritePolicy;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public abstract fun sendAndFinish-2X84DH4 (Lcom/ditchoom/buffer/PlatformBuffer;Lcom/ditchoom/buffer/flow/WritePolicy;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun sendAndFinish-2X84DH4$default (Lcom/ditchoom/socket/quic/QuicSendStream;Lcom/ditchoom/buffer/PlatformBuffer;Lcom/ditchoom/buffer/flow/WritePolicy;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public abstract fun tryFinish ()Lcom/ditchoom/socket/quic/StreamSend;
 	public abstract fun tryFinish (Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/socket/quic/StreamSend;
-	public abstract fun tryFinish-Nzu7Wyo (Lcom/ditchoom/buffer/PlatformBuffer;)Lcom/ditchoom/socket/quic/LentSend;
 	public abstract fun trySend (Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/socket/quic/StreamSend;
 	public abstract fun trySend (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lcom/ditchoom/socket/quic/SendEnd;)Lcom/ditchoom/socket/quic/StreamSend;
 	public static synthetic fun trySend$default (Lcom/ditchoom/socket/quic/QuicSendStream;Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lcom/ditchoom/socket/quic/SendEnd;ILjava/lang/Object;)Lcom/ditchoom/socket/quic/StreamSend;
-	public abstract fun trySend-Nzu7Wyo (Lcom/ditchoom/buffer/PlatformBuffer;)Lcom/ditchoom/socket/quic/LentSend;
 	public abstract fun write (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/socket/quic/SendEnd;Lcom/ditchoom/buffer/flow/WritePolicy;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun write$default (Lcom/ditchoom/socket/quic/QuicSendStream;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/socket/quic/SendEnd;Lcom/ditchoom/buffer/flow/WritePolicy;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public abstract fun writeAndFinish (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/flow/WritePolicy;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -2897,8 +2853,6 @@ public abstract interface class com/ditchoom/socket/quic/QuicSendStream {
 
 public final class com/ditchoom/socket/quic/QuicSendStream$DefaultImpls {
 	public static synthetic fun send$default (Lcom/ditchoom/socket/quic/QuicSendStream;Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lcom/ditchoom/socket/quic/SendEnd;Lcom/ditchoom/buffer/flow/WritePolicy;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static synthetic fun send-2X84DH4$default (Lcom/ditchoom/socket/quic/QuicSendStream;Lcom/ditchoom/buffer/PlatformBuffer;Lcom/ditchoom/buffer/flow/WritePolicy;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static synthetic fun sendAndFinish-2X84DH4$default (Lcom/ditchoom/socket/quic/QuicSendStream;Lcom/ditchoom/buffer/PlatformBuffer;Lcom/ditchoom/buffer/flow/WritePolicy;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static synthetic fun trySend$default (Lcom/ditchoom/socket/quic/QuicSendStream;Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lcom/ditchoom/socket/quic/SendEnd;ILjava/lang/Object;)Lcom/ditchoom/socket/quic/StreamSend;
 	public static synthetic fun write$default (Lcom/ditchoom/socket/quic/QuicSendStream;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/socket/quic/SendEnd;Lcom/ditchoom/buffer/flow/WritePolicy;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static synthetic fun writeAndFinish$default (Lcom/ditchoom/socket/quic/QuicSendStream;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/flow/WritePolicy;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;

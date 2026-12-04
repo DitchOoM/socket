@@ -4,9 +4,6 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.flow.WritePolicy
-import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.socket.quic.LentBuffer
-import com.ditchoom.socket.quic.LentSend
 import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicReceiveStream
 import com.ditchoom.socket.quic.QuicSendStream
@@ -75,43 +72,11 @@ class CoreSenderGateTests {
                 assertSame<StreamWrite>(StreamWrite.NotWritten.SenderBusy, send.writeAndFinish(other))
                 assertSame<StreamWrite>(StreamWrite.NotWritten.SenderBusy, send.finish())
                 assertEquals(OTHER.size, other.remaining(), "a refused send took nothing of its buffer")
-                val lent = lentOf(send, OTHER)
-                val busy = LentSend.NotSent(lent, StreamSend.NotSent.SenderBusy)
-                assertEquals<LentSend>(busy, send.trySend(lent))
-                assertEquals<LentSend>(busy, send.tryFinish(lent))
-                assertEquals<LentSend>(busy, send.send(lent))
-                assertEquals<LentSend>(busy, send.sendAndFinish(lent))
-                assertEquals(OTHER.size, lent.bytes.remaining(), "a refused hand-over left the lent buffer the caller's, untouched")
-                lent.bytes.freeIfNeeded()
                 assertFalse(first.isCompleted, "the refusals left the waiting write alone")
 
                 read.complete(Unit)
                 assertSame<StreamWrite>(StreamWrite.Written, first.await())
                 assertSame<StreamWrite>(StreamWrite.Written, send.finish(), "the sender is free once the write returned")
-                assertSameBytes(payload, withTimeout(WAIT) { received.receive() })
-                client.close()
-            }
-        }
-
-    @Test
-    fun aLentSendWaitingForRoomHoldsTheSender() =
-        recordedBlocking {
-            val read = CompletableDeferred<Unit>()
-            val received = Channel<ByteArray>(Channel.UNLIMITED)
-            withCoreServer(onConnection = { core -> core.public().handleStreams { collect(it, read, received) } }) { server ->
-                val client = connect(server.port)
-                val (send, _) = client.openStream().orFail()
-                val payload = payload()
-                val (waiting, at) = handedOverUntilOneWaits(send, payload)
-                val other = bytes(OTHER)
-                assertSame<StreamSend>(StreamSend.NotSent.SenderBusy, send.trySend(other))
-                assertSame<StreamWrite>(StreamWrite.NotWritten.SenderBusy, send.write(other))
-                assertSame<StreamWrite>(StreamWrite.NotWritten.SenderBusy, send.finish())
-                assertEquals(OTHER.size, other.remaining())
-
-                read.complete(Unit)
-                assertSame<LentSend>(LentSend.Sent, waiting.await())
-                assertSame<StreamWrite>(StreamWrite.Written, send.writeAndFinish(bytes(payload.copyOfRange(at, payload.size))))
                 assertSameBytes(payload, withTimeout(WAIT) { received.receive() })
                 client.close()
             }
@@ -236,32 +201,6 @@ class CoreSenderGateTests {
         )
     }
 
-    /** Hands [payload] over in lent pieces until one waits for room, as the peer reads nothing; and how far that one reached. */
-    private suspend fun CoroutineScope.handedOverUntilOneWaits(
-        send: QuicSendStream,
-        payload: ByteArray,
-    ): Pair<Deferred<LentSend>, Int> {
-        var at = 0
-        while (at < payload.size) {
-            val piece = lentOf(send, payload.copyOfRange(at, at + LENT_PIECE))
-            at += LENT_PIECE
-            val sent = async(start = CoroutineStart.UNDISPATCHED) { send.send(piece, WritePolicy.UntilClosed) }
-            if (!sent.isCompleted) return sent to at
-            assertSame<LentSend>(LentSend.Sent, sent.await())
-        }
-        fail("the whole payload fit the peer's window and the queue")
-    }
-
-    /** A buffer lent by [send], filled with [content] and ready to hand over. */
-    private fun lentOf(
-        send: QuicSendStream,
-        content: ByteArray,
-    ): LentBuffer =
-        send.lend(content.size).also {
-            it.bytes.writeBytes(content)
-            it.bytes.resetForRead()
-        }
-
     private fun bytes(content: ByteArray): PlatformBuffer =
         BufferFactory.network().allocate(content.size).apply {
             writeBytes(content)
@@ -282,7 +221,6 @@ class CoreSenderGateTests {
 
     private companion object {
         const val PAYLOAD = 4 * 1_048_576
-        const val LENT_PIECE = 65_536
         val OTHER = ByteArray(10) { 7 }
         val WAIT = 30.seconds
     }

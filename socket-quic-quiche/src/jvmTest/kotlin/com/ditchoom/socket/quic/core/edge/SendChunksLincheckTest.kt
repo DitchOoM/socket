@@ -38,7 +38,7 @@ class Piece(
 }
 
 /** How a model's loop records the bytes it hands quiche. */
-enum class LoopRecords { EveryByte, SkipsAHandedOverByte }
+enum class LoopRecords { EveryByte, SkipsAnOwnChunkByte }
 
 /**
  * [SendChunks] as a stream's send queue uses it: one sender hands chunks over whole and copies
@@ -73,7 +73,7 @@ abstract class SendChunksModel(
     }
 
     @Operation(nonParallelGroup = "sender")
-    fun handOver() {
+    fun ownChunk() {
         val piece = piece(position = 0, limit = 1)
         if (q.enter(SendChunks.SENDER) == GateEntry.Closed) return refused.plusAssign(piece)
         if (q.slotsFree() == 0) {
@@ -81,7 +81,7 @@ abstract class SendChunksModel(
         } else {
             queued += piece
             expected += byteOf(piece.id, 0)
-            q.publish(piece, 1, ChunkKind.HandedOver)
+            q.publish(piece, 1, ChunkKind.Own)
         }
         q.leaveFreeing(SendChunks.SENDER)
     }
@@ -121,7 +121,7 @@ abstract class SendChunksModel(
         val from = (address and OFFSET).toInt()
         for (at in from until from + waiting) {
             if (at >= piece.capacity) violations.incrementAndGet()
-            val skips = records == LoopRecords.SkipsAHandedOverByte && piece.capacity == 1
+            val skips = records == LoopRecords.SkipsAnOwnChunkByte && piece.capacity == 1
             if (!skips) handed += byteOf(piece.id, at)
         }
         q.took(waiting)
@@ -191,27 +191,27 @@ class SendChunksLincheckTest : SendChunksModel(closeIgnoringTheGate = false) {
 }
 
 /**
- * A buffer handed over while the loop looks, after the loop sent all before it: the loop may see its slot before the
+ * A value's own chunk queued while the loop looks, after the loop sent all before it: the loop may see its slot before the
  * queue's count includes its bytes. It is still sent whole, from its own memory, and goes back only after; the next
- * hand-over is sent from its own start and never past its end.
+ * own chunk is sent from its own start and never past its end.
  */
-class SendChunksHandOverLincheckTest : SendChunksModel(closeIgnoringTheGate = false) {
+class SendChunksOwnChunkLincheckTest : SendChunksModel(closeIgnoringTheGate = false) {
     @Test
-    fun aHandOverSeenBeforeItsBytesAreCountedIsSentWholeBeforeItGoesBack() {
+    fun aValuesOwnChunkSeenBeforeItsBytesAreCountedIsSentWholeBeforeItGoesBack() {
         ModelCheckingOptions()
             .sequentialSpecification(SendChunksSpec::class.java)
             .addCustomScenario {
                 initial {
-                    actor(SendChunksHandOverLincheckTest::handOver)
-                    actor(SendChunksHandOverLincheckTest::drain)
+                    actor(SendChunksOwnChunkLincheckTest::ownChunk)
+                    actor(SendChunksOwnChunkLincheckTest::drain)
                 }
                 parallel {
-                    thread { actor(SendChunksHandOverLincheckTest::handOver) }
-                    thread { actor(SendChunksHandOverLincheckTest::drain) }
+                    thread { actor(SendChunksOwnChunkLincheckTest::ownChunk) }
+                    thread { actor(SendChunksOwnChunkLincheckTest::drain) }
                 }
                 post {
-                    actor(SendChunksHandOverLincheckTest::handOver)
-                    actor(SendChunksHandOverLincheckTest::drain)
+                    actor(SendChunksOwnChunkLincheckTest::ownChunk)
+                    actor(SendChunksOwnChunkLincheckTest::drain)
                 }
             }.iterations(0)
             .invocationsPerIteration(LincheckBudget.scaled(3_000))
@@ -251,10 +251,10 @@ class SendChunksSealLincheckTest : SendChunksModel(closeIgnoringTheGate = false)
     }
 }
 
-/** The control: a loop that loses a handed-over byte. The byte-order audit must catch it. */
-class SendChunksLosingAByteLincheckTest : SendChunksModel(closeIgnoringTheGate = false, records = LoopRecords.SkipsAHandedOverByte) {
+/** The control: a loop that loses a byte of an own chunk. The byte-order audit must catch it. */
+class SendChunksLosingAByteLincheckTest : SendChunksModel(closeIgnoringTheGate = false, records = LoopRecords.SkipsAnOwnChunkByte) {
     @Test
-    fun theModelCatchesAHandedOverByteNeverSent() {
+    fun theModelCatchesAnOwnChunkByteNeverSent() {
         assertFailsWith<LincheckAssertionError> { options().check(this::class) }
     }
 }
@@ -268,7 +268,7 @@ class SendChunksClosingUnderASideLincheckTest : SendChunksModel(closeIgnoringThe
 }
 
 class SendChunksSpec {
-    fun handOver() = Unit
+    fun ownChunk() = Unit
 
     fun copy() = Unit
 

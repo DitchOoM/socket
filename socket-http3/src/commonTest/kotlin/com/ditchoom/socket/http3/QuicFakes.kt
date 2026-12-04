@@ -15,8 +15,6 @@ import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.http3.codec.Http3ErrorCode
 import com.ditchoom.socket.quic.DatagramReceive
 import com.ditchoom.socket.quic.DatagramSend
-import com.ditchoom.socket.quic.LentBuffer
-import com.ditchoom.socket.quic.LentSend
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicCloseChoice
 import com.ditchoom.socket.quic.QuicCloseOutcome
@@ -379,22 +377,6 @@ internal class FakeSend(
     override fun tryFinish(): StreamSend = throw UnsupportedOperationException("HTTP/3 writes")
 
     override fun tryFinish(lastBytes: ReadBuffer): StreamSend = throw UnsupportedOperationException("HTTP/3 writes")
-
-    override fun lend(size: Int): LentBuffer = throw UnsupportedOperationException("HTTP/3 writes")
-
-    override fun trySend(lent: LentBuffer): LentSend = throw UnsupportedOperationException("HTTP/3 writes")
-
-    override fun tryFinish(lent: LentBuffer): LentSend = throw UnsupportedOperationException("HTTP/3 writes")
-
-    override suspend fun send(
-        lent: LentBuffer,
-        policy: WritePolicy,
-    ): LentSend = throw UnsupportedOperationException("HTTP/3 writes")
-
-    override suspend fun sendAndFinish(
-        lent: LentBuffer,
-        policy: WritePolicy,
-    ): LentSend = throw UnsupportedOperationException("HTTP/3 writes")
 }
 
 /** Both directions of [double] as a 5.0 bidirectional [QuicStream]. */

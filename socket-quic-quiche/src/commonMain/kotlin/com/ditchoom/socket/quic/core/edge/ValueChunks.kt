@@ -26,8 +26,8 @@ internal enum class ValuePlacing { Rollback, Continue }
 /** The scheme each new stream's queue uses, read once when the queue is made. Set by the measurement only. */
 internal val valuePlacing = AtomicReference(ValuePlacing.Rollback)
 
-/** Whether bytes may still join a chunk: the queue's own chunk, a buffer handed over whole, or one value's own chunk. */
-internal enum class ChunkKind { Copies, HandedOver, Own }
+/** Whether bytes may still join a chunk: the queue's own chunk, or one value's own chunk. */
+internal enum class ChunkKind { Copies, Own }
 
 /**
  * [SendChunks] that the sender also encodes values into, in place ([encodeIn]): a value is written past the tail and

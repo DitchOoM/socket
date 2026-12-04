@@ -60,12 +60,10 @@ abstract class SendOutboxContract {
     fun letGo() = outbox.letGo()
 
     @Test
-    fun bytesReachTheLoopInOrderWhetherCopiedOrHandedOver() {
+    fun bytesReachTheLoopInOrderWhetherCopiedOrPlaced() {
         val first = bytes(0, 3_000)
-        val lent = outbox.lend(5_000).also { it.bytes.writeBytes(bytes(3_000, 5_000)) }
-        lent.bytes.resetForRead()
         assertSame(Queued.All, outbox.queue(heap(first), WriteEnd.More))
-        assertSame(Queued.All, outbox.handOver(lent, WriteEnd.More))
+        assertSame(Queued.All, outbox.place(Unit, Counting(3_000, 5_000), WriteEnd.More))
         assertSame(Queued.All, outbox.queue(native(bytes(8_000, 100)), WriteEnd.More))
         assertContentEquals(bytes(0, 8_100), drain())
         assertEquals(8_100L, outbox.headAt())
@@ -130,16 +128,12 @@ abstract class SendOutboxContract {
         assertEquals(0L, (outbox.stateNow() as OutboxState.FinishAsked).at)
         assertSame(Queued.FinishedHere, outbox.finishAsked())
         assertSame(Queued.FinishedHere, outbox.queue(heap(bytes(0, 1)), WriteEnd.More))
-        val lent = outbox.lend(1)
-        assertSame(Queued.FinishedHere, outbox.handOver(lent, WriteEnd.More))
-        lent.bytes.freeNativeMemory()
+        assertSame(Queued.FinishedHere, outbox.place(Unit, Counting(0, 1), WriteEnd.More))
     }
 
     @Test
-    fun anEmptyHandOverWithFinishAsksForOurFin() {
-        val lent = outbox.lend(16)
-        lent.bytes.resetForRead()
-        assertSame(Queued.All, outbox.handOver(lent, WriteEnd.Finish))
+    fun anEmptyValueWithFinishAsksForOurFin() {
+        assertSame(Queued.All, outbox.place(Unit, Counting(0, 0), WriteEnd.Finish))
         assertIs<OutboxState.FinishAsked>(outbox.stateNow())
     }
 
@@ -266,4 +260,25 @@ class OneBufferOutboxContractTests : SendOutboxContract() {
         host: OutboxHost,
         gate: SenderGate,
     ): SendOutbox = OneBufferOutbox(host, QuicStreamId(0), gate)
+}
+
+/** [count] bytes, the low bytes of [from] counting up, its size stated. */
+private class Counting(
+    private val from: Int,
+    private val count: Int,
+) : com.ditchoom.buffer.codec.Encoder<Unit> {
+    override fun encode(
+        buffer: com.ditchoom.buffer.WriteBuffer,
+        value: Unit,
+        context: com.ditchoom.buffer.codec.EncodeContext,
+    ) {
+        for (i in from until from + count) buffer.writeByte(i.toByte())
+    }
+
+    override fun wireSize(
+        value: Unit,
+        context: com.ditchoom.buffer.codec.EncodeContext,
+    ): com.ditchoom.buffer.codec.WireSize =
+        com.ditchoom.buffer.codec.WireSize
+            .Exact(count)
 }

@@ -15,7 +15,7 @@ internal enum class GateEntry { In, Closed }
 internal enum class GateExit { Stay, FreeNow }
 
 /**
- * A stream's send queue as chunks of memory in order: buffers handed over whole, and the queue's own chunk that copied
+ * A stream's send queue as chunks of memory in order: chunks sealed whole, and the queue's own chunk that copied
  * bytes join while it is the last. One sender and the loop: the sender owns the tail, the loop the head, and each
  * [enter]s before it touches a chunk. The chunks go back once, by whichever of the [close] and the last side to leave
  * after it comes last; before that, the loop frees each chunk once quiche took all of it and nothing more can join it.
@@ -131,7 +131,7 @@ internal abstract class SendChunks {
             OPEN,
             when (kind) {
                 ChunkKind.Copies -> slot + 1
-                ChunkKind.HandedOver, ChunkKind.Own -> NONE_OPEN
+                ChunkKind.Own -> NONE_OPEN
             },
         )
         words.storeAt(SLOT_TAIL, slot + 1)

@@ -5,8 +5,6 @@ package com.ditchoom.socket.quic.core.edge
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.flow.WritePolicy
-import com.ditchoom.socket.quic.LentBuffer
-import com.ditchoom.socket.quic.LentSend
 import com.ditchoom.socket.quic.QuicAbortCodes
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicCloseCircumstance
@@ -36,8 +34,7 @@ private sealed interface Verdict {
 
 /**
  * A [SendHalf] as the public [QuicSendStream]: one mechanism, the stream's [SendOutbox], which sends pool memory in
- * place. [lend] and the [LentBuffer] sends hand a buffer over whole; [trySend] and [tryFinish] copy bytes into the
- * outbox's own memory; the suspending calls are them in a loop with the [gate]'s waits. Every sending call holds the
+ * place. [trySend] and [tryFinish] copy bytes into the outbox's own memory, a value is encoded into it; the suspending calls are them in a loop with the [gate]'s waits. Every sending call holds the
  * [gate] from call to return, and answers SenderBusy at once while another holds it. Every outcome of a write is a
  * value, and a failure stays.
  */
@@ -94,25 +91,6 @@ internal class CoreSendStream(
                 is ValueWritten.Over -> notWritten(sent.why, 0)
             }
         }
-
-    /** Not a send: the buffer is the caller's until it hands it over. */
-    override fun lend(size: Int): LentBuffer = outbox.lend(size)
-
-    override fun trySend(lent: LentBuffer): LentSend =
-        gate.held({ lentBusy(lent) }) { outbox.handOver(lent, WriteEnd.More).lent(lent, full) }
-
-    override fun tryFinish(lent: LentBuffer): LentSend =
-        gate.held({ lentBusy(lent) }) { outbox.handOver(lent, WriteEnd.Finish).lent(lent, full) }
-
-    override suspend fun send(
-        lent: LentBuffer,
-        policy: WritePolicy,
-    ): LentSend = handOverFirst(lent, policy, WriteEnd.More)
-
-    override suspend fun sendAndFinish(
-        lent: LentBuffer,
-        policy: WritePolicy,
-    ): LentSend = handOverFirst(lent, policy, WriteEnd.Finish)
 
     /**
      * Takes the sender and queues [bytes]; a write the queue takes whole at once gives the sender back here and never

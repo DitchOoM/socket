@@ -5,6 +5,10 @@ package com.ditchoom.socket.quic.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.codec.EncodeContext
+import com.ditchoom.buffer.codec.Encoder
+import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.flow.ConnectedDatagramChannel
 import com.ditchoom.buffer.flow.DatagramReadResult
 import com.ditchoom.buffer.flow.ExperimentalDatagramApi
@@ -14,10 +18,10 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.managedMemoryAccess
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.socket.quic.DatagramSupport
-import com.ditchoom.socket.quic.LentSend
 import com.ditchoom.socket.quic.QuicByteStream
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicStream
+import com.ditchoom.socket.quic.StreamWrite
 import com.ditchoom.socket.quic.core.demux.withCoreEchoServer
 import com.ditchoom.socket.quic.core.udp.Addressed
 import com.ditchoom.socket.quic.core.udp.NativeBytes
@@ -75,9 +79,9 @@ class CoreAllocationGates {
             }
         }
 
-    /** A send buffer lent from the connection's pool, filled and handed over: the public path's write. */
+    /** A 1 KiB value encoded in place into the stream's send queue: the public path's send of a value. */
     @Test
-    fun aLentWriteOfOneKib() =
+    fun aValueSendOfOneKib() =
         recordedBlocking {
             withCoreServer(onConnection = { drain(it) }) { server ->
                 val client = connectCore(server.port, factory = BufferFactory.network())
@@ -86,11 +90,11 @@ class CoreAllocationGates {
                         .public()
                         .openStream()
                         .getOrElse { fail("not opened: $it") }
-                val source = payloadOf(LENT_WRITE)
+                val source = payloadOf(VALUE_SEND)
                 gate.check(
-                    CoreGate.LentWrite,
-                    object : Rig(LENT_WRITES) {
-                        override suspend fun op() = lentWrite(stream, source)
+                    CoreGate.ValueSend,
+                    object : Rig(VALUE_SENDS) {
+                        override suspend fun op() = valueSend(stream, source)
                     },
                 )
                 client.connection.close(QuicError.NoError)
@@ -187,8 +191,8 @@ class CoreAllocationGates {
     private companion object {
         const val ECHO_PAYLOAD = 64
         const val ECHOES = 2_000
-        const val LENT_WRITE = 1_024
-        const val LENT_WRITES = 2_000
+        const val VALUE_SEND = 1_024
+        const val VALUE_SENDS = 2_000
         const val COPY_MEMORY = 64 * 1024 + 64
         const val SLICED = 7
         const val SLICE_TAIL = 16
@@ -206,7 +210,7 @@ internal enum class CoreGate(
 ) {
     OneStreamEcho("64 B echo on one stream"),
     DatagramEcho("64 B datagram echo"),
-    LentWrite("1 KiB lent write"),
+    ValueSend("1 KiB value sent in place"),
     IndexedCopy("1200 B copy of a buffer with neither address nor array"),
 }
 
@@ -252,17 +256,31 @@ private suspend fun roundTrip(
     }
 }
 
-/** Fills a send buffer lent from [stream]'s pool from [source] and hands it over. */
-private suspend fun lentWrite(
+/** Sends [source]'s bytes on [stream] as one value, encoded in place into its send queue. */
+private suspend fun valueSend(
     stream: QuicStream,
     source: PlatformBuffer,
 ) {
-    val lent = stream.send.lend(source.limit())
-    lent.bytes.resetForWrite()
-    source.position(0)
-    lent.bytes.write(source)
-    lent.bytes.resetForRead()
-    if (stream.send.send(lent) !== LentSend.Sent) fail("not sent")
+    if (stream.send.send(source, WholeBuffer) !== StreamWrite.Written) fail("not sent")
+}
+
+/** A buffer's bytes from zero to its limit, its size stated. */
+private object WholeBuffer : Encoder<ReadBuffer> {
+    override fun encode(
+        buffer: WriteBuffer,
+        value: ReadBuffer,
+        context: EncodeContext,
+    ) {
+        // The gate's own buffer, one thread: put back to zero, so the encoder leaves the value as it found it.
+        value.position(0)
+        buffer.write(value)
+        value.position(0)
+    }
+
+    override fun wireSize(
+        value: ReadBuffer,
+        context: EncodeContext,
+    ): WireSize = WireSize.Exact(value.limit())
 }
 
 private suspend fun datagramRoundTrip(

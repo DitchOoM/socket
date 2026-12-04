@@ -11,7 +11,6 @@ import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.managed
 import com.ditchoom.socket.quic.FlowControl
 import com.ditchoom.socket.quic.IdleTimeout
-import com.ditchoom.socket.quic.LentSend
 import com.ditchoom.socket.quic.QuicSendStream
 import com.ditchoom.socket.quic.StreamSend
 import com.ditchoom.socket.quic.core.loop.LoopSet
@@ -31,11 +30,9 @@ import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * A6 and the value-placement comparison, over a real loopback QUIC connection on the JVM. Skipped unless the
- * environment names it: `A6_BENCH=placement` (ROLLBACK against CONTINUE), `A6_BENCH=lent` (lent send against in-place
- * encode), or `A6_BENCH=all`. `A6_ROUNDS` sets the measured rounds per arm (default 9), `A6_WARMUP` the discarded ones
- * (default 2), `A6_SCALE` the sends per round (default 1.0), `A6_LENT_PLACING` the scheme the lent comparison runs on
- * (default Rollback).
+ * The value-placement comparison, over a real loopback QUIC connection on the JVM. Skipped unless the environment
+ * names it: `A6_BENCH=placement` (ROLLBACK against CONTINUE) or `A6_BENCH=all`. `A6_ROUNDS` sets the measured rounds per
+ * arm (default 9), `A6_WARMUP` the discarded ones (default 2), `A6_SCALE` the sends per round (default 1.0).
  *
  * Rounds are interleaved A, B, A, B, each on a stream of its own opened after [valuePlacing] is set, so each stream's
  * queue takes the arm's scheme. A round times the caller's send loop (ns per send), counts what the caller's thread and
@@ -53,12 +50,6 @@ class A6SendBench {
     fun placement() {
         if (!wanted("placement")) return
         bench("placement", placementCases())
-    }
-
-    @Test
-    fun lent() {
-        if (!wanted("lent")) return
-        bench("lent", lentCases())
     }
 
     private fun wanted(which: String): Boolean = System.getenv("A6_BENCH").let { it == which || it == "all" }
@@ -89,22 +80,6 @@ class A6SendBench {
             Case("near room UTF-8 6/7/8 KiB, patched", sends(20_000), twoArms(text, TextFrame)),
             Case("4 KiB, BackPatch", sends(40_000), twoArms(four, BytesFrame(stated = false))),
             Case("64 KiB bulk, BackPatch", sends(3_000), twoArms(bulk, BytesFrame(stated = false))),
-        )
-    }
-
-    private fun lentCases(): List<Case> {
-        val placing = ValuePlacing.valueOf(System.getenv("A6_LENT_PLACING") ?: "Rollback")
-
-        fun arms(size: Int): List<Arm> {
-            val bytes = payload(size)
-            return listOf(
-                Arm("lent", placing, LentSender(bytes)),
-                Arm("in-place", placing, ValuesSender(listOf(bytes), RawBytes)),
-            )
-        }
-        return listOf(
-            Case("1 KiB bulk", sends(150_000), arms(KIB)),
-            Case("64 KiB bulk", sends(3_000), arms(64 * KIB)),
         )
     }
 
@@ -284,35 +259,6 @@ class A6SendBench {
             }
     }
 
-    /** `lend(size)`, filled from [bytes], handed over with `trySend(lent)`, waiting for room when the queue is full. */
-    private class LentSender(
-        private val bytes: ByteArray,
-    ) : Sender {
-        override suspend fun sendAll(
-            send: QuicSendStream,
-            count: Int,
-        ) {
-            repeat(count) {
-                val lent = send.lend(bytes.size)
-                lent.bytes.resetForWrite()
-                lent.bytes.writeBytes(bytes)
-                lent.bytes.resetForRead()
-                while (true) {
-                    when (val sent = send.trySend(lent)) {
-                        LentSend.Sent -> break
-                        is LentSend.NotSent ->
-                            when (val why = sent.why) {
-                                is StreamSend.NotSent.WindowFull -> why.awaitRoom()
-                                else -> fail("not sent: $why")
-                            }
-                    }
-                }
-            }
-        }
-
-        override fun wires(): List<ByteArray> = listOf(bytes)
-    }
-
     // ---- encoders ----
 
     /** A QUIC varint length, then the payload's bytes: its size [stated] exactly, or found by encoding. */
@@ -356,24 +302,6 @@ class A6SendBench {
             context: EncodeContext,
         ): WireSize = WireSize.BackPatch
     }
-
-    /** The payload's bytes alone, their size stated: the same bytes a lent buffer carries. */
-    private object RawBytes : Encoder<Any> {
-        override fun encode(
-            buffer: WriteBuffer,
-            value: Any,
-            context: EncodeContext,
-        ) {
-            buffer.writeBytes(value as ByteArray)
-        }
-
-        override fun wireSize(
-            value: Any,
-            context: EncodeContext,
-        ): WireSize = WireSize.Exact((value as ByteArray).size)
-    }
-
-    // ---- parts ----
 
     private class Case(
         val name: String,

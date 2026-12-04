@@ -113,7 +113,8 @@ private fun heapPinOf(gate: CoreGate): Double =
     when (gate) {
         CoreGate.OneStreamEcho -> 103.0
         CoreGate.DatagramEcho -> 69.0
-        CoreGate.LentWrite -> 14.0
+        // The lent write's pin, which a send that joins the open chunk stays under; re-pinned when alpha04 measures it.
+        CoreGate.ValueSend -> 14.0
         // Nothing per copy; the pin leaves the process's idle threads 100 objects a round, below one object per copy.
         CoreGate.IndexedCopy -> 0.05
     }
