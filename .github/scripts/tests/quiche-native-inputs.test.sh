@@ -94,6 +94,42 @@ fresh
 rm -rf "$work/tree/socket-quic-quiche/src/jni"
 fails "a missing native source directory fails"
 
+# --lib: libquiche's inputs alone. The shim, qnet and cinterop sources must NOT move it; everything libquiche
+# is built from must.
+libdigest() { QUICHE_NATIVE_INPUTS_ROOT="$work/tree" bash "$script" --lib; }
+lib_same() { if [ "$(libdigest)" = "$libbase" ]; then report "$1" 0; else report "$1" 1; fi; }
+lib_differs() { if [ "$(libdigest)" != "$libbase" ]; then report "$1" 0; else report "$1" 1; fi; }
+fresh
+libbase="$(libdigest)"
+if [ "$libbase" != "$base" ]; then report "--lib is a digest of its own" 0; else report "--lib is a digest of its own" 1; fi
+fresh
+echo '/* shim edit */' >> "$work/tree/socket-quic-quiche/src/jni/quiche_jni.c"
+lib_same "--lib: quiche_jni.c does not move it"
+fresh
+echo 'int qnet_probe(void) { return 0; }' > "$work/tree/socket-quic-quiche/src/jni/qnet_new.c"
+lib_same "--lib: a new src/jni file does not move it"
+fresh
+echo '# edit' >> "$work/tree/socket-quic-quiche/src/nativeInterop/cinterop/QNet.def"
+lib_same "--lib: a cinterop .def does not move it"
+fresh
+echo '/* pin edit */' >> "$work/tree/socket-quic-sim/src/jni/quiche_sim_pin.c"
+lib_same "--lib: the simulation pin source does not move it"
+fresh
+echo '/* header edit */' >> "$work/tree/socket-quic-quiche/libs/quiche/include/quiche.h"
+lib_differs "--lib: quiche.h moves it"
+fresh
+sed -i.bak -E 's/^quiche = "[^"]*"/quiche = "9.9.9"/' "$work/tree/gradle/libs.versions.toml"
+lib_differs "--lib: the quiche version moves it"
+fresh
+sed -i.bak -E 's/^quicheBoringCrate = "[^"]*"/quicheBoringCrate = "9.9.9"/' "$work/tree/gradle/libs.versions.toml"
+lib_differs "--lib: the boring-crate pin moves it"
+fresh
+sed -i.bak -E 's/^(val quicheRustcOpt = ").*"/\1-C opt-level=2"/' "$work/tree/socket-quic-quiche/build.gradle.kts"
+lib_differs "--lib: a line inside a region moves it"
+fresh
+echo '// test-only configuration' >> "$work/tree/socket-quic-quiche/build.gradle.kts"
+lib_same "--lib: build.gradle.kts outside the regions does not move it"
+
 # Guard: native build code must sit inside the regions, or editing it would not move the key. Outside the
 # regions, no executable line may use the native build's own identifiers, call a compiler or cargo, or
 # register an Exec task. The one exception is the cargo-fuzz task, which builds a sanitizer binary that is

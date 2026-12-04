@@ -265,10 +265,10 @@ jobs:
               aarch64-linux-android armv7-linux-androideabi \
               x86_64-linux-android i686-linux-android
 
-      # One digest of the inputs of a quiche native binary (the quiche pins, the native-input regions of
-      # socket-quic-quiche/build.gradle.kts, the JNI shim source, the header). The same action keys every
-      # writer and reader of these caches (see .github/scripts/quiche-native-inputs.sh), so a commit that
-      # touches none of those inputs reuses the natives instead of recompiling quiche.
+      # The digest of libquiche's inputs (the quiche pins, the native-input regions of
+      # socket-quic-quiche/build.gradle.kts, the header; not the JNI shim sources). The same action keys
+      # every writer and reader of these caches (see .github/scripts/quiche-native-inputs.sh), so a commit
+      # that touches none of those inputs reuses libquiche instead of recompiling quiche.
       - name: Compute quiche native cache key
         id: qkey
         uses: ./.github/actions/quiche-native-key
@@ -276,22 +276,29 @@ jobs:
       - name: Install cargo-ndk
         run: cargo install cargo-ndk --quiet
 
-      # Combined quiche + JNI shim cache — shims now live under
-      # socket-quic-quiche/libs/quiche/<platform>/lib/ alongside libquiche.{so,a},
-      # matching the local-dev path (createBuildQuicheSharedTask +
-      # buildJvmJniShim*), so a single platform dir covers both outputs.
-      # Hash quiche_jni.c too so shim edits invalidate the cache.
-      - name: Cache quiche Linux x64
-        uses: actions/cache@v6
+      # libquiche.{so,a} per Linux triple, keyed on libquiche's inputs alone. The JNI shims built beside
+      # it are NOT carried across runs: the scrub step deletes them from whatever was restored, and the
+      # build below links them from this checkout (seconds). So a shim-only commit reuses the cached
+      # libquiche, and no cached libquiche is ever paired with another commit's shim.
+      - name: Restore quiche Linux x64
+        id: restore_quiche_linux_x64
+        uses: actions/cache/restore@v6
         with:
           path: socket-quic-quiche/libs/quiche/linux-x64
-          key: quiche-linux-x64-v9-${{ steps.qkey.outputs.digest }}
+          key: quiche-linux-x64-v10-${{ steps.qkey.outputs.lib-digest }}
 
-      - name: Cache quiche Linux ARM64
-        uses: actions/cache@v6
+      - name: Restore quiche Linux ARM64
+        id: restore_quiche_linux_arm64
+        uses: actions/cache/restore@v6
         with:
           path: socket-quic-quiche/libs/quiche/linux-arm64
-          key: quiche-linux-arm64-v9-${{ steps.qkey.outputs.digest }}
+          key: quiche-linux-arm64-v10-${{ steps.qkey.outputs.lib-digest }}
+
+      - name: Scrub the JNI shims out of the restored Linux natives
+        run: >-
+          .github/scripts/quiche-cache-scrub-shims.sh
+          socket-quic-quiche/libs/quiche/linux-x64
+          socket-quic-quiche/libs/quiche/linux-arm64
 
       # Cache the cargo target/ trees for all four quiche cross-compile
       # targets (Linux x64, Linux arm64, Windows x64, Android arm64). The
@@ -303,8 +310,7 @@ jobs:
       # a direct cargo call for Windows) recompiles the whole quiche crate
       # from scratch (~3-5 min per target). With target/ cached, cargo sees fingerprints
       # match and the build is near-instant. Also preserves the cloned quiche
-      # source itself (saves ~5-30s git clone). Key includes the JNI shim
-      # source hash so the cache invalidates on either change.
+      # source itself (saves ~5-30s git clone). Keyed on libquiche's inputs, like the libraries.
       # restore-keys gives a partial-hit on version bumps so cargo incremental
       # recompile picks up from the previous build instead of from zero.
       # Restore only: native-deps-freshness.yaml's cache-warm writes it on main. A pull request's own
@@ -313,8 +319,8 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: socket-quic-quiche/build/quiche
-          key: quiche-cargo-target-v4-${{ steps.qkey.outputs.digest }}
-          restore-keys: quiche-cargo-target-v4-
+          key: quiche-cargo-target-v5-${{ steps.qkey.outputs.lib-digest }}
+          restore-keys: quiche-cargo-target-v5-
 
       - name: Cache Cargo registry
         uses: actions/cache@v6
@@ -577,6 +583,22 @@ jobs:
       # against any tree: .github/scripts/assert-linux-natives-complete.sh <repo-root>.
       - name: Assert the natives artifact is complete before anything uploads it
         run: .github/scripts/assert-linux-natives-complete.sh "${{ github.workspace }}"
+
+      # The saves of the caches restored above, now that every product is asserted. A run that failed
+      # before this point saves nothing.
+      - name: Save quiche Linux x64
+        if: ${{ steps.restore_quiche_linux_x64.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/heads/ci/') }}
+        uses: actions/cache/save@v6
+        with:
+          path: socket-quic-quiche/libs/quiche/linux-x64
+          key: quiche-linux-x64-v10-${{ steps.qkey.outputs.lib-digest }}
+
+      - name: Save quiche Linux ARM64
+        if: ${{ steps.restore_quiche_linux_arm64.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/heads/ci/') }}
+        uses: actions/cache/save@v6
+        with:
+          path: socket-quic-quiche/libs/quiche/linux-arm64
+          key: quiche-linux-arm64-v10-${{ steps.qkey.outputs.lib-digest }}
 
       # ⚠️ include-hidden-files IS LOAD-BEARING — do not drop it.
       # The consumers skip their cargo builds via `onlyIf { !markerFile.exists() || ... }`, and every

@@ -152,10 +152,10 @@ jobs:
         with:
           targets: aarch64-apple-darwin,x86_64-apple-darwin,aarch64-apple-ios,aarch64-apple-ios-sim
 
-      # One digest of the inputs of a quiche native binary (the quiche pins, the native-input regions of
-      # socket-quic-quiche/build.gradle.kts, the JNI shim source, the header). The same action keys every
-      # writer and reader of these caches (see .github/scripts/quiche-native-inputs.sh), so a commit that
-      # touches none of those inputs reuses the natives instead of recompiling quiche.
+      # The digest of libquiche's inputs (the quiche pins, the native-input regions of
+      # socket-quic-quiche/build.gradle.kts, the header; not the JNI shim sources). The same action keys
+      # every writer and reader of these caches (see .github/scripts/quiche-native-inputs.sh), so a commit
+      # that touches none of those inputs reuses libquiche instead of recompiling it for five targets.
       - name: Compute quiche native cache key
         id: qkey
         uses: ./.github/actions/quiche-native-key
@@ -169,11 +169,16 @@ jobs:
           key: cargo-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
           restore-keys: cargo-${{ runner.os }}-
 
-      # All built quiche native libs for every Apple target: the macOS dylib + JNI shim (for the JVM
-      # JNI/FFM tests) and the macOS + iOS static libs the K/N test binaries -force_load. The expensive
-      # part is the from-source cargo + boring-crate BoringSSL build for five targets (~10-20 min; quiche
-      # 0.29 dropped vendored-BoringSSL, so boring-sys builds it — Xcode supplies libclang for bindgen), so cache
-      # it keyed on the quiche version + build script (patch source) + the JNI-shim source.
+      # libquiche for every Apple target: the macOS dylibs (for the JVM JNI/FFM tests) and the macOS + iOS
+      # static libs the K/N test binaries -force_load. The expensive part is the from-source cargo +
+      # boring-crate BoringSSL build for five targets (~8-10 min; quiche 0.29 dropped vendored-BoringSSL, so
+      # boring-sys builds it — Xcode supplies libclang for bindgen), so it is cached on libquiche's inputs
+      # alone. The JNI shims are NOT carried across runs: the scrub step below deletes them from whatever
+      # was restored and the build step relinks them from this checkout (seconds), so a shim-only commit
+      # reuses the cached libquiche and no cached libquiche is ever paired with another commit's shim.
+      # The path list is part of the cache version: native-deps-freshness.yaml's cache-warm-apple must
+      # name exactly the same four directories, or the main entry it writes never serves a pull request
+      # (.github/scripts/tests/quiche-native-caches.test.sh checks this).
       # NO restore-keys: a prefix fallback would resurrect a stale sibling dir (marker + libquiche.dylib)
       # built from a DIFFERENT quiche source patch — exactly the #260/#263 bug where a pre-caller-clock
       # dylib (missing quiche_set_virtual_time_nanos) satisfied the marker and the JNI shim failed to link.
@@ -190,7 +195,15 @@ jobs:
             socket-quic-quiche/libs/quiche/macos-x64/lib
             socket-quic-quiche/libs/quiche/ios-arm64/lib
             socket-quic-quiche/libs/quiche/ios-simulator-arm64/lib
-          key: quiche-apple-v4-${{ steps.qkey.outputs.digest }}
+          key: quiche-apple-v5-${{ steps.qkey.outputs.lib-digest }}
+
+      - name: Scrub the JNI shims out of the restored Apple natives
+        run: >-
+          .github/scripts/quiche-cache-scrub-shims.sh
+          socket-quic-quiche/libs/quiche/macos-arm64/lib
+          socket-quic-quiche/libs/quiche/macos-x64/lib
+          socket-quic-quiche/libs/quiche/ios-arm64/lib
+          socket-quic-quiche/libs/quiche/ios-simulator-arm64/lib
 
       # Build every Apple quiche native lib. buildQuicheAppleStaticLibs makes the macOS dylib+.a (arm64)
       # + the two iOS static libs (vendored BoringSSL, build.rs patched for the arm64 iOS
@@ -227,7 +240,7 @@ jobs:
             socket-quic-quiche/libs/quiche/macos-x64/lib
             socket-quic-quiche/libs/quiche/ios-arm64/lib
             socket-quic-quiche/libs/quiche/ios-simulator-arm64/lib
-          key: quiche-apple-v4-${{ steps.qkey.outputs.digest }}
+          key: quiche-apple-v5-${{ steps.qkey.outputs.lib-digest }}
 
       # ⚠️ include-hidden-files IS LOAD-BEARING — do not drop it.
       # The consumers skip their cargo builds via `onlyIf { !markerFile.exists() || ... }`, and every

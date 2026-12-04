@@ -111,7 +111,8 @@ jobs:
       # quic-echo's libquiche.so and JNI shim (`:quicEchoJar` → buildQuicheSharedLinuxX64). Building
       # them from source provisions the linuxX64 BoringSSL bundle, which is a GitHub release download.
       # Same key and path as the other writers (build-linux.yaml `natives` and
-      # native-deps-freshness.yaml `cache-warm`). buildQuicheSharedLinuxX64 skips only when the restored
+      # native-deps-freshness.yaml `cache-warm`); the JNI shim is relinked here every run (scrubbed from
+      # the restored entry below). buildQuicheSharedLinuxX64 skips only when the restored
       # `.built-<quiche>-…-<native-input digest>` marker matches this tree; otherwise it rebuilds. This
       # job saves on a miss as well: the first run of a changed native input pays the build once (here,
       # not once per lane), every later run of the PR hits.
@@ -120,7 +121,11 @@ jobs:
         uses: actions/cache@v6
         with:
           path: socket-quic-quiche/libs/quiche/linux-x64
-          key: quiche-linux-x64-v9-${{ steps.qkey.outputs.digest }}
+          key: quiche-linux-x64-v10-${{ steps.qkey.outputs.lib-digest }}
+
+      # Keyed on libquiche's inputs alone, so a restored entry's JNI shim may be another commit's.
+      - name: Scrub the JNI shim out of the restored Linux natives
+        run: .github/scripts/quiche-cache-scrub-shims.sh socket-quic-quiche/libs/quiche/linux-x64
 
       - name: Compute Android quiche native cache key
         id: qkey_android
