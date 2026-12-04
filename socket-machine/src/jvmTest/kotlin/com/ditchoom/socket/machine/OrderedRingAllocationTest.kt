@@ -27,7 +27,7 @@ class OrderedRingAllocationTest {
         for (k in 0 until 64) seqs[k] = ring.reserve(k.toLong(), Nanos(k.toLong()), { -1L }) { it.raw }
         for (k in 0 until 64) {
             val seq = Seq(seqs[if (reversed) 63 - k else k])
-            if (k % 3 == 0) ring.settleAfter(seq) { sink++ } else ring.settle(seq, Settlement.Done)
+            if (k % 3 == 0) ring.settleAfter(seq) { sink += 1 } else ring.settle(seq, Settlement.Done)
         }
         sink += ring.retire { payload, how -> sink += payload + how.ordinal }
     }

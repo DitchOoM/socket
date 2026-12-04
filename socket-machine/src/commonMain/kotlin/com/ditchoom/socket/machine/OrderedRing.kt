@@ -267,6 +267,11 @@ class OrderedRing internal constructor(
         retired = (retired + 1) and SEQ_MASK
     }
 
+    private fun word(
+        seq: Long,
+        state: Int,
+    ): Long = seq shl STATE_BITS or state.toLong()
+
     @PublishedApi
     internal fun publishHead() {
         if (published == retired) return
@@ -290,11 +295,6 @@ class OrderedRing internal constructor(
         private const val NEVER = 0
         private const val ABANDONED = 3
         private const val RESET = 4
-
-        private fun word(
-            seq: Long,
-            state: Int,
-        ): Long = seq shl STATE_BITS or state.toLong()
     }
 }
 
