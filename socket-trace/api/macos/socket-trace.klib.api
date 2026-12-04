@@ -443,6 +443,25 @@ sealed interface com.ditchoom.socket.testkit.trace/TraceEvent { // com.ditchoom.
     open val isInput // com.ditchoom.socket.testkit.trace/TraceEvent.isInput|{}isInput[0]
         open fun <get-isInput>(): kotlin/Boolean // com.ditchoom.socket.testkit.trace/TraceEvent.isInput.<get-isInput>|<get-isInput>(){}[0]
 
+    final class CloseAsked : com.ditchoom.socket.testkit.trace/TraceEvent { // com.ditchoom.socket.testkit.trace/TraceEvent.CloseAsked|null[0]
+        constructor <init>(kotlin.time/Duration, kotlin/String, kotlin/Long) // com.ditchoom.socket.testkit.trace/TraceEvent.CloseAsked.<init>|<init>(kotlin.time.Duration;kotlin.String;kotlin.Long){}[0]
+
+        final val at // com.ditchoom.socket.testkit.trace/TraceEvent.CloseAsked.at|{}at[0]
+            final fun <get-at>(): kotlin.time/Duration // com.ditchoom.socket.testkit.trace/TraceEvent.CloseAsked.at.<get-at>|<get-at>(){}[0]
+        final val code // com.ditchoom.socket.testkit.trace/TraceEvent.CloseAsked.code|{}code[0]
+            final fun <get-code>(): kotlin/Long // com.ditchoom.socket.testkit.trace/TraceEvent.CloseAsked.code.<get-code>|<get-code>(){}[0]
+        final val space // com.ditchoom.socket.testkit.trace/TraceEvent.CloseAsked.space|{}space[0]
+            final fun <get-space>(): kotlin/String // com.ditchoom.socket.testkit.trace/TraceEvent.CloseAsked.space.<get-space>|<get-space>(){}[0]
+
+        final fun component1(): kotlin.time/Duration // com.ditchoom.socket.testkit.trace/TraceEvent.CloseAsked.component1|component1(){}[0]
+        final fun component2(): kotlin/String // com.ditchoom.socket.testkit.trace/TraceEvent.CloseAsked.component2|component2(){}[0]
+        final fun component3(): kotlin/Long // com.ditchoom.socket.testkit.trace/TraceEvent.CloseAsked.component3|component3(){}[0]
+        final fun copy(kotlin.time/Duration = ..., kotlin/String = ..., kotlin/Long = ...): com.ditchoom.socket.testkit.trace/TraceEvent.CloseAsked // com.ditchoom.socket.testkit.trace/TraceEvent.CloseAsked.copy|copy(kotlin.time.Duration;kotlin.String;kotlin.Long){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.testkit.trace/TraceEvent.CloseAsked.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.testkit.trace/TraceEvent.CloseAsked.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.testkit.trace/TraceEvent.CloseAsked.toString|toString(){}[0]
+    }
+
     final class DgramIn : com.ditchoom.socket.testkit.trace/TraceEvent { // com.ditchoom.socket.testkit.trace/TraceEvent.DgramIn|null[0]
         constructor <init>(kotlin.time/Duration, kotlin/Int, com.ditchoom.socket.testkit.trace/TracePath?, kotlin/String) // com.ditchoom.socket.testkit.trace/TraceEvent.DgramIn.<init>|<init>(kotlin.time.Duration;kotlin.Int;com.ditchoom.socket.testkit.trace.TracePath?;kotlin.String){}[0]
 
@@ -570,6 +589,25 @@ sealed interface com.ditchoom.socket.testkit.trace/TraceEvent { // com.ditchoom.
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.testkit.trace/TraceEvent.HandOff.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.socket.testkit.trace/TraceEvent.HandOff.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.socket.testkit.trace/TraceEvent.HandOff.toString|toString(){}[0]
+    }
+
+    final class IdIssued : com.ditchoom.socket.testkit.trace/TraceEvent { // com.ditchoom.socket.testkit.trace/TraceEvent.IdIssued|null[0]
+        constructor <init>(kotlin.time/Duration, kotlin/Long, kotlin/String) // com.ditchoom.socket.testkit.trace/TraceEvent.IdIssued.<init>|<init>(kotlin.time.Duration;kotlin.Long;kotlin.String){}[0]
+
+        final val at // com.ditchoom.socket.testkit.trace/TraceEvent.IdIssued.at|{}at[0]
+            final fun <get-at>(): kotlin.time/Duration // com.ditchoom.socket.testkit.trace/TraceEvent.IdIssued.at.<get-at>|<get-at>(){}[0]
+        final val atLimit // com.ditchoom.socket.testkit.trace/TraceEvent.IdIssued.atLimit|{}atLimit[0]
+            final fun <get-atLimit>(): kotlin/String // com.ditchoom.socket.testkit.trace/TraceEvent.IdIssued.atLimit.<get-atLimit>|<get-atLimit>(){}[0]
+        final val seq // com.ditchoom.socket.testkit.trace/TraceEvent.IdIssued.seq|{}seq[0]
+            final fun <get-seq>(): kotlin/Long // com.ditchoom.socket.testkit.trace/TraceEvent.IdIssued.seq.<get-seq>|<get-seq>(){}[0]
+
+        final fun component1(): kotlin.time/Duration // com.ditchoom.socket.testkit.trace/TraceEvent.IdIssued.component1|component1(){}[0]
+        final fun component2(): kotlin/Long // com.ditchoom.socket.testkit.trace/TraceEvent.IdIssued.component2|component2(){}[0]
+        final fun component3(): kotlin/String // com.ditchoom.socket.testkit.trace/TraceEvent.IdIssued.component3|component3(){}[0]
+        final fun copy(kotlin.time/Duration = ..., kotlin/Long = ..., kotlin/String = ...): com.ditchoom.socket.testkit.trace/TraceEvent.IdIssued // com.ditchoom.socket.testkit.trace/TraceEvent.IdIssued.copy|copy(kotlin.time.Duration;kotlin.Long;kotlin.String){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.testkit.trace/TraceEvent.IdIssued.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.testkit.trace/TraceEvent.IdIssued.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.testkit.trace/TraceEvent.IdIssued.toString|toString(){}[0]
     }
 
     final class Liveness : com.ditchoom.socket.testkit.trace/TraceEvent { // com.ditchoom.socket.testkit.trace/TraceEvent.Liveness|null[0]
@@ -703,6 +741,25 @@ sealed interface com.ditchoom.socket.testkit.trace/TraceEvent { // com.ditchoom.
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.testkit.trace/TraceEvent.OsNet.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.socket.testkit.trace/TraceEvent.OsNet.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.socket.testkit.trace/TraceEvent.OsNet.toString|toString(){}[0]
+    }
+
+    final class Pass : com.ditchoom.socket.testkit.trace/TraceEvent { // com.ditchoom.socket.testkit.trace/TraceEvent.Pass|null[0]
+        constructor <init>(kotlin.time/Duration, kotlin/Int, kotlin/String) // com.ditchoom.socket.testkit.trace/TraceEvent.Pass.<init>|<init>(kotlin.time.Duration;kotlin.Int;kotlin.String){}[0]
+
+        final val at // com.ditchoom.socket.testkit.trace/TraceEvent.Pass.at|{}at[0]
+            final fun <get-at>(): kotlin.time/Duration // com.ditchoom.socket.testkit.trace/TraceEvent.Pass.at.<get-at>|<get-at>(){}[0]
+        final val datagrams // com.ditchoom.socket.testkit.trace/TraceEvent.Pass.datagrams|{}datagrams[0]
+            final fun <get-datagrams>(): kotlin/Int // com.ditchoom.socket.testkit.trace/TraceEvent.Pass.datagrams.<get-datagrams>|<get-datagrams>(){}[0]
+        final val ended // com.ditchoom.socket.testkit.trace/TraceEvent.Pass.ended|{}ended[0]
+            final fun <get-ended>(): kotlin/String // com.ditchoom.socket.testkit.trace/TraceEvent.Pass.ended.<get-ended>|<get-ended>(){}[0]
+
+        final fun component1(): kotlin.time/Duration // com.ditchoom.socket.testkit.trace/TraceEvent.Pass.component1|component1(){}[0]
+        final fun component2(): kotlin/Int // com.ditchoom.socket.testkit.trace/TraceEvent.Pass.component2|component2(){}[0]
+        final fun component3(): kotlin/String // com.ditchoom.socket.testkit.trace/TraceEvent.Pass.component3|component3(){}[0]
+        final fun copy(kotlin.time/Duration = ..., kotlin/Int = ..., kotlin/String = ...): com.ditchoom.socket.testkit.trace/TraceEvent.Pass // com.ditchoom.socket.testkit.trace/TraceEvent.Pass.copy|copy(kotlin.time.Duration;kotlin.Int;kotlin.String){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.testkit.trace/TraceEvent.Pass.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.testkit.trace/TraceEvent.Pass.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.testkit.trace/TraceEvent.Pass.toString|toString(){}[0]
     }
 
     final class PathState : com.ditchoom.socket.testkit.trace/TraceEvent { // com.ditchoom.socket.testkit.trace/TraceEvent.PathState|null[0]
@@ -839,6 +896,31 @@ sealed interface com.ditchoom.socket.testkit.trace/TraceEvent { // com.ditchoom.
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.testkit.trace/TraceEvent.StreamLoss.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.socket.testkit.trace/TraceEvent.StreamLoss.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.socket.testkit.trace/TraceEvent.StreamLoss.toString|toString(){}[0]
+    }
+
+    final class StreamWrite : com.ditchoom.socket.testkit.trace/TraceEvent { // com.ditchoom.socket.testkit.trace/TraceEvent.StreamWrite|null[0]
+        constructor <init>(kotlin.time/Duration, kotlin/Long, kotlin/Int, kotlin/Int, kotlin/String) // com.ditchoom.socket.testkit.trace/TraceEvent.StreamWrite.<init>|<init>(kotlin.time.Duration;kotlin.Long;kotlin.Int;kotlin.Int;kotlin.String){}[0]
+
+        final val at // com.ditchoom.socket.testkit.trace/TraceEvent.StreamWrite.at|{}at[0]
+            final fun <get-at>(): kotlin.time/Duration // com.ditchoom.socket.testkit.trace/TraceEvent.StreamWrite.at.<get-at>|<get-at>(){}[0]
+        final val end // com.ditchoom.socket.testkit.trace/TraceEvent.StreamWrite.end|{}end[0]
+            final fun <get-end>(): kotlin/String // com.ditchoom.socket.testkit.trace/TraceEvent.StreamWrite.end.<get-end>|<get-end>(){}[0]
+        final val offered // com.ditchoom.socket.testkit.trace/TraceEvent.StreamWrite.offered|{}offered[0]
+            final fun <get-offered>(): kotlin/Int // com.ditchoom.socket.testkit.trace/TraceEvent.StreamWrite.offered.<get-offered>|<get-offered>(){}[0]
+        final val streamId // com.ditchoom.socket.testkit.trace/TraceEvent.StreamWrite.streamId|{}streamId[0]
+            final fun <get-streamId>(): kotlin/Long // com.ditchoom.socket.testkit.trace/TraceEvent.StreamWrite.streamId.<get-streamId>|<get-streamId>(){}[0]
+        final val taken // com.ditchoom.socket.testkit.trace/TraceEvent.StreamWrite.taken|{}taken[0]
+            final fun <get-taken>(): kotlin/Int // com.ditchoom.socket.testkit.trace/TraceEvent.StreamWrite.taken.<get-taken>|<get-taken>(){}[0]
+
+        final fun component1(): kotlin.time/Duration // com.ditchoom.socket.testkit.trace/TraceEvent.StreamWrite.component1|component1(){}[0]
+        final fun component2(): kotlin/Long // com.ditchoom.socket.testkit.trace/TraceEvent.StreamWrite.component2|component2(){}[0]
+        final fun component3(): kotlin/Int // com.ditchoom.socket.testkit.trace/TraceEvent.StreamWrite.component3|component3(){}[0]
+        final fun component4(): kotlin/Int // com.ditchoom.socket.testkit.trace/TraceEvent.StreamWrite.component4|component4(){}[0]
+        final fun component5(): kotlin/String // com.ditchoom.socket.testkit.trace/TraceEvent.StreamWrite.component5|component5(){}[0]
+        final fun copy(kotlin.time/Duration = ..., kotlin/Long = ..., kotlin/Int = ..., kotlin/Int = ..., kotlin/String = ...): com.ditchoom.socket.testkit.trace/TraceEvent.StreamWrite // com.ditchoom.socket.testkit.trace/TraceEvent.StreamWrite.copy|copy(kotlin.time.Duration;kotlin.Long;kotlin.Int;kotlin.Int;kotlin.String){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.testkit.trace/TraceEvent.StreamWrite.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.testkit.trace/TraceEvent.StreamWrite.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.testkit.trace/TraceEvent.StreamWrite.toString|toString(){}[0]
     }
 
     final class TimerFired : com.ditchoom.socket.testkit.trace/TraceEvent { // com.ditchoom.socket.testkit.trace/TraceEvent.TimerFired|null[0]
