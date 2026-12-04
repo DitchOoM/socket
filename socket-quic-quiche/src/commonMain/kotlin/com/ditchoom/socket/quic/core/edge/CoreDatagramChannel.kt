@@ -4,9 +4,7 @@ package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
-import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.flow.ConnectedDatagramChannel
 import com.ditchoom.buffer.flow.Datagram
 import com.ditchoom.buffer.flow.DatagramCapabilities
@@ -110,10 +108,7 @@ internal class CoreDatagramChannel(
         encoder: Encoder<T>,
     ): DatagramSend =
         opened { out, max ->
-            when (val wire = encoder.wireSize(value, EncodeContext.Empty)) {
-                is WireSize.Exact -> if (wire.bytes > max) return@opened DatagramSend.NotSent.TooLarge(max, wire.bytes)
-                is WireSize.BackPatch -> Unit
-            }
+            encoder.stated(value).fold({ bytes -> if (bytes > max) return@opened DatagramSend.NotSent.TooLarge(max, bytes) }, {})
             answer(out, out.queue.offer(value, encoder, max, queuing), max)
         }
 

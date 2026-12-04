@@ -4,18 +4,17 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.UnsafeMemory
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.codec.EncodeContext
-import com.ditchoom.buffer.codec.Encoder
-import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.managedMemoryAccess
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.socket.quic.Bytes
+import com.ditchoom.socket.quic.SizedEncoder
 
 /**
  * An HTTP/3 frame (RFC 9114 §7.1) written where the QUIC stream encodes it. Every frame states its exact size, so its
  * Length is written first and nothing is patched back. A payload buffer is read in place and never moved. The bytes are
  * those of the generated `Http3FrameCodec`.
  */
-internal object Http3FrameEncoder : Encoder<Http3Frame> {
+internal object Http3FrameEncoder : SizedEncoder<Http3Frame> {
     override fun encode(
         buffer: WriteBuffer,
         value: Http3Frame,
@@ -43,10 +42,10 @@ internal object Http3FrameEncoder : Encoder<Http3Frame> {
         }
     }
 
-    override fun wireSize(
+    override fun encodedBytes(
         value: Http3Frame,
         context: EncodeContext,
-    ): WireSize = WireSize.Exact(frameBytes(value))
+    ): Int = frameBytes(value)
 
     override fun sizeHint(
         value: Http3Frame,
@@ -86,7 +85,7 @@ internal object Http3FrameEncoder : Encoder<Http3Frame> {
 internal class Http3DataPiece(
     var offset: Int = 0,
     var length: Int = 0,
-) : Encoder<ReadBuffer> {
+) : SizedEncoder<ReadBuffer> {
     override fun encode(
         buffer: WriteBuffer,
         value: ReadBuffer,
@@ -97,10 +96,10 @@ internal class Http3DataPiece(
         buffer.writeUnmoved(value, value.position() + offset, length)
     }
 
-    override fun wireSize(
+    override fun encodedBytes(
         value: ReadBuffer,
         context: EncodeContext,
-    ): WireSize = WireSize.Exact(frameBytes())
+    ): Int = frameBytes()
 
     override fun sizeHint(
         value: ReadBuffer,
@@ -112,7 +111,7 @@ internal class Http3DataPiece(
 }
 
 /** A push stream's header (RFC 9114 §4.6): the stream type `0x01`, then the push ID this encoder is sent. */
-internal object PushStreamHeader : Encoder<Long> {
+internal object PushStreamHeader : SizedEncoder<Long> {
     override fun encode(
         buffer: WriteBuffer,
         value: Long,
@@ -123,10 +122,10 @@ internal object PushStreamHeader : Encoder<Long> {
     }
 
     // The push stream type is the one-byte 0x01.
-    override fun wireSize(
+    override fun encodedBytes(
         value: Long,
         context: EncodeContext,
-    ): WireSize = WireSize.Exact(1 + VarIntCodec.encodedLength(value))
+    ): Int = 1 + VarIntCodec.encodedLength(value)
 }
 
 /**

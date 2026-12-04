@@ -32,10 +32,12 @@ public final class com/ditchoom/socket/quic/AppleTrustSource$SystemTrustStore : 
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/socket/quic/Bytes : com/ditchoom/buffer/codec/Encoder {
+public final class com/ditchoom/socket/quic/Bytes : com/ditchoom/socket/quic/SizedEncoder {
 	public static final field INSTANCE Lcom/ditchoom/socket/quic/Bytes;
 	public fun encode (Lcom/ditchoom/buffer/WriteBuffer;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/codec/EncodeContext;)V
 	public synthetic fun encode (Lcom/ditchoom/buffer/WriteBuffer;Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)V
+	public fun encodedBytes (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/codec/EncodeContext;)I
+	public synthetic fun encodedBytes (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 	public fun sizeHint (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 	public synthetic fun sizeHint (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 	public fun wireSize (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;

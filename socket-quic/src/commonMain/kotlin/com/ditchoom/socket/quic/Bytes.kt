@@ -5,26 +5,24 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.UnsafeMemory
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.codec.EncodeContext
-import com.ditchoom.buffer.codec.Encoder
-import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.managedMemoryAccess
 import com.ditchoom.buffer.nativeMemoryAccess
 
 /**
  * Raw bytes as a value: a [ReadBuffer]'s remaining bytes, copied as they are. The source is read in place and never
- * moved, so one buffer may be sent by several callers at once. Its size is [WireSize.Exact].
+ * moved, so one buffer may be sent by several callers at once. Its size is stated, as [SizedEncoder.encodedBytes].
  */
-object Bytes : Encoder<ReadBuffer> {
+object Bytes : SizedEncoder<ReadBuffer> {
     override fun encode(
         buffer: WriteBuffer,
         value: ReadBuffer,
         context: EncodeContext,
     ) = buffer.writeUnmoved(value)
 
-    override fun wireSize(
+    override fun encodedBytes(
         value: ReadBuffer,
         context: EncodeContext,
-    ): WireSize = WireSize.Exact(value.remaining())
+    ): Int = value.remaining()
 
     override fun sizeHint(
         value: ReadBuffer,

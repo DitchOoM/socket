@@ -125,7 +125,7 @@ internal class WebTransportSendStream(
     ): WebTransportSend =
         trying(end) {
             headed(StreamSend.NotSent.SenderBusy, { it === StreamSend.Sent }, { quic.trySend(value, encoder, end) }) {
-                quic.trySend(value, HeaderFirst(it, encoder), end)
+                quic.trySend(value, headerFirst(it, encoder), end)
             }
         }
 
@@ -138,7 +138,7 @@ internal class WebTransportSendStream(
     ): WebTransportWrite =
         answer(end) {
             headed(StreamWrite.NotWritten.SenderBusy, { it === StreamWrite.Written }, { quic.send(value, encoder, end, policy) }) {
-                quic.send(value, HeaderFirst(it, encoder), end, policy)
+                quic.send(value, headerFirst(it, encoder), end, policy)
             }
         }
 
@@ -215,10 +215,10 @@ internal class WebTransportSendStream(
         end: SendEnd,
         policy: WritePolicy,
     ): StreamWrite {
-        val whole = quic.send(bytes, HeaderFirst(owed, Bytes), end, policy)
+        val whole = quic.send(bytes, SizedHeaderFirst(owed, Bytes), end, policy)
         if (whole !is StreamWrite.NotWritten.TooLarge) return whole
         val piece = whole.maxBytes - owed.bytes
-        val first = quic.send(bytes, HeaderFirst(owed, BytesPiece(piece)), SendEnd.More, policy)
+        val first = quic.send(bytes, SizedHeaderFirst(owed, BytesPiece(piece)), SendEnd.More, policy)
         if (first !== StreamWrite.Written) return first
         header.store(HeaderDue.Clear)
         // A view of the rest, so [bytes] stay where the caller left them.

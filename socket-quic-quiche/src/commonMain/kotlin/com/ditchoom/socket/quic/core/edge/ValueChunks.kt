@@ -3,7 +3,6 @@ package com.ditchoom.socket.quic.core.edge
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
-import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.socket.quic.core.observe.Queue
 import com.ditchoom.socket.quic.core.stream.WriteEnd
 import com.ditchoom.socket.quic.core.udp.ChainLinks
@@ -38,16 +37,12 @@ internal abstract class ValueChunks : SendChunks() {
         value: T,
         encoder: Encoder<T>,
         end: WriteEnd,
-        stated: WireSize,
+        stated: Stated,
     ): Placed {
         val context = EncodeContext.Empty
-        val hint =
-            when (stated) {
-                is WireSize.Exact -> stated.bytes
-                is WireSize.BackPatch -> encoder.sizeHint(value, context).coerceIn(1, VALUE_MAX_BYTES)
-            }
+        val hint = stated.fold({ it }, { encoder.sizeHint(value, context).coerceIn(1, VALUE_MAX_BYTES) })
         val open = openRoom()
-        val outgrows = open == 0 || (stated is WireSize.Exact && stated.bytes > open)
+        val outgrows = open == 0 || stated.fold({ it > open }, { false })
         if (outgrows && slotsFree() == 0) return Queued.Part
         val writer = chain().begun()
         val chain = writer.links

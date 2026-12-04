@@ -4892,10 +4892,10 @@ open class <#A: out kotlin/Any?> com.ditchoom.socket.quic/ReceivedFrame : com.di
     final fun <#A1: kotlin/Any?> holding(#A1): com.ditchoom.socket.quic/ReceivedFrame<#A1> // com.ditchoom.socket.quic/ReceivedFrame.holding|holding(0:0){0§<kotlin.Any?>}[0]
 }
 
-final object com.ditchoom.socket.quic/Bytes : com.ditchoom.buffer.codec/Encoder<com.ditchoom.buffer/ReadBuffer> { // com.ditchoom.socket.quic/Bytes|null[0]
+final object com.ditchoom.socket.quic/Bytes : com.ditchoom.socket.quic/SizedEncoder<com.ditchoom.buffer/ReadBuffer> { // com.ditchoom.socket.quic/Bytes|null[0]
     final fun encode(com.ditchoom.buffer/WriteBuffer, com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer.codec/EncodeContext) // com.ditchoom.socket.quic/Bytes.encode|encode(com.ditchoom.buffer.WriteBuffer;com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.codec.EncodeContext){}[0]
+    final fun encodedBytes(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer.codec/EncodeContext): kotlin/Int // com.ditchoom.socket.quic/Bytes.encodedBytes|encodedBytes(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.codec.EncodeContext){}[0]
     final fun sizeHint(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer.codec/EncodeContext): kotlin/Int // com.ditchoom.socket.quic/Bytes.sizeHint|sizeHint(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.codec.EncodeContext){}[0]
-    final fun wireSize(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer.codec/EncodeContext): com.ditchoom.buffer.codec/WireSize // com.ditchoom.socket.quic/Bytes.wireSize|wireSize(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.codec.EncodeContext){}[0]
 }
 
 final const val com.ditchoom.socket.quic/P256_MAX_SIGNATURE_BYTES // com.ditchoom.socket.quic/P256_MAX_SIGNATURE_BYTES|{}P256_MAX_SIGNATURE_BYTES[0]
