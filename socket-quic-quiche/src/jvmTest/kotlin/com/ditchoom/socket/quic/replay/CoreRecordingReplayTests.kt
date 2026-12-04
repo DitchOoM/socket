@@ -933,6 +933,24 @@ class CoreRecordingReplayTests {
             assertFollowedWholeTwice(scheduleOf(Recorded(client, keptRecording("timer-then-read-in-one-turn.server.trace"), 1)))
         }
 
+    /**
+     * A kept CI recording (Windows JDK 21 JNI, stalled around confirmation) whose client ran its handshake probe's timer
+     * at 8.68 ms, read the server's HANDSHAKE_DONE in that turn and sent its lost payload at 9.22 ms.
+     */
+    @Test
+    fun aHandshakeProbeOverdueAtConfirmationIsReplayedAtItsRecordedFiring() =
+        replayTest("aHandshakeProbeOverdueAtConfirmationIsReplayedAtItsRecordedFiring") {
+            assertFollowedWholeTwice(
+                scheduleOf(
+                    Recorded(
+                        keptRecording("handshake-probe-overdue-at-confirmation.client.trace"),
+                        keptRecording("handshake-probe-overdue-at-confirmation.server.trace"),
+                        1,
+                    ),
+                ),
+            )
+        }
+
     private fun keptRecording(name: String): List<TraceEvent> =
         TraceEvent.parseAll(
             assertNotNull(this::class.java.classLoader.getResource("replay-recordings/$name"), "no kept recording $name").readText(),

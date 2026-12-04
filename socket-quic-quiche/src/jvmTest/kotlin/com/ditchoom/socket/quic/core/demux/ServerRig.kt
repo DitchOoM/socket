@@ -150,7 +150,7 @@ internal class ServerRig(
     /** The key the server derives its stateless reset tokens from. */
     key: ResetKey = ResetKey.PerServer,
 ) {
-    private val resets = ResetTokens(BufferFactory.Default, key, SystemEntropy.shared)
+    private val resets = ResetTokens(key, SystemEntropy.shared)
 
     val clock = VirtualClock()
     val io = BoundedIo(kernelBuffer)
