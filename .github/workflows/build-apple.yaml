@@ -159,8 +159,9 @@ jobs:
         id: qkey
         uses: ./.github/actions/quiche-native-key
 
-      - name: Cache Cargo registry
-        uses: actions/cache@v6
+      - name: Restore Cargo registry
+        id: restore_cargo_registry
+        uses: actions/cache/restore@v6
         with:
           path: |
             ~/.cargo/registry
@@ -240,6 +241,15 @@ jobs:
             socket-quic-quiche/libs/quiche/ios-arm64/lib
             socket-quic-quiche/libs/quiche/ios-simulator-arm64/lib
           key: quiche-apple-v5-${{ steps.qkey.outputs.lib-digest }}
+
+      - name: Save Cargo registry
+        if: ${{ steps.restore_cargo_registry.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/heads/ci/') }}
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: cargo-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
 
       # ⚠️ include-hidden-files IS LOAD-BEARING — do not drop it.
       # The consumers skip their cargo builds via `onlyIf { !markerFile.exists() || ... }`, and every

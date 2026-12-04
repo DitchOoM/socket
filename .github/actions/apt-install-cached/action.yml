@@ -427,7 +427,7 @@ runs:
         fi
 
     - name: Save apt cache (.debs + package index) (writer only)
-      if: inputs.save == 'true' && steps.restore.outputs.cache-hit != 'true'
+      if: inputs.save == 'true' && steps.restore.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/heads/ci/')
       uses: actions/cache/save@v6
       with:
         path: ${{ steps.key.outputs.staging }}

@@ -83,13 +83,16 @@ jobs:
 
       # Gradle's local build cache for the JVM test classes this job compiles (quicEchoJar). The repo's
       # Gradle dependency cache holds no build cache (gradle-cache-prune deletes it: 2.7 GB), so this is
-      # its own entry: a new key per commit, restored by prefix, so the previous run's entries start
-      # every run.
+      # its own entry, keyed on the build scripts rather than the commit: a commit that leaves them alone
+      # restores the branch's entry exactly and saves nothing. Keyed per commit, every push and every
+      # pull-request run of it saved 25-90 MB (17 entries, 0.85 GB on 2026-12-04, with the Kotlin entry
+      # below 2.4 GB of the 10 GB cap). The entries are content-addressed, so an older snapshot only
+      # misses what changed since; the lanes take this run's entries from the artifact either way.
       - name: Cache Gradle build cache (JVM test classes)
         uses: actions/cache@v6
         with:
           path: ~/.gradle/caches/build-cache-1
-          key: android-bc-jvm-v1-${{ runner.os }}-${{ github.sha }}
+          key: android-bc-jvm-v1-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml', 'gradle.properties', '**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: |
             android-bc-jvm-v1-${{ runner.os }}-
 
@@ -272,12 +275,13 @@ jobs:
           restore-keys: |
             gradle-linux-
 
-      # This job writes the entry (the post step saves it): the next run of the branch starts from it.
+      # This job writes the entry (the post step saves it) when its build-script key is new; keyed on the
+      # build scripts, not the commit, for the reason the JVM entry above gives.
       - name: Cache Gradle build cache (Android Kotlin)
         uses: actions/cache@v6
         with:
           path: ~/.gradle/caches/build-cache-1
-          key: android-bc-kotlin-v1-${{ runner.os }}-${{ github.sha }}
+          key: android-bc-kotlin-v1-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml', 'gradle.properties', '**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: |
             android-bc-kotlin-v1-${{ runner.os }}-
 
