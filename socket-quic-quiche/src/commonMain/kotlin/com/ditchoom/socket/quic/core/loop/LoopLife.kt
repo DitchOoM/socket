@@ -6,10 +6,16 @@ import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.observe.LoopCounts
 import com.ditchoom.socket.quic.core.observe.LoopEnd
 import com.ditchoom.socket.quic.core.observe.Published
+import com.ditchoom.socket.quic.core.sched.LoopPort
+import com.ditchoom.socket.quic.core.sched.LoopWork
 import com.ditchoom.socket.testkit.trace.EndedLoop
 import com.ditchoom.socket.testkit.trace.Evidence
 import com.ditchoom.socket.testkit.trace.FlightEvidence
+import com.ditchoom.socket.testkit.trace.LiveLoop
+import com.ditchoom.socket.testkit.trace.LoopAnswer
+import com.ditchoom.socket.testkit.trace.LoopRead
 import com.ditchoom.socket.testkit.trace.LoopStop
+import com.ditchoom.socket.testkit.trace.StartedLoop
 import kotlinx.coroutines.Runnable
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -58,6 +64,37 @@ internal class LoopLifeCell {
             is Evidence.Off -> Unit
             is Evidence.Keeping -> FlightEvidence.add(EndedLoop(loop, end.recorded(), counts.tally(), flight.events()))
         }
+    }
+}
+
+/**
+ * [loop] started: while flight evidence is kept it is listed, so a test that fails while the loop still runs reads its
+ * counts and recording ([StartedLoop]). One read when nothing is kept.
+ */
+internal fun listForFailures(loop: Loop) {
+    when (FlightEvidence.current()) {
+        is Evidence.Off -> Unit
+        is Evidence.Keeping -> FlightEvidence.add(StartedLoop(loop.name, LiveLoop { LoopAsk(loop).also(loop.port::submit) }))
+    }
+}
+
+/** Work that copies the loop's counts and recording on its own thread, the only one that may read its ring. */
+@Published
+private class LoopAsk(
+    private val loop: Loop,
+) : LoopWork(),
+    LoopAnswer {
+    private val answer = AtomicReference<LoopRead>(LoopRead.Waiting)
+
+    override fun read(): LoopRead = answer.load()
+
+    override fun run(port: LoopPort) {
+        answer.store(LoopRead.Answered(loop.counts.tally(), loop.flight.events()))
+    }
+
+    // The loop has stopped: its port shut after its last write to the ring, so this thread sees every record.
+    override fun gone(end: ConnEnd) {
+        answer.store(LoopRead.Stopped(loop.counts.tally(), loop.flight.events()))
     }
 }
 

@@ -7,6 +7,7 @@ import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.QuicOptions
+import com.ditchoom.socket.quic.QuicRole
 import com.ditchoom.socket.quic.QuicTlsConfig
 import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.UdpBatching
@@ -30,6 +31,7 @@ import com.ditchoom.socket.quic.core.time.MonotonicClock
 import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
 import com.ditchoom.socket.quic.core.udp.SocketBuffers
 import com.ditchoom.socket.quic.core.udp.SocketReport
+import com.ditchoom.socket.quic.core.udp.listForFailures
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.onSuccess
@@ -69,6 +71,10 @@ internal class CoreServer(
     private val hold: ChannelHold = ChannelHold.Owned,
 ) {
     private val closing = CloseCell(ShutServer(parts, stopped))
+
+    init {
+        listForFailures(socket, QuicRole.Server)
+    }
 
     /**
      * The next established connection; a closed-channel exception once the server stopped. Each connection is offered from
