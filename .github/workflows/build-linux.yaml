@@ -470,8 +470,17 @@ jobs:
           # failure, hiding behind the header one: with the includes fixed the link died on an
           # undefined reference to quiche_conn_set_qlog_path, which this shim's nSetQlogPath forwards
           # to. Keep it in step with build.gradle.kts's `quicheFeatures`.
+          #
+          # TWO DLLs come out of the one cargo build, differing only in -DQJ_ABORT_REPORTER (quiche_jni.c's
+          # SIGABRT reporter, a CI diagnostic). WIN_DLL is the published one: it sits in libs/quiche/, so it
+          # is what quiche-linux-natives-full hands `publish` (the windows-x86_64 classifier jar) and what
+          # quiche-windows-natives hands validate-artifacts (injected into the jvm jar) on review, alpha and
+          # merged alike — no flag. WIN_TEST_DLL carries the reporter, lives outside libs/quiche/ so nothing
+          # packages it, and rides quiche-windows-test-natives to the Windows test lanes only. Neither is
+          # cached: both are relinked on every run, so a cached DLL is never the other variant.
           echo "=== Windows x64 JNI ==="
           WIN_DLL="$QUICHE_LIBS/windows-x64/lib/quiche_jni.dll"
+          WIN_TEST_DLL="$WS/socket-quic-quiche/build/windows-test-natives/quiche_jni.dll"
           WIN_LOG="$LOG_DIR/ci-windows-x64-jni.log"
           build_windows_jni() {
             # Called from an `if`, where errexit is suspended — hence the explicit `|| return` per step.
@@ -483,7 +492,16 @@ jobs:
             local lib
             lib=$(find "$QUICHE_DIR/target/x86_64-pc-windows-gnu/release" -name "libquiche.a" 2>/dev/null | head -1)
             [ -n "$lib" ] || { echo "cargo reported success but no libquiche.a under $QUICHE_DIR/target/x86_64-pc-windows-gnu/release"; return 1; }
-            mkdir -p "${WIN_DLL%/*}"
+            link_windows_dll "$lib" "$WIN_DLL" || return $?
+            link_windows_dll "$lib" "$WIN_TEST_DLL" -DQJ_ABORT_REPORTER || return $?
+            .github/scripts/assert-windows-abort-reporter.sh absent "$WIN_DLL" || return $?
+            .github/scripts/assert-windows-abort-reporter.sh present "$WIN_TEST_DLL" || return $?
+          }
+          # Links quiche_jni.dll at <dest> from quiche's static <lib>; any further arguments are extra cflags.
+          link_windows_dll() {
+            local lib=$1 out=$2
+            shift 2
+            mkdir -p "${out%/*}"
             # -lsynchronization: since Rust 1.100 the standard library's locks on windows-gnu call
             # WakeByAddressSingle / WakeByAddressAll, which MinGW resolves from that import library
             # (api-ms-win-core-synch). cargo links it itself for a Rust binary; libquiche.a is a static
@@ -498,27 +516,27 @@ jobs:
             x86_64-w64-mingw32-gcc -shared -Wall \
               -static-libgcc -static-libstdc++ \
               -Wl,--export-all-symbols \
-              -o "$WIN_DLL" "$JNI_SRC" \
+              "$@" -o "$out" "$JNI_SRC" \
               -I"${JAVA_HOME}/include" -I"${JAVA_HOME}/include/linux" \
               -I"$QUICHE_H" \
               -Wl,--whole-archive "$lib" -Wl,--no-whole-archive \
               -lws2_32 -lcrypt32 -lntdll -luserenv -lbcrypt -lsynchronization -lm \
               -Wl,-Bstatic -lstdc++ -lpthread -Wl,-Bdynamic || return $?
-            x86_64-w64-mingw32-strip --strip-all "$WIN_DLL" || return $?
+            x86_64-w64-mingw32-strip --strip-all "$out" || return $?
             # Both backends' entry points must be in the export table: a DLL that loads but exports only one
             # set passes every JNI test and fails every JDK 21+ consumer.
             local exports
-            exports=$(x86_64-w64-mingw32-objdump -p "$WIN_DLL") || return $?
+            exports=$(x86_64-w64-mingw32-objdump -p "$out") || return $?
             local want
             for want in quiche_config_new quiche_conn_send quiche_conn_recv Java_com_ditchoom_socket_quic_JniQuicheApi_nConfigNew; do
-              grep -qw "$want" <<<"$exports" || { echo "quiche_jni.dll does not export $want"; return 1; }
+              grep -qw "$want" <<<"$exports" || { echo "$out does not export $want"; return 1; }
             done
           }
           if build_windows_jni > "$WIN_LOG" 2>&1; then
-            echo "Built Windows x64: $WIN_DLL ($(du -h "$WIN_DLL" | cut -f1))"
+            echo "Built Windows x64: $WIN_DLL ($(du -h "$WIN_DLL" | cut -f1)), test variant $WIN_TEST_DLL ($(du -h "$WIN_TEST_DLL" | cut -f1))"
           else
             win_rc=$?
-            rm -f "$WIN_DLL"   # never ship a half-linked DLL
+            rm -f "$WIN_DLL" "$WIN_TEST_DLL"   # never ship a half-linked DLL
             echo "::error title=natives: windows-x64 quiche_jni.dll FAILED (exit $win_rc)::the MinGW cross-build is REQUIRED (#515); the natives job stops here so no incomplete artifact ships (#461). Without this DLL review.yaml's build-windows cannot run :socket-quic-quiche:jvmTest at all. Its output follows; the full transcript is ci-windows-x64-jni.log in the quiche-build-logs-linux artifact."
             tail -n 20 "$WIN_LOG" | sed 's/^/::error::/'
             exit "$win_rc"
@@ -668,10 +686,9 @@ jobs:
           retention-days: 1
           if-no-files-found: ignore
 
-      # The Windows x64 JNI shim is cross-compiled above (MinGW) but the
-      # conformance suite runs on a separate windows-latest job (review.yaml's
-      # build-windows). Hand the DLL across via this artifact so that job can
-      # stage it and run :socket-quic-quiche:jvmTest. `if-no-files-found: ignore` is NOT a tolerance
+      # The published Windows x64 JNI shim (MinGW, above; no abort reporter), which validate-artifacts.yaml
+      # injects into the socket-quic-quiche jvm jar. The Windows test lanes take the test variant below
+      # instead. `if-no-files-found: ignore` is NOT a tolerance
       # for a missing DLL any more (#515 made the cross-build required and the assertion step above
       # gates on it): this step is `if: always()`, so it also runs after a failure, and `ignore` is
       # only what keeps a genuinely-failed run from adding a second, derivative red on top of the
@@ -682,6 +699,18 @@ jobs:
         with:
           name: quiche-windows-natives
           path: socket-quic-quiche/libs/quiche/windows-x64/lib/quiche_jni.dll
+          retention-days: 1
+          if-no-files-found: ignore
+
+      # The same DLL built with -DQJ_ABORT_REPORTER, for the Windows test lanes only (review.yaml's
+      # build-windows, quic-interop-native.yaml's windows-x64). Never packaged; see the Windows build above.
+      # `ignore` for the same reason as the step above.
+      - name: Upload quiche Windows native lib (test variant, with the abort reporter)
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: quiche-windows-test-natives
+          path: socket-quic-quiche/build/windows-test-natives/quiche_jni.dll
           retention-days: 1
           if-no-files-found: ignore
 

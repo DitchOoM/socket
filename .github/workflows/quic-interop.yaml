@@ -86,7 +86,7 @@ jobs:
                     | [.created_at, .workflow_run.id] | @tsv" | sort -r | head -1 | cut -f2
           }
           found=()
-          for pair in run-id:quiche-linux-natives-full apple-run-id:quiche-apple-natives windows-run-id:quiche-windows-natives; do
+          for pair in run-id:quiche-linux-natives-full apple-run-id:quiche-apple-natives windows-run-id:quiche-windows-test-natives; do
             rid=$(newest "${pair#*:}")
             [ -n "$rid" ] && found+=("${pair%%:*}=$rid")
           done
