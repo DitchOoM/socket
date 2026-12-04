@@ -31,8 +31,9 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * Value placement in send queues, over a real loopback QUIC connection on the JVM. Skipped unless the environment
- * names it: `A6_BENCH=placement` or `A6_BENCH=all`. `A6_ROUNDS` sets the measured rounds per
- * case (default 9), `A6_WARMUP` the discarded ones (default 2), `A6_SCALE` the sends per round (default 1.0).
+ * names it: `A6_BENCH=placement` or `A6_BENCH=all`. `A6_ROUNDS` sets the measured rounds per case (default 9),
+ * `A6_WARMUP` the discarded ones (default 2), `A6_SCALE` the sends per round (default 1.0), `A6_ONLY` a part of the case
+ * names to run.
  *
  * Each round runs on a stream of its own. A round times the caller's send loop (ns per send), counts what the caller's thread and
  * the client's loop thread allocated over it (B per send), and times until the server read the stream's FIN (MiB/s). The
@@ -48,7 +49,8 @@ class A6SendBench {
     @Test
     fun placement() {
         if (!wanted("placement")) return
-        bench("placement", placementCases())
+        val only = System.getenv("A6_ONLY")
+        bench("placement", placementCases().filter { only == null || it.name.contains(only) })
     }
 
     private fun wanted(which: String): Boolean = System.getenv("A6_BENCH").let { it == which || it == "all" }
@@ -129,6 +131,7 @@ class A6SendBench {
                         val (send, _) = client.openStream().getOrElse { fail("no stream was opened: $it") }
                         val loopBefore = loopAllocated()
                         val callerBefore = threads.getThreadAllocatedBytes(self)
+                        val waitsBefore = case.sender.waits
                         val start = System.nanoTime()
                         case.sender.sendAll(send, case.sends)
                         val sent = System.nanoTime()
@@ -152,6 +155,7 @@ class A6SendBench {
                                 Sample(
                                     nsPerSend = (sent - start).toDouble() / case.sends,
                                     callerBytes = (callerAfter - callerBefore).toDouble() / case.sends,
+                                    waits = (case.sender.waits - waitsBefore).toDouble() / case.sends,
                                     loopBytes = (loopAfter - loopBefore).toDouble() / case.sends,
                                     mibPerSecond = expected.bytes / MIB / ((done - start) / 1e9),
                                 )
@@ -160,9 +164,10 @@ class A6SendBench {
                 }
                 say("[a6] ${case.name}: ${case.sends} sends/round, ${expected.bytes / case.sends} B/send on the wire")
                 say(
-                    "[a6]   ns/send %s | caller B/send %s | loop B/send %s | MiB/s %s".format(
+                    "[a6]   ns/send %s | caller B/send %s | waits/send %s | loop B/send %s | MiB/s %s".format(
                         spread(samples.map { it.nsPerSend }),
                         spread(samples.map { it.callerBytes }),
+                        spread(samples.map { it.waits }),
                         spread(samples.map { it.loopBytes }),
                         spread(samples.map { it.mibPerSecond }),
                     ),
@@ -206,6 +211,9 @@ class A6SendBench {
     ) : Sender {
         private val all = values.toTypedArray()
 
+        /** The times a send found the queue full and waited for room, over every round. */
+        var waits = 0L
+
         override suspend fun sendAll(
             send: QuicSendStream,
             count: Int,
@@ -214,7 +222,10 @@ class A6SendBench {
             while (i < count) {
                 when (val sent = send.trySend(all[i % all.size], encoder)) {
                     StreamSend.Sent -> i++
-                    is StreamSend.NotSent.WindowFull -> sent.awaitRoom()
+                    is StreamSend.NotSent.WindowFull -> {
+                        waits++
+                        sent.awaitRoom()
+                    }
                     else -> fail("not sent: $sent")
                 }
             }
@@ -276,12 +287,13 @@ class A6SendBench {
     private class Case(
         val name: String,
         val sends: Int,
-        val sender: Sender,
+        val sender: ValuesSender,
     )
 
     private class Sample(
         val nsPerSend: Double,
         val callerBytes: Double,
+        val waits: Double,
         val loopBytes: Double,
         val mibPerSecond: Double,
     )
