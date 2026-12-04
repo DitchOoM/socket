@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+#
+# Tests for scripts/prepush.sh's failed-test listing: JUnit XML newer than the lane's start marker,
+# gtest-style K/N "[  FAILED  ]" lines, and nothing from result files older than the marker.
+set -uo pipefail
+
+here="$(cd "$(dirname "$0")" && pwd)"
+script="$here/../../../scripts/prepush.sh"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+pass=0
+fail=0
+
+check() { # <name> <condition-status>
+  if [ "$2" -eq 0 ]; then echo "ok: $1"; pass=$((pass + 1)); else echo "FAIL: $1"; echo "$OUT"; fail=$((fail + 1)); fi
+}
+
+results="$tmp/wt/mod/build/test-results/jvmTest"
+mkdir -p "$results"
+cat > "$results/TEST-old.xml" <<'XML'
+<testsuite name="a.Old" tests="1" failures="1"><testcase classname="a.Old" name="stale"><failure message="x"/></testcase></testsuite>
+XML
+touch -t 202001010000 "$results/TEST-old.xml"
+touch -t 202101010000 "$tmp/marker"
+cat > "$results/TEST-new.xml" <<'XML'
+<testsuite name="a.New" tests="3" failures="1" errors="1">
+  <testcase classname="a.New" name="passes"/>
+  <testcase classname="a.New" name="fails"><failure message="boom">trace</failure></testcase>
+  <testcase classname="a.New" name="errs"><error message="npe"/></testcase>
+</testsuite>
+XML
+printf '%s\n' '[ RUN      ] b.Kn.ok' '[       OK ] b.Kn.ok (1 ms)' '[  FAILED  ] b.Kn.broken (12 ms)' '[  FAILED  ] 1 tests, listed below:' > "$tmp/lane.log"
+
+OUT=$(bash "$script" failed-tests "$tmp/wt" "$tmp/marker" "$tmp/lane.log")
+[ "$OUT" = "$(printf '%s\n' a.New.errs a.New.fails b.Kn.broken)" ]; check "failures and errors from new XML and the kexe log, sorted" $?
+
+OUT=$(bash "$script" failed-tests "$tmp/wt" "$tmp/marker")
+! grep -q stale <<<"$OUT"; check "a result file older than the lane's start is not this run's" $?
+
+: > "$results/TEST-new.xml"
+OUT=$(bash "$script" failed-tests "$tmp/wt" "$tmp/marker")
+grep -q 'unparseable result XML' <<<"$OUT"; check "a truncated result file is reported, not skipped" $?
+
+bash "$script" --lanes nope HEAD >/dev/null 2>&1; [ $? -eq 2 ]; check "an unknown lane is a usage error" $?
+
+echo "$pass passed, $fail failed"
+[ "$fail" -eq 0 ]

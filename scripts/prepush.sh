@@ -1,0 +1,531 @@
+#!/usr/bin/env bash
+# Pre-push gate: CI's lanes for one commit, run on this Mac and on a private Linux box over ssh, so
+# CI mostly confirms instead of discovering. Nothing is pushed to GitHub.
+#
+#   PREPUSH_HOST=<ssh alias> scripts/prepush.sh [--rc] [--lanes a,b,...] [--ignore-load] <git-ref>
+#
+# Without --rc: the cheap fail-fast checks only (seven-defaults and isolation checkers, every
+# .github/scripts test, ktlintCheck), on the Linux box. With --rc (release candidates): the cheap
+# checks, then every lane below in parallel on both machines. --lanes picks lanes explicitly.
+#
+# PREPUSH_HOST is an ~/.ssh/config alias (never written into this file). PREPUSH_REMOTE_DIR (default
+# "prepush", under the remote home) and ~/git/socket-prepush (here) hold one persistent worktree per
+# lane, so build and cargo outputs stay warm across runs. Exit 0 only when every lane passed. On a red,
+# test reports, build/core-flight bundles and logs go to ~/git/socket-ci-evidence/prepush-<short sha>/.
+#
+# Linux box (mirrors build-linux.yaml / android_integration.yaml):
+#   checks     checks-tests: JVM on JDK 25, lincheck, JS, Wasm, Android unit, linuxX64 K/N, ktlint
+#   jni ffm jdk17 jdk25-ffm   quiche-jvm legs        jdk21   jvm-jdk21
+#   android    the emulator lane on API 36 (x86_64, KVM)
+# This Mac (mirrors build-apple.yaml):
+#   mac-jni mac-ffm   jvm-tests legs      mac-kn   integration-macos-arm64 (every macosArm64 test.kexe)
+#   ios-sim           kn-tests "iOS simulator (quiche)"
+# Not covered: Windows, tvOS/watchOS simulators, API 29/35 emulators, quic-interop (needs root on the
+# Linux box: tshark from a PPA, `modprobe ip6table_filter`; its cleanup removes every container on the
+# docker host, which there runs other CI).
+set -euo pipefail
+[ "${BASH_VERSINFO[0]}" -ge 4 ] || { echo "prepush: needs bash >= 4" >&2; exit 2; }
+
+LINUX_LANES="checks jni ffm jdk17 jdk25-ffm jdk21 android"
+MAC_LANES="mac-jni mac-ffm mac-kn ios-sim"
+RC_LANES="checks,jni,ffm,jdk17,android,mac-jni,mac-ffm,mac-kn,ios-sim"
+STALL_SECONDS=900 # build-linux.yaml's hang watchdog: 15 min of total log silence is a hang
+ANDROID_API=36
+
+die() { echo "prepush: $*" >&2; exit 2; }
+mtime() { stat -c %Y "$1" 2>/dev/null || stat -f %m "$1"; }
+
+# Failed tests in a lane: JUnit XML under <root> newer than <marker>, plus gtest-style
+# "[  FAILED  ] Class.method" lines of a K/N test.kexe in <log>. One name per line.
+failed_tests() {
+  local root="$1" marker="$2" log="${3:-}"
+  {
+    find "$root" -path '*/build/test-results/*' -name 'TEST-*.xml' -newer "$marker" -print0 2>/dev/null |
+      xargs -0 python3 -c '
+import sys, xml.etree.ElementTree as ET
+for path in sys.argv[1:]:
+    try:
+        root = ET.parse(path).getroot()
+    except ET.ParseError:
+        print(path + ": unparseable result XML")
+        continue
+    for case in root.iter("testcase"):
+        if case.find("failure") is not None or case.find("error") is not None:
+            print(case.get("classname") + "." + case.get("name"))
+'
+    [ -z "$log" ] || sed -n -E 's/^\[  FAILED  \] ([^ ]+\.[^ ]+).*/\1/p' "$log" 2>/dev/null
+  } | sort -u
+}
+
+# ── lanes: Gradle arguments copied from the CI workflow named beside each ────────────────────────
+lane_command() {
+  case "$1" in
+    checks) # build-linux.yaml checks-tests "Run checks and tests" (-PquicEchoAllArches dropped: one arch here)
+      echo "./gradlew :jvmTest :lincheckTest :jsTest :wasmJsNodeTest :linuxX64Test :testDebugUnitTest :ktlintCheck" \
+        ":network-monitor:jvmTest :network-monitor:jsNodeTest :network-monitor:wasmJsNodeTest :network-monitor:testDebugUnitTest :network-monitor:linuxX64Test :network-monitor:ktlintCheck" \
+        ":network-monitor:netnsJvmProbeClasspath" \
+        ":socket-quic:jvmTest :socket-quic:testDebugUnitTest :socket-quic:jsNodeTest :socket-quic:wasmJsNodeTest :socket-quic:linuxX64Test" \
+        ":socket-quic-quiche:jvmProcessResources :socket-quic-quiche:lincheckTest" \
+        ":socket-quic-quiche:testDebugUnitTest --tests com.ditchoom.socket.quic.core.edge.StubAndroidJarTests" \
+        ":socket-quic-default:jsNodeTest :socket-quic-default:wasmJsNodeTest" \
+        ":socket-quic:ktlintCheck :socket-quic-quiche:ktlintCheck :socket-quic-default:ktlintCheck" \
+        ":socket-trace:jvmTest :socket-trace:testDebugUnitTest :socket-trace:jsNodeTest :socket-trace:wasmJsNodeTest :socket-trace:linuxX64Test :socket-trace:ktlintCheck" \
+        ":socket-testkit:jvmTest :socket-testkit:lincheckTest :socket-testkit:testDebugUnitTest :socket-testkit:jsNodeTest :socket-testkit:wasmJsNodeTest :socket-testkit:linuxX64Test :socket-testkit:ktlintCheck" \
+        ":socket-testsuite:jvmTest :socket-testsuite:mainThreadSafetyTest :socket-testsuite:testDebugUnitTest :socket-testsuite:linuxX64Test :socket-testsuite:ktlintCheck" \
+        ":socket-http3:jvmTest :socket-http3:jsNodeTest :socket-http3:wasmJsNodeTest :socket-http3:linuxX64Test" \
+        ":socket-http3:testDebugUnitTest :socket-http3:ktlintCheck" \
+        ":socket-webtransport:jvmTest :socket-webtransport:testDebugUnitTest :socket-webtransport:jsNodeTest :socket-webtransport:wasmJsNodeTest :socket-webtransport:linuxX64Test :socket-webtransport:ktlintCheck" \
+        ":socket-udp:jvmTest :socket-udp:lincheckTest :socket-udp:testDebugUnitTest :socket-udp:jsNodeTest :socket-udp:linuxX64Test :socket-udp:ktlintCheck" \
+        "-PjvmTestLauncher=25 --no-configuration-cache" ;;
+    jni) echo "./gradlew :socket-quic-quiche:jvmTest -PlinuxTargets=false --continue --no-configuration-cache" ;;
+    ffm) echo "./gradlew :socket-quic-quiche:jvmTest -PquicheJvmBackend=ffm -PlinuxTargets=false --continue --no-configuration-cache" ;;
+    jdk17) echo "./gradlew :socket-quic-quiche:jvmTest -PjvmTestLauncher=17 -PlinuxTargets=false --continue --no-configuration-cache" ;;
+    jdk25-ffm) echo "./gradlew :socket-quic-quiche:jvmTest -PquicheJvmBackend=ffm -PjvmTestLauncher=25 -PlinuxTargets=false --continue --no-configuration-cache" ;;
+    jdk21) # build-linux.yaml jvm-jdk21
+      echo "./gradlew :jvmTest :network-monitor:jvmTest :socket-quic:jvmTest :socket-trace:jvmTest :socket-testkit:jvmTest" \
+        ":socket-testsuite:jvmTest :socket-http3:jvmTest :socket-webtransport:jvmTest :socket-udp:jvmTest" \
+        "-PjvmTestLauncher=21 -PlinuxTargets=false --continue --no-configuration-cache" ;;
+    android) echo "bash \"\$PREPUSH_SELF\" android-lane" ;;
+    mac-jni) echo "./gradlew :socket-quic-quiche:jvmTest -PappleTargets=false --continue --no-configuration-cache" ;;
+    mac-ffm) echo "./gradlew :socket-quic-quiche:jvmTest -PquicheJvmBackend=ffm -PappleTargets=false --continue --no-configuration-cache" ;;
+    mac-kn) echo "bash \"\$PREPUSH_SELF\" mac-kn-lane" ;;
+    ios-sim) echo "bash \"\$PREPUSH_SELF\" ios-sim-lane" ;;
+  esac
+}
+
+# Job-level env of each lane's CI job (the workflow-level env is exported once, per machine).
+lane_env() {
+  case "$1" in
+    jni) echo "QUIC_MIGRATION_REQUIRE_RUN=1 QUIC_TEST_TRACE_RING=1" ;;
+    ffm|jdk17|jdk25-ffm) echo "QUIC_MIGRATION_REQUIRE_RUN=1 QUIC_TEST_TRACE_RING=0" ;;
+    mac-jni|mac-ffm) echo "QUIC_MIGRATION_REQUIRE_RUN=1 SOCKET_REQUIRE_ALL_TESTS=1 $LOOPBACK_ALIAS_ENV" ;;
+    mac-kn) echo "QUIC_TEST_TRACE_RING=1" ;;
+    *) echo "" ;;
+  esac
+}
+
+# Cores per lane: CI gives each job a 4-vCPU runner; checks gets more, being the longest CI job.
+lane_workers() { case "$1" in checks|mac-kn) echo 8 ;; ios-sim) echo 1 ;; *) echo 3 ;; esac; }
+
+# ── the lane engine (both machines) ──────────────────────────────────────────────────────────────
+# run_lanes <root> <out> <lanes...>: each lane runs `lane_command` in <root>/wt/<lane> in its own
+# process group; a lane silent for STALL_SECONDS is dumped and stopped. Appends to <out>/summary.tsv.
+run_lanes() {
+  local root="$1" out="$2" lane
+  shift 2
+  declare -A pid start done_
+  for lane in "$@"; do
+    touch "$out/$lane.start"
+    start[$lane]=$(date +%s)
+    # shellcheck disable=SC2046
+    python3 -c 'import os, sys; os.setsid(); os.execvp(sys.argv[1], sys.argv[1:])' \
+      bash -c "cd '$root/wt/$lane' && export $(lane_env "$lane") PREPUSH_LANE=$lane && $(lane_command "$lane") ${GRADLE_COMMON[*]@Q} --max-workers=$(lane_workers "$lane")" \
+      > "$out/$lane.log" 2>&1 < /dev/null &
+    pid[$lane]=$!
+    PGIDS+=("$!")
+    echo "started $lane"
+  done
+  local now idle running last_beat t0 status p
+  t0=$(date +%s); last_beat=$t0
+  while :; do
+    running=0
+    now=$(date +%s)
+    for lane in "$@"; do
+      [ -z "${done_[$lane]:-}" ] || continue
+      if ! kill -0 "${pid[$lane]}" 2>/dev/null; then
+        wait "${pid[$lane]}" && status=pass || status=fail
+        done_[$lane]=$status
+        finish_lane "$root" "$out" "$lane" "$status" "${start[$lane]}"
+        continue
+      fi
+      running=$((running + 1))
+      idle=$(( now - $(mtime "$out/$lane.log") ))
+      if [ "$idle" -ge "$STALL_SECONDS" ]; then
+        echo "STALL: $lane silent ${idle}s; dumping its JVMs and stopping it"
+        for p in $(pgrep -g "${pid[$lane]}" java 2>/dev/null); do jstack -l "$p" >> "$out/$lane.jstack.txt" 2>&1 || true; done
+        kill -TERM -- "-${pid[$lane]}" 2>/dev/null || true
+        sleep 10; kill -KILL -- "-${pid[$lane]}" 2>/dev/null || true
+        wait "${pid[$lane]}" 2>/dev/null || true
+        done_[$lane]=stalled
+        finish_lane "$root" "$out" "$lane" stalled "${start[$lane]}"
+      fi
+    done
+    [ "$running" -gt 0 ] || break
+    [ -z "${WATCH_PARENT:-}" ] || kill -0 "$WATCH_PARENT" 2>/dev/null || exit 3 # our ssh session is gone
+    if [ $((now - last_beat)) -ge 180 ]; then
+      last_beat=$now
+      echo "$(( (now - t0) / 60 )) min: still running$(for lane in "$@"; do [ -n "${done_[$lane]:-}" ] || printf ' %s' "$lane"; done)"
+    fi
+    sleep 15
+  done
+}
+
+finish_lane() { # <root> <out> <lane> <pass|fail|stalled> <start epoch>
+  local root="$1" out="$2" lane="$3" status="$4" secs=$(( $(date +%s) - $5 )) failed=""
+  if [ "$status" != pass ]; then
+    failed=$(failed_tests "$root/wt/$lane" "$out/$lane.start" "$out/$lane.log" | head -15 | paste -sd, -)
+    [ -n "$failed" ] || failed="no failed test recorded; $(grep -m1 -A2 -E '^\* What went wrong' "$out/$lane.log" | tail -1 | cut -c1-160)"
+    collect_lane "$root/wt/$lane" "$out" "$lane"
+  fi
+  printf '%s\t%s\t%d\t%s\n' "$lane" "$status" "$secs" "$failed" >> "$out/summary.tsv"
+  echo "finished $lane: $status in $((secs / 60)) min $((secs % 60)) s"
+}
+
+collect_lane() { # <worktree> <out> <lane>: reports, results, flight bundles, crash logs → <lane>.tar.gz
+  local wt="$1" out="$2" lane="$3" list
+  list=$(mktemp)
+  ( cd "$wt" && find . \( -path '*/build/test-results' -o -path '*/build/reports/tests' -o -path '*/build/reports/androidTests' \
+      -o -path '*/build/outputs/androidTest-results' -o -name core-flight -o -path '*/build/jvm-logs' -o -name emulator-diagnostics \
+      -o -name perfetto-ring \) -type d -prune -print 2>/dev/null
+    find . -maxdepth 3 -name 'hs_err_pid*.log' -print 2>/dev/null ) > "$list"
+  tar -czf "$out/$lane.tar.gz" -C "$wt" -T "$list" -C "$out" $(cd "$out" && ls "$lane".* 2>/dev/null | grep -v -E '\.(start|tar\.gz)$') 2>/dev/null || true
+  rm -f "$list"
+}
+
+kill_groups() {
+  local g
+  for g in "${PGIDS[@]:-}"; do [ -n "$g" ] && kill -TERM -- "-$g" 2>/dev/null || true; done
+  sleep 3
+  for g in "${PGIDS[@]:-}"; do [ -n "$g" ] && kill -KILL -- "-$g" 2>/dev/null || true; done
+}
+
+ensure_worktree() { # <repo git dir> <root> <name> <sha>
+  local wt="$2/wt/$3"
+  if [ ! -e "$wt/.git" ]; then
+    git -C "$1" worktree prune
+    git -C "$1" worktree add -q --detach --force "$wt" "$4"
+  else
+    git -C "$wt" checkout -q --force --detach "$4"
+    git -C "$wt" clean -ffdq # untracked only; ignored build outputs stay warm
+  fi
+}
+
+# ── Linux-box side ───────────────────────────────────────────────────────────────────────────────
+ensure_jdk() { # <feature> -> path of a private Zulu JDK (CI's primary distribution) trusting the harness root
+  local v="$1" dir="$R/jdks/$1"
+  if [ ! -x "$dir/bin/java" ]; then
+    local url
+    url=$(curl -fsSL "https://api.azul.com/metadata/v1/zulu/packages/?java_version=$v&os=linux&arch=x64&archive_type=tar.gz&java_package_type=jdk&javafx_bundled=false&crac_supported=false&release_status=ga&availability_types=CA&latest=true&page_size=1" |
+      python3 -c 'import json,sys; print(json.load(sys.stdin)[0]["download_url"])')
+    rm -rf "$dir.tmp" && mkdir -p "$dir.tmp"
+    curl -fsSL "$url" | tar -xz -C "$dir.tmp" --strip-components=1
+    mv "$dir.tmp" "$dir"
+  fi
+  "$dir/bin/keytool" -delete -alias harness-root -cacerts -storepass changeit >/dev/null 2>&1 || true
+  "$dir/bin/keytool" -importcert -trustcacerts -noprompt -alias harness-root -cacerts -storepass changeit \
+    -file "$R/certs/ca.crt" >/dev/null 2>&1
+  echo "$dir"
+}
+
+ensure_tools() { # what an ubuntu-24.04 runner has and this box lacks, unpacked privately (no root)
+  if [ ! -x "$R/tools/root/usr/bin/zip" ]; then
+    mkdir -p "$R/tools" && (cd "$R/tools" && apt-get download -q zip unzip >/dev/null && for d in *.deb; do dpkg -x "$d" root; done)
+  fi
+  export PATH="$R/tools/root/usr/bin:$PATH"
+}
+
+linux_side() { # <rdir> <sha> <tree> <phase: cheap|lanes> <lanes csv> <load policy>
+  local rdir="$1" sha="$2" tree="$3" phase="$4" lanes="${5//,/ }" load_policy="$6" lane
+  R="$HOME/$rdir"
+  local out="$R/out/$sha"
+  [ "$phase" = lanes ] || { rm -rf "$out"; }
+  mkdir -p "$out"
+  exec 9>"$R/lock"
+  flock -n 9 || die "another prepush run holds $R/lock"
+  PGIDS=()
+  WATCH_PARENT=$PPID
+  trap linux_cleanup EXIT INT TERM HUP PIPE
+
+  local load1 ncpu
+  read -r load1 _ < /proc/loadavg
+  ncpu=$(nproc)
+  echo "[linux] load $(cut -d' ' -f1-3 /proc/loadavg) on $ncpu cores; llama-server $(curl -fsS --max-time 2 localhost:8091/slots 2>/dev/null |
+    python3 -c 'import json,sys; print("busy" if any(s.get("is_processing") for s in json.load(sys.stdin)) else "idle")' 2>/dev/null || echo "not answering")"
+  if [ "$phase" = cheap ] && [ "$load_policy" = respect ] && [ "${load1%.*}" -ge $((ncpu / 2)) ]; then
+    die "load ${load1} >= $((ncpu / 2)) on the Linux box; re-run later or pass --ignore-load"
+  fi
+
+  export ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/Sdk}"
+  export PATH="$HOME/.cargo/bin:$PATH"
+  ensure_tools
+  local names="harness"
+  [ "$phase" = cheap ] || names+=" $lanes"
+  for lane in $names; do
+    ensure_worktree "$R/repo.git" "$R" "$lane" "$sha"
+    echo "sdk.dir=$ANDROID_HOME" > "$R/wt/$lane/local.properties"
+  done
+  [ "$(git -C "$R/wt/harness" rev-parse 'HEAD^{tree}')" = "$tree" ] || die "tree mismatch on the Linux box"
+  echo "[linux] testing $sha tree $tree"
+
+  if [ ! -f "$R/certs/.generated" ]; then # one persistent cert set, so every JDK trusts one harness root
+    bash "$R/wt/harness/test-harness/tls/gen-certs.sh" >/dev/null
+    rm -rf "$R/certs" && cp -rp "$R/wt/harness/test-harness/tls/certs" "$R/certs"
+  fi
+  for lane in $names; do
+    mkdir -p "$R/wt/$lane/test-harness/tls/certs"
+    cp -p "$R/certs/"* "$R/certs/.generated" "$R/wt/$lane/test-harness/tls/certs/"
+  done
+  SYSTEM_TRUST=trusted
+  if ! cmp -s "$R/certs/ca.crt" /usr/local/share/ca-certificates/harness-root.crt; then
+    SYSTEM_TRUST=untrusted
+    echo "[linux] WARNING: the system store does not trust the harness root, so K/N and Node TLS harness tests fail. Once, with the owner's key:"
+    echo "  ssh -A \$PREPUSH_HOST 'sudo cp ~/$rdir/certs/ca.crt /usr/local/share/ca-certificates/harness-root.crt && sudo update-ca-certificates'"
+  fi
+
+  export JAVA_HOME_17_X64 JAVA_HOME_21_X64 JAVA_HOME_25_X64
+  JAVA_HOME_17_X64=$(ensure_jdk 17); JAVA_HOME_21_X64=$(ensure_jdk 21); JAVA_HOME_25_X64=$(ensure_jdk 25)
+  export JAVA_HOME="$JAVA_HOME_21_X64" PATH="$JAVA_HOME_21_X64/bin:$PATH"
+  # build-linux.yaml workflow env + the jobs' common env. No CI=true: it would publish build scans.
+  export QUIC_TEST_TIME_SCALE=3 ORG_GRADLE_PROJECT_version=0.0.0-prepush ORG_GRADLE_PROJECT_quicCrashDiag=1 SOCKET_REQUIRE_ALL_TESTS=1
+  # Toolchains only from the private JDKs (they trust the harness root); the Kotlin compiler inside
+  # each lane's single-use Gradle process, so nothing outlives the run. -Xmx4g = a CI runner's default.
+  GRADLE_COMMON=(-Porg.gradle.java.installations.auto-detect=false -Porg.gradle.java.installations.auto-download=false
+    -Porg.gradle.java.installations.fromEnv=JAVA_HOME_17_X64,JAVA_HOME_21_X64,JAVA_HOME_25_X64
+    -Pkotlin.compiler.execution.strategy=in-process "-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=4g" --no-daemon --console=plain)
+  export PREPUSH_SELF="$R/prepush.sh" PREPUSH_ROOT="$R"
+
+  if [ "$phase" = cheap ]; then
+    linux_cheap "$out"
+    exit $?
+  fi
+
+  echo "[linux] harness up"
+  if [ -n "$(docker ps -q --filter label=com.docker.compose.project=test-harness)" ]; then
+    die "a socket harness (compose project test-harness) is already up on the Linux box; not ours to stop"
+  fi
+  if ! ( cd "$R/wt/harness" && ./gradlew harnessUp "${GRADLE_COMMON[@]}" --max-workers=12 &&
+         socket-http3/docker-interop/run-server.sh start && socket-http3/qpack-diff/run-qpack-diff.sh start ) > "$out/harness.log" 2>&1; then
+    HARNESS_UP=1
+    tail -30 "$out/harness.log"
+    printf 'harness\tfail\t0\tsee harness.log\n' >> "$out/summary.tsv"
+    exit 1
+  fi
+  HARNESS_UP=1
+  export HARNESS_DISABLED=true # lanes neither start nor tear down the shared harness: its ports are fixed
+  # shellcheck disable=SC2086
+  run_lanes "$R" "$out" $lanes
+  if [ "$SYSTEM_TRUST" = untrusted ]; then
+    sed -i -E 's/^checks\tfail\t([0-9]+)\t/checks\tfail\t\1\t[system store does not trust the harness root] /' "$out/summary.tsv"
+  fi
+  ! grep -qv $'\tpass\t' "$out/summary.tsv"
+}
+
+# review.yaml ci-scripts + checks-tests' seven-defaults step + ktlintCheck. Fails fast.
+linux_cheap() {
+  local out="$1" t0 rc=0
+  t0=$(date +%s)
+  echo "[linux] cheap checks"
+  (
+    cd "$R/wt/harness"
+    set -e
+    java scripts/CoreDefaultsCheck.java --selftest && java scripts/CoreDefaultsCheck.java --rules=all .
+    for c in EntryPointIsolationCheck DeletedFourXNamesCheck Http3CodecIsolationCheck; do
+      java "scripts/$c.java" --selftest && java "scripts/$c.java" .
+    done
+    mkdir -p "$out/script-tests"
+    # Every test in its own process, eight at a time; a red one's output is printed.
+    printf '%s\0' .github/scripts/tests/*.test.sh | xargs -0 -P 8 -I{} bash -c \
+      't="{}"; log="'"$out"'/script-tests/$(basename "$t").log"; bash "$t" > "$log" 2>&1 || { cat "$log"; echo "FAILED $t"; exit 1; }'
+    ./gradlew ktlintCheck -PlinuxTargets=false "${GRADLE_COMMON[@]}" --max-workers=12 -q
+  ) > "$out/cheap.log" 2>&1 || rc=$?
+  if [ "$rc" -ne 0 ]; then
+    grep -E '^FAILED|violation|^e: |Lint error|\.kt:[0-9]+:[0-9]+' "$out/cheap.log" | head -30 || tail -30 "$out/cheap.log"
+    printf 'cheap\tfail\t%d\t%s\n' $(( $(date +%s) - t0 )) "$(grep -m3 -E '^FAILED|violation' "$out/cheap.log" | paste -sd, - | cut -c1-200)" >> "$out/summary.tsv"
+    collect_lane "$R/wt/harness" "$out" cheap
+    return 1
+  fi
+  printf 'cheap\tpass\t%d\t\n' $(( $(date +%s) - t0 )) >> "$out/summary.tsv"
+}
+
+linux_cleanup() {
+  trap - EXIT INT TERM HUP PIPE
+  kill_groups
+  if [ -n "${HARNESS_UP:-}" ]; then
+    ( cd "$R/wt/harness" && socket-http3/docker-interop/run-server.sh stop; socket-http3/qpack-diff/run-qpack-diff.sh stop
+      cd test-harness && docker compose down -v ) > "$R/out/harness-down.log" 2>&1 || true
+  fi
+}
+
+# The android lane, inside its worktree: build this tree's x86_64 natives, boot a private API 36
+# emulator on a private adb server port, and run CI's emulator script against the shared harness.
+android_lane() {
+  local api="$ANDROID_API" sdk="$ANDROID_HOME" avd="prepush-api$ANDROID_API"
+  export ANDROID_AVD_HOME="$PREPUSH_ROOT/avd" ANDROID_ADB_SERVER_PORT=5617 ANDROID_SERIAL=emulator-5616
+  export ORG_GRADLE_PROJECT_linuxTargets=false ORG_GRADLE_PROJECT_quicheAndroidAbis=x86_64 ANDROID_LANE_INPUTS=caller
+  export PERFETTO_RING=1 ANDROID_EMULATOR_WAIT_TIME_BEFORE_KILL=1
+  export ANDROID_TESTS_STEP_DEADLINE=$(( $(date +%s) + 19 * 60 + 15 * 60 )) # CI's 19 min + the native build here
+  mkdir -p "$ANDROID_AVD_HOME"
+  "$sdk/cmdline-tools/latest/bin/sdkmanager" --list_installed 2>/dev/null | grep -q "system-images;android-$api;default;x86_64" ||
+    yes | "$sdk/cmdline-tools/latest/bin/sdkmanager" "system-images;android-$api;default;x86_64" > /dev/null
+  bash scripts/android-sdk-emulator.sh verify "$api"
+  [ -d "$ANDROID_AVD_HOME/$avd.avd" ] ||
+    echo no | "$sdk/cmdline-tools/latest/bin/avdmanager" create avd -n "$avd" -k "system-images;android-$api;default;x86_64" -d pixel_6 -c 4096M
+  ./gradlew :socket-quic-quiche:buildAndroidJniX86_64 "$@"
+  "$sdk/emulator/emulator" -avd "$avd" -port 5616 -no-snapshot-save -no-window -gpu swiftshader_indirect -writable-system \
+    -noaudio -no-boot-anim -camera-back none > emulator-console.log 2>&1 &
+  local emu=$! adb="$sdk/platform-tools/adb"
+  trap '"$adb" -s "$ANDROID_SERIAL" emu kill >/dev/null 2>&1; sleep 3; kill "$emu" 2>/dev/null; "$adb" kill-server' EXIT
+  "$adb" wait-for-device
+  local deadline=$(( $(date +%s) + 600 ))
+  until [ "$("$adb" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do
+    [ "$(date +%s)" -lt "$deadline" ] || { echo "emulator did not boot in 600 s"; return 1; }
+    sleep 5
+  done
+  for s in window_animation_scale transition_animation_scale animator_duration_scale; do "$adb" shell settings put global "$s" 0; done
+  PATH="$sdk/platform-tools:$PATH" bash scripts/android-emulator-tests.sh "$api"
+}
+
+# ── Mac side ─────────────────────────────────────────────────────────────────────────────────────
+mac_side() { # <root> <out> <sha> <lanes...>
+  local root="$1" out="$2" sha="$3" lane
+  shift 3
+  local repo
+  repo=$(git rev-parse --path-format=absolute --git-common-dir)
+  PGIDS=()
+  trap mac_cleanup EXIT INT TERM HUP
+  for lane in "$@"; do ensure_worktree "$repo" "$root" "$lane" "$sha"; done
+  JAVA_HOME=$(find "$HOME/.gradle/jdks" -maxdepth 4 -type d -path '*adoptium-21*' -name Home | sort | tail -1)
+  [ -n "$JAVA_HOME" ] || die "no Temurin 21 under ~/.gradle/jdks for the Gradle launcher"
+  export JAVA_HOME PATH="$(dirname "$(rustup which cargo 2>/dev/null || echo /nonexistent/cargo)"):$JAVA_HOME/bin:$PATH"
+  # build-apple.yaml workflow env.
+  export QUIC_TEST_TIME_SCALE=3 HARNESS_DISABLED=true ORG_GRADLE_PROJECT_version=0.0.0-prepush
+  # jvm-tests provisions 127.0.0.2 with sudo; without it the alias-bound tests self-skip, which
+  # SOCKET_REQUIRE_ALL_TESTS then reports. Provision once: sudo ifconfig lo0 alias 127.0.0.2 up
+  if python3 -c 'import socket; socket.socket(socket.AF_INET, socket.SOCK_DGRAM).bind(("127.0.0.2", 0))' 2>/dev/null; then
+    LOOPBACK_ALIAS_ENV="QUIC_LOOPBACK_ALIAS_PROVISIONED=1"
+  else
+    LOOPBACK_ALIAS_ENV=""
+    echo "[mac] 127.0.0.2 is not bindable here (CI provisions it with sudo); the lanes that need it will say so"
+  fi
+  GRADLE_COMMON=(-Pkotlin.compiler.execution.strategy=in-process "-Dorg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=4g" --no-daemon --console=plain)
+  export PREPUSH_SELF="$root/prepush.sh" PREPUSH_ROOT="$root"
+  cp "$0" "$PREPUSH_SELF"
+  run_lanes "$root" "$out" "$@"
+}
+
+mac_cleanup() {
+  trap - EXIT INT TERM HUP
+  kill_groups
+  if [ -n "${PREPUSH_BOOTED_SIM:-}" ]; then xcrun simctl shutdown "$PREPUSH_BOOTED_SIM" 2>/dev/null || true; fi
+}
+
+# build-apple.yaml link (linkDebugTestMacosArm64) + integration-macos-arm64: every test.kexe in turn.
+mac_kn_lane() {
+  ./gradlew linkDebugTestMacosArm64 --no-configuration-cache "$@"
+  local found bin rc=0 status
+  found=$(find . -path '*/macosArm64/debugTest/test.kexe' -type f)
+  [ -n "$found" ] || { echo "no macosArm64 test.kexe was linked"; return 1; }
+  while IFS= read -r bin; do
+    echo "==================== $bin ===================="
+    "$bin" 2>&1 && status=0 || status=$?
+    [ "$status" -eq 0 ] || rc=1
+  done <<< "$found"
+  return $rc
+}
+
+# kn-tests "iOS simulator (quiche)": link, boot an available iPhone simulator, run with one worker.
+ios_sim_lane() {
+  ./gradlew :socket-quic-quiche:linkDebugTestIosSimulatorArm64 "$@"
+  local udid
+  udid=$(xcrun simctl list devices available -j | python3 -c '
+import json, sys
+devs = [d for k, v in json.load(sys.stdin)["devices"].items() if "iOS" in k for d in v if d["name"].startswith("iPhone")]
+print(devs[-1]["udid"] if devs else "")')
+  [ -n "$udid" ] || { echo "no available iPhone simulator"; return 1; }
+  if xcrun simctl list devices | grep -q "$udid) (Booted)"; then
+    echo "simulator $udid already booted; using it"
+  else
+    xcrun simctl boot "$udid"
+    trap 'xcrun simctl shutdown '"$udid"' 2>/dev/null || true' EXIT
+  fi
+  xcrun simctl bootstatus "$udid" -b > /dev/null
+  IOS_SIMULATOR_BOOTED_UDID="$udid" ./gradlew :socket-quic-quiche:iosSimulatorArm64Test "$@" --continue
+}
+
+# ── entry point (this Mac) ───────────────────────────────────────────────────────────────────────
+main() {
+  local lanes="" ref="" load_policy=respect
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --rc) lanes="$RC_LANES"; shift ;;
+      --lanes) lanes="$2"; shift 2 ;;
+      --ignore-load) load_policy=ignore; shift ;;
+      -h|--help) sed -n '2,26p' "$0"; exit 0 ;;
+      -*) die "unknown option $1" ;;
+      *) [ -z "$ref" ] || die "one ref only"; ref="$1"; shift ;;
+    esac
+  done
+  [ -n "$ref" ] || die "usage: PREPUSH_HOST=<ssh alias> $0 [--rc] [--lanes a,b] [--ignore-load] <git-ref>"
+  local linux=() mac=() lane
+  for lane in ${lanes//,/ }; do
+    if [[ " $LINUX_LANES " == *" $lane "* ]]; then linux+=("$lane")
+    elif [[ " $MAC_LANES " == *" $lane "* ]]; then mac+=("$lane")
+    else die "unknown lane '$lane' (Linux: $LINUX_LANES; Mac: $MAC_LANES)"; fi
+  done
+  [ -n "${PREPUSH_HOST:-}" ] || die "set PREPUSH_HOST to the ssh alias of the Linux box"
+
+  local host="$PREPUSH_HOST" rdir="${PREPUSH_REMOTE_DIR:-prepush}" sha tree short evid start rc=0
+  sha=$(git rev-parse --verify "$ref^{commit}") || die "not a commit: $ref"
+  tree=$(git rev-parse "$sha^{tree}")
+  short=${sha:0:9}
+  evid="$HOME/git/socket-ci-evidence/prepush-$short"
+  start=$(date +%s)
+  rm -rf "$evid" && mkdir -p "$evid/mac"
+  local ssh_opts=(-o BatchMode=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=4 -o RemoteCommand=none -o RequestTTY=no)
+  echo "prepush $sha (tree $tree); Linux: ${linux[*]:-cheap only}; Mac: ${mac[*]:-none}"
+  ssh "${ssh_opts[@]}" "$host" true 2> "$evid/ssh.err" ||
+    die "ssh $host failed without prompting (BatchMode): $(cat "$evid/ssh.err") — a security-key touch may be needed; open a ControlMaster first"
+  ssh "${ssh_opts[@]}" "$host" "mkdir -p $rdir && { [ -d $rdir/repo.git ] || git init -q --bare $rdir/repo.git; } && cat > $rdir/prepush.sh" < "$0"
+  git push -q --no-verify "$host:$rdir/repo.git" "+$sha:refs/prepush/head"
+
+  remote() { ssh "${ssh_opts[@]}" "$host" "bash $rdir/prepush.sh linux-side $rdir $sha $tree $*" < /dev/null; }
+  remote cheap - "$load_policy" 2>&1 | tee "$evid/cheap.log" || rc=1
+
+  if [ "$rc" -eq 0 ] && [ $(( ${#linux[@]} + ${#mac[@]} )) -gt 0 ]; then
+    local lpid="" mpid=""
+    if [ ${#linux[@]} -gt 0 ]; then
+      ( IFS=,; remote lanes "${linux[*]}" "$load_policy" ) > "$evid/linux.log" 2>&1 & lpid=$!
+    fi
+    if [ ${#mac[@]} -gt 0 ]; then
+      ( mac_side "$HOME/git/socket-prepush" "$evid/mac" "$sha" "${mac[@]}" ) > "$evid/mac.log" 2>&1 & mpid=$!
+    fi
+    trap '[ -n "$lpid" ] && kill "$lpid" 2>/dev/null; [ -n "$mpid" ] && kill "$mpid" 2>/dev/null; exit 130' INT TERM
+    tail -n +1 -F "$evid/linux.log" "$evid/mac.log" 2>/dev/null & local tpid=$!
+    [ -z "$lpid" ] || wait "$lpid" || rc=1
+    [ -z "$mpid" ] || wait "$mpid" || rc=1
+    kill "$tpid" 2>/dev/null || true
+  fi
+
+  # The Linux side's summary and red-lane bundles come back here; the Mac side wrote to $evid/mac.
+  ssh "${ssh_opts[@]}" "$host" "tar -C $rdir/out/$sha -cf - ." 2>/dev/null | tar -C "$evid" -xf - 2>/dev/null || true
+  cat "$evid/mac/summary.tsv" >> "$evid/summary.tsv" 2>/dev/null || true
+  local tgz
+  for tgz in "$evid"/*.tar.gz "$evid"/mac/*.tar.gz; do
+    [ -e "$tgz" ] || continue
+    mkdir -p "${tgz%.tar.gz}" && tar -C "${tgz%.tar.gz}" -xzf "$tgz" && rm -f "$tgz"
+  done
+
+  local wall=$(( $(date +%s) - start )) name result secs failed
+  echo
+  echo "════ prepush $short: $((wall / 60)) min $((wall % 60)) s wall ════"
+  if [ -s "$evid/summary.tsv" ]; then
+    while IFS=$'\t' read -r name result secs failed; do
+      printf '%-10s %-8s %5d s  %s\n' "$name" "$result" "$secs" "$failed"
+    done < "$evid/summary.tsv"
+    ! grep -qv $'\tpass\t' "$evid/summary.tsv" || rc=1
+  else
+    echo "no summary came back; see $evid"
+    rc=1
+  fi
+  if [ "$rc" -eq 0 ]; then rm -rf "$evid"; else echo "evidence: $evid"; fi
+  exit "$rc"
+}
+
+case "${1:-}" in
+  linux-side) shift; linux_side "$@" ;;
+  android-lane) shift; android_lane "$@" ;;
+  mac-kn-lane) shift; mac_kn_lane "$@" ;;
+  ios-sim-lane) shift; ios_sim_lane "$@" ;;
+  failed-tests) shift; failed_tests "$@" ;;
+  *) main "$@" ;;
+esac
