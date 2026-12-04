@@ -8,6 +8,9 @@
 #      entry pairs this run's checkout with another commit's JNI shim.
 #   3. Every step using one key family names the same path list: the list is part of the cache version, so a
 #      writer whose list differs (native-deps-freshness once added ios-x64) writes entries no reader can restore.
+#   4. A workflow a `ci/**` push runs (review.yaml and what it calls) and every composite action saves a cache
+#      only from an explicit save step whose `if` excludes ci/** pushes (or limits it to pull requests or main),
+#      never from actions/cache's implicit post-job save.
 # Usage: quiche-native-caches.test.sh [repo root]   (a fixture tree in the self-tests below)
 set -euo pipefail
 
@@ -22,6 +25,7 @@ root = sys.argv[1]
 LIB = re.compile(r'^quiche-(apple|linux-x64|linux-arm64|sim-[a-z0-9-]+?|cargo-target)-v\d+-')
 SHIMS = re.compile(r'^quiche-(apple|linux-x64|linux-arm64|sim-[a-z0-9-]+?)-v\d+-')
 ANDROID = re.compile(r'^quiche-android-')
+GUARDS = ("refs/heads/ci/", "github.event_name == 'pull_request'", "github.ref == 'refs/heads/main'")
 
 def steps(lines):
     """(dash indent, start, end) of every `- ` item; a step's block ends at the next line at or left of its dash."""
@@ -69,8 +73,21 @@ def files():
                 if n.endswith(('.yaml', '.yml')):
                     yield os.path.join(base, n)
 
+# Workflows a ci/** push runs: review.yaml and what it calls, transitively.
+def reachable():
+    seen, todo = set(), ['review.yaml']
+    while todo:
+        name = todo.pop()
+        p = os.path.join(root, '.github/workflows', name)
+        if name in seen or not os.path.exists(p):
+            continue
+        seen.add(name)
+        todo += re.findall(r'uses:\s*\./\.github/workflows/([\w.-]+)', open(p).read())
+    return {os.path.join(root, '.github/workflows', n) for n in seen}
+
 bad = []
 paths_by_family = {}
+ci_files = reachable()
 for path in files():
     rel = os.path.relpath(path, root)
     lines = open(path).read().split('\n')
@@ -81,7 +98,9 @@ for path in files():
         if not uses.startswith('actions/cache'):
             continue
         key = field(block, 'key')
+        cond = field(block, 'if')
         restores = uses.startswith('actions/cache@') or uses.startswith('actions/cache/restore@')
+        saves = uses.startswith('actions/cache@') or uses.startswith('actions/cache/save@')
         where = f'{rel}:{start + 1}'
         if LIB.match(key) and 'outputs.lib-digest' not in key:
             bad.append(f'{where}: {key.split("$")[0]} must key on quiche-native-key\'s lib-digest')
@@ -100,6 +119,12 @@ for path in files():
                 for p in field(block, 'path').split('\n'):
                     if p and p not in run.split():
                         bad.append(f'{where}: the scrub step does not name the restored directory {p}')
+        in_ci = path in ci_files or '/.github/actions/' in path
+        if in_ci and saves:
+            if uses.startswith('actions/cache@'):
+                bad.append(f'{where}: actions/cache saves at post-job on a ci/** push too; use cache/restore + a guarded cache/save')
+            elif not any(g in cond for g in GUARDS):
+                bad.append(f'{where}: this save runs on a ci/** push; guard it with !startsWith(github.ref, \'refs/heads/ci/\')')
 
 for fam, uses in sorted(paths_by_family.items()):
     if len({u[0] for u in uses}) > 1:
@@ -168,6 +193,8 @@ passes "a restore, scrub and guarded save pass" "$good"
 catches "a libquiche key on the full digest is caught" "${good//lib-digest/digest}" "must key on quiche-native-key's lib-digest"
 catches "a restore without the scrub is caught" "${good//quiche-cache-scrub-shims.sh/true}" "must run quiche-cache-scrub-shims.sh"
 catches "a scrub that misses a restored directory is caught" "${good//shims.sh socket-quic-quiche\/libs\/quiche\/linux-x64/shims.sh elsewhere}" "does not name the restored directory"
+catches "an unguarded save is caught" "${good//&& !startsWith(github.ref, \'refs\/heads\/ci\/\')/}" "guard it with"
+catches "a read-write actions/cache is caught" "${good//actions\/cache\/restore@v6/actions/cache@v6}" "use cache/restore + a guarded cache/save"
 catches "two path lists for one key family are caught" "$good
       - name: Restore quiche Linux x64 again
         uses: actions/cache/restore@v6

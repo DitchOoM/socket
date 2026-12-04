@@ -217,14 +217,19 @@ jobs:
           path: ~/.gradle/wrapper
           key: gradle-wrapper-linux-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties') }}
 
-      - name: Cache liburing x64
-        uses: actions/cache@v6
+      # Every cache this job writes is restored here and saved by an explicit step after the build, and
+      # never from a `ci/**` push: those branches exist to run CI, so what they would save is a duplicate
+      # entry in a ref scope nothing else reads (.github/scripts/tests/quiche-native-caches.test.sh).
+      - name: Restore liburing x64
+        id: restore_liburing_x64
+        uses: actions/cache/restore@v6
         with:
           path: libs/liburing/linux-x64
           key: liburing-linux-x64-v1-${{ hashFiles('gradle/libs.versions.toml') }}
 
-      - name: Cache liburing ARM64
-        uses: actions/cache@v6
+      - name: Restore liburing ARM64
+        id: restore_liburing_arm64
+        uses: actions/cache/restore@v6
         with:
           path: libs/liburing/linux-arm64
           key: liburing-linux-arm64-v1-${{ hashFiles('gradle/libs.versions.toml') }}
@@ -322,8 +327,9 @@ jobs:
           key: quiche-cargo-target-v5-${{ steps.qkey.outputs.lib-digest }}
           restore-keys: quiche-cargo-target-v5-
 
-      - name: Cache Cargo registry
-        uses: actions/cache@v6
+      - name: Restore Cargo registry
+        id: restore_cargo_registry
+        uses: actions/cache/restore@v6
         with:
           path: |
             ~/.cargo/registry
@@ -599,6 +605,29 @@ jobs:
         with:
           path: socket-quic-quiche/libs/quiche/linux-arm64
           key: quiche-linux-arm64-v10-${{ steps.qkey.outputs.lib-digest }}
+
+      - name: Save liburing x64
+        if: ${{ steps.restore_liburing_x64.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/heads/ci/') }}
+        uses: actions/cache/save@v6
+        with:
+          path: libs/liburing/linux-x64
+          key: liburing-linux-x64-v1-${{ hashFiles('gradle/libs.versions.toml') }}
+
+      - name: Save liburing ARM64
+        if: ${{ steps.restore_liburing_arm64.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/heads/ci/') }}
+        uses: actions/cache/save@v6
+        with:
+          path: libs/liburing/linux-arm64
+          key: liburing-linux-arm64-v1-${{ hashFiles('gradle/libs.versions.toml') }}
+
+      - name: Save Cargo registry
+        if: ${{ steps.restore_cargo_registry.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/heads/ci/') }}
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: cargo-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
 
       # ⚠️ include-hidden-files IS LOAD-BEARING — do not drop it.
       # The consumers skip their cargo builds via `onlyIf { !markerFile.exists() || ... }`, and every
@@ -2889,11 +2918,11 @@ jobs:
       # Persist the accumulated corpus across runs so coverage compounds instead of restarting
       # from the committed seed every time. The fuzzer writes newly-discovered, coverage-expanding
       # inputs to <crash-dir>/corpus (the gitignored FIRST positional corpus dir; the committed
-      # seed is passed read-only second). The run_id key never pre-exists, so actions/cache always
-      # SAVES a fresh snapshot at job end; restore-keys prefix-matches the most recent prior
+      # seed is passed read-only second). The run_id key never pre-exists, so the save step after the
+      # fuzz run always stores a fresh snapshot; restore-keys prefix-matches the most recent prior
       # snapshot to warm-start this run. Each lane keys independently so parallel legs don't clash.
-      - name: Restore + persist fuzz corpus (${{ matrix.lane }})
-        uses: actions/cache@v6
+      - name: Restore fuzz corpus (${{ matrix.lane }})
+        uses: actions/cache/restore@v6
         with:
           path: ${{ matrix.crash-dir }}/corpus
           key: fuzz-corpus-jvm-${{ matrix.lane }}-${{ github.run_id }}
@@ -2924,6 +2953,14 @@ jobs:
             .github/scripts/gradle-retry.sh ${{ matrix.task }} -PquicFuzzSeconds=180 \
               --no-configuration-cache ${{ inputs.gradle-args }}
           fi
+
+      # The run_id key never pre-exists, so a passing run always saves a fresh snapshot; a ci/** push saves none.
+      - name: Save fuzz corpus (${{ matrix.lane }})
+        if: ${{ !startsWith(github.ref, 'refs/heads/ci/') }}
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ matrix.crash-dir }}/corpus
+          key: fuzz-corpus-jvm-${{ matrix.lane }}-${{ github.run_id }}
 
       # Native-crash post-mortem for the JNI lane: if the worker dumped a core, load it in gdb and
       # print every thread's backtrace into the live log AND a file, so an intermittent SIGABRT
@@ -3021,11 +3058,11 @@ jobs:
 
       # Persist the accumulated corpus across runs so ASAN coverage compounds. cargo-fuzz writes
       # newly-discovered inputs to build/fuzz-native/<lane>-corpus (the gitignored FIRST positional
-      # corpus dir; the committed seed is read-only second). run_id key → always save a fresh
-      # snapshot; restore-keys warm-starts from the latest prior one. Per-lane keys, so the two
+      # corpus dir; the committed seed is read-only second). run_id key → the save step after the
+      # run always stores a fresh snapshot; restore-keys warm-starts from the latest prior one. Per-lane keys, so the two
       # native legs don't clash.
-      - name: Restore + persist fuzz corpus (${{ matrix.lane }})
-        uses: actions/cache@v6
+      - name: Restore fuzz corpus (${{ matrix.lane }})
+        uses: actions/cache/restore@v6
         with:
           path: ${{ matrix.corpus-dir }}
           key: fuzz-corpus-native-${{ matrix.lane }}-${{ github.run_id }}
@@ -3045,6 +3082,14 @@ jobs:
           .github/scripts/gradle-retry.sh ${{ matrix.task }} -PquicFuzzSeconds=180 \
             --no-configuration-cache ${{ inputs.gradle-args }} \
             2>&1 | tee "/tmp/fuzz-logs/${{ matrix.lane }}-asan.log"
+
+      # The run_id key never pre-exists, so a passing run always saves a fresh snapshot; a ci/** push saves none.
+      - name: Save fuzz corpus (${{ matrix.lane }})
+        if: ${{ !startsWith(github.ref, 'refs/heads/ci/') }}
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ matrix.corpus-dir }}
+          key: fuzz-corpus-native-${{ matrix.lane }}-${{ github.run_id }}
 
       # Upload the deterministic reproducer input(s) AND the captured ASAN report together, so a
       # heap-overflow/UAF find is reproducible + triageable offline. Lane in the name so the two
