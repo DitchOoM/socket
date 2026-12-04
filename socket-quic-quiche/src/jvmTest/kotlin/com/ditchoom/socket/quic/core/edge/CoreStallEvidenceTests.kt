@@ -53,7 +53,8 @@ class CoreStallEvidenceTests {
                     try {
                         val client = withContext(Dispatchers.IO) { connectCore(server.port, loops = loops) }
                         val manifest = File(directory, "manifest.jsonl")
-                        withTimeout(30.seconds) { while (!manifest.isFile) delay(10.milliseconds) }
+                        // The watch's append ends with its newline, and creates the file before it writes the line.
+                        withTimeout(30.seconds) { while (!manifest.readText().endsWith("\n")) delay(10.milliseconds) }
                         val line = manifest.readLines().single()
                         assertTrue("\"stalled\":\"+1s\"" in line, line)
                         val written = File(directory, "CoreStallEvidenceTests").listFiles().orEmpty().map { it.name }
