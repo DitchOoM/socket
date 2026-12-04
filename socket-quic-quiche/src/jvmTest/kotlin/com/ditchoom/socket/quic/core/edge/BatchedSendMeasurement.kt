@@ -8,10 +8,12 @@ import com.ditchoom.socket.quic.FlowControl
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.NetShim
 import com.ditchoom.socket.quic.NotNow
+import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.QuicSendStream
 import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.StreamSend
 import com.ditchoom.socket.quic.UdpBatching
+import com.ditchoom.socket.quic.core.demux.loopbackV4
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.ready.NetStack
 import com.ditchoom.socket.quic.core.testing.testNetStack
@@ -36,7 +38,7 @@ import kotlin.time.Duration.Companion.seconds
  * batching: one client connection per mode, each on a loop of its own, one server. Every round runs each cell once, in alternating order; the first
  * `MEASURE_WARMUP` rounds are dropped. Per cell: MiB/s, process CPU ms per MiB (both ends share the process), the
  * sending loop thread's CPU ms per MiB, and datagrams per send call at the client's socket. Then one JFR method profile
- * per mode (upload) into build/batched-send/. Run with `MEASURE_BATCH=1` (`MEASURE_ROUNDS`, `MEASURE_MIB`).
+ * per mode (upload) into build/batched-send/. Run with `MEASURE_BATCH=1` (`MEASURE_ROUNDS`, `MEASURE_WARMUP`, `MEASURE_MIB`, `MEASURE_PROFILED_ROUNDS`, `MEASURE_V6`).
  */
 class BatchedSendMeasurement {
     private val loops = ArrayList<LoopSet>()
@@ -107,7 +109,10 @@ class BatchedSendMeasurement {
             val uploaded = Channel<Long>(Channel.UNLIMITED)
             val shims = modes.associateWith { Counting(real.shim) }
             val sets = modes.associateWith { LoopSet(1, stack = NetStack.Native(shims.getValue(it), real.waits)).also(loops::add) }
-            withCoreServer(options = options, onConnection = { core ->
+            // `MEASURE_V6=1` measures over ::1: on WSL2 127.0.0.1 is a virtual NIC, not the kernel's loopback.
+            val v6 = System.getenv("MEASURE_V6") == "1"
+            val bind = if (v6) PathKey(6, 0, 0L, 1L) else loopbackV4()
+            withCoreServer(bind = bind, options = options, onConnection = { core ->
                 core.public().handleStreams { incoming ->
                     val stream = incoming as QuicStream
                     var bytes = 0L
@@ -118,7 +123,7 @@ class BatchedSendMeasurement {
                     uploaded.send(bytes)
                 }
             }) { server ->
-                val clients = modes.associateWith { connectCore(server.port, loops = sets.getValue(it), options = options.copy(udpBatching = it)).connection.public() }
+                val clients = modes.associateWith { connectCore(server.port, host = if (v6) "::1" else "127.0.0.1", loops = sets.getValue(it), options = options.copy(udpBatching = it)).connection.public() }
                 val cells =
                     modes.map { mode ->
                         Cell(
