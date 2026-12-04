@@ -25,8 +25,10 @@ import com.ditchoom.socket.quic.core.testing.ClockSite
 import com.ditchoom.socket.quic.core.testing.CountingClock
 import com.ditchoom.socket.quic.core.testing.CountingFactory
 import com.ditchoom.socket.quic.core.testing.CountingIo
+import com.ditchoom.socket.quic.core.testing.DatagramEchoes
 import com.ditchoom.socket.quic.core.testing.PerfGates
 import com.ditchoom.socket.quic.core.testing.SeamCount
+import com.ditchoom.socket.quic.core.testing.cleanWindow
 import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.core.testing.withDescriptorsAbove127
 import com.ditchoom.socket.quic.core.time.MonotonicClock
@@ -105,10 +107,12 @@ class CoreWorkCountAllocationTests {
                     val on = coreTestOptions.copy(datagrams = DatagramSupport.Enabled())
                     withCoreServer(options = on, onConnection = { echoDatagrams(it.datagramChannel()) }) { server ->
                         withCountedClient(server.port, on, rule) { client, seams ->
-                            val channel = client.connection.datagramChannel()
-                            val payload = payloadOf(PAYLOAD)
-                            onCallerThread {
-                                count(client, seams, "datagram echo", rule, WARM_UP, MEASURED, DATAGRAM) { datagramEcho(channel, payload) }
+                            DatagramEchoes(client.connection.datagramChannel(), PAYLOAD).use { echoes ->
+                                onCallerThread {
+                                    count(client, seams, "datagram echo", rule, WARM_UP, MEASURED, DATAGRAM, Resends.Watched(echoes)) {
+                                        echoes.echo()
+                                    }
+                                }
                             }
                         }
                     }
@@ -127,7 +131,7 @@ class CoreWorkCountAllocationTests {
                             // One operation is a mebibyte of a 16 MiB echo: the first transfer warms up, the second is counted, the third attributed.
                             var transfer = 0
                             onCallerThread {
-                                count(client, seams, "16 MiB echo, per MiB", rule, BULK_MIB, BULK_MIB, BULK) {
+                                count(client, seams, "16 MiB echo, per MiB", rule, BULK_MIB, BULK_MIB, BULK, Resends.None) {
                                     if (transfer++ % BULK_MIB == 0) bulkEcho(stream, chunk)
                                 }
                             }
@@ -148,7 +152,7 @@ class CoreWorkCountAllocationTests {
                         val payload = payloadOf(PAYLOAD)
                         val shared = client.connection.openStream()
                         onCallerThread {
-                            count(client, seams, shape.label, rule, WARM_UP, MEASURED, shape.gates) {
+                            count(client, seams, shape.label, rule, WARM_UP, MEASURED, shape.gates, Resends.None) {
                                 shape.echo(client.connection, shared, payload)
                             }
                         }
@@ -241,6 +245,7 @@ class CoreWorkCountAllocationTests {
         warmUp: Int,
         measured: Int,
         gatesByRule: Gates,
+        resends: Resends,
         once: suspend () -> Unit,
     ) {
         val name =
@@ -249,9 +254,12 @@ class CoreWorkCountAllocationTests {
                 is SendRule.InPlace -> "$operation, callers send in place"
             }
         repeat(warmUp) { once() }
-        val before = Snapshot(client, seams)
-        repeat(measured) { once() }
-        val after = Snapshot(client, seams)
+        val (before, after) =
+            resends.clean {
+                val before = Snapshot(client, seams)
+                repeat(measured) { once() }
+                before to Snapshot(client, seams)
+            }
         val delta = Metric.entries.associateWith { after.values.getValue(it) - before.values.getValue(it) }
         val units =
             Metric.entries.associateWith { m ->
@@ -275,7 +283,7 @@ class CoreWorkCountAllocationTests {
                         }
                 }
             }
-        val clock = clockSites(client, seams, name, classified(measured), gatesByRule.opReads(rule), once)
+        val clock = resends.clean { clockSites(client, seams, name, classified(measured), gatesByRule.opReads(rule), once) }
         seams.attribute(Attribution.On)
         repeat(attributed(measured)) { once() }
         seams.attribute(Attribution.Off)
@@ -362,6 +370,23 @@ class CoreWorkCountAllocationTests {
     private fun attributed(measured: Int) = maxOf(1, minOf(ATTRIBUTED, measured))
 
     private fun classified(measured: Int) = maxOf(1, minOf(CLASSIFIED, measured))
+
+    /** Whether an operation can send a datagram again: a DATAGRAM frame is never retransmitted, so its echo resends. */
+    private sealed interface Resends {
+        /** A stream's bytes are retransmitted by QUIC: nothing is sent again by the test. */
+        data object None : Resends
+
+        class Watched(
+            val echoes: DatagramEchoes,
+        ) : Resends
+    }
+
+    /** [window] as measured; where [this] can resend, again until a run sent nothing again. */
+    private suspend fun <T> Resends.clean(window: suspend () -> T): T =
+        when (this) {
+            is Resends.None -> window()
+            is Resends.Watched -> cleanWindow(listOf(echoes), window).value
+        }
 
     /** Runs [body] on a caller thread of its own, as the allocation gates do, so in-place entries match theirs. */
     private fun onCallerThread(body: suspend () -> Unit) {
@@ -697,18 +722,6 @@ private suspend fun streamEcho(
         if (result !is ReadResult.Data) fail("the echo ended early: $result")
         received += result.buffer.remaining()
         result.buffer.freeIfNeeded()
-    }
-}
-
-private suspend fun datagramEcho(
-    channel: ConnectedDatagramChannel,
-    payload: PlatformBuffer,
-) {
-    payload.position(0)
-    channel.send(payload)
-    when (val result = channel.receive()) {
-        is DatagramReadResult.Received -> result.datagram.payload.freeIfNeeded()
-        is DatagramReadResult.Closed -> fail("the echo ended early: ${result.reason}")
     }
 }
 

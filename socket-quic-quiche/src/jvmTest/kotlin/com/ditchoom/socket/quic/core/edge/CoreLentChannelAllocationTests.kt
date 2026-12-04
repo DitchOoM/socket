@@ -3,7 +3,6 @@
 package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.flow.ConnectedDatagramChannel
 import com.ditchoom.buffer.flow.DatagramReadResult
 import com.ditchoom.buffer.flow.ExperimentalDatagramApi
@@ -17,8 +16,10 @@ import com.ditchoom.socket.quic.core.conn.MismatchResponse
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.ready.NetStack
 import com.ditchoom.socket.quic.core.testing.ALLOCATION_SAMPLE
+import com.ditchoom.socket.quic.core.testing.DatagramEchoes
 import com.ditchoom.socket.quic.core.testing.PerfGates
 import com.ditchoom.socket.quic.core.testing.allocationSamples
+import com.ditchoom.socket.quic.core.testing.cleanWindow
 import com.ditchoom.socket.quic.core.testing.platformQuicheApi
 import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.core.testing.withDescriptorsAbove127
@@ -40,7 +41,6 @@ import kotlin.coroutines.Continuation
 import kotlin.coroutines.startCoroutine
 import kotlin.test.Test
 import kotlin.test.assertTrue
-import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -133,34 +133,36 @@ class CoreLentChannelAllocationTests {
         channel: ConnectedDatagramChannel,
     ): Pair<Double, Double> {
         val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
-        val payload =
-            BufferFactory.network().allocate(PAYLOAD).apply {
-                repeat(PAYLOAD) { writeByte(it.toByte()) }
-                resetForRead()
-            }
-        repeat(WARM_UP) { echo(channel, payload) }
-        val loopId = threadId(client.loop.name)
-        val ioIds = defaultWorkers()
-        val recording = jdk.jfr.Recording()
-        recording.enable(ALLOCATION_SAMPLE).with("throttle", "off").withStackTrace()
-        recording.start()
-        val from = Instant.now()
-        val loopBefore = threads.getThreadAllocatedBytes(loopId)
-        val ioBefore = threads.getThreadAllocatedBytes(ioIds).sum()
-        repeat(MEASURED) { echo(channel, payload) }
-        val loop = (threads.getThreadAllocatedBytes(loopId) - loopBefore).toDouble() / MEASURED
-        val io = (threads.getThreadAllocatedBytes(ioIds).sum() - ioBefore).toDouble() / MEASURED
-        recording.stop()
-        val dump = Files.createTempFile("core-lent-loop", ".jfr")
-        recording.dump(dump)
-        recording.close()
-        sites = sitesOf(sampled(dump, from) { it == client.loop.name })
-        val onIo = sampled(dump, from) { it.startsWith(DEFAULT_WORKER) }
-        Files.delete(dump)
-        ioSites = sitesOf(onIo)
-        ownIo = onIo.filter { ours(it.top) }.sumOf { it.weight }.toDouble() / MEASURED
-        ownIoSites = sitesOf(onIo.filter { ours(it.top) })
-        return loop to io
+        DatagramEchoes(channel, PAYLOAD).use { echoes ->
+            repeat(WARM_UP) { echoes.echo() }
+            val loopId = threadId(client.loop.name)
+            val ioIds = defaultWorkers()
+            val measured =
+                cleanWindow(listOf(echoes)) {
+                    val recording = jdk.jfr.Recording()
+                    recording.enable(ALLOCATION_SAMPLE).with("throttle", "off").withStackTrace()
+                    recording.start()
+                    val from = Instant.now()
+                    val loopBefore = threads.getThreadAllocatedBytes(loopId)
+                    val ioBefore = threads.getThreadAllocatedBytes(ioIds).sum()
+                    repeat(MEASURED) { echoes.echo() }
+                    val loop = (threads.getThreadAllocatedBytes(loopId) - loopBefore).toDouble() / MEASURED
+                    val io = (threads.getThreadAllocatedBytes(ioIds).sum() - ioBefore).toDouble() / MEASURED
+                    recording.stop()
+                    val dump = Files.createTempFile("core-lent-loop", ".jfr")
+                    recording.dump(dump)
+                    recording.close()
+                    sites = sitesOf(sampled(dump, from) { it == client.loop.name })
+                    val onIo = sampled(dump, from) { it.startsWith(DEFAULT_WORKER) }
+                    Files.delete(dump)
+                    ioSites = sitesOf(onIo)
+                    ownIo = onIo.filter { ours(it.top) }.sumOf { it.weight }.toDouble() / MEASURED
+                    ownIoSites = sitesOf(onIo.filter { ours(it.top) })
+                    loop to io
+                }
+            println("[core lent-channel allocation] $echoes; ${measured.discarded} measured windows discarded")
+            return measured.value
+        }
     }
 
     /** The loop's allocation sites over the measured echoes, in bytes per echo: what a failed gate prints. */
@@ -213,18 +215,6 @@ class CoreLentChannelAllocationTests {
 
     /** Whether an allocation's innermost frame is the lent io's own code, not the channel's or the coroutine library's. */
     private fun ours(frameClass: String): Boolean = OWN_CLASSES.any { frameClass.startsWith(it) }
-
-    private suspend fun echo(
-        channel: ConnectedDatagramChannel,
-        payload: PlatformBuffer,
-    ) {
-        payload.position(0)
-        channel.send(payload)
-        when (val result = channel.receive()) {
-            is DatagramReadResult.Received -> result.datagram.payload.freeIfNeeded()
-            is DatagramReadResult.Closed -> fail("the echo ended early: ${result.reason}")
-        }
-    }
 
     private suspend fun echoDatagrams(channel: ConnectedDatagramChannel) {
         while (true) {
