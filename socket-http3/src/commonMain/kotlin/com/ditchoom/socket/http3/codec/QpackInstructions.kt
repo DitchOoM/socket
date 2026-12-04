@@ -2,7 +2,10 @@ package com.ditchoom.socket.http3.codec
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.codec.EncodeContext
+import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.codec.PeekResult
+import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.stream.StreamProcessor
 
@@ -196,4 +199,51 @@ object QpackDecoderInstructionCodec {
                 )
         }
     }
+}
+
+/** A QPACK encoder-stream instruction (RFC 9204 §4.3) written where the QUIC stream encodes it, its exact size first. */
+internal object QpackEncoderInstructionEncoder : Encoder<QpackEncoderInstruction> {
+    override fun encode(
+        buffer: WriteBuffer,
+        value: QpackEncoderInstruction,
+        context: EncodeContext,
+    ) = QpackEncoderInstructionCodec.encode(buffer, value)
+
+    override fun wireSize(
+        value: QpackEncoderInstruction,
+        context: EncodeContext,
+    ): WireSize =
+        WireSize.Exact(
+            when (value) {
+                is QpackEncoderInstruction.SetCapacity -> QpackPrefixedInteger.encodedLength(value.capacity, prefixBits = 5)
+                is QpackEncoderInstruction.InsertWithNameRef ->
+                    QpackPrefixedInteger.encodedLength(value.nameIndex, prefixBits = 6) +
+                        QpackStringLiteral.size(value.value, prefixBits = 7)
+                is QpackEncoderInstruction.InsertWithLiteralName ->
+                    QpackStringLiteral.size(value.name, prefixBits = 5) + QpackStringLiteral.size(value.value, prefixBits = 7)
+                is QpackEncoderInstruction.Duplicate -> QpackPrefixedInteger.encodedLength(value.index, prefixBits = 5)
+            },
+        )
+}
+
+/** A QPACK decoder-stream instruction (RFC 9204 §4.4) written where the QUIC stream encodes it, its exact size first. */
+internal object QpackDecoderInstructionEncoder : Encoder<QpackDecoderInstruction> {
+    override fun encode(
+        buffer: WriteBuffer,
+        value: QpackDecoderInstruction,
+        context: EncodeContext,
+    ) = QpackDecoderInstructionCodec.encode(buffer, value)
+
+    override fun wireSize(
+        value: QpackDecoderInstruction,
+        context: EncodeContext,
+    ): WireSize =
+        WireSize.Exact(
+            when (value) {
+                is QpackDecoderInstruction.SectionAck -> QpackPrefixedInteger.encodedLength(value.streamId.id, prefixBits = 7)
+                is QpackDecoderInstruction.StreamCancellation -> QpackPrefixedInteger.encodedLength(value.streamId.id, prefixBits = 6)
+                is QpackDecoderInstruction.InsertCountIncrement ->
+                    QpackPrefixedInteger.encodedLength(value.increment.value, prefixBits = 6)
+            },
+        )
 }

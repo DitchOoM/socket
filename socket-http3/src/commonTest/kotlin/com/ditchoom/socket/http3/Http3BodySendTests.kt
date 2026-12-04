@@ -108,6 +108,7 @@ class Http3BodySendTests {
         fun frames(): List<Frame> {
             val frames = mutableListOf<Frame>()
             var at = 0
+
             fun varint(): Long {
                 val first = bytes[at++].toInt() and 0xFF
                 var value = (first and 0x3F).toLong()
@@ -147,10 +148,8 @@ class Http3BodySendTests {
         memory: BufferFactory,
     ): Http3ServerResponse =
         Http3ServerResponse(
-            H3Stream.both(FakeStream(0, wire), memory, TransportConfig()),
             // Keeps nothing, so every buffer HTTP/3 takes from it is a fresh allocation the factory counts.
-            BufferPool(maxPoolSize = 0, defaultBufferSize = 1, factory = memory),
-            TransportConfig(),
+            H3Stream.both(FakeStream(0, wire), BufferPool(maxPoolSize = 0, defaultBufferSize = 1, factory = memory), TransportConfig()),
         ) { fields ->
             val size = (QpackFieldSectionCodec.wireSize(fields, EncodeContext.Empty) as WireSize.Exact).bytes
             BufferFactory.Default.allocate(size).also {

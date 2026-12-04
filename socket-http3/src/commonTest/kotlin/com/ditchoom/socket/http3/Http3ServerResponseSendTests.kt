@@ -10,7 +10,6 @@ import com.ditchoom.buffer.flow.BytesWritten
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.flow.WritePolicy
-import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.http3.codec.QpackFieldSectionCodec
 import com.ditchoom.socket.testkit.flight.recordedTest
@@ -73,8 +72,6 @@ class Http3ServerResponseSendTests {
     private fun response(stream: RecordingStream): Http3ServerResponse =
         Http3ServerResponse(
             H3Stream.both(FakeStream(0, stream), BufferFactory.Default, TransportConfig()),
-            BufferPool(factory = BufferFactory.Default),
-            TransportConfig(),
         ) { fields ->
             val size = (QpackFieldSectionCodec.wireSize(fields, EncodeContext.Empty) as WireSize.Exact).bytes
             BufferFactory.Default.allocate(size).also {

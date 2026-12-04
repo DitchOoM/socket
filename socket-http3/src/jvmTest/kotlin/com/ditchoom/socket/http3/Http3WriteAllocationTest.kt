@@ -1,9 +1,12 @@
 package com.ditchoom.socket.http3
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteOrder
+import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.flow.WritePolicy
@@ -30,8 +33,20 @@ import kotlin.time.Duration.Companion.seconds
  */
 class Http3WriteAllocationTest {
     @Test
-    fun aBodyChunkIsSentWithABoundedAllocation() {
-        val send = InPlaceSend()
+    fun aBodyChunkIsSentWithABoundedAllocation() = measured(Through.Addressed, MAX_BYTES_PER_CHUNK)
+
+    /**
+     * The core encodes through a writer with no address of its own, so a body in native memory is copied through a view
+     * of it: one view per DATA frame (at most 16 KiB), the only allocation that adds.
+     */
+    @Test
+    fun aBodyChunkSentThroughAWriterWithNoAddressAddsOneViewOfIt() = measured(Through.NoAddress, MAX_BYTES_PER_CHUNK + MAX_VIEW_BYTES)
+
+    private fun measured(
+        through: Through,
+        maxBytes: Double,
+    ) {
+        val send = InPlaceSend(through)
         val response = responseOver(send)
         val chunk = BufferFactory.Default.allocate(PAYLOAD)
         repeat(PAYLOAD) { chunk.writeByte(it.toByte()) }
@@ -48,21 +63,31 @@ class Http3WriteAllocationTest {
                     (threads.getThreadAllocatedBytes(Thread.currentThread().threadId()) - before).toDouble() / MEASURED
                 }
             }
-        println("[http3 send allocation] %.1f bytes per %d-byte DATA chunk".format(perChunk, PAYLOAD))
+        println("[http3 send allocation, $through] %.1f bytes per %d-byte DATA chunk".format(perChunk, PAYLOAD))
         assertTrue(send.taken > 0, "the stream took no bytes: the test proves nothing")
-        assertTrue(perChunk < MAX_BYTES_PER_CHUNK, "sending a DATA chunk allocated %.1f bytes".format(perChunk))
+        assertTrue(perChunk < maxBytes, "sending a DATA chunk allocated %.1f bytes".format(perChunk))
     }
+
+    /** What the stream encodes through: its memory itself, or a writer over it with no address, as the core's is. */
+    private enum class Through { Addressed, NoAddress }
 
     private fun responseOver(send: QuicSendStream): Http3ServerResponse {
         val pool = BufferPool(threadingMode = ThreadingMode.MultiThreaded, factory = BufferFactory.Default)
-        return Http3ServerResponse(H3Stream.sendOnly(send, pool, TransportConfig()), pool, TransportConfig()) {
+        return Http3ServerResponse(H3Stream.sendOnly(send, pool, TransportConfig())) {
             BufferFactory.Default.allocate(0).also { it.resetForRead() }
         }
     }
 
     /** A stream that encodes or copies every send into the one buffer, as the core's open chunk takes a value that fits. */
-    private class InPlaceSend : QuicSendStream {
+    private class InPlaceSend(
+        through: Through,
+    ) : QuicSendStream {
         private val chunk: PlatformBuffer = BufferFactory.Default.allocate(64 * 1024)
+        private val writer: WriteBuffer =
+            when (through) {
+                Through.Addressed -> chunk
+                Through.NoAddress -> NoAddressWriter(chunk)
+            }
         var taken = 0L
         override val id = QuicStreamId(0)
         override val writePolicy: WritePolicy = WritePolicy.Bounded(15.seconds)
@@ -84,7 +109,7 @@ class Http3WriteAllocationTest {
             end: SendEnd,
         ): StreamSend {
             chunk.resetForWrite()
-            encoder.encode(chunk, value, EncodeContext.Empty)
+            encoder.encode(writer, value, EncodeContext.Empty)
             taken += chunk.position()
             return StreamSend.Sent
         }
@@ -131,14 +156,63 @@ class Http3WriteAllocationTest {
         ): LentSend = throw UnsupportedOperationException("HTTP/3 sends")
     }
 
+    /** Writes into [into] through no address of its own, as the core's value writer does. */
+    private class NoAddressWriter(
+        private val into: PlatformBuffer,
+    ) : WriteBuffer {
+        override val byteOrder: ByteOrder get() = into.byteOrder
+
+        override fun position(): Int = into.position()
+
+        override fun position(newPosition: Int) = into.position(newPosition)
+
+        override fun limit(): Int = into.limit()
+
+        override fun setLimit(limit: Int) = into.setLimit(limit)
+
+        override fun resetForWrite() {
+            into.resetForWrite()
+        }
+
+        override fun writeByte(byte: Byte): WriteBuffer = apply { into.writeByte(byte) }
+
+        override fun writeShort(short: Short): WriteBuffer = apply { into.writeShort(short) }
+
+        override fun writeInt(int: Int): WriteBuffer = apply { into.writeInt(int) }
+
+        override fun writeLong(long: Long): WriteBuffer = apply { into.writeLong(long) }
+
+        override fun set(
+            index: Int,
+            byte: Byte,
+        ): WriteBuffer = apply { into[index] = byte }
+
+        override fun writeBytes(
+            bytes: ByteArray,
+            offset: Int,
+            length: Int,
+        ): WriteBuffer = apply { into.writeBytes(bytes, offset, length) }
+
+        override fun writeString(
+            text: CharSequence,
+            charset: Charset,
+        ): WriteBuffer = apply { into.writeString(text, charset) }
+
+        override fun write(buffer: ReadBuffer) = into.write(buffer)
+    }
+
     private companion object {
         const val PAYLOAD = 1200
         const val WARM_UP = 50_000
         const val MEASURED = 20_000
         const val ROUNDS = 5
 
-        // HTTP/3's own share: the suspend frames of the body write and the stream's send. A staged copy of the chunk, or a
-        // frame object per chunk, fails it.
+        // HTTP/3's own share, 64 measured: the suspend frames of the body write and the stream's send (504 before A7, with
+        // a frame object and a staged copy per chunk). A staged copy of the chunk, or a frame object per chunk, fails it.
         const val MAX_BYTES_PER_CHUNK = 100.0
+
+        // A view of the body and what the copy through it costs on JVM: 272 measured. Gone once the core's writer has an
+        // address or a ranged bulk write.
+        const val MAX_VIEW_BYTES = 300.0
     }
 }

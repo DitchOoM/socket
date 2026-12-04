@@ -12,6 +12,7 @@ import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.http3.codec.CriticalStreamGuard
 import com.ditchoom.socket.http3.codec.CriticalStreamType
 import com.ditchoom.socket.http3.codec.DecoderStreamWrite
+import com.ditchoom.socket.http3.codec.Http3DataPiece
 import com.ditchoom.socket.http3.codec.Http3ErrorCode
 import com.ditchoom.socket.http3.codec.Http3Frame
 import com.ditchoom.socket.http3.codec.Http3FrameContext
@@ -41,6 +42,7 @@ import com.ditchoom.socket.http3.codec.WebTransportPeerSupport
 import com.ditchoom.socket.http3.codec.WebTransportWire
 import com.ditchoom.socket.http3.codec.rejectIfReservedHttp2Frame
 import com.ditchoom.socket.http3.codec.wireType
+import com.ditchoom.socket.quic.SendEnd
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -182,9 +184,6 @@ class Http3Connection private constructor(
     // (response half), which may arrive in either order. Each entry's responseDeferred is completed
     // by whichever push stream carries the matching Push ID. A push is emitted to `pushes` as soon as
     // its promise is seen. Both halves and cancellation are serialized by pushMutex.
-    // The one place this connection puts bytes on a stream — see Http3StreamWriter.
-    private val streamWriter = Http3StreamWriter(pool, config)
-
     // RFC 9114 §6.2 / RFC 9204 §4.2: one control and one of each QPACK stream per peer. Every later
     // one is a connection error — see CriticalStreamGuard for what a duplicate actually breaks.
     private val criticalStreams = CriticalStreamGuard()
@@ -277,9 +276,9 @@ class Http3Connection private constructor(
      * and returns once the response's HEADERS frame has been read and decoded; the body streams
      * lazily via the returned [Http3Response].
      *
-     * Sends the request HEADERS frame (pseudo-headers first, QPACK static-table-only), an
-     * optional single DATA frame for [Http3Request.body], then a send-side FIN (half-close) so
-     * the read side stays open for the response. Deliberately does **not** wait on
+     * Sends the request HEADERS frame (pseudo-headers first, QPACK static-table-only), then
+     * [Http3Request.body] as DATA frames of at most 16 KiB, the send-side FIN (half-close) with the
+     * last of them, so the read side stays open for the response. Deliberately does **not** wait on
      * [peerSettings] — a plain request depends on no peer setting.
      *
      * The caller must [Http3Response.close] the response (or consume it via
@@ -294,9 +293,9 @@ class Http3Connection private constructor(
                 request.authority,
                 request.path,
                 request.headers,
-                if (body == null) AfterHeaders.StreamEnds else AfterHeaders.BodyFollows,
+                if (body == null) SendEnd.Finish else SendEnd.More,
             )
-        if (body != null) streamWriter.writeFinalFrame(stream, Http3Frame.Data(body))
+        if (body != null) Http3StreamWriter.writeBody(stream, body, Http3DataPiece(), SendEnd.Finish)
         return readResponse(stream)
     }
 
@@ -315,9 +314,9 @@ class Http3Connection private constructor(
         headers: List<QpackHeaderField> = emptyList(),
         body: suspend Http3RequestBody.() -> Unit,
     ): Http3Response {
-        val stream = openRequestStream(method, scheme, authority, path, headers, AfterHeaders.BodyFollows)
+        val stream = openRequestStream(method, scheme, authority, path, headers, SendEnd.More)
         Http3RequestBody(stream).body()
-        stream.shutdownSend()
+        stream.finish()
         return readResponse(stream)
     }
 
@@ -350,7 +349,7 @@ class Http3Connection private constructor(
     private suspend fun writeHeadersFrame(
         stream: H3Stream,
         fields: List<QpackHeaderField>,
-        after: AfterHeaders = AfterHeaders.BodyFollows,
+        end: SendEnd = SendEnd.More,
     ) {
         val activeEncoder = encoder
         val sectionBuffer =
@@ -364,10 +363,7 @@ class Http3Connection private constructor(
                 }
             }
         try {
-            when (after) {
-                AfterHeaders.BodyFollows -> writeFrame(stream, Http3Frame.Headers(sectionBuffer))
-                AfterHeaders.StreamEnds -> streamWriter.writeFinalFrame(stream, Http3Frame.Headers(sectionBuffer))
-            }
+            Http3StreamWriter.writeFrame(stream, Http3Frame.Headers(sectionBuffer), end)
         } finally {
             sectionBuffer.freeIfNeeded()
         }
@@ -380,7 +376,7 @@ class Http3Connection private constructor(
         authority: String,
         path: String,
         headers: List<QpackHeaderField>,
-        after: AfterHeaders,
+        end: SendEnd,
     ): H3Stream {
         refuseIfAborted()
         val stream = link.openStream()
@@ -392,7 +388,7 @@ class Http3Connection private constructor(
                 add(QpackHeaderField(":path", path))
                 addAll(headers)
             }
-        writeHeadersFrame(stream, fields, after)
+        writeHeadersFrame(stream, fields, end)
         return stream
     }
 
@@ -494,27 +490,21 @@ class Http3Connection private constructor(
 
     /**
      * Sink for streaming a request body as DATA frames (RFC 9114 §4.1), handed to the
-     * streaming [request] overload. Each [write] emits one DATA frame; the framework FINs the
-     * stream after the body lambda returns.
+     * streaming [request] overload. Each [write] emits DATA frames of at most 16 KiB; the
+     * framework FINs the stream after the body lambda returns.
      */
     inner class Http3RequestBody internal constructor(
         private val stream: H3Stream,
     ) {
-        /** Send [chunk]'s remaining bytes as a single DATA frame. */
-        suspend fun write(chunk: ReadBuffer) {
-            if (chunk.remaining() > 0) writeFrame(stream, Http3Frame.Data(chunk))
-        }
-    }
+        private val piece = Http3DataPiece()
 
-    /** Encode [frame] into a pooled buffer and write the whole frame to [stream]. */
-    private suspend fun writeFrame(
-        stream: H3Stream,
-        frame: Http3Frame,
-    ) = streamWriter.writeFrame(stream, frame)
+        /** Send [chunk]'s remaining bytes as DATA frames, from [chunk]'s own memory: it is read in place and never moved. */
+        suspend fun write(chunk: ReadBuffer) = Http3StreamWriter.writeBody(stream, chunk, piece, SendEnd.More)
+    }
 
     /** Encode and write one QPACK encoder-stream instruction (RFC 9204 §4.3) on our encoder uni stream. */
     private suspend fun writeEncoderInstruction(instruction: QpackEncoderInstruction) =
-        streamWriter.writeEncoderInstruction(qpackEncoderStream, encoderStreamWriteMutex, instruction)
+        Http3StreamWriter.writeEncoderInstruction(qpackEncoderStream, encoderStreamWriteMutex, instruction)
 
     /**
      * Encode and write one QPACK decoder-stream instruction (RFC 9204 §4.4) on our decoder uni stream.
@@ -529,7 +519,7 @@ class Http3Connection private constructor(
      */
     private suspend fun writeDecoderInstruction(instruction: QpackDecoderInstruction): DecoderStreamWrite =
         try {
-            streamWriter.writeDecoderInstruction(qpackDecoderStream, instruction)
+            Http3StreamWriter.writeDecoderInstruction(qpackDecoderStream, instruction)
             DecoderStreamWrite.Sent
         } catch (e: Http3TransportException) {
             if (e.failure !is Http3TransportFailure.ConnectionEnded) throw e
@@ -565,7 +555,7 @@ class Http3Connection private constructor(
 
     /** Write a frame on the client control stream after its header (MAX_PUSH_ID / CANCEL_PUSH). */
     private suspend fun writeControlFrame(frame: Http3Frame) {
-        controlStreamWriteMutex.withLock { writeFrame(controlStream, frame) }
+        controlStreamWriteMutex.withLock { Http3StreamWriter.writeFrame(controlStream, frame) }
     }
 
     /**
@@ -606,15 +596,15 @@ class Http3Connection private constructor(
                 Http3Setting(Http3SettingId.QPACK_BLOCKED_STREAMS, QPACK_BLOCKED_STREAMS),
             )
         val settings = Http3Frame.Settings(entries)
-        streamWriter.writeVarInts(controlStream, Http3StreamType.CONTROL)
-        streamWriter.writeFrame(controlStream, settings)
+        Http3StreamWriter.writeStreamType(controlStream, Http3StreamType.CONTROL)
+        Http3StreamWriter.writeFrame(controlStream, settings)
     }
 
     /** Writes a bare unidirectional stream-type prefix (RFC 9114 §6.2) as the stream's first bytes. */
     private suspend fun writeStreamType(
         stream: H3Stream,
         type: Long,
-    ) = streamWriter.writeVarInts(stream, type)
+    ) = Http3StreamWriter.writeStreamType(stream, type)
 
     /**
      * Handles every stream the peer opens with [route] until the connection ends; then no push can arrive, so the

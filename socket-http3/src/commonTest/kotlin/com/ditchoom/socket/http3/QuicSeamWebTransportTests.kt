@@ -14,6 +14,7 @@ import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicIncomingStream
 import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.ReadAtLeast
+import com.ditchoom.socket.quic.SendEnd
 import com.ditchoom.socket.quic.readKeeping
 import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlinx.coroutines.CompletableDeferred
@@ -161,7 +162,7 @@ class QuicSeamWebTransportTests {
             link.handleStreams { stream ->
                 id = stream.streamId.id
                 firstRead = stream.readNextKeeping(ReadAtLeast.Any, 5.seconds).also { (it as? ReadBuffer)?.let(stream::readKept) }
-                stream.writeFullyAndShutdownSend(chunk(1))
+                stream.send(chunk(1), Bytes, SendEnd.Finish)
             }
             assertEquals(SERVER_BIDI_ID, id)
             assertIs<ReadBuffer>(firstRead)
