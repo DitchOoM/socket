@@ -234,7 +234,7 @@ class WebTransportStreamAllocationTest {
         const val MAX_FRAME = 64
         val DRAIN = 20.milliseconds
 
-        // Measured on a Mac (JVM 21, `http3AllocationTest`): the stream adds 0 B to the core's 128 B send and 552 B
+        // Measured on a Mac (JVM 21, `http3AllocationTest`): the stream adds 0 B to the core's 128 B send and 408 B
         // receive (a 16-byte frame, its waits included). Its own suspend frame was 80 B a send and 56 B a receive before both were inlined.
         const val SENT_EXTRA_MAX_BYTES = 0L
         const val RECEIVED_EXTRA_MAX_BYTES = 0L
