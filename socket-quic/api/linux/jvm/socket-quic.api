@@ -3709,6 +3709,16 @@ public final class com/ditchoom/socket/quic/ServerCertificateRefusalKt {
 	public static final fun getTlsAlert (Lcom/ditchoom/socket/quic/ServerCertificateRefusal;)I
 }
 
+public abstract interface class com/ditchoom/socket/quic/SizedEncoder : com/ditchoom/buffer/codec/Encoder {
+	public abstract fun encodedBytes (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
+	public fun wireSize (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
+}
+
+public final class com/ditchoom/socket/quic/SizedEncoder$DefaultImpls {
+	public static fun sizeHint (Lcom/ditchoom/socket/quic/SizedEncoder;Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
+	public static fun wireSize (Lcom/ditchoom/socket/quic/SizedEncoder;Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
+}
+
 public abstract interface class com/ditchoom/socket/quic/StandbyLink {
 }
 

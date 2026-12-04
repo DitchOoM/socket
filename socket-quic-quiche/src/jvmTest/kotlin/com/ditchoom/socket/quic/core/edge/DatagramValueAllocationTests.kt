@@ -1,5 +1,7 @@
 package com.ditchoom.socket.quic.core.edge
 
+import com.ditchoom.buffer.codec.Encoder
+import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.socket.quic.DatagramOptions
 import com.ditchoom.socket.quic.DatagramSend
 import com.ditchoom.socket.quic.DatagramSupport
@@ -18,11 +20,18 @@ import kotlin.time.Duration.Companion.seconds
  */
 class DatagramValueAllocationTests {
     @Test
-    fun aValueSentAsADatagramAllocatesNothing() =
-        VirtualPair.with(options) { pair ->
+    fun aValueSentAsADatagramAllocatesNothing() = measured("value-send", Filler(SMALL))
+
+    /** A size an encoder states as a plain Int is read without a box, where a [WireSize.Exact] made per send is one. */
+    @Test
+    fun aValueWhoseSizeIsStatedAsAnIntAllocatesNothing() = measured("sized-value-send", SizedFiller(SMALL))
+
+    private fun measured(
+        name: String,
+        encoder: Encoder<Unit>,
+    ) = VirtualPair.with(options) { pair ->
             pair.accept()
             val channel = pair.client.connection.coreDatagrams
-            val encoder = Filler(SMALL)
             repeat(WARM_ROUNDS) {
                 while (channel.send(Unit, encoder) === DatagramSend.Sent) Unit
                 pair.runFor(100.milliseconds)
@@ -39,9 +48,9 @@ class DatagramValueAllocationTests {
                     pair.runFor(100.milliseconds)
                     after - before
                 }
-            println("[datagram value send allocation] $DEPTH sends: ${rounds.joinToString()} B")
+            println("[datagram value send allocation, $name] $DEPTH sends: ${rounds.joinToString()} B")
             val perSend = rounds.min().toDouble() / DEPTH
-            PerfGates.record(DatagramValueAllocationTests::class.java, "value-send", "caller-bytes", perSend, GATE, "B-per-send")
+            PerfGates.record(DatagramValueAllocationTests::class.java, name, "caller-bytes", perSend, GATE, "B-per-send")
             assertEquals(0L, rounds.min(), "$DEPTH value sends, rounds ${rounds.joinToString()} B")
         }
 

@@ -123,6 +123,11 @@ abstract fun interface com.ditchoom.socket.quic/StreamRoomWait { // com.ditchoom
     abstract suspend fun awaitRoom(com.ditchoom.buffer.flow/WritePolicy): com.ditchoom.socket.quic/StreamRoom // com.ditchoom.socket.quic/StreamRoomWait.awaitRoom|awaitRoom(com.ditchoom.buffer.flow.WritePolicy){}[0]
 }
 
+abstract interface <#A: in kotlin/Any?> com.ditchoom.socket.quic/SizedEncoder : com.ditchoom.buffer.codec/Encoder<#A> { // com.ditchoom.socket.quic/SizedEncoder|null[0]
+    abstract fun encodedBytes(#A, com.ditchoom.buffer.codec/EncodeContext): kotlin/Int // com.ditchoom.socket.quic/SizedEncoder.encodedBytes|encodedBytes(1:0;com.ditchoom.buffer.codec.EncodeContext){}[0]
+    open fun wireSize(#A, com.ditchoom.buffer.codec/EncodeContext): com.ditchoom.buffer.codec/WireSize // com.ditchoom.socket.quic/SizedEncoder.wireSize|wireSize(1:0;com.ditchoom.buffer.codec.EncodeContext){}[0]
+}
+
 abstract interface com.ditchoom.socket.quic/P256KeyPair : kotlin/AutoCloseable { // com.ditchoom.socket.quic/P256KeyPair|null[0]
     abstract fun close() // com.ditchoom.socket.quic/P256KeyPair.close|close(){}[0]
     abstract fun sign(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer/WriteBuffer) // com.ditchoom.socket.quic/P256KeyPair.sign|sign(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.WriteBuffer){}[0]
