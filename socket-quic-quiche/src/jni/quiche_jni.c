@@ -56,6 +56,128 @@
 #define JNIEXPORT __declspec(dllexport)
 #endif
 
+/* Windows: abort() ends the process with exit code 3 and prints nothing, from this DLL's msvcrt (BoringSSL
+ * aborts on a freed object's refcount, for one) and from the JVM's UCRT alike, so a test JVM that dies
+ * there says only "exit value 3". While this DLL is loaded, an abort first writes its thread and native
+ * frames to stderr, each as module+offset and the nearest name the module exports (this DLL exports all of
+ * quiche's and BoringSSL's). Nothing runs unless abort does. */
+#ifdef _WIN32
+#include <signal.h>
+
+typedef void (__cdecl *qj_signal_handler)(int);
+typedef qj_signal_handler (__cdecl *qj_signal_fn)(int, qj_signal_handler);
+
+static qj_signal_handler qj_prior_msvcrt_abort = SIG_DFL;
+static qj_signal_handler qj_prior_ucrt_abort = SIG_DFL;
+
+static void qj_err(const char *text, DWORD length) {
+    DWORD written;
+    WriteFile(GetStdHandle(STD_ERROR_HANDLE), text, length, &written, NULL);
+}
+
+static void qj_err_str(const char *text) { qj_err(text, (DWORD)strlen(text)); }
+
+static void qj_err_hex(unsigned long long value) {
+    char digits[20];
+    int at = (int)sizeof(digits);
+    do {
+        digits[--at] = "0123456789abcdef"[value & 0xF];
+        value >>= 4;
+    } while (value != 0);
+    digits[--at] = 'x';
+    digits[--at] = '0';
+    qj_err(digits + at, (DWORD)(sizeof(digits) - at));
+}
+
+/* The exported name at or below [rva] in [module]'s export table, NULL when none is; its distance in [distance]. */
+static const char *qj_nearest_export(HMODULE module, DWORD rva, DWORD *distance) {
+    const BYTE *base = (const BYTE *)module;
+    const IMAGE_NT_HEADERS *nt = (const IMAGE_NT_HEADERS *)(base + ((const IMAGE_DOS_HEADER *)base)->e_lfanew);
+    const IMAGE_DATA_DIRECTORY *table = &nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT];
+    if (table->VirtualAddress == 0) return NULL;
+    const IMAGE_EXPORT_DIRECTORY *exports = (const IMAGE_EXPORT_DIRECTORY *)(base + table->VirtualAddress);
+    const DWORD *names = (const DWORD *)(base + exports->AddressOfNames);
+    const WORD *ordinals = (const WORD *)(base + exports->AddressOfNameOrdinals);
+    const DWORD *functions = (const DWORD *)(base + exports->AddressOfFunctions);
+    const char *nearest = NULL;
+    DWORD nearest_rva = 0;
+    for (DWORD i = 0; i < exports->NumberOfNames; i++) {
+        DWORD function = functions[ordinals[i]];
+        if (function <= rva && function >= nearest_rva) {
+            nearest = (const char *)(base + names[i]);
+            nearest_rva = function;
+        }
+    }
+    *distance = rva - nearest_rva;
+    return nearest;
+}
+
+static void qj_report_abort(const char *runtime) {
+    void *frames[64];
+    WORD count = RtlCaptureStackBackTrace(1, 64, frames, NULL);
+    qj_err_str("\nquiche_jni: abort() via ");
+    qj_err_str(runtime);
+    qj_err_str(" on thread ");
+    qj_err_hex(GetCurrentThreadId());
+    qj_err_str("; native frames as module+offset (nearest export+distance):\n");
+    for (WORD i = 0; i < count; i++) {
+        HMODULE module = NULL;
+        char path[MAX_PATH] = "?";
+        if (!GetModuleHandleExA(
+                GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                (LPCSTR)frames[i], &module)) {
+            qj_err_str("  ?+");
+            qj_err_hex((unsigned long long)(uintptr_t)frames[i]);
+            qj_err_str("\n");
+            continue;
+        }
+        GetModuleFileNameA(module, path, MAX_PATH);
+        const char *name = strrchr(path, '\\');
+        DWORD rva = (DWORD)((uintptr_t)frames[i] - (uintptr_t)module);
+        DWORD distance = 0;
+        const char *nearest = qj_nearest_export(module, rva, &distance);
+        qj_err_str("  ");
+        qj_err_str(name != NULL ? name + 1 : path);
+        qj_err_str("+");
+        qj_err_hex(rva);
+        if (nearest != NULL) {
+            qj_err_str(" (");
+            qj_err_str(nearest);
+            qj_err_str("+");
+            qj_err_hex(distance);
+            qj_err_str(")");
+        }
+        qj_err_str("\n");
+    }
+}
+
+static void qj_chain(qj_signal_handler prior, int sig) {
+    if (prior != SIG_DFL && prior != SIG_IGN && prior != SIG_ERR) prior(sig);
+}
+
+static void __cdecl qj_on_msvcrt_abort(int sig) {
+    qj_report_abort("this DLL's C runtime");
+    qj_chain(qj_prior_msvcrt_abort, sig);
+}
+
+static void __cdecl qj_on_ucrt_abort(int sig) {
+    qj_report_abort("ucrtbase, the JVM's C runtime");
+    qj_chain(qj_prior_ucrt_abort, sig);
+}
+
+BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID reserved) {
+    (void)instance;
+    (void)reserved;
+    if (reason == DLL_PROCESS_ATTACH) {
+        qj_prior_msvcrt_abort = signal(SIGABRT, qj_on_msvcrt_abort);
+        HMODULE ucrt = GetModuleHandleA("ucrtbase.dll");
+        qj_signal_fn ucrt_signal = ucrt != NULL ? (qj_signal_fn)(void (*)(void))GetProcAddress(ucrt, "signal") : NULL;
+        if (ucrt_signal != NULL) qj_prior_ucrt_abort = ucrt_signal(SIGABRT, qj_on_ucrt_abort);
+    }
+    return TRUE;
+}
+#endif
+
 /* Package: com.ditchoom.socket.quic */
 /* Class: JniQuicheApi */
 
