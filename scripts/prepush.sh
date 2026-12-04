@@ -35,6 +35,25 @@ ANDROID_API=36
 die() { echo "prepush: $*" >&2; exit 2; }
 mtime() { stat -c %Y "$1" 2>/dev/null || stat -f %m "$1"; }
 
+# <pid> and every process below it. Gradle's single-use daemon leaves the lane's process group
+# (setsid), so a group kill alone would orphan it and its test workers; the parent links still hold.
+tree_pids() {
+  ps -A -o pid= -o ppid= | awk -v root="$1" '{ parent[$1] = $2 } END {
+    want[root] = 1; changed = 1
+    while (changed) { changed = 0; for (p in parent) if (!(p in want) && (parent[p] in want)) { want[p] = 1; changed = 1 } }
+    for (p in want) print p }'
+}
+
+kill_tree() { # <pid>: TERM the whole tree, then KILL what is left
+  local pids
+  pids=$(tree_pids "$1")
+  # shellcheck disable=SC2086
+  kill -TERM $pids 2>/dev/null || true
+  sleep 3
+  # shellcheck disable=SC2086
+  kill -KILL $pids 2>/dev/null || true
+}
+
 # Failed tests in a lane: JUnit XML under <root> newer than <marker>, plus gtest-style
 # "[  FAILED  ] Class.method" lines of a K/N test.kexe in <log>. One name per line.
 failed_tests() {
@@ -142,9 +161,10 @@ run_lanes() {
       idle=$(( now - $(mtime "$out/$lane.log") ))
       if [ "$idle" -ge "$STALL_SECONDS" ]; then
         echo "STALL: $lane silent ${idle}s; dumping its JVMs and stopping it"
-        for p in $(pgrep -g "${pid[$lane]}" java 2>/dev/null); do jstack -l "$p" >> "$out/$lane.jstack.txt" 2>&1 || true; done
-        kill -TERM -- "-${pid[$lane]}" 2>/dev/null || true
-        sleep 10; kill -KILL -- "-${pid[$lane]}" 2>/dev/null || true
+        for p in $(tree_pids "${pid[$lane]}"); do
+          ps -o command= -p "$p" 2>/dev/null | grep -q java && { echo "===== pid $p: $(ps -o command= -p "$p" | cut -c1-200)"; jstack -l "$p" 2>&1; } >> "$out/$lane.jstack.txt" || true
+        done
+        kill_tree "${pid[$lane]}"
         wait "${pid[$lane]}" 2>/dev/null || true
         done_[$lane]=stalled
         finish_lane "$root" "$out" "$lane" stalled "${start[$lane]}"
@@ -163,8 +183,10 @@ run_lanes() {
 finish_lane() { # <root> <out> <lane> <pass|fail|stalled> <start epoch>
   local root="$1" out="$2" lane="$3" status="$4" secs=$(( $(date +%s) - $5 )) failed=""
   if [ "$status" != pass ]; then
-    failed=$(failed_tests "$root/wt/$lane" "$out/$lane.start" "$out/$lane.log" | head -15 | paste -sd, -)
-    [ -n "$failed" ] || failed="no failed test recorded; $(grep -m1 -A2 -E '^\* What went wrong' "$out/$lane.log" | tail -1 | cut -c1-160)"
+    failed=$(failed_tests "$root/wt/$lane" "$out/$lane.start" "$out/$lane.log" | head -15 | paste -sd, - || true)
+    [ "$status" != stalled ] || failed="silent ${STALL_SECONDS}s after: $(grep -E '^TEST START|^\[ RUN' "$out/$lane.log" | tail -1 | cut -c1-200 || true) ${failed}"
+    [ -n "$failed" ] || failed="no failed test recorded; $(grep -m1 -A2 -E '^\* What went wrong' "$out/$lane.log" | tail -1 | cut -c1-160 || true)"
+    case "$lane" in mac-jni|mac-ffm) [ -n "$LOOPBACK_ALIAS_ENV" ] || failed="[127.0.0.2 not provisioned here: sudo ifconfig lo0 alias 127.0.0.2 up] $failed" ;; esac
     collect_lane "$root/wt/$lane" "$out" "$lane"
   fi
   printf '%s\t%s\t%d\t%s\n' "$lane" "$status" "$secs" "$failed" >> "$out/summary.tsv"
@@ -184,9 +206,7 @@ collect_lane() { # <worktree> <out> <lane>: reports, results, flight bundles, cr
 
 kill_groups() {
   local g
-  for g in "${PGIDS[@]:-}"; do [ -n "$g" ] && kill -TERM -- "-$g" 2>/dev/null || true; done
-  sleep 3
-  for g in "${PGIDS[@]:-}"; do [ -n "$g" ] && kill -KILL -- "-$g" 2>/dev/null || true; done
+  for g in "${PGIDS[@]:-}"; do [ -n "$g" ] && kill_tree "$g"; done
 }
 
 ensure_worktree() { # <repo git dir> <root> <name> <sha>
@@ -411,7 +431,7 @@ mac_cleanup() {
 
 # build-apple.yaml link (linkDebugTestMacosArm64) + integration-macos-arm64: every test.kexe in turn.
 mac_kn_lane() {
-  ./gradlew linkDebugTestMacosArm64 --no-configuration-cache "$@"
+  ./gradlew linkDebugTestMacosArm64 :socket-quic-quiche:verifyGeneratedTestCerts --no-configuration-cache "$@"
   local found bin rc=0 status
   found=$(find . -path '*/macosArm64/debugTest/test.kexe' -type f)
   [ -n "$found" ] || { echo "no macosArm64 test.kexe was linked"; return 1; }
@@ -486,7 +506,10 @@ main() {
     if [ ${#linux[@]} -gt 0 ]; then
       local csv
       csv=$(IFS=,; echo "${linux[*]}")
-      remote lanes "$csv" "$load_policy" > "$evid/linux.log" 2>&1 & lpid=$!
+      # Its own session: a signal meant for this terminal's group must not cut the box's run short.
+      python3 -c 'import os, sys; os.setsid(); os.execvp(sys.argv[1], sys.argv[1:])' \
+        ssh "${ssh_opts[@]}" "$host" "bash $rdir/prepush.sh linux-side $rdir $sha $tree lanes $csv $load_policy" \
+        < /dev/null > "$evid/linux.log" 2>&1 & lpid=$!
     fi
     if [ ${#mac[@]} -gt 0 ]; then
       ( mac_side "$HOME/git/socket-prepush" "$evid/mac" "$sha" "${mac[@]}" ) > "$evid/mac.log" 2>&1 & mpid=$!

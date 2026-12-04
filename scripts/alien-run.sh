@@ -20,8 +20,19 @@ set -euo pipefail
 
 die() { echo "alien-run: $*" >&2; exit 2; }
 
-stop_run() { # <pgid> <harness> <worktree>: never fails, so the run's own status is what exits
-  kill -TERM -- "-$1" 2>/dev/null && sleep 3 && kill -KILL -- "-$1" 2>/dev/null || true
+# <pid> and every process below it: Gradle's single-use daemon leaves the process group (setsid).
+tree_pids() {
+  ps -A -o pid= -o ppid= | awk -v root="$1" '{ parent[$1] = $2 } END {
+    want[root] = 1; changed = 1
+    while (changed) { changed = 0; for (p in parent) if (!(p in want) && (parent[p] in want)) { want[p] = 1; changed = 1 } }
+    for (p in want) print p }'
+}
+
+stop_run() { # <pid> <harness> <worktree>: never fails, so the run's own status is what exits
+  local pids
+  pids=$(tree_pids "$1")
+  # shellcheck disable=SC2086
+  kill -TERM $pids 2>/dev/null && sleep 3; kill -KILL $pids 2>/dev/null || true
   [ "$2" = off ] || (cd "$3/test-harness" && docker compose down -v >/dev/null 2>&1) || true
 }
 
@@ -60,7 +71,7 @@ remote_run() { # <rdir> <sha> <harness: on|off> <gradle args...>
   local pgid=$! rc=0 parent=$PPID
   trap 'stop_run '"$pgid $harness $wt" EXIT INT TERM HUP PIPE
   # The ssh session going away must not leave Gradle running.
-  ( while kill -0 "$pgid" 2>/dev/null; do kill -0 "$parent" 2>/dev/null || { kill -TERM -- "-$pgid"; exit; }; sleep 5; done ) &
+  ( while kill -0 "$pgid" 2>/dev/null; do kill -0 "$parent" 2>/dev/null || { stop_run "$pgid" "$harness" "$wt"; exit; }; sleep 5; done ) &
   wait "$pgid" || rc=$?
   if [ "$rc" -ne 0 ]; then
     ( cd "$wt" && find . \( -path '*/build/test-results' -o -path '*/build/reports/tests' -o -name core-flight -o -path '*/build/jvm-logs' \) \
