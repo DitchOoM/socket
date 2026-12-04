@@ -109,12 +109,35 @@ kotlin {
         }
         jvmTest.dependencies {
             implementation(libs.kotlinx.coroutines.debug)
+            implementation(libs.lincheck)
         }
         commonTest {
             dependencies {
                 implementation(kotlin("test"))
                 implementation(libs.kotlinx.coroutines.test)
             }
+        }
+    }
+}
+
+// Lincheck on a JVM of its own, as for :socket-udp (see the root build.gradle.kts): it fails open under another agent.
+tasks.register<Test>("lincheckTest") {
+    description = "Model checks concurrent code with Lincheck (runs on a JVM with no other agents)"
+    group = "verification"
+    dependsOn("compileTestKotlinJvm")
+}
+
+afterEvaluate {
+    val jvmTestTask = tasks.named<Test>("jvmTest").get()
+    tasks.named<Test>("lincheckTest") {
+        testClassesDirs = jvmTestTask.testClassesDirs
+        classpath = jvmTestTask.classpath
+        filter { includeTestsMatching("*Lincheck*") }
+    }
+    tasks.named<Test>("jvmTest") {
+        filter {
+            excludeTestsMatching("*Lincheck*")
+            isFailOnNoMatchingTests = false
         }
     }
 }

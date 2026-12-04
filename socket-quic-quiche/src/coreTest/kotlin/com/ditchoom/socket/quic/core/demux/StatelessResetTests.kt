@@ -46,7 +46,7 @@ class StatelessResetTests {
         recordedBlocking {
             val key = ResetKey.Shared.drawn()
             val muted = AtomicReference(Muting.Speaking)
-            val first = serve(ServerConfig(statelessReset = key), loopbackV4()) { MutableIo(it, muted) }
+            val first = serve(ServerConfig(statelessReset = key), loopbackV4()) { MutedIo(it, muted) }
             val client = connectCore(first.port)
             // The first server goes without a word: its close never reaches the client, which still holds the connection.
             muted.store(Muting.Muted)
@@ -99,20 +99,6 @@ class StatelessResetTests {
             wrapIo = wrapIo,
             stack = testNetStack,
         )
-
-    private enum class Muting { Speaking, Muted }
-
-    /** Sends while speaking; once muted, takes every datagram and sends none. */
-    private class MutableIo(
-        private val real: DatagramBatchIo,
-        private val muted: AtomicReference<Muting>,
-    ) : DatagramBatchIo by real {
-        override fun send(batch: SendBatch): SendBatchResult =
-            when (muted.load()) {
-                Muting.Speaking -> real.send(batch)
-                Muting.Muted -> SendBatchResult.AllTaken
-            }
-    }
 
     /** Records the first byte and length of every datagram sent, and the length of the largest received. */
     private class SeenIo(

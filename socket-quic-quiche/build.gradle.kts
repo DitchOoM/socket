@@ -460,6 +460,9 @@ fun downloadQuicheSource(
     // ClientHello shows it was lost and on every PTO before confirmation, instead of one space per PTO.
     // Idempotent, fails loudly on drift. See the KDoc.
     patchQuicheLostFlightIsResentWhole(sourceDir)
+    // An Initial PTO probe's datagram carries the Handshake packets behind it even when a second probe is due.
+    // Applied after patchQuicheLostFlightIsResentWhole. Idempotent, fails loudly on drift. See the KDoc.
+    patchQuicheProbeDatagramCarriesHandshake(sourceDir)
     // A server's PTO probe carries HANDSHAKE_DONE while the client has not acknowledged it, rather than a
     // bare PING. Idempotent, fails loudly on drift. See the KDoc.
     patchQuicheHandshakeDoneRidesEveryProbe(sourceDir)
@@ -522,6 +525,9 @@ fun downloadQuicheSource(
     // A client whose 0-RTT was rejected keeps none of its streams, when the connection asks (RFC 9001 §4.6.2): the core
     // replays what it wrote. Idempotent, fails loudly on drift. See the KDoc.
     patchQuicheRejectedEarlyDataIsDropped(sourceDir)
+    // A resumed client forgets the ticket's stateless reset token (RFC 9000 §7.4.1), so a reset for the ticket's
+    // connection does not end the new one. Idempotent, fails loudly on drift. See the KDoc.
+    patchQuicheResumedSessionForgetsResetToken(sourceDir)
     // A new_scid refused at capacity raises no Retire Prior To. Idempotent, fails loudly on drift. See the KDoc.
     patchQuicheNewScidChecksCapacityFirst(sourceDir)
     // What a client's push-out of its own ids is decided on, read from quiche. Idempotent, fails loudly on drift.
@@ -1747,6 +1753,106 @@ fun patchQuicheLostFlightIsResentWhole(sourceDir: File) {
     )
     libRs.writeText(text)
     logger.lifecycle("Patched quiche source: a lost handshake flight is re-sent whole, early on a repeated ClientHello")
+}
+
+/**
+ * Coalesce the Handshake packets behind an Initial PTO probe even when a second probe is due, so the first probe
+ * datagram carries the whole lost flight.
+ *
+ * **Why.** From its second PTO quiche sends two probes and puts each in a datagram of its own, breaking off a
+ * datagram after any probe while another is due. The Initial probe then leaves alone, padded to 1200 bytes, and the
+ * Handshake packets [patchQuicheLostFlightIsResentWhole] queued wait for the next datagram, which an unvalidated
+ * server's anti-amplification budget often cannot pay for. quic-interop-runner `handshakecorruption` against s2n-quic
+ * (run 47342285260): the two of our six datagrams that got through were Initial-only probes of second PTOs, each the
+ * last the budget allowed, every copy of the Handshake flight was corrupted, and the client never got it. RFC 9002
+ * §6.2.4 has a probe coalesce the other spaces' data in flight. Reproduced by
+ * `QuichePatchHandshakeTests.aServersSecondPtoCoalescesTheHandshakeFlightIntoItsFirstProbe`.
+ *
+ * The edits: `socket_datagram_floor`, the lowest packet number space the datagram being built may still take a packet
+ * from, is Initial at the start of every `send_on_path` and bounds `write_pkt_type`'s scan. After an Initial probe with
+ * another due, the floor rises to Handshake and the datagram goes on when the next packet would be a Handshake one; the
+ * second Initial probe still leaves in a datagram of its own. Applied after [patchQuicheLostFlightIsResentWhole], whose
+ * field it sits beside.
+ *
+ * **Idempotent and loud** (the [patchQuicheForCallerClock] discipline).
+ */
+fun patchQuicheProbeDatagramCarriesHandshake(sourceDir: File) {
+    val marker = "socket-probe-datagram-carries-handshake"
+    val libRs = sourceDir.resolve("quiche/src/lib.rs")
+    if (!libRs.exists()) return
+    var text = libRs.readText()
+    if (text.contains(marker)) return
+
+    fun edit(
+        anchor: String,
+        replacement: String,
+    ) {
+        if (text.split(anchor).size != 2) {
+            throw GradleException(
+                "$marker: an anchor was not found exactly once in quiche's lib.rs — a quiche bump moved it. Re-fit " +
+                    "patchQuicheProbeDatagramCarriesHandshake (or delete it if quiche now coalesces the other spaces " +
+                    "into a PTO's first probe) and re-verify with " +
+                    "QuichePatchHandshakeTests.aServersSecondPtoCoalescesTheHandshakeFlightIntoItsFirstProbe. Anchor:\n$anchor",
+            )
+        }
+        text = text.replace(anchor, replacement)
+    }
+
+    edit(
+        "\n    socket_flight_resends: u8,\n",
+        "\n    socket_flight_resends: u8,\n\n" +
+            "    // $marker: the lowest space the datagram being built may take a packet from.\n" +
+            "    socket_datagram_floor: packet::Epoch,\n",
+    )
+    edit(
+        "\n            socket_flight_resends: 0,\n",
+        "\n            socket_flight_resends: 0,\n\n            socket_datagram_floor: packet::Epoch::Initial,\n",
+    )
+    edit(
+        "\n        let mut has_initial = false;\n",
+        "\n        // $marker: a new datagram may take a packet from any space.\n" +
+            "        self.socket_datagram_floor = packet::Epoch::Initial;\n\n" +
+            "        let mut has_initial = false;\n",
+    )
+    edit(
+        """
+        |                if self.paths.get_mut(send_pid)?.recovery.loss_probes(epoch) > 0 {
+        |                    break;
+        |                }
+        """.trimMargin(),
+        """
+        |                if self.paths.get_mut(send_pid)?.recovery.loss_probes(epoch) > 0 {
+        |                    // $marker: an Initial probe's datagram still carries the
+        |                    // Handshake packets (RFC 9002 §6.2.4); the next Initial probe waits.
+        |                    if epoch != packet::Epoch::Initial {
+        |                        break;
+        |                    }
+        |                    self.socket_datagram_floor = packet::Epoch::Handshake;
+        |                    if !matches!(self.write_pkt_type(send_pid), Ok(Type::Handshake)) {
+        |                        break;
+        |                    }
+        |                }
+        """.trimMargin(),
+    )
+    edit(
+        """
+        |        for &epoch in packet::Epoch::epochs(
+        |            packet::Epoch::Initial..=packet::Epoch::Application,
+        |        ) {
+        |            let crypto_ctx = &self.crypto_ctx[epoch];
+        |            let pkt_space = &self.pkt_num_spaces[epoch];
+        """.trimMargin(),
+        """
+        |        for &epoch in packet::Epoch::epochs(
+        |            // $marker: no space below the datagram's floor.
+        |            self.socket_datagram_floor..=packet::Epoch::Application,
+        |        ) {
+        |            let crypto_ctx = &self.crypto_ctx[epoch];
+        |            let pkt_space = &self.pkt_num_spaces[epoch];
+        """.trimMargin(),
+    )
+    libRs.writeText(text)
+    logger.lifecycle("Patched quiche source: an Initial PTO probe's datagram carries the Handshake packets behind it")
 }
 
 /**
@@ -3071,6 +3177,50 @@ fun patchQuicheResumedStreamLimitsFromTheHandshake(sourceDir: File) {
         |const SOCKET_EARLY_DATA_ACCEPTED: u32 = 2;
         |
         """.trimMargin(),
+    )
+}
+
+/**
+ * A resumed client does not take the stateless reset token its ticket remembers. RFC 9000 §7.4.1: a client MUST NOT use
+ * a remembered `stateless_reset_token`. quiche's `set_session` applies every parameter the ticket remembers, the token
+ * among them, and until the new handshake's parameters replace it each datagram the client cannot open is compared with
+ * it (`is_stateless_reset`): a reset its server sends for the first id of the connection the ticket came from, whose
+ * late packets drew it, ends the new connection with no error recorded. Here the token is dropped before the
+ * remembered parameters are applied. Marker-guarded, loud on drift.
+ */
+fun patchQuicheResumedSessionForgetsResetToken(sourceDir: File) {
+    val marker = "socket-resumed-session-forgets-reset-token"
+    val libRs = sourceDir.resolve("quiche/src/lib.rs")
+    if (!libRs.exists()) return
+    val text = libRs.readText()
+    if (text.contains(marker)) return
+    val anchor =
+        "        let peer_params = TransportParams::decode(\n            raw_params_bytes.as_ref(),\n" +
+            "            self.is_server,\n            self.peer_transport_params_track_unknown,\n        )?;\n\n" +
+            "        self.process_peer_transport_params(peer_params)?;\n"
+    if (text.split(anchor).size != 2) {
+        throw GradleException(
+            "$marker: `set_session`'s decode of the remembered parameters was not found exactly once in lib.rs: a quiche " +
+                "bump moved it. Re-fit patchQuicheResumedSessionForgetsResetToken, or delete it if quiche forgets the token.",
+        )
+    }
+    libRs.writeText(
+        text.replace(
+            anchor,
+            """
+            |        let mut peer_params = TransportParams::decode(
+            |            raw_params_bytes.as_ref(),
+            |            self.is_server,
+            |            self.peer_transport_params_track_unknown,
+            |        )?;
+            |
+            |        // $marker: RFC 9000 §7.4.1, a remembered token is not used.
+            |        peer_params.stateless_reset_token = None;
+            |
+            |        self.process_peer_transport_params(peer_params)?;
+            |
+            """.trimMargin(),
+        ),
     )
 }
 

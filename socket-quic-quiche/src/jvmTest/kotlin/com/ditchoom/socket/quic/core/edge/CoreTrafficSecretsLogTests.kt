@@ -5,9 +5,15 @@ import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.quic.NssKeyLog
+import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.TraceDecryption
 import com.ditchoom.socket.quic.Tracing
+import com.ditchoom.socket.quic.core.demux.MutedIo
+import com.ditchoom.socket.quic.core.demux.Muting
+import com.ditchoom.socket.quic.core.demux.ResetKey
+import com.ditchoom.socket.quic.core.demux.ServerConfig
+import com.ditchoom.socket.quic.core.demux.loopbackV4
 import com.ditchoom.socket.quic.core.demux.withCoreEchoServer
 import com.ditchoom.socket.quic.hexToBytes
 import com.ditchoom.socket.quic.network
@@ -20,11 +26,15 @@ import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.testkit.trace.TraceEvent
 import com.ditchoom.socket.testkit.trace.TraceSink
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
 import kotlinx.coroutines.withTimeout
 import java.io.File
 import java.nio.file.Files
 import java.util.concurrent.ConcurrentLinkedQueue
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -70,15 +80,7 @@ class CoreTrafficSecretsLogTests {
         withCoreEchoServer(onAccepted = { accepted.complete(it) }) { server ->
             val client = connectCore(server.port, options = options)
             session = client.connection.identity.session.hex
-            val stream = client.connection.openStream()
-            val out = BufferFactory.network().allocate(PAYLOAD.length)
-            out.writeString(PAYLOAD, Charset.UTF8)
-            out.resetForRead()
-            stream.write(out, 10.seconds)
-            val back = stream.read(10.seconds)
-            if (back !is ReadResult.Data) fail("no echo: $back")
-            reply = back.buffer.readString(back.buffer.remaining(), Charset.UTF8)
-            back.buffer.freeIfNeeded()
+            reply = client.connection.echo()
             client.connection.close(QuicError.NoError)
             freed(client.connection)
         }
@@ -142,6 +144,73 @@ class CoreTrafficSecretsLogTests {
                 )
             }
         }
+
+    /**
+     * A stateless reset is not a packet: no key opens it. When the server that issued the client's ids no longer holds the
+     * connection, its reset ends the trace, and the key log still opens every packet while the reset is told apart by the
+     * token the server issued (RFC 9000 §10.3.1). The first server goes without a word and a second, under the same reset
+     * key, takes its address, so the reset arrives whatever the timing.
+     */
+    @OptIn(ExperimentalAtomicApi::class)
+    @Test
+    fun aStatelessResetInTheTraceIsToldApartFromAPacketTheKeyLogCannotOpen() =
+        recordedBlocking {
+            skipOnMissingNativeLib(CoreTrafficSecretsLogTests::class) {
+                val dir = newDirectory()
+                val sink = Recording()
+                val capture = QuicConnectionCapture(sink, trafficSecrets = TrafficSecretsLog.File("$dir/conn-0001.keys"))
+                val options =
+                    coreTestOptions.copy(
+                        trace = Tracing.Captured(QuicTraceCapture(captureFor = { capture }, qlog = QlogDeclaration.NotBudgeted)),
+                    )
+                val key = ResetKey.Shared.drawn()
+                val muted = AtomicReference(Muting.Speaking)
+                lateinit var client: CoreClient
+                var port = 0
+                withCoreEchoServer(config = ServerConfig(statelessReset = key), wrapIo = { MutedIo(it, muted) }) { first ->
+                    port = first.port
+                    client = connectCore(first.port, options = options)
+                    assertEquals(PAYLOAD, client.connection.echo())
+                    muted.store(Muting.Muted)
+                }
+                withCoreEchoServer(config = ServerConfig(statelessReset = key), bind = loopbackV4(port)) {
+                    client.connection.write(PAYLOAD)
+                    val closed =
+                        withTimeout(10.seconds) {
+                            client.connection.state
+                                .filterIsInstance<ConnectionPhase.Closed>()
+                                .first()
+                        }
+                    assertEquals<QuicConnectionEnd>(QuicConnectionEnd.Network.NoErrorRecorded, closed.end, "the reset ended the client")
+                    freed(client.connection)
+                }
+                val keyLog = dir.filesByName()["conn-0001.keys"] ?: fail("no key log; the directory holds ${dir.filesByName().keys}")
+                val secrets = NssKeyLog.parse(keyLog).associate { it.label to it.secret.hexToBytes() }
+                val sent = sink.events.filterIsInstance<TraceEvent.DgramOut>().map { it.payloadHex.hexToBytes() }
+                val received = sink.events.filterIsInstance<TraceEvent.DgramIn>().map { it.payloadHex.hexToBytes() }
+                val report = TraceDecryption(sent, received, secrets, PAYLOAD).run()
+                assertTrue(report.failures.isEmpty(), "packets the key log did not open:\n${report.failures.joinToString("\n")}\n$report")
+                assertTrue(report.statelessResets > 0, "the reset that ended the client is in the trace: $report")
+            }
+        }
+
+    private suspend fun CoreConnection.write(text: String) {
+        val out = BufferFactory.network().allocate(text.length)
+        out.writeString(text, Charset.UTF8)
+        out.resetForRead()
+        openStream().write(out, 10.seconds)
+    }
+
+    private suspend fun CoreConnection.echo(): String {
+        val stream = openStream()
+        val out = BufferFactory.network().allocate(PAYLOAD.length)
+        out.writeString(PAYLOAD, Charset.UTF8)
+        out.resetForRead()
+        stream.write(out, 10.seconds)
+        val back = stream.read(10.seconds)
+        if (back !is ReadResult.Data) fail("no echo: $back")
+        return back.buffer.readString(back.buffer.remaining(), Charset.UTF8).also { back.buffer.freeIfNeeded() }
+    }
 
     /** The JVM's `QUIC_KEYLOG_DIR` seam: a process cannot set its own environment, the property is read first. */
     private inline fun <T> withKeyLogDir(

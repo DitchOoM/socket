@@ -390,6 +390,47 @@ class QuichePatchHandshakeTests {
         }
 
     /**
+     * From its second PTO on, when quiche sends two probes, the server's first probe datagram still carries the
+     * ServerHello and the Handshake packets behind it, coalesced, not the Initial alone.
+     *
+     * quiche puts each of a PTO's two probes in a datagram of its own, so the Initial probe left alone in its
+     * datagram, padded to 1200 bytes, and the Handshake packets were owed to a second datagram. An unvalidated
+     * server's anti-amplification budget often pays for one datagram only: quic-interop-runner `handshakecorruption`
+     * against s2n-quic (run 47342285260, connection a9e79f69…): the two server datagrams that got through were
+     * Initial-only probes from the second PTOs at 3.0 s and 3.3 s, every copy of the Handshake flight was corrupted,
+     * and the client, with the ServerHello and nothing to decrypt, probed until the runner's 300 s limit.
+     */
+    @Test
+    fun aServersSecondPtoCoalescesTheHandshakeFlightIntoItsFirstProbe() =
+        recordedTest {
+            val pair = QuichePairByHand.open(env)
+            try {
+                val hello = pair.sends(pair.client)
+                pair.elapse(DEFAULT_PATH_LATENCY)
+                pair.deliver(hello, pair.server)
+                val lost = mutableListOf<String>()
+                // Everything the server sends before its second PTO is lost: its flight, its first PTO's probes, and
+                // its answer to the client's repeated ClientHello, which pays for the second PTO's probes.
+                lost += "flight " + pair.sends(pair.server).shape()
+                pair.elapse(pair.nextTimer(pair.server)!!, firing = listOf(pair.server))
+                lost += "PTO 1 " + pair.sends(pair.server).shape()
+                pair.elapse(pair.nextTimer(pair.client)!!, firing = listOf(pair.client))
+                pair.deliver(pair.sends(pair.client), pair.server)
+                lost += "answer to the repeated ClientHello " + pair.sends(pair.server).shape()
+
+                pair.elapse(pair.nextTimer(pair.server)!!, firing = listOf(pair.server))
+                val probes = pair.sends(pair.server)
+                assertTrue(
+                    probes.isNotEmpty() && "Initial" in probes.first().packetTypes && "Handshake" in probes.first().packetTypes,
+                    "the second PTO's first datagram must carry the ServerHello and the Handshake packets behind it; " +
+                        "it sent ${probes.shape()} after $lost",
+                )
+            } finally {
+                pair.close()
+            }
+        }
+
+    /**
      * A client keeps the server's Handshake packets that arrive before the ServerHello and reads them once
      * it has the keys, so losing only the datagram that carries the ServerHello costs the server one
      * datagram sent again, not its Handshake flight.
