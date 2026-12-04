@@ -577,3 +577,9 @@ tasks.named<org.gradle.api.tasks.testing.Test>("jvmTest").configure {
     }
     finalizedBy(http3AllocationTest)
 }
+
+// Android host tests run Android's buffer on a desktop JVM, which reads a direct buffer's address
+// by reflection into java.nio: the encoder's unmoved copy takes that path, as QUIC's tests do.
+tasks.withType<Test>().configureEach {
+    jvmArgs("--add-opens", "java.base/java.nio=ALL-UNNAMED")
+}

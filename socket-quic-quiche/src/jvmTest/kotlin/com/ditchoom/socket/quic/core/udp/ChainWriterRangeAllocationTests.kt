@@ -19,7 +19,7 @@ class ChainWriterRangeAllocationTests {
         val writer = ChainWriter(ROOM, { BufferFactory.Default.allocate(it) }, {})
         val source = sourceOf(BufferFactory.Default)
         val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
-        val self = Thread.currentThread().threadId()
+        val self = Thread.currentThread().id // the JDK 17 lane has no threadId()
         repeat(WARM_UP) { copied(writer, open, source) }
         val rounds =
             LongArray(ROUNDS) {
