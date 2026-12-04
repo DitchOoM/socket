@@ -30,31 +30,34 @@ class RingTrailTests {
             val trail = RingTrail(64)
             val parked = CompletableDeferred<Unit>()
             val ticked = CompletableDeferred<Unit>()
-            withContext(trail.element + Dispatchers.Default) {
-                coroutineScope {
-                    val stuck =
-                        launch(CoroutineName("stuck-reader")) {
-                            parked.complete(Unit)
-                            awaitCancellation()
-                        }
-                    parked.await()
-                    val ticker =
-                        launch(CoroutineName("ticker")) {
-                            repeat(200) { yield() }
-                            ticked.complete(Unit)
-                            awaitCancellation()
-                        }
-                    ticked.await()
-                    val text = assertIs<ResumesDump.Taken>(trail.dump()).text
-                    val lines = text.lines()
-                    assertTrue(lines.first().contains("dropped") && !lines.first().contains("none dropped"), lines.first())
-                    val header = lines.indexOfFirst { it.startsWith("#") && " stuck-reader " in it }
-                    assertTrue(header >= 0, text)
-                    assertTrue(lines[header].endsWith("2 events, 0 in the ring when the dump began"), lines[header])
-                    val last = lines[header + 1]
-                    assertTrue(last.startsWith("  last: SUSPENDED on DefaultDispatcher-worker-") && "never resumed" in last, last)
-                    stuck.cancelAndJoin()
-                    ticker.cancelAndJoin()
+            OneThread("stuck-thread").use { stuckThread ->
+                withContext(trail.element + Dispatchers.Default) {
+                    coroutineScope {
+                        val stuck =
+                            launch(stuckThread.dispatcher + CoroutineName("stuck-reader")) {
+                                parked.complete(Unit)
+                                awaitCancellation()
+                            }
+                        parked.await()
+                        stuckThread.left()
+                        val ticker =
+                            launch(CoroutineName("ticker")) {
+                                repeat(200) { yield() }
+                                ticked.complete(Unit)
+                                awaitCancellation()
+                            }
+                        ticked.await()
+                        val text = assertIs<ResumesDump.Taken>(trail.dump()).text
+                        val lines = text.lines()
+                        assertTrue(lines.first().contains("dropped") && !lines.first().contains("none dropped"), lines.first())
+                        val header = lines.indexOfFirst { it.startsWith("#") && " stuck-reader " in it }
+                        assertTrue(header >= 0, text)
+                        assertTrue(lines[header].endsWith("2 events, 0 in the ring when the dump began"), lines[header])
+                        val last = lines[header + 1]
+                        assertTrue(last.startsWith("  last: SUSPENDED on stuck-thread ") && "never resumed" in last, last)
+                        stuck.cancelAndJoin()
+                        ticker.cancelAndJoin()
+                    }
                 }
             }
         }
@@ -64,29 +67,32 @@ class RingTrailTests {
         recordedBlocking {
             val trail = RingTrail(64)
             val parked = CompletableDeferred<Unit>()
-            withContext(trail.element + Dispatchers.Default) {
-                coroutineScope {
-                    val waiting =
-                        launch(CoroutineName("waiting")) {
-                            parked.complete(Unit)
-                            awaitCancellation()
-                        }
-                    parked.await()
-                    trail.freeze()
-                    val before = assertIs<ResumesDump.Taken>(trail.dump()).text
-                    waiting.cancelAndJoin()
-                    repeat(100) { yield() }
-                    val after = assertIs<ResumesDump.Taken>(trail.dump()).text
-                    assertEquals(recordedIn(before), recordedIn(after), "nothing recorded after the freeze: $after")
-                    val block = after.lines().dropWhile { !(it.startsWith("#") && " waiting " in it) }.takeWhile { it.isNotEmpty() }
-                    assertTrue(
-                        block.drop(1).none { " ENDED " in it || it.contains("last: ENDED") },
-                        "its end after the freeze is not kept: $block",
-                    )
-                    assertTrue(
-                        block.any { it.startsWith("  last: SUSPENDED on DefaultDispatcher-worker-") },
-                        "its last before the freeze: $block",
-                    )
+            OneThread("waiting-thread").use { waitingThread ->
+                withContext(trail.element + Dispatchers.Default) {
+                    coroutineScope {
+                        val waiting =
+                            launch(waitingThread.dispatcher + CoroutineName("waiting")) {
+                                parked.complete(Unit)
+                                awaitCancellation()
+                            }
+                        parked.await()
+                        waitingThread.left()
+                        trail.freeze()
+                        val before = assertIs<ResumesDump.Taken>(trail.dump()).text
+                        waiting.cancelAndJoin()
+                        waitingThread.left()
+                        val after = assertIs<ResumesDump.Taken>(trail.dump()).text
+                        assertEquals(recordedIn(before), recordedIn(after), "nothing recorded after the freeze: $after")
+                        val block = after.lines().dropWhile { !(it.startsWith("#") && " waiting " in it) }.takeWhile { it.isNotEmpty() }
+                        assertTrue(
+                            block.drop(1).none { " ENDED " in it || it.contains("last: ENDED") },
+                            "its end after the freeze is not kept: $block",
+                        )
+                        assertTrue(
+                            block.any { it.startsWith("  last: SUSPENDED on waiting-thread ") },
+                            "its last before the freeze: $block",
+                        )
+                    }
                 }
             }
         }
@@ -174,6 +180,24 @@ class RingTrailTests {
                 waiter.cancelAndJoin()
             }
         }
+
+    /**
+     * One named thread for a coroutine under test. It runs its tasks in turn, so once [left] returns that thread has left
+     * every coroutine dispatched to it before, its suspension recorded: an ordering, where `parked.complete` inside the
+     * coroutine only says it ran that far.
+     */
+    private class OneThread(
+        name: String,
+    ) : AutoCloseable {
+        private val executor = Executors.newSingleThreadExecutor { Thread(it, name) }
+        val dispatcher = executor.asCoroutineDispatcher()
+
+        fun left() {
+            executor.submit { }.get()
+        }
+
+        override fun close() = executor.shutdown()
+    }
 
     private fun recordedIn(dump: String): String =
         dump
