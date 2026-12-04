@@ -14,6 +14,7 @@ import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.http3.codec.Http3Frame
 import com.ditchoom.socket.http3.codec.Http3StreamReader
+import com.ditchoom.socket.quic.FrameSlot
 import com.ditchoom.socket.quic.NextFrame
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicReceiveStream
@@ -21,7 +22,6 @@ import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.QuicStreamOrigin
 import com.ditchoom.socket.quic.QuicStreamReceiver
 import com.ditchoom.socket.quic.ReadAtLeast
-import com.ditchoom.socket.quic.ReceivedFrame
 import com.ditchoom.socket.quic.StreamReceive
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import java.lang.management.ManagementFactory
@@ -97,7 +97,7 @@ class Http3ReadAllocationTest {
         override fun readKept(bytes: ReadBuffer) {}
 
         private val view = HeldView(frame)
-        private val received = ReceivedFrame<Any?>()
+        private val received = FrameSlot()
 
         // The frame's head, decoded where it lies in the one buffer, as the core receives it.
         override suspend fun <T> receiveNext(

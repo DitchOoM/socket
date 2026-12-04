@@ -1,27 +1,30 @@
 package com.ditchoom.socket.quic
 
 /**
- * What [QuicReceiveStream.receiveNext] answers: the next frame's value, in the stream's [ReceivedFrame], or the
- * [ScopedRead.NoData] that says why there is none.
+ * What [QuicReceiveStream.receiveNext] answers: the next frame's value, as a [ReceivedFrame], or the [ScopedRead.NoData]
+ * that says why there is none.
  */
 sealed interface NextFrame<out T>
 
+/** The frame [QuicReceiveStream.receiveNext] answered: [value] is what its decoder made of it, valid until [QuicReceiveStream.receiveDone]. */
+interface ReceivedFrame<out T> : NextFrame<T> {
+    val value: T
+}
+
 /**
- * A stream's holder of the frame [QuicReceiveStream.receiveNext] answered last. A stream makes one and holds every frame
- * in it, so a frame costs no object; [value] is that frame's until [QuicReceiveStream.receiveDone].
+ * A stream's one [ReceivedFrame], holding each frame a receive decodes in turn: a stream makes one, so a frame costs no
+ * object.
  */
-open class ReceivedFrame<out T> : NextFrame<T> {
+open class FrameSlot : ReceivedFrame<Any?> {
     // Any value a decoder makes, null included; read only after a receive held one.
     private var held: Any? = null
 
-    /** The value the receive's decoder made of the frame. */
-    @Suppress("UNCHECKED_CAST")
-    val value: T get() = held as T
+    final override val value: Any? get() = held
 
-    /** Holds [value], a frame's decoded value, and answers this holder as the holder of its decoder's values. */
-    fun <V> holding(value: V): ReceivedFrame<V> {
+    /** Holds [value], a frame's decoded value, and answers this slot as the frame of its decoder's values. */
+    fun <T> holding(value: T): ReceivedFrame<T> {
         held = value
         @Suppress("UNCHECKED_CAST")
-        return this as ReceivedFrame<V>
+        return this as ReceivedFrame<T>
     }
 }

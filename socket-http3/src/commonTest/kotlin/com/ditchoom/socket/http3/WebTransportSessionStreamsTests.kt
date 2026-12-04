@@ -17,13 +17,13 @@ import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.socket.http3.codec.WebTransportErrorCode
 import com.ditchoom.socket.http3.codec.WebTransportStreamCode
 import com.ditchoom.socket.http3.codec.WebTransportWire
+import com.ditchoom.socket.quic.NextFrame
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicFrameFailure
 import com.ditchoom.socket.quic.QuicReceiveStream
 import com.ditchoom.socket.quic.QuicSendStream
 import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.QuicStreamOrigin
-import com.ditchoom.socket.quic.NextFrame
 import com.ditchoom.socket.quic.QuicStreamReceiver
 import com.ditchoom.socket.quic.ReadAtLeast
 import com.ditchoom.socket.quic.ScopedRead

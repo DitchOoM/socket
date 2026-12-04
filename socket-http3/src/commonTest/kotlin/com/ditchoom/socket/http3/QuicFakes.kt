@@ -17,6 +17,8 @@ import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.http3.codec.Http3ErrorCode
 import com.ditchoom.socket.quic.DatagramReceive
 import com.ditchoom.socket.quic.DatagramSend
+import com.ditchoom.socket.quic.FrameSlot
+import com.ditchoom.socket.quic.NextFrame
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicCloseChoice
 import com.ditchoom.socket.quic.QuicCloseOutcome
@@ -45,8 +47,6 @@ import com.ditchoom.socket.quic.QuicStreamReceiver
 import com.ditchoom.socket.quic.QuicStreamSide
 import com.ditchoom.socket.quic.QuicWireConnectionId
 import com.ditchoom.socket.quic.ReadAtLeast
-import com.ditchoom.socket.quic.NextFrame
-import com.ditchoom.socket.quic.ReceivedFrame
 import com.ditchoom.socket.quic.ScopedRead
 import com.ditchoom.socket.quic.SendEnd
 import com.ditchoom.socket.quic.StreamOpen
@@ -235,7 +235,7 @@ internal class FakeReceive(
     private var framed: Kept = Kept.Nothing
 
     /** What a receive answers its frames in, as the core's stream holds them. */
-    private val received = ReceivedFrame<Any?>()
+    private val received = FrameSlot()
 
     /** As the core answers: a frame whole in the kept bytes, decoded in place, or why there is none. */
     override suspend fun <T> receiveNext(

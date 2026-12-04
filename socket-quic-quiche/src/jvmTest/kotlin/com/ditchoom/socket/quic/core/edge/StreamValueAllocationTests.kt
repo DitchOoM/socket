@@ -52,7 +52,9 @@ class StreamValueAllocationTests {
                         repeat(PER_ROUND) { allocated += sent(send, value, encoder, counter) }
                         allocated
                     }
-                println("[stream value send allocation, ${encoder::class.simpleName}] $PER_ROUND sends of $SMALL B: ${rounds.joinToString()} B")
+                println(
+                    "[stream value send allocation, ${encoder::class.simpleName}] $PER_ROUND sends of $SMALL B: ${rounds.joinToString()} B",
+                )
                 assertEquals(GATE, rounds.min(), "a value that joins the open chunk allocates nothing: ${rounds.joinToString()} B")
                 client.close()
             }

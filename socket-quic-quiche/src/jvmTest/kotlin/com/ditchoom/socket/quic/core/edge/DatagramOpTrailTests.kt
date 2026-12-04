@@ -26,7 +26,10 @@ class DatagramOpTrailTests {
     private fun sentCounts(encoder: Filler) =
         VirtualPair.with(options) { pair ->
             pair.accept()
-            assertIs<DatagramSend.Sent>(pair.client.connection.coreDatagrams.send(Unit, encoder))
+            assertIs<DatagramSend.Sent>(
+                pair.client.connection.coreDatagrams
+                    .send(Unit, encoder),
+            )
             val completed =
                 pair.client.parts.conn.ops.trail
                     .records()

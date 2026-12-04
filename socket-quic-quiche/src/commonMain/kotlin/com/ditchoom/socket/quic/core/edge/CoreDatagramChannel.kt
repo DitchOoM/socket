@@ -47,9 +47,6 @@ import com.ditchoom.socket.quic.core.conn.maxBytes
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.life.Life
 import com.ditchoom.socket.quic.core.life.endOf
-import com.ditchoom.socket.quic.core.observe.OpKind
-import com.ditchoom.socket.quic.core.observe.OpOutcome
-import com.ditchoom.socket.quic.core.observe.OpPlace
 import com.ditchoom.socket.quic.core.observe.Published
 import com.ditchoom.socket.quic.core.udp.NativeBytes
 import com.ditchoom.socket.quic.core.udp.ReadAddress
@@ -78,14 +75,7 @@ internal class CoreDatagramChannel(
     private val full = DatagramSend.NotSent.QueueFull(DatagramRoomWait { awaitRoom() })
 
     /** A datagram queued is recorded with the bytes queued, and the connection handed the queue's feed if it must be. */
-    private val queuing =
-        Queuing { queue, length ->
-            val mark = conn.ops.mark(OpKind.DatagramSend)
-            conn.ops.submitted(mark, 0L) {
-                if (queue.wantsFeed() == Feed.Hand) conn.placed(queue.feedWork, CallerPlace.HandToLoop) else OpPlace.Queued
-            }
-            conn.ops.completed(mark, 0L, OpOutcome.Sent, length.toLong())
-        }
+    private val queuing = Queuing.Recorded(conn)
 
     override val isOpen: Boolean get() = edge.end() is EdgeEnd.Open
 

@@ -6,7 +6,10 @@ import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.socket.quic.SizedEncoder
 import kotlin.jvm.JvmInline
 
-/** What an encoder stated of a value's length before encoding it: [exact] bytes, or nothing, so it is counted as encoded. */
+/**
+ * What an encoder stated of a value's length before encoding it: [exact] bytes, or nothing, so it is counted as encoded.
+ * One Int: zero states nothing, any other value is the length plus one.
+ */
 @JvmInline
 internal value class Stated private constructor(
     @PublishedApi internal val bits: Int,
@@ -14,13 +17,13 @@ internal value class Stated private constructor(
     inline fun <R> fold(
         exact: (Int) -> R,
         unstated: () -> R,
-    ): R = if (bits >= 0) exact(bits) else unstated()
+    ): R = if (bits > 0) exact(bits - 1) else unstated()
 
     companion object {
-        /** No length stated; a negative one states none either. */
-        val Unstated = Stated(-1)
+        val Unstated = Stated(0)
 
-        fun exact(bytes: Int): Stated = if (bytes >= 0) Stated(bytes) else Unstated
+        /** [bytes] stated; a negative length states nothing, and so does the largest Int, whose plus one wraps negative. */
+        fun exact(bytes: Int): Stated = if (bytes >= 0) Stated(bytes + 1) else Unstated
     }
 }
 

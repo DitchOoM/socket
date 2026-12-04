@@ -6,6 +6,7 @@ import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.codec.PeekResult
 import com.ditchoom.buffer.stream.StreamProcessor
+import com.ditchoom.socket.quic.FrameSlot
 import com.ditchoom.socket.quic.QuicFrameFailure
 import com.ditchoom.socket.quic.ScopedRead
 
@@ -67,18 +68,32 @@ internal inline fun <T> decodeHeld(
     val start = bytes.position()
     val limit = bytes.limit()
     bytes.setLimit(start + size)
-    val value = userCode(failed = { rejected -> RefusedBy(rejected) }) { decoder.decode(bytes, DecodeContext.Empty) }
+    val value =
+        userCode(failed = { rejected ->
+            bytes.setLimit(limit)
+            bytes.position(start + size)
+            refused(QuicFrameFailure.Rejected(rejected))
+        }) { decoder.decode(bytes, DecodeContext.Empty) }
     bytes.setLimit(limit)
     bytes.position(start + size)
-    if (value is RefusedBy) refused(QuicFrameFailure.Rejected(value.rejection))
-    @Suppress("UNCHECKED_CAST")
-    return value as T
+    return value
 }
 
-/** What a decoder threw, kept apart from any value it decodes. */
-internal class RefusedBy(
-    val rejection: Exception,
-)
+/** Whether a stream's frame slot is made: a stream that never receives a frame makes none. */
+internal sealed interface FrameHolder {
+    data object Unmade : FrameHolder
+
+    class Made :
+        FrameSlot(),
+        FrameHolder
+}
+
+/** The stream's frame slot, made by [made] for its first frame. */
+internal inline fun FrameHolder.made(made: (FrameHolder.Made) -> Unit): FrameSlot =
+    when (this) {
+        is FrameHolder.Made -> this
+        is FrameHolder.Unmade -> FrameHolder.Made().also(made)
+    }
 
 /** What a receive answers when the stream gave no bytes: an end inside a frame of [held] bytes is a truncated frame. */
 internal fun frameless(

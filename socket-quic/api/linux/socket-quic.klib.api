@@ -128,6 +128,11 @@ abstract interface <#A: in kotlin/Any?> com.ditchoom.socket.quic/SizedEncoder : 
     open fun wireSize(#A, com.ditchoom.buffer.codec/EncodeContext): com.ditchoom.buffer.codec/WireSize // com.ditchoom.socket.quic/SizedEncoder.wireSize|wireSize(1:0;com.ditchoom.buffer.codec.EncodeContext){}[0]
 }
 
+abstract interface <#A: out kotlin/Any?> com.ditchoom.socket.quic/ReceivedFrame : com.ditchoom.socket.quic/NextFrame<#A> { // com.ditchoom.socket.quic/ReceivedFrame|null[0]
+    abstract val value // com.ditchoom.socket.quic/ReceivedFrame.value|{}value[0]
+        abstract fun <get-value>(): #A // com.ditchoom.socket.quic/ReceivedFrame.value.<get-value>|<get-value>(){}[0]
+}
+
 abstract interface com.ditchoom.socket.quic/P256KeyPair : kotlin/AutoCloseable { // com.ditchoom.socket.quic/P256KeyPair|null[0]
     abstract fun close() // com.ditchoom.socket.quic/P256KeyPair.close|close(){}[0]
     abstract fun sign(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer/WriteBuffer) // com.ditchoom.socket.quic/P256KeyPair.sign|sign(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.WriteBuffer){}[0]
@@ -4887,13 +4892,13 @@ final value class com.ditchoom.socket.quic/ReadAtLeast { // com.ditchoom.socket.
     }
 }
 
-open class <#A: out kotlin/Any?> com.ditchoom.socket.quic/ReceivedFrame : com.ditchoom.socket.quic/NextFrame<#A> { // com.ditchoom.socket.quic/ReceivedFrame|null[0]
-    constructor <init>() // com.ditchoom.socket.quic/ReceivedFrame.<init>|<init>(){}[0]
+open class com.ditchoom.socket.quic/FrameSlot : com.ditchoom.socket.quic/ReceivedFrame<kotlin/Any?> { // com.ditchoom.socket.quic/FrameSlot|null[0]
+    constructor <init>() // com.ditchoom.socket.quic/FrameSlot.<init>|<init>(){}[0]
 
-    final val value // com.ditchoom.socket.quic/ReceivedFrame.value|{}value[0]
-        final fun <get-value>(): #A // com.ditchoom.socket.quic/ReceivedFrame.value.<get-value>|<get-value>(){}[0]
+    final val value // com.ditchoom.socket.quic/FrameSlot.value|{}value[0]
+        final fun <get-value>(): kotlin/Any? // com.ditchoom.socket.quic/FrameSlot.value.<get-value>|<get-value>(){}[0]
 
-    final fun <#A1: kotlin/Any?> holding(#A1): com.ditchoom.socket.quic/ReceivedFrame<#A1> // com.ditchoom.socket.quic/ReceivedFrame.holding|holding(0:0){0§<kotlin.Any?>}[0]
+    final fun <#A1: kotlin/Any?> holding(#A1): com.ditchoom.socket.quic/ReceivedFrame<#A1> // com.ditchoom.socket.quic/FrameSlot.holding|holding(0:0){0§<kotlin.Any?>}[0]
 }
 
 final object com.ditchoom.socket.quic/Bytes : com.ditchoom.socket.quic/SizedEncoder<com.ditchoom.buffer/ReadBuffer> { // com.ditchoom.socket.quic/Bytes|null[0]

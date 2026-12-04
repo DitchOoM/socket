@@ -193,6 +193,5 @@ class Http3WriteAllocationTest {
         // HTTP/3's own share, 64 measured: the suspend frames of the body write and the stream's send (504 before A7, with
         // a frame object and a staged copy per chunk). A staged copy of the chunk, or a frame object per chunk, fails it.
         const val MAX_BYTES_PER_CHUNK = 100.0
-
     }
 }

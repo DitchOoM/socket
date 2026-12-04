@@ -329,6 +329,12 @@ public final class com/ditchoom/socket/quic/FrameReceiveKt {
 	public static synthetic fun receive$default (Lcom/ditchoom/socket/quic/QuicReceiveStream;Lcom/ditchoom/buffer/codec/ViewCodec;ILcom/ditchoom/buffer/flow/ReadPolicy;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
+public class com/ditchoom/socket/quic/FrameSlot : com/ditchoom/socket/quic/ReceivedFrame {
+	public fun <init> ()V
+	public final fun getValue ()Ljava/lang/Object;
+	public final fun holding (Ljava/lang/Object;)Lcom/ditchoom/socket/quic/ReceivedFrame;
+}
+
 public abstract interface class com/ditchoom/socket/quic/HandshakePacing {
 }
 
@@ -3550,10 +3556,8 @@ public final class com/ditchoom/socket/quic/ReadAtLeast$Companion {
 	public final fun of-3kr3NZk (I)I
 }
 
-public class com/ditchoom/socket/quic/ReceivedFrame : com/ditchoom/socket/quic/NextFrame {
-	public fun <init> ()V
-	public final fun getValue ()Ljava/lang/Object;
-	public final fun holding (Ljava/lang/Object;)Lcom/ditchoom/socket/quic/ReceivedFrame;
+public abstract interface class com/ditchoom/socket/quic/ReceivedFrame : com/ditchoom/socket/quic/NextFrame {
+	public abstract fun getValue ()Ljava/lang/Object;
 }
 
 public abstract interface class com/ditchoom/socket/quic/RttPrior {

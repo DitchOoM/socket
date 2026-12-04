@@ -23,6 +23,8 @@ import com.ditchoom.socket.http3.codec.Http3StreamException
 import com.ditchoom.socket.http3.codec.Http3StreamReader
 import com.ditchoom.socket.http3.codec.Http3Violation
 import com.ditchoom.socket.http3.codec.QpackInstructionReader
+import com.ditchoom.socket.quic.FrameSlot
+import com.ditchoom.socket.quic.NextFrame
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicError
@@ -31,8 +33,6 @@ import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.QuicStreamOrigin
 import com.ditchoom.socket.quic.QuicStreamReceiver
 import com.ditchoom.socket.quic.ReadAtLeast
-import com.ditchoom.socket.quic.NextFrame
-import com.ditchoom.socket.quic.ReceivedFrame
 import com.ditchoom.socket.quic.ScopedRead
 import com.ditchoom.socket.quic.StreamReceive
 import com.ditchoom.socket.testkit.flight.recordedTest
@@ -252,7 +252,7 @@ class Http3InPlaceReadTests {
         private var kept: List<ReadBuffer> = emptyList()
         private var framed: List<ReadBuffer> = emptyList()
         private val end = ScopedRead.End.ConnectionEnded(QuicConnectionEnd.ByPeerTransport(QuicError.NoError))
-        private val received = ReceivedFrame<Any?>()
+        private val received = FrameSlot()
         override val id = QuicStreamId(3)
         override val readPolicy: ReadPolicy = ReadPolicy.Bounded(15.seconds)
         override val origin: QuicStreamOrigin = QuicStreamOrigin.Confirmed

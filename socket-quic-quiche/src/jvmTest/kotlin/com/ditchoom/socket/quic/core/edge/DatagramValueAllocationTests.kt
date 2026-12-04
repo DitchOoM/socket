@@ -30,29 +30,29 @@ class DatagramValueAllocationTests {
         name: String,
         encoder: Encoder<Unit>,
     ) = VirtualPair.with(options) { pair ->
-            pair.accept()
-            val channel = pair.client.connection.coreDatagrams
-            repeat(WARM_ROUNDS) {
-                while (channel.send(Unit, encoder) === DatagramSend.Sent) Unit
-                pair.runFor(100.milliseconds)
-            }
-            val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
-            val self = Thread.currentThread().id
-            val rounds =
-                LongArray(ROUNDS) {
-                    var sent = 0
-                    val before = threads.getThreadAllocatedBytes(self)
-                    while (channel.send(Unit, encoder) === DatagramSend.Sent) sent++
-                    val after = threads.getThreadAllocatedBytes(self)
-                    assertEquals(DEPTH, sent, "the queue was empty when the measured sends began")
-                    pair.runFor(100.milliseconds)
-                    after - before
-                }
-            println("[datagram value send allocation, $name] $DEPTH sends: ${rounds.joinToString()} B")
-            val perSend = rounds.min().toDouble() / DEPTH
-            PerfGates.record(DatagramValueAllocationTests::class.java, name, "caller-bytes", perSend, GATE, "B-per-send")
-            assertEquals(0L, rounds.min(), "$DEPTH value sends, rounds ${rounds.joinToString()} B")
+        pair.accept()
+        val channel = pair.client.connection.coreDatagrams
+        repeat(WARM_ROUNDS) {
+            while (channel.send(Unit, encoder) === DatagramSend.Sent) Unit
+            pair.runFor(100.milliseconds)
         }
+        val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
+        val self = Thread.currentThread().id
+        val rounds =
+            LongArray(ROUNDS) {
+                var sent = 0
+                val before = threads.getThreadAllocatedBytes(self)
+                while (channel.send(Unit, encoder) === DatagramSend.Sent) sent++
+                val after = threads.getThreadAllocatedBytes(self)
+                assertEquals(DEPTH, sent, "the queue was empty when the measured sends began")
+                pair.runFor(100.milliseconds)
+                after - before
+            }
+        println("[datagram value send allocation, $name] $DEPTH sends: ${rounds.joinToString()} B")
+        val perSend = rounds.min().toDouble() / DEPTH
+        PerfGates.record(DatagramValueAllocationTests::class.java, name, "caller-bytes", perSend, GATE, "B-per-send")
+        assertEquals(0L, rounds.min(), "$DEPTH value sends, rounds ${rounds.joinToString()} B")
+    }
 
     private companion object {
         const val DEPTH = 64

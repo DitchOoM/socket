@@ -73,15 +73,11 @@ internal class ReadInbox(
     /** Inside, once a receiver took the stream ([passOn]): how many bytes the buffer keeps for it. */
     fun keptCount(): Int = buffer.bytes.until - buffer.bytes.from
 
-    /** The caller's: what a receive holds its frames in, made for the stream's first frame. */
+    /** The caller's: the slot a receive holds its frames in, made for the stream's first frame. */
     private var frames: FrameHolder = FrameHolder.Unmade
 
-    /** The caller's: [value], the frame a receive decoded, in the stream's one holder. */
-    fun <T> received(value: T): ReceivedFrame<T> =
-        when (val now = frames) {
-            is FrameHolder.Made -> now
-            is FrameHolder.Unmade -> FrameHolder.Made().also { frames = it }
-        }.holding(value)
+    /** The caller's: [value], the frame a receive decoded, in the stream's one slot. */
+    fun <T> received(value: T): ReceivedFrame<T> = frames.made { frames = it }.holding(value)
 
     /** A receive's block has the frame in [bytes] until [frameDone]: see [ReadLend.holdsFrame]. */
     fun holdsFrame(bytes: ReadBuffer) = buffer.holdsFrame(bytes)
@@ -300,13 +296,4 @@ internal class ReadInbox(
         scheduled.store(0)
         connectionEnded(end)
     }
-}
-
-/** Whether a stream's frame holder is made: a stream that never receives a frame makes none. */
-internal sealed interface FrameHolder {
-    data object Unmade : FrameHolder
-
-    class Made :
-        ReceivedFrame<Any?>(),
-        FrameHolder
 }
