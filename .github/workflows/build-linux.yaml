@@ -1119,9 +1119,7 @@ jobs:
           # :lincheckTest is a SEPARATE task from :jvmTest — Lincheck fails open under another
           # JVM agent, so it runs on a clean JVM and jvmTest excludes it. `check` does not
           # depend on it, so omitting it here means the model checks never run at all. The same
-          # goes for :socket-quic-quiche:lincheckTest, which needs no quiche natives (it checks
-          # plain Kotlin state), so it runs here rather than in the quiche-jvm job, and for
-          # :socket-udp:lincheckTest (the event loop's lifecycle) and :socket-testkit:lincheckTest (the flight ring's freeze).
+          # goes for :socket-udp:lincheckTest (the event loop's lifecycle) and :socket-testkit:lincheckTest (the flight ring's freeze).
           # :socket-testsuite:mainThreadSafetyTest is separate for the same reason: it runs under the
           # BlockHound agent (one fresh JVM per test class), and `check` does not depend on it either.
           #
@@ -1138,7 +1136,7 @@ jobs:
             :network-monitor:jvmTest :network-monitor:jsNodeTest :network-monitor:wasmJsNodeTest :network-monitor:testDebugUnitTest :network-monitor:linuxX64Test :network-monitor:ktlintCheck \
             :network-monitor:netnsJvmProbeClasspath \
             :socket-quic:jvmTest :socket-quic:testDebugUnitTest :socket-quic:jsNodeTest :socket-quic:wasmJsNodeTest :socket-quic:linuxX64Test \
-            :socket-quic-quiche:jvmProcessResources :socket-quic-quiche:lincheckTest \
+            :socket-quic-quiche:jvmProcessResources \
             :socket-quic-quiche:testDebugUnitTest --tests 'com.ditchoom.socket.quic.core.edge.StubAndroidJarTests' \
             :socket-quic-default:jsNodeTest :socket-quic-default:wasmJsNodeTest \
             :socket-quic:ktlintCheck :socket-quic-quiche:ktlintCheck :socket-quic-default:ktlintCheck \
@@ -1885,6 +1883,89 @@ jobs:
   # It brings up the SAME peers as checks-tests and runs under the same SOCKET_REQUIRE_ALL_TESTS=1, so
   # nothing here may skip: the harness certs + CA trust, the aioquic HTTP/3 + WebTransport server and the
   # ls-qpack oracle.
+  # ── :socket-quic-quiche's Lincheck model checks, on runners of their own ──────────────────────────
+  # They were the longest task of checks-tests: 35 classes, 63.6 minutes of test time (run 47391480012), which on
+  # that job's 4 cores, shared with every other task there, took 22 of its 30 minutes and set the run's wall
+  # clock. One class alone takes ~17 minutes, so it gets a shard of its own and every other class goes to the
+  # second (~47 minutes over 3 forks). A class added later lands in `rest` without any change here.
+  # The checks need no quiche natives (plain Kotlin state) but the job still takes them like jvm-jdk21, so
+  # the module configures exactly as it does in checks-tests.
+  lincheck-quiche:
+    name: "Lincheck quiche (${{ matrix.shard.name }})"
+    needs: natives
+    if: ${{ !inputs.natives-only }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard:
+          - name: "send chunks"
+            args: "--tests '*SendChunksEncodeLincheckTest' --tests '*HandlerLaneLincheckTest'"
+          - name: "rest"
+            args: "-PlincheckExclude=*SendChunksEncodeLincheckTest,*HandlerLaneLincheckTest"
+    steps:
+      - uses: actions/checkout@v7
+      # The JDK 25 launcher, as in checks-tests, where these checks ran before.
+      - uses: ./.github/actions/linux-quiche-env
+        with:
+          konan: "false"
+          test-launcher-jdk: "25"
+
+      - name: Runner facts (start)
+        continue-on-error: true
+        shell: bash
+        run: bash .github/scripts/runner-facts.sh start build/jvm-logs/runner-facts.txt
+      # A shard still going at 35 of its 38 minutes is hung: print every test worker's threads into this log
+      # before the step lid kills them without a trace.
+      - name: Run the Lincheck model checks
+        timeout-minutes: 38
+        env:
+          SOCKET_REQUIRE_ALL_TESTS: "1"
+        run: |
+          ( sleep 2100
+            for p in $(pgrep -f GradleWorkerMain); do echo "===== HANG: jstack pid=$p ====="; jstack -l "$p" || true; done
+          ) &
+          HANG_DUMP=$!
+          trap 'kill "$HANG_DUMP" 2>/dev/null || true' EXIT
+          .github/scripts/gradle-retry.sh :socket-quic-quiche:lincheckTest ${{ matrix.shard.args }} \
+            -PlinuxTargets=false \
+            -PjvmTestLauncher=25 -Porg.gradle.java.installations.fromEnv=JAVA_HOME_25_X64 \
+            --no-configuration-cache ${{ inputs.gradle-args }}
+      - name: Runner facts (end)
+        if: always()
+        continue-on-error: true
+        shell: bash
+        run: bash .github/scripts/runner-facts.sh end build/jvm-logs/runner-facts.txt
+
+      - uses: ./.github/actions/skip-inventory
+        if: ${{ !cancelled() }}
+
+      - name: Upload test reports (on failure)
+        if: ${{ failure() || cancelled() }}
+        continue-on-error: true # an upload hiccup must not mask the failure it was capturing
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-reports-linux-lincheck-quiche-${{ strategy.job-index }}
+          path: |
+            **/build/reports/tests/
+            **/build/test-results/
+            **/build/core-flight/
+            **/build/jvm-logs/
+            **/hs_err_pid*.log
+            **/replay_pid*.log
+          retention-days: 90
+          if-no-files-found: ignore
+
+      - name: Test summary
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/test-summary
+        with:
+          title: "Lincheck quiche (${{ matrix.shard.name }})"
+          artifact: test-reports-linux-lincheck-quiche-${{ strategy.job-index }}
+          status: ${{ job.status }}
+          skip-inventory: "false"
+
   jvm-jdk21:
     name: "JVM tests (JDK 21)"
     needs: natives
