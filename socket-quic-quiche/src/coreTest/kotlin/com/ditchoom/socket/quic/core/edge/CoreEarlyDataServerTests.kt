@@ -14,6 +14,7 @@ import com.ditchoom.socket.quic.MigrationPolicy
 import com.ditchoom.socket.quic.QuicByteStream
 import com.ditchoom.socket.quic.QuicCloseException
 import com.ditchoom.socket.quic.QuicConnection
+import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicEarlyDataOutcome
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicOptions
@@ -24,6 +25,7 @@ import com.ditchoom.socket.quic.QuicSessionTicket
 import com.ditchoom.socket.quic.QuicSessionTicketState
 import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.QuicStreamOrigin
+import com.ditchoom.socket.quic.ScopedRead
 import com.ditchoom.socket.quic.ScopedReadResult
 import com.ditchoom.socket.quic.SendEnd
 import com.ditchoom.socket.quic.core.conn.MismatchResponse
@@ -40,6 +42,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
@@ -274,26 +277,28 @@ class CoreEarlyDataServerTests {
 
                         hold.holdHandshakes()
                         coroutineScope {
-                            val client = CompletableDeferred<Throwable>()
-                            val abandoned =
-                                launch {
-                                    try {
-                                        earlyReconnect(server.port, ticket) { stream -> stream.readToEnd() }
-                                    } catch (e: Exception) {
-                                        // The client idles out too (the server's idle timeout bounds both ends);
-                                        // what it saw is kept only to explain a stall.
-                                        client.complete(e)
-                                    }
-                                }
+                            val client = async { earlyReconnect(server.port, ticket) { stream -> stream.readToItsEnd() } }
                             val failed =
                                 withTimeoutOrNull(STEP) { outcomes.receive() }
-                                    ?: fail("no handler outcome; client ended with ${client.takeIf { it.isCompleted }?.getCompleted()}")
-                            abandoned.cancel()
+                                    ?: fail("no handler outcome; client still reading: ${client.isActive}")
                             assertIs<HandlerOutcome.Closed>(failed, "the handler must see its connection end, typed. Saw $failed")
                             assertEquals(
                                 ConnectionPhase.Handshaking,
                                 failed.stateAtStart,
                                 "the handler started before the handshake failed",
+                            )
+                            // The server sends no CONNECTION_CLOSE when it idles out, so the client ends on its own:
+                            // its next packet draws the server's stateless reset (RFC 9000 §10.3), or its own idle
+                            // timeout passes first. Either end is typed, and the test waits for it rather than racing
+                            // it with a cancel.
+                            val ended =
+                                assertIs<ScopedRead.End.ConnectionEnded>(
+                                    withTimeout(STEP) { client.await() },
+                                    "the abandoned client's stream ends with its connection",
+                                )
+                            assertTrue(
+                                ended.end == QuicConnectionEnd.Network.NoErrorRecorded || ended.end == QuicConnectionEnd.TimedOut.Idle,
+                                "the client is reset by the server or idles out. Saw ${ended.end}",
                             )
                         }
 
@@ -432,6 +437,16 @@ class CoreEarlyDataServerTests {
                 is ScopedReadResult.Data -> sb.append(chunk.value)
                 ScopedReadResult.End, ScopedReadResult.Reset -> return sb.toString()
             }
+        }
+    }
+
+    /** Reads to the stream's end, dropping its bytes, and returns that end; the test fails on a read that had none. */
+    private suspend fun QuicReceiveStream.readToItsEnd(): ScopedRead.End {
+        while (true) {
+            read(ReadPolicy.Bounded(STREAM_DEADLINE)) { }.fold(
+                { },
+                { why -> return why as? ScopedRead.End ?: fail("stream ${id.id} read nothing: $why") },
+            )
         }
     }
 
