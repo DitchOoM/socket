@@ -15,7 +15,7 @@
 #
 # Linux box (mirrors build-linux.yaml / android_integration.yaml):
 #   checks     checks-tests: JVM on JDK 25, lincheck, JS, Wasm, Android unit, linuxX64 K/N, ktlint
-#   jni ffm jdk17 jdk25-ffm   quiche-jvm legs        jdk21   jvm-jdk21
+#   jni ffm jdk17 jdk25-ffm   quiche-jvm legs, one after another (see lane_after)   jdk21   jvm-jdk21
 #   android    the emulator lane on API 36 (x86_64, KVM)
 # This Mac (mirrors build-apple.yaml):
 #   mac-jni mac-ffm   jvm-tests legs      mac-kn   integration-macos-arm64 (every macosArm64 test.kexe)
@@ -129,24 +129,28 @@ lane_workers() { case "$1" in checks|mac-kn) echo 8 ;; ios-sim) echo 1 ;; *) ech
 # ── the lane engine (both machines) ──────────────────────────────────────────────────────────────
 # run_lanes <root> <out> <lanes...>: each lane runs `lane_command` in <root>/wt/<lane> in its own
 # process group; a lane silent for STALL_SECONDS is dumped and stopped. Appends to <out>/summary.tsv.
+# The quiche JVM legs run one after another on the Linux box: side by side they starve each other
+# and the 1024-connection and GRO tests fail on load alone. A lane named here waits for that one.
+lane_after() { case "$1" in ffm) echo jni ;; jdk17) echo ffm ;; jdk25-ffm) echo jdk17 ;; *) echo "" ;; esac; }
+
+start_lane() { # <root> <out> <lane>: starts it in a session of its own; its pid goes to STARTED_PID
+  local root="$1" out="$2" lane="$3" wrap=()
+  # A temp dir per lane: lanes run side by side, and a test that checks it left no file behind
+  # must not see another lane's files (CI's lanes each have a machine of their own).
+  rm -rf "$root/tmp/$lane" && mkdir -p "$root/tmp/$lane"
+  touch "$out/$lane.start"
+  [ -z "${TRUST_VIEW:-}" ] || wrap=(bash "$PREPUSH_SELF" trust-exec "$TRUST_VIEW")
+  # shellcheck disable=SC2046
+  python3 -c 'import os, sys; os.setsid(); os.execvp(sys.argv[1], sys.argv[1:])' "${wrap[@]}" \
+    bash -c "cd '$root/wt/$lane' && export $(lane_env "$lane") PREPUSH_LANE=$lane JAVA_TOOL_OPTIONS='-Djava.io.tmpdir=$root/tmp/$lane' && $(lane_command "$lane") ${GRADLE_COMMON[*]@Q} --max-workers=$(lane_workers "$lane")" \
+    > "$out/$lane.log" 2>&1 < /dev/null &
+  STARTED_PID=$! # a global, not $(...): the lane must stay this shell's child so `wait` reads its status
+}
+
 run_lanes() {
-  local root="$1" out="$2" lane
+  local root="$1" out="$2" lane dep
   shift 2
   declare -A pid start done_
-  for lane in "$@"; do
-    # A temp dir per lane: lanes run side by side, and a test that checks it left no file behind
-    # must not see another lane's files (CI's lanes each have a machine of their own).
-    rm -rf "$root/tmp/$lane" && mkdir -p "$root/tmp/$lane"
-    touch "$out/$lane.start"
-    start[$lane]=$(date +%s)
-    # shellcheck disable=SC2046
-    python3 -c 'import os, sys; os.setsid(); os.execvp(sys.argv[1], sys.argv[1:])' \
-      bash -c "cd '$root/wt/$lane' && export $(lane_env "$lane") PREPUSH_LANE=$lane JAVA_TOOL_OPTIONS='-Djava.io.tmpdir=$root/tmp/$lane' && $(lane_command "$lane") ${GRADLE_COMMON[*]@Q} --max-workers=$(lane_workers "$lane")" \
-      > "$out/$lane.log" 2>&1 < /dev/null &
-    pid[$lane]=$!
-    PGIDS+=("$!")
-    echo "started $lane"
-  done
   local now idle running last_beat t0 status p
   t0=$(date +%s); last_beat=$t0
   while :; do
@@ -154,6 +158,16 @@ run_lanes() {
     now=$(date +%s)
     for lane in "$@"; do
       [ -z "${done_[$lane]:-}" ] || continue
+      if [ -z "${pid[$lane]:-}" ]; then
+        dep=$(lane_after "$lane")
+        # A lane waits for its predecessor only when that one is part of this run.
+        if [ -n "$dep" ] && [[ " $* " == *" $dep "* ]] && [ -z "${done_[$dep]:-}" ]; then running=$((running + 1)); continue; fi
+        start[$lane]=$(date +%s)
+        start_lane "$root" "$out" "$lane"
+        pid[$lane]=$STARTED_PID
+        PGIDS+=("${pid[$lane]}")
+        echo "started $lane"
+      fi
       if ! kill -0 "${pid[$lane]}" 2>/dev/null; then
         wait "${pid[$lane]}" && status=pass || status=fail
         done_[$lane]=$status
@@ -290,12 +304,18 @@ linux_side() { # <rdir> <sha> <tree> <phase: cheap|lanes> <lanes csv> <load poli
     mkdir -p "$R/wt/$lane/test-harness/tls/certs"
     cp -p "$R/certs/"* "$R/certs/.generated" "$R/wt/$lane/test-harness/tls/certs/"
   done
-  SYSTEM_TRUST=trusted
-  if ! cmp -s "$R/certs/ca.crt" /usr/local/share/ca-certificates/harness-root.crt; then
-    SYSTEM_TRUST=untrusted
-    echo "[linux] WARNING: the system store does not trust the harness root, so K/N and Node TLS harness tests fail. Once, with the owner's key:"
-    echo "  ssh -A \$PREPUSH_HOST 'sudo cp ~/$rdir/certs/ca.crt /usr/local/share/ca-certificates/harness-root.crt && sudo update-ca-certificates'"
-  fi
+  # K/N and Node read hard-coded paths under /etc/ssl/certs (LinuxClientSocket, DefaultTrustAnchors.linux,
+  # NodeSocketClient), so the harness root reaches them per process: each lane runs in a user + mount
+  # namespace where /etc/ssl/certs is the system store plus that root. The box's own store is untouched.
+  TRUST_VIEW="$R/trust-view"
+  rm -rf "$TRUST_VIEW" && mkdir -p "$TRUST_VIEW"
+  cp -rL /etc/ssl/certs/. "$TRUST_VIEW/" 2>/dev/null || true
+  cat "$R/certs/ca.crt" >> "$TRUST_VIEW/ca-certificates.crt"
+  cp "$R/certs/ca.crt" "$TRUST_VIEW/prepush-harness-root.pem"
+  ln -sf prepush-harness-root.pem "$TRUST_VIEW/$(openssl x509 -hash -noout -in "$R/certs/ca.crt").0"
+  export PREPUSH_SELF="$R/prepush.sh"
+  bash "$PREPUSH_SELF" trust-exec "$TRUST_VIEW" openssl verify -CAfile /etc/ssl/certs/ca-certificates.crt "$R/certs/valid.crt" > /dev/null ||
+    die "a lane's /etc/ssl/certs does not trust the harness root (user + mount namespace unavailable?)"
 
   export JAVA_HOME_17_X64 JAVA_HOME_21_X64 JAVA_HOME_25_X64
   JAVA_HOME_17_X64=$(ensure_jdk 17); JAVA_HOME_21_X64=$(ensure_jdk 21); JAVA_HOME_25_X64=$(ensure_jdk 25)
@@ -329,9 +349,6 @@ linux_side() { # <rdir> <sha> <tree> <phase: cheap|lanes> <lanes csv> <load poli
   export HARNESS_DISABLED=true # lanes neither start nor tear down the shared harness: its ports are fixed
   # shellcheck disable=SC2086
   run_lanes "$R" "$out" $lanes
-  if [ "$SYSTEM_TRUST" = untrusted ]; then
-    sed -i -E 's/^checks\tfail\t([0-9]+)\t/checks\tfail\t\1\t[system store does not trust the harness root] /' "$out/summary.tsv"
-  fi
   ! grep -qv $'\tpass\t' "$out/summary.tsv"
 }
 
@@ -398,6 +415,21 @@ android_lane() {
   done
   for s in window_animation_scale transition_animation_scale animator_duration_scale; do "$adb" shell settings put global "$s" 0; done
   PATH="$sdk/platform-tools:$PATH" bash scripts/android-emulator-tests.sh "$api"
+}
+
+# trust-exec <view> <command...>: <command> with <view> mounted over /etc/ssl/certs, as this user.
+# The outer namespace maps us to root only to mount; the inner one maps back to our own ids.
+trust_exec() {
+  local view="$1"
+  shift
+  exec unshare --user --map-root-user --mount bash "$PREPUSH_SELF" trust-exec-inner "$view" "$(id -u)" "$(id -g)" "$@"
+}
+
+trust_exec_inner() {
+  local view="$1" uid="$2" gid="$3"
+  shift 3
+  mount --bind "$view" /etc/ssl/certs
+  exec unshare --user --map-user="$uid" --map-group="$gid" "$@"
 }
 
 # ── Mac side ─────────────────────────────────────────────────────────────────────────────────────
@@ -554,6 +586,8 @@ main() {
 case "${1:-}" in
   linux-side) shift; linux_side "$@" ;;
   android-lane) shift; android_lane "$@" ;;
+  trust-exec) shift; trust_exec "$@" ;;
+  trust-exec-inner) shift; trust_exec_inner "$@" ;;
   mac-kn-lane) shift; mac_kn_lane "$@" ;;
   ios-sim-lane) shift; ios_sim_lane "$@" ;;
   failed-tests) shift; failed_tests "$@" ;;
