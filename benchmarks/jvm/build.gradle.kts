@@ -70,6 +70,7 @@ dependencies {
     implementation(project(":socket-quic-default"))
     implementation(project(":socket-quic-quiche"))
     implementation(project(":socket-http3"))
+    implementation(project(":socket-machine"))
     implementation(libs.buffer)
     implementation(libs.buffer.codec)
     implementation(libs.buffer.flow)
@@ -107,6 +108,7 @@ benchmark {
     configurations {
         named("main") {
             exclude(comparisonOnly)
+            exclude(".*OrderedCompletion.*")
             warmups = 5
             iterations = 10
             iterationTime = 1
@@ -118,6 +120,7 @@ benchmark {
         // so it trades the main config's second fork for wall-clock.
         register("ci") {
             exclude(comparisonOnly)
+            exclude(".*OrderedCompletion.*")
             warmups = 3
             iterations = 5
             iterationTime = 1
@@ -129,6 +132,7 @@ benchmark {
         // numbers are not for comparison.
         register("smoke") {
             exclude(comparisonOnly)
+            exclude(".*OrderedCompletion.*")
             warmups = 1
             iterations = 1
             iterationTime = 1
@@ -143,6 +147,17 @@ benchmark {
             include(comparisonSet)
             warmups = 5
             iterations = 10
+            iterationTime = 1
+            iterationTimeUnit = "s"
+            reportFormat = "json"
+            advanced("jvmForks", 1)
+        }
+        // `orderedBenchmark`: the ordered-completion ring against a lock, a channel and the serial floor, with
+        // allocation per message when run from the JMH jar with `-prof gc`.
+        register("ordered") {
+            include(".*OrderedCompletion.*")
+            warmups = 3
+            iterations = 5
             iterationTime = 1
             iterationTimeUnit = "s"
             reportFormat = "json"

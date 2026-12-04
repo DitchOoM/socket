@@ -15,14 +15,13 @@ value class Nanos(
 /**
  * One place in an [OrderedRing], numbered in arrival order. The number is also the place's generation: the ring slot
  * is `raw & mask`, and a slot answers only to the number it was last reserved under, so a stale holder can never
- * settle the place's next occupant.
+ * settle the place's next occupant. Kept as [raw] (in a session store, say) and rebuilt, it still names only its own
+ * place: any other number answers [Settle.Gone].
  */
 @JvmInline
-value class Seq
-    @PublishedApi
-    internal constructor(
-        val raw: Long,
-    )
+value class Seq(
+    val raw: Long,
+)
 
 /** How a handler finished with its place. */
 enum class Settlement {
