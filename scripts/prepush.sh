@@ -484,13 +484,15 @@ main() {
   if [ "$rc" -eq 0 ] && [ $(( ${#linux[@]} + ${#mac[@]} )) -gt 0 ]; then
     local lpid="" mpid=""
     if [ ${#linux[@]} -gt 0 ]; then
-      ( IFS=,; remote lanes "${linux[*]}" "$load_policy" ) > "$evid/linux.log" 2>&1 & lpid=$!
+      local csv
+      csv=$(IFS=,; echo "${linux[*]}")
+      remote lanes "$csv" "$load_policy" > "$evid/linux.log" 2>&1 & lpid=$!
     fi
     if [ ${#mac[@]} -gt 0 ]; then
       ( mac_side "$HOME/git/socket-prepush" "$evid/mac" "$sha" "${mac[@]}" ) > "$evid/mac.log" 2>&1 & mpid=$!
     fi
-    trap '[ -n "$lpid" ] && kill "$lpid" 2>/dev/null; [ -n "$mpid" ] && kill "$mpid" 2>/dev/null; exit 130' INT TERM
     tail -n +1 -F "$evid/linux.log" "$evid/mac.log" 2>/dev/null & local tpid=$!
+    trap 'kill $lpid $mpid $tpid 2>/dev/null; wait; exit 130' INT TERM
     [ -z "$lpid" ] || wait "$lpid" || rc=1
     [ -z "$mpid" ] || wait "$mpid" || rc=1
     kill "$tpid" 2>/dev/null || true
