@@ -133,7 +133,7 @@ internal object PushStreamHeader : Encoder<Long> {
  * Writes [length] bytes of [source] from its index [from] at this buffer's position, moving only this buffer: from
  * [source]'s heap array when it has one, by address when both have one, else through a view of [source].
  */
-private fun WriteBuffer.writeUnmoved(
+internal fun WriteBuffer.writeUnmoved(
     source: ReadBuffer,
     from: Int,
     length: Int,

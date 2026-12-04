@@ -2,13 +2,8 @@
 
 package com.ditchoom.socket.http3
 
-import com.ditchoom.buffer.codec.EncodeContext
-import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.socket.http3.codec.VarIntCodec
 import com.ditchoom.socket.http3.codec.WebTransportWire
-import com.ditchoom.socket.quic.QuicSendStream
 import com.ditchoom.socket.quic.StreamOpen
-import com.ditchoom.socket.quic.trySend
 import kotlinx.coroutines.CancellationException
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
@@ -151,7 +146,7 @@ internal class WebTransportSessionStreams(
         }
     }
 
-    /** Opens a bidirectional stream whose first bytes are the `WT_STREAM` signal and the session id (draft-17 §4.3). */
+    /** Opens a bidirectional stream whose first send carries the `WT_STREAM` signal and the session id (draft-17 §4.3). */
     suspend fun openBidi(): WebTransportStreamOpen<WebTransportStream> {
         when (val now = session.state()) {
             is SessionState.Ended -> return WebTransportStreamOpen.SessionEnded(now.end)
@@ -160,15 +155,18 @@ internal class WebTransportSessionStreams(
         val opened = session.table.link.openRawStream()
         return opened.fold(
             { quic ->
-                started(RawStream.Both(quic.send, quic.receive), quic.send, WebTransportWire.WT_BIDI_STREAM_SIGNAL) {
-                    WebTransportStream(WebTransportSendStream(quic.send, it), WebTransportReceiveStream(quic.receive, it))
+                started(RawStream.Both(quic.send, quic.receive)) {
+                    WebTransportStream(
+                        WebTransportSendStream(quic.send, it, owed(WebTransportWire.WT_BIDI_STREAM_SIGNAL)),
+                        WebTransportReceiveStream(quic.receive, it),
+                    )
                 }
             },
             { notOpened(it) },
         )
     }
 
-    /** Opens a unidirectional stream whose first bytes are its type, 0x54, and the session id (draft-17 §4.2). */
+    /** Opens a unidirectional stream whose first send carries its type, 0x54, and the session id (draft-17 §4.2). */
     suspend fun openUni(): WebTransportStreamOpen<WebTransportSendStream> {
         when (val now = session.state()) {
             is SessionState.Ended -> return WebTransportStreamOpen.SessionEnded(now.end)
@@ -176,38 +174,23 @@ internal class WebTransportSessionStreams(
         }
         val opened = session.table.link.openRawSendStream()
         return opened.fold(
-            { quic ->
-                started(RawStream.SendOnly(quic), quic, WebTransportWire.WT_UNI_STREAM_TYPE) { WebTransportSendStream(quic, it) }
-            },
+            { quic -> started(RawStream.SendOnly(quic)) { WebTransportSendStream(quic, it, owed(WebTransportWire.WT_UNI_STREAM_TYPE)) } },
             { notOpened(it) },
         )
     }
 
-    // Queues the stream's header as its first bytes, so the peer learns of the stream before the application writes;
-    // a header QUIC refused ends the direction, and the application's first write answers why.
+    private fun owed(type: Long): HeaderDue.Owed = HeaderDue.Owed(type, session.id.id)
+
+    // Nothing is sent at the open: the stream's header goes in front of its first value, so the peer learns of the stream
+    // with the first bytes the application sends.
     private inline fun <S> started(
         raw: RawStream,
-        send: QuicSendStream,
-        type: Long,
         wrap: (LiveStream) -> S,
-    ): WebTransportStreamOpen<S> {
-        val id = session.id.id
-        val header =
-            session.table.link.pool
-                .allocate(VarIntCodec.encodedLength(type) + VarIntCodec.encodedLength(id))
-        try {
-            VarIntCodec.encode(header, type, EncodeContext.Empty)
-            VarIntCodec.encode(header, id, EncodeContext.Empty)
-            header.resetForRead()
-            send.trySend(header)
-        } finally {
-            header.freeIfNeeded()
-        }
-        return when (val adopted = adopt(raw)) {
+    ): WebTransportStreamOpen<S> =
+        when (val adopted = adopt(raw)) {
             is StreamAdoption.Adopted -> WebTransportStreamOpen.Opened(wrap(adopted.stream))
             is StreamAdoption.SessionEnded -> WebTransportStreamOpen.SessionEnded(adopted.end)
         }
-    }
 
     private fun notOpened(why: StreamOpen.NotOpened): WebTransportStreamOpen.NotOpened =
         when (why) {

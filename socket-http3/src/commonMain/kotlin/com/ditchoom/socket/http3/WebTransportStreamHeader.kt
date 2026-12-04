@@ -1,0 +1,100 @@
+package com.ditchoom.socket.http3
+
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.codec.EncodeContext
+import com.ditchoom.buffer.codec.Encoder
+import com.ditchoom.buffer.codec.WireSize
+import com.ditchoom.socket.http3.codec.VarIntCodec
+import com.ditchoom.socket.http3.codec.writeUnmoved
+
+// A stream this side opens in a session starts with its header (draft-ietf-webtrans-http3-17 §4.2, §4.3): the stream's
+// type or signal, then the session id. It is encoded in front of the stream's first value, in that value's one send.
+
+/** Whether a session stream's sending direction still owes the peer the stream's header. */
+internal sealed interface HeaderDue {
+    /** How a sending direction starts: owing its header, or owing none. */
+    sealed interface Initial : HeaderDue
+
+    /** The header, [type] then [sessionId], goes in front of the next value sent. */
+    class Owed(
+        val type: Long,
+        val sessionId: Long,
+    ) : Initial {
+        /** The header's length on the wire. */
+        val bytes: Int = VarIntCodec.encodedLength(type) + VarIntCodec.encodedLength(sessionId)
+
+        fun encode(
+            buffer: WriteBuffer,
+            context: EncodeContext,
+        ) {
+            VarIntCodec.encode(buffer, type, context)
+            VarIntCodec.encode(buffer, sessionId, context)
+        }
+    }
+
+    /** A send carrying the header is under way: a call made meanwhile is a second sender. */
+    data object Placing : HeaderDue
+
+    /** The header left, or the peer opened the stream and this side owes none. */
+    data object Clear : Initial
+}
+
+/** [owed]'s header, then [inner]'s encoding of the value: the stream's first value with the header in front. */
+internal class HeaderFirst<T>(
+    private val owed: HeaderDue.Owed,
+    private val inner: Encoder<T>,
+) : Encoder<T> {
+    override fun encode(
+        buffer: WriteBuffer,
+        value: T,
+        context: EncodeContext,
+    ) {
+        owed.encode(buffer, context)
+        inner.encode(buffer, value, context)
+    }
+
+    override fun wireSize(
+        value: T,
+        context: EncodeContext,
+    ): WireSize =
+        when (val size = inner.wireSize(value, context)) {
+            is WireSize.Exact -> WireSize.Exact(owed.bytes + size.bytes)
+            WireSize.BackPatch -> WireSize.BackPatch
+        }
+
+    override fun sizeHint(
+        value: T,
+        context: EncodeContext,
+    ): Int = owed.bytes + inner.sizeHint(value, context)
+}
+
+/** The header alone: what finishing a stream that never sent a value sends, with its FIN. */
+internal object HeaderOnly : Encoder<HeaderDue.Owed> {
+    override fun encode(
+        buffer: WriteBuffer,
+        value: HeaderDue.Owed,
+        context: EncodeContext,
+    ) = value.encode(buffer, context)
+
+    override fun wireSize(
+        value: HeaderDue.Owed,
+        context: EncodeContext,
+    ): WireSize = WireSize.Exact(value.bytes)
+}
+
+/** The first [length] of a buffer's remaining bytes, read in place and never moved. */
+internal class BytesPiece(
+    private val length: Int,
+) : Encoder<ReadBuffer> {
+    override fun encode(
+        buffer: WriteBuffer,
+        value: ReadBuffer,
+        context: EncodeContext,
+    ) = buffer.writeUnmoved(value, value.position(), length)
+
+    override fun wireSize(
+        value: ReadBuffer,
+        context: EncodeContext,
+    ): WireSize = WireSize.Exact(length)
+}
