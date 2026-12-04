@@ -1,4 +1,4 @@
-package com.ditchoom.socket.http3.codec
+package com.ditchoom.socket.http3
 
 /**
  * Which requests an HTTP/3 server may process before the QUIC handshake is confirmed (RFC 8470 §3,

@@ -1,6 +1,5 @@
 package com.ditchoom.socket.http3.codec
 
-import com.ditchoom.socket.quic.QuicAppErrorCode
 import kotlin.time.Duration
 
 /**
@@ -66,7 +65,7 @@ sealed interface Http3Violation {
 
     /** The peer reset the stream with [code] while it was being read. */
     data class StreamResetByPeer(
-        val code: QuicAppErrorCode,
+        val code: Long,
     ) : Http3Violation {
         override val errorCode get() = Http3ErrorCode.GENERAL_PROTOCOL_ERROR
 
@@ -194,7 +193,7 @@ sealed interface Http3Violation {
 
     /** A QPACK encoder/decoder stream (a critical stream) was reset by the peer with [code] (RFC 9204 §4.2). */
     data class QpackStreamReset(
-        val code: QuicAppErrorCode,
+        val code: Long,
     ) : Http3Violation {
         override val errorCode get() = Http3ErrorCode.CLOSED_CRITICAL_STREAM
 

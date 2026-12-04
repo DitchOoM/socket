@@ -44,6 +44,15 @@ public final class com/ditchoom/socket/http3/Http3PromisedRequest {
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract interface class com/ditchoom/socket/http3/Http3ReplaySafety {
+	public static final field Companion Lcom/ditchoom/socket/http3/Http3ReplaySafety$Companion;
+	public abstract fun isReplaySafe (Lcom/ditchoom/socket/http3/Http3ServerRequest;)Z
+}
+
+public final class com/ditchoom/socket/http3/Http3ReplaySafety$Companion {
+	public final fun getSafeMethods ()Lcom/ditchoom/socket/http3/Http3ReplaySafety;
+}
+
 public final class com/ditchoom/socket/http3/Http3Response {
 	public final fun cancel (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun close ()V
@@ -67,7 +76,7 @@ public final class com/ditchoom/socket/http3/Http3ServerConnection$Companion {
 }
 
 public final class com/ditchoom/socket/http3/Http3ServerExchange {
-	public final fun getRequest ()Lcom/ditchoom/socket/http3/codec/Http3ServerRequest;
+	public final fun getRequest ()Lcom/ditchoom/socket/http3/Http3ServerRequest;
 	public final fun getResponse ()Lcom/ditchoom/socket/http3/Http3ServerResponse;
 	public final fun push (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun push$default (Lcom/ditchoom/socket/http3/Http3ServerExchange;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
@@ -78,6 +87,17 @@ public final class com/ditchoom/socket/http3/Http3ServerPush {
 	public final fun getPromisedRequest ()Lcom/ditchoom/socket/http3/Http3PromisedRequest;
 	public final fun getPushId ()J
 	public final fun response (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/socket/http3/Http3ServerRequest {
+	public final fun getAuthority ()Ljava/lang/String;
+	public final fun getHeaders ()Ljava/util/List;
+	public final fun getMethod ()Ljava/lang/String;
+	public final fun getPath ()Ljava/lang/String;
+	public final fun getScheme ()Ljava/lang/String;
+	public final fun getTrailers ()Ljava/util/List;
+	public final fun nextBodyChunk (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun readFullBody (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/socket/http3/Http3ServerResponse {
@@ -255,12 +275,12 @@ public final class com/ditchoom/socket/http3/WithHttp3ConnectionKt {
 }
 
 public final class com/ditchoom/socket/http3/WithHttp3ServerKt {
-	public static final fun serveHttp3 (Lcom/ditchoom/socket/quic/QuicConnection;Lcom/ditchoom/socket/TransportConfig;JLcom/ditchoom/socket/http3/codec/Http3ReplaySafety;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun serveHttp3$default (Lcom/ditchoom/socket/quic/QuicConnection;Lcom/ditchoom/socket/TransportConfig;JLcom/ditchoom/socket/http3/codec/Http3ReplaySafety;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static final fun withHttp3Server (ILcom/ditchoom/socket/quic/PeerCertificate;Ljava/lang/String;Lcom/ditchoom/socket/quic/QuicOptions;Lcom/ditchoom/socket/TransportConfig;JLcom/ditchoom/socket/http3/codec/Http3ReplaySafety;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static final fun withHttp3Server (ILcom/ditchoom/socket/quic/QuicTlsConfig;Ljava/lang/String;Lcom/ditchoom/socket/quic/QuicOptions;Lcom/ditchoom/socket/TransportConfig;JLcom/ditchoom/socket/http3/codec/Http3ReplaySafety;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun withHttp3Server$default (ILcom/ditchoom/socket/quic/PeerCertificate;Ljava/lang/String;Lcom/ditchoom/socket/quic/QuicOptions;Lcom/ditchoom/socket/TransportConfig;JLcom/ditchoom/socket/http3/codec/Http3ReplaySafety;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static synthetic fun withHttp3Server$default (ILcom/ditchoom/socket/quic/QuicTlsConfig;Ljava/lang/String;Lcom/ditchoom/socket/quic/QuicOptions;Lcom/ditchoom/socket/TransportConfig;JLcom/ditchoom/socket/http3/codec/Http3ReplaySafety;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun serveHttp3 (Lcom/ditchoom/socket/quic/QuicConnection;Lcom/ditchoom/socket/TransportConfig;JLcom/ditchoom/socket/http3/Http3ReplaySafety;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun serveHttp3$default (Lcom/ditchoom/socket/quic/QuicConnection;Lcom/ditchoom/socket/TransportConfig;JLcom/ditchoom/socket/http3/Http3ReplaySafety;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun withHttp3Server (ILcom/ditchoom/socket/quic/PeerCertificate;Ljava/lang/String;Lcom/ditchoom/socket/quic/QuicOptions;Lcom/ditchoom/socket/TransportConfig;JLcom/ditchoom/socket/http3/Http3ReplaySafety;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun withHttp3Server (ILcom/ditchoom/socket/quic/QuicTlsConfig;Ljava/lang/String;Lcom/ditchoom/socket/quic/QuicOptions;Lcom/ditchoom/socket/TransportConfig;JLcom/ditchoom/socket/http3/Http3ReplaySafety;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun withHttp3Server$default (ILcom/ditchoom/socket/quic/PeerCertificate;Ljava/lang/String;Lcom/ditchoom/socket/quic/QuicOptions;Lcom/ditchoom/socket/TransportConfig;JLcom/ditchoom/socket/http3/Http3ReplaySafety;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun withHttp3Server$default (ILcom/ditchoom/socket/quic/QuicTlsConfig;Ljava/lang/String;Lcom/ditchoom/socket/quic/QuicOptions;Lcom/ditchoom/socket/TransportConfig;JLcom/ditchoom/socket/http3/Http3ReplaySafety;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/socket/http3/codec/CriticalStreamType : java/lang/Enum {
@@ -592,15 +612,6 @@ public final class com/ditchoom/socket/http3/codec/Http3LengthCodec : com/ditcho
 	public fun wireSize-qim9Vi0 (ILcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
 }
 
-public abstract interface class com/ditchoom/socket/http3/codec/Http3ReplaySafety {
-	public static final field Companion Lcom/ditchoom/socket/http3/codec/Http3ReplaySafety$Companion;
-	public abstract fun isReplaySafe (Lcom/ditchoom/socket/http3/codec/Http3ServerRequest;)Z
-}
-
-public final class com/ditchoom/socket/http3/codec/Http3ReplaySafety$Companion {
-	public final fun getSafeMethods ()Lcom/ditchoom/socket/http3/codec/Http3ReplaySafety;
-}
-
 public final class com/ditchoom/socket/http3/codec/Http3Request {
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Lcom/ditchoom/buffer/ReadBuffer;)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Lcom/ditchoom/buffer/ReadBuffer;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -621,17 +632,6 @@ public final class com/ditchoom/socket/http3/codec/Http3Request {
 	public final fun getScheme ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/socket/http3/codec/Http3ServerRequest {
-	public final fun getAuthority ()Ljava/lang/String;
-	public final fun getHeaders ()Ljava/util/List;
-	public final fun getMethod ()Ljava/lang/String;
-	public final fun getPath ()Ljava/lang/String;
-	public final fun getScheme ()Ljava/lang/String;
-	public final fun getTrailers ()Ljava/util/List;
-	public final fun nextBodyChunk (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun readFullBody (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/socket/http3/codec/Http3Setting {
@@ -1106,13 +1106,13 @@ public final class com/ditchoom/socket/http3/codec/Http3Violation$QpackStaticNam
 }
 
 public final class com/ditchoom/socket/http3/codec/Http3Violation$QpackStreamReset : com/ditchoom/socket/http3/codec/Http3Violation {
-	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-sdY0TRY ()J
-	public final fun copy-yOLykP8 (J)Lcom/ditchoom/socket/http3/codec/Http3Violation$QpackStreamReset;
-	public static synthetic fun copy-yOLykP8$default (Lcom/ditchoom/socket/http3/codec/Http3Violation$QpackStreamReset;JILjava/lang/Object;)Lcom/ditchoom/socket/http3/codec/Http3Violation$QpackStreamReset;
+	public fun <init> (J)V
+	public final fun component1 ()J
+	public final fun copy (J)Lcom/ditchoom/socket/http3/codec/Http3Violation$QpackStreamReset;
+	public static synthetic fun copy$default (Lcom/ditchoom/socket/http3/codec/Http3Violation$QpackStreamReset;JILjava/lang/Object;)Lcom/ditchoom/socket/http3/codec/Http3Violation$QpackStreamReset;
 	public fun describe ()Ljava/lang/String;
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getCode-sdY0TRY ()J
+	public final fun getCode ()J
 	public fun getErrorCode ()J
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -1202,13 +1202,13 @@ public final class com/ditchoom/socket/http3/codec/Http3Violation$StreamEndedBef
 }
 
 public final class com/ditchoom/socket/http3/codec/Http3Violation$StreamResetByPeer : com/ditchoom/socket/http3/codec/Http3Violation {
-	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-sdY0TRY ()J
-	public final fun copy-yOLykP8 (J)Lcom/ditchoom/socket/http3/codec/Http3Violation$StreamResetByPeer;
-	public static synthetic fun copy-yOLykP8$default (Lcom/ditchoom/socket/http3/codec/Http3Violation$StreamResetByPeer;JILjava/lang/Object;)Lcom/ditchoom/socket/http3/codec/Http3Violation$StreamResetByPeer;
+	public fun <init> (J)V
+	public final fun component1 ()J
+	public final fun copy (J)Lcom/ditchoom/socket/http3/codec/Http3Violation$StreamResetByPeer;
+	public static synthetic fun copy$default (Lcom/ditchoom/socket/http3/codec/Http3Violation$StreamResetByPeer;JILjava/lang/Object;)Lcom/ditchoom/socket/http3/codec/Http3Violation$StreamResetByPeer;
 	public fun describe ()Ljava/lang/String;
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getCode-sdY0TRY ()J
+	public final fun getCode ()J
 	public fun getErrorCode ()J
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;

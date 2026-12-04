@@ -1,4 +1,4 @@
-package com.ditchoom.socket.http3.codec
+package com.ditchoom.socket.http3
 
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
@@ -9,9 +9,16 @@ import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.codec.PeekResult
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.stream.StreamProcessor
-import com.ditchoom.socket.http3.H3Stream
-import com.ditchoom.socket.http3.Http3TransportException
-import com.ditchoom.socket.http3.Http3TransportFailure
+import com.ditchoom.socket.http3.codec.Http3Frame
+import com.ditchoom.socket.http3.codec.Http3FrameCodec
+import com.ditchoom.socket.http3.codec.Http3FrameType
+import com.ditchoom.socket.http3.codec.Http3StreamException
+import com.ditchoom.socket.http3.codec.Http3Violation
+import com.ditchoom.socket.http3.codec.MAX_RECEIVED_FRAME_BYTES
+import com.ditchoom.socket.http3.codec.VarIntCodec
+import com.ditchoom.socket.http3.codec.WebTransportWire
+import com.ditchoom.socket.http3.codec.headSize
+import com.ditchoom.socket.http3.codec.varIntAt
 import com.ditchoom.socket.quic.QuicFrameFailure
 import com.ditchoom.socket.quic.ReadAtLeast
 import com.ditchoom.socket.quic.ScopedRead
@@ -211,7 +218,7 @@ internal class Http3StreamReader(
         timeout: Duration,
     ): Nothing =
         when (why) {
-            is ScopedRead.End.PeerReset -> fail(Http3StreamException(Http3Violation.StreamResetByPeer(why.code)))
+            is ScopedRead.End.PeerReset -> fail(Http3StreamException(Http3Violation.StreamResetByPeer(why.code.value)))
             is ScopedRead.Broken -> fail(Http3StreamException(violationOf(why.failure)))
             ScopedRead.DeadlinePassed -> throw stream.readDeadlinePassed(timeout)
             ScopedRead.End.PeerFinished -> fail(Http3StreamException(Http3Violation.FrameTruncatedAtEnd(0)))

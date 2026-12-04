@@ -21,10 +21,8 @@ import com.ditchoom.socket.http3.codec.Http3Setting
 import com.ditchoom.socket.http3.codec.Http3SettingId
 import com.ditchoom.socket.http3.codec.Http3StreamException
 import com.ditchoom.socket.http3.codec.Http3StreamId
-import com.ditchoom.socket.http3.codec.Http3StreamReader
 import com.ditchoom.socket.http3.codec.QpackDecoder
 import com.ditchoom.socket.http3.codec.QpackHeaderField
-import com.ditchoom.socket.http3.codec.QpackInstructionReader
 import com.ditchoom.socket.http3.codec.RecordingQpackDecoderStream
 import com.ditchoom.socket.http3.codec.rejectIfReservedHttp2Frame
 import com.ditchoom.socket.testkit.flight.recordedTest

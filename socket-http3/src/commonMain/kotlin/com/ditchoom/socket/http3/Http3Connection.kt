@@ -22,7 +22,6 @@ import com.ditchoom.socket.http3.codec.Http3Setting
 import com.ditchoom.socket.http3.codec.Http3SettingId
 import com.ditchoom.socket.http3.codec.Http3StreamException
 import com.ditchoom.socket.http3.codec.Http3StreamId
-import com.ditchoom.socket.http3.codec.Http3StreamReader
 import com.ditchoom.socket.http3.codec.Http3StreamType
 import com.ditchoom.socket.http3.codec.Http3Violation
 import com.ditchoom.socket.http3.codec.PeerTransport
@@ -33,7 +32,6 @@ import com.ditchoom.socket.http3.codec.QpackEncoder
 import com.ditchoom.socket.http3.codec.QpackEncoderInstruction
 import com.ditchoom.socket.http3.codec.QpackFieldSectionCodec
 import com.ditchoom.socket.http3.codec.QpackHeaderField
-import com.ditchoom.socket.http3.codec.QpackInstructionReader
 import com.ditchoom.socket.http3.codec.QpackStream
 import com.ditchoom.socket.http3.codec.ReliableReset
 import com.ditchoom.socket.http3.codec.SettingsSender

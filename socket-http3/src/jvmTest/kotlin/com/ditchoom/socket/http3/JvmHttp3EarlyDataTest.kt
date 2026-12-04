@@ -12,7 +12,6 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.flow.AddressedDatagramChannel
 import com.ditchoom.buffer.flow.DatagramReadResult
 import com.ditchoom.buffer.flow.ExperimentalDatagramApi
-import com.ditchoom.socket.http3.codec.Http3ReplaySafety
 import com.ditchoom.socket.http3.codec.QpackFieldSectionCodec
 import com.ditchoom.socket.http3.codec.QpackHeaderField
 import com.ditchoom.socket.quic.IdleTimeout

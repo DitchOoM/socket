@@ -15,7 +15,6 @@ import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.socket.http3.codec.Http3Frame
 import com.ditchoom.socket.http3.codec.Http3Setting
 import com.ditchoom.socket.http3.codec.Http3SettingId
-import com.ditchoom.socket.http3.codec.Http3StreamReader
 import com.ditchoom.socket.http3.codec.VarIntCodec
 import kotlin.test.Test
 import kotlin.test.assertContentEquals

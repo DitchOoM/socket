@@ -12,10 +12,8 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.socket.TransportConfig
-import com.ditchoom.socket.http3.codec.Http3StreamReader
 import com.ditchoom.socket.http3.codec.QpackDecoderInstruction
 import com.ditchoom.socket.http3.codec.QpackEncoderInstruction
-import com.ditchoom.socket.http3.codec.QpackInstructionReader
 import com.ditchoom.socket.quic.QuicFrameFailure
 import com.ditchoom.socket.quic.ScopedRead
 

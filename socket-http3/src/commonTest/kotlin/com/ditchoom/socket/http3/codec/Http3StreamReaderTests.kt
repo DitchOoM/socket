@@ -12,7 +12,6 @@ import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.socket.http3.frameReaderOver
-import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -153,7 +152,7 @@ class Http3StreamReaderTests {
             val r = reader(ScriptedByteStream(listOf(dataChunk(frameBytes(settings()).take(1)), ReadResult.Reset)))
             // A double's reset scripts no code: the fake stream answers it as H3_REQUEST_CANCELLED.
             assertEquals(
-                Http3Violation.StreamResetByPeer(QuicAppErrorCode(Http3ErrorCode.REQUEST_CANCELLED)),
+                Http3Violation.StreamResetByPeer(Http3ErrorCode.REQUEST_CANCELLED),
                 assertFailsWith<Http3StreamException> { r.nextFrame() }.violation,
             )
         }

@@ -1,6 +1,5 @@
 package com.ditchoom.socket.http3.codec
 
-import com.ditchoom.socket.quic.QuicAppErrorCode
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -43,7 +42,7 @@ class Http3ErrorCodeTests {
         // The exception's wire error code is derived from its typed violation, never passed loose.
         assertEquals(
             Http3ErrorCode.GENERAL_PROTOCOL_ERROR,
-            Http3StreamException(Http3Violation.StreamResetByPeer(QuicAppErrorCode(Http3ErrorCode.REQUEST_CANCELLED))).errorCode,
+            Http3StreamException(Http3Violation.StreamResetByPeer(Http3ErrorCode.REQUEST_CANCELLED)).errorCode,
         )
         assertEquals(
             Http3ErrorCode.FRAME_UNEXPECTED,

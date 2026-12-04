@@ -1,4 +1,4 @@
-package com.ditchoom.socket.http3.codec
+package com.ditchoom.socket.http3
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.DecodeContext
@@ -7,9 +7,14 @@ import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.codec.PeekResult
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.stream.StreamProcessor
-import com.ditchoom.socket.http3.H3Stream
-import com.ditchoom.socket.http3.Http3TransportException
-import com.ditchoom.socket.http3.Http3TransportFailure
+import com.ditchoom.socket.http3.codec.Http3StreamException
+import com.ditchoom.socket.http3.codec.Http3Violation
+import com.ditchoom.socket.http3.codec.MAX_RECEIVED_FRAME_BYTES
+import com.ditchoom.socket.http3.codec.QpackDecoderInstruction
+import com.ditchoom.socket.http3.codec.QpackDecoderInstructionCodec
+import com.ditchoom.socket.http3.codec.QpackEncoderInstruction
+import com.ditchoom.socket.http3.codec.QpackEncoderInstructionCodec
+import com.ditchoom.socket.http3.codec.QpackStream
 import com.ditchoom.socket.quic.QuicFrameFailure
 import com.ditchoom.socket.quic.ScopedRead
 import kotlin.time.Duration
@@ -37,7 +42,7 @@ internal class QpackInstructionReader<T> private constructor(
         return when (got) {
             ScopedRead.End.PeerFinished -> null
             // A QPACK encoder/decoder stream is critical; the peer resetting it is fatal (§4.2).
-            is ScopedRead.End.PeerReset -> throw Http3StreamException(Http3Violation.QpackStreamReset(got.code))
+            is ScopedRead.End.PeerReset -> throw Http3StreamException(Http3Violation.QpackStreamReset(got.code.value))
             is ScopedRead.End.ConnectionEnded -> throw Http3TransportException(Http3TransportFailure.ConnectionEnded(got.end))
             ScopedRead.DeadlinePassed -> throw stream.readDeadlinePassed(timeout)
             is ScopedRead.Broken -> throw Http3StreamException(broken(got.failure))

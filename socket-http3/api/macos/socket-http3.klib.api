@@ -81,12 +81,12 @@ final enum class com.ditchoom.socket.http3.codec/WebTransportVersion : kotlin/En
     final fun values(): kotlin/Array<com.ditchoom.socket.http3.codec/WebTransportVersion> // com.ditchoom.socket.http3.codec/WebTransportVersion.values|values#static(){}[0]
 }
 
-abstract fun interface com.ditchoom.socket.http3.codec/Http3ReplaySafety { // com.ditchoom.socket.http3.codec/Http3ReplaySafety|null[0]
-    abstract fun isReplaySafe(com.ditchoom.socket.http3.codec/Http3ServerRequest): kotlin/Boolean // com.ditchoom.socket.http3.codec/Http3ReplaySafety.isReplaySafe|isReplaySafe(com.ditchoom.socket.http3.codec.Http3ServerRequest){}[0]
+abstract fun interface com.ditchoom.socket.http3/Http3ReplaySafety { // com.ditchoom.socket.http3/Http3ReplaySafety|null[0]
+    abstract fun isReplaySafe(com.ditchoom.socket.http3/Http3ServerRequest): kotlin/Boolean // com.ditchoom.socket.http3/Http3ReplaySafety.isReplaySafe|isReplaySafe(com.ditchoom.socket.http3.Http3ServerRequest){}[0]
 
-    final object Companion { // com.ditchoom.socket.http3.codec/Http3ReplaySafety.Companion|null[0]
-        final val SafeMethods // com.ditchoom.socket.http3.codec/Http3ReplaySafety.Companion.SafeMethods|{}SafeMethods[0]
-            final fun <get-SafeMethods>(): com.ditchoom.socket.http3.codec/Http3ReplaySafety // com.ditchoom.socket.http3.codec/Http3ReplaySafety.Companion.SafeMethods.<get-SafeMethods>|<get-SafeMethods>(){}[0]
+    final object Companion { // com.ditchoom.socket.http3/Http3ReplaySafety.Companion|null[0]
+        final val SafeMethods // com.ditchoom.socket.http3/Http3ReplaySafety.Companion.SafeMethods|{}SafeMethods[0]
+            final fun <get-SafeMethods>(): com.ditchoom.socket.http3/Http3ReplaySafety // com.ditchoom.socket.http3/Http3ReplaySafety.Companion.SafeMethods.<get-SafeMethods>|<get-SafeMethods>(){}[0]
     }
 }
 
@@ -687,15 +687,15 @@ sealed interface com.ditchoom.socket.http3.codec/Http3Violation { // com.ditchoo
     }
 
     final class QpackStreamReset : com.ditchoom.socket.http3.codec/Http3Violation { // com.ditchoom.socket.http3.codec/Http3Violation.QpackStreamReset|null[0]
-        constructor <init>(com.ditchoom.socket.quic/QuicAppErrorCode) // com.ditchoom.socket.http3.codec/Http3Violation.QpackStreamReset.<init>|<init>(com.ditchoom.socket.quic.QuicAppErrorCode){}[0]
+        constructor <init>(kotlin/Long) // com.ditchoom.socket.http3.codec/Http3Violation.QpackStreamReset.<init>|<init>(kotlin.Long){}[0]
 
         final val code // com.ditchoom.socket.http3.codec/Http3Violation.QpackStreamReset.code|{}code[0]
-            final fun <get-code>(): com.ditchoom.socket.quic/QuicAppErrorCode // com.ditchoom.socket.http3.codec/Http3Violation.QpackStreamReset.code.<get-code>|<get-code>(){}[0]
+            final fun <get-code>(): kotlin/Long // com.ditchoom.socket.http3.codec/Http3Violation.QpackStreamReset.code.<get-code>|<get-code>(){}[0]
         final val errorCode // com.ditchoom.socket.http3.codec/Http3Violation.QpackStreamReset.errorCode|{}errorCode[0]
             final fun <get-errorCode>(): kotlin/Long // com.ditchoom.socket.http3.codec/Http3Violation.QpackStreamReset.errorCode.<get-errorCode>|<get-errorCode>(){}[0]
 
-        final fun component1(): com.ditchoom.socket.quic/QuicAppErrorCode // com.ditchoom.socket.http3.codec/Http3Violation.QpackStreamReset.component1|component1(){}[0]
-        final fun copy(com.ditchoom.socket.quic/QuicAppErrorCode = ...): com.ditchoom.socket.http3.codec/Http3Violation.QpackStreamReset // com.ditchoom.socket.http3.codec/Http3Violation.QpackStreamReset.copy|copy(com.ditchoom.socket.quic.QuicAppErrorCode){}[0]
+        final fun component1(): kotlin/Long // com.ditchoom.socket.http3.codec/Http3Violation.QpackStreamReset.component1|component1(){}[0]
+        final fun copy(kotlin/Long = ...): com.ditchoom.socket.http3.codec/Http3Violation.QpackStreamReset // com.ditchoom.socket.http3.codec/Http3Violation.QpackStreamReset.copy|copy(kotlin.Long){}[0]
         final fun describe(): kotlin/String // com.ditchoom.socket.http3.codec/Http3Violation.QpackStreamReset.describe|describe(){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.http3.codec/Http3Violation.QpackStreamReset.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.socket.http3.codec/Http3Violation.QpackStreamReset.hashCode|hashCode(){}[0]
@@ -783,15 +783,15 @@ sealed interface com.ditchoom.socket.http3.codec/Http3Violation { // com.ditchoo
     }
 
     final class StreamResetByPeer : com.ditchoom.socket.http3.codec/Http3Violation { // com.ditchoom.socket.http3.codec/Http3Violation.StreamResetByPeer|null[0]
-        constructor <init>(com.ditchoom.socket.quic/QuicAppErrorCode) // com.ditchoom.socket.http3.codec/Http3Violation.StreamResetByPeer.<init>|<init>(com.ditchoom.socket.quic.QuicAppErrorCode){}[0]
+        constructor <init>(kotlin/Long) // com.ditchoom.socket.http3.codec/Http3Violation.StreamResetByPeer.<init>|<init>(kotlin.Long){}[0]
 
         final val code // com.ditchoom.socket.http3.codec/Http3Violation.StreamResetByPeer.code|{}code[0]
-            final fun <get-code>(): com.ditchoom.socket.quic/QuicAppErrorCode // com.ditchoom.socket.http3.codec/Http3Violation.StreamResetByPeer.code.<get-code>|<get-code>(){}[0]
+            final fun <get-code>(): kotlin/Long // com.ditchoom.socket.http3.codec/Http3Violation.StreamResetByPeer.code.<get-code>|<get-code>(){}[0]
         final val errorCode // com.ditchoom.socket.http3.codec/Http3Violation.StreamResetByPeer.errorCode|{}errorCode[0]
             final fun <get-errorCode>(): kotlin/Long // com.ditchoom.socket.http3.codec/Http3Violation.StreamResetByPeer.errorCode.<get-errorCode>|<get-errorCode>(){}[0]
 
-        final fun component1(): com.ditchoom.socket.quic/QuicAppErrorCode // com.ditchoom.socket.http3.codec/Http3Violation.StreamResetByPeer.component1|component1(){}[0]
-        final fun copy(com.ditchoom.socket.quic/QuicAppErrorCode = ...): com.ditchoom.socket.http3.codec/Http3Violation.StreamResetByPeer // com.ditchoom.socket.http3.codec/Http3Violation.StreamResetByPeer.copy|copy(com.ditchoom.socket.quic.QuicAppErrorCode){}[0]
+        final fun component1(): kotlin/Long // com.ditchoom.socket.http3.codec/Http3Violation.StreamResetByPeer.component1|component1(){}[0]
+        final fun copy(kotlin/Long = ...): com.ditchoom.socket.http3.codec/Http3Violation.StreamResetByPeer // com.ditchoom.socket.http3.codec/Http3Violation.StreamResetByPeer.copy|copy(kotlin.Long){}[0]
         final fun describe(): kotlin/String // com.ditchoom.socket.http3.codec/Http3Violation.StreamResetByPeer.describe|describe(){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.http3.codec/Http3Violation.StreamResetByPeer.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.socket.http3.codec/Http3Violation.StreamResetByPeer.hashCode|hashCode(){}[0]
@@ -1404,25 +1404,6 @@ final class com.ditchoom.socket.http3.codec/Http3Request { // com.ditchoom.socke
     final fun toString(): kotlin/String // com.ditchoom.socket.http3.codec/Http3Request.toString|toString(){}[0]
 }
 
-final class com.ditchoom.socket.http3.codec/Http3ServerRequest { // com.ditchoom.socket.http3.codec/Http3ServerRequest|null[0]
-    final val authority // com.ditchoom.socket.http3.codec/Http3ServerRequest.authority|{}authority[0]
-        final fun <get-authority>(): kotlin/String // com.ditchoom.socket.http3.codec/Http3ServerRequest.authority.<get-authority>|<get-authority>(){}[0]
-    final val headers // com.ditchoom.socket.http3.codec/Http3ServerRequest.headers|{}headers[0]
-        final fun <get-headers>(): kotlin.collections/List<com.ditchoom.socket.http3.codec/QpackHeaderField> // com.ditchoom.socket.http3.codec/Http3ServerRequest.headers.<get-headers>|<get-headers>(){}[0]
-    final val method // com.ditchoom.socket.http3.codec/Http3ServerRequest.method|{}method[0]
-        final fun <get-method>(): kotlin/String // com.ditchoom.socket.http3.codec/Http3ServerRequest.method.<get-method>|<get-method>(){}[0]
-    final val path // com.ditchoom.socket.http3.codec/Http3ServerRequest.path|{}path[0]
-        final fun <get-path>(): kotlin/String // com.ditchoom.socket.http3.codec/Http3ServerRequest.path.<get-path>|<get-path>(){}[0]
-    final val scheme // com.ditchoom.socket.http3.codec/Http3ServerRequest.scheme|{}scheme[0]
-        final fun <get-scheme>(): kotlin/String // com.ditchoom.socket.http3.codec/Http3ServerRequest.scheme.<get-scheme>|<get-scheme>(){}[0]
-
-    final var trailers // com.ditchoom.socket.http3.codec/Http3ServerRequest.trailers|{}trailers[0]
-        final fun <get-trailers>(): kotlin.collections/List<com.ditchoom.socket.http3.codec/QpackHeaderField>? // com.ditchoom.socket.http3.codec/Http3ServerRequest.trailers.<get-trailers>|<get-trailers>(){}[0]
-
-    final suspend fun nextBodyChunk(): com.ditchoom.buffer/ReadBuffer? // com.ditchoom.socket.http3.codec/Http3ServerRequest.nextBodyChunk|nextBodyChunk(){}[0]
-    final suspend fun readFullBody(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.socket.http3.codec/Http3ServerRequest.readFullBody|readFullBody(){}[0]
-}
-
 final class com.ditchoom.socket.http3.codec/Http3Setting { // com.ditchoom.socket.http3.codec/Http3Setting|null[0]
     constructor <init>(kotlin/Long, kotlin/Long) // com.ditchoom.socket.http3.codec/Http3Setting.<init>|<init>(kotlin.Long;kotlin.Long){}[0]
 
@@ -1644,7 +1625,7 @@ final class com.ditchoom.socket.http3/Http3ServerConnection { // com.ditchoom.so
 
 final class com.ditchoom.socket.http3/Http3ServerExchange { // com.ditchoom.socket.http3/Http3ServerExchange|null[0]
     final val request // com.ditchoom.socket.http3/Http3ServerExchange.request|{}request[0]
-        final fun <get-request>(): com.ditchoom.socket.http3.codec/Http3ServerRequest // com.ditchoom.socket.http3/Http3ServerExchange.request.<get-request>|<get-request>(){}[0]
+        final fun <get-request>(): com.ditchoom.socket.http3/Http3ServerRequest // com.ditchoom.socket.http3/Http3ServerExchange.request.<get-request>|<get-request>(){}[0]
     final val response // com.ditchoom.socket.http3/Http3ServerExchange.response|{}response[0]
         final fun <get-response>(): com.ditchoom.socket.http3/Http3ServerResponse // com.ditchoom.socket.http3/Http3ServerExchange.response.<get-response>|<get-response>(){}[0]
 
@@ -1659,6 +1640,25 @@ final class com.ditchoom.socket.http3/Http3ServerPush { // com.ditchoom.socket.h
 
     final suspend fun cancel() // com.ditchoom.socket.http3/Http3ServerPush.cancel|cancel(){}[0]
     final suspend fun response(): com.ditchoom.socket.http3/Http3Response // com.ditchoom.socket.http3/Http3ServerPush.response|response(){}[0]
+}
+
+final class com.ditchoom.socket.http3/Http3ServerRequest { // com.ditchoom.socket.http3/Http3ServerRequest|null[0]
+    final val authority // com.ditchoom.socket.http3/Http3ServerRequest.authority|{}authority[0]
+        final fun <get-authority>(): kotlin/String // com.ditchoom.socket.http3/Http3ServerRequest.authority.<get-authority>|<get-authority>(){}[0]
+    final val headers // com.ditchoom.socket.http3/Http3ServerRequest.headers|{}headers[0]
+        final fun <get-headers>(): kotlin.collections/List<com.ditchoom.socket.http3.codec/QpackHeaderField> // com.ditchoom.socket.http3/Http3ServerRequest.headers.<get-headers>|<get-headers>(){}[0]
+    final val method // com.ditchoom.socket.http3/Http3ServerRequest.method|{}method[0]
+        final fun <get-method>(): kotlin/String // com.ditchoom.socket.http3/Http3ServerRequest.method.<get-method>|<get-method>(){}[0]
+    final val path // com.ditchoom.socket.http3/Http3ServerRequest.path|{}path[0]
+        final fun <get-path>(): kotlin/String // com.ditchoom.socket.http3/Http3ServerRequest.path.<get-path>|<get-path>(){}[0]
+    final val scheme // com.ditchoom.socket.http3/Http3ServerRequest.scheme|{}scheme[0]
+        final fun <get-scheme>(): kotlin/String // com.ditchoom.socket.http3/Http3ServerRequest.scheme.<get-scheme>|<get-scheme>(){}[0]
+
+    final var trailers // com.ditchoom.socket.http3/Http3ServerRequest.trailers|{}trailers[0]
+        final fun <get-trailers>(): kotlin.collections/List<com.ditchoom.socket.http3.codec/QpackHeaderField>? // com.ditchoom.socket.http3/Http3ServerRequest.trailers.<get-trailers>|<get-trailers>(){}[0]
+
+    final suspend fun nextBodyChunk(): com.ditchoom.buffer/ReadBuffer? // com.ditchoom.socket.http3/Http3ServerRequest.nextBodyChunk|nextBodyChunk(){}[0]
+    final suspend fun readFullBody(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.socket.http3/Http3ServerRequest.readFullBody|readFullBody(){}[0]
 }
 
 final class com.ditchoom.socket.http3/Http3ServerResponse { // com.ditchoom.socket.http3/Http3ServerResponse|null[0]
@@ -2047,8 +2047,8 @@ final const val com.ditchoom.socket.http3/HTTP3_ALPN // com.ditchoom.socket.http
 
 final fun (kotlin/Function1<kotlin.coroutines/SuspendFunction1<com.ditchoom.socket.http3/Http3ServerExchange, kotlin/Unit>, kotlin.coroutines/SuspendFunction1<com.ditchoom.socket.http3/Http3ServerExchange, kotlin/Unit>>).com.ditchoom.socket.http3/then(kotlin.coroutines/SuspendFunction1<com.ditchoom.socket.http3/Http3ServerExchange, kotlin/Unit>): kotlin.coroutines/SuspendFunction1<com.ditchoom.socket.http3/Http3ServerExchange, kotlin/Unit> // com.ditchoom.socket.http3/then|then@kotlin.Function1<kotlin.coroutines.SuspendFunction1<com.ditchoom.socket.http3.Http3ServerExchange,kotlin.Unit>,kotlin.coroutines.SuspendFunction1<com.ditchoom.socket.http3.Http3ServerExchange,kotlin.Unit>>(kotlin.coroutines.SuspendFunction1<com.ditchoom.socket.http3.Http3ServerExchange,kotlin.Unit>){}[0]
 final fun (kotlin/Function1<kotlin.coroutines/SuspendFunction1<com.ditchoom.socket.http3/Http3ServerExchange, kotlin/Unit>, kotlin.coroutines/SuspendFunction1<com.ditchoom.socket.http3/Http3ServerExchange, kotlin/Unit>>).com.ditchoom.socket.http3/then(kotlin/Function1<kotlin.coroutines/SuspendFunction1<com.ditchoom.socket.http3/Http3ServerExchange, kotlin/Unit>, kotlin.coroutines/SuspendFunction1<com.ditchoom.socket.http3/Http3ServerExchange, kotlin/Unit>>): kotlin/Function1<kotlin.coroutines/SuspendFunction1<com.ditchoom.socket.http3/Http3ServerExchange, kotlin/Unit>, kotlin.coroutines/SuspendFunction1<com.ditchoom.socket.http3/Http3ServerExchange, kotlin/Unit>> // com.ditchoom.socket.http3/then|then@kotlin.Function1<kotlin.coroutines.SuspendFunction1<com.ditchoom.socket.http3.Http3ServerExchange,kotlin.Unit>,kotlin.coroutines.SuspendFunction1<com.ditchoom.socket.http3.Http3ServerExchange,kotlin.Unit>>(kotlin.Function1<kotlin.coroutines.SuspendFunction1<com.ditchoom.socket.http3.Http3ServerExchange,kotlin.Unit>,kotlin.coroutines.SuspendFunction1<com.ditchoom.socket.http3.Http3ServerExchange,kotlin.Unit>>){}[0]
-final suspend fun (com.ditchoom.socket.quic/QuicConnection).com.ditchoom.socket.http3/serveHttp3(com.ditchoom.socket/TransportConfig = ..., kotlin/Long = ..., com.ditchoom.socket.http3.codec/Http3ReplaySafety = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.socket.http3/Http3ServerExchange, kotlin/Unit>): com.ditchoom.socket.quic/QuicConnectionEnd // com.ditchoom.socket.http3/serveHttp3|serveHttp3@com.ditchoom.socket.quic.QuicConnection(com.ditchoom.socket.TransportConfig;kotlin.Long;com.ditchoom.socket.http3.codec.Http3ReplaySafety;kotlin.coroutines.SuspendFunction1<com.ditchoom.socket.http3.Http3ServerExchange,kotlin.Unit>){}[0]
+final suspend fun (com.ditchoom.socket.quic/QuicConnection).com.ditchoom.socket.http3/serveHttp3(com.ditchoom.socket/TransportConfig = ..., kotlin/Long = ..., com.ditchoom.socket.http3/Http3ReplaySafety = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.socket.http3/Http3ServerExchange, kotlin/Unit>): com.ditchoom.socket.quic/QuicConnectionEnd // com.ditchoom.socket.http3/serveHttp3|serveHttp3@com.ditchoom.socket.quic.QuicConnection(com.ditchoom.socket.TransportConfig;kotlin.Long;com.ditchoom.socket.http3.Http3ReplaySafety;kotlin.coroutines.SuspendFunction1<com.ditchoom.socket.http3.Http3ServerExchange,kotlin.Unit>){}[0]
 final suspend fun <#A: kotlin/Any?> (com.ditchoom.socket.quic/QuicConnection).com.ditchoom.socket.http3/withHttp3(com.ditchoom.socket/TransportConfig = ..., kotlin/Long = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.socket.http3/Http3Connection, #A>): #A // com.ditchoom.socket.http3/withHttp3|withHttp3@com.ditchoom.socket.quic.QuicConnection(com.ditchoom.socket.TransportConfig;kotlin.Long;kotlin.coroutines.SuspendFunction1<com.ditchoom.socket.http3.Http3Connection,0:0>){0§<kotlin.Any?>}[0]
 final suspend fun <#A: kotlin/Any?> com.ditchoom.socket.http3/withHttp3Connection(kotlin/String, kotlin/Int = ..., com.ditchoom.socket.quic/QuicOptions = ..., com.ditchoom.socket/TransportConfig = ..., kotlin.time/Duration = ..., kotlin/Long = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.socket.http3/Http3Connection, #A>): com.ditchoom.socket.quic/QuicConnect<#A> // com.ditchoom.socket.http3/withHttp3Connection|withHttp3Connection(kotlin.String;kotlin.Int;com.ditchoom.socket.quic.QuicOptions;com.ditchoom.socket.TransportConfig;kotlin.time.Duration;kotlin.Long;kotlin.coroutines.SuspendFunction1<com.ditchoom.socket.http3.Http3Connection,0:0>){0§<kotlin.Any?>}[0]
-final suspend fun <#A: kotlin/Any?> com.ditchoom.socket.http3/withHttp3Server(kotlin/Int = ..., com.ditchoom.socket.quic/PeerCertificate, kotlin/String = ..., com.ditchoom.socket.quic/QuicOptions = ..., com.ditchoom.socket/TransportConfig = ..., kotlin/Long = ..., com.ditchoom.socket.http3.codec/Http3ReplaySafety = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.socket.http3/Http3ServerExchange, kotlin/Unit>, kotlin.coroutines/SuspendFunction1<com.ditchoom.socket.http3/Http3Server, #A>): com.ditchoom.socket.quic/QuicServe<#A> // com.ditchoom.socket.http3/withHttp3Server|withHttp3Server(kotlin.Int;com.ditchoom.socket.quic.PeerCertificate;kotlin.String;com.ditchoom.socket.quic.QuicOptions;com.ditchoom.socket.TransportConfig;kotlin.Long;com.ditchoom.socket.http3.codec.Http3ReplaySafety;kotlin.coroutines.SuspendFunction1<com.ditchoom.socket.http3.Http3ServerExchange,kotlin.Unit>;kotlin.coroutines.SuspendFunction1<com.ditchoom.socket.http3.Http3Server,0:0>){0§<kotlin.Any?>}[0]
-final suspend fun <#A: kotlin/Any?> com.ditchoom.socket.http3/withHttp3Server(kotlin/Int = ..., com.ditchoom.socket.quic/QuicTlsConfig, kotlin/String = ..., com.ditchoom.socket.quic/QuicOptions = ..., com.ditchoom.socket/TransportConfig = ..., kotlin/Long = ..., com.ditchoom.socket.http3.codec/Http3ReplaySafety = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.socket.http3/Http3ServerExchange, kotlin/Unit>, kotlin.coroutines/SuspendFunction1<com.ditchoom.socket.http3/Http3Server, #A>): com.ditchoom.socket.quic/QuicServe<#A> // com.ditchoom.socket.http3/withHttp3Server|withHttp3Server(kotlin.Int;com.ditchoom.socket.quic.QuicTlsConfig;kotlin.String;com.ditchoom.socket.quic.QuicOptions;com.ditchoom.socket.TransportConfig;kotlin.Long;com.ditchoom.socket.http3.codec.Http3ReplaySafety;kotlin.coroutines.SuspendFunction1<com.ditchoom.socket.http3.Http3ServerExchange,kotlin.Unit>;kotlin.coroutines.SuspendFunction1<com.ditchoom.socket.http3.Http3Server,0:0>){0§<kotlin.Any?>}[0]
+final suspend fun <#A: kotlin/Any?> com.ditchoom.socket.http3/withHttp3Server(kotlin/Int = ..., com.ditchoom.socket.quic/PeerCertificate, kotlin/String = ..., com.ditchoom.socket.quic/QuicOptions = ..., com.ditchoom.socket/TransportConfig = ..., kotlin/Long = ..., com.ditchoom.socket.http3/Http3ReplaySafety = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.socket.http3/Http3ServerExchange, kotlin/Unit>, kotlin.coroutines/SuspendFunction1<com.ditchoom.socket.http3/Http3Server, #A>): com.ditchoom.socket.quic/QuicServe<#A> // com.ditchoom.socket.http3/withHttp3Server|withHttp3Server(kotlin.Int;com.ditchoom.socket.quic.PeerCertificate;kotlin.String;com.ditchoom.socket.quic.QuicOptions;com.ditchoom.socket.TransportConfig;kotlin.Long;com.ditchoom.socket.http3.Http3ReplaySafety;kotlin.coroutines.SuspendFunction1<com.ditchoom.socket.http3.Http3ServerExchange,kotlin.Unit>;kotlin.coroutines.SuspendFunction1<com.ditchoom.socket.http3.Http3Server,0:0>){0§<kotlin.Any?>}[0]
+final suspend fun <#A: kotlin/Any?> com.ditchoom.socket.http3/withHttp3Server(kotlin/Int = ..., com.ditchoom.socket.quic/QuicTlsConfig, kotlin/String = ..., com.ditchoom.socket.quic/QuicOptions = ..., com.ditchoom.socket/TransportConfig = ..., kotlin/Long = ..., com.ditchoom.socket.http3/Http3ReplaySafety = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.socket.http3/Http3ServerExchange, kotlin/Unit>, kotlin.coroutines/SuspendFunction1<com.ditchoom.socket.http3/Http3Server, #A>): com.ditchoom.socket.quic/QuicServe<#A> // com.ditchoom.socket.http3/withHttp3Server|withHttp3Server(kotlin.Int;com.ditchoom.socket.quic.QuicTlsConfig;kotlin.String;com.ditchoom.socket.quic.QuicOptions;com.ditchoom.socket.TransportConfig;kotlin.Long;com.ditchoom.socket.http3.Http3ReplaySafety;kotlin.coroutines.SuspendFunction1<com.ditchoom.socket.http3.Http3ServerExchange,kotlin.Unit>;kotlin.coroutines.SuspendFunction1<com.ditchoom.socket.http3.Http3Server,0:0>){0§<kotlin.Any?>}[0]

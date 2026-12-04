@@ -8,7 +8,6 @@ import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.managedMemoryAccess
 import com.ditchoom.buffer.nativeMemoryAccess
-import com.ditchoom.socket.quic.Bytes
 
 /**
  * An HTTP/3 frame (RFC 9114 §7.1) written where the QUIC stream encodes it. Every frame states its exact size, so its
@@ -24,8 +23,8 @@ internal object Http3FrameEncoder : Encoder<Http3Frame> {
         VarIntCodec.encode(buffer, value.wireType, context)
         VarIntCodec.encode(buffer, payloadBytes(value).toLong(), context)
         when (value) {
-            is Http3Frame.Data -> Bytes.encode(buffer, value.payload, context)
-            is Http3Frame.Headers -> Bytes.encode(buffer, value.encodedFieldSection, context)
+            is Http3Frame.Data -> buffer.writeUnmoved(value.payload)
+            is Http3Frame.Headers -> buffer.writeUnmoved(value.encodedFieldSection)
             is Http3Frame.Settings ->
                 for (i in value.entries.indices) {
                     val setting = value.entries[i]
@@ -37,9 +36,9 @@ internal object Http3FrameEncoder : Encoder<Http3Frame> {
             is Http3Frame.CancelPush -> VarIntCodec.encode(buffer, value.pushId, context)
             is Http3Frame.PushPromise -> {
                 VarIntCodec.encode(buffer, value.pushId, context)
-                Bytes.encode(buffer, value.encodedFieldSection, context)
+                buffer.writeUnmoved(value.encodedFieldSection)
             }
-            is Http3Frame.Unknown -> Bytes.encode(buffer, value.payload, context)
+            is Http3Frame.Unknown -> buffer.writeUnmoved(value.payload)
         }
     }
 
@@ -157,3 +156,6 @@ internal fun WriteBuffer.writeUnmoved(
     view.setLimit(from - source.position() + length)
     write(view)
 }
+
+/** Writes all of [source]'s remaining bytes at this buffer's position, moving only this buffer. */
+private fun WriteBuffer.writeUnmoved(source: ReadBuffer) = writeUnmoved(source, source.position(), source.remaining())
