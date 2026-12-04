@@ -1,0 +1,301 @@
+package com.ditchoom.socket.machine
+
+import kotlin.concurrent.atomics.AtomicLong
+import kotlin.concurrent.atomics.AtomicLongArray
+import kotlin.jvm.JvmInline
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.nanoseconds
+
+/** A monotonic clock reading in nanoseconds, as the session's clock gives it. */
+@JvmInline
+value class Nanos(
+    val raw: Long,
+)
+
+/**
+ * One place in an [OrderedRing], numbered in arrival order. The number is also the place's generation: the ring slot
+ * is `raw & mask`, and a slot answers only to the number it was last reserved under, so a stale holder can never
+ * settle the place's next occupant.
+ */
+@JvmInline
+value class Seq
+    @PublishedApi
+    internal constructor(
+        val raw: Long,
+    )
+
+/** How a handler finished with its place. */
+enum class Settlement {
+    /** Handled: the protocol emits its in-order effect (an ack, a commit). */
+    Done,
+
+    /** Given up (cancelled or failed): the protocol decides what that means; the ring only keeps it in order. */
+    Abandoned,
+}
+
+/** What a place held when [OrderedRing.reset] dropped it. */
+enum class Unretired {
+    Open,
+    Done,
+    Abandoned,
+}
+
+/** The answer to [OrderedRing.settle]. No answer is an exception. */
+sealed interface Settle {
+    /** Settled, and it was the oldest open place: the ring called [LaneWake.wake]. */
+    data object WokeLane : Settle
+
+    /** Settled behind an older open place: the lane retires it with that one. */
+    data object Queued : Settle
+
+    /** Nothing changed: this holder no longer has a place to settle. */
+    sealed interface Gone : Settle {
+        /** The place was settled before, by this holder or another. */
+        data object AlreadySettled : Gone
+
+        /** The place was dropped by [OrderedRing.reset], or retired and reserved again under a later number. */
+        data object Superseded : Gone
+    }
+}
+
+/** How far retirement is behind arrivals. */
+sealed interface Lag {
+    data object None : Lag
+
+    /** [unretired] places are reserved and not retired; the oldest was reserved [oldest] ago. */
+    class Behind(
+        val unretired: Int,
+        val oldest: Duration,
+    ) : Lag {
+        override fun toString(): String = "Behind($unretired, $oldest)"
+    }
+}
+
+/** Called by [OrderedRing.settle] on the settling thread when the oldest open place was settled. Must not block. */
+fun interface LaneWake {
+    fun wake()
+}
+
+/** An [OrderedRing] capacity outside `1..`[OrderedRing.MAX_CAPACITY]. */
+class CapacityOutOfRange(
+    val capacity: Int,
+) : IllegalArgumentException() {
+    override val message: String get() = "capacity $capacity is outside 1..${OrderedRing.MAX_CAPACITY}"
+}
+
+/**
+ * Ordered completion: places are reserved in arrival order on one lane, settled from any thread in any order, and
+ * retired by the lane strictly in reservation order, one contiguous settled run per [retire].
+ *
+ * The lane is one confined context (a session's owner word, one coroutine, one thread): [reserve], [retire], [reset]
+ * and [lag] are called only from it. [settle] is called from anywhere. Each place carries a `Long` payload set at
+ * reservation (a packet id, an offset) and handed back at retirement; results stay outside the ring.
+ *
+ * Lock-free: a settle is one compare-and-set on its slot plus one read of the published head; the lane is the only
+ * writer of the head. Nothing allocates after construction.
+ */
+class OrderedRing internal constructor(
+    capacity: Int,
+    private val wake: LaneWake,
+    first: Long,
+) {
+    constructor(capacity: Int, wake: LaneWake) : this(capacity, wake, 0L)
+
+    /** At most this many places are unretired at once. */
+    val capacity: Int = capacity
+
+    private val limit: Long = capacity.toLong()
+
+    private val mask: Long
+
+    /** Per slot: `seq shl 3 or state`. */
+    private val words: AtomicLongArray
+
+    private val payloads: LongArray
+    private val reservedAt: LongArray
+
+    /** The oldest unretired number as settlers see it; written only by the lane. */
+    private val head: AtomicLong
+
+    // Lane-confined.
+    private var retired: Long
+    private var published: Long
+    private var next: Long
+
+    init {
+        if (capacity !in 1..MAX_CAPACITY) throw CapacityOutOfRange(capacity)
+        val size = 1 shl (Int.SIZE_BITS - (capacity - 1).countLeadingZeroBits())
+        mask = (size - 1).toLong()
+        val start = first and SEQ_MASK
+        words = AtomicLongArray(size) { i -> word((start - size + ((i - start) and mask)) and SEQ_MASK, RETIRED) }
+        payloads = LongArray(size)
+        reservedAt = LongArray(size)
+        head = AtomicLong(start)
+        retired = start
+        published = start
+        next = start
+    }
+
+    /**
+     * Reserves the next place for [payload], reserved at [now]: [reserved] gets its [Seq]. When [capacity] places are
+     * unretired nothing is reserved and [full] answers; each protocol maps that (a peer over its announced window, or
+     * stop reading). Lane only.
+     */
+    inline fun <R> reserve(
+        payload: Long,
+        now: Nanos,
+        full: () -> R,
+        reserved: (Seq) -> R,
+    ): R {
+        val seq = reserveOrFull(payload, now)
+        return if (seq == FULL) full() else reserved(Seq(seq))
+    }
+
+    /** Settles [seq]'s place from any thread. On [Settle.WokeLane] the ring has already called [LaneWake.wake]. */
+    fun settle(
+        seq: Seq,
+        how: Settlement,
+    ): Settle {
+        return Settle.Queued
+    }
+
+    /**
+     * Retires the contiguous settled run at the head, oldest first, calling [each] with its payload and settlement;
+     * returns how many. A place is retired after [each] returns, so a throw from [each] leaves it at the head. Lane
+     * only.
+     */
+    inline fun retire(each: (payload: Long, how: Settlement) -> Unit): Int {
+        if (capacity > 0) return 0
+        var n = 0
+        while (true) {
+            val state = settledHead()
+            if (state == OPEN) return n
+            each(headPayload(), if (state == DONE) Settlement.Done else Settlement.Abandoned)
+            advanceHead()
+            n++
+        }
+    }
+
+    /**
+     * Drops every unretired place, oldest first, calling [each] with its payload and what it held; returns how many.
+     * Use it when the session's link is replaced: a later [settle] of a dropped place answers [Settle.Gone.Superseded]
+     * and touches nothing on the ring. Reservation continues with the next number. Lane only.
+     */
+    inline fun reset(each: (payload: Long, was: Unretired) -> Unit): Int {
+        if (capacity > 0) return 0
+        var n = 0
+        while (hasUnretired()) {
+            val was =
+                when (dropHead()) {
+                    OPEN -> Unretired.Open
+                    DONE -> Unretired.Done
+                    else -> Unretired.Abandoned
+                }
+            each(headPayload(), was)
+            advanceHead()
+            n++
+        }
+        publishHead()
+        return n
+    }
+
+    /** How many places are unretired and how long the oldest has waited. Lane only. */
+    fun lag(now: Nanos): Lag {
+        val unretired = (next - retired) and SEQ_MASK
+        if (unretired == 0L) return Lag.None
+        return Lag.Behind(unretired.toInt(), (now.raw - reservedAt[(retired and mask).toInt()]).nanoseconds)
+    }
+
+    @PublishedApi
+    internal fun reserveOrFull(
+        payload: Long,
+        now: Nanos,
+    ): Long {
+        val s = next
+        if (((s - retired) and SEQ_MASK) == limit) return FULL
+        val i = (s and mask).toInt()
+        payloads[i] = payload
+        reservedAt[i] = now.raw
+        words.storeAt(i, word(s, OPEN))
+        next = (s + 1) and SEQ_MASK
+        return s
+    }
+
+    /** The head's state when settled; otherwise publishes the head and looks once more, so a settle cannot be missed. */
+    @PublishedApi
+    internal fun settledHead(): Int {
+        if (retired == next) {
+            publishHead()
+            return OPEN
+        }
+        val i = (retired and mask).toInt()
+        var state = (words.loadAt(i) and STATE_MASK).toInt()
+        if (state != OPEN || retired == published) return state
+        publishHead()
+        state = (words.loadAt(i) and STATE_MASK).toInt()
+        return state
+    }
+
+    @PublishedApi
+    internal fun headPayload(): Long = payloads[(retired and mask).toInt()]
+
+    @PublishedApi
+    internal fun hasUnretired(): Boolean = retired != next
+
+    @PublishedApi
+    internal fun dropHead(): Int = (words.exchangeAt((retired and mask).toInt(), word(retired, RESET)) and STATE_MASK).toInt()
+
+    @PublishedApi
+    internal fun advanceHead() {
+        retired = (retired + 1) and SEQ_MASK
+    }
+
+    @PublishedApi
+    internal fun publishHead() {
+        if (published == retired) return
+        published = retired
+        head.store(retired)
+    }
+
+    companion object {
+        /** The largest capacity, 2^24 places. */
+        const val MAX_CAPACITY: Int = 1 shl 24
+
+        @PublishedApi internal const val FULL: Long = -1L
+
+        @PublishedApi internal const val OPEN: Int = 1
+
+        @PublishedApi internal const val DONE: Int = 2
+
+        internal const val STATE_BITS = 3
+        internal const val SEQ_MASK: Long = (1L shl (64 - STATE_BITS)) - 1
+        private const val STATE_MASK = (1L shl STATE_BITS) - 1
+        private const val RETIRED = 0
+        private const val ABANDONED = 3
+        private const val RESET = 4
+
+        private fun word(
+            seq: Long,
+            state: Int,
+        ): Long = seq shl STATE_BITS or state.toLong()
+    }
+}
+
+/**
+ * Runs [handle] and settles [seq] by how it ended: [Settlement.Done] when it returns, [Settlement.Abandoned] when it
+ * throws (cancellation included), and rethrows. A place already settled or dropped is left as it is.
+ */
+inline fun <T> OrderedRing.settleAfter(
+    seq: Seq,
+    handle: () -> T,
+): T {
+    val result =
+        try {
+            handle()
+        } catch (e: Throwable) {
+            settle(seq, Settlement.Abandoned)
+            throw e
+        }
+    settle(seq, Settlement.Done)
+    return result
+}

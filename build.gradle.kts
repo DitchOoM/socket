@@ -841,6 +841,30 @@ afterEvaluate {
     }
 }
 
+// :socket-machine gets the same isolated task, for the ordered-completion ring: plain Kotlin state, no sockets.
+project(":socket-machine") {
+    tasks.register<Test>("lincheckTest") {
+        description = "Model checks concurrent code with Lincheck (runs on a JVM with no other agents)"
+        group = "verification"
+        dependsOn("compileTestKotlinJvm")
+    }
+    afterEvaluate {
+        dependencies.add("jvmTestImplementation", libs.lincheck)
+        val jvmTestTask = tasks.named<Test>("jvmTest").get()
+        tasks.named<Test>("lincheckTest") {
+            testClassesDirs = jvmTestTask.testClassesDirs
+            classpath = jvmTestTask.classpath
+            filter { includeTestsMatching("*Lincheck*") }
+        }
+        tasks.named<Test>("jvmTest") {
+            filter {
+                excludeTestsMatching("*Lincheck*")
+                isFailOnNoMatchingTests = false
+            }
+        }
+    }
+}
+
 // :socket-udp gets the same isolated task, for the event loop's lifecycle (LoopLifecycle): plain Kotlin
 // state, no sockets.
 project(":socket-udp") {
