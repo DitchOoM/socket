@@ -1576,7 +1576,7 @@ allprojects {
 // a JVM or Android host test through system properties, a host Kotlin/Native test through the environment, and a
 // simulator test through the same variables passed as SIMCTL_CHILD_.
 val flightJob = providers.environmentVariable("GITHUB_JOB").orElse("local")
-val probeFreeTasks = setOf("coreAllocationTest", "timingSensitiveTest")
+val probeFreeTasks = setOf("coreAllocationTest", "timingSensitiveTest", "http3AllocationTest")
 // -PcoroutineDump=off runs every test task without the probes, to time a suite with and without them.
 val coroutineDump = providers.gradleProperty("coroutineDump").getOrElse("on")
 allprojects {
