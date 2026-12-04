@@ -438,6 +438,8 @@ jobs:
             bootSimulator: "1"
             prCache: "ios-sim-quiche"
             prCacheSave: "1"
+            # quic-interop-native.yaml's Kotlin/Native lane runs this binary instead of linking its own.
+            binaryArtifact: "ios-simulator-arm64-quiche-test-binary"
           - name: "iOS simulator"
             requireAllTests: ""
             tasks: "iosSimulatorArm64Test -x :socket-quic-quiche:iosSimulatorArm64Test"
@@ -554,6 +556,29 @@ jobs:
           .github/scripts/gradle-retry.sh
           ${{ matrix.shard.linkFirst }}
           --no-configuration-cache ${{ inputs.gradle-args }}
+
+      # Uploaded as soon as it is linked, ahead of this shard's tests: quic-interop-native.yaml's
+      # Kotlin/Native lane waits for it (kn-test-binaries: this-run). Two attempts, as for the natives.
+      - name: Upload the test binary for the interop lane
+        id: upload_binary
+        if: ${{ matrix.shard.binaryArtifact != '' && steps.link_first.outcome == 'success' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.shard.binaryArtifact }}
+          path: socket-quic-quiche/build/bin/iosSimulatorArm64/debugTest/test.kexe
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Upload the test binary for the interop lane (retry after transient finalize failure)
+        if: ${{ steps.upload_binary.outcome == 'failure' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.shard.binaryArtifact }}
+          path: socket-quic-quiche/build/bin/iosSimulatorArm64/debugTest/test.kexe
+          retention-days: 1
+          if-no-files-found: error
+          overwrite: true
 
       # The single Apple writer of the PR-scoped build cache, and only when its exact key missed.
       # It runs right after the compile, not after the tests: a push to the PR cancels the run in

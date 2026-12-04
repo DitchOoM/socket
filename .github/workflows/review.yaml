@@ -624,6 +624,9 @@ jobs:
       apple-natives-run-id: ${{ github.run_id }}
       windows-natives-run-id: ${{ github.run_id }}
       linux-natives-run-id: ${{ github.run_id }}
+      # build-apple and build-linux run in full beside it, so the Kotlin/Native lanes take their linked test
+      # binaries instead of linking their own.
+      kn-test-binaries: this-run
       stale: fail
 
   build-windows:
