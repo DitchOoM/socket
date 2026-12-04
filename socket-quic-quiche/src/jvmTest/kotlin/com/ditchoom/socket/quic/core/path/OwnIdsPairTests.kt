@@ -8,6 +8,7 @@ import com.ditchoom.socket.quic.ProbeOutcome
 import com.ditchoom.socket.quic.QuichePairByHand
 import com.ditchoom.socket.quic.SystemEntropy
 import com.ditchoom.socket.quic.core.life.QuicheConnRef
+import com.ditchoom.socket.quic.core.observe.testDriverActions
 import com.ditchoom.socket.quic.jvmMigrationSimEnv
 import com.ditchoom.socket.quic.migrationSimOptions
 import com.ditchoom.socket.testkit.flight.recordedTest
@@ -54,7 +55,12 @@ class OwnIdsPairTests {
     }
 
     private fun ownIds(pair: QuichePairByHand) =
-        OwnIds(QuicheConnRef(env.api, pair.client), IdIssuer(BufferFactory.Default), SystemEntropy.shared, BufferFactory.Default)
+        OwnIds(
+            QuicheConnRef(env.api, pair.client),
+            IdIssuer(BufferFactory.Default, testDriverActions()),
+            SystemEntropy.shared,
+            BufferFactory.Default,
+        )
 
     /** The client probes the path from [endpoint], it validates, and the client migrates there. */
     private fun land(

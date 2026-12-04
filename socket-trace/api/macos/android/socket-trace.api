@@ -638,6 +638,22 @@ public abstract interface class com/ditchoom/socket/testkit/trace/TraceEvent {
 	public fun isInput ()Z
 }
 
+public final class com/ditchoom/socket/testkit/trace/TraceEvent$CloseAsked : com/ditchoom/socket/testkit/trace/TraceEvent {
+	public synthetic fun <init> (JLjava/lang/String;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-UwyO8pc ()J
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()J
+	public final fun copy-KLykuaI (JLjava/lang/String;J)Lcom/ditchoom/socket/testkit/trace/TraceEvent$CloseAsked;
+	public static synthetic fun copy-KLykuaI$default (Lcom/ditchoom/socket/testkit/trace/TraceEvent$CloseAsked;JLjava/lang/String;JILjava/lang/Object;)Lcom/ditchoom/socket/testkit/trace/TraceEvent$CloseAsked;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt-UwyO8pc ()J
+	public final fun getCode ()J
+	public final fun getSpace ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun isInput ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/socket/testkit/trace/TraceEvent$Companion {
 	public final fun parse (Ljava/lang/String;)Lcom/ditchoom/socket/testkit/trace/TraceEvent;
 	public final fun parseAll (Ljava/lang/String;)Ljava/util/List;
@@ -749,6 +765,22 @@ public final class com/ditchoom/socket/testkit/trace/TraceEvent$HandOff : com/di
 	public final fun getLen ()I
 	public final fun getOutcome ()Ljava/lang/String;
 	public final fun getTag ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun isInput ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/trace/TraceEvent$IdIssued : com/ditchoom/socket/testkit/trace/TraceEvent {
+	public synthetic fun <init> (JJLjava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-UwyO8pc ()J
+	public final fun component2 ()J
+	public final fun component3 ()Ljava/lang/String;
+	public final fun copy-KLykuaI (JJLjava/lang/String;)Lcom/ditchoom/socket/testkit/trace/TraceEvent$IdIssued;
+	public static synthetic fun copy-KLykuaI$default (Lcom/ditchoom/socket/testkit/trace/TraceEvent$IdIssued;JJLjava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/socket/testkit/trace/TraceEvent$IdIssued;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt-UwyO8pc ()J
+	public final fun getAtLimit ()Ljava/lang/String;
+	public final fun getSeq ()J
 	public fun hashCode ()I
 	public fun isInput ()Z
 	public fun toString ()Ljava/lang/String;
@@ -866,6 +898,22 @@ public final class com/ditchoom/socket/testkit/trace/TraceEvent$OsNet : com/ditc
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/socket/testkit/trace/TraceEvent$Pass : com/ditchoom/socket/testkit/trace/TraceEvent {
+	public synthetic fun <init> (JILjava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-UwyO8pc ()J
+	public final fun component2 ()I
+	public final fun component3 ()Ljava/lang/String;
+	public final fun copy-KLykuaI (JILjava/lang/String;)Lcom/ditchoom/socket/testkit/trace/TraceEvent$Pass;
+	public static synthetic fun copy-KLykuaI$default (Lcom/ditchoom/socket/testkit/trace/TraceEvent$Pass;JILjava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/socket/testkit/trace/TraceEvent$Pass;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt-UwyO8pc ()J
+	public final fun getDatagrams ()I
+	public final fun getEnded ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun isInput ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/socket/testkit/trace/TraceEvent$PathState : com/ditchoom/socket/testkit/trace/TraceEvent {
 	public synthetic fun <init> (JLjava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1-UwyO8pc ()J
@@ -975,6 +1023,26 @@ public final class com/ditchoom/socket/testkit/trace/TraceEvent$StreamLoss : com
 	public final fun getBytes ()I
 	public final fun getCause ()Ljava/lang/String;
 	public final fun getStreamId ()J
+	public fun hashCode ()I
+	public fun isInput ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/trace/TraceEvent$StreamWrite : com/ditchoom/socket/testkit/trace/TraceEvent {
+	public synthetic fun <init> (JJIILjava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-UwyO8pc ()J
+	public final fun component2 ()J
+	public final fun component3 ()I
+	public final fun component4 ()I
+	public final fun component5 ()Ljava/lang/String;
+	public final fun copy-gRj5Bb8 (JJIILjava/lang/String;)Lcom/ditchoom/socket/testkit/trace/TraceEvent$StreamWrite;
+	public static synthetic fun copy-gRj5Bb8$default (Lcom/ditchoom/socket/testkit/trace/TraceEvent$StreamWrite;JJIILjava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/socket/testkit/trace/TraceEvent$StreamWrite;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt-UwyO8pc ()J
+	public final fun getEnd ()Ljava/lang/String;
+	public final fun getOffered ()I
+	public final fun getStreamId ()J
+	public final fun getTaken ()I
 	public fun hashCode ()I
 	public fun isInput ()Z
 	public fun toString ()Ljava/lang/String;

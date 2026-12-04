@@ -178,6 +178,29 @@ internal fun encodeTraceLine(event: TraceEvent): String =
                 append(event.cause).append(' ')
                 append(event.waited.inWholeNanoseconds)
             }
+            is TraceEvent.StreamWrite -> {
+                append("STREAM_WRITE ")
+                append(event.streamId).append(' ')
+                append(event.offered).append(' ')
+                append(event.taken).append(' ')
+                append(event.end)
+            }
+            is TraceEvent.CloseAsked -> {
+                append("CLOSE_ASKED ")
+                append(event.space).append(' ')
+                append(event.code)
+            }
+            is TraceEvent.Pass -> {
+                append("PASS ")
+                append(event.datagrams).append(' ')
+                append(event.ended)
+            }
+            is TraceEvent.IdIssued -> {
+                append("ID_ISSUED ")
+                append(event.seq)
+                append(' ')
+                append(event.atLimit)
+            }
         }
     }
 
@@ -331,6 +354,27 @@ internal fun decodeTraceLine(line: String): TraceEvent {
             val f = fields.split(' ')
             require(f.size == 2) { "WAKE expects 2 fields, got ${f.size}: $line" }
             TraceEvent.Wake(at, f[0], f[1].toLong().nanoseconds)
+        }
+        // `v1` still: STREAM_WRITE, CLOSE_ASKED, PASS and ID_ISSUED are new line kinds in the existing version, as WAKE was.
+        "STREAM_WRITE" -> {
+            val f = fields.split(' ')
+            require(f.size == 4) { "STREAM_WRITE expects 4 fields, got ${f.size}: $line" }
+            TraceEvent.StreamWrite(at, f[0].toLong(), f[1].toInt(), f[2].toInt(), f[3])
+        }
+        "CLOSE_ASKED" -> {
+            val f = fields.split(' ')
+            require(f.size == 2) { "CLOSE_ASKED expects 2 fields, got ${f.size}: $line" }
+            TraceEvent.CloseAsked(at, f[0], f[1].toLong())
+        }
+        "PASS" -> {
+            val f = fields.split(' ')
+            require(f.size == 2) { "PASS expects 2 fields, got ${f.size}: $line" }
+            TraceEvent.Pass(at, f[0].toInt(), f[1])
+        }
+        "ID_ISSUED" -> {
+            val f = fields.split(' ')
+            require(f.size == 2) { "ID_ISSUED expects 2 fields, got ${f.size}: $line" }
+            TraceEvent.IdIssued(at, f[0].toLong(), f[1])
         }
         else -> throw IllegalArgumentException("unknown trace event '$eventName': $line")
     }

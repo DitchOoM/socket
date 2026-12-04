@@ -2,7 +2,6 @@ package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.quic.QuicCloseException
@@ -139,7 +138,7 @@ class CoreResumedResetTokenTests {
         check(id.size == 2 * Long.SIZE_BYTES) { "a 16-byte id: ${id.size}" }
 
         fun half(from: Int) = (from until from + Long.SIZE_BYTES).fold(0L) { acc, i -> (acc shl 8) or (id[i].toLong() and 0xff) }
-        val tokens = ResetTokens(BufferFactory.Default, key, SystemEntropy.shared)
+        val tokens = ResetTokens(key, SystemEntropy.shared)
         val out = nativeBytes(ResetTokens.TOKEN_BYTES)
         try {
             tokens.write(half(0), half(Long.SIZE_BYTES), out, 0)

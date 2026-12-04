@@ -48,6 +48,7 @@ import com.ditchoom.socket.quic.core.loop.Route
 import com.ditchoom.socket.quic.core.loop.SocketOwnership
 import com.ditchoom.socket.quic.core.loop.rehome
 import com.ditchoom.socket.quic.core.observe.ConnCounts
+import com.ditchoom.socket.quic.core.observe.testDriverActions
 import com.ditchoom.socket.quic.core.path.ClientPaths
 import com.ditchoom.socket.quic.core.path.IdIssuer
 import com.ditchoom.socket.quic.core.path.PathNewsCell
@@ -295,7 +296,7 @@ internal fun stubClientPaths(
             q,
             SinglePath(q, SockAddr(0L, 0), SockAddr(0L, 0), target),
             BufferFactory.Default,
-            IdIssuer(BufferFactory.Default),
+            IdIssuer(BufferFactory.Default, testDriverActions()),
             SystemEntropy.shared,
             { info, made -> q.freeInfo(info, made) },
             NO_MOVES,

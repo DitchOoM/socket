@@ -11,6 +11,7 @@ import com.ditchoom.socket.quic.SendTarget
 import com.ditchoom.socket.quic.StubQuicheApi
 import com.ditchoom.socket.quic.core.edge.publicEndOf
 import com.ditchoom.socket.quic.core.observe.ConnCounts
+import com.ditchoom.socket.quic.core.observe.testDriverActions
 import com.ditchoom.socket.quic.core.testing.nativeBytes
 import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.core.time.WakeSink
@@ -30,7 +31,8 @@ class ConnLifeTests {
     private val q = QuicheConnRef(api, QuicheConn(1L))
     private val counts = ConnCounts()
 
-    private fun lifeWith(noError: CloseChoice = NOW) = ConnLife(q, Linger(BufferFactory.Default, counts), noError, BufferFactory.Default)
+    private fun lifeWith(noError: CloseChoice = NOW) =
+        ConnLife(q, Linger(BufferFactory.Default, counts), noError, BufferFactory.Default, testDriverActions())
 
     private val life = lifeWith()
 

@@ -46,8 +46,9 @@ internal object TraceAddressRedaction {
             is TraceEvent.StreamLoss, is TraceEvent.State, is TraceEvent.Migration, is TraceEvent.Silence,
             is TraceEvent.Stats, is TraceEvent.Net, is TraceEvent.NetGap, is TraceEvent.NetCapability,
             is TraceEvent.Liveness, is TraceEvent.QlogRefused, is TraceEvent.TrafficSecretsRefused, is TraceEvent.TimerFired,
-            // An operation's stage, a hand-off, the send gate and a wake name no address.
+            // An operation's stage, a hand-off, the send gate, a wake and the driver's actions name no address.
             is TraceEvent.Op, is TraceEvent.HandOff, is TraceEvent.SendGate, is TraceEvent.Wake,
+            is TraceEvent.StreamWrite, is TraceEvent.CloseAsked, is TraceEvent.Pass, is TraceEvent.IdIssued,
             -> emptyList()
         }
 
@@ -87,6 +88,7 @@ internal object TraceAddressRedaction {
                 is TraceEvent.Stats, is TraceEvent.Net, is TraceEvent.NetGap, is TraceEvent.NetCapability,
                 is TraceEvent.Liveness, is TraceEvent.QlogRefused, is TraceEvent.TrafficSecretsRefused, is TraceEvent.TimerFired,
                 is TraceEvent.Op, is TraceEvent.HandOff, is TraceEvent.SendGate, is TraceEvent.Wake,
+                is TraceEvent.StreamWrite, is TraceEvent.CloseAsked, is TraceEvent.Pass, is TraceEvent.IdIssued,
                 -> event
             }
 

@@ -190,6 +190,17 @@ internal class QuichePairByHand private constructor(
     val elapsed: Duration
         get() = now
 
+    /**
+     * [conn]'s own clock reads [at] on the pair's timeline from here on, whatever the other connection's reads: a
+     * recording's replay drives each end on the clock it recorded.
+     */
+    fun clockAt(
+        conn: QuicheConn,
+        at: Duration,
+    ) {
+        leads[conn] = at - now
+    }
+
     /** Run [block] with quiche's clock on this thread pinned to [now] plus [lead]. */
     private inline fun <T> at(
         lead: Duration = Duration.ZERO,

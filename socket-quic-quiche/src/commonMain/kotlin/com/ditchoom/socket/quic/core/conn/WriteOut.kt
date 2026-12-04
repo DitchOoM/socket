@@ -46,7 +46,7 @@ internal inline fun Wrote.ends(
     ours: (Throwable) -> Unit,
     refused: () -> Unit,
 ) = when (this) {
-    Wrote.All, Wrote.BatchFull -> Unit
+    Wrote.All, Wrote.Paced, Wrote.BatchFull -> Unit
     Wrote.ClockMismatch -> ours(egress.mismatch())
     Wrote.DatagramRefused -> ours(egress.datagramRefusal())
     Wrote.Refused -> refused()
