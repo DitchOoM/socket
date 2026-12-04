@@ -15,7 +15,6 @@ import com.ditchoom.socket.quic.QuichePairByHand
 import com.ditchoom.socket.quic.migrationSimOptions
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.microseconds
-import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * What happens once the replay has no capture left to follow: the capture ran out, or the fresh
@@ -137,16 +136,6 @@ internal data class StandInGap(
     val absent: List<PacketKind>,
 )
 
-/**
- * A timer of our endpoint that fell due in the replay after the capture's firing that stood nearest before it, so it ran at
- * [ranAt], the capture's next firing, not at its [due] time: the replay's deadline stood later than the capture's.
- */
-internal data class TimerMissed(
-    val due: Duration,
-    val recorded: Duration,
-    val ranAt: Duration,
-)
-
 internal class ReplayReport(
     val schedule: CaptureSchedule,
     val course: Course,
@@ -161,8 +150,6 @@ internal class ReplayReport(
     /** How many acknowledgements the replay sent that the capture holds no datagram for, and that were set aside. */
     val acksUncaptured: Int,
     val ranFor: Duration,
-    /** Our timers that missed the capture's firing of them, in the order they fell due. */
-    val timersThatMissed: List<TimerMissed> = emptyList(),
 ) {
     /**
      * Whether the replay was the captured connection at least until [at]. A replay that leaves the
@@ -201,9 +188,6 @@ internal class ReplayReport(
             val captured = schedule.steps.filterIsInstance<Step.OursSent>()
             if (acksNotSent.isNotEmpty()) appendLine("  captured acknowledgements not sent: our datagrams $acksNotSent")
             if (acksUncaptured > 0) appendLine("  replayed acknowledgements the capture holds no datagram for: $acksUncaptured")
-            timersThatMissed.forEach {
-                appendLine("  timer due ${it.due} missed the recorded firing ${it.recorded}, so ran at ${it.ranAt}")
-            }
             appendLine("  our datagrams, replayed:")
             sent.forEachIndexed { i, it -> appendLine("    $i: ${it.at.inWholeMicroseconds} us ${it.shape}") }
             appendLine("  our datagrams, captured:")
@@ -234,7 +218,7 @@ internal class ReplayReport(
 /**
  * Put a fresh quiche pair through [schedule] on a virtual clock.
  *
- * Our endpoint runs as it would anywhere: its timers fire as [CaptureSchedule.ourTimers] says, and each datagram it
+ * Our endpoint runs as it would anywhere: its timers fire when they fall due, and each datagram it
  * sends is checked against the capture's next one for our direction, by the packet types it coalesces
  * and by its time. A match takes the captured datagram's fate. The first mismatch is the replay's
  * [Divergence], and from there no captured fate is applied to anything.
@@ -302,9 +286,6 @@ private class CaptureReplay(
     /** Whether the modelled peer has answered everything that reached it, or holds input until the captured peer next sends. */
     private enum class PeerInput { Answered, Held }
 
-    /** Whether our endpoint's timers run and its output is taken, or it is still working on what it was handed. */
-    private enum class OurEndpoint { Free, Busy }
-
     private class InFlight(
         val arrives: Duration,
         /** When the capture has it arrive: the replay's own time of arrival is never earlier. */
@@ -371,7 +352,6 @@ private class CaptureReplay(
     private val standInGaps = mutableListOf<StandInGap>()
     private val acksNotSent = mutableListOf<Int>()
     private var acksUncaptured = 0
-    private val timersThatMissed = LinkedHashSet<TimerMissed>()
     private val sent = mutableListOf<SentDatagram>()
     private val receipts = mutableMapOf<Long, StreamReceipt>()
 
@@ -384,7 +364,6 @@ private class CaptureReplay(
     private var peerInput = PeerInput.Answered
     private var phase: Phase = Phase.OnCapture
     private var events = 0
-    private var ourWork = OurEndpoint.Free
 
     private val now: Duration get() = pair.elapsed
 
@@ -419,7 +398,6 @@ private class CaptureReplay(
             acksNotSent = acksNotSent.toList(),
             acksUncaptured = acksUncaptured,
             ranFor = now,
-            timersThatMissed = timersThatMissed.toList(),
         )
     }
 
@@ -442,7 +420,6 @@ private class CaptureReplay(
      * capture's next step: our timers must not run on to produce what the capture has our endpoint doing later.
      */
     private fun expect(step: Step.OursSent) {
-        if (ourWork == OurEndpoint.Busy) answer()
         val tolerance = schedule.tolerance.after(step.at - anchor)
         val waitsUntil =
             when (step.carries) {
@@ -512,7 +489,7 @@ private class CaptureReplay(
             pair.deliver(datagrams.map { QuichePairByHand.Datagram(it, PRIMARY_ENDPOINT) }, ours)
             if (schedule.ourApp == OurApp.Reads) receipts.keys.forEach { pair.readText(ours, QuicStreamId(it)) }
             noteOurState()
-            answer()
+            collectOurs()
         }
     }
 
@@ -575,95 +552,6 @@ private class CaptureReplay(
         act(step.action)
         // A close ends the connection at the action itself: nothing else that happens later need be there to see it.
         noteOurEnd()
-        answer()
-    }
-
-    /**
-     * Takes what our endpoint wrote in answer to what it was just handed when the capture's endpoint sent it. quiche stamps
-     * its packets as it writes them, and a slow host writes them milliseconds after it read what they answer, so writing
-     * them sooner would move every timer armed from them. When the capture's next step is a datagram of ours, our endpoint
-     * writes at its time; when it is more input, our endpoint takes that first, as the capture's did before it sent
-     * anything. Meanwhile the network and the peer go on, and our endpoint's timers wait for its work, as a busy one's do.
-     *
-     * A recorded timer that fires before that write ran in the same work, after the read and before the write: the
-     * capture's endpoint wrote nothing between, so what it wrote holds both the answer and what the timeout made.
-     */
-    private fun answer() {
-        when (val next = schedule.steps.drop(stepNext).firstOrNull { !(it is Step.PeerSent && it.fate == Fate.Lost) }) {
-            is Step.OursSent -> {
-                val fires = recordedTimerFires()
-                if (fires < next.at) {
-                    if (fires > now) background(fires, endpoint = OurEndpoint.Busy)
-                    if (phase != Phase.OnCapture || end != ConnectionEnd.Open) return free()
-                    fireOurTimer()
-                    if (ourWork == OurEndpoint.Busy) return
-                }
-                if (next.at > now) background(next.at, endpoint = OurEndpoint.Busy)
-                free()
-            }
-            is Step.PeerSent, is Step.OursDid -> ourWork = OurEndpoint.Busy
-            null -> free()
-        }
-    }
-
-    /**
-     * Our timeout just ran: what it made is written when the capture's endpoint wrote it, when that is the capture's next
-     * datagram of ours, with nothing between but our endpoint's own actions, and no recorded timer runs before it. A host
-     * can stall between running quiche's timeout and writing its probe, and quiche stamps the probe as it writes it, so
-     * writing it sooner would move every timer armed from it. An action between is taken in the same turn, before the
-     * write, as a host whose loop ran the timeout and the application's work in one pass did: our endpoint stays busy
-     * until the action is performed.
-     *
-     * A peer datagram the capture's endpoint read within [RECEIVE_PASS] of the timeout, with nothing written between, was
-     * read in the timeout's turn, before its write: our endpoint stays busy until it has read that datagram too, and what
-     * both made is written as an answer to the read is.
-     */
-    private fun writeWhenCaptured() {
-        val firings =
-            when (val timers = schedule.ourTimers) {
-                OurTimers.WhenDue -> return
-                is OurTimers.AsRecorded -> timers.firings
-            }
-        val ahead = schedule.steps.drop(stepNext).filterNot { it is Step.PeerSent && it.fate == Fate.Lost }
-        val actions = ahead.takeWhile { it is Step.OursDid }.size
-        when (val next = ahead.getOrNull(actions)) {
-            is Step.OursSent -> {
-                if (actions == 0 && next.at <= now) return
-                if (firings.any { it > now + TIMER_PRECISION && it < next.at }) return
-                if (actions == 0) background(next.at, endpoint = OurEndpoint.Busy) else ourWork = OurEndpoint.Busy
-            }
-            is Step.PeerSent -> if (actions == 0 && readInThisTurn(next.fate)) ourWork = OurEndpoint.Busy
-            is Step.OursDid, null -> Unit
-        }
-    }
-
-    /** Whether the capture's endpoint read a peer datagram with [fate] in the turn that runs now. */
-    private fun readInThisTurn(fate: Fate): Boolean =
-        when (fate) {
-            Fate.Lost -> false
-            is Fate.Delivered -> fate.at - now <= RECEIVE_PASS
-            is Fate.Unread -> fate.at - now <= RECEIVE_PASS
-        }
-
-    /**
-     * quiche's timeout runs once, as the core's does: what it re-arms overdue fires after its probes are sent. A timer not
-     * yet due runs at the recorded firing: our endpoint's clock is brought forward to it.
-     */
-    private fun fireOurTimer() {
-        if (timerAt(ours) > now) pair.bringTimerForward(ours) else pair.runTimeout(ours)
-        writeWhenCaptured()
-    }
-
-    /** When our endpoint's next timer fires on a capture whose host's firings are recorded; never, on one whose are not. */
-    private fun recordedTimerFires(): Duration =
-        when (schedule.ourTimers) {
-            OurTimers.WhenDue -> Duration.INFINITE
-            is OurTimers.AsRecorded -> ourTimerFires()
-        }
-
-    /** Our endpoint's work is done: its timers run again and what it wrote is taken. */
-    private fun free() {
-        ourWork = OurEndpoint.Free
         collectOurs()
     }
 
@@ -693,7 +581,7 @@ private class CaptureReplay(
             }
         // The captured peer sent nothing more: what reached the modelled peer since, it reads now.
         answerHeld()
-        free()
+        collectOurs()
         background(until)
         if (phase != Phase.OnCapture || !nothingUncaptured()) return
         val replayed = end
@@ -716,12 +604,11 @@ private class CaptureReplay(
     /**
      * Run what happens without a step of ours asking for it, up to [until]: our endpoint's timers, the
      * captured arrivals at the peer, and the peer's captured sends. Returns early once our endpoint has
-     * written a datagram, or has ended. A [OurEndpoint.Busy] endpoint's timers do not fire and its output stays in quiche.
+     * written a datagram, or has ended.
      */
     private fun background(
         until: Duration,
         ready: () -> Boolean = { false },
-        endpoint: OurEndpoint = ourWork,
     ) {
         while (phase == Phase.OnCapture && end == ConnectionEnd.Open && !ready()) {
             if (++events > REPLAY_EVENT_LIMIT) return leave(Divergence.NeverSettles(now))
@@ -729,11 +616,7 @@ private class CaptureReplay(
             val peerSend = peerSends.drop(peerNext).take(1).filterNot { awaitsOurs(it) }
             val arrivalAt = arrival.fold(Duration.INFINITE) { _, flight -> flight.arrives }
             val peerSendAt = peerSend.fold(Duration.INFINITE) { _, step -> step.at }
-            val timerAt =
-                when (endpoint) {
-                    OurEndpoint.Free -> ourTimerFires()
-                    OurEndpoint.Busy -> Duration.INFINITE
-                }
+            val timerAt = timerAt(ours)
             val next = minOf(arrivalAt, peerSendAt, timerAt)
             if (next > until) {
                 advanceTo(until, emptyList())
@@ -746,20 +629,10 @@ private class CaptureReplay(
                     peerNext++
                     peerSends(peerSend.first(), peerNext - 1)
                 }
-                // quiche's timeout runs once, as the core's does: what it re-arms overdue fires after its probes are sent.
-                else -> {
-                    fireOurTimer()
-                    // The timeout's turn holds an action of ours: what it made is written once that is performed.
-                    if (ourWork == OurEndpoint.Busy) return
-                }
+                else -> pair.runTimeout(ours)
             }
-            when (endpoint) {
-                OurEndpoint.Free -> {
-                    noteOurState()
-                    collectOurs()
-                }
-                OurEndpoint.Busy -> Unit
-            }
+            noteOurState()
+            collectOurs()
             if (written.isNotEmpty()) return
         }
     }
@@ -816,36 +689,6 @@ private class CaptureReplay(
 
     /** The datagram in flight that arrives first, if any is in flight. */
     private fun nextArrival(): List<InFlight> = inFlight.sortedWith(compareBy<InFlight> { it.arrives }.thenBy { it.order }).take(1)
-
-    /**
-     * When our endpoint's next timer fires: when it falls due, or when the capture's host next ran a timer from then on;
-     * never on the capture when its host ran none from then on. A firing still ahead within [TIMER_PRECISION] before it
-     * is the one the capture's timer fired at, a hair before the replay's is due, and the timer runs then: a datagram read
-     * between the two would otherwise reach our endpoint before its timer ran, not after (CI Windows: a handshake probe
-     * fired at 8.68 ms, due in the replay at 8.89 ms, the HANDSHAKE_DONE read at 8.82 ms between them).
-     *
-     * When the replay's timer falls due past the last recorded firing, it is brought forward to the next one still ahead:
-     * the core records a firing only when quiche's own timer was due, so the capture's was due then. The replay's estimate of the path
-     * stands on recorded times, and quiche subtracts the peer's ACK delay from an RTT sample only when the sample is at
-     * least the minimum RTT plus that delay (RFC 9002 §5.3): a delay within microseconds of that edge, which recorded times
-     * cannot settle, moves the PTO by the whole delay.
-     */
-    private fun ourTimerFires(): Duration {
-        val due = timerAt(ours)
-        return when (val timers = schedule.ourTimers) {
-            OurTimers.WhenDue -> due
-            is OurTimers.AsRecorded -> {
-                // The recording holds every timer its host ran: one that ran none after this fell due ran none at all.
-                val next =
-                    timers.firings.firstOrNull { it >= due - TIMER_PRECISION }
-                        ?: return timers.firings.firstOrNull { it > now && due.isFinite() } ?: Duration.INFINITE
-                val fires = timers.firings.firstOrNull { it > now && it >= due - TIMER_PRECISION && it < due } ?: maxOf(due, next)
-                val missed = timers.firings.lastOrNull { it < due - TIMER_PRECISION }
-                if (due.isFinite() && missed != null && fires > due) timersThatMissed += TimerMissed(due, missed, fires)
-                fires
-            }
-        }
-    }
 
     /** When [conn]'s next timer falls due; never, when none is armed. */
     private fun timerAt(conn: QuicheConn): Duration =
@@ -908,7 +751,6 @@ private class CaptureReplay(
     private fun noteOurState() {
         if (established == Moment.Never && pair.established(ours)) {
             established = Moment.At(now)
-            if (schedule.idsAtEstablishment > 0) pair.issueSpareCids(ours, atMost = schedule.idsAtEstablishment)
         }
         noteOurEnd()
     }
@@ -1102,12 +944,6 @@ private class CaptureReplay(
 
     private companion object {
         const val PRIMARY_ENDPOINT = 0
-
-        /**
-         * How far the replay's deadlines may stand from the capture's: quiche's own clock reads differ from the
-         * capture's by microseconds; a host's stall lasts milliseconds.
-         */
-        val TIMER_PRECISION = 1.milliseconds
 
         /** Datagrams that reach our endpoint this close together are one receive pass: it takes what is queued. */
         val RECEIVE_PASS = 250.microseconds
