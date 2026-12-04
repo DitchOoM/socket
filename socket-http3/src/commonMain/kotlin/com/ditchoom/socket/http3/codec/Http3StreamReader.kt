@@ -446,7 +446,8 @@ private fun violationOf(failure: QuicFrameFailure): Http3Violation =
         is QuicFrameFailure.Rejected ->
             (failure.rejection as? Http3StreamException)?.violation
                 ?: Http3Violation.MalformedFrame(failure.rejection)
-        is QuicFrameFailure.Unsized, QuicFrameFailure.Unframed -> Http3Violation.MalformedFrame()
+        // HTTP/3's own bounds are within what a stream holds, so BoundOutOfRange is not met here.
+        is QuicFrameFailure.Unsized, QuicFrameFailure.Unframed, is QuicFrameFailure.BoundOutOfRange -> Http3Violation.MalformedFrame()
     }
 
 private fun Long.toTruncatedCount(): Int = coerceAtMost(Int.MAX_VALUE.toLong()).toInt()

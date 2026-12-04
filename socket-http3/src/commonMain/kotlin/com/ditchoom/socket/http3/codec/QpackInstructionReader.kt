@@ -52,7 +52,8 @@ internal class QpackInstructionReader<T> private constructor(
             is QuicFrameFailure.Unsized -> Http3Violation.FrameOverReadBound(failure.capBytes, failure.capBytes.toInt())
             // The buffer layer's DecodeException, or a platform-specific buffer or decoding error, all from the wire.
             is QuicFrameFailure.Rejected -> Http3Violation.MalformedQpackInstruction(qpackStream, failure.rejection)
-            QuicFrameFailure.Unframed -> Http3Violation.MalformedQpackInstruction(qpackStream)
+            // HTTP/3's own bounds are within what a stream holds, so BoundOutOfRange is not met here.
+            QuicFrameFailure.Unframed, is QuicFrameFailure.BoundOutOfRange -> Http3Violation.MalformedQpackInstruction(qpackStream)
         }
 
     /** One direction's instructions: where each ends, and the owned value it decodes to. */

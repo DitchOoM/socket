@@ -296,6 +296,11 @@ interface QuicReceiveStream : QuicIncomingStream {
     /** Reads no more and tells the peer to stop sending, with [code] (STOP_SENDING). Once only. */
     fun stop(code: QuicAppErrorCode)
 
+    companion object {
+        /** The most bytes a stream holds for one frame a receive takes: a bound over it is [QuicFrameFailure.BoundOutOfRange]. */
+        const val MAX_FRAME_BYTES: Int = (1 shl 24) - 1
+    }
+
     /**
      * Hands every byte of this stream from here on to [receiver], on the connection's handler lane, with no suspension:
      * see [QuicStreamReceiver] for which thread calls it, how long its bytes live and what blocking in it does. Once per

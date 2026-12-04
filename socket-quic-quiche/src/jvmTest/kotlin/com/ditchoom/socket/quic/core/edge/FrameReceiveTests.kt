@@ -68,6 +68,25 @@ class FrameReceiveTests {
     }
 
     @Test
+    fun theMostAStreamHoldsForOneFrameIsWhatItsReadsCanAskFor() = assertEquals(QuicReceiveStream.MAX_FRAME_BYTES, ReadWant.FRAME_MAX_BYTES)
+
+    @Test
+    fun aBoundOverWhatAStreamHoldsForOneFrameIsRefusedNotCapped() {
+        val over = QuicReceiveStream.MAX_FRAME_BYTES + 1
+        val stopped = CompletableDeferred<StreamWrite>()
+        withStream(serve = { receive -> receive.receive(Framed, over).toString() }) { send ->
+            write(send, Framed.bytesOf("small"))
+            stopped.complete(withTimeout(ValueSendTests.WAIT) { writtenUntilRefused(send) })
+        }.also {
+            assertEquals(
+                ScopedRead.Broken(QuicFrameFailure.BoundOutOfRange(over.toLong(), QuicReceiveStream.MAX_FRAME_BYTES.toLong())).toString(),
+                it,
+            )
+        }
+        assertEquals<StreamWrite>(StreamWrite.NotWritten.PeerStopped(QuicAbortCodes().brokenFrame), stopped.getCompleted())
+    }
+
+    @Test
     fun aLengthPrefixOverTheCallersBoundIsBrokenFromThePrefixAlone() {
         val stopped = CompletableDeferred<StreamWrite>()
         val declared = Framed.bytesOf("p".repeat(PREFIXED))

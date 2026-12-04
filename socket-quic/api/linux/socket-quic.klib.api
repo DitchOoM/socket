@@ -207,6 +207,11 @@ abstract interface com.ditchoom.socket.quic/QuicReceiveStream : com.ditchoom.soc
     abstract suspend fun <#A1: kotlin/Any?> receiveNext(com.ditchoom.buffer.codec/Decoder<#A1>, com.ditchoom.buffer.codec/FrameDetector, kotlin/Int, com.ditchoom.buffer.flow/ReadPolicy): com.ditchoom.socket.quic/NextFrame<#A1> // com.ditchoom.socket.quic/QuicReceiveStream.receiveNext|receiveNext(com.ditchoom.buffer.codec.Decoder<0:0>;com.ditchoom.buffer.codec.FrameDetector;kotlin.Int;com.ditchoom.buffer.flow.ReadPolicy){0§<kotlin.Any?>}[0]
     abstract suspend fun readNext(com.ditchoom.buffer.flow/ReadPolicy): kotlin/Any // com.ditchoom.socket.quic/QuicReceiveStream.readNext|readNext(com.ditchoom.buffer.flow.ReadPolicy){}[0]
     abstract suspend fun readNextKeeping(com.ditchoom.buffer.flow/ReadPolicy, com.ditchoom.socket.quic/ReadAtLeast): kotlin/Any // com.ditchoom.socket.quic/QuicReceiveStream.readNextKeeping|readNextKeeping(com.ditchoom.buffer.flow.ReadPolicy;com.ditchoom.socket.quic.ReadAtLeast){}[0]
+
+    final object Companion { // com.ditchoom.socket.quic/QuicReceiveStream.Companion|null[0]
+        final const val MAX_FRAME_BYTES // com.ditchoom.socket.quic/QuicReceiveStream.Companion.MAX_FRAME_BYTES|{}MAX_FRAME_BYTES[0]
+            final fun <get-MAX_FRAME_BYTES>(): kotlin/Int // com.ditchoom.socket.quic/QuicReceiveStream.Companion.MAX_FRAME_BYTES.<get-MAX_FRAME_BYTES>|<get-MAX_FRAME_BYTES>(){}[0]
+    }
 }
 
 abstract interface com.ditchoom.socket.quic/QuicSendStream { // com.ditchoom.socket.quic/QuicSendStream|null[0]
@@ -2605,6 +2610,22 @@ sealed interface com.ditchoom.socket.quic/QuicError : com.ditchoom.buffer.flow/D
 }
 
 sealed interface com.ditchoom.socket.quic/QuicFrameFailure { // com.ditchoom.socket.quic/QuicFrameFailure|null[0]
+    final class BoundOutOfRange : com.ditchoom.socket.quic/QuicFrameFailure { // com.ditchoom.socket.quic/QuicFrameFailure.BoundOutOfRange|null[0]
+        constructor <init>(kotlin/Long, kotlin/Long) // com.ditchoom.socket.quic/QuicFrameFailure.BoundOutOfRange.<init>|<init>(kotlin.Long;kotlin.Long){}[0]
+
+        final val boundBytes // com.ditchoom.socket.quic/QuicFrameFailure.BoundOutOfRange.boundBytes|{}boundBytes[0]
+            final fun <get-boundBytes>(): kotlin/Long // com.ditchoom.socket.quic/QuicFrameFailure.BoundOutOfRange.boundBytes.<get-boundBytes>|<get-boundBytes>(){}[0]
+        final val mostBytes // com.ditchoom.socket.quic/QuicFrameFailure.BoundOutOfRange.mostBytes|{}mostBytes[0]
+            final fun <get-mostBytes>(): kotlin/Long // com.ditchoom.socket.quic/QuicFrameFailure.BoundOutOfRange.mostBytes.<get-mostBytes>|<get-mostBytes>(){}[0]
+
+        final fun component1(): kotlin/Long // com.ditchoom.socket.quic/QuicFrameFailure.BoundOutOfRange.component1|component1(){}[0]
+        final fun component2(): kotlin/Long // com.ditchoom.socket.quic/QuicFrameFailure.BoundOutOfRange.component2|component2(){}[0]
+        final fun copy(kotlin/Long = ..., kotlin/Long = ...): com.ditchoom.socket.quic/QuicFrameFailure.BoundOutOfRange // com.ditchoom.socket.quic/QuicFrameFailure.BoundOutOfRange.copy|copy(kotlin.Long;kotlin.Long){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/QuicFrameFailure.BoundOutOfRange.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/QuicFrameFailure.BoundOutOfRange.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuicFrameFailure.BoundOutOfRange.toString|toString(){}[0]
+    }
+
     final class Oversized : com.ditchoom.socket.quic/QuicFrameFailure { // com.ditchoom.socket.quic/QuicFrameFailure.Oversized|null[0]
         constructor <init>(kotlin/Long, kotlin/Long) // com.ditchoom.socket.quic/QuicFrameFailure.Oversized.<init>|<init>(kotlin.Long;kotlin.Long){}[0]
 
