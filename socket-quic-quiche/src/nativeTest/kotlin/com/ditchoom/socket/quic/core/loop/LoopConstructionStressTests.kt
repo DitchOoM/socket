@@ -198,10 +198,11 @@ class LoopConstructionStressTests {
             .map { it.id to it.name }
             .filterTo(HashSet()) { it.second.startsWith(LoopSet.THREAD_PREFIX) }
 
-    private fun awaitLoopWorkers(expected: Set<Pair<Int, String>>) {
+    /** Waits until no loop worker runs that [earlier] lacks; one of an earlier test's loops may end meanwhile. */
+    private fun awaitLoopWorkers(earlier: Set<Pair<Int, String>>) {
         val deadline = TimeSource.Monotonic.markNow() + SETTLE
-        while (loopWorkers() != expected) {
-            if (deadline.hasPassedNow()) fail("loop workers ${loopWorkers()} still running $SETTLE after their loops stopped")
+        while ((loopWorkers() - earlier).isNotEmpty()) {
+            if (deadline.hasPassedNow()) fail("loop workers ${loopWorkers() - earlier} still running $SETTLE after their loops stopped")
             usleep(POLL_MICROS)
         }
     }
