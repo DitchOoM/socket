@@ -538,6 +538,9 @@ fun downloadQuicheSource(
     // Export the frame type a peer's transport CONNECTION_CLOSE blamed, which quiche parses and drops. Idempotent,
     // fails loudly on drift OR on an upstream export. See the KDoc.
     patchQuichePeerCloseFrameTypeFfi(sourceDir)
+    // A stateless reset is read against the token of every peer id in use, not only the handshake's. Idempotent, fails
+    // loudly on drift OR on an upstream fix. See the KDoc.
+    patchQuicheStatelessResetOnEveryUsedId(sourceDir)
 
     // Name the patch set this tree now carries. The tree outlives the run (CI caches it with a
     // prefix fallback), so a reader that compiles it outside these tasks checks this stamp rather
@@ -3219,6 +3222,92 @@ fun patchQuicheResumedSessionForgetsResetToken(sourceDir: File) {
             |
             |        self.process_peer_transport_params(peer_params)?;
             |
+            """.trimMargin(),
+        ),
+    )
+}
+
+/**
+ * A datagram is read as a stateless reset when its last 16 bytes are the token of any peer id the connection uses (RFC
+ * 9000 §10.3.1: the tokens of NEW_CONNECTION_ID frames and the server's transport parameters, but not of an id unused or
+ * retired). quiche compares the transport parameters' token alone (`is_stateless_reset`, a TODO upstream), so a client
+ * that moved, and sends on an id from a NEW_CONNECTION_ID frame, reads its server's resets as undecryptable packets and
+ * waits out its idle timeout: nginx's in the interop runner (run 47392586949, twenty resets bearing the token of
+ * nginx's id 3). Here every path's id is compared too, and the transport parameters' token only while the handshake's
+ * id is held. Guarded by `StatelessResetTests.aClientResetOnAnIdItMovedOntoEndsAtOnceAndWithNoErrorRecorded`.
+ * Marker-guarded, loud on drift and on an upstream fix.
+ */
+fun patchQuicheStatelessResetOnEveryUsedId(sourceDir: File) {
+    val marker = "socket-stateless-reset-on-every-used-id"
+    val libRs = sourceDir.resolve("quiche/src/lib.rs")
+    val cidRs = sourceDir.resolve("quiche/src/cid.rs")
+    if (!libRs.exists() || !cidRs.exists()) return
+    val lib = libRs.readText()
+    if (lib.contains(marker)) return
+    val anchor =
+        """
+        |        // TODO: we should iterate over all active destination connection IDs
+        |        // and check against their reset token.
+        |        match self.peer_transport_params.stateless_reset_token {
+        |            Some(token) => {
+        |                let token_len = 16;
+        |
+        |                crypto::verify_slices_are_equal(
+        |                    &token.to_be_bytes(),
+        |                    &buf[buf_len - token_len..buf_len],
+        |                )
+        |                .is_ok()
+        |            },
+        |
+        |            None => false,
+        |        }
+        |
+        """.trimMargin()
+    val cidAnchor = "    /// Returns whether zero-length destination CIDs are used.\n"
+    val cid = cidRs.readText()
+    if (lib.split(anchor).size != 2 || cid.split(cidAnchor).size != 2) {
+        throw GradleException(
+            "$marker: `is_stateless_reset`'s transport-parameter-only comparison (lib.rs) or the zero_length_dcid doc " +
+                "(cid.rs) was not found exactly once: a quiche bump moved them, or compares every id's token now. Re-fit " +
+                "patchQuicheStatelessResetOnEveryUsedId, or delete it and keep its guard in StatelessResetTests.",
+        )
+    }
+    libRs.writeText(
+        lib.replace(
+            anchor,
+            """
+            |        // $marker (RFC 9000 §10.3.1): every token is compared, so the time taken
+            |        // says nothing of which matched.
+            |        let tail = &buf[buf_len - 16..buf_len];
+            |        let handshake = match self.ids.get_dcid(0) {
+            |            Ok(_) => self.peer_transport_params.stateless_reset_token,
+            |            Err(_) => None,
+            |        };
+            |        handshake
+            |            .into_iter()
+            |            .chain(self.ids.used_dcid_reset_tokens())
+            |            .fold(false, |found, token| {
+            |                crypto::verify_slices_are_equal(&token.to_be_bytes(), tail)
+            |                    .is_ok() |
+            |                    found
+            |            })
+            |
+            """.trimMargin(),
+        ),
+    )
+    cidRs.writeText(
+        cid.replace(
+            cidAnchor,
+            """
+            |    /// $marker: the reset tokens of the peer's ids that a path uses.
+            |    pub fn used_dcid_reset_tokens(&self) -> impl Iterator<Item = u128> + '_ {
+            |        self.dcids
+            |            .iter()
+            |            .filter(|e| e.path_id.is_some())
+            |            .filter_map(|e| e.reset_token)
+            |    }
+            |
+            |$cidAnchor
             """.trimMargin(),
         ),
     )
