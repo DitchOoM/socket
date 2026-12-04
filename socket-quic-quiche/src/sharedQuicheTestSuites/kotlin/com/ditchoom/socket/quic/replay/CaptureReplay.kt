@@ -269,7 +269,7 @@ internal suspend fun replayCapture(
     }
 }
 
-private fun TransportSetup.toOptions(alpn: String): QuicOptions =
+internal fun TransportSetup.toOptions(alpn: String): QuicOptions =
     migrationSimOptions(
         idleTimeout = IdleTimeout.After(idleTimeout),
         migration =
