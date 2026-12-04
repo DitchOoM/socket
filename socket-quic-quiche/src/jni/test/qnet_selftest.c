@@ -751,6 +751,42 @@ static void errno_codes(void) {
               table[i].code);
 }
 
+#if QN_KQUEUE && !QN_PUBLIC_SDK_ONLY
+static qn_msg_x_fn real_sendmsg_x;
+
+/* A sendmsg_x that says it sent both datagrams but sent only the first. */
+static ssize_t short_sendmsg_x(int fd, const struct qn_msghdr_x *msgs, unsigned int count, int flags) {
+    (void)count;
+    return real_sendmsg_x(fd, msgs, 1, flags) < 0 ? -1 : 2;
+}
+
+/* A sendmsg_x that delivers the second datagram's bytes torn. */
+static ssize_t torn_sendmsg_x(int fd, const struct qn_msghdr_x *msgs, unsigned int count, int flags) {
+    struct qn_msghdr_x copy[2];
+    struct iovec iov;
+    memcpy(copy, msgs, sizeof copy);
+    iov = *copy[1].msg_iov;
+    iov.iov_len -= 1;
+    copy[1].msg_iov = &iov;
+    return real_sendmsg_x(fd, copy, count, flags);
+}
+
+/* The batched calls are used only after the self-test saw them deliver; one that miscounts or tears is caught by it. */
+static void msg_x_self_test(void) {
+    int usable = qn_msg_x_available();
+    printf("sendmsg_x: %s\n", qn_msg_x_state == QN_MSG_X_USABLE ? "usable" : qn_msg_x_state == QN_MSG_X_ABSENT ? "absent" : "FAILED its self-test");
+    if (!usable) return;
+    real_sendmsg_x = qn_sendmsg_x;
+    qn_sendmsg_x = short_sendmsg_x;
+    CHECK(!qn_msg_x_pair_works(AF_INET, AF_INET), "a sendmsg_x that sends less than it says passed the self-test");
+    qn_sendmsg_x = torn_sendmsg_x;
+    CHECK(!qn_msg_x_pair_works(AF_INET6, AF_INET), "a sendmsg_x that tears a datagram passed the self-test");
+    qn_sendmsg_x = real_sendmsg_x;
+    CHECK(qn_msg_x_pair_works(AF_INET, AF_INET) && qn_msg_x_pair_works(AF_INET6, AF_INET6) && qn_msg_x_pair_works(AF_INET6, AF_INET),
+          "the real sendmsg_x failed the self-test");
+}
+#endif
+
 int main(void) {
     errno_codes();
     spec_layout();
@@ -760,6 +796,9 @@ int main(void) {
     gro_split();
     poller();
     dont_fragment();
+#if QN_KQUEUE && !QN_PUBLIC_SDK_ONLY
+    msg_x_self_test();
+#endif
     int caps = 0;
     int probe = open_socket(spec_a, 6, NULL);
     caps = qn_udp_capabilities(probe);
