@@ -42,7 +42,11 @@ internal class SendCallsCell {
         fun refusedBy(refusal: SocketRefusal): RefusedBy =
             when (refusal) {
                 SocketRefusal.ENoSys, SocketRefusal.EPerm, SocketRefusal.EInval, SocketRefusal.Unmapped -> RefusedBy.CallOrDatagram
-                else -> RefusedBy.Datagram
+                SocketRefusal.EAgain, SocketRefusal.EMsgSize, SocketRefusal.ENetUnreach, SocketRefusal.EHostUnreach,
+                SocketRefusal.EConnRefused, SocketRefusal.ENoBufs, SocketRefusal.EAcces, SocketRefusal.EBadF, SocketRefusal.EIo,
+                SocketRefusal.EAddrInUse, SocketRefusal.EAddrNotAvail, SocketRefusal.EAfNoSupport, SocketRefusal.ENoMem,
+                SocketRefusal.ENoProtoOpt, SocketRefusal.EPipe, SocketRefusal.EUnpinnable, SocketRefusal.EPinRefused,
+                -> RefusedBy.Datagram
             }
     }
 }
