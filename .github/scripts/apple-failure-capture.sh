@@ -472,7 +472,10 @@ collect() { # <dir> <out> [udid]
 
   # JVM crash logs: hs_err / replay files from the workspace and the usual spill directories.
   mkdir -p "$out/jvm"
-  for root in "${GITHUB_WORKSPACE:-.}" /tmp "${TMPDIR:-/tmp}"; do
+  # CAPTURE_JVM_SPILL_DIRS: where a JVM spills crash logs besides the workspace (space-separated).
+  # A test points it at its own folder: a developer machine's temp folder can take hours to walk.
+  # shellcheck disable=SC2086 # the list is split on purpose
+  for root in "${GITHUB_WORKSPACE:-.}" ${CAPTURE_JVM_SPILL_DIRS:-/tmp ${TMPDIR:-/tmp}}; do
     [ -d "$root" ] || continue
     find "$root" -maxdepth 8 \( -name .git -o -name node_modules -o -name .gradle \) -prune -o \
       -type f \( -name 'hs_err_pid*.log' -o -name 'replay_pid*.log' \) -newer "$dir/marker" -print 2>/dev/null

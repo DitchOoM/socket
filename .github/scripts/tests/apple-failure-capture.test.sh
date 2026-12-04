@@ -28,6 +28,9 @@ trap cleanup EXIT
 uniq="cp$$"
 export CAPTURE_NATIVE_NAME="$uniq"
 export CAPTURE_JVM_PATTERN="no-such-jvm-worker-$$"
+# Search only this test's folders for JVM crash logs, never the machine's /tmp or $TMPDIR.
+mkdir -p "$work/spill"
+export CAPTURE_JVM_SPILL_DIRS="$work/spill"
 export CAPTURE_KILL_PATTERNS="$CAPTURE_JVM_PATTERN"
 export CAPTURE_CRASH_WAIT_SECONDS=3
 export CAPTURE_LOG_SHOW_SECONDS=20
