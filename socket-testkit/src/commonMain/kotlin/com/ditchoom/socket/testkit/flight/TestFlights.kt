@@ -2,6 +2,7 @@
 
 package com.ditchoom.socket.testkit.flight
 
+import com.ditchoom.socket.testkit.trace.BuffersRead
 import com.ditchoom.socket.testkit.trace.EndedFlight
 import com.ditchoom.socket.testkit.trace.EndedLoop
 import com.ditchoom.socket.testkit.trace.Evidence
@@ -9,10 +10,17 @@ import com.ditchoom.socket.testkit.trace.FlightEvidence
 import com.ditchoom.socket.testkit.trace.FlightSide
 import com.ditchoom.socket.testkit.trace.HandOffReport
 import com.ditchoom.socket.testkit.trace.KeepStart
+import com.ditchoom.socket.testkit.trace.KeptRecord
 import com.ditchoom.socket.testkit.trace.LiveFlights
 import com.ditchoom.socket.testkit.trace.LiveRead
+import com.ditchoom.socket.testkit.trace.LoopAnswer
+import com.ditchoom.socket.testkit.trace.LoopRead
 import com.ditchoom.socket.testkit.trace.LoopStop
+import com.ditchoom.socket.testkit.trace.LoopTally
+import com.ditchoom.socket.testkit.trace.OpenedSocket
 import com.ditchoom.socket.testkit.trace.Recording
+import com.ditchoom.socket.testkit.trace.SocketDropsRead
+import com.ditchoom.socket.testkit.trace.StartedLoop
 import com.ditchoom.socket.testkit.trace.TraceEvent
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.job
@@ -63,9 +71,11 @@ sealed interface EvidenceWritten {
         override val note: String
             get() {
                 val loops = files.filterIsInstance<WrittenFile.Loop>().map { it.holds }
+                val running = files.filterIsInstance<WrittenFile.LiveLoop>().map { it.holds }
                 val named = files.take(NAMED_FILES).joinToString("\n  ") { "${it.path} (${it.holds})" }
                 val more = files.size - NAMED_FILES
                 return (if (loops.isEmpty()) "" else "loops stopped: ${loops.joinToString()}\n") +
+                    (if (running.isEmpty()) "" else "loops not stopped at the failure: ${running.joinToString()}\n") +
                     "flight recordings (${files.size} files):\n  $named" + if (more > 0) "\n  and $more more beside them" else ""
             }
     }
@@ -104,6 +114,26 @@ internal sealed interface WrittenFile {
         val stop: LoopStop,
     ) : WrittenFile {
         override val holds: String get() = "$loop ${phraseOf(stop)}"
+    }
+
+    /** A loop that had not stopped when the test failed: what its own thread answered, [holds] says how. */
+    class LiveLoop(
+        override val path: String,
+        override val holds: String,
+    ) : WrittenFile
+
+    /** Each UDP socket the test opened: its granted buffers and what the kernel dropped for it alone. */
+    class Sockets(
+        override val path: String,
+    ) : WrittenFile {
+        override val holds: String get() = "socket buffers and drops"
+    }
+
+    /** The kernel's system-wide UDP and IP counters' deltas over the test, with what else ran beside it. */
+    class Kernel(
+        override val path: String,
+    ) : WrittenFile {
+        override val holds: String get() = "kernel UDP counter deltas"
     }
 
     /** The coroutines alive when the test failed. */
@@ -182,18 +212,93 @@ private fun phraseOf(stop: LoopStop): String =
  * `v1` line per event.
  */
 private fun loopFileOf(loop: EndedLoop): String =
+    when (val stop = loop.end) {
+        is LoopStop.Closed -> "closed\n"
+        is LoopStop.PassFailed -> "pass failed\n" + stop.failure.stackTraceToString()
+        is LoopStop.ThreadRefused -> "thread refused\n" + stop.failure.stackTraceToString()
+    } + countsAndEvents(loop.tally, loop.events)
+
+/** A loop's counts line and its recording, one `v1` line per event. */
+private fun countsAndEvents(
+    t: LoopTally,
+    events: List<TraceEvent>,
+): String =
     buildString {
-        when (val stop = loop.end) {
-            is LoopStop.Closed -> append("closed\n")
-            is LoopStop.PassFailed -> append("pass failed\n").append(stop.failure.stackTraceToString())
-            is LoopStop.ThreadRefused -> append("thread refused\n").append(stop.failure.stackTraceToString())
-        }
-        val t = loop.tally
         append("counts passes=").append(t.passes).append(" waits=").append(t.waits)
         append(" received=").append(t.datagramsIn).append(" sent=").append(t.datagramsOut)
         append(" refused=").append(t.sendRefusals).append(" receiveFailures=").append(t.receiveFailures)
         append(" lanesCut=").append(t.lanesCut).append('\n')
-        for (event in loop.events) append(event).append('\n')
+        for (event in events) append(event).append('\n')
+    }
+
+/** A loop that had not stopped when the test failed, as it answered: [name] and [answer], read once the asking ended. */
+private class AskedLoop(
+    val name: String,
+    val answer: LoopAnswer,
+)
+
+/** What a running loop's file says, and how the failure names it; a loop that stopped meanwhile writes no file here. */
+private sealed interface LiveFile {
+    class Written(
+        val text: String,
+        val holds: String,
+    ) : LiveFile
+
+    data object EndKept : LiveFile
+}
+
+private fun liveFileOf(
+    asked: AskedLoop,
+    ended: Set<String>,
+): LiveFile =
+    when (val read = asked.answer.read()) {
+        is LoopRead.Answered ->
+            LiveFile.Written(
+                "running at the failure: read from its own thread\n" + countsAndEvents(read.tally, read.events),
+                "${asked.name} running",
+            )
+        is LoopRead.Waiting ->
+            LiveFile.Written(
+                "running at the failure, and its thread did not answer within $LIVE_ANSWER: it never reached its next pass\n",
+                "${asked.name} running, unanswered",
+            )
+        is LoopRead.Stopped ->
+            if (asked.name in ended) {
+                LiveFile.EndKept
+            } else {
+                LiveFile.Written(
+                    "stopped as the failure was written, before it answered; its end was not kept\n" +
+                        countsAndEvents(read.tally, read.events),
+                    "${asked.name} stopped as the failure was written",
+                )
+            }
+    }
+
+/** Each socket's line: its granted buffers and its own kernel drops. */
+private fun socketsFileOf(sockets: List<OpenedSocket>): String =
+    buildString {
+        append("each UDP socket the test opened, read at the failure\n")
+        for (socket in sockets) {
+            append(socket.label).append(": ")
+            val read =
+                try {
+                    socket.socket.read()
+                } catch (failure: Exception) {
+                    append("unreadable, ").append(failure).append('\n')
+                    continue
+                }
+            when (val b = read.buffers) {
+                is BuffersRead.Granted ->
+                    append("receive buffer asked ${b.requestedReceive} B, granted ${b.grantedReceive} B; ")
+                        .append("send buffer asked ${b.requestedSend} B, granted ${b.grantedSend} B; ")
+                is BuffersRead.NotReported -> append("buffers not reported by the platform; ")
+            }
+            when (val d = read.drops) {
+                is SocketDropsRead.Counted -> append("kernel drops for this socket: ${d.datagrams}")
+                is SocketDropsRead.NotKept -> append("kernel drops for this socket: none kept by this OS (see the system-wide counters)")
+            }
+            append('\n')
+        }
     }
 
 /** The manifest every failed test appends its line to, beside the recordings. */
@@ -286,6 +391,7 @@ object TestFlights {
     fun begin() {
         FlightEvidence.keep()
         begunAt.store(epochMillis())
+        KernelBaseline.ask()
     }
 
     /** A test runner's hook: the test passed or was skipped, and what was kept is dropped. */
@@ -331,7 +437,9 @@ object TestFlights {
                         EvidenceWritten.NoConnections
                     } else {
                         val traces = ended.mapIndexed { n, flight -> TraceFile(nameOf(flight, n), flight.end, flight.events) }
-                        writeLoops(test, loops, traces).then { writeTraces(test, traces) }
+                        writeLoops(test, loops, askLoops(kept), traces)
+                            .then { writeTraces(test, traces) }
+                            .then { writeSockets(test, kept) }
                     }
                 }
         val evidence =
@@ -377,7 +485,10 @@ object TestFlights {
         val kept = FlightEvidence.release()
         val ended = kept.filterIsInstance<EndedFlight>()
         val traces = ended.mapIndexed { n, flight -> TraceFile(nameOf(flight, n), flight.end, flight.events) }
-        val written = writeLoops(test, kept.filterIsInstance<EndedLoop>(), traces).then { writeTraces(test, traces) }
+        val written =
+            writeLoops(test, kept.filterIsInstance<EndedLoop>(), askLoops(kept), traces)
+                .then { writeTraces(test, traces) }
+                .then { writeSockets(test, kept) }
         manifest(test, written)
         return when (written) {
             is EvidenceWritten.Files -> EvidenceWritten.Files(detected + written.files)
@@ -445,8 +556,9 @@ object TestFlights {
                 .then { writeJobs(test, jobs, stem) }
                 .then { writeResumes(test, resumes, stem) }
                 .then { writeHeap(test, stem) }
-                .then { writeLoops(test, kept.filterIsInstance<EndedLoop>(), traces, stem) }
+                .then { writeLoops(test, kept.filterIsInstance<EndedLoop>(), askLoops(kept), traces, stem) }
                 .then { writeTraces(test, traces, stem) }
+                .then { writeSockets(test, kept, stem) }
         val evidence =
             when (written) {
                 is EvidenceWritten.Files -> EvidenceWritten.Files(written.files + platform)
@@ -630,24 +742,74 @@ object TestFlights {
     private fun writeLoops(
         test: TestName,
         loops: List<EndedLoop>,
+        live: List<AskedLoop>,
         traces: List<TraceFile>,
         stem: String = test.method,
     ): EvidenceWritten {
         val directory = flightDirectory() + "/" + test.testClass
         if (!makeDirectories(directory)) return EvidenceWritten.Unwritable(directory)
-        val files = ArrayList<WrittenFile>(loops.size + 1)
+        val files = ArrayList<WrittenFile>(loops.size + live.size + 1)
         for (loop in loops) {
             val path = "$directory/$stem.${loop.name}.loop"
             if (!writeTextFile(path, loopFileOf(loop))) return EvidenceWritten.Unwritable(directory)
             files += WrittenFile.Loop(path, loop.name, loop.end)
         }
-        val recordings = loops.map { Recording(it.name, it.events) } + traces.map { Recording(it.label, it.events) }
+        val ended = loops.mapTo(HashSet()) { it.name }
+        val running = ArrayList<Recording>(live.size)
+        for (asked in live) {
+            when (val file = liveFileOf(asked, ended)) {
+                is LiveFile.EndKept -> Unit
+                is LiveFile.Written -> {
+                    val path = "$directory/$stem.${asked.name}.loop"
+                    if (!writeTextFile(path, file.text)) return EvidenceWritten.Unwritable(directory)
+                    files += WrittenFile.LiveLoop(path, file.holds)
+                }
+            }
+            when (val read = asked.answer.read()) {
+                is LoopRead.Answered -> running += Recording(asked.name, read.events)
+                is LoopRead.Stopped -> if (asked.name !in ended) running += Recording(asked.name, read.events)
+                is LoopRead.Waiting -> Unit
+            }
+        }
+        val recordings = loops.map { Recording(it.name, it.events) } + running + traces.map { Recording(it.label, it.events) }
         if (recordings.any { r -> r.events.any { it is TraceEvent.HandOff } }) {
             val path = "$directory/$stem.handoffs.txt"
             if (!writeTextFile(path, HandOffReport.of(recordings))) return EvidenceWritten.Unwritable(directory)
             files += WrittenFile.HandOffs(path)
         }
         return EvidenceWritten.Files(files)
+    }
+
+    /**
+     * Each loop [kept] lists as started, asked at once from this thread, then left to answer until each did or
+     * [LIVE_ANSWER] passed: a loop that stopped answers at once, and its end is written from what was kept.
+     */
+    private fun askLoops(kept: List<KeptRecord>): List<AskedLoop> {
+        val asked = kept.filterIsInstance<StartedLoop>().map { AskedLoop(it.name, it.loop.ask()) }
+        val until = TimeSource.Monotonic.markNow() + LIVE_ANSWER
+        while (asked.any { it.answer.read() is LoopRead.Waiting } && until.hasNotPassedNow()) pauseWatchThread(LIVE_POLL)
+        return asked
+    }
+
+    /**
+     * When the test opened a UDP socket: `<stem>.sockets.txt`, each socket's granted buffers and own kernel drops, and
+     * `<stem>.kernel-udp.txt`, the system-wide counters' change since the test began beside what else ran.
+     */
+    private fun writeSockets(
+        test: TestName,
+        kept: List<KeptRecord>,
+        stem: String = test.method,
+    ): EvidenceWritten {
+        val sockets = kept.filterIsInstance<OpenedSocket>()
+        if (sockets.isEmpty()) return EvidenceWritten.NoConnections
+        val directory = flightDirectory() + "/" + test.testClass
+        if (!makeDirectories(directory)) return EvidenceWritten.Unwritable(directory)
+        val socketsPath = "$directory/$stem.sockets.txt"
+        if (!writeTextFile(socketsPath, socketsFileOf(sockets))) return EvidenceWritten.Unwritable(directory)
+        val kernelPath = "$directory/$stem.kernel-udp.txt"
+        val kernel = kernelCountersFile(KernelBaseline.current(), readKernelCounters(), concurrentContext())
+        if (!writeTextFile(kernelPath, kernel)) return EvidenceWritten.Unwritable(directory)
+        return EvidenceWritten.Files(listOf(WrittenFile.Sockets(socketsPath), WrittenFile.Kernel(kernelPath)))
     }
 
     /** These files followed by what [next] wrote, or the first directory that could not be written. */
@@ -743,7 +905,10 @@ object TestFlights {
     ): Entry =
         if (open.fetchAndIncrement() == 0) {
             val start = FlightEvidence.keep()
-            if (start == KeepStart.Started) begunAt.store(epochMillis())
+            if (start == KeepStart.Started) {
+                begunAt.store(epochMillis())
+                KernelBaseline.ask()
+            }
             val now = Recorded.Running(capture)
             running.store(now)
             watch.hold(StallWatch.arm(capture), now)

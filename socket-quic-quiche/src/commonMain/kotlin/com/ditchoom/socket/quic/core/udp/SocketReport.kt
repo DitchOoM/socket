@@ -1,5 +1,13 @@
 package com.ditchoom.socket.quic.core.udp
 
+import com.ditchoom.socket.quic.QuicRole
+import com.ditchoom.socket.testkit.trace.BuffersRead
+import com.ditchoom.socket.testkit.trace.Evidence
+import com.ditchoom.socket.testkit.trace.FlightEvidence
+import com.ditchoom.socket.testkit.trace.OpenedSocket
+import com.ditchoom.socket.testkit.trace.SocketDropsRead
+import com.ditchoom.socket.testkit.trace.SocketRead
+
 /** The datagrams the operating system dropped for one socket because its receive buffer was full. */
 internal sealed interface SocketDrops {
     data class Counted(
@@ -13,7 +21,7 @@ internal sealed interface SocketDrops {
 /** One UDP socket's granted buffers, and its drop count read on demand; nothing is read until [drops] is called. */
 internal class SocketReport(
     val granted: Granted,
-    private val localPort: Int,
+    val localPort: Int,
     private val tables: List<String> = LINUX_UDP_TABLES,
     /** What the socket's own io drops. */
     val io: IoDrops = IoDrops.Kernel,
@@ -80,3 +88,38 @@ internal fun dropsFor(
 private val WHITESPACE = Regex("\\s+")
 private const val LOCAL_COLUMN = 1
 private const val DROPS_COLUMN = 12
+
+/**
+ * [report]'s socket opened for [side]: while flight evidence is kept it is listed, so a failed test reads its granted
+ * buffers and its kernel drops. One read when nothing is kept.
+ */
+internal fun listForFailures(
+    report: SocketReport,
+    side: QuicRole,
+) {
+    when (FlightEvidence.current()) {
+        is Evidence.Off -> Unit
+        is Evidence.Keeping ->
+            FlightEvidence.add(
+                OpenedSocket("${side.label} :${report.localPort}") { SocketRead(buffersOf(report.granted), dropsOf(report.drops())) },
+            )
+    }
+}
+
+private fun buffersOf(granted: Granted): BuffersRead =
+    when (granted) {
+        is Granted.Reported ->
+            BuffersRead.Granted(
+                granted.buffers.requested.receiveBytes,
+                granted.buffers.receiveBytes,
+                granted.buffers.requested.sendBytes,
+                granted.buffers.sendBytes,
+            )
+        is Granted.NotReported -> BuffersRead.NotReported
+    }
+
+private fun dropsOf(drops: SocketDrops): SocketDropsRead =
+    when (drops) {
+        is SocketDrops.Counted -> SocketDropsRead.Counted(drops.datagrams)
+        is SocketDrops.NotAvailable -> SocketDropsRead.NotKept
+    }
