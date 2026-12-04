@@ -937,6 +937,8 @@ project(":socket-quic-quiche") {
             "com.ditchoom.socket.quic.core.testing.ProcessCpuTests",
             "*Deadline*Tests",
             "*Wakeup*Tests",
+            // The opt-in measurements (MEASURE_*): their CPU and allocation per MiB are the production path's, without the probes.
+            "*Measurement",
         )
     // Tests that seed quiche's own random draws (packet-number skips, PATH_CHALLENGE data) need the simulation library,
     // `libquiche_sim` of :socket-quic-sim: the published library has no way to seed a draw. They run in a JVM of their
@@ -1110,6 +1112,8 @@ project(":socket-quic-quiche") {
             javaLauncher.set(jvmTestTask.javaLauncher)
             jvmArgumentProviders.add(CommandLineArgumentProvider { jvmTestTask.jvmArgs.orEmpty() })
             systemProperties(jvmTestTask.systemProperties - "quic.recvInfoGuard" - "core.coroutines.dump" - "kotlinx.coroutines.debug")
+            // Unset, -ea turns coroutine debug mode on: every dispatch renames its thread, a StringBuilder each.
+            systemProperty("kotlinx.coroutines.debug", "off")
             doFirst { environment(jvmTestTask.environment - "QUIC_RECVINFO_GUARD") }
             filter {
                 timingSensitive.forEach(::includeTestsMatching)

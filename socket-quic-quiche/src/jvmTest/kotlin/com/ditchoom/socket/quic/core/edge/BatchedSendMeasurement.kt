@@ -6,7 +6,6 @@ import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.socket.quic.FlowControl
 import com.ditchoom.socket.quic.IdleTimeout
-import com.ditchoom.socket.quic.NetShim
 import com.ditchoom.socket.quic.NotNow
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.QuicConnection
@@ -28,7 +27,6 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.withTimeout
 import java.io.File
 import java.lang.management.ManagementFactory
-import java.util.concurrent.atomic.AtomicLong
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.fail
@@ -50,30 +48,6 @@ class BatchedSendMeasurement {
     @AfterTest
     fun closeLoops() = loops.forEach { it.close() }
 
-    /** The kernel calls of one end, counted: send calls and the datagrams they took. */
-    private class Counting(
-        private val real: NetShim,
-    ) : NetShim by real {
-        val calls = AtomicLong()
-        val datagrams = AtomicLong()
-
-        override fun udpSend(
-            fd: Int,
-            family: Int,
-            mode: Int,
-            base: Long,
-            stride: Int,
-            records: Long,
-            count: Int,
-            segments: Int,
-        ): Long {
-            val result = real.udpSend(fd, family, mode, base, stride, records, count, segments)
-            calls.incrementAndGet()
-            datagrams.addAndGet(result and 0xFFFF_FFFFL)
-            return result
-        }
-    }
-
     /** Which end sends the bulk. */
     private enum class Direction(
         val senderThreads: String,
@@ -85,7 +59,7 @@ class BatchedSendMeasurement {
     private class Cell(
         val name: String,
         val run: suspend () -> Unit,
-        val shim: Counting,
+        val shim: CountingShim,
         val sender: () -> Long,
     ) {
         val mibPerSecond = ArrayList<Double>()
@@ -128,8 +102,8 @@ class BatchedSendMeasurement {
                 .sumOf { threads.getThreadCpuTime(it.id) }
         recordedBlocking {
             val uploaded = Channel<Long>(Channel.UNLIMITED)
-            val clientShims = modes.associateWith { Counting(real.shim) }
-            val serverShims = modes.associateWith { Counting(real.shim) }
+            val clientShims = modes.associateWith { CountingShim(real.shim) }
+            val serverShims = modes.associateWith { CountingShim(real.shim) }
             val sets = modes.associateWith { LoopSet(1, stack = NetStack.Native(clientShims.getValue(it), real.waits)).also(loops::add) }
             // `MEASURE_V6=1` measures over ::1: on WSL2 127.0.0.1 is a virtual NIC, not the kernel's loopback.
             val v6 = System.getenv("MEASURE_V6") == "1"
@@ -236,8 +210,8 @@ class BatchedSendMeasurement {
                     for (round in 0 until rounds) {
                         val order = if (round % 2 == 0) cells else cells.reversed()
                         for (cell in order) {
-                            val calls0 = cell.shim.calls.get()
-                            val datagrams0 = cell.shim.datagrams.get()
+                            val calls0 = cell.shim.sendCalls.get()
+                            val datagrams0 = cell.shim.sent.get()
                             val cpu0 = os.processCpuTime
                             val loop0 = cell.sender()
                             val caller0 = threads.currentThreadCpuTime
@@ -249,7 +223,7 @@ class BatchedSendMeasurement {
                             cell.cpuPerMib += (os.processCpuTime - cpu0) / 1e6 / mib
                             cell.loopCpuPerMib += (cell.sender() - loop0) / 1e6 / mib
                             cell.callerCpuPerMib += (threads.currentThreadCpuTime - caller0) / 1e6 / mib
-                            cell.datagramsPerCall += (cell.shim.datagrams.get() - datagrams0).toDouble() / (cell.shim.calls.get() - calls0)
+                            cell.datagramsPerCall += (cell.shim.sent.get() - datagrams0).toDouble() / (cell.shim.sendCalls.get() - calls0)
                         }
                     }
                     for (cell in cells) {
@@ -257,11 +231,11 @@ class BatchedSendMeasurement {
                             "[batch] %-38s MiB/s %s | process CPU ms/MiB %s | sender loops CPU ms/MiB %s | caller CPU ms/MiB %s | datagrams per sender send call %s"
                                 .format(
                                     cell.name,
-                                    spread(cell.mibPerSecond),
-                                    spread(cell.cpuPerMib),
-                                    spread(cell.loopCpuPerMib),
-                                    spread(cell.callerCpuPerMib),
-                                    spread(cell.datagramsPerCall),
+                                    MeasureKit.spread(cell.mibPerSecond),
+                                    MeasureKit.spread(cell.cpuPerMib),
+                                    MeasureKit.spread(cell.loopCpuPerMib),
+                                    MeasureKit.spread(cell.callerCpuPerMib),
+                                    MeasureKit.spread(cell.datagramsPerCall),
                                 ),
                         )
                     }
@@ -333,10 +307,5 @@ class BatchedSendMeasurement {
                         initialMaxStreamDataBidiRemote = 16L * MIB,
                     ),
             )
-
-        fun spread(of: List<Double>): String {
-            val sorted = of.sorted()
-            return "%.2f [%.2f-%.2f]".format(sorted[sorted.size / 2], sorted.first(), sorted.last())
-        }
     }
 }
