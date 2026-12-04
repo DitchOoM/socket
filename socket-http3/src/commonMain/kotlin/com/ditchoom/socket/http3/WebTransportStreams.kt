@@ -101,17 +101,17 @@ internal fun WebTransportErrorCode.toQuic(): QuicAppErrorCode = QuicAppErrorCode
  * carries it in front of the value, in one send: no call sends the header alone but a finish with nothing before it.
  */
 internal class WebTransportSendStream(
-    private val send: QuicSendStream,
-    private val live: LiveStream,
+    internal val quic: QuicSendStream,
+    internal val live: LiveStream,
     header: HeaderDue.Initial,
 ) {
-    private val header = AtomicReference<HeaderDue>(header)
+    internal val header = AtomicReference<HeaderDue>(header)
     private val full = AtomicReference<FullAnswer>(FullAnswer.NotSeen)
 
-    val id: QuicStreamId get() = send.id
+    val id: QuicStreamId get() = quic.id
 
     /** How long a send waits for the peer's flow control when the call names no other policy. */
-    val writePolicy: WritePolicy get() = send.writePolicy
+    val writePolicy: WritePolicy get() = quic.writePolicy
 
     /**
      * Encodes [value] with [encoder] and queues all of it or nothing, as [QuicSendStream.trySend]: never suspends, never
@@ -123,21 +123,21 @@ internal class WebTransportSendStream(
         end: SendEnd = SendEnd.More,
     ): WebTransportSend =
         trying(end) {
-            headed(StreamSend.NotSent.SenderBusy, { it === StreamSend.Sent }, { send.trySend(value, encoder, end) }) {
-                send.trySend(value, HeaderFirst(it, encoder), end)
+            headed(StreamSend.NotSent.SenderBusy, { it === StreamSend.Sent }, { quic.trySend(value, encoder, end) }) {
+                quic.trySend(value, HeaderFirst(it, encoder), end)
             }
         }
 
     /** [trySend], waiting for room as [policy] allows. */
-    suspend fun <T> send(
+    suspend inline fun <T> send(
         value: T,
         encoder: Encoder<T>,
         end: SendEnd = SendEnd.More,
         policy: WritePolicy = writePolicy,
     ): WebTransportWrite =
         answer(end) {
-            headed(StreamWrite.NotWritten.SenderBusy, { it === StreamWrite.Written }, { send.send(value, encoder, end, policy) }) {
-                send.send(value, HeaderFirst(it, encoder), end, policy)
+            headed(StreamWrite.NotWritten.SenderBusy, { it === StreamWrite.Written }, { quic.send(value, encoder, end, policy) }) {
+                quic.send(value, HeaderFirst(it, encoder), end, policy)
             }
         }
 
@@ -151,7 +151,7 @@ internal class WebTransportSendStream(
         policy: WritePolicy = writePolicy,
     ): WebTransportWrite =
         answer(end) {
-            headed(StreamWrite.NotWritten.SenderBusy, { it === StreamWrite.Written }, { send.write(bytes, end, policy) }) {
+            headed(StreamWrite.NotWritten.SenderBusy, { it === StreamWrite.Written }, { quic.write(bytes, end, policy) }) {
                 firstWrite(it, bytes, end, policy)
             }
         }
@@ -159,22 +159,22 @@ internal class WebTransportSendStream(
     /** Queues our FIN after the bytes queued before it, and returns at once, as [trySend] does. */
     fun tryFinish(): WebTransportSend =
         trying(SendEnd.Finish) {
-            headed(StreamSend.NotSent.SenderBusy, { it === StreamSend.Sent }, { send.tryFinish() }) {
-                send.trySend(it, HeaderOnly, SendEnd.Finish)
+            headed(StreamSend.NotSent.SenderBusy, { it === StreamSend.Sent }, { quic.tryFinish() }) {
+                quic.trySend(it, HeaderOnly, SendEnd.Finish)
             }
         }
 
     /** Ends this direction: the peer reads everything sent, then the end. */
     suspend fun finish(): WebTransportWrite =
         answer(SendEnd.Finish) {
-            headed(StreamWrite.NotWritten.SenderBusy, { it === StreamWrite.Written }, { send.finish() }) {
-                send.send(it, HeaderOnly, SendEnd.Finish, writePolicy)
+            headed(StreamWrite.NotWritten.SenderBusy, { it === StreamWrite.Written }, { quic.finish() }) {
+                quic.send(it, HeaderOnly, SendEnd.Finish, writePolicy)
             }
         }
 
     /** Abandons this direction with the application's [code] (RESET_STREAM). */
     fun reset(code: WebTransportErrorCode) {
-        send.reset(code.toQuic())
+        quic.reset(code.toQuic())
         live.left(LiveStream.SEND)
     }
 
@@ -182,7 +182,7 @@ internal class WebTransportSendStream(
      * Runs [plain] once the header is clear; else claims the header for [first] and is clear after when [took] says the
      * header left with its answer. A call made while another holds the header answers [busy]: one sender at a time.
      */
-    private inline fun <R> headed(
+    internal inline fun <R> headed(
         busy: R,
         took: (R) -> Boolean,
         plain: () -> R,
@@ -214,16 +214,16 @@ internal class WebTransportSendStream(
         end: SendEnd,
         policy: WritePolicy,
     ): StreamWrite {
-        val whole = send.send(bytes, HeaderFirst(owed, Bytes), end, policy)
+        val whole = quic.send(bytes, HeaderFirst(owed, Bytes), end, policy)
         if (whole !is StreamWrite.NotWritten.TooLarge) return whole
         val piece = whole.maxBytes - owed.bytes
-        val first = send.send(bytes, HeaderFirst(owed, BytesPiece(piece)), SendEnd.More, policy)
+        val first = quic.send(bytes, HeaderFirst(owed, BytesPiece(piece)), SendEnd.More, policy)
         if (first !== StreamWrite.Written) return first
         header.store(HeaderDue.Clear)
         // A view of the rest, so [bytes] stay where the caller left them.
         val rest = bytes.slice()
         rest.position(piece)
-        return when (val written = send.write(rest, end, policy)) {
+        return when (val written = quic.write(rest, end, policy)) {
             is StreamWrite.NotWritten.DeadlinePassed -> StreamWrite.NotWritten.DeadlinePassed(piece + written.bytesTaken)
             else -> written
         }
@@ -277,7 +277,7 @@ internal class WebTransportSendStream(
 
     // A write the core refused ends the direction, save one refused for another call's write or as too large; once the
     // session has ended, its end is the answer.
-    private suspend inline fun answer(
+    internal suspend inline fun answer(
         end: SendEnd,
         write: () -> StreamWrite,
     ): WebTransportWrite {
@@ -307,7 +307,7 @@ internal class WebTransportSendStream(
         }
     }
 
-    private fun refused(written: StreamWrite.NotWritten): WebTransportWrite.NotWritten =
+    internal fun refused(written: StreamWrite.NotWritten): WebTransportWrite.NotWritten =
         when (val now = live.session.state()) {
             is SessionState.Ended -> WebTransportWrite.SessionEnded(now.end)
             SessionState.Pending, SessionState.NotEstablished, SessionState.Open, is SessionState.Draining ->
@@ -340,13 +340,13 @@ internal fun WebTransportSendStream.trySend(
 
 /** The receiving direction of a session's stream. A read after the session ended answers its end. */
 internal class WebTransportReceiveStream(
-    private val receive: QuicReceiveStream,
-    private val live: LiveStream,
+    internal val quic: QuicReceiveStream,
+    internal val live: LiveStream,
 ) : WebTransportIncomingStream {
-    override val id: QuicStreamId get() = receive.id
+    override val id: QuicStreamId get() = quic.id
 
     /** How long a read waits for bytes when the call names no other policy. */
-    val readPolicy: ReadPolicy get() = receive.readPolicy
+    val readPolicy: ReadPolicy get() = quic.readPolicy
 
     /**
      * What [read] is inlined over: the [ReadBuffer] the next bytes are in, which [read] hands to [readDone], or the
@@ -359,7 +359,7 @@ internal class WebTransportReceiveStream(
         }
         val got =
             try {
-                receive.readNext(policy)
+                quic.readNext(policy)
             } catch (closed: QuicStreamClosedException) {
                 return WebTransportRead.End.SessionEnded(live.session.endOr { throw closed })
             }
@@ -367,44 +367,32 @@ internal class WebTransportReceiveStream(
     }
 
     /** What [read] is inlined over: its block is done with [bytes]. */
-    fun readDone(bytes: ReadBuffer) = receive.readDone(bytes)
+    fun readDone(bytes: ReadBuffer) = quic.readDone(bytes)
 
     /**
-     * What [receive] is inlined over: the next whole frame, as [framing] finds its end, decoded by [decoder] in place, or
-     * the [WebTransportRead.NoData] that says why there is none. A value that is itself a [WebTransportRead.NoData] or
-     * [WebTransportRead.Kept] comes [WebTransportRead.Kept]. The frame's bytes are the block's until [receiveDone].
+     * What [receive] is inlined over, once the core answered [got] for the next frame: the [WebTransportRead.NoData] that
+     * says why there is none, or the frame's value, made [WebTransportRead.Kept] when it is itself a
+     * [WebTransportRead.NoData] or [WebTransportRead.Kept]. Not a suspend call, so a receive allocates no frame of its own.
      */
-    suspend fun receiveNext(
-        decoder: Decoder<*>,
-        framing: FrameDetector,
-        maxFrameBytes: Int,
-        policy: ReadPolicy,
-    ): Any? {
-        when (val now = live.session.state()) {
-            is SessionState.Ended -> return WebTransportRead.End.SessionEnded(now.end)
-            SessionState.Pending, SessionState.NotEstablished, SessionState.Open, is SessionState.Draining -> Unit
-        }
-        val got =
-            try {
-                receive.receiveNext(decoder, framing, maxFrameBytes, policy)
-            } catch (closed: QuicStreamClosedException) {
-                return WebTransportRead.End.SessionEnded(live.session.endOr { throw closed })
-            }
+    fun frameOf(got: Any): Any? {
         if (got is ScopedRead.NoData) return noData(got)
         val value = if (got is ScopedRead<*>) got.fold({ it }, { it }) else got
         return if (value is WebTransportRead.NoData || value is WebTransportRead.Kept) WebTransportRead.Kept(value) else value
     }
 
-    /** What [receive] is inlined over: its block is done with the frame [receiveNext] answered. */
-    fun receiveDone() = receive.receiveDone()
+    /** What [receive] is inlined over when the core refused a read of a stopped stream: the session's end, else [closed]. */
+    fun closed(closed: QuicStreamClosedException): WebTransportRead.NoData = WebTransportRead.End.SessionEnded(live.session.endOr { throw closed })
+
+    /** What [receive] is inlined over: its block is done with the frame the core answered. */
+    fun receiveDone() = quic.receiveDone()
 
     /** Reads no more and asks the peer to stop sending, with the application's [code] (STOP_SENDING). */
     fun stop(code: WebTransportErrorCode) {
-        receive.stop(code.toQuic())
+        quic.stop(code.toQuic())
         live.left(LiveStream.RECEIVE)
     }
 
-    private fun noData(why: ScopedRead.NoData): WebTransportRead.NoData =
+    internal fun noData(why: ScopedRead.NoData): WebTransportRead.NoData =
         when (why) {
             ScopedRead.DeadlinePassed -> WebTransportRead.DeadlinePassed
             is ScopedRead.End -> {
@@ -453,7 +441,16 @@ internal suspend inline fun <T, R> WebTransportReceiveStream.receive(
     policy: ReadPolicy = readPolicy,
     block: (T) -> R,
 ): WebTransportRead<R> {
-    val got = receiveNext(decoder, framing, maxFrameBytes, policy)
+    when (val now = live.session.state()) {
+        is SessionState.Ended -> return WebTransportRead.noData(WebTransportRead.End.SessionEnded(now.end))
+        SessionState.Pending, SessionState.NotEstablished, SessionState.Open, is SessionState.Draining -> Unit
+    }
+    val got =
+        try {
+            frameOf(quic.receiveNext(decoder, framing, maxFrameBytes, policy))
+        } catch (stopped: QuicStreamClosedException) {
+            return WebTransportRead.noData(closed(stopped))
+        }
     if (got is WebTransportRead.NoData) return WebTransportRead.noData(got)
     try {
         @Suppress("UNCHECKED_CAST")
