@@ -8,6 +8,7 @@ import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.socket.quic.core.observe.Queue
 import com.ditchoom.socket.quic.core.stream.WriteEnd
+import com.ditchoom.socket.quic.core.udp.ChainLinks
 import com.ditchoom.socket.quic.core.udp.ChainStart
 import com.ditchoom.socket.quic.core.udp.ChainWriter
 import com.ditchoom.socket.quic.core.udp.PastEndWriter
@@ -143,8 +144,8 @@ internal abstract class ValueChunks(
     }
 
     /**
-     * [ValuePlacing.Continue]: the value is encoded into the rest of the open chunk, then into fresh pool chunks as it fills, each
-     * written once. Its chunks are published together when the encoder returned, so a length patched into an earlier
+     * [ValuePlacing.Continue]: the value is encoded into the rest of the open chunk, then into fresh pool chunks as it
+     * fills, each written once. Its chunks are published together when the encoder returned, so a length patched into an earlier
      * chunk lands before the loop can read it, and what the encoder throws drops them. [Queued.Part] when its chunks
      * need more slots than are free.
      */
@@ -163,10 +164,17 @@ internal abstract class ValueChunks(
         val open = openRoom()
         val outgrows = open == 0 || (stated is WireSize.Exact && stated.bytes > open)
         if (outgrows && slotsFree() == 0) return Queued.Part
-        val chain = chain()
-        if (open > 0) chain.beginIn(openChunk(), openChunk().position(), open, hint) else chain.beginFresh(hint)
-        freedIfThrown({ chain.abandon() }) { encoder.encode(chain, value, context) }
-        val needed = chain.needed()
+        val writer = chain().begun()
+        val chain = writer.links
+        if (open > 0) {
+            val chunk = openChunk()
+            chain.beginIn(chunk, chunk.position(), open, hint)
+        } else {
+            chain.beginFresh(hint)
+        }
+        freedIfThrown({ chain.abandon() }) { encoder.encode(writer, value, context) }
+        val needed = writer.needed()
+        if (open > 0 && needed <= open && chain.count() == 1) return joined(chain, needed, end)
         if (needed > VALUE_MAX_BYTES) {
             chain.abandon()
             return Placed.TooLarge(needed)
@@ -176,7 +184,7 @@ internal abstract class ValueChunks(
             return Queued.Part
         }
         if (end == WriteEnd.Finish) asksFinAt(tailCount() + needed)
-        for (link in 0 until chain.links()) {
+        for (link in 0 until chain.count()) {
             val chunk = chain.chunkOf(link)
             val bytes = chain.bytesIn(link, needed)
             when {
@@ -195,17 +203,24 @@ internal abstract class ValueChunks(
         return Queued.All
     }
 
+    /** A value of [needed] bytes that stayed within the open chunk: it joins it, as a copy does. */
+    private fun joined(
+        chain: ChainLinks,
+        needed: Int,
+        end: WriteEnd,
+    ): Placed {
+        val chunk = chain.chunkOf(0)
+        chunk.position(chain.startOf(0) + needed)
+        chain.handedOn()
+        if (end == WriteEnd.Finish) asksFinAt(tailCount() + needed)
+        extend(needed)
+        return Queued.All
+    }
+
     /** The sender's chain writer, made for its first value. */
     private fun chain(): ChainWriter =
         when (val made = writer) {
             is ChainWriter -> made
-            is ValueWriter.Unmade, is PastEndWriter -> Links().also { writer = it }
+            is ValueWriter.Unmade, is PastEndWriter -> ChainWriter(VALUE_MAX_BYTES, { fresh(it) }, { free(it) }).also { writer = it }
         }
-
-    /** A chain over this queue's pool. */
-    private inner class Links : ChainWriter(VALUE_MAX_BYTES) {
-        override fun fresh(size: Int): PlatformBuffer = this@ValueChunks.fresh(size)
-
-        override fun release(chunk: PlatformBuffer) = free(chunk)
-    }
 }
