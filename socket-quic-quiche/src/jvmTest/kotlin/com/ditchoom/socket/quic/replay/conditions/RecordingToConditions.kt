@@ -177,7 +177,7 @@ internal object RecordingToConditions {
 
     /**
      * The peer's datagrams on our clock: the skew is the least that has no datagram of ours arrive before it was
-     * sent, as [com.ditchoom.socket.quic.replay.RecordingToSchedule] aligns the two recordings.
+     * sent.
      */
     private fun aligned(
         peer: List<TraceEvent>,
