@@ -195,6 +195,7 @@ internal inline fun profiled(
         recording.enable("jdk.NativeMethodSample").withPeriod(java.time.Duration.ofMillis(1))
         recording.enable("jdk.ExecutionSample").withPeriod(java.time.Duration.ofMillis(1))
         recording.enable("jdk.ObjectAllocationSample").with("throttle", "1000/s")
+        WAITS.forEach { recording.enable(it).withThreshold(java.time.Duration.ofMillis(1)).withStackTrace() }
         recording.start()
         body()
         recording.stop()
@@ -203,6 +204,9 @@ internal inline fun profiled(
     report.say("[measure] profile of $name: ${file.absolutePath}")
     JfrTops.say(file, groups, report)
 }
+
+/** The kinds of event that record a thread waiting. */
+internal val WAITS = listOf("jdk.ThreadPark", "jdk.ThreadSleep", "jdk.JavaMonitorWait", "jdk.JavaMonitorEnter")
 
 /** The top frames of a recording, by thread group: where samples landed, and what allocated the most bytes. */
 internal object JfrTops {
@@ -215,6 +219,16 @@ internal object JfrTops {
         report: MeasureReport,
     ) {
         val events = RecordingFile.readAllEvents(file.toPath())
+        // Wall time no CPU profile sees: where any thread parked, slept or waited a millisecond or more.
+        val waits = events.filter { it.eventType.name in WAITS }
+        report.say("[measure]   waits of 1 ms or more, any thread: ${waits.size}, by first library frame (total ms, count):")
+        waits
+            .groupBy { "${it.thread?.javaName?.substringBefore('-')} ${firstOurs(it)}" }
+            .mapValues { (_, of) -> of.sumOf { it.duration.toNanos() } / 1e6 to of.size }
+            .entries
+            .sortedByDescending { it.value.first }
+            .take(TOP)
+            .forEach { (site, total) -> report.say("[measure]     %9.1f ms %6d %s".format(total.first, total.second, site)) }
         for (group in groups) {
             val mine = events.filter { event -> threadOf(event)?.let(group::holds) == true }
             val sampled = mine.filter { it.eventType.name == "jdk.ExecutionSample" || it.eventType.name == "jdk.NativeMethodSample" }

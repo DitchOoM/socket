@@ -459,6 +459,14 @@ class LeverMeasurement {
             val earlyAccepted = AtomicLong()
             val ticketless = AtomicLong()
 
+            /** Wall time spent in each step of a handshake, summed over the round. */
+            val phases =
+                object {
+                    val connect = AtomicLong()
+                    val ticket = AtomicLong()
+                    val close = AtomicLong()
+                }
+
             suspend fun once() {
                 val resumption =
                     when (mode) {
@@ -467,6 +475,7 @@ class LeverMeasurement {
                         Handshake.EarlyData ->
                             tickets.tryReceive().getOrNull()?.let { QuicResumption.ResumeWithEarlyData(it) {} } ?: QuicResumption.None
                     }
+                val t0 = System.nanoTime()
                 val client =
                     connectCore(
                         port,
@@ -476,6 +485,7 @@ class LeverMeasurement {
                         timeout = 30.seconds,
                     )
                 val connection = client.connection
+                val t1 = System.nanoTime()
                 when (val outcome = connection.resumption) {
                     is QuicResumptionOutcome.Resumed -> {
                         resumed.incrementAndGet()
@@ -495,7 +505,11 @@ class LeverMeasurement {
                     is QuicSessionTicketState.Issued -> if (mode != Handshake.Full) tickets.trySend(ticket.ticket)
                     QuicSessionTicketState.NotIssued, null -> ticketless.incrementAndGet()
                 }
+                val t2 = System.nanoTime()
                 connection.public().close()
+                phases.connect.addAndGet(t1 - t0)
+                phases.ticket.addAndGet(t2 - t1)
+                phases.close.addAndGet(System.nanoTime() - t2)
             }
 
             suspend fun many(count: Int) =
@@ -512,6 +526,9 @@ class LeverMeasurement {
                 resumed.set(0)
                 earlyAccepted.set(0)
                 ticketless.set(0)
+                phases.connect.set(0)
+                phases.ticket.set(0)
+                phases.close.set(0)
                 val server0 = serverUse()
                 val process0 = Spent.now()
                 val clientCpu0 = clientThreads.cpuNanos()
@@ -533,6 +550,9 @@ class LeverMeasurement {
                 samples.add("resumed %", 100.0 * resumed.get() / handshakes)
                 samples.add("0-RTT accepted %", 100.0 * earlyAccepted.get() / handshakes)
                 samples.add("no ticket %", 100.0 * ticketless.get() / handshakes)
+                samples.add("connect ms", phases.connect.get() / 1e6 / handshakes)
+                samples.add("ticket ms", phases.ticket.get() / 1e6 / handshakes)
+                samples.add("close ms", phases.close.get() / 1e6 / handshakes)
             }
         }
 
