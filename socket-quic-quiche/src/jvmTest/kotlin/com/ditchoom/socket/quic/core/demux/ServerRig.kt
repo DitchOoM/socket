@@ -147,7 +147,11 @@ internal class ServerRig(
     lanes: Int = 0,
     /** Peers whose address the server cannot encode: an Initial from one is refused at admission. */
     unencodable: Set<PathKey> = emptySet(),
+    /** The key the server derives its stateless reset tokens from. */
+    key: ResetKey = ResetKey.PerServer,
 ) {
+    private val resets = ResetTokens(BufferFactory.Default, key, SystemEntropy.shared)
+
     val clock = VirtualClock()
     val io = BoundedIo(kernelBuffer)
     val poller = FakePoller()
@@ -221,12 +225,13 @@ internal class ServerRig(
             hooks,
             MemoryHold<LoopEnd>(Runnable { }),
             SystemEntropy.shared,
+            resets,
             counts,
         )
     val demux =
         Demux(
             admission,
-            Stateless(api, tokens, SystemEntropy.shared, LOCAL, counts),
+            Stateless(api, tokens, SystemEntropy.shared, resets, LOCAL, counts),
             DemuxScratch(nativeBytes(DemuxScratch.FIELDS_BYTES), nativeBytes(256), nativeBytes(256), nativeBytes(16)),
             loop.port,
             clock,
@@ -278,13 +283,14 @@ internal class ServerRig(
             return out.array()
         }
 
-        /** A short-header datagram addressed to the 16-byte id whose halves are [c0] and [c1]. */
+        /** A [size]-byte short-header datagram addressed to the 16-byte id whose halves are [c0] and [c1]. */
         fun short(
             c0: Long,
             c1: Long,
+            size: Int = 40,
         ): ByteArray =
             ByteBuffer
-                .allocate(40)
+                .allocate(size)
                 .put(0x40.toByte())
                 .putLong(c0)
                 .putLong(c1)

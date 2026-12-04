@@ -21,6 +21,7 @@ import com.ditchoom.socket.quic.core.demux.Demux
 import com.ditchoom.socket.quic.core.demux.DemuxScratch
 import com.ditchoom.socket.quic.core.demux.EarlyHold
 import com.ditchoom.socket.quic.core.demux.InitialBacklog
+import com.ditchoom.socket.quic.core.demux.ResetTokens
 import com.ditchoom.socket.quic.core.demux.ServerConfig
 import com.ditchoom.socket.quic.core.demux.ServerParts
 import com.ditchoom.socket.quic.core.demux.Stateless
@@ -189,14 +190,13 @@ internal class ServerSetup(
         moved(SetupOwner.Addressed(memory, poller, quicheConfig, socketIo.io, local))
         // The loop alone draws from it: a shared source's lock would let a client thread hold up the receive phase.
         val ids = SystemEntropy.unshared()
-        val tokens = Tokens.of(config, factory, ids)
+        val counts = ServerCounts()
+        val resets = ResetTokens(factory, config.statelessReset, ids)
+        val stateless = Stateless(api, Tokens.of(config, factory, ids), ids, resets, localKey, counts)
         val hold =
             MemoryHold<LoopEnd>(
                 Runnable {
-                    when (tokens) {
-                        is Tokens.None -> Unit
-                        is Tokens.Of -> tokens.tokens.free()
-                    }
+                    stateless.free()
                     api.configFree(quicheConfig)
                     local.free()
                     memory.freeAll()
@@ -216,7 +216,6 @@ internal class ServerSetup(
             )
         moved(SetupOwner.Built(loop, socketIo.io))
         val sendPort = SendPort(io, loop.port, lanes, SocketDiedNotice(), loop.counts, loop.callerCounts)
-        val counts = ServerCounts()
         val accepted = Channel<CoreConnection>(Channel.UNLIMITED)
         val edge = ServerEdge(options, factory, readPolicy, writePolicy, accepted, counts, HandlerSeats(handlers, loop.handlers))
         val parts =
@@ -249,8 +248,8 @@ internal class ServerSetup(
                 localKey,
             )
         val admission =
-            Admission(api, config.admission, backlog, EarlyHold { chunkOf(EarlyHold.BYTES) }, parts, edge.hooks, hold, ids, counts)
-        val demux = Demux(admission, Stateless(api, tokens, ids, localKey, counts), scratch, loop.port, clock, counts, parts.rules.close)
+            Admission(api, config.admission, backlog, EarlyHold { chunkOf(EarlyHold.BYTES) }, parts, edge.hooks, hold, ids, resets, counts)
+        val demux = Demux(admission, stateless, scratch, loop.port, clock, counts, parts.rules.close)
         val stopped = CompletableDeferred<Unit>()
         val finished =
             Runnable {

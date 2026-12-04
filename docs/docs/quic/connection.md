@@ -75,6 +75,13 @@ serveQuic(
 `listener.accept()` is the other way to take connections, one at a time: use `accept()` or
 `handleConnections`, not both.
 
+**Stateless resets (RFC 9000 §10.3).** The server gives every connection id it issues a reset token, derived from the id
+under a secret key the server draws for itself and never exposes. When a packet arrives for an id the server no longer
+holds, it answers with a stateless reset: a short random packet ending in that id's token, always smaller than the
+packet it answers, so it amplifies nothing and two endpoints cannot loop. A client that receives one ends at once with
+`QuicConnectionEnd.Network.NoErrorRecorded`, rather than waiting out its idle timeout. The key lives only as long as the
+server, so a restarted server can't reset the clients of the one it replaced.
+
 ## Streams
 
 A stream has independent send and receive sides, `QuicStream.send` and `QuicStream.receive`. The

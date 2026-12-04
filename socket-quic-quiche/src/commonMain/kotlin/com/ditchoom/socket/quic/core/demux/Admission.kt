@@ -63,6 +63,8 @@ internal class Admission(
     private val hooks: ServerHooks,
     private val hold: MemoryHold<*>,
     private val random: SystemEntropy,
+    /** The stateless reset token of each id a connection here hands its peer. */
+    private val resets: ResetTokens,
     private val counts: ServerCounts,
 ) {
     /** Handshakes begun and not finished; any thread that is inside one of them counts it down. */
@@ -79,8 +81,8 @@ internal class Admission(
 
     fun handshakesInProgress(): Long = inProgress.value()
 
-    /** A fresh random id and reset token for an accepted connection to hand its peer. */
-    fun spareId(): SpareId = SpareId(random.nextLong(), random.nextLong(), random.nextLong(), random.nextLong())
+    /** A fresh random id for an accepted connection to hand its peer, with the reset token derived for it. */
+    fun spareId(): SpareId = resets.spare(random.nextLong(), random.nextLong())
 
     /**
      * Holds the Initial at [datagram], whose destination id is [cid], for the next admission chunk, or drops it when a
@@ -203,6 +205,9 @@ internal class Admission(
                     return refused()
                 }
             }
+        // quiche advertises the config's token for the connection's first id, and copies it at the accept.
+        resets.write(newCid.c0, newCid.c1, scratch.tokenOut, 0)
+        api.configSetStatelessResetToken(parts.config, scratch.tokenOut.address)
         val handle =
             api.accept(
                 scidAddress,

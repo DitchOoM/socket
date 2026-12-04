@@ -162,7 +162,7 @@ internal class Demux(
         at: Nanos,
     ) {
         when (header.read(datagram, length)) {
-            Wire.Short -> deliver(datagram, length, from, at) { counts.unknownDropped() }
+            Wire.Short -> deliver(datagram, length, from, at) { stateless.reset(header, length, from, to, out, at) }
             // 0-RTT for no connection waits with the held Initial whose id it names ([EarlyHold]): the 0-RTT a client sent
             // with its Initial reaches the connection that Initial starts. Any other long header for no connection is dropped.
             Wire.ZeroRttV1 ->

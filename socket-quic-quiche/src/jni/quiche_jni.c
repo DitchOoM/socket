@@ -192,6 +192,13 @@ JNIEXPORT jint JNICALL JNI_FN(nConfigSetTicketKey)(
         (size_t)key_len);
 }
 
+JNIEXPORT void JNICALL JNI_FN(nConfigSetStatelessResetToken)(
+    JNIEnv *env, jclass cls, jlong config, jlong token_addr) {
+    quiche_config_set_stateless_reset_token(
+        (quiche_config *)(uintptr_t)config,
+        (const uint8_t *)(uintptr_t)token_addr);
+}
+
 JNIEXPORT void JNICALL JNI_FN(nConfigGrease)(
     JNIEnv *env, jclass cls, jlong config, jboolean v) {
     quiche_config_grease((quiche_config *)(uintptr_t)config, (bool)v);

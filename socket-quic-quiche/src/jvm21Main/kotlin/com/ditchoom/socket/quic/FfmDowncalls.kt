@@ -495,6 +495,11 @@ internal object ConfigCalls {
         FfmLibrary.downcall("quiche_config_set_ticket_key", FunctionDescriptor.of(JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_LONG))
 
     @JvmField
+    val hSetStatelessResetToken: MethodHandle =
+        // void quiche_config_set_stateless_reset_token(quiche_config *config, const uint8_t *v)
+        FfmLibrary.downcall("quiche_config_set_stateless_reset_token", FunctionDescriptor.ofVoid(JAVA_LONG, JAVA_LONG))
+
+    @JvmField
     val hGrease: MethodHandle = FfmLibrary.downcall("quiche_config_grease", FunctionDescriptor.ofVoid(JAVA_LONG, JAVA_BOOLEAN))
 
     @JvmField

@@ -42,6 +42,7 @@ public final class com/ditchoom/socket/quic/JniQuicheApi : com/ditchoom/socket/q
 	public fun configSetMaxRecvUdpPayloadSize-656eFbI (JJ)V
 	public fun configSetMaxSendUdpPayloadSize-656eFbI (JJ)V
 	public fun configSetMaxStreamWindow-656eFbI (JJ)V
+	public fun configSetStatelessResetToken-656eFbI (JJ)V
 	public fun configSetTicketKey-ZPdP-6U (JJI)I
 	public fun configVerifyPeer-656eFbI (JZ)V
 	public fun connActivePathProbes-ObL0uzk (J)J
@@ -564,6 +565,7 @@ public abstract interface class com/ditchoom/socket/quic/QuicheApi {
 	public abstract fun configSetMaxRecvUdpPayloadSize-656eFbI (JJ)V
 	public abstract fun configSetMaxSendUdpPayloadSize-656eFbI (JJ)V
 	public abstract fun configSetMaxStreamWindow-656eFbI (JJ)V
+	public abstract fun configSetStatelessResetToken-656eFbI (JJ)V
 	public abstract fun configSetTicketKey-ZPdP-6U (JJI)I
 	public abstract fun configVerifyPeer-656eFbI (JZ)V
 	public fun connActivePathProbes-ObL0uzk (J)J

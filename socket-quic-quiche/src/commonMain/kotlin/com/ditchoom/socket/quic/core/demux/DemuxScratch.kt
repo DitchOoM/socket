@@ -27,7 +27,10 @@ internal class DemuxScratch(
     private val fields: NativeBytes,
     /** The token an Initial carried, at most [TOKEN_CAPACITY] bytes. */
     val token: NativeBytes,
-    /** A token this server mints for a Retry, at most [TOKEN_CAPACITY] bytes. */
+    /**
+     * A token this server mints for a Retry or NEW_TOKEN, at most [TOKEN_CAPACITY] bytes; at an accept, before either, the
+     * stateless reset token of the id the connection is accepted with.
+     */
     val tokenOut: NativeBytes,
     /** A connection id this server picks, [QUIC_ISSUED_CONN_ID_LEN] bytes. */
     val newScid: NativeBytes,

@@ -61,8 +61,13 @@ class StatelessResetTests {
                         resetForRead()
                     }
                 stream.writeFully(payload, WAIT)
-                val end =
-                    withTimeout(WAIT) { client.connection.state.filterIsInstance<ConnectionPhase.Closed>().first() }.end
+                val closed =
+                    withTimeout(WAIT) {
+                        client.connection.state
+                            .filterIsInstance<ConnectionPhase.Closed>()
+                            .first()
+                    }
+                val end = closed.end
                 assertEquals<QuicConnectionEnd>(QuicConnectionEnd.Network.NoErrorRecorded, end, "the reset ended the client")
                 val sent = seen.sent.load()
                 assertTrue(sent.isNotEmpty(), "the second server sent the reset")

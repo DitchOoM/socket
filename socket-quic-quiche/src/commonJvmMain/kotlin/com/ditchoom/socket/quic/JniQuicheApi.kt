@@ -141,6 +141,11 @@ object JniQuicheApi : QuicheApi {
         keyLen: Int,
     ): Int = nConfigSetTicketKey(config.handle, keyAddr, keyLen)
 
+    override fun configSetStatelessResetToken(
+        config: QuicheConfig,
+        tokenAddr: Long,
+    ) = nConfigSetStatelessResetToken(config.handle, tokenAddr)
+
     override fun configGrease(
         config: QuicheConfig,
         v: Boolean,
@@ -1043,6 +1048,11 @@ object JniQuicheApi : QuicheApi {
         keyAddr: Long,
         keyLen: Int,
     ): Int
+
+    @JvmStatic private external fun nConfigSetStatelessResetToken(
+        config: Long,
+        tokenAddr: Long,
+    )
 
     @JvmStatic private external fun nConfigGrease(
         config: Long,
