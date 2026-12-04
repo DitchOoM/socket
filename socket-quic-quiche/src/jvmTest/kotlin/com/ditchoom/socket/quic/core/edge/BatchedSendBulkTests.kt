@@ -112,7 +112,17 @@ class BatchedSendBulkTests {
                 n: Int,
                 runMode: Int,
             ): Long {
-                val result = real.udpSend(fd, family, runMode, base + from.toLong() * stride, stride, records + from.toLong() * NativeIo.SEND_RECORD, n, segments)
+                val result =
+                    real.udpSend(
+                        fd,
+                        family,
+                        runMode,
+                        base + from.toLong() * stride,
+                        stride,
+                        records + from.toLong() * NativeIo.SEND_RECORD,
+                        n,
+                        segments,
+                    )
                 taken.addAndGet((result and COUNT_MASK).toInt())
                 return result
             }

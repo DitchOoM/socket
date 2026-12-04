@@ -102,7 +102,9 @@ class BatchedSendMeasurement {
         }
 
         fun loopCpu(prefix: String): Long =
-            Thread.getAllStackTraces().keys
+            Thread
+                .getAllStackTraces()
+                .keys
                 .filter { it.name.startsWith(prefix) && !it.name.contains("handler") }
                 .sumOf { threads.getThreadCpuTime(it.id) }
         recordedBlocking {
@@ -123,7 +125,15 @@ class BatchedSendMeasurement {
                     uploaded.send(bytes)
                 }
             }) { server ->
-                val clients = modes.associateWith { connectCore(server.port, host = if (v6) "::1" else "127.0.0.1", loops = sets.getValue(it), options = options.copy(udpBatching = it)).connection.public() }
+                val clients =
+                    modes.associateWith {
+                        connectCore(
+                            server.port,
+                            host = if (v6) "::1" else "127.0.0.1",
+                            loops = sets.getValue(it),
+                            options = options.copy(udpBatching = it),
+                        ).connection.public()
+                    }
                 val cells =
                     modes.map { mode ->
                         Cell(
@@ -139,7 +149,13 @@ class BatchedSendMeasurement {
                             sender = { loopCpu(LoopSet.THREAD_PREFIX) },
                         )
                     }
-                say("[batch] ${testNetStack.javaClass.simpleName} ${real.shim.binding} on ${System.getProperty("os.name")} ${System.getProperty("os.version")}, ${Runtime.getRuntime().availableProcessors()} cpus; $mib MiB per cell, $rounds rounds, first $warmUp dropped")
+                say(
+                    "[batch] ${testNetStack.javaClass.simpleName} ${real.shim.binding} on ${System.getProperty(
+                        "os.name",
+                    )} ${System.getProperty(
+                        "os.version",
+                    )}, ${Runtime.getRuntime().availableProcessors()} cpus; $mib MiB per cell, $rounds rounds, first $warmUp dropped",
+                )
                 for (round in 0 until rounds) {
                     val order = if (round % 2 == 0) cells else cells.reversed()
                     for (cell in order) {
@@ -161,14 +177,15 @@ class BatchedSendMeasurement {
                 }
                 for (cell in cells) {
                     say(
-                        "[batch] %-36s MiB/s %s | process CPU ms/MiB %s | client loops CPU ms/MiB %s | caller CPU ms/MiB %s | datagrams per qnet send call %s".format(
-                            cell.name,
-                            spread(cell.mibPerSecond),
-                            spread(cell.cpuPerMib),
-                            spread(cell.loopCpuPerMib),
-                            spread(cell.callerCpuPerMib),
-                            spread(cell.datagramsPerCall),
-                        ),
+                        "[batch] %-36s MiB/s %s | process CPU ms/MiB %s | client loops CPU ms/MiB %s | caller CPU ms/MiB %s | datagrams per qnet send call %s"
+                            .format(
+                                cell.name,
+                                spread(cell.mibPerSecond),
+                                spread(cell.cpuPerMib),
+                                spread(cell.loopCpuPerMib),
+                                spread(cell.callerCpuPerMib),
+                                spread(cell.datagramsPerCall),
+                            ),
                     )
                 }
                 File("build/batched-send").mkdirs()
