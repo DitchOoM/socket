@@ -1,0 +1,193 @@
+package com.ditchoom.http
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.managed
+import com.ditchoom.sansio.End
+import com.ditchoom.sansio.EndDetail
+import com.ditchoom.sansio.FailureKind
+import com.ditchoom.sansio.FieldIndexOutOfRange
+import com.ditchoom.sansio.FieldName
+import com.ditchoom.sansio.Limits
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
+
+class HttpCoreTest {
+    private val factory = BufferFactory.managed()
+
+    private fun buf(text: String): ReadBuffer {
+        val b = factory.allocate(text.length + 2)
+        b.writeByte('#'.code.toByte())
+        b.writeByte('#'.code.toByte())
+        for (c in text) b.writeByte(c.code.toByte())
+        b.resetForRead()
+        b.position(2)
+        return b
+    }
+
+    @Test
+    fun tcharIsExactlyRfc9110sSet() {
+        val reference = "!#$%&'*+-.^_`|~0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ".map { it.code }.toSet()
+        for (octet in 0..255) assertEquals(octet in reference, Syntax.isTchar(octet), "octet $octet")
+        for (octet in 0..255) {
+            val value = octet == 0x09 || (octet in 0x20..0xFF && octet != 0x7F)
+            assertEquals(value, Syntax.isFieldValueOctet(octet), "value octet $octet")
+        }
+    }
+
+    @Test
+    fun everyWellKnownNameIsFoundInAnyCaseAndIsTheSameInstance() {
+        for (id in 0 until FieldNames.count) {
+            val name = FieldNames.byId(id)
+            val mixed = name.text.mapIndexed { i, c -> if (i % 2 == 0) c.uppercaseChar() else c }.joinToString("")
+            val b = buf(mixed)
+            assertEquals(id, FieldNames.idOf(b, b.position(), b.limit()), mixed)
+            assertSame(name.text, FieldNames.of(mixed).text)
+        }
+        val unknown = buf("x-hosts")
+        assertEquals(-1, FieldNames.idOf(unknown, unknown.position(), unknown.limit()))
+        assertEquals(FieldName("x-custom"), FieldNames.of("X-Custom"))
+        assertFailsWith<InvalidSyntax> { FieldNames.of("a b") }
+    }
+
+    @Test
+    fun methodsCarryRfc9110sSafetyAndIdempotence() {
+        val safe = listOf(Method.Get, Method.Head, Method.Options, Method.Trace)
+        val idempotent = safe + listOf(Method.Put, Method.Delete)
+        for (m in Method.Registered) {
+            assertEquals(m in safe, m.isSafe, "$m safe")
+            assertEquals(m in idempotent, m.isIdempotent, "$m idempotent")
+        }
+        assertEquals(Method.Get, Method("GET"))
+        assertTrue(Method("get") != Method.Get, "methods are case-sensitive")
+        assertEquals(SyntaxKind.Method, assertFailsWith<InvalidSyntax> { Method("GE T") }.kind)
+        assertFailsWith<InvalidSyntax> { Method("") }
+    }
+
+    @Test
+    fun statusCodesAreThreeDigitsWithAClass() {
+        assertEquals(StatusClass.Informational, Status(100).statusClass)
+        assertEquals(StatusClass.ServerError, Status(599).statusClass)
+        assertEquals(StatusClass.ClientError, Status.RequestHeaderFieldsTooLarge.statusClass)
+        assertEquals("Request Header Fields Too Large", Status(431).reasonPhrase)
+        assertEquals("", Status(299).reasonPhrase)
+        assertTrue(Status.NoContent.forbidsContent && Status.NotModified.forbidsContent && Status.Continue.forbidsContent)
+        assertTrue(!Status.Ok.forbidsContent)
+        assertEquals(99, assertFailsWith<StatusOutOfRange> { Status(99) }.code)
+        assertFailsWith<StatusOutOfRange> { Status(600) }
+    }
+
+    @Test
+    fun versionsAreTwoDigits() {
+        assertEquals(HttpVersion.Http11, HttpVersion.of(1, 1))
+        assertEquals("HTTP/1.0", HttpVersion.Http10.toString())
+        assertEquals("HTTP/2", HttpVersion.Http2.toString())
+        assertFailsWith<VersionOutOfRange> { HttpVersion.of(10, 0) }
+    }
+
+    private fun elements(text: String): String {
+        val b = buf(text)
+        val out = mutableListOf<String>()
+        val scan = forEachListElement(b, b.position(), b.limit()) { s, e -> out += latin1Of(b, s, e) }
+        return "$scan $out"
+    }
+
+    @Test
+    fun listsFollowRfc9110Section561() {
+        assertEquals("Scan.Complete [foo, bar]", elements("foo,bar"))
+        assertEquals("Scan.Complete [foo, bar]", elements("foo ,bar,"))
+        assertEquals("Scan.Complete [foo, bar, charlie]", elements("foo , ,bar,charlie"))
+        assertEquals("Scan.Complete []", elements(" , , "))
+        assertEquals("Scan.Complete [\"a, b\", c]", elements("\"a, b\" , c"))
+        assertEquals("Scan.Complete [\"a\\\"b,\" x]", elements("\"a\\\"b,\" x"))
+        assertEquals("Scan.Malformed []", elements("\"open"))
+        assertEquals("Scan.Malformed [a]", elements("a, b\u0001"))
+        val q = buf("\"a\\\"b\"")
+        assertEquals("a\"b", unquote(q, q.position(), quotedStringEnd(q, q.position(), q.limit())))
+    }
+
+    private fun length(text: String): String {
+        val b = buf(text)
+        return ContentLength.read(b, b.position(), b.limit()).fold({ "$it" }, { "invalid" })
+    }
+
+    @Test
+    fun contentLengthIsOneDecimalCount() {
+        assertEquals("0", length("0"))
+        assertEquals("42", length("42"))
+        assertEquals("42", length("0042"))
+        assertEquals("42", length("42, 42,42"))
+        assertEquals("9223372036854775807", length("9223372036854775807"))
+        for (bad in listOf("", " ", "-1", "+1", "1.0", "0x10", "1 2", "42, 43", "42,", "9223372036854775808", "\"4\"")) {
+            assertEquals(if (bad == "42,") "42" else "invalid", length(bad), "'$bad'")
+        }
+    }
+
+    @Test
+    fun aFieldListValidatesAndOwnsItsValues() {
+        val list = FieldList(factory)
+        repeat(200) { list.add(FieldNames.of("x-n$it"), "v".repeat(it % 7 + 1) + it) }
+        val bytes = buf("binÿary")
+        list.addBinary(FieldNames.ETag, bytes)
+        bytes.position(bytes.limit())
+        assertEquals(201, list.size)
+        for (i in 0 until 200) assertEquals("v".repeat(i % 7 + 1) + i, list.valueText(i))
+        assertEquals("binÿary", list.valueText(200))
+        assertEquals(1, list.count(FieldNames.of("X-N7")))
+        assertEquals(7, list.first(FieldNames.of("x-n7"), { it }, { -1 }))
+        assertEquals(-1, list.first(FieldNames.Host, { it }, { -1 }))
+        assertFailsWith<FieldIndexOutOfRange> { list.value(201) }
+        assertEquals(SyntaxKind.FieldValue, assertFailsWith<InvalidSyntax> { list.add(FieldNames.Host, "é") }.kind)
+        assertFailsWith<InvalidSyntax> { list.add(FieldNames.Host, "a\tb ") }
+        assertFailsWith<InvalidSyntax> { list.addBinary(FieldNames.Host, buf("a\u0000")) }
+        list.add(FieldNames.Accept, "")
+        assertEquals("", list.valueText(201))
+    }
+
+    @Test
+    fun targetFormsDependOnTheMethod() {
+        assertEquals(TargetForm.Origin, TargetForm.of(Method.Get, RequestTarget("/a?b=c%20d")))
+        assertEquals(TargetForm.Absolute, TargetForm.of(Method.Get, RequestTarget("https://h:8443/x")))
+        assertEquals(TargetForm.Authority, TargetForm.of(Method.Connect, RequestTarget("h.example:443")))
+        assertEquals(TargetForm.Authority, TargetForm.of(Method.Connect, RequestTarget("[2001:db8::1]:443")))
+        assertEquals(TargetForm.Asterisk, TargetForm.of(Method.Options, RequestTarget.Asterisk))
+        for ((method, target) in listOf(
+            Method.Get to "*",
+            Method.Connect to "/x",
+            Method.Connect to "h",
+            Method.Connect to "u@h:1",
+            Method.Get to "1h:x",
+            Method.Get to "h:",
+        )) {
+            assertFailsWith<InvalidSyntax>("$method $target") { TargetForm.of(method, RequestTarget(target)) }
+        }
+    }
+
+    @Test
+    fun headLimitsNarrowToTheSessionsMessageBound() {
+        assertEquals(64 shl 10, HeadLimits.Default.maxHeadBytes)
+        assertEquals(1000, HeadLimits.Default.within(Limits.Default.withMaxMessageBytes(1000)).maxHeadBytes)
+        assertSame(HeadLimits.Default, HeadLimits.Default.within(Limits.Default))
+    }
+
+    @Test
+    fun failuresLandInSansIosThreeGroups() {
+        val ended = HttpFailure.Gone.Ended(End.Failed.Link.Lost(EndDetail.None))
+        assertIs<com.ditchoom.sansio.Gone>(ended)
+        assertIs<com.ditchoom.sansio.NotNow>(HttpFailure.NotNow.NotProcessed)
+        assertIs<com.ditchoom.sansio.NeverThis>(HttpFailure.NeverThis.Unsupported(HttpVersion.Http10))
+        assertEquals(FailureKind.Ended, ended.kind)
+        assertEquals(FailureKind.NotProcessed, HttpFailure.NotNow.NotProcessed.kind)
+    }
+
+    @Test
+    fun contentCodingsAreTokensComparedWithoutCase() {
+        assertSame(ContentCoding.Gzip.token, ContentCoding.of("GZip").token)
+        assertEquals("x-custom", ContentCoding.of("X-Custom").token)
+        assertFailsWith<InvalidSyntax> { ContentCoding.of("g zip") }
+    }
+}

@@ -1,0 +1,230 @@
+package com.ditchoom.http.h1
+
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.http.ExperimentalHttpApi
+import com.ditchoom.http.FieldNames
+import com.ditchoom.http.HttpVersion
+import com.ditchoom.http.InvalidSyntax
+import com.ditchoom.http.RequestHead
+import com.ditchoom.http.ResponseHead
+import com.ditchoom.http.Syntax
+import com.ditchoom.http.SyntaxKind
+import com.ditchoom.http.count
+import com.ditchoom.sansio.Fields
+import com.ditchoom.sansio.Put
+
+/**
+ * Writes HTTP/1.1 heads and the chunked coding's framing. Each write is whole or nothing: [Put.Full] when [WriteBuffer]
+ * has less room than the [size] the unit needs, and nothing was written. A head that would frame its body two ways, or
+ * that a parser of this library would refuse, is refused here with a typed exception before a byte is written: this
+ * side never sends what it would reject.
+ */
+@ExperimentalHttpApi
+public object H1Writer {
+    /** The bytes [head] takes on the wire. */
+    public fun size(head: RequestHead): Int =
+        head.method.token.length + 1 + head.target.text.length + 1 + VERSION_BYTES + 2 + fieldsSize(head.fields) + 2
+
+    /** The bytes [head] takes on the wire. */
+    public fun size(head: ResponseHead): Int = VERSION_BYTES + 1 + 3 + 1 + head.status.reasonPhrase.length + 2 + fieldsSize(head.fields) + 2
+
+    /**
+     * Writes [head]: request line, field lines, empty line.
+     *
+     * @throws NotHttp1 when [head]'s version is not 1.x.
+     * @throws FramingConflict when its fields hold both Content-Length and Transfer-Encoding.
+     * @throws HostRequired when an HTTP/1.1 request has no Host, or more than one.
+     * @throws InvalidSyntax when a field name or value breaks RFC 9110 §5.
+     */
+    public fun write(
+        head: RequestHead,
+        out: WriteBuffer,
+    ): Put {
+        checkVersion(head.version)
+        checkFields(head.fields)
+        val hosts = head.fields.count(FieldNames.Host)
+        if (hosts > 1 || (hosts == 0 && head.version.minor >= 1)) throw HostRequired(hosts)
+        val size = size(head)
+        if (out.remaining() < size) return Put.Full
+        ascii(out, head.method.token)
+        out.writeByte(SP)
+        ascii(out, head.target.text)
+        out.writeByte(SP)
+        version(out, head.version)
+        crlf(out)
+        fieldLines(out, head.fields)
+        crlf(out)
+        return Put.Taken
+    }
+
+    /**
+     * Writes [head]: status line with the status's registered reason phrase, field lines, empty line.
+     *
+     * @throws NotHttp1 when [head]'s version is not 1.x.
+     * @throws FramingConflict when its fields hold both Content-Length and Transfer-Encoding.
+     * @throws InvalidSyntax when a field name or value breaks RFC 9110 §5.
+     */
+    public fun write(
+        head: ResponseHead,
+        out: WriteBuffer,
+    ): Put {
+        checkVersion(head.version)
+        checkFields(head.fields)
+        if (out.remaining() < size(head)) return Put.Full
+        version(out, head.version)
+        out.writeByte(SP)
+        val code = head.status.code
+        out.writeByte(('0'.code + code / 100).toByte())
+        out.writeByte(('0'.code + code / 10 % 10).toByte())
+        out.writeByte(('0'.code + code % 10).toByte())
+        out.writeByte(SP) // RFC 9112 §4: sent even when the reason phrase is empty
+        ascii(out, head.status.reasonPhrase)
+        crlf(out)
+        fieldLines(out, head.fields)
+        crlf(out)
+        return Put.Taken
+    }
+
+    /** The bytes the line before a chunk of [size] bytes takes. */
+    public fun chunkSizeLineSize(size: Long): Int = hexDigits(size) + 2
+
+    /**
+     * Writes the line before a chunk of [size] content bytes (`<hex> CRLF`). The content follows, then [writeChunkEnd].
+     *
+     * @throws LengthOutOfRange when [size] is not at least one (the last chunk is [writeLastChunk]).
+     */
+    public fun writeChunkSizeLine(
+        size: Long,
+        out: WriteBuffer,
+    ): Put {
+        if (size < 1) throw LengthOutOfRange(size)
+        val digits = hexDigits(size)
+        if (out.remaining() < digits + 2) return Put.Full
+        for (k in digits - 1 downTo 0) out.writeByte(HEX[((size ushr (4 * k)) and 0xF).toInt()].code.toByte())
+        crlf(out)
+        return Put.Taken
+    }
+
+    /** Writes the CRLF that closes a chunk's content. */
+    public fun writeChunkEnd(out: WriteBuffer): Put {
+        if (out.remaining() < 2) return Put.Full
+        crlf(out)
+        return Put.Taken
+    }
+
+    /** The bytes the last chunk with [trailers] takes. */
+    public fun lastChunkSize(trailers: Fields): Int = 3 + fieldsSize(trailers) + 2
+
+    /**
+     * Writes the last chunk, the trailer section and the empty line that ends the body.
+     *
+     * @throws InvalidSyntax when a trailer name or value breaks RFC 9110 §5.
+     */
+    public fun writeLastChunk(
+        trailers: Fields,
+        out: WriteBuffer,
+    ): Put {
+        checkNames(trailers)
+        if (out.remaining() < lastChunkSize(trailers)) return Put.Full
+        out.writeByte('0'.code.toByte())
+        crlf(out)
+        fieldLines(out, trailers)
+        crlf(out)
+        return Put.Taken
+    }
+
+    private const val SP: Byte = 0x20
+    private const val VERSION_BYTES = 8
+    private const val HEX = "0123456789abcdef"
+
+    private fun hexDigits(size: Long): Int = maxOf(1, (64 - size.countLeadingZeroBits() + 3) / 4)
+
+    private fun fieldsSize(fields: Fields): Int {
+        var total = 0
+        for (i in 0 until fields.size) total += fields.name(i).text.length + 2 + fields.value(i).remaining() + 2
+        return total
+    }
+
+    private fun checkVersion(version: HttpVersion) {
+        if (version.major != 1) throw NotHttp1(version)
+    }
+
+    private fun checkFields(fields: Fields) {
+        checkNames(fields)
+        if (fields.count(FieldNames.ContentLength) > 0 && fields.count(FieldNames.TransferEncoding) > 0) throw FramingConflict()
+    }
+
+    private fun checkNames(fields: Fields) {
+        for (i in 0 until fields.size) {
+            val name = fields.name(i).text
+            if (!Syntax.isToken(name)) throw InvalidSyntax(SyntaxKind.FieldName, maxOf(0, name.indexOfFirst { !Syntax.isTchar(it.code) }))
+            val value = fields.value(i)
+            val from = value.position()
+            val to = value.limit()
+            for (k in from until to) {
+                val c = value[k].toInt() and 0xFF
+                val edge = (k == from || k == to - 1) && (c == 0x20 || c == 0x09)
+                if (!Syntax.isFieldValueOctet(c) || edge) throw InvalidSyntax(SyntaxKind.FieldValue, k - from)
+            }
+        }
+    }
+
+    private fun fieldLines(
+        out: WriteBuffer,
+        fields: Fields,
+    ) {
+        for (i in 0 until fields.size) {
+            ascii(out, fields.name(i).text)
+            out.writeByte(':'.code.toByte())
+            out.writeByte(SP)
+            val value: ReadBuffer = fields.value(i)
+            out.write(value.slice())
+            crlf(out)
+        }
+    }
+
+    private fun version(
+        out: WriteBuffer,
+        version: HttpVersion,
+    ) {
+        ascii(out, "HTTP/")
+        out.writeByte(('0'.code + version.major).toByte())
+        out.writeByte('.'.code.toByte())
+        out.writeByte(('0'.code + version.minor).toByte())
+    }
+
+    private fun ascii(
+        out: WriteBuffer,
+        text: String,
+    ) {
+        for (c in text) out.writeByte(c.code.toByte())
+    }
+
+    private fun crlf(out: WriteBuffer) {
+        out.writeByte(0x0D)
+        out.writeByte(0x0A)
+    }
+}
+
+/** A head of [version] was given to the HTTP/1.1 writer. */
+@ExperimentalHttpApi
+public class NotHttp1(
+    public val version: HttpVersion,
+) : IllegalArgumentException() {
+    override fun toString(): String = "NotHttp1($version)"
+}
+
+/** A head with both Content-Length and Transfer-Encoding (RFC 9112 §6.2: a sender MUST NOT). */
+@ExperimentalHttpApi
+public class FramingConflict : IllegalArgumentException() {
+    override fun toString(): String = "FramingConflict"
+}
+
+/** An HTTP/1.1 request with [hosts] Host fields where it needs exactly one (RFC 9112 §3.2). */
+@ExperimentalHttpApi
+public class HostRequired(
+    public val hosts: Int,
+) : IllegalArgumentException() {
+    override fun toString(): String = "HostRequired(hosts=$hosts)"
+}
