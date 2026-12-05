@@ -179,6 +179,7 @@ jobs:
       # ⚠️ These two were restore-ONLY, on the stated assumption that build-linux.yaml's `natives`
       # job writes them ("read the entry build-linux's `natives` job writes, add no bytes of our
       # own"). That writer has never once written them. Its save steps are gated
+      # NOTE:Note: merged.yaml now runs on `push` to main (was pull_request_target); the denial quoted here was measured under the old trigger and is unmeasured under `push`.
       # `github.ref == 'refs/heads/main'`, which on a `pull_request` run (review.yaml) is false, so
       # the only caller that reaches them is merged.yaml — and there the cache service refuses the
       # `pull_request_target` token outright:
@@ -301,6 +302,7 @@ jobs:
 
       # ⚠️ THE SINGLE WRITER of the .deb cache — `save: true` appears here and nowhere else.
       #
+      # NOTE:Update 2026-12: merged.yaml now runs on `push` to main (ref refs/heads/main, writable), not `pull_request_target`; the 'cannot write' claim below describes the old trigger. Behaviour unchanged; follow-up: measure whether a release-run save works.
       # This job is the only one that qualifies. Cache scope follows the ref, so a PR run writes
       # into `refs/pull/N/merge` where no other PR can read it (#352), and merged.yaml runs on
       # `pull_request_target`, which cannot write caches at all (#351). This workflow runs on a
@@ -500,6 +502,7 @@ jobs:
 
       # The single writer of `konan-macos-*` and `gradle-macos-kn-*`, the two entries every Apple
       # Kotlin/Native job restores. Both used to be "written on main" by build-apple jobs that never
+      # NOTE:Update 2026-12: merged.yaml now runs on `push` to main, not `pull_request_target`; the denial below was measured under the old trigger, unmeasured since.
       # could: `natives` never compiles K/N (its Konan save always ended "Path Validation Error"), and
       # the K/N shard runs on main only from merged.yaml as `pull_request_target`, whose saves are
       # denied ("cache write denied: token has no writable scope", job 108256043120). This scheduled
