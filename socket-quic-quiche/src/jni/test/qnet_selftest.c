@@ -590,6 +590,40 @@ static int gro_release_policy(void) {
     return exercised;
 }
 
+/* The release policy on its own, independent of how this host's kernel coalesces: a message over QN_GRO_RELEASE_ABOVE,
+ * placed in a scratch the way a read leaves it, gives its pages back once its datagrams are copied out, and those
+ * datagrams arrive whole and in order. */
+static void gro_release_deterministic(void) {
+    size_t bytes = QN_GRO_HEADER_BYTES + QN_GRO_MESSAGE_BYTES;
+    uint8_t *scratch = mmap(NULL, bytes, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    CHECK(scratch != MAP_FAILED, "mmap a scratch");
+    if (scratch == MAP_FAILED) return;
+    struct qn_gro_state *st = (struct qn_gro_state *)scratch;
+    uint8_t *message = scratch + QN_GRO_HEADER_BYTES;
+    int32_t segment = 1200, length = QN_GRO_RELEASE_ABOVE + 7 * segment;
+    for (int32_t i = 0; i < length; i++) message[i] = (uint8_t)(i / segment + 1);
+    st->first = 0;
+    st->count = 1;
+    st->length[0] = length;
+    st->segment[0] = segment;
+    st->truncated[0] = 0;
+    int32_t want = qn_gro_count(length, segment);
+    CHECK(want <= 64, "the message splits into %d datagrams, more than the records", want);
+    for (int i = 0; i < 64; i++) {
+        int64_t a = (int64_t)(uintptr_t)recv_bufs[i];
+        memcpy(recv_records + i * QN_RECV_RECORD, &a, 8);
+    }
+    CHECK(resident_pages((int64_t)(uintptr_t)message, QN_GRO_MESSAGE_BYTES) > 0, "the message's pages were written");
+    int32_t filled = qn_gro_deliver(st, message, recv_records, 0, 64, 2048);
+    CHECK(filled == want, "delivered %d of %d datagrams", filled, want);
+    CHECK(st->count == 0, "%d messages left waiting", st->count);
+    for (int32_t d = 0; d < filled; d++)
+        CHECK(recv_bufs[d][0] == (uint8_t)(d + 1), "datagram %d starts with %d", d, recv_bufs[d][0]);
+    int64_t resident = resident_pages((int64_t)(uintptr_t)message, QN_GRO_MESSAGE_BYTES);
+    CHECK(resident == 0, "a delivered %d-byte message kept %lld pages", length, (long long)resident);
+    munmap(scratch, bytes);
+}
+
 /* The receive scratch costs what the kernel writes into it: a page or so per lone datagram's buffer, not its 4 MiB. */
 static void gro_resident(void) {
     int server = open_gro_server(4, 1);
@@ -621,10 +655,13 @@ static void gro_resident(void) {
     CHECK(a >= 0 && a <= 4, "open touched %lld scratch pages", (long long)a);
     CHECK(b > 0 && b <= total / 8, "10016 lone datagrams left %lld of %lld scratch pages resident", (long long)b,
           (long long)total);
+    /* The release itself is proven by gro_release_deterministic; whether this kernel ever coalesces past the bound
+     * depends on its GRO timing, so here it is reported, not required. */
     int exercised = 0;
     for (int attempt = 0; attempt < 8 && !exercised; attempt++) exercised = gro_release_policy();
-    CHECK(exercised, "no 32-datagram segmented send in 8 arrived as a message over %d bytes: the kernel split every one "
-                     "below the release bound, so the release path was never exercised", QN_GRO_RELEASE_ABOVE);
+    if (!exercised)
+        printf("info: no 32-datagram segmented send in 8 arrived as a message over %d bytes on this host; the release is "
+               "covered by gro_release_deterministic\n", QN_GRO_RELEASE_ABOVE);
     (void)got;
     qn_close(client);
     qn_close(server);
@@ -1108,7 +1145,10 @@ int main(void) {
             gro_mixed(family);
             gro_lone_syscalls(family);
 #ifdef __linux__
-            if (family == 4) gro_resident();
+            if (family == 4) {
+                gro_release_deterministic();
+                gro_resident();
+            }
 #endif
         }
     }
