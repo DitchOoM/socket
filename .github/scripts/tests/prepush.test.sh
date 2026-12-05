@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 #
 # Tests for scripts/prepush.sh's failed-test listing: JUnit XML newer than the lane's start marker,
-# gtest-style K/N "[  FAILED  ]" lines, and nothing from result files older than the marker.
+# gtest-style K/N "[  FAILED  ]" lines, Android connected results, nothing from result files older than
+# the marker; and the tests-ran count that makes a zero-test lane fail.
 set -uo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -33,6 +34,20 @@ printf '%s\n' '[ RUN      ] b.Kn.ok' '[       OK ] b.Kn.ok (1 ms)' '[  FAILED  ]
 
 OUT=$(bash "$script" failed-tests "$tmp/wt" "$tmp/marker" "$tmp/lane.log")
 [ "$OUT" = "$(printf '%s\n' a.New.errs a.New.fails b.Kn.broken)" ]; check "failures and errors from new XML and the kexe log, sorted" $?
+
+OUT=$(bash "$script" tests-ran "$tmp/wt" "$tmp/marker" "$tmp/lane.log")
+[ "$OUT" = 5 ]; check "tests ran = new testcases plus kexe per-test results, not the kexe summary line" $?
+
+android="$tmp/wt/app/build/outputs/androidTest-results/connected/debug"
+mkdir -p "$android"
+echo '<testsuites tests="0" failures="0" errors="0" skipped="0" time="0.000" />' > "$android/TEST-avd.xml"
+OUT=$(bash "$script" tests-ran "$tmp/wt/app" "$tmp/marker")
+[ "$OUT" = 0 ]; check "an Android result that reached no device counts zero tests" $?
+cat > "$android/TEST-avd.xml" <<'XML'
+<testsuites><testsuite name="c.Dev" tests="1"><testcase classname="c.Dev" name="bad"><failure message="x"/></testcase></testsuite></testsuites>
+XML
+OUT=$(bash "$script" failed-tests "$tmp/wt/app" "$tmp/marker")
+[ "$OUT" = c.Dev.bad ]; check "Android connected-test failures are listed" $?
 
 OUT=$(bash "$script" failed-tests "$tmp/wt" "$tmp/marker")
 ! grep -q stale <<<"$OUT"; check "a result file older than the lane's start is not this run's" $?

@@ -59,10 +59,34 @@ kill_tree() { # <pid>: TERM the whole tree, then KILL what is left
 
 # Failed tests in a lane: JUnit XML under <root> newer than <marker>, plus gtest-style
 # "[  FAILED  ] Class.method" lines of a K/N test.kexe in <log>. One name per line.
+result_files() { # <root> <marker>: this run's JUnit XML, NUL-separated (JVM, K/N and Android connected)
+  find "$1" \( -path '*/build/test-results/*' -o -path '*/build/outputs/androidTest-results/*' \) \
+    -name 'TEST-*.xml' -newer "$2" -print0 2>/dev/null
+}
+
+# tests-ran <root> <marker> [log]: how many tests this run executed — testcases in its result files plus
+# gtest-style results in a kexe log. A lane where this is 0 failed, whatever its exit status said:
+# AGP's test engine reports a module whose tests never reached the device as a pass with tests="0".
+tests_ran() {
+  local root="$1" marker="$2" log="${3:-}" xml kexe=0
+  xml=$(result_files "$root" "$marker" | xargs -0 python3 -c '
+import sys, xml.etree.ElementTree as ET
+n = 0
+for path in sys.argv[1:]:
+    try:
+        n += sum(1 for _ in ET.parse(path).getroot().iter("testcase"))
+    except ET.ParseError:
+        pass
+print(n)
+')
+  [ -z "$log" ] || kexe=$(grep -cE '^\[ +(OK|FAILED) +\] [^ ]+\.[^ ]+ \(' "$log" 2>/dev/null || true)
+  echo $(( ${xml:-0} + ${kexe:-0} ))
+}
+
 failed_tests() {
   local root="$1" marker="$2" log="${3:-}"
   {
-    find "$root" -path '*/build/test-results/*' -name 'TEST-*.xml' -newer "$marker" -print0 2>/dev/null |
+    result_files "$root" "$marker" |
       xargs -0 python3 -c '
 import sys, xml.etree.ElementTree as ET
 for path in sys.argv[1:]:
@@ -211,11 +235,15 @@ run_lanes() {
 }
 
 finish_lane() { # <root> <out> <lane> <pass|fail|stalled> <start epoch>
-  local root="$1" out="$2" lane="$3" status="$4" secs=$(( $(date +%s) - $5 )) failed=""
+  local root="$1" out="$2" lane="$3" status="$4" secs=$(( $(date +%s) - $5 )) failed="" ran
+  ran=$(tests_ran "$root/wt/$lane" "$out/$lane.start" "$out/$lane.log" || echo 0)
+  # Zero tests is its own failure, loud and first, never a pass or "no failed test recorded".
+  [ "$status" = stalled ] || [ "$ran" -gt 0 ] || status=fail
   if [ "$status" != pass ]; then
     failed=$(failed_tests "$root/wt/$lane" "$out/$lane.start" "$out/$lane.log" | head -15 | paste -sd, - || true)
     [ "$status" != stalled ] || failed="silent ${STALL_SECONDS}s after: $(grep -E '^TEST START|^\[ RUN' "$out/$lane.log" | tail -1 | cut -c1-200 || true) ${failed}"
     [ -n "$failed" ] || failed="no failed test recorded; $(grep -m1 -A2 -E '^\* What went wrong' "$out/$lane.log" | tail -1 | cut -c1-160 || true)"
+    [ "$ran" -gt 0 ] || failed="0 TESTS RAN: ${failed}"
     case "$lane" in mac-jni|mac-ffm) [ -n "$LOOPBACK_ALIAS_ENV" ] || failed="[127.0.0.2 not provisioned here: sudo ifconfig lo0 alias 127.0.0.2 up] $failed" ;; esac
     collect_lane "$root/wt/$lane" "$out" "$lane"
   fi
@@ -628,5 +656,6 @@ case "${1:-}" in
   mac-kn-lane) shift; mac_kn_lane "$@" ;;
   ios-sim-lane) shift; ios_sim_lane "$@" ;;
   failed-tests) shift; failed_tests "$@" ;;
+  tests-ran) shift; tests_ran "$@" ;;
   *) main "$@" ;;
 esac
