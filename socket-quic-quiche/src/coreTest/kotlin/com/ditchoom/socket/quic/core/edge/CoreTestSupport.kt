@@ -18,6 +18,7 @@ import com.ditchoom.socket.quic.QuicUnreadAtClose
 import com.ditchoom.socket.quic.RouteSource
 import com.ditchoom.socket.quic.ScopedReadResult
 import com.ditchoom.socket.quic.ServerCertificateRefusal
+import com.ditchoom.socket.quic.Tracing
 import com.ditchoom.socket.quic.UdpSocketChannelFactory
 import com.ditchoom.socket.quic.core.conn.ClientTokens
 import com.ditchoom.socket.quic.core.conn.FlightSize
@@ -27,6 +28,9 @@ import com.ditchoom.socket.quic.core.testing.platformQuicheApi
 import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.read
+import com.ditchoom.socket.quic.trace.QuicTraceCapture
+import com.ditchoom.socket.testkit.trace.TraceEvent
+import com.ditchoom.socket.testkit.trace.TraceSink
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineName
@@ -55,6 +59,24 @@ internal val coreTestOptions =
 
 /** [coreTestOptions] for a client whose server opens streams to it: a client refuses them by default. */
 internal val acceptingClientOptions = coreTestOptions.copy(incomingStreams = IncomingStreams.Accept())
+
+/**
+ * The client's own word that its connection ended, for a test that must act once a peer's close was received rather
+ * than after a delay: [tracing] records the connection onto a sink that completes [ended] at its Closed phase, which the
+ * connection publishes only after its end is set. One per connection.
+ */
+internal class EndSeen {
+    val ended = CompletableDeferred<Unit>()
+
+    val tracing: Tracing =
+        Tracing.Captured(
+            QuicTraceCapture(TraceSink { event -> if (event is TraceEvent.State && event.name == CLOSED) ended.complete(Unit) }),
+        )
+
+    private companion object {
+        val CLOSED = ConnectionPhase.Closed::class.qualifiedName
+    }
+}
 
 /** The prefix of the loop threads' names, as [coreConnect] starts them. */
 internal const val LOOP_THREAD = "quic-core-client"
