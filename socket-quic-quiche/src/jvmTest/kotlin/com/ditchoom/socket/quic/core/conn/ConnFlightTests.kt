@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic.core.conn
 
+import com.ditchoom.socket.loop.Nanos
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.core.observe.FlightKind
 import com.ditchoom.socket.quic.core.observe.GateState
@@ -10,7 +11,6 @@ import com.ditchoom.socket.quic.core.observe.OpPlace
 import com.ditchoom.socket.quic.core.observe.OpThread
 import com.ditchoom.socket.quic.core.testing.nativeBytes
 import com.ditchoom.socket.quic.core.time.MonotonicClock
-import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.trace.QuicTraceRecorder
 import com.ditchoom.socket.quic.trace.TraceCapture
 import com.ditchoom.socket.testkit.flight.recordedBlocking

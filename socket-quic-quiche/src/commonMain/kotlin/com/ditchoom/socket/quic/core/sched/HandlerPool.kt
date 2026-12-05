@@ -2,7 +2,9 @@
 
 package com.ditchoom.socket.quic.core.sched
 
+import com.ditchoom.socket.loop.WorkInbox
 import com.ditchoom.socket.quic.QuicSessionId
+import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.observe.Queue
 import com.ditchoom.socket.quic.core.time.LoopClock
 import com.ditchoom.socket.quic.core.time.MonotonicClock
@@ -44,7 +46,7 @@ internal class HandlerPool(
     private val life = AtomicReference<PoolLife>(PoolLife.Unstarted)
     private val started = AtomicReference<PoolThreads>(PoolThreads.NotStarted)
     private val workers = Array(workersOf(threads)) { PoolWorker(this) }
-    private val anywhere = WorkInbox<ReadyLink>()
+    private val anywhere = WorkInbox<ReadyLink, ConnEnd>()
     private val feeds = AtomicReference(emptyArray<LoopFeed>())
     private val parkedCount = AtomicInt(0)
     private val liveThreads = AtomicInt(0)
@@ -270,9 +272,7 @@ internal class HandlerPool(
     }
 
     /** With no pool thread to run it, a ready lane runs once on the default dispatcher, by a worker of its own. */
-    private fun rescue(lane: HandlerLane) {
-        Dispatchers.Default.dispatch(EmptyCoroutineContext, Runnable { PoolWorker(this).runLane(lane) })
-    }
+    private fun rescue(lane: HandlerLane) = Dispatchers.Default.dispatch(EmptyCoroutineContext, Runnable { PoolWorker(this).runLane(lane) })
 
     /** The feed [outbox]'s loop gives this pool its lanes through, made on first use. */
     private fun feedOf(outbox: HandlerOutbox): LoopFeed {

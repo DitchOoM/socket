@@ -2,6 +2,7 @@ package com.ditchoom.socket.quic.core.conn
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
+import com.ditchoom.socket.loop.Nanos
 import com.ditchoom.socket.quic.LeafCert
 import com.ditchoom.socket.quic.PtoCeiling
 import com.ditchoom.socket.quic.QuicResumptionOutcome
@@ -11,7 +12,6 @@ import com.ditchoom.socket.quic.core.life.QuicheConnRef
 import com.ditchoom.socket.quic.core.life.RttSample
 import com.ditchoom.socket.quic.core.observe.Confined
 import com.ditchoom.socket.quic.core.path.PathRead
-import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.core.time.WakeSink
 import com.ditchoom.socket.quic.core.udp.NativeBytes
 import kotlin.time.Duration.Companion.nanoseconds

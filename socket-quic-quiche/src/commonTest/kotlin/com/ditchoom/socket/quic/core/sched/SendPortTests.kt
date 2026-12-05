@@ -1,6 +1,8 @@
 package com.ditchoom.socket.quic.core.sched
 
-import com.ditchoom.socket.quic.NextDue
+import com.ditchoom.socket.loop.Nanos
+import com.ditchoom.socket.loop.NextDue
+import com.ditchoom.socket.loop.SleepPlan
 import com.ditchoom.socket.quic.core.observe.CallerCounts
 import com.ditchoom.socket.quic.core.observe.FlightKind
 import com.ditchoom.socket.quic.core.observe.FlightRing
@@ -15,7 +17,6 @@ import com.ditchoom.socket.quic.core.testing.RecordingWork
 import com.ditchoom.socket.quic.core.testing.VirtualClock
 import com.ditchoom.socket.quic.core.testing.batchWith
 import com.ditchoom.socket.quic.core.testing.nativeBytes
-import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.core.udp.SendBatch
 import com.ditchoom.socket.quic.core.udp.SendBatchResult
 import com.ditchoom.socket.quic.core.udp.SocketErrors
@@ -31,7 +32,7 @@ import kotlin.test.assertSame
 /** [SendPort] classifies every refusal the way design section 8.3 says, on every path, against a scripted io. */
 class SendPortTests {
     private val io = FakeIo()
-    private val port = LoopPort(FakePoller())
+    private val port = loopPort(FakePoller())
     private val died = RecordingWork()
     private val loopCounts = LoopCounts()
     private val callerCounts = CallerCounts()

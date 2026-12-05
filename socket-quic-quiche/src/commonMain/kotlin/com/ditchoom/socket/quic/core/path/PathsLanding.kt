@@ -2,10 +2,10 @@
 
 package com.ditchoom.socket.quic.core.path
 
+import com.ditchoom.socket.loop.Nanos
 import com.ditchoom.socket.quic.MigrateOutcome
 import com.ditchoom.socket.quic.core.life.QuicheConnRef
 import com.ditchoom.socket.quic.core.observe.Confined
-import com.ditchoom.socket.quic.core.time.Nanos
 
 /** What the loop losing a second socket did to a client's move. */
 internal enum class SecondLoss {

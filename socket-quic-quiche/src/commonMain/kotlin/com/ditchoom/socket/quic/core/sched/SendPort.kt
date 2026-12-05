@@ -1,10 +1,12 @@
 package com.ditchoom.socket.quic.core.sched
 
+import com.ditchoom.socket.loop.LoopPort
+import com.ditchoom.socket.loop.Nanos
+import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.observe.CallerCounts
 import com.ditchoom.socket.quic.core.observe.FlightRing
 import com.ditchoom.socket.quic.core.observe.GateState
 import com.ditchoom.socket.quic.core.observe.LoopCounts
-import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
 import com.ditchoom.socket.quic.core.udp.SendBatch
 import com.ditchoom.socket.quic.core.udp.SendBatchResult
@@ -32,7 +34,7 @@ import com.ditchoom.socket.quic.core.udp.UdpError
  */
 internal class SendPort(
     private val io: DatagramBatchIo,
-    private val port: LoopPort,
+    private val port: LoopPort<LoopWork, ConnEnd>,
     private val lanes: CallerLanes,
     private val died: LoopWork,
     private val loopCounts: LoopCounts,

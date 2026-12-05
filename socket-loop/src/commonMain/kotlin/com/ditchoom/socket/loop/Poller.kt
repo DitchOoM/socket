@@ -1,10 +1,8 @@
-package com.ditchoom.socket.quic.core.ready
-
-import com.ditchoom.socket.quic.NextDue
-import com.ditchoom.socket.quic.core.time.Nanos
+package com.ditchoom.socket.loop
 
 /** The loop's one blocking call and readiness, one implementation per [NetStack] variant. */
-internal interface Poller {
+@InternalSocketLoopApi
+interface Poller {
     /** Watches [socket] for readability and reports it as [token]. */
     fun add(
         socket: SocketRef,

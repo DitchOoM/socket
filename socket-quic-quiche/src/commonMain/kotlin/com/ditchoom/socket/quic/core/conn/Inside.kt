@@ -1,10 +1,12 @@
 package com.ditchoom.socket.quic.core.conn
 
-import com.ditchoom.socket.quic.DeadlineFired
+import com.ditchoom.socket.loop.DeadlineFired
+import com.ditchoom.socket.loop.LoopPort
+import com.ditchoom.socket.loop.Nanos
+import com.ditchoom.socket.loop.Rearmable
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicStatsRead
-import com.ditchoom.socket.quic.Rearmable
 import com.ditchoom.socket.quic.ServerCertificateRefusal
 import com.ditchoom.socket.quic.core.life.CloseChoice
 import com.ditchoom.socket.quic.core.life.ConnEnd
@@ -18,10 +20,9 @@ import com.ditchoom.socket.quic.core.path.SecondHeld
 import com.ditchoom.socket.quic.core.path.SecondLoss
 import com.ditchoom.socket.quic.core.path.Served
 import com.ditchoom.socket.quic.core.path.Want
-import com.ditchoom.socket.quic.core.sched.LoopPort
+import com.ditchoom.socket.quic.core.sched.LoopWork
 import com.ditchoom.socket.quic.core.stream.StreamTable
 import com.ditchoom.socket.quic.core.time.LoopClock
-import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.core.udp.NativeBytes
 import com.ditchoom.socket.quic.core.udp.SocketTicket
 import com.ditchoom.socket.quic.tlsAlert
@@ -31,7 +32,7 @@ import com.ditchoom.socket.testkit.trace.TraceSink
 internal class Inside(
     private val c: ConnParts,
     private val clock: LoopClock,
-    private val port: LoopPort,
+    private val port: LoopPort<LoopWork, ConnEnd>,
     private val turn: Turn,
 ) {
     val streams: StreamTable = c.streams

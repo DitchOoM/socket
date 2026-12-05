@@ -1,13 +1,13 @@
 package com.ditchoom.socket.quic.core.conn
 
+import com.ditchoom.socket.loop.Nanos
+import com.ditchoom.socket.loop.Span
+import com.ditchoom.socket.loop.since
 import com.ditchoom.socket.quic.LinkClass
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.core.life.CloseChoice
 import com.ditchoom.socket.quic.core.life.DrainUntil
-import com.ditchoom.socket.quic.core.time.Nanos
-import com.ditchoom.socket.quic.core.time.Span
 import com.ditchoom.socket.quic.core.time.WaitResolution
-import com.ditchoom.socket.quic.core.time.since
 import kotlin.jvm.JvmInline
 
 /** Whether a connection obeys the send times quiche's pacer gives each datagram. */

@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic.core.conn
 
+import com.ditchoom.socket.loop.Nanos
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.QuicheConn
 import com.ditchoom.socket.quic.StubQuicheApi
@@ -8,7 +9,6 @@ import com.ditchoom.socket.quic.core.observe.ConnCounts
 import com.ditchoom.socket.quic.core.testing.nativeBytes
 import com.ditchoom.socket.quic.core.testing.stubClientPaths
 import com.ditchoom.socket.quic.core.time.MonotonicClock
-import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.core.udp.BatchLimits
 import com.ditchoom.socket.quic.core.udp.SendBatch
 import com.ditchoom.socket.quic.trace.TraceCapture

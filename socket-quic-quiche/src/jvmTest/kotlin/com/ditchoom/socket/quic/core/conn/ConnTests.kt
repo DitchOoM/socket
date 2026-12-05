@@ -1,6 +1,6 @@
 package com.ditchoom.socket.quic.core.conn
 
-import com.ditchoom.socket.quic.NextDue
+import com.ditchoom.socket.loop.NextDue
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.StubQuicheApi
 import com.ditchoom.socket.quic.core.life.ConnEnd

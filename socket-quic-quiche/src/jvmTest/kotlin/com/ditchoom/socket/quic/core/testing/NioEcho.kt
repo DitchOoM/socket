@@ -1,5 +1,7 @@
 package com.ditchoom.socket.quic.core.testing
 
+import com.ditchoom.socket.loop.SelectorPoller
+import com.ditchoom.socket.loop.SocketRef
 import com.ditchoom.socket.quic.ReplySource
 import com.ditchoom.socket.quic.SendTarget
 import com.ditchoom.socket.quic.StubQuicheApi
@@ -11,8 +13,6 @@ import com.ditchoom.socket.quic.core.loop.Route
 import com.ditchoom.socket.quic.core.loop.startLoopThread
 import com.ditchoom.socket.quic.core.observe.ConnCounts
 import com.ditchoom.socket.quic.core.pool.FixedPool
-import com.ditchoom.socket.quic.core.ready.SelectorPoller
-import com.ditchoom.socket.quic.core.ready.SocketRef
 import com.ditchoom.socket.quic.core.ready.SocketRefs
 import com.ditchoom.socket.quic.core.ready.jdkStackOfThisRuntime
 import com.ditchoom.socket.quic.core.sched.CallerLanes

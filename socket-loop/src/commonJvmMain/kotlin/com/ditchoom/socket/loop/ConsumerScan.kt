@@ -1,11 +1,12 @@
-package com.ditchoom.socket.quic.core.ready
+package com.ditchoom.socket.loop
 
 import java.nio.channels.SelectionKey
 import java.nio.channels.Selector
 import java.util.function.Consumer
 
 /** The JDK's `Selector.select(Consumer)` family: allocation-free, absent from Android before API 33. */
-internal class ConsumerScan(
+@InternalSocketLoopApi
+class ConsumerScan(
     private val selector: Selector,
     private val onReady: Consumer<SelectionKey>,
 ) {

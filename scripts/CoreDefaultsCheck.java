@@ -116,6 +116,23 @@ public class CoreDefaultsCheck {
                 }
             }
         }
+        // The owned loop the transports share (:socket-loop): the seven defaults as line rules, under both rule sets. The
+        // composition rules are the QUIC core's design (its pieces and wiring), so they stay on core/.
+        Path loopSrc = Path.of(root, "socket-loop", "src");
+        List<Path> loopFiles = new ArrayList<>();
+        try (Stream<Path> sets = Files.list(loopSrc)) {
+            for (Path set : sets.filter(p -> p.getFileName().toString().endsWith("Main")).toList()) {
+                Path loop = set.resolve("kotlin/com/ditchoom/socket/loop");
+                if (!Files.isDirectory(loop)) continue;
+                try (Stream<Path> walk = Files.walk(loop)) {
+                    walk.filter(p -> p.toString().endsWith(".kt")).sorted().forEach(loopFiles::add);
+                }
+            }
+        }
+        if (loopFiles.isEmpty()) {
+            System.err.println("CoreDefaultsCheck: no socket-loop source file found under " + loopSrc + "; refusing to pass an empty scan");
+            System.exit(1);
+        }
         if (files.isEmpty()) {
             System.err.println("CoreDefaultsCheck: no core source file found under " + src + "; refusing to pass an empty scan");
             System.exit(1);
@@ -159,6 +176,9 @@ public class CoreDefaultsCheck {
                 findings.addAll(check(src.relativize(file).toString(), piece, Files.readString(file)));
             }
         }
+        for (Path file : loopFiles) {
+            findings.addAll(check(Path.of(root).relativize(file).toString().replace('\\', '/'), "", Files.readString(file)));
+        }
         List<Path> sansIo = sansIoScope(Path.of(root));
         if (sansIo.isEmpty()) {
             System.err.println("CoreDefaultsCheck: no sans-io production source found under " + root + "; refusing to pass an empty scan");
@@ -175,7 +195,7 @@ public class CoreDefaultsCheck {
             perRule.forEach((rule, n) -> System.out.println("  rule " + rule + ": " + n));
         }
         System.out.println("CoreDefaultsCheck (" + (all ? "all" : "legacy") + " rules): " + files.size() + " files, "
-            + tests.size() + " QUIC test files, " + sansIo.size() + " sans-io files, "
+            + loopFiles.size() + " socket-loop files, " + tests.size() + " QUIC test files, " + sansIo.size() + " sans-io files, "
             + findings.size() + " violations");
         if (!findings.isEmpty()) System.exit(1);
     }
@@ -459,9 +479,7 @@ public class CoreDefaultsCheck {
         SEAMS.put("QuicheApi", "");
         SEAMS.put("LoopClock", "time");
         SEAMS.put("DatagramBatchIo", "udp");
-        SEAMS.put("Poller", "ready");
         SEAMS.put("SetupLaneProof", "ready");
-        SEAMS.put("InboxItem", "sched");
         SEAMS.put("LoopWork", "sched");
         SEAMS.put("ConnWork", "conn");
         SEAMS.put("Waiter", "stream");
@@ -500,7 +518,9 @@ public class CoreDefaultsCheck {
         // UdpBatching (:socket-quic).
         "Newest", "PublicCallsOnly", "WithoutSegments", "OneDatagramPerCall",
         // LowestOwnId, OwnIdRoom (OwnIdFacts.kt): quiche's own-id facts.
-        "Carrying", "NotCarrying", "Open", "Full");
+        "Carrying", "NotCarrying", "Open", "Full",
+        // SleepPlan, WakeCause, WriteInterest, SelectedKeys (:socket-loop): the shared loop's answers.
+        "Await", "Skip", "Readable", "Writable", "Woken", "Deadline", "None", "Wanted", "ByConsumer", "BySet");
 
     /** `when` over an open platform type (Throwable, IOException) may keep its `else`. */
     static final List<String> OPEN_WHEN_FILES = List.of("udp/*Errors.kt", "edge/Failures.kt", "life/Tiers.kt");
@@ -1239,6 +1259,12 @@ public class CoreDefaultsCheck {
     static final Set<String> UNPUBLISHED = Set.of("socket-quic-sim", "ios-probe", "benchmarks", "buildSrc", "test-harness");
 
     /**
+     * Published, but every public declaration is an opt-in internal API between the transports (`@InternalSocketLoopApi`),
+     * never a result an application compares: rule K's equality promise is not theirs to keep.
+     */
+    static final Set<String> TRANSPORT_INTERNAL = Set.of("socket-loop");
+
+    /**
      * Production sources that draw from a seeded generator by design, each with what its seed decides: the fault
      * schedule of :socket-testkit's test pipe (which datagrams a test's link drops, delays or reorders).
      */
@@ -1324,7 +1350,8 @@ public class CoreDefaultsCheck {
     /** Whether [path] (relative to the repository root, `/`-separated) is a Kotlin production source of a published module. */
     static boolean inDataScope(String path) {
         String[] parts = path.split("/");
-        if (UNPUBLISHED.contains(parts[0]) || SANS_IO_MODULES.contains(parts[0]) || !path.endsWith(".kt")) return false;
+        if (UNPUBLISHED.contains(parts[0]) || SANS_IO_MODULES.contains(parts[0]) || TRANSPORT_INTERNAL.contains(parts[0])
+            || !path.endsWith(".kt")) return false;
         int src = parts[0].equals("src") ? 0 : 1;
         if (parts.length < src + 3 || !parts[src].equals("src")) return false;
         return parts[src + 1].endsWith("Main");
@@ -1597,9 +1624,9 @@ public class CoreDefaultsCheck {
         planted("I", "conn/A.kt", "internal interface ConnEvents");
         planted("I", "conn/A.kt", "open class Base");
         planted("I", "conn/A.kt", "sealed interface S { fun f() }");
-        CASES.add(new Case("I", true, true, "ready/Poller.kt", "internal interface Poller", "conn/A.kt", "class A"));
+        CASES.add(new Case("I", true, true, "time/LoopClock.kt", "internal fun interface LoopClock", "conn/A.kt", "class A"));
         clean("I", "conn/A.kt", "sealed interface Pacing { data object Unpaced : Pacing }");
-        clean("I", "ready/Poller.kt", "internal interface Poller");
+        clean("I", "time/LoopClock.kt", "internal fun interface LoopClock");
         CASES.add(new Case("I", false, true, "seams/All.kt", seamsDeclared));
         // N nullable
         planted("N", "conn/A.kt", "fun f(): String? = x");

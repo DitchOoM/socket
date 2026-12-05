@@ -1,6 +1,6 @@
 @file:OptIn(ExperimentalAtomicApi::class)
 
-package com.ditchoom.socket.quic
+package com.ditchoom.socket.loop
 
 import kotlinx.coroutines.DisposableHandle
 import kotlinx.coroutines.Runnable
@@ -17,7 +17,8 @@ import kotlin.concurrent.atomics.incrementAndFetch
  * wait for. A primitive, so a pass allocates nothing; no deadline is ever due at [Long.MAX_VALUE].
  */
 @kotlin.jvm.JvmInline
-internal value class NextDue private constructor(
+@InternalSocketLoopApi
+value class NextDue private constructor(
     private val nanos: Long,
 ) {
     /** Calls [due] with the time the earliest deadline worth waking for falls due, a far disarmed one included; [none] when nothing is worth waiting for. */
@@ -41,7 +42,8 @@ internal value class NextDue private constructor(
  * What a deadline is: [DeadlineNode.Armed] is the node itself (the node being its own armed state is what lets a
  * bound cost one object and not a node plus a state wrapper), or one of these two. A node leaves armed once.
  */
-internal sealed interface NodeState {
+@InternalSocketLoopApi
+sealed interface NodeState {
     object Fired : NodeState
 
     object Disarmed : NodeState
@@ -53,7 +55,8 @@ internal sealed interface NodeState {
  * a volatile field it updates in place. Nothing public; [setInitial] is called once, from the node's
  * constructor, before the node is published.
  */
-internal expect abstract class StateCell() {
+@InternalSocketLoopApi
+expect abstract class StateCell() {
     protected fun setInitial(state: NodeState)
 
     protected fun loadState(): NodeState
@@ -73,7 +76,8 @@ internal expect abstract class StateCell() {
  * deadline would have fallen due; it never runs when the deadline fired. The two are exclusive because each
  * is behind the compare-and-set that takes the node out of the armed state.
  */
-internal abstract class DeadlineNode(
+@InternalSocketLoopApi
+abstract class DeadlineNode(
     private val queue: DeadlineQueue,
     val dueNanos: Long,
 ) : StateCell(),
@@ -150,7 +154,8 @@ private object NoAction : Runnable {
  * [compactMin] is the size from which disarmed nodes are swept out of the heap; a model-checking test
  * lowers it so a scenario of a few nodes reaches the sweep.
  */
-internal class DeadlineQueue(
+@InternalSocketLoopApi
+class DeadlineQueue(
     private val compactMin: Int = COMPACT_MIN,
 ) {
     /** The inbox: a Treiber stack of nodes, newest first. */
@@ -363,7 +368,8 @@ internal class DeadlineQueue(
  * Runs a deadline's action. One that throws must not end the timer thread, which every other connection's
  * deadlines depend on, and must not vanish either: it is handed to [reportOnThisThread].
  */
-internal inline fun runGuarded(action: () -> Unit) {
+@InternalSocketLoopApi
+inline fun runGuarded(action: () -> Unit) {
     try {
         action()
     } catch (failure: Throwable) {
@@ -375,4 +381,5 @@ internal inline fun runGuarded(action: () -> Unit) {
  * Reports a failure on the timer thread without ending it: on the JVM to the thread's uncaught-exception
  * handler, on Kotlin/Native to the error stream. It never throws; a failure to report has nowhere left to go.
  */
-internal expect fun reportOnThisThread(failure: Throwable)
+@InternalSocketLoopApi
+expect fun reportOnThisThread(failure: Throwable)

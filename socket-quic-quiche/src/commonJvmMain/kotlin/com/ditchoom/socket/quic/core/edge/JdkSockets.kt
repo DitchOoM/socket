@@ -1,12 +1,12 @@
 package com.ditchoom.socket.quic.core.edge
 
+import com.ditchoom.socket.loop.SocketRef
 import com.ditchoom.socket.quic.NativeSocketRefusal
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.QuicCloseCircumstance
 import com.ditchoom.socket.quic.RouteProbeFailure
 import com.ditchoom.socket.quic.SocketRefusal
 import com.ditchoom.socket.quic.core.loop.LoopIo
-import com.ditchoom.socket.quic.core.ready.SocketRef
 import com.ditchoom.socket.quic.core.ready.SocketRefs
 import com.ditchoom.socket.quic.core.udp.ChannelConnect
 import com.ditchoom.socket.quic.core.udp.DontFragment

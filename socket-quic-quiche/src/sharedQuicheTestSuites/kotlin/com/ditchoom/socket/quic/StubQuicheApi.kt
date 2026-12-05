@@ -3,10 +3,10 @@
 package com.ditchoom.socket.quic
 
 import com.ditchoom.buffer.UnsafeMemory
+import com.ditchoom.socket.loop.Nanos
 import com.ditchoom.socket.quic.core.stream.QUICHE_ERR_STREAM_RESET
 import com.ditchoom.socket.quic.core.stream.QUICHE_ERR_STREAM_STOPPED
 import com.ditchoom.socket.quic.core.time.LoopClock
-import com.ditchoom.socket.quic.core.time.Nanos
 import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.time.Duration

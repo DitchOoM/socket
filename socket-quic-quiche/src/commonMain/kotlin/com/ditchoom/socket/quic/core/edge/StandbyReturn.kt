@@ -3,12 +3,12 @@
 package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.socket.NetworkState
+import com.ditchoom.socket.loop.Nanos
 import com.ditchoom.socket.networkId
 import com.ditchoom.socket.quic.core.conn.Carried
 import com.ditchoom.socket.quic.core.observe.CallerSide
 import com.ditchoom.socket.quic.core.observe.SingleOwner
 import com.ditchoom.socket.quic.core.time.MonotonicClock
-import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.core.udp.SocketPin
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay

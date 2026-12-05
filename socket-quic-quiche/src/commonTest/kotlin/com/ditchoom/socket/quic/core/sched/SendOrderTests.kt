@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic.core.sched
 
+import com.ditchoom.socket.loop.Nanos
 import com.ditchoom.socket.quic.SendTarget
 import com.ditchoom.socket.quic.core.observe.CallerCounts
 import com.ditchoom.socket.quic.core.observe.FlightRing
@@ -11,7 +12,6 @@ import com.ditchoom.socket.quic.core.testing.Limits
 import com.ditchoom.socket.quic.core.testing.RecordingWork
 import com.ditchoom.socket.quic.core.testing.batchWith
 import com.ditchoom.socket.quic.core.testing.nativeBytes
-import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
 import com.ditchoom.socket.quic.core.udp.SendBatch
 import com.ditchoom.socket.quic.core.udp.SendBatchResult
@@ -39,7 +39,7 @@ class SendOrderTests {
                     Room.Open -> SendBatchResult.AllTaken.also { taken.add(batch.lane) }
                 }
         }
-    private val port = LoopPort(FakePoller())
+    private val port = loopPort(FakePoller())
     private val lanes =
         CallerLanes.Of(
             FixedPool(2) { CallerSend(it, SendBatch(nativeBytes(Limits.maxDatagrams * Limits.maxDatagramSize), Limits, it + 1)) },

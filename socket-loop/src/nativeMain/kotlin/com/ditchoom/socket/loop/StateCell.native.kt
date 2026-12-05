@@ -1,9 +1,10 @@
-package com.ditchoom.socket.quic
+package com.ditchoom.socket.loop
 
 import kotlin.concurrent.AtomicReference
 
 /** Kotlin/Native has no public compare-and-set on a field, so the cell is a second object per deadline here. */
-internal actual abstract class StateCell {
+@InternalSocketLoopApi
+actual abstract class StateCell {
     private lateinit var cell: AtomicReference<NodeState>
 
     protected actual fun setInitial(state: NodeState) {

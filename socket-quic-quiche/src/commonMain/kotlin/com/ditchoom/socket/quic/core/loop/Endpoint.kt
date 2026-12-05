@@ -1,21 +1,22 @@
 package com.ditchoom.socket.quic.core.loop
 
+import com.ditchoom.socket.loop.LoopPort
+import com.ditchoom.socket.loop.Nanos
+import com.ditchoom.socket.loop.Poller
+import com.ditchoom.socket.loop.Span
+import com.ditchoom.socket.loop.WriteInterest
 import com.ditchoom.socket.quic.core.conn.Collected
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.observe.LoopCounts
 import com.ditchoom.socket.quic.core.observe.LoopOnly
 import com.ditchoom.socket.quic.core.observe.TraceSection
 import com.ditchoom.socket.quic.core.observe.traced
-import com.ditchoom.socket.quic.core.ready.Poller
 import com.ditchoom.socket.quic.core.ready.SocketRefs
-import com.ditchoom.socket.quic.core.ready.WriteInterest
-import com.ditchoom.socket.quic.core.sched.LoopPort
+import com.ditchoom.socket.quic.core.sched.LoopWork
 import com.ditchoom.socket.quic.core.sched.SendPort
 import com.ditchoom.socket.quic.core.sched.Shutdown
 import com.ditchoom.socket.quic.core.sched.SocketHealth
 import com.ditchoom.socket.quic.core.time.LoopClock
-import com.ditchoom.socket.quic.core.time.Nanos
-import com.ditchoom.socket.quic.core.time.Span
 import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
 import com.ditchoom.socket.quic.core.udp.ReceiveBatch
 import com.ditchoom.socket.quic.core.udp.SocketFault
@@ -109,7 +110,7 @@ internal class Endpoint(
         poller: Poller,
         seats: Loop,
         now: Nanos,
-        port: LoopPort,
+        port: LoopPort<LoopWork, ConnEnd>,
     ): Stay {
         noticeSocket(poller, seats)
         when (carries()) {

@@ -1,10 +1,14 @@
 package com.ditchoom.socket.quic.core.conn
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.socket.loop.LoopPort
+import com.ditchoom.socket.loop.Nanos
+import com.ditchoom.socket.loop.WorkInbox
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.QuicRole
 import com.ditchoom.socket.quic.SendTarget
 import com.ditchoom.socket.quic.SystemEntropy
+import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.life.ConnLife
 import com.ditchoom.socket.quic.core.life.Linger
 import com.ditchoom.socket.quic.core.life.QuicheConnRef
@@ -20,15 +24,13 @@ import com.ditchoom.socket.quic.core.path.SinglePath
 import com.ditchoom.socket.quic.core.path.SocketAsk
 import com.ditchoom.socket.quic.core.pool.FixedPool
 import com.ditchoom.socket.quic.core.sched.Entrant
-import com.ditchoom.socket.quic.core.sched.LoopPort
+import com.ditchoom.socket.quic.core.sched.LoopWork
 import com.ditchoom.socket.quic.core.sched.SendPort
-import com.ditchoom.socket.quic.core.sched.WorkInbox
 import com.ditchoom.socket.quic.core.stream.EarlyCopy
 import com.ditchoom.socket.quic.core.stream.StreamIo
 import com.ditchoom.socket.quic.core.stream.StreamTable
 import com.ditchoom.socket.quic.core.time.ClockBase
 import com.ditchoom.socket.quic.core.time.LoopClock
-import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.core.time.QuicheTime
 import com.ditchoom.socket.quic.core.time.WakeSink
 import com.ditchoom.socket.quic.core.udp.NativeBytes
@@ -89,7 +91,7 @@ internal fun buildConn(
     flight: FlightSize,
     capture: TraceCapture,
     qlog: Qlog,
-    port: LoopPort,
+    port: LoopPort<LoopWork, ConnEnd>,
     socket: SendPort,
     clock: LoopClock,
     time: QuicheTime,
@@ -126,7 +128,7 @@ private fun composed(
     memory: ConnMemory,
     flight: ConnFlight,
     qlog: Qlog,
-    port: LoopPort,
+    port: LoopPort<LoopWork, ConnEnd>,
     socket: SendPort,
     clock: LoopClock,
     turnClock: TurnClock,

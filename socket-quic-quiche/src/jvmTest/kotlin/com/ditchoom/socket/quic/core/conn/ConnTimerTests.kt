@@ -1,12 +1,12 @@
 package com.ditchoom.socket.quic.core.conn
 
-import com.ditchoom.socket.quic.NextDue
+import com.ditchoom.socket.loop.Nanos
+import com.ditchoom.socket.loop.NextDue
 import com.ditchoom.socket.quic.QuicheConn
 import com.ditchoom.socket.quic.StubQuicheApi
 import com.ditchoom.socket.quic.core.life.QuicheConnRef
-import com.ditchoom.socket.quic.core.sched.LoopPort
+import com.ditchoom.socket.quic.core.sched.loopPort
 import com.ditchoom.socket.quic.core.testing.FakePoller
-import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.core.time.WakeSink
 import kotlinx.coroutines.Runnable
 import kotlin.test.Test
@@ -16,7 +16,7 @@ import kotlin.time.Duration.Companion.milliseconds
 class ConnTimerTests {
     private val ms = 1_000_000L
     private val api = StubQuicheApi()
-    private val port = LoopPort(FakePoller())
+    private val port = loopPort(FakePoller())
     private val timer = ConnTimer(QuicheConnRef(api, QuicheConn(1L)), port, WakeSink())
     private var fired = 0
     private val fire = Runnable { fired++ }

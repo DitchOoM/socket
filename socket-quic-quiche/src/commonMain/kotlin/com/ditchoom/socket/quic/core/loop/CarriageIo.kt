@@ -1,12 +1,12 @@
 package com.ditchoom.socket.quic.core.loop
 
+import com.ditchoom.socket.loop.Poller
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.core.demux.Admitted
 import com.ditchoom.socket.quic.core.observe.LoopCounts
 import com.ditchoom.socket.quic.core.observe.LoopOnly
 import com.ditchoom.socket.quic.core.observe.TraceSection
 import com.ditchoom.socket.quic.core.observe.traced
-import com.ditchoom.socket.quic.core.ready.Poller
 import com.ditchoom.socket.quic.core.ready.SocketRefs
 import com.ditchoom.socket.quic.core.sched.SendPort
 import com.ditchoom.socket.quic.core.time.LoopClock

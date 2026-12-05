@@ -1,10 +1,10 @@
 package com.ditchoom.socket.quic.core.path
 
+import com.ditchoom.socket.loop.Nanos
+import com.ditchoom.socket.loop.Span
 import com.ditchoom.socket.quic.QuicheConn
 import com.ditchoom.socket.quic.StubQuicheApi
 import com.ditchoom.socket.quic.core.life.QuicheConnRef
-import com.ditchoom.socket.quic.core.time.Nanos
-import com.ditchoom.socket.quic.core.time.Span
 import com.ditchoom.socket.quic.core.time.WakeSink
 import com.ditchoom.socket.quic.core.time.WakeState
 import kotlin.test.Test

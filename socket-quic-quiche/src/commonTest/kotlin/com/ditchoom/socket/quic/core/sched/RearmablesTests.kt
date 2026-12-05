@@ -1,12 +1,12 @@
 package com.ditchoom.socket.quic.core.sched
 
-import com.ditchoom.socket.quic.DeadlineFired
-import com.ditchoom.socket.quic.NextDue
-import com.ditchoom.socket.quic.Rearmable
-import com.ditchoom.socket.quic.Rearmables
-import com.ditchoom.socket.quic.Wanted
+import com.ditchoom.socket.loop.DeadlineFired
+import com.ditchoom.socket.loop.Nanos
+import com.ditchoom.socket.loop.NextDue
+import com.ditchoom.socket.loop.Rearmable
+import com.ditchoom.socket.loop.Rearmables
+import com.ditchoom.socket.loop.Wanted
 import com.ditchoom.socket.quic.core.testing.FakePoller
-import com.ditchoom.socket.quic.core.time.Nanos
 import kotlinx.coroutines.Runnable
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -105,7 +105,7 @@ class RearmablesTests {
 
     @Test
     fun theEarlierOfALoopPortsNodesAndRearmablesIsWhenItNextNeedsToRun() {
-        val port = LoopPort(FakePoller())
+        val port = loopPort(FakePoller())
         val timer = port.rearmable(DeadlineFired { fired++ })
         port.arm(Nanos(20), Runnable { })
         port.arm(timer, Nanos(10))

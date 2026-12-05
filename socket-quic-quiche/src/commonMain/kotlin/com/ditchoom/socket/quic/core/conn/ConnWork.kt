@@ -1,7 +1,7 @@
 package com.ditchoom.socket.quic.core.conn
 
+import com.ditchoom.socket.loop.InboxItem
 import com.ditchoom.socket.quic.core.life.ConnEnd
-import com.ditchoom.socket.quic.core.sched.InboxItem
 
 /** Work for one connection, run inside it by whoever holds it. */
 internal abstract class ConnWork : InboxItem<ConnWork>() {

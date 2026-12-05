@@ -1,32 +1,33 @@
 @file:OptIn(ExperimentalAtomicApi::class)
 
-package com.ditchoom.socket.quic.core.sched
+package com.ditchoom.socket.loop
 
-import com.ditchoom.socket.quic.core.life.ConnEnd
-import com.ditchoom.socket.quic.core.observe.Link
-import com.ditchoom.socket.quic.core.observe.Queue
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /** A link in a [WorkInbox]: the next item, the end of the chain, or the marker of a shut inbox. */
-internal sealed interface InboxLink<out T> {
+@InternalSocketLoopApi
+sealed interface InboxLink<out T> {
     data object End : InboxLink<Nothing>
 }
 
-/** What [WorkInbox.push] answers: the inbox took the item, or it was shut and says how its connection ended. */
-internal sealed interface Pushed {
-    data object Open : Pushed
+/** What [WorkInbox.push] answers: the inbox took the item, or it was shut and says how its owner ended ([E]). */
+@InternalSocketLoopApi
+sealed interface Pushed<out E> {
+    data object Open : Pushed<Nothing>
 }
 
 /** The marker of a shut inbox. The submitter of refused work reads the end from the same word it was refused by. */
-internal class Shut(
-    val end: ConnEnd,
+@InternalSocketLoopApi
+class Shut<out E>(
+    val end: E,
 ) : InboxLink<Nothing>,
-    Pushed
+    Pushed<E>
 
 /** An item that can sit in one [WorkInbox] at a time. The item is its own link, so pushing allocates nothing. */
 @Queue
-internal abstract class InboxItem<T : InboxItem<T>> : InboxLink<T> {
+@InternalSocketLoopApi
+abstract class InboxItem<T : InboxItem<T>> : InboxLink<T> {
     @Link
     internal var next: InboxLink<T> = InboxLink.End
 
@@ -52,13 +53,16 @@ private enum class Ran { No, Yes }
  * again; the items taken with it are never dropped ([AfterThrow]).
  */
 @Queue
-internal class WorkInbox<T : InboxItem<T>> {
+@InternalSocketLoopApi
+class WorkInbox<T : InboxItem<T>, E> {
     private val head = AtomicReference<InboxLink<T>>(InboxLink.End)
 
-    fun push(item: T): Pushed {
+    fun push(item: T): Pushed<E> {
         while (true) {
             val seen = head.load()
-            if (seen is Shut) return seen
+            // Only shut() writes a Shut into this inbox, and it writes an E.
+            @Suppress("UNCHECKED_CAST")
+            if (seen is Shut<*>) return seen as Shut<E>
             item.next = seen
             if (head.compareAndSet(seen, item)) return Pushed.Open
         }
@@ -74,14 +78,14 @@ internal class WorkInbox<T : InboxItem<T>> {
 
     /** Consumer only, once. Refuses every later push with [end] and runs what was still queued, oldest first, each whatever another threw. */
     fun shut(
-        end: ConnEnd,
+        end: E,
         run: (T) -> Unit,
     ): Int = runAll(take(Shut(end)), run, AfterThrow.RunTheRest)
 
     private fun take(replacement: InboxLink<T>): InboxLink<T> {
         while (true) {
             val seen = head.load()
-            if (seen is Shut) return InboxLink.End
+            if (seen is Shut<*>) return InboxLink.End
             if (head.compareAndSet(seen, replacement)) return seen
         }
     }
@@ -130,7 +134,7 @@ internal class WorkInbox<T : InboxItem<T>> {
         var beneath = reversed(oldestFirst)
         while (beneath is InboxItem<T>) {
             when (val seen = head.load()) {
-                is Shut -> return reversed(beneath)
+                is Shut<*> -> return reversed(beneath)
                 is InboxItem<T> -> if (head.compareAndSet(seen, InboxLink.End)) beneath = seen.over(beneath)
                 InboxLink.End -> if (head.compareAndSet(seen, beneath)) return InboxLink.End
             }

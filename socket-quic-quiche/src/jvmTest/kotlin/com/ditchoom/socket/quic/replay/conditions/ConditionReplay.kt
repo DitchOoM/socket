@@ -3,6 +3,7 @@ package com.ditchoom.socket.quic.replay.conditions
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.flow.writeFully
+import com.ditchoom.socket.loop.Nanos
 import com.ditchoom.socket.networkId
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicheApi
@@ -22,7 +23,6 @@ import com.ditchoom.socket.quic.core.loop.Loop
 import com.ditchoom.socket.quic.core.path.ActiveProbes
 import com.ditchoom.socket.quic.core.path.PathNews
 import com.ditchoom.socket.quic.core.testing.VirtualClock
-import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.core.udp.toPathKey
 import com.ditchoom.socket.quic.jvmSimRandomPin
 import com.ditchoom.socket.quic.loadQuicheApi

@@ -1,9 +1,9 @@
 package com.ditchoom.socket.quic.core.edge
 
+import com.ditchoom.socket.loop.PollHandle
+import com.ditchoom.socket.loop.SocketRef
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.core.loop.LoopIo
-import com.ditchoom.socket.quic.core.ready.PollHandle
-import com.ditchoom.socket.quic.core.ready.SocketRef
 import com.ditchoom.socket.quic.core.udp.NativeBytes
 import com.ditchoom.socket.quic.core.udp.NativeIo
 import com.ditchoom.socket.quic.core.udp.SocketBuffers

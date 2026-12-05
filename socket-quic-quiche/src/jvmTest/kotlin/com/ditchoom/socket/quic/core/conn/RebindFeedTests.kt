@@ -5,6 +5,7 @@ import com.ditchoom.socket.LinkAddresses
 import com.ditchoom.socket.NetworkMonitor
 import com.ditchoom.socket.NetworkState
 import com.ditchoom.socket.NumericAddress
+import com.ditchoom.socket.loop.Span
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.QuicPathStats
 import com.ditchoom.socket.quic.RouteSource
@@ -23,7 +24,6 @@ import com.ditchoom.socket.quic.core.path.SilenceRule
 import com.ditchoom.socket.quic.core.path.SocketAsk
 import com.ditchoom.socket.quic.core.testing.ConnRig
 import com.ditchoom.socket.quic.core.time.RttPrior
-import com.ditchoom.socket.quic.core.time.Span
 import com.ditchoom.socket.quic.core.udp.SocketPin
 import com.ditchoom.socket.quic.core.udp.SocketTicket
 import com.ditchoom.socket.testkit.flight.recordedBlocking

@@ -3,6 +3,7 @@
 package com.ditchoom.socket.quic.core.path
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.socket.loop.Nanos
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.PeerMigrationPermission
 import com.ditchoom.socket.quic.ProbeOutcome
@@ -14,7 +15,6 @@ import com.ditchoom.socket.quic.core.life.Life
 import com.ditchoom.socket.quic.core.life.PeerAddress
 import com.ditchoom.socket.quic.core.life.QuicheConnRef
 import com.ditchoom.socket.quic.core.observe.Confined
-import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.core.time.RttPrior
 import com.ditchoom.socket.quic.core.time.WakeSink
 import com.ditchoom.socket.quic.core.udp.SocketPin

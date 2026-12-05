@@ -1,10 +1,10 @@
 package com.ditchoom.socket.quic.core.conn
 
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.socket.loop.Nanos
 import com.ditchoom.socket.quic.QuicStatsRead
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.stream.Backlog
-import com.ditchoom.socket.quic.core.time.Nanos
 
 /** The room a received datagram is read into: more than any datagram the endpoint's sockets receive. */
 internal const val DATAGRAM_ROOM = 1350

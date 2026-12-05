@@ -1,6 +1,7 @@
 package com.ditchoom.socket.quic.core.conn
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.socket.loop.Nanos
 import com.ditchoom.socket.quic.LinkClass
 import com.ditchoom.socket.quic.PtoCeiling
 import com.ditchoom.socket.quic.QuicFullHandshakeReason
@@ -15,7 +16,6 @@ import com.ditchoom.socket.quic.core.life.QuicheConnRef
 import com.ditchoom.socket.quic.core.life.RttSample
 import com.ditchoom.socket.quic.core.path.SinglePath
 import com.ditchoom.socket.quic.core.testing.nativeBytes
-import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.core.time.WakeSink
 import com.ditchoom.socket.quic.core.time.WakeState
 import com.ditchoom.socket.quic.core.udp.SockAddr

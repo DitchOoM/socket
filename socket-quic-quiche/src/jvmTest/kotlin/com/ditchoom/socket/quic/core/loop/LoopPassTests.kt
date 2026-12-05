@@ -1,6 +1,8 @@
 package com.ditchoom.socket.quic.core.loop
 
-import com.ditchoom.socket.quic.NextDue
+import com.ditchoom.socket.loop.LoopPort
+import com.ditchoom.socket.loop.Nanos
+import com.ditchoom.socket.loop.NextDue
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.PinAnswer
 import com.ditchoom.socket.quic.QuicheApi
@@ -10,13 +12,11 @@ import com.ditchoom.socket.quic.QuicheRecvInfo
 import com.ditchoom.socket.quic.SendTarget
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.observe.failure
-import com.ditchoom.socket.quic.core.sched.LoopPort
 import com.ditchoom.socket.quic.core.sched.LoopWork
 import com.ditchoom.socket.quic.core.testing.ConnRig
 import com.ditchoom.socket.quic.core.testing.EchoQuiche
 import com.ditchoom.socket.quic.core.testing.VirtualClock
 import com.ditchoom.socket.quic.core.time.ClockBase
-import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.core.time.QuicheTime
 import com.ditchoom.socket.quic.core.udp.ArrivedOn
 import com.ditchoom.socket.quic.core.udp.BatchCapability
@@ -75,7 +75,7 @@ class LoopPassTests {
         var ran = 0
         rig.loop.port.submit(
             object : LoopWork() {
-                override fun run(port: LoopPort) {
+                override fun run(port: LoopPort<LoopWork, ConnEnd>) {
                     ran++
                 }
 
@@ -219,7 +219,7 @@ class LoopPassTests {
         var gone = 0
         rig.loop.port.submit(
             object : LoopWork() {
-                override fun run(port: LoopPort) = throw failure
+                override fun run(port: LoopPort<LoopWork, ConnEnd>) = throw failure
 
                 override fun gone(end: ConnEnd) = Unit
             },
@@ -236,7 +236,7 @@ class LoopPassTests {
         assertSame(failure, end.loop.failure)
         rig.loop.port.submit(
             object : LoopWork() {
-                override fun run(port: LoopPort) = Unit
+                override fun run(port: LoopPort<LoopWork, ConnEnd>) = Unit
 
                 override fun gone(end: ConnEnd) {
                     gone++

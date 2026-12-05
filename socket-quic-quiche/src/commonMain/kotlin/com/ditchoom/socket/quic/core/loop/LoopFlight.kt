@@ -1,12 +1,12 @@
 package com.ditchoom.socket.quic.core.loop
 
+import com.ditchoom.socket.loop.Nanos
+import com.ditchoom.socket.loop.WakeCause
 import com.ditchoom.socket.quic.core.observe.FlightKind
 import com.ditchoom.socket.quic.core.observe.FlightRing
 import com.ditchoom.socket.quic.core.observe.LoopOnly
 import com.ditchoom.socket.quic.core.observe.handOffAt
 import com.ditchoom.socket.quic.core.observe.sendGateAt
-import com.ditchoom.socket.quic.core.ready.WakeCause
-import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.testkit.trace.TraceEvent
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.nanoseconds

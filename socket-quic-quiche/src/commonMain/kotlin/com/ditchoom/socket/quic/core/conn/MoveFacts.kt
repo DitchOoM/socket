@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic.core.conn
 
+import com.ditchoom.socket.loop.Nanos
 import com.ditchoom.socket.quic.core.path.MoveAnswer
 import com.ditchoom.socket.quic.core.path.MoveWanted
 import com.ditchoom.socket.quic.core.path.Promoted
@@ -7,7 +8,6 @@ import com.ditchoom.socket.quic.core.path.Push
 import com.ditchoom.socket.quic.core.path.SecondLoss
 import com.ditchoom.socket.quic.core.path.Served
 import com.ditchoom.socket.quic.core.path.Want
-import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.core.udp.SocketTicket
 
 // What the loop and the edge tell a client's paths about its sockets: each answers inside, one fact at a time.

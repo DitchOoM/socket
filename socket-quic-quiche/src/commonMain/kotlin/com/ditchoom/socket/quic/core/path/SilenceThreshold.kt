@@ -1,9 +1,9 @@
 package com.ditchoom.socket.quic.core.path
 
+import com.ditchoom.socket.loop.Span
 import com.ditchoom.socket.quic.ACTIVE_PATH_INDEX_SHIFT
 import com.ditchoom.socket.quic.ACTIVE_PATH_PROBES_MASK
 import com.ditchoom.socket.quic.NO_ACTIVE_PATH
-import com.ditchoom.socket.quic.core.time.Span
 import kotlin.jvm.JvmInline
 
 /**

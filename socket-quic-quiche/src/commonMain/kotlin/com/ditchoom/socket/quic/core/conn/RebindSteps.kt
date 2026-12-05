@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic.core.conn
 
+import com.ditchoom.socket.loop.Nanos
 import com.ditchoom.socket.quic.core.life.Life
 import com.ditchoom.socket.quic.core.path.ClientPaths
 import com.ditchoom.socket.quic.core.path.MoveGate
@@ -7,7 +8,6 @@ import com.ditchoom.socket.quic.core.path.MoveWanted
 import com.ditchoom.socket.quic.core.path.Rebind
 import com.ditchoom.socket.quic.core.path.Rebound
 import com.ditchoom.socket.quic.core.path.SecondHeld
-import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.core.udp.SocketTicket
 
 // A client's rebinds of a silent path ([com.ditchoom.socket.quic.core.path.Rebinds]), served from its work and its turn.

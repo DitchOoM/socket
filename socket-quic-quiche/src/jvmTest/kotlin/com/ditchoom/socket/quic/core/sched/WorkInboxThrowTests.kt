@@ -1,5 +1,7 @@
 package com.ditchoom.socket.quic.core.sched
 
+import com.ditchoom.socket.loop.InboxItem
+import com.ditchoom.socket.loop.WorkInbox
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlin.test.Test
@@ -22,7 +24,7 @@ class WorkInboxThrowTests {
     @Test
     fun whatADrainTookAndDidNotRunStaysQueuedAheadOfWhatCameAfter() =
         recordedBlocking {
-            val inbox = WorkInbox<Item>()
+            val inbox = WorkInbox<Item, ConnEnd>()
             for (name in listOf("first", "throws", "third", "fourth")) inbox.push(Item(name))
             val planted = IllegalStateException("planted in a run")
             val ran = ArrayList<String>()
@@ -48,7 +50,7 @@ class WorkInboxThrowTests {
     @Test
     fun aShutTellsEveryItemThoughOneThrewAndTheThrowGoesOn() =
         recordedBlocking {
-            val inbox = WorkInbox<Item>()
+            val inbox = WorkInbox<Item, ConnEnd>()
             for (name in listOf("first", "throws", "last")) inbox.push(Item(name))
             val planted = IllegalStateException("planted in a gone")
             val told = ArrayList<String>()

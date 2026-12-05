@@ -1,10 +1,10 @@
 package com.ditchoom.socket.quic.core.testing
 
+import com.ditchoom.socket.loop.Span
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.core.conn.Carried
 import com.ditchoom.socket.quic.core.conn.CarriedCell
 import com.ditchoom.socket.quic.core.path.FeedWake
-import com.ditchoom.socket.quic.core.time.Span
 import com.ditchoom.socket.quic.core.udp.SocketTicket
 import com.ditchoom.socket.transport.NetworkId
 import com.ditchoom.socket.transport.NetworkKind

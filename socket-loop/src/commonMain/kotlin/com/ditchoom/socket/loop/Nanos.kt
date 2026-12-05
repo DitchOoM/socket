@@ -1,10 +1,11 @@
-package com.ditchoom.socket.quic.core.time
+package com.ditchoom.socket.loop
 
 import kotlin.jvm.JvmInline
 
 /** A reading of a [LoopClock]: always a real time, never a stand-in for "none". */
 @JvmInline
-internal value class Nanos(
+@InternalSocketLoopApi
+value class Nanos(
     val value: Long,
 ) {
     /** [delta] later, held at the latest or earliest time instead of wrapping: an unbounded wait never falls due. */
@@ -29,11 +30,13 @@ internal value class Nanos(
 
 /** A length of time in nanoseconds, as between two [Nanos]. */
 @JvmInline
-internal value class Span(
+@InternalSocketLoopApi
+value class Span(
     val nanos: Long,
 ) {
     operator fun compareTo(other: Span): Int = nanos.compareTo(other.nanos)
 }
 
 /** The [Span] from [earlier] to this time. */
-internal fun Nanos.since(earlier: Nanos): Span = Span(value - earlier.value)
+@InternalSocketLoopApi
+fun Nanos.since(earlier: Nanos): Span = Span(value - earlier.value)

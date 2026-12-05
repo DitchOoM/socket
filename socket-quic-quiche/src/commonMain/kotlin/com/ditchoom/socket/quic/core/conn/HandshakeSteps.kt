@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic.core.conn
 
+import com.ditchoom.socket.loop.Nanos
 import com.ditchoom.socket.quic.QuicAccessDenial
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicResumptionOutcome
@@ -7,7 +8,6 @@ import com.ditchoom.socket.quic.core.life.CloseChoice
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.life.Life
 import com.ditchoom.socket.quic.core.sched.SendRecord
-import com.ditchoom.socket.quic.core.time.Nanos
 import kotlinx.coroutines.Runnable
 
 /** Whether a serve's handshake leaves the connection open, and why it ends it if not: the end uses this verdict alone. */

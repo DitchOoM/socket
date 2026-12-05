@@ -1,16 +1,17 @@
 package com.ditchoom.socket.quic.core.loop
 
-import com.ditchoom.socket.quic.NextDue
+import com.ditchoom.socket.loop.LoopPort
+import com.ditchoom.socket.loop.Nanos
+import com.ditchoom.socket.loop.NextDue
+import com.ditchoom.socket.loop.Poller
+import com.ditchoom.socket.loop.ReadyTokens
+import com.ditchoom.socket.loop.SocketRef
+import com.ditchoom.socket.loop.WakeCause
+import com.ditchoom.socket.loop.WriteInterest
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.pool.FixedPool
-import com.ditchoom.socket.quic.core.ready.Poller
-import com.ditchoom.socket.quic.core.ready.ReadyTokens
-import com.ditchoom.socket.quic.core.ready.SocketRef
-import com.ditchoom.socket.quic.core.ready.WakeCause
-import com.ditchoom.socket.quic.core.ready.WriteInterest
 import com.ditchoom.socket.quic.core.sched.CallerLanes
 import com.ditchoom.socket.quic.core.sched.Flushed
-import com.ditchoom.socket.quic.core.sched.LoopPort
 import com.ditchoom.socket.quic.core.sched.LoopWork
 import com.ditchoom.socket.quic.core.sched.SendPort
 import com.ditchoom.socket.quic.core.testing.FakeIo
@@ -18,7 +19,6 @@ import com.ditchoom.socket.quic.core.testing.RecordingWork
 import com.ditchoom.socket.quic.core.testing.VirtualClock
 import com.ditchoom.socket.quic.core.testing.batchWith
 import com.ditchoom.socket.quic.core.testing.nativeBytes
-import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.core.udp.BatchLimits
 import com.ditchoom.socket.quic.core.udp.ReceiveBatch
 import com.ditchoom.socket.quic.core.udp.ReceiveBuffer
@@ -100,7 +100,7 @@ class LoopFlightEvidenceTests {
 private class Flush(
     private val body: () -> Unit,
 ) : LoopWork() {
-    override fun run(port: LoopPort) = body()
+    override fun run(port: LoopPort<LoopWork, ConnEnd>) = body()
 
     override fun gone(end: ConnEnd) = Unit
 }

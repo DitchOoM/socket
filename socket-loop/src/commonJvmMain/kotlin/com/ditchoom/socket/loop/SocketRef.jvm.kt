@@ -1,4 +1,4 @@
-package com.ditchoom.socket.quic.core.ready
+package com.ditchoom.socket.loop
 
 import java.nio.channels.SelectableChannel
 import java.util.function.IntSupplier
@@ -8,7 +8,8 @@ import java.util.function.Supplier
  * A socket as its stack's poller watches it, read when the poller registers it: a socket reopened on a new network is
  * a new channel, or a new descriptor.
  */
-internal actual class SocketRef private constructor(
+@InternalSocketLoopApi
+actual class SocketRef private constructor(
     val handle: SocketHandle,
 ) {
     constructor(current: Supplier<out SelectableChannel>) : this(SocketHandle.Channel(current))
@@ -23,7 +24,8 @@ internal actual class SocketRef private constructor(
 }
 
 /** The JDK stack watches a channel, the native stack a descriptor; each stack builds only its own. */
-internal sealed interface SocketHandle {
+@InternalSocketLoopApi
+sealed interface SocketHandle {
     class Channel(
         val current: Supplier<out SelectableChannel>,
     ) : SocketHandle
@@ -36,10 +38,12 @@ internal sealed interface SocketHandle {
     data object NotPolled : SocketHandle
 }
 
-internal actual fun SocketRef.pollHandle(): PollHandle =
+@InternalSocketLoopApi
+actual fun SocketRef.pollHandle(): PollHandle =
     when (val socket = handle) {
         is SocketHandle.Descriptor -> PollHandle.Descriptor(socket.current.asInt)
         is SocketHandle.Channel, is SocketHandle.NotPolled -> PollHandle.NotPolled
     }
 
-internal actual fun notPolledRef(): SocketRef = SocketRef.NotPolled
+@InternalSocketLoopApi
+actual fun notPolledRef(): SocketRef = SocketRef.NotPolled

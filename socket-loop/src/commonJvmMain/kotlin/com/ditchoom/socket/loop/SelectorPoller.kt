@@ -1,8 +1,5 @@
-package com.ditchoom.socket.quic.core.ready
+package com.ditchoom.socket.loop
 
-import com.ditchoom.socket.quic.NextDue
-import com.ditchoom.socket.quic.core.observe.LoopOnly
-import com.ditchoom.socket.quic.core.time.Nanos
 import java.nio.channels.SelectionKey
 import java.nio.channels.Selector
 import java.util.function.Consumer
@@ -22,7 +19,8 @@ private sealed interface Scanner {
  * registration order, found by identity in a short array, so no map from key to token allocates per ready event.
  */
 @LoopOnly
-internal class SelectorPoller(
+@InternalSocketLoopApi
+class SelectorPoller(
     scan: SelectedKeys,
 ) : Poller {
     private val selector: Selector = Selector.open()

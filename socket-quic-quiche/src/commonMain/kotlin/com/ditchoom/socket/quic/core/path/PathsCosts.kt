@@ -3,11 +3,11 @@
 package com.ditchoom.socket.quic.core.path
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.socket.loop.Span
 import com.ditchoom.socket.quic.QuicheRecvInfo
 import com.ditchoom.socket.quic.SystemEntropy
 import com.ditchoom.socket.quic.core.life.QuicheConnRef
 import com.ditchoom.socket.quic.core.observe.Confined
-import com.ditchoom.socket.quic.core.time.Span
 import com.ditchoom.socket.quic.core.udp.SocketTicket
 
 /**

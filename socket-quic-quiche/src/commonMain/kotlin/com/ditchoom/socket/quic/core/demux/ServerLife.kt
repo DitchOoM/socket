@@ -1,12 +1,12 @@
 package com.ditchoom.socket.quic.core.demux
 
-import com.ditchoom.socket.quic.DeadlineNode
+import com.ditchoom.socket.loop.DeadlineNode
+import com.ditchoom.socket.loop.LoopPort
+import com.ditchoom.socket.loop.Nanos
 import com.ditchoom.socket.quic.core.life.CloseChoice
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.observe.LoopOnly
-import com.ditchoom.socket.quic.core.sched.LoopPort
 import com.ditchoom.socket.quic.core.sched.LoopWork
-import com.ditchoom.socket.quic.core.time.Nanos
 import kotlinx.coroutines.Runnable
 
 /** Where a server stands: taking connections, closing the ones it has, or done. */
@@ -63,7 +63,7 @@ internal class ServerLife(
     /** Starts closing at [now] and arms the bound on [port]; a server already closing or stopped is left as it is. */
     fun begin(
         now: Nanos,
-        port: LoopPort,
+        port: LoopPort<LoopWork, ConnEnd>,
     ): ServerPhase {
         if (phase !is Phase.Running) return view()
         val until = now + limit + SETTLE_MARGIN
@@ -113,13 +113,13 @@ internal class PassTick : LoopWork() {
     private var owed = Owed.No
 
     /** Loop thread: the loop passes again soon, whether or not anything else is due. */
-    fun owe(port: LoopPort) {
+    fun owe(port: LoopPort<LoopWork, ConnEnd>) {
         if (owed == Owed.Yes) return
         owed = Owed.Yes
         port.submit(this)
     }
 
-    override fun run(port: LoopPort) {
+    override fun run(port: LoopPort<LoopWork, ConnEnd>) {
         owed = Owed.No
     }
 

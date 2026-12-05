@@ -1,5 +1,7 @@
 package com.ditchoom.socket.quic.core.sched
 
+import com.ditchoom.socket.loop.LoopPort
+import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.observe.CallerCounts
 import com.ditchoom.socket.quic.core.observe.LoopCounts
 import com.ditchoom.socket.quic.core.udp.SendRefusal
@@ -14,7 +16,7 @@ internal class SendTally(
     private val errors: SocketErrors,
     private val loopCounts: LoopCounts,
     private val callerCounts: CallerCounts,
-    private val port: LoopPort,
+    private val port: LoopPort<LoopWork, ConnEnd>,
 ) {
     /** [who] handed [count] datagrams to the network. */
     fun sent(

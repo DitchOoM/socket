@@ -2,6 +2,7 @@ package com.ditchoom.socket.quic.core.demux
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.socket.loop.LoopPort
 import com.ditchoom.socket.quic.EncodedSockAddr
 import com.ditchoom.socket.quic.EnvironmentSetting
 import com.ditchoom.socket.quic.PathKey
@@ -18,13 +19,14 @@ import com.ditchoom.socket.quic.core.conn.LoopMemory
 import com.ditchoom.socket.quic.core.conn.SlotRules
 import com.ditchoom.socket.quic.core.conn.buildConn
 import com.ditchoom.socket.quic.core.conn.nameQlog
+import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.life.QuicheConnRef
 import com.ditchoom.socket.quic.core.observe.ConnCounts
 import com.ditchoom.socket.quic.core.observe.Counter
 import com.ditchoom.socket.quic.core.observe.LoopOnly
 import com.ditchoom.socket.quic.core.pool.MemoryHold
 import com.ditchoom.socket.quic.core.sched.Entrant
-import com.ditchoom.socket.quic.core.sched.LoopPort
+import com.ditchoom.socket.quic.core.sched.LoopWork
 import com.ditchoom.socket.quic.core.sched.SendPort
 import com.ditchoom.socket.quic.core.time.LoopClock
 import com.ditchoom.socket.quic.core.time.QuicheTime
@@ -71,7 +73,7 @@ internal class ServerParts(
     val flight: FlightSize,
     /** The copy slots and flight arena every connection on the server's loop shares. */
     val shared: LoopMemory,
-    val port: LoopPort,
+    val port: LoopPort<LoopWork, ConnEnd>,
     val socket: SendPort,
     val clock: LoopClock,
     /** Whose clock libquiche reads on the server's loop. */

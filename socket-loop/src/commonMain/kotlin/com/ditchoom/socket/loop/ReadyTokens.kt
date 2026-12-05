@@ -1,10 +1,9 @@
-package com.ditchoom.socket.quic.core.ready
-
-import com.ditchoom.socket.quic.core.observe.LoopOnly
+package com.ditchoom.socket.loop
 
 /** The tokens a wait found ready, in a preallocated array the loop reads by position. */
 @LoopOnly
-internal class ReadyTokens(
+@InternalSocketLoopApi
+class ReadyTokens(
     capacity: Int,
 ) {
     private val tokens = IntArray(capacity)

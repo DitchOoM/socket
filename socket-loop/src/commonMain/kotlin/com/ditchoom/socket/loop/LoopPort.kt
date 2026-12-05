@@ -1,25 +1,30 @@
 @file:OptIn(ExperimentalAtomicApi::class)
 
-package com.ditchoom.socket.quic.core.sched
+package com.ditchoom.socket.loop
 
-import com.ditchoom.socket.quic.DeadlineFired
-import com.ditchoom.socket.quic.DeadlineNode
-import com.ditchoom.socket.quic.DeadlineQueue
-import com.ditchoom.socket.quic.NextDue
-import com.ditchoom.socket.quic.Rearmable
-import com.ditchoom.socket.quic.Rearmables
-import com.ditchoom.socket.quic.core.life.ConnEnd
-import com.ditchoom.socket.quic.core.observe.CallerCounts
-import com.ditchoom.socket.quic.core.observe.Queue
-import com.ditchoom.socket.quic.core.ready.Poller
-import com.ditchoom.socket.quic.core.time.Nanos
 import kotlinx.coroutines.Runnable
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
+/** What a [LoopPort] does with its work items [W]: runs one on the loop, or tells it the loop ended with [E] instead. */
+@InternalSocketLoopApi
+interface PortWork<W : InboxItem<W>, E> {
+    fun run(
+        work: W,
+        port: LoopPort<W, E>,
+    )
+
+    /** The loop had stopped with [end]; called instead of [run], on the thread that handed [work] over or the loop's. */
+    fun gone(
+        work: W,
+        end: E,
+    )
+}
+
 /** What the loop does after [LoopPort.beginSleep]. */
-internal enum class SleepPlan {
+@InternalSocketLoopApi
+enum class SleepPlan {
     /** Block in the poller. */
     Await,
 
@@ -37,22 +42,24 @@ internal enum class SleepPlan {
  * is for any thread.
  */
 @Queue
-internal class LoopPort(
+@InternalSocketLoopApi
+class LoopPort<W : InboxItem<W>, E>(
     private val poller: Poller,
-    private val callers: CallerCounts = CallerCounts(),
+    private val wakes: WakeCounter,
+    private val kind: PortWork<W, E>,
 ) {
     private val deadlines = DeadlineQueue()
     private val rearmables = Rearmables()
-    private val inbox = WorkInbox<LoopWork>()
+    private val inbox = WorkInbox<W, E>()
     private val sleep = AtomicInt(AWAKE)
     private val poked = AtomicInt(NOT_POKED)
     private val sleepsUntil = AtomicLong(0L)
-    private val runner: (LoopWork) -> Unit = { it.run(this) }
+    private val runner: (W) -> Unit = { kind.run(it, this) }
 
     /** Any thread. */
-    fun submit(work: LoopWork) {
+    fun submit(work: W) {
         when (val pushed = inbox.push(work)) {
-            is Shut -> work.gone(pushed.end)
+            is Shut<E> -> kind.gone(work, pushed.end)
             is Pushed.Open -> wakeIfAsleep()
         }
     }
@@ -150,12 +157,12 @@ internal class LoopPort(
     fun endSleep() = sleep.store(AWAKE)
 
     /** Loop thread, once. Work still queued, and work submitted later, is told [end]. */
-    fun stop(end: ConnEnd): Int = inbox.shut(end) { it.gone(end) }
+    fun stop(end: E): Int = inbox.shut(end) { kind.gone(it, end) }
 
     private fun wakeIfAsleep() {
         val seen = sleep.load()
         if ((seen == ASLEEP_FOR_EVER || seen == ASLEEP_UNTIL) && sleep.compareAndSet(seen, WOKEN)) {
-            callers.woke()
+            wakes.woke()
             poller.wake()
         }
     }

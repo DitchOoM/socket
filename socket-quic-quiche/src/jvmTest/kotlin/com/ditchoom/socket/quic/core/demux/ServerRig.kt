@@ -2,6 +2,8 @@ package com.ditchoom.socket.quic.core.demux
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.socket.loop.Nanos
+import com.ditchoom.socket.loop.SocketRef
 import com.ditchoom.socket.quic.EncodedSockAddr
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.QuicheApi
@@ -19,7 +21,6 @@ import com.ditchoom.socket.quic.core.observe.LoopEnd
 import com.ditchoom.socket.quic.core.observe.ServerCounts
 import com.ditchoom.socket.quic.core.pool.FixedPool
 import com.ditchoom.socket.quic.core.pool.MemoryHold
-import com.ditchoom.socket.quic.core.ready.SocketRef
 import com.ditchoom.socket.quic.core.ready.SocketRefs
 import com.ditchoom.socket.quic.core.sched.CallerLanes
 import com.ditchoom.socket.quic.core.sched.CallerSend
@@ -33,7 +34,6 @@ import com.ditchoom.socket.quic.core.testing.VirtualClock
 import com.ditchoom.socket.quic.core.testing.loopOver
 import com.ditchoom.socket.quic.core.testing.nativeBytes
 import com.ditchoom.socket.quic.core.testing.testLoopMemory
-import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.core.udp.ArrivedOn
 import com.ditchoom.socket.quic.core.udp.BatchCapability
 import com.ditchoom.socket.quic.core.udp.BatchLimits
@@ -252,7 +252,7 @@ internal class ServerRig(
         loop.attach(endpoint)
     }
 
-    fun pass(at: Long = clock.at.value): com.ditchoom.socket.quic.NextDue {
+    fun pass(at: Long = clock.at.value): com.ditchoom.socket.loop.NextDue {
         clock.at = Nanos(at)
         return loop.pass(Nanos(at))
     }

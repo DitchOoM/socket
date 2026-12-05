@@ -1,11 +1,12 @@
-package com.ditchoom.socket.quic.core.ready
+package com.ditchoom.socket.loop
 
 import java.nio.channels.SelectionKey
 import java.nio.channels.Selector
 import java.util.function.Consumer
 
 /** The selected-key set, for a runtime without the consumer form; allocates a node per ready key. */
-internal class SetScan(
+@InternalSocketLoopApi
+class SetScan(
     private val selector: Selector,
     private val onReady: Consumer<SelectionKey>,
 ) {

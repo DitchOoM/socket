@@ -2,7 +2,10 @@
 
 package com.ditchoom.socket.quic.core.sched
 
+import com.ditchoom.socket.loop.InboxItem
+import com.ditchoom.socket.loop.WorkInbox
 import com.ditchoom.socket.quic.QuicSessionId
+import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.observe.Queue
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Runnable
@@ -69,7 +72,7 @@ internal class HandlerLane(
     private val claim = AtomicReference<LaneClaim>(LaneClaim.Idle)
     private val fromLoop = StepRing()
     private val fromHolder = StepRing()
-    private val fromOthers = WorkInbox<ForeignStep>()
+    private val fromOthers = WorkInbox<ForeignStep, ConnEnd>()
 
     /** Steps in [fromOthers], which a stack cannot count by itself. */
     private val othersQueued = AtomicInt(0)

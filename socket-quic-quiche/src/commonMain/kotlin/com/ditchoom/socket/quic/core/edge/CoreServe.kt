@@ -5,6 +5,7 @@ package com.ditchoom.socket.quic.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.socket.loop.LoopPort
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicRole
@@ -22,7 +23,6 @@ import com.ditchoom.socket.quic.core.observe.Published
 import com.ditchoom.socket.quic.core.observe.ServerCounts
 import com.ditchoom.socket.quic.core.ready.NetStack
 import com.ditchoom.socket.quic.core.sched.HandlerPool
-import com.ditchoom.socket.quic.core.sched.LoopPort
 import com.ditchoom.socket.quic.core.sched.LoopWork
 import com.ditchoom.socket.quic.core.sched.SendRule
 import com.ditchoom.socket.quic.core.sched.sendRuleOfThisRuntime
@@ -112,7 +112,7 @@ private class CloseCell(
 ) {
     private val state = AtomicReference(Closing.Not)
 
-    fun begin(port: LoopPort) {
+    fun begin(port: LoopPort<LoopWork, ConnEnd>) {
         if (state.compareAndSet(Closing.Not, Closing.Asked)) port.submit(shut)
     }
 }
@@ -122,7 +122,7 @@ private class ShutServer(
     private val demux: Demux,
     private val stopped: CompletableDeferred<Unit>,
 ) : LoopWork() {
-    override fun run(port: LoopPort) = demux.beginShutdown()
+    override fun run(port: LoopPort<LoopWork, ConnEnd>) = demux.beginShutdown()
 
     // The loop had already stopped and ended its connections with it.
     override fun gone(end: ConnEnd) {

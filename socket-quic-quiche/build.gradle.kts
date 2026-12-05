@@ -9246,6 +9246,8 @@ kotlin {
         // it is a compile ERROR for anyone outside this module, which is the audience it was added for.
         all {
             languageSettings.optIn("com.ditchoom.socket.quic.InternalQuicApi")
+            // The owned-loop parts this module shares with the other transports (:socket-loop).
+            languageSettings.optIn("com.ditchoom.socket.loop.InternalSocketLoopApi")
         }
 
         commonMain.dependencies {
@@ -9260,6 +9262,8 @@ kotlin {
             // covers every quiche target (jvm/android/linux/apple); its datagram API is
             // @ExperimentalDatagramApi, opted into at the adapter call sites.
             implementation(project(":socket-udp"))
+            // The owned loop's shared parts: poller seam, port, inbox, deadlines (no native code, no quiche).
+            implementation(project(":socket-loop"))
             implementation(libs.kotlinx.coroutines.core)
             // SecureBuffer: the session ticket key and the Linux P-256 scalar are wiped when freed.
             implementation(libs.buffer.crypto)

@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic.core.time
 
+import com.ditchoom.socket.loop.Nanos
 import com.ditchoom.socket.quic.PinAnswer
 import com.ditchoom.socket.quic.PinLookup
 import com.ditchoom.socket.quic.QuicheApi

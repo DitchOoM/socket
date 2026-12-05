@@ -1,12 +1,12 @@
 package com.ditchoom.socket.quic.core.edge
 
+import com.ditchoom.socket.loop.reportOnThisThread
 import com.ditchoom.socket.quic.QuicAccept
 import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicListener
 import com.ditchoom.socket.quic.core.conn.HandshakeFate
 import com.ditchoom.socket.quic.core.life.Tier
 import com.ditchoom.socket.quic.core.life.Tiers
-import com.ditchoom.socket.quic.reportOnThisThread
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope

@@ -1,10 +1,7 @@
 @file:OptIn(ExperimentalAtomicApi::class)
 
-package com.ditchoom.socket.quic
+package com.ditchoom.socket.loop
 
-import com.ditchoom.socket.quic.core.observe.Link
-import com.ditchoom.socket.quic.core.observe.LoopOnly
-import com.ditchoom.socket.quic.core.observe.Queue
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -15,7 +12,8 @@ import kotlin.jvm.JvmInline
  * the very value it read to [None], so a re-arm that lands meanwhile makes that fire fail and is kept instead.
  */
 @JvmInline
-internal value class Wanted private constructor(
+@InternalSocketLoopApi
+value class Wanted private constructor(
     private val nanos: Long,
 ) {
     inline fun <R> fold(
@@ -26,7 +24,7 @@ internal value class Wanted private constructor(
     @PublishedApi
     internal fun atNanos(): Long = nanos
 
-    internal fun word(): Long = nanos
+    fun word(): Long = nanos
 
     companion object {
         /** Not armed. No deadline is due at [Long.MAX_VALUE]. */
@@ -34,13 +32,14 @@ internal value class Wanted private constructor(
 
         fun at(nanos: Long): Wanted = Wanted(nanos)
 
-        internal fun ofWord(word: Long): Wanted = Wanted(word)
+        fun ofWord(word: Long): Wanted = Wanted(word)
     }
 }
 
 /** A rearmable's place in its loop's heap, or [Unqueued]. */
 @JvmInline
-internal value class HeapSlot private constructor(
+@InternalSocketLoopApi
+value class HeapSlot private constructor(
     val index: Int,
 ) {
     companion object {
@@ -51,12 +50,14 @@ internal value class HeapSlot private constructor(
 }
 
 /** A link in a [Rearmables] inbox: the next deadline posted, or the end. */
-internal sealed interface PostLink {
+@InternalSocketLoopApi
+sealed interface PostLink {
     data object End : PostLink
 }
 
 /** What a [Rearmable] runs on its loop when an arming falls due; [due] is the time that arming asked for, its epoch. */
-internal fun interface DeadlineFired {
+@InternalSocketLoopApi
+fun interface DeadlineFired {
     fun fired(due: Long)
 }
 
@@ -70,7 +71,8 @@ private enum class Posted { No, Yes }
  * so the latest change is the one the loop sees. [action] runs on the loop when the wanted time falls due, once per arming.
  */
 @Queue
-internal class Rearmable internal constructor(
+@InternalSocketLoopApi
+class Rearmable internal constructor(
     private val loop: Rearmables,
     private val action: DeadlineFired,
 ) : PostLink {
@@ -127,7 +129,8 @@ internal class Rearmable internal constructor(
  * loop moves it at its next pass.
  */
 @Queue
-internal class Rearmables {
+@InternalSocketLoopApi
+class Rearmables {
     private val inbox = AtomicReference<PostLink>(PostLink.End)
 
     @LoopOnly

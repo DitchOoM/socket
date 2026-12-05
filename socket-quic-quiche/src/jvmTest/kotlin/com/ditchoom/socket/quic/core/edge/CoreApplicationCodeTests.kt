@@ -5,6 +5,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.socket.IpFamily
 import com.ditchoom.socket.ResolvedAddress
 import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.loop.LoopPort
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.QuicCloseChoice
 import com.ditchoom.socket.quic.QuicConnect
@@ -24,7 +25,6 @@ import com.ditchoom.socket.quic.core.demux.withCoreEchoServer
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.loop.Loops
-import com.ditchoom.socket.quic.core.sched.LoopPort
 import com.ditchoom.socket.quic.core.sched.LoopWork
 import com.ditchoom.socket.quic.core.testing.platformTlsConfig
 import com.ditchoom.socket.quic.getOrElse
@@ -154,7 +154,7 @@ class CoreApplicationCodeTests {
                     val ran = CompletableDeferred<Unit>()
                     client.loop.port.submit(
                         object : LoopWork() {
-                            override fun run(port: LoopPort) {
+                            override fun run(port: LoopPort<LoopWork, ConnEnd>) {
                                 probe.note("work on the client's loop")
                                 ran.complete(Unit)
                             }

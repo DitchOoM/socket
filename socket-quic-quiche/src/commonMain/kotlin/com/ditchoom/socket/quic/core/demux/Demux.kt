@@ -1,5 +1,7 @@
 package com.ditchoom.socket.quic.core.demux
 
+import com.ditchoom.socket.loop.LoopPort
+import com.ditchoom.socket.loop.Nanos
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.core.conn.Collected
 import com.ditchoom.socket.quic.core.conn.LingerView
@@ -8,9 +10,8 @@ import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.life.Life
 import com.ditchoom.socket.quic.core.observe.LoopOnly
 import com.ditchoom.socket.quic.core.observe.ServerCounts
-import com.ditchoom.socket.quic.core.sched.LoopPort
+import com.ditchoom.socket.quic.core.sched.LoopWork
 import com.ditchoom.socket.quic.core.time.LoopClock
-import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.core.udp.ArrivedOn
 import com.ditchoom.socket.quic.core.udp.NativeBytes
 import com.ditchoom.socket.quic.core.udp.ReceiveBatch
@@ -30,7 +31,7 @@ internal class Demux(
     private val admission: Admission,
     private val stateless: Stateless,
     private val scratch: DemuxScratch,
-    private val port: LoopPort,
+    private val port: LoopPort<LoopWork, ConnEnd>,
     private val clock: LoopClock,
     private val counts: ServerCounts,
     close: CloseChoice,

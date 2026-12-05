@@ -1,13 +1,13 @@
 package com.ditchoom.socket.quic.core.conn
 
+import com.ditchoom.socket.loop.LoopPort
+import com.ditchoom.socket.loop.Nanos
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.StubQuicheApi
 import com.ditchoom.socket.quic.core.life.ConnEnd
-import com.ditchoom.socket.quic.core.sched.LoopPort
 import com.ditchoom.socket.quic.core.sched.LoopWork
 import com.ditchoom.socket.quic.core.testing.ConnRig
 import com.ditchoom.socket.quic.core.testing.FakeIo
-import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.core.udp.ArrivedOn
 import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
 import com.ditchoom.socket.quic.core.udp.ReceiveBatch
@@ -72,7 +72,7 @@ class ReceiveStampTests {
         private val rig: ConnRig,
         private val sink: TraceSink,
     ) : LoopWork() {
-        override fun run(port: LoopPort) =
+        override fun run(port: LoopPort<LoopWork, ConnEnd>) =
             rig.conn.submit(
                 object : ConnWork() {
                     override fun run(inside: Inside) = inside.dump(sink)

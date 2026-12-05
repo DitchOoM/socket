@@ -1,5 +1,7 @@
 package com.ditchoom.socket.quic.core.time
 
+import com.ditchoom.socket.loop.Nanos
+
 /**
  * The platform's monotonic clock as the process reads it, not counted from an origin of its own: libquiche stamps each
  * datagram's send time on that clock (`CLOCK_MONOTONIC` on Linux and Android, `CLOCK_UPTIME_RAW` on Apple), and the loop

@@ -1,7 +1,7 @@
 package com.ditchoom.socket.quic.core.conn
 
+import com.ditchoom.socket.loop.Nanos
 import com.ditchoom.socket.quic.core.observe.Confined
-import com.ditchoom.socket.quic.core.time.Nanos
 
 /** Whether quiche's output ran dry: no, yes, or a datagram fed to quiche met a refusal that ends the connection. */
 internal enum class Dry { Yes, No, Refused }

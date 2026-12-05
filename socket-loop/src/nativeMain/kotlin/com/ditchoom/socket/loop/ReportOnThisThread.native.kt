@@ -1,6 +1,7 @@
-package com.ditchoom.socket.quic
+package com.ditchoom.socket.loop
 
-internal actual fun reportOnThisThread(failure: Throwable) {
+@InternalSocketLoopApi
+actual fun reportOnThisThread(failure: Throwable) {
     try {
         failure.printStackTrace()
     } catch (_: Throwable) {

@@ -1,6 +1,11 @@
 package com.ditchoom.socket.quic.core.loop
 
-import com.ditchoom.socket.quic.NextDue
+import com.ditchoom.socket.loop.Nanos
+import com.ditchoom.socket.loop.NextDue
+import com.ditchoom.socket.loop.Poller
+import com.ditchoom.socket.loop.ReadyTokens
+import com.ditchoom.socket.loop.SleepPlan
+import com.ditchoom.socket.loop.reportOnThisThread
 import com.ditchoom.socket.quic.core.life.Tier
 import com.ditchoom.socket.quic.core.life.Tiers
 import com.ditchoom.socket.quic.core.observe.CallerCounts
@@ -11,17 +16,12 @@ import com.ditchoom.socket.quic.core.observe.LoopOnly
 import com.ditchoom.socket.quic.core.observe.TraceSection
 import com.ditchoom.socket.quic.core.observe.traced
 import com.ditchoom.socket.quic.core.pool.IntStack
-import com.ditchoom.socket.quic.core.ready.Poller
-import com.ditchoom.socket.quic.core.ready.ReadyTokens
 import com.ditchoom.socket.quic.core.sched.HandlerOutbox
-import com.ditchoom.socket.quic.core.sched.LoopPort
-import com.ditchoom.socket.quic.core.sched.SleepPlan
+import com.ditchoom.socket.quic.core.sched.loopPort
 import com.ditchoom.socket.quic.core.time.LoopClock
-import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.core.time.QuicheTime
 import com.ditchoom.socket.quic.core.udp.ReceiveBatch
 import com.ditchoom.socket.quic.core.udp.Thrown
-import com.ditchoom.socket.quic.reportOnThisThread
 import kotlinx.coroutines.Runnable
 
 /** Runs [step]; what it throws is kept in the outcome instead of cutting the stop short. */
@@ -60,7 +60,7 @@ internal class Loop(
     val counts = LoopCounts()
     val flight = LoopFlight(clock.now())
     val callerCounts = CallerCounts()
-    val port = LoopPort(poller, callerCounts)
+    val port = loopPort(poller, callerCounts)
     val life = LoopLifeCell().also { listForFailures(this) }
 
     /** The lanes of handler pools whose steps a pass resumed, made ready together at the pass's end. */

@@ -1,9 +1,9 @@
 package com.ditchoom.socket.quic.core.sched
 
-import com.ditchoom.socket.quic.DeadlineFired
+import com.ditchoom.socket.loop.DeadlineFired
+import com.ditchoom.socket.loop.Rearmables
+import com.ditchoom.socket.loop.Wanted
 import com.ditchoom.socket.quic.LincheckBudget
-import com.ditchoom.socket.quic.Rearmables
-import com.ditchoom.socket.quic.Wanted
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
 import org.jetbrains.lincheck.datastructures.Operation
 import java.util.concurrent.atomic.AtomicInteger

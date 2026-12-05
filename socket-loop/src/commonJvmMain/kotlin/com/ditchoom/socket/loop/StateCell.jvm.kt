@@ -1,8 +1,9 @@
-package com.ditchoom.socket.quic
+package com.ditchoom.socket.loop
 
 import java.util.concurrent.atomic.AtomicReference
 
-internal actual abstract class StateCell : AtomicReference<NodeState>() {
+@InternalSocketLoopApi
+actual abstract class StateCell : AtomicReference<NodeState>() {
     protected actual fun setInitial(state: NodeState) {
         set(state)
     }

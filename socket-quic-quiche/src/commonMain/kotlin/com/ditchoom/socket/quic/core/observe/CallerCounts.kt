@@ -1,7 +1,9 @@
 package com.ditchoom.socket.quic.core.observe
 
+import com.ditchoom.socket.loop.WakeCounter
+
 /** What threads other than the loop did to a loop: any thread counts, tests read. */
-internal class CallerCounts {
+internal class CallerCounts : WakeCounter {
     private val sends = Counter()
     private val datagrams = Counter()
     private val deferred = Counter()
@@ -27,7 +29,7 @@ internal class CallerCounts {
 
     fun deferred() = deferred.increment()
 
-    fun woke() = wakes.increment()
+    override fun woke() = wakes.increment()
 
     /** Sends a lane tried after its socket was cut from its lanes; none reached the socket. */
     val sendsCut: Long get() = cuts.value()

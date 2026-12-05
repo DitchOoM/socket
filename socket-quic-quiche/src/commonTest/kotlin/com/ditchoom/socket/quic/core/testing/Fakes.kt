@@ -2,20 +2,20 @@ package com.ditchoom.socket.quic.core.testing
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.UnsafeMemory
-import com.ditchoom.socket.quic.NextDue
+import com.ditchoom.socket.loop.LoopPort
+import com.ditchoom.socket.loop.Nanos
+import com.ditchoom.socket.loop.NextDue
+import com.ditchoom.socket.loop.Poller
+import com.ditchoom.socket.loop.ReadyTokens
+import com.ditchoom.socket.loop.SocketRef
+import com.ditchoom.socket.loop.WakeCause
+import com.ditchoom.socket.loop.WriteInterest
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.SendTarget
 import com.ditchoom.socket.quic.core.life.ConnEnd
-import com.ditchoom.socket.quic.core.ready.Poller
-import com.ditchoom.socket.quic.core.ready.ReadyTokens
-import com.ditchoom.socket.quic.core.ready.SocketRef
-import com.ditchoom.socket.quic.core.ready.WakeCause
-import com.ditchoom.socket.quic.core.ready.WriteInterest
-import com.ditchoom.socket.quic.core.sched.LoopPort
 import com.ditchoom.socket.quic.core.sched.LoopWork
 import com.ditchoom.socket.quic.core.time.ClockBase
 import com.ditchoom.socket.quic.core.time.LoopClock
-import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.core.udp.Addressed
 import com.ditchoom.socket.quic.core.udp.BatchCapability
 import com.ditchoom.socket.quic.core.udp.BatchLimits
@@ -202,7 +202,7 @@ internal class RecordingWork : LoopWork() {
         private set
     val goneWith = ArrayList<ConnEnd>()
 
-    override fun run(port: LoopPort) {
+    override fun run(port: LoopPort<LoopWork, ConnEnd>) {
         runs++
     }
 

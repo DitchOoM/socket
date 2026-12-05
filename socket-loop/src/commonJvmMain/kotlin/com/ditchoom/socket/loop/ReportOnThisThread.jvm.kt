@@ -1,7 +1,8 @@
-package com.ditchoom.socket.quic
+package com.ditchoom.socket.loop
 
 /** Hands [failure] to this thread's uncaught-exception handler; a handler that throws is ignored, it cannot be reported to. */
-internal actual fun reportOnThisThread(failure: Throwable) {
+@InternalSocketLoopApi
+actual fun reportOnThisThread(failure: Throwable) {
     val thread = Thread.currentThread()
     try {
         // Nullable on Android (a thread that has ended has none); the default handler is the next resort.
