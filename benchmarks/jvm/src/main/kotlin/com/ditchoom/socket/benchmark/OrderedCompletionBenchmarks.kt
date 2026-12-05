@@ -1,10 +1,12 @@
+@file:OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class)
+
 package com.ditchoom.socket.benchmark
 
-import com.ditchoom.socket.machine.LaneWake
-import com.ditchoom.socket.machine.Nanos
-import com.ditchoom.socket.machine.OrderedRing
-import com.ditchoom.socket.machine.Seq
-import com.ditchoom.socket.machine.Settlement
+import com.ditchoom.sansio.LaneWake
+import com.ditchoom.sansio.Nanos
+import com.ditchoom.sansio.OrderedRing
+import com.ditchoom.sansio.Seq
+import com.ditchoom.sansio.Settlement
 import kotlinx.coroutines.channels.Channel
 import org.openjdk.jmh.annotations.Benchmark
 import org.openjdk.jmh.annotations.BenchmarkMode

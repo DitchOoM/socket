@@ -70,7 +70,7 @@ dependencies {
     implementation(project(":socket-quic-default"))
     implementation(project(":socket-quic-quiche"))
     implementation(project(":socket-http3"))
-    implementation(project(":socket-machine"))
+    implementation(project(":sans-io"))
     implementation(libs.buffer)
     implementation(libs.buffer.codec)
     implementation(libs.buffer.flow)

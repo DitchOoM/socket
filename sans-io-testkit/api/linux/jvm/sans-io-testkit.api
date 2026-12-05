@@ -1,0 +1,102 @@
+public final class com/ditchoom/sansio/testkit/ContractRule {
+	public static final field Companion Lcom/ditchoom/sansio/testkit/ContractRule$Companion;
+	public static final synthetic fun box-impl (I)Lcom/ditchoom/sansio/testkit/ContractRule;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (ILjava/lang/Object;)Z
+	public static final fun equals-impl0 (II)Z
+	public final fun getId ()I
+	public fun hashCode ()I
+	public static fun hashCode-impl (I)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (I)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()I
+}
+
+public final class com/ditchoom/sansio/testkit/ContractRule$Companion {
+	public final fun getHeldPastBound-Ef7lv5M ()I
+	public final fun getKeptPastOffered-Ef7lv5M ()I
+	public final fun getLeaked-Ef7lv5M ()I
+	public final fun getNotRefusedFromHeader-Ef7lv5M ()I
+	public final fun getReadPastOffered-Ef7lv5M ()I
+	public final fun getReleasedTwice-Ef7lv5M ()I
+	public final fun getSpin-Ef7lv5M ()I
+	public final fun getSplitChangedResult-Ef7lv5M ()I
+	public final fun getUntypedEnd-Ef7lv5M ()I
+	public final fun getWroteAfterFinished-Ef7lv5M ()I
+	public final fun getWrotePastRoom-Ef7lv5M ()I
+	public final fun getZeroRoomChangedResult-Ef7lv5M ()I
+}
+
+public abstract class com/ditchoom/sansio/testkit/ContractSuite {
+	public fun <init> ()V
+	public final fun aFrameLargerThanTheLimitIsRefusedFromItsHeader ()V
+	public abstract fun getFrameEnds ()[I
+	public abstract fun getOversizedHeader ()Lcom/ditchoom/buffer/ReadBuffer;
+	public abstract fun getTranscript ()Lcom/ditchoom/buffer/ReadBuffer;
+	public fun harness (Lcom/ditchoom/sansio/Machine;)Lcom/ditchoom/sansio/testkit/MachineHarness;
+	public final fun inboundIsReadForwardAtEverySplit ()V
+	public final fun inboundIsReadForwardByteByByte ()V
+	public abstract fun machine (Lcom/ditchoom/sansio/testkit/EventLog;)Lcom/ditchoom/sansio/Machine;
+	public final fun noRoomWritesNothingAndLosesNothing ()V
+	public final fun outputIsTheSameWhateverTheRoom ()V
+	public final fun theLinkLostAtEveryOffsetEndsOnceAsLost ()V
+	public final fun theStreamFinishingAtEveryOffsetGivesATypedEnd ()V
+}
+
+public final class com/ditchoom/sansio/testkit/ContractViolation : java/lang/AssertionError {
+	public synthetic fun <init> (ILjava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getDetail ()Ljava/lang/String;
+	public fun getMessage ()Ljava/lang/String;
+	public final fun getRule-Ef7lv5M ()I
+}
+
+public final class com/ditchoom/sansio/testkit/EventLog {
+	public fun <init> ()V
+	public final fun ended (Lcom/ditchoom/sansio/LinkEnd;)V
+	public final fun event (Ljava/lang/String;)V
+	public final fun getEndCount ()I
+	public final fun getLastEnd ()Lcom/ditchoom/sansio/LinkEnd;
+	public final fun piece-N9xIxOM (Lcom/ditchoom/buffer/ReadBuffer;I)V
+	public final fun piece-N9xIxOM (Lcom/ditchoom/sansio/Kept;I)V
+	public final fun transcript ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/testkit/MachineHarness {
+	public fun <init> (Lcom/ditchoom/sansio/Machine;)V
+	public fun <init> (Lcom/ditchoom/sansio/Machine;Lcom/ditchoom/sansio/testkit/VirtualClock;II)V
+	public final fun advance (J)V
+	public final fun assertNothingKept ()V
+	public final fun discardOutput ()V
+	public final fun end (Lcom/ditchoom/sansio/LinkEnd;)V
+	public final fun feed (Lcom/ditchoom/buffer/ReadBuffer;)V
+	public final fun feed (Ljava/lang/String;)V
+	public final fun feed-N9xIxOM (Lcom/ditchoom/buffer/ReadBuffer;I)V
+	public final fun finish ()V
+	public final fun flush--kZ-g1s ()J
+	public final fun getClock ()Lcom/ditchoom/sansio/testkit/VirtualClock;
+	public final fun getDiscardedBytes ()J
+	public final fun getHasRefused ()Z
+	public final fun getHeld ()J
+	public final fun getHeldHighWater ()I
+	public final fun getHoldBound ()I
+	public final fun getKeptOutstanding ()I
+	public final fun getLastNext--kZ-g1s ()J
+	public final fun getLastWant-sCIvC_I ()J
+	public final fun getOffers ()J
+	public final fun isEnded ()Z
+	public final fun lose ()V
+	public final fun probe ()V
+	public final fun room (I)V
+	public final fun written ()Ljava/lang/String;
+	public final fun writtenBytes ()Lcom/ditchoom/buffer/ReadBuffer;
+	public final fun writtenHex ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/testkit/VirtualClock : com/ditchoom/sansio/Clock {
+	public fun <init> ()V
+	public final fun advance (J)V
+	public final fun advanceTo-H1eA7l0 (J)V
+	public fun now-KZdvzcA ()J
+	public fun sleepUntil-BCEHIn4 (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+

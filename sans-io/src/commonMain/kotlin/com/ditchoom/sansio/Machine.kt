@@ -1,0 +1,114 @@
+package com.ditchoom.sansio
+
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.WriteBuffer
+
+/**
+ * A protocol over one ordered byte stream. Confined: its session calls it from one place at a time. No I/O, no clock,
+ * no suspension; a machine must not block or call user code.
+ *
+ * The rules every machine meets (the test kit's `ContractSuite` checks them):
+ * 1. Inbound is read-forward: what [onBytes] leaves unread is offered again with the next bytes, honouring
+ *    [Want.atLeast]. A machine never keeps a copy of a partial frame, and refuses a frame larger than its limit from the
+ *    frame's header, before any of its body is held.
+ * 2. Payloads are pieces, handed up as they arrive. [Mark.Finished] inside a frame is [EndKind.Truncated] with a
+ *    [Truncation].
+ * 3. Output has one path: [onFlush] writes what is owed; everything else only records it.
+ * 4. [Want.Hold] is only for waits that library code ends, never for user code.
+ * 5. Time is an argument: deadlines are [Next.wakeAt] and the `now` of the next call. Any inbound byte is proof of life.
+ * 6. Nothing allocates per byte, per frame, per turn or per operation in steady state.
+ */
+@ExperimentalSansIoApi
+@MustUseReturnValues
+public interface Machine {
+    /**
+     * Bytes arrived. Read forward from [Inlet.bytes] what you can use; its position on return says how much. The rest is
+     * offered again. [mark] is the boundary at the end of the offered bytes.
+     */
+    public fun onBytes(
+        input: Inlet,
+        mark: Mark,
+        now: Nanos,
+    ): Want
+
+    /**
+     * Write what you owe. Called first when the stream opens, then after every turn, when room appears, when an operation
+     * ran, when a place settled, and at the time you last answered. The only place output is written.
+     */
+    public fun onFlush(
+        out: Outlet,
+        now: Nanos,
+    ): Next
+
+    /** The stream below is over. Called once, last. */
+    public fun onEnd(
+        end: LinkEnd,
+        now: Nanos,
+    )
+}
+
+/** The bytes offered to [Machine.onBytes]. */
+@ExperimentalSansIoApi
+@MustUseReturnValues
+public interface Inlet {
+    /** The lent bytes, from the first unread one. Valid for this call only. */
+    public val bytes: ReadBuffer
+
+    /**
+     * Keeps the next [length] lent bytes past this call without copying, and advances [bytes] over them. The slice counts
+     * against the session's held-bytes bound until it is released.
+     */
+    public fun keep(length: Int): Kept
+}
+
+/** A slice kept past the call that lent it. Whoever holds it releases it exactly once; releasing gives the link its room back. */
+@ExperimentalSansIoApi
+public interface Kept {
+    /** The kept bytes. Valid until [release]. */
+    public val bytes: ReadBuffer
+
+    public fun release()
+}
+
+/** Where [Machine.onFlush] writes. */
+@ExperimentalSansIoApi
+public interface Outlet {
+    /** Room lent until the next call on this outlet. Its `remaining()` is the room now; zero means full. */
+    public fun buffer(): WriteBuffer
+
+    /** Ends the unit written since the last cut: [Mark.EndOfMessage] for a message boundary, [Mark.Finished] for our orderly end. */
+    public fun cut(mark: Mark)
+
+    /**
+     * Links sealed bytes behind what was written, by reference where the link can, and cuts with [mark]. [Put.Taken]
+     * passes the body to the outlet; [Put.Full] changes nothing. Never partial.
+     */
+    public fun link(
+        body: ChainedBytes,
+        mark: Mark,
+    ): Put
+}
+
+/**
+ * Sealed bytes an [Outlet] links: placeholder for buffer 7.0's sealed chain, whose name and kind the contract takes
+ * when it lands. Until then one sealed segment, read from position to limit.
+ */
+@ExperimentalSansIoApi
+public typealias ChainedBytes = ReadBuffer
+
+/** A layer that carries another machine in its payload (WebSocket, later an HTTP tunnel body). A reusable value. */
+@ExperimentalSansIoApi
+@MustUseReturnValues
+public fun interface Carrier {
+    /** A new machine that carries [above]; calling it twice gives two machines. */
+    public fun carry(above: Machine): Machine
+}
+
+/** The one clock a transport's pump reads. Readings are monotonic and never negative. */
+@ExperimentalSansIoApi
+public interface Clock {
+    public fun now(): Nanos
+
+    /** Returns once [now] has reached [time]. */
+    public suspend fun sleepUntil(time: Nanos)
+}

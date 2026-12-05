@@ -841,8 +841,8 @@ afterEvaluate {
     }
 }
 
-// :socket-machine gets the same isolated task, for the ordered-completion ring: plain Kotlin state, no sockets.
-project(":socket-machine") {
+// :sans-io gets the same isolated task, for the ordered-completion ring: plain Kotlin state, no sockets.
+project(":sans-io") {
     tasks.register<Test>("lincheckTest") {
         description = "Model checks concurrent code with Lincheck (runs on a JVM with no other agents)"
         group = "verification"
