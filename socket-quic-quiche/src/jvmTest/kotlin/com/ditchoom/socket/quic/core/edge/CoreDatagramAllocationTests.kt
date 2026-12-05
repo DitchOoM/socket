@@ -3,7 +3,6 @@
 package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.flow.ConnectedDatagramChannel
 import com.ditchoom.buffer.flow.DatagramReadResult
 import com.ditchoom.buffer.flow.ExperimentalDatagramApi
@@ -11,7 +10,9 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.quic.DatagramSupport
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.core.ready.NetStack
+import com.ditchoom.socket.quic.core.testing.DatagramEchoes
 import com.ditchoom.socket.quic.core.testing.PerfGates
+import com.ditchoom.socket.quic.core.testing.cleanWindow
 import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.core.testing.withDescriptorsAbove127
 import com.ditchoom.socket.quic.network
@@ -25,7 +26,6 @@ import kotlin.coroutines.Continuation
 import kotlin.coroutines.startCoroutine
 import kotlin.test.Test
 import kotlin.test.assertTrue
-import kotlin.test.fail
 
 /**
  * What the core client allocates per 64-byte datagram echo against a core server, split into the loop thread and the
@@ -72,31 +72,21 @@ class CoreDatagramAllocationTests {
         channel: ConnectedDatagramChannel,
     ): Pair<Double, Double> {
         val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
-        val payload =
-            BufferFactory.network().allocate(PAYLOAD).apply {
-                repeat(PAYLOAD) { writeByte(it.toByte()) }
-                resetForRead()
-            }
-        repeat(WARM_UP) { echo(channel, payload) }
-        val loopId = threadId(client.loop.name)
-        val callerId = Thread.currentThread().id
-        val loopBefore = threads.getThreadAllocatedBytes(loopId)
-        val callerBefore = threads.getThreadAllocatedBytes(callerId)
-        repeat(MEASURED) { echo(channel, payload) }
-        val caller = (threads.getThreadAllocatedBytes(callerId) - callerBefore).toDouble() / MEASURED
-        val loop = (threads.getThreadAllocatedBytes(loopId) - loopBefore).toDouble() / MEASURED
-        return loop to caller
-    }
-
-    private suspend fun echo(
-        channel: ConnectedDatagramChannel,
-        payload: PlatformBuffer,
-    ) {
-        payload.position(0)
-        channel.send(payload)
-        when (val result = channel.receive()) {
-            is DatagramReadResult.Received -> result.datagram.payload.freeIfNeeded()
-            is DatagramReadResult.Closed -> fail("the echo ended early: ${result.reason}")
+        DatagramEchoes(channel, PAYLOAD).use { echoes ->
+            repeat(WARM_UP) { echoes.echo() }
+            val loopId = threadId(client.loop.name)
+            val callerId = Thread.currentThread().id
+            val measured =
+                cleanWindow(listOf(echoes)) {
+                    val loopBefore = threads.getThreadAllocatedBytes(loopId)
+                    val callerBefore = threads.getThreadAllocatedBytes(callerId)
+                    repeat(MEASURED) { echoes.echo() }
+                    val caller = (threads.getThreadAllocatedBytes(callerId) - callerBefore).toDouble() / MEASURED
+                    val loop = (threads.getThreadAllocatedBytes(loopId) - loopBefore).toDouble() / MEASURED
+                    loop to caller
+                }
+            println("[core datagram allocation] $echoes; ${measured.discarded} measured windows discarded")
+            return measured.value
         }
     }
 
