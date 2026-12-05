@@ -47,14 +47,20 @@ tree_pids() {
     for (p in want) print p }'
 }
 
-kill_tree() { # <pid>: TERM the whole tree, then KILL what is left
-  local pids
-  pids=$(tree_pids "$1")
-  # shellcheck disable=SC2086
-  kill -TERM $pids 2>/dev/null || true
-  sleep 3
-  # shellcheck disable=SC2086
-  kill -KILL $pids 2>/dev/null || true
+kill_tree() { # <pid>: TERM the whole tree, then KILL what is left, until nothing of it is left
+  local pids round
+  # Rounds, because a dying build can still spawn (the Android runner's network-control server was
+  # started between a single TERM and its KILL and outlived the lane).
+  for round in 1 2 3 4 5; do
+    pids=$(tree_pids "$1" | grep -vx "$$" || true)
+    [ -n "$pids" ] || return 0
+    # shellcheck disable=SC2086
+    kill -TERM $pids 2>/dev/null || true
+    sleep 3
+    # shellcheck disable=SC2086
+    kill -KILL $pids 2>/dev/null || true
+    kill -0 "$1" 2>/dev/null || [ "$(tree_pids "$1" | grep -vx "$1" | grep -vx "$$" | wc -l)" -gt 0 ] || return 0
+  done
 }
 
 # Failed tests in a lane: JUnit XML under <root> newer than <marker>, plus gtest-style
