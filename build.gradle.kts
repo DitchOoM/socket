@@ -1098,6 +1098,9 @@ project(":socket-quic-quiche") {
             doFirst { environment(jvmTestTask.environment - "QUIC_RECVINFO_GUARD") }
             // Assertions turn on coroutine debug mode, which names each coroutine's thread per step: not the production path.
             systemProperty("kotlinx.coroutines.debug", "off")
+            // Each method is compiled on the thread whose calls crossed its threshold, which waits for the code: what a
+            // gate measures after a warm-up is then set by the calls made, never by how busy the host's compiler threads are.
+            jvmArgs("-Xbatch")
             // Extra JVM flags for a diagnostic run, e.g. -PallocTestJvmArgs=-XX:-UseTLAB for an exact per-object breakdown
             // or -PallocTestJvmArgs=-XX:-DoEscapeAnalysis to see what the JIT removes.
             providers.gradleProperty("allocTestJvmArgs").orNull?.let { extra -> jvmArgs(extra.split(" ")) }
@@ -1110,6 +1113,7 @@ project(":socket-quic-quiche") {
             jvmArgumentProviders.add(CommandLineArgumentProvider { jvmTestTask.jvmArgs.orEmpty() })
             doFirst { environment(jvmTestTask.environment - "QUIC_RECVINFO_GUARD") }
             systemProperty("kotlinx.coroutines.debug", "off")
+            jvmArgs("-Xbatch") // as coreAllocationTest: some of these are allocation gates
             filter { includeTestsMatching("com.ditchoom.socket.quic.*.Pending*") }
         }
         // jvmTest's own conditions but the recv_info guard, a diagnostic wrapper whose own work would be timed with the core's;
