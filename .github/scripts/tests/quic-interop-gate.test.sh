@@ -869,7 +869,7 @@ expect "the four-argument form is unchanged" "$(python3 -c 'import json,sys; pri
 bad="$(python3 "$script" judge <(echo '{"our-client":{"p":{"handshakeloss":{"flaky":{"why":"x","signature":{"kind":"peer-packets-lost-while-we-probed-on-time","ended_by":"peer-gave-up","idle_s":30}}}}}}') "$tmp/ok" 2>&1 >/dev/null)"
 expect "peer-gave-up takes no idle_s" "$bad" "takes exactly ['ended_by']"
 bad="$(python3 "$script" judge <(echo '{"our-client":{"p":{"handshakeloss":{"flaky":{"why":"x","signature":{"kind":"peer-packets-lost-while-we-probed-on-time","ended_by":"whenever"}}}}}}') "$tmp/ok" 2>&1 >/dev/null)"
-expect "ended_by is a closed set" "$bad" "ended_by is one of ['our-idle-timeout', 'peer-gave-up', 'peer-closed']"
+expect "ended_by is a closed set" "$bad" "ended_by is one of ['our-idle-timeout', 'peer-gave-up', 'peer-closed', 'peer-reset']"
 
 # Run 45430954348, our client against kwik, rebind-port. Attempt 1: the transfer finished at the simulator's last
 # rebinding, our client closed with NO_ERROR from the new port, kwik answered that CONNECTION_CLOSE with a
@@ -1091,6 +1091,21 @@ xp="$lost/xquic-rebind-port.evidence.json"
 check_kind "xquic's first datagram to a rebound port lost" "$tonew" our-client "$(cat "$xp")" Matched
 check_kind "an xquic rebind-port challenge we received and did not answer is ours" "$tonew" our-client "$(sed 's/"path_responses_tx": 6/"path_responses_tx": 5/' "$xp")" NotMatched
 expect "xquic rebind-port expects its lost challenge" "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["our-client"]["xquic"]["rebind-port"]["flaky"]["signature"]["kind"])' "$here/../../../test-harness/quic-interop/expectations.json")" "peer-challenge-to-new-address-lost"
+# Run 47509845532, our client against msquic, rebind-addr: msquic's one PATH_CHALLENGE to the new address is in the
+# server-side capture and not the client-side one, its three retries to the old address were dropped as an unknown
+# binding, and it sent nothing after 0.65 s; 2 s later it answered our awaiting-peer PING 0.14 ms after it arrived
+# with a stateless reset bearing the token of its id 8, the id the PING was sent on. Our client, which reads a reset
+# against every peer id in use, ended there with no close of either side. Each negative changes one fact of ours.
+mr="$lost/msquic-rebind-addr-reset.evidence.json"
+reset='{"kind":"peer-packets-lost-while-we-probed-on-time","ended_by":"peer-reset"}'
+check_kind "msquic's stateless reset after its challenge to the new address was lost" "$reset" our-client "$(cat "$mr")" Matched
+check_kind "the same failure did not idle out" "$probed" our-client "$(cat "$mr")" NotMatched
+check_kind "an end with no reset of the peer's is not the reset ending" "$reset" our-client "$(sed 's/"datagrams": 1,/"datagrams": 0,/' "$mr")" NotMatched
+check_kind "a connection we closed ourselves is not ended by the peer's reset" "$reset" our-client "$(sed 's/"local_closes": \[\]/"local_closes": [{"code": 0, "space": "transport"}]/' "$mr")" NotMatched
+check_kind "a probe later than its PTO is ours" "$reset" our-client "$(sed 's/"late_probes": 0/"late_probes": 1/' "$mr")" NotMatched
+check_kind "a packet of the peer's that reached us and was never read is ours" "$reset" our-client "$(sed 's/"peer_packets_unread": 0/"peer_packets_unread": 1/' "$mr")" NotMatched
+check_kind "a truncated qlog proves no end" "$reset" our-client "$(sed 's/"qlog_end": "whole"/"qlog_end": "truncated"/' "$mr")" NotMatched
+expect "msquic rebind-addr allows its reset after the lost challenge" "$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["our-client"]["msquic"]["rebind-addr"]["flaky"]["signature"]; print([x.get("ended_by") for x in s["signatures"] if x["kind"] == "peer-packets-lost-while-we-probed-on-time"])' "$here/../../../test-harness/quic-interop/expectations.json")" "['our-idle-timeout', 'peer-reset']"
 for t in transfer active-migration; do
   expect "lsquic migrating $t allows its crash and its lost challenge" "$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["our-client-migrating"]["lsquic"][sys.argv[2]]["flaky"]["signature"]; print(sorted(x["kind"] for x in s["signatures"]))' "$here/../../../test-harness/quic-interop/expectations.json" "$t")" "['peer-process-died', 'peer-stayed-on-old-path-after-its-challenge-was-lost']"
 done

@@ -5,6 +5,7 @@ package com.ditchoom.socket.quic.core.conn
 import com.ditchoom.socket.quic.core.observe.Published
 import com.ditchoom.socket.quic.core.pool.FixedPool
 import com.ditchoom.socket.quic.core.stream.DrainSlot
+import com.ditchoom.socket.quic.core.udp.MadeMemory
 import com.ditchoom.socket.quic.core.udp.NativeBytes
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -13,26 +14,34 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  * The memory every connection on one loop shares, so a connection holds none of its own for datagrams: the slots a
  * datagram is copied into while a caller is inside its connection, the slots stream data nobody reads is dropped into,
  * and the flight recorders' payload arena. Sized per loop, not per connection: a loop copies or records only what it
- * carries, whatever the number of connections.
+ * carries, whatever the number of connections. The [copies] are the first copy slots; [more] makes another slot's
+ * memory the first time every earlier one is in use, up to [COPY_CAP], and [close] frees what it made.
  */
 internal class LoopMemory(
     copies: List<NativeBytes>,
     drains: List<NativeBytes>,
     val arena: FlightArena,
+    more: () -> MadeMemory,
 ) {
-    val slots = FixedPool(copies.size) { CopySlot(it, copies[it]) }
+    val slots = CopySlots(copies, COPY_CAP, more)
 
     val drains = FixedPool(drains.size) { DrainSlot(it, drains[it].address, drains[it].capacity) }
 
-    /** Each slot's work, made once: a slot is in at most one connection's inbox at a time. */
-    private val slotWork = Array(slots.size) { SlotRecv(slots, slots[it]) }
-
-    /** The work that hands the datagram in slot [index] to quiche, inside whichever connection took the slot. */
-    fun workFor(index: Int): SlotRecv = slotWork[index]
+    /** With the loop's other shared memory: the copy slots' memory made on use is freed, a lent slot's once it is given back. */
+    fun close() = slots.close()
 
     companion object {
-        /** Copy slots per loop: callers inside connections of one loop at once, each with datagrams arriving. */
+        /** Copy slots made with the loop: callers inside connections of one loop at once, each with datagrams arriving. */
         const val COPY_SLOTS = 64
+
+        /**
+         * Copy slots a loop holds at most, made on use past [COPY_SLOTS]: so many datagrams arrive while one caller is
+         * inside that the loop takes a slot faster than callers give them back. A caller held inside a connection while a
+         * warmed 8 MB download kept arriving saw 493 and 680 copies before it left (it no longer acknowledged, so
+         * the sender stopped at its congestion window); 1024 holds that with room, and at most 1024 × 1500 B (1.5 MB) of a
+         * loop's native memory, kept until the loop stops, and only once a hold that deep happened.
+         */
+        const val COPY_CAP = 1024
 
         /** Drain slots per loop: callers inside connections of one loop at once, each dropping a stream's data. */
         const val DRAIN_SLOTS = 4
