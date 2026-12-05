@@ -744,7 +744,11 @@ main() {
   ssh "${ssh_opts[@]}" "$host" "cat > $rdir/android-emulator-tests.sh" < "$(dirname "$0")/android-emulator-tests.sh"
   git push -q --no-verify "$host:$rdir/repo.git" "+$sha:refs/prepush/head"
 
-  remote() { ssh "${ssh_opts[@]}" "$host" "bash $rdir/prepush.sh linux-side $rdir $sha $tree $* $run_id ${PREPUSH_LOCK_WAIT:-0}" < /dev/null; }
+  # The box has two lanes, each with its own lock: gates (this script, ~/prepush/lock) run on PREPUSH_GATE_CPUS, and
+  # benchmarks (~/prepush/bench.lock) own the cores outside them, so a gate never waits behind a benchmark or
+  # disturbs one.
+  local gate_cpus="${PREPUSH_GATE_CPUS:-0-3,12-23}"
+  remote() { ssh "${ssh_opts[@]}" "$host" "taskset -c $gate_cpus bash $rdir/prepush.sh linux-side $rdir $sha $tree $* $run_id ${PREPUSH_LOCK_WAIT:-0}" < /dev/null; }
   remote cheap - "$load_policy" 2>&1 | tee "$evid/cheap.log" || rc=1
 
   if [ "$rc" -eq 0 ] && [ $(( ${#linux[@]} + ${#mac[@]} )) -gt 0 ]; then
@@ -754,7 +758,7 @@ main() {
       csv=$(IFS=,; echo "${linux[*]}")
       # Its own session: a signal meant for this terminal's group must not cut the box's run short.
       python3 -c 'import os, sys; os.setsid(); os.execvp(sys.argv[1], sys.argv[1:])' \
-        ssh "${ssh_opts[@]}" "$host" "bash $rdir/prepush.sh linux-side $rdir $sha $tree lanes $csv $load_policy $run_id ${PREPUSH_LOCK_WAIT:-0}" \
+        ssh "${ssh_opts[@]}" "$host" "taskset -c $gate_cpus bash $rdir/prepush.sh linux-side $rdir $sha $tree lanes $csv $load_policy $run_id ${PREPUSH_LOCK_WAIT:-0}" \
         < /dev/null > "$evid/linux.log" 2>&1 & lpid=$!
     fi
     if [ ${#mac[@]} -gt 0 ]; then
