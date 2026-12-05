@@ -134,7 +134,10 @@ lane_command() {
     # qnetSelftest tests the C datagram layer, the same for every JVM leg: jni runs it once. Its GRO case
     # is load-timing on a box whose 127.0.0.1 is a virtual NIC, and a red there would skip a leg's tests.
     ffm) echo "./gradlew $SUBSET_ARGS :socket-quic-quiche:jvmTest -x :socket-quic-quiche:qnetSelftest -PquicheJvmBackend=ffm -PlinuxTargets=false --continue --no-configuration-cache" ;;
-    jdk17) echo "./gradlew $SUBSET_ARGS :socket-quic-quiche:jvmTest -x :socket-quic-quiche:qnetSelftest -PjvmTestLauncher=17 -PlinuxTargets=false --continue --no-configuration-cache" ;;
+    # jdk17 runs JDK17_ONLY alone: jvmTest's finalizers (allocation gates, timing-sensitive, sim) are left out too.
+    jdk17) echo "./gradlew $SUBSET_ARGS :socket-quic-quiche:jvmTest -x :socket-quic-quiche:qnetSelftest" \
+        "-x :socket-quic-quiche:coreAllocationTest -x :socket-quic-quiche:timingSensitiveTest -x :socket-quic-quiche:jvmSimTest" \
+        "-PjvmTestLauncher=17 -PlinuxTargets=false --continue --no-configuration-cache" ;;
     jdk25-ffm) echo "./gradlew $SUBSET_ARGS :socket-quic-quiche:jvmTest -x :socket-quic-quiche:qnetSelftest -PquicheJvmBackend=ffm -PjvmTestLauncher=25 -PlinuxTargets=false --continue --no-configuration-cache" ;;
     jdk21) # build-linux.yaml jvm-jdk21
       echo "./gradlew :jvmTest :network-monitor:jvmTest :socket-quic:jvmTest :socket-trace:jvmTest :socket-testkit:jvmTest" \
@@ -152,7 +155,8 @@ lane_command() {
 lane_env() {
   case "$1" in
     jni) echo "QUIC_MIGRATION_REQUIRE_RUN=1 QUIC_TEST_TRACE_RING=1 PREPUSH_SUBSET_SKIPPED='$RIG_EXCLUDED'" ;;
-    ffm|jdk17|jdk25-ffm) echo "QUIC_MIGRATION_REQUIRE_RUN=1 QUIC_TEST_TRACE_RING=0 PREPUSH_SUBSET_SKIPPED='$SUBSET_SKIPPED,$RIG_EXCLUDED'" ;;
+    ffm|jdk25-ffm) echo "QUIC_MIGRATION_REQUIRE_RUN=1 QUIC_TEST_TRACE_RING=0 PREPUSH_SUBSET_SKIPPED='$SUBSET_SKIPPED,$RIG_EXCLUDED'" ;;
+    jdk17) echo "QUIC_MIGRATION_REQUIRE_RUN=1 QUIC_TEST_TRACE_RING=0 PREPUSH_SUBSET_ONLY='$JDK17_ONLY'" ;;
     mac-jni|mac-ffm) echo "QUIC_MIGRATION_REQUIRE_RUN=1 SOCKET_REQUIRE_ALL_TESTS=1 $LOOPBACK_ALIAS_ENV" ;;
     mac-kn) echo "QUIC_TEST_TRACE_RING=1" ;;
     *) echo "" ;;
@@ -176,6 +180,12 @@ lane_wt() { case "$1" in jni | ffm | jdk17 | jdk25-ffm) echo quiche ;; *) echo "
 # The non-jni legs skip these: server, timeout and scale logic above the native boundary, the same on
 # every backend and JDK, which jni has just run. 307 of the suite's 680 s on alpha02 (e0cad30cd).
 SUBSET_SKIPPED="*.CoreServerAdmissionTests,*.QuicIdleTimeoutTests,*.CoreServerSlowHostHerdTests,*.SharedClientLoopTests,*.CoreServerEchoTests"
+
+# What jdk17 runs: the JNI tier on the JDK an Android or pre-21 consumer of the multi-release jar is on.
+# The launcher and backend identity checks (the worker runs on 17, the base JNI loader was picked), the
+# loader's lifecycle, and one byte-exact echo over a real connection. Every pattern must match a class
+# that ran, or the lane fails (subset.init.gradle), so a rename cannot quietly empty it.
+JDK17_ONLY="*.JvmQuicheBackendIdentityTest,*.QuicheApiLifecycleTest,*.core.demux.CoreEchoTests"
 
 # Tests whose verdict on the Linux box is the box, not the code; every quiche leg there skips them and the
 # summary names them. 127.0.0.1 on this WSL2 box is loopback0, a Hyper-V NIC with 16 queues, not lo: a
@@ -409,6 +419,19 @@ allprojects {
   tasks.withType(Test).configureEach { t ->
     if (t.path == ':socket-quic-quiche:jvmTest') {
       (System.getenv('PREPUSH_SUBSET_SKIPPED') ?: '').split(',').findAll { it }.each { t.filter.excludeTestsMatching(it) }
+      def only = (System.getenv('PREPUSH_SUBSET_ONLY') ?: '').split(',').findAll { it }
+      if (only) {
+        only.each { t.filter.includeTestsMatching(it) }
+        def ran = Collections.synchronizedSet(new HashSet<String>())
+        t.afterTest { d, r -> if (d.className) ran << d.className }
+        t.doLast {
+          def missing = only.findAll { p ->
+            def rx = java.util.regex.Pattern.compile(p.split('\\*', -1).collect { java.util.regex.Pattern.quote(it) }.join('.*'))
+            !ran.any { rx.matcher(it).matches() }
+          }
+          if (missing) throw new GradleException("PREPUSH_SUBSET_ONLY ran no test for: ${missing.join(', ')}")
+        }
+      }
     }
   }
 }
@@ -724,5 +747,6 @@ case "${1:-}" in
   ios-sim-lane) shift; ios_sim_lane "$@" ;;
   failed-tests) shift; failed_tests "$@" ;;
   tests-ran) shift; tests_ran "$@" ;;
+  lane-plan) shift; SUBSET_ARGS='<subset-args>' LOOPBACK_ALIAS_ENV='<alias-env>'; printf '%s\n' "$(lane_env "$1")" "$(lane_command "$1")" ;; # what a lane would run (tests)
   *) main "$@" ;;
 esac

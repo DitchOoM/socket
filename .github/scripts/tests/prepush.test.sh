@@ -62,6 +62,25 @@ OUT=$(bash "$script" failed-tests "$tmp/wt" "$tmp/marker")
 OUT=$(bash "$script" failed-tests "$tmp/wt" "$tmp/marker")
 grep -q 'unparseable result XML' <<<"$OUT"; check "a truncated result file is reported, not skipped" $?
 
+OUT=$(bash "$script" lane-plan jdk17)
+grep -q "PREPUSH_SUBSET_ONLY='[^']" <<<"$OUT" && ! grep -q PREPUSH_SUBSET_SKIPPED <<<"$OUT" \
+  && grep -q -- '-PjvmTestLauncher=17 ' <<<"$OUT" && ! grep -q quicheJvmBackend <<<"$OUT" \
+  && grep -q -- '-x :socket-quic-quiche:coreAllocationTest -x :socket-quic-quiche:timingSensitiveTest -x :socket-quic-quiche:jvmSimTest' <<<"$OUT"
+check "jdk17 runs its named classes on a JDK 17 JNI worker, without jvmTest's finalizer suites" $?
+
+OUT=$(bash "$script" lane-plan jdk17 | sed -n "s/.*PREPUSH_SUBSET_ONLY='\([^']*\)'.*/\1/p" | tr ',' '\n')
+missing=""
+while IFS= read -r p; do
+  f="${p##*.}.kt"; dir="${p#\*.}"; dir="${dir%.*}"
+  hit=$(find "$here/../../../socket-quic-quiche/src" -name "$f" | grep -c -- "${dir//.//}" || true)
+  [ "$hit" -gt 0 ] || missing+="$p "
+done <<<"$OUT"
+OUT="no source for: $missing"; [ -z "$missing" ]; check "every jdk17 class pattern names a test class in this tree" $?
+
+for leg in ffm jdk25-ffm jni; do
+  ! bash "$script" lane-plan "$leg" | grep -q PREPUSH_SUBSET_ONLY || narrowed+="$leg "
+done; OUT="narrowed: ${narrowed:-}"; [ -z "${narrowed:-}" ]; check "only jdk17 narrows to named classes" $?
+
 bash "$script" --lanes nope HEAD >/dev/null 2>&1; [ $? -eq 2 ]; check "an unknown lane is a usage error" $?
 
 echo "$pass passed, $fail failed"
