@@ -13,14 +13,10 @@ on:
     types:
       - synchronize
       - opened
-  # A candidate fix runs without a pull request: push it as ci/<name>, cut from an integrate head, and the
-  # whole suite runs on that branch beside every other ci/* branch and the integrate PRs. Nothing here
-  # publishes (merged.yaml does, and only for a pull request merged into main).
-  push:
-    branches:
-      - 'ci/**'
-    paths-ignore:
-      - '**.md'
+  # A candidate fix without a pull request runs the whole suite on its own branch by dispatch:
+  # `gh workflow run review.yaml --ref ci/<name>`. There is no push trigger: a ci/** branch with a pull request
+  # (as #1060 had) started two runs per push, the pull request's and the push's, each of the whole suite.
+  # Nothing here publishes (merged.yaml does, and only for a pull request merged into main).
   workflow_dispatch:
 
 # One run per ref, the newest commit winning, except on an integrate/* pull request: there every commit

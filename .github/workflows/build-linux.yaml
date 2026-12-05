@@ -218,7 +218,7 @@ jobs:
           key: gradle-wrapper-linux-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties') }}
 
       # Every cache this job writes is restored here and saved by an explicit step after the build, and
-      # never from a `ci/**` push: those branches exist to run CI, so what they would save is a duplicate
+      # never from a run dispatched on a `ci/**` branch: those branches exist to run CI, so what they would save is a duplicate
       # entry in a ref scope nothing else reads (.github/scripts/tests/quiche-native-caches.test.sh).
       - name: Restore liburing x64
         id: restore_liburing_x64
@@ -2943,7 +2943,7 @@ jobs:
               --no-configuration-cache ${{ inputs.gradle-args }}
           fi
 
-      # The run_id key never pre-exists, so a passing run always saves a fresh snapshot; a ci/** push saves none.
+      # The run_id key never pre-exists, so a passing run always saves a fresh snapshot; a run dispatched on a ci/** branch saves none.
       - name: Save fuzz corpus (${{ matrix.lane }})
         if: ${{ !startsWith(github.ref, 'refs/heads/ci/') }}
         uses: actions/cache/save@v6
@@ -3072,7 +3072,7 @@ jobs:
             --no-configuration-cache ${{ inputs.gradle-args }} \
             2>&1 | tee "/tmp/fuzz-logs/${{ matrix.lane }}-asan.log"
 
-      # The run_id key never pre-exists, so a passing run always saves a fresh snapshot; a ci/** push saves none.
+      # The run_id key never pre-exists, so a passing run always saves a fresh snapshot; a run dispatched on a ci/** branch saves none.
       - name: Save fuzz corpus (${{ matrix.lane }})
         if: ${{ !startsWith(github.ref, 'refs/heads/ci/') }}
         uses: actions/cache/save@v6
