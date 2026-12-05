@@ -7,7 +7,7 @@ import kotlin.test.assertEquals
 /**
  * Reserve, settle (in order, reversed, and through [settleAfter]) and retire allocate nothing. Each round is measured
  * on its own and the smallest must be 0 B: a per-operation allocation shows in every round, a JIT compile request's
- * one-off string resolution in one.
+ * one-off string resolution in one. Holds with `-XX:TieredStopAtLevel=1` too (no C2 escape analysis to lean on).
  */
 class OrderedRingAllocationTest {
     private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
@@ -27,7 +27,13 @@ class OrderedRingAllocationTest {
         for (k in 0 until 64) seqs[k] = ring.reserve(k.toLong(), Nanos(k.toLong()), { -1L }) { it.raw }
         for (k in 0 until 64) {
             val seq = Seq(seqs[if (reversed) 63 - k else k])
-            if (k % 3 == 0) ring.settleAfter(seq) { sink += 1 } else ring.settle(seq, Settlement.Done)
+            // Both branches Unit: an `if` whose branches are Unit and Settle is typed Any and boxes the Settle, which
+            // only C2's escape analysis removes (C1 charges 16 B per settle to this test, not to the ring).
+            if (k % 3 == 0) {
+                ring.settleAfter(seq) { sink += 1 }
+            } else {
+                sink += ring.settle(seq, Settlement.Done).raw
+            }
         }
         sink += ring.retire { payload, how -> sink += payload + how.raw }
     }

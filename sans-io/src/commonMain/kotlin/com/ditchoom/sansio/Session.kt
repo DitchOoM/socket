@@ -38,8 +38,14 @@ public abstract class Driven internal constructor() : Machine {
     /** The same session with [carrier] beneath its machine. */
     public abstract fun under(carrier: Carrier): Driven
 
-    /** For a chain of transports: an end before the top machine's first [onFlush] is this attempt's, not the session's. */
+    /**
+     * For a chain of transports: one rung's try. An end before the session's own machine is reached (a carrier's
+     * handshake refused or silent) is this attempt's, and the chain moves on to its next rung.
+     */
     public abstract fun attempt(): Driven
+
+    /** Whether the link this driven last opened reached the session's own machine. */
+    internal abstract fun reachedTop(): Boolean
 }
 
 /**
@@ -47,14 +53,19 @@ public abstract class Driven internal constructor() : Machine {
  * marks kept, capabilities such as stream multiplexing or datagrams, its room) arrives as `with…` functions, add-only.
  */
 @ExperimentalSansIoApi
+@MustUseReturnValues
 public class LinkInfo private constructor(
-    private val id: Int,
+    /** Which rung of a chain this link is, reported as [SessionState.Live]. */
+    public val rung: RungName,
 ) {
-    override fun toString(): String = if (id == 0) "LinkInfo.ByteStream" else "LinkInfo($id)"
+    /** This link, named [name]. */
+    public fun withRung(name: RungName): LinkInfo = LinkInfo(name)
+
+    override fun toString(): String = "LinkInfo(${rung.text})"
 
     public companion object {
-        /** An ordered byte stream with no message marks and no capabilities. */
-        public val ByteStream: LinkInfo = LinkInfo(0)
+        /** An ordered byte stream with no message marks and no capabilities, the [RungName.Single] rung. */
+        public val ByteStream: LinkInfo = LinkInfo(RungName.Single)
     }
 }
 
@@ -66,6 +77,12 @@ public abstract class Op {
 
     /** On the lane, once, when the session settles this operation's place. Resume the waiter here; do nothing else. */
     public abstract fun settled(outcome: Outcome)
+
+    /**
+     * On the lane, once, instead of [settled]: the session ended for good with [end] while this operation held a place
+     * (run or not). Resume the waiter here; do nothing else.
+     */
+    public abstract fun ended(end: End<*>)
 }
 
 /** How an [Op] ended, in the protocol's own encoding (a reason code, a milestone). */
@@ -108,7 +125,10 @@ public class SessionClosed<out C>(
 @ExperimentalSansIoApi
 @MustUseReturnValues
 public fun interface ReconnectDecide<in C> {
-    /** [end] is how link number [attempt] ended at [now]. */
+    /**
+     * [end] is how the last link ended, at [now]. [attempt] counts the ends in a row since a link last stayed up for
+     * the plan's `stableAfter`: 1 after a link that lived, more while dials keep failing.
+     */
     public fun decide(
         end: End<C>,
         attempt: Int,

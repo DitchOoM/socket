@@ -109,6 +109,7 @@ benchmark {
         named("main") {
             exclude(comparisonOnly)
             exclude(".*OrderedCompletion.*")
+            exclude(".*SessionInbox.*")
             warmups = 5
             iterations = 10
             iterationTime = 1
@@ -121,6 +122,7 @@ benchmark {
         register("ci") {
             exclude(comparisonOnly)
             exclude(".*OrderedCompletion.*")
+            exclude(".*SessionInbox.*")
             warmups = 3
             iterations = 5
             iterationTime = 1
@@ -133,6 +135,7 @@ benchmark {
         register("smoke") {
             exclude(comparisonOnly)
             exclude(".*OrderedCompletion.*")
+            exclude(".*SessionInbox.*")
             warmups = 1
             iterations = 1
             iterationTime = 1
@@ -152,10 +155,12 @@ benchmark {
             reportFormat = "json"
             advanced("jvmForks", 1)
         }
-        // `orderedBenchmark`: the ordered-completion ring against a lock, a channel and the serial floor, with
+        // `orderedBenchmark`: the ordered-completion ring against a lock, a channel and the serial floor (D9), and the
+        // session's inbox and in-flight table at 1, 8, 64 callers against its single-thread floor (D10), with
         // allocation per message when run from the JMH jar with `-prof gc`.
         register("ordered") {
             include(".*OrderedCompletion.*")
+            include(".*SessionInbox.*")
             warmups = 3
             iterations = 5
             iterationTime = 1
