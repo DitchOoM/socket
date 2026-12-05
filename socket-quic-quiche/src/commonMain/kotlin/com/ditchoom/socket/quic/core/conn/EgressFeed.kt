@@ -13,12 +13,20 @@ internal class EgressFeed {
     var refusedCode = 0
         private set
 
-    /** Feeds [datagrams] queued to send into quiche: [Dry.No] when some went, so quiche may have more to write. */
+    /** Feeds [datagrams] queued to send into quiche as a write begins: [Dry.No] when some went. */
     fun fed(
         datagrams: Datagrams,
         at: Nanos,
-    ): Dry =
-        when (val refill = datagrams.refill(at)) {
+    ): Dry = dry(datagrams.refill(at))
+
+    /** Feeds [datagrams] into quiche once its output ran dry: [Dry.No] when some went, so quiche has more to write. */
+    fun ranDry(
+        datagrams: Datagrams,
+        at: Nanos,
+    ): Dry = dry(datagrams.refillDry(at))
+
+    private fun dry(refill: Refill): Dry =
+        when (refill) {
             is Refill.Moved -> Dry.No
             is Refill.Nothing -> Dry.Yes
             is Refill.Refused -> {
