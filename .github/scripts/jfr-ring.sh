@@ -5,7 +5,8 @@
 #
 #   start   <dir> <idle-seconds>     install the init script, arm the hang watchdog
 #   dump    <dir> <reason>           jcmd JFR.dump of every live test worker (failure + hang paths)
-#   watch   <dir> <idle-seconds>     (internal) dump a worker that has made no progress for that long
+#   watch   <dir> <idle-seconds>     (internal) dump a worker that has made no progress for that long; it ends
+#                                    at collect's stop file or when its owner process is gone
 #   collect <dir> <out-dir>          compress, cap at ~20 MB newest-kept, say what was cut
 #
 # Never changes a job's result: bounded commands, every failure reported and skipped. Deliberately
@@ -18,6 +19,11 @@ MIN_GAP_SECONDS="${JFR_RING_MIN_GAP_SECONDS:-15}" # a cascade of failures shares
 POLL_SECONDS="${JFR_RING_POLL_SECONDS:-15}"
 WORKER_PATTERN="${JFR_RING_WORKER_PATTERN:-Gradle Test Executor}"
 ROOT="${JFR_RING_ROOT:-$PWD}"
+# Whose machine the watchdog runs on. `shared` (the default): it ends when its owner process (JFR_RING_WATCH_OWNER, by
+# default whoever ran `start` or `watch`) is gone, and it watches only the workers started under ROOT. `dedicated`: a CI
+# runner that is the job's alone (Windows, where a shell can neither see the runner's pid nor a worker's directory):
+# it ends at collect's stop file, or with the machine, and watches every worker.
+RUNNER="${JFR_RING_RUNNER:-shared}"
 
 # The test workers' pids. `jcmd -l` rather than pgrep: it exists wherever a JDK does (the Windows
 # runner's git-bash has no pgrep) and it lists only JVMs this user can attach to.
@@ -29,6 +35,37 @@ workers() {
   for p in $(jcmd -l 2>/dev/null | grep -F "$WORKER_PATTERN" | awk '{print $1}'); do
     if [ -z "${JFR_RING_OWNER:-}" ] || [ "$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' ')" = "$JFR_RING_OWNER" ]; then echo "$p"; fi
   done
+}
+
+# The directory a process runs in, where this platform shows it; nothing where it does not.
+cwd_of() {
+  if [ -e "/proc/$1/cwd" ]; then
+    readlink "/proc/$1/cwd" 2>/dev/null
+  else
+    lsof -a -p "$1" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p' | head -1
+  fi
+}
+
+# The workers of this run's build: on a shared machine, those started in a directory under ROOT, as Gradle starts a
+# test worker in its project's directory; a worker whose directory cannot be read is not counted as ours.
+own_workers() {
+  local p cwd root
+  case "$RUNNER" in
+    dedicated) workers; return ;;
+  esac
+  root="$(cd "$ROOT" 2>/dev/null && pwd -P)" || return 0
+  for p in $(workers); do
+    cwd="$(cwd_of "$p")"
+    case "$cwd" in "$root" | "$root"/*) echo "$p" ;; esac
+  done
+}
+
+# Whether the watchdog may go on: on a shared machine, only while its owner lives.
+owner_alive() {
+  case "$RUNNER" in
+    dedicated) return 0 ;;
+  esac
+  kill -0 "$OWNER" 2>/dev/null
 }
 
 # Run a command for at most <secs>. No `timeout` on macOS.
@@ -44,10 +81,10 @@ bounded() {
 
 now() { date +%s; }
 
-do_dump() { # <dir> <reason>
+do_dump() { # <dir> <reason> [<pids>]
   local dir="$1" reason="${2:-unspecified}" pid n last file stamp
   mkdir -p "$dir"
-  local pids; pids="$(workers)"
+  local pids; pids="${3-$(workers)}"
   if [ -z "$pids" ]; then echo "no live test worker to dump ($reason)"; return 0; fi
   for pid in $pids; do
     n=$(ls "$dir" 2>/dev/null | grep -c "^worker-$pid-.*\.jfr$")
@@ -77,14 +114,15 @@ do_watch() { # <dir> <idle-seconds>  — a test worker alive but no test-results
   local dir="$1" idle="$2" ref="$1/.progress" last
   mkdir -p "$dir"; touch "$ref"; last=$(now)
   local -a seen=()
-  while sleep "$POLL_SECONDS"; do
+  while owner_alive && sleep "$POLL_SECONDS"; do
     [ -f "$dir/.stop" ] && return 0
+    owner_alive || break
     if [ -n "$(find "$ROOT" -path '*/test-results/*' -type f -newer "$ref" -print -quit 2>/dev/null)" ]; then last=$(now); fi
     touch "$ref"
-    local pids; pids="$(workers)"
+    local pids; pids="$(own_workers)"
     [ -z "$pids" ] && { last=$(now); continue; }
     if [ $(( $(now) - last )) -ge "$idle" ]; then
-      do_dump "$dir" "hang: test workers alive, no test result written for $(( $(now) - last )) s" || true
+      do_dump "$dir" "hang: test workers alive, no test result written for $(( $(now) - last )) s" "$pids" || true
       last=$(now)   # one dump per idle window, bounded by MAX_DUMPS_PER_PID
     fi
   done
@@ -127,12 +165,13 @@ case "${1:-}" in
     mkdir -p "$dir" "${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
     cp "$gh/gradle/jfr-ring.init.gradle" "${GRADLE_USER_HOME:-$HOME/.gradle}/init.d/jfr-ring.init.gradle"
     if [ "$idle" -gt 0 ]; then
-      JFR_RING_ROOT="$ROOT" nohup "$0" watch "$dir" "$idle" >"$dir/watch.log" 2>&1 &
+      # Owned by start's caller unless told otherwise: start itself returns at once.
+      JFR_RING_ROOT="$ROOT" JFR_RING_WATCH_OWNER="${JFR_RING_WATCH_OWNER:-$PPID}" nohup "$0" watch "$dir" "$idle" >"$dir/watch.log" 2>&1 &
       disown 2>/dev/null || true
     fi
     echo "jfr-ring: armed, dir=$dir hang-idle=${idle}s init=${GRADLE_USER_HOME:-$HOME/.gradle}/init.d" ;;
   dump) do_dump "$2" "${3:-}" ;;
-  watch) do_watch "$2" "$3" ;;
+  watch) OWNER="${JFR_RING_WATCH_OWNER:-$PPID}"; do_watch "$2" "$3"; echo "jfr-ring: watchdog ended ($(owner_alive && echo stopped by collect || echo "owner $OWNER gone"))" ;;
   collect) do_collect "$2" "$3" ;;
   *) echo "usage: $0 start|dump|watch|collect ..." >&2; exit 2 ;;
 esac
