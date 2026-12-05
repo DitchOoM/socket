@@ -39,6 +39,17 @@ on:
         description: "Run holding the quiche-linux-natives-full artifact."
         required: true
         type: string
+      kn-test-binaries:
+        description: >-
+          Where the Kotlin/Native lanes get their test binaries. `link` (the default) links them here against
+          the natives above: the caller builds natives only, or borrows them from an earlier run, so no test
+          binary exists. `this-run` waits for the ones build-apple.yaml (macOS: `link`; iOS simulator: the
+          `iOS simulator (quiche)` shard) and build-linux.yaml (`link`) link in this same run, and downloads
+          them: the caller runs those workflows in full beside this one. A missing binary then fails the lane
+          (its producer ended without it); it is never relinked here in its place.
+        required: false
+        default: "link"
+        type: string
       stale:
         required: false
         default: "warn"
@@ -99,10 +110,18 @@ jobs:
     name: "macOS arm64 + iOS simulator (Kotlin/Native)"
     runs-on: macos-26
     timeout-minutes: 75
+    env:
+      KN_TEST_BINARIES: ${{ inputs.kn-test-binaries }}
     steps:
       - uses: actions/checkout@v7
-      # The simulator boots while this job waits for the natives, before anything else runs on the runner;
-      # "Wait for the iOS simulator" blocks before the pairs.
+      - name: Check the kn-test-binaries input
+        run: |
+          case "$KN_TEST_BINARIES" in
+            link|this-run) echo "Kotlin/Native test binaries: $KN_TEST_BINARIES" ;;
+            *) echo "::error::kn-test-binaries must be 'link' or 'this-run', got '$KN_TEST_BINARIES'"; exit 1 ;;
+          esac
+      # The simulator boots while this job waits for the natives or the binaries, before anything else runs on
+      # the runner; "Wait for the iOS simulator" blocks before the pairs.
       - name: Start booting an iOS simulator
         run: |
           set -euo pipefail
@@ -118,13 +137,16 @@ jobs:
       # Setup that needs no artifact of this run goes before the wait, so it overlaps the natives build.
       - name: quic-go's interop endpoints
         uses: ./.github/actions/quic-go-endpoints
+      # kn-test-binaries: link. No JDK, Konan or Gradle otherwise: the binaries arrive linked.
       - uses: ./.github/actions/apple-quiche-env
+        if: ${{ inputs.kn-test-binaries == 'link' }}
         with:
           await-natives-producer: ${{ inputs.await-natives && 'Apple quiche natives' || '' }}
           natives-run-id: ${{ inputs.apple-natives-run-id }}
           github-token: ${{ github.token }}
       # Read-only: the iOS simulator shard of build-apple is the single writer of this lane's entry.
       - name: Restore the PR's Gradle build cache
+        if: ${{ inputs.kn-test-binaries == 'link' }}
         uses: ./.github/actions/pr-build-cache
         with:
           mode: restore
@@ -133,7 +155,54 @@ jobs:
       # The simulator, started before the wait for the natives, has normally finished booting by now, so the
       # link does not share the runner with a booting device.
       - name: Link the test binaries
+        if: ${{ inputs.kn-test-binaries == 'link' }}
         run: ./gradlew :socket-quic-quiche:linkDebugTestMacosArm64 :socket-quic-quiche:linkDebugTestIosSimulatorArm64 --no-configuration-cache
+      # kn-test-binaries: this-run. The macOS binary rides build-apple's macos-arm64-test-binaries (every
+      # module's, rooted at the repository), the iOS simulator one its own artifact.
+      - name: Wait for the macOS test binaries of this run
+        if: ${{ inputs.kn-test-binaries == 'this-run' }}
+        uses: ./.github/actions/await-artifact
+        with:
+          name: macos-arm64-test-binaries
+          producer: "Link macosArm64 test binaries"
+          github-token: ${{ github.token }}
+          poll-seconds: "60"
+      - name: Download the macOS test binaries
+        id: dl_macos
+        if: ${{ inputs.kn-test-binaries == 'this-run' }}
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          name: macos-arm64-test-binaries
+          path: .
+      # download-artifact gives up at once on an edge 403; retried as apple-quiche-env does.
+      - name: Retry the download of the macOS test binaries
+        if: ${{ steps.dl_macos.outcome == 'failure' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/artifact-download-retry.sh macos-arm64-test-binaries .
+      - name: Wait for the iOS simulator test binary of this run
+        if: ${{ inputs.kn-test-binaries == 'this-run' }}
+        uses: ./.github/actions/await-artifact
+        with:
+          name: ios-simulator-arm64-quiche-test-binary
+          producer: "K/N iOS simulator (quiche)"
+          github-token: ${{ github.token }}
+          poll-seconds: "60"
+      - name: Download the iOS simulator test binary
+        id: dl_ios
+        if: ${{ inputs.kn-test-binaries == 'this-run' }}
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          name: ios-simulator-arm64-quiche-test-binary
+          path: socket-quic-quiche/build/bin/iosSimulatorArm64/debugTest
+      # download-artifact gives up at once on an edge 403; retried as apple-quiche-env does.
+      - name: Retry the download of the iOS simulator test binary
+        if: ${{ steps.dl_ios.outcome == 'failure' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/artifact-download-retry.sh ios-simulator-arm64-quiche-test-binary socket-quic-quiche/build/bin/iosSimulatorArm64/debugTest
       - name: Wait for the iOS simulator to finish booting
         run: xcrun simctl bootstatus "$IOS_SIMULATOR_BOOTED_UDID" -b
       - name: Run the pairs
@@ -159,6 +228,7 @@ jobs:
   # against the run's quiche natives, then each runs on its own architecture.
   linux-kn-link:
     name: "Link Linux K/N test binaries"
+    if: ${{ inputs.kn-test-binaries == 'link' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -187,9 +257,12 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
+  # kn-test-binaries: this-run skips linux-kn-link and takes build-linux.yaml's `link` artifacts instead, one per
+  # architecture, each downloaded to the directory its upload is rooted at.
   linux-kn:
     name: "Linux ${{ matrix.arch }} (Kotlin/Native)"
     needs: linux-kn-link
+    if: ${{ !cancelled() && (needs.linux-kn-link.result == 'success' || (needs.linux-kn-link.result == 'skipped' && inputs.kn-test-binaries == 'this-run')) }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     strategy:
@@ -199,15 +272,42 @@ jobs:
           - arch: x64
             runner: ubuntu-24.04
             binary: linuxX64
+            artifact: linux-x64-test-binary
+            artifactRoot: socket-quic-quiche
           - arch: arm64
             runner: ubuntu-24.04-arm
             binary: linuxArm64
+            artifact: linux-arm64-test-binary
+            artifactRoot: .
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
+        if: ${{ inputs.kn-test-binaries == 'link' }}
         with:
           name: interop-kn-linux-binaries
           path: socket-quic-quiche/build/bin
+      - name: Wait for the test binary of this run
+        if: ${{ inputs.kn-test-binaries == 'this-run' }}
+        uses: ./.github/actions/await-artifact
+        with:
+          name: ${{ matrix.artifact }}
+          producer: "Link native test binaries + quic-echo (Linux)"
+          github-token: ${{ github.token }}
+          poll-seconds: "60"
+      - name: Download the test binary of this run
+        id: dl_linux
+        if: ${{ inputs.kn-test-binaries == 'this-run' }}
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.artifactRoot }}
+      # download-artifact gives up at once on an edge 403; retried as apple-quiche-env does.
+      - name: Retry the download of the test binary of this run
+        if: ${{ steps.dl_linux.outcome == 'failure' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/artifact-download-retry.sh ${{ matrix.artifact }} ${{ matrix.artifactRoot }}
       - uses: actions/setup-go@v6
         with:
           go-version: stable

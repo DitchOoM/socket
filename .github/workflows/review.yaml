@@ -14,8 +14,10 @@ on:
       - synchronize
       - opened
   # A candidate fix runs without a pull request: push it as ci/<name>, cut from an integrate head, and the
-  # whole suite runs on that branch beside every other ci/* branch and the integrate PRs. Nothing here
-  # publishes (merged.yaml does, and only for a pull request merged into main).
+  # whole suite runs on that branch beside every other ci/* branch and the integrate PRs; or dispatch it with
+  # `gh workflow run review.yaml --ref ci/<name>`. A ci/** branch that also has a pull request starts two runs
+  # per push, the pull request's and the push's: they share a concurrency group (below), so only the newer
+  # one finishes. Nothing here publishes (merged.yaml does, and only for a pull request merged into main).
   push:
     branches:
       - 'ci/**'
@@ -23,11 +25,12 @@ on:
       - '**.md'
   workflow_dispatch:
 
-# One run per ref, the newest commit winning, except on an integrate/* pull request: there every commit
+# One run per branch, the newest commit winning, except on an integrate/* pull request: there every commit
 # keeps a group of its own, so a fix pushed while the previous commit's run is still going leaves that run
-# to finish. Its result is still evidence about the commit it ran on.
+# to finish. Its result is still evidence about the commit it ran on. The group names the branch (head_ref
+# for a pull request, ref_name for a push or dispatch), so a ci/** push and its pull request's run are one.
 concurrency:
-  group: review-${{ github.ref }}-${{ startsWith(github.head_ref, 'integrate/') && github.sha || 'newest' }}
+  group: review-${{ github.head_ref || github.ref_name }}-${{ startsWith(github.head_ref, 'integrate/') && github.sha || 'newest' }}
   cancel-in-progress: true
 
 jobs:
@@ -624,6 +627,9 @@ jobs:
       apple-natives-run-id: ${{ github.run_id }}
       windows-natives-run-id: ${{ github.run_id }}
       linux-natives-run-id: ${{ github.run_id }}
+      # build-apple and build-linux run in full beside it, so the Kotlin/Native lanes take their linked test
+      # binaries instead of linking their own.
+      kn-test-binaries: this-run
       stale: fail
 
   build-windows:

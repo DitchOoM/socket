@@ -2,8 +2,11 @@
 #
 # Waits until this workflow run holds the named artifact. Used by .github/actions/await-artifact.
 #
-# Usage: await-artifact.sh <artifact name> <producing job name, or a unique part of it> <timeout minutes>
+# Usage: await-artifact.sh <artifact name> <producing job name, or a unique part of it> <timeout minutes> [<poll seconds>]
 # Needs GH_TOKEN (actions: read) and the Actions environment (GITHUB_REPOSITORY, GITHUB_RUN_ID).
+#
+# Each poll is one API request, and every fourth adds a jobs listing. The run's token shares one budget per
+# repository (1,000 requests an hour), so a caller with many waiting jobs polls less often (default 30 s).
 #
 # Fails at once when the producing job ended without the artifact, and after the timeout.
 #
@@ -14,6 +17,10 @@ set -euo pipefail
 NAME="${1:?usage: await-artifact.sh <name> <producer> <timeout-minutes>}"
 PRODUCER="${2:?usage: await-artifact.sh <name> <producer> <timeout-minutes>}"
 TIMEOUT_MIN="${3:?usage: await-artifact.sh <name> <producer> <timeout-minutes>}"
+POLL_SECONDS="${4:-30}"
+case "$POLL_SECONDS" in
+  '' | *[!0-9]* | 0) echo "::error::await-artifact: poll seconds must be a positive integer, got '$POLL_SECONDS'"; exit 2 ;;
+esac
 
 run="repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
 deadline=$((SECONDS + TIMEOUT_MIN * 60))
@@ -40,5 +47,5 @@ while :; do
     exit 1
   fi
   polls=$((polls + 1))
-  sleep 30
+  sleep "$POLL_SECONDS"
 done
