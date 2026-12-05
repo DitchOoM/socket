@@ -1,17 +1,15 @@
 package com.ditchoom.sansio.testkit
 
-import com.ditchoom.sansio.EndKind
+import com.ditchoom.sansio.End
 import com.ditchoom.sansio.FrameKind
 import com.ditchoom.sansio.Inlet
 import com.ditchoom.sansio.Kept
-import com.ditchoom.sansio.LinkEnd
 import com.ditchoom.sansio.Machine
 import com.ditchoom.sansio.Mark
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Next
 import com.ditchoom.sansio.Outlet
 import com.ditchoom.sansio.ResetCode
-import com.ditchoom.sansio.Truncation
 import com.ditchoom.sansio.Want
 
 /** What [LengthPrefixedMachine] hands up. A consumer releases every kept piece once it is done with it. */
@@ -22,7 +20,7 @@ interface LengthPrefixedEvents {
         mark: Mark,
     )
 
-    fun ended(end: LinkEnd)
+    fun ended(end: End<*>)
 }
 
 /** The sample protocol's codes and frame kinds. */
@@ -41,7 +39,7 @@ object LengthPrefixed {
  * in zero-copy pieces as it arrives, and each complete message is acknowledged with a 4-byte running count, one
  * message unit per ack. A body longer than [maxBody] is refused from its header. No inbound byte for [idleAfterNanos]
  * aborts the stream. The peer finishing between frames is answered by our own finish; inside a frame it is a
- * [Truncation].
+ * [End.Failed.Protocol.Truncated].
  *
  * Steady state allocates nothing: its state is a few primitives, and the only object it makes is the end's detail.
  */
@@ -131,11 +129,11 @@ class LengthPrefixedMachine(
     }
 
     override fun onEnd(
-        end: LinkEnd,
+        end: End<*>,
         now: Nanos,
     ) {
         if (ending == TRUNCATED) {
-            events.ended(LinkEnd(EndKind.Truncated, LengthPrefixed.Truncated, Truncation(cutFrame, cutExpected, cutReceived)))
+            events.ended(End.Failed.Protocol.Truncated(cutFrame, cutExpected, cutReceived))
         } else {
             events.ended(end)
         }
@@ -162,5 +160,5 @@ class LoggedEvents(
         mark: Mark,
     ) = log.piece(kept, mark)
 
-    override fun ended(end: LinkEnd) = log.ended(end)
+    override fun ended(end: End<*>) = log.ended(end)
 }

@@ -13,6 +13,7 @@ public final class com/ditchoom/sansio/testkit/ContractRule {
 }
 
 public final class com/ditchoom/sansio/testkit/ContractRule$Companion {
+	public final fun getFailureNotInOneGroup-Ef7lv5M ()I
 	public final fun getHeldPastBound-Ef7lv5M ()I
 	public final fun getKeptPastOffered-Ef7lv5M ()I
 	public final fun getLeaked-Ef7lv5M ()I
@@ -30,6 +31,8 @@ public final class com/ditchoom/sansio/testkit/ContractRule$Companion {
 public abstract class com/ditchoom/sansio/testkit/ContractSuite {
 	public fun <init> ()V
 	public final fun aFrameLargerThanTheLimitIsRefusedFromItsHeader ()V
+	public final fun everyFailureIsInExactlyOneGroup ()V
+	public abstract fun getFailures ()Ljava/util/List;
 	public abstract fun getFrameEnds ()[I
 	public abstract fun getOversizedHeader ()Lcom/ditchoom/buffer/ReadBuffer;
 	public abstract fun getTranscript ()Lcom/ditchoom/buffer/ReadBuffer;
@@ -52,10 +55,10 @@ public final class com/ditchoom/sansio/testkit/ContractViolation : java/lang/Ass
 
 public final class com/ditchoom/sansio/testkit/EventLog {
 	public fun <init> ()V
-	public final fun ended (Lcom/ditchoom/sansio/LinkEnd;)V
+	public final fun ended (Lcom/ditchoom/sansio/End;)V
 	public final fun event (Ljava/lang/String;)V
 	public final fun getEndCount ()I
-	public final fun getLastEnd ()Lcom/ditchoom/sansio/LinkEnd;
+	public final fun getLastEnd ()Lcom/ditchoom/sansio/End;
 	public final fun piece-N9xIxOM (Lcom/ditchoom/buffer/ReadBuffer;I)V
 	public final fun piece-N9xIxOM (Lcom/ditchoom/sansio/Kept;I)V
 	public final fun transcript ()Ljava/lang/String;
@@ -67,7 +70,7 @@ public final class com/ditchoom/sansio/testkit/MachineHarness {
 	public final fun advance (J)V
 	public final fun assertNothingKept ()V
 	public final fun discardOutput ()V
-	public final fun end (Lcom/ditchoom/sansio/LinkEnd;)V
+	public final fun end (Lcom/ditchoom/sansio/End;)V
 	public final fun feed (Lcom/ditchoom/buffer/ReadBuffer;)V
 	public final fun feed (Ljava/lang/String;)V
 	public final fun feed-N9xIxOM (Lcom/ditchoom/buffer/ReadBuffer;I)V

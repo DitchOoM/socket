@@ -5,13 +5,17 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.managed
 import com.ditchoom.sansio.ChainedBytes
+import com.ditchoom.sansio.End
+import com.ditchoom.sansio.Failure
+import com.ditchoom.sansio.FailureKind
 import com.ditchoom.sansio.Inlet
 import com.ditchoom.sansio.Kept
-import com.ditchoom.sansio.LinkEnd
 import com.ditchoom.sansio.Machine
 import com.ditchoom.sansio.Mark
 import com.ditchoom.sansio.Nanos
+import com.ditchoom.sansio.NeverThis
 import com.ditchoom.sansio.Next
+import com.ditchoom.sansio.NotNow
 import com.ditchoom.sansio.Outlet
 import com.ditchoom.sansio.Put
 import com.ditchoom.sansio.Want
@@ -25,7 +29,10 @@ import kotlin.test.assertFailsWith
  */
 class ContractSuiteCatchesFlawsTest {
     /** The sample's suite, with the machine replaced by [flawed]. */
-    private fun suite(flawed: (EventLog) -> Machine): ContractSuite =
+    private fun suite(
+        failures: List<Failure> = LengthPrefixedContractTest().failures,
+        flawed: (EventLog) -> Machine,
+    ): ContractSuite =
         object : ContractSuite() {
             private val good = LengthPrefixedContractTest()
 
@@ -36,6 +43,8 @@ class ContractSuiteCatchesFlawsTest {
             override val frameEnds: IntArray = good.frameEnds
 
             override val oversizedHeader: ReadBuffer = good.oversizedHeader
+
+            override val failures: List<Failure> = failures
         }
 
     private fun sample(log: EventLog): Machine = LengthPrefixedMachine(LIMIT, IDLE.inWholeNanoseconds, LoggedEvents(log))
@@ -107,7 +116,7 @@ class ContractSuiteCatchesFlawsTest {
                             mark: Mark,
                         ) = log.piece(kept.bytes, mark)
 
-                        override fun ended(end: LinkEnd) = log.ended(end)
+                        override fun ended(end: End<*>) = log.ended(end)
                     },
                 )
             }
@@ -143,6 +152,19 @@ class ContractSuiteCatchesFlawsTest {
         assertBreaks(ContractRule.ZeroRoomChangedResult) { s.noRoomWritesNothingAndLosesNothing() }
     }
 
+    /** A failure leaf that says both "try later" and "never": generic retry code would act on either. */
+    private class BusyAndRefused :
+        NotNow,
+        NeverThis {
+        override val kind: FailureKind get() = FailureKind.Busy
+    }
+
+    @Test
+    fun aFailureInTwoGroupsIsCaught() {
+        val s = suite(failures = listOf(BusyAndRefused())) { log -> sample(log) }
+        assertBreaks(ContractRule.FailureNotInOneGroup) { s.everyFailureIsInExactlyOneGroup() }
+    }
+
     /** Answers `Want.atLeast(1)` while a byte sits unread: the host would offer it forever. */
     @Test
     fun askingForWhatIsAlreadyThereIsASpin() {
@@ -161,7 +183,7 @@ class ContractSuiteCatchesFlawsTest {
                     ): Next = Next.Idle
 
                     override fun onEnd(
-                        end: LinkEnd,
+                        end: End<*>,
                         now: Nanos,
                     ) {}
                 },

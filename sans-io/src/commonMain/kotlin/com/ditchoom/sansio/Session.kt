@@ -8,8 +8,12 @@ import kotlin.jvm.JvmInline
  */
 @ExperimentalSansIoApi
 public interface Transport {
-    /** Dials one link and pumps [session] over it until that link ends. Answers how it ended; no network outcome is thrown. */
-    public suspend fun run(session: Driven): LinkEnd
+    /**
+     * Dials one link and pumps [session] over it until that link ends. Answers how it ended, in the link's own codes
+     * (QUIC transport errors, TLS alerts, [Unit] for a plain byte stream); no network outcome is thrown. The protocol
+     * above reads it in [Machine.onEnd] and gives its session an `End` in its own codes.
+     */
+    public suspend fun run(session: Driven): End<*>
 
     /**
      * The one clock this transport's pump reads. A wrapper (a carrier stacked on another transport) returns its inner
@@ -71,38 +75,42 @@ public value class Outcome(
     public val raw: Long,
 )
 
-/** Which link a machine is built for. Closed by construction: the first, or one after an end. */
+/** Which link a machine is built for. Closed by construction: the first, or one after an end in codes [C]. */
 @ExperimentalSansIoApi
-public sealed interface LinkAttempt {
+public sealed interface LinkAttempt<out C> {
     /** The session's first link. */
-    public object First : LinkAttempt {
+    public object First : LinkAttempt<Nothing> {
         override fun toString(): String = "LinkAttempt.First"
     }
 
     /** Link [number] (two or more), after [previous] ended. */
-    public class After(
+    public class After<out C>(
         public val number: Int,
-        public val previous: LinkEnd,
-    ) : LinkAttempt {
+        public val previous: End<C>,
+    ) : LinkAttempt<C> {
         override fun toString(): String = "LinkAttempt.After($number, $previous)"
     }
 }
 
 /** Why a session stopped running: closed by us, or the reconnect plan gave up after [last]. */
 @ExperimentalSansIoApi
-public class SessionClosed(
-    public val last: LinkEnd,
+public class SessionClosed<out C>(
+    public val last: End<C>,
 ) {
     override fun toString(): String = "SessionClosed($last)"
 }
 
-/** Decides, after a link ended, whether and when to dial again. Pure, over values; runs on the lane. */
+/**
+ * Decides, after a link ended, whether and when to dial again. Pure, over values; runs on the lane. It gets the whole
+ * [End] in the protocol's (or the application's) codes [C], so a policy is an exhaustive `when` over its own codes.
+ * Each protocol ships a default over its spec codes; a peer's reason text is never an input to it.
+ */
 @ExperimentalSansIoApi
 @MustUseReturnValues
-public fun interface ReconnectDecide {
+public fun interface ReconnectDecide<in C> {
     /** [end] is how link number [attempt] ended at [now]. */
     public fun decide(
-        end: LinkEnd,
+        end: End<C>,
         attempt: Int,
         now: Nanos,
     ): ReconnectDecision

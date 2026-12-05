@@ -7,18 +7,18 @@ import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.sansio.ChainedBytes
+import com.ditchoom.sansio.End
 import com.ditchoom.sansio.EndDetail
-import com.ditchoom.sansio.EndKind
+import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Inlet
 import com.ditchoom.sansio.Kept
-import com.ditchoom.sansio.LinkEnd
 import com.ditchoom.sansio.Machine
 import com.ditchoom.sansio.Mark
 import com.ditchoom.sansio.Next
 import com.ditchoom.sansio.Outlet
+import com.ditchoom.sansio.PeerReason
 import com.ditchoom.sansio.Probe
 import com.ditchoom.sansio.Put
-import com.ditchoom.sansio.ResetCode
 import com.ditchoom.sansio.Want
 
 /**
@@ -33,8 +33,8 @@ import com.ditchoom.sansio.Want
  * - A [feed] is one turn: the bytes are appended, offered as the last [Want] allows, then [Machine.onFlush] runs.
  *   `Want.More` waits for new bytes; `Want.atLeast(n)` for `n` unread; `Want.Hold` for the next `onFlush`;
  *   `Want.stop(code)` ends input (later bytes are discarded and counted). A mark is offered once, at its position.
- * - `Next.abort(code)` ends the link: [Machine.onEnd] gets `LinkEnd(Local, code)`. The peer's `Finished` delivered and
- *   the machine's own `Mark.Finished` cut ends it as `PeerFinished`. [end] ends it any other way. `onEnd` runs once.
+ * - `Next.abort(code)` ends the link: [Machine.onEnd] gets `End.ByUs.Reset(code)`. The peer's `Finished` delivered and
+ *   the machine's own `Mark.Finished` cut ends it as `End.ByPeer.Finished` (codes of a plain link are [Unit]). [end] ends it any other way. `onEnd` runs once.
  * - `Next.wakeAt(t)`: [advance] runs `onFlush` once the clock reaches `t`.
  *
  * Steady state allocates nothing: input and output live in buffers made here, kept slices come from a pool, and the
@@ -222,14 +222,14 @@ public class MachineHarness(
     }
 
     /** Ends the link with [end]; [Machine.onEnd] runs unless the link already ended. */
-    public fun end(end: LinkEnd) {
+    public fun end(end: End<*>) {
         openOnce()
         endOnce(end)
     }
 
     /** Ends the link as lost (no answer), the commonest unplanned end. */
     public fun lose() {
-        end(LinkEnd(EndKind.Lost, ResetCode(0), EndDetail.None))
+        end(End.Failed.Link.Lost(EndDetail.None))
     }
 
     /**
@@ -364,14 +364,14 @@ public class MachineHarness(
         if (holding == HoldState.Held) holding = HoldState.Released
         next.fold({ }, { }, { code ->
             refusedBy = REFUSED
-            endOnce(LinkEnd(EndKind.Local, code, EndDetail.None))
+            endOnce(End.ByUs.Reset(code))
         })
         if (!ended && peerFinished == Phase.Finished && marksCount == 0 && ourEnd == Phase.Finished) {
-            endOnce(LinkEnd(EndKind.PeerFinished, ResetCode(0), EndDetail.None))
+            endOnce(End.ByPeer.Finished(Unit, PeerReason.None, Fields.Empty))
         }
     }
 
-    private fun endOnce(end: LinkEnd) {
+    private fun endOnce(end: End<*>) {
         if (ended) return
         ended = true
         machine.onEnd(end, clock.now())

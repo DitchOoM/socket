@@ -80,6 +80,8 @@ kotlin {
         // way a test compilation is, so name it. JUnit 4, as every test task in this build runs.
         jvmMain.dependencies { api(kotlin("test-junit")) }
         androidMain.dependencies { api(kotlin("test-junit")) }
+        // The compiler itself, to prove from outside sans-io that Failure and End cannot be implemented there.
+        jvmTest.dependencies { implementation(kotlin("compiler-embeddable")) }
     }
 }
 

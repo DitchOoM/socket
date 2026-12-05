@@ -1,8 +1,8 @@
 package com.ditchoom.sansio.testkit
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.sansio.End
 import com.ditchoom.sansio.Kept
-import com.ditchoom.sansio.LinkEnd
 import com.ditchoom.sansio.Mark
 
 /**
@@ -14,7 +14,7 @@ import com.ditchoom.sansio.Mark
 public class EventLog {
     private val text = StringBuilder()
     private val message = StringBuilder()
-    private val ends = ArrayList<LinkEnd>()
+    private val ends = ArrayList<End<*>>()
 
     /** One event other than a payload, named by the test. */
     public fun event(name: String) {
@@ -46,7 +46,7 @@ public class EventLog {
     }
 
     /** The end the machine reported. */
-    public fun ended(end: LinkEnd) {
+    public fun ended(end: End<*>) {
         ends.add(end)
         text.append("end(").append(end).append(");")
     }
@@ -55,7 +55,7 @@ public class EventLog {
     public val endCount: Int get() = ends.size
 
     /** The last end reported. Throws when none was. */
-    public val lastEnd: LinkEnd get() = ends.last()
+    public val lastEnd: End<*> get() = ends.last()
 
     /** Everything reported so far, a message still open shown as `partial(…)`. */
     public fun transcript(): String = if (message.isEmpty()) text.toString() else "${text}partial($message);"

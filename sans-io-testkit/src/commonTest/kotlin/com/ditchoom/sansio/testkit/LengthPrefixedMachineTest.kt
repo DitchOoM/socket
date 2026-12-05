@@ -3,10 +3,12 @@ package com.ditchoom.sansio.testkit
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.managed
-import com.ditchoom.sansio.EndKind
+import com.ditchoom.sansio.End
+import com.ditchoom.sansio.Failure
+import com.ditchoom.sansio.Limit
+import com.ditchoom.sansio.LimitExceeded
 import com.ditchoom.sansio.Machine
 import com.ditchoom.sansio.Next
-import com.ditchoom.sansio.Truncation
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -38,6 +40,9 @@ class LengthPrefixedContractTest : ContractSuite() {
     override val frameEnds: IntArray = intArrayOf(5, 7, 10, 19)
 
     override val oversizedHeader: ReadBuffer = frames(LIMIT + 1).also { it.setLimit(LengthPrefixed.HEADER_BYTES) }
+
+    // The sample has no failure type of its own; the one sans-io failure it relates to is a too-large local limit.
+    override val failures: List<Failure> = listOf(LimitExceeded(Limit.MessageBytes, LIMIT + 1L, LIMIT.toLong()))
 }
 
 /** The sample's own behaviour, beyond the contract. */
@@ -67,8 +72,7 @@ class LengthPrefixedMachineTest {
         assertEquals(false, h.isEnded)
         h.advance(1)
         assertEquals(true, h.isEnded)
-        assertEquals(EndKind.Local, log.lastEnd.kind)
-        assertEquals(LengthPrefixed.IdleTimeout, log.lastEnd.code)
+        assertEquals(LengthPrefixed.IdleTimeout, assertIs<End.ByUs.Reset<*>>(log.lastEnd).code)
     }
 
     @Test
@@ -76,8 +80,7 @@ class LengthPrefixedMachineTest {
         h.room(64)
         h.feed(frames(7).also { it.setLimit(5) })
         h.finish()
-        val cut = assertIs<Truncation>(log.lastEnd.detail)
-        assertEquals(EndKind.Truncated, log.lastEnd.kind)
+        val cut = assertIs<End.Failed.Protocol.Truncated>(log.lastEnd)
         assertEquals(LengthPrefixed.Message, cut.frame)
         assertEquals(9L, cut.expectedBytes)
         assertEquals(5L, cut.receivedBytes)
@@ -89,7 +92,7 @@ class LengthPrefixedMachineTest {
         h.room(64)
         h.feed(frames(LIMIT + 1))
         assertEquals(true, h.isEnded)
-        assertEquals(LengthPrefixed.TooLarge, log.lastEnd.code)
+        assertEquals(LengthPrefixed.TooLarge, assertIs<End.ByUs.Reset<*>>(log.lastEnd).code)
         assertEquals((LIMIT + 1).toLong(), h.discardedBytes)
     }
 }

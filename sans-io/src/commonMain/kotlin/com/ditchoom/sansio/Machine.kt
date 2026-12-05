@@ -11,8 +11,8 @@ import com.ditchoom.buffer.WriteBuffer
  * 1. Inbound is read-forward: what [onBytes] leaves unread is offered again with the next bytes, honouring
  *    [Want.atLeast]. A machine never keeps a copy of a partial frame, and refuses a frame larger than its limit from the
  *    frame's header, before any of its body is held.
- * 2. Payloads are pieces, handed up as they arrive. [Mark.Finished] inside a frame is [EndKind.Truncated] with a
- *    [Truncation].
+ * 2. Payloads are pieces, handed up as they arrive. [Mark.Finished] inside a frame is
+ *    [End.Failed.Protocol.Truncated].
  * 3. Output has one path: [onFlush] writes what is owed; everything else only records it.
  * 4. [Want.Hold] is only for waits that library code ends, never for user code.
  * 5. Time is an argument: deadlines are [Next.wakeAt] and the `now` of the next call. Any inbound byte is proof of life.
@@ -42,7 +42,7 @@ public interface Machine {
 
     /** The stream below is over. Called once, last. */
     public fun onEnd(
-        end: LinkEnd,
+        end: End<*>,
         now: Nanos,
     )
 }

@@ -21,6 +21,7 @@ public value class ContractRule private constructor(
             NotRefusedFromHeader -> "NotRefusedFromHeader"
             UntypedEnd -> "UntypedEnd"
             ZeroRoomChangedResult -> "ZeroRoomChangedResult"
+            FailureNotInOneGroup -> "FailureNotInOneGroup"
             else -> "ContractRule($id)"
         }
 
@@ -60,6 +61,9 @@ public value class ContractRule private constructor(
 
         /** Output written under no or little room differed from output written with room. */
         public val ZeroRoomChangedResult: ContractRule = ContractRule(12)
+
+        /** A failure implements more than one of `NotNow`, `Gone`, `NeverThis`. */
+        public val FailureNotInOneGroup: ContractRule = ContractRule(13)
     }
 }
 

@@ -1,8 +1,8 @@
 package com.ditchoom.sansio.testkit
 
 import com.ditchoom.buffer.toReadBuffer
+import com.ditchoom.sansio.End
 import com.ditchoom.sansio.Inlet
-import com.ditchoom.sansio.LinkEnd
 import com.ditchoom.sansio.Machine
 import com.ditchoom.sansio.Mark
 import com.ditchoom.sansio.Nanos
@@ -63,7 +63,7 @@ class MachineHarnessTest {
         }
 
         override fun onEnd(
-            end: LinkEnd,
+            end: End<*>,
             now: Nanos,
         ) {}
     }

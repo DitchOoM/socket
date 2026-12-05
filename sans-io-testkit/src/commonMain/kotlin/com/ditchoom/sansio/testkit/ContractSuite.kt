@@ -1,12 +1,14 @@
 package com.ditchoom.sansio.testkit
 
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.sansio.EndDetail
-import com.ditchoom.sansio.EndKind
-import com.ditchoom.sansio.LinkEnd
+import com.ditchoom.sansio.End
+import com.ditchoom.sansio.Failure
+import com.ditchoom.sansio.Fields
+import com.ditchoom.sansio.Gone
 import com.ditchoom.sansio.Machine
-import com.ditchoom.sansio.ResetCode
-import com.ditchoom.sansio.Truncation
+import com.ditchoom.sansio.NeverThis
+import com.ditchoom.sansio.NotNow
+import com.ditchoom.sansio.PeerReason
 import kotlin.test.Test
 
 /**
@@ -18,12 +20,14 @@ import kotlin.test.Test
  *   are offered again, that `Want.atLeast` is honoured and never spins, and that nothing is read past what was offered.
  * - Output has one path: with no room nothing is written and nothing is lost; room granted a byte more at a time gives
  *   the same output as ample room ([ContractRule.ZeroRoomChangedResult]).
- * - The stream finishing at every offset gives a typed end: `PeerFinished` at a frame boundary, `Truncated` with a
- *   [Truncation] otherwise, whose `receivedBytes` counts from the last boundary and is less than `expectedBytes`
- *   ([ContractRule.UntypedEnd]); lost at every offset, `Lost`, reported once.
+ * - The stream finishing at every offset gives a typed end: `End.ByPeer.Finished` at a frame boundary,
+ *   `End.Failed.Protocol.Truncated` otherwise, whose `receivedBytes` counts from the last boundary and is less than `expectedBytes`
+ *   ([ContractRule.UntypedEnd]); lost at every offset, `End.Failed.Link.Lost`, reported once.
  * - A frame larger than the limit is refused from its header, before any of its body is held
  *   ([ContractRule.NotRefusedFromHeader]).
  * - The leak gate: every kept slice is released by the end of every run ([ContractRule.Leaked]).
+ * - Every failure the protocol can produce is in exactly one of `NotNow`, `Gone`, `NeverThis`
+ *   ([ContractRule.FailureNotInOneGroup]); the compiler cannot stop a class implementing two.
  */
 public abstract class ContractSuite {
     /** A fresh machine that reports what it decodes, and the end it sees, to [log]. */
@@ -37,6 +41,12 @@ public abstract class ContractSuite {
      * not inferred: a machine that called a cut frame an orderly end would otherwise make its own boundaries.
      */
     public abstract val frameEnds: IntArray
+
+    /**
+     * One of each failure leaf the protocol can produce (its own sealed failure type, and any sans-io failure it hands
+     * out such as `LimitExceeded`). Empty only for a protocol that produces none.
+     */
+    public abstract val failures: List<Failure>
 
     /** Only the header, position to limit, of a frame larger than the machine's limit. Never consumed. */
     public abstract val oversizedHeader: ReadBuffer
@@ -104,26 +114,29 @@ public abstract class ContractSuite {
             h.room(Int.MAX_VALUE)
             feedRange(h, 0, k)
             if (!h.isEnded) h.finish()
-            if (!h.isEnded) h.end(LinkEnd(EndKind.PeerFinished, ResetCode(0), EndDetail.None))
+            if (!h.isEnded) h.end(End.ByPeer.Finished(Unit, PeerReason.None, Fields.Empty))
             h.assertNothingKept()
             if (log.endCount != 1) violation(ContractRule.UntypedEnd, "finished at offset $k: ${log.endCount} ends reported")
             val end = log.lastEnd
             var frameStart = 0
             for (e in ends) if (e <= k) frameStart = e
             if (frameStart == k) {
-                if (end.kind != EndKind.PeerFinished) violation(ContractRule.UntypedEnd, "finished at boundary $k: $end, not PeerFinished")
+                if (end !is End.ByPeer.Finished) {
+                    violation(
+                        ContractRule.UntypedEnd,
+                        "finished at boundary $k: $end, not End.ByPeer.Finished",
+                    )
+                }
             } else {
-                val cut = end.detail
                 val typed =
-                    end.kind == EndKind.Truncated &&
-                        cut is Truncation &&
-                        cut.receivedBytes == (k - frameStart).toLong() &&
-                        cut.expectedBytes > cut.receivedBytes
+                    end is End.Failed.Protocol.Truncated &&
+                        end.receivedBytes == (k - frameStart).toLong() &&
+                        end.expectedBytes > end.receivedBytes
                 if (!typed) {
                     violation(
                         ContractRule.UntypedEnd,
-                        "finished at offset $k, ${k - frameStart} bytes into the frame at $frameStart: $end, not Truncated with " +
-                            "Truncation(received=${k - frameStart}, expected > received)",
+                        "finished at offset $k, ${k - frameStart} bytes into the frame at $frameStart: $end, " +
+                            "not End.Failed.Protocol.Truncated with received=${k - frameStart}, expected > received",
                     )
                 }
             }
@@ -141,7 +154,7 @@ public abstract class ContractSuite {
             h.lose()
             h.lose()
             h.assertNothingKept()
-            if (log.endCount != 1 || log.lastEnd.kind != EndKind.Lost) {
+            if (log.endCount != 1 || log.lastEnd !is End.Failed.Link.Lost) {
                 violation(
                     ContractRule.UntypedEnd,
                     "lost at offset $k: ${log.endCount} ends, last ${if (log.endCount > 0) log.lastEnd else "none"}",
@@ -177,6 +190,16 @@ public abstract class ContractSuite {
         h.assertNothingKept()
     }
 
+    @Test
+    public fun everyFailureIsInExactlyOneGroup() {
+        for (f in failures) {
+            val groups = (if (f is NotNow) 1 else 0) + (if (f is Gone) 1 else 0) + (if (f is NeverThis) 1 else 0)
+            if (groups != 1) {
+                violation(ContractRule.FailureNotInOneGroup, "$f (${f::class.simpleName}) is in $groups of NotNow, Gone, NeverThis")
+            }
+        }
+    }
+
     /** Feeds the transcript cut at [cuts] (piece ends, ascending, the last its size) with ample room, then finishes. */
     private fun run(cuts: IntArray): String {
         val log = EventLog()
@@ -189,7 +212,7 @@ public abstract class ContractSuite {
         }
         val output = h.writtenHex()
         if (!h.isEnded) h.finish()
-        if (!h.isEnded) h.end(LinkEnd(EndKind.PeerFinished, ResetCode(0), EndDetail.None))
+        if (!h.isEnded) h.end(End.ByPeer.Finished(Unit, PeerReason.None, Fields.Empty))
         h.assertNothingKept()
         return "events: ${log.transcript()}\noutput: $output${h.writtenHex()}"
     }

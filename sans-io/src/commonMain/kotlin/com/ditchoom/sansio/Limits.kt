@@ -157,7 +157,9 @@ public class LimitExceeded(
     public val which: Limit,
     public val asked: Long,
     public val allowed: Long,
-) {
+) : NeverThis {
+    override val kind: FailureKind get() = FailureKind.LimitExceeded
+
     override fun toString(): String = "LimitExceeded($which, asked=$asked, allowed=$allowed)"
 }
 

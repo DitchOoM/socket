@@ -1,7 +1,7 @@
 package com.ditchoom.sansio.testkit
 
+import com.ditchoom.sansio.End
 import com.ditchoom.sansio.Kept
-import com.ditchoom.sansio.LinkEnd
 import com.ditchoom.sansio.Mark
 import java.lang.management.ManagementFactory
 import kotlin.test.Test
@@ -27,7 +27,7 @@ class InletOutletAllocationTest {
             kept.release()
         }
 
-        override fun ended(end: LinkEnd) {}
+        override fun ended(end: End<*>) {}
     }
 
     private val h = MachineHarness(LengthPrefixedMachine(LIMIT, IDLE.inWholeNanoseconds, Released))
