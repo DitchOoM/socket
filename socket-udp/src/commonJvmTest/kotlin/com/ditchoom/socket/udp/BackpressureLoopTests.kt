@@ -2,7 +2,6 @@ package com.ditchoom.socket.udp
 
 import com.ditchoom.buffer.flow.ExperimentalDatagramApi
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import java.io.IOException
@@ -157,31 +156,49 @@ class BackpressureLoopTests {
             assertEquals(before, buf.remaining(), "a refused write must leave the view intact for the retry")
         }
 
+    /**
+     * The give-up path must be reachable: an unbounded retry would hang a send forever on a peer that never drains,
+     * which for quiche means a stalled connection with no signal. The budget bounds the whole send on the clock it is
+     * measured on, here one only the waits move, so what is checked is the loop's own arithmetic and not how promptly
+     * the host ran it: a wait that burns all of the budget ends the send without another probe, and readiness that
+     * comes only after the budget is spent gets one last write and no further wait.
+     */
     @Test
     fun backpressureIsBounded_notUnbounded() =
         runBlocking {
-            // The give-up path must actually be reachable: an unbounded retry would hang a send forever
-            // on a peer that never drains, which for quiche means a stalled connection with no signal.
-            // The budget bounds the whole send against a monotonic mark, so a wait that burns all of it
-            // ends the send — whether readiness arrives late or never.
+            val time = HandMovedNanos()
             var calls = 0
-            val slowWait: suspend (Duration) -> WriteReadiness = { remaining ->
-                delay(remaining)
+            val handed = mutableListOf<Duration>()
+            val burnsTheBudget: suspend (Duration) -> WriteReadiness = { remaining ->
+                handed += remaining
+                time.advance(remaining)
                 WriteReadiness.TimedOut
             }
-            val elapsed =
-                kotlin.system.measureTimeMillis {
-                    val thrown =
-                        assertFailsWith<DatagramSendException> {
-                            writeAbsorbingBackpressure(view(), {
-                                calls++
-                                0
-                            }, slowWait, budget = 20.milliseconds)
-                        }
-                    assertIs<DatagramSendError.WouldBlock>(thrown.error)
+            val timedOut =
+                assertFailsWith<DatagramSendException> {
+                    writeAbsorbingBackpressure(view(), {
+                        calls++
+                        0
+                    }, burnsTheBudget, budget = 20.milliseconds, nanos = time)
                 }
-            assertTrue(elapsed < 2_000, "the budget must bound the wait, took ${elapsed}ms")
+            assertIs<DatagramSendError.WouldBlock>(timedOut.error)
             assertEquals(1, calls, "the socket is probed once per readiness signal, got $calls")
+            assertEquals(listOf(20.milliseconds), handed, "the one wait is handed the whole budget and no more")
+
+            calls = 0
+            val lateReadiness: suspend (Duration) -> WriteReadiness = { remaining ->
+                time.advance(remaining * 2)
+                WriteReadiness.Writable
+            }
+            val late =
+                assertFailsWith<DatagramSendException> {
+                    writeAbsorbingBackpressure(view(), {
+                        calls++
+                        0
+                    }, lateReadiness, budget = 20.milliseconds, nanos = time)
+                }
+            assertIs<DatagramSendError.WouldBlock>(late.error)
+            assertEquals(2, calls, "readiness after the budget gets one write, and the spent budget ends the send: $calls")
         }
 
     /**

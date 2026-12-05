@@ -34,8 +34,8 @@ import java.nio.channels.ClosedChannelException
 import java.util.concurrent.CopyOnWriteArraySet
 import kotlin.coroutines.ContinuationInterceptor
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.Duration.Companion.seconds
-import kotlin.time.TimeSource
 import java.nio.channels.DatagramChannel as NioChannel
 
 /** 65535 − 8 (UDP header) − 20 (IPv4 header). Large enough that no real datagram is truncated. */
@@ -74,8 +74,8 @@ internal sealed interface WriteReadiness {
  * `BackpressureLoopTests` drives every branch, including the one where readiness never arrives, in
  * microseconds and without a socket.
  *
- * [budget] bounds the *whole* send, measured against a monotonic mark rather than by accumulating
- * sleeps, and each wait is handed only the time left in it — so a send still reports
+ * [budget] bounds the *whole* send, measured on [nanos] from the first attempt rather than by
+ * accumulating sleeps, and each wait is handed only the time left in it — so a send still reports
  * [DatagramSendError.WouldBlock] on that deadline, and the caller's buffer is left unconsumed either
  * way.
  *
@@ -89,9 +89,10 @@ internal suspend fun writeAbsorbingBackpressure(
     awaitWritable: suspend (Duration) -> WriteReadiness,
     budget: Duration = SEND_BACKPRESSURE_BUDGET,
     limit: Int = MAX_UDP_PAYLOAD,
+    nanos: MonotonicNanos = SystemNanos,
 ) {
     val length = view.remaining()
-    val started = TimeSource.Monotonic.markNow()
+    val started = nanos.now()
     while (true) {
         val written =
             try {
@@ -103,7 +104,7 @@ internal suspend fun writeAbsorbingBackpressure(
             }
         if (written > 0) return
         check(view.remaining() == length) { "a zero-length datagram write must not consume the view" }
-        val remaining = budget - started.elapsedNow()
+        val remaining = budget - (nanos.now() - started).nanoseconds
         if (remaining <= Duration.ZERO) throw DatagramSendException(DatagramSendError.WouldBlock)
         when (awaitWritable(remaining)) {
             // The socket has room again: retry the same view. Exactly one write per readiness

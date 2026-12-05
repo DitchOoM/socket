@@ -37,6 +37,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -130,34 +131,49 @@ class DatagramEventLoopTests {
         assertEquals(senders * perThread, ran.get())
     }
 
+    /**
+     * On a clock only the test moves: every timer is armed at the same instant, however late the host runs the loop's
+     * thread between the arming tasks, so their order is their deadlines' and not the host's.
+     */
     @Test
     fun timersFireInDeadlineOrderAndADisposedOneNever() =
         runBlocking {
-            val loop = loop()
+            val time = HandMovedNanos()
+            val daemons = ThreadFactory { task -> Thread(task, "loop-test-hand-clock").apply { isDaemon = true } }
+            val loop = DatagramEventLoop("loop-test-hand-clock", 50.milliseconds.inWholeNanoseconds, daemons, time)
             val fired = Collections.synchronizedList(mutableListOf<String>())
-            withContext(loop) {
-                val a =
+            try {
+                withContext(loop) {
+                    val a =
+                        launch {
+                            delay(60)
+                            fired.add("60")
+                        }
                     launch {
-                        delay(60)
-                        fired.add("60")
+                        delay(20)
+                        fired.add("20")
                     }
-                launch {
-                    delay(20)
-                    fired.add("20")
-                }
-                launch {
-                    delay(40)
-                    fired.add("40")
-                }
-                val cancelled =
                     launch {
-                        delay(30)
-                        fired.add("cancelled")
+                        delay(40)
+                        fired.add("40")
                     }
-                cancelled.cancel()
-                a.join()
+                    val cancelled =
+                        launch {
+                            delay(30)
+                            fired.add("cancelled")
+                        }
+                    // Queued after the four above, so it runs once each has armed its timer: it disposes an armed one,
+                    // then moves the clock past every deadline.
+                    launch {
+                        cancelled.cancel()
+                        time.advance(100.milliseconds)
+                    }
+                    a.join()
+                }
+                assertEquals(listOf("20", "40", "60"), fired)
+            } finally {
+                time.advance(1.hours) // past the linger, so the loop's thread ends
             }
-            assertEquals(listOf("20", "40", "60"), fired)
         }
 
     @Test
