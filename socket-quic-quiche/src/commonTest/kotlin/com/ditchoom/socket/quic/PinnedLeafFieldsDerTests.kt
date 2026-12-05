@@ -15,10 +15,8 @@ import kotlin.time.Instant
 
 /**
  * Unit vectors for the shared DER leaf-field extractor ([parsePinnedLeafFieldsDer]) — positives from
- * real certificates, negatives from hand-assembled hostile DER. Runs on **every** target, which is the
- * only automated coverage the parser gets on iOS: `AppleQuicCertificateHashPinningTests` needs the
- * generated `pinned*` fixtures and therefore skips on a simulator (see
- * `AppleTestCerts.skippingWhenSimulatorLacksFixtures`).
+ * real certificates, negatives from hand-assembled hostile DER. Runs on **every** target; the end-to-end
+ * counterpart on Apple is `AppleQuicCertificateHashPinningTests`.
  *
  * The positive vectors are **frozen hex**, deliberately not read from the `testcerts` directory: the
  * `generatePinnedW3cCerts` task remints those whenever `pinned` has under 3 days of validity left, so

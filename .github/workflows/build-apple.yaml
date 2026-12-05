@@ -621,11 +621,16 @@ jobs:
 
       # The simulator shards are the reason this exists: `wrapTestBody` early-returns there, and on
       # Kotlin/Native an early return is reported as a PASS, so the iOS/tvOS/watchOS lanes were
-      # green while running none of the HTTP/3 or WebTransport suites. Reports only — never fails.
+      # green while running none of the HTTP/3 or WebTransport suites. Reports, and fails on one reason:
+      # every simulator test gets its module's testcerts/ by absolute path (the root build.gradle.kts),
+      # so a `simulator-lacks-fixtures` skip here means that export or a fixture finder broke. One did:
+      # the quiche suites' finder ignored the export and hid 13 fixture tests on the iOS shard.
       # A shard with `testResults: "none"` runs no test task, so there is nothing to inventory; on every
       # other shard an empty inventory stays a warning.
       - uses: ./.github/actions/skip-inventory
         if: ${{ !cancelled() && matrix.shard.testResults != 'none' }}
+        with:
+          fail-on-reasons: simulator-lacks-fixtures
 
       # NOTE:Since 2026-12 merged.yaml runs on `push` to main, not `pull_request_target`; the denial below was measured under the old trigger and saves under `push` are unmeasured, so this shard still saves nothing (follow-up: measure, then reconsider).
       # No other cache saves here. The klib entry (`gradle-macos-kn-*`) and the Kotlin/Native toolchain
