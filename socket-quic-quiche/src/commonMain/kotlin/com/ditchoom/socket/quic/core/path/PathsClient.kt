@@ -45,8 +45,8 @@ internal class ClientPaths(
     private val events = PathEvents(q, factory)
     private val peer = TowardPeer(q, opened)
     private val ears = PeerHearing(q)
-    private val costs = MoveCosts(q, ids, random, factory, free, ask)
-    private val landings = MoveLandings(q, peer, costs, silence)
+    private val costs = MoveCosts(q, peer, ids, random, factory, free, ask)
+    private val landings = MoveLandings(peer, costs, silence)
     private val validation = MoveValidation(q, state, events, peer, ears, costs, silence)
 
     /**
@@ -135,11 +135,11 @@ internal class ClientPaths(
         state.validating()
         return when (val probed = peer.probe(at)) {
             is ProbeOutcome.Probed -> {
-                move = Move.Probing(from, Linked(at, probed.dcidSeq), 0, q.cadenceFrom(now), asked.toward)
+                move = Move.Probing(from, at, 0, q.cadenceFrom(now), asked.toward)
                 MoveAnswer.Following
             }
             is ProbeOutcome.Rejected -> {
-                move = Move.Stranded(from, at, Unprobed.NoSpareId, q.retryAt(now, 0), LinkedId.None, asked.toward)
+                move = Move.Stranded(from, at, Unprobed.NoSpareId, q.retryAt(now, 0), asked.toward)
                 if (probed.endsMove(hearing) && asked.toward.need == Need.Required) MoveAnswer.NoUsablePath else MoveAnswer.Following
             }
         }
@@ -279,7 +279,7 @@ internal class ClientPaths(
      */
     private fun ask(
         now: Nanos,
-        from: Linked,
+        from: LocalAddr,
         wanted: MoveWanted,
     ): Opening {
         val ticket = costs.nextTicket()

@@ -849,6 +849,14 @@ class FfmQuicheApi private constructor(
         peerLen: Int,
     ): Int = (PathCalls.hRequeuePath.invokeExact(conn.handle, localAddr, localLen, peerAddr, peerLen) as Long).toInt()
 
+    override fun connRetirePathDcid(
+        conn: QuicheConn,
+        localAddr: Long,
+        localLen: Int,
+        peerAddr: Long,
+        peerLen: Int,
+    ): Int = PathCalls.hRetirePathDcid.invokeExact(conn.handle, localAddr, localLen, peerAddr, peerLen) as Int
+
     override fun configSetInitialRtt(
         config: QuicheConfig,
         nanos: Long,

@@ -83,6 +83,7 @@ import com.ditchoom.socket.quic.quiche.quiche_conn_recv_gaps
 import com.ditchoom.socket.quic.quiche.quiche_conn_requeue_path
 import com.ditchoom.socket.quic.quiche.quiche_conn_reset_streams_on_early_data_reject
 import com.ditchoom.socket.quic.quiche.quiche_conn_retire_dcid
+import com.ditchoom.socket.quic.quiche.quiche_conn_retire_path_dcid
 import com.ditchoom.socket.quic.quiche.quiche_conn_retired_scid_iter
 import com.ditchoom.socket.quic.quiche.quiche_conn_retired_scids
 import com.ditchoom.socket.quic.quiche.quiche_conn_scids_left
@@ -895,6 +896,21 @@ internal object CinteropQuicheApi : QuicheApi, QuicheClockPin, QuicheVirtualCloc
             peerAddr.toCPointer()!!,
             peerLen.convert(),
         ).toInt()
+
+    override fun connRetirePathDcid(
+        conn: QuicheConn,
+        localAddr: Long,
+        localLen: Int,
+        peerAddr: Long,
+        peerLen: Int,
+    ): Int =
+        quiche_conn_retire_path_dcid(
+            conn.handle.toCPointer()!!,
+            localAddr.toCPointer()!!,
+            localLen.convert(),
+            peerAddr.toCPointer()!!,
+            peerLen.convert(),
+        )
 
     override fun configSetInitialRtt(
         config: QuicheConfig,
