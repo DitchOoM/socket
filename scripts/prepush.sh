@@ -193,8 +193,10 @@ start_lane() { # <root> <out> <lane>: starts it in a session of its own; its pid
   # must not see another lane's files (CI's lanes each have a machine of their own).
   rm -rf "$root/tmp/$lane" && mkdir -p "$root/tmp/$lane"
   touch "$out/$lane.start"
-  # A rerun of the same commit must run its tests again, not find them UP-TO-DATE.
-  find "$root/wt/$(lane_wt "$lane")" -path '*/build/test-results' -prune -exec rm -rf {} + 2>/dev/null || true
+  # A rerun of the same commit must run its tests again, not find them UP-TO-DATE; and a lane's own
+  # report (the Android runner's per-test table) must not read an earlier run's results.
+  find "$root/wt/$(lane_wt "$lane")" \( -path '*/build/test-results' -o -path '*/build/outputs/androidTest-results' \) \
+    -prune -exec rm -rf {} + 2>/dev/null || true
   : > "$out/$lane.log" # exists before the stall watch reads it, not when the child gets round to it
   [ -z "${TRUST_VIEW:-}" ] || wrap=(bash "$PREPUSH_SELF" trust-exec "$TRUST_VIEW")
   # shellcheck disable=SC2046
