@@ -51,7 +51,8 @@ class ReceiveChunkPoolTests {
     private val memory = CountingChunkMemory()
     private val pool = ReceiveChunkPool(chunkSize = 64, capacity = 2, memory = memory)
 
-    private fun take(): ReceiveChunk = pool.acquire({ it.also { c -> memory.lent += c.buffer } }, { error("exhausted") }, { error("closed") })
+    private fun take(): ReceiveChunk =
+        pool.acquire({ it.also { c -> memory.lent += c.buffer } }, { error("exhausted") }, { error("closed") })
 
     private fun outcome(): String = pool.acquire({ "lent ${it.index}" }, { "exhausted" }, { "closed" })
 

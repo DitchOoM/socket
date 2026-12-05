@@ -66,7 +66,7 @@ class TransportPoolAllocationTest {
         override fun failed(cause: Throwable) = throw cause
     }
 
-    /** Takes each gather whole when the test says so; positions move as a kernel's would. */
+    /** Takes each gather whole when the test says so. */
     private class HeldSink : GatherSink {
         lateinit var writer: PackingWriter
         private var first: PendingWrite? = null
@@ -86,10 +86,14 @@ class TransportPoolAllocationTest {
 
         fun completeAll() {
             while (true) {
-                val f = first ?: return
+                var w = first ?: return
                 first = null
-                advanceGathered(f, count, Long.MAX_VALUE)
-                writer.gatherDone()
+                var bytes = 0L
+                for (i in 0 until count) {
+                    bytes += w.unsent
+                    if (i + 1 < count) w = w.nextInBatch!!
+                }
+                writer.gatherDone(bytes)
             }
         }
     }

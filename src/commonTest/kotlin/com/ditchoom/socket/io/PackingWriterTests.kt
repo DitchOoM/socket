@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.managed
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -30,8 +31,9 @@ private class ManualSink : GatherSink {
         val seen = ArrayList<String>(count)
         var w: PendingWrite? = first
         repeat(count) {
-            seen += w!!.buffer.peek()
-            w = w!!.nextInBatch
+            val at = w!!
+            seen += at.buffer.peek(at.unsentFrom, at.unsent)
+            w = at.nextInBatch
         }
         gathers += seen
     }
@@ -49,12 +51,11 @@ private class ManualSink : GatherSink {
         var all = 0L
         var w: PendingWrite? = f
         repeat(count) {
-            all += w!!.buffer.remaining()
-            w = w!!.nextInBatch
+            val at = w!!
+            all += at.unsent
+            w = at.nextInBatch
         }
-        val n = minOf(written, all)
-        advanceGathered(f, count, n)
-        writer.gatherDone()
+        writer.gatherDone(minOf(written, all))
     }
 
     fun fail(cause: Throwable) {
@@ -63,9 +64,12 @@ private class ManualSink : GatherSink {
     }
 }
 
-private fun ReadBuffer.peek(): String {
+private fun ReadBuffer.peek(
+    from: Int,
+    length: Int,
+): String {
     val b = StringBuilder()
-    for (i in position() until limit()) b.append(get(i).toInt().toChar())
+    for (i in from until from + length) b.append(get(i).toInt().toChar())
     return b.toString()
 }
 
@@ -77,6 +81,7 @@ private fun bytes(text: String): ReadBuffer =
 
 private class Broken : Exception()
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class PackingWriterTests {
     private val sink = ManualSink()
     private val writer = PackingWriter(sink) { c, r -> c.resumeWith(r) }.also { sink.writer = it }

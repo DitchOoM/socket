@@ -131,7 +131,9 @@ class NaiveCloseModel : PoolModel() {
     private class Chunk(
         val index: Int,
     ) {
-        val count = java.util.concurrent.atomic.AtomicInteger()
+        val count =
+            java.util.concurrent.atomic
+                .AtomicInteger()
     }
 
     private val stack = AtomicReference<List<Chunk>>(emptyList())

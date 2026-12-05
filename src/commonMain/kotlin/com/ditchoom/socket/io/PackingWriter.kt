@@ -14,10 +14,10 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  */
 internal interface GatherSink {
     /**
-     * Writes the remaining bytes of the [count] writes from [first] (following [PendingWrite.nextInBatch]) as one
-     * gather, from each buffer's position, and moves each position past what was written. Then calls
-     * [PackingWriter.gatherDone] (having written fewer bytes than asked is allowed) or [PackingWriter.gatherFailed],
-     * exactly once, from any thread.
+     * Writes the unsent bytes of the [count] writes from [first] (following [PendingWrite.nextInBatch]) as one gather,
+     * in order: each write's [PendingWrite.unsentFrom] and [PendingWrite.unsent]. Then calls
+     * [PackingWriter.gatherDone] with the bytes written (fewer than asked is allowed) or [PackingWriter.gatherFailed],
+     * exactly once, from any thread. Whether a buffer's position moves is the platform's: the writer never reads it.
      */
     fun gather(
         first: PendingWrite,
@@ -58,7 +58,10 @@ internal class PackingWriter(
     /** Taken from the queue, in order, not yet in a gather. */
     private var rest: PendingWrite? = null
 
-    /** Writes all of [buffer]'s remaining bytes, packed with whatever else is owed. Answers how many. */
+    /**
+     * Writes all of [buffer]'s remaining bytes, packed with whatever else is owed. Answers how many. Whether [buffer]'s
+     * position moved is the sink's: a channel that moves it (NIO) has; otherwise the caller moves it on success.
+     */
     suspend fun write(buffer: ReadBuffer): Int {
         val total = buffer.remaining()
         if (total == 0) return 0
@@ -83,13 +86,19 @@ internal class PackingWriter(
         }
     }
 
-    /** The gather in flight finished: its buffers' positions say how far. */
-    fun gatherDone() {
+    /** The gather in flight wrote [written] bytes, from the front of its batch. */
+    fun gatherDone(written: Long) {
         var w = batchHead
         var n = batchCount
-        while (n > 0 && !w!!.buffer.hasRemaining()) {
-            val next = w.nextInBatch
-            if (w.complete()) w.written()
+        var left = written
+        while (n > 0) {
+            val at = w!!
+            val step = minOf(left, at.unsent.toLong()).toInt()
+            at.sent += step
+            left -= step
+            if (at.unsent > 0) break
+            val next = at.nextInBatch
+            if (at.complete()) at.written()
             w = next
             n--
         }
@@ -187,6 +196,20 @@ internal class PackingWriter(
 internal abstract class PendingWrite : QueueTop() {
     abstract val buffer: ReadBuffer
 
+    /** Bytes this write carries: [buffer]'s remaining when armed. */
+    internal var total = 0
+        private set
+
+    /** Bytes of it written so far. Owned by whoever holds the queue busy. */
+    internal var sent = 0
+
+    /** Where in [buffer] the unsent bytes start: its position when armed plus [sent]. */
+    internal val unsentFrom: Int get() = start + sent
+
+    internal val unsent: Int get() = total - sent
+
+    private var start = 0
+
     /** All of [buffer]'s bytes were written. Called once, from the completing thread. */
     abstract fun written()
 
@@ -203,8 +226,11 @@ internal abstract class PendingWrite : QueueTop() {
 
     internal val isTaken: Boolean get() = state.load() == TAKEN
 
-    /** Ready to submit again, once the last submission is done. */
+    /** Ready to submit with [buffer]'s remaining bytes; again, for a reused write, once its last submission is done. */
     fun arm() {
+        start = buffer.position()
+        total = buffer.remaining()
+        sent = 0
         nextInBatch = null
         below = BusyTop
         state.store(QUEUED)
@@ -233,7 +259,9 @@ private class SuspendedWrite(
     private val cont: CancellableContinuation<Int>,
     private val resume: (CancellableContinuation<Int>, Result<Int>) -> Unit,
 ) : PendingWrite() {
-    private val total = buffer.remaining()
+    init {
+        arm()
+    }
 
     override fun written() = resume(cont, Result.success(total))
 
@@ -317,24 +345,5 @@ internal class PackingQueue {
             older = next
         }
         return fifo!!
-    }
-}
-
-/** Moves the positions of the [count] writes from [first] past [written] bytes, in order, for sinks whose platform call does not. */
-internal fun advanceGathered(
-    first: PendingWrite,
-    count: Int,
-    written: Long,
-) {
-    var w: PendingWrite? = first
-    var n = count
-    var left = written
-    while (w != null && n > 0 && left > 0) {
-        val b = w.buffer
-        val step = minOf(left, b.remaining().toLong()).toInt()
-        b.position(b.position() + step)
-        left -= step
-        w = w.nextInBatch
-        n--
     }
 }

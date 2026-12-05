@@ -39,9 +39,7 @@ abstract class QueueModel {
     @Operation
     fun write(
         @Param(name = "id") id: Int,
-    ): String {
-        return offerId(id)
-    }
+    ): String = offerId(id)
 
     // No answers from the owner's side: whether a completion found an owner depends on when the model counted it,
     // which is bookkeeping, not the queue's behaviour. What the owner drained is checked by [Validate].
@@ -80,6 +78,7 @@ private const val OWNER = "owner"
 
 class PackingQueueModel : QueueModel() {
     private val queue = PackingQueue()
+
     private class Write : PendingWrite() {
         override val buffer = BufferFactory.managed().allocate(1)
 

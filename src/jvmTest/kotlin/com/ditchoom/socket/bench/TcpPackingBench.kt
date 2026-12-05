@@ -49,10 +49,16 @@ fun main(args: Array<String>) {
     val writerCounts = (opts["writers"] ?: listOf("1", "8", "64")).map(String::toInt)
     val noDelays = opts["nodelay"] ?: listOf("on", "off")
     repeat(rounds) { round ->
-        for (mode in modes) for (size in sizes) for (writers in writerCounts) for (nd in noDelays) {
-            val r = runBlocking { cell(host, mode, size, writers, nd == "on", seconds) }
-            println("$round\t$mode\t$size\t$writers\t$nd\t${r.joinToString("\t")}")
-            System.out.flush()
+        for (mode in modes) {
+            for (size in sizes) {
+                for (writers in writerCounts) {
+                    for (nd in noDelays) {
+                        val r = runBlocking { cell(host, mode, size, writers, nd == "on", seconds) }
+                        println("$round\t$mode\t$size\t$writers\t$nd\t${r.joinToString("\t")}")
+                        System.out.flush()
+                    }
+                }
+            }
         }
     }
 }
@@ -60,7 +66,16 @@ fun main(args: Array<String>) {
 private val procIo = File("/proc/self/io")
 
 private fun writeSyscalls(): Long =
-    if (procIo.exists()) procIo.readLines().first { it.startsWith("syscw:") }.substringAfter(':').trim().toLong() else -1
+    if (procIo.exists()) {
+        procIo
+            .readLines()
+            .first { it.startsWith("syscw:") }
+            .substringAfter(':')
+            .trim()
+            .toLong()
+    } else {
+        -1
+    }
 
 /** `data_segs_out` of the established socket whose local port is [port], or -1. */
 private fun dataSegmentsOut(port: Int): Long {
@@ -72,7 +87,11 @@ private fun dataSegmentsOut(port: Int): Long {
             .inputStream
             .bufferedReader()
             .readText()
-    return Regex("data_segs_out:(\\d+)").find(out)?.groupValues?.get(1)?.toLong() ?: -1
+    return Regex("data_segs_out:(\\d+)")
+        .find(out)
+        ?.groupValues
+        ?.get(1)
+        ?.toLong() ?: -1
 }
 
 private fun cpuNanos(): Long = (ManagementFactory.getOperatingSystemMXBean() as com.sun.management.OperatingSystemMXBean).processCpuTime

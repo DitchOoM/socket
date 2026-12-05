@@ -147,6 +147,16 @@ void nw_helper_send_tcp(
     NSData * _Nullable data,
     nw_helper_tcp_send_handler_t _Nonnull completion);
 
+// TCP gather send — copies [count] byte ranges, in order, into one block now and sends it with ONE
+// nw_connection_send (the caller's memory is free again on return). Returns 0, or -1 when the block
+// could not be allocated (nothing was sent and the completion is not called).
+int32_t nw_helper_send_tcp_gather(
+    nw_connection_t _Nonnull connection,
+    const uint8_t * _Nonnull const * _Nonnull pointers,
+    const size_t * _Nonnull lengths,
+    int32_t count,
+    nw_helper_tcp_send_handler_t _Nonnull completion);
+
 // ============================================================
 // Server listener
 // ============================================================
