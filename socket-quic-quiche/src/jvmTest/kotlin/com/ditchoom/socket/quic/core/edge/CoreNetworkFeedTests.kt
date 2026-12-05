@@ -54,7 +54,6 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
-import kotlin.time.TimeSource
 
 /**
  * The network monitor's news reaches a real core connection as connection work: no usable network keeps it (the idle
@@ -172,12 +171,16 @@ class CoreNetworkFeedTests {
         }
     }
 
-    /** The path marks of [client]'s flight recording, in order. */
-    private suspend fun marksOf(client: CoreClient): List<String> {
+    /** [client]'s flight recording, in order. */
+    private suspend fun flightOf(client: CoreClient): List<TraceEvent> {
         val recorded = ArrayList<TraceEvent>()
         client.connection.dumpFlight(TraceSink { recorded += it })
-        return recorded.filterIsInstance<TraceEvent.PathState>().map { it.phase }
+        return recorded
     }
+
+    /** The path marks of [client]'s flight recording, in order. */
+    private suspend fun marksOf(client: CoreClient): List<String> =
+        flightOf(client).filterIsInstance<TraceEvent.PathState>().map { it.phase }
 
     private suspend fun connectWatched(
         port: Int,
@@ -225,15 +228,22 @@ class CoreNetworkFeedTests {
                     val echo = async { echoOver(stream, payload) }
                     // Long enough for quiche's probe timer to back off past a second.
                     delay(3_000)
-                    val back = TimeSource.Monotonic.markNow()
                     monitor.state.value = WIFI_AFTER
                     assertContentEquals(payload, echo.await())
-                    val took = back.elapsedNow()
 
                     assertEquals(1, io.reopens, "the socket was reopened once")
                     socket.assertReplaced(before)
                     assertEquals(bound, socket.local(), "on the same address and port: the path is unchanged")
-                    assertTrue(took < 1.seconds, "the echo finished $took after the network came back, not a backed-off timer later")
+                    // The reopen sends what was lost in the outage in the pass that reopened, so no timer of quiche's falls
+                    // between: on a backed-off timer the first send after it would follow a TIMER_FIRED.
+                    val afterReopen = flightOf(client).dropWhile { !(it is TraceEvent.PathState && it.phase == "Rehomed") }
+                    val firstSend = afterReopen.indexOfFirst { it is TraceEvent.DgramOut }
+                    val kinds = afterReopen.map { if (it is TraceEvent.PathState) it.phase else it::class.simpleName }
+                    assertTrue(firstSend > 0, "the flight recording shows a send after the reopen: $kinds")
+                    assertTrue(
+                        afterReopen.take(firstSend).none { it is TraceEvent.TimerFired },
+                        "the first send after the reopen waited for a timer: ${kinds.take(firstSend + 1)}",
+                    )
                     val marks = marksOf(client)
                     assertTrue("Rehomed" in marks, "the flight recording shows it: $marks")
                     // The silence declared on the socket the reopen replaced is answered by the reopen: no fresh port is asked.
