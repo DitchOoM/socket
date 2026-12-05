@@ -9,8 +9,8 @@
 static int qn_msg_x_available(void) { return 0; }
 
 /* Never called: qn_msg_x_available() answers no, so every send and receive goes one datagram per call. */
-static int64_t qn_send_x(int fd, int family, uint8_t *base, int32_t stride, uint8_t *records, int32_t count) {
-    return qn_send_one(fd, family, base, stride, records, count);
+static int64_t qn_send_x(int fd, int family, int source, uint8_t *base, int32_t stride, uint8_t *records, int32_t count) {
+    return qn_send_one(fd, family, source, base, stride, records, count);
 }
 
 static int64_t qn_recv_x(int fd, uint8_t *recs, int32_t count, int32_t size) {
@@ -246,7 +246,7 @@ static int qn_same_target(const uint8_t *a, const uint8_t *b) { return memcmp(a 
  * so that refusal is its first datagram's. (A route that vanishes in the middle of a call is the exception: what the call
  * sent before is counted as not taken, and the QUIC peer drops the duplicates.) A named run on a kernel whose named form
  * failed the self-test, or a target this socket cannot name, goes one datagram per call. */
-static int64_t qn_send_x(int fd, int family, uint8_t *base, int32_t stride, uint8_t *records, int32_t count) {
+static int64_t qn_send_x(int fd, int family, int source, uint8_t *base, int32_t stride, uint8_t *records, int32_t count) {
     struct qn_msghdr_x msgs[QN_MAX_BATCH];
     struct iovec iov[QN_MAX_BATCH];
     struct sockaddr_storage to;
@@ -263,13 +263,13 @@ static int64_t qn_send_x(int fd, int family, uint8_t *base, int32_t stride, uint
         memcpy(&target_family, first + 8, 4);
         socklen_t to_len = target_family == 0 ? 0 : qn_to_sockaddr(first + 8, family, &to);
         if (target_family != 0 && (to_len == 0 || !qn_msg_x_named())) {
-            int64_t r = qn_send_one(fd, family, base + (size_t)taken * stride, stride, first, n);
+            int64_t r = qn_send_one(fd, family, source, base + (size_t)taken * stride, stride, first, n);
             taken += (int32_t)(r & 0xffffffff);
             int32_t code = (int32_t)((r >> 32) & 0xffff);
             if (code != 0) return qn_result(taken, code, 0);
             continue;
         }
-        socklen_t used = target_family == 0 ? 0 : qn_put_source(control.buf, 0, first + QN_SEND_SOURCE);
+        socklen_t used = target_family == 0 || source == QN_SOURCE_BOUND ? 0 : qn_put_source(control.buf, 0, first + QN_SEND_SOURCE);
         memset(msgs, 0, sizeof(struct qn_msghdr_x) * (size_t)n);
         for (int i = 0; i < n; i++) {
             int32_t length;

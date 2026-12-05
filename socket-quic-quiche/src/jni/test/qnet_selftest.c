@@ -776,6 +776,125 @@ static uint32_t other_local_v4(void) {
 
 /* A wildcard server reports the address each datagram was sent to, and a reply that names it as its source reaches a
  * client connected to it, though the client sends from another of the host's addresses. */
+#if QN_KQUEUE
+/* Whether `fd` is an open descriptor. */
+static int is_open(int fd) { return fcntl(fd, F_GETFD) != -1; }
+
+/* Waits on poller `p` for token `token` readable, then reads the wildcard `server` until `want` datagrams came. */
+static int32_t group_receive(int64_t p, int server, int32_t token, int32_t want) {
+    int32_t got = 0;
+    int64_t deadline = now_ms() + WAIT_MS;
+    while (got < want && now_ms() < deadline) {
+        int32_t r = qn_poller_wait(p, QN_WAIT_TIMED, 100000000LL);
+        int readable = 0;
+        for (int i = 0; i < (r >> 1); i++) {
+            int32_t e = qn_poller_ready_at(p, i);
+            if ((e >> 2) == token && (e & QN_READABLE)) readable = 1;
+        }
+        if (!readable) continue;
+        for (int i = 0; i < 64; i++) {
+            int64_t a = (int64_t)(uintptr_t)recv_bufs[i];
+            memcpy(recv_records + i * QN_RECV_RECORD, &a, 8);
+        }
+        got += (int32_t)(qn_udp_recv(server, QN_IO_MULTI, (int64_t)(uintptr_t)recv_records, 64, 2048) & 0xffffffff);
+    }
+    return got;
+}
+
+/* A wildcard server's first datagram on an address binds a member there; the address's datagrams arrive on the member
+ * from then on, the poller reports them under the wildcard's token with the destination the member is bound to, and a
+ * reply naming that source reaches a client connected to it. Closing the wildcard closes its members. */
+static void group_members(int family) {
+    int64_t p = qn_poller_open(8);
+    memset(spec_b, 0, QN_SPEC_BYTES);
+    put_record(spec_b + QN_SPEC_BIND, 6, 0, 0, 0);
+    int server = qn_udp_open_socket((int64_t)(uintptr_t)spec_b);
+    CHECK(server >= 0 && qn_group_of(server) != NULL, "group family %d: the wildcard heads no group", family);
+    CHECK(qn_poller_add(p, server, 3) == 0, "group: add");
+    struct qn_group *g = qn_group_of(server);
+    uint8_t target[24];
+    put_record(target, family, rec_int(spec_b + QN_SPEC_LOCAL, 4), 0, family == 4 ? 0x7f000001 : 1);
+    memset(spec_a, 0, QN_SPEC_BYTES);
+    put_record(spec_a + QN_SPEC_BIND, family, 0, 0, family == 4 ? 0x7f000001 : 1);
+    memcpy(spec_a + QN_SPEC_PEER, target, 24);
+    int client = qn_udp_open_socket((int64_t)(uintptr_t)spec_a);
+    for (int round = 0; round < 2; round++) {
+        fill(0, 100);
+        int64_t r = qn_udp_send(client, family, QN_IO_ONE, (int64_t)(uintptr_t)send_base, STRIDE, (int64_t)(uintptr_t)send_records, 1, 1);
+        CHECK((r & 0xffffffff) == 1, "group family %d round %d: client send refused", family, round);
+        CHECK(group_receive(p, server, 3, 1) == 1, "group family %d round %d: the server received nothing", family, round);
+        uint8_t *dest = recv_records + QN_RECV_DEST;
+        CHECK(rec_int(dest, 0) == family && memcmp(dest + 8, target + 8, 16) == 0,
+              "group family %d round %d: destination reported as family %d", family, round, rec_int(dest, 0));
+        CHECK(g->current->count == 1, "group family %d round %d: %d members, want 1", family, round, g->current->count);
+    }
+    const struct qn_member *m = qn_member_at(g->current, target);
+    CHECK(m != NULL && is_open(m->fd), "group family %d: no member bound to the dialed address", family);
+    /* The second datagram came by the member: its queue is where the address's datagrams land. */
+    fill(0, 100);
+    qn_udp_send(client, family, QN_IO_ONE, (int64_t)(uintptr_t)send_base, STRIDE, (int64_t)(uintptr_t)send_records, 1, 1);
+    CHECK(m != NULL && wait_fd(m->fd, POLLIN), "group family %d: the member's queue stayed empty", family);
+    CHECK(group_receive(p, server, 3, 1) == 1, "group family %d: the third datagram was not read", family);
+    uint8_t peer[24];
+    memcpy(peer, recv_records + 16, 24);
+    for (int mode = QN_IO_ONE; mode <= QN_IO_MULTI; mode++) {
+        fill(0, 100);
+        memcpy(send_records + 8, peer, 24);
+        memcpy(send_records + QN_SEND_SOURCE, target, 24);
+        memset(send_records + QN_SEND_SOURCE + 4, 0, 4);
+        int64_t r = qn_udp_send(server, 6, mode, (int64_t)(uintptr_t)send_base, STRIDE, (int64_t)(uintptr_t)send_records, 1, 1);
+        CHECK((r & 0xffffffff) == 1, "group family %d mode %d: reply refused %lld", family, mode, (long long)((r >> 32) & 0xffff));
+        memset(send_records + QN_SEND_SOURCE, 0, 24);
+        int32_t lengths[64];
+        CHECK(receive_all(0, client, QN_IO_ONE, 1, lengths) == 1, "group family %d mode %d: the connected client missed the reply",
+              family, mode);
+    }
+    int member = m != NULL ? m->fd : -1;
+    CHECK(qn_poller_remove(p, server) == 0, "group: remove");
+    qn_close(server);
+    CHECK(member < 0 || !is_open(member), "group family %d: closing the wildcard left its member open", family);
+    CHECK(qn_group_of(server) == NULL, "group family %d: the closed wildcard still heads a group", family);
+    qn_close(client);
+    qn_poller_close(p);
+}
+
+/* A set replaced while a sender is inside it keeps its leaving descriptor open until that sender leaves, and only then
+ * closes it; a set no sender is in closes its leaving descriptor as it is replaced. The interleaving is forced. */
+static void group_quiescence(void) {
+    struct qn_group g;
+    memset(&g, 0, sizeof g);
+    struct qn_members *a = calloc(1, sizeof *a), *b = calloc(1, sizeof *b), *c = calloc(1, sizeof *c);
+    int pair[2], other[2];
+    CHECK(pipe(pair) == 0 && pipe(other) == 0, "pipes");
+    a->count = 2;
+    a->m[0].fd = pair[0];
+    put_record(a->m[0].key, 4, 0, 0, 0x7f000001);
+    a->m[1].fd = other[0];
+    put_record(a->m[1].key, 4, 0, 0, 0x7f000002);
+    g.current = a;
+    struct qn_members *inside = qn_members_enter(&g);
+    CHECK(inside == a, "enter read another set");
+    b->count = 1;
+    b->m[0] = a->m[1]; /* pair[0]'s address leaves */
+    qn_group_publish(&g, b);
+    CHECK(g.current == b && a->retired, "publish did not replace the set");
+    CHECK(is_open(pair[0]), "the leaving descriptor closed while a sender was inside its set");
+    CHECK(qn_members_enter(&g) == b, "a later sender did not see the new set");
+    qn_members_leave(b);
+    qn_members_leave(inside);
+    CHECK(!is_open(pair[0]), "the leaving descriptor outlived the last sender of its set");
+    CHECK(is_open(other[0]), "a kept descriptor closed with the old set");
+    c->count = 0;
+    qn_group_publish(&g, c); /* no sender inside b: other[0] closes at once */
+    CHECK(!is_open(other[0]), "a set with no sender inside kept its leaving descriptor");
+    close(pair[1]);
+    close(other[1]);
+    free(a);
+    free(b);
+    free(c);
+}
+#endif
+
 static void reply_source(int mode) {
     uint32_t dialed = other_local_v4();
     if (dialed == 0) {
@@ -968,6 +1087,11 @@ int main(void) {
     caps &= (1 << QN_CAP_SEGMENTS_SHIFT) - 1;
     printf("capabilities: multi=%d gso=%d gro=%d\n", !!(caps & QN_CAP_MULTI), !!(caps & QN_CAP_GSO),
            !!(caps & QN_CAP_GRO));
+#if QN_KQUEUE
+    group_quiescence();
+    group_members(4);
+    group_members(6);
+#endif
     reply_source(QN_IO_ONE);
     if (caps & QN_CAP_MULTI) reply_source(QN_IO_MULTI);
     for (int family = 4; family <= 6; family += 2) {
