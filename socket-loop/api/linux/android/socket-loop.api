@@ -1,3 +1,36 @@
+public final class com/ditchoom/socket/loop/ChannelLoop : java/lang/Runnable {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun attach (Ljava/nio/channels/SelectableChannel;ILcom/ditchoom/socket/loop/ChannelSeat;)Ljava/nio/channels/SelectionKey;
+	public final fun detach (Ljava/nio/channels/SelectionKey;)V
+	public final fun getName ()Ljava/lang/String;
+	public final fun getOnLoop ()Z
+	public final fun getPort ()Lcom/ditchoom/socket/loop/LoopPort;
+	public final fun getWakes ()J
+	public final fun isRunning ()Z
+	public fun run ()V
+	public final fun start ()V
+	public final fun submit (Lcom/ditchoom/socket/loop/LoopTask;)V
+}
+
+public final class com/ditchoom/socket/loop/ChannelLoopGroup {
+	public static final field Companion Lcom/ditchoom/socket/loop/ChannelLoopGroup$Companion;
+	public fun <init> (ILjava/lang/String;)V
+	public final fun next ()Lcom/ditchoom/socket/loop/ChannelLoop;
+}
+
+public final class com/ditchoom/socket/loop/ChannelLoopGroup$Companion {
+	public final fun defaultSize ()I
+}
+
+public final class com/ditchoom/socket/loop/ChannelLoopKt {
+	public static final fun selectedKeysOfThisRuntime ()Lcom/ditchoom/socket/loop/SelectedKeys;
+}
+
+public abstract interface class com/ditchoom/socket/loop/ChannelSeat {
+	public abstract fun loopStopped (Lcom/ditchoom/socket/loop/LoopStopped;)V
+	public abstract fun ready (I)V
+}
+
 public final class com/ditchoom/socket/loop/ConsumerScan {
 	public fun <init> (Ljava/nio/channels/Selector;Ljava/util/function/Consumer;)V
 	public final fun forever ()I
@@ -107,6 +140,19 @@ public final class com/ditchoom/socket/loop/LoopPort {
 	public final fun submit (Lcom/ditchoom/socket/loop/InboxItem;)V
 }
 
+public final class com/ditchoom/socket/loop/LoopStopped {
+	public fun <init> (Ljava/lang/Throwable;)V
+	public final fun getCause ()Ljava/lang/Throwable;
+}
+
+public abstract class com/ditchoom/socket/loop/LoopTask : com/ditchoom/socket/loop/InboxItem {
+	public fun <init> ()V
+	public abstract fun gone (Lcom/ditchoom/socket/loop/LoopStopped;)V
+	public abstract fun run (Lcom/ditchoom/socket/loop/ChannelLoop;)V
+	public synthetic fun self ()Lcom/ditchoom/socket/loop/InboxItem;
+	public final fun self ()Lcom/ditchoom/socket/loop/LoopTask;
+}
+
 public final class com/ditchoom/socket/loop/Nanos {
 	public static final synthetic fun box-impl (J)Lcom/ditchoom/socket/loop/Nanos;
 	public static final fun compareTo-spI44Bk (JJ)I
@@ -211,8 +257,10 @@ public final class com/ditchoom/socket/loop/Pushed$Open : com/ditchoom/socket/lo
 public final class com/ditchoom/socket/loop/ReadyTokens {
 	public fun <init> (I)V
 	public final fun add (I)V
+	public final fun add (II)V
 	public final fun clear ()V
 	public final fun getCount ()I
+	public final fun opsAt (I)I
 	public final fun tokenAt (I)I
 }
 
@@ -250,7 +298,9 @@ public final class com/ditchoom/socket/loop/SelectorPoller : com/ditchoom/socket
 	public fun await-zb2KL3o (JLcom/ditchoom/socket/loop/ReadyTokens;J)Lcom/ditchoom/socket/loop/WakeCause;
 	public fun close ()V
 	public fun interest (ILcom/ditchoom/socket/loop/WriteInterest;)V
+	public final fun register (Ljava/nio/channels/SelectableChannel;II)Ljava/nio/channels/SelectionKey;
 	public fun remove (I)V
+	public final fun tokenOf (Ljava/nio/channels/SelectionKey;)I
 	public fun wake ()V
 }
 

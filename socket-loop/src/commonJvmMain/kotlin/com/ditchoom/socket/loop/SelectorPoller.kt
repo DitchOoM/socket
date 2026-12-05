@@ -1,5 +1,6 @@
 package com.ditchoom.socket.loop
 
+import java.nio.channels.SelectableChannel
 import java.nio.channels.SelectionKey
 import java.nio.channels.Selector
 import java.util.function.Consumer
@@ -15,8 +16,8 @@ private sealed interface Scanner {
 }
 
 /**
- * The [NetStack.Jdk] poller: an NIO [Selector] over the loop's sockets. A socket's token is its place in
- * registration order, found by identity in a short array, so no map from key to token allocates per ready event.
+ * The JDK stack's poller: an NIO [Selector] over the loop's sockets. A socket's token rides on its key as the key's
+ * attachment, made once when it registers, so a ready key names its token with no lookup and no allocation.
  */
 @LoopOnly
 @InternalSocketLoopApi
@@ -42,11 +43,25 @@ class SelectorPoller(
         if (keys.size == tokens.size) tokens = tokens.copyOf(tokens.size * 2)
         tokens[keys.size] = token
         when (val handle = socket.handle) {
-            is SocketHandle.Channel -> keys.add(handle.current.get().register(selector, SelectionKey.OP_READ))
+            is SocketHandle.Channel -> keys.add(handle.current.get().register(selector, SelectionKey.OP_READ, Token(token)))
             // A descriptor belongs to the native stack's poller; no stack builds one for this selector.
             is SocketHandle.Descriptor, is SocketHandle.NotPolled -> Unit
         }
     }
+
+    /**
+     * Registers [channel] for [ops] as [token], for an owner that keeps the key and sets its interest itself (a TCP
+     * link turns reading off when its reader is behind). Its readiness is reported like any other; [SelectionKey.cancel]
+     * ends it. Not for [remove] or [interest], which are for the sockets [add] watches.
+     */
+    fun register(
+        channel: SelectableChannel,
+        ops: Int,
+        token: Int,
+    ): SelectionKey = channel.register(selector, ops, Token(token))
+
+    /** The token [register] gave [key]. */
+    fun tokenOf(key: SelectionKey): Int = (key.attachment() as Token).value
 
     override fun remove(token: Int) {
         for (i in keys.indices) {
@@ -112,13 +127,9 @@ class SelectorPoller(
     }
 
     private fun found(key: SelectionKey) {
-        readyOps = readyOps or key.readyOps()
-        for (i in keys.indices) {
-            if (keys[i] === key) {
-                current.add(tokens[i])
-                return
-            }
-        }
+        val ready = key.readyOps()
+        readyOps = readyOps or ready
+        current.add((key.attachment() as Token).value, ready)
     }
 
     private fun select(
@@ -142,6 +153,11 @@ class SelectorPoller(
 }
 
 private enum class Wait { Forever, Timed, Now }
+
+/** A registered socket's token, as its key's attachment. */
+private class Token(
+    val value: Int,
+)
 
 private const val NANOS_PER_MILLI = 1_000_000L
 private const val INITIAL_SOCKETS = 4
