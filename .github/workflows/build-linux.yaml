@@ -899,7 +899,7 @@ jobs:
           for home in "$JAVA_HOME" "$JAVA_HOME_25_X64"; do
             sudo keytool -delete -alias harness-root \
                 -keystore "$home/lib/security/cacerts" \
-                -storepass changeit 2>/dev/null || true
+                -storepass changeit >/dev/null 2>&1 || true  # absent on a fresh runner; keytool says so on stdout
             sudo keytool -importcert -trustcacerts \
                 -file test-harness/tls/certs/ca.crt \
                 -alias harness-root \
@@ -1529,7 +1529,7 @@ jobs:
         run: |
           sudo keytool -delete -alias harness-root \
               -keystore "$JAVA_HOME/lib/security/cacerts" \
-              -storepass changeit 2>/dev/null || true
+              -storepass changeit >/dev/null 2>&1 || true  # absent on a fresh runner; keytool says so on stdout
           sudo keytool -importcert -trustcacerts \
               -file test-harness/tls/certs/ca.crt \
               -alias harness-root \
@@ -1884,7 +1884,7 @@ jobs:
         run: |
           sudo keytool -delete -alias harness-root \
               -keystore "$JAVA_HOME/lib/security/cacerts" \
-              -storepass changeit 2>/dev/null || true
+              -storepass changeit >/dev/null 2>&1 || true  # absent on a fresh runner; keytool says so on stdout
           sudo keytool -importcert -trustcacerts \
               -file test-harness/tls/certs/ca.crt \
               -alias harness-root \
