@@ -38,6 +38,12 @@ OUT=$(bash "$script" failed-tests "$tmp/wt" "$tmp/marker" "$tmp/lane.log")
 OUT=$(bash "$script" tests-ran "$tmp/wt" "$tmp/marker" "$tmp/lane.log")
 [ "$OUT" = 5 ]; check "tests ran = new testcases plus kexe per-test results, not the kexe summary line" $?
 
+many="$tmp/many/m/build/test-results/jvmTest"
+mkdir -p "$many"
+for i in $(seq 1 401); do echo "<testsuite><testcase classname=\"m.T$i\" name=\"t\"/></testsuite>" > "$many/TEST-m.T$i.xml"; done
+OUT=$(bash "$script" tests-ran "$tmp/many" "$tmp/marker")
+[ "$OUT" = 401 ]; check "tests ran sums every batch of a result list too long for one python call" $?
+
 android="$tmp/wt/app/build/outputs/androidTest-results/connected/debug"
 mkdir -p "$android"
 echo '<testsuites tests="0" failures="0" errors="0" skipped="0" time="0.000" />' > "$android/TEST-avd.xml"

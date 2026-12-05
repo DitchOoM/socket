@@ -75,7 +75,7 @@ result_files() { # <root> <marker>: this run's JUnit XML, NUL-separated (JVM, K/
 # AGP's test engine reports a module whose tests never reached the device as a pass with tests="0".
 tests_ran() {
   local root="$1" marker="$2" log="${3:-}" xml kexe=0
-  xml=$(result_files "$root" "$marker" | xargs -0 python3 -c '
+  xml=$(result_files "$root" "$marker" | xargs -0 -n 400 python3 -c '
 import sys, xml.etree.ElementTree as ET
 n = 0
 for path in sys.argv[1:]:
@@ -86,7 +86,8 @@ for path in sys.argv[1:]:
 print(n)
 ')
   [ -z "$log" ] || kexe=$(grep -cE '^\[ +(OK|FAILED) +\] [^ ]+\.[^ ]+ \(' "$log" 2>/dev/null || true)
-  echo $(( ${xml:-0} + ${kexe:-0} ))
+  # xargs may run python more than once on a long list: one count per batch.
+  { echo "${xml:-0}"; echo "${kexe:-0}"; } | awk '{ n += $1 } END { print n + 0 }'
 }
 
 failed_tests() {
