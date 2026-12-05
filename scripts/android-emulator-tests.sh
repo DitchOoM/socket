@@ -207,7 +207,13 @@ fi
 # every lane (see scripts/android-lane-inputs.sh). This job `needs` both, so here they are only
 # downloaded, in seconds; no wait for them counts against the step's deadline. The quic-echo container
 # needs the jar, so it comes up here too.
-if [ "$NETWORK_READY" = "1" ]; then
+# ANDROID_LANE_INPUTS=caller (scripts/prepush.sh): the caller built the natives in this tree and
+# runs the quic-echo harness itself, so nothing is downloaded and no container is started here.
+case "${ANDROID_LANE_INPUTS:-download}" in
+  download | caller) ;;
+  *) echo "::error::ANDROID_LANE_INPUTS must be download or caller, got '${ANDROID_LANE_INPUTS}'"; exit 2 ;;
+esac
+if [ "$NETWORK_READY" = "1" ] && [ "${ANDROID_LANE_INPUTS:-download}" = download ]; then
   # shellcheck source=scripts/android-lane-inputs.sh
   source "$(dirname "${BASH_SOURCE[0]}")/android-lane-inputs.sh"
   lane_inputs_fetch with-build-cache
@@ -264,8 +270,8 @@ TEST_BUDGET_S=$((SECONDS + TEST_BUDGET_S))
 HANG_FILE="emulator-diagnostics/test-run-hang-api${API_LEVEL}.txt"
 GRADLE_OUT_FILE="emulator-diagnostics/gradle-connected-api${API_LEVEL}.txt"
 TEST_RUN_HUNG=0
-# When the lane inputs were taken, for the capture's time split; empty until then.
-LANE_INPUTS_TAKEN_S=""
+# When the lane inputs were taken (set above), for the capture's time split; empty if they were not.
+LANE_INPUTS_TAKEN_S="${LANE_INPUTS_TAKEN_S:-}"
 
 # "<seconds> <command line>" of each APK install adb is running, oldest first. Only processes that
 # ARE adb (or the adb install guard script, run by bash) count: a shell whose own command line
