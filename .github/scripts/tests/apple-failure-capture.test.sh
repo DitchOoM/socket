@@ -154,15 +154,29 @@ fi
 # ── 5. a REAL crash: the segfault's own .ips from the system crash reporter (macOS) ──────────────
 if [ "$(uname -s)" = Darwin ] && command -v cc >/dev/null 2>&1; then
   printf 'int main(void){volatile int *p = 0; *p = 1; return 0;}\n' >"$work/crash.c"
-  cc -g -o "$work/crash" "$work/crash.c"
+  # The executable name is unique per run: macOS stops writing reports for a name that has crashed
+  # repeatedly (this Mac: a binary called plain "crash" got NO .ips from any run once ~25 of them sat
+  # in DiagnosticReports, while a fresh name was reported within 1-2 s every time, loaded or not).
+  crash_bin="crash$uniq"
+  cc -g -o "$work/$crash_bin" "$work/crash.c"
   export CAPTURE_DIAG_DIRS="$real_home/Library/Logs/DiagnosticReports:/Library/Logs/DiagnosticReports"
+  export CAPTURE_CRASH_WAIT_SECONDS=30 # a loaded Mac writes the report seconds after the death
   "$script" start "$work/cap7" 0 0 >/dev/null
   sleep 1
-  "$work/crash" 2>/dev/null
-  out="$("$script" collect "$work/cap7" "$work/out7" 2>&1)"
-  expect "real crash: the segfault is found and its signal printed" "EXC_BAD_ACCESS SIGSEGV" "$out"
-  expect "real crash: the faulting frame is main in the crashed binary" "crash                        main" "$out"
-  ls "$work"/out7/crash-reports/crash-*.ips >/dev/null 2>&1 && ok "real crash: the .ips is in the artifact" || bad "real crash: no .ips copied"
+  "$work/$crash_bin" 2>/dev/null
+  # Ground truth independent of the script under test: did the system write a report at all?
+  for _ in $(seq 1 30); do
+    ls "$real_home"/Library/Logs/DiagnosticReports/"$crash_bin"-*.ips >/dev/null 2>&1 && break
+    sleep 1
+  done
+  if ls "$real_home"/Library/Logs/DiagnosticReports/"$crash_bin"-*.ips >/dev/null 2>&1; then
+    out="$("$script" collect "$work/cap7" "$work/out7" 2>&1)"
+    expect "real crash: the segfault is found and its signal printed" "EXC_BAD_ACCESS SIGSEGV" "$out"
+    if grep -Eq "^ +[0-9]+ +$crash_bin +main\+" <<<"$out"; then ok "real crash: the faulting frame is main in the crashed binary"; else bad "real crash: no '$crash_bin main' frame" "$(head -c 1500 <<<"$out")"; fi
+    ls "$work"/out7/crash-reports/"$crash_bin"-*.ips >/dev/null 2>&1 && ok "real crash: the .ips is in the artifact" || bad "real crash: no .ips copied"
+  else
+    echo "skip: real-crash half: macOS wrote no report for $crash_bin within 30 s (load $(uptime | sed 's/.*averages: //'), $(ls "$real_home"/Library/Logs/DiagnosticReports | grep -c '\.ips$') .ips present); the system reporter declined, not the capture script"
+  fi
 else
   echo "skip: the real-crash half needs macOS and a C compiler"
 fi
