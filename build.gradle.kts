@@ -435,7 +435,7 @@ val generateIoUringTest by tasks.registering(Sync::class) {
 
 kotlin {
     // Ensure consistent JDK version across all developer machines and CI
-    jvmToolchain(21)
+    jvmToolchain(25)
 
     androidTarget {
         publishLibraryVariants("release")
@@ -1398,11 +1398,26 @@ if (jvmLogs) {
     }
 }
 
+// ─── Built on JDK 25, run on JDK 17+ ───────────────────────────────────────────────────────────
+//
+// Every module compiles with the JDK 25 toolchain, but published bytecode stays where consumers are: Java 17
+// for the base classes, Java 21 for the multi-release FFM tier (META-INF/versions/21). jvmTarget stamps only
+// the class-file version, so each production JVM compilation also compiles against its target's API
+// (-Xjdk-release): a JDK 22+ call, or a JDK 21 preview FFM name renamed since (#287), fails to compile here
+// instead of failing on a consumer's JVM.
+allprojects {
+    tasks
+        .withType<org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile>()
+        .matching { it.name in setOf("compileKotlinJvm", "compileJava21KotlinJvm", "compileKotlin") }
+        .configureEach {
+            compilerOptions.freeCompilerArgs.addAll(compilerOptions.jvmTarget.map { listOf("-Xjdk-release=${it.target}") })
+        }
+}
+
 // ─── -PjvmTestLauncher=<n>: every module's jvmTest runs on a JDK <n> launcher ──────────────────
 //
-// The build and the toolchain stay on JDK 21 (the FFM bindings are compiled with it); only the forked
-// test worker moves. CI uses it to run the suites on the newest LTS, because a consumer of the
-// multi-release jar on JDK 25 runs code no JDK 21 lane has executed there.
+// The build, the toolchain and the default test launcher are JDK 25; only the forked test worker moves.
+// CI uses it to keep the suites running on the JDKs consumers are still on (21, and 17 for the JNI base).
 //
 // ONE owner of the property. :socket-quic-quiche's Test task is the one exception to the launcher
 // assignment: its own build script already assigns the launcher, and additionally strips

@@ -114,7 +114,7 @@ fun KotlinNativeTarget.configureNetlinkCinterop(arch: String) {
 kotlin {
     // Match the target set of :socket exactly — :socket depends on this module and compiles every one
     // of these targets, so the dependency must publish an artifact for each.
-    jvmToolchain(21)
+    jvmToolchain(25)
 
     androidTarget {
         publishLibraryVariants("release")
@@ -307,32 +307,32 @@ afterEvaluate {
 }
 
 // netns JVM route-resolution probe support (test-harness/netns): dump the jvmTest runtime classpath and
-// the JDK 21 toolchain `java` launcher to build/netns/ so run-netns-tests.sh can exec NetnsJvmProbe
-// inside a rootless network namespace (`unshare -rnm`) — the JVM twin of the native NetnsRouteResolution
-// test. The classpath already carries the java21 (FFM) output (appended to jvmTest above), so the probe
-// reaches both the commonJvmMain JvmNetworkId path and NetlinkNetworkMonitor. JDK 21 is required for the
-// FFM classes to load; the toolchain launcher below is that exact JVM. See the harness script for how it
-// is consumed (it self-skips when these files are absent, keeping native-only runs working).
-val netnsJava21Launcher =
-    javaToolchains.launcherFor {
-        languageVersion.set(JavaLanguageVersion.of(21))
-    }
+// the jvmTest launcher's `java` (JDK 25, or -PjvmTestLauncher's) to build/netns/ so run-netns-tests.sh can
+// exec NetnsJvmProbe inside a rootless network namespace (`unshare -rnm`) — the JVM twin of the native
+// NetnsRouteResolution test. The classpath already carries the java21 (FFM) output (appended to jvmTest
+// above), so the probe reaches both the commonJvmMain JvmNetworkId path and NetlinkNetworkMonitor; the FFM
+// classes need a JDK 21+ launcher. See the harness script for how it is consumed (it self-skips when these
+// files are absent, keeping native-only runs working).
 afterEvaluate {
     tasks.register("netnsJvmProbeClasspath") {
-        description = "Dumps the jvmTest runtime classpath + JDK21 java launcher for the netns JVM probe."
+        description = "Dumps the jvmTest runtime classpath + java launcher for the netns JVM probe."
         // The probe runs off the compiled jvmTest classes + java21 FFM output + all runtime deps.
         dependsOn("compileTestKotlinJvm", "compileJava21KotlinJvm")
         val jvmTest = tasks.named<Test>("jvmTest")
         val outDir = layout.buildDirectory.dir("netns")
-        val launcher = netnsJava21Launcher
         outputs.dir(outDir)
         doLast {
             val dir = outDir.get().asFile
             dir.mkdirs()
             // Resolve the FINAL jvmTest classpath (afterEvaluate appended the java21 output to it).
             dir.resolve("jvm-test-classpath.txt").writeText(jvmTest.get().classpath.asPath)
-            val javaExe = launcher.get().executablePath.asFile
-            dir.resolve("java21-launcher.txt").writeText(javaExe.absolutePath)
+            val javaExe =
+                jvmTest
+                    .get()
+                    .javaLauncher
+                    .get()
+                    .executablePath.asFile
+            dir.resolve("java-launcher.txt").writeText(javaExe.absolutePath)
         }
     }
 }

@@ -382,10 +382,10 @@ jobs:
       # duplicate of the tree the explicit `gradle-linux-*` entry already holds, and this repo is at
       # the 10GB Actions cache cap. This job builds two pure-JVM jars; it does not need to be a
       # cache writer at all.
-      - name: Set up JDK 21
+      - name: Set up JDK 25
         uses: ./.github/actions/setup-jdk
         with:
-          java-version: '21'
+          java-version: '25'
 
       # :socket-testsuite:controllerJar is pure-JVM, but configuring the project pulls in
       # socket-quic-quiche's linuxArm64 target, whose :buildBoringsslArm64 cmake-configures with

@@ -60,10 +60,10 @@ jobs:
     steps:
       - name: checkout
         uses: actions/checkout@v7
-      - name: Set up JDK 21
+      - name: Set up JDK 25
         uses: ./.github/actions/setup-jdk
         with:
-          java-version: '21'
+          java-version: '25'
 
       - name: Restore Gradle wrapper distribution
         uses: actions/cache/restore@v6
@@ -256,10 +256,10 @@ jobs:
     steps:
       - name: checkout
         uses: actions/checkout@v7
-      - name: Set up JDK 21
+      - name: Set up JDK 25
         uses: ./.github/actions/setup-jdk
         with:
-          java-version: '21'
+          java-version: '25'
 
       - name: Restore Gradle wrapper distribution
         uses: actions/cache/restore@v6
@@ -367,10 +367,10 @@ jobs:
     steps:
       - name: checkout
         uses: actions/checkout@v7
-      - name: Set up JDK 21
+      - name: Set up JDK 25
         uses: ./.github/actions/setup-jdk
         with:
-          java-version: '21'
+          java-version: '25'
 
       # The Gradle distribution, so `./gradlew` does not download it from services.gradle.org,
       # which redirects to GitHub. Restore-only: build-linux.yaml's `natives` job and
@@ -692,10 +692,10 @@ jobs:
     steps:
       - name: checkout
         uses: actions/checkout@v7
-      - name: Set up JDK 21
+      - name: Set up JDK 25
         uses: ./.github/actions/setup-jdk
         with:
-          java-version: '21'
+          java-version: '25'
 
       - name: Restore Gradle wrapper distribution
         uses: actions/cache/restore@v6

@@ -50,10 +50,10 @@ jobs:
       # So: restore, never save. Byte-identical keys to build-linux.yaml's, which is the single
       # writer for both families and runs in main's ref scope; this job is `runs-on: ubuntu-latest`,
       # so the Linux keys are the right ones. Zero new bytes in the cache.
-      - name: Set up JDK 21
+      - name: Set up JDK 25
         uses: ./.github/actions/setup-jdk
         with:
-          java-version: '21'
+          java-version: '25'
 
       - name: Restore Gradle build outputs (read-only)
         uses: actions/cache/restore@v6

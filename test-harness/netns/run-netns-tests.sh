@@ -47,10 +47,10 @@ KEXE="$(cd "$(dirname "$KEXE")" && pwd)/$(basename "$KEXE")" # absolutize (cwd c
 # Alongside the native .kexe, exercise the desktop-JVM Linux route resolution in the SAME namespace:
 # the commonJvmMain JvmNetworkId path (drives PollingNetworkMonitor) and the jvm21 FFM NetlinkNetwork
 # Monitor. The :network-monitor:netnsJvmProbeClasspath Gradle task writes the jvmTest runtime classpath
-# and the JDK21 `java` launcher (required for the FFM classes) to build/netns/. Absent → skipped, so a
+# and the jvmTest `java` launcher (JDK 21+, required for the FFM classes) to build/netns/. Absent → skipped, so a
 # native-only run still works. Override the two files via NETNS_JVM_CLASSPATH / NETNS_JVM_JAVA.
 NETNS_JVM_CP_FILE="${NETNS_JVM_CLASSPATH:-network-monitor/build/netns/jvm-test-classpath.txt}"
-NETNS_JVM_JAVA_FILE="${NETNS_JVM_JAVA:-network-monitor/build/netns/java21-launcher.txt}"
+NETNS_JVM_JAVA_FILE="${NETNS_JVM_JAVA:-network-monitor/build/netns/java-launcher.txt}"
 JVM_PROBE_MAIN="com.ditchoom.socket.NetnsJvmProbeKt"
 JVM_CP="" ; JVM_JAVA=""
 if [ -r "$NETNS_JVM_CP_FILE" ] && [ -r "$NETNS_JVM_JAVA_FILE" ]; then
@@ -59,7 +59,7 @@ if [ -r "$NETNS_JVM_CP_FILE" ] && [ -r "$NETNS_JVM_JAVA_FILE" ]; then
     if [ -x "$JVM_JAVA" ]; then
         echo "JVM probe enabled: $("$JVM_JAVA" -version 2>&1 | head -1)"
     else
-        echo "WARN: JDK21 launcher '$JVM_JAVA' not executable — JVM probe disabled." >&2
+        echo "WARN: JVM probe launcher '$JVM_JAVA' not executable — JVM probe disabled." >&2
         JVM_CP="" ; JVM_JAVA=""
     fi
 else
@@ -95,7 +95,7 @@ run_scenario() {
     printf '── scenario: %-20s (expect %s / %s)\n' "$name" "$iface" "$kind"
     export NETMON_EXPECT_IFACE="$iface" NETMON_EXPECT_KIND="$kind"
     # JVM leg (same namespace, after the native .kexe) — empty when the probe is disabled or opted out for
-    # this scenario. FFM downcalls are restricted methods on JDK21; --enable-native-access silences the
+    # this scenario. FFM downcalls are restricted methods on JDK 21+; --enable-native-access silences the
     # warning without changing behaviour.
     local jvm_cmd=""
     if [ "$jvm" = "yes" ] && [ -n "$JVM_JAVA" ]; then

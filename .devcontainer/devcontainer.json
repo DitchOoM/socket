@@ -5,7 +5,7 @@
     "context": ".."
   },
   "containerEnv": {
-    "JAVA_HOME": "/opt/java-21"
+    "JAVA_HOME": "/opt/java-25"
   },
   "workspaceFolder": "/workspace",
   "workspaceMount": "source=${localWorkspaceFolder},target=/workspace,type=bind",

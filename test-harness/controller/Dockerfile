@@ -9,7 +9,7 @@
 # dependsOn of the root `harnessUp` task):
 #   - ./harness-controller.jar — fat jar (socket-testsuite jvmMain + deps)
 #
-# eclipse-temurin:21-jre-noble matches the repo's JDK-21 toolchain and the
+# eclipse-temurin:21-jre-noble: a JDK 21 consumer's runtime for the Java 17 jar, and the
 # quic-echo image's base (see that Dockerfile for the noble/glibc rationale;
 # the controller itself loads no natives, but sharing the base keeps one
 # image layer cached for both services).

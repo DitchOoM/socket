@@ -3,7 +3,7 @@ name: "Build & Test (Apple)"
 # FAN-OUT SHAPE (was one ~32-43 minute serial job):
 #
 #   natives ──┬── kn-tests (matrix: ios-sim | other-sims | device-compile)
-#             ├── jvm-tests (matrix: JNI | FFM | JDK 25 / FFM)
+#             ├── jvm-tests (matrix: FFM | JDK 21 / JNI | JDK 21 / FFM)
 #             ├── link ── integration-macos-arm64
 #             └── publish
 #
@@ -85,10 +85,10 @@ jobs:
 
       # NO `cache: gradle` — the caches are saved explicitly below, and setup-java's gradle cache
       # points at the same ~/.gradle/caches directory, so enabling both stored that tree twice.
-      - name: Set up JDK 21
+      - name: Set up JDK 25
         uses: ./.github/actions/setup-jdk
         with:
-          java-version: '21'
+          java-version: '25'
 
       # This job is the SINGLE WRITER for the Gradle caches. Every fanned-out consumer uses
       # actions/cache/restore (read-only) via .github/actions/apple-quiche-env, so a cache miss
@@ -678,19 +678,17 @@ jobs:
           status: ${{ job.status }}
           skip-inventory: "false"
 
-  # ── Stage 2b: JVM quiche suites (JNI and FFM backends, plus FFM on a JDK 25 launcher) ───────
+  # ── Stage 2b: JVM quiche suites (FFM on JDK 25, plus JNI and FFM on a JDK 21 launcher) ──────
   # :socket-quic-quiche on the JVM — the only place FFM-on-macOS and the IS_BSD sockaddr decode run.
-  # The two backends were sequential steps in one job purely because they shared it; they are
-  # independent (the old `if: !cancelled()` on the FFM step existed to express exactly that), so
-  # they are now two parallel jobs. -PquicheJvmBackend=ffm prepends the java21/Panama loader.
+  # Independent legs, so parallel jobs. The backend defaults to the one the multi-release jar selects on
+  # the test launcher (FFM on 21+); `-PquicheJvmBackend=jni` keeps the JNI backend covered.
   # QUIC_MIGRATION_REQUIRE_RUN=1 turns a clean skip of the active-migration test into a hard failure
   # so a broken native can't pass as green.
   #
-  # The `JDK 25 / FFM` leg keeps Gradle and the toolchain on 21 and moves only the Test task to a 25
-  # launcher (`-PjvmTestLauncher=25`, found through TEST_LAUNCHER_JDK_HOME, which apple-quiche-env
-  # exports from the setup-java step's output rather than from the arch-coupled JAVA_HOME_25_ARM64).
-  # The multi-release jar's FFM tier is selected at runtime by every JDK >= 21, so a macOS consumer on
-  # 25 runs code the JDK 21 legs never executed there. It carries no recorder, as on Linux.
+  # Gradle, the toolchain and the `FFM` leg run on JDK 25. The `JDK 21` legs move only the Test task to
+  # a 21 launcher (`-PjvmTestLauncher=21`, found through TEST_LAUNCHER_JDK_HOME, which apple-quiche-env
+  # exports from the setup-java step's output rather than from the arch-coupled JAVA_HOME_21_ARM64):
+  # consumers on 21 run both backends' code there. They carry no recorder, as on Linux.
   jvm-tests:
     name: "JVM quiche (${{ matrix.backend.name }})"
     if: ${{ !inputs.natives-only }}
@@ -704,22 +702,22 @@ jobs:
       matrix:
         backend:
           # `slug` names this leg's artifacts: `name` is a check name and may hold characters an
-          # artifact name cannot (the `/` of `JDK 25 / FFM`).
-          - name: "JNI"
-            slug: "JNI"
-            args: ""
-            jfr: "false"
-            test-launcher-jdk: ""
+          # artifact name cannot (the `/` of `JDK 21 / JNI`).
           - name: "FFM"
             slug: "FFM"
-            args: "-PquicheJvmBackend=ffm"
+            args: ""
             jfr: "true"
             test-launcher-jdk: ""
-          - name: "JDK 25 / FFM"
-            slug: "JDK25-FFM"
-            args: "-PquicheJvmBackend=ffm -PjvmTestLauncher=25 -Porg.gradle.java.installations.fromEnv=TEST_LAUNCHER_JDK_HOME"
+          - name: "JDK 21 / JNI"
+            slug: "JDK21-JNI"
+            args: "-PquicheJvmBackend=jni -PjvmTestLauncher=21 -Porg.gradle.java.installations.fromEnv=TEST_LAUNCHER_JDK_HOME"
             jfr: "false"
-            test-launcher-jdk: "25"
+            test-launcher-jdk: "21"
+          - name: "JDK 21 / FFM"
+            slug: "JDK21-FFM"
+            args: "-PquicheJvmBackend=ffm -PjvmTestLauncher=21 -Porg.gradle.java.installations.fromEnv=TEST_LAUNCHER_JDK_HOME"
+            jfr: "false"
+            test-launcher-jdk: "21"
     env:
       QUIC_MIGRATION_REQUIRE_RUN: "1"
       # See the provisioning step below: this asserts the alias exists, so a skip for want of it

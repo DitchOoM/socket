@@ -51,10 +51,10 @@ jobs:
             echo "== $t"
             bash "$t"
           done
-      - name: Set up JDK 21
+      - name: Set up JDK 25
         uses: ./.github/actions/setup-jdk
         with:
-          java-version: '21'
+          java-version: '25'
       - name: No public entry point depends on a 4.x internal
         run: |
           set -euo pipefail
@@ -144,10 +144,10 @@ jobs:
           fi
           echo "RESOLVED_VERSION=${version}" >> "$GITHUB_ENV"
           echo "Smoke-testing version: ${version}"
-      - name: Set up JDK 21
+      - name: Set up JDK 25
         uses: ./.github/actions/setup-jdk
         with:
-          java-version: '21'
+          java-version: '25'
       # cache-disabled, NOT cache-read-only — same reasoning as docs.yaml and
       # validate-artifacts.yaml. read-only stops setup-gradle WRITING its `gradle-home-v2` family
       # but it still RESTORES it, and that family is its own extraction of ~/.gradle/caches — the
@@ -312,10 +312,10 @@ jobs:
           fi
           echo "RESOLVED_VERSION=${version}" >> "$GITHUB_ENV"
           echo "Assembling the minSdk 28 consumer against version: ${version}"
-      - name: Set up JDK 21
+      - name: Set up JDK 25
         uses: ./.github/actions/setup-jdk
         with:
-          java-version: '21'
+          java-version: '25'
       # Licenses deferred and accepted with retry, for the reason build-linux.yaml's
       # "Setup Android SDK" step documents (a truncated emulator-package download fails the action).
       - name: Setup Android SDK
@@ -399,10 +399,10 @@ jobs:
             | grep -E '^[0-9]+\.[0-9]+\.[0-9]+' | sort -V | tail -1)
           [ -n "$version" ] || { echo "::error::No socket version in merged maven-local"; exit 1; }
           echo "RESOLVED_VERSION=${version}" >> "$GITHUB_ENV"
-      - name: Set up JDK 21
+      - name: Set up JDK 25
         uses: ./.github/actions/setup-jdk
         with:
-          java-version: '21'
+          java-version: '25'
       # RESTORE-ONLY, and `konan-macos-` — see the identical note on the `docs` job below. The entry
       # is written on main by native-deps-freshness.yaml's `cache-warm-apple`.
       - name: Restore Konan cache
@@ -636,27 +636,27 @@ jobs:
     # Three legs of the same suite. `jfr: true` records a Flight Recorder ring on the test worker:
     # Windows has ONE JVM lane, so tracing it outright would leave no untraced Windows run, and the
     # recorder must never be the only configuration (instrumentation has hidden the race it was built
-    # to catch on this project). `launcher: 25` runs the suite on a JDK 25 test launcher while Gradle
-    # and the toolchain stay on 21, because the published jar's JDK 21+ tier is selected by every
-    # newer JDK; it is untraced, like the plain leg. JNI on all three: there is no Windows FFM lane.
-    # `args` is what a leg adds to the Gradle call, spelled out per leg so the pair of properties a
-    # 25 launcher needs cannot be given half.
-    name: "Windows JVM Tests${{ matrix.jfr == 'true' && ' (JFR ring)' || '' }}${{ matrix.launcher == '25' && ' (JDK 25)' || '' }}"
+    # to catch on this project). Gradle, the toolchain and the plain legs run on JDK 25; `launcher: 21`
+    # runs the suite on a JDK 21 test launcher, the JDK consumers are still on; it is untraced, like the
+    # plain leg. JNI on all three (`-PquicheJvmBackend=jni`, since a 21+ launcher defaults to FFM): there
+    # is no Windows FFM lane. `args` is what a leg adds to the Gradle call, spelled out per leg so the
+    # pair of properties a 21 launcher needs cannot be given half.
+    name: "Windows JVM Tests${{ matrix.jfr == 'true' && ' (JFR ring)' || '' }}${{ matrix.launcher == '21' && ' (JDK 21)' || '' }}"
     strategy:
       fail-fast: false
       matrix:
         include:
           - jfr: "false"
             launcher: ""
-            args: ""
+            args: "-PquicheJvmBackend=jni"
           - jfr: "true"
             launcher: ""
-            args: ""
+            args: "-PquicheJvmBackend=jni"
           - jfr: "false"
-            launcher: "25"
-            # The second argument is quoted for PowerShell, this job's shell: unquoted, it splits a
+            launcher: "21"
+            # The last argument is quoted for PowerShell, this job's shell: unquoted, it splits a
             # `-P` argument at its first dot and Gradle is handed `.gradle.java...` as a task name.
-            args: '-PjvmTestLauncher=25 "-Porg.gradle.java.installations.fromEnv=TEST_LAUNCHER_JDK_HOME"'
+            args: '-PquicheJvmBackend=jni -PjvmTestLauncher=21 "-Porg.gradle.java.installations.fromEnv=TEST_LAUNCHER_JDK_HOME"'
     runs-on: windows-latest
     timeout-minutes: 30
     # Starts beside build-linux and takes only the cross-compiled quiche_jni.dll artifact from it
@@ -685,21 +685,21 @@ jobs:
       # a Windows runner is a cross-platform mix, which is exactly why setup-java's own key carries
       # the OS. This lane is continue-on-error and far off the critical path; a cold dependency
       # download here is cheaper than the eviction it was causing everywhere else.
-      # The launcher JDK goes in FIRST, so the 21 install below is the last one to repoint JAVA_HOME
-      # and Gradle stays on 21. Its home reaches Gradle as TEST_LAUNCHER_JDK_HOME, taken from the
-      # step's output: the runner's JAVA_HOME_25_X64 is architecture-coupled.
-      - name: Set up JDK 25 (test launcher)
+      # The launcher JDK goes in FIRST, so the 25 install below is the last one to repoint JAVA_HOME
+      # and Gradle stays on 25. Its home reaches Gradle as TEST_LAUNCHER_JDK_HOME, taken from the
+      # step's output: the runner's JAVA_HOME_21_X64 is architecture-coupled.
+      - name: Set up JDK 21 (test launcher)
         id: launcher_jdk
-        if: matrix.launcher == '25'
-        uses: ./.github/actions/setup-jdk
-        with:
-          java-version: '25'
-      - name: Set up JDK 21
+        if: matrix.launcher == '21'
         uses: ./.github/actions/setup-jdk
         with:
           java-version: '21'
+      - name: Set up JDK 25
+        uses: ./.github/actions/setup-jdk
+        with:
+          java-version: '25'
       - name: Name the test-launcher JDK for Gradle
-        if: matrix.launcher == '25'
+        if: matrix.launcher == '21'
         shell: bash
         run: echo "TEST_LAUNCHER_JDK_HOME=${{ steps.launcher_jdk.outputs.path }}" >> "$GITHUB_ENV"
       # The Windows quiche JNI shim is cross-compiled on the Linux job and
@@ -759,7 +759,7 @@ jobs:
       # The leading colon scopes each task to its project; an unqualified
       # `jvmTest` would match every subproject by name.
       #
-      # No `-PquicheJvmBackend`, so this resolves loadQuicheApi() to the base commonJvmMain loader →
+      # `-PquicheJvmBackend=jni` (every leg's args) resolves loadQuicheApi() to the base commonJvmMain loader →
       # JniQuicheApi: this is the JNI backend against the DLL above, on every JDK, NOT FFM. There is
       # no Windows FFM lane (no plain quiche.dll is published for windows-x64 — nativeLibsByPlatform
       # lists quiche_jni.dll alone), so JNI is the only Windows path there is to exercise.
@@ -786,7 +786,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: windows-jvm-test-results${{ matrix.jfr == 'true' && '-jfr' || '' }}${{ matrix.launcher == '25' && '-jdk25' || '' }}
+          name: windows-jvm-test-results${{ matrix.jfr == 'true' && '-jfr' || '' }}${{ matrix.launcher == '21' && '-jdk21' || '' }}
           path: |
             build/test-results/jvmTest
             socket-quic-quiche/build/test-results/jvmTest
@@ -802,7 +802,7 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
-          name: perf-gates-windows${{ matrix.jfr == 'true' && '-jfr' || '' }}${{ matrix.launcher == '25' && '-jdk25' || '' }}
+          name: perf-gates-windows${{ matrix.jfr == 'true' && '-jfr' || '' }}${{ matrix.launcher == '21' && '-jdk21' || '' }}
           path: socket-quic-quiche/build/perf-gates/
           retention-days: 30
           if-no-files-found: ignore
@@ -819,8 +819,8 @@ jobs:
         if: ${{ !cancelled() }}
         uses: ./.github/actions/test-summary
         with:
-          title: "Windows JVM Tests${{ matrix.jfr == 'true' && ' (JFR ring)' || '' }}${{ matrix.launcher == '25' && ' (JDK 25)' || '' }}"
-          artifact: windows-jvm-test-results${{ matrix.jfr == 'true' && '-jfr' || '' }}${{ matrix.launcher == '25' && '-jdk25' || '' }}
+          title: "Windows JVM Tests${{ matrix.jfr == 'true' && ' (JFR ring)' || '' }}${{ matrix.launcher == '21' && ' (JDK 21)' || '' }}"
+          artifact: windows-jvm-test-results${{ matrix.jfr == 'true' && '-jfr' || '' }}${{ matrix.launcher == '21' && '-jdk21' || '' }}
           status: ${{ job.status }}
 
   # The trend of every gated count and allocation (coreAllocationTest's PerfGates records), merged into one
@@ -877,10 +877,10 @@ jobs:
       # below replaces it with zero new bytes and a WARMER tree: `gradle-macos-kn-*` is written after
       # a K/N compile of every module (native-deps-freshness.yaml's `cache-warm-apple`) and actually
       # contains build-cache-1 klib output.
-      - name: Set up JDK 21
+      - name: Set up JDK 25
         uses: ./.github/actions/setup-jdk
         with:
-          java-version: '21'
+          java-version: '25'
       - name: Restore Gradle build outputs (read-only)
         uses: actions/cache/restore@v6
         with:

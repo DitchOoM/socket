@@ -24,7 +24,7 @@ import java.util.jar.JarFile;
  * Resolves every JDK method AND field reference in a multi-release jar's META-INF/versions/** tiers
  * against the JDK running this program.
  *
- * Why this exists (issue #293, from bug #287): those tiers are compiled by jvmToolchain(21) but are
+ * Why this exists (issue #293, from bug #287): those tiers are compiled against the JDK 21 API but are
  * selected at runtime by EVERY JDK >= 21. javac refuses to compile against a preview API without
  * --enable-preview and marks the classfile so the JVM won't load it; the Kotlin compiler does neither.
  * So a JDK-21-preview API reference compiles silently, produces a classfile that loads happily on a

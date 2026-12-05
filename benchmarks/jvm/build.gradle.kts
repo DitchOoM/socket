@@ -15,7 +15,7 @@ import org.gradle.process.ExecOperations
 // Backend selection. :socket-quic-quiche ships a multi-release jar: the JDK 21 FFM loader lives under
 // META-INF/versions/21 and shadows the base JNI loader.
 //
-//   -PquicheJvmBackend=ffm (default)  the jar as published: FFM on this JDK 21 run.
+//   -PquicheJvmBackend=ffm (default)  the jar as published: FFM on this JDK 25 run.
 //   -PquicheJvmBackend=jni            the same classes with META-INF/versions/** stripped from the quiche
 //                                     jar ONLY, so quiche runs JNI and everything else (buffer's own JDK 21
 //                                     classes included) is unchanged: an A/B of the quiche backend alone.
@@ -39,7 +39,7 @@ repositories {
 }
 
 kotlin {
-    jvmToolchain(21)
+    jvmToolchain(25)
 }
 
 val quicheBackend = providers.gradleProperty("quicheJvmBackend").getOrElse("ffm")
