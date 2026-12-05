@@ -91,6 +91,8 @@ OUT=$(bash "$script" c1-alloc-counts "$tmp/c1/none")
 [ "$OUT" = "no test ran (see the checks log)" ]; check "a C1 run that recorded nothing says so" $?
 
 bash "$script" --lanes nope HEAD >/dev/null 2>&1; [ $? -eq 2 ]; check "an unknown lane is a usage error" $?
+OUT=$(bash "$script" --mac-only --lanes jni HEAD 2>&1); [ $? -eq 2 ] && grep -q "Mac's lanes only" <<<"$OUT"
+check "--mac-only refuses a Linux lane" $?
 
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]

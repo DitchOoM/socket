@@ -3,6 +3,7 @@
 # CI mostly confirms instead of discovering. Nothing is pushed to GitHub.
 #
 #   PREPUSH_HOST=<ssh alias> scripts/prepush.sh [--rc] [--lanes a,b,...] [--ignore-load] <git-ref>
+#   scripts/prepush.sh --mac-only [--lanes mac-jni,...] <git-ref>    (this Mac's lanes alone; no Linux box)
 #
 # Without --rc: the cheap fail-fast checks only (seven-defaults and isolation checkers, every
 # .github/scripts test, ktlintCheck), on the Linux box. With --rc (release candidates): the cheap
@@ -20,6 +21,8 @@
 # This Mac (mirrors build-apple.yaml):
 #   mac-jni mac-ffm   jvm-tests legs      mac-kn   integration-macos-arm64 (every macosArm64 test.kexe)
 #   ios-sim           kn-tests "iOS simulator (quiche)"
+# --mac-only runs only this Mac's lanes (default: all four), with no ssh and no cheap checks: the Apple half that
+# scripts/prepush-alpha.sh hands to a Mac of its own. PREPUSH_VERSION (default 0.0.0-prepush) is the build's version.
 # Not covered: Windows, tvOS/watchOS simulators, API 29/35 emulators, quic-interop (needs root on the
 # Linux box: tshark from a PPA, `modprobe ip6table_filter`; its cleanup removes every container on the
 # docker host, which there runs other CI).
@@ -639,7 +642,7 @@ mac_side() { # <root> <out> <sha> <lanes...>
   [ -n "$JAVA_HOME" ] || die "no Temurin 21 under ~/.gradle/jdks for the Gradle launcher"
   export JAVA_HOME PATH="$(dirname "$(rustup which cargo 2>/dev/null || echo /nonexistent/cargo)"):$JAVA_HOME/bin:$PATH"
   # build-apple.yaml workflow env.
-  export QUIC_TEST_TIME_SCALE=3 HARNESS_DISABLED=true ORG_GRADLE_PROJECT_version=0.0.0-prepush
+  export QUIC_TEST_TIME_SCALE=3 HARNESS_DISABLED=true ORG_GRADLE_PROJECT_version="${PREPUSH_VERSION:-0.0.0-prepush}"
   # jvm-tests provisions 127.0.0.2 with sudo; without it the alias-bound tests self-skip, which
   # SOCKET_REQUIRE_ALL_TESTS then reports. Provision once: sudo ifconfig lo0 alias 127.0.0.2 up
   if python3 -c 'import socket; socket.socket(socket.AF_INET, socket.SOCK_DGRAM).bind(("127.0.0.2", 0))' 2>/dev/null; then
@@ -697,24 +700,30 @@ print(devs[-1]["udid"] if devs else "")')
 
 # ── entry point (this Mac) ───────────────────────────────────────────────────────────────────────
 main() {
-  local lanes="" ref="" load_policy=respect
+  local lanes="" ref="" load_policy=respect side=both
   while [ $# -gt 0 ]; do
     case "$1" in
       --rc) lanes="$RC_LANES"; shift ;;
+      --mac-only) side=mac; shift ;;
       --lanes) lanes="$2"; shift 2 ;;
       --ignore-load) load_policy=ignore; shift ;;
-      -h|--help) sed -n '2,26p' "$0"; exit 0 ;;
+      -h|--help) sed -n '2,30p' "$0"; exit 0 ;;
       -*) die "unknown option $1" ;;
       *) [ -z "$ref" ] || die "one ref only"; ref="$1"; shift ;;
     esac
   done
-  [ -n "$ref" ] || die "usage: PREPUSH_HOST=<ssh alias> $0 [--rc] [--lanes a,b] [--ignore-load] <git-ref>"
+  [ -n "$ref" ] || die "usage: PREPUSH_HOST=<ssh alias> $0 [--rc] [--lanes a,b] [--ignore-load] <git-ref> | $0 --mac-only [--lanes a,b] <git-ref>"
+  [ "$side" = both ] || [ -n "$lanes" ] || lanes="${MAC_LANES// /,}"
   local linux=() mac=() lane
   for lane in ${lanes//,/ }; do
     if [[ " $LINUX_LANES " == *" $lane "* ]]; then linux+=("$lane")
     elif [[ " $MAC_LANES " == *" $lane "* ]]; then mac+=("$lane")
     else die "unknown lane '$lane' (Linux: $LINUX_LANES; Mac: $MAC_LANES)"; fi
   done
+  if [ "$side" = mac ]; then
+    [ ${#linux[@]} -eq 0 ] || die "--mac-only runs this Mac's lanes only, not ${linux[*]}"
+    mac_only "$ref" "${mac[@]}"
+  fi
   [ -n "${PREPUSH_HOST:-}" ] || die "set PREPUSH_HOST to the ssh alias of the Linux box"
 
   local host="$PREPUSH_HOST" rdir="${PREPUSH_REMOTE_DIR:-prepush}" sha tree short evid start rc=0
@@ -766,15 +775,22 @@ main() {
     mkdir -p "${tgz%.tar.gz}" && tar -C "${tgz%.tar.gz}" -xzf "$tgz" && rm -f "$tgz"
   done
 
-  local wall=$(( $(date +%s) - start )) name result secs failed
+  print_summary "$evid" "$short" "$start" "$rc" cheap "${linux[@]}" "${mac[@]}"
+}
+
+# print_summary <evidence dir> <short sha> <start epoch> <rc so far> <lanes expected...>: the table, then exits.
+print_summary() {
+  local evid="$1" short="$2" start="$3" rc="$4" mac_lanes=" $MAC_LANES "
+  shift 4
+  local wall=$(( $(date +%s) - start )) name result secs failed ran
   echo
   echo "════ prepush $short: $((wall / 60)) min $((wall % 60)) s wall ════"
   # A requested lane with no row did not report (its side died): its own loud row, never silence.
   local want
-  for want in cheap "${linux[@]}" "${mac[@]}"; do
+  for want in "$@"; do
     [ -n "$want" ] || continue
     grep -q "^$want"$'\t' "$evid/summary.tsv" 2>/dev/null ||
-      printf '%s\tfail\t0\tNEVER REPORTED: its side ended first; see %s.log\n' "$want" "$(case " ${mac[*]} " in *" $want "*) echo mac ;; *) echo linux ;; esac)" >> "$evid/summary.tsv"
+      printf '%s\tfail\t0\tNEVER REPORTED: its side ended first; see %s.log\n' "$want" "$(case "$mac_lanes" in *" $want "*) echo mac ;; *) echo linux ;; esac)" >> "$evid/summary.tsv"
   done
   if [ -s "$evid/summary.tsv" ]; then
     while IFS=$'\t' read -r name result secs failed ran; do
@@ -789,6 +805,30 @@ main() {
   for info in "$evid"/*.info; do [ -e "$info" ] && echo "info, not part of the verdict: $(cat "$info")"; done
   echo "evidence: $evid"
   exit "$rc"
+}
+
+# mac_only <ref> <lanes...>: this Mac's lanes alone, the same evidence layout and table as a full run.
+mac_only() {
+  local ref="$1" sha short evid start rc=0
+  shift
+  sha=$(git rev-parse --verify "$ref^{commit}") || die "not a commit: $ref"
+  short=${sha:0:9}
+  evid="$HOME/git/socket-ci-evidence/prepush-$short-$(date -u +%Y%m%dT%H%M%SZ)"
+  start=$(date +%s)
+  mkdir -p "$evid/mac"
+  echo "prepush --mac-only $sha (tree $(git rev-parse "$sha^{tree}")); Mac: $*"
+  ( mac_side "$HOME/git/socket-prepush" "$evid/mac" "$sha" "$@" ) > "$evid/mac.log" 2>&1 & local mpid=$!
+  tail -n +1 -F "$evid/mac.log" 2>/dev/null & local tpid=$!
+  trap 'kill $mpid $tpid 2>/dev/null; wait; exit 130' INT TERM
+  wait "$mpid" || rc=1
+  kill "$tpid" 2>/dev/null || true
+  cp "$evid/mac/summary.tsv" "$evid/summary.tsv" 2>/dev/null || true
+  local tgz
+  for tgz in "$evid"/mac/*.tar.gz; do
+    [ -e "$tgz" ] || continue
+    mkdir -p "${tgz%.tar.gz}" && tar -C "${tgz%.tar.gz}" -xzf "$tgz" && rm -f "$tgz"
+  done
+  print_summary "$evid" "$short" "$start" "$rc" "$@"
 }
 
 case "${1:-}" in
