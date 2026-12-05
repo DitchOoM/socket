@@ -15,7 +15,7 @@
 #
 # Linux box (mirrors build-linux.yaml / android_integration.yaml):
 #   checks     checks-tests: JVM on JDK 25, lincheck, JS, Wasm, Android unit, linuxX64 K/N, ktlint
-#   jni ffm jdk17 jdk25-ffm   quiche-jvm legs: jni whole and alone, then the rest as subsets (lane_after)   jdk21   jvm-jdk21
+#   jni ffm jdk17 jdk25-ffm   quiche-jvm legs, one at a time in one worktree; jni whole, the rest subsets (lane_after)   jdk21   jvm-jdk21
 #   android    the emulator lane on API 36 (x86_64, KVM)
 # This Mac (mirrors build-apple.yaml):
 #   mac-jni mac-ffm   jvm-tests legs      mac-kn   integration-macos-arm64 (every macosArm64 test.kexe)
@@ -158,9 +158,13 @@ lane_workers() { case "$1" in checks|mac-kn) echo 8 ;; ios-sim) echo 1 ;; *) ech
 # ── the lane engine (both machines) ──────────────────────────────────────────────────────────────
 # run_lanes <root> <out> <lanes...>: each lane runs `lane_command` in <root>/wt/<lane> in its own
 # process group; a lane silent for STALL_SECONDS is dumped and stopped. Appends to <out>/summary.tsv.
-# jni runs the whole quiche JVM suite alone on the Linux box: beside another full leg its 1024-connection
-# tests failed on load alone. The other legs wait for it, then run together without SUBSET_SKIPPED.
-lane_after() { case "$1" in ffm | jdk17 | jdk25-ffm) echo jni ;; *) echo "" ;; esac; }
+# The quiche JVM legs run one at a time on the Linux box, in one worktree (built once): side by side
+# they share the fixed-port udp-toxi relay (each impairedQuic upsert resets its counters, so
+# QuicImpairedHarnessTests read the other leg's), WSL2 serializes UDP bind() machine-wide (~11 ms
+# each, so one leg's 64-connection setup starved behind the other's binds), and the 1024-connection
+# tests fail on load alone. jni runs the whole suite; the others skip SUBSET_SKIPPED.
+lane_after() { case "$1" in ffm) echo jni ;; jdk17) echo ffm ;; jdk25-ffm) echo jdk17 ;; *) echo "" ;; esac; }
+lane_wt() { case "$1" in jni | ffm | jdk17 | jdk25-ffm) echo quiche ;; *) echo "$1" ;; esac; }
 
 # The non-jni legs skip these: server, timeout and scale logic above the native boundary, the same on
 # every backend and JDK, which jni has just run. 307 of the suite's 680 s on alpha02 (e0cad30cd).
@@ -173,12 +177,12 @@ start_lane() { # <root> <out> <lane>: starts it in a session of its own; its pid
   rm -rf "$root/tmp/$lane" && mkdir -p "$root/tmp/$lane"
   touch "$out/$lane.start"
   # A rerun of the same commit must run its tests again, not find them UP-TO-DATE.
-  find "$root/wt/$lane" -path '*/build/test-results' -prune -exec rm -rf {} + 2>/dev/null || true
+  find "$root/wt/$(lane_wt "$lane")" -path '*/build/test-results' -prune -exec rm -rf {} + 2>/dev/null || true
   : > "$out/$lane.log" # exists before the stall watch reads it, not when the child gets round to it
   [ -z "${TRUST_VIEW:-}" ] || wrap=(bash "$PREPUSH_SELF" trust-exec "$TRUST_VIEW")
   # shellcheck disable=SC2046
   python3 -c 'import os, sys; os.setsid(); os.execvp(sys.argv[1], sys.argv[1:])' "${wrap[@]}" \
-    bash -c "cd '$root/wt/$lane' && export $(lane_env "$lane") PREPUSH_LANE=$lane JAVA_TOOL_OPTIONS='-Djava.io.tmpdir=$root/tmp/$lane' && $(lane_command "$lane") ${GRADLE_COMMON[*]@Q} --max-workers=$(lane_workers "$lane")" \
+    bash -c "cd '$root/wt/$(lane_wt "$lane")' && export $(lane_env "$lane") PREPUSH_LANE=$lane JAVA_TOOL_OPTIONS='-Djava.io.tmpdir=$root/tmp/$lane' && $(lane_command "$lane") ${GRADLE_COMMON[*]@Q} --max-workers=$(lane_workers "$lane"); rc=\$?; echo \"[prepush] $lane command exited \$rc\"; exit \$rc" \
     > "$out/$lane.log" 2>&1 < /dev/null 9>&- &
   STARTED_PID=$! # a global, not $(...): the lane must stay this shell's child so `wait` reads its status
 }
@@ -236,16 +240,16 @@ run_lanes() {
 
 finish_lane() { # <root> <out> <lane> <pass|fail|stalled> <start epoch>
   local root="$1" out="$2" lane="$3" status="$4" secs=$(( $(date +%s) - $5 )) failed="" ran
-  ran=$(tests_ran "$root/wt/$lane" "$out/$lane.start" "$out/$lane.log" || echo 0)
+  ran=$(tests_ran "$root/wt/$(lane_wt "$lane")" "$out/$lane.start" "$out/$lane.log" || echo 0)
   # Zero tests is its own failure, loud and first, never a pass or "no failed test recorded".
   [ "$status" = stalled ] || [ "$ran" -gt 0 ] || status=fail
   if [ "$status" != pass ]; then
-    failed=$(failed_tests "$root/wt/$lane" "$out/$lane.start" "$out/$lane.log" | head -15 | paste -sd, - || true)
+    failed=$(failed_tests "$root/wt/$(lane_wt "$lane")" "$out/$lane.start" "$out/$lane.log" | head -15 | paste -sd, - || true)
     [ "$status" != stalled ] || failed="silent ${STALL_SECONDS}s after: $(grep -E '^TEST START|^\[ RUN' "$out/$lane.log" | tail -1 | cut -c1-200 || true) ${failed}"
     [ -n "$failed" ] || failed="no failed test recorded; $(grep -m1 -A2 -E '^\* What went wrong' "$out/$lane.log" | tail -1 | cut -c1-160 || true)"
     [ "$ran" -gt 0 ] || failed="0 TESTS RAN: ${failed}"
     case "$lane" in mac-jni|mac-ffm) [ -n "$LOOPBACK_ALIAS_ENV" ] || failed="[127.0.0.2 not provisioned here: sudo ifconfig lo0 alias 127.0.0.2 up] $failed" ;; esac
-    collect_lane "$root/wt/$lane" "$out" "$lane"
+    collect_lane "$root/wt/$(lane_wt "$lane")" "$out" "$lane"
   fi
   printf '%s\t%s\t%d\t%s\n' "$lane" "$status" "$secs" "$failed" >> "$out/summary.tsv"
   echo "finished $lane: $status in $((secs / 60)) min $((secs % 60)) s"
@@ -304,14 +308,16 @@ ensure_tools() { # what an ubuntu-24.04 runner has and this box lacks, unpacked 
   export PATH="$R/tools/root/usr/bin:$PATH"
 }
 
-linux_side() { # <rdir> <sha> <tree> <phase: cheap|lanes> <lanes csv> <load policy>
-  local rdir="$1" sha="$2" tree="$3" phase="$4" lanes="${5//,/ }" load_policy="$6" lane
+linux_side() { # <rdir> <sha> <tree> <phase: cheap|lanes> <lanes csv> <load policy> <run id>
+  local rdir="$1" sha="$2" tree="$3" phase="$4" lanes="${5//,/ }" load_policy="$6" run="$7" lane
   R="$HOME/$rdir"
-  local out="$R/out/$sha"
-  [ "$phase" = lanes ] || { rm -rf "$out"; }
-  mkdir -p "$out"
+  # One folder per run, never reused: a later run of the same commit must not erase an earlier one's
+  # evidence. `<sha>-latest` names the newest.
+  local out="$R/out/$run"
+  mkdir -p "$out" && ln -sfn "$run" "$R/out/$sha-latest"
   exec 9>"$R/lock"
-  flock -n 9 || die "another prepush run holds $R/lock"
+  # The lanes phase waits a little: the cheap phase's last processes may still be exiting.
+  flock -w "$([ "$phase" = lanes ] && echo 120 || echo 0)" 9 || die "another prepush run holds $R/lock"
   PGIDS=()
   WATCH_PARENT=$PPID
   trap linux_cleanup EXIT
@@ -332,8 +338,8 @@ linux_side() { # <rdir> <sha> <tree> <phase: cheap|lanes> <lanes csv> <load poli
   local names="harness"
   [ "$phase" = cheap ] || names+=" $lanes"
   for lane in $names; do
-    ensure_worktree "$R/repo.git" "$R" "$lane" "$sha"
-    echo "sdk.dir=$ANDROID_HOME" > "$R/wt/$lane/local.properties"
+    ensure_worktree "$R/repo.git" "$R" "$(lane_wt "$lane")" "$sha"
+    echo "sdk.dir=$ANDROID_HOME" > "$R/wt/$(lane_wt "$lane")/local.properties"
   done
   [ "$(git -C "$R/wt/harness" rev-parse 'HEAD^{tree}')" = "$tree" ] || die "tree mismatch on the Linux box"
   echo "[linux] testing $sha tree $tree"
@@ -343,8 +349,8 @@ linux_side() { # <rdir> <sha> <tree> <phase: cheap|lanes> <lanes csv> <load poli
     rm -rf "$R/certs" && cp -rp "$R/wt/harness/test-harness/tls/certs" "$R/certs"
   fi
   for lane in $names; do
-    mkdir -p "$R/wt/$lane/test-harness/tls/certs"
-    cp -p "$R/certs/"* "$R/certs/.generated" "$R/wt/$lane/test-harness/tls/certs/"
+    mkdir -p "$R/wt/$(lane_wt "$lane")/test-harness/tls/certs"
+    cp -p "$R/certs/"* "$R/certs/.generated" "$R/wt/$(lane_wt "$lane")/test-harness/tls/certs/"
   done
   # K/N and Node read hard-coded paths under /etc/ssl/certs (LinuxClientSocket, DefaultTrustAnchors.linux,
   # NodeSocketClient), so the harness root reaches them per process: each lane runs in a user + mount
@@ -383,7 +389,7 @@ GRADLE
   SUBSET_ARGS="--init-script $R/subset.init.gradle"
 
   if [ "$phase" = cheap ]; then
-    linux_cheap "$out"
+    linux_cheap "$out" 9>&- # nothing it starts may keep the lock after this side exits
     exit $?
   fi
 
@@ -448,10 +454,24 @@ linux_cleanup() {
 # The android lane, inside its worktree: build this tree's x86_64 natives, boot a private API 36
 # emulator on a private adb server port, and run CI's emulator script against the shared harness.
 android_lane() {
+  trap 'echo "[prepush] android lane: line $LINENO exited $?" >&2' ERR
   local api="$ANDROID_API" sdk="$ANDROID_HOME" avd="prepush-api$ANDROID_API"
-  export ANDROID_AVD_HOME="$PREPUSH_ROOT/avd" ANDROID_ADB_SERVER_PORT=5137 ANDROID_SERIAL=emulator-5616 # emulator console 5616, its adbd 5617
+  # The default adb server (5037) and an emulator port inside the range it scans (consoles 5554-5584):
+  # AGP's test engine runs adb from a worker whose environment is emptied (2 variables, measured), so
+  # it always reaches the default server; a private server port or an emulator outside that range left
+  # every module "adb: device 'emulator-…' not found" and 0 tests run. 5584 is the range's last slot,
+  # clear of the 5554 default and of anything numbered up from it.
+  local port=5584
+  export ANDROID_AVD_HOME="$PREPUSH_ROOT/avd" ANDROID_SERIAL=emulator-$port
+  unset ANDROID_ADB_SERVER_PORT
+  # The runner's ./gradlew would otherwise leave a daemon behind that later lanes reuse.
+  export GRADLE_OPTS="${GRADLE_OPTS:-} -Dorg.gradle.daemon=false"
   export ORG_GRADLE_PROJECT_linuxTargets=false ORG_GRADLE_PROJECT_quicheAndroidAbis=x86_64 ANDROID_LANE_INPUTS=caller
   export PERFETTO_RING=1 ANDROID_EMULATOR_WAIT_TIME_BEFORE_KILL=1
+  # scripts/emulator-shutdown.sh SIGKILLs by these patterns when an emulator ignores `emu kill`; its
+  # defaults match every emulator on the box, and this box runs other people's. Only ours, here (the
+  # lane's session sweep ends the rest of its family).
+  export EMULATOR_QEMU_PATTERN="qemu-system.* -avd $avd " EMULATOR_FAMILY_PATTERN="qemu-system.* -avd $avd "
   export ANDROID_TESTS_STEP_DEADLINE=$(( $(date +%s) + 19 * 60 + 15 * 60 )) # CI's 19 min + the native build here
   mkdir -p "$ANDROID_AVD_HOME"
   "$sdk/cmdline-tools/latest/bin/sdkmanager" --list_installed 2>/dev/null | grep -q "system-images;android-$api;default;x86_64" ||
@@ -460,11 +480,19 @@ android_lane() {
   [ -d "$ANDROID_AVD_HOME/$avd.avd" ] ||
     echo no | "$sdk/cmdline-tools/latest/bin/avdmanager" create avd -n "$avd" -k "system-images;android-$api;default;x86_64" -d pixel_6 -c 4096M
   ./gradlew :socket-quic-quiche:buildAndroidJniX86_64 "$@"
-  "$sdk/emulator/emulator" -avd "$avd" -port 5616 -no-snapshot-save -no-window -gpu swiftshader_indirect -writable-system \
+  local adb="$sdk/platform-tools/adb" own_server=0
+  if ss -ltn 2>/dev/null | grep -qE "127\.0\.0\.1:($port|$((port + 1))) "; then
+    echo "emulator ports $port/$((port + 1)) are taken on this box; not starting a second emulator there"; return 1
+  fi
+  # The default server may be someone else's (it is shared); only one this lane started is stopped.
+  ss -ltn 2>/dev/null | grep -q '127.0.0.1:5037 ' || { "$adb" start-server; own_server=1; }
+  "$sdk/emulator/emulator" -avd "$avd" -port "$port" -no-snapshot-save -no-window -gpu swiftshader_indirect -writable-system \
     -noaudio -no-boot-anim -camera-back none > emulator-console.log 2>&1 &
-  local emu=$! adb="$sdk/platform-tools/adb"
+  local emu=$!
   # Expanded now: the EXIT trap runs after this function's locals are gone.
-  trap "${adb@Q} -s $ANDROID_SERIAL emu kill >/dev/null 2>&1; sleep 3; kill $emu 2>/dev/null; ${adb@Q} kill-server" EXIT
+  # Every step `|| true`: the runner has usually stopped the emulator already, and under errexit a failed
+  # `kill` here was the lane's exit status — a green run reported as a red lane.
+  trap "${adb@Q} -s $ANDROID_SERIAL emu kill >/dev/null 2>&1 || true; sleep 3; kill $emu 2>/dev/null || true; [ $own_server = 0 ] || ${adb@Q} kill-server || true" EXIT
   trap 'exit 143' TERM INT HUP # so a stopped lane still runs the EXIT trap: the adb server is in a session of its own
   timeout 600 "$adb" wait-for-device || { echo "emulator never reached adb in 600 s"; return 1; }
   local deadline=$(( $(date +%s) + 600 ))
@@ -589,9 +617,11 @@ main() {
   sha=$(git rev-parse --verify "$ref^{commit}") || die "not a commit: $ref"
   tree=$(git rev-parse "$sha^{tree}")
   short=${sha:0:9}
-  evid="$HOME/git/socket-ci-evidence/prepush-$short"
+  # One folder per run (never removed or reused by a later run); prepush-<short>-latest names the newest.
+  local run_id="$sha-$(date -u +%Y%m%dT%H%M%SZ)"
+  evid="$HOME/git/socket-ci-evidence/prepush-$short-${run_id##*-}"
   start=$(date +%s)
-  rm -rf "$evid" && mkdir -p "$evid/mac"
+  mkdir -p "$evid/mac" && ln -sfn "$(basename "$evid")" "$HOME/git/socket-ci-evidence/prepush-$short-latest"
   local ssh_opts=(-o BatchMode=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=4 -o RemoteCommand=none -o RequestTTY=no)
   echo "prepush $sha (tree $tree); Linux: ${linux[*]:-cheap only}; Mac: ${mac[*]:-none}"
   ssh "${ssh_opts[@]}" "$host" true 2> "$evid/ssh.err" ||
@@ -600,7 +630,7 @@ main() {
   ssh "${ssh_opts[@]}" "$host" "cat > $rdir/android-emulator-tests.sh" < "$(dirname "$0")/android-emulator-tests.sh"
   git push -q --no-verify "$host:$rdir/repo.git" "+$sha:refs/prepush/head"
 
-  remote() { ssh "${ssh_opts[@]}" "$host" "bash $rdir/prepush.sh linux-side $rdir $sha $tree $*" < /dev/null; }
+  remote() { ssh "${ssh_opts[@]}" "$host" "bash $rdir/prepush.sh linux-side $rdir $sha $tree $* $run_id" < /dev/null; }
   remote cheap - "$load_policy" 2>&1 | tee "$evid/cheap.log" || rc=1
 
   if [ "$rc" -eq 0 ] && [ $(( ${#linux[@]} + ${#mac[@]} )) -gt 0 ]; then
@@ -610,7 +640,7 @@ main() {
       csv=$(IFS=,; echo "${linux[*]}")
       # Its own session: a signal meant for this terminal's group must not cut the box's run short.
       python3 -c 'import os, sys; os.setsid(); os.execvp(sys.argv[1], sys.argv[1:])' \
-        ssh "${ssh_opts[@]}" "$host" "bash $rdir/prepush.sh linux-side $rdir $sha $tree lanes $csv $load_policy" \
+        ssh "${ssh_opts[@]}" "$host" "bash $rdir/prepush.sh linux-side $rdir $sha $tree lanes $csv $load_policy $run_id" \
         < /dev/null > "$evid/linux.log" 2>&1 & lpid=$!
     fi
     if [ ${#mac[@]} -gt 0 ]; then
@@ -624,7 +654,7 @@ main() {
   fi
 
   # The Linux side's summary and red-lane bundles come back here; the Mac side wrote to $evid/mac.
-  ssh "${ssh_opts[@]}" "$host" "tar -C $rdir/out/$sha -cf - ." 2>/dev/null | tar -C "$evid" -xf - 2>/dev/null || true
+  ssh "${ssh_opts[@]}" "$host" "tar -C $rdir/out/$run_id -cf - ." 2>/dev/null | tar -C "$evid" -xf - 2>/dev/null || true
   cat "$evid/mac/summary.tsv" >> "$evid/summary.tsv" 2>/dev/null || true
   local tgz
   for tgz in "$evid"/*.tar.gz "$evid"/mac/*.tar.gz; do
@@ -644,7 +674,7 @@ main() {
     echo "no summary came back; see $evid"
     rc=1
   fi
-  if [ "$rc" -eq 0 ]; then rm -rf "$evid"; else echo "evidence: $evid"; fi
+  echo "evidence: $evid"
   exit "$rc"
 }
 

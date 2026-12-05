@@ -36,12 +36,12 @@ stop_run() { # <pid> <harness> <worktree>: never fails, so the run's own status 
   [ "$2" = off ] || (cd "$3/test-harness" && docker compose down -v >/dev/null 2>&1) || true
 }
 
-remote_run() { # <rdir> <sha> <harness: on|off> <gradle args...>
-  local rdir="$1" sha="$2" harness="$3"
-  shift 3
+remote_run() { # <rdir> <sha> <run stamp> <harness: on|off> <gradle args...>
+  local rdir="$1" sha="$2" stamp="$3" harness="$4"
+  shift 4
   local R="$HOME/$rdir" wt out
   wt="$R/run/${sha:0:12}"
-  out="$R/run-out/${sha:0:12}"
+  out="$R/run-out/${sha:0:12}-$stamp" # per run: a later run never erases an earlier one's evidence
   [ -x "$R/jdks/21/bin/java" ] && [ -f "$R/certs/.generated" ] || die "run scripts/prepush.sh once first (it installs the JDKs and certs)"
   mkdir -p "$R/run" "$out"
   exec 8>"$wt.lock"
@@ -102,11 +102,12 @@ ssh "${ssh_opts[@]}" "$host" true 2>/dev/null ||
 ssh "${ssh_opts[@]}" "$host" "mkdir -p $rdir && { [ -d $rdir/repo.git ] || git init -q --bare $rdir/repo.git; } && cat > $rdir/alien-run.sh" < "$0"
 git push -q --no-verify "$host:$rdir/repo.git" "+$sha:refs/alien-run/$short"
 rc=0
-ssh "${ssh_opts[@]}" "$host" "bash $rdir/alien-run.sh remote-run $rdir $sha $harness $(printf '%q ' "$@")" < /dev/null || rc=$?
+stamp=$(date -u +%Y%m%dT%H%M%SZ)
+ssh "${ssh_opts[@]}" "$host" "bash $rdir/alien-run.sh remote-run $rdir $sha $stamp $harness $(printf '%q ' "$@")" < /dev/null || rc=$?
 if [ "$rc" -ne 0 ]; then
-  evid="$HOME/git/socket-ci-evidence/alien-run-$short"
+  evid="$HOME/git/socket-ci-evidence/alien-run-$short-$stamp"
   mkdir -p "$evid"
-  ssh "${ssh_opts[@]}" "$host" "cat $rdir/run-out/$short/evidence.tar.gz" 2>/dev/null | tar -xzf - -C "$evid" 2>/dev/null &&
+  ssh "${ssh_opts[@]}" "$host" "cat $rdir/run-out/$short-$stamp/evidence.tar.gz" 2>/dev/null | tar -xzf - -C "$evid" 2>/dev/null &&
     echo "evidence: $evid" || echo "no evidence bundle came back"
 fi
 exit "$rc"
