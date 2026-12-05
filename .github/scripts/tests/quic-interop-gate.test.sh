@@ -1031,6 +1031,13 @@ check_kind "a delivered challenge is not the signature" "$stayed" our-client-mig
 check_kind "a peer that followed our move is not the signature" "$stayed" our-client-migrating "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); d["peer_new_destinations"][-1]["last_to"]=True; print(json.dumps(d))' "$ls")" NotMatched
 check_kind "a connection that did not idle out is not the signature" "$stayed" our-client-migrating "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); c=d["connections"][0]; c["end_ms"]=c["last_rx_ms"]+5000; print(json.dumps(d))' "$ls")" NotMatched
 expect "xquic rebind-addr expects its lost challenge" "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["our-client"]["xquic"]["rebind-addr"]["flaky"]["signature"]["kind"])' "$here/../../../test-harness/quic-interop/expectations.json")" "peer-challenge-to-new-address-lost"
+# Run 47470116534, our client against xquic, rebind-port, both attempts: as rebind-addr, the first rebinding fell inside
+# xquic's slow start (263 ms after our first Initial; it sent 24 Mbit/s into the 10 Mbit/s queue) and the full queue
+# tail-dropped its first PATH_CHALLENGE to the new port; our client answered all 6 challenges that reached it.
+xp="$lost/xquic-rebind-port.evidence.json"
+check_kind "xquic's first datagram to a rebound port lost" "$tonew" our-client "$(cat "$xp")" Matched
+check_kind "an xquic rebind-port challenge we received and did not answer is ours" "$tonew" our-client "$(sed 's/"path_responses_tx": 6/"path_responses_tx": 5/' "$xp")" NotMatched
+expect "xquic rebind-port expects its lost challenge" "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["our-client"]["xquic"]["rebind-port"]["flaky"]["signature"]["kind"])' "$here/../../../test-harness/quic-interop/expectations.json")" "peer-challenge-to-new-address-lost"
 for t in transfer active-migration; do
   expect "lsquic migrating $t allows its crash and its lost challenge" "$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["our-client-migrating"]["lsquic"][sys.argv[2]]["flaky"]["signature"]; print(sorted(x["kind"] for x in s["signatures"]))' "$here/../../../test-harness/quic-interop/expectations.json" "$t")" "['peer-process-died', 'peer-stayed-on-old-path-after-its-challenge-was-lost']"
 done
