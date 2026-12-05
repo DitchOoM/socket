@@ -17,7 +17,19 @@ public class Fallback private constructor(
     override val clock: Clock = rungs[0].clock
 
     override suspend fun run(session: Driven): End<*> {
-        return rungs[0].run(session)
+        val start = preferred.load()
+        var tried = 0
+        while (true) {
+            val i = (start + tried) % rungs.size
+            val attempt = session.attempt()
+            val end = rungs[i].run(attempt)
+            if (attempt.reachedTop()) {
+                preferred.store(i)
+                return end
+            }
+            tried++
+            if (tried == rungs.size) return end
+        }
     }
 
     override fun toString(): String = "Fallback(${rungs.joinToString()})"

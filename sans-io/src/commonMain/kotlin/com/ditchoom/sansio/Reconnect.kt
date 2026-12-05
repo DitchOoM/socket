@@ -92,7 +92,15 @@ private object ExponentialBackoff : ReconnectDecide<Any> {
         end: End<Any>,
         attempt: Int,
         now: Nanos,
-    ): ReconnectDecision = ReconnectDecision.GiveUp
+    ): ReconnectDecision =
+        when (end) {
+            is End.Failed.Protocol, End.ByUs.Finished -> ReconnectDecision.GiveUp
+            else -> {
+                val full = minOf(Cap, First shl (attempt - 1).coerceIn(0, MAX_DOUBLINGS))
+                val half = full / 2
+                ReconnectDecision.retryAt(Nanos(now.raw + half + mix(now.raw xor attempt.toLong()).mod(half + 1)))
+            }
+        }
 
     /** SplitMix64's finaliser: a pure spread of the input. */
     private fun mix(x: Long): Long {

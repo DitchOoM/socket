@@ -163,7 +163,14 @@ public class Session<C> internal constructor(
         within: Duration,
         code: ResetCode,
     ) {
-
+        while (true) {
+            val l = life.load()
+            if (l !is Life.Running) return
+            if (life.compareAndSet(l, Life.Closing(within, code))) {
+                laneWake.wake()
+                return
+            }
+        }
     }
 
     // ── the machine, on the lane ────────────────────────────────────────────────────────────────────────────────────
@@ -187,7 +194,7 @@ public class Session<C> internal constructor(
     }
 
     @PublishedApi
-    internal fun layerCount(): Int = 0
+    internal fun layerCount(): Int = carriers.size + if (phase is Phase.Up) 1 else 0
 
     @PublishedApi
     internal fun layer(index: Int): Any =
@@ -206,11 +213,54 @@ public class Session<C> internal constructor(
      */
     @Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
     public suspend fun runOn(transport: Transport): SessionClosed<C> {
-        return SessionClosed(End.ByUs.Finished)
+        if (!runs.compareAndSet(0, 1)) throw SessionAlreadyRunning()
+        try {
+            return loop(transport)
+        } catch (e: Throwable) {
+            // Cancellation or a bug: the session is over either way, and no caller may wait forever.
+            val _ = closeLink(End.ByUs.Finished, transport.clock.now())
+            val _ = finish(End.ByUs.Finished)
+            throw e
+        } finally {
+            runs.store(0)
+        }
     }
 
     private suspend fun loop(transport: Transport): SessionClosed<C> {
-        return SessionClosed(End.ByUs.Finished)
+        val clock = transport.clock
+        val dials = LongArray(reconnect.dials)
+        var dialed = 0L
+        var number = 1
+        var inRow = 0
+        while (true) {
+            when (val l = life.load()) {
+                is Life.Ended -> return SessionClosed(l.end)
+                is Life.Closing -> return finish(End.ByUs.Finished)
+                Life.Running -> Unit
+            }
+            watch.changed(SessionState.Connecting(number))
+            dials[(dialed % dials.size).toInt()] = clock.now().raw
+            dialed++
+            phase = Phase.Down
+            val linkEnd = transport.run(driven)
+            wakeNow.store(Quiet)
+            val now = clock.now()
+            val lived = phase is Phase.Up || phase is Phase.Over
+            val seen = closeLink(linkEnd, now)
+            val end = machines.verdict(seen)
+            if (life.load() is Life.Closing) return finish(end)
+            inRow = if (lived && now.raw - liveSince >= reconnect.stableAfter.inWholeNanoseconds) 1 else inRow + 1
+            val at = reconnect.decide(end, inRow, now).fold({ -1L }) { it.raw }
+            if (at < 0) return finish(end)
+            val retryAt = maxOf(at, now.raw)
+            if (dialed >= dials.size && retryAt - dials[(dialed % dials.size).toInt()] < reconnect.per.inWholeNanoseconds) {
+                return finish(End.Failed.Bound.Other(FailureKind.RetryBudgetExhausted, BudgetSpent(end, reconnect.dials, reconnect.per)))
+            }
+            watch.changed(SessionState.Waiting((retryAt - now.raw).nanoseconds, end))
+            clock.sleepUntil(Nanos(retryAt))
+            number++
+            attempt = LinkAttempt.After(number, end)
+        }
     }
 
     /** Ends the protocol machine if the pump did not, and answers the end it saw (or the link's, if never reached). */
@@ -251,10 +301,12 @@ public class Session<C> internal constructor(
         wake: LaneWake,
         layers: List<Machine>,
     ) {
-
+        wakeNow.store(wake)
+        carriers = layers
+        phase = Phase.Opened(link.rung)
     }
 
-    internal fun reachedTop(): Boolean = false
+    internal fun reachedTop(): Boolean = phase is Phase.Up || phase is Phase.Over
 
     private fun machine(now: Nanos): Machine =
         when (val p = phase) {
@@ -273,20 +325,39 @@ public class Session<C> internal constructor(
         input: Inlet,
         mark: Mark,
         now: Nanos,
-    ): Want = Want.More
+    ): Want = machine(now).onBytes(input, mark, now)
 
     internal fun topFlush(
         out: Outlet,
         now: Nanos,
     ): Next {
-        return Next.Idle
+        val m = machine(now)
+        table.drain(now)
+        val l = life.load()
+        if (l is Life.Closing) {
+            if (closeAt == Long.MAX_VALUE) {
+                closeAt = now.raw + l.within.inWholeNanoseconds.coerceAtMost(Long.MAX_VALUE - 1 - now.raw)
+                watch.changed(SessionState.Closing(l.within))
+            }
+            if (now.raw >= closeAt) return Next.abort(l.code)
+        }
+        val next = m.onFlush(out, now)
+        if (closeAt == Long.MAX_VALUE) return next
+        return next.fold({ Next.wakeAt(Nanos(closeAt)) }, { Next.wakeAt(Nanos(minOf(it.raw, closeAt))) }, { next })
     }
 
     internal fun topEnd(
         end: End<*>,
         now: Nanos,
     ) {
-
+        when (val p = phase) {
+            is Phase.Up -> {
+                phase = Phase.Over(end)
+                p.machine.onEnd(end, now)
+            }
+            is Phase.Opened -> phase = Phase.Missed(end)
+            else -> throw LinkNotOpen()
+        }
     }
 
     private sealed interface Life<out C> {

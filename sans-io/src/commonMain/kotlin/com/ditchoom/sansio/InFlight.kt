@@ -36,7 +36,30 @@ internal class InFlightTable(
 
     /** A place for [op]: its number, [FULL] at [max] places, or [ENDED] once the session has ended. Any thread. */
     fun reserve(op: Op): Long {
-        return FULL
+        if (sealed.load() == SEALED) return ENDED
+        while (true) {
+            val n = taken.load()
+            if (n >= max) return FULL
+            if (taken.compareAndSet(n, n + 1)) break
+        }
+        while (true) {
+            // A free place exists: fewer than `max` are taken by others and `size >= max`. A ticket whose slot is busy
+            // is skipped; a stale ticket that wins a free slot is still a number no other place ever had.
+            val t = ticket.fetchAndIncrement() and SEQ_MASK
+            val i = (t and mask).toInt()
+            val w = words.loadAt(i)
+            if (state(w) != FREE || !words.compareAndSetAt(i, w, word(t, CLAIMING))) continue
+            ops[i] = op
+            pause.at(Interleave.RESERVE_CLAIMED)
+            words.storeAt(i, word(t, RESERVED))
+            pause.at(Interleave.RESERVE_STORED)
+            // A sweep that read this slot while it was claiming skipped it; one that read it reserved has ended it.
+            if (sealed.load() == SEALED && words.compareAndSetAt(i, word(t, RESERVED), word(t, FREE))) {
+                taken.decrementAndFetch()
+                return ENDED
+            }
+            return t
+        }
     }
 
     /** Queues [seq]'s place for the lane, then calls [wake]. Any thread. */
@@ -44,7 +67,19 @@ internal class InFlightTable(
         seq: Long,
         wake: LaneWake,
     ): Submit {
-        return Submit.Gone
+        val i = (seq and mask).toInt()
+        while (true) {
+            // Sealed first: once the session has ended, no place is queued (the sweep ends it or has).
+            if (sealed.load() == SEALED) return Submit.Gone
+            val w = words.loadAt(i)
+            if (w ushr STATE_BITS != seq || state(w) != RESERVED) return Submit.Gone
+            if (!words.compareAndSetAt(i, w, word(seq, QUEUED))) continue
+            val at = inboxTail.fetchAndIncrement()
+            pause.at(Interleave.SUBMIT_QUEUED)
+            inbox.storeAt((at and mask).toInt(), seq + 1)
+            wake.wake()
+            return Submit.Queued
+        }
     }
 
     /**
@@ -53,12 +88,48 @@ internal class InFlightTable(
      * Any thread.
      */
     fun abandon(seq: Long): Settle {
-        return Settle.Superseded
+        val i = (seq and mask).toInt()
+        while (true) {
+            // Sealed first: the sweep decides every place still held, and calls its op.
+            if (sealed.load() == SEALED) return if (words.loadAt(i) ushr STATE_BITS == seq) Settle.AlreadySettled else Settle.Superseded
+            val w = words.loadAt(i)
+            if (w ushr STATE_BITS != seq) return Settle.Superseded
+            when (state(w)) {
+                FREE -> return Settle.AlreadySettled
+                CLAIMING -> return Settle.Superseded
+                RESERVED ->
+                    if (words.compareAndSetAt(i, w, word(seq, FREE))) {
+                        taken.decrementAndFetch()
+                        return Settle.Settled
+                    }
+                else -> {
+                    if (w and ABANDONED != 0L) return Settle.AlreadySettled
+                    if (words.compareAndSetAt(i, w, w or ABANDONED)) return Settle.Settled
+                }
+            }
+        }
     }
 
     /** Runs every queued op, oldest first. Lane only. */
     fun drain(now: Nanos) {
-
+        while (true) {
+            val e = (inboxHead and mask).toInt()
+            val entry = inbox.loadAt(e)
+            // Empty, or a submit between its ticket and its store: that submit wakes the lane after storing.
+            if (entry == 0L) return
+            inbox.storeAt(e, 0L)
+            inboxHead++
+            val seq = entry - 1
+            val i = (seq and mask).toInt()
+            while (true) {
+                val w = words.loadAt(i)
+                if (w ushr STATE_BITS != seq || state(w) != QUEUED) break
+                if (words.compareAndSetAt(i, w, word(seq, RAN) or (w and ABANDONED))) {
+                    ops[i].run(now)
+                    break
+                }
+            }
+        }
     }
 
     /** Frees [seq]'s place; its op's `settled` runs unless the caller abandoned it. Lane only. */
@@ -66,7 +137,23 @@ internal class InFlightTable(
         seq: Long,
         outcome: Outcome,
     ): Settle {
-        return Settle.Superseded
+        val i = (seq and mask).toInt()
+        while (true) {
+            val w = words.loadAt(i)
+            if (w ushr STATE_BITS != seq) return Settle.Superseded
+            when (state(w)) {
+                FREE -> return Settle.AlreadySettled
+                RAN -> {
+                    val op = ops[i]
+                    pause.at(Interleave.SETTLE_READ)
+                    if (!words.compareAndSetAt(i, w, word(seq, FREE))) continue
+                    taken.decrementAndFetch()
+                    if (w and ABANDONED == 0L) op.settled(outcome)
+                    return Settle.Settled
+                }
+                else -> throw PlaceNotRun(Seq(seq))
+            }
+        }
     }
 
     /**
@@ -74,7 +161,26 @@ internal class InFlightTable(
      * runs (unless abandoned), and the inbox is emptied. Lane only, once.
      */
     fun sweep(end: End<*>) {
-
+        sealed.store(SEALED)
+        for (i in 0 until size) {
+            while (true) {
+                val w = words.loadAt(i)
+                val s = state(w)
+                // A claiming reserver sees the seal after it stores and frees its own place.
+                if (s == FREE || s == CLAIMING) break
+                val op = ops[i]
+                if (!words.compareAndSetAt(i, w, word(w ushr STATE_BITS, FREE))) continue
+                taken.decrementAndFetch()
+                if (w and ABANDONED == 0L) op.ended(end)
+                break
+            }
+        }
+        while (true) {
+            val e = (inboxHead and mask).toInt()
+            if (inbox.loadAt(e) == 0L) return
+            inbox.storeAt(e, 0L)
+            inboxHead++
+        }
     }
 
     private fun state(w: Long): Int = (w and STATE_MASK).toInt()
