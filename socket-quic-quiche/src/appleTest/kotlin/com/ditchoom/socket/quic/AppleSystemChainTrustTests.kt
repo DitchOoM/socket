@@ -49,7 +49,7 @@ class AppleSystemChainTrustTests {
     @Test
     fun anEvaluationLeftToFinishAnswersUntrusted() =
         recordedTest(timeout = 60.seconds) {
-            AppleTestCerts.skippingWhenSimulatorLacksFixtures {
+            AppleTestCerts.skippingWhenSimulatorLacksFixtures(AppleSystemChainTrustTests::class) {
                 withContext(Dispatchers.Default) {
                     val verdict = withTimeoutOrNull(30.seconds) { evaluate() }
                     assertIs<SystemTrustVerdict.Untrusted>(verdict, "a self-signed chain is refused by the system store")
@@ -60,7 +60,7 @@ class AppleSystemChainTrustTests {
     @Test
     fun anEvaluationCancelledAtAnyInstantReturnsAndLeavesTheNextOneWorking() =
         recordedTest(timeout = 120.seconds) {
-            AppleTestCerts.skippingWhenSimulatorLacksFixtures {
+            AppleTestCerts.skippingWhenSimulatorLacksFixtures(AppleSystemChainTrustTests::class) {
                 withContext(Dispatchers.Default) {
                     val random = Random(11)
                     var hung = 0

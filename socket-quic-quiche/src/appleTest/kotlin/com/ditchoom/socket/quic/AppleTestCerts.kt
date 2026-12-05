@@ -2,6 +2,8 @@
 
 package com.ditchoom.socket.quic
 
+import com.ditchoom.socket.testkit.skip.SkipReason
+import com.ditchoom.socket.testkit.skip.recordSkip
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.allocArray
 import kotlinx.cinterop.convert
@@ -21,6 +23,7 @@ import platform.posix.fread
 import platform.posix.getenv
 import platform.posix.mkstemp
 import platform.posix.rename
+import kotlin.reflect.KClass
 
 /**
  * Shared cert resolution for this module's Apple K/Native suites — the Apple counterpart of
@@ -41,9 +44,9 @@ import platform.posix.rename
  */
 internal object AppleTestCerts {
     /** The cwd-relative locations any `testcerts/` fixture can appear at (module dir, or repo root). */
-    private fun findInTestCerts(name: String): String? =
-        listOf("testcerts/$name", "socket-quic-quiche/testcerts/$name")
-            .firstOrNull { access(it, F_OK) == 0 }
+    private fun candidates(name: String): List<String> = listOf("testcerts/$name", "socket-quic-quiche/testcerts/$name")
+
+    private fun findInTestCerts(name: String): String? = candidates(name).firstOrNull { access(it, F_OK) == 0 }
 
     /** Absolute-or-relative path to test cert [name], materializing it into TMPDIR when cwd has none. */
     fun path(name: String): String {
@@ -114,14 +117,15 @@ internal object AppleTestCerts {
     /** Thrown by [requireGenerated]; [skippingWhenSimulatorLacksFixtures] turns it into a skip on a simulator. */
     class MissingGeneratedFixture(
         val name: String,
+        val tried: List<String>,
     ) : Exception(
-            "Build-generated test fixture '$name' not found in testcerts/. It is minted by " +
+            "Build-generated test fixture '$name' not found; tried $tried. It is minted by " +
                 "generateLocalhostCert / generatePinnedW3cCerts, which every (macos|ios)*Test task " +
                 "depends on — on macOS a miss means the task wiring broke, not that the fixture is optional.",
         )
 
     /** Path to a build-generated fixture; throws (never a silent substitute) when it isn't there. */
-    fun requireGenerated(name: String): String = findInTestCerts(name) ?: throw MissingGeneratedFixture(name)
+    fun requireGenerated(name: String): String = findInTestCerts(name) ?: throw MissingGeneratedFixture(name, candidates(name))
 
     /**
      * `wrapTestBody` body for a suite where only *some* tests need a build-generated fixture.
@@ -138,15 +142,18 @@ internal object AppleTestCerts {
      * tell which test it is wrapping, so it would take all 16 of `QuicServerTestSuite` down with the two
      * CA-pinning ones.) Same shape as the JVM members' shared `skipOnMissingNativeLib` hook.
      *
-     * Prints the decision for the same reason `shouldSkipQuicHarnessOnSimulator` does — a self-skipping
-     * test is otherwise indistinguishable from a passing one in the log.
+     * The skip goes through [recordSkip] as [SkipReason.SimulatorLacksFixtures], named after [site], so the
+     * CI skip inventory counts it and a lane that forbids that reason goes red.
      */
-    suspend fun skippingWhenSimulatorLacksFixtures(block: suspend () -> Unit) {
+    suspend fun skippingWhenSimulatorLacksFixtures(
+        site: KClass<*>,
+        block: suspend () -> Unit,
+    ) {
         try {
             block()
         } catch (e: MissingGeneratedFixture) {
             if (kotlin.native.Platform.osFamily == kotlin.native.OsFamily.MACOSX) throw e
-            println("[QUIC-APPLE-FIXTURES] skipping: no testcerts/ in the simulator cwd, missing '${e.name}'")
+            recordSkip(site, SkipReason.SimulatorLacksFixtures("missing '${e.name}'; tried ${e.tried}"))
         }
     }
 

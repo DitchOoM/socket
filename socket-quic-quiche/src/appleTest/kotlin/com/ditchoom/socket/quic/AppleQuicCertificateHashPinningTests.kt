@@ -70,5 +70,6 @@ class AppleQuicCertificateHashPinningTests : QuicCertificateHashPinningTestSuite
      * [AppleTestCerts.skippingWhenSimulatorLacksFixtures]) — every test in this suite needs one, so on an
      * Apple simulator that is the whole suite; on macOS a missing fixture is a hard failure.
      */
-    override suspend fun wrapTestBody(block: suspend () -> Unit) = AppleTestCerts.skippingWhenSimulatorLacksFixtures(block)
+    override suspend fun wrapTestBody(block: suspend () -> Unit) =
+        AppleTestCerts.skippingWhenSimulatorLacksFixtures(AppleQuicCertificateHashPinningTests::class, block)
 }

@@ -39,5 +39,6 @@ class AppleQuicServerTests : QuicServerTestSuite() {
      * tests in this suite still run for real on an Apple simulator; on macOS a missing fixture is a hard
      * failure.
      */
-    override suspend fun wrapTestBody(block: suspend () -> Unit) = AppleTestCerts.skippingWhenSimulatorLacksFixtures(block)
+    override suspend fun wrapTestBody(block: suspend () -> Unit) =
+        AppleTestCerts.skippingWhenSimulatorLacksFixtures(AppleQuicServerTests::class, block)
 }
