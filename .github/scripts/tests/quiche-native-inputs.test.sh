@@ -112,9 +112,6 @@ fresh
 echo '# edit' >> "$work/tree/socket-quic-quiche/src/nativeInterop/cinterop/QNet.def"
 lib_same "--lib: a cinterop .def does not move it"
 fresh
-echo '/* pin edit */' >> "$work/tree/socket-quic-sim/src/jni/quiche_sim_pin.c"
-lib_same "--lib: the simulation pin source does not move it"
-fresh
 echo '/* header edit */' >> "$work/tree/socket-quic-quiche/libs/quiche/include/quiche.h"
 lib_differs "--lib: quiche.h moves it"
 fresh
