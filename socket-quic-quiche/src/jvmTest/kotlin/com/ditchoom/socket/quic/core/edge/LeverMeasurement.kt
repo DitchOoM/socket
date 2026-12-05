@@ -61,7 +61,8 @@ import kotlin.time.Duration.Companion.seconds
  *   1200,1350,1452,8950); a size the options refuse is said as its refusal.
  * - `setup`: `MEASURE_HANDSHAKES` (default 256) handshakes a round, full, resumed and resumed with 0-RTT, 1 and 64 at once.
  *
- * `MEASURE_ROLE=local` (default) runs both ends here over 127.0.0.1, or ::1 with `MEASURE_V6=1`. Across machines run
+ * `MEASURE_ROLE=local` (default) runs both ends here over 127.0.0.1, or ::1 with `MEASURE_V6=1`; the server binds that
+ * address, or the IPv6 wildcard with `MEASURE_WILDCARD=1`. Across machines run
  * `MEASURE_ROLE=server` on one (`MEASURE_PORT`, default 47620, and the ports after it; `MEASURE_SERVER_MINUTES`; the
  * server binds the IPv6 wildcard, or the one address `MEASURE_BIND` names) and
  * `MEASURE_ROLE=client` with `MEASURE_HOST` on the other, both with the same `MEASURE_LEVER`; the client stops the server.
@@ -186,6 +187,9 @@ class LeverMeasurement {
                 ?: fail("MEASURE_LEVER names ${Lever.entries.joinToString { it.name.lowercase() }}, not $asked")
         } ?: emptyList()
     private val v6 = MeasureKit.env("MEASURE_V6") == "1"
+
+    /** `MEASURE_WILDCARD=1`: a [Role.Local] server binds the IPv6 wildcard (dual stack), as a [Role.Server] does. */
+    private val wildcard = MeasureKit.env("MEASURE_WILDCARD") == "1"
     private val basePort = MeasureKit.int("MEASURE_PORT", DEFAULT_PORT)
 
     /** The address a [Role.Server] binds: `MEASURE_BIND`, else the IPv6 wildcard (dual stack). */
@@ -290,7 +294,12 @@ class LeverMeasurement {
             val bind =
                 when (role) {
                     Role.Server -> serverBind(basePort + index)
-                    Role.Local, Role.Client -> if (v6) PathKey(6, 0, 0L, 1L) else loopbackV4()
+                    Role.Local, Role.Client ->
+                        when {
+                            wildcard -> PathKey(6, 0, 0L, 0L)
+                            v6 -> PathKey(6, 0, 0L, 1L)
+                            else -> loopbackV4()
+                        }
                 }
             withCoreServer(
                 bind = bind,
