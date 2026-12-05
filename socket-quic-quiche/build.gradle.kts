@@ -7997,6 +7997,7 @@ val stageCoreAndroidTests =
                 "testing/SocketView.kt",
                 "testing/NativeStackRequired.kt",
                 "testing/LoopScheduling.kt",
+                "testing/Ipv4LoopbackRoute.kt",
                 "udp/NativeIoTests.kt",
                 "ready/NativePollerTests.kt",
                 "edge/JvmCoreTestSupport.kt",
