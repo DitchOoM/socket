@@ -26,12 +26,16 @@ import com.ditchoom.socket.quic.core.testing.CountingClock
 import com.ditchoom.socket.quic.core.testing.CountingFactory
 import com.ditchoom.socket.quic.core.testing.CountingIo
 import com.ditchoom.socket.quic.core.testing.DatagramEchoes
+import com.ditchoom.socket.quic.core.testing.HeldTime
 import com.ditchoom.socket.quic.core.testing.PerfGates
 import com.ditchoom.socket.quic.core.testing.SeamCount
 import com.ditchoom.socket.quic.core.testing.cleanWindow
+import com.ditchoom.socket.quic.core.testing.platformQuicheApi
 import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.core.testing.withDescriptorsAbove127
+import com.ditchoom.socket.quic.core.time.LoopClock
 import com.ditchoom.socket.quic.core.time.MonotonicClock
+import com.ditchoom.socket.quic.loadQuicheApi
 import com.ditchoom.socket.quic.read
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
 import com.ditchoom.socket.testkit.flight.recordedBlocking
@@ -46,6 +50,7 @@ import kotlin.coroutines.startCoroutine
 import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlin.test.fail
+import kotlin.time.Duration.Companion.microseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -66,7 +71,8 @@ import kotlin.time.Duration.Companion.seconds
  * ([ClockSite]), counted in an extra run that files every reading by its site: two a pass, one a turn's start and one
  * a write's per serve, one per receive that brought datagrams, per datagram in and per datagram out, and an operation's
  * own readings, gated per operation. The passes and serves themselves are gated per operation only where an echo's
- * events never share one (see [SHARED_TURNS]). Each operation runs under
+ * events never share one (see [SHARED_TURNS]). The deadline moves follow the time between operations, so they are gated
+ * on a second client whose time is held ([countMoves]) and only trended on the host's clock. Each operation runs under
  * both [SendRule]s, whichever this host defaults to, and each gate is the highest value measured under that rule plus the
  * margin [ECHO_MARGIN] states; a count no margin holds is [Gate.TrendOnly] (see [BULK_EACH]). A failed gate prints every count and the
  * callers of the counted calls, sampled over a short extra run. Named `*AllocationTests` so `coreAllocationTest` runs
@@ -115,6 +121,14 @@ class CoreWorkCountAllocationTests {
                                 }
                             }
                         }
+                        val held = HeldTime(loadQuicheApi())
+                        withCountedClient(server.port, on, rule, ClientTime.Held(held)) { client, _ ->
+                            DatagramEchoes(client.connection.datagramChannel(), PAYLOAD).use { echoes ->
+                                onCallerThread {
+                                    countMoves(client, held, "datagram echo", rule, DATAGRAM, Resends.Watched(echoes)) { echoes.echo() }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -157,14 +171,26 @@ class CoreWorkCountAllocationTests {
                             }
                         }
                     }
+                    val held = HeldTime(loadQuicheApi())
+                    withCountedClient(port, coreTestOptions, rule, ClientTime.Held(held)) { client, _ ->
+                        val payload = payloadOf(PAYLOAD)
+                        val shared = client.connection.openStream()
+                        onCallerThread {
+                            countMoves(client, held, shape.label, rule, shape.gates, Resends.None) {
+                                shape.echo(client.connection, shared, payload)
+                            }
+                        }
+                    }
                 }
             }
         }
     }
 
     /** The seams of one client: its loop's clock, its socket's sends and receives, and its buffer pool. */
-    private class Seams {
-        val clock = CountingClock(MonotonicClock)
+    private class Seams(
+        time: LoopClock,
+    ) {
+        val clock = CountingClock(time)
         val sends = SeamCount()
         val receives = SeamCount()
         val emptyReceives = SeamCount()
@@ -186,14 +212,24 @@ class CoreWorkCountAllocationTests {
         }
     }
 
-    /** A client on a loop of its own whose seams are counted, closed with its loop after [body]. */
+    /**
+     * A client on a loop of its own whose seams are counted, closed with its loop after [body]: on the host's clock and
+     * the production api, or on a held time and its api.
+     */
     private suspend fun withCountedClient(
         port: Int,
         options: QuicOptions,
         rule: SendRule,
+        time: ClientTime = ClientTime.Host,
         body: suspend CoroutineScope.(CoreClient, Seams) -> Unit,
     ) {
-        val seams = Seams()
+        val seams =
+            Seams(
+                when (time) {
+                    is ClientTime.Host -> MonotonicClock
+                    is ClientTime.Held -> time.time
+                },
+            )
         val loops = LoopSet(1, clock = seams.clock, sends = rule, stack = testNetStack)
         try {
             val client =
@@ -201,6 +237,11 @@ class CoreWorkCountAllocationTests {
                     port,
                     loops = loops,
                     factory = seams.factory,
+                    api =
+                        when (time) {
+                            is ClientTime.Host -> platformQuicheApi()
+                            is ClientTime.Held -> time.time.api
+                        },
                     options = options,
                     wrapIo = { CountingIo(it, seams.sends, seams.receives, seams.emptyReceives) },
                 )
@@ -209,6 +250,62 @@ class CoreWorkCountAllocationTests {
         } finally {
             loops.close()
         }
+    }
+
+    /** Whose time a counted client runs on. */
+    private sealed interface ClientTime {
+        /** The host's clock, which libquiche reads too where the loop pins it: production's. */
+        data object Host : ClientTime
+
+        /** [time]: the host's until held, then only what the test gives it. */
+        class Held(
+            val time: HeldTime,
+        ) : ClientTime
+    }
+
+    /**
+     * Gates the deadline moves an operation makes on [time], held after a warm-up of [WARM_UP] operations and moved by
+     * [ECHO_TIME] before each of [MEASURED] more. A move follows from how the connection's deadlines fall against the time
+     * between operations: on the host's clock that is the host's load (0.096 an echo with every core of a pinned set busy,
+     * against 0.021 idle), on a held clock it is the same at every load, so the count is the code's own.
+     */
+    private suspend fun countMoves(
+        client: CoreClient,
+        time: HeldTime,
+        operation: String,
+        rule: SendRule,
+        gatesByRule: Gates,
+        resends: Resends,
+        once: suspend () -> Unit,
+    ) {
+        val name =
+            when (rule) {
+                is SendRule.ByLoop -> "$operation on held time, the loop sends"
+                is SendRule.InPlace -> "$operation on held time, callers send in place"
+            }
+        repeat(WARM_UP) { once() }
+        time.hold()
+        val moves =
+            resends.clean {
+                val before = client.conn.counts.timer.moves
+                repeat(MEASURED) {
+                    time.advance(ECHO_TIME)
+                    once()
+                }
+                client.conn.counts.timer.moves - before
+            }
+        val perOp = moves.toDouble() / MEASURED
+        val gate = gatesByRule.of(rule).getValue(Metric.DeadlineMoves)
+        println("[core work counts: $name]\n  ${Metric.DeadlineMoves.label} %.4f / op ($gate)".format(perOp))
+        PerfGates.record(
+            CoreWorkCountAllocationTests::class.java,
+            name.replace(Regex("[^A-Za-z0-9]+"), "-").trim('-'),
+            Metric.DeadlineMoves.label,
+            perOp,
+            gate.limit(),
+            "per-op",
+        )
+        assertTrue(over(gate, perOp).isEmpty(), "$name: ${Metric.DeadlineMoves.label} %.4f / op over the $gate".format(perOp))
     }
 
     /** Every count at one moment: plain loop and connection fields read between operations, and the seams' totals. */
@@ -275,7 +372,8 @@ class CoreWorkCountAllocationTests {
         val gates =
             Metric.entries.associateWith { m ->
                 when (m.bound) {
-                    Bound.Measured -> gatesByRule.of(rule).getValue(m)
+                    // Gated on a held clock by [countMoves]: on the host's it is the host's load.
+                    Bound.Measured -> if (m == Metric.DeadlineMoves) Gate.TrendOnly else gatesByRule.of(rule).getValue(m)
                     Bound.OneEach ->
                         when (val g = gatesByRule.of(rule).getValue(m)) {
                             is Gate.AtMost -> Gate.AtMost(g.limit + IN_FLIGHT.toDouble() / units.getValue(m))
@@ -609,6 +707,9 @@ class CoreWorkCountAllocationTests {
         /** The increments a count read between operations may lag or lead its work by. */
         const val IN_FLIGHT = 2L
         const val CHUNK = 65_536
+
+        /** The time an echo takes on a held clock: one on loopback on an idle host. */
+        val ECHO_TIME = 100.microseconds
         const val BULK_MIB = 16
         const val POOL_BUFFERS = 256
         const val POOL_MIN_BUFFER = 2_048
