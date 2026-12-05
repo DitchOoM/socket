@@ -33,7 +33,7 @@ class HandshakePtoCeilingQuicheTests {
                 writeByte(0)
                 resetForRead()
             }
-        val scid = generateScid(factory, Random(7))
+        val scid = testScid(factory, Random(7))
         val peer = InetSocketAddress("127.0.0.1", 4433).toNativeSockAddr(factory)
         val local = InetSocketAddress("127.0.0.1", 55555).toNativeSockAddr(factory)
         api.setThreadVirtualTimeNanos(T0)

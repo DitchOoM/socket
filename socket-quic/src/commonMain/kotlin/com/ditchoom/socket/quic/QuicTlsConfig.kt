@@ -42,21 +42,15 @@ sealed interface QuicSessionTicketKeys {
      * Never rotated for you: anyone holding it can decrypt the tickets issued under it, so rotate it
      * yourself.
      *
-     * @param material exactly [KEY_BYTES] bytes of secret key material, copied without consuming it.
-     * @throws InvalidSessionTicketKeyException when [material] is any other length.
+     * Build one with `Shared(material)`: the material is exactly [KEY_BYTES] bytes of secret key material, copied
+     * without consuming it. Two keys are equal when their material is.
+     *
+     * @throws InvalidSessionTicketKeyException when the material is any other length.
      */
-    class Shared(
-        material: ReadBuffer,
+    @ConsistentCopyVisibility
+    data class Shared private constructor(
+        private val key: ReadBuffer,
     ) : QuicSessionTicketKeys {
-        private val key: ReadBuffer =
-            material.slice().let { source ->
-                if (source.remaining() != KEY_BYTES) throw InvalidSessionTicketKeyException(source.remaining())
-                BufferFactory.managed().allocate(KEY_BYTES).also {
-                    it.write(source)
-                    it.resetForRead()
-                }
-            }
-
         /** The key material: a read-only view positioned at its first byte. */
         fun material(): ReadBuffer = key.slice()
 
@@ -65,6 +59,18 @@ sealed interface QuicSessionTicketKeys {
         companion object {
             /** The length of session ticket key material: a 16-byte name, a 16-byte HMAC key and a 16-byte AES key. */
             const val KEY_BYTES: Int = 48
+
+            /** A key holding a private copy of [material], which is left unconsumed. */
+            operator fun invoke(material: ReadBuffer): Shared {
+                val source = material.slice()
+                if (source.remaining() != KEY_BYTES) throw InvalidSessionTicketKeyException(source.remaining())
+                return Shared(
+                    BufferFactory.managed().allocate(KEY_BYTES).also {
+                        it.write(source)
+                        it.resetForRead()
+                    },
+                )
+            }
         }
     }
 }

@@ -1,15 +1,16 @@
 package com.ditchoom.socket.quic.core.demux
 
 import com.ditchoom.socket.quic.QuicError
-import com.ditchoom.socket.quic.connectionIdRandom
+import com.ditchoom.socket.quic.SystemEntropy
 import com.ditchoom.socket.quic.core.edge.connectCore
 import com.ditchoom.socket.quic.core.loop.LoopSet
+import com.ditchoom.socket.quic.core.testing.testNetStack
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import jdk.jfr.Recording
 import jdk.jfr.consumer.RecordingFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.runBlocking
 import java.nio.file.Files
 import java.time.Duration
 import java.util.concurrent.atomic.AtomicInteger
@@ -28,18 +29,18 @@ class ServerIdDrawTests {
     @get:org.junit.Rule
     val noLeak: org.junit.rules.TestRule = NoServerLoopLeft()
 
-    private val loops = LoopSet(2)
+    private val loops = LoopSet(2, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
 
     @Test
     fun theServerLoopNeverWaitsOnAnotherThreadsIdDraw() =
-        runBlocking {
+        recordedBlocking {
             withCoreEchoServer { server ->
                 // Other threads draw ids as fast as they can, as a herd of connecting clients does.
                 val drawing = AtomicInteger(DRAWERS)
-                val drawers = List(DRAWERS) { thread(name = "id-drawer-$it") { while (drawing.get() > 0) connectionIdRandom.nextLong() } }
+                val drawers = List(DRAWERS) { thread(name = "id-drawer-$it") { while (drawing.get() > 0) SystemEntropy.shared.nextLong() } }
                 val recording = Recording()
                 recording.enable("jdk.JavaMonitorEnter").withThreshold(Duration.ZERO).withStackTrace()
                 recording.start()

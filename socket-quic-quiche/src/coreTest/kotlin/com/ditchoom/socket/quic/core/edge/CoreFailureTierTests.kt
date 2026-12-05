@@ -4,12 +4,14 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.socket.quic.QuicCloseCircumstance
 import com.ditchoom.socket.quic.QuicCloseException
-import com.ditchoom.socket.quic.QuicCloseReason
+import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicStreamId
-import com.ditchoom.socket.quic.ScopedRead
+import com.ditchoom.socket.quic.ScopedReadResult
 import com.ditchoom.socket.quic.core.conn.CallerPlace
 import com.ditchoom.socket.quic.core.life.ConnEnd
+import com.ditchoom.socket.quic.core.observe.failure
+import com.ditchoom.socket.quic.core.sched.SendRule
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.read
 import com.ditchoom.socket.quic.trace.TraceCapture
@@ -39,7 +41,7 @@ import kotlin.time.Duration.Companion.seconds
 class CoreFailureTierTests {
     @Test
     fun anOperationThatThrowsFailsItsCallerAndLeavesTheOtherStreamsWorking() =
-        withFailureRig("CoreFailureTierTests.anOperationThatThrowsFailsItsCallerAndLeavesTheOtherStreamsWorking") { rig ->
+        withFailureRig { rig ->
             val connection = rig.connection
             val broken = connection.openStream()
             val healthy = connection.openStream()
@@ -54,9 +56,14 @@ class CoreFailureTierTests {
                             connection.deadlines,
                             rig.conn,
                             // An edge of its own: the planted buffer the read keeps must not reach the other stream's reads.
-                            EdgeState(BufferFactory.network().allocate(ALPN_BYTES), TraceCapture.Off, TicketHome.NotKept),
+                            EdgeState(
+                                BufferFactory.network().allocate(ALPN_BYTES),
+                                TraceCapture.Off,
+                                TicketHome.NotKept,
+                                ChainHome.NotKept,
+                            ),
                             ThrowingFactory(planted),
-                            ReadSizing(),
+                            StreamReads(),
                         )
                     rig.conn.submit(op)
                     op.answer()
@@ -70,7 +77,7 @@ class CoreFailureTierTests {
 
     @Test
     fun aConnectionWorkThatThrowsEndsThatConnectionAndTheLoopKeepsRunning() =
-        withFailureRig("CoreFailureTierTests.aConnectionWorkThatThrowsEndsThatConnectionAndTheLoopKeepsRunning") { rig ->
+        withFailureRig { rig ->
             val stream = rig.connection.openStream()
             val planted = IllegalStateException("planted in connection work")
             val parkedRead = async { runCatching { stream.read(10.seconds) { } } }
@@ -83,7 +90,8 @@ class CoreFailureTierTests {
             val read = assertIs<QuicCloseException>(parkedRead.await().exceptionOrNull())
             assertSame(planted, read.cause)
             assertEquals(QuicCloseCircumstance.ProcessingFailed, read.circumstance)
-            assertEquals(QuicCloseReason.ByLocal(QuicError.ProcessingFailed), read.closeReason)
+            assertIs<QuicConnectionEnd.OurFailure.Processing>(read.end)
+            assertEquals(QuicError.ProcessingFailed, read.quicError)
 
             val first = rig.runOnLoop()
             val second = rig.runOnLoop()
@@ -95,7 +103,7 @@ class CoreFailureTierTests {
 
     @Test
     fun anOperationQueuedBehindTheWorkThatEndedTheConnectionFailsWithThatCause() =
-        withFailureRig("CoreFailureTierTests.anOperationQueuedBehindTheWorkThatEndedTheConnectionFailsWithThatCause") { rig ->
+        withFailureRig { rig ->
             val stream = rig.connection.openStream()
             val planted = IllegalStateException("planted in connection work")
             val hold = HoldThenThrow(planted)
@@ -114,17 +122,17 @@ class CoreFailureTierTests {
 
     @Test
     fun aLoopThatFailsEndsEveryConnectionWithTheLoopFailure() =
-        withFailureRig("CoreFailureTierTests.aLoopThatFailsEndsEveryConnectionWithTheLoopFailure") { rig ->
+        withFailureRig { rig ->
             val planted = IllegalStateException("planted in the loop")
             rig.loop.port.submit(ThrowingLoopWork(planted))
 
             val end = assertIs<ConnEnd.LoopFailed>(rig.ended())
-            assertSame(planted, end.thrown.throwable)
+            assertSame(planted, end.loop.failure)
         }
 
     @Test
     fun anOperationStartedAfterTheConnectionEndedFailsInsteadOfWaiting() =
-        withFailureRig("CoreFailureTierTests.anOperationStartedAfterTheConnectionEndedFailsInsteadOfWaiting") { rig ->
+        withFailureRig { rig ->
             val stream = rig.connection.openStream()
             rig.loop.port.submit(ThrowingLoopWork(IllegalStateException("planted in the loop")))
             assertIs<ConnEnd.LoopFailed>(rig.ended())
@@ -135,7 +143,9 @@ class CoreFailureTierTests {
 
     @Test
     fun aConnectionWorkThatThrowsInsideACallerEndsThatConnectionAndTheCallerLeaves() =
-        withFailureRig("CoreFailureTierTests.aConnectionWorkThatThrowsInsideACallerEndsThatConnectionAndTheCallerLeaves") { rig ->
+        withFailureRig(
+            sends = listOf(SendRule.InPlace),
+        ) { rig ->
             val planted = IllegalStateException("planted in connection work, run by a caller")
             runOnACaller(rig) { OnACaller(planted) }
 
@@ -150,7 +160,9 @@ class CoreFailureTierTests {
 
     @Test
     fun aFullSocketHandsTheCallersDatagramsToTheLoopWhichSendsThem() =
-        withFailureRig("CoreFailureTierTests.aFullSocketHandsTheCallersDatagramsToTheLoopWhichSendsThem") { rig ->
+        withFailureRig(
+            sends = listOf(SendRule.InPlace),
+        ) { rig ->
             val stream = rig.connection.openStream()
             val payload = Random(9).nextBytes(20_000)
             val head = BufferFactory.network().allocate(HEAD_BYTES)
@@ -165,7 +177,7 @@ class CoreFailureTierTests {
                 val reader =
                     async {
                         while (received.size < payload.size) {
-                            if (stream.read(10.seconds) { received.add(it) } !is ScopedRead.Data<*>) break
+                            if (stream.read(10.seconds) { received.add(it) } !is ScopedReadResult.Data<*>) break
                         }
                     }
                 stream.writeFully(

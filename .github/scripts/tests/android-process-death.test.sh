@@ -42,6 +42,53 @@ grep -v 'Fatal signal\|DEBUG\|has died' "$fixtures/logcat.txt" >"$tmp/clean.txt"
 if named_process_deaths "$tmp/clean.txt" | grep -q .; then bad "a clean logcat reported a death"; else ok "a clean logcat reports nothing"; fi
 if named_process_deaths "$tmp/missing.txt" | grep -q .; then bad "a missing logcat reported a death"; else ok "a missing logcat reports nothing"; fi
 
+# Every line is its kind, a tab, then the description; the test APK's process is ours.
+out=$(named_process_deaths "$fixtures/logcat.txt")
+if [ "$(cut -f1 <<<"$out")" = "ours" ]; then ok "a death of com.ditchoom.* is kind ours"; else bad "our process was not kind ours" "$out"; fi
+
+# A platform binary's crash is named from libc's own `pid N (cmd)`, its thread cut at its `)`: kind other.
+cmdfix="$here/fixtures/api28-cmd-exit/logcat.txt"
+out=$(named_process_deaths "$cmdfix")
+want=$'other\tcmd crashed with SIGSEGV on thread Binder:3284_1 (pid 3284); last test started: none'
+if [ "$out" = "$want" ]; then ok "a platform binary's crash is named from libc's line"; else bad "the cmd crash was misreported" "$out"; fi
+
+# Bluetooth's orderly exit when airplane mode turns it off is a death of another process: an error, not ours.
+out=$(named_process_deaths "$here/fixtures/api35-bluetooth-airplane/logcat.txt")
+want=$'other\tcom.android.bluetooth died with no native crash recorded (pid 1009); last test started: none'
+if [ "$out" = "$want" ]; then ok "the Bluetooth stack's exit is kind other"; else bad "the Bluetooth exit was misreported" "$out"; fi
+
+# report_process_deaths: only a process of ours fails the run; each death is still annotated.
+gh_escape() { printf '%s' "$1"; }
+out=$(report_process_deaths "$fixtures/logcat.txt" 24)
+status=$?
+if [ "$status" = "1" ] && grep -qF '::error title=Our process died (API 24)::com.ditchoom.socket.quic.quiche.test crashed with SIGABRT' <<<"$out"; then
+  ok "a crash of our test process fails the run"
+else
+  bad "a crash of our test process did not fail the run (status $status)" "$out"
+fi
+out=$(report_process_deaths "$tmp/killed.txt" 24)
+status=$?
+if [ "$status" = "1" ] && grep -qF 'Our process died' <<<"$out"; then
+  ok "our process dying with no native crash fails the run"
+else
+  bad "our process killed from outside did not fail the run (status $status)" "$out"
+fi
+cat "$cmdfix" "$here/fixtures/api35-bluetooth-airplane/logcat.txt" >"$tmp/platform.txt"
+out=$(report_process_deaths "$tmp/platform.txt" 28)
+status=$?
+if [ "$status" = "0" ] && grep -qF '::error title=Process died (API 28)::cmd crashed with SIGSEGV' <<<"$out" &&
+  grep -qF '::error title=Process died (API 28)::com.android.bluetooth died' <<<"$out"; then
+  ok "platform deaths are annotated and leave the run's verdict to its tests"
+else
+  bad "platform deaths were misreported (status $status)" "$out"
+fi
+cat "$tmp/platform.txt" "$fixtures/logcat.txt" >"$tmp/mixed.txt"
+if report_process_deaths "$tmp/mixed.txt" 28 >/dev/null; then
+  bad "our crash among platform deaths did not fail the run"
+else
+  ok "our crash among platform deaths still fails the run"
+fi
+
 echo "---"
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]

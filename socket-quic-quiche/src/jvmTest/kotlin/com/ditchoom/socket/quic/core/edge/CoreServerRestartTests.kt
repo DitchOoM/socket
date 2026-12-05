@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic.core.edge
 
+import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.QuicOptions
 import kotlin.test.Test
 import kotlin.test.assertTrue
@@ -11,7 +12,12 @@ import kotlin.time.Duration.Companion.seconds
  */
 class CoreServerRestartTests {
     private val options =
-        QuicOptions(alpnProtocols = listOf("test"), verifyPeer = false, idleTimeout = 30.seconds, enablePmtuDiscovery = false)
+        QuicOptions(
+            alpnProtocols = listOf("test"),
+            verifyPeer = false,
+            idleTimeout = IdleTimeout.After(30.seconds),
+            enablePmtuDiscovery = false,
+        )
 
     @Test
     fun aServerStoppedInsideThePairIsStoppedAgainAtItsEndWithoutAReleaseTwice() =
@@ -25,7 +31,7 @@ class CoreServerRestartTests {
         VirtualPair.with(options) { pair ->
             pair.restartServer(options)
             val client = pair.reconnect(options)
-            pair.runUntil { client.connection.state.value is com.ditchoom.socket.quic.QuicConnectionState.Established }
+            pair.runUntil { client.connection.state.value is com.ditchoom.socket.quic.core.edge.ConnectionPhase.Established }
             // The server establishes once the client's last handshake flight arrives.
             pair.runFor(pair.oneWay * 4)
             assertTrue(pair.accept().end() is EdgeEnd.Open)

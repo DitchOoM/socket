@@ -3,10 +3,13 @@ package com.ditchoom.socket.mainthread
 import com.ditchoom.socket.mainthread.QuicFixtures.echoRoundTrip
 import com.ditchoom.socket.mainthread.QuicFixtures.serveEcho
 import com.ditchoom.socket.quic.PeerCertificateSupport
+import com.ditchoom.socket.quic.QuicConnect
+import com.ditchoom.socket.quic.QuicServe
+import com.ditchoom.socket.quic.connectQuic
 import com.ditchoom.socket.quic.peerCertificates
-import com.ditchoom.socket.quic.withQuicConnection
-import com.ditchoom.socket.quic.withQuicServer
+import com.ditchoom.socket.quic.serveQuic
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.test.Test
@@ -15,7 +18,7 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * The WebTransport peer role from the main-like thread: bind a QUIC server that presents a generated
- * certificate, which writes it to PEM files for the TLS stack to read.
+ * certificate, through the PEM files [com.ditchoom.socket.quic.PeerCertificate.withPemFiles] writes for the TLS stack.
  *
  * The certificate is minted on the main-like thread too: [PeerCertificateSupport.Available.mint] moves
  * its key generation (which reads the OS entropy device) to an IO dispatcher itself.
@@ -27,18 +30,27 @@ class PeerCertificateMainThreadSafetyTest {
             val support = assertIs<PeerCertificateSupport.Available>(peerCertificates)
             support.mint().use { certificate ->
                 assertOnMainLike("PeerCertificateSupport.Available.mint")
-                withQuicServer(port = 0, certificate = certificate, quicOptions = QuicFixtures.options) {
-                    assertOnMainLike("withQuicServer(certificate)")
-                    val echo = launch { serveEcho() }
-                    try {
-                        withContext(Dispatchers.IO) {
-                            withQuicConnection("localhost", port, QuicFixtures.options, timeout = 10.seconds) {
-                                echoRoundTrip(checkThread = false)
+                certificate.withPemFiles { tls ->
+                    assertOnMainLike("PeerCertificate.withPemFiles")
+                    val served =
+                        serveQuic(tls, QuicFixtures.options) { listener ->
+                            assertOnMainLike("serveQuic(certificate's PEM files)")
+                            coroutineScope {
+                                val echo = launch { listener.serveEcho() }
+                                try {
+                                    withContext(Dispatchers.IO) {
+                                        val connect =
+                                            connectQuic("localhost", listener.port, QuicFixtures.options, timeout = 10.seconds) {
+                                                it.echoRoundTrip(checkThread = false)
+                                            }
+                                        assertIs<QuicConnect.Connected<Unit>>(connect)
+                                    }
+                                } finally {
+                                    echo.cancel()
+                                }
                             }
                         }
-                    } finally {
-                        echo.cancel()
-                    }
+                    assertIs<QuicServe.Serving<Unit>>(served)
                 }
             }
         }

@@ -5,7 +5,7 @@ package com.ditchoom.socket.quic
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.toHexString
-import kotlinx.coroutines.test.runTest
+import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -25,7 +25,7 @@ class PeerCertificateKnownAnswerTests {
 
     @Test
     fun certificateDer() =
-        runTest {
+        recordedTest {
             val certificate = PeerCertificateSupport.Available(FixedBackend()).mint(PeerCertificateValidity.Maximum, notBefore)
             assertEquals(CERTIFICATE_DER, certificate.der().toHexString())
             assertEquals(notBefore + 14.days, certificate.notAfter)
@@ -34,7 +34,7 @@ class PeerCertificateKnownAnswerTests {
 
     @Test
     fun pemFilesCarryTheCertificateAndPkcs8Key() =
-        runTest {
+        recordedTest {
             val backend = FixedBackend()
             val certificate = PeerCertificateSupport.Available(backend).mint(PeerCertificateValidity.Maximum, notBefore)
             val paths = certificate.withPemFiles { it }
@@ -45,7 +45,7 @@ class PeerCertificateKnownAnswerTests {
 
     @Test
     fun closedCertificateRefusesToPresentItsKey() =
-        runTest {
+        recordedTest {
             val certificate = PeerCertificateSupport.Available(FixedBackend()).mint(PeerCertificateValidity.Maximum, notBefore)
             certificate.close()
             certificate.close()
@@ -58,7 +58,7 @@ class PeerCertificateKnownAnswerTests {
 
     @Test
     fun closeDuringABindWipesOnlyAfterTheBindReturns() =
-        runTest {
+        recordedTest {
             val backend = FixedBackend()
             val certificate = PeerCertificateSupport.Available(backend).mint(PeerCertificateValidity.Maximum, notBefore)
             certificate.withPemFiles { certificate.close() }
@@ -69,7 +69,7 @@ class PeerCertificateKnownAnswerTests {
 
     @Test
     fun malformedBackendKeyMaterialIsTyped() =
-        runTest {
+        recordedTest {
             val failure =
                 assertFailsWith<PeerCertificateException> {
                     PeerCertificateSupport.Available(FixedBackend(publicKeyBytes = 64)).mint(PeerCertificateValidity.Maximum, notBefore)

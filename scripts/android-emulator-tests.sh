@@ -51,8 +51,51 @@ failed_test_names() {
   done
 }
 
-adb root || true
-adb wait-for-device
+mkdir -p emulator-diagnostics
+
+# ADB INSTALL GUARD: A STALLED TEST-APK INSTALL IS RECORDED, THEN RETRIED PUSHED
+# ------------------------------------------------------------------------------
+# The streamed `adb install` AGP's test engine runs has stalled on the API-24 emulator four times
+# since the AGP 9.5.1 bump (runs 42324622569, 42382561575, 42434499783, 42513600114), and the
+# engine cannot be given a deadline or install options (WATCHDOG below). So on CI the SDK's `adb`,
+# which is the binary the engine runs, is replaced by scripts/adb-install-guard.sh. It passes every
+# other command to the real adb, recording each in emulator-diagnostics/adb-journal.txt. It goes in
+# first, so the journal also holds this script's own commands from `adb root` on. An install with no
+# result after ADB_GUARD_STALL_S is recorded to emulator-diagnostics/install-stall-<n>.txt, killed,
+# and retried once with `--no-streaming -r`. A recovered stall is reported as a ::warning:: below and
+# its capture uploaded even on a green run, so every occurrence adds evidence.
+#
+# Only on GitHub Actions: on a workstation this would rewrite the developer's own SDK.
+ADB_GUARD_STALL_S="${ANDROID_ADB_GUARD_STALL_S:-60}"
+ADB_GUARD_RETRY_S="${ANDROID_ADB_GUARD_RETRY_S:-120}"
+if [ "${GITHUB_ACTIONS:-}" = "true" ]; then
+  SDK_ADB="${ANDROID_HOME:?ANDROID_HOME is not set}/platform-tools/adb"
+  if [ ! -e "$SDK_ADB.real" ]; then
+    mv "$SDK_ADB" "$SDK_ADB.real"
+  fi
+  sed -e "s#@REAL_ADB@#$SDK_ADB.real#" \
+    -e "s#@DIAG_DIR@#$PWD/emulator-diagnostics#" \
+    -e "s#@STALL_S@#$ADB_GUARD_STALL_S#" \
+    -e "s#@RETRY_S@#$ADB_GUARD_RETRY_S#" \
+    scripts/adb-install-guard.sh >"$SDK_ADB"
+  chmod +x "$SDK_ADB"
+  echo "adb install guard in place: $SDK_ADB -> $SDK_ADB.real (stall ${ADB_GUARD_STALL_S}s, retry ${ADB_GUARD_RETRY_S}s)"
+fi
+
+# No device command runs until the adbd that `adb root` restarted answers steadily (see the file).
+# shellcheck source=scripts/android-adb-root.sh
+source "$(dirname "${BASH_SOURCE[0]}")/android-adb-root.sh"
+adb_root_settled "$API_LEVEL" 60
+
+# Bluetooth off before the logcat below starts, so no airplane-mode test ends the Bluetooth stack's process
+# (see the file). A Bluetooth left on is an error here, and its process's death is then reported below too.
+# shellcheck source=scripts/android-bluetooth-off.sh
+source "$(dirname "${BASH_SOURCE[0]}")/android-bluetooth-off.sh"
+if BLUETOOTH_OFF=$(bluetooth_off_settled "$API_LEVEL" 30); then
+  echo "$BLUETOOTH_OFF"
+else
+  echo "::error title=Bluetooth not off (API ${API_LEVEL})::$(gh_escape "$BLUETOOTH_OFF")"
+fi
 
 # Logcat is the diagnostics transport on Android. An instrumented test runs in the app process,
 # so its stdout goes to logcat and NEVER reaches the Gradle-side test XML — which is why the
@@ -63,13 +106,40 @@ adb wait-for-device
 # STREAMED to a file, not dumped at the end: :socket-http3 runs early and three more modules'
 # instrumented suites log for minutes after it, so a report sitting in the ring buffer can be
 # evicted before any end-of-run `logcat -d`. A reader started here cannot lose it. The buffer is
-# still grown + cleared as insurance for the streamer's own startup window.
+# still grown + cleared as insurance for the streamer's own startup window. The reader is supervised
+# (scripts/android-logcat-stream.sh): one that ends is started again from the last line written.
 adb logcat -G 64M || true
 adb logcat -c || true
-mkdir -p emulator-diagnostics
 LOGCAT_FILE="emulator-diagnostics/logcat-api${API_LEVEL}.txt"
-adb logcat -v threadtime > "$LOGCAT_FILE" &
+LOGCAT_STREAM_RECORD="emulator-diagnostics/logcat-stream-api${API_LEVEL}.txt"
+: >"$LOGCAT_FILE"
+: >"$LOGCAT_STREAM_RECORD"
+# shellcheck source=scripts/android-logcat-stream.sh
+source "$(dirname "${BASH_SOURCE[0]}")/android-logcat-stream.sh"
+logcat_stream_supervise "$LOGCAT_FILE" "$LOGCAT_STREAM_RECORD" &
 LOGCAT_PID=$!
+
+# THE HEAP THE TESTS GET
+# ----------------------
+# An app's heap is the zygote's, and the API 29 zygote can start before init sets dalvik.vm.heapsize, leaving every
+# app the 16 MB fallback (see scripts/android-zygote-heap.sh). That is checked and repaired here, before any test. The
+# properties and the zygote's reservation are kept for every run, in the job log and beside the logcat; the quiche
+# test process also reports its own heap at start (HeapCheckedTestRunner).
+# shellcheck source=scripts/android-zygote-heap.sh
+source "$(dirname "${BASH_SOURCE[0]}")/android-zygote-heap.sh"
+ensure_zygote_heap "$API_LEVEL"
+HEAP_FILE="emulator-diagnostics/heap-api${API_LEVEL}.txt"
+{
+  if PROPS=$(adb shell getprop 2>&1); then
+    grep -E 'dalvik\.vm\.heap|ro\.config\.low_ram|ro\.product\.ram|qemu\.dalvik' <<<"$PROPS" || echo "(getprop answered with no heap properties)"
+  else
+    echo "(getprop failed: $(head -c 200 <<<"$PROPS" | tr '\n' ' '))"
+  fi
+  echo "zygote heap reservation: $(reservation_text "$(zygote_heap_reservation)")"
+  adb shell head -n 3 /proc/meminfo 2>/dev/null || true
+} > "$HEAP_FILE"
+echo "heap properties (API ${API_LEVEL}):"
+sed 's/^/  /' "$HEAP_FILE"
 
 # NO TEST RUNS ON AN EMULATOR WITHOUT A NETWORK
 # ---------------------------------------------
@@ -117,6 +187,20 @@ if ! await_default_network "$NETWORK_BUDGET_S"; then
 fi
 echo "Emulator (API ${API_LEVEL}) default network: $(adb shell dumpsys connectivity 2>/dev/null | grep -E '^Active default network' || echo 'unknown')"
 
+# Nor on an image with telephony whose modem attached no cellular network (see the file): the standby-link tests
+# pin sockets to it, and without it they can only time out.
+CELLULAR_FILE="emulator-diagnostics/no-cellular-api${API_LEVEL}.txt"
+if [ "$NETWORK_READY" = "1" ]; then
+  # shellcheck source=scripts/android-cellular-attached.sh
+  source "$(dirname "${BASH_SOURCE[0]}")/android-cellular-attached.sh"
+  if CELLULAR=$(cellular_attached_settled "$API_LEVEL" "${EMULATOR_CELLULAR_BUDGET_S:-60}" "$CELLULAR_FILE"); then
+    echo "$CELLULAR"
+  else
+    NETWORK_READY=0
+    echo "::error title=Emulator has no cellular network (API ${API_LEVEL})::$(gh_escape "No test ran. ${CELLULAR}. This is the emulator, not a test result. Capture: ${CELLULAR_FILE}")"
+  fi
+fi
+
 # THE SHARED INPUTS ARE TAKEN HERE, AFTER THE BOOT
 # -------------------------------------------------
 # The natives, the quic-echo jar and the compiled Kotlin come from two jobs that build them once for
@@ -152,7 +236,7 @@ fi
 #     included. The engine gives `adb install` no deadline: AGP 9.5.1 writes the install timeout
 #     as `android-test.install-timeout-ms[<serial>]`, and the engine reads the key without the
 #     serial, so `android.experimental.testOptions.installApkTimeout` has no effect. The ADB
-#     INSTALL GUARD below handles a stalled install first (record, kill, one pushed retry, at most
+#     INSTALL GUARD above handles a stalled install first (record, kill, one pushed retry, at most
 #     ~3 min); this threshold is the backstop for when that did not end it.
 #   * no test has started or finished for TEST_STALL_S. The longest test gives itself 120 s of
 #     echoes; the longest gap between test events on the slowest API 29 runner seen (run
@@ -169,6 +253,8 @@ fi
 # what was hung, and Gradle is stopped. The script then shuts the emulator down as usual and fails.
 # shellcheck source=scripts/android-test-watchdog.sh
 source "$(dirname "${BASH_SOURCE[0]}")/android-test-watchdog.sh"
+# shellcheck source=scripts/android-core-flight.sh
+source "$(dirname "${BASH_SOURCE[0]}")/android-core-flight.sh"
 INSTALL_STALL_S="${ANDROID_INSTALL_STALL_S:-300}"
 TEST_STALL_S="${ANDROID_TEST_STALL_S:-300}"
 # The capture, Gradle's stop and the emulator shutdown after a hang: up to about 2 min.
@@ -207,6 +293,11 @@ running_test() {
   ' "$LOGCAT_FILE" 2>/dev/null || true
 }
 
+# The device directory the running instrumentation writes its additional test output to: `-e additionalTestOutputDir`.
+instrumentation_output_dir() {
+  ps -eo args= | awk '/[a]m instrument/ { for (i = 1; i < NF; i++) if ($i == "additionalTestOutputDir") { print $(i + 1); exit } }'
+}
+
 # One section of the capture: a heading, then the command's output, bounded so a wedged adb cannot
 # hang the capture itself.
 capture_section() {
@@ -234,6 +325,8 @@ capture_hang() {
     echo "running test (from the streamed logcat): $(running_test)"
     echo "instrumentation package: ${pkg:-none running}"
     echo "last streamed logcat line: $(tail -1 "$LOGCAT_FILE" 2>/dev/null)"
+    echo "the stream's reader ended $(logcat_stream_ends "$LOGCAT_STREAM_RECORD") time(s):"
+    cat "$LOGCAT_STREAM_RECORD" 2>/dev/null || true
 
     echo
     echo "--- host: adb, Java and emulator processes ---"
@@ -265,6 +358,13 @@ capture_hang() {
             "rm -f /data/anr/traces.txt; touch /data/anr/traces.txt && chmod 666 /data/anr/traces.txt; kill -3 $pid"
           sleep 3
           capture_section "Java stacks of $pkg" 20 adb shell 'cat "$(ls -t /data/anr/* | head -1)"'
+          # The heap, the thread dump and the files the in-process stall watch wrote, before Gradle is killed and the
+          # test engine no longer pulls the additional test output.
+          # Each adb call in it has its own bound: `timeout` cannot run a shell function.
+          echo
+          echo "--- stalled run's device evidence ---"
+          core_flight_pull_stalled "$pkg" "$pid" "$(instrumentation_output_dir)" "$(running_test)" \
+            "build/outputs/connected_android_test_additional_output/stalled/$pkg"
         fi
       fi
     else
@@ -283,6 +383,7 @@ capture_hang() {
 # Watches Gradle (pid $1) until it exits or is declared hung. On a hang: capture, annotate, stop it.
 watch_test_run() {
   local gradle_pid="$1" install_age install_cmd why events seen=-1 progressed=$SECONDS
+  local device_seen="" device_last verdict
   while kill -0 "$gradle_pid" 2>/dev/null; do
     why=""
     install_age=""
@@ -292,11 +393,26 @@ watch_test_run() {
     if [ "$events" != "$seen" ] || [ -n "${install_age:-}" ]; then
       seen=$events
       progressed=$SECONDS
+      # The stream carries the progress again, so its last event is the baseline once more.
+      device_seen=""
     fi
     if [ -n "${install_age:-}" ] && [ "$install_age" -ge "$INSTALL_STALL_S" ]; then
       why="an APK install has not finished after ${install_age}s: ${install_cmd##* }"
     else
       why=$(test_run_hang "$SECONDS" $((SECONDS - progressed)) "$TEST_STALL_S" "$TEST_BUDGET_S" "$(running_test)")
+    fi
+    # A stall in the stream is a stall only if the device's own logcat agrees.
+    if [[ "$why" == "no test started or finished"* ]]; then
+      IFS=$'\t' read -r verdict device_last < <(device_stall_check "$LOGCAT_FILE" "$device_seen") || true
+      if [ "$verdict" = "progress" ]; then
+        echo "::warning title=Streamed logcat is behind the device (API ${API_LEVEL})::$(gh_escape "No test event reached the streamed logcat for $((SECONDS - progressed))s, but the device's own logcat has one: ${device_last}
+The stream's reader ended $(logcat_stream_ends "$LOGCAT_STREAM_RECORD") time(s) (${LOGCAT_STREAM_RECORD}). The run goes on.")"
+        device_seen=$device_last
+        progressed=$SECONDS
+        why=""
+      else
+        why="${why}; ${verdict}. The stream's reader ended $(logcat_stream_ends "$LOGCAT_STREAM_RECORD") time(s)"
+      fi
     fi
     if [ -n "$why" ]; then
       TEST_RUN_HUNG=1
@@ -371,34 +487,6 @@ capture_no_tests_ran() {
   } >"$NO_TESTS_FILE" 2>&1
 }
 
-# ADB INSTALL GUARD: A STALLED TEST-APK INSTALL IS RECORDED, THEN RETRIED PUSHED
-# ------------------------------------------------------------------------------
-# The streamed `adb install` AGP's test engine runs has stalled on the API-24 emulator four times
-# since the AGP 9.5.1 bump (runs 42324622569, 42382561575, 42434499783, 42513600114), and the
-# engine cannot be given a deadline or install options (WATCHDOG above). So on CI the SDK's `adb`,
-# which is the binary the engine runs, is replaced by scripts/adb-install-guard.sh. It passes every
-# other command to the real adb, recording each in $ADB_JOURNAL. An install with no result after ADB_GUARD_STALL_S is
-# recorded to emulator-diagnostics/install-stall-<n>.txt, killed, and retried once with
-# `--no-streaming -r`. A recovered stall is reported as a ::warning:: below and its capture uploaded
-# even on a green run, so every occurrence adds evidence.
-#
-# Only on GitHub Actions: on a workstation this would rewrite the developer's own SDK.
-ADB_GUARD_STALL_S="${ANDROID_ADB_GUARD_STALL_S:-60}"
-ADB_GUARD_RETRY_S="${ANDROID_ADB_GUARD_RETRY_S:-120}"
-if [ "${GITHUB_ACTIONS:-}" = "true" ]; then
-  SDK_ADB="${ANDROID_HOME:?ANDROID_HOME is not set}/platform-tools/adb"
-  if [ ! -e "$SDK_ADB.real" ]; then
-    mv "$SDK_ADB" "$SDK_ADB.real"
-  fi
-  sed -e "s#@REAL_ADB@#$SDK_ADB.real#" \
-    -e "s#@DIAG_DIR@#$PWD/emulator-diagnostics#" \
-    -e "s#@STALL_S@#$ADB_GUARD_STALL_S#" \
-    -e "s#@RETRY_S@#$ADB_GUARD_RETRY_S#" \
-    scripts/adb-install-guard.sh >"$SDK_ADB"
-  chmod +x "$SDK_ADB"
-  echo "adb install guard in place: $SDK_ADB -> $SDK_ADB.real (stall ${ADB_GUARD_STALL_S}s, retry ${ADB_GUARD_RETRY_S}s)"
-fi
-
 # There is no `adb reverse tcp:<quic port>` here: QUIC is UDP and adb reverse only handles TCP.
 # This lane runs on an EMULATOR, which is the one device kind with a built-in `10.0.2.2` alias for
 # the host's loopback, so it can address the docker-published quic-echo container directly. That
@@ -439,6 +527,13 @@ if [ "$NETWORK_READY" = "1" ]; then
   if [ -n "${SOCKET_REQUIRE_ALL_TESTS:-}" ]; then
     REQUIRE_ALL_ARG="-Pandroid.testInstrumentationRunnerArguments.SOCKET_REQUIRE_ALL_TESTS=${SOCKET_REQUIRE_ALL_TESTS}"
   fi
+  # The time scale the workflow sets crosses the same way: testkit's `testTimeScale()` reads the instrumentation
+  # argument of the variable's name first (the androidMain actual of `testkitEnv`), so a loaded emulator gets the
+  # scaled deadlines the host's lanes get. Unset, the suites run unscaled, as on a workstation.
+  TIME_SCALE_ARG=""
+  if [ -n "${QUIC_TEST_TIME_SCALE:-}" ]; then
+    TIME_SCALE_ARG="-Pandroid.testInstrumentationRunnerArguments.QUIC_TEST_TIME_SCALE=${QUIC_TEST_TIME_SCALE}"
+  fi
 
   # Keep going past a test failure so the logcat dump below still happens: the emulator is torn down
   # at the end of this script, so a later workflow step cannot reach it. The test outcome is
@@ -452,7 +547,7 @@ if [ "$NETWORK_READY" = "1" ]; then
     -Pandroid.testInstrumentationRunnerArguments.deviceKind=emulator \
     -Pandroid.testInstrumentationRunnerArguments.netCtrlHost=127.0.0.1 \
     -Pandroid.testInstrumentationRunnerArguments.netCtrlPort="$NET_CTRL_PORT" \
-    ${REQUIRE_ALL_ARG} > >(tee "$GRADLE_OUT_FILE") 2>&1 &
+    ${REQUIRE_ALL_ARG} ${TIME_SCALE_ARG} > >(tee "$GRADLE_OUT_FILE") 2>&1 &
   GRADLE_PID=$!
   watch_test_run "$GRADLE_PID"
   wait "$GRADLE_PID"
@@ -485,7 +580,7 @@ if [ "$NETWORK_READY" = "1" ]; then
         RAN_NONE*) RAN_NOTHING="${RAN_NOTHING}${module} (tests=${outcome#RAN_NONE })"$'\n' ;;
       esac
     done < <(git ls-files -- 'src/androidInstrumentedTest/*' '*/src/androidInstrumentedTest/*' |
-      sed -E 's#src/androidInstrumentedTest/.*##; s#/$##; s#^$#.#' | sort -u)
+      modules_with_instrumented_tests)
     # A module that was never started, or started and reported nothing, fails the lane even when
     # Gradle exited 0.
     if [ -n "$RAN_NOTHING" ] || [ -n "$NOT_STARTED" ]; then
@@ -536,6 +631,14 @@ if lost_link=$(engine_lost_adb_link emulator-diagnostics/adb-journal.txt); then
 ${lost_link}
 Capture taken at that moment (server and emulator process state, device state, adb transport trace): emulator-diagnostics/adb-link-loss-*.txt (artifact android-test-reports-${API_LEVEL})")"
 fi
+# The link broke while a module's tests ran: the run's "failed to complete" and the app's "Process
+# crashed" that follow are the engine uninstalling the APK after it lost the output stream.
+if lost_run=$(instrumentation_lost_adb_link emulator-diagnostics/adb-journal.txt); then
+  echo "::error title=adb link broke during the instrumented run (API ${API_LEVEL})::$(gh_escape "The adb link to the emulator broke while tests ran, ending the instrumentation's output stream with status 255:
+${lost_run}
+The engine then reported the run incomplete and uninstalled the test APK, which killed the test process: the incomplete run and the app crash are consequences of the lost link. A test that failed just before it is a failure of its own.
+Capture taken at that moment (adb server, emulator and adbd processes, guest and host CPU pressure, adbd threads): emulator-diagnostics/adb-link-loss-*.txt (artifact android-test-reports-${API_LEVEL})")"
+fi
 
 # Every install the guard recorded, recovered or not.
 for stall in emulator-diagnostics/install-stall-*.txt; do
@@ -560,20 +663,26 @@ fi
 kill "$LOGCAT_PID" 2>/dev/null || true
 wait "$LOGCAT_PID" 2>/dev/null || true
 
-# What a failed core test logged under the core-flight tag becomes one .trace file per connection.
+# What failed core tests wrote into the pulled additional test output under core-flight/: a .trace file per connection,
+# the coroutine evidence, and the first failed tests' heap dumps, whose suspended coroutines are listed before the dumps
+# are gzipped for the upload.
 if [ "$TEST_EXIT" != "0" ]; then
+  # shellcheck source=scripts/android-core-flight.sh
   source "$(dirname "${BASH_SOURCE[0]}")/android-core-flight.sh"
-  core_flight_extract "$LOGCAT_FILE" "core-flight" || true
+  # The plugin's pull can have been cut short by the lane's own stop; the device still has the whole directory.
+  core_flight_repull_device build/outputs/connected_android_test_additional_output/repulled || true
+  core_flight_gather . core-flight || true
+  core_flight_analyze_heaps . core-flight "$API_LEVEL" || true
+  core_flight_compress_heaps core-flight || true
 fi
 
-# A test process that died is named from the logcat: its package, signal, thread, abort message and
-# the test it had started last.
+# A process that died is named from the logcat: its package, signal, thread, abort message and the test
+# it had started last. One of ours dying fails the run even when every test reported a pass.
 # shellcheck source=scripts/android-process-death.sh
 source "$(dirname "${BASH_SOURCE[0]}")/android-process-death.sh"
-while IFS= read -r death; do
-  echo "::error title=Test process died (API ${API_LEVEL})::$(gh_escape "${death}
-Logcat: ${LOGCAT_FILE} (artifact android-test-reports-${API_LEVEL})")"
-done < <(named_process_deaths "$LOGCAT_FILE")
+if ! report_process_deaths "$LOGCAT_FILE" "$API_LEVEL" && [ "$TEST_EXIT" = "0" ]; then
+  TEST_EXIT=1
+fi
 
 # Prove the transport on EVERY run, including green ones. The report is only READ on failure and
 # the artifact is only uploaded on failure, so a streamer that silently captured nothing would go
@@ -589,9 +698,14 @@ LOGCAT_LINES=0
 if [ -s "$LOGCAT_FILE" ]; then
   LOGCAT_LINES=$(wc -l <"$LOGCAT_FILE" | tr -d ' ')
 fi
-echo "logcat capture (API ${API_LEVEL}): ${LOGCAT_LINES} lines -> ${LOGCAT_FILE}"
+LOGCAT_STREAM_ENDS=$(logcat_stream_ends "$LOGCAT_STREAM_RECORD")
+echo "logcat capture (API ${API_LEVEL}): ${LOGCAT_LINES} lines -> ${LOGCAT_FILE}; the reader ended and was restarted ${LOGCAT_STREAM_ENDS} time(s)"
 if [ "$LOGCAT_LINES" = "0" ]; then
   echo "::warning::logcat capture is EMPTY — the Android H3Loopback failure-diagnostics transport is broken"
+fi
+if [ "$LOGCAT_STREAM_ENDS" != "0" ]; then
+  echo "::warning title=Logcat reader restarted (API ${API_LEVEL})::$(gh_escape "The streamed logcat's reader ended ${LOGCAT_STREAM_ENDS} time(s) and was resumed from its last line each time:
+$(head -c 1500 "$LOGCAT_STREAM_RECORD")")"
 fi
 
 # Per-connection CPU of the core's concurrent echo test (CoreServerEchoTests prints it on pass and fail), inline so

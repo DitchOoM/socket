@@ -57,8 +57,8 @@ class AppleHttp3LoopbackTest : Http3LoopbackTestSuite() {
      *
      *  1. **Is there an engine?** [serverCertificateConstraintSupport] is the platform's own sealed
      *     answer, and [ServerCertificateConstraintSupport.NoQuicEngine] is documented to mean
-     *     exactly "no QUIC engine on this platform — `connect()`/`bind()` throw from
-     *     `UnsupportedQuicEngine` before any certificate exists". Reused rather than adding a
+     *     exactly "no QUIC engine on this platform: no connect or serve can run, so no
+     *     certificate is ever read". Reused rather than adding a
      *     parallel capability query, so one value decides this and the two cannot disagree.
      *  2. **Are the fixtures there?** Only meaningful once there is an engine to use them.
      *
@@ -72,9 +72,8 @@ class AppleHttp3LoopbackTest : Http3LoopbackTestSuite() {
             return recordSkip(
                 AppleHttp3LoopbackTest::class,
                 SkipReason.TransportUnavailable(
-                    "${kotlin.native.Platform.osFamily} has no quiche target (Rust Tier-3 — #376), so the " +
-                        "default engine is UnsupportedQuicEngine and every connect()/bind() throws before a " +
-                        "certificate is ever read",
+                    "${kotlin.native.Platform.osFamily} has no quiche target (Rust Tier-3 — #376), so no " +
+                        "connect or serve can run and no certificate is ever read",
                 ),
                 SkipGate.HostCannotProvideIt(capability = "a QUIC engine"),
             )

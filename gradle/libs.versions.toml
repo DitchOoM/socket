@@ -154,6 +154,10 @@ jazzer = "0.30.0"
 # against an Android-release mapping.txt). Isolated in that module's classpath, NOT the Gradle
 # plugin/buildSrc classpath (would collide with AGP's bundled R8). 9.1.x matches AGP 9.x.
 r8 = "9.1.31"
+# Shark (LeakCanary's heap reader) and dexlib2 — the :hprof-suspended CI tool alone, which reads a failed Android test's
+# heap dump for its suspended coroutines and the test APK's dex for their debug metadata. Never a published module's dependency.
+shark = "2.14"
+dexlib2 = "3.0.9"
 
 [libraries]
 buffer = { module = "com.ditchoom:buffer", version.ref = "buffer" }
@@ -172,6 +176,8 @@ androidx-startup-runtime = { module = "androidx.startup:startup-runtime", versio
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 jazzer = { module = "com.code-intelligence:jazzer", version.ref = "jazzer" }
 r8 = { module = "com.android.tools:r8", version.ref = "r8" }
+shark-graph = { module = "com.squareup.leakcanary:shark-graph", version.ref = "shark" }
+dexlib2 = { module = "com.android.tools.smali:smali-dexlib2", version.ref = "dexlib2" }
 
 [plugins]
 kotlin-multiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }

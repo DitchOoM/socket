@@ -18,7 +18,7 @@ internal sealed interface ImmediateSend {
         val error: DatagramSendError,
     ) : ImmediateSend
 
-    /** The send has to wait for room, or this channel has no attempt that does not suspend: send it through [UdpChannel.send]. */
+    /** The send has to wait for room, or this channel has no attempt that does not suspend: send it through the awaiting send. */
     data object MustWait : ImmediateSend
 }
 

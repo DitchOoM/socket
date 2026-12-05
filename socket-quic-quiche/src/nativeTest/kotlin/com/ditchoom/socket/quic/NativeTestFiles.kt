@@ -31,7 +31,10 @@ internal object NativeTestFiles {
         }
 
     /** Every regular file directly in [dir], by name, with its text. */
-    fun filesIn(dir: String): Map<String, String> {
+    fun filesIn(dir: String): Map<String, String> = namesIn(dir).associateWith { readText("$dir/$it") }
+
+    /** The regular files' names in [dir], without opening any: other processes' files may come and go meanwhile. */
+    fun namesIn(dir: String): List<String> {
         val stream = opendir(dir) ?: throw AssertionError("cannot open directory $dir")
         val names = mutableListOf<String>()
         try {
@@ -42,10 +45,11 @@ internal object NativeTestFiles {
         } finally {
             closedir(stream)
         }
-        return names.associateWith { readText("$dir/$it") }
+        return names
     }
 
-    private fun readText(path: String): String =
+    /** The text of the file at [path]. */
+    fun readText(path: String): String =
         memScoped {
             val file = fopen(path, "r") ?: throw AssertionError("cannot open $path")
             try {

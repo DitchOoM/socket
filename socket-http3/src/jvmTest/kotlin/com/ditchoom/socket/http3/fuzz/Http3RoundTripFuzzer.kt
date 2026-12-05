@@ -1,12 +1,12 @@
 package com.ditchoom.socket.http3.fuzz
 
-import com.ditchoom.socket.http3.Http3FuzzGenerators
-import kotlinx.coroutines.runBlocking
+import com.ditchoom.socket.http3.codec.Http3FuzzGenerators
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 
 /**
  * Coverage-guided **Jazzer** fuzz target for the *round-trip* invariant — the encoder-side twin of
  * [Http3CodecFuzzer] (which fuzzes the decoder). The driver's `byte[]` is wrapped in a [ByteEntropy] and
- * fed to the shared [Http3FuzzGenerators], which build a structurally **valid** [com.ditchoom.socket.http3.Http3Frame]
+ * fed to the shared [Http3FuzzGenerators], which build a structurally **valid** [com.ditchoom.socket.http3.codec.Http3Frame]
  * or QPACK header list. Each is run through `encode → decode`; the assert oracles inside the generators
  * require the result to come back EQUAL.
  *
@@ -28,6 +28,6 @@ object Http3RoundTripFuzzer {
         if (len == 0) return
         // The whole dispatch + oracle lives in the shared, every-platform Http3FuzzGenerators.replay, so a
         // crash repro recorded here re-runs byte-identically in Http3RoundTripCorpusReplayTests on jvm/js/native.
-        runBlocking { Http3FuzzGenerators.replay(data.copyOf(len)) }
+        recordedBlocking { Http3FuzzGenerators.replay(data.copyOf(len)) }
     }
 }

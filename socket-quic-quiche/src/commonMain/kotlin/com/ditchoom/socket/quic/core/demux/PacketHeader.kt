@@ -12,7 +12,10 @@ internal enum class Wire {
     /** A version 1 Initial. */
     InitialV1,
 
-    /** A version 1 long header that is not an Initial. */
+    /** A version 1 0-RTT packet. */
+    ZeroRttV1,
+
+    /** A version 1 Handshake or Retry packet. */
     OtherV1,
 
     /** A long header naming a version this endpoint does not speak, and so owed a Version Negotiation. */
@@ -72,7 +75,11 @@ internal class PacketHeader {
             dcidLength > CidRead.MAX_CID_LENGTH -> Wire.Unroutable
             else -> {
                 cid.read(datagram, dcidOffset, dcidLength)
-                if ((first ushr TYPE_SHIFT) and TYPE_MASK == INITIAL_TYPE) Wire.InitialV1 else Wire.OtherV1
+                when ((first ushr TYPE_SHIFT) and TYPE_MASK) {
+                    INITIAL_TYPE -> Wire.InitialV1
+                    ZERO_RTT_TYPE -> Wire.ZeroRttV1
+                    else -> Wire.OtherV1
+                }
             }
         }
     }
@@ -85,6 +92,7 @@ internal class PacketHeader {
         const val TYPE_SHIFT = 4
         const val TYPE_MASK = 3
         const val INITIAL_TYPE = 0
+        const val ZERO_RTT_TYPE = 1
         const val QUIC_V1 = 1L
     }
 }

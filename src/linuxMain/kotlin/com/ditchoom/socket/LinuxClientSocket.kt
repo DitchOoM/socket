@@ -3,6 +3,7 @@ package com.ditchoom.socket
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.UnsafeMemory
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.flow.BytesWritten
 import com.ditchoom.buffer.flow.ReadPolicy
@@ -528,19 +529,17 @@ class LinuxClientSocket(
 
         // Fallback: neither native nor managed access (e.g. a sliced/composite ReadBuffer).
         // Stage into a deterministic native scratch buffer so sslWrite/io_uring
-        // get a pointer without going through a Kotlin-heap ByteArray. Scratch
-        // is freed unconditionally; source position is advanced by the actual
-        // bytes-sent count via handleWriteResult, not by the amount we staged.
+        // get a pointer without going through a Kotlin-heap ByteArray. The source is
+        // read by index and never moved while staging, so a reader of it on another
+        // thread never sees a staged-but-unsent position; its position is advanced
+        // once, by the bytes actually sent, in handleWriteResult. Scratch is freed
+        // unconditionally.
         val scratch = BufferFactory.deterministic().allocate(remaining)
         try {
             val sourcePos = buffer.position()
-            scratch.write(buffer) // consumes `remaining` bytes from source
-            buffer.position(sourcePos) // handleWriteResult will re-advance
-            scratch.resetForRead()
-            val ptr =
-                scratch.nativeMemoryAccess!!
-                    .nativeAddress
-                    .toCPointer<ByteVar>()!!
+            val address = scratch.nativeMemoryAccess!!.nativeAddress.toLong()
+            for (i in 0 until remaining) UnsafeMemory.putByte(address + i, buffer[sourcePos + i])
+            val ptr = address.toCPointer<ByteVar>()!!
             val bytesSent =
                 if (ssl != null) {
                     sslWrite(fd, ptr, remaining, deadline).toLong()

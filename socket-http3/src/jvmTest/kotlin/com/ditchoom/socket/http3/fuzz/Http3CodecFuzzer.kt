@@ -1,7 +1,6 @@
 package com.ditchoom.socket.http3.fuzz
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
@@ -12,13 +11,16 @@ import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
-import com.ditchoom.buffer.stream.StreamProcessor
-import com.ditchoom.socket.http3.Http3StreamException
 import com.ditchoom.socket.http3.Http3StreamReader
-import com.ditchoom.socket.http3.QpackDecoder
 import com.ditchoom.socket.http3.QpackInstructionReader
-import com.ditchoom.socket.quic.QuicStreamId
-import kotlinx.coroutines.runBlocking
+import com.ditchoom.socket.http3.codec.Http3StreamException
+import com.ditchoom.socket.http3.codec.Http3StreamId
+import com.ditchoom.socket.http3.codec.QpackDecoder
+import com.ditchoom.socket.http3.codec.RecordingQpackDecoderStream
+import com.ditchoom.socket.http3.decoderInstructionsOver
+import com.ditchoom.socket.http3.encoderInstructionsOver
+import com.ditchoom.socket.http3.frameReaderOver
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -108,24 +110,23 @@ object Http3CodecFuzzer {
                 writeBytes(data, 0, len)
                 resetForRead()
             }
-        runBlocking {
+        recordedBlocking {
             tolerate {
-                val reader = Http3StreamReader(OneShotByteStream(fresh(source)), StreamProcessor.create(pool(), ByteOrder.BIG_ENDIAN))
+                val reader = frameReaderOver(OneShotByteStream(fresh(source)))
                 while (reader.nextFrame() != null) Unit
             }
             tolerate {
                 QpackDecoder(
                     maxCapacity = 0,
-                    com.ditchoom.socket.http3
-                        .RecordingQpackDecoderStream(),
-                ).decodeSection(fresh(source), streamId = QuicStreamId(0L), scratchPool = null)
+                    RecordingQpackDecoderStream(),
+                ).decodeSection(fresh(source), streamId = Http3StreamId(0L), scratchPool = null)
             }
             tolerate {
-                val reader = QpackInstructionReader.encoder(OneShotByteStream(fresh(source)), pool())
+                val reader = encoderInstructionsOver(OneShotByteStream(fresh(source)), pool())
                 while (reader.next() != null) Unit
             }
             tolerate {
-                val reader = QpackInstructionReader.decoder(OneShotByteStream(fresh(source)), pool())
+                val reader = decoderInstructionsOver(OneShotByteStream(fresh(source)))
                 while (reader.next() != null) Unit
             }
         }

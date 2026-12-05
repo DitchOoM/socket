@@ -186,7 +186,7 @@ internal class IoUringUdpServerChannel(
      * Send [len] bytes from [buffer] to [peerAddr].
      *
      * Thread-safe — allocates a per-call msghdr so concurrent sends from
-     * different [QuicheDriver]s don't interfere.
+     * different connections don't interfere.
      */
     suspend fun sendTo(
         buffer: PlatformBuffer,

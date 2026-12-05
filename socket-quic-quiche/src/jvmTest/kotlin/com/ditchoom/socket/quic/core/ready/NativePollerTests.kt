@@ -81,7 +81,7 @@ class NativePollerTests {
         poller.interest(9, WriteInterest.Wanted)
         val records = native(NativeIo.SEND_RECORD * 1)
         val send = SendBatch(native(1500), BatchLimits(1, 1500))
-        send.commit(100, SendTarget.ConnectedPeer)
+        send.commit(100, 0L, SendTarget.ConnectedPeer)
         NativeIo(shim, client, listOf(records), native(NativeIo.RECV_RECORD * NativeIo.MAX_RECEIVE)).send(send)
         val ready = ReadyTokens(8)
         val seen = HashSet<Int>()

@@ -25,21 +25,21 @@ sealed interface PeerCertificateFailure {
     val description: String
 
     /** The platform could not generate a P-256 key pair. [detail] is the platform's own diagnostic. */
-    class KeyGenerationFailed(
+    data class KeyGenerationFailed(
         val detail: String,
     ) : PeerCertificateFailure {
         override val description get() = "ECDSA P-256 key generation failed: $detail"
     }
 
     /** The platform could not sign the certificate. [detail] is the platform's own diagnostic. */
-    class SigningFailed(
+    data class SigningFailed(
         val detail: String,
     ) : PeerCertificateFailure {
         override val description get() = "ECDSA P-256 signing failed: $detail"
     }
 
     /** The backend wrote [part] in the wrong shape ([actualBytes] bytes; see [KeyMaterialPart.expected]). */
-    class MalformedKeyMaterial(
+    data class MalformedKeyMaterial(
         val part: KeyMaterialPart,
         val actualBytes: Int,
     ) : PeerCertificateFailure {
@@ -47,7 +47,7 @@ sealed interface PeerCertificateFailure {
     }
 
     /** [instant] lies outside the years X.509 can encode (1950 to 9999). */
-    class TimeNotEncodable(
+    data class TimeNotEncodable(
         val instant: Instant,
     ) : PeerCertificateFailure {
         override val description get() = "$instant cannot be encoded as an X.509 time (years 1950..9999)"
@@ -59,7 +59,7 @@ sealed interface PeerCertificateFailure {
     }
 
     /** The PEM files for the TLS stack could not be written. [detail] is the platform's own diagnostic. */
-    class PemFilesFailed(
+    data class PemFilesFailed(
         val detail: String,
     ) : PeerCertificateFailure {
         override val description get() = "Writing the certificate and key PEM files failed: $detail"

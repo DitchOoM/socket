@@ -9,8 +9,9 @@ import javax.crypto.spec.SecretKeySpec
 
 /**
  * RFC 9001 packet protection, written against the RFC with javax.crypto and nothing of quiche's: enough
- * to open the QUIC v1 packets a replay trace recorded, given the secrets an NSS key log holds. It is
- * the offline reader a walk's `traces/` + key logs are for, kept to what a test needs.
+ * to open the QUIC v1 packets a replay trace recorded, given the secrets an NSS key log holds, and to seal
+ * the packets a test writes as a peer. It is the offline reader a walk's `traces/` + key logs are for, kept
+ * to what a test needs.
  */
 internal object QuicPacketOpener {
     /** The TLS 1.3 cipher suites QUIC v1 uses (RFC 9001 §5.3). */
@@ -157,25 +158,79 @@ internal object QuicPacketOpener {
             nonce[nonce.size - 1 - i] = (nonce[nonce.size - 1 - i].toInt() xor (packetNumber ushr (8 * i)).toInt()).toByte()
         }
         val sealed = datagram.copyOfRange(pnOffset + pnLength, packet.end)
-        return Opened(packetNumber, aeadOpen(keys, nonce, aad, sealed))
+        return Opened(packetNumber, aead(keys, Cipher.DECRYPT_MODE, nonce, aad, sealed))
+    }
+
+    /** A sealed Initial packet from [scid] to [dcid], with no token, carrying [payload] as packet number [packetNumber] (RFC 9000 §17.2.2). */
+    fun sealInitial(
+        dcid: ByteArray,
+        scid: ByteArray,
+        packetNumber: Long,
+        payload: ByteArray,
+        keys: PacketKeys,
+    ): ByteArray {
+        val length = SEALED_PN_LENGTH + payload.size + AEAD_TAG_LENGTH
+        val header =
+            byteArrayOf((0xC0 or (SEALED_PN_LENGTH - 1)).toByte(), 0, 0, 0, 1, dcid.size.toByte()) + dcid +
+                byteArrayOf(scid.size.toByte()) + scid + byteArrayOf(0, (0x40 or (length shr 8)).toByte(), length.toByte())
+        return seal(header, packetNumber, payload, keys, 0x0f)
+    }
+
+    /** A sealed Handshake packet from [scid] to [dcid] carrying [payload] as packet number [packetNumber] (RFC 9000 §17.2.4). */
+    fun sealHandshake(
+        dcid: ByteArray,
+        scid: ByteArray,
+        packetNumber: Long,
+        payload: ByteArray,
+        keys: PacketKeys,
+    ): ByteArray {
+        val length = SEALED_PN_LENGTH + payload.size + AEAD_TAG_LENGTH
+        val header =
+            byteArrayOf((0xE0 or (SEALED_PN_LENGTH - 1)).toByte(), 0, 0, 0, 1, dcid.size.toByte()) + dcid +
+                byteArrayOf(scid.size.toByte()) + scid + byteArrayOf((0x40 or (length shr 8)).toByte(), length.toByte())
+        return seal(header, packetNumber, payload, keys, 0x0f)
+    }
+
+    /** A sealed 1-RTT packet to [dcid], key phase 0, carrying [payload] as packet number [packetNumber] (RFC 9000 §17.3.1). */
+    fun sealOneRtt(
+        dcid: ByteArray,
+        packetNumber: Long,
+        payload: ByteArray,
+        keys: PacketKeys,
+    ): ByteArray = seal(byteArrayOf((0x40 or (SEALED_PN_LENGTH - 1)).toByte()) + dcid, packetNumber, payload, keys, 0x1f)
+
+    /** [header] then a [SEALED_PN_LENGTH]-byte packet number, the AEAD over [payload], and header protection (RFC 9001 §5.3–5.4). */
+    private fun seal(
+        header: ByteArray,
+        packetNumber: Long,
+        payload: ByteArray,
+        keys: PacketKeys,
+        firstByteMask: Int,
+    ): ByteArray {
+        val pnOffset = header.size
+        val aad = header + ByteArray(SEALED_PN_LENGTH) { (packetNumber ushr (8 * (SEALED_PN_LENGTH - 1 - it))).toByte() }
+        val nonce = keys.iv.copyOf()
+        for (i in 0 until 8) {
+            nonce[nonce.size - 1 - i] = (nonce[nonce.size - 1 - i].toInt() xor (packetNumber ushr (8 * i)).toInt()).toByte()
+        }
+        val packet = aad + aead(keys, Cipher.ENCRYPT_MODE, nonce, aad, payload)
+        val mask = headerProtectionMask(keys, packet.copyOfRange(pnOffset + 4, pnOffset + 20))
+        packet[0] = (packet[0].toInt() xor (mask[0].toInt() and firstByteMask)).toByte()
+        for (i in 0 until SEALED_PN_LENGTH) packet[pnOffset + i] = (packet[pnOffset + i].toInt() xor mask[1 + i].toInt()).toByte()
+        return packet
     }
 
     /** The data of the CRYPTO frames at the front of an Initial or Handshake payload, in offset order. */
-    fun cryptoData(payload: ByteArray): ByteArray {
+    fun cryptoData(payload: ByteArray): ByteArray = cryptoChunks(payload).values.fold(ByteArray(0)) { acc, chunk -> acc + chunk }
+
+    /** The CRYPTO frames at the front of an Initial or Handshake payload, by their offset in the crypto stream. */
+    fun cryptoChunks(payload: ByteArray): Map<Long, ByteArray> {
         val chunks = sortedMapOf<Long, ByteArray>()
         var p = 0
         while (p < payload.size) {
             when (val type = payload[p].toInt() and 0xff) {
                 0x00, 0x01 -> p += 1 // PADDING, PING
-                0x02, 0x03 -> { // ACK: largest, delay, range count, first range, ranges, [ECN counts]
-                    p += 1
-                    repeat(2) { p += varint(payload, p).second }
-                    val (ranges, n) = varint(payload, p)
-                    p += n
-                    p += varint(payload, p).second
-                    repeat(ranges.toInt() * 2) { p += varint(payload, p).second }
-                    if (type == 0x03) repeat(3) { p += varint(payload, p).second }
-                }
+                0x02, 0x03 -> p = skipAck(payload, p, type)
                 0x06 -> { // CRYPTO: offset, length, data
                     p += 1
                     val (offset, a) = varint(payload, p)
@@ -188,8 +243,117 @@ internal object QuicPacketOpener {
                 else -> break
             }
         }
-        return chunks.values.fold(ByteArray(0)) { acc, chunk -> acc + chunk }
+        return chunks
     }
+
+    /**
+     * The `stateless_reset_token` transport parameter (RFC 9000 §18.2, id 0x02) in the server's EncryptedExtensions at the
+     * start of [handshake], the server's Handshake-space crypto stream; null when the server sent none.
+     */
+    fun statelessResetTokenParameter(handshake: ByteArray): ByteArray? {
+        check(handshake[0].toInt() == ENCRYPTED_EXTENSIONS) { "not EncryptedExtensions: handshake type ${handshake[0]}" }
+        var p = 4 + 2 // handshake type and 24-bit length, then the extensions' 16-bit length
+        while (p + 4 <= handshake.size) {
+            val type = u16(handshake, p)
+            val length = u16(handshake, p + 2)
+            p += 4
+            if (type == QUIC_TRANSPORT_PARAMETERS) {
+                var q = p
+                while (q < p + length) {
+                    val (id, a) = varint(handshake, q)
+                    q += a
+                    val (size, b) = varint(handshake, q)
+                    q += b
+                    if (id == STATELESS_RESET_TOKEN_PARAMETER) return handshake.copyOfRange(q, q + size.toInt())
+                    q += size.toInt()
+                }
+                return null
+            }
+            p += length
+        }
+        return null
+    }
+
+    /**
+     * The stateless reset tokens of the NEW_CONNECTION_ID frames (RFC 9000 §19.15) in a 1-RTT [payload]. Walks every
+     * frame RFC 9000 §19 and RFC 9221 define, and fails on any other, so a token is never missed for a frame skipped.
+     */
+    fun newConnectionIdTokens(payload: ByteArray): List<ByteArray> {
+        val tokens = mutableListOf<ByteArray>()
+        var p = 0
+
+        fun skipVarints(count: Int) = repeat(count) { p += varint(payload, p).second }
+
+        fun skipLengthPrefixed() {
+            val (length, n) = varint(payload, p)
+            p += n + length.toInt()
+        }
+        while (p < payload.size) {
+            val type = payload[p].toInt() and 0xff
+            if (type == 0x02 || type == 0x03) {
+                p = skipAck(payload, p, type)
+                continue
+            }
+            p += 1
+            when (type) {
+                0x00, 0x01, 0x1e -> Unit // PADDING, PING, HANDSHAKE_DONE
+                0x04 -> skipVarints(3) // RESET_STREAM
+                0x05 -> skipVarints(2) // STOP_SENDING
+                0x06 -> { // CRYPTO
+                    skipVarints(1)
+                    skipLengthPrefixed()
+                }
+                0x07 -> skipLengthPrefixed() // NEW_TOKEN
+                in 0x08..0x0f -> { // STREAM: id, then an offset and a length when its bits say so, else to the end
+                    skipVarints(1)
+                    if (type and 0x04 != 0) skipVarints(1)
+                    if (type and 0x02 != 0) skipLengthPrefixed() else p = payload.size
+                }
+                0x10, 0x12, 0x13, 0x14, 0x16, 0x17, 0x19 -> skipVarints(1)
+                0x11, 0x15 -> skipVarints(2)
+                0x18 -> { // NEW_CONNECTION_ID: sequence, retire prior to, a length byte, the id, then the 16-byte token
+                    skipVarints(2)
+                    p += 1 + (payload[p].toInt() and 0xff)
+                    tokens += payload.copyOfRange(p, p + RESET_TOKEN_LENGTH)
+                    p += RESET_TOKEN_LENGTH
+                }
+                0x1a, 0x1b -> p += 8 // PATH_CHALLENGE, PATH_RESPONSE
+                0x1c -> { // CONNECTION_CLOSE (transport): code, frame type, reason
+                    skipVarints(2)
+                    skipLengthPrefixed()
+                }
+                0x1d -> { // CONNECTION_CLOSE (application): code, reason
+                    skipVarints(1)
+                    skipLengthPrefixed()
+                }
+                0x30 -> p = payload.size // DATAGRAM to the end
+                0x31 -> skipLengthPrefixed() // DATAGRAM with a length
+                else -> throw AssertionError("frame type 0x${type.toString(16)} at $p: not one this reader walks")
+            }
+        }
+        return tokens
+    }
+
+    /** Past the ACK frame of [type] at [at]: largest, delay, range count, first range, the ranges, and ECN counts for 0x03. */
+    private fun skipAck(
+        payload: ByteArray,
+        at: Int,
+        type: Int,
+    ): Int {
+        var p = at + 1
+        repeat(2) { p += varint(payload, p).second }
+        val (ranges, n) = varint(payload, p)
+        p += n
+        p += varint(payload, p).second
+        repeat(ranges.toInt() * 2) { p += varint(payload, p).second }
+        if (type == 0x03) repeat(3) { p += varint(payload, p).second }
+        return p
+    }
+
+    private fun u16(
+        bytes: ByteArray,
+        at: Int,
+    ): Int = ((bytes[at].toInt() and 0xff) shl 8) or (bytes[at + 1].toInt() and 0xff)
 
     /** The 32-byte random of the ClientHello or ServerHello at the start of [handshake] (RFC 8446 §4.1.2). */
     fun helloRandom(handshake: ByteArray): ByteArray = handshake.copyOfRange(6, 38)
@@ -222,25 +386,27 @@ internal object QuicPacketOpener {
             }
         }
 
-    private fun aeadOpen(
+    /** The packet AEAD in [mode] (`Cipher.ENCRYPT_MODE` or `Cipher.DECRYPT_MODE`) over [input]. */
+    private fun aead(
         keys: PacketKeys,
+        mode: Int,
         nonce: ByteArray,
         aad: ByteArray,
-        sealed: ByteArray,
+        input: ByteArray,
     ): ByteArray {
         val cipher =
             when (keys.suite) {
                 Suite.Aes128GcmSha256, Suite.Aes256GcmSha384 ->
                     Cipher.getInstance("AES/GCM/NoPadding").apply {
-                        init(Cipher.DECRYPT_MODE, SecretKeySpec(keys.key, "AES"), GCMParameterSpec(128, nonce))
+                        init(mode, SecretKeySpec(keys.key, "AES"), GCMParameterSpec(128, nonce))
                     }
                 Suite.ChaCha20Poly1305Sha256 ->
                     Cipher.getInstance("ChaCha20-Poly1305").apply {
-                        init(Cipher.DECRYPT_MODE, SecretKeySpec(keys.key, "ChaCha20"), IvParameterSpec(nonce))
+                        init(mode, SecretKeySpec(keys.key, "ChaCha20"), IvParameterSpec(nonce))
                     }
             }
         cipher.updateAAD(aad)
-        return cipher.doFinal(sealed)
+        return cipher.doFinal(input)
     }
 
     private fun decodePacketNumber(
@@ -298,6 +464,15 @@ internal object QuicPacketOpener {
         for (i in 1 until length) value = (value shl 8) or (bytes[at + i].toLong() and 0xff)
         return value to length
     }
+
+    /** A stateless reset token's length, and the trailing bytes of a stateless reset that carry it (RFC 9000 §10.3). */
+    const val RESET_TOKEN_LENGTH = 16
+
+    private const val ENCRYPTED_EXTENSIONS = 8
+    private const val QUIC_TRANSPORT_PARAMETERS = 0x39
+    private const val STATELESS_RESET_TOKEN_PARAMETER = 0x02L
+    private const val SEALED_PN_LENGTH = 4
+    private const val AEAD_TAG_LENGTH = 16
 
     private val INITIAL_SALT_V1 = "38762cf7f55934b34d179ae6a4c80cadccbb7f0a".hexToBytes()
 }

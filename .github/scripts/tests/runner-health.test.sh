@@ -31,9 +31,18 @@ printf '10:00:00 io=2.10 cpu=0.50 mem=0.00 load=0.4 disk=40%%\n' >"$tmp/runner-h
 out="$(RUNNER_TEMP="$tmp" bash "$script" report)"
 contains "a quiet runner prints its samples" "$out" "io=2.10"
 expect "a quiet runner raises no warning" "$(grep -c '::warning' <<<"$out")" 0
-printf '10:00:20 io=63.40 cpu=1.00 mem=0.00 load=9.0 disk=41%%\n' >>"$tmp/runner-health.log"
+# Run 47170770296's FFM lane: one sample at 48.87% while the job extracted its 1.8 GB Gradle cache and a cold
+# Gradle read it. A spike explains no slow phase.
+printf '10:00:20 io=48.87 cpu=1.00 mem=0.00 load=2.8 disk=41%%\n10:00:40 io=20.38 cpu=4.80 mem=0.00 load=2.8 disk=41%%\n' >>"$tmp/runner-health.log"
 out="$(RUNNER_TEMP="$tmp" bash "$script" report)"
-contains "a starved disk warns with its worst figure" "$out" "up to 63.40%"
+expect "a single spike raises no warning" "$(grep -c '::warning' <<<"$out")" 0
+printf '10:01:00 io=41.00 cpu=1.00 mem=0.00 load=9.0 disk=41%%\n10:01:20 io=63.40 cpu=1.00 mem=0.00 load=9.0 disk=41%%\n' >>"$tmp/runner-health.log"
+out="$(RUNNER_TEMP="$tmp" bash "$script" report)"
+expect "two starved samples in a row raise no warning" "$(grep -c '::warning' <<<"$out")" 0
+printf '10:01:40 io=55.00 cpu=1.00 mem=0.00 load=9.0 disk=41%%\n' >>"$tmp/runner-health.log"
+out="$(RUNNER_TEMP="$tmp" bash "$script" report)"
+contains "a starved stretch warns with its worst figure" "$out" "up to 63.40%"
+contains "a starved stretch names its length and window" "$out" "3 samples in a row (10:01:00-10:01:40 UTC)"
 
 # start records the job's start and samples in the background.
 : >"$tmp/env"

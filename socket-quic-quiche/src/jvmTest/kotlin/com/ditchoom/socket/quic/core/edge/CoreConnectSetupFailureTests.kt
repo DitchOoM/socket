@@ -15,17 +15,20 @@ import com.ditchoom.socket.quic.QuicheConfig
 import com.ditchoom.socket.quic.QuicheConn
 import com.ditchoom.socket.quic.QuicheRecvInfo
 import com.ditchoom.socket.quic.QuicheSendInfo
+import com.ditchoom.socket.quic.Tracing
 import com.ditchoom.socket.quic.core.conn.MismatchResponse
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.ready.NetStack
-import com.ditchoom.socket.quic.core.ready.netStackOfThisRuntime
 import com.ditchoom.socket.quic.core.testing.assumeNativeStack
 import com.ditchoom.socket.quic.core.testing.platformQuicheApi
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
 import com.ditchoom.socket.quic.network
+import com.ditchoom.socket.quic.trace.QlogDeclaration
 import com.ditchoom.socket.quic.trace.QlogTarget
 import com.ditchoom.socket.quic.trace.QuicConnectionCapture
 import com.ditchoom.socket.quic.trace.QuicTraceCapture
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.testkit.trace.TraceSink
 import com.ditchoom.socket.transport.NetworkId
 import kotlinx.coroutines.Dispatchers
@@ -34,7 +37,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.net.DatagramSocket
@@ -69,7 +71,7 @@ class CoreConnectSetupFailureTests {
 
     @Test
     fun aConnectQuicheRefusesFreesTheSockaddrsArgumentsSocketAndSeatOnce() =
-        runBlocking {
+        recordedBlocking {
             val rig = Rig()
             rig.api.failConnect = true
             rig.connectFailsTwice()
@@ -79,7 +81,7 @@ class CoreConnectSetupFailureTests {
 
     @Test
     fun aConnectFailingWhileItBuildsItsPartsFreesQuichesConnectionSockaddrsSocketAndSeatOnce() =
-        runBlocking {
+        recordedBlocking {
             val rig = Rig()
             rig.connectFailsTwice(wrapIo = { throw InjectedFailure() })
             assertEquals(2, rig.api.connFrees.get(), "each quiche connection is freed once")
@@ -88,7 +90,7 @@ class CoreConnectSetupFailureTests {
 
     @Test
     fun aConnectFailingWhileItComposesItsConnectionFreesTheInfosItMadeOnce() =
-        runBlocking {
+        recordedBlocking {
             val rig = Rig()
             rig.api.failAfterInfos = true
             rig.connectFailsTwice()
@@ -100,7 +102,7 @@ class CoreConnectSetupFailureTests {
 
     @Test
     fun aConnectFailingAfterItsPartsAreBuiltReleasesQuicheTheSockaddrsTheScopeTheSocketAndTheSeatOnce() =
-        runBlocking {
+        recordedBlocking {
             val rig = Rig()
             rig.api.failQlog = true
             rig.connectFailsTwice()
@@ -123,7 +125,7 @@ class CoreConnectSetupFailureTests {
 
         init {
             assumeNativeStack()
-            val native = netStackOfThisRuntime as NetStack.Native
+            val native = testNetStack as NetStack.Native
             shim = native.shim
             val counting =
                 object : NetShim by shim {
@@ -151,6 +153,7 @@ class CoreConnectSetupFailureTests {
                                 qlog = QlogTarget.File(File(qlogDir, "client.sqlog").path),
                             )
                         },
+                        qlog = QlogDeclaration.NotBudgeted,
                         recordNetworkObservations = true,
                     )
                 val failed =
@@ -161,10 +164,14 @@ class CoreConnectSetupFailureTests {
                                 host = "127.0.0.1",
                                 port = silent.localPort,
                                 serverName = "localhost",
-                                options = coreTestOptions.copy(trace = capture, networkMonitor = NetworkMonitorSource.Supplied(monitor)),
+                                options =
+                                    coreTestOptions.copy(
+                                        trace = Tracing.Captured(capture),
+                                        networkMonitor = NetworkMonitorSource.Supplied(monitor),
+                                    ),
                                 factory = factory,
                                 api = api,
-                                timeout = 10.seconds,
+                                deadline = ConnectDeadline.after(10.seconds),
                                 readPolicy = ReadPolicy.Bounded(10.seconds),
                                 writePolicy = WritePolicy.Bounded(10.seconds),
                                 wrapIo = wrapIo,

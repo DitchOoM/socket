@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.socket.quic.InitialCongestionWindow
 import com.ditchoom.socket.quic.QuicCloseException
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicOptions
@@ -17,7 +18,7 @@ import com.ditchoom.socket.quic.core.udp.SendBatch
 import com.ditchoom.socket.quic.core.udp.SendBatchResult
 import com.ditchoom.socket.quic.loadQuicheApi
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
-import kotlinx.coroutines.runBlocking
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.random.Random
@@ -44,7 +45,7 @@ class CoreDatagramSizeTests {
             for (n in 0 until batch.pending) {
                 if (batch.lengthOf(n) > LINK) continue
                 one.storage.copyFrom(batch.storage, batch.offsetOf(n), 0, batch.lengthOf(n))
-                one.commit(batch.lengthOf(n), batch.targetOf(n))
+                one.commit(batch.lengthOf(n), batch.writtenOf(n), batch.targetOf(n))
                 real.send(one)
                 one.took(one.pending)
             }
@@ -61,8 +62,21 @@ class CoreDatagramSizeTests {
     }
 
     @Test
+    fun aProbedEndpointsFirstWindowIsTwelveDatagramsUnlessTheOptionsNameOne() {
+        val plain = QuicOptions(alpnProtocols = listOf("test"))
+        assertEquals<InitialCongestionWindow>(
+            InitialCongestionWindow.Packets(12L),
+            plain.sizedBy(DatagramSize.Probed).initialCongestionWindow,
+        )
+        assertEquals<InitialCongestionWindow>(
+            InitialCongestionWindow.Packets(40L),
+            plain.copy(initialCongestionWindow = InitialCongestionWindow.Packets(40L)).sizedBy(DatagramSize.Probed).initialCongestionWindow,
+        )
+    }
+
+    @Test
     fun aProbedClientEchoesOverALinkOf1280BytesAndAConfiguredOneDoesNot() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(CoreDatagramSizeTests::class) {
                 assertTrue(echoesOverTheSmallLink(DatagramSize.Probed), "starting at 1200, the connection fits the link")
                 assertFalse(echoesOverTheSmallLink(DatagramSize.Configured), "the 1350-byte datagrams never cross it")
@@ -82,7 +96,7 @@ class CoreDatagramSizeTests {
                         options = coreTestOptions,
                         factory = BufferFactory.Default,
                         api = loadQuicheApi(),
-                        timeout = 5.seconds,
+                        deadline = ConnectDeadline.after(5.seconds),
                         readPolicy = ReadPolicy.Bounded(5.seconds),
                         writePolicy = WritePolicy.Bounded(5.seconds),
                         wrapIo = { SmallLink(it) },

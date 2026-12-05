@@ -4,6 +4,7 @@ import kotlinx.coroutines.runBlocking
 import com.ditchoom.socket.listNetworkInterfaces
 import com.ditchoom.socket.testkit.osnet.CellularBearer
 import com.ditchoom.socket.testkit.osnet.CellularData
+import com.ditchoom.socket.testkit.osnet.CellularLine
 import com.ditchoom.socket.testkit.osnet.CellularRegistration
 import com.ditchoom.socket.testkit.osnet.CellularRoaming
 import com.ditchoom.socket.testkit.osnet.CellularSignal
@@ -88,29 +89,39 @@ class IosOsNetworkSource : OsNetworkSource {
         if (push.compareAndSet(on, Push.Off)) NSNotificationCenter.defaultCenter.removeObserver(on.token)
     }
 
-    override fun read(): OsNetworkReading =
-        OsNetworkReading(
+    override fun read(): OsNetworkReading {
+        val line = dataLine()
+        return OsNetworkReading(
             cellular =
                 CellularStatus.Reported(
                     sim = SimState.NotReported,
                     registration = CellularRegistration.NotReported,
                     data = CellularData.NotReported,
                     roaming = CellularRoaming.NotReported,
-                    bearer = currentBearer(),
+                    bearer = bearerOf(line),
+                    dataLine = line,
                 ),
             links = osLinksFrom(runBlocking { listNetworkInterfaces() }),
         )
-
-    /**
-     * The technology of the first service reporting one, folded onto the generations a walk reads.
-     * A dual-SIM iPhone reports one entry per service; only one carries data at a time and
-     * CoreTelephony gives no way to say which, so the first reported one is recorded rather than a
-     * synthesised "both". No entry at all is the platform answering that no bearer is up.
-     */
-    private fun currentBearer(): CellularBearer {
-        val reported = telephony.serviceCurrentRadioAccessTechnology?.values?.firstOrNull { it is String }
-        return if (reported is String) bearerOf(reported) else CellularBearer.None
     }
+
+    /** The line carrying data, by CoreTelephony's service identifier. */
+    private fun dataLine(): CellularLine =
+        when (val id = telephony.dataServiceIdentifier) {
+            null -> CellularLine.None
+            else -> CellularLine.Service(id)
+        }
+
+    /** The technology of the data [line], folded onto the generations a walk reads; no data line, no bearer. */
+    private fun bearerOf(line: CellularLine): CellularBearer =
+        when (line) {
+            CellularLine.NotReported, CellularLine.None -> CellularBearer.None
+            is CellularLine.Service ->
+                when (val reported = telephony.serviceCurrentRadioAccessTechnology?.get(line.id)) {
+                    is String -> bearerOf(reported)
+                    else -> CellularBearer.None
+                }
+        }
 }
 
 /** CoreTelephony's own constant for the technology, folded onto the generations a walk reads. */

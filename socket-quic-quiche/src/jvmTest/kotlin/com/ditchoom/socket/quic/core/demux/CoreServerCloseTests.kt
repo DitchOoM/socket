@@ -1,27 +1,33 @@
 package com.ditchoom.socket.quic.core.demux
 
-import com.ditchoom.socket.quic.QuicCloseReason
-import com.ditchoom.socket.quic.QuicConnectionState
+import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.QuicheConn
 import com.ditchoom.socket.quic.QuicheRecvInfo
+import com.ditchoom.socket.quic.core.edge.ConnectionPhase
 import com.ditchoom.socket.quic.core.edge.CoreConnection
 import com.ditchoom.socket.quic.core.edge.connectCore
 import com.ditchoom.socket.quic.core.edge.echoOver
+import com.ditchoom.socket.quic.core.edge.openStream
 import com.ditchoom.socket.quic.core.loop.LoopSet
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.loadQuicheApi
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.withTimeout
 import org.junit.Rule
 import java.net.InetSocketAddress
 import java.nio.ByteBuffer
 import java.nio.channels.DatagramChannel
+import java.util.concurrent.ConcurrentLinkedDeque
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.thread
@@ -42,14 +48,14 @@ class CoreServerCloseTests {
     val noLeak: org.junit.rules.TestRule = NoServerLoopLeft()
 
     /** Client loops of this class's own, so connections it leaves ending never share a thread with another test's. */
-    private val loops = LoopSet(2)
+    private val loops = LoopSet(2, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
 
     @Test
     fun closeDuringAFloodReturnsPromptlyEndsItsConnectionsAndStopsTheLoopThread() =
-        runBlocking {
+        recordedBlocking {
             withCoreEchoServer { server ->
                 val client = connectCore(server.port, loops = loops)
                 val payload = Random(1).nextBytes(2_000)
@@ -69,30 +75,32 @@ class CoreServerCloseTests {
 
                 assertTrue(took < 2.seconds, "close returned in $took while ${sent.get()} datagrams were sent at the server")
                 assertTrue(liveServerLoops() == 0, "the loop thread ended")
-                val closed = withTimeout(5.seconds) { client.connection.state.first { it is QuicConnectionState.Closed } }
-                assertIs<QuicConnectionState.Closed>(closed)
+                val closed = withTimeout(5.seconds) { client.connection.state.first { it is ConnectionPhase.Closed } }
+                assertIs<ConnectionPhase.Closed>(closed)
                 assertEquals(0, server.parts.connections + liveServerLoops(), "no connection or thread is left")
             }
         }
 
     @Test
     fun closingAServerSendsConnectionCloseToItsClients() =
-        runBlocking {
+        recordedBlocking {
             withCoreEchoServer { server ->
                 val client = connectCore(server.port, loops = loops)
                 val payload = Random(2).nextBytes(100)
                 assertContentEquals(payload, echoOver(client.connection.openStream(), payload))
                 server.close()
                 // The peer is told, so it ends at once rather than when its idle timeout runs out (10 s here).
-                val closed = withTimeout(3.seconds) { client.connection.state.first { it is QuicConnectionState.Closed } }
-                val reason = assertIs<QuicConnectionState.Closed>(closed).reason
-                assertIs<QuicCloseReason.ByPeer>(reason)
+                val closed = withTimeout(3.seconds) { client.connection.state.first { it is ConnectionPhase.Closed } }
+                val end = assertIs<ConnectionPhase.Closed>(closed).end
+                assertIs<QuicConnectionEnd.ByASide>(
+                    end,
+                ).also { assertTrue(it !is QuicConnectionEnd.ByASide.ByLocal, "the peer closed: $it") }
             }
         }
 
     @Test
     fun closesThatRaceAllReturnOnceTheLoopHasStopped() =
-        runBlocking {
+        recordedBlocking {
             withCoreEchoServer { server ->
                 val client = connectCore(server.port, loops = loops)
                 val closes = (0 until 4).map { async(Dispatchers.IO) { withTimeout(5.seconds) { server.close() } } }
@@ -104,7 +112,7 @@ class CoreServerCloseTests {
 
     @Test
     fun aServerThatWasClosedAcceptsNoMoreConnections() =
-        runBlocking {
+        recordedBlocking {
             withCoreEchoServer { server ->
                 server.close()
                 val outcome = runCatching { withTimeout(2.seconds) { connectCore(server.port, loops = loops) } }
@@ -113,11 +121,23 @@ class CoreServerCloseTests {
         }
 
     @Test
-    fun oneConnectionsPlantedFailureEndsOnlyThatConnection() =
-        runBlocking {
+    fun oneConnectionsPlantedFailureEndsOnlyThatConnection() = plantedFailureEndsOnlyThatConnection(OfferOrder.AsOffered)
+
+    /** The server offers connections from its pool's lanes, so the doomed one may be offered second ([CoreServer.accept]). */
+    @Test
+    fun oneConnectionsPlantedFailureEndsOnlyThatConnectionWhicheverWasOfferedFirst() =
+        plantedFailureEndsOnlyThatConnection(OfferOrder.Reversed)
+
+    private fun plantedFailureEndsOnlyThatConnection(order: OfferOrder) =
+        recordedBlocking {
             val api = PlantingApi(loadQuicheApi())
-            val accepted = ConcurrentLinkedQueue<CoreConnection>()
-            withCoreEchoServer(api = api, onAccepted = accepted::add) { server ->
+            val accepted = ConcurrentLinkedDeque<CoreConnection>()
+            val keep: (CoreConnection) -> Unit =
+                when (order) {
+                    OfferOrder.AsOffered -> accepted::addLast
+                    OfferOrder.Reversed -> accepted::addFirst
+                }
+            withCoreEchoServer(api = api, onAccepted = keep) { server ->
                 val doomed = connectCore(server.port, loops = loops)
                 val healthy = connectCore(server.port, loops = loops)
                 val doomedStream = doomed.connection.openStream()
@@ -131,18 +151,29 @@ class CoreServerCloseTests {
                 // The next datagram of the first connection makes quiche's receive throw inside the server.
                 runCatching { echoOver(doomedStream, Random(4).nextBytes(300)) }
 
-                val serverSide = accepted.first()
-                val ended = withTimeout(5.seconds) { serverSide.state.first { it is QuicConnectionState.Closed } }
-                assertEquals(QuicConnectionState.Closed(QuicCloseReason.ByLocal(QuicError.ProcessingFailed)), ended)
+                // The server offers each connection from its own lane, so which one it offered first says nothing.
+                val (doomedSide, ended) = withTimeout(5.seconds) { firstClosed(accepted.toList()) }
+                assertIs<QuicConnectionEnd.OurFailure.Processing>(ended.end)
+                val healthySide = accepted.single { it !== doomedSide }
 
                 val passes = server.loop.counts.passes
                 val second = Random(5).nextBytes(5_000)
                 assertContentEquals(second, echoOver(healthyStream, second), "the other connection still echoes")
                 assertTrue(server.loop.counts.passes > passes, "the loop kept passing")
-                assertIs<QuicConnectionState.Established>(accepted.last().state.value)
+                assertIs<ConnectionPhase.Established>(healthySide.state.value)
                 healthy.connection.close(QuicError.NoError)
             }
         }
+
+    /** The first of [connections] to close, and how it closed. */
+    private suspend fun firstClosed(connections: List<CoreConnection>): Pair<CoreConnection, ConnectionPhase.Closed> =
+        connections
+            .map { connection -> connection.state.filterIsInstance<ConnectionPhase.Closed>().map { connection to it } }
+            .merge()
+            .first()
+
+    /** The order the test keeps the server's offered connections in: as offered, or the reverse. */
+    private enum class OfferOrder { AsOffered, Reversed }
 
     /** Sends random 1200-byte datagrams at [port] as fast as the socket takes them, until stopped. */
     private class Flood(

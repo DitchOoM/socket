@@ -1,0 +1,169 @@
+@file:OptIn(ExperimentalAtomicApi::class)
+
+package com.ditchoom.socket.quic.core.edge
+
+import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.nativeMemoryAccess
+import com.ditchoom.socket.quic.Gone
+import com.ditchoom.socket.quic.NotNow
+import com.ditchoom.socket.quic.QuicCloseCircumstance
+import com.ditchoom.socket.quic.QuicStreamId
+import com.ditchoom.socket.quic.StreamRoom
+import com.ditchoom.socket.quic.core.life.ConnEnd
+import com.ditchoom.socket.quic.core.stream.SendRefusal
+import com.ditchoom.socket.quic.core.stream.WriteEnd
+import com.ditchoom.socket.quic.core.udp.NativeBytes
+import com.ditchoom.socket.quic.core.udp.ReadAddress
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
+
+/** Where a stream's send direction stands for its outbox. */
+internal sealed interface OutboxState {
+    data object Open : OutboxState
+
+    /** Our FIN is queued behind the bytes before it: it goes with the step whose bytes end at the queue's count [at]. */
+    class FinishAsked(
+        val at: Long,
+    ) : OutboxState
+
+    /** quiche took our FIN. */
+    data object FinTaken : OutboxState
+
+    /** This side reset the direction. */
+    data object ResetHere : OutboxState
+
+    /** The peer stopped the direction, or the connection ended it. */
+    class Over(
+        val why: Gone.Over,
+    ) : OutboxState,
+        Queued.Ended
+}
+
+/** What a sender waits for: room in the queue, or our FIN taken by quiche. */
+internal enum class OutboxWants { Room, FinTaken }
+
+/** Whether a wait is answered now, and with what. */
+internal sealed interface OutboxReadiness {
+    data object NotYet : OutboxReadiness
+
+    class Now(
+        val room: StreamRoom,
+    ) : OutboxReadiness
+}
+
+internal val OUTBOX_ROOM_NOW = OutboxReadiness.Now(StreamRoom.Room)
+
+/**
+ * Copies [length] bytes of [from], from its index [at] on, into [chunk] at its position, moving only [chunk] past them:
+ * [from]'s position and limit are never written. The sender owns [chunk]'s position (the stream's one sender, by its
+ * gate), so [chunk] is its own writer-only view for a caller's heap bytes. [chunk] was checked native when made.
+ */
+internal fun copyInto(
+    from: ReadBuffer,
+    at: Int,
+    chunk: PlatformBuffer,
+    length: Int,
+) {
+    val into = chunk.position()
+    NativeBytes.addressing(
+        chunk,
+        at = { address -> NativeBytes.copyBufferOwned(from, at, length, chunk, address + into) },
+        notAddressable = { raise(Raised.FactoryNotNative(chunk), QuicCloseCircumstance.Ended) },
+    )
+    chunk.position(into + length)
+}
+
+/**
+ * How the loop's step that hands quiche [length] bytes from the queue's count [sent] ends in [state]: with our FIN
+ * only when those bytes end where it was asked for. The loop may read the tail before the sender's last bytes are
+ * published and the state after, so the tail it read does not say where the FIN goes.
+ */
+internal fun stepEnd(
+    state: OutboxState,
+    sent: Long,
+    length: Int,
+): WriteEnd =
+    when (state) {
+        is OutboxState.FinishAsked -> if (sent + length == state.at) WriteEnd.Finish else WriteEnd.More
+        is OutboxState.Open, is OutboxState.FinTaken, is OutboxState.ResetHere, is OutboxState.Over -> WriteEnd.More
+    }
+
+/** What a wait for [wants] answers in [state], with [roomy] whether the queue is down to its low-water mark. */
+internal fun readiness(
+    state: OutboxState,
+    wants: OutboxWants,
+    roomy: Boolean,
+): OutboxReadiness =
+    when (state) {
+        is OutboxState.Over -> OutboxReadiness.Now(state.why)
+        is OutboxState.ResetHere -> OutboxReadiness.Now(Gone.Finished)
+        is OutboxState.FinTaken -> OUTBOX_ROOM_NOW
+        is OutboxState.Open, is OutboxState.FinishAsked ->
+            when (wants) {
+                OutboxWants.Room -> if (roomy) OUTBOX_ROOM_NOW else OutboxReadiness.NotYet
+                OutboxWants.FinTaken -> OutboxReadiness.NotYet
+            }
+    }
+
+/** The end a refused send reports. */
+internal fun SendRefusal.end(): ConnEnd =
+    when (this) {
+        is SendRefusal.PastClose -> end
+        is SendRefusal.Ended -> end
+    }
+
+/** Told on the loop when a stream's send queue handed quiche bytes: the stream's receiver, holding a reply it could not send. */
+internal sealed interface RoomListener
+
+/** A send queue no receiver listens to. */
+internal object NoRoomListener : RoomListener
+
+internal fun RoomListener.roomMade() =
+    when (this) {
+        is StreamInbox -> roomMade()
+        is NoRoomListener -> Unit
+    }
+
+/** What a receive direction listens to for send room: its stream's send queue, or nothing on a receive-only stream. */
+internal sealed interface RoomSource
+
+/** A receive-only stream: no send queue makes room. */
+internal object NoRoomSource : RoomSource
+
+internal fun RoomSource.listen(room: RoomListener) =
+    when (this) {
+        is SendOutbox -> listen(room)
+        is NoRoomSource -> Unit
+    }
+
+/** The bytes one stream queues at most: past them a send is told [NotNow.WindowFull]. */
+internal const val OUTBOX_CAPACITY = 65_536
+
+/** The smallest chunk the queue takes from the pool for copied bytes or a value: later small sends join it. */
+internal const val OUTBOX_COPY_CHUNK = 16_384
+
+/** The chunks one stream queues at most. */
+internal const val SEND_SLOTS = 64
+
+/** The free chunk slots a waiting sender is woken for. */
+internal const val SEND_SLOTS_LOW_WATER = SEND_SLOTS / 4
+
+/** The room a waiting sender is woken for. */
+internal const val OUTBOX_LOW_WATER = OUTBOX_CAPACITY / 4
+
+/** The address of [buffer]'s memory; memory without one cannot be queued. Read in place: no answer object is made. */
+internal fun checkedAddress(
+    stream: QuicStreamId,
+    buffer: ReadBuffer,
+): Long = (buffer.nativeMemoryAccess ?: raise(Raised.NotNative(stream, buffer), QuicCloseCircumstance.Ended)).nativeAddress.toLong()
+
+/** A chunk the queue took from the pool has an address; memory without one goes back and raises. */
+internal fun nativeOrFreed(chunk: PlatformBuffer) =
+    when (NativeBytes.addressOf(chunk)) {
+        is ReadAddress.At -> Unit
+        is ReadAddress.NotAddressable -> {
+            chunk.freeIfNeeded()
+            raise(Raised.FactoryNotNative(chunk), QuicCloseCircumstance.Ended)
+        }
+    }

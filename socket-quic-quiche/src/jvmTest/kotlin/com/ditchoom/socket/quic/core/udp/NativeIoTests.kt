@@ -6,6 +6,7 @@ import com.ditchoom.socket.quic.ReplySource
 import com.ditchoom.socket.quic.SendTarget
 import com.ditchoom.socket.quic.UdpBatching
 import com.ditchoom.socket.quic.core.pool.FixedPool
+import com.ditchoom.socket.quic.core.testing.assumeIpv4LoopbackKeepsOrder
 import com.ditchoom.socket.quic.core.testing.assumeNativeStack
 import com.ditchoom.socket.quic.loadNetShim
 import com.ditchoom.socket.quic.network
@@ -35,7 +36,10 @@ class NativeIoTests {
     }
 
     @Test
-    fun aBatchArrivesAsItsDatagramsAtEveryBatchingOnIpv4() = UdpBatching.entries.forEach { roundTrip(it, V4_LOOPBACK) }
+    fun aBatchArrivesAsItsDatagramsAtEveryBatchingOnIpv4() {
+        assumeIpv4LoopbackKeepsOrder(NativeIoTests::class)
+        UdpBatching.entries.forEach { roundTrip(it, V4_LOOPBACK) }
+    }
 
     @Test
     fun aBatchArrivesAsItsDatagramsAtEveryBatchingOnIpv6() = UdpBatching.entries.forEach { roundTrip(it, V6_LOOPBACK) }
@@ -114,8 +118,16 @@ class NativeIoTests {
 
     @Test
     fun aSegmentedSendReachesAGroSocketAsTheDatagramsSentWithTheReceivePathReportingGro() {
-        val server = open(V4_LOOPBACK, SocketPeer.Unconnected, UdpBatching.Newest, GRO_SLOTS, GroRequest.Requested)
-        val client = open(V4_LOOPBACK, SocketPeer.Connected(server.local), UdpBatching.Newest, GRO_SLOTS)
+        assumeIpv4LoopbackKeepsOrder(NativeIoTests::class)
+        segmentedSendThroughGro(V4_LOOPBACK)
+    }
+
+    @Test
+    fun aSegmentedSendReachesAGroSocketAsTheDatagramsSentOnIpv6() = segmentedSendThroughGro(V6_LOOPBACK)
+
+    private fun segmentedSendThroughGro(host: String) {
+        val server = open(host, SocketPeer.Unconnected, UdpBatching.Newest, GRO_SLOTS, GroRequest.Requested)
+        val client = open(host, SocketPeer.Connected(server.local), UdpBatching.Newest, GRO_SLOTS)
         if (!System.getProperty("os.name").startsWith("Linux")) {
             // Only Linux and Android coalesce: elsewhere the socket says so and receives one datagram per message.
             assertIs<GroSetup.Unavailable>(server.socket.gro)
@@ -137,10 +149,10 @@ class NativeIoTests {
         sizes.forEachIndexed { i, size -> batch.put(i, size, SendTarget.ConnectedPeer) }
         assertEquals(SendBatchResult.AllTaken, client.io.send(batch))
         val got = receiveAll(server.io, sizes.size, GRO_SLOTS)
-        assertEquals(sizes, got.map { it.first }, "lengths in order")
-        assertEquals(List(sizes.size) { it }, got.map { it.second }, "each datagram's own bytes")
-        assertEquals(client.local, got.first().third, "the source is the client")
-        if (coalescing) assert(widestRead > 1) { "no read held more than one datagram: the kernel did not coalesce" }
+        assertEquals(sizes, got.map { it.first }, "$host: lengths in order")
+        assertEquals(List(sizes.size) { it }, got.map { it.second }, "$host: each datagram's own bytes")
+        assertEquals(client.local, got.first().third, "$host: the source is the client")
+        if (coalescing) assert(widestRead > 1) { "$host: no read held more than one datagram: the kernel did not coalesce" }
     }
 
     private fun roundTrip(
@@ -202,7 +214,7 @@ class NativeIoTests {
     ) {
         val at = nextOffset()
         for (b in 0 until length step 8) storage.putLong(at + minOf(b, length - 8), index * 0x0101010101010101L)
-        commit(length, target)
+        commit(length, 0L, target)
     }
 
     /** (length, the value every byte holds, source) of each datagram, in arrival order. */

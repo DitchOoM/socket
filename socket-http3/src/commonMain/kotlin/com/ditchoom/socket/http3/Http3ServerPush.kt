@@ -1,6 +1,7 @@
 package com.ditchoom.socket.http3
 
-import kotlinx.coroutines.Deferred
+import com.ditchoom.socket.http3.codec.Http3StreamException
+import com.ditchoom.socket.http3.codec.QpackHeaderField
 
 /**
  * The request a server *promised* it would push (RFC 9114 §4.6 / §7.2.5), decoded from a
@@ -34,15 +35,16 @@ class Http3ServerPush internal constructor(
     val pushId: Long,
     /** The request the server promised to fulfil with this push. */
     val promisedRequest: Http3PromisedRequest,
-    private val responseDeferred: Deferred<Http3Response>,
+    private val take: suspend () -> Http3Response,
     private val onCancel: suspend (Long) -> Unit,
 ) {
     /**
      * Suspends until the pushed response is available and returns it. Throws [Http3StreamException]
      * if the server withdrew the push (a CANCEL_PUSH for this id) or the connection closed before
-     * the push stream delivered its response. Returns immediately if the push stream already arrived.
+     * the push stream delivered its response, and [Http3TransportException] when the connection ended before the
+     * application took a response that had arrived. Returns immediately if the push stream already arrived.
      */
-    suspend fun response(): Http3Response = responseDeferred.await()
+    suspend fun response(): Http3Response = take()
 
     /**
      * Decline this push (RFC 9114 §7.2.3): send a CANCEL_PUSH frame for [pushId] on the control

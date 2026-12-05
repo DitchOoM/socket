@@ -4,6 +4,7 @@ import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.ServerSocket
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.nio.util.aClose
+import com.ditchoom.socket.nio2.util.bindEphemeralServerChannel
 import com.ditchoom.socket.wrapJvmException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -16,6 +17,7 @@ import java.net.InetSocketAddress
 import java.nio.channels.ClosedChannelException
 import java.nio.channels.ServerSocketChannel
 import java.nio.channels.SocketChannel
+import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * A server socket on plain NIO (blocking accept on [Dispatchers.IO]) for runtimes without NIO2: Android
@@ -57,16 +59,14 @@ class NioServerSocket(
         backlog: Int,
     ): Flow<ClientSocket> {
         // The same address choice AsyncServerSocket makes: a named port binds host (default localhost),
-        // an unnamed one an ephemeral port on every interface.
-        val socketAddress = if (port > 0) InetSocketAddress(host ?: "localhost", port) else null
+        // an unnamed one an ephemeral port on every interface that IPv4 loopback clients reach.
         val server =
             withContext(Dispatchers.IO) {
-                val channel = ServerSocketChannel.open()
                 try {
-                    channel.socket().bind(socketAddress, backlog)
-                    channel
+                    if (port > 0) bindNamed(InetSocketAddress(host ?: "localhost", port), backlog) else bindEphemeralServerChannel(backlog)
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Throwable) {
-                    runCatching { channel.close() }
                     throw wrapJvmException(e, host, port)
                 }
             }
@@ -91,6 +91,20 @@ class NioServerSocket(
         when (val l = listener) {
             Listener.Unbound -> Unit
             is Listener.Bound -> l.channel.aClose()
+        }
+    }
+
+    private fun bindNamed(
+        address: InetSocketAddress,
+        backlog: Int,
+    ): ServerSocketChannel {
+        val channel = ServerSocketChannel.open()
+        try {
+            channel.socket().bind(address, backlog)
+            return channel
+        } catch (e: Throwable) {
+            runCatching { channel.close() }
+            throw e
         }
     }
 }

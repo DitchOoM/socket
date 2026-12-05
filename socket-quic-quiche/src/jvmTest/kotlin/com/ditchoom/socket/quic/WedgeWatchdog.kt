@@ -1,29 +1,10 @@
 package com.ditchoom.socket.quic
 
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.runBlocking
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
-import kotlin.coroutines.CoroutineContext
-import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.time.Duration
-
-/**
- * Runs [body] in `runBlocking([context])` on a thread of its own and fails if it has neither returned
- * nor thrown within [budget].
- *
- * The bound is a JVM wait on that thread's result, not a coroutine timer, so it holds when every
- * coroutine deadline in the process has stopped firing — a wedge a `withTimeout` budget cannot report,
- * because it is one of the deadlines that stopped.
- */
-internal fun <T> failIfWedged(
-    budget: Duration,
-    label: String,
-    context: CoroutineContext = EmptyCoroutineContext,
-    body: suspend CoroutineScope.() -> T,
-): T = failIfStuck(budget, label) { runBlocking(context, body) }
 
 /**
  * Runs [body] on a daemon thread of its own and fails if it has neither returned nor thrown within

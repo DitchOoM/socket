@@ -1,18 +1,27 @@
 package com.ditchoom.socket.quic.core.loop
 
+import com.ditchoom.socket.quic.core.testing.EchoClient
+import com.ditchoom.socket.quic.core.testing.EchoWindow
 import com.ditchoom.socket.quic.core.testing.NativeEcho
 import com.ditchoom.socket.quic.core.testing.NioEcho
 import com.ditchoom.socket.quic.core.testing.allocationSamples
 import com.ditchoom.socket.quic.core.testing.assumeNativeStack
 import com.ditchoom.socket.quic.core.testing.withDescriptorsAbove127
+import com.ditchoom.socket.quic.core.time.LoopClock
+import com.ditchoom.socket.quic.core.time.MonotonicClock
+import com.ditchoom.socket.quic.core.time.Nanos
+import com.ditchoom.socket.testkit.flight.recordedBlocking
+import com.ditchoom.socket.testkit.trace.LoopTally
 import java.lang.management.ManagementFactory
 import java.net.InetSocketAddress
-import java.nio.ByteBuffer
 import java.nio.channels.DatagramChannel
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * What the loop thread allocates per datagram it receives and sends, measured with the JVM's per-thread allocation
@@ -26,14 +35,92 @@ import kotlin.test.assertTrue
  */
 class LoopAllocationTests {
     @Test
-    fun theLoopAllocatesNothingPerEchoedDatagramButTheJdkSelectorsBoxing() {
-        withDescriptorsAbove127 { measure(Stack.Jdk) }
-    }
+    fun theLoopAllocatesNothingPerEchoedDatagramButTheJdkSelectorsBoxing() =
+        recordedBlocking {
+            withDescriptorsAbove127 { measure(Stack.Jdk) }
+        }
 
     @Test
     fun onTheNativeStackTheLoopAllocatesNothingPerEchoedDatagram() {
         assumeNativeStack()
-        withDescriptorsAbove127 { measure(Stack.Native) }
+        recordedBlocking { withDescriptorsAbove127 { measure(Stack.Native) } }
+    }
+
+    /**
+     * quiche stamps one datagram [HOLD] past the turn's clock reading, as it does when the loop stalls more than the
+     * pacing allowance between the two (CI, Apple FFM and JNI: a `ConnTimer` lambda on the echo's loop thread). The
+     * connection holds its sending and arms its deadline for the first time, mid-traffic; that arming allocates nothing.
+     * A first echo runs the same hold so that every class on its path is loaded before the measured one; a measured
+     * echo that had to send a datagram again is discarded and run afresh.
+     */
+    @Test
+    fun onTheNativeStackAConnectionsFirstPacingHoldAllocatesNothing() {
+        assumeNativeStack()
+        recordedBlocking {
+            heldEcho(AheadOnce(), HeldRun.LoadsClasses)
+            var discarded = 0
+            while (heldEcho(AheadOnce(), HeldRun.Measured) is EchoWindow.Resent) {
+                discarded++
+                println("[core-loop] held echo: a measured window sent a datagram again and was discarded ($discarded)")
+                assertTrue(discarded < MAX_DISCARDED, "every one of $MAX_DISCARDED measured held echoes lost a datagram")
+            }
+        }
+    }
+
+    private enum class HeldRun { LoadsClasses, Measured }
+
+    /** A stamp clock that reads one datagram [HOLD] ahead, once [hold] is called; every other one on the loop's clock. */
+    private class AheadOnce : LoopClock {
+        private val state = AtomicInteger(OFF)
+
+        fun hold() = state.set(ARMED)
+
+        fun held(): Boolean = state.get() == SPENT
+
+        override fun now(): Nanos =
+            if (state.compareAndSet(ARMED, SPENT)) Nanos(MonotonicClock.now().value + HOLD.inWholeNanoseconds) else MonotonicClock.now()
+
+        private companion object {
+            const val OFF = 0
+            const val ARMED = 1
+            const val SPENT = 2
+        }
+    }
+
+    private fun heldEcho(
+        stamp: AheadOnce,
+        run: HeldRun,
+    ): EchoWindow {
+        val channel = DatagramChannel.open()
+        val echo = NativeEcho(HELD_NAME, stamp = stamp)
+        channel.connect(echo.address)
+        echo.start(channel.localAddress as InetSocketAddress)
+        val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
+        val client = EchoClient(channel)
+        try {
+            client.echoes(WARM_UP)
+            val before = threads.getThreadAllocatedBytes(echo.thread.id)
+            stamp.hold()
+            val window = client.echoes(HELD_WINDOW)
+            val allocated = threads.getThreadAllocatedBytes(echo.thread.id) - before
+            when (window) {
+                is EchoWindow.Resent -> return window
+                is EchoWindow.Clean -> Unit
+            }
+            assertTrue(stamp.held(), "quiche stamped a datagram ahead in the window")
+            when (run) {
+                HeldRun.LoadsClasses -> Unit
+                HeldRun.Measured ->
+                    assertEquals(0L, allocated, "the loop thread allocated over a window with the connection's first pacing hold")
+            }
+            return window
+        } finally {
+            val counts = closedCounts(echo.loop)
+            echo.thread.join(5_000)
+            client.close()
+            channel.close()
+            println("[core-loop] held echo: $client; ${counts.line()}")
+        }
     }
 
     private enum class Stack { Jdk, Native }
@@ -44,87 +131,117 @@ class LoopAllocationTests {
     )
 
     private fun measure(stack: Stack) {
-        val client = DatagramChannel.open()
+        val channel = DatagramChannel.open()
         val echo =
             when (stack) {
                 Stack.Jdk -> {
                     val server = DatagramChannel.open().bind(InetSocketAddress("127.0.0.1", 0))
                     server.configureBlocking(false)
-                    client.connect(server.localAddress)
-                    val nio = NioEcho(server, client.localAddress as InetSocketAddress, "core-loop-alloc")
+                    channel.connect(server.localAddress)
+                    val nio = NioEcho(server, channel.localAddress as InetSocketAddress, LOOP_NAME)
                     Running(nio.loop, nio.thread)
                 }
                 Stack.Native -> {
                     val native = nativeEchoAbove127()
-                    client.connect(native.address)
-                    native.start(client.localAddress as InetSocketAddress)
+                    channel.connect(native.address)
+                    native.start(channel.localAddress as InetSocketAddress)
                     Running(native.loop, native.thread)
                 }
             }
         val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
-        val out = ByteBuffer.allocateDirect(1200)
-        val back = ByteBuffer.allocateDirect(1500)
-
-        fun echoes(times: Int) =
-            repeat(times) {
-                out.clear()
-                client.write(out)
-                back.clear()
-                client.read(back)
-            }
-
-        echoes(WARM_UP)
-        val recording = jdk.jfr.Recording()
-        recording.enable("jdk.ObjectAllocationSample").with("throttle", "1000000/s").withStackTrace()
-        recording.start()
-        val bytesBefore = threads.getThreadAllocatedBytes(echo.thread.id)
-        val waitsBefore = echo.loop.counts.waits
-        val started = System.nanoTime()
-        echoes(MEASURED)
-        val nanos = System.nanoTime() - started
-        val perEcho = (threads.getThreadAllocatedBytes(echo.thread.id) - bytesBefore).toDouble() / MEASURED
-        val wakesPerEcho = (echo.loop.counts.waits - waitsBefore).toDouble() / MEASURED
-        recording.stop()
-        val dump =
-            java.nio.file.Files
-                .createTempFile("core-loop", ".jfr")
-        recording.dump(dump)
+        val client = EchoClient(channel)
+        var bytes = 0L
+        var waits = 0L
+        var nanos = 0L
+        var discarded = 0
         val sites = HashMap<String, Long>()
-        allocationSamples(dump) { it == "core-loop-alloc" }.forEach { e ->
-            val frames =
-                e.stackTrace?.frames.orEmpty().take(6).joinToString(" < ") {
-                    "${it.method.type.name.substringAfterLast('.')}.${it.method.name}"
+        try {
+            client.echoes(WARM_UP)
+            val recording = jdk.jfr.Recording()
+            recording.enable("jdk.ObjectAllocationSample").with("throttle", "1000000/s").withStackTrace()
+            recording.start()
+            // Only windows in which no datagram was sent again are counted: a resend is an echo the window did not ask for.
+            var clean = 0
+            while (clean < WINDOWS) {
+                val bytesBefore = threads.getThreadAllocatedBytes(echo.thread.id)
+                val waitsBefore = echo.loop.counts.waits
+                val started = System.nanoTime()
+                when (client.echoes(WINDOW)) {
+                    is EchoWindow.Clean -> {
+                        nanos += System.nanoTime() - started
+                        bytes += threads.getThreadAllocatedBytes(echo.thread.id) - bytesBefore
+                        waits += echo.loop.counts.waits - waitsBefore
+                        clean++
+                    }
+                    is EchoWindow.Resent -> {
+                        discarded++
+                        assertTrue(
+                            discarded <= MAX_DISCARDED,
+                            "more than $MAX_DISCARDED windows of $WINDOW echoes lost a datagram: $client",
+                        )
+                    }
                 }
-            sites.merge("${e.getClass("objectClass").name} @ $frames", e.getLong("weight"), Long::plus)
+            }
+            recording.stop()
+            val dump =
+                java.nio.file.Files
+                    .createTempFile("core-loop", ".jfr")
+            recording.dump(dump)
+            allocationSamples(dump) { it == LOOP_NAME }.forEach { e ->
+                val frames =
+                    e.stackTrace?.frames.orEmpty().take(6).joinToString(" < ") {
+                        "${it.method.type.name.substringAfterLast('.')}.${it.method.name}"
+                    }
+                // Which thread of that name: the echo's own loop thread is [echo.thread]'s id.
+                sites.merge("[tid ${e.thread?.javaThreadId}] ${e.getClass("objectClass").name} @ $frames", e.getLong("weight"), Long::plus)
+            }
+        } finally {
+            val counts = closedCounts(echo.loop)
+            client.close()
+            channel.close()
+            println("[core-loop] %s stack echo: %s; %s".format(stack, client, counts.line()))
         }
+        // The sampled sites span the discarded windows too: their echoes take the same path.
+        val sampled = (WINDOWS + discarded) * WINDOW
         val whereFrom =
             sites.entries
                 .sortedByDescending { it.value }
                 .take(
                     6,
-                ).joinToString("\n") { "  ${it.value / MEASURED} B/echo ${it.key}" }
-
-        val closed = CompletableFuture<Unit>()
-        echo.loop.close { closed.complete(Unit) }
-        closed.get(5, TimeUnit.SECONDS)
-        client.close()
+                ).joinToString("\n") { "  ${it.value / sampled} B/echo ${it.key}" }
+        val perEcho = bytes.toDouble() / MEASURED
+        val wakesPerEcho = waits.toDouble() / MEASURED
         println(
-            "[core-loop] %s stack: loop thread allocates %.1f bytes per echo, %.2f wakes; round trip %.1f µs".format(
-                stack,
-                perEcho,
-                wakesPerEcho,
-                nanos / 1_000.0 / MEASURED,
-            ),
+            "[core-loop] %s stack: loop thread allocates %.1f bytes per echo, %.2f wakes; round trip %.1f µs; %d windows of %d discarded for a resend"
+                .format(
+                    stack,
+                    perEcho,
+                    wakesPerEcho,
+                    nanos / 1_000.0 / MEASURED,
+                    discarded,
+                    WINDOW,
+                ),
         )
         when (stack) {
             Stack.Native -> {
-                assertTrue(sites.isEmpty(), "the loop thread allocated on the native stack:\n%s".format(whereFrom))
+                assertTrue(
+                    sites.isEmpty(),
+                    "the loop thread (tid ${echo.thread.id}) allocated on the native stack; live threads of its name: %s\n%s"
+                        .format(
+                            Thread
+                                .getAllStackTraces()
+                                .keys
+                                .filter { it.name == LOOP_NAME }
+                                .map { it.id },
+                            whereFrom,
+                        ),
+                )
                 assertTrue(perEcho < 1.0, "the loop thread allocated %.1f bytes per echoed datagram:\n%s".format(perEcho, whereFrom))
                 return
             }
             Stack.Jdk -> Unit
         }
-        val notTheSelectorsBoxing = sites.keys.filterNot { it.startsWith(BOXED_KEY) && it.contains(SELECTOR_FRAME) }
+        val notTheSelectorsBoxing = sites.keys.filterNot { it.substringAfter("] ").startsWith(BOXED_KEY) && it.contains(SELECTOR_FRAME) }
         assertTrue(
             notTheSelectorsBoxing.isEmpty(),
             "the loop thread allocated at a site other than the JDK selector's boxing:\n%s".format(whereFrom),
@@ -144,12 +261,12 @@ class LoopAllocationTests {
      */
     private fun nativeEchoAbove127(): NativeEcho {
         val low = ArrayList<NativeEcho>()
-        var echo = NativeEcho("core-loop-alloc")
+        var echo = NativeEcho(LOOP_NAME)
         while (echo.descriptor <= 127) {
             System.err.println("LoopAllocationTests: the echo socket took freed descriptor ${echo.descriptor}; opening another")
             low += echo
             assertTrue(low.size < LOW_DESCRIPTOR_RETRIES, "the echo socket took a descriptor at or below 127 $LOW_DESCRIPTOR_RETRIES times")
-            echo = NativeEcho("core-loop-alloc")
+            echo = NativeEcho(LOOP_NAME)
         }
         low.forEach { spare ->
             spare.start(InetSocketAddress("127.0.0.1", DISCARD_PORT))
@@ -161,13 +278,31 @@ class LoopAllocationTests {
         return echo
     }
 
+    /** Stops [loop] and reads what it counted, on its own thread once it stopped. */
+    private fun closedCounts(loop: Loop): LoopTally {
+        val counts = CompletableFuture<LoopTally>()
+        loop.close { counts.complete(loop.counts.tally()) }
+        return counts.get(5, TimeUnit.SECONDS)
+    }
+
+    private fun LoopTally.line() = "loop received $datagramsIn, sent $datagramsOut, refused $sendRefusals sends, $receiveFailures receives"
+
     private companion object {
+        const val LOOP_NAME = "core-loop-alloc"
+        const val HELD_NAME = "core-loop-held"
+        const val HELD_WINDOW = 2_000
+        val HOLD = 3.milliseconds
         const val LOW_DESCRIPTOR_RETRIES = 16
         const val DISCARD_PORT = 9
         const val BOXED_INTEGER_BYTES = 16
         const val BOXED_KEY = "java.lang.Integer @ Integer.valueOf"
         const val SELECTOR_FRAME = "SelectorImpl.process"
         const val WARM_UP = 20_000
-        const val MEASURED = 20_000
+        const val WINDOW = 1_000
+        const val WINDOWS = 20
+        const val MEASURED = WINDOW * WINDOWS
+
+        /** Measured windows that may be discarded for a resend before the gate gives up on the host's loopback. */
+        const val MAX_DISCARDED = 20
     }
 }

@@ -9,7 +9,7 @@ sealed interface PtoCeiling {
     data object None : PtoCeiling
 
     /** A fixed ceiling. */
-    class At(
+    data class At(
         val nanos: Long,
     ) : PtoCeiling
 
@@ -17,7 +17,7 @@ sealed interface PtoCeiling {
      * A ceiling from [firstNanos], times [growth] with each PTO expiry up to [maxNanos], and back to [firstNanos] when
      * quiche discards a packet number space's keys.
      */
-    class Growing(
+    data class Growing(
         val firstNanos: Long,
         val growth: Int,
         val maxNanos: Long,

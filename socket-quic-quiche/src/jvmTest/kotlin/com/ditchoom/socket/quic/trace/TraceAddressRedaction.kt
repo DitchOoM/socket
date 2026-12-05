@@ -38,6 +38,7 @@ internal object TraceAddressRedaction {
         when (event) {
             is TraceEvent.DgramIn -> listOfNotNull(event.path?.let(::addressOf))
             is TraceEvent.DgramOut -> listOfNotNull(event.path?.let(::addressOf))
+            is TraceEvent.DgramOverwritten -> listOfNotNull(event.path?.let(::addressOf))
             is TraceEvent.PathState -> listOfNotNull(event.localHost?.let(::literal))
             is TraceEvent.OsNet -> event.facts.links.flatMap { link -> link.addresses.mapNotNull(::literal) }
             is TraceEvent.Error -> literalsIn(event.message)
@@ -45,6 +46,8 @@ internal object TraceAddressRedaction {
             is TraceEvent.StreamLoss, is TraceEvent.State, is TraceEvent.Migration, is TraceEvent.Silence,
             is TraceEvent.Stats, is TraceEvent.Net, is TraceEvent.NetGap, is TraceEvent.NetCapability,
             is TraceEvent.Liveness, is TraceEvent.QlogRefused, is TraceEvent.TrafficSecretsRefused, is TraceEvent.TimerFired,
+            // An operation's stage, a hand-off, the send gate and a wake name no address.
+            is TraceEvent.Op, is TraceEvent.HandOff, is TraceEvent.SendGate, is TraceEvent.Wake,
             -> emptyList()
         }
 
@@ -72,6 +75,7 @@ internal object TraceAddressRedaction {
             when (event) {
                 is TraceEvent.DgramIn -> event.copy(path = event.path?.let(::rewrite))
                 is TraceEvent.DgramOut -> event.copy(path = event.path?.let(::rewrite))
+                is TraceEvent.DgramOverwritten -> event.copy(path = event.path?.let(::rewrite))
                 is TraceEvent.PathState -> event.copy(localHost = event.localHost?.let(::rewriteText))
                 is TraceEvent.OsNet ->
                     event.copy(
@@ -82,6 +86,7 @@ internal object TraceAddressRedaction {
                 is TraceEvent.StreamLoss, is TraceEvent.State, is TraceEvent.Migration, is TraceEvent.Silence,
                 is TraceEvent.Stats, is TraceEvent.Net, is TraceEvent.NetGap, is TraceEvent.NetCapability,
                 is TraceEvent.Liveness, is TraceEvent.QlogRefused, is TraceEvent.TrafficSecretsRefused, is TraceEvent.TimerFired,
+                is TraceEvent.Op, is TraceEvent.HandOff, is TraceEvent.SendGate, is TraceEvent.Wake,
                 -> event
             }
 

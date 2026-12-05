@@ -2,6 +2,8 @@ package com.ditchoom.socket.quic
 
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Platform-neutral bindings for quiche config calls.
@@ -92,11 +94,11 @@ internal fun resolveVerifyPeer(options: QuicOptions): Boolean =
 
 /**
  * The [ReadPolicy] every stream on a connection built from [options] gets — the single source of
- * truth [QuicheDriver.streamReadPolicy] is threaded from at every build site. See
+ * truth every connection build site threads from. See
  * [QuicOptions.persistentStreams].
  */
 internal fun resolveStreamReadPolicy(options: QuicOptions): ReadPolicy =
-    if (options.persistentStreams) ReadPolicy.UntilClosed else ReadPolicy.Bounded(QuicheStreamByteStream.DEFAULT_STREAM_DEADLINE)
+    if (options.persistentStreams) ReadPolicy.UntilClosed else ReadPolicy.Bounded(DEFAULT_STREAM_DEADLINE)
 
 /**
  * The [WritePolicy] every stream on a connection built from [options] gets. Deliberately NOT gated on
@@ -107,8 +109,7 @@ internal fun resolveStreamReadPolicy(options: QuicOptions): ReadPolicy =
  * control never reopens — is a real condition worth surfacing as an error, unlike a read simply
  * waiting for the next message on an otherwise-idle persistent stream.
  */
-internal fun resolveStreamWritePolicy(options: QuicOptions): WritePolicy =
-    WritePolicy.Bounded(QuicheStreamByteStream.DEFAULT_STREAM_DEADLINE)
+internal fun resolveStreamWritePolicy(options: QuicOptions): WritePolicy = WritePolicy.Bounded(DEFAULT_STREAM_DEADLINE)
 
 /**
  * Whether a quiche config for [role] enables 0-RTT. A server accepts it when [QuicOptions.enableEarlyData]
@@ -140,7 +141,7 @@ internal fun applyQuicOptions(
     role: QuicRole,
 ) {
     // Transport
-    calls.setMaxIdleTimeout(options.idleTimeout.inWholeMilliseconds)
+    calls.setMaxIdleTimeout(quicheIdleTimeoutMillis(options.idleTimeout))
     calls.setMaxRecvUdpPayloadSize(options.maxUdpPayloadSize.toLong())
     calls.setMaxSendUdpPayloadSize(options.maxUdpPayloadSize.toLong())
 
@@ -150,8 +151,21 @@ internal fun applyQuicOptions(
     calls.setInitialMaxStreamDataBidiLocal(fc.initialMaxStreamDataBidiLocal)
     calls.setInitialMaxStreamDataBidiRemote(fc.initialMaxStreamDataBidiRemote)
     calls.setInitialMaxStreamDataUni(fc.initialMaxStreamDataUni)
-    calls.setInitialMaxStreamsBidi(fc.initialMaxStreamsBidi)
-    calls.setInitialMaxStreamsUni(fc.initialMaxStreamsUni)
+    when (val incoming = options.incomingStreams) {
+        is IncomingStreams.Refuse -> {
+            calls.setInitialMaxStreamsBidi(0L)
+            calls.setInitialMaxStreamsUni(0L)
+        }
+        is IncomingStreams.Accept -> {
+            calls.setInitialMaxStreamsBidi(incoming.bidirectional.streams.toLong())
+            calls.setInitialMaxStreamsUni(incoming.unidirectional.streams.toLong())
+        }
+        // The core resolves ByRole by role before it gets here; this arm answers the server default.
+        is IncomingStreams.ByRole -> {
+            calls.setInitialMaxStreamsBidi(QuicStreamLimit.Default.streams.toLong())
+            calls.setInitialMaxStreamsUni(QuicStreamLimit.Default.streams.toLong())
+        }
+    }
     calls.setMaxConnectionWindow(fc.maxConnectionWindow)
     calls.setMaxStreamWindow(fc.maxStreamWindow)
 
@@ -174,7 +188,10 @@ internal fun applyQuicOptions(
         is CongestionControl.Cubic -> calls.enableHystart(cc.enableHystart)
         is CongestionControl.Reno, is CongestionControl.Bbr2 -> {}
     }
-    options.initialCongestionWindowPackets?.let { calls.setInitialCongestionWindowPackets(it) }
+    when (val window = options.initialCongestionWindow) {
+        is InitialCongestionWindow.EngineDefault -> Unit
+        is InitialCongestionWindow.Packets -> calls.setInitialCongestionWindowPackets(window.packets)
+    }
 
     // Pacing
     when (val pacing = options.pacing) {
@@ -191,7 +208,11 @@ internal fun applyQuicOptions(
     calls.grease(options.enableGrease)
 
     // Unreliable datagrams (RFC 9221) — only when explicitly enabled.
-    options.datagrams?.let { calls.enableDgram(it.recvQueueLen.toLong(), it.sendQueueLen.toLong()) }
+    when (val datagrams = options.datagrams) {
+        is DatagramSupport.Disabled -> Unit
+        is DatagramSupport.Enabled ->
+            calls.enableDgram(datagrams.options.recvQueueLen.toLong(), datagrams.options.sendQueueLen.toLong())
+    }
 
     if (trafficSecretsNameable(options)) calls.logKeys()
 }
@@ -201,8 +222,21 @@ internal fun applyQuicOptions(
  * `QUIC_KEYLOG_DIR` environment. Only then does its config carry quiche's key-log callback.
  */
 internal fun trafficSecretsNameable(options: QuicOptions): Boolean =
-    options.trace != null ||
-        when (keyLogDirectory()) {
-            EnvironmentSetting.Unset -> false
-            is EnvironmentSetting.Value -> true
-        }
+    when (options.trace) {
+        is Tracing.Captured -> true
+        is Tracing.Off ->
+            when (keyLogDirectory()) {
+                EnvironmentSetting.Unset -> false
+                is EnvironmentSetting.Value -> true
+            }
+    }
+
+/** quiche's `max_idle_timeout` in milliseconds for [idleTimeout], where 0 is quiche's "no idle timeout". */
+internal fun quicheIdleTimeoutMillis(idleTimeout: IdleTimeout): Long =
+    when (idleTimeout) {
+        is IdleTimeout.After -> idleTimeout.duration.inWholeMilliseconds
+        is IdleTimeout.Never -> 0L
+    }
+
+/** The per-call deadline of a request/response-shaped stream (`QuicOptions.persistentStreams = false`). */
+internal val DEFAULT_STREAM_DEADLINE: Duration = 15.seconds

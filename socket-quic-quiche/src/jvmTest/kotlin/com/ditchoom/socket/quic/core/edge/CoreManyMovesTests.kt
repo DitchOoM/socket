@@ -17,13 +17,13 @@ import com.ditchoom.socket.quic.core.conn.MismatchResponse
 import com.ditchoom.socket.quic.core.demux.withCoreEchoServer
 import com.ditchoom.socket.quic.loadQuicheApi
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.testkit.trace.TraceEvent
 import com.ditchoom.socket.testkit.trace.TraceSink
 import com.ditchoom.socket.transport.NetworkId
 import com.ditchoom.socket.transport.NetworkKind
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicInteger
@@ -72,7 +72,7 @@ class CoreManyMovesTests {
 
     @Test
     fun fiftyMovesOnOneConnectionKeepTheServersRoutesAndTheClientsReceiveInfosBounded() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(CoreManyMovesTests::class) {
                 withCoreEchoServer { server ->
                     val monitor = FakeMonitor()
@@ -92,7 +92,7 @@ class CoreManyMovesTests {
                                     ),
                                 factory = BufferFactory.Default,
                                 api = api,
-                                timeout = 10.seconds,
+                                deadline = ConnectDeadline.after(10.seconds),
                                 readPolicy = ReadPolicy.Bounded(30.seconds),
                                 writePolicy = WritePolicy.Bounded(30.seconds),
                                 routeSource = { source },
@@ -103,8 +103,9 @@ class CoreManyMovesTests {
                     var mostRoutes = 0
                     var mostInfos = 0
                     for (move in 1..MOVES) {
-                        // The wildcard and the loopback address alternate: each is another address than the socket leaves from.
-                        source = RouteSource.Resolved(if (move % 2 == 1) "0.0.0.0" else "127.0.0.1")
+                        // The route leaves from the wildcard: a socket bound there and connected to the peer is on loopback,
+                        // so the connection says each move landed on 127.0.0.1, and the wildcard is another address every time.
+                        source = RouteSource.Resolved("0.0.0.0")
                         monitor.state.value = if (move % 2 == 1) WIFI_AFTER else WIFI_BEFORE
                         awaitMove(client, move)
                         val payload = Random(move).nextBytes(1_000)
