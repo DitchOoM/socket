@@ -113,8 +113,8 @@ internal const val KEPT_PAYLOAD = 600
 
 /**
  * The run a kept recording, made before the core recorded its driver's actions, holds: each application's one write of
- * [KEPT_PAYLOAD] bytes on the first stream stands right before the first datagram after the handshake's two that could
- * carry it (a 1-RTT packet, at least 500 bytes long), as the recording client's and its echoing server's did.
+ * [KEPT_PAYLOAD] bytes on the first stream stands right before the first datagram after the handshake's that could carry
+ * it (a 1-RTT packet, at least 500 bytes long), as the recording client's and its echoing server's did.
  */
 internal fun keptRecordingRun(
     name: String,
@@ -127,7 +127,6 @@ internal fun keptRecordingRun(
             stream = 0,
             bytes = KEPT_PAYLOAD,
             end = StreamEnd.Open,
-            after = KEPT_HANDSHAKE_DATAGRAMS,
             carriedFrom = KEPT_DATA,
         )
     val transport = TransportSetup(idleTimeout = KEPT_IDLE)
@@ -136,7 +135,6 @@ internal fun keptRecordingRun(
     ).run
 }
 
-private const val KEPT_HANDSHAKE_DATAGRAMS = 2
 private const val KEPT_DATA = 500
 private const val KEPT_ALPN = "test"
 private val KEPT_IDLE = 10.seconds

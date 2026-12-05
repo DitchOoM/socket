@@ -117,14 +117,14 @@ internal sealed interface UnrecordedApp {
     data object Nothing : UnrecordedApp
 
     /**
-     * One write of [bytes] bytes to [stream]. Its conversion puts it right before the first datagram,
-     * past the end's first [after], that holds a 1-RTT packet and is at least [carriedFrom] bytes long.
+     * One write of [bytes] bytes to [stream]. Its conversion puts it right before the first datagram, past the end's last
+     * that carries an Initial (its handshake's, however many it sent), that holds a 1-RTT packet and is at least
+     * [carriedFrom] bytes long.
      */
     class Wrote(
         val stream: Long,
         val bytes: Int,
         val end: StreamEnd,
-        val after: Int,
         val carriedFrom: Int,
     ) : UnrecordedApp
 }
@@ -270,8 +270,9 @@ internal object RecordingToRun {
         val oneRttPasses = writes.filter { PacketKind.OneRtt in (actions[it] as EndAction.Wrote).shape }.map(::passOf).distinct()
         oneRttPasses.getOrNull(if (role == QuicRole.Client) 0 else 1)?.let { pass -> before(pass) { at -> EndAction.SparesIssued(at) } }
         if (unrecorded is UnrecordedApp.Wrote) {
+            val handshake = writes.indexOfLast { PacketKind.Initial in (actions[it] as EndAction.Wrote).shape }
             writes
-                .drop(unrecorded.after)
+                .drop(handshake + 1)
                 .firstOrNull {
                     val wrote = actions[it] as EndAction.Wrote
                     PacketKind.OneRtt in wrote.shape && wrote.length >= unrecorded.carriedFrom
