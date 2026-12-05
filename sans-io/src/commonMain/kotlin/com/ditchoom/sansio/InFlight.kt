@@ -162,6 +162,7 @@ internal class InFlightTable(
      */
     fun sweep(end: End<*>) {
         sealed.store(SEALED)
+        pause.at(Interleave.SWEEP_SEALED)
         for (i in 0 until size) {
             while (true) {
                 val w = words.loadAt(i)
@@ -235,6 +236,9 @@ internal fun interface Interleave {
 
         /** A settle read the place's op and has not yet freed it. */
         const val SETTLE_READ = 4
+
+        /** The sweep sealed the table and has not yet decided any place. */
+        const val SWEEP_SEALED = 5
 
         val None: Interleave = Interleave { }
     }

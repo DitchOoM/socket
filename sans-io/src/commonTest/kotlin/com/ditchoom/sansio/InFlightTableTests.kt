@@ -292,4 +292,17 @@ class InFlightTableTests {
         table.drain(Nanos(0))
         assertEquals("ended $end;", op.log.toString())
     }
+
+    @Test
+    fun anAbandonOnceTheEndHasSealedLeavesThePlaceToTheSweepWhichEndsItsOp() {
+        val at = At(Interleave.SWEEP_SEALED)
+        val table = InFlightTable(2, at)
+        val op = Calls()
+        val seq = table.ran(op)
+        var abandoned = Settle.Settled
+        at.race = { abandoned = table.abandon(seq) }
+        table.sweep(end)
+        assertEquals(Settle.AlreadySettled, abandoned, "the end came first: the op is called")
+        assertEquals("run;ended $end;", op.log.toString())
+    }
 }
