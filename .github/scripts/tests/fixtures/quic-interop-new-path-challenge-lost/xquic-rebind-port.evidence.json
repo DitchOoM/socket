@@ -1,0 +1,130 @@
+{
+ "connections": [
+  {
+   "bytes_in_flight_at_end": 74,
+   "bytes_in_flight_before_close": 40,
+   "dropped_0rtt_packets": 0,
+   "end_ms": 10894.654,
+   "fin_sent_streams": 1,
+   "first_stream_ack_ms": 378.151,
+   "first_stream_tx_ms": 269.967,
+   "handshake_done_rx_ms": 258.53,
+   "last_rx_ms": 10892.18,
+   "late_probes": 0,
+   "local_closes": [
+    {
+     "code": 0,
+     "space": "transport"
+    }
+   ],
+   "local_initial_max_streams_bidi": 100,
+   "longest_wait_in_flight_ms": 483.5469999999999,
+   "max_stream_copies": 1,
+   "max_streams_bidi_sent": 0,
+   "our_streams_unfinished": 0,
+   "path_challenges_rx": 6,
+   "path_challenges_tx": 0,
+   "path_responses_rx": 0,
+   "path_responses_tx": 6,
+   "peer_bidi_streams_opened": 0,
+   "peer_closes": [],
+   "peer_gave_up_requests": 0,
+   "peer_handshake_timeouts": [],
+   "peer_resets": [],
+   "peer_source_cid_lengths": [
+    12
+   ],
+   "peer_unasked_retirements": 0,
+   "peer_unfinished_streams": 0,
+   "probes_missing_a_space": 0,
+   "pto_expiries_after_last_tx": 0,
+   "qlog": "quiche-client-2d14910ba8f4b2091c7a6d18f7a94162.sqlog",
+   "qlog_end": "whole",
+   "remote_active_connection_id_limit": 8,
+   "remote_disable_active_migration": false,
+   "rx_0rtt_packets": 0,
+   "rx_handshake_acks": 0,
+   "rx_handshake_crypto": 4,
+   "rx_initial_acks": 1,
+   "rx_initial_crypto": 1,
+   "rx_initial_crypto_end": 90,
+   "rx_initial_unlogged": 0,
+   "rx_packets": 8980,
+   "tx_after_last_rx": 1,
+   "tx_crypto": 2,
+   "wire": {
+    "ours_delivered_after_last_rx": 0,
+    "ours_sent": 8967,
+    "ours_sent_after_last_rx": 0,
+    "peer_delivered_after_last_rx": 0,
+    "peer_packets_unread": 0,
+    "peer_sent_after_last_rx": 0,
+    "port": 53775
+   }
+  }
+ ],
+ "exits": {
+  "client": 0
+ },
+ "migrations": [],
+ "peer_backend_unanswered": [],
+ "peer_new_destinations": [
+  {
+   "datagrams": 3805,
+   "first_delivered": false,
+   "last_to": false,
+   "to": "193.167.0.100:57607"
+  },
+  {
+   "datagrams": 4990,
+   "first_delivered": true,
+   "last_to": false,
+   "to": "193.167.0.100:59022"
+  },
+  {
+   "datagrams": 331,
+   "first_delivered": true,
+   "last_to": true,
+   "to": "193.167.0.100:18108"
+  }
+ ],
+ "peer_unanswered_requests": 0,
+ "runner": {
+  "download_checks_passed": 2,
+  "unanswered_path_challenge_data": [
+   "01d2ef12b3408163"
+  ],
+  "unanswered_path_challenges": 1
+ },
+ "sim_droplist_from_peer": 0,
+ "sim_from_peer": [],
+ "sim_to_peer": [],
+ "sim_to_us": [],
+ "wire_path_frames": {
+  "challenges_reached_us": [
+   "46b9e483db1bd446",
+   "4f9c0adc799b80c1",
+   "bbf333209b487e3f",
+   "c8bc5f7a65bf79f5",
+   "e16f4e5ea956e9e8",
+   "ed6ea84a749e0282"
+  ],
+  "our_responses": [
+   "46b9e483db1bd446",
+   "4f9c0adc799b80c1",
+   "bbf333209b487e3f",
+   "c8bc5f7a65bf79f5",
+   "e16f4e5ea956e9e8",
+   "ed6ea84a749e0282"
+  ],
+  "peer_sent_challenges": [
+   "01d2ef12b3408163",
+   "46b9e483db1bd446",
+   "4f9c0adc799b80c1",
+   "bbf333209b487e3f",
+   "c8bc5f7a65bf79f5",
+   "e16f4e5ea956e9e8",
+   "ed6ea84a749e0282"
+  ]
+ }
+}

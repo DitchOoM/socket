@@ -825,7 +825,14 @@
           }
         }
       },
-      "rebind-port": "pass",
+      "rebind-port": {
+        "flaky": {
+          "why": "peer and simulator: as rebind-addr; the first rebinding fell inside xquic's slow start (263 and 255 ms after our first Initial), xquic sent 24 to 26 Mbit/s into the simulator's 10 Mbit/s 25-packet queue (38 and 44 of its datagrams to the old port tail-dropped beside the 65 the simulator dropped as an unknown binding), and the full queue dropped its first PATH_CHALLENGE to the new port (in the server-side capture, not the client-side one); xquic challenged again 0.73 s later, our client answered that and every other challenge (6 of 6), downloaded the file and exited 0, and the runner fails any challenge without a response (run 47470116534, attempt 1 and retry)",
+          "signature": {
+            "kind": "peer-challenge-to-new-address-lost"
+          }
+        }
+      },
       "resumption": "pass",
       "retry": "pass",
       "transfer": "pass",
