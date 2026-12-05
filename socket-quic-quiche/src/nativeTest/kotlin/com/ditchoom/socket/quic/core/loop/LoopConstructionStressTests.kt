@@ -38,6 +38,22 @@ import kotlin.time.TimeSource
 class LoopConstructionStressTests {
     private val api = platformQuicheApi()
 
+    /**
+     * Each loop worker this test started, by id, with its name: captured at the start, so that telling a listed worker
+     * apart asks the worker nothing. A listed worker may terminate at any moment, and one that has throws on any query.
+     */
+    private val started = AtomicReference(emptyMap<Int, String>())
+
+    /** Starts a loop as a set does, and records its worker. */
+    private val recording: (Loop, String) -> LoopStart = { loop, name ->
+        val worker = startLoopWorker(loop, name)
+        while (true) {
+            val seen = started.load()
+            if (started.compareAndSet(seen, seen + (worker.id to name))) break
+        }
+        LoopStart.Started
+    }
+
     @Test
     fun loopsMadeAndStoppedOneAfterAnotherLeaveNothing() =
         leavesNothing {
@@ -57,7 +73,7 @@ class LoopConstructionStressTests {
         leavesNothing {
             val own = TrackedFactory()
             val shared = TrackedFactory()
-            val set = LoopSet(SHARED_LOOPS, stack = testNetStack)
+            val set = LoopSet(SHARED_LOOPS, stack = testNetStack, starter = recording)
             val placed = AtomicInt(0)
             onDrivers(DRIVERS) { driver ->
                 repeat(ROUNDS) {
@@ -87,7 +103,7 @@ class LoopConstructionStressTests {
             val stopped = set.stop()
             val (loop, name) = held.single()
             assertTrue(!stopped.done.single().isCompleted, "the stop completed with no thread to run it")
-            assertIs<LoopStart.Started>(startLoop(loop, name))
+            assertIs<LoopStart.Started>(recording(loop, name))
             awaitStopped(stopped, name)
             assertEquals(1L, loop.counts.passes, "the queued stop ran on the loop's first pass")
             assertIs<LoopLife.Stopped>(loop.life.load())
@@ -103,7 +119,7 @@ class LoopConstructionStressTests {
             var tries = 0
             while (!woken) {
                 if (++tries > PARK_TRIES) fail("in $PARK_TRIES loops no stop found its loop asleep")
-                val set = LoopSet(1, stack = testNetStack)
+                val set = LoopSet(1, stack = testNetStack, starter = recording)
                 val running = assertIs<Placement.Placed>(set.place(factory, api)).running
                 awaitAsleep(running.loop)
                 val before = running.loop.callerCounts.loopWakes
@@ -123,7 +139,7 @@ class LoopConstructionStressTests {
             val factory = TrackedFactory()
             lateinit var set: LoopSet
             val stopping = StopOnFirstAllocation(factory) { awaitStopped(set.stop(), "the set, stopped mid-place") }
-            set = LoopSet(1, stack = testNetStack)
+            set = LoopSet(1, stack = testNetStack, starter = recording)
             assertIs<Placement.SetClosed>(set.place(stopping, api), "the place's claim lost to the stop")
             assertTrue(stopping.fired, "the stop ran inside the place")
             listOf(factory)
@@ -151,23 +167,18 @@ class LoopConstructionStressTests {
      */
     @Test
     fun aLoopWorkerThatEndsAfterTheListingIsToldApartWithoutAskingIt() {
-        val set = LoopSet(1, stack = testNetStack)
+        val set = LoopSet(1, stack = testNetStack, starter = recording)
         assertIs<Placement.Placed>(set.place(TrackedFactory(), api))
         val listed = Worker.activeWorkers
         val ours = loopWorkers(listed)
         assertEquals(1, ours.size, "the listing holds the placed loop's worker")
         awaitStopped(set.stop(), "the set")
-        val ids = ours.map { it.first }
-        val deadline = TimeSource.Monotonic.markNow() + SETTLE
-        while (Worker.activeWorkers.any { it.id in ids }) {
-            if (deadline.hasPassedNow()) fail("the loop's worker still running $SETTLE after its loop stopped")
-            usleep(POLL_MICROS)
-        }
+        awaitLoopWorkersEnded()
         assertEquals(ours, loopWorkers(listed), "the listing, looked at after its loop worker ended")
     }
 
     private fun makeAndStop(factory: BufferFactory) {
-        val set = LoopSet(1, stack = testNetStack)
+        val set = LoopSet(1, stack = testNetStack, starter = recording)
         val running = assertIs<Placement.Placed>(set.place(factory, api)).running
         awaitStopped(set.stop(), running.loop.name)
         val life = assertIs<LoopLife.Stopped>(running.loop.life.load())
@@ -176,27 +187,25 @@ class LoopConstructionStressTests {
 
     /**
      * Runs [body] after a warm-up loop, so that whatever the runtime makes once is made, and then waits, bounded, until
-     * the process holds no more descriptors, loop workers or threads than before it, and every factory [body] returns
-     * has had each buffer it made freed.
+     * no loop worker this test started runs, the process holds no more descriptors or threads than before [body], and
+     * every factory [body] returns has had each buffer it made freed.
      */
     private fun leavesNothing(body: () -> List<TrackedFactory>) {
         testNetStack
-        val earlier = loopWorkers()
         makeAndStop(TrackedFactory())
-        awaitLoopWorkers(earlier)
+        awaitLoopWorkersEnded()
         val descriptors = openDescriptors()
-        val workers = loopWorkers()
         val threads = ownThreads()
         val factories = body()
         val deadline = TimeSource.Monotonic.markNow() + SETTLE
         while (true) {
             val leftOpen = openDescriptors() - descriptors
-            val leftRunning = loopWorkers() - workers
+            val leftRunning = loopWorkers()
             val threadsNow = ownThreads()
             val live = factories.map { it.live() }
             if (leftOpen.isEmpty() && leftRunning.isEmpty() && threadsNow.size <= threads.size && live.all { it == 0 }) return
             if (deadline.hasPassedNow()) {
-                val names = leftRunning.map { it.second }
+                val names = leftRunning.map { started.load().getValue(it) }
                 fail(
                     "$SETTLE after the loops stopped: descriptors left open $leftOpen, loop workers still running $names, " +
                         "threads ${threadsNow.size} $threadsNow (before ${threads.size} $threads), buffers unfreed $live",
@@ -213,17 +222,17 @@ class LoopConstructionStressTests {
      */
     private fun ownThreads(): List<String> = processThreads().filterNot { it.startsWith(COLLECTOR_THREADS) }
 
-    /** The loop workers alive now, by id and name: ids, so that one ended and one started are never confused. */
-    private fun loopWorkers(listed: List<Worker> = Worker.activeWorkers): Set<Pair<Int, String>> =
-        listed
-            .map { it.id to it.name }
-            .filterTo(HashSet()) { it.second.startsWith(LoopSet.THREAD_PREFIX) }
+    /** The ids of the loop workers this test started that [listed] holds; the listing is the only thing asked. */
+    private fun loopWorkers(listed: List<Worker> = Worker.activeWorkers): Set<Int> {
+        val ours = started.load()
+        return listed.map { it.id }.filterTo(HashSet()) { it in ours }
+    }
 
-    /** Waits until no loop worker runs that [earlier] lacks; one of an earlier test's loops may end meanwhile. */
-    private fun awaitLoopWorkers(earlier: Set<Pair<Int, String>>) {
+    /** Waits, bounded, until no loop worker this test started runs. */
+    private fun awaitLoopWorkersEnded() {
         val deadline = TimeSource.Monotonic.markNow() + SETTLE
-        while ((loopWorkers() - earlier).isNotEmpty()) {
-            if (deadline.hasPassedNow()) fail("loop workers ${loopWorkers() - earlier} still running $SETTLE after their loops stopped")
+        while (loopWorkers().isNotEmpty()) {
+            if (deadline.hasPassedNow()) fail("loop workers ${loopWorkers()} still running $SETTLE after their loops stopped")
             usleep(POLL_MICROS)
         }
     }
