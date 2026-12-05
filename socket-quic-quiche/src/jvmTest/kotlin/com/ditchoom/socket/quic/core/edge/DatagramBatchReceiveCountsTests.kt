@@ -169,7 +169,7 @@ class DatagramBatchReceiveCountsTests {
                         e.stackTrace
                             ?.frames
                             .orEmpty()
-                            .take(5)
+                            .take(SITE_FRAMES)
                             .joinToString(" < ") { "${it.method.type.name.substringAfterLast('.')}.${it.method.name}" }
                     sites.merge("${e.getClass("objectClass").name} @ $frames", e.getLong("weight"), Long::plus)
                 }
@@ -377,6 +377,12 @@ class DatagramBatchReceiveCountsTests {
         const val WARM_UP_MS = 500L
         const val FLOOD_MS = 2_500L
         const val READER_THREAD = "dgram-batch-reader"
+
+        /**
+         * Frames a sampled site names: deep enough to reach the core's caller of a buffer-library free (run 47509845532's
+         * five stopped at `NativeBytes.free`, short of the overflow copy that freed it).
+         */
+        const val SITE_FRAMES = 8
 
         val NO_PRESSURE = Pressure(0, 0, 0L, 0L, 0L, 0L)
 
