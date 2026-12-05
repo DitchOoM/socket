@@ -1711,8 +1711,12 @@ public class CoreDefaultsCheck {
         Map.entry("throwing-timeout", "fun f(d: Duration) = scope.launch { withTimeout(d) { g() } }"),
         Map.entry("lane-only-load", "val stack = NetStack.Native(loadNetShim(), MILLISECOND)"));
 
-    /** The sans-io contract modules: scanned by [checkSansIo], not by rule K (their R2 forbids public data classes). */
-    static final Set<String> SANS_IO_MODULES = Set.of("sans-io", "sans-io-testkit");
+    /**
+     * The sans-io contract modules and the pure HTTP modules on it: scanned by [checkSansIo], not by rule K (their R2
+     * forbids public data classes). The HTTP modules may declare enums for spec-closed sets (StatusClass, TargetForm).
+     */
+    static final Set<String> SANS_IO_MODULES = Set.of("sans-io", "sans-io-testkit", "http-core", "http1");
+    static final Set<String> SPEC_CLOSED_ENUM_MODULES = Set.of("http-core", "http1");
 
     static final Pattern DATA_DECL = Pattern.compile("\\bdata\\s+(class|object)\\b");
     static final Pattern ENUM_DECL = Pattern.compile("\\benum\\s+class\\b");
@@ -1747,7 +1751,7 @@ public class CoreDefaultsCheck {
         String[] code = strip(source).split("\n", -1);
         for (int i = 0; i < code.length; i++) {
             if (DATA_DECL.matcher(code[i]).find()) findings.add(new Finding(path, i + 1, "sansio-data-class", raw[i]));
-            if (!kit && ENUM_DECL.matcher(code[i]).find()) findings.add(new Finding(path, i + 1, "sansio-enum", raw[i]));
+            if (!kit && !SPEC_CLOSED_ENUM_MODULES.contains(path.split("/")[0]) && ENUM_DECL.matcher(code[i]).find()) findings.add(new Finding(path, i + 1, "sansio-enum", raw[i]));
             if (COROUTINES.matcher(code[i]).find()) findings.add(new Finding(path, i + 1, "sansio-coroutines", raw[i]));
         }
         return findings;
@@ -1770,6 +1774,16 @@ public class CoreDefaultsCheck {
                 System.err.println("SELFTEST: a planted sans-io " + entry.getValue() + " was not caught: " + entry.getKey());
                 failures++;
             }
+        }
+        List<Finding> httpData = checkSansIo("http1/src/commonMain/kotlin/com/ditchoom/http/h1/D.kt", "public data class Head(val a: Int)\n");
+        if (httpData.stream().noneMatch(f -> f.rule().equals("sansio-data-class"))) {
+            System.err.println("SELFTEST: a data class in http1 was not caught: " + httpData);
+            failures++;
+        }
+        List<Finding> httpEnum = checkSansIo("http-core/src/commonMain/kotlin/com/ditchoom/http/E.kt", "public enum class StatusClass { A, B }\n");
+        if (!httpEnum.isEmpty()) {
+            System.err.println("SELFTEST: a spec-closed enum in http-core was flagged: " + httpEnum);
+            failures++;
         }
         List<Finding> kitData = checkSansIo("sans-io-testkit/src/commonMain/kotlin/K.kt", "data class Row(val a: Int)\n");
         if (kitData.stream().noneMatch(f -> f.rule().equals("sansio-data-class"))) {
