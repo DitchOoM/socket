@@ -42,9 +42,10 @@ print_verdict() { # <out> <apple: reported|never-reported|not-run> <half> <linux
   echo
   echo "════ prepush-alpha $short: $((wall / 60)) min $((wall % 60)) s wall ════"
   printf '%-6s %-10s %-8s %7s %9s  %s\n' half lane result seconds tests failed
-  while IFS=$'\t' read -r h lane result secs ran failed; do
+  # A separator that is not whitespace, so an empty field stays a field (IFS folds a run of tabs into one).
+  while IFS=$'\037' read -r h lane result secs ran failed; do
     printf '%-6s %-10s %-8s %7s %9s  %s\n' "$h" "$lane" "$result" "$secs" "$ran" "$failed"
-  done < "$rows"
+  done < <(tr '\t' '\037' < "$rows")
 
   count() { awk -F'\t' -v h="$1" '$1 == h { lanes++; tests += $5 } END { printf "%d lanes, %d tests", lanes, tests }' "$rows"; }
   red=$(awk -F'\t' '$3 != "pass" || ($5 == 0 && $2 != "cheap") { printf "%s%s:%s", (n++ ? ", " : ""), $1, $2 }' "$rows")

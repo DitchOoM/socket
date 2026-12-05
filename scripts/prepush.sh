@@ -794,9 +794,11 @@ print_summary() {
       printf '%s\tfail\t0\tNEVER REPORTED: its side ended first; see %s.log\n' "$want" "$(case "$mac_lanes" in *" $want "*) echo mac ;; *) echo linux ;; esac)" >> "$evid/summary.tsv"
   done
   if [ -s "$evid/summary.tsv" ]; then
-    while IFS=$'\t' read -r name result secs failed ran; do
+    # Read through a separator that is not whitespace: IFS folds a run of tabs into one, which moved a passing lane's
+    # test count (after its empty failed-tests field) into that field.
+    while IFS=$'\037' read -r name result secs failed ran; do
       printf '%-10s %-8s %5d s %7s tests  %s\n' "$name" "$result" "$secs" "${ran:--}" "$failed"
-    done < "$evid/summary.tsv"
+    done < <(tr '\t' '\037' < "$evid/summary.tsv")
     ! grep -qv $'\tpass\t' "$evid/summary.tsv" || rc=1
   else
     echo "no summary came back; see $evid"
