@@ -71,6 +71,7 @@ import com.ditchoom.socket.quic.core.time.Span
 import com.ditchoom.socket.quic.core.time.WaitResolution
 import com.ditchoom.socket.quic.core.udp.BatchLimits
 import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
+import com.ditchoom.socket.quic.core.udp.MadeMemory
 import com.ditchoom.socket.quic.core.udp.NativeBytes
 import com.ditchoom.socket.quic.core.udp.ReceiveBatch
 import com.ditchoom.socket.quic.core.udp.ReceiveBuffer
@@ -151,15 +152,17 @@ internal fun loopOver(
         time = time,
     )
 
-/** A loop's shared memory for a test: [copies] copy slots and an arena of [arenaBytes]. */
+/** A loop's shared memory for a test: [copies] copy slots made with it, more made on use, and an arena of [arenaBytes]. */
 internal fun testLoopMemory(
     copies: Int = 4,
     arenaBytes: Int = 64 * 1024,
+    more: () -> MadeMemory = { MadeMemory.Made(nativeBytes(1500)) },
 ): LoopMemory =
     LoopMemory(
         List(copies) { nativeBytes(1500) },
         List(LoopMemory.DRAIN_SLOTS) { nativeBytes(LoopMemory.DRAIN_BYTES) },
         FlightArena(nativeBytes(arenaBytes)),
+        more,
     )
 
 /** A connection built the way a connect builds one, on [loop], sending through [socket]. */

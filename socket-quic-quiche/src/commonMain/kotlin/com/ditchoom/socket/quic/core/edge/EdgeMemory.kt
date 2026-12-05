@@ -2,9 +2,12 @@ package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.socket.quic.QuicCloseCircumstance
+import com.ditchoom.socket.quic.core.conn.FlightArena
+import com.ditchoom.socket.quic.core.conn.LoopMemory
 import com.ditchoom.socket.quic.core.pool.MemoryHold
 import com.ditchoom.socket.quic.core.udp.Addressed
 import com.ditchoom.socket.quic.core.udp.NativeBytes
+import com.ditchoom.socket.quic.core.udp.nativeBytes
 
 /**
  * Every piece of native memory one client connection, or one server, holds from the caller's factory, freed together
@@ -49,6 +52,14 @@ internal class EdgeMemory(
     }
 
     fun factory(): BufferFactory = factory
+
+    /** A server loop's shared memory: its own from here, and the copy slots it makes on use, freed with the rest. */
+    fun loopMemory(arenaBytes: Int): LoopMemory =
+        LoopMemory(
+            List(LoopMemory.COPY_SLOTS) { native(MAX_DATAGRAM) },
+            List(LoopMemory.DRAIN_SLOTS) { native(LoopMemory.DRAIN_BYTES) },
+            FlightArena(native(arenaBytes)),
+        ) { factory.nativeBytes(MAX_DATAGRAM) }.also { shared -> alsoReleases(shared::close) }
 
     fun freeAll() {
         for (bytes in owned) bytes.free()

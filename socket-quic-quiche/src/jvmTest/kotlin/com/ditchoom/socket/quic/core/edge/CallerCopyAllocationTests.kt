@@ -35,7 +35,7 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * A caller held inside a connection while a download keeps arriving: the loop copies every datagram for it, past the
  * loop's [LoopMemory.COPY_SLOTS], and the caller runs those copies before it leaves. Running them allocates nothing on
- * its thread up to [COPY_CAP]: a slot made on use is given back and kept, not freed into a buffer pool.
+ * its thread up to [LoopMemory.COPY_CAP]: a slot made on use is given back and kept, not freed into a buffer pool.
  * Run 47509845532's full-speed datagram reader paid a pool node (24 B) for each copy past the 64th, 137 B a batch.
  */
 class CallerCopyAllocationTests {
@@ -75,9 +75,9 @@ class CallerCopyAllocationTests {
                     println("[core caller copies] ${rounds.joinToString { "${it.copies} copies ${it.bytes} B" }}")
                     for (round in rounds) {
                         assertTrue(
-                            round.copies in (LoopMemory.COPY_SLOTS + 1)..COPY_CAP,
+                            round.copies in (LoopMemory.COPY_SLOTS + 1)..LoopMemory.COPY_CAP,
                             "a hold made ${round.copies} copies; the test needs more than ${LoopMemory.COPY_SLOTS} and at most " +
-                                "${COPY_CAP}",
+                                "${LoopMemory.COPY_CAP}",
                         )
                     }
                     // The least of the rounds: a JIT compile request (64 B) and the thread's first round (up to 456 B on JNI and
@@ -190,9 +190,6 @@ class CallerCopyAllocationTests {
         const val WARM_UP_BYTES = 8_000_000
         const val BURST_BYTES = 1_000_000
         const val ROUNDS = 4
-
-        /** The most copy slots a loop may hold, made on use past [LoopMemory.COPY_SLOTS]. */
-        const val COPY_CAP = 1024
 
         /** Twice the loop's own slots: past them every copy takes a slot made on use. */
         const val WANTED_COPIES = 2L * LoopMemory.COPY_SLOTS
