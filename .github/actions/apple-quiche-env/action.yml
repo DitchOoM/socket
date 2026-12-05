@@ -163,8 +163,9 @@ runs:
       with:
         name: quiche-apple-natives
         path: socket-quic-quiche/libs/quiche
-        # Both empty in the default same-run case, which is what the action does without them.
-        run-id: ${{ inputs.natives-run-id }}
+        # The token is set by callers that wait for this run's natives (await-natives-producer), and the
+        # action reads an empty run-id beside a token as NaN: so the same-run default is named here.
+        run-id: ${{ inputs.natives-run-id || github.run_id }}
         github-token: ${{ inputs.github-token }}
 
     # ⚠️ Load-bearing, and the reason this whole fan-out works at all.

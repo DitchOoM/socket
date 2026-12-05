@@ -1822,10 +1822,9 @@ jobs:
           if-no-files-found: ignore
 
   # ── :socket-quic-quiche's Lincheck model checks, on runners of their own ──────────────────────────
-  # They were the longest task of checks-tests: 35 classes, 63.6 minutes of test time (run 47391480012), which on
-  # that job's 4 cores, shared with every other task there, took 22 of its 30 minutes and set the run's wall
-  # clock. One class alone takes ~17 minutes, so it gets a shard of its own and every other class goes to the
-  # second (~47 minutes over 3 forks). A class added later lands in `rest` without any change here.
+  # They ran inside checks-tests, on that job's 4 cores shared with every other task there. They split over two
+  # runners: the StreamSlot classes, and every other class (-PlincheckExclude, so a class added later lands in
+  # `rest` without any change here). The split is a first guess by name, to be rebalanced from the shards' timings.
   # The checks need no quiche natives (plain Kotlin state) but the job still takes them like jvm-jdk21, so
   # the module configures exactly as it does in checks-tests.
   lincheck-quiche:
@@ -1838,10 +1837,10 @@ jobs:
       fail-fast: false
       matrix:
         shard:
-          - name: "send chunks"
-            args: "--tests '*SendChunksEncodeLincheckTest' --tests '*HandlerLaneLincheckTest'"
+          - name: "stream slot"
+            args: "--tests '*StreamSlot*LincheckTest'"
           - name: "rest"
-            args: "-PlincheckExclude=*SendChunksEncodeLincheckTest,*HandlerLaneLincheckTest"
+            args: "-PlincheckExclude=*StreamSlot*LincheckTest"
     steps:
       - uses: actions/checkout@v7
       # The JDK 25 launcher, as in checks-tests, where these checks ran before.
@@ -1850,10 +1849,6 @@ jobs:
           konan: "false"
           test-launcher-jdk: "25"
 
-      - name: Runner facts (start)
-        continue-on-error: true
-        shell: bash
-        run: bash .github/scripts/runner-facts.sh start build/jvm-logs/runner-facts.txt
       # A shard still going at 35 of its 38 minutes is hung: print every test worker's threads into this log
       # before the step lid kills them without a trace.
       - name: Run the Lincheck model checks
@@ -1870,12 +1865,6 @@ jobs:
             -PlinuxTargets=false \
             -PjvmTestLauncher=25 -Porg.gradle.java.installations.fromEnv=JAVA_HOME_25_X64 \
             --no-configuration-cache ${{ inputs.gradle-args }}
-      - name: Runner facts (end)
-        if: always()
-        continue-on-error: true
-        shell: bash
-        run: bash .github/scripts/runner-facts.sh end build/jvm-logs/runner-facts.txt
-
       - uses: ./.github/actions/skip-inventory
         if: ${{ !cancelled() }}
 
