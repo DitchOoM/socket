@@ -554,6 +554,8 @@ kotlin {
             // shared(), InterfaceIndex), re-exported from the same packages as before.
             api(project(":network-monitor"))
             implementation(libs.buffer)
+            // The sans-io contract the transports implement: the receive-chunk pool lends its chunks as `Kept`.
+            implementation(project(":sans-io"))
             api(libs.buffer.flow)
             api(libs.buffer.codec)
             implementation(libs.kotlinx.coroutines.core)
@@ -840,6 +842,26 @@ afterEvaluate {
         }
     }
 }
+
+// The transport pool's allocation gates again with C2 off: a 0 B pass that only C2's escape analysis earns (a value
+// class returned through a suspend call, a short-lived holder) shows here as bytes, as it would on a cold JVM, on
+// Android's interpreter, or under a profiler. Part of `check`.
+tasks.register<Test>("jvmAllocationC1Test") {
+    description = "Runs the transport pool's allocation gates with -XX:TieredStopAtLevel=1 (no C2)"
+    group = "verification"
+    dependsOn("compileTestKotlinJvm")
+    jvmArgs("-XX:TieredStopAtLevel=1")
+}
+
+afterEvaluate {
+    val jvmTestTask = tasks.named<Test>("jvmTest").get()
+    tasks.named<Test>("jvmAllocationC1Test") {
+        testClassesDirs = jvmTestTask.testClassesDirs
+        classpath = jvmTestTask.classpath
+        filter { includeTestsMatching("com.ditchoom.socket.io.*AllocationTest") }
+    }
+}
+tasks.named("check") { dependsOn("jvmAllocationC1Test") }
 
 // :sans-io gets the same isolated task, for the ordered-completion ring: plain Kotlin state, no sockets.
 project(":sans-io") {
