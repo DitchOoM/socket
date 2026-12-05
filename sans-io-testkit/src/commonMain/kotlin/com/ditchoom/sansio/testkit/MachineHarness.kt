@@ -1,0 +1,530 @@
+package com.ditchoom.sansio.testkit
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.toReadBuffer
+import com.ditchoom.sansio.ChainedBytes
+import com.ditchoom.sansio.End
+import com.ditchoom.sansio.EndDetail
+import com.ditchoom.sansio.Fields
+import com.ditchoom.sansio.Inlet
+import com.ditchoom.sansio.Kept
+import com.ditchoom.sansio.Machine
+import com.ditchoom.sansio.Mark
+import com.ditchoom.sansio.Next
+import com.ditchoom.sansio.Outlet
+import com.ditchoom.sansio.PeerReason
+import com.ditchoom.sansio.Probe
+import com.ditchoom.sansio.Put
+import com.ditchoom.sansio.Want
+
+/**
+ * Drives one [Machine] as its link would, with no network and no session: the scripted link of the test kit. The test
+ * delivers bytes split at any offset ([feed]), grants room in any amount ([room]), moves time ([advance]) and ends the
+ * link in any way ([end], [finish]). The harness is the layer below: it holds what the machine leaves unread and offers
+ * it again with the next bytes, as rule 1 says, and checks every rule it can see on each call, throwing
+ * [ContractViolation] at the call that broke it.
+ *
+ * What it does as a host:
+ * - The first action opens the stream: one [Machine.onFlush] before anything else.
+ * - A [feed] is one turn: the bytes are appended, offered as the last [Want] allows, then [Machine.onFlush] runs.
+ *   `Want.More` waits for new bytes; `Want.atLeast(n)` for `n` unread; `Want.Hold` for the next `onFlush`;
+ *   `Want.stop(code)` ends input (later bytes are discarded and counted). A mark is offered once, at its position.
+ * - `Next.abort(code)` ends the link: [Machine.onEnd] gets `End.ByUs.Reset(code)`. The peer's `Finished` delivered and
+ *   the machine's own `Mark.Finished` cut ends it as `End.ByPeer.Finished` (codes of a plain link are [Unit]). [end] ends it any other way. `onEnd` runs once.
+ * - `Next.wakeAt(t)`: [advance] runs `onFlush` once the clock reaches `t`.
+ *
+ * Steady state allocates nothing: input and output live in buffers made here, kept slices come from a pool, and the
+ * answers are values. Confined to the test's thread.
+ */
+public class MachineHarness(
+    private val machine: Machine,
+    /** The clock every call's `now` is read from. */
+    public val clock: VirtualClock,
+    /** The most the layer below holds for the machine: bytes unread plus bytes kept and not released. */
+    public val holdBound: Int,
+    /** The output kept between takes. */
+    outputCapacity: Int,
+) {
+    /** A harness with a fresh [VirtualClock], a 64 KiB hold bound and 64 KiB of output between takes. */
+    public constructor(machine: Machine) : this(machine, VirtualClock(), DEFAULT_BOUND, DEFAULT_BOUND)
+
+    // ── input: [head, tail) unread in `inBuf`; kept slices live below `head` ─────────────────────────────────────────
+    private val inBuf: PlatformBuffer = BufferFactory.managed().allocate(holdBound)
+    private val inView: PlatformBuffer = wholeView(inBuf)
+    private var head = 0
+    private var tail = 0
+    private var freshBytes = 0
+    private var want: Want = Want.More
+    private var holding = HoldState.Offering
+
+    // Marks queued at input positions; each is offered once, at its position.
+    private val markAt = IntArray(MARKS)
+    private val markOf = IntArray(MARKS)
+    private var marksFirst = 0
+    private var marksCount = 0
+    private var peerFinished = Phase.Open
+
+    // ── kept slices ───────────────────────────────────────────────────────────────────────────────────────────────
+    private var pool = arrayOf(PooledKept(this, wholeView(inBuf)))
+    private var poolFree = 1
+    private var keptCount = 0
+    private var keptBytes = 0L
+
+    // ── output: [0, outLen) written since the last take ─────────────────────────────────────────────────────────────
+    private val outBuf: PlatformBuffer = BufferFactory.managed().allocate(outputCapacity)
+    private var outLen = 0
+    private var roomNow = 0
+    private val cutAt = IntArray(MARKS)
+    private val cutOf = IntArray(MARKS)
+    private var cuts = 0
+    private var ourEnd = Phase.Open
+
+    // ── the link ──────────────────────────────────────────────────────────────────────────────────────────────────
+    private var opened = false
+    private var ended = false
+    private var wake: Next = Next.Idle
+
+    /** The largest number of bytes the layer below held for the machine at once. */
+    public var heldHighWater: Int = 0
+        private set
+
+    /** Bytes discarded because they arrived after the machine answered `Want.stop`. */
+    public var discardedBytes: Long = 0
+        private set
+
+    /** How many times [Machine.onBytes] was called. */
+    public var offers: Long = 0
+        private set
+
+    /** The machine's last answer to [Machine.onBytes]. */
+    public val lastWant: Want get() = want
+
+    /** The machine's last answer to [Machine.onFlush]. */
+    public var lastNext: Next = Next.Idle
+        private set
+
+    /** Kept slices not yet released. */
+    public val keptOutstanding: Int get() = keptCount
+
+    /** Bytes held for the machine now: unread plus kept. */
+    public val held: Long get() = (tail - head) + keptBytes
+
+    /** Whether [Machine.onEnd] has run. */
+    public val isEnded: Boolean get() = ended
+
+    /** Whether the machine refused input (`Want.stop`) or aborted (`Next.abort`). */
+    public val hasRefused: Boolean get() = refusedBy != NOT_REFUSED
+
+    private var refusedBy = NOT_REFUSED
+
+    private val inlet =
+        object : Inlet {
+            override val bytes: ReadBuffer get() = inView
+
+            override fun keep(length: Int): Kept = keepSlice(length)
+        }
+
+    private val outlet =
+        object : Outlet {
+            override fun buffer(): WriteBuffer {
+                if (ourEnd != Phase.Open) violation(ContractRule.WroteAfterFinished, "buffer() after cut(Mark.Finished)")
+                return outBuf
+            }
+
+            override fun cut(mark: Mark) {
+                if (ourEnd != Phase.Open) violation(ContractRule.WroteAfterFinished, "cut($mark) after cut(Mark.Finished)")
+                if (cuts == MARKS) throw IllegalStateException("more than $MARKS cuts between takes; take the output sooner")
+                cutAt[cuts] = outBuf.position()
+                cutOf[cuts] = mark.raw
+                cuts++
+                if (mark == Mark.Finished) ourEnd = Phase.Finished
+            }
+
+            override fun link(
+                body: ChainedBytes,
+                mark: Mark,
+            ): Put {
+                if (ourEnd != Phase.Open) violation(ContractRule.WroteAfterFinished, "link() after cut(Mark.Finished)")
+                if (body.remaining() > outBuf.remaining()) return Put.Full
+                outBuf.write(body)
+                cut(mark)
+                return Put.Taken
+            }
+        }
+
+    /** Delivers [bytes] (from position to limit; consumed) as one turn. */
+    public fun feed(bytes: ReadBuffer) {
+        feed(bytes, Mark.None)
+    }
+
+    /** Delivers [text] as UTF-8, as one turn. */
+    public fun feed(text: String) {
+        feed(text.toReadBuffer(), Mark.None)
+    }
+
+    /** Delivers [bytes] (from position to limit; consumed) ending at [mark], as one turn. */
+    public fun feed(
+        bytes: ReadBuffer,
+        mark: Mark,
+    ) {
+        openOnce()
+        if (ended) throw IllegalStateException("feed after the link ended")
+        if (peerFinished != Phase.Open) throw IllegalStateException("feed after the peer finished")
+        val n = bytes.remaining()
+        if (refusedBy != NOT_REFUSED) {
+            discardedBytes += n
+            bytes.position(bytes.limit())
+        } else {
+            append(bytes, n)
+            if (mark != Mark.None) queueMark(mark)
+        }
+        if (mark == Mark.Finished) peerFinished = Phase.Finished
+        turn()
+    }
+
+    /** The peer finishes its direction: an empty [feed] ending at [Mark.Finished]. */
+    public fun finish() {
+        feed(ReadBuffer.EMPTY_BUFFER, Mark.Finished)
+    }
+
+    /** Sets the room the link has now to [bytes] and, as a host does when room appears, runs [Machine.onFlush]. */
+    public fun room(bytes: Int) {
+        openOnce()
+        roomNow = bytes.coerceAtLeast(0)
+        if (!ended) turn()
+    }
+
+    /** Asks a machine that is a [Probe] for a probe now, then runs [Machine.onFlush]. */
+    public fun probe() {
+        openOnce()
+        if (machine !is Probe) throw IllegalStateException("the machine is not a Probe")
+        machine.probe(clock.now())
+        if (!ended) turn()
+    }
+
+    /** Runs [Machine.onFlush] once, as after an operation ran or a place settled. */
+    public fun flush(): Next {
+        openOnce()
+        if (!ended) turn()
+        return lastNext
+    }
+
+    /** Moves the clock by [nanos]; when the machine's wake time has come, runs [Machine.onFlush]. */
+    public fun advance(nanos: Long) {
+        clock.advance(nanos)
+        if (ended || !opened) return
+        val due = wake.fold({ false }, { it.raw <= clock.now().raw }, { false })
+        if (due) turn()
+    }
+
+    /** Ends the link with [end]; [Machine.onEnd] runs unless the link already ended. */
+    public fun end(end: End<*>) {
+        openOnce()
+        endOnce(end)
+    }
+
+    /** Ends the link as lost (no answer), the commonest unplanned end. */
+    public fun lose() {
+        end(End.Failed.Link.Lost(EndDetail.None))
+    }
+
+    /**
+     * The output written since the last take, as lower-case hex, with each cut shown in place as `|EndOfMessage|` or
+     * `|Finished|`. Clears it.
+     */
+    public fun writtenHex(): String {
+        val out = StringBuilder()
+        var cut = 0
+        for (i in 0 until outLen) {
+            while (cut < cuts && cutAt[cut] == i) out.append('|').append(markName(cutOf[cut++])).append('|')
+            val b = outBuf[i].toInt() and 0xff
+            out.append(HEX[b ushr 4]).append(HEX[b and 0xf])
+        }
+        while (cut < cuts) out.append('|').append(markName(cutOf[cut++])).append('|')
+        discardOutput()
+        return out.toString()
+    }
+
+    /** The output written since the last take, as a buffer the caller owns (cuts not shown). Clears it. */
+    public fun writtenBytes(): ReadBuffer {
+        val copy = BufferFactory.managed().allocate(outLen)
+        outBuf.position(0)
+        outBuf.setLimit(outLen)
+        copy.write(outBuf)
+        copy.resetForRead()
+        discardOutput()
+        return copy
+    }
+
+    /** The output written since the last take, as UTF-8 text (cuts not shown). Clears it. */
+    public fun written(): String {
+        outBuf.position(0)
+        outBuf.setLimit(outLen)
+        val text = outBuf.readString(outLen)
+        discardOutput()
+        return text
+    }
+
+    /** Clears the output written since the last take without looking at it. Allocates nothing. */
+    public fun discardOutput() {
+        outLen = 0
+        cuts = 0
+        outBuf.position(0)
+        outBuf.setLimit(outBuf.capacity)
+    }
+
+    /** Throws [ContractViolation] ([ContractRule.Leaked]) when a kept slice is still outstanding. */
+    public fun assertNothingKept() {
+        if (keptCount != 0) violation(ContractRule.Leaked, "$keptCount kept slices ($keptBytes bytes) not released")
+    }
+
+    // ── the host's turn ───────────────────────────────────────────────────────────────────────────────────────────
+
+    private fun openOnce() {
+        if (opened) return
+        opened = true
+        flushOnce()
+    }
+
+    private fun turn() {
+        var rounds = 0
+        while (!ended) {
+            offer()
+            if (ended) return
+            flushOnce()
+            if (holding != HoldState.Released) return
+            holding = HoldState.Offering
+            if (!hasOfferable()) return
+            if (++rounds > MAX_ROUNDS) violation(ContractRule.Spin, "Want.Hold answered $MAX_ROUNDS times in one turn")
+        }
+    }
+
+    private fun hasOfferable(): Boolean = tail > head || marksCount > 0
+
+    private fun offer() {
+        while (!ended && refusedBy == NOT_REFUSED && holding == HoldState.Offering) {
+            val unread = tail - head
+            val markPending = marksCount > 0
+            if (unread == 0 && !markPending) return
+            val wanted = want.fold({ freshBytes > 0 }, { unread >= it }, { true }, { false })
+            if (!wanted && !markPending) return
+            val limit = if (markPending) markAt[marksFirst] else tail
+            val mark = if (markPending) markOfRaw(markOf[marksFirst]) else Mark.None
+            val offered = limit - head
+            inView.setLimit(limit)
+            inView.position(head)
+            freshBytes = 0
+            offers++
+            val answer = machine.onBytes(inlet, mark, clock.now())
+            val at = inView.position()
+            if (at < head || at > limit) {
+                violation(ContractRule.ReadPastOffered, "position $at outside the offered [$head, $limit)")
+            }
+            val consumed = at - head
+            head = at
+            if (markPending) dropMark()
+            want = answer
+            answer.fold({ }, { }, { holding = HoldState.Held }, { refuse() })
+            val left = tail - head
+            val spins = answer.fold({ false }, { it <= left }, { false }, { false })
+            if (spins && consumed == 0 && offered > 0) {
+                violation(
+                    ContractRule.Spin,
+                    "Want.atLeast(${answer.fold({ 0 }, { it }, { 0 }, { 0 })}) with $left bytes unread and none read",
+                )
+            }
+            if (!spins && !(marksCount > 0)) return
+        }
+    }
+
+    private fun refuse() {
+        refusedBy = REFUSED
+        discardedBytes += tail - head
+        head = tail
+        marksCount = 0
+    }
+
+    private fun flushOnce() {
+        if (ended) return
+        outBuf.position(outLen)
+        val room = minOf(roomNow, outBuf.capacity - outLen)
+        outBuf.setLimit(outLen + room)
+        val next = machine.onFlush(outlet, clock.now())
+        val at = outBuf.position()
+        if (at < outLen || at > outLen + room) violation(ContractRule.WrotePastRoom, "wrote to $at with room [$outLen, ${outLen + room})")
+        roomNow -= at - outLen
+        outLen = at
+        outBuf.setLimit(outBuf.capacity)
+        lastNext = next
+        wake = next
+        if (holding == HoldState.Held) holding = HoldState.Released
+        next.fold({ }, { }, { code ->
+            refusedBy = REFUSED
+            endOnce(End.ByUs.Reset(code))
+        })
+        if (!ended && peerFinished == Phase.Finished && marksCount == 0 && ourEnd == Phase.Finished) {
+            endOnce(End.ByPeer.Finished(Unit, PeerReason.None, Fields.Empty))
+        }
+    }
+
+    private fun endOnce(end: End<*>) {
+        if (ended) return
+        ended = true
+        machine.onEnd(end, clock.now())
+    }
+
+    // ── input storage ────────────────────────────────────────────────────────────────────────────────────────────
+
+    private fun append(
+        bytes: ReadBuffer,
+        n: Int,
+    ) {
+        if (tail + n > holdBound) compact()
+        if (tail + n > holdBound || (tail - head) + keptBytes + n > holdBound) {
+            violation(
+                ContractRule.HeldPastBound,
+                "${tail - head} unread + $keptBytes kept + $n arriving > the hold bound $holdBound",
+            )
+        }
+        inBuf.position(tail)
+        inBuf.setLimit(holdBound)
+        inBuf.write(bytes)
+        tail += n
+        freshBytes += n
+        val nowHeld = ((tail - head) + keptBytes).toInt()
+        if (nowHeld > heldHighWater) heldHighWater = nowHeld
+    }
+
+    /** Moves the unread bytes down to just above the highest kept byte (or to zero). Kept bytes never move. */
+    private fun compact() {
+        var floor = 0
+        for (i in 0 until pool.size) {
+            val k = pool[i]
+            if (k.isOut && k.end > floor) floor = k.end
+        }
+        if (floor >= head) return
+        val shift = head - floor
+        for (i in head until tail) inBuf[i - shift] = inBuf[i]
+        for (m in 0 until marksCount) {
+            val slot = (marksFirst + m) % MARKS
+            markAt[slot] -= shift
+        }
+        head -= shift
+        tail -= shift
+    }
+
+    private fun queueMark(mark: Mark) {
+        if (marksCount == MARKS) throw IllegalStateException("more than $MARKS marks unread")
+        val slot = (marksFirst + marksCount) % MARKS
+        markAt[slot] = tail
+        markOf[slot] = mark.raw
+        marksCount++
+    }
+
+    private fun dropMark() {
+        marksFirst = (marksFirst + 1) % MARKS
+        marksCount--
+    }
+
+    // ── kept slices ──────────────────────────────────────────────────────────────────────────────────────────────
+
+    private fun keepSlice(length: Int): Kept {
+        val at = inView.position()
+        if (length < 0 || length > inView.remaining()) {
+            violation(ContractRule.KeptPastOffered, "keep($length) with ${inView.remaining()} unread")
+        }
+        if (poolFree == 0) grow()
+        val k = pool[--poolFree]
+        k.lend(at, at + length)
+        inView.position(at + length)
+        keptCount++
+        keptBytes += length
+        return k
+    }
+
+    /** Doubles the pool: the new slices are free below, the lent ones move up. Allocates only past the high-water mark. */
+    private fun grow() {
+        val old = pool
+        pool = Array(old.size * 2) { i -> if (i < old.size) PooledKept(this, wholeView(inBuf)) else old[i - old.size] }
+        poolFree = old.size
+    }
+
+    internal fun released(k: PooledKept) {
+        keptCount--
+        keptBytes -= k.end - k.start
+        var i = 0
+        while (pool[i] !== k) i++
+        pool[i] = pool[poolFree]
+        pool[poolFree++] = k
+    }
+
+    internal fun violation(
+        rule: ContractRule,
+        detail: String,
+    ): Nothing = throw ContractViolation(rule, detail)
+
+    private enum class HoldState { Offering, Held, Released }
+
+    private enum class Phase { Open, Finished }
+
+    private companion object {
+        const val DEFAULT_BOUND = 64 * 1024
+        const val MARKS = 1024
+        const val MAX_ROUNDS = 10_000
+        const val NOT_REFUSED = 0
+        const val REFUSED = 1
+        val HEX = "0123456789abcdef".toCharArray()
+
+        fun wholeView(buffer: PlatformBuffer): PlatformBuffer {
+            buffer.position(0)
+            buffer.setLimit(buffer.capacity)
+            return buffer.slice()
+        }
+
+        fun markName(raw: Int): String = markOfRaw(raw).toString().removePrefix("Mark.")
+
+        fun markOfRaw(raw: Int): Mark =
+            when (raw) {
+                Mark.EndOfMessage.raw -> Mark.EndOfMessage
+                Mark.Finished.raw -> Mark.Finished
+                else -> Mark.None
+            }
+    }
+}
+
+/** A kept slice from the harness's pool: a whole-buffer view narrowed to the kept bytes. */
+internal class PooledKept(
+    private val harness: MachineHarness,
+    private val view: PlatformBuffer,
+) : Kept {
+    var start = 0
+        private set
+    var end = 0
+        private set
+    private var lent = 0
+
+    val isOut: Boolean get() = lent == 1
+
+    fun lend(
+        from: Int,
+        to: Int,
+    ) {
+        start = from
+        end = to
+        lent = 1
+        view.setLimit(to)
+        view.position(from)
+    }
+
+    override val bytes: ReadBuffer get() = view
+
+    override fun release() {
+        if (lent == 0) harness.violation(ContractRule.ReleasedTwice, "a kept slice of ${end - start} bytes released twice")
+        lent = 0
+        harness.released(this)
+    }
+}

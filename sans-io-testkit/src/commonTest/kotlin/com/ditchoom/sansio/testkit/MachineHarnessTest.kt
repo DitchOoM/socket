@@ -1,0 +1,93 @@
+package com.ditchoom.sansio.testkit
+
+import com.ditchoom.buffer.toReadBuffer
+import com.ditchoom.sansio.End
+import com.ditchoom.sansio.Inlet
+import com.ditchoom.sansio.Machine
+import com.ditchoom.sansio.Mark
+import com.ditchoom.sansio.Nanos
+import com.ditchoom.sansio.Next
+import com.ditchoom.sansio.Outlet
+import com.ditchoom.sansio.Probe
+import com.ditchoom.sansio.Put
+import com.ditchoom.sansio.Want
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+/** The harness as a host: probes reach a `Probe`, linked bodies are taken whole or not at all, marks arrive at their bytes. */
+class MachineHarnessTest {
+    /** Sends "PING\n" when probed, links "BODY" after it, records the marks it is offered. */
+    private class Pinger :
+        Machine,
+        Probe {
+        var owed = 0
+        var bodyOwed = 0
+        val seen = StringBuilder()
+        val puts = StringBuilder()
+
+        override fun probe(now: Nanos) {
+            owed++
+        }
+
+        override fun onBytes(
+            input: Inlet,
+            mark: Mark,
+            now: Nanos,
+        ): Want {
+            val b = input.bytes
+            seen
+                .append(b.readString(b.remaining()))
+                .append('<')
+                .append(mark)
+                .append('>')
+            return Want.More
+        }
+
+        override fun onFlush(
+            out: Outlet,
+            now: Nanos,
+        ): Next {
+            while (true) {
+                if (bodyOwed == 0) {
+                    val room = out.buffer()
+                    if (owed == 0 || room.remaining() < 5) return Next.Idle
+                    room.writeString("PING\n")
+                    owed--
+                    bodyOwed = 1
+                }
+                val put = out.link("BODY".toReadBuffer(), Mark.EndOfMessage)
+                puts.append(put)
+                if (put == Put.Full) return Next.Idle
+                bodyOwed = 0
+            }
+        }
+
+        override fun onEnd(
+            end: End<*>,
+            now: Nanos,
+        ) {}
+    }
+
+    @Test
+    fun aProbeIsSentAndALinkedBodyIsTakenWholeOrNotAtAll() {
+        val m = Pinger()
+        val h = MachineHarness(m)
+        h.room(7)
+        h.probe()
+        assertEquals("PING\n", h.written())
+        assertEquals("Put.Full", m.puts.toString())
+        h.room(64)
+        assertEquals("BODY", h.written())
+        assertEquals("Put.FullPut.Taken", m.puts.toString())
+    }
+
+    @Test
+    fun aMarkIsOfferedAtTheEndOfItsBytesAndOnlyOnce() {
+        val m = Pinger()
+        val h = MachineHarness(m)
+        h.feed("ab".toReadBuffer(), Mark.EndOfMessage)
+        h.feed("cd".toReadBuffer(), Mark.None)
+        h.finish()
+        assertEquals("ab<Mark.EndOfMessage>cd<Mark.None><Mark.Finished>", m.seen.toString())
+    }
+}

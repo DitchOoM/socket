@@ -1,0 +1,258 @@
+package com.ditchoom.sansio.testkit
+
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.sansio.End
+import com.ditchoom.sansio.Failure
+import com.ditchoom.sansio.Fields
+import com.ditchoom.sansio.Gone
+import com.ditchoom.sansio.Machine
+import com.ditchoom.sansio.NeverThis
+import com.ditchoom.sansio.NotNow
+import com.ditchoom.sansio.PeerReason
+import kotlin.test.Test
+
+/**
+ * The executable spec of the sans-io contract. Every machine's tests subclass it and inherit one test per rule it can
+ * check for any machine; a machine of an older release must keep passing the suite of every later one.
+ *
+ * - Inbound is read-forward: the [transcript] fed whole, split at every byte offset, and one byte at a time gives the
+ *   same events and the same output ([ContractRule.SplitChangedResult]). The harness meanwhile checks that unread bytes
+ *   are offered again, that `Want.atLeast` is honoured and never spins, and that nothing is read past what was offered.
+ * - Output has one path: with no room nothing is written and nothing is lost; room granted a byte more at a time gives
+ *   the same output as ample room ([ContractRule.ZeroRoomChangedResult]).
+ * - The stream finishing at every offset gives a typed end: `End.ByPeer.Finished` at a frame boundary,
+ *   `End.Failed.Protocol.Truncated` otherwise, whose `receivedBytes` counts from the last boundary and is less than `expectedBytes`
+ *   ([ContractRule.UntypedEnd]); lost at every offset, `End.Failed.Link.Lost`, reported once.
+ * - A frame larger than the limit is refused from its header, before any of its body is held
+ *   ([ContractRule.NotRefusedFromHeader]).
+ * - The leak gate: every kept slice is released by the end of every run ([ContractRule.Leaked]).
+ * - Every failure the protocol can produce is in exactly one of `NotNow`, `Gone`, `NeverThis`
+ *   ([ContractRule.FailureNotInOneGroup]); the compiler cannot stop a class implementing two.
+ */
+public abstract class ContractSuite {
+    /** A fresh machine that reports what it decodes, and the end it sees, to [log]. */
+    public abstract fun machine(log: EventLog): Machine
+
+    /** Well-formed inbound bytes, position to limit: several frames, ending at a frame boundary. Never consumed. */
+    public abstract val transcript: ReadBuffer
+
+    /**
+     * The offsets in [transcript] (from its position) where a frame ends, ascending, the last one its size. Declared,
+     * not inferred: a machine that called a cut frame an orderly end would otherwise make its own boundaries.
+     */
+    public abstract val frameEnds: IntArray
+
+    /**
+     * One of each failure leaf the protocol can produce (its own sealed failure type, and any sans-io failure it hands
+     * out such as `LimitExceeded`). Empty only for a protocol that produces none.
+     */
+    public abstract val failures: List<Failure>
+
+    /** Only the header, position to limit, of a frame larger than the machine's limit. Never consumed. */
+    public abstract val oversizedHeader: ReadBuffer
+
+    /** The harness each run drives [machine] with. */
+    public open fun harness(machine: Machine): MachineHarness = MachineHarness(machine)
+
+    @Test
+    public fun inboundIsReadForwardAtEverySplit() {
+        val size = transcript.remaining()
+        val whole = run(intArrayOf(size))
+        for (k in 1 until size) {
+            same(ContractRule.SplitChangedResult, "split at offset $k of $size", whole, run(intArrayOf(k, size)))
+        }
+    }
+
+    @Test
+    public fun inboundIsReadForwardByteByByte() {
+        val size = transcript.remaining()
+        same(ContractRule.SplitChangedResult, "fed one byte at a time", run(intArrayOf(size)), run(IntArray(size) { it + 1 }))
+    }
+
+    @Test
+    public fun noRoomWritesNothingAndLosesNothing() {
+        val size = transcript.remaining()
+        val ample = output(size, Int.MAX_VALUE)
+        val log = EventLog()
+        val h = harness(machine(log))
+        h.room(0)
+        feedRange(h, 0, size)
+        val starved = h.writtenHex()
+        if (starved.isNotEmpty()) violation(ContractRule.ZeroRoomChangedResult, "wrote \"$starved\" with no room")
+        h.room(Int.MAX_VALUE)
+        same(ContractRule.ZeroRoomChangedResult, "room granted after the input", ample, h.writtenHex())
+        h.lose()
+        h.assertNothingKept()
+    }
+
+    @Test
+    public fun outputIsTheSameWhateverTheRoom() {
+        val size = transcript.remaining()
+        val ample = output(size, Int.MAX_VALUE)
+        val log = EventLog()
+        val h = harness(machine(log))
+        h.room(0)
+        feedRange(h, 0, size)
+        val got = StringBuilder()
+        var room = 0
+        while (got.length < ample.length && room <= ample.length + 1) {
+            h.room(++room)
+            got.append(h.writtenHex())
+        }
+        same(ContractRule.ZeroRoomChangedResult, "room granted one byte more at a time", ample, got.toString())
+        h.lose()
+        h.assertNothingKept()
+    }
+
+    @Test
+    public fun theStreamFinishingAtEveryOffsetGivesATypedEnd() {
+        val size = transcript.remaining()
+        val ends = frameEnds
+        for (k in 0..size) {
+            val log = EventLog()
+            val h = harness(machine(log))
+            h.room(Int.MAX_VALUE)
+            feedRange(h, 0, k)
+            if (!h.isEnded) h.finish()
+            if (!h.isEnded) h.end(End.ByPeer.Finished(Unit, PeerReason.None, Fields.Empty))
+            h.assertNothingKept()
+            if (log.endCount != 1) violation(ContractRule.UntypedEnd, "finished at offset $k: ${log.endCount} ends reported")
+            val end = log.lastEnd
+            var frameStart = 0
+            for (e in ends) if (e <= k) frameStart = e
+            if (frameStart == k) {
+                if (end !is End.ByPeer.Finished) {
+                    violation(
+                        ContractRule.UntypedEnd,
+                        "finished at boundary $k: $end, not End.ByPeer.Finished",
+                    )
+                }
+            } else {
+                val typed =
+                    end is End.Failed.Protocol.Truncated &&
+                        end.receivedBytes == (k - frameStart).toLong() &&
+                        end.expectedBytes > end.receivedBytes
+                if (!typed) {
+                    violation(
+                        ContractRule.UntypedEnd,
+                        "finished at offset $k, ${k - frameStart} bytes into the frame at $frameStart: $end, " +
+                            "not End.Failed.Protocol.Truncated with received=${k - frameStart}, expected > received",
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    public fun theLinkLostAtEveryOffsetEndsOnceAsLost() {
+        val size = transcript.remaining()
+        for (k in 0..size) {
+            val log = EventLog()
+            val h = harness(machine(log))
+            h.room(Int.MAX_VALUE)
+            feedRange(h, 0, k)
+            h.lose()
+            h.lose()
+            h.assertNothingKept()
+            if (log.endCount != 1 || log.lastEnd !is End.Failed.Link.Lost) {
+                violation(
+                    ContractRule.UntypedEnd,
+                    "lost at offset $k: ${log.endCount} ends, last ${if (log.endCount > 0) log.lastEnd else "none"}",
+                )
+            }
+        }
+    }
+
+    @Test
+    public fun aFrameLargerThanTheLimitIsRefusedFromItsHeader() {
+        val header = oversizedHeader.slice()
+        val length = header.remaining()
+        val log = EventLog()
+        val h = harness(machine(log))
+        h.room(Int.MAX_VALUE)
+        val start = header.position()
+        for (i in 0 until length) {
+            if (h.isEnded) break
+            header.setLimit(start + i + 1)
+            header.position(start + i)
+            h.feed(header)
+        }
+        if (!h.hasRefused) {
+            violation(
+                ContractRule.NotRefusedFromHeader,
+                "a $length-byte oversized header fed, the machine still reads (last ${h.lastWant}, ${h.lastNext})",
+            )
+        }
+        if (h.heldHighWater > length) {
+            violation(ContractRule.NotRefusedFromHeader, "held ${h.heldHighWater} bytes for a $length-byte header")
+        }
+        if (!h.isEnded) h.lose()
+        h.assertNothingKept()
+    }
+
+    @Test
+    public fun everyFailureIsInExactlyOneGroup() {
+        for (f in failures) {
+            val groups = (if (f is NotNow) 1 else 0) + (if (f is Gone) 1 else 0) + (if (f is NeverThis) 1 else 0)
+            if (groups != 1) {
+                violation(ContractRule.FailureNotInOneGroup, "$f (${f::class.simpleName}) is in $groups of NotNow, Gone, NeverThis")
+            }
+        }
+    }
+
+    /** Feeds the transcript cut at [cuts] (piece ends, ascending, the last its size) with ample room, then finishes. */
+    private fun run(cuts: IntArray): String {
+        val log = EventLog()
+        val h = harness(machine(log))
+        h.room(Int.MAX_VALUE)
+        var from = 0
+        for (to in cuts) {
+            feedRange(h, from, to)
+            from = to
+        }
+        val output = h.writtenHex()
+        if (!h.isEnded) h.finish()
+        if (!h.isEnded) h.end(End.ByPeer.Finished(Unit, PeerReason.None, Fields.Empty))
+        h.assertNothingKept()
+        return "events: ${log.transcript()}\noutput: $output${h.writtenHex()}"
+    }
+
+    /** The output of feeding the first [size] transcript bytes whole under [room]. */
+    private fun output(
+        size: Int,
+        room: Int,
+    ): String {
+        val h = harness(machine(EventLog()))
+        h.room(room)
+        feedRange(h, 0, size)
+        val out = h.writtenHex()
+        h.lose()
+        return out
+    }
+
+    private fun feedRange(
+        h: MachineHarness,
+        from: Int,
+        to: Int,
+    ) {
+        if (from == to || h.isEnded) return
+        val t = transcript.slice()
+        t.setLimit(to)
+        t.position(from)
+        h.feed(t)
+    }
+
+    private fun same(
+        rule: ContractRule,
+        how: String,
+        expected: String,
+        actual: String,
+    ) {
+        if (expected != actual) violation(rule, "$how:\nexpected $expected\nactual   $actual")
+    }
+
+    private fun violation(
+        rule: ContractRule,
+        detail: String,
+    ): Nothing = throw ContractViolation(rule, detail)
+}
