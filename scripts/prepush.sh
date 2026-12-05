@@ -387,15 +387,16 @@ GRADLE
 }
 
 linux_side() { # <rdir> <sha> <tree> <phase: cheap|lanes> <lanes csv> <load policy> <run id>
-  local rdir="$1" sha="$2" tree="$3" phase="$4" lanes="${5//,/ }" load_policy="$6" run="$7" lane
+  local rdir="$1" sha="$2" tree="$3" phase="$4" lanes="${5//,/ }" load_policy="$6" run="$7" lock_wait="${8:-0}" lane
   R="$HOME/$rdir"
   # One folder per run, never reused: a later run of the same commit must not erase an earlier one's
   # evidence. `<sha>-latest` names the newest.
   local out="$R/out/$run"
   mkdir -p "$out" && ln -sfn "$run" "$R/out/$sha-latest"
   exec 9>"$R/lock"
-  # The lanes phase waits a little: the cheap phase's last processes may still be exiting.
-  flock -w "$([ "$phase" = lanes ] && echo 120 || echo 0)" 9 || die "another prepush run holds $R/lock"
+  # The lanes phase waits a little: the cheap phase's last processes may still be exiting. PREPUSH_LOCK_WAIT (seconds)
+  # queues both phases behind the box's other users instead: a run that polled lost the lock to every blocking waiter.
+  flock -w "$([ "$phase" = lanes ] && echo $((lock_wait > 120 ? lock_wait : 120)) || echo "$lock_wait")" 9 || die "another prepush run holds $R/lock"
   PGIDS=()
   WATCH_PARENT=$PPID
   trap linux_cleanup EXIT
@@ -743,7 +744,7 @@ main() {
   ssh "${ssh_opts[@]}" "$host" "cat > $rdir/android-emulator-tests.sh" < "$(dirname "$0")/android-emulator-tests.sh"
   git push -q --no-verify "$host:$rdir/repo.git" "+$sha:refs/prepush/head"
 
-  remote() { ssh "${ssh_opts[@]}" "$host" "bash $rdir/prepush.sh linux-side $rdir $sha $tree $* $run_id" < /dev/null; }
+  remote() { ssh "${ssh_opts[@]}" "$host" "bash $rdir/prepush.sh linux-side $rdir $sha $tree $* $run_id ${PREPUSH_LOCK_WAIT:-0}" < /dev/null; }
   remote cheap - "$load_policy" 2>&1 | tee "$evid/cheap.log" || rc=1
 
   if [ "$rc" -eq 0 ] && [ $(( ${#linux[@]} + ${#mac[@]} )) -gt 0 ]; then
@@ -753,7 +754,7 @@ main() {
       csv=$(IFS=,; echo "${linux[*]}")
       # Its own session: a signal meant for this terminal's group must not cut the box's run short.
       python3 -c 'import os, sys; os.setsid(); os.execvp(sys.argv[1], sys.argv[1:])' \
-        ssh "${ssh_opts[@]}" "$host" "bash $rdir/prepush.sh linux-side $rdir $sha $tree lanes $csv $load_policy $run_id" \
+        ssh "${ssh_opts[@]}" "$host" "bash $rdir/prepush.sh linux-side $rdir $sha $tree lanes $csv $load_policy $run_id ${PREPUSH_LOCK_WAIT:-0}" \
         < /dev/null > "$evid/linux.log" 2>&1 & lpid=$!
     fi
     if [ ${#mac[@]} -gt 0 ]; then

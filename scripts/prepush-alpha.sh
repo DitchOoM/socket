@@ -5,7 +5,7 @@
 #   PREPUSH_HOST=<ssh alias> scripts/prepush-alpha.sh [--alien-only] <commit>
 #
 # Linux half: scripts/prepush.sh --lanes checks,jni,ffm,jdk17,android (the release-candidate lanes), from this machine
-# over ssh. It waits for the box's ~/prepush/lock to be free instead of failing on a busy box.
+# over ssh, queued on the box's ~/prepush/lock (PREPUSH_LOCK_WAIT) instead of failing on a busy box.
 # Apple half: a job file for the Mac runner's mailbox (LAPTOP_RUNNER, default ~/laptop-runner; see its README.md): the
 # runner fetches the commit from this repo's refs/prepush-alpha/<short>, runs scripts/prepush.sh --mac-only on it with
 # the gate's own copy of the script, and writes the lane table to outbox/<job>/summary.tsv. One job at a time: the job
@@ -164,24 +164,11 @@ await_apple() {
 }
 
 # ── Linux half ──────────────────────────────────────────────────────────────────────────────────────────────
-ssh_opts=(-o BatchMode=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=4 -o RemoteCommand=none -o RequestTTY=no)
-rdir="${PREPUSH_REMOTE_DIR:-prepush}"
 
 run_linux() { # writes $out/linux.log and $out/linux/summary.tsv; prepush.sh's own exit status
-  local beat=0 rc
-  while :; do
-    # prepush.sh's cheap phase refuses a held lock at once: wait for the box's other run here instead.
-    until ssh "${ssh_opts[@]}" "$PREPUSH_HOST" "flock -n $rdir/lock true" < /dev/null 2> /dev/null; do
-      waited_out && { echo "[linux] the box's $rdir/lock stayed held for ${wait_limit}s"; return 2; }
-      [ $((beat % 20)) -ne 0 ] || echo "[linux] another prepush run holds the box's lock; waiting"
-      beat=$((beat + 1))
-      sleep 15
-    done
-    rc=0
-    bash "$here/prepush.sh" --lanes "$ALPHA_LINUX_LANES" "$sha" > "$out/linux.log" 2>&1 || rc=$?
-    # Lost the lock to a run that started in between: wait again; any other outcome is the half's.
-    grep -q "another prepush run holds" "$out/linux.log" || break
-  done
+  local rc=0 left=$(( wait_limit - ($(date +%s) - started) ))
+  # Queued on the box's lock (flock -w) behind its other users, never polling for it: a poll loses to every waiter.
+  PREPUSH_LOCK_WAIT=$(( left > 0 ? left : 0 )) bash "$here/prepush.sh" --lanes "$ALPHA_LINUX_LANES" "$sha" > "$out/linux.log" 2>&1 || rc=$?
   local evid
   evid=$(sed -n 's/^evidence: //p' "$out/linux.log" | tail -1)
   mkdir -p "$out/linux"
