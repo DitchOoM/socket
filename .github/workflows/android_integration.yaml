@@ -28,10 +28,10 @@ on:
 # It reaches both sides of the job. The HOST side (the Gradle daemon and the
 # :socket-quic-quiche:startNetworkControlServer JVM) reads this env directly. The instrumented
 # test process on the emulator is forked from zygote and inherits the device's environment, not
-# the runner's, so scripts/android-emulator-tests.sh forwards the value as the instrumentation
-# argument QUIC_TEST_TIME_SCALE, and testkit's testTimeScale() reads that argument first (the
-# androidMain actual of testkitEnv) — the way build.gradle.kts forwards it to the iOS simulator
-# lanes as SIMCTL_CHILD_QUIC_TEST_TIME_SCALE (#291).
+# the runner's, so build.gradle.kts hands the value to every Android library's runner as the
+# instrumentation argument QUIC_TEST_TIME_SCALE, and testkit's testTimeScale() reads that argument
+# first (the androidMain actual of testkitEnv) — as it forwards it to the iOS simulator lanes as
+# SIMCTL_CHILD_QUIC_TEST_TIME_SCALE (#291). InstrumentedTimeScaleTests fails a run not handed it.
 env:
   QUIC_TEST_TIME_SCALE: "3"
 

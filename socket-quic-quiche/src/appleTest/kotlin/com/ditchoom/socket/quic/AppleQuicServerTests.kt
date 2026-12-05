@@ -12,11 +12,10 @@ package com.ditchoom.socket.quic
  * sends a real CONNECTION_CLOSE and reads the peer's code back through `quiche_conn_peer_error`) hold
  * here exactly as on JVM/Linux.
  *
- * Cert resolution: [testTlsConfig] is the committed identity (embedded PEM fallback, so it works on a
- * `--standalone` simulator). The two CA-trust tests additionally need the **build-generated**
- * short-lived `localhost` identity, which cannot be embedded — see [AppleTestCerts.requireGenerated].
- * macOS K/N runs from the repo cwd and always has it, so all 16 tests run there; an Apple simulator's
- * `--standalone` cwd never can, so exactly those two skip there and the other 14 still run for real.
+ * Cert resolution: [testTlsConfig] is the committed identity. The two CA-trust tests additionally need
+ * the **build-generated** short-lived `localhost` identity, which cannot be embedded — see
+ * [AppleTestCerts.requireGenerated]. Both resolve from the module's `testcerts/`: by cwd on macOS K/N,
+ * by the exported absolute path on a simulator, so every test runs on both.
  */
 class AppleQuicServerTests : QuicServerTestSuite() {
     override fun testTlsConfig() = AppleTestCerts.tlsConfig
@@ -34,10 +33,10 @@ class AppleQuicServerTests : QuicServerTestSuite() {
     override fun hostInterfaceAddresses() = appleHostInterfaceAddresses()
 
     /**
-     * Skips only the two tests that actually touch the generated `localhost` identity, and only where it
-     * is physically unreachable (see [AppleTestCerts.skippingWhenSimulatorLacksFixtures]). The other 14
-     * tests in this suite still run for real on an Apple simulator; on macOS a missing fixture is a hard
-     * failure.
+     * Skips only the two tests that touch the generated `localhost` identity, and only where it is
+     * unreachable (see [AppleTestCerts.skippingWhenSimulatorLacksFixtures]); on macOS a missing fixture
+     * is a hard failure.
      */
-    override suspend fun wrapTestBody(block: suspend () -> Unit) = AppleTestCerts.skippingWhenSimulatorLacksFixtures(block)
+    override suspend fun wrapTestBody(block: suspend () -> Unit) =
+        AppleTestCerts.skippingWhenSimulatorLacksFixtures(AppleQuicServerTests::class, block)
 }
