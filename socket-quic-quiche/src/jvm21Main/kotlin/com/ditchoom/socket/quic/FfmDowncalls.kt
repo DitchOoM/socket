@@ -625,6 +625,14 @@ internal object PathCalls {
         )
 
     @JvmField
+    val hRetirePathDcid: MethodHandle =
+        // int quiche_conn_retire_path_dcid(conn, local, local_len, peer, peer_len) — patched-in export
+        FfmLibrary.downcall(
+            "quiche_conn_retire_path_dcid",
+            FunctionDescriptor.of(JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_LONG, JAVA_INT),
+        )
+
+    @JvmField
     val hConnProbePath: MethodHandle =
         FfmLibrary.downcall(
             "quiche_conn_probe_path",

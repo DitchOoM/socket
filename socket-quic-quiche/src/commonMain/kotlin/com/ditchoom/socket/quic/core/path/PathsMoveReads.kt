@@ -15,7 +15,7 @@ import com.ditchoom.socket.quic.core.udp.SocketTicket
  */
 internal fun Move.onNewNetwork(now: Nanos): Move =
     when (this) {
-        is Move.Stranded -> Move.Stranded(from, at, why, Retry(now, 0), id, toward)
+        is Move.Stranded -> Move.Stranded(from, at, why, Retry(now, 0), toward)
         is Move.Probing -> Move.Probing(from, to, 0, cadence, toward)
         is Move.Settled, is Move.Asked, is Move.Landing -> this
     }
@@ -23,19 +23,19 @@ internal fun Move.onNewNetwork(now: Nanos): Move =
 /** Hands [each] every endpoint this move holds. */
 internal fun Move.locals(each: (LocalAddr) -> Unit) {
     when (this) {
-        is Move.Settled -> each(on.local)
-        is Move.Asked -> each(from.local)
+        is Move.Settled -> each(on)
+        is Move.Asked -> each(from)
         is Move.Probing -> {
-            each(from.local)
-            each(to.local)
+            each(from)
+            each(to)
         }
         is Move.Stranded -> {
-            each(from.local)
+            each(from)
             each(at)
         }
         is Move.Landing -> {
-            each(from.local)
-            each(to.local)
+            each(from)
+            each(to)
         }
     }
 }
@@ -43,21 +43,21 @@ internal fun Move.locals(each: (LocalAddr) -> Unit) {
 /** The endpoint quiche's active path leaves from while this move stands. */
 internal fun Move.carrying(): LocalAddr =
     when (this) {
-        is Move.Settled -> on.local
-        is Move.Asked -> from.local
-        is Move.Probing -> from.local
-        is Move.Stranded -> from.local
-        is Move.Landing -> to.local
+        is Move.Settled -> on
+        is Move.Asked -> from
+        is Move.Probing -> from
+        is Move.Stranded -> from
+        is Move.Landing -> to
     }
 
 /** The endpoint of the other socket this move holds open, or the carrying one when it holds none. */
 internal fun Move.second(): LocalAddr =
     when (this) {
-        is Move.Settled -> on.local
-        is Move.Asked -> from.local
-        is Move.Probing -> to.local
+        is Move.Settled -> on
+        is Move.Asked -> from
+        is Move.Probing -> to
         is Move.Stranded -> at
-        is Move.Landing -> from.local
+        is Move.Landing -> from
     }
 
 /** Which endpoint of a move a datagram is read on. */
@@ -71,9 +71,9 @@ internal enum class ReadOn { Carrying, Second }
 internal fun Move.readOn(on: SocketTicket): ReadOn =
     when (this) {
         is Move.Settled, is Move.Asked -> ReadOn.Carrying
-        is Move.Probing -> if (to.local.socket == on) ReadOn.Second else ReadOn.Carrying
+        is Move.Probing -> if (to.socket == on) ReadOn.Second else ReadOn.Carrying
         is Move.Stranded -> if (why != Unprobed.NoSpareId && at.socket == on) ReadOn.Second else ReadOn.Carrying
-        is Move.Landing -> if (from.local.socket == on) ReadOn.Second else ReadOn.Carrying
+        is Move.Landing -> if (from.socket == on) ReadOn.Second else ReadOn.Carrying
     }
 
 /**
@@ -113,7 +113,7 @@ private fun HeldMove.idleEnd(): ConnEnd =
 /** Whether the connection is settled on a socket that already serves [wanted]: on its address, whatever the port. */
 internal fun Move.settledOn(wanted: MoveWanted): Served =
     when (this) {
-        is Move.Settled -> on.local.key.carries(wanted)
+        is Move.Settled -> on.key.carries(wanted)
         is Move.Unfinished, is Move.Landing -> Served.Not
     }
 
@@ -138,8 +138,8 @@ internal fun Move.window(full: Window): Window =
 
 internal fun Move.sorting(): Sorting =
     when (this) {
-        is Move.Settled -> on.local.fixed
-        is Move.Asked -> from.local.fixed
+        is Move.Settled -> on.fixed
+        is Move.Asked -> from.fixed
         is Move.Probing, is Move.Stranded, is Move.Landing -> Sorting.ByAddress
     }
 
@@ -182,7 +182,7 @@ internal fun Move.serves(
             is HeldMove.None ->
                 when (this) {
                     is Move.Settled ->
-                        return on.local.key
+                        return on.key
                             .carries(wanted)
                     is Move.Asked -> toward
                     is Move.Probing -> toward

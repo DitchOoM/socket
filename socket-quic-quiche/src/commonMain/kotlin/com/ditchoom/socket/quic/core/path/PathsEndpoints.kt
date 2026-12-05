@@ -42,34 +42,20 @@ internal sealed interface Made {
     ) : Made
 }
 
-/** A local endpoint and the destination connection id quiche linked to its path: the two never separate. */
-internal class Linked(
-    val local: LocalAddr,
-    val dcidSeq: Long,
-)
-
-/** Whether a stranded endpoint's path holds a destination id. */
-internal sealed interface LinkedId {
-    data object None : LinkedId
-
-    class Seq(
-        val seq: Long,
-    ) : LinkedId
-}
-
 /** Why a moved socket's endpoint has no path being validated. */
 internal enum class Unprobed { NoSpareId, ValidationFailed, MigrationRefused }
 
 /**
- * Where a client's path stands. Every destination id it holds is in exactly one [Linked]; the step that drops one
- * retires it. Each endpoint is one of the loop's sockets: [Settled] and [Asked] have one, and a move owns the second,
+ * Where a client's path stands. The step that drops an endpoint retires the destination id its path holds, named by
+ * the path: which id that is, is quiche's to say, as a peer's Retire Prior To moves a path onto another (RFC 9000
+ * §5.1.2). Each endpoint is one of the loop's sockets: [Settled] and [Asked] have one, and a move owns the second,
  * opened beside the carrying one, until the loop promoted it ([Landing]) or it is closed.
  */
 @SingleOwner(owner = "path/PathsValidation.kt")
 internal sealed interface Move {
     /** The connection's one path leaves from [on]. */
     class Settled(
-        val on: Linked,
+        val on: LocalAddr,
     ) : Move
 
     /**
@@ -83,7 +69,7 @@ internal sealed interface Move {
      * [from], and only an answer naming [ticket] moves on from here, or [abandonAt] passing, which gives the ask up.
      */
     class Asked(
-        val from: Linked,
+        val from: LocalAddr,
         val ticket: SocketTicket,
         val toward: MoveWanted,
         val abandonAt: Nanos,
@@ -94,8 +80,8 @@ internal sealed interface Move {
      * are still [from]'s.
      */
     class Probing(
-        val from: Linked,
-        val to: Linked,
+        val from: LocalAddr,
+        val to: LocalAddr,
         /** The probes of this move that found no path. */
         val failed: Int,
         val cadence: Cadence,
@@ -107,12 +93,10 @@ internal sealed interface Move {
      * socket, are still [from]'s.
      */
     class Stranded(
-        val from: Linked,
+        val from: LocalAddr,
         val at: LocalAddr,
         val why: Unprobed,
         val retry: Retry,
-        /** The id quiche linked to [at]'s path, kept so the path can be probed again. */
-        val id: LinkedId,
         val toward: MoveWanted,
     ) : Unfinished
 
@@ -122,8 +106,8 @@ internal sealed interface Move {
      * move was asked [toward] its want.
      */
     class Landing(
-        val from: Linked,
-        val to: Linked,
+        val from: LocalAddr,
+        val to: LocalAddr,
         val toward: MoveWanted,
     ) : Move
 }
@@ -168,9 +152,9 @@ internal sealed interface Holding {
 internal fun Move.holding(ticket: SocketTicket): Holding =
     when (this) {
         is Move.Settled, is Move.Asked -> Holding.Stale
-        is Move.Probing -> if (to.local.socket == ticket) Holding.Unfinished(this) else Holding.Stale
+        is Move.Probing -> if (to.socket == ticket) Holding.Unfinished(this) else Holding.Stale
         is Move.Stranded -> if (at.socket == ticket) Holding.Unfinished(this) else Holding.Stale
-        is Move.Landing -> if (to.local.socket == ticket) Holding.Landing(this) else Holding.Stale
+        is Move.Landing -> if (to.socket == ticket) Holding.Landing(this) else Holding.Stale
     }
 
 /** Whether a path answered within a span. */
@@ -179,16 +163,13 @@ internal enum class Answered { Not, Yes }
 /** The connection's one path, from the endpoint its connect opened on, the loop's first socket. */
 internal fun QuicheConnRef.firstMove(first: SinglePath): Move =
     Move.Settled(
-        Linked(
-            LocalAddr(
-                api.decodePathKey(first.local.address),
-                first.recvInfo,
-                Made.ByEdge,
-                RttPrior.CONFIGURED,
-                SocketTicket.FIRST,
-                first.target,
-            ),
-            0L,
+        LocalAddr(
+            api.decodePathKey(first.local.address),
+            first.recvInfo,
+            Made.ByEdge,
+            RttPrior.CONFIGURED,
+            SocketTicket.FIRST,
+            first.target,
         ),
     )
 
@@ -198,15 +179,3 @@ internal fun Previous.held(each: (LocalAddr) -> Unit) =
         is Previous.Held -> each(local)
         is Previous.None -> Unit
     }
-
-/** Retires the destination id [id] holds, if it holds one. */
-internal fun QuicheConnRef.retire(id: LinkedId) =
-    when (id) {
-        is LinkedId.Seq -> retire(id.seq)
-        is LinkedId.None -> Unit
-    }
-
-internal fun QuicheConnRef.retire(seq: Long) {
-    // A refusal leaves the id with quiche until the connection ends; no path uses it.
-    api.connRetireDcid(handle, seq)
-}

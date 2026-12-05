@@ -631,6 +631,20 @@ internal class StubQuicheApi(
         return 0
     }
 
+    /** The local sockaddr of every [connRetirePathDcid] call, in order: which path's id the driver retired. */
+    val retiredPaths: MutableList<Long> = mutableListOf()
+
+    override fun connRetirePathDcid(
+        conn: QuicheConn,
+        localAddr: Long,
+        localLen: Int,
+        peerAddr: Long,
+        peerLen: Int,
+    ): Int {
+        retiredPaths += localAddr
+        return 0
+    }
+
     /**
      * Every [QuicError] the driver handed to [connClose], in order — i.e. what would have gone onto the
      * wire. A test that closes with a reason quiche cannot carry (no transport code) asserts here that the
