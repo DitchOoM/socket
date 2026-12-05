@@ -89,7 +89,7 @@ internal class Egress(
         offset: Int,
     ): Boolean = out.storage.byteAt(offset) and LONG_HEADER != 0
 
-    /** Writes quiche's output into [out] at once; each time it runs dry, [datagrams] queued to send refill it. */
+    /** Writes quiche's output into [out] at once; each time it runs dry with its queue emptied, [datagrams] queued to send refill it. */
     fun write(
         out: SendBatch,
         paths: Paths,
@@ -103,7 +103,7 @@ internal class Egress(
         while (out.room() == Room.Open) {
             one(out, paths, flight, at).fold(
                 done = {
-                    when (feed.fed(datagrams, at)) {
+                    when (feed.ranDry(datagrams, at)) {
                         Dry.No -> Unit
                         Dry.Yes -> return Wrote.All
                         Dry.Refused -> return Wrote.DatagramRefused
@@ -141,7 +141,7 @@ internal class Egress(
         while (out.room() == Room.Open) {
             one(out, paths, flight, at).fold(
                 done = {
-                    when (feed.fed(datagrams, at)) {
+                    when (feed.ranDry(datagrams, at)) {
                         Dry.No -> Unit
                         Dry.Yes -> return Wrote.All
                         Dry.Refused -> return Wrote.DatagramRefused

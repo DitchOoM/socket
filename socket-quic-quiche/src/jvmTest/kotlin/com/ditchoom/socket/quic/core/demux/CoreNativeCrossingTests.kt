@@ -283,7 +283,8 @@ class CoreNativeCrossingTests {
     /**
      * What quiche wrote while counted: on an echo, as many packets as were received; on a datagram flood, the [Fed.packets]
      * its connections' statistics report, fed from a hand-off of [Fed.handOff] datagrams that is refilled each time
-     * quiche runs dry.
+     * quiche runs dry with its queue emptied (one that runs dry still holding datagrams is held back by the path, and is
+     * not fed until the next write).
      */
     private sealed interface PacketsWritten {
         data object AsReceived : PacketsWritten
@@ -350,7 +351,8 @@ class CoreNativeCrossingTests {
                     Law.atMost("connIsDraining", n("connIsDraining"), minOf(turns, datagrams), slack),
                     // Whether the peer retired an id of ours: asked once in a turn after datagrams arrived (nothing retired here).
                     Law.atMost("connRetiredScids", n("connRetiredScids"), minOf(turns, datagrams), slack),
-                    // One per packet written, and one that finds quiche dry per turn and per full hand-off refilled.
+                    // One per packet written, and one that finds quiche dry per turn and per full hand-off refilled into
+                    // its emptied queue; a quiche held back by the path with datagrams queued is not called again.
                     Law.atMost(
                         "connSend",
                         n("connSend"),
