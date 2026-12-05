@@ -1,0 +1,197 @@
+package com.ditchoom.socket.quic.core.edge
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.flow.ByteStream
+import com.ditchoom.buffer.flow.writeFully
+import com.ditchoom.socket.quic.QuicError
+import com.ditchoom.socket.quic.ScopedReadResult
+import com.ditchoom.socket.quic.core.conn.CallerPlace
+import com.ditchoom.socket.quic.core.conn.Conn
+import com.ditchoom.socket.quic.core.conn.ConnWork
+import com.ditchoom.socket.quic.core.conn.Inside
+import com.ditchoom.socket.quic.core.conn.LoopMemory
+import com.ditchoom.socket.quic.core.life.ConnEnd
+import com.ditchoom.socket.quic.core.loop.LoopSet
+import com.ditchoom.socket.quic.core.sched.SendRule
+import com.ditchoom.socket.quic.core.testing.testNetStack
+import com.ditchoom.socket.quic.read
+import com.ditchoom.socket.quic.skipOnMissingNativeLib
+import com.ditchoom.socket.testkit.flight.recordedBlocking
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeout
+import java.lang.management.ManagementFactory
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * A caller held inside a connection while a download keeps arriving: the loop copies every datagram for it, past the
+ * loop's [LoopMemory.COPY_SLOTS], and the caller runs those copies before it leaves. Running them allocates nothing on
+ * its thread up to [LoopMemory.COPY_CAP]: a slot made on use is given back and kept, not freed into a buffer pool.
+ * Run 47509845532's full-speed datagram reader paid a pool node (24 B) for each copy past the 64th, 137 B a batch.
+ */
+class CallerCopyAllocationTests {
+    /** Loops whose sockets lend callers lanes, whatever this host's own rule. */
+    private val loops = LoopSet(1, sends = SendRule.InPlace, stack = testNetStack)
+
+    @AfterTest
+    fun closeLoops() = loops.close()
+
+    @Test
+    fun aCallerRunningTheCopiesMadeWhileItHeldTheConnectionAllocatesNothingUpToTheCap() =
+        recordedBlocking {
+            skipOnMissingNativeLib(CallerCopyAllocationTests::class) {
+                val bursts = Channel<Unit>(Channel.UNLIMITED)
+                withEchoServer(
+                    unsolicited = {
+                        val stream = openStream()
+                        stream.writeFully(bytes(WARM_UP_BYTES), 30.seconds)
+                        repeat(ROUNDS) {
+                            bursts.receive()
+                            stream.writeFully(bytes(BURST_BYTES), 30.seconds)
+                        }
+                    },
+                ) { port ->
+                    val client = connectCore(port, loops = loops, options = acceptingClientOptions)
+                    val stream = client.connection.acceptStream()
+                    readExactly(stream, WARM_UP_BYTES)
+                    val holds = LinkedBlockingQueue<Hold>()
+                    val caller = caller(holds)
+                    val rounds =
+                        List(ROUNDS) {
+                            val round = held(client.conn, holds) { bursts.send(Unit) }
+                            readExactly(stream, BURST_BYTES)
+                            round
+                        }
+                    caller.join()
+                    println("[core caller copies] ${rounds.joinToString { "${it.copies} copies ${it.bytes} B" }}")
+                    for (round in rounds) {
+                        assertTrue(
+                            round.copies in (LoopMemory.COPY_SLOTS + 1)..LoopMemory.COPY_CAP,
+                            "a hold made ${round.copies} copies; the test needs more than ${LoopMemory.COPY_SLOTS} and at most " +
+                                "${LoopMemory.COPY_CAP}",
+                        )
+                    }
+                    // The least of the rounds: a JIT compile request (64 B) and the thread's first round (up to 456 B on JNI and
+                    // FFM, then 0 B a round on the same thread) are charged to one round, never to every round.
+                    assertEquals(0L, rounds.minOf { it.bytes }, "bytes the caller allocated running the copies, per round: $rounds")
+                    client.connection.close(QuicError.NoError)
+                }
+            }
+        }
+
+    /** One hold: how many datagrams were copied while the caller held, and what its thread allocated from release to leaving. */
+    private data class Round(
+        val copies: Long,
+        val bytes: Long,
+    )
+
+    /**
+     * Holds [conn] on [CALLER], one thread for every round (a thread's first round costs it once),
+     * asks for a burst, waits for its copies, then lets the caller run them and leave.
+     */
+    private suspend fun held(
+        conn: Conn,
+        holds: LinkedBlockingQueue<Hold>,
+        ask: suspend () -> Unit,
+    ): Round {
+        val hold = Hold(conn)
+        holds.put(hold)
+        assertTrue(hold.entered.await(10, TimeUnit.SECONDS), "a caller entered the connection")
+        val before = conn.counts.datagramsCopied
+        ask()
+        withTimeout(10.seconds) { while (conn.counts.datagramsCopied - before < WANTED_COPIES) delay(1) }
+        val copies = conn.counts.datagramsCopied - before
+        hold.release.countDown()
+        assertTrue(hold.done.await(10, TimeUnit.SECONDS), "the caller left the connection")
+        return Round(copies, hold.left - hold.released)
+    }
+
+    /** The caller's thread: each [Hold] it is handed, it submits until it is inside, and notes what it allocated by leaving. */
+    private fun caller(holds: LinkedBlockingQueue<Hold>) =
+        Thread {
+            repeat(ROUNDS) {
+                val hold = holds.take()
+                while (hold.entered.count > 0) {
+                    val target = hold.ran.get() + 1
+                    hold.conn.submit(hold, CallerPlace.MayEnter)
+                    hold.left = THREADS.currentThreadAllocatedBytes
+                    while (hold.ran.get() < target) Thread.onSpinWait()
+                }
+                hold.done.countDown()
+            }
+        }.apply {
+            name = CALLER
+            start()
+        }
+
+    private suspend fun readExactly(
+        stream: ByteStream,
+        size: Int,
+    ) {
+        var got = 0
+        withTimeout(30.seconds) {
+            while (got < size) {
+                val read =
+                    stream.read(10.seconds) {
+                        got += it.remaining()
+                        it.position(it.limit())
+                    }
+                assertTrue(read is ScopedReadResult.Data<*>, "the download ended at $got of $size bytes: $read")
+            }
+        }
+    }
+
+    private fun bytes(size: Int) =
+        BufferFactory.Default.allocate(size).apply {
+            position(size)
+            resetForRead()
+        }
+
+    /** Work that keeps its caller inside until released, then notes what its thread had allocated; on the loop it declines. */
+    private class Hold(
+        val conn: Conn,
+    ) : ConnWork() {
+        val entered = CountDownLatch(1)
+        val done = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val ran = AtomicInteger()
+
+        @Volatile
+        var released = 0L
+
+        @Volatile
+        var left = 0L
+
+        override fun run(inside: Inside) {
+            ran.incrementAndGet()
+            if (Thread.currentThread().name != CALLER) return
+            entered.countDown()
+            release.await()
+            released = THREADS.currentThreadAllocatedBytes
+        }
+
+        override fun gone(end: ConnEnd) = Unit
+    }
+
+    private companion object {
+        const val CALLER = "copy-holder"
+        val THREADS = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
+
+        /** Opens the sender's congestion window, so a burst arrives faster than a held caller acknowledges. */
+        const val WARM_UP_BYTES = 8_000_000
+        const val BURST_BYTES = 1_000_000
+        const val ROUNDS = 4
+
+        /** Twice the loop's own slots: past them every copy takes a slot made on use. */
+        const val WANTED_COPIES = 2L * LoopMemory.COPY_SLOTS
+    }
+}

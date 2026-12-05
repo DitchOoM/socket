@@ -54,6 +54,11 @@ GH
 
 running='{"jobs":[{"name":"natives job","status":"in_progress","conclusion":null}]}'
 
+for bad in abc 0 -5; do
+  OUT="$(GITHUB_RUN_ID=1 GITHUB_REPOSITORY=o/r GH_TOKEN=x bash "$script" natives "natives job" 0 "$bad" 2>&1)"; RC=$?
+  check "a poll interval of '$bad' is refused" 2 "$RC" "$OUT" "poll seconds must be a positive integer"
+done
+
 run '{"artifacts":[{"name":"natives","digest":"sha256:0f1e"}]}' "$running"
 check "a finalized artifact counts" 0 "$RC" "$OUT" "natives is in this run"
 

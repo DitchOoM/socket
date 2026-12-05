@@ -34,6 +34,7 @@ import com.ditchoom.socket.quic.core.udp.NativeIo
 import com.ditchoom.socket.quic.core.udp.ReceiveBatch
 import com.ditchoom.socket.quic.core.udp.ReceiveBuffer
 import com.ditchoom.socket.quic.core.udp.SendBatch
+import com.ditchoom.socket.quic.core.udp.nativeBytes
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Runnable
 import kotlin.concurrent.atomics.AtomicArray
@@ -198,9 +199,11 @@ internal class LoopSet(
         val receiveBytes = buffers.map { it.bytes }
         // The receive buffers are the loop's alone, freed when it stops; the rest is shared with its connections.
         val sharedBytes = memory.all().filter { bytes -> bytes !== sendBytes && receiveBytes.none { it === bytes } }
+        val shared = LoopMemory(copies, drains, FlightArena(arena)) { factory.nativeBytes(MAX_DATAGRAM) }
         val hold =
             MemoryHold<LoopEnd>(
                 Runnable {
+                    shared.close()
                     sharedBytes.forEach { it.free() }
                     out.free()
                 },
@@ -225,7 +228,7 @@ internal class LoopSet(
             RunningLoop(
                 loop = loop,
                 io = io,
-                shared = LoopMemory(copies, drains, FlightArena(arena)),
+                shared = shared,
                 hold = hold,
                 waits = waitsOf(stack),
                 out = out,

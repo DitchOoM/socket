@@ -11,6 +11,7 @@ import com.ditchoom.socket.quic.core.conn.ConnWork
 import com.ditchoom.socket.quic.core.conn.Datagrams
 import com.ditchoom.socket.quic.core.conn.Inside
 import com.ditchoom.socket.quic.core.conn.LEND_WINDOW
+import com.ditchoom.socket.quic.core.conn.LoopMemory
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.testing.ALLOCATION_SAMPLE
 import com.ditchoom.socket.quic.core.testing.Explanation
@@ -169,7 +170,7 @@ class DatagramBatchReceiveCountsTests {
                         e.stackTrace
                             ?.frames
                             .orEmpty()
-                            .take(5)
+                            .take(SITE_FRAMES)
                             .joinToString(" < ") { "${it.method.type.name.substringAfterLast('.')}.${it.method.name}" }
                     sites.merge("${e.getClass("objectClass").name} @ $frames", e.getLong("weight"), Long::plus)
                 }
@@ -378,17 +379,26 @@ class DatagramBatchReceiveCountsTests {
         const val FLOOD_MS = 2_500L
         const val READER_THREAD = "dgram-batch-reader"
 
+        /**
+         * Frames a sampled site names: deep enough to reach the core's caller of a buffer-library free (run 47509845532's
+         * five stopped at `NativeBytes.free`, short of the overflow copy that freed it).
+         */
+        const val SITE_FRAMES = 8
+
         val NO_PRESSURE = Pressure(0, 0, 0L, 0L, 0L, 0L)
 
         /**
-         * [QuicDatagrams.receiveEach] measures 120 B a batch, quiet and loaded alike: its op, answer word, job watch and
-         * waiting phase. The bound is one 72 B object more.
+         * [QuicDatagrams.receiveEach] measures 120 B a batch with no datagram copied for the reader: its op, answer word,
+         * job watch and waiting phase (C1-only too). On CI's loaded lanes the reader also ran copies the loop made while it
+         * held the connection, and each past the loop's 64 slots once freed a pool node: 120 to 150 B, 257 in run
+         * 47509845532. Slots made on use and kept ([LoopMemory.COPY_CAP]) cost the reader nothing up to the cap. The bound is
+         * one 72 B object more.
          */
         const val MAX_EACH_BYTES_PER_BATCH = 192.0
 
         /**
-         * A receive a batch at a time measures 256 B a batch, quiet and loaded alike: [MAX_EACH_BYTES_PER_BATCH]'s objects,
-         * the receive's frame and its result. The bound is one 64 B object more.
+         * A receive a batch at a time measures 256 B a batch with no datagram copied for the reader:
+         * [MAX_EACH_BYTES_PER_BATCH]'s objects, the receive's frame and its result. The bound is one 64 B object more.
          */
         const val MAX_ONCE_BYTES_PER_BATCH = 320.0
 

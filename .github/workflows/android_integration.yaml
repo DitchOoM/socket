@@ -83,13 +83,16 @@ jobs:
 
       # Gradle's local build cache for the JVM test classes this job compiles (quicEchoJar). The repo's
       # Gradle dependency cache holds no build cache (gradle-cache-prune deletes it: 2.7 GB), so this is
-      # its own entry: a new key per commit, restored by prefix, so the previous run's entries start
-      # every run.
+      # its own entry, keyed on the build scripts rather than the commit: a commit that leaves them alone
+      # restores the branch's entry exactly and saves nothing. Keyed per commit, every push and every
+      # pull-request run of it saved 25-90 MB (17 entries, 0.85 GB on 2026-12-04, with the Kotlin entry
+      # below 2.4 GB of the 10 GB cap). The entries are content-addressed, so an older snapshot only
+      # misses what changed since; the lanes take this run's entries from the artifact either way.
       - name: Cache Gradle build cache (JVM test classes)
         uses: actions/cache@v6
         with:
           path: ~/.gradle/caches/build-cache-1
-          key: android-bc-jvm-v1-${{ runner.os }}-${{ github.sha }}
+          key: android-bc-jvm-v1-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml', 'gradle.properties', '**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: |
             android-bc-jvm-v1-${{ runner.os }}-
 
@@ -110,7 +113,8 @@ jobs:
       # quic-echo's libquiche.so and JNI shim (`:quicEchoJar` → buildQuicheSharedLinuxX64). Building
       # them from source provisions the linuxX64 BoringSSL bundle, which is a GitHub release download.
       # Same key and path as the other writers (build-linux.yaml `natives` and
-      # native-deps-freshness.yaml `cache-warm`). buildQuicheSharedLinuxX64 skips only when the restored
+      # native-deps-freshness.yaml `cache-warm`); the JNI shim is relinked here every run (scrubbed from
+      # the restored entry below). buildQuicheSharedLinuxX64 skips only when the restored
       # `.built-<quiche>-…-<native-input digest>` marker matches this tree; otherwise it rebuilds. This
       # job saves on a miss as well: the first run of a changed native input pays the build once (here,
       # not once per lane), every later run of the PR hits.
@@ -119,7 +123,11 @@ jobs:
         uses: actions/cache@v6
         with:
           path: socket-quic-quiche/libs/quiche/linux-x64
-          key: quiche-linux-x64-v9-${{ steps.qkey.outputs.digest }}
+          key: quiche-linux-x64-v10-${{ steps.qkey.outputs.lib-digest }}
+
+      # Keyed on libquiche's inputs alone, so a restored entry's JNI shim may be another commit's.
+      - name: Scrub the JNI shim out of the restored Linux natives
+        run: .github/scripts/quiche-cache-scrub-shims.sh socket-quic-quiche/libs/quiche/linux-x64
 
       - name: Compute Android quiche native cache key
         id: qkey_android
@@ -267,12 +275,13 @@ jobs:
           restore-keys: |
             gradle-linux-
 
-      # This job writes the entry (the post step saves it): the next run of the branch starts from it.
+      # This job writes the entry (the post step saves it) when its build-script key is new; keyed on the
+      # build scripts, not the commit, for the reason the JVM entry above gives.
       - name: Cache Gradle build cache (Android Kotlin)
         uses: actions/cache@v6
         with:
           path: ~/.gradle/caches/build-cache-1
-          key: android-bc-kotlin-v1-${{ runner.os }}-${{ github.sha }}
+          key: android-bc-kotlin-v1-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml', 'gradle.properties', '**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: |
             android-bc-kotlin-v1-${{ runner.os }}-
 
