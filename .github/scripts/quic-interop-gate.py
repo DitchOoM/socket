@@ -981,6 +981,30 @@ class Ending:
         return c.get("peer_gave_up_requests", 0) > 0 and quiet_close
 
 
+class PeerResetAfterItsChallengeToOurLastPortWasLost:
+    """Our client's last move: the peer server's first datagram to our new port (its PATH_CHALLENGE) never reached us,
+    and the connection ended with the peer's stateless reset bearing a token it gave the connection, no close of either
+    side: with our new address unvalidated, the peer dropped its state rather than fall back to an earlier path."""
+
+    kind = "peer-reset-after-its-challenge-to-our-last-port-was-lost"
+
+    def __init__(self, fields):
+        no_fields(self.kind, fields)
+        self.ending = Ending(self.kind, {"ended_by": EndedBy.PEER_RESET.value})
+
+    def match(self, test_evidence, peer_role):
+        destinations = test_evidence.get("peer_new_destinations", [])
+        if peer_role != "server" or not destinations or destinations[-1]["first_delivered"]:
+            return NotMatched()
+        for c in test_evidence.get("connections", []):
+            if self.ending.ended(c):
+                return Matched(
+                    f"the peer's first datagram to our last port {destinations[-1]['to']} never reached us; {c['qlog']} "
+                    f"ended with its stateless reset bearing the token of its id(s) {c['peer_stateless_resets']['id_seqs']}"
+                )
+        return NotMatched()
+
+
 class PeerMoveNeverReachedUs:
     """On one connection that failed (failed_here) everything of ours was acknowledged before any close of ours and
     the next move was the peer's (we are the server, or our client holds the HANDSHAKE_DONE, or the server
@@ -1135,6 +1159,7 @@ SIGNATURES = {
         PeerChallengeNeverReachedOurOpenConnection,
         PeerChallengeToNewAddressLost,
         PeerStayedOnOldPathAfterItsChallengeWasLost,
+        PeerResetAfterItsChallengeToOurLastPortWasLost,
         PeerHandshakePacketsNeverArrived,
         PeerGoneWhileWeProbed,
         PeerClientHelloNeverCompleted,

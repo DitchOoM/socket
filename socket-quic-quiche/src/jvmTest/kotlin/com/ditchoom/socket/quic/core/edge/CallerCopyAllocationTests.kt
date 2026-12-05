@@ -4,6 +4,9 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.flow.ByteStream
 import com.ditchoom.buffer.flow.writeFully
+import com.ditchoom.socket.quic.CongestionControl
+import com.ditchoom.socket.quic.FlowControl
+import com.ditchoom.socket.quic.InitialCongestionWindow
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.ScopedReadResult
 import com.ditchoom.socket.quic.core.conn.CallerPlace
@@ -11,6 +14,7 @@ import com.ditchoom.socket.quic.core.conn.Conn
 import com.ditchoom.socket.quic.core.conn.ConnWork
 import com.ditchoom.socket.quic.core.conn.Inside
 import com.ditchoom.socket.quic.core.conn.LoopMemory
+import com.ditchoom.socket.quic.core.demux.withCoreEchoServer
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.sched.SendRule
@@ -21,6 +25,7 @@ import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import java.lang.management.ManagementFactory
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
@@ -50,19 +55,24 @@ class CallerCopyAllocationTests {
         recordedBlocking {
             skipOnMissingNativeLib(CallerCopyAllocationTests::class) {
                 val bursts = Channel<Unit>(Channel.UNLIMITED)
-                withEchoServer(
+                withCoreEchoServer(
+                    options = senderOptions,
                     unsolicited = {
                         val stream = openStream()
-                        stream.writeFully(bytes(WARM_UP_BYTES), 30.seconds)
-                        repeat(ROUNDS) {
+                        repeat(WARM_UPS + ROUNDS) {
                             bursts.receive()
                             stream.writeFully(bytes(BURST_BYTES), 30.seconds)
                         }
                     },
-                ) { port ->
-                    val client = connectCore(port, loops = loops, options = acceptingClientOptions)
+                ) { server ->
+                    val client = connectCore(server.port, loops = loops, options = creditedClientOptions)
+                    bursts.send(Unit)
                     val stream = client.connection.acceptStream()
-                    readExactly(stream, WARM_UP_BYTES)
+                    readExactly(stream, BURST_BYTES)
+                    repeat(WARM_UPS - 1) {
+                        bursts.send(Unit)
+                        readExactly(stream, BURST_BYTES)
+                    }
                     val holds = LinkedBlockingQueue<Hold>()
                     val caller = caller(holds)
                     val rounds =
@@ -108,8 +118,9 @@ class CallerCopyAllocationTests {
         assertTrue(hold.entered.await(10, TimeUnit.SECONDS), "a caller entered the connection")
         val before = conn.counts.datagramsCopied
         ask()
-        withTimeout(10.seconds) { while (conn.counts.datagramsCopied - before < WANTED_COPIES) delay(1) }
+        val copied = withTimeoutOrNull(10.seconds) { while (conn.counts.datagramsCopied - before < WANTED_COPIES) delay(1) }
         val copies = conn.counts.datagramsCopied - before
+        assertTrue(copied != null, "a held caller had $copies copies in 10 s; the test needs $WANTED_COPIES")
         hold.release.countDown()
         assertTrue(hold.done.await(10, TimeUnit.SECONDS), "the caller left the connection")
         return Round(copies, hold.left - hold.released)
@@ -186,10 +197,32 @@ class CallerCopyAllocationTests {
         const val CALLER = "copy-holder"
         val THREADS = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
 
-        /** Opens the sender's congestion window, so a burst arrives faster than a held caller acknowledges. */
-        const val WARM_UP_BYTES = 8_000_000
+        /** Bursts read before the first hold: 8 MB through the read path, one burst in flight at a time. */
+        const val WARM_UPS = 8
         const val BURST_BYTES = 1_000_000
         const val ROUNDS = 4
+
+        /** 1.2 MB in the 1200-byte datagrams a path starts with: a whole burst, headers included, goes out while the caller holds. */
+        const val SENDER_WINDOW_PACKETS = 1000L
+
+        /** Every byte the server sends: the client's credit covers it all. */
+        const val ALL_BYTES = (WARM_UPS + ROUNDS) * BURST_BYTES.toLong()
+
+        /**
+         * The server's window carries a whole burst from the start, and Reno shrinks it only on a loss, which a burst within
+         * it never makes: a held client sends no ACK, so a burst gets no more than the window. The engine's default, BBR2,
+         * sizes its window from its own samples: 47 to 81 KB on run 47563783496's JNI lanes, 35 to 60 datagrams against
+         * the 128 a hold waits for, so the wait timed out; 131 to 950 KB on a Mac Studio, 298 to 801 KB on 4 Linux cores.
+         */
+        val senderOptions =
+            coreTestOptions.copy(
+                congestionControl = CongestionControl.Reno,
+                initialCongestionWindow = InitialCongestionWindow.Packets(SENDER_WINDOW_PACKETS),
+            )
+
+        /** Credit for every byte from the start: a held client owes no MAX_DATA or MAX_STREAM_DATA. */
+        val creditedClientOptions =
+            acceptingClientOptions.copy(flowControl = FlowControl(initialMaxData = ALL_BYTES, initialMaxStreamDataBidiRemote = ALL_BYTES))
 
         /** Twice the loop's own slots: past them every copy takes a slot made on use. */
         const val WANTED_COPIES = 2L * LoopMemory.COPY_SLOTS
