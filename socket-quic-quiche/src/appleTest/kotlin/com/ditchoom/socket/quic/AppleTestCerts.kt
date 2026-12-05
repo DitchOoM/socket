@@ -2,6 +2,7 @@
 
 package com.ditchoom.socket.quic
 
+import com.ditchoom.socket.testkit.fixtures.TESTCERTS_DIR_ENV
 import com.ditchoom.socket.testkit.skip.SkipReason
 import com.ditchoom.socket.testkit.skip.recordSkip
 import kotlinx.cinterop.ByteVar
@@ -33,18 +34,27 @@ import kotlin.reflect.KClass
  *
  *  - **macOS K/N** runs with the repo/module dir as cwd, so the committed `testcerts/` files resolve
  *    directly and are used as-is.
- *  - **iOS/tvOS/watchOS simulators** run under `simctl spawn --standalone`, whose cwd has no
- *    `testcerts/`. Rather than skip there, the embedded PEM is materialized into the process's
- *    writable `TMPDIR`. That is what lets the full quiche loopback handshake (a POSIX UDP server and an
- *    `NWConnection` client) run **for real** on the simulator instead of self-skipping: the missing
- *    cwd is the only thing that blocks it there.
+ *  - **iOS/tvOS/watchOS simulators** run under `simctl spawn`, whose cwd has no `testcerts/`. Under
+ *    Gradle the root build exports the module's `testcerts/` by absolute path ([TESTCERTS_DIR_ENV]),
+ *    and every fixture resolves from there. A test binary run without that export (launched outside
+ *    Gradle) gets the embedded PEM, materialized into the process's writable `TMPDIR`.
  *
  * The build-GENERATED fixtures ([requireGenerated]) have no such fallback and cannot have one — see
  * their section below.
  */
 internal object AppleTestCerts {
-    /** The cwd-relative locations any `testcerts/` fixture can appear at (module dir, or repo root). */
-    private fun candidates(name: String): List<String> = listOf("testcerts/$name", "socket-quic-quiche/testcerts/$name")
+    /**
+     * Where a `testcerts/` fixture can be, in order: the absolute directory the root build exports as
+     * [TESTCERTS_DIR_ENV] to every simulator test (a simulator's cwd is the device's data container,
+     * booted or `--standalone`, but it reads host paths), then cwd-relative for macOS K/N (module dir,
+     * or repo root).
+     */
+    private fun candidates(name: String): List<String> =
+        buildList {
+            getenv(TESTCERTS_DIR_ENV)?.toKString()?.takeIf { it.isNotEmpty() }?.let { add("$it/$name") }
+            add("testcerts/$name")
+            add("socket-quic-quiche/testcerts/$name")
+        }
 
     private fun findInTestCerts(name: String): String? = candidates(name).firstOrNull { access(it, F_OK) == 0 }
 
@@ -107,12 +117,15 @@ internal object AppleTestCerts {
     // These are minted fresh by `generateLocalhostCert` / `generatePinnedW3cCerts` (both wired ahead of
     // every `(macos|ios)\w*Test` task), so — unlike cert.crt/cert.key — they can NOT be embedded as a
     // constant: a committed copy would carry a committed expiry, which is exactly what those tasks exist
-    // to avoid. They are therefore resolvable only from a cwd that has `testcerts/`.
+    // to avoid. They are therefore resolvable only from a `testcerts/` directory on disk.
     //
     // Resolution is deliberately STRICT, with no PEM fallback. [path] above falls back to the embedded
     // quic.tech identity for anything that isn't a `.key`, which for a generated name would silently hand
     // the CA-pinning / hash-pinning suites the WRONG certificate and turn a wiring break into a confusing
     // assertion failure. [requireGenerated] fails loudly instead.
+    //
+    // They resolve through the same [candidates] as everything else, so a simulator reads them from the
+    // exported directory.
 
     /** Thrown by [requireGenerated]; [skippingWhenSimulatorLacksFixtures] turns it into a skip on a simulator. */
     class MissingGeneratedFixture(
@@ -130,14 +143,13 @@ internal object AppleTestCerts {
     /**
      * `wrapTestBody` body for a suite where only *some* tests need a build-generated fixture.
      *
-     * Runs [block]; if it fails purely because a generated fixture is unreachable, and that is a property
-     * of the runtime rather than a build break, skip. An Apple simulator runs under
-     * `simctl spawn --standalone`, whose cwd is not the repo, so no amount of Gradle wiring can put
-     * `testcerts/` in front of it. On macOS K/N (cwd = the repo/module dir) the exception propagates and
-     * the test fails loudly.
+     * Runs [block]; if it fails because a generated fixture is unreachable on a simulator, skip. Under
+     * Gradle that cannot happen legitimately — the build exports [TESTCERTS_DIR_ENV] — so the Apple K/N
+     * shards fail on this skip; it exists for a test binary launched without the export. On macOS K/N
+     * (cwd = the repo/module dir) the exception propagates and the test fails loudly.
      *
      * Catching the fixture miss rather than pre-checking is what keeps the skip **precise**: only the
-     * handful of tests that actually touch `localhost.*` / `pinned*` skip on the simulator, while every
+     * handful of tests that actually touch `localhost.*` / `pinned*` skip, while every
      * sibling test in the same suite still runs there for real. (A pre-check in `wrapTestBody` cannot
      * tell which test it is wrapping, so it would take all 16 of `QuicServerTestSuite` down with the two
      * CA-pinning ones.) Same shape as the JVM members' shared `skipOnMissingNativeLib` hook.
