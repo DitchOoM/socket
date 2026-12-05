@@ -42,7 +42,7 @@ remote_run() { # <rdir> <sha> <run stamp> <harness: on|off> <gradle args...>
   local R="$HOME/$rdir" wt out
   wt="$R/run/${sha:0:12}"
   out="$R/run-out/${sha:0:12}-$stamp" # per run: a later run never erases an earlier one's evidence
-  [ -x "$R/jdks/21/bin/java" ] && [ -f "$R/certs/.generated" ] || die "run scripts/prepush.sh once first (it installs the JDKs and certs)"
+  [ -x "$R/jdks/21/bin/java" ] && [ -f "$R/certs/.generated" ] && [ -f "$R/run-tests.init.gradle" ] || die "run scripts/prepush.sh once first (it installs the JDKs and certs)"
   mkdir -p "$R/run" "$out"
   exec 8>"$wt.lock"
   flock -n 8 || die "another alien-run of ${sha:0:12} is running"
@@ -67,7 +67,7 @@ remote_run() { # <rdir> <sha> <run stamp> <harness: on|off> <gradle args...>
     -Porg.gradle.java.installations.auto-detect=false -Porg.gradle.java.installations.auto-download=false \
     -Porg.gradle.java.installations.fromEnv=JAVA_HOME_17_X64,JAVA_HOME_21_X64,JAVA_HOME_25_X64 \
     -Pkotlin.compiler.execution.strategy=in-process "-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=4g" \
-    --no-daemon --console=plain "$@" < /dev/null &
+    --no-daemon --console=plain --init-script "$R/run-tests.init.gradle" "$@" < /dev/null & # tests always execute
   local pgid=$! rc=0 parent=$PPID
   trap 'stop_run '"$pgid $harness $wt" EXIT INT TERM HUP PIPE
   # The ssh session going away must not leave Gradle running.

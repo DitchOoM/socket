@@ -308,6 +308,20 @@ ensure_tools() { # what an ubuntu-24.04 runner has and this box lacks, unpacked 
   export PATH="$R/tools/root/usr/bin:$PATH"
 }
 
+# A gate runs its tests: never UP-TO-DATE and never restored from the build cache (a Studio lane once
+# "passed" in 67 s on a jvmTest FROM-CACHE). Compiles stay cached.
+write_run_tests_init() { # <dir>: writes <dir>/run-tests.init.gradle and prints its path
+  cat > "$1/run-tests.init.gradle" <<'GRADLE'
+allprojects {
+  tasks.withType(AbstractTestTask).configureEach { t ->
+    t.outputs.upToDateWhen { false }
+    t.outputs.cacheIf { false }
+  }
+}
+GRADLE
+  echo "$1/run-tests.init.gradle"
+}
+
 linux_side() { # <rdir> <sha> <tree> <phase: cheap|lanes> <lanes csv> <load policy> <run id>
   local rdir="$1" sha="$2" tree="$3" phase="$4" lanes="${5//,/ }" load_policy="$6" run="$7" lane
   R="$HOME/$rdir"
@@ -374,7 +388,8 @@ linux_side() { # <rdir> <sha> <tree> <phase: cheap|lanes> <lanes csv> <load poli
   # each lane's single-use Gradle process, so nothing outlives the run. -Xmx4g = a CI runner's default.
   GRADLE_COMMON=(-Porg.gradle.java.installations.auto-detect=false -Porg.gradle.java.installations.auto-download=false
     -Porg.gradle.java.installations.fromEnv=JAVA_HOME_17_X64,JAVA_HOME_21_X64,JAVA_HOME_25_X64
-    -Pkotlin.compiler.execution.strategy=in-process "-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=4g" --no-daemon --console=plain)
+    -Pkotlin.compiler.execution.strategy=in-process "-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=4g" --no-daemon --console=plain
+    --init-script "$(write_run_tests_init "$R")")
   export PREPUSH_SELF="$R/prepush.sh" PREPUSH_ROOT="$R"
   cat > "$R/subset.init.gradle" <<'GRADLE'
 allprojects {
@@ -545,7 +560,8 @@ mac_side() { # <root> <out> <sha> <lanes...>
     LOOPBACK_ALIAS_ENV=""
     echo "[mac] 127.0.0.2 is not bindable here (CI provisions it with sudo); the lanes that need it will say so"
   fi
-  GRADLE_COMMON=(-Pkotlin.compiler.execution.strategy=in-process "-Dorg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=4g" --no-daemon --console=plain)
+  GRADLE_COMMON=(-Pkotlin.compiler.execution.strategy=in-process "-Dorg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=4g" --no-daemon --console=plain
+    --init-script "$(write_run_tests_init "$root")")
   export PREPUSH_SELF="$root/prepush.sh" PREPUSH_ROOT="$root"
   cp "$0" "$PREPUSH_SELF"
   run_lanes "$root" "$out" "$@"
