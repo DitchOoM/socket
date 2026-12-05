@@ -25,6 +25,7 @@ import com.ditchoom.socket.quic.QuicStreamLimit
 import com.ditchoom.socket.quic.core.demux.loopbackV4
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.ready.NetStack
+import com.ditchoom.socket.quic.core.testing.assumeNativeStack
 import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.network
@@ -203,9 +204,11 @@ class LeverMeasurement {
     private val mib = MeasureKit.int("MEASURE_MIB", 256)
     private val payloads = MeasureKit.ints("MEASURE_PAYLOADS", listOf(1200, 1350, 1452, 8950))
     private val serverLoops = MeasureKit.ints("MEASURE_SERVER_LOOPS", listOf(1, 2, 4))
-    private val real = testNetStack as NetStack.Native
-    private val serverShim = CountingShim(real.shim)
-    private val clientShim = CountingShim(real.shim)
+
+    /** Read once a lever is asked on a native stack: the rig counts the shim's calls, and the JDK stack has none. */
+    private val real by lazy { testNetStack as NetStack.Native }
+    private val serverShim by lazy { CountingShim(real.shim) }
+    private val clientShim by lazy { CountingShim(real.shim) }
     private val serverLoop = ThreadGroupMeter(ThreadGroupName.ServerLoop)
     private val serverHandlers = ThreadGroupMeter(ThreadGroupName.ServerHandlers)
     private val clientThreads = ThreadGroupMeter(ThreadGroupName.ClientLoops)
@@ -227,6 +230,7 @@ class LeverMeasurement {
     @Test
     fun levers() {
         if (levers.isEmpty()) return
+        assumeNativeStack()
         val report =
             MeasureReport("lever-${levers.joinToString("-") { it.name.lowercase() }}-${role.name.lowercase()}${if (v6) "-v6" else ""}")
         report.say("[lever] ${role.name.lowercase()} on ${MeasureKit.platform()}; ${real.shim.binding}; levers ${levers.joinToString()}")
