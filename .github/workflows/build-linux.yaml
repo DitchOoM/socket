@@ -187,6 +187,7 @@ jobs:
       #
       # ⚠️ RESTORE here, SAVE only on main (the two `Save Gradle …` steps at the end of this job).
       # A GitHub Actions cache entry is scoped to the ref that wrote it: a PR ref can read main's
+      # NOTE:main only runs this on `push` to main since 2026-12 (was pull_request_target: closed); both give github.ref = refs/heads/main.
       # entries, but main can never read a PR's, and a merged PR's entries linger for the 7-day idle
       # window evicting live ones. Measured 2026-08-12: 80.7% of this repo's 10GB cap was held by
       # already-merged PR refs, and the explicit gradle-* families were 3192MB of it — all on PR
@@ -686,6 +687,7 @@ jobs:
         continue-on-error: true
         run: ./gradlew kotlinNodeJsSetup kotlinWasmNodeJsSetup --no-configuration-cache
 
+      # NOTE:Since 2026-12 merged.yaml triggers on `push` to main (was `pull_request_target: closed`); github.ref is refs/heads/main either way. The 'cache write denied' below was measured under pull_request_target; whether the save works under `push` is not yet measured.
       # ── The write half of the restore-only Gradle caches at the top of this job ──────────────
       # Only in main's ref scope. merged.yaml calls this workflow on `pull_request_target: closed`,
       # where github.ref is refs/heads/main, so main is rewritten on every merge and every PR
@@ -728,6 +730,7 @@ jobs:
           path: ~/.gradle/wrapper
           key: gradle-wrapper-linux-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties') }}
 
+      # NOTE:(The denial described here was measured under the former pull_request_target trigger of merged.yaml; re-check the save outcome on the first `push` release run.)
       # `continue-on-error: true` above is deliberate — a cache-save problem must never redden the
       # job every other job is `needs:` on — but it also rewrites a FAILED step's `conclusion` to
       # `success`. That masking is not hypothetical: both saves above had been failing on every

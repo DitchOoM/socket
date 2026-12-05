@@ -522,6 +522,7 @@ jobs:
       - uses: ./.github/actions/skip-inventory
         if: ${{ !cancelled() }}
 
+      # NOTE:Since 2026-12 merged.yaml runs on `push` to main, not `pull_request_target`; the denial below was measured under the old trigger and saves under `push` are unmeasured, so this shard still saves nothing (follow-up: measure, then reconsider).
       # No other cache saves here. The klib entry (`gradle-macos-kn-*`) and the Kotlin/Native toolchain
       # (`konan-macos-*`) are both written by native-deps-freshness.yaml's `cache-warm-apple`, a
       # scheduled run on main. This shard used to save both "on main", but on main it runs from
