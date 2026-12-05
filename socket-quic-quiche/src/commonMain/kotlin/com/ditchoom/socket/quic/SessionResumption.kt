@@ -2,13 +2,14 @@ package com.ditchoom.socket.quic
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.crypto.secure
-import kotlinx.coroutines.CompletableDeferred
 
 /**
  * BoringSSL's `ssl_early_data_reason_t` values, as `quiche_conn_early_data_reason` reports them, and
  * their decoding into the public outcome types. The numbering is BoringSSL's (`include/openssl/ssl.h`).
  */
 internal object QuicEarlyDataReason {
+    /** Not settled yet: a client that offered 0-RTT before the server's EncryptedExtensions. */
+    const val UNKNOWN = 0
     const val DISABLED = 1
     const val ACCEPTED = 2
     const val PEER_DECLINED = 4
@@ -88,7 +89,7 @@ sealed interface SessionOffer {
     }
 
     /** quiche took the ticket. */
-    class Offered(
+    data class Offered(
         override val firstFlight: FirstFlight,
     ) : SessionOffer
 }
@@ -97,14 +98,6 @@ sealed interface SessionOffer {
 sealed interface FirstFlight {
     /** As soon as the driver starts. */
     data object Immediate : FirstFlight
-
-    /**
-     * After [released] completes, or earlier if a command needs the network: 0-RTT writes queued
-     * before then leave in the first flight, alongside the ClientHello.
-     */
-    class HeldForEarlyData(
-        val released: CompletableDeferred<Unit>,
-    ) : FirstFlight
 }
 
 /**
@@ -121,7 +114,8 @@ internal fun QuicheApi.offerSession(
         when (resumption) {
             QuicResumption.None -> return SessionOffer.None
             is QuicResumption.Resume -> resumption.ticket to FirstFlight.Immediate
-            is QuicResumption.ResumeWithEarlyData -> resumption.ticket to FirstFlight.HeldForEarlyData(CompletableDeferred())
+            // Refused by [clientAlpnOffer] before the connection is made.
+            is QuicResumption.ResumeWithEarlyData -> resumption.ticket to FirstFlight.Immediate
         }
     val serialized = ticket.serialized()
     val native = bufferFactory.allocate(serialized.remaining())
@@ -133,100 +127,6 @@ internal fun QuicheApi.offerSession(
     } finally {
         native.freeNativeMemory()
     }
-}
-
-/**
- * The application protocols a **client** connection offers.
- *
- * A connection sending 0-RTT offers exactly the session's protocol: early bytes are written for the
- * protocol the ticket speaks, and the engine sends them again under the negotiated protocol if the
- * server declines 0-RTT (RFC 9001 §4.6.2), so a second offered protocol is a way for them to be read
- * as something they are not. The ticket names it — there is no string to pass — and
- * [QuicOptions.alpnProtocols] must list it, or this fails before the connection opens a socket.
- */
-internal fun clientAlpnOffer(options: QuicOptions): List<String> =
-    when (val resumption = options.resumption) {
-        QuicResumption.None, is QuicResumption.Resume -> options.alpnProtocols
-        is QuicResumption.ResumeWithEarlyData -> {
-            val protocol = resumption.ticket.protocol
-            if (protocol !in options.alpnProtocols) {
-                throw EarlyDataProtocolNotOfferedException(protocol, options.alpnProtocols)
-            }
-            listOf(protocol)
-        }
-    }
-
-/**
- * Run the caller's [QuicResumption.ResumeWithEarlyData] block once for **this connection attempt**,
- * where [offer] says it belongs: before the first flight when quiche took the ticket, so its writes can
- * go as 0-RTT, and after [awaitEstablished] otherwise, as ordinary data. [awaitEstablished] runs exactly
- * once either way, and what it returns is returned.
- *
- * A raced connect builds one connection per candidate, so the caller's block runs once per attempt —
- * the requirement that puts on it is on [QuicResumption.ResumeWithEarlyData].
- */
-internal suspend fun <Established> runEarlyData(
-    resumption: QuicResumption,
-    offer: SessionOffer,
-    scope: QuicEarlyDataScope,
-    awaitEstablished: suspend () -> Established,
-): Established =
-    when (resumption) {
-        QuicResumption.None, is QuicResumption.Resume -> awaitEstablished()
-        is QuicResumption.ResumeWithEarlyData ->
-            when (val flight = offer.firstFlight) {
-                is FirstFlight.HeldForEarlyData -> {
-                    try {
-                        scope.(resumption.write)()
-                    } finally {
-                        flight.released.complete(Unit)
-                    }
-                    awaitEstablished()
-                }
-                // quiche refused the ticket, so there is no 0-RTT to send it in: the block's bytes are
-                // ordinary data on an established connection.
-                FirstFlight.Immediate -> {
-                    val established = awaitEstablished()
-                    scope.(resumption.write)()
-                    established
-                }
-            }
-    }
-
-/**
- * Read [conn]'s serialized session as a ticket for [protocol], the connection's negotiated application
- * protocol. [QuicSessionTicketState.NotIssued] when no ticket has arrived, and when [protocol] is empty
- * — a backend that cannot report the ALPN cannot say what an offer of this session would speak, and a
- * ticket that cannot name its protocol is one no connection may offer with 0-RTT.
- */
-internal fun QuicheApi.readSessionTicket(
-    conn: QuicheConn,
-    bufferFactory: BufferFactory,
-    protocol: String,
-): QuicSessionTicketState {
-    if (protocol.isEmpty()) return QuicSessionTicketState.NotIssued
-    val length = connSession(conn, 0L, 0)
-    if (length <= 0) return QuicSessionTicketState.NotIssued
-    val native = bufferFactory.allocate(length)
-    try {
-        val copied = connSession(conn, native.driverOwnedNativeAddress(), length)
-        if (copied != length) return QuicSessionTicketState.NotIssued
-        native.setLimit(length)
-        return QuicSessionTicketState.Issued(QuicSessionTicket.restore(native, protocol))
-    } finally {
-        native.freeNativeMemory()
-    }
-}
-
-/** The part of a connection a [QuicResumption.ResumeWithEarlyData] block sees. */
-internal class ConnectionEarlyDataScope(
-    private val connection: QuicScope,
-) : QuicEarlyDataScope {
-    override val bufferFactory: BufferFactory get() = connection.bufferFactory
-
-    override suspend fun openStream(): QuicByteStream = connection.openStream()
-
-    override suspend fun openUniStream(): QuicByteStream = connection.openUniStream()
 }
 
 /**

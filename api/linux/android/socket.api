@@ -338,11 +338,17 @@ public final class com/ditchoom/socket/ConnectionState$Connecting : com/ditchoom
 	public fun toString ()Ljava/lang/String;
 }
 
-public class com/ditchoom/socket/ConnectionState$Disconnected : com/ditchoom/socket/ConnectionState {
+public final class com/ditchoom/socket/ConnectionState$Disconnected : com/ditchoom/socket/ConnectionState {
 	public fun <init> ()V
 	public fun <init> (Ljava/lang/Throwable;)V
 	public synthetic fun <init> (Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/Throwable;
+	public final fun copy (Ljava/lang/Throwable;)Lcom/ditchoom/socket/ConnectionState$Disconnected;
+	public static synthetic fun copy$default (Lcom/ditchoom/socket/ConnectionState$Disconnected;Ljava/lang/Throwable;ILjava/lang/Object;)Lcom/ditchoom/socket/ConnectionState$Disconnected;
+	public fun equals (Ljava/lang/Object;)Z
 	public final fun getT ()Ljava/lang/Throwable;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/socket/ConnectionState$Initialized : com/ditchoom/socket/ConnectionState {
@@ -491,17 +497,14 @@ public final class com/ditchoom/socket/ReconnectDecision$GiveUp : com/ditchoom/s
 }
 
 public final class com/ditchoom/socket/ReconnectDecision$RetryAfter : com/ditchoom/socket/ReconnectDecision {
-	public static final synthetic fun box-impl (J)Lcom/ditchoom/socket/ReconnectDecision$RetryAfter;
-	public static fun constructor-impl (J)J
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-UwyO8pc ()J
+	public final fun copy-LRDsOJo (J)Lcom/ditchoom/socket/ReconnectDecision$RetryAfter;
+	public static synthetic fun copy-LRDsOJo$default (Lcom/ditchoom/socket/ReconnectDecision$RetryAfter;JILjava/lang/Object;)Lcom/ditchoom/socket/ReconnectDecision$RetryAfter;
 	public fun equals (Ljava/lang/Object;)Z
-	public static fun equals-impl (JLjava/lang/Object;)Z
-	public static final fun equals-impl0 (JJ)Z
 	public final fun getDelay-UwyO8pc ()J
 	public fun hashCode ()I
-	public static fun hashCode-impl (J)I
 	public fun toString ()Ljava/lang/String;
-	public static fun toString-impl (J)Ljava/lang/String;
-	public final synthetic fun unbox-impl ()J
 }
 
 public abstract interface class com/ditchoom/socket/ReconnectionClassifier {
@@ -1435,12 +1438,24 @@ public abstract interface class com/ditchoom/socket/transport/OverflowPolicy {
 
 public final class com/ditchoom/socket/transport/OverflowPolicy$DropNewest : com/ditchoom/socket/transport/OverflowPolicy {
 	public fun <init> (Lkotlin/jvm/functions/Function1;)V
+	public final fun component1 ()Lkotlin/jvm/functions/Function1;
+	public final fun copy (Lkotlin/jvm/functions/Function1;)Lcom/ditchoom/socket/transport/OverflowPolicy$DropNewest;
+	public static synthetic fun copy$default (Lcom/ditchoom/socket/transport/OverflowPolicy$DropNewest;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lcom/ditchoom/socket/transport/OverflowPolicy$DropNewest;
+	public fun equals (Ljava/lang/Object;)Z
 	public final fun getOnOverflow ()Lkotlin/jvm/functions/Function1;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/socket/transport/OverflowPolicy$DropOldest : com/ditchoom/socket/transport/OverflowPolicy {
 	public fun <init> (Lkotlin/jvm/functions/Function1;)V
+	public final fun component1 ()Lkotlin/jvm/functions/Function1;
+	public final fun copy (Lkotlin/jvm/functions/Function1;)Lcom/ditchoom/socket/transport/OverflowPolicy$DropOldest;
+	public static synthetic fun copy$default (Lcom/ditchoom/socket/transport/OverflowPolicy$DropOldest;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lcom/ditchoom/socket/transport/OverflowPolicy$DropOldest;
+	public fun equals (Ljava/lang/Object;)Z
 	public final fun getOnOverflow ()Lkotlin/jvm/functions/Function1;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/socket/transport/OverflowPolicy$Fail : com/ditchoom/socket/transport/OverflowPolicy {

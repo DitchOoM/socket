@@ -113,9 +113,6 @@ internal abstract class DeadlineNode(
     }
 
     internal fun isDisarmed(): Boolean = loadState() === NodeState.Disarmed
-
-    /** Neither fired nor disarmed. */
-    internal fun isArmed(): Boolean = loadState() === this
 }
 
 /** A [DeadlineNode] that runs a [Runnable]: what the code that is not on the stream-bound path arms. */
@@ -143,8 +140,8 @@ private object NoAction : Runnable {
  * argument: [fireDue] runs, in order of due time and then of arming, every action due at the time it is
  * given.
  *
- * Shared by the JVM's [DeadlineTimer] and Kotlin/Native's `NativeDeadlineTimer`; the thread, the clock and the
- * waiting are theirs, the queue is the same code. Only `kotlin.concurrent.atomics`, `Int` and `Long` are used
+ * Shared by every timer thread; the thread, the clock and the
+ * waiting are the timer's, the queue is the same code. Only `kotlin.concurrent.atomics`, `Int` and `Long` are used
  * outside [StateCell], so it compiles for every target of the module (no pointer-width-dependent type).
  *
  * Arming allocates the [DeadlineNode] and nothing else; disarming allocates nothing. The timer thread's own
@@ -175,8 +172,8 @@ internal class DeadlineQueue(
     /** Nodes the timer thread has moved from the inbox into its heap so far. */
     private val drained = AtomicLong(0L)
 
-    /** Deadlines the timer thread has taken off the inbox so far; a test uses it to see a pass has run. */
-    val drainedTotal: Long get() = drained.load()
+    /** Nodes made so far, each for one arming; a test counts armings per operation by it. */
+    val madeTotal: Long get() = armed.load()
 
     // Owned by the thread that calls fireDue / nextDue; touched by nothing else.
     private val heap = ArrayList<DeadlineNode>(INITIAL_CAPACITY)

@@ -10,17 +10,19 @@ import com.ditchoom.socket.quic.QuicResumptionOutcome
 import com.ditchoom.socket.quic.QuicSessionMemory
 import com.ditchoom.socket.quic.QuicSessionStore
 import com.ditchoom.socket.quic.QuicSessionTicketState
-import com.ditchoom.socket.quic.ScopedRead
+import com.ditchoom.socket.quic.ScopedReadResult
 import com.ditchoom.socket.quic.core.demux.withCoreEchoServer
 import com.ditchoom.socket.quic.core.edge.EdgeEnd
 import com.ditchoom.socket.quic.core.edge.ReceivedBytes
 import com.ditchoom.socket.quic.core.edge.connectCore
 import com.ditchoom.socket.quic.core.edge.coreTestOptions
+import com.ditchoom.socket.quic.core.edge.openStream
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.loop.LoopSet
-import com.ditchoom.socket.quic.core.testing.coreTest
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.read
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
@@ -40,14 +42,14 @@ import kotlin.time.Duration.Companion.seconds
  * closed by it; a stream opened after the close fails instead of waiting.
  */
 class CoreClientServerTests {
-    private val loops = LoopSet(1)
+    private val loops = LoopSet(1, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
 
     @Test
     fun aCoreClientEchoesOneMebibyteThroughACoreServerAndClosesItsConnection() =
-        coreTest("CoreClientServerTests.aCoreClientEchoesOneMebibyteThroughACoreServerAndClosesItsConnection") {
+        recordedBlocking {
             withCoreEchoServer { server ->
                 val client = connectCore(server.port, loops = loops)
                 val payload = Random(7).nextBytes(PAYLOAD)
@@ -55,7 +57,7 @@ class CoreClientServerTests {
                 val received = ReceivedBytes(PAYLOAD)
                 coroutineScope {
                     val reader =
-                        async { while (stream.read(10.seconds) { received.add(it) } is ScopedRead.Data<*>) Unit }
+                        async { while (stream.read(10.seconds) { received.add(it) } is ScopedReadResult.Data<*>) Unit }
                     stream.writeFully(
                         BufferFactory.network().allocate(PAYLOAD).apply {
                             writeBytes(payload)
@@ -75,7 +77,7 @@ class CoreClientServerTests {
 
     @Test
     fun aSecondConnectToTheSameServerResumesWithNoTicketFromTheCaller() =
-        coreTest("CoreClientServerTests.aSecondConnectToTheSameServerResumesWithNoTicketFromTheCaller") {
+        recordedBlocking {
             withCoreEchoServer { server ->
                 val options = coreTestOptions.copy(sessionStore = QuicSessionStore.InMemory(QuicSessionMemory()))
                 val first = connectCore(server.port, loops = loops, options = options)

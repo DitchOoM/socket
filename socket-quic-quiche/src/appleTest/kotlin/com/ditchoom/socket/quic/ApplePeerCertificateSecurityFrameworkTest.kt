@@ -2,11 +2,11 @@
 
 package com.ditchoom.socket.quic
 
+import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.convert
 import kotlinx.cinterop.reinterpret
 import kotlinx.cinterop.usePinned
-import kotlinx.coroutines.test.runTest
 import platform.CoreFoundation.CFDataCreate
 import platform.CoreFoundation.CFDataRef
 import platform.CoreFoundation.CFRelease
@@ -29,7 +29,7 @@ import kotlin.test.fail
 class ApplePeerCertificateSecurityFrameworkTest {
     @Test
     fun securityFrameworkParsesAndVerifiesTheSelfSignature() =
-        runTest {
+        recordedTest {
             val engine = peerCertificates as? PeerCertificateSupport.Available ?: fail("peerCertificates=$peerCertificates")
             repeat(CERTIFICATES) { index ->
                 engine.mint().use { certificate ->

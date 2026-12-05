@@ -117,7 +117,22 @@ public sealed interface CellularStatus {
         val data: CellularData,
         val roaming: CellularRoaming,
         val bearer: CellularBearer,
+        val dataLine: CellularLine = CellularLine.NotReported,
     ) : CellularStatus
+}
+
+/** Which subscription carries cellular data, on a device that can hold more than one. */
+public sealed interface CellularLine {
+    /** The platform will not say. */
+    public data object NotReported : CellularLine
+
+    /** No subscription carries data. */
+    public data object None : CellularLine
+
+    /** The platform's own identifier for the subscription carrying data: stable per line, not a carrier name. */
+    public data class Service(
+        val id: String,
+    ) : CellularLine
 }
 
 /** Whether there is a usable subscription in the device. */

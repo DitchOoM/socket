@@ -3,7 +3,7 @@
 package com.ditchoom.socket.quic
 
 import com.ditchoom.buffer.toHexString
-import kotlinx.coroutines.test.runTest
+import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
@@ -32,7 +32,7 @@ class PeerCertificateGenerationTests {
 
     @Test
     fun defaultCertificateMeetsTheW3cConstraintsNow() =
-        runTest {
+        recordedTest {
             val before = Clock.System.now()
             engine().mint().use { certificate ->
                 val der = certificate.der()
@@ -53,7 +53,7 @@ class PeerCertificateGenerationTests {
 
     @Test
     fun explicitWindowIsEncodedToTheSecond() =
-        runTest {
+        recordedTest {
             val start = Instant.parse("2031-02-03T04:05:06.789Z")
             val validity = (PeerCertificateValidity.of(90.minutes) as PeerCertificateValidity.Result.Valid).validity
             engine().mint(validity, start).use { certificate ->
@@ -67,7 +67,7 @@ class PeerCertificateGenerationTests {
 
     @Test
     fun windowAfter2049UsesGeneralizedTime() =
-        runTest {
+        recordedTest {
             engine().mint(PeerCertificateValidity.Maximum, Instant.parse("2049-12-25T00:00:00Z")).use { certificate ->
                 val fields = assertNotNull(parsePinnedLeafFieldsDer(certificate.der()))
                 assertEquals(Instant.parse("2049-12-25T00:00:00Z"), fields.notBefore)
@@ -77,7 +77,7 @@ class PeerCertificateGenerationTests {
 
     @Test
     fun everyCertificateHasAFreshKey() =
-        runTest {
+        recordedTest {
             engine().mint().use { first ->
                 engine().mint().use { second ->
                     assertNotEquals(first.hash, second.hash)
@@ -88,7 +88,7 @@ class PeerCertificateGenerationTests {
 
     @Test
     fun expiredWindowIsRejectedByThePolicy() =
-        runTest {
+        recordedTest {
             engine().mint(notBefore = Clock.System.now() - 20.days).use { certificate ->
                 val fields = assertNotNull(parsePinnedLeafFieldsDer(certificate.der()))
                 val failure = checkServerCertificatePinConstraints(fields, Clock.System.now())

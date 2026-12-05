@@ -1,0 +1,73 @@
+{
+ "connections": [
+  {
+   "bytes_in_flight_at_end": 2104,
+   "bytes_in_flight_before_close": 2104,
+   "dropped_0rtt_packets": 0,
+   "end_ms": 30447.932,
+   "fin_sent_streams": 1,
+   "first_stream_tx_ms": 533.863,
+   "last_rx_ms": 431.221,
+   "late_probes": 0,
+   "local_closes": [],
+   "local_initial_max_streams_bidi": 100,
+   "longest_wait_in_flight_ms": 8129.918,
+   "max_stream_copies": 5,
+   "max_streams_bidi_sent": 0,
+   "our_streams_unfinished": 1,
+   "path_challenges_rx": 0,
+   "path_challenges_tx": 0,
+   "path_responses_rx": 0,
+   "path_responses_tx": 0,
+   "peer_bidi_streams_opened": 0,
+   "peer_closes": [],
+   "peer_gave_up_requests": 0,
+   "peer_resets": [],
+   "peer_source_cid_lengths": [
+    8
+   ],
+   "peer_unasked_retirements": 0,
+   "peer_unfinished_streams": 0,
+   "probes_missing_a_space": 0,
+   "pto_expiries_after_last_tx": 0,
+   "qlog": "quiche-client-ad4ee3717b4522040022a47722e8e6d3.sqlog",
+   "qlog_end": "whole",
+   "remote_active_connection_id_limit": 3,
+   "remote_disable_active_migration": false,
+   "rx_0rtt_packets": 0,
+   "rx_handshake_acks": 0,
+   "rx_handshake_crypto": 1,
+   "rx_initial_acks": 1,
+   "rx_initial_crypto": 1,
+   "rx_initial_crypto_end": 90,
+   "rx_initial_unlogged": 0,
+   "rx_packets": 2,
+   "tx_after_last_rx": 15,
+   "tx_crypto": 9,
+   "wire": {
+    "ours_delivered_after_last_rx": 0,
+    "ours_sent_after_last_rx": 13,
+    "peer_delivered_after_last_rx": 0,
+    "peer_packets_unread": 0,
+    "peer_sent_after_last_rx": 10,
+    "port": 49597
+   }
+  }
+ ],
+ "exits": {
+  "client": 1
+ },
+ "migrations": [],
+ "peer_new_destinations": [],
+ "peer_unanswered_requests": 0,
+ "runner": {},
+ "sim_droplist_from_peer": 0,
+ "sim_from_peer": [],
+ "sim_to_peer": [],
+ "sim_to_us": [],
+ "wire_path_frames": {
+  "challenges_reached_us": [],
+  "our_responses": [],
+  "peer_sent_challenges": []
+ }
+}

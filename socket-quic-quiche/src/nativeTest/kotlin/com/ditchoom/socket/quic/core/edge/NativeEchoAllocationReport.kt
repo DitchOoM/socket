@@ -5,12 +5,13 @@ package com.ditchoom.socket.quic.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.socket.quic.QuicError
-import com.ditchoom.socket.quic.ScopedRead
+import com.ditchoom.socket.quic.ScopedReadResult
 import com.ditchoom.socket.quic.core.demux.withCoreEchoServer
 import com.ditchoom.socket.quic.core.loop.LoopSet
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.read
-import kotlinx.coroutines.runBlocking
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlin.native.runtime.GC
 import kotlin.native.runtime.NativeRuntimeApi
 import kotlin.test.Test
@@ -25,8 +26,8 @@ import kotlin.time.Duration.Companion.seconds
 class NativeEchoAllocationReport {
     @Test
     fun oneKibEchoesAllocate() =
-        runBlocking {
-            val loops = LoopSet(1)
+        recordedBlocking {
+            val loops = LoopSet(1, stack = testNetStack)
             withCoreEchoServer { server ->
                 val client = connectCore(server.port, loops = loops)
                 val stream = client.connection.openStream()
@@ -38,7 +39,7 @@ class NativeEchoAllocationReport {
                     stream.writeFully(out, 10.seconds)
                     var got = 0
                     while (got < PAYLOAD) {
-                        if (stream.read(10.seconds) { got += it.remaining() } !is ScopedRead.Data<*>) break
+                        if (stream.read(10.seconds) { got += it.remaining() } !is ScopedReadResult.Data<*>) break
                     }
                 }
                 repeat(WARMUP) { echo() }

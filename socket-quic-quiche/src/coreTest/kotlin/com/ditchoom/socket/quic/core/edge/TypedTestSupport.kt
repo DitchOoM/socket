@@ -26,8 +26,13 @@ import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.core.conn.MismatchResponse
 import com.ditchoom.socket.quic.core.demux.ServerConfig
 import com.ditchoom.socket.quic.core.demux.loopbackV4
+import com.ditchoom.socket.quic.core.ready.NetStack
+import com.ditchoom.socket.quic.core.sched.SendRule
+import com.ditchoom.socket.quic.core.sched.sendRuleOfThisRuntime
 import com.ditchoom.socket.quic.core.testing.platformQuicheApi
 import com.ditchoom.socket.quic.core.testing.platformTlsConfig
+import com.ditchoom.socket.quic.core.testing.testNetStack
+import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
 import com.ditchoom.socket.quic.network
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -200,6 +205,10 @@ internal suspend fun withCoreServer(
     api: QuicheApi = platformQuicheApi(),
     options: QuicOptions = coreTestOptions,
     tls: QuicTlsConfig = platformTlsConfig(),
+    wrapIo: (DatagramBatchIo) -> DatagramBatchIo = { it },
+    sends: SendRule = sendRuleOfThisRuntime,
+    factory: BufferFactory = BufferFactory.network(),
+    stack: NetStack = testNetStack,
     onConnection: suspend CoroutineScope.(CoreConnection) -> Unit,
     body: suspend CoroutineScope.(CoreServer) -> Unit,
 ) {
@@ -209,11 +218,14 @@ internal suspend fun withCoreServer(
             bind = bind,
             tls = tls,
             options = options,
-            factory = BufferFactory.network(),
+            factory = factory,
             api = api,
             readPolicy = ReadPolicy.Bounded(10.seconds),
             writePolicy = WritePolicy.Bounded(10.seconds),
             config = config,
+            wrapIo = wrapIo,
+            sends = sends,
+            stack = stack,
         )
     try {
         coroutineScope {

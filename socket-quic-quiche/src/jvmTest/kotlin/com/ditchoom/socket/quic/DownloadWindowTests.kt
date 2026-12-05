@@ -1,6 +1,6 @@
 package com.ditchoom.socket.quic
 
-import kotlinx.coroutines.test.runTest
+import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
@@ -15,7 +15,7 @@ class DownloadWindowTests {
 
     @Test
     fun aDownloadOverAFiftyMillisecondPathDeliversMoreThanTheInitialStreamWindowPerRoundTrip() =
-        runTest {
+        recordedTest {
             val options = migrationSimOptions()
             val initialWindow = options.flowControl.initialMaxStreamDataBidiLocal
             val pair = QuichePairByHand.open(env, options)

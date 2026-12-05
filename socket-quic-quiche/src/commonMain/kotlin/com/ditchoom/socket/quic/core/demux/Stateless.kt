@@ -7,6 +7,7 @@ import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.QuicheConn
 import com.ditchoom.socket.quic.ReplySource
 import com.ditchoom.socket.quic.SendTarget
+import com.ditchoom.socket.quic.SystemEntropy
 import com.ditchoom.socket.quic.core.observe.ServerCounts
 import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.core.udp.ArrivedOn
@@ -14,7 +15,6 @@ import com.ditchoom.socket.quic.core.udp.NativeBytes
 import com.ditchoom.socket.quic.core.udp.Room
 import com.ditchoom.socket.quic.core.udp.SendBatch
 import com.ditchoom.socket.quic.core.udp.replyFrom
-import kotlin.random.Random
 
 /** Whether a server checks and issues address-validation tokens, and with what. */
 internal sealed interface Tokens {
@@ -30,7 +30,7 @@ internal sealed interface Tokens {
         fun of(
             config: ServerConfig,
             factory: BufferFactory,
-            random: Random,
+            random: SystemEntropy,
         ): Tokens {
             val validation = config.addressValidation
             val future = config.futureTokens
@@ -64,25 +64,27 @@ internal sealed interface Screened {
 }
 
 /**
- * Version Negotiation and Retry: the packets a server answers with before it has a connection, and the NEW_TOKEN
- * tokens it hands a connection it accepted. quiche writes each reply straight into the loop's send batch, which the
- * pass sends with the connections' output; a batch with no room drops the reply, and the client retransmits. Each
+ * Version Negotiation, Retry and stateless reset: the packets a server answers with when it has no connection, and the
+ * NEW_TOKEN tokens it hands a connection it accepted. Each reply is written straight into the loop's send batch, which
+ * the pass sends with the connections' output; a batch with no room drops the reply, and the client retransmits. Each
  * reply leaves from the address its datagram arrived on, else from the socket's [bound] address. Loop thread only.
  */
 internal class Stateless(
     private val api: QuicheApi,
     val tokens: Tokens,
-    private val random: Random,
+    private val random: SystemEntropy,
+    private val resets: ResetTokens,
     private val bound: PathKey,
     private val counts: ServerCounts,
 ) {
-    /** Answers the unsupported-version Initial at [datagram], read into [header], with a Version Negotiation. */
+    /** Answers the unsupported-version Initial at [datagram], read into [header], with a Version Negotiation at [now]. */
     fun negotiate(
         header: PacketHeader,
         datagram: NativeBytes,
         from: PathKey,
         to: ArrivedOn,
         out: SendBatch,
+        now: Nanos,
     ) {
         if (out.room() == Room.Full) return counts.replyDropped()
         // The reply's destination id is the packet's source id and its source id the packet's destination id.
@@ -96,8 +98,41 @@ internal class Stateless(
                 out.limits.maxDatagramSize,
             )
         if (written <= 0) return counts.replyDropped()
-        out.commit(written, SendTarget.ServerReply(to = from, from = ReplySource.Recorded(to.replyFrom(bound))))
+        out.commit(written, now.value, SendTarget.ServerReply(to = from, from = ReplySource.Recorded(to.replyFrom(bound))))
         counts.negotiationSent()
+    }
+
+    /**
+     * Counts as dropped the [length]-byte short-header datagram whose destination id, read into [header], no connection
+     * here holds, and answers it with a stateless reset (RFC 9000 §10.3): a short header's first byte and unpredictable
+     * bits, then the id's token. A reset is one byte shorter than what it answers, and at most [RESET_MAX] bytes, so it
+     * amplifies nothing and two endpoints answering each other's resets stop (§10.3.3); a datagram too short for a
+     * shorter reset is not answered.
+     */
+    fun reset(
+        header: PacketHeader,
+        length: Int,
+        from: PathKey,
+        to: ArrivedOn,
+        out: SendBatch,
+        now: Nanos,
+    ) {
+        counts.unknownDropped()
+        if (length <= RESET_MIN) return
+        if (out.room() == Room.Full) return counts.replyDropped()
+        val size = minOf(length - 1, RESET_MAX, out.limits.maxDatagramSize)
+        val at = out.nextOffset()
+        val storage = out.storage
+        val unpredictable = size - ResetTokens.TOKEN_BYTES
+        var word = 0L
+        for (i in 0 until unpredictable) {
+            if (i % WORD == 0) word = random.nextLong()
+            storage.putByte(at + i, (word ushr (i % WORD * BITS)).toByte())
+        }
+        storage.putByte(at, ((storage.byteAt(at) and UNPREDICTABLE_FIRST) or SHORT_FIXED).toByte())
+        resets.write(header.cid.c0, header.cid.c1, storage, at + unpredictable)
+        out.commit(size, now.value, SendTarget.ServerReply(to = from, from = ReplySource.Recorded(to.replyFrom(bound))))
+        counts.resetSent()
     }
 
     /**
@@ -178,7 +213,7 @@ internal class Stateless(
                 out.limits.maxDatagramSize,
             )
         if (written <= 0) return counts.replyDropped()
-        out.commit(written, SendTarget.ServerReply(to = from, from = ReplySource.Recorded(to.replyFrom(bound))))
+        out.commit(written, now.value, SendTarget.ServerReply(to = from, from = ReplySource.Recorded(to.replyFrom(bound))))
         counts.retrySent()
     }
 
@@ -207,13 +242,29 @@ internal class Stateless(
         }
     }
 
-    fun free() =
+    fun free() {
         when (tokens) {
             is Tokens.None -> Unit
             is Tokens.Of -> tokens.tokens.free()
         }
+        resets.free()
+    }
 
     private companion object {
         const val QUIC_V1 = 1
+
+        /** RFC 9000 §10.3: the first byte and 4 unpredictable bytes ahead of the token are the least a reset carries. */
+        const val RESET_MIN = 1 + 4 + ResetTokens.TOKEN_BYTES
+
+        /** A reset this long resembles a short-header packet to a 16-byte id; a longer one tells a watcher nothing more. */
+        const val RESET_MAX = 64
+
+        /** Header form 0 (short) and the fixed bit 1. */
+        const val SHORT_FIXED = 0x40
+
+        /** The first byte's bits after its form and fixed bits. */
+        const val UNPREDICTABLE_FIRST = 0x3F
+        const val WORD = 8
+        const val BITS = 8
     }
 }

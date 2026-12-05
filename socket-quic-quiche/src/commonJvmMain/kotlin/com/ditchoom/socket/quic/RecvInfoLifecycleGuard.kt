@@ -1,31 +1,18 @@
 package com.ditchoom.socket.quic
 
-import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLongArray
+import java.util.concurrent.atomic.AtomicReferenceArray
 
 /**
- * Debug-gated lifecycle guard for `quiche_recv_info` allocations.
+ * Debug-gated lifecycle guard for `quiche_recv_info` allocations: tracks every recv_info handle's liveness and, the
+ * instant a `connRecv` or a second `recvInfoFree` touches a freed handle, prints the freeing stack beside the offending
+ * one and throws [RecvInfoLifecycleViolation], so a use-after-free names the free that raced it instead of ending in an
+ * opaque native SIGSEGV.
  *
- * The intermittent `build-linux` JNI SIGSEGV is a use-after-free: quiche reads `recv_info->from`
- * inside `quiche_conn_recv` (`std_addr_from_c`) after the allocation has been `free()`d and its
- * first bytes recycled into the glibc tcache free-list — so quiche dereferences a free-list
- * pointer as a `sockaddr`. The hs_err names the *use* site (`QuicheDriver.execute -> connRecv`) but
- * not the *free* site, because no core dump / other-thread stack survives.
+ * Enabled by `-Dquic.recvInfoGuard=1` or `QUIC_RECVINFO_GUARD=1`. Checking a use allocates nothing and takes no lock, so
+ * a test that measures allocations or timing with the guard on measures the product.
  *
- * This guard closes that gap. When enabled it tracks every recv_info handle's liveness and, the
- * instant a `connRecv` (or a second `recvInfoFree`) touches a freed handle, prints the captured
- * *freeing* stack + the offending *use* stack and aborts — turning the next occurrence into a
- * precise, deterministic diagnostic that names the racing free path (eviction / server close /
- * migration teardown / driver cleanup) instead of an opaque native SIGSEGV minutes later.
- *
- * Enabled by `-Dquic.recvInfoGuard=1` or `QUIC_RECVINFO_GUARD=1` (CI sets the env on the jvmTest
- * worker). Off by default: the per-call [ConcurrentHashMap] lookup is debug-only overhead and must
- * never be on a production hot path.
- *
- * Limitation: liveness is keyed by native address, so if malloc hands the freed address back out as
- * a *fresh* recv_info ([recvInfoNew]) before the stale use, the slot reads live and the use is
- * missed. The observed crash recycles the chunk into the free-list (not back into a recv_info), so
- * the guard catches it; a generation-tagged handle would be needed to be reuse-proof, which is more
- * invasive than this diagnostic warrants.
+ * Liveness is keyed by native address: a freed address malloc hands out again as a fresh recv_info reads live.
  */
 internal object RecvInfoLifecycleGuard {
     private val ACTIVE = setOf("1", "true", "yes", "on")
@@ -34,61 +21,135 @@ internal object RecvInfoLifecycleGuard {
         System.getProperty("quic.recvInfoGuard")?.lowercase() in ACTIVE ||
             System.getenv("QUIC_RECVINFO_GUARD")?.lowercase() in ACTIVE
 
-    private sealed interface Entry
-
-    private object Alive : Entry
-
-    private class Freed(
-        val thread: String,
-        val stack: Array<StackTraceElement>,
-    ) : Entry
-
-    // ConcurrentHashMap forbids null values, so liveness is an explicit [Alive] sentinel rather
-    // than a null mapping.
-    private val state = ConcurrentHashMap<Long, Entry>()
-
-    fun onNew(handle: Long) {
-        // A fresh allocation reclaims the slot — legitimate even if malloc reused a freed address.
-        state[handle] = Alive
-    }
+    /** A fresh allocation reclaims its address's slot, legitimately even when malloc reused a freed address. */
+    fun onNew(handle: Long) = RecvInfoLiveness.mark(handle, HandleState.Alive)
 
     fun onFree(handle: Long) {
-        val prior = state[handle]
-        if (prior is Freed) {
-            report("DOUBLE FREE of recv_info", handle, prior)
+        val freed = HandleState.Freed(Thread.currentThread().name, Throwable().stackTrace)
+        when (val prior = RecvInfoLiveness.mark(handle, freed)) {
+            is HandleState.Freed -> report(RecvInfoLifecycleViolation(Violation.DoubleFree, handle, prior))
+            is HandleState.Alive, is HandleState.Unseen -> Unit
         }
-        state[handle] = Freed(Thread.currentThread().name, Throwable().stackTrace)
     }
 
-    /** Returns false if the handle is already freed (caller must NOT forward to quiche). */
-    fun onUse(handle: Long): Boolean {
-        val freed = state[handle] as? Freed ?: return true
-        report("USE-AFTER-FREE of recv_info in connRecv", handle, freed)
-        return false
-    }
+    /** Throws [RecvInfoLifecycleViolation] when [handle] was freed; allocates nothing otherwise. */
+    fun onUse(handle: Long) =
+        when (val state = RecvInfoLiveness.stateOf(handle)) {
+            is HandleState.Freed -> report(RecvInfoLifecycleViolation(Violation.UseAfterFree, handle, state))
+            is HandleState.Alive, is HandleState.Unseen -> Unit
+        }
 
-    private fun report(
-        what: String,
-        handle: Long,
-        freed: Freed,
-    ): Nothing {
+    private fun report(violation: RecvInfoLifecycleViolation): Nothing {
         val banner = "===== RECV_INFO LIFECYCLE VIOLATION ====="
-        val msg =
+        System.err.println(
             buildString {
                 appendLine(banner)
-                appendLine("$what (handle=0x${handle.toString(16)})")
-                appendLine("freed by thread [${freed.thread}] at:")
-                freed.stack.take(25).forEach { appendLine("    at $it") }
+                appendLine(violation.message)
+                appendLine("freed by thread [${violation.freed.thread}] at:")
+                violation.freed.stack
+                    .take(STACK_DEPTH)
+                    .forEach { appendLine("    at $it") }
                 appendLine("offending access on thread [${Thread.currentThread().name}] at:")
-                Throwable().stackTrace.take(25).forEach { appendLine("    at $it") }
+                Throwable().stackTrace.take(STACK_DEPTH).forEach { appendLine("    at $it") }
                 append(banner)
-            }
-        System.err.println(msg)
+            },
+        )
         System.err.flush()
-        // Throw so the test worker fails with this diagnostic deterministically, rather than
-        // limping on to the native SIGSEGV that erases which free raced.
-        throw IllegalStateException(what + " (handle=0x${handle.toString(16)}) — see stderr for the freeing stack")
+        throw violation
     }
+
+    private const val STACK_DEPTH = 25
+}
+
+/** What the guard last saw of one recv_info address. */
+internal sealed interface HandleState {
+    /** The guard has no record of the address. */
+    data object Unseen : HandleState
+
+    data object Alive : HandleState
+
+    /** Freed on [thread], at [stack]. */
+    class Freed(
+        val thread: String,
+        val stack: Array<StackTraceElement>,
+    ) : HandleState
+}
+
+/** Which misuse of a recv_info the guard caught. */
+internal enum class Violation(
+    val what: String,
+) {
+    UseAfterFree("USE-AFTER-FREE of recv_info in connRecv"),
+    DoubleFree("DOUBLE FREE of recv_info"),
+}
+
+/** A recv_info [handle] was used or freed after [freed] freed it. */
+internal class RecvInfoLifecycleViolation(
+    val violation: Violation,
+    val handle: Long,
+    val freed: HandleState.Freed,
+) : RuntimeException() {
+    override val message: String
+        get() = "${violation.what} (handle=0x${handle.toString(HEX)}), freed on thread [${freed.thread}]; see stderr for both stacks"
+
+    private companion object {
+        const val HEX = 16
+    }
+}
+
+/** The guard's table has a slot for no further address. */
+internal class RecvInfoGuardFull(
+    val slots: Int,
+) : RuntimeException() {
+    override val message: String get() = "the recv_info guard tracks at most $slots distinct addresses"
+}
+
+/**
+ * The state of each recv_info address the guard has seen: an open-addressed table of addresses, each claimed once by a
+ * compare-and-set and never removed, beside the state of each. Reading an address's state allocates nothing. Created on
+ * the guard's first use, so a process without the guard holds none of it.
+ */
+private object RecvInfoLiveness {
+    private const val SLOT_BITS = 18
+    private const val SLOTS = 1 shl SLOT_BITS
+    private const val MASK = SLOTS - 1
+
+    /** No address is zero: a slot holding zero is unclaimed. */
+    private const val UNCLAIMED = 0L
+    private const val FIBONACCI = -7046029254386353131L
+
+    private val addresses = AtomicLongArray(SLOTS)
+    private val states = AtomicReferenceArray<HandleState>(Array<HandleState>(SLOTS) { HandleState.Unseen })
+
+    fun stateOf(handle: Long): HandleState {
+        var i = home(handle)
+        repeat(SLOTS) {
+            when (addresses.get(i)) {
+                handle -> return states.get(i)
+                UNCLAIMED -> return HandleState.Unseen
+            }
+            i = (i + 1) and MASK
+        }
+        return HandleState.Unseen
+    }
+
+    /** Records [state] for [handle] and answers the state it replaced. */
+    fun mark(
+        handle: Long,
+        state: HandleState,
+    ): HandleState = states.getAndSet(claim(handle), state)
+
+    private fun claim(handle: Long): Int {
+        var i = home(handle)
+        repeat(SLOTS) {
+            if (addresses.get(i) == handle) return i
+            if (addresses.compareAndSet(i, UNCLAIMED, handle) || addresses.get(i) == handle) return i
+            i = (i + 1) and MASK
+        }
+        throw RecvInfoGuardFull(SLOTS)
+    }
+
+    private fun home(handle: Long): Int = ((handle * FIBONACCI) ushr (Long.SIZE_BITS - SLOT_BITS)).toInt()
 }
 
 /**
@@ -139,11 +200,7 @@ internal class RecvInfoGuardQuicheApi(
         bufLen: Int,
         recvInfo: QuicheRecvInfo,
     ): Int {
-        if (!RecvInfoLifecycleGuard.onUse(recvInfo.handle)) {
-            // Freed handle — onUse already reported + threw. Unreachable, but keep the type checker
-            // happy without forwarding the use to quiche.
-            error("unreachable")
-        }
+        RecvInfoLifecycleGuard.onUse(recvInfo.handle)
         return delegate.connRecv(conn, buf, bufLen, recvInfo)
     }
 }

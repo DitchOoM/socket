@@ -38,6 +38,9 @@ concurrency:
 jobs:
   failed-probe-cid:
     name: "#583 failed-probe CID"
+    # Off: JvmFailedProbeConnectionIdTests left with the 4.x suites, and no JVM class runs
+    # FailedProbeConnectionIdTestSuite in this tree. Returns when a JVM runner for it is back.
+    if: ${{ false && github.event_name != '' }}
     uses: ./.github/workflows/flake-hunt.yaml
     with:
       ref: main
@@ -52,16 +55,7 @@ jobs:
       ref: main
       iterations: ${{ inputs.iterations || '20' }}
       gradle_task: ":socket-quic-quiche:jvmTest"
-      test_filter: "com.ditchoom.socket.quic.QuicLocalServerTests"
-
-  migration-sim:
-    name: "Migration simulator"
-    uses: ./.github/workflows/flake-hunt.yaml
-    with:
-      ref: main
-      iterations: ${{ inputs.iterations || '20' }}
-      gradle_task: ":socket-quic-quiche:jvmTest"
-      test_filter: "com.ditchoom.socket.quic.JvmMigrationSimTests"
+      test_filter: "com.ditchoom.socket.quic.core.demux.CoreServerEchoTests"
 
   http3-loopback:
     name: "#450 HTTP/3 loopback"
@@ -74,6 +68,9 @@ jobs:
 
   webtransport:
     name: "#292/#367 WebTransport"
+    # Off: JvmWebTransportTest left with the 4.x WebTransport. Returns with WebTransport on the 5.0
+    # core in alpha02.
+    if: ${{ false && github.event_name != '' }}
     uses: ./.github/workflows/flake-hunt.yaml
     with:
       ref: main
@@ -83,7 +80,7 @@ jobs:
 
   summary:
     name: "Rates"
-    needs: [failed-probe-cid, local-server, migration-sim, http3-loopback, webtransport]
+    needs: [failed-probe-cid, local-server, http3-loopback, webtransport]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
@@ -96,8 +93,7 @@ jobs:
           # says so rather than reading as 0/0.
           LEGS: |
             JvmFailedProbeConnectionIdTests (#583)|${{ needs.failed-probe-cid.result }}|${{ needs.failed-probe-cid.outputs.fails }}|${{ needs.failed-probe-cid.outputs.total }}
-            QuicLocalServerTests (#356)|${{ needs.local-server.result }}|${{ needs.local-server.outputs.fails }}|${{ needs.local-server.outputs.total }}
-            JvmMigrationSimTests|${{ needs.migration-sim.result }}|${{ needs.migration-sim.outputs.fails }}|${{ needs.migration-sim.outputs.total }}
+            CoreServerEchoTests (#356)|${{ needs.local-server.result }}|${{ needs.local-server.outputs.fails }}|${{ needs.local-server.outputs.total }}
             JvmHttp3LoopbackTest (#450)|${{ needs.http3-loopback.result }}|${{ needs.http3-loopback.outputs.fails }}|${{ needs.http3-loopback.outputs.total }}
             JvmWebTransportTest (#292/#367)|${{ needs.webtransport.result }}|${{ needs.webtransport.outputs.fails }}|${{ needs.webtransport.outputs.total }}
         run: |

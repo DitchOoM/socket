@@ -8,7 +8,6 @@ import com.ditchoom.buffer.codec.annotations.LengthPrefix
 import com.ditchoom.buffer.codec.annotations.LengthPrefixed
 import com.ditchoom.buffer.codec.annotations.ProtocolMessage
 import com.ditchoom.buffer.utf8Size
-import kotlin.random.Random
 
 /**
  * ALPN protocol in wire format (RFC 7301).
@@ -53,27 +52,6 @@ fun encodeAlpnList(
     }
     buffer.resetForRead()
     return buffer
-}
-
-/**
- * Generate a connection ID for this endpoint to issue: [QUIC_ISSUED_CONN_ID_LEN] bytes, written as
- * 2 longs — 2 write ops instead of 16, and 128 random bits.
- *
- * Allocated from [factory] for pooling. Caller must free.
- *
- * [random] defaults to the platform default source (unchanged production behaviour); the
- * deterministic simulation harness passes a seeded instance so connection IDs are reproducible
- * per seed (RFC_DETERMINISTIC_SIMULATION.md §3.1).
- */
-fun generateScid(
-    factory: BufferFactory,
-    random: Random = Random.Default,
-): PlatformBuffer {
-    val buf = factory.allocate(QUIC_ISSUED_CONN_ID_LEN)
-    buf.writeLong(random.nextLong())
-    buf.writeLong(random.nextLong())
-    buf.resetForRead()
-    return buf
 }
 
 /**

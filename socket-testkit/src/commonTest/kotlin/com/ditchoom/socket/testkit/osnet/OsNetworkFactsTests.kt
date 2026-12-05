@@ -116,6 +116,34 @@ class OsNetworkFactsTests {
     }
 
     @Test
+    fun theDataLineIsNamedWhenThePlatformSaysAndAnOlderRecordWithoutItReadsAsNotReported() {
+        fun facts(line: CellularLine) =
+            OsNetworkFacts(
+                state = NetworkState.Routable(NetworkId.Link(NetworkKind.Cellular, 3L), InternetAccess.Unobserved),
+                cellular =
+                    CellularStatus.Reported(
+                        sim = SimState.NotReported,
+                        registration = CellularRegistration.NotReported,
+                        data = CellularData.NotReported,
+                        roaming = CellularRoaming.NotReported,
+                        bearer = CellularBearer.Lte,
+                        dataLine = line,
+                    ),
+                links = emptyList(),
+            )
+        val lines = listOf(CellularLine.Service("0000000100000002"), CellularLine.Service("odd,id)=x"), CellularLine.None)
+        for (line in lines) {
+            val event = TraceEvent.OsNet(0.milliseconds, facts(line))
+            assertEquals(event, TraceEvent.parse(event.toString()), "$line round-trips")
+        }
+        assertTrue("bearer=Lte,line=Service(0000000100000002))" in facts(lines[0]).line, facts(lines[0]).line)
+
+        val older = TraceEvent.OsNet(0.milliseconds, facts(CellularLine.NotReported))
+        assertTrue("bearer=Lte) " in older.toString(), "a line the platform does not name writes the record it always did")
+        assertEquals(older, TraceEvent.parse(older.toString()))
+    }
+
+    @Test
     fun theOsFactsAreCarriedThroughAFixtureWindowRatherThanDroppedAsAnObservation() {
         // isInput is what decides whether a windowed fixture keeps the record of why the monitor said
         // what it said. An observation would be filtered out of the window and the explanation lost.

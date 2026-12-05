@@ -1,0 +1,104 @@
+{
+ "connections": [
+  {
+   "bytes_in_flight_at_end": 63,
+   "bytes_in_flight_before_close": 33,
+   "dropped_0rtt_packets": 0,
+   "end_ms": 9628.932,
+   "fin_sent_streams": 1,
+   "first_stream_ack_ms": 198.664,
+   "first_stream_tx_ms": 165.405,
+   "handshake_done_rx_ms": 175.561,
+   "last_rx_ms": 9628.539,
+   "late_probes": 0,
+   "local_closes": [
+    {
+     "code": 0,
+     "space": "transport"
+    }
+   ],
+   "local_initial_max_streams_bidi": 100,
+   "longest_wait_in_flight_ms": 92.34899999999993,
+   "max_stream_copies": 1,
+   "max_streams_bidi_sent": 0,
+   "our_streams_unfinished": 0,
+   "path_challenges_rx": 2,
+   "path_challenges_tx": 0,
+   "path_responses_rx": 0,
+   "path_responses_tx": 2,
+   "peer_bidi_streams_opened": 0,
+   "peer_closes": [],
+   "peer_gave_up_requests": 0,
+   "peer_resets": [],
+   "peer_source_cid_lengths": [
+    8
+   ],
+   "peer_unasked_retirements": 0,
+   "peer_unfinished_streams": 0,
+   "probes_missing_a_space": 0,
+   "pto_expiries_after_last_tx": 0,
+   "qlog": "quiche-client-d4db9bc1b8aa14e4134e53f3d0632c6f.sqlog",
+   "qlog_end": "whole",
+   "remote_active_connection_id_limit": 8,
+   "remote_disable_active_migration": false,
+   "rx_0rtt_packets": 0,
+   "rx_handshake_acks": 0,
+   "rx_handshake_crypto": 1,
+   "rx_initial_acks": 1,
+   "rx_initial_crypto": 1,
+   "rx_initial_crypto_end": 90,
+   "rx_initial_unlogged": 0,
+   "rx_packets": 8683,
+   "tx_after_last_rx": 2,
+   "tx_crypto": 2,
+   "wire": {
+    "ours_delivered_after_last_rx": 0,
+    "ours_sent_after_last_rx": 0,
+    "peer_delivered_after_last_rx": 0,
+    "peer_packets_unread": 0,
+    "peer_sent_after_last_rx": 0,
+    "port": 51442
+   }
+  }
+ ],
+ "exits": {
+  "client": 0
+ },
+ "migrations": [],
+ "peer_new_destinations": [
+  {
+   "datagrams": 4672,
+   "first_delivered": true,
+   "last_to": false,
+   "to": "193.167.0.100:57607"
+  },
+  {
+   "datagrams": 3769,
+   "first_delivered": true,
+   "last_to": true,
+   "to": "193.167.0.100:59022"
+  }
+ ],
+ "peer_unanswered_requests": 0,
+ "runner": {
+  "download_checks_passed": 2
+ },
+ "sim_droplist_from_peer": 0,
+ "sim_from_peer": [],
+ "sim_to_peer": [],
+ "sim_to_us": [],
+ "wire_path_frames": {
+  "challenges_reached_us": [
+   "147beee169bd9dd6",
+   "99584ac4178d2512"
+  ],
+  "our_responses": [
+   "147beee169bd9dd6",
+   "99584ac4178d2512"
+  ],
+  "peer_sent_challenges": [
+   "147beee169bd9dd6",
+   "99584ac4178d2512"
+  ]
+ }
+}

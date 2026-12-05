@@ -6,16 +6,18 @@ import com.ditchoom.socket.quic.QuicheConn
 import com.ditchoom.socket.quic.QuicheRecvInfo
 import com.ditchoom.socket.quic.core.edge.connectCore
 import com.ditchoom.socket.quic.core.edge.echoOver
+import com.ditchoom.socket.quic.core.edge.openStream
 import com.ditchoom.socket.quic.core.loop.LoopSet
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
 import com.ditchoom.socket.quic.core.udp.ReceiveBatch
 import com.ditchoom.socket.quic.core.udp.ReceiveBatchResult
 import com.ditchoom.socket.quic.loadQuicheApi
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.random.Random
@@ -31,14 +33,14 @@ class CoreServerAdmissionTests {
     val noLeak: org.junit.rules.TestRule = NoServerLoopLeft()
 
     /** Client loops of this class's own, so connections it leaves ending never share a thread with another test's. */
-    private val loops = LoopSet(2)
+    private val loops = LoopSet(2, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
 
     @Test
     fun aBurstOverTheBoundOfHandshakesPerPassIsHeldInTheBacklogForTheNextPassesAndNothingIsDropped() =
-        runBlocking {
+        recordedBlocking {
             val gate = GatedIo()
             val bound = 4
             withCoreEchoServer(
@@ -69,7 +71,7 @@ class CoreServerAdmissionTests {
 
     @Test
     fun establishedPeersThatSendAgainBuildNoRecvInfoAndOnlyAcceptedConnectionsBuildOne() =
-        runBlocking {
+        recordedBlocking {
             val api = CountingApi(loadQuicheApi())
             val waves = 64
             val wave = 64
@@ -106,7 +108,7 @@ class CoreServerAdmissionTests {
                     delay(100.milliseconds)
                     waited++
                 }
-                assertEquals(0, server.parts.connections, "connections still routed after every peer left")
+                assertEquals(0, server.parts.connections, "connections still routed after every peer left: ${routedEvidence(server.parts)}")
             }
         }
 

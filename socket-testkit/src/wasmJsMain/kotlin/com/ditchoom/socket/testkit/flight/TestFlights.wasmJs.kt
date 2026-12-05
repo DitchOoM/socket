@@ -1,0 +1,27 @@
+package com.ditchoom.socket.testkit.flight
+
+// No QUIC engine runs on this platform, so no connection ever hands a recording on and nothing is written.
+
+internal actual fun flightDirectory(): String = "core-flight"
+
+internal actual fun makeDirectories(path: String): Boolean = false
+
+internal actual fun writeTextFile(
+    path: String,
+    text: String,
+): Boolean = false
+
+internal actual fun appendText(
+    path: String,
+    text: String,
+): Boolean = false
+
+internal actual fun repoRelative(path: String): String = path
+
+internal actual fun flightLane(): String = "local"
+
+internal actual fun platformTracesSince(epochMillis: Long): List<String> = emptyList()
+
+internal actual fun isTestAbort(failure: Throwable): Boolean = false
+
+internal actual fun testNameOf(site: Throwable): SiteName = SiteName.Unread

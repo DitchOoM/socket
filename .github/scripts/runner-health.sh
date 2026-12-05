@@ -51,9 +51,15 @@ case "${1:-}" in
     echo "::group::runner health (time, I/O, CPU and memory stall % over 10 s, load, root disk used)"
     tail -n 150 "$log"
     echo "::endgroup::"
-    worst="$(sed -n 's/.* io=\([0-9.]*\) .*/\1/p' "$log" | sort -n | tail -1)"
-    if [ -n "$worst" ] && awk -v w="$worst" 'BEGIN { exit !(w >= 40) }'; then
-      echo "::warning title=Runner disk starved::tasks waited on I/O up to ${worst}% of a 10 s window; a slow setup or test phase on this job is the host's, not the commit's."
+    # Starved means STARVED_SAMPLES samples in a row at 40% or more. A single sample that high is a cache
+    # extract or a cold JVM reading its jars, which every job does at start and which explains no slow phase.
+    read -r worst run from to <<<"$(sed -n 's/^\([^ ]*\) io=\([0-9.]*\) .*/\1 \2/p' "$log" | awk -v need="${STARVED_SAMPLES:-3}" '
+      $2 >= 40 { if (n == 0) first = $1; n++; if ($2 > peak) peak = $2
+                 if (n >= need && n > best) { best = n; worst = peak; from = first; to = $1 }; next }
+      { n = 0; peak = 0 }
+      END { if (best) print worst, best, from, to }')"
+    if [ -n "${worst:-}" ]; then
+      echo "::warning title=Runner disk starved::tasks waited on I/O for ${run} samples in a row (${from}-${to} UTC), up to ${worst}% of a 10 s window; a slow phase in that stretch is the host's, not the commit's."
     fi
     ;;
   hang-wait)

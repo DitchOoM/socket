@@ -1,0 +1,278 @@
+package com.ditchoom.socket.quic.core.edge
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.managed
+import com.ditchoom.socket.quic.LincheckBudget
+import org.jetbrains.lincheck.LincheckAssertionError
+import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
+import org.jetbrains.lincheck.datastructures.Operation
+import org.jetbrains.lincheck.datastructures.Validate
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.test.Test
+import kotlin.test.assertFailsWith
+
+/**
+ * A chunk of the model, over a small heap buffer: its id is its address's high bits, so the loop can name the chunk it
+ * reads, and a limit set on it after it went back counts as a touch after free.
+ */
+class Piece(
+    val id: Long,
+    position: Int,
+    limit: Int,
+    private val violations: AtomicInteger,
+    private val inner: PlatformBuffer = BufferFactory.managed().allocate(limit),
+) : PlatformBuffer by inner {
+    val frees = AtomicInteger()
+
+    init {
+        inner.position(position)
+    }
+
+    override fun setLimit(limit: Int) {
+        if (frees.get() != 0) violations.incrementAndGet()
+        inner.setLimit(limit)
+    }
+}
+
+/** How a model's loop records the bytes it hands quiche. */
+enum class LoopRecords { EveryByte, SkipsAnOwnChunkByte }
+
+/**
+ * [SendChunks] as a stream's send queue uses it: one sender hands chunks over whole and copies
+ * bytes into the queue's own chunk; the loop takes what waits and closes the queue. The audit, after everything ran,
+ * the loop took what was left and the queue closed: every chunk queued went back exactly once, no refused chunk went
+ * back, nobody touched a chunk after it went back, and the loop handed quiche exactly the bytes queued, in order, each
+ * from its own chunk, all of them unless the queue was closed first.
+ */
+abstract class SendChunksModel(
+    private val closeIgnoringTheGate: Boolean,
+    private val records: LoopRecords = LoopRecords.EveryByte,
+) {
+    private val ids = AtomicInteger()
+    private val pieces = ConcurrentHashMap<Long, Piece>()
+    private val queued = ConcurrentLinkedQueue<Piece>()
+    private val refused = ConcurrentLinkedQueue<Piece>()
+    private val violations = AtomicInteger()
+    private val q = Pieces()
+
+    /** Each byte as its chunk's id and its index in that chunk: as queued, and as the loop handed it to quiche. */
+    private val expected = ConcurrentLinkedQueue<Long>()
+    private val handed = ConcurrentLinkedQueue<Long>()
+    private val shutDown = AtomicInteger()
+
+    /** The queue over model chunks; it starts with one slot, so the model grows it. */
+    private class Pieces : SendChunks() {
+        override fun free(chunk: PlatformBuffer) {
+            (chunk as Piece).frees.incrementAndGet()
+        }
+
+        override fun addressOf(chunk: PlatformBuffer): Long = (chunk as Piece).id shl SHIFT
+    }
+
+    @Operation(nonParallelGroup = "sender")
+    fun ownChunk() {
+        val piece = piece(position = 0, limit = 1)
+        if (q.enter(SendChunks.SENDER) == GateEntry.Closed) return refused.plusAssign(piece)
+        if (q.slotsFree() == 0) {
+            refused += piece
+        } else {
+            queued += piece
+            expected += byteOf(piece.id, 0)
+            q.publish(piece, 1, ChunkKind.Own)
+        }
+        q.leaveFreeing(SendChunks.SENDER)
+    }
+
+    @Operation(nonParallelGroup = "sender")
+    fun copy() {
+        if (q.enter(SendChunks.SENDER) == GateEntry.Closed) return
+        if (q.openRoom() > 0) {
+            val piece = q.openChunk() as Piece
+            if (piece.frees.get() != 0) violations.incrementAndGet()
+            expected += byteOf(piece.id, piece.position())
+            piece.position(piece.position() + 1)
+            q.extend(1)
+        } else if (q.slotsFree() > 0) {
+            val piece = piece(position = 1, limit = COPY_CAPACITY)
+            queued += piece
+            expected += byteOf(piece.id, 0)
+            q.publish(piece, 1, ChunkKind.Copies)
+        }
+        q.leaveFreeing(SendChunks.SENDER)
+    }
+
+    @Operation(nonParallelGroup = "loop")
+    fun drain() {
+        if (q.enter(SendChunks.LOOP) == GateEntry.Closed) return
+        take()
+        q.leaveFreeing(SendChunks.LOOP)
+    }
+
+    /** Inside the gate: hands quiche what the head chunk holds, byte by byte as the loop names them; false when nothing waits. */
+    private fun take(): Boolean {
+        val waiting = q.waiting()
+        if (waiting == 0) return false
+        val address = q.headAddress()
+        val piece = pieces.getValue(address shr SHIFT)
+        if (piece.frees.get() != 0) violations.incrementAndGet()
+        val from = (address and OFFSET).toInt()
+        for (at in from until from + waiting) {
+            if (at >= piece.capacity) violations.incrementAndGet()
+            val skips = records == LoopRecords.SkipsAnOwnChunkByte && piece.capacity == 1
+            if (!skips) handed += byteOf(piece.id, at)
+        }
+        q.took(waiting)
+        return true
+    }
+
+    @Operation(nonParallelGroup = "loop")
+    fun shut() {
+        shutDown.incrementAndGet()
+        if (closeIgnoringTheGate) {
+            q.close()
+            q.freeAll()
+        } else if (q.close() == GateExit.FreeNow) {
+            q.freeAll()
+        }
+    }
+
+    /** After every thread has finished: the queue closes, then every chunk is accounted for. */
+    @Validate
+    fun validate() {
+        if (q.enter(SendChunks.LOOP) == GateEntry.In) {
+            while (take()) Unit
+            q.leaveFreeing(SendChunks.LOOP)
+        }
+        if (q.close() == GateExit.FreeNow) q.freeAll()
+        val sent = handed.toList()
+        val all = expected.toList()
+        check(sent == all.take(sent.size)) { "quiche was handed $sent, not the queued bytes $all in order" }
+        check(shutDown.get() != 0 || sent.size == all.size) { "quiche was handed $sent of the queued $all" }
+        check(violations.get() == 0) { "a chunk was touched after it went back, or read past its end" }
+        check(queued.all { it.frees.get() == 1 }) { "a queued chunk went back ${queued.map { it.frees.get() }} times" }
+        check(refused.all { it.frees.get() == 0 }) { "a refused chunk went back" }
+    }
+
+    private fun piece(
+        position: Int,
+        limit: Int,
+    ): Piece = Piece(ids.incrementAndGet().toLong(), position, limit, violations).also { pieces[it.id] = it }
+
+    protected fun options(): ModelCheckingOptions =
+        ModelCheckingOptions()
+            .sequentialSpecification(SendChunksSpec::class.java)
+            .threads(2)
+            .actorsPerThread(3)
+            .actorsBefore(1)
+            .actorsAfter(0)
+            .iterations(LincheckBudget.scaled(40))
+            .invocationsPerIteration(LincheckBudget.scaled(3_000))
+
+    private fun byteOf(
+        id: Long,
+        at: Int,
+    ): Long = (id shl SHIFT) or at.toLong()
+
+    private companion object {
+        const val SHIFT = 16
+        const val OFFSET = (1L shl SHIFT) - 1
+        const val COPY_CAPACITY = 2
+    }
+}
+
+class SendChunksLincheckTest : SendChunksModel(closeIgnoringTheGate = false) {
+    @Test
+    fun everyQueuedChunkGoesBackOnceAndNobodyTouchesItAfter() {
+        options().check(this::class)
+    }
+}
+
+/**
+ * A value's own chunk queued while the loop looks, after the loop sent all before it: the loop may see its slot before the
+ * queue's count includes its bytes. It is still sent whole, from its own memory, and goes back only after; the next
+ * own chunk is sent from its own start and never past its end.
+ */
+class SendChunksOwnChunkLincheckTest : SendChunksModel(closeIgnoringTheGate = false) {
+    @Test
+    fun aValuesOwnChunkSeenBeforeItsBytesAreCountedIsSentWholeBeforeItGoesBack() {
+        ModelCheckingOptions()
+            .sequentialSpecification(SendChunksSpec::class.java)
+            .addCustomScenario {
+                initial {
+                    actor(SendChunksOwnChunkLincheckTest::ownChunk)
+                    actor(SendChunksOwnChunkLincheckTest::drain)
+                }
+                parallel {
+                    thread { actor(SendChunksOwnChunkLincheckTest::ownChunk) }
+                    thread { actor(SendChunksOwnChunkLincheckTest::drain) }
+                }
+                post {
+                    actor(SendChunksOwnChunkLincheckTest::ownChunk)
+                    actor(SendChunksOwnChunkLincheckTest::drain)
+                }
+            }.iterations(0)
+            .invocationsPerIteration(LincheckBudget.scaled(3_000))
+            .check(this::class)
+    }
+}
+
+/**
+ * Copies only: while the loop looks, after it sent all the open chunk held, the sender copies more into that chunk and
+ * then seals it by queuing a new one. The sealed chunk is still sent whole before it goes back, and the new open chunk
+ * is sent from its own start and never past its end.
+ */
+class SendChunksSealLincheckTest : SendChunksModel(closeIgnoringTheGate = false) {
+    @Test
+    fun aChunkSealedWhileTheLoopLooksIsSentWholeBeforeItGoesBack() {
+        ModelCheckingOptions()
+            .sequentialSpecification(SendChunksSpec::class.java)
+            .addCustomScenario {
+                initial {
+                    actor(SendChunksSealLincheckTest::copy)
+                    actor(SendChunksSealLincheckTest::drain)
+                }
+                parallel {
+                    thread {
+                        actor(SendChunksSealLincheckTest::copy)
+                        actor(SendChunksSealLincheckTest::copy)
+                    }
+                    thread { actor(SendChunksSealLincheckTest::drain) }
+                }
+                post {
+                    actor(SendChunksSealLincheckTest::copy)
+                    actor(SendChunksSealLincheckTest::drain)
+                }
+            }.iterations(0)
+            .invocationsPerIteration(LincheckBudget.scaled(3_000))
+            .check(this::class)
+    }
+}
+
+/** The control: a loop that loses a byte of an own chunk. The byte-order audit must catch it. */
+class SendChunksLosingAByteLincheckTest : SendChunksModel(closeIgnoringTheGate = false, records = LoopRecords.SkipsAnOwnChunkByte) {
+    @Test
+    fun theModelCatchesAnOwnChunkByteNeverSent() {
+        assertFailsWith<LincheckAssertionError> { options().check(this::class) }
+    }
+}
+
+/** The control: a close that frees while the sender or the loop is still inside. The model must catch it. */
+class SendChunksClosingUnderASideLincheckTest : SendChunksModel(closeIgnoringTheGate = true) {
+    @Test
+    fun theModelCatchesAFreeUnderASideStillInside() {
+        assertFailsWith<LincheckAssertionError> { options().check(this::class) }
+    }
+}
+
+class SendChunksSpec {
+    fun ownChunk() = Unit
+
+    fun copy() = Unit
+
+    fun drain() = Unit
+
+    fun shut() = Unit
+}

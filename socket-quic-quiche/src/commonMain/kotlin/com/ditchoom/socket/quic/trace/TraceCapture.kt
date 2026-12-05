@@ -4,7 +4,7 @@ package com.ditchoom.socket.quic.trace
 sealed interface TraceCapture {
     data object Off : TraceCapture
 
-    class On(
+    data class On(
         val recorder: QuicTraceRecorder,
         val qlog: QlogTarget = QlogTarget.Off,
         val trafficSecrets: TrafficSecretsLog = TrafficSecretsLog.Off,

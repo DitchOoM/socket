@@ -5,7 +5,7 @@ import kotlin.time.Duration
 
 /**
  * What the network was doing when a connection ended — the half of a post-mortem that says *what else
- * was happening*, as opposed to [QuicCloseReason], which says why the connection itself stopped.
+ * was happening*, as opposed to [QuicConnectionEnd], which says why the connection itself stopped.
  *
  * ## Why this carries a real [NetworkObservation]
  * It holds the **same value class** [com.ditchoom.socket.NetworkMonitor] emits, not a parallel

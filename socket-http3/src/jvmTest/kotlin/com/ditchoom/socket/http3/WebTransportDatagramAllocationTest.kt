@@ -1,0 +1,258 @@
+package com.ditchoom.socket.http3
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.codec.Encoder
+import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.quic.DatagramReceive
+import com.ditchoom.socket.quic.DatagramSend
+import com.ditchoom.socket.quic.DatagramSupport
+import com.ditchoom.socket.quic.IdleTimeout
+import com.ditchoom.socket.quic.QuicConnectionEnd
+import com.ditchoom.socket.quic.QuicDatagramBatch
+import com.ditchoom.socket.quic.QuicDatagrams
+import com.ditchoom.socket.quic.QuicError
+import com.ditchoom.socket.quic.QuicOptions
+import com.ditchoom.socket.quic.QuicStreamId
+import com.ditchoom.socket.quic.QuicTlsConfig
+import com.ditchoom.socket.quic.connectQuic
+import com.ditchoom.socket.quic.getOrElse
+import com.ditchoom.socket.quic.network
+import com.ditchoom.socket.quic.serveQuic
+import com.ditchoom.socket.testkit.flight.recordedBlocking
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
+import java.lang.management.ManagementFactory
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.test.fail
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * What a session's datagrams allocate, per datagram: nothing to route one to a lent receiver or into the session's slot
+ * ring, nothing to send one on a real connection, and only `receive`'s answer to take one from the ring. Each round feeds
+ * or sends a batch, and the smallest of the rounds is asserted (a C2 compile request can charge string resolution to the
+ * thread in one round, never in all).
+ */
+class WebTransportDatagramAllocationTest {
+    @Test
+    fun aDatagramLentToADirectReceiverAllocatesNothing() {
+        val lent: PlatformBuffer = BufferFactory.Default.allocate(32)
+        repeat(32) { lent.writeByte(it.toByte()) }
+        lent.resetForRead()
+        val feed = RepeatingDatagrams(lent)
+        val link = QuicLink(FakeQuicConnection(datagrams = feed), TransportConfig())
+        val demux =
+            WebTransportDatagramDemux(link, BufferFactory.Default)
+        val table = WebTransportSessions(WebTransportSessionLimit.WithoutFlowControl, link)
+        val core = (table.admit(QuicStreamId(0)) as SessionAdmit.Admitted).session.also { it.opened() }
+        var seen = 0L
+        demux.registerDirect(core) { seen += it.remaining() }
+        val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
+        val id = Thread.currentThread().threadId()
+
+        val perRound =
+            recordedBlocking {
+                (1..WARM_UP).forEach { demux.run() }
+                (1..ROUNDS).map {
+                    val before = threads.getThreadAllocatedBytes(id)
+                    demux.run()
+                    threads.getThreadAllocatedBytes(id) - before
+                }
+            }
+        val smallest = perRound.min()
+        println("[webtransport datagram demux allocation] smallest of $ROUNDS rounds: $smallest bytes for $PER_ROUND datagrams")
+        assertEquals(PER_ROUND.toLong() * (ROUNDS + WARM_UP) * 31, seen)
+        assertTrue(smallest < PER_ROUND, "routing allocated $smallest bytes over $PER_ROUND datagrams: more than one byte each")
+    }
+
+    /**
+     * Queued receive: each datagram is copied into the session's slot ring and lent to `receive`'s block from there. The
+     * answer is a value class over the block's value: with a block that returns a reference ([Unit] here), a datagram
+     * costs nothing.
+     */
+    @Test
+    fun aDatagramQueuedAndReceivedAllocatesNothing() {
+        val feed = RepeatingDatagrams(datagramOf(QUEUED_PAYLOAD))
+        val link = QuicLink(FakeQuicConnection(datagrams = feed), TransportConfig())
+        val demux =
+            WebTransportDatagramDemux(link, BufferFactory.Default)
+        val table = WebTransportSessions(WebTransportSessionLimit.WithoutFlowControl, link)
+        val core = (table.admit(QuicStreamId(0)) as SessionAdmit.Admitted).session.also { it.opened() }
+        val bound = (DatagramQueueBound.of(PER_ROUND) as DatagramQueueBoundOf.Made).bound
+        val queued = demux.registerQueued(core, bound)
+        var seen = 0L
+        val block: (ReadBuffer) -> Unit = { seen += it.remaining() }
+        val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
+        val id = Thread.currentThread().threadId()
+
+        val perRound =
+            recordedBlocking {
+                suspend fun round() {
+                    demux.run()
+                    repeat(PER_ROUND) {
+                        queued.receive(block).fold({ }, { fail("not received: $it") })
+                    }
+                }
+                repeat(WARM_UP) { round() }
+                (1..ROUNDS).map {
+                    val before = threads.getThreadAllocatedBytes(id)
+                    round()
+                    threads.getThreadAllocatedBytes(id) - before
+                }
+            }
+        val smallest = perRound.min()
+        println("[webtransport queued receive allocation] $PER_ROUND datagrams per round: ${perRound.joinToString()} B")
+        assertEquals(PER_ROUND.toLong() * (ROUNDS + WARM_UP) * QUEUED_PAYLOAD, seen)
+        assertEquals(0L, queued.dropped)
+        assertTrue(smallest < PER_ROUND, "queue and receive allocated $smallest bytes over $PER_ROUND datagrams: more than one byte each")
+    }
+
+    /** A full ring overwrites its oldest: routing into it allocates nothing either. */
+    @Test
+    fun aDatagramOverwritingTheOldestInAFullRingAllocatesNothing() {
+        val feed = RepeatingDatagrams(datagramOf(QUEUED_PAYLOAD))
+        val link = QuicLink(FakeQuicConnection(datagrams = feed), TransportConfig())
+        val demux =
+            WebTransportDatagramDemux(link, BufferFactory.Default)
+        val table = WebTransportSessions(WebTransportSessionLimit.WithoutFlowControl, link)
+        val core = (table.admit(QuicStreamId(0)) as SessionAdmit.Admitted).session.also { it.opened() }
+        val queued = demux.registerQueued(core)
+        val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
+        val id = Thread.currentThread().threadId()
+
+        val perRound =
+            recordedBlocking {
+                repeat(WARM_UP) { demux.run() }
+                (1..ROUNDS).map {
+                    val before = threads.getThreadAllocatedBytes(id)
+                    demux.run()
+                    threads.getThreadAllocatedBytes(id) - before
+                }
+            }
+        val smallest = perRound.min()
+        println("[webtransport full ring allocation] $PER_ROUND datagrams per round: ${perRound.joinToString()} B")
+        assertEquals(PER_ROUND.toLong() * (ROUNDS + WARM_UP) - DatagramQueueBound.Default.datagrams, queued.dropped)
+        assertTrue(smallest < PER_ROUND, "overwriting allocated $smallest bytes over $PER_ROUND datagrams: more than one byte each")
+    }
+
+    /** A session's datagram sent on a real connection: the id and payload are encoded straight into the core's send slot. */
+    @Test
+    fun aDatagramSentOnASessionAllocatesNothing() =
+        recordedBlocking {
+            withTimeout(60.seconds) {
+                val options =
+                    QuicOptions(
+                        alpnProtocols = listOf("w1"),
+                        verifyPeer = false,
+                        idleTimeout = IdleTimeout.After(30.seconds),
+                        datagrams = DatagramSupport.Enabled(),
+                    )
+                val listener = serveQuic(tlsConfig(), options, host = "127.0.0.1").getOrElse { fail("not serving: $it") }
+                val done = CompletableDeferred<Unit>()
+                val serving = launch { listener.handleConnections { done.await() } }
+                try {
+                    val perRound =
+                        connectQuic("127.0.0.1", listener.port, options) { connection ->
+                            val link = QuicLink(connection, TransportConfig())
+                            val demux = WebTransportDatagramDemux(link, link.bufferFactory)
+                            val table = WebTransportSessions(WebTransportSessionLimit.WithoutFlowControl, link)
+                            val core = (table.admit(QuicStreamId(4)) as SessionAdmit.Admitted).session.also { it.opened() }
+                            val session = demux.registerQueued(core)
+                            val payload = BufferFactory.network().allocate(SENT_PAYLOAD)
+                            repeat(SENT_PAYLOAD) { payload.writeByte(it.toByte()) }
+                            payload.resetForRead()
+                            val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
+                            val id = Thread.currentThread().threadId()
+                            var sent = 0
+                            val rounds =
+                                (1..WARM_UP + SEND_ROUNDS).map {
+                                    val before = threads.getThreadAllocatedBytes(id)
+                                    repeat(SENDS) {
+                                        if (session.send(payload) === WebTransportDatagramSend.Sent) sent++
+                                    }
+                                    val after = threads.getThreadAllocatedBytes(id)
+                                    delay(20.milliseconds)
+                                    after - before
+                                }
+                            assertTrue(sent > 0, "nothing was sent")
+                            rounds.drop(WARM_UP)
+                        }.getOrElse { fail("not connected: $it") }
+                    val smallest = perRound.min()
+                    println("[webtransport datagram send allocation] $SENDS sends per round: ${perRound.joinToString()} B")
+                    assertEquals(0L, smallest, "$SENDS session sends, rounds ${perRound.joinToString()} B")
+                } finally {
+                    done.complete(Unit)
+                    serving.cancel()
+                    listener.close()
+                }
+            }
+        }
+
+    private fun datagramOf(payload: Int): PlatformBuffer {
+        val datagram = BufferFactory.Default.allocate(payload + 1)
+        datagram.writeByte(0) // quarter 0: session 0
+        repeat(payload) { datagram.writeByte(it.toByte()) }
+        datagram.resetForRead()
+        return datagram
+    }
+
+    private fun tlsConfig(): QuicTlsConfig {
+        fun path(name: String) =
+            java.io
+                .File((this::class.java.classLoader.getResource("certs/$name") ?: error("Test cert not found: certs/$name")).toURI())
+                .absolutePath
+        return QuicTlsConfig(certChainPath = path("cert.crt"), privKeyPath = path("cert.key"))
+    }
+
+    /** Lends [datagram] [PER_ROUND] times in one batch per receive, rewound each time, then ends: the core's one buffer. */
+    private class RepeatingDatagrams(
+        private val datagram: PlatformBuffer,
+    ) : QuicDatagrams {
+        private val end = QuicConnectionEnd.ByASide.ByPeerTransport(QuicError.NoError)
+        private var received = false
+        private val batch =
+            object : QuicDatagramBatch {
+                override val size: Int = PER_ROUND
+
+                override fun get(index: Int): ReadBuffer {
+                    datagram.position(0)
+                    return datagram
+                }
+            }
+
+        override fun send(payload: ReadBuffer): DatagramSend = DatagramSend.Sent
+
+        override fun <T> send(
+            value: T,
+            encoder: Encoder<T>,
+        ): DatagramSend = DatagramSend.Sent
+
+        override suspend fun <R> receive(block: (QuicDatagramBatch) -> R): DatagramReceive<R> {
+            if (received) {
+                received = false
+                return DatagramReceive.NotReceived.Unavailable.ConnectionEnded(end)
+            }
+            received = true
+            return DatagramReceive.Batch(block(batch), PER_ROUND)
+        }
+    }
+
+    private companion object {
+        const val PER_ROUND = 20_000
+        const val ROUNDS = 8
+        const val WARM_UP = 3
+        const val QUEUED_PAYLOAD = 31
+        const val SENT_PAYLOAD = 64
+        const val SENDS = 64
+
+        /** The real connection's loop runs beside the sender, and a round can share its allocation: more rounds than the fakes. */
+        const val SEND_ROUNDS = 16
+    }
+}

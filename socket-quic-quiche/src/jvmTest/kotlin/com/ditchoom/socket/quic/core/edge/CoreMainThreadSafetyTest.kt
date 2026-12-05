@@ -2,12 +2,12 @@ package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.testkit.skip.SkipGate
 import com.ditchoom.socket.testkit.skip.SkipReason
 import com.ditchoom.socket.testkit.skip.recordSkip
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withContext
@@ -30,7 +30,7 @@ import kotlin.test.assertTrue
 class CoreMainThreadSafetyTest {
     @Test
     fun aMainDispatcherCallerBlocksNoThreadAndTouchesNoSocket() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(CoreMainThreadSafetyTest::class) {
                 if (!blockHoundInstalled) return@skipOnMissingNativeLib
                 withEchoServer { port ->
@@ -82,8 +82,8 @@ class CoreMainThreadSafetyTest {
     /** The control: a blocking call on the main-like thread is reported, so a silent pass above means something. */
     @Test
     fun theControlASleepOnTheMainThreadIsCaught() =
-        runBlocking {
-            if (!blockHoundInstalled) return@runBlocking
+        recordedBlocking {
+            if (!blockHoundInstalled) return@recordedBlocking
             violations.clear()
             val main = Executors.newSingleThreadExecutor { MainLike(it) }
             try {

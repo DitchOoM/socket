@@ -3,109 +3,210 @@ package com.ditchoom.socket.quic
 import kotlin.time.Duration
 
 /**
- * How a connection ended, exhaustively. Each engine reports exactly one of these per connection, and
- * [QuicCloseException.end] carries it. [closeReason] is the coarser [QuicCloseReason] the connection's state reports.
- *
- * Every variant but [ReasonOnly] is reported by the run-to-completion core; [ReasonOnly] is reported by an engine
- * that records only the close reason.
+ * How a connection ended, exhaustively, grouped by who or what ended it: [ByASide], [TimedOut], [Network], [Refused],
+ * [OurFailure] or [Lifecycle]. The connection reports exactly one of these, and [QuicCloseException.end] carries it.
+ * A `when` branches on a group (`is QuicConnectionEnd.Network`) or on a case.
  */
 sealed interface QuicConnectionEnd {
-    /** The peer closed the connection with [error]. */
-    data class ByPeer(
-        val error: QuicError,
-    ) : QuicConnectionEnd
+    /** One side closed the connection with a CONNECTION_CLOSE: this one, or the peer. */
+    sealed interface ByASide : QuicConnectionEnd {
+        /** The application closed the connection with [error]. */
+        data class ByLocal(
+            val error: QuicError,
+        ) : ByASide
 
-    /** The application closed the connection with [error]. */
-    data class ByLocal(
-        val error: QuicError,
-    ) : QuicConnectionEnd
+        /**
+         * The peer closed the connection with an application error (CONNECTION_CLOSE type 0x1d): [code], and said
+         * [reason], as [ByPeerTransport.reason] does. An application close blames no frame.
+         */
+        data class ByPeerApplication(
+            val code: QuicAppErrorCode,
+            val reason: String = "",
+        ) : ByASide
 
-    /** The idle timeout passed with the network usable. */
-    data object IdleTimeout : QuicConnectionEnd
+        /**
+         * The peer closed the connection with a transport error (CONNECTION_CLOSE type 0x1c): [error], blaming [frame],
+         * and said [reason]: its reason phrase (RFC 9000 §19.19), decoded as UTF-8, empty when it sent none.
+         */
+        data class ByPeerTransport(
+            val error: QuicTransportError,
+            val frame: QuicCloseFrameType = QuicCloseFrameType.NotNamed,
+            val reason: String = "",
+        ) : ByASide
+    }
 
-    /** The handshake did not complete within its bound; [progress] says what it had reached. */
-    data class HandshakeTimedOut(
-        val progress: QuicHandshakeProgress,
-    ) : QuicConnectionEnd
+    /** A bound passed with the network usable. */
+    sealed interface TimedOut : QuicConnectionEnd {
+        /** The idle timeout passed with the network usable. */
+        data object Idle : TimedOut
 
-    /**
-     * The handshake did not complete within its bound, and the network refused every datagram it was handed: nothing was
-     * sent, as distinct from [HandshakeTimedOut], where the peer was sent to and never answered. [refusal] is the last refusal.
-     */
-    data class HandshakeSendRefused(
-        val progress: QuicHandshakeProgress,
-        val refusal: QuicSendRefusal,
-    ) : QuicConnectionEnd
+        /** The handshake did not complete within its bound; [progress] says what it had reached. */
+        data class Handshake(
+            val progress: QuicHandshakeProgress,
+        ) : TimedOut
+    }
 
-    /** The connection's UDP socket failed as [fault] says. */
-    class SocketFailed(
-        val fault: QuicSocketFault,
-    ) : QuicConnectionEnd
+    /** The network under the connection went away or failed. */
+    sealed interface Network : QuicConnectionEnd {
+        /** The idle timeout passed while the network monitor reported no usable network. */
+        data object Lost : Network
 
-    /** Work inside the connection threw [thrown]. */
-    class ProcessingFailed(
-        val thrown: Throwable,
-    ) : QuicConnectionEnd
+        /** The local address the connection's socket was bound to went away, and the connection could not move. */
+        data object LocalAddressGone : Network
 
-    /** A caller's thread that was inside the connection threw [thrown]. */
-    class CallerFailed(
-        val thrown: Throwable,
-    ) : QuicConnectionEnd
+        /** No path the connection could send on was left. */
+        data object NoUsablePath : Network
 
-    /** The connection's loop thread threw [thrown]. */
-    class LoopFailed(
-        val thrown: Throwable,
-    ) : QuicConnectionEnd
+        /** The connection's UDP socket failed as [fault] says. */
+        data class SocketFailed(
+            val fault: QuicSocketFault,
+        ) : Network
 
-    /** The owner of the connection's loop stopped it. */
-    data object LoopStopped : QuicConnectionEnd
+        /**
+         * The QUIC stack closed the connection and recorded no error, no peer close and no timeout: a stateless reset
+         * from the peer (RFC 9000 §10.3), or its active path failing with no other to move to.
+         */
+        data object NoErrorRecorded : Network
+    }
 
-    /** The connection's server stopped, and the connection's CONNECTION_CLOSE was sent. */
-    data object ServerClosed : QuicConnectionEnd
+    /** Something the connection needed was refused: by the operating system, the peer, or this side's checks. */
+    sealed interface Refused : QuicConnectionEnd {
+        /**
+         * The handshake ended before its bound because the operating system withholds network access from this app:
+         * [denial] says which access, how that is known, and its remedy.
+         */
+        data class AccessDenied(
+            val denial: QuicAccessDenial,
+        ) : Refused
 
-    /** The connection's server stopped at its drain bound before the connection's CONNECTION_CLOSE was sent. */
-    data object ServerClosedUnsettled : QuicConnectionEnd
+        /**
+         * The client refused the server's certificate once the handshake completed, for [refusal]: the connection was
+         * never handed over, and the server was told with the TLS alert the refusal calls for
+         * ([ServerCertificateRefusal.tlsAlert]).
+         */
+        data class ServerCertificate(
+            val refusal: ServerCertificateRefusal,
+        ) : Refused
 
-    /** The QUIC stack closed the connection and named neither side. */
-    data object NoErrorRecorded : QuicConnectionEnd
+        /**
+         * The server rejected the client's 0-RTT for [reason] and changed what the early bytes relied on, as [change]
+         * says: nothing written in the [QuicResumption.ResumeWithEarlyData] block reached the server, and the client
+         * ended the connection rather than replay it (RFC 9001 §4.6.2). Connect again; the block runs again on that
+         * connection.
+         */
+        data class EarlyData(
+            val reason: QuicEarlyDataRejection,
+            val change: QuicEarlyDataChange,
+        ) : Refused
 
-    /** The connection was freed before any end was recorded. */
-    data object Released : QuicConnectionEnd
+        /**
+         * The handshake did not complete within its bound, and the network refused every datagram it was handed:
+         * nothing was sent, as distinct from [TimedOut.Handshake], where the peer was sent to and never answered.
+         * [refusal] is the last refusal.
+         */
+        data class HandshakeSend(
+            val progress: QuicHandshakeProgress,
+            val refusal: QuicSendRefusal,
+        ) : Refused
+    }
 
-    /** The idle timeout passed while the network monitor reported no usable network. */
-    data object NetworkLost : QuicConnectionEnd
+    /** This library failed, or its owner stopped it. */
+    sealed interface OurFailure : QuicConnectionEnd {
+        /** The connection's loop thread threw [thrown]. */
+        data class Loop(
+            val thrown: Throwable,
+        ) : OurFailure
 
-    /** The local address the connection's socket was bound to went away, and the connection could not move. */
-    data object LocalAddressGone : QuicConnectionEnd
+        /** A caller's thread that was inside the connection threw [thrown]. */
+        data class Caller(
+            val thrown: Throwable,
+        ) : OurFailure
 
-    /** No path the connection could send on was left. */
-    data object NoUsablePath : QuicConnectionEnd
+        /** Work inside the connection threw [thrown]. */
+        data class Processing(
+            val thrown: Throwable,
+        ) : OurFailure
 
-    /** An engine that records only the close reason ended the connection with [reason]. */
-    data class ReasonOnly(
-        val reason: QuicCloseReason,
-    ) : QuicConnectionEnd
+        /** The owner of the connection's loop stopped it. */
+        data object LoopStopped : OurFailure
+    }
+
+    /** The connection's own lifecycle ended it: freed, its server stopped, or its connect never sent. */
+    sealed interface Lifecycle : QuicConnectionEnd {
+        /** The connection was freed before any end was recorded. */
+        data object Released : Lifecycle
+
+        /** The connection's server stopped, and the connection's CONNECTION_CLOSE was sent. */
+        data object ServerClosed : Lifecycle
+
+        /** The connection's server stopped at its drain bound before the connection's CONNECTION_CLOSE was sent. */
+        data object ServerClosedUnsettled : Lifecycle
+
+        /**
+         * The connect's deadline passed before its handshake sent anything: no packet left for the peer, as distinct
+         * from [TimedOut.Handshake], where the first Initial was sent and the handshake ran out of time. [waited] is how
+         * long the connect waited in all, and [held] the step that still held it.
+         */
+        data class NeverSent(
+            val waited: Duration,
+            val held: QuicPreSendHold,
+        ) : Lifecycle
+    }
 }
 
-/** How a [QuicConnectionEnd] reads as the connection state's [QuicCloseReason]. */
-val QuicConnectionEnd.closeReason: QuicCloseReason
+/** The frame a peer's CONNECTION_CLOSE blamed (RFC 9000 §19.19). */
+sealed interface QuicCloseFrameType {
+    /** A transport close (type 0x1c) names 0 when it blames no frame. */
+    data object NotNamed : QuicCloseFrameType
+
+    /** A transport close (type 0x1c) blamed a frame of [type]: 0x06, CRYPTO, for something in the handshake. */
+    data class Named(
+        val type: Long,
+    ) : QuicCloseFrameType
+}
+
+/**
+ * The protocol error this end carries, for callers that want the *why* without the *who*: [QuicError.NoError] for an
+ * end that names none. Lossy by construction; match on the end to tell ends apart.
+ */
+val QuicConnectionEnd.quicError: QuicError
     get() =
         when (this) {
-            is QuicConnectionEnd.ByPeer -> QuicCloseReason.ByPeer(error)
-            is QuicConnectionEnd.ByLocal -> QuicCloseReason.ByLocal(error)
-            is QuicConnectionEnd.IdleTimeout -> QuicCloseReason.ByLocal(QuicError.IdleTimeout)
-            is QuicConnectionEnd.HandshakeTimedOut -> QuicCloseReason.ByLocal(QuicError.HandshakeTimeout(progress.waited))
-            is QuicConnectionEnd.HandshakeSendRefused -> QuicCloseReason.ByLocal(QuicError.HandshakeTimeout(progress.waited))
-            is QuicConnectionEnd.ProcessingFailed -> QuicCloseReason.ByLocal(QuicError.ProcessingFailed)
-            is QuicConnectionEnd.ServerClosed -> QuicCloseReason.ByLocal(QuicError.NoError)
-            is QuicConnectionEnd.ServerClosedUnsettled -> QuicCloseReason.ByLocal(QuicError.ServerStoppedBeforeCloseSent)
-            is QuicConnectionEnd.NoUsablePath -> QuicCloseReason.ByLocal(QuicError.NoViablePath)
-            is QuicConnectionEnd.ReasonOnly -> reason
-            is QuicConnectionEnd.SocketFailed, is QuicConnectionEnd.CallerFailed, is QuicConnectionEnd.LoopFailed,
-            is QuicConnectionEnd.LoopStopped, is QuicConnectionEnd.NoErrorRecorded, is QuicConnectionEnd.Released,
-            is QuicConnectionEnd.NetworkLost, is QuicConnectionEnd.LocalAddressGone,
-            -> QuicCloseReason.Unspecified
+            is QuicConnectionEnd.ByASide.ByPeerTransport -> error
+            is QuicConnectionEnd.ByASide.ByPeerApplication -> QuicError.ApplicationError(code.value)
+            is QuicConnectionEnd.ByASide.ByLocal -> error
+            is QuicConnectionEnd.TimedOut.Idle -> QuicError.IdleTimeout
+            is QuicConnectionEnd.TimedOut.Handshake -> QuicError.HandshakeTimeout(progress.waited)
+            is QuicConnectionEnd.Refused.HandshakeSend -> QuicError.HandshakeTimeout(progress.waited)
+            is QuicConnectionEnd.Refused.ServerCertificate -> QuicError.CryptoError(refusal.tlsAlert)
+            is QuicConnectionEnd.Lifecycle.NeverSent -> QuicError.NeverSent(waited, held)
+            is QuicConnectionEnd.OurFailure.Processing -> QuicError.ProcessingFailed
+            is QuicConnectionEnd.Lifecycle.ServerClosedUnsettled -> QuicError.ServerStoppedBeforeCloseSent
+            is QuicConnectionEnd.Network.NoUsablePath -> QuicError.NoViablePath
+            is QuicConnectionEnd.Lifecycle.ServerClosed, is QuicConnectionEnd.Refused.EarlyData,
+            is QuicConnectionEnd.Refused.AccessDenied, is QuicConnectionEnd.Network.SocketFailed,
+            is QuicConnectionEnd.OurFailure.Caller, is QuicConnectionEnd.OurFailure.Loop,
+            is QuicConnectionEnd.OurFailure.LoopStopped, is QuicConnectionEnd.Network.NoErrorRecorded,
+            is QuicConnectionEnd.Lifecycle.Released, is QuicConnectionEnd.Network.Lost,
+            is QuicConnectionEnd.Network.LocalAddressGone,
+            -> QuicError.NoError
         }
+
+/**
+ * A short rendering of an end for a log line, its group first: `peer: ProtocolViolation (0xa)`, `local: …`,
+ * `network: Lost`. The trace recorder writes the same for a closed connection. Never a parse target.
+ */
+fun QuicConnectionEnd.describe(): String =
+    when (this) {
+        is QuicConnectionEnd.ByASide.ByPeerTransport -> "peer: ${error.describe()}"
+        is QuicConnectionEnd.ByASide.ByPeerApplication -> "peer: ${QuicError.ApplicationError(code.value).describe()}"
+        is QuicConnectionEnd.ByASide.ByLocal -> "local: ${error.describe()}"
+        is QuicConnectionEnd.TimedOut -> "timed out: $this"
+        is QuicConnectionEnd.Network -> "network: $this"
+        is QuicConnectionEnd.Refused -> "refused: $this"
+        is QuicConnectionEnd.OurFailure -> "our failure: $this"
+        is QuicConnectionEnd.Lifecycle -> "lifecycle: $this"
+    }
 
 /**
  * What a handshake that hit its bound had reached: how long it [waited], its [firstSample] of round-trip time,
@@ -130,6 +231,33 @@ sealed interface QuicRttSample {
     ) : QuicRttSample
 }
 
+/** The step of a connect that still held it, nothing sent, when its deadline passed. */
+sealed interface QuicPreSendHold {
+    /** The peer's name had not resolved. */
+    data object ResolvingName : QuicPreSendHold
+
+    /** The application's trace factory had not returned. */
+    data object TraceFactory : QuicPreSendHold
+
+    /** The platform's socket to the peer had not opened. */
+    data object OpeningSocket : QuicPreSendHold
+
+    /** The setup lane, which sets up one connect at a time, still held the connect; [queued] is how long it waited its turn. */
+    sealed interface SetupLane : QuicPreSendHold {
+        val queued: Duration
+    }
+
+    /** The lane never took the connect: it queued for [queued] behind other connects' setups. */
+    data class SetupQueued(
+        override val queued: Duration,
+    ) : SetupLane
+
+    /** The lane took the connect after it queued for [queued], and the connect's own setup had not finished. */
+    data class InSetup(
+        override val queued: Duration,
+    ) : SetupLane
+}
+
 /** Whether anything came back from the peer during a handshake. */
 enum class QuicHandshakeReached { NothingReceived, PeerAnswered }
 
@@ -150,7 +278,7 @@ sealed interface QuicSendRefusal {
     data object PermissionDenied : QuicSendRefusal
 
     /** An error the library does not name; [thrown] is the platform's own. */
-    class Unnamed(
+    data class Unnamed(
         val thrown: Throwable,
     ) : QuicSendRefusal
 }
@@ -161,22 +289,27 @@ sealed interface QuicSocketFault {
     data object Closed : QuicSocketFault
 
     /** The socket reported closed after an error the library does not name; [thrown] is that error. */
-    class Unnamed(
+    data class Unnamed(
         val thrown: Throwable,
     ) : QuicSocketFault
 
     /** The network changed and no socket could be opened again on the same local address and port. */
-    class ReopenRefused(
+    data class ReopenRefused(
         val thrown: Throwable,
     ) : QuicSocketFault
 
     /** The local address changed and no socket could be opened at the new one. */
-    class MoveRefused(
+    data class MoveRefused(
+        val thrown: Throwable,
+    ) : QuicSocketFault
+
+    /** No socket could be opened at the address asked for; [thrown] is why: the address is in use, or not this host's. */
+    data class OpenRefused(
         val thrown: Throwable,
     ) : QuicSocketFault
 
     /** [count] unnamed errors in a row with no datagram taken in between; [thrown] is the last. */
-    class Repeated(
+    data class Repeated(
         val count: Int,
         val thrown: Throwable,
     ) : QuicSocketFault

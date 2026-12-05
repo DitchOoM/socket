@@ -28,6 +28,8 @@ fresh() { # a copy of the inputs under $work/tree
   cp -R "$repo/socket-quic-quiche/src/qnetMain/." "$work/tree/socket-quic-quiche/src/qnetMain/"
   cp -R "$repo/socket-quic-quiche/src/nativeInterop/." "$work/tree/socket-quic-quiche/src/nativeInterop/"
   cp -R "$repo/socket-quic-quiche/libs/quiche/include/." "$work/tree/socket-quic-quiche/libs/quiche/include/"
+  mkdir -p "$work/tree/socket-quic-sim/src/jni"
+  cp -R "$repo/socket-quic-sim/src/jni/." "$work/tree/socket-quic-sim/src/jni/"
 }
 digest() { QUICHE_NATIVE_INPUTS_ROOT="$work/tree" bash "$script"; }
 
@@ -57,6 +59,9 @@ differs "quiche_jni.c moves it"
 fresh
 echo '/* header edit */' >> "$work/tree/socket-quic-quiche/libs/quiche/include/quiche.h"
 differs "quiche.h moves it"
+fresh
+echo '/* pin edit */' >> "$work/tree/socket-quic-sim/src/jni/quiche_sim_pin.c"
+differs "the simulation library's pin source moves it"
 fresh
 sed -i.bak -E 's/^(val quicheRustcOpt = ").*"/\1-C opt-level=2"/' "$work/tree/socket-quic-quiche/build.gradle.kts"
 differs "a line inside the first region moves it"

@@ -86,7 +86,7 @@ jobs:
                     | [.created_at, .workflow_run.id] | @tsv" | sort -r | head -1 | cut -f2
           }
           found=()
-          for pair in run-id:quiche-linux-natives-full apple-run-id:quiche-apple-natives windows-run-id:quiche-windows-natives; do
+          for pair in run-id:quiche-linux-natives-full apple-run-id:quiche-apple-natives windows-run-id:quiche-windows-test-natives; do
             rid=$(newest "${pair#*:}")
             [ -n "$rid" ] && found+=("${pair%%:*}=$rid")
           done
@@ -119,6 +119,10 @@ jobs:
   interop:
     needs: [natives, build-linux]
     if: ${{ !cancelled() && needs.natives.result == 'success' && needs.build-linux.result != 'failure' && inputs.lanes != 'native' }}
+    permissions:
+      contents: read
+      actions: read
+      packages: read
     uses: ./.github/workflows/quic-interop-gate.yaml
     with:
       version: "0.0.0-interop"

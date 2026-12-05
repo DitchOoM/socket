@@ -138,6 +138,17 @@ internal class SelectorLoop private constructor(
     /** Keys registered with the selector. */
     internal val registeredKeyCount: Int get() = if (selector.isOpen) selector.keys().size else 0
 
+    /** The loop thread's name, for a failure that names the loop. */
+    internal val name: String get() = thread.name
+
+    /** The channels with a key on the selector right now, cancelled keys included until the next select drops them. */
+    internal fun registeredChannels(): List<SelectableChannel> =
+        try {
+            selector.keys().map { it.channel() }
+        } catch (_: ClosedSelectorException) {
+            emptyList()
+        }
+
     /** Suspends until [channel] is ready for any of [ops] on this loop's selector, or [timeout] passes. */
     suspend fun awaitReady(
         channel: SelectableChannel,

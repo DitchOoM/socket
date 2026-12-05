@@ -58,6 +58,9 @@ internal class PeerHearing(
         arrived++
     }
 
+    /** The datagrams that reached the socket in all. */
+    fun arrivals(): Long = arrived
+
     /** How the peer is heard at [now] against the last observation, which is then renewed if datagrams arrived. */
     fun judge(now: Nanos): Hearing = q.hearing(heard, arrived, now).also { heard = heard.observe(arrived, now) }
 

@@ -18,16 +18,13 @@ sealed interface MigrationPolicy {
      * it must not use a new local address either.
      *
      * Both halves are one decision, which is why they are one case: an endpoint that advertises
-     * `disable_active_migration` while migrating itself is lying to its peer, and that pair was
-     * representable before this type existed.
-     *
-     * [QuicScope.migrate] answers [MigrationResult.Unmoved.Impossible.PolicyForbids] here.
+     * `disable_active_migration` while migrating itself is lying to its peer.
      */
     data object Forbidden : MigrationPolicy
 
     /**
-     * Migration is permitted, but only the application initiates it — via [QuicScope.migrate].
-     * Nothing observes the network on the connection's behalf.
+     * Migration is permitted, but this endpoint never starts it: the connection stays on its path, and a network change
+     * that takes the path away ends it. Nothing observes the network on the connection's behalf.
      *
      * On a **server** this is the accurate description of RFC 9000 v1 behaviour (only clients migrate),
      * and it does not advertise `disable_active_migration`, so clients may still migrate to it.
@@ -36,7 +33,7 @@ sealed interface MigrationPolicy {
 
     /**
      * Migrate automatically when the observed network path changes — the Wi-Fi↔cellular handoff that is
-     * the reason to run QUIC over TCP — as well as on explicit [QuicScope.migrate] calls.
+     * the reason to run QUIC over TCP.
      *
      * The connection watches [QuicOptions.networkMonitor]'s identity-keyed path changes. Genuine no-op
      * (and free) wherever the monitor cannot identify the link.
@@ -44,27 +41,23 @@ sealed interface MigrationPolicy {
      * **Client-only.** A server-accepted connection has no local client path to move, so this behaves as
      * [Manual] there — the same role-scoping [QuicOptions.closeLinger] already documents in reverse.
      *
-     * Takes **no damping parameter**, deliberately. [QuicScope.migrate] suspends until the new path has
-     * validated and the active path has switched (or failed), so the reactor cannot start a second
-     * migration while one is in flight, and its rate is bounded by path validation rather than by a
-     * guessed constant. While it is suspended the monitor's `StateFlow` conflates, so intermediate flaps
-     * are dropped and it resumes on whichever link is current then. A quiet period on top could only
-     * refuse a genuine handoff arriving inside the window — leaving the connection on a dead path for
-     * the remainder of it, which is the outage active migration exists to prevent.
+     * Takes **no damping parameter**, deliberately. A migration runs until the new path has validated and the active
+     * path has switched (or failed), so a second one cannot start while one is in flight, and the rate is bounded by
+     * path validation rather than by a guessed constant. The monitor's `StateFlow` conflates meanwhile, so
+     * intermediate flaps are dropped and the next migration goes to whichever link is current then. A quiet period on
+     * top could only refuse a genuine handoff arriving inside the window, leaving the connection on a dead path.
      */
     data object Automatic : MigrationPolicy
 
     /**
      * **Client-only.** The connection's path is opened on [radio] instead of the OS default network, and
      * never leaves it: [Forbidden] on one radio, so a process can hold one connection per radio side by
-     * side. Advertises `disable_active_migration` like [Forbidden], holds no [StandbyLink], and
-     * [QuicScope.migrate] answers [MigrationResult.Unmoved.Impossible.PolicyForbids].
+     * side. Advertises `disable_active_migration` like [Forbidden], and holds no [StandbyLink].
      *
      * A radio that is not there fails the connect with a [PinnedRadioUnavailableException]; one that
      * goes away later ends the connection as any dead path does, by idle timeout or a failed send.
-     * Where the engine cannot pin ([EngineCapabilities.pinnableRadios]), or the connection rides a port
-     * it does not own, the connect is refused with a [PinnedRadioRefusedException] before any socket
-     * opens.
+     * Where the platform cannot pin [radio], or the connection rides a port it does not own, the connect is refused
+     * with a [QuicRefusedException] before any socket opens.
      *
      * | Platform | How the path is pinned |
      * |---|---|
@@ -72,7 +65,7 @@ sealed interface MigrationPolicy {
      * | Apple | the `NWConnection` requires an interface of [radio]'s type |
      * | JVM, Linux, JS | refused: [PinnedRadioRefusal.EngineCannotPin] |
      *
-     * A server binds the sockets its [QuicPortBinding] names, so it treats this as [Forbidden].
+     * A server binds its own sockets, so it treats this as [Forbidden].
      */
     data class Pinned(
         val radio: NetworkKind.Radio,
@@ -80,10 +73,10 @@ sealed interface MigrationPolicy {
 }
 
 /**
- * Which [NetworkMonitor] a connection observes — for [MigrationPolicy.Automatic], for
- * [QuicConnection.networkAtClose], and (when [com.ditchoom.socket.quic.trace.QuicTraceCapture]
- * asks) for the trace's NET/NET_CAP lines. One monitor per connection, resolved once at connect and
- * shared by all three, so the observation sequence they report indexes the same stream.
+ * Which [NetworkMonitor] a connection observes — for [MigrationPolicy.Automatic], for [NetworkAtClose], and (when
+ * [com.ditchoom.socket.quic.trace.QuicTraceCapture] asks) for the trace's NET/NET_CAP lines. One monitor per
+ * connection, resolved once at connect and shared by all three, so the observation sequence they report indexes the
+ * same stream.
  *
  * Replaces `networkMonitor: NetworkMonitor?`, in which `null` meant *use the process default* rather
  * than the "off" every reader assumed — the meaning was documented, not typed, and the two readings

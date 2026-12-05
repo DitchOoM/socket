@@ -75,8 +75,7 @@ import kotlin.coroutines.CoroutineContext
  *
  *  - An address that appears **after** the bind (DHCP, a VPN coming up, a container attaching) is
  *    not served until the server is rebound.
- *  - IPv6 link-local is excluded, because binding one needs a scope id
- *    (see [enumerateLocalUnicastAddresses]).
+ *  - IPv6 link-local is excluded, because binding one needs a scope id.
  *
  * ## Concurrency
  *
@@ -111,9 +110,6 @@ internal class PerLocalAddressServerChannel private constructor(
 
     /** peer -> the socket its last datagram arrived on, i.e. the local address it dialled. */
     private val replyRoutes = ReplyRoutes(MAX_REPLY_ROUTES)
-
-    /** How many peers currently hold a route. Exists so the bound on [replyRoutes] can be tested. */
-    internal val routeCount: Int get() = replyRoutes.size
 
     @Volatile
     private var closed = false
@@ -171,7 +167,7 @@ internal class PerLocalAddressServerChannel private constructor(
 
     /**
      * Representative only: every member shares one port, which is what callers read this for
-     * (`SharedQuicheServer.port`). The per-datagram local address — the one that carries information
+     * (the server's bound port). The per-datagram local address — the one that carries information
      * — rides on [Datagram.localAddress], which is now always known.
      */
     override val localAddress: SocketAddress = members.first().localAddress

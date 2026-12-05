@@ -30,3 +30,10 @@ internal class EndWork(
 
     override fun gone(end: ConnEnd) = Unit
 }
+
+/** Whether a [ServeConn] or a [TimerWork] is queued already: each is queued once at a time. */
+internal const val IDLE = 0
+internal const val QUEUED = 1
+
+/** The token of every caller that enters a connection in place. */
+internal const val CALLER_TOKEN = 1L

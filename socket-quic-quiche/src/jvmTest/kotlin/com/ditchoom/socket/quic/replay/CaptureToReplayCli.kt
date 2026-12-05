@@ -188,6 +188,8 @@ private fun describe(refusal: CliRefusal): String =
 private fun describe(refusal: ExtractionRefusal): String =
     when (refusal) {
         ExtractionRefusal.TraceHoldsNoDatagramOfOurs -> "the trace holds no datagram our endpoint sent"
+        is ExtractionRefusal.TracePayloadOverwritten ->
+            "${refusal.file} holds a datagram whose payload was overwritten before it was written: ${refusal.record}"
         is ExtractionRefusal.CaptureUnreadable -> "${refusal.file} is not a capture this reads: ${refusal.fault}"
         is ExtractionRefusal.ConnectionNotInCapture -> "${refusal.file} holds no datagram with the bytes of the trace's first"
         is ExtractionRefusal.TraceLineUnreadable -> "${refusal.file} line ${refusal.line} is not a trace line"

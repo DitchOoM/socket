@@ -1,16 +1,3 @@
-public final class com/ditchoom/socket/quic/EchoOwnershipLedger {
-	public fun <init> ()V
-	public final fun assertNoLeaks (Ljava/lang/String;)V
-	public final fun getOutstandingCount ()I
-	public final fun getReleasedCount ()I
-	public final fun getTakenCount ()I
-	public final fun release (Lcom/ditchoom/socket/quic/EchoOwnershipLedger$Receipt;)V
-	public final fun took (Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/socket/quic/EchoOwnershipLedger$Receipt;
-}
-
-public final class com/ditchoom/socket/quic/EchoOwnershipLedger$Receipt {
-}
-
 public abstract interface class com/ditchoom/socket/quic/ImpairAction {
 }
 
@@ -88,17 +75,6 @@ public final class com/ditchoom/socket/quic/PlatformActualsKt {
 	public static final fun readHarnessCaCertPem (Ljava/lang/String;)Ljava/lang/String;
 }
 
-public abstract class com/ditchoom/socket/quic/QuicActiveMigrationTestSuite {
-	public fun <init> ()V
-	public final fun aMigrationAcrossAnInFlightReadLosesNoBytes ()V
-	public final fun migrateReportsACapabilityNotAnAbsence ()V
-	public final fun streamBytesRemainAnInOrderPrefixAcrossAMigration ()V
-	public final fun streamSurvivesActiveMigrationToAFreshLocalPort ()V
-	public abstract fun testTlsConfig ()Lcom/ditchoom/socket/quic/QuicTlsConfig;
-	public final fun theConnectionCanKeepMigratingPastTheConnectionIdLimit ()V
-	protected fun wrapTestBody (Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-}
-
 public abstract class com/ditchoom/socket/quic/QuicCertificateHashPinningTestSuite {
 	public fun <init> ()V
 	public final fun acceptsGeneratedPeerCertificate ()V
@@ -130,7 +106,7 @@ public abstract class com/ditchoom/socket/quic/QuicDatagramTestSuite {
 	public final fun datagramRoundTrip ()V
 	public final fun datagramTooLargeThrows ()V
 	public final fun datagramsDisabledByDefault ()V
-	public final fun sendRejectsABufferWithoutNativeMemoryAsTheCapabilitySays ()V
+	public final fun sendTakesABufferOfAnyMemory ()V
 	public abstract fun testTlsConfig ()Lcom/ditchoom/socket/quic/QuicTlsConfig;
 	protected fun wrapTestBody (Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
@@ -239,8 +215,8 @@ public abstract class com/ditchoom/socket/quic/QuicServerTestSuite {
 	public fun <init> ()V
 	public final fun aWildcardServerAnswersFromTheAddressEachClientDialled ()V
 	public final fun alpnDemux_twoProtocolsShareOneListener ()V
-	protected fun assertConnectionCloseErrorObservedByPeer (Lcom/ditchoom/socket/quic/QuicCloseReason;)V
-	protected fun assertResetObservedByPeer (Ljava/lang/String;)V
+	protected fun assertConnectionCloseErrorObservedByPeer (Lcom/ditchoom/socket/quic/QuicConnectionEnd;)V
+	protected fun assertResetObservedByPeer-w3-LMhM (Ljava/lang/Object;)V
 	public final fun clientResetStreamIsObservedByServer ()V
 	public fun connectionCloseWithErrorIsObservedByPeer ()V
 	public final fun echoSingleStream ()V
@@ -263,7 +239,7 @@ public abstract class com/ditchoom/socket/quic/QuicServerTestSuite {
 	public abstract fun testTlsConfig ()Lcom/ditchoom/socket/quic/QuicTlsConfig;
 	public abstract fun unrelatedCaPem ()Ljava/lang/String;
 	protected fun wrapTestBody (Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun writeRejectsABufferWithoutNativeMemoryAsTheCapabilitySays ()V
+	public final fun writeTakesABufferOfAnyMemory ()V
 }
 
 public abstract interface class com/ditchoom/socket/quic/RebindingProxy {
@@ -277,6 +253,7 @@ public abstract class com/ditchoom/socket/quic/ServerCertVerifierTestSuite {
 	public final fun aChainThePlatformRefusesNeverReachesTheVerifier ()V
 	public final fun aRejectionFailsTheConnectBeforeTheBlockRuns ()V
 	public final fun aVerifierThatNeverAnswersEndsTheConnectAtTheHandshakeBudget ()V
+	protected fun connectOneCandidate-myKFqkg (Lcom/ditchoom/socket/quic/QuicEndpoint;Ljava/lang/String;Lcom/ditchoom/socket/quic/QuicOptions;Lcom/ditchoom/socket/TransportConfig;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun theVerifierSeesTheWholeChainLeafFirst ()V
 	public abstract fun twoCertificateChainPem ()Ljava/lang/String;
 	public abstract fun twoCertificateChainTlsConfig ()Lcom/ditchoom/socket/quic/QuicTlsConfig;
@@ -508,56 +485,5 @@ public final class com/ditchoom/socket/testsuite/udptoxi/UdpToxiServer {
 public final class com/ditchoom/socket/testsuite/udptoxi/UdpToxiServerKt {
 	public static final fun main ()V
 	public static synthetic fun main ([Ljava/lang/String;)V
-}
-
-public final class com/ditchoom/socket/webtransport/WebTransportDiagnostics {
-	public fun <init> ()V
-	public final fun getClientEventCount ()I
-	public final fun getClientSink ()Lcom/ditchoom/socket/testkit/trace/TraceSink;
-	public final fun getServerBinding ()Lcom/ditchoom/socket/webtransport/WebTransportDiagnostics$ServerBinding;
-	public final fun getServerDropCount ()I
-	public final fun getServerEventCount ()I
-	public final fun getServerRingStartsWithDatagramIn ()Z
-	public final fun getSink ()Lcom/ditchoom/socket/testkit/trace/TraceSink;
-	public final fun mark (Ljava/lang/String;)V
-	public final fun postMortem (Ljava/lang/String;)V
-	public final fun report (Ljava/lang/Throwable;)Ljava/lang/String;
-	public final fun serverBound (I)V
-}
-
-public abstract interface class com/ditchoom/socket/webtransport/WebTransportDiagnostics$ServerBinding {
-}
-
-public final class com/ditchoom/socket/webtransport/WebTransportDiagnostics$ServerBinding$Bound : com/ditchoom/socket/webtransport/WebTransportDiagnostics$ServerBinding {
-	public fun <init> (I)V
-	public final fun component1 ()I
-	public final fun copy (I)Lcom/ditchoom/socket/webtransport/WebTransportDiagnostics$ServerBinding$Bound;
-	public static synthetic fun copy$default (Lcom/ditchoom/socket/webtransport/WebTransportDiagnostics$ServerBinding$Bound;IILjava/lang/Object;)Lcom/ditchoom/socket/webtransport/WebTransportDiagnostics$ServerBinding$Bound;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getPort ()I
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/socket/webtransport/WebTransportDiagnostics$ServerBinding$NotBound : com/ditchoom/socket/webtransport/WebTransportDiagnostics$ServerBinding {
-	public static final field INSTANCE Lcom/ditchoom/socket/webtransport/WebTransportDiagnostics$ServerBinding$NotBound;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public abstract class com/ditchoom/socket/webtransport/WebTransportTestSuite {
-	public fun <init> ()V
-	public final fun connect_peerResetsStream_surfacesNeutralExceptionWithCode ()V
-	public final fun connect_roundTripsBidiStream ()V
-	public final fun connect_twoSessions_areDedicatedConnections_notTransparentlyPooled ()V
-	protected final fun getClientTraceSink ()Lcom/ditchoom/socket/testkit/trace/TraceSink;
-	public final fun multiplexed_close_isIdempotentAndTearsDown ()V
-	public final fun multiplexed_twoSessionsOverOneConnection_eachRoundTrip ()V
-	protected abstract fun openMultiplexed (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	protected abstract fun openSingleSession (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	protected fun osSocketsOnPort (ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public abstract fun testTlsConfig ()Lcom/ditchoom/socket/quic/QuicTlsConfig;
-	protected fun wrapTestBody (Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
