@@ -130,7 +130,7 @@ lane_command() {
         ":socket-webtransport:jvmTest :socket-webtransport:testDebugUnitTest :socket-webtransport:jsNodeTest :socket-webtransport:wasmJsNodeTest :socket-webtransport:linuxX64Test :socket-webtransport:ktlintCheck" \
         ":socket-udp:jvmTest :socket-udp:lincheckTest :socket-udp:testDebugUnitTest :socket-udp:jsNodeTest :socket-udp:linuxX64Test :socket-udp:ktlintCheck" \
         "-PjvmTestLauncher=25 --no-configuration-cache" ;;
-    jni) echo "./gradlew :socket-quic-quiche:jvmTest -PlinuxTargets=false --continue --no-configuration-cache" ;;
+    jni) echo "./gradlew $SUBSET_ARGS :socket-quic-quiche:jvmTest -PlinuxTargets=false --continue --no-configuration-cache" ;;
     # qnetSelftest tests the C datagram layer, the same for every JVM leg: jni runs it once. Its GRO case
     # is load-timing on a box whose 127.0.0.1 is a virtual NIC, and a red there would skip a leg's tests.
     ffm) echo "./gradlew $SUBSET_ARGS :socket-quic-quiche:jvmTest -x :socket-quic-quiche:qnetSelftest -PquicheJvmBackend=ffm -PlinuxTargets=false --continue --no-configuration-cache" ;;
@@ -151,8 +151,8 @@ lane_command() {
 # Job-level env of each lane's CI job (the workflow-level env is exported once, per machine).
 lane_env() {
   case "$1" in
-    jni) echo "QUIC_MIGRATION_REQUIRE_RUN=1 QUIC_TEST_TRACE_RING=1" ;;
-    ffm|jdk17|jdk25-ffm) echo "QUIC_MIGRATION_REQUIRE_RUN=1 QUIC_TEST_TRACE_RING=0" ;;
+    jni) echo "QUIC_MIGRATION_REQUIRE_RUN=1 QUIC_TEST_TRACE_RING=1 PREPUSH_SUBSET_SKIPPED='$RIG_EXCLUDED'" ;;
+    ffm|jdk17|jdk25-ffm) echo "QUIC_MIGRATION_REQUIRE_RUN=1 QUIC_TEST_TRACE_RING=0 PREPUSH_SUBSET_SKIPPED='$SUBSET_SKIPPED,$RIG_EXCLUDED'" ;;
     mac-jni|mac-ffm) echo "QUIC_MIGRATION_REQUIRE_RUN=1 SOCKET_REQUIRE_ALL_TESTS=1 $LOOPBACK_ALIAS_ENV" ;;
     mac-kn) echo "QUIC_TEST_TRACE_RING=1" ;;
     *) echo "" ;;
@@ -176,6 +176,12 @@ lane_wt() { case "$1" in jni | ffm | jdk17 | jdk25-ffm) echo quiche ;; *) echo "
 # The non-jni legs skip these: server, timeout and scale logic above the native boundary, the same on
 # every backend and JDK, which jni has just run. 307 of the suite's 680 s on alpha02 (e0cad30cd).
 SUBSET_SKIPPED="*.CoreServerAdmissionTests,*.QuicIdleTimeoutTests,*.CoreServerSlowHostHerdTests,*.SharedClientLoopTests,*.CoreServerEchoTests"
+
+# Tests whose verdict on the Linux box is the box, not the code; every quiche leg there skips them and the
+# summary names them. 127.0.0.1 on this WSL2 box is loopback0, a Hyper-V NIC with 16 queues, not lo: a
+# segmented send's short tail can arrive after the next send's segments (FFM alone 1 of 1, JDK17 in the
+# gate, JNI passes), while CI's lo keeps order. CI runs them.
+RIG_EXCLUDED="*.NativeIoTests.aSegmentedSendReachesAGroSocketAsTheDatagramsSentWithTheReceivePathReportingGro"
 
 start_lane() { # <root> <out> <lane>: starts it in a session of its own; its pid goes to STARTED_PID
   local root="$1" out="$2" lane="$3" wrap=()
@@ -402,12 +408,11 @@ linux_side() { # <rdir> <sha> <tree> <phase: cheap|lanes> <lanes csv> <load poli
 allprojects {
   tasks.withType(Test).configureEach { t ->
     if (t.path == ':socket-quic-quiche:jvmTest') {
-      System.getenv('PREPUSH_SUBSET_SKIPPED').split(',').each { t.filter.excludeTestsMatching(it) }
+      (System.getenv('PREPUSH_SUBSET_SKIPPED') ?: '').split(',').findAll { it }.each { t.filter.excludeTestsMatching(it) }
     }
   }
 }
 GRADLE
-  export PREPUSH_SUBSET_SKIPPED="$SUBSET_SKIPPED"
   SUBSET_ARGS="--init-script $R/subset.init.gradle"
 
   if [ "$phase" = cheap ]; then
@@ -688,6 +693,8 @@ main() {
   local wall=$(( $(date +%s) - start )) name result secs failed
   echo
   echo "════ prepush $short: $((wall / 60)) min $((wall % 60)) s wall ════"
+  case " ${linux[*]} " in *" jni "* | *" ffm "* | *" jdk17 "* | *" jdk25-ffm "*)
+    echo "not run on the Linux box (its loopback, not the code; CI runs them): ${RIG_EXCLUDED//,/ }" ;; esac
   # A requested lane with no row did not report (its side died): its own loud row, never silence.
   local want
   for want in cheap "${linux[@]}" "${mac[@]}"; do
