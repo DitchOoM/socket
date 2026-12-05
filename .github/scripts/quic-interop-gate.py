@@ -139,8 +139,10 @@ class MigrationRefusedPeerForbids:
 
 class MigrationOutOfIdsPeerRetiredNothing:
     """Our client made one move fewer than the peer's active_connection_id_limit, then answered its next move with
-    NoSpareConnectionId: the peer never retired an id of ours unasked, so the client counts every path it left as
-    still held by the peer (the original one too) and the limit as reached."""
+    NoSpareConnectionId, on a connection whose peer retired no id of ours unasked. A fingerprint only, not a cause: run
+    47571001464 (msquic) ran out the same way after an unasked retirement. Its cause there was ours, fixed since: a peer's
+    Retire Prior To had moved each path onto another of its ids, and the client retired the id the path was made with,
+    so every path it left kept one."""
 
     kind = "migration-out-of-ids-peer-retired-nothing"
 
@@ -163,7 +165,7 @@ class MigrationOutOfIdsPeerRetiredNothing:
 
 class MigrationPeerRetiredUnasked:
     """A pass signature: every move succeeded on a connection whose peer retired an id of ours that no Retire Prior
-    To of ours asked for, which tells our client the peer frees the paths it leaves."""
+    To of ours asked for. A fingerprint only: an unasked retirement does not make the moves succeed (run 47571001464)."""
 
     kind = "migration-peer-retired-unasked"
 

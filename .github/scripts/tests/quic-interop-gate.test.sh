@@ -213,8 +213,8 @@ sed 's/"signal": "SIGSEGV"/"signal": "SIGWHAT"/' "$tmp/sig-exp.json" >"$tmp/bad-
 python3 "$script" judge "$tmp/bad-exp.json" "$tmp/sig" >/dev/null 2>"$tmp/bad.err"
 expect_rc "an unknown signal stops the gate" $? 1
 
-# A flaky cell with a pass signature accepts each of its two outcomes only with the cause the evidence shows: out of
-# ids at the peer's limit when the peer retired nothing unasked, every move when it retired one unasked.
+# A flaky cell with a pass signature accepts each of its two outcomes only with the fingerprint the evidence shows: out
+# of ids at the peer's limit when the peer retired nothing unasked, every move when it retired one unasked.
 cat >"$tmp/moves-exp.json" <<'EOF2'
 {"our-client-migrating": {"m": {"transfer": "pass",
   "active-migration": {"flaky": {"why": "peer: retires unasked or not",
