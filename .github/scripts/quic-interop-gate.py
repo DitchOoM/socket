@@ -910,12 +910,15 @@ class PeerStayedOnOldPathAfterItsChallengeWasLost:
 
 class EndedBy(enum.Enum):
     """How a connection whose peer went missing ended: our idle timer expired (RFC 9000 §10.1), the peer's own
-    report names the connection among those it gave up on (we then closed with the rest of the endpoint), or the
-    peer closed it with NO_ERROR (its own timeout; an error code would be a complaint about us)."""
+    report names the connection among those it gave up on (we then closed with the rest of the endpoint), the
+    peer closed it with NO_ERROR (its own timeout; an error code would be a complaint about us), or the peer had
+    dropped its state and answered us with a stateless reset bearing a token it gave the connection (RFC 9000
+    §10.3), which ended it with no close of either side."""
 
     OUR_IDLE_TIMEOUT = "our-idle-timeout"
     PEER_GAVE_UP = "peer-gave-up"
     PEER_CLOSED = "peer-closed"
+    PEER_RESET = "peer-reset"
 
 
 def nothing_reached_us_unread(c):
@@ -954,7 +957,7 @@ def idled_out(c, idle_ms):
 
 class Ending:
     """How the failing connection ended, from a signature's fields: {"ended_by": "our-idle-timeout", "idle_s": n},
-    {"ended_by": "peer-gave-up"} or {"ended_by": "peer-closed"}."""
+    {"ended_by": "peer-gave-up"}, {"ended_by": "peer-closed"} or {"ended_by": "peer-reset"}."""
 
     def __init__(self, kind, fields):
         try:
@@ -972,6 +975,9 @@ class Ending:
             return idled_out(c, self.idle_ms)
         if self.ended_by is EndedBy.PEER_CLOSED:
             return bool(c["peer_closes"]) and all(close["code"] == 0 for close in c["peer_closes"]) and qlog_whole(c) and not c["local_closes"]
+        if self.ended_by is EndedBy.PEER_RESET:
+            reset = c.get("peer_stateless_resets", {}).get("datagrams", 0) > 0
+            return reset and qlog_whole(c) and not c["local_closes"] and not c["peer_closes"]
         return c.get("peer_gave_up_requests", 0) > 0 and quiet_close
 
 
