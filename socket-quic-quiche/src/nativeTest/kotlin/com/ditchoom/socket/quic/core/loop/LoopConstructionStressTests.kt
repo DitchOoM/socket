@@ -145,6 +145,27 @@ class LoopConstructionStressTests {
             listOf(factory)
         }
 
+    /**
+     * A loop worker is listed, its loop stopped, and the worker gone from the process before the listing is looked at:
+     * the look answers from the listing, as it stood, and asks the ended worker nothing.
+     */
+    @Test
+    fun aLoopWorkerThatEndsAfterTheListingIsToldApartWithoutAskingIt() {
+        val set = LoopSet(1, stack = testNetStack)
+        assertIs<Placement.Placed>(set.place(TrackedFactory(), api))
+        val listed = Worker.activeWorkers
+        val ours = loopWorkers(listed)
+        assertEquals(1, ours.size, "the listing holds the placed loop's worker")
+        awaitStopped(set.stop(), "the set")
+        val ids = ours.map { it.first }
+        val deadline = TimeSource.Monotonic.markNow() + SETTLE
+        while (Worker.activeWorkers.any { it.id in ids }) {
+            if (deadline.hasPassedNow()) fail("the loop's worker still running $SETTLE after its loop stopped")
+            usleep(POLL_MICROS)
+        }
+        assertEquals(ours, loopWorkers(listed), "the listing, looked at after its loop worker ended")
+    }
+
     private fun makeAndStop(factory: BufferFactory) {
         val set = LoopSet(1, stack = testNetStack)
         val running = assertIs<Placement.Placed>(set.place(factory, api)).running
@@ -193,8 +214,8 @@ class LoopConstructionStressTests {
     private fun ownThreads(): List<String> = processThreads().filterNot { it.startsWith(COLLECTOR_THREADS) }
 
     /** The loop workers alive now, by id and name: ids, so that one ended and one started are never confused. */
-    private fun loopWorkers(): Set<Pair<Int, String>> =
-        Worker.activeWorkers
+    private fun loopWorkers(listed: List<Worker> = Worker.activeWorkers): Set<Pair<Int, String>> =
+        listed
             .map { it.id to it.name }
             .filterTo(HashSet()) { it.second.startsWith(LoopSet.THREAD_PREFIX) }
 
