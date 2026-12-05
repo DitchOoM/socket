@@ -134,4 +134,6 @@ class TlsNioSelectorMainThreadSafetyTest : TlsMainThreadSafetyScenarios(JvmClien
 
 class TlsNioBlockingMainThreadSafetyTest : TlsMainThreadSafetyScenarios(JvmClientImplementation.NioBlocking, verifying = false)
 
+class TlsOwnedLoopMainThreadSafetyTest : TlsMainThreadSafetyScenarios(JvmClientImplementation.OwnedLoop, verifying = false)
+
 class TlsVerifyingMainThreadSafetyTest : TlsMainThreadSafetyScenarios(JvmClientImplementation.AsyncChannel, verifying = true)

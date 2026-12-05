@@ -9,6 +9,8 @@ import com.ditchoom.data.readString
 import com.ditchoom.data.writeString
 import com.ditchoom.socket.nio.BaseClientSocket
 import com.ditchoom.socket.nio.SelectorServerSocket
+import com.ditchoom.socket.nio.seat.JvmTcpTransport
+import com.ditchoom.socket.nio.seat.jvmTcpTransport
 import com.ditchoom.socket.nio.util.SelectorLoop
 import com.ditchoom.socket.nio.util.SelectorLoopGroup
 import com.ditchoom.socket.nio.util.read
@@ -56,6 +58,7 @@ import kotlin.time.Duration.Companion.seconds
 class SelectorLoopGroupTests {
     private var savedAsync = true
     private var savedBlocking = false
+    private var savedTransport = JvmTcpTransport.Default
 
     @BeforeTest
     fun useTheSelectorLoops() {
@@ -63,10 +66,14 @@ class SelectorLoopGroupTests {
         savedBlocking = useNioBlocking
         useAsyncChannels = false
         useNioBlocking = false
+        savedTransport = jvmTcpTransport
+        // These tests are about the NIO and NIO2 implementations themselves: they run on them whatever -PjvmTcpTransport says.
+        jvmTcpTransport = JvmTcpTransport.Default
     }
 
     @AfterTest
     fun restore() {
+        jvmTcpTransport = savedTransport
         useAsyncChannels = savedAsync
         useNioBlocking = savedBlocking
     }

@@ -44,7 +44,7 @@ open class TcpRoundTrip {
     @Param("64", "1024")
     var size: Int = 0
 
-    /** `nio2` (the default backend) or `nio` (the shared selector loops, client and server). */
+    /** `nio2` (the default backend), `nio` (the shared selector loops, client and server) or `loop` (the owned loops' seats). */
     @Param("nio2")
     var backend: String = "nio2"
 
@@ -62,10 +62,11 @@ open class TcpRoundTrip {
     @Setup(Level.Trial)
     fun setUp() {
         useAsyncChannels = backend == "nio2"
+        useOwnedLoop(backend == "loop")
         ioDeadline = if (deadline == "infinite") Duration.INFINITE else IO_TIMEOUT
         runBlocking {
-            // The listener is NIO2 wherever the runtime has it, so the selector-loop run builds its own.
-            server = if (backend == "nio2") ServerSocket.allocate() else SelectorServerSocket()
+            // The listener is NIO2 wherever the runtime has it, so the selector-loop run builds its own; `loop` seats both.
+            server = if (backend == "nio") SelectorServerSocket() else ServerSocket.allocate()
             val accepted = server.bind(0, "127.0.0.1")
             serverScope.launch {
                 accepted.collect { peer -> launch { echo(peer) } }
@@ -126,4 +127,9 @@ open class TcpRoundTrip {
             peer.close()
         }
     }
+}
+
+/** `-Dsocket.jvm.tcp=loop`: `allocate()` seats connections on the owned loops (the switch itself is internal). */
+internal fun useOwnedLoop(on: Boolean) {
+    if (on) System.setProperty("socket.jvm.tcp", "loop") else System.clearProperty("socket.jvm.tcp")
 }

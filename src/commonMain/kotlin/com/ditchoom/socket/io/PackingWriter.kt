@@ -88,6 +88,16 @@ internal class PackingWriter(
 
     /** The gather in flight wrote [written] bytes, from the front of its batch. */
     fun gatherDone(written: Long) {
+        if (advance(written)) sink.gather(batchHead!!, batchCount)
+    }
+
+    /**
+     * As [gatherDone], for a sink that writes the next gather itself rather than be called for it: true when a next
+     * gather is owed ([stagedFirst], [stagedCount]: the rest of a partly written batch, or what queued meanwhile) and
+     * the caller still owns the queue; false when the queue went idle (or closed), after which the caller must not
+     * touch this writer's batch again, since the next write may already own it.
+     */
+    fun advance(written: Long): Boolean {
         var w = batchHead
         var n = batchCount
         var left = written
@@ -106,12 +116,17 @@ internal class PackingWriter(
             // Partly written: the rest of the same batch goes first, in order.
             batchHead = w
             batchCount = n
-            sink.gather(w!!, n)
-            return
+            return true
         }
         batchHead = null
-        startNext()
+        return stageNext()
     }
+
+    /** The first write of the gather owed. Only for the queue's owner, after [advance] said one is owed, or in [GatherSink.gather]. */
+    val stagedFirst: PendingWrite get() = batchHead!!
+
+    /** How many writes from [stagedFirst] the gather owed carries. */
+    val stagedCount: Int get() = batchCount
 
     /** The gather in flight failed: the link is broken, so every write it holds or owes fails with [cause]. */
     fun gatherFailed(cause: Throwable) {
@@ -128,14 +143,15 @@ internal class PackingWriter(
         failChain(queue.close(cause), Int.MAX_VALUE, cause)
     }
 
-    private fun startNext() {
+    /** Stages the next batch from what is queued: true when one is staged, false when the queue went idle or closed. */
+    private fun stageNext(): Boolean {
         while (true) {
             var w = rest
             if (w == null) {
                 when (val drained = queue.drain()) {
                     is PendingWrite -> w = drained
                     // Idle: nothing was queued, and the next write starts its own gather. Closed: queued writes failed.
-                    else -> return
+                    else -> return false
                 }
             }
             var head: PendingWrite? = null
@@ -155,8 +171,7 @@ internal class PackingWriter(
                 tail.nextInBatch = w
                 batchHead = head
                 batchCount = count
-                sink.gather(head!!, count)
-                return
+                return true
             }
         }
     }

@@ -1,0 +1,157 @@
+package com.ditchoom.socket.nio.seat
+
+import com.ditchoom.buffer.BaseJvmBuffer
+import com.ditchoom.buffer.unwrapFully
+import com.ditchoom.socket.io.GatherSink
+import com.ditchoom.socket.io.PackingWriter
+import com.ditchoom.socket.io.PendingWrite
+import com.ditchoom.socket.wrapJvmException
+import java.io.IOException
+import java.nio.ByteBuffer
+import java.nio.channels.SocketChannel
+
+/** Where a seat's gathers stand between drives: nothing owed, owed and waiting for writability, or handed to the loop. */
+private enum class Parked { No, Writable, Handed }
+
+/**
+ * A [PackingWriter]'s gathers on a non-blocking [SocketChannel], written by whoever owns the writer's queue: the
+ * caller whose write found the link free writes inline, and keeps writing what queued meanwhile while each gather
+ * empties (the adaptive drain), for at most [CALLER_GATHERS] gathers; then, or when the socket's send buffer is full,
+ * the loop takes over. So a lone write costs one `write` on the caller's thread and no hand-off, and a busy link
+ * packs many writes per `writev` without a caller ever being held for long.
+ *
+ * Every field belongs to the queue's owner, one thread at a time; ownership moves from a caller to the loop only by a
+ * task through the loop's inbox, whose compare-and-set orders it.
+ */
+internal class SeatGathers(
+    private val channel: Writev,
+    private val loopSide: WriteInterest,
+    /** Gathers a caller writes before the loop takes over. */
+    private val callerGathers: Int = CALLER_GATHERS,
+) : GatherSink {
+    lateinit var writer: PackingWriter
+
+    private var sources = arrayOfNulls<ByteBuffer>(INITIAL_SOURCES)
+
+    @Volatile
+    private var parked = Parked.No
+
+    /** The queue's new owner (a caller whose write found the link free) writes the gather now, then drains. */
+    override fun gather(
+        first: PendingWrite,
+        count: Int,
+    ) = drive(if (loopSide.onLoop) LOOP_GATHERS else callerGathers)
+
+    /** Loop thread: the socket can take bytes again, or a hand-off reached the loop. */
+    fun resume() {
+        if (parked == Parked.No) return
+        parked = Parked.No
+        drive(LOOP_GATHERS)
+    }
+
+    /** Loop thread: the seat is going away; a gather waiting for the loop fails with [cause]. */
+    fun abandon(cause: Throwable) {
+        if (parked == Parked.No) return
+        parked = Parked.No
+        writer.gatherFailed(cause)
+    }
+
+    /**
+     * Writes the writer's staged gather, then the next while [PackingWriter.advance] stages one, for at most [budget]
+     * gathers. Once advance says the queue went idle this owner touches nothing more: the next write owns it.
+     */
+    private fun drive(budget: Int) {
+        var left = budget
+        while (true) {
+            if (left-- == 0) {
+                parked = Parked.Handed
+                loopSide.handOff()
+                return
+            }
+            val count = writer.stagedCount
+            val asked = load(writer.stagedFirst, count)
+            val written =
+                try {
+                    channel.write(sources, count)
+                } catch (e: IOException) {
+                    clear(count)
+                    writer.gatherFailed(wrapJvmException(e))
+                    return
+                }
+            clear(count)
+            if (!writer.advance(written)) return
+            if (written < asked) {
+                // The send buffer is full: the rest waits for the loop to see the socket writable.
+                parked = Parked.Writable
+                loopSide.armWrite()
+                return
+            }
+        }
+    }
+
+    private fun load(
+        first: PendingWrite,
+        count: Int,
+    ): Long {
+        if (sources.size < count) sources = arrayOfNulls(maxOf(count, sources.size * 2))
+        var w = first
+        var asked = 0L
+        for (i in 0 until count) {
+            val bytes = (w.buffer.unwrapFully() as BaseJvmBuffer).byteBuffer
+            sources[i] = bytes
+            asked += bytes.remaining()
+            if (i + 1 < count) w = w.nextInBatch!!
+        }
+        return asked
+    }
+
+    /** The written buffers are the callers' again: hold no reference to them. */
+    private fun clear(count: Int) {
+        for (i in 0 until count) sources[i] = null
+    }
+
+    /** A caller whose bytes wait in a gather stopped waiting: only closing the link stops them being written. */
+    override fun takenCancelled() = loopSide.closeLink()
+
+    internal companion object {
+        /** Gathers a caller writes before the loop takes over (the prototype's measured knee). */
+        const val CALLER_GATHERS = 16
+
+        /** Gathers the loop writes before it lets its other channels have a turn. */
+        const val LOOP_GATHERS = 64
+
+        private const val INITIAL_SOURCES = 16
+    }
+}
+
+/** A non-blocking gathering write: the first [count] of [sources], as many bytes as the socket takes now. */
+internal fun interface Writev {
+    fun write(
+        sources: Array<ByteBuffer?>,
+        count: Int,
+    ): Long
+}
+
+/** [Writev] on a non-blocking [SocketChannel]: one `write` for a lone buffer, `writev` for several. */
+internal class ChannelWritev(
+    private val channel: SocketChannel,
+) : Writev {
+    override fun write(
+        sources: Array<ByteBuffer?>,
+        count: Int,
+    ): Long = if (count == 1) channel.write(sources[0]).toLong() else channel.write(sources, 0, count)
+}
+
+/** The seat's side of writing: where it is, and what it asks of the loop. */
+internal interface WriteInterest {
+    val onLoop: Boolean
+
+    /** Owner only: turn write interest on; [SeatGathers.resume] runs when the socket is writable. */
+    fun armWrite()
+
+    /** Owner only: let the loop run [SeatGathers.resume] on its next turn. */
+    fun handOff()
+
+    /** Any thread: close the channel now. */
+    fun closeLink()
+}

@@ -599,6 +599,8 @@ kotlin {
         }
         val commonJvmMain by creating {
             dependsOn(commonMain.get())
+            // The owned selector loop the JVM TCP seat runs on; JVM and Android only (no js/wasm/native here).
+            dependencies { implementation(project(":socket-loop")) }
         }
         jvmMain.get().dependsOn(commonJvmMain)
         androidMain.get().dependsOn(commonJvmMain)
@@ -858,7 +860,10 @@ afterEvaluate {
     tasks.named<Test>("jvmAllocationC1Test") {
         testClassesDirs = jvmTestTask.testClassesDirs
         classpath = jvmTestTask.classpath
-        filter { includeTestsMatching("com.ditchoom.socket.io.*AllocationTest") }
+        filter {
+            includeTestsMatching("com.ditchoom.socket.io.*AllocationTest")
+            includeTestsMatching("com.ditchoom.socket.nio.seat.*AllocationTest")
+        }
     }
 }
 tasks.named("check") { dependsOn("jvmAllocationC1Test") }
@@ -2051,4 +2056,16 @@ val checkSimNeverPublished =
 tasks.matching { it.name == "check" }.configureEach { dependsOn(checkSimNeverPublished) }
 allprojects {
     tasks.withType<AbstractPublishToMaven>().configureEach { dependsOn(checkSimNeverPublished) }
+}
+
+// ─── -PjvmTcpTransport=loop: every JVM and Android unit test runs TCP on the owned loops ────────
+// The transport is internal (no public switch); this runs the same suites through it, read once per worker.
+allprojects {
+    providers.gradleProperty("jvmTcpTransport").orNull?.let { transport ->
+        require(transport == "loop") { "-PjvmTcpTransport takes only 'loop', got '$transport'" }
+        tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+            systemProperty("socket.jvm.tcp", transport)
+            inputs.property("socket.jvm.tcp", transport)
+        }
+    }
 }

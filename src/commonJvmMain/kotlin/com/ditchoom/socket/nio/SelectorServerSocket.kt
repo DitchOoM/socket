@@ -4,6 +4,9 @@ import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.ServerSocket
 import com.ditchoom.socket.SocketClosedException
 import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.nio.seat.JvmTcpTransport
+import com.ditchoom.socket.nio.seat.SeatServerToClientSocket
+import com.ditchoom.socket.nio.seat.jvmTcpTransport
 import com.ditchoom.socket.nio.util.SelectorLoop
 import com.ditchoom.socket.nio.util.SelectorLoopGroup
 import com.ditchoom.socket.nio.util.aClose
@@ -157,8 +160,13 @@ class SelectorServerSocket(
         try {
             currentCoroutineContext().ensureActive()
             offTheAndroidMainThread(onAbandoned = { channel.closeQuietly() }) {
-                channel.configureBlocking(false)
-                SelectorServerToClientSocket(channel, config)
+                when (jvmTcpTransport) {
+                    JvmTcpTransport.OwnedLoop -> SeatServerToClientSocket(channel, config)
+                    JvmTcpTransport.Default -> {
+                        channel.configureBlocking(false)
+                        SelectorServerToClientSocket(channel, config)
+                    }
+                }
             }
         } catch (t: Throwable) {
             channel.closeQuietly()

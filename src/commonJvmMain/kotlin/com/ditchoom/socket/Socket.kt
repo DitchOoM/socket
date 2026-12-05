@@ -3,15 +3,18 @@ package com.ditchoom.socket
 import com.ditchoom.socket.nio.NioClientSocket
 import com.ditchoom.socket.nio.NioServerSocket
 import com.ditchoom.socket.nio.SelectorServerSocket
+import com.ditchoom.socket.nio.seat.JvmTcpTransport
+import com.ditchoom.socket.nio.seat.SeatClientToServerSocket
+import com.ditchoom.socket.nio.seat.jvmTcpTransport
 import com.ditchoom.socket.nio2.AsyncClientSocket
 import com.ditchoom.socket.nio2.AsyncServerSocket
 
 actual fun ClientSocket.Companion.allocate(config: TransportConfig): ClientToServerSocket =
-    // Chosen up front: without NIO2 constructing AsyncClientSocket succeeds and only open() fails.
-    if (useAsyncChannels && nio2Available) {
-        AsyncClientSocket(config)
-    } else {
-        NioClientSocket(useNioBlocking, config)
+    when {
+        jvmTcpTransport == JvmTcpTransport.OwnedLoop -> SeatClientToServerSocket(config)
+        // Chosen up front: without NIO2 constructing AsyncClientSocket succeeds and only open() fails.
+        useAsyncChannels && nio2Available -> AsyncClientSocket(config)
+        else -> NioClientSocket(useNioBlocking, config)
     }
 
 // Per-JVM-process knobs for which client-socket implementation `allocate()`
@@ -56,6 +59,7 @@ internal sealed interface ServerBacking {
  */
 internal fun serverBacking(): ServerBacking =
     when {
+        jvmTcpTransport == JvmTcpTransport.OwnedLoop -> ServerBacking.NioSelector
         nio2Available -> ServerBacking.Nio2
         useNioBlocking -> ServerBacking.NioBlocking
         else -> ServerBacking.NioSelector

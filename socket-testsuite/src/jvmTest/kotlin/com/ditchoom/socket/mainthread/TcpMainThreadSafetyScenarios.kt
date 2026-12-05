@@ -52,3 +52,5 @@ class TcpAsyncChannelMainThreadSafetyTest : TcpMainThreadSafetyScenarios(JvmClie
 class TcpNioSelectorMainThreadSafetyTest : TcpMainThreadSafetyScenarios(JvmClientImplementation.NioSelector)
 
 class TcpNioBlockingMainThreadSafetyTest : TcpMainThreadSafetyScenarios(JvmClientImplementation.NioBlocking)
+
+class TcpOwnedLoopMainThreadSafetyTest : TcpMainThreadSafetyScenarios(JvmClientImplementation.OwnedLoop)
