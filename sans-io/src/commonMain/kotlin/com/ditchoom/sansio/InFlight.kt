@@ -3,8 +3,8 @@ package com.ditchoom.sansio
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicLongArray
-import kotlin.concurrent.atomics.decrementAndFetch
 import kotlin.concurrent.atomics.fetchAndIncrement
+import kotlin.concurrent.atomics.minusAssign
 
 /**
  * A session's in-flight places and its inbox. Callers reserve, submit and abandon from any thread; the lane drains,
@@ -55,7 +55,7 @@ internal class InFlightTable(
             pause.at(Interleave.RESERVE_STORED)
             // A sweep that read this slot while it was claiming skipped it; one that read it reserved has ended it.
             if (sealed.load() == SEALED && words.compareAndSetAt(i, word(t, RESERVED), word(t, FREE))) {
-                taken.decrementAndFetch()
+                taken -= 1
                 return ENDED
             }
             return t
@@ -99,7 +99,7 @@ internal class InFlightTable(
                 CLAIMING -> return Settle.Superseded
                 RESERVED ->
                     if (words.compareAndSetAt(i, w, word(seq, FREE))) {
-                        taken.decrementAndFetch()
+                        taken -= 1
                         return Settle.Settled
                     }
                 else -> {
@@ -147,7 +147,7 @@ internal class InFlightTable(
                     val op = ops[i]
                     pause.at(Interleave.SETTLE_READ)
                     if (!words.compareAndSetAt(i, w, word(seq, FREE))) continue
-                    taken.decrementAndFetch()
+                    taken -= 1
                     if (w and ABANDONED == 0L) op.settled(outcome)
                     return Settle.Settled
                 }
@@ -171,7 +171,7 @@ internal class InFlightTable(
                 if (s == FREE || s == CLAIMING) break
                 val op = ops[i]
                 if (!words.compareAndSetAt(i, w, word(w ushr STATE_BITS, FREE))) continue
-                taken.decrementAndFetch()
+                taken -= 1
                 if (w and ABANDONED == 0L) op.ended(end)
                 break
             }

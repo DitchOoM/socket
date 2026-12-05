@@ -167,12 +167,18 @@ open class SessionInbox {
                 val op = pool[k % pool.size]
                 while (!op.free) idle(spins++)
                 op.free = false
-                while (!session.reserve(op, { false }, { throw IllegalStateException("ended") }) { op.seq = it; true }) idle(spins++)
+                while (!place(op)) idle(spins++)
                 session.submit(op.seq)
                 k++
             }
         }
     }
+
+    private fun place(op: Pooled): Boolean =
+        session.reserve(op, { false }, { throw IllegalStateException("ended") }) { seq ->
+            op.seq = seq
+            true
+        }
 
     @TearDown(Level.Trial)
     fun tearDown() {
