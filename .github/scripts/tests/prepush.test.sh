@@ -81,6 +81,15 @@ for leg in ffm jdk25-ffm jni; do
   ! bash "$script" lane-plan "$leg" | grep -q PREPUSH_SUBSET_ONLY || narrowed+="$leg "
 done; OUT="narrowed: ${narrowed:-}"; [ -z "${narrowed:-}" ]; check "only jdk17 narrows to named classes" $?
 
+c1="$tmp/c1/xml"; mkdir -p "$c1"
+cat > "$c1/TEST-h.xml" <<'XML'
+<testsuite name="h.DatagramAllocationTest" tests="3"><testcase classname="com.x.http3.DatagramAllocationTest" name="aReceiveAllocatesNothing"><failure message="48 B"/></testcase><testcase classname="com.x.http3.DatagramAllocationTest" name="aSendAllocatesNothing"/><testcase classname="com.x.http3.DatagramAllocationTest" name="skippedOne"><skipped/></testcase></testsuite>
+XML
+OUT=$(bash "$script" c1-alloc-counts "$c1")
+[ "$OUT" = "2 ran, 1 failed: DatagramAllocationTest.aReceiveAllocatesNothing" ]; check "the C1 line counts the gates that ran and names the red ones" $?
+OUT=$(bash "$script" c1-alloc-counts "$tmp/c1/none")
+[ "$OUT" = "no test ran (see the checks log)" ]; check "a C1 run that recorded nothing says so" $?
+
 bash "$script" --lanes nope HEAD >/dev/null 2>&1; [ $? -eq 2 ]; check "an unknown lane is a usage error" $?
 
 echo "$pass passed, $fail failed"

@@ -187,6 +187,47 @@ SUBSET_SKIPPED="*.CoreServerAdmissionTests,*.QuicIdleTimeoutTests,*.CoreServerSl
 # that ran, or the lane fails (subset.init.gradle), so a rename cannot quietly empty it.
 JDK17_ONLY="*.JvmQuicheBackendIdentityTest,*.QuicheApiLifecycleTest,*.core.demux.CoreEchoTests"
 
+# lane_info <lane> <out>: a command run after the lane's own, whose result is a line in <out>/<lane>.info and
+# never the lane's verdict. checks: the HTTP/3 allocation gates once more with C1 alone (-XX:TieredStopAtLevel=1),
+# to show which gates hold only where C2 inlined the caller (a WebTransport datagram gate was red only there).
+lane_info() {
+  case "$1" in
+    checks) echo "bash \"\$PREPUSH_SELF\" c1-alloc-info '$2/$1.info' '$2/c1-alloc' ${GRADLE_COMMON[*]@Q} --max-workers=$(lane_workers "$1") || true" ;;
+    *) echo ":" ;;
+  esac
+}
+
+# c1-alloc-info <info file> <results dir> <gradle args...>: runs in the lane's worktree, after the lane.
+c1_alloc_info() {
+  local info="$1" dir="$2" counts
+  shift 2
+  rm -rf "$dir" && mkdir -p "$dir"
+  echo "[prepush] informational: :socket-http3:http3AllocationTest with -XX:TieredStopAtLevel=1"
+  PREPUSH_C1_RESULTS="$dir" ./gradlew --init-script "$PREPUSH_ROOT/c1.init.gradle" :socket-http3:http3AllocationTest \
+    -PjvmTestLauncher=25 --no-configuration-cache "$@" || true
+  counts=$(c1_alloc_counts "$dir/xml")
+  echo "C1 only (-XX:TieredStopAtLevel=1) :socket-http3:http3AllocationTest: $counts" | tee "$info"
+}
+
+c1_alloc_counts() { # <xml dir>: "<n> ran, <f> failed[: names]", or why there is no count
+  python3 -c '
+import glob, sys, xml.etree.ElementTree as E
+ran, bad = 0, []
+for f in sorted(glob.glob(sys.argv[1] + "/**/TEST-*.xml", recursive=True)):
+    try:
+        root = E.parse(f).getroot()
+    except Exception:
+        print("unparseable result XML: " + f); sys.exit(0)
+    for c in root.iter("testcase"):
+        if c.find("skipped") is not None: continue
+        ran += 1
+        if c.find("failure") is not None or c.find("error") is not None:
+            bad.append(c.get("classname", "").rsplit(".", 1)[-1] + "." + c.get("name", ""))
+if ran == 0: print("no test ran (see the checks log)")
+else: print("%d ran, %d failed%s" % (ran, len(bad), (": " + ", ".join(sorted(bad))) if bad else ""))
+' "$1"
+}
+
 start_lane() { # <root> <out> <lane>: starts it in a session of its own; its pid goes to STARTED_PID
   local root="$1" out="$2" lane="$3" wrap=()
   # A temp dir per lane: lanes run side by side, and a test that checks it left no file behind
@@ -201,7 +242,7 @@ start_lane() { # <root> <out> <lane>: starts it in a session of its own; its pid
   [ -z "${TRUST_VIEW:-}" ] || wrap=(bash "$PREPUSH_SELF" trust-exec "$TRUST_VIEW")
   # shellcheck disable=SC2046
   python3 -c 'import os, sys; os.setsid(); os.execvp(sys.argv[1], sys.argv[1:])' "${wrap[@]}" \
-    bash -c "cd '$root/wt/$(lane_wt "$lane")' && export $(lane_env "$lane") PREPUSH_LANE=$lane JAVA_TOOL_OPTIONS='-Djava.io.tmpdir=$root/tmp/$lane' && $(lane_command "$lane") ${GRADLE_COMMON[*]@Q} --max-workers=$(lane_workers "$lane"); rc=\$?; echo \"[prepush] $lane command exited \$rc\"; exit \$rc" \
+    bash -c "cd '$root/wt/$(lane_wt "$lane")' && export $(lane_env "$lane") PREPUSH_LANE=$lane JAVA_TOOL_OPTIONS='-Djava.io.tmpdir=$root/tmp/$lane' && $(lane_command "$lane") ${GRADLE_COMMON[*]@Q} --max-workers=$(lane_workers "$lane"); rc=\$?; $(lane_info "$lane" "$out"); echo \"[prepush] $lane command exited \$rc\"; exit \$rc" \
     > "$out/$lane.log" 2>&1 < /dev/null 9>&- &
   STARTED_PID=$! # a global, not $(...): the lane must stay this shell's child so `wait` reads its status
 }
@@ -410,6 +451,21 @@ linux_side() { # <rdir> <sha> <tree> <phase: cheap|lanes> <lanes csv> <load poli
     -Pkotlin.compiler.execution.strategy=in-process "-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=4g" --no-daemon --console=plain
     --init-script "$(write_run_tests_init "$R")")
   export PREPUSH_SELF="$R/prepush.sh" PREPUSH_ROOT="$R"
+  cat > "$R/c1.init.gradle" <<'GRADLE'
+allprojects {
+  tasks.withType(Test).configureEach { t ->
+    if (t.path == ':socket-http3:http3AllocationTest' && System.getenv('PREPUSH_C1_RESULTS')) {
+      def d = new File(System.getenv('PREPUSH_C1_RESULTS'))
+      t.jvmArgs('-XX:TieredStopAtLevel=1')
+      t.ignoreFailures = true
+      t.reports.junitXml.outputLocation.set(new File(d, 'xml'))
+      t.reports.html.outputLocation.set(new File(d, 'html'))
+      t.binaryResultsDirectory.set(new File(d, 'bin'))
+      t.doFirst { println "[prepush] C1 run, the worker's compiler flags: ${t.allJvmArgs.findAll { it.contains('Tiered') || it.contains('Compiler') }}" }
+    }
+  }
+}
+GRADLE
   cat > "$R/subset.init.gradle" <<'GRADLE'
 allprojects {
   tasks.withType(Test).configureEach { t ->
@@ -728,6 +784,8 @@ main() {
     echo "no summary came back; see $evid"
     rc=1
   fi
+  local info
+  for info in "$evid"/*.info; do [ -e "$info" ] && echo "info, not part of the verdict: $(cat "$info")"; done
   echo "evidence: $evid"
   exit "$rc"
 }
@@ -741,6 +799,8 @@ case "${1:-}" in
   ios-sim-lane) shift; ios_sim_lane "$@" ;;
   failed-tests) shift; failed_tests "$@" ;;
   tests-ran) shift; tests_ran "$@" ;;
+  c1-alloc-info) shift; c1_alloc_info "$@" ;;
+  c1-alloc-counts) shift; c1_alloc_counts "$@" ;;
   lane-plan) shift; SUBSET_ARGS='<subset-args>' LOOPBACK_ALIAS_ENV='<alias-env>'; printf '%s\n' "$(lane_env "$1")" "$(lane_command "$1")" ;; # what a lane would run (tests)
   *) main "$@" ;;
 esac
