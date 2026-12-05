@@ -855,19 +855,96 @@ static ssize_t torn_sendmsg_x(int fd, const struct qn_msghdr_x *msgs, unsigned i
     return real_sendmsg_x(fd, copy, count, flags);
 }
 
+/* A sendmsg_x that sends to the socket's own idea of a destination: every message's address and PKTINFO dropped. */
+static ssize_t nameless_sendmsg_x(int fd, const struct qn_msghdr_x *msgs, unsigned int count, int flags) {
+    struct qn_msghdr_x copy[QN_MAX_BATCH];
+    memcpy(copy, msgs, sizeof(struct qn_msghdr_x) * count);
+    for (unsigned int i = 0; i < count; i++) {
+        copy[i].msg_name = NULL;
+        copy[i].msg_namelen = 0;
+        copy[i].msg_control = NULL;
+        copy[i].msg_controllen = 0;
+    }
+    return real_sendmsg_x(fd, copy, count, flags);
+}
+
+static int msg_x_calls;
+
+/* The real sendmsg_x, counted. */
+static ssize_t counted_sendmsg_x(int fd, const struct qn_msghdr_x *msgs, unsigned int count, int flags) {
+    msg_x_calls++;
+    return real_sendmsg_x(fd, msgs, count, flags);
+}
+
+/* A wildcard server's replies, which name their destination and source, ride sendmsg_x: one call per run of datagrams to
+ * one client from one source, every datagram arriving whole and in order at the client it names. */
+static void named_batches(void) {
+    memset(spec_b, 0, QN_SPEC_BYTES);
+    put_record(spec_b + QN_SPEC_BIND, 6, 0, 0, 0);
+    int server = qn_udp_open_socket((int64_t)(uintptr_t)spec_b);
+    CHECK(server >= 0, "named_batches: wildcard open %d", server);
+    uint8_t at_server[24];
+    put_record(at_server, 4, rec_int(spec_b + QN_SPEC_LOCAL, 4), 0, 0x7f000001);
+    int client_a = open_socket(spec_a, 4, at_server);
+    uint8_t local_a[24];
+    memcpy(local_a, spec_a + QN_SPEC_LOCAL, 24);
+    int client_b = open_socket(spec_a, 4, at_server);
+    uint8_t local_b[24];
+    memcpy(local_b, spec_a + QN_SPEC_LOCAL, 24);
+    CHECK(client_a >= 0 && client_b >= 0, "named_batches: client open %d %d", client_a, client_b);
+    uint8_t source[24];
+    put_record(source, 4, 0, 0, 0x7f000001);
+    /* Two to A, three to B, one to A: three runs. */
+    const int to_b[] = {0, 0, 1, 1, 1, 0};
+    for (int32_t i = 0; i < 6; i++) {
+        fill(i, 300 + 100 * i);
+        memcpy(send_records + i * QN_SEND_RECORD + 8, to_b[i] ? local_b : local_a, 24);
+        memcpy(send_records + i * QN_SEND_RECORD + QN_SEND_SOURCE, source, 24);
+    }
+    msg_x_calls = 0;
+    real_sendmsg_x = qn_sendmsg_x;
+    qn_sendmsg_x = counted_sendmsg_x;
+    int64_t r = qn_udp_send(server, 6, QN_IO_MULTI, (int64_t)(uintptr_t)send_base, STRIDE, (int64_t)(uintptr_t)send_records, 6, 1);
+    qn_sendmsg_x = real_sendmsg_x;
+    CHECK((r & 0xffffffff) == 6 && ((r >> 32) & 0xffff) == 0, "named_batches: took %lld code %lld", (long long)(r & 0xffffffff),
+          (long long)((r >> 32) & 0xffff));
+    CHECK(msg_x_calls == 3, "named_batches: %d sendmsg_x calls for three runs, want 3", msg_x_calls);
+    int32_t lengths[64];
+    CHECK(receive_all(0, client_a, QN_IO_ONE, 3, lengths) == 3, "named_batches: A missed datagrams");
+    CHECK((lengths[0] & 0xffffff) == 300 && (lengths[1] & 0xffffff) == 400 && (lengths[2] & 0xffffff) == 800,
+          "named_batches: A got %d %d %d", lengths[0] & 0xffffff, lengths[1] & 0xffffff, lengths[2] & 0xffffff);
+    CHECK(receive_all(0, client_b, QN_IO_ONE, 3, lengths) == 3, "named_batches: B missed datagrams");
+    CHECK((lengths[0] & 0xffffff) == 500 && (lengths[1] & 0xffffff) == 600 && (lengths[2] & 0xffffff) == 700,
+          "named_batches: B got %d %d %d", lengths[0] & 0xffffff, lengths[1] & 0xffffff, lengths[2] & 0xffffff);
+    for (int32_t i = 0; i < 6; i++) memset(send_records + i * QN_SEND_RECORD + QN_SEND_SOURCE, 0, 24);
+    qn_close(client_a);
+    qn_close(client_b);
+    qn_close(server);
+}
+
 /* The batched calls are used only after the self-test saw them deliver; one that miscounts or tears is caught by it. */
 static void msg_x_self_test(void) {
     int usable = qn_msg_x_available();
-    printf("sendmsg_x: %s\n", qn_msg_x_state == QN_MSG_X_USABLE ? "usable" : qn_msg_x_state == QN_MSG_X_ABSENT ? "absent" : "FAILED its self-test");
+    printf("sendmsg_x: %s\n", qn_msg_x_state == QN_MSG_X_USABLE           ? "usable, named destinations too"
+                              : qn_msg_x_state == QN_MSG_X_CONNECTED_ONLY ? "usable on connected sockets only"
+                              : qn_msg_x_state == QN_MSG_X_ABSENT         ? "absent"
+                                                                          : "FAILED its self-test");
     if (!usable) return;
     real_sendmsg_x = qn_sendmsg_x;
     qn_sendmsg_x = short_sendmsg_x;
     CHECK(!qn_msg_x_pair_works(AF_INET, AF_INET), "a sendmsg_x that sends less than it says passed the self-test");
+    CHECK(!qn_msg_x_named_works(AF_INET, AF_INET), "a sendmsg_x that sends less than it says passed the named self-test");
     qn_sendmsg_x = torn_sendmsg_x;
     CHECK(!qn_msg_x_pair_works(AF_INET6, AF_INET), "a sendmsg_x that tears a datagram passed the self-test");
+    CHECK(!qn_msg_x_named_works(AF_INET6, AF_INET), "a sendmsg_x that tears a datagram passed the named self-test");
+    qn_sendmsg_x = nameless_sendmsg_x;
+    CHECK(!qn_msg_x_named_works(AF_INET6, AF_INET6), "a sendmsg_x that drops each destination passed the named self-test");
     qn_sendmsg_x = real_sendmsg_x;
     CHECK(qn_msg_x_pair_works(AF_INET, AF_INET) && qn_msg_x_pair_works(AF_INET6, AF_INET6) && qn_msg_x_pair_works(AF_INET6, AF_INET),
           "the real sendmsg_x failed the self-test");
+    CHECK(qn_msg_x_named_works(AF_INET, AF_INET) && qn_msg_x_named_works(AF_INET6, AF_INET6) && qn_msg_x_named_works(AF_INET6, AF_INET),
+          "the real sendmsg_x failed the named self-test");
+    if (qn_msg_x_state == QN_MSG_X_USABLE) named_batches();
 }
 #endif
 

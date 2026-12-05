@@ -38,6 +38,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.net.InetAddress
+import java.nio.ByteBuffer
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
@@ -59,7 +61,8 @@ import kotlin.time.Duration.Companion.seconds
  * - `setup`: `MEASURE_HANDSHAKES` (default 256) handshakes a round, full, resumed and resumed with 0-RTT, 1 and 64 at once.
  *
  * `MEASURE_ROLE=local` (default) runs both ends here over 127.0.0.1, or ::1 with `MEASURE_V6=1`. Across machines run
- * `MEASURE_ROLE=server` on one (`MEASURE_PORT`, default 47620, and the ports after it; `MEASURE_SERVER_MINUTES`) and
+ * `MEASURE_ROLE=server` on one (`MEASURE_PORT`, default 47620, and the ports after it; `MEASURE_SERVER_MINUTES`; the
+ * server binds the IPv6 wildcard, or the one address `MEASURE_BIND` names) and
  * `MEASURE_ROLE=client` with `MEASURE_HOST` on the other, both with the same `MEASURE_LEVER`; the client stops the server.
  * Each round runs every cell once, alternating order; the first `MEASURE_WARMUP` (2) of `MEASURE_ROUNDS` (11) are dropped.
  * A cell moves `MEASURE_MIB` (256) MiB in all. Said per cell, median [min-max]: MiB/s; CPU ms per MiB of the server's
@@ -183,6 +186,20 @@ class LeverMeasurement {
         } ?: emptyList()
     private val v6 = MeasureKit.env("MEASURE_V6") == "1"
     private val basePort = MeasureKit.int("MEASURE_PORT", DEFAULT_PORT)
+
+    /** The address a [Role.Server] binds: `MEASURE_BIND`, else the IPv6 wildcard (dual stack). */
+    private fun serverBind(port: Int): PathKey =
+        when (val named = MeasureKit.env("MEASURE_BIND")) {
+            null -> PathKey(6, port, 0L, 0L)
+            else -> {
+                val bytes = InetAddress.getByName(named).address
+                when (bytes.size) {
+                    4 -> PathKey(4, port, 0L, ByteBuffer.wrap(bytes).int.toLong() and 0xffffffffL)
+                    else -> ByteBuffer.wrap(bytes).let { PathKey(6, port, it.long, it.long) }
+                }
+            }
+        }
+
     private val mib = MeasureKit.int("MEASURE_MIB", 256)
     private val payloads = MeasureKit.ints("MEASURE_PAYLOADS", listOf(1200, 1350, 1452, 8950))
     private val serverLoops = MeasureKit.ints("MEASURE_SERVER_LOOPS", listOf(1, 2, 4))
@@ -268,7 +285,7 @@ class LeverMeasurement {
             if (!honoured(spec, report)) return from(index + 1)
             val bind =
                 when (role) {
-                    Role.Server -> PathKey(6, basePort + index, 0L, 0L)
+                    Role.Server -> serverBind(basePort + index)
                     Role.Local, Role.Client -> if (v6) PathKey(6, 0, 0L, 1L) else loopbackV4()
                 }
             withCoreServer(
