@@ -36,6 +36,17 @@ internal class ReceiveBatch(
         return if (taken is ReceiveBuffer || held.size == limits.maxDatagrams) taken else slots.takeArmed()
     }
 
+    /** Datagrams larger than a slot received since [takeTruncated]: dropped, never handed up. */
+    private var truncated = 0
+
+    /** A datagram larger than a slot arrived; its bytes are not the datagram's, so it is dropped and counted. */
+    fun truncated() {
+        truncated++
+    }
+
+    /** The datagrams [truncated] since the last call. */
+    fun takeTruncated(): Int = truncated.also { truncated = 0 }
+
     /** A buffer from [take] that received nothing. */
     fun giveBack(buffer: ReceiveBuffer) = pool.give(buffer)
 

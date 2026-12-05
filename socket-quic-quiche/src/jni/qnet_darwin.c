@@ -167,9 +167,12 @@ static int64_t qn_send_x(int fd, int family, uint8_t *base, int32_t stride, uint
     return qn_result(taken, 0, 0);
 }
 
+/* recvmsg_x reports no MSG_TRUNC and clips msg_datalen to the buffers: each message gets a second, one-byte buffer
+ * past its slot, so a datagram longer than the slot shows as msg_datalen > size. */
 static int64_t qn_recv_x(int fd, uint8_t *recs, int32_t count, int32_t size) {
     struct qn_msghdr_x msgs[QN_MAX_BATCH];
-    struct iovec iov[QN_MAX_BATCH];
+    struct iovec iov[QN_MAX_BATCH][2];
+    uint8_t past[QN_MAX_BATCH];
     struct sockaddr_storage from[QN_MAX_BATCH];
     union {
         char buf[QN_PKTINFO_SPACE];
@@ -179,10 +182,12 @@ static int64_t qn_recv_x(int fd, uint8_t *recs, int32_t count, int32_t size) {
     for (int32_t i = 0; i < count; i++) {
         int64_t address;
         memcpy(&address, recs + (size_t)i * QN_RECV_RECORD, 8);
-        iov[i].iov_base = qn_at(address);
-        iov[i].iov_len = (size_t)size;
-        msgs[i].msg_iov = &iov[i];
-        msgs[i].msg_iovlen = 1;
+        iov[i][0].iov_base = qn_at(address);
+        iov[i][0].iov_len = (size_t)size;
+        iov[i][1].iov_base = &past[i];
+        iov[i][1].iov_len = 1;
+        msgs[i].msg_iov = iov[i];
+        msgs[i].msg_iovlen = 2;
         msgs[i].msg_name = &from[i];
         msgs[i].msg_namelen = sizeof from[i];
         msgs[i].msg_control = control[i].buf;
@@ -195,8 +200,9 @@ static int64_t qn_recv_x(int fd, uint8_t *recs, int32_t count, int32_t size) {
     if (r < 0) return errno == EAGAIN || errno == EWOULDBLOCK ? 0 : qn_result(0, qn_code(errno), 0);
     for (ssize_t i = 0; i < r; i++) {
         uint8_t *rec = recs + (size_t)i * QN_RECV_RECORD;
-        int32_t length = (int32_t)msgs[i].msg_datalen;
-        memcpy(rec + 8, &length, 4);
+        size_t got = msgs[i].msg_datalen;
+        int truncated = got > (size_t)size || (msgs[i].msg_flags & MSG_TRUNC) != 0;
+        qn_put_received(rec, (int32_t)(got > (size_t)size ? (size_t)size : got), truncated);
         qn_from_sockaddr(&from[i], rec + 16);
         struct msghdr h;
         memset(&h, 0, sizeof h);

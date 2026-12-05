@@ -213,6 +213,6 @@ class LossEvidenceTests {
         const val DATAGRAM_BYTES = 1200
         const val DATAGRAMS = 2000
         val PASS = 50.milliseconds
-        val TALLY = LoopTally(9, 7, 5, 4, 3, 2, 1)
+        val TALLY = LoopTally(9, 7, 5, 4, 3, 2, 6, 1)
     }
 }

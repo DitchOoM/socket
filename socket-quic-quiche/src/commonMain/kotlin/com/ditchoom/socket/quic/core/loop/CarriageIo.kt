@@ -103,8 +103,11 @@ internal class CarriageIo(
     ) {
         if (carryingInput == ReceiveInput.Drained && readiness == Readiness.Polled) return
         var taken = 0
-        while (taken + batch.limits.maxDatagrams <= MAX_PER_PASS) {
-            when (val got = traced(TraceSection.ReceiveBatch) { io.receive(batch) }) {
+        var cut = 0
+        while (taken + cut + batch.limits.maxDatagrams <= MAX_PER_PASS) {
+            val got = traced(TraceSection.ReceiveBatch) { io.receive(batch) }
+            cut += batch.takeTruncated()
+            when (got) {
                 is ReceiveBatchResult.Got, is ReceiveBatchResult.GotWithBacklog -> {
                     carryingInput = if (got is ReceiveBatchResult.GotWithBacklog) ReceiveInput.Backlog else ReceiveInput.Maybe
                     taken += batch.count
@@ -123,6 +126,7 @@ internal class CarriageIo(
             }
         }
         counts.received(taken)
+        counts.truncated(cut)
     }
 
     /** Opens second socket [ticket] on [bind]'s address beside the carrying one, pinned as [pin] says. */
@@ -237,9 +241,12 @@ internal class CarriageIo(
     ): BesideRead {
         if (besideInput == ReceiveInput.Drained && readiness == Readiness.Polled) return BesideRead.Read
         var taken = 0
+        var cut = 0
         var read = BesideRead.Read
-        while (taken + batch.limits.maxDatagrams <= MAX_PER_PASS) {
-            when (val got = traced(TraceSection.ReceiveBatch) { io.receiveSecond(batch) }) {
+        while (taken + cut + batch.limits.maxDatagrams <= MAX_PER_PASS) {
+            val got = traced(TraceSection.ReceiveBatch) { io.receiveSecond(batch) }
+            cut += batch.takeTruncated()
+            when (got) {
                 is ReceiveBatchResult.Got, is ReceiveBatchResult.GotWithBacklog -> {
                     besideInput = if (got is ReceiveBatchResult.GotWithBacklog) ReceiveInput.Backlog else ReceiveInput.Maybe
                     taken += batch.count
@@ -259,6 +266,7 @@ internal class CarriageIo(
             }
         }
         counts.received(taken)
+        counts.truncated(cut)
         return read
     }
 

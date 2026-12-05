@@ -33,6 +33,7 @@ import com.ditchoom.socket.quic.core.loop.LoopIds
 import com.ditchoom.socket.quic.core.loop.LoopIo
 import com.ditchoom.socket.quic.core.loop.LoopStart
 import com.ditchoom.socket.quic.core.loop.OwnBatch
+import com.ditchoom.socket.quic.core.loop.RECEIVE_SLOT_BYTES
 import com.ditchoom.socket.quic.core.loop.Readiness
 import com.ditchoom.socket.quic.core.loop.Route
 import com.ditchoom.socket.quic.core.loop.SocketDiedNotice
@@ -127,7 +128,7 @@ internal class ServerSetup(
             port.lanesOf(sends.laneCount(CALLER_LANES)) { i ->
                 CallerSend(i, SendBatch(memory.native(callerLimits.maxDatagrams * MAX_DATAGRAM), callerLimits, lane = i + 1))
             }
-        val receiveBuffers = List(limits.maxDatagrams) { ReceiveBuffer(it, memory.native(MAX_DATAGRAM)) }
+        val receiveBuffers = List(limits.maxDatagrams) { ReceiveBuffer(it, memory.native(RECEIVE_SLOT_BYTES)) }
         val backlog = InitialBacklog(config.admission.backlog) { chunkOf(InitialBacklog.CHUNK_BYTES) }
         val scratch =
             DemuxScratch(

@@ -114,13 +114,20 @@ internal class NioOneByOne(
             is SecondChannel.None -> ReceiveBatchResult.Nothing
         }
 
+    /**
+     * The JDK discards what does not fit a view without a word, so each view is a byte longer than the largest datagram
+     * ([com.ditchoom.socket.quic.core.loop.RECEIVE_SLOT_BYTES]): one that fills past [BatchLimits.maxDatagramSize] was
+     * cut, and is counted ([ReceiveBatch.truncated]) instead of handed up. Cut ones count toward the batch, so a flood of
+     * them still ends a receive.
+     */
     private fun receiveFrom(
         channel: DatagramChannel,
         into: ReceiveBatch,
         refusal: Refusal,
     ): ReceiveBatchResult {
         var got = 0
-        while (true) {
+        var cut = 0
+        while (got + cut < into.limits.maxDatagrams) {
             val buffer = into.take()
             if (buffer !is ReceiveBuffer) break
             val bytes = receiveViews[buffer.index].view
@@ -141,10 +148,16 @@ internal class NioOneByOne(
                 into.giveBack(buffer)
                 break
             }
+            if (bytes.position() > into.limits.maxDatagramSize) {
+                into.giveBack(buffer)
+                into.truncated()
+                cut++
+                continue
+            }
             into.received(buffer, bytes.position(), keyOf(from), ArrivedOn.Unreported)
             got++
         }
-        return if (got > 0) ReceiveBatchResult.Got else ReceiveBatchResult.Nothing
+        return if (got + cut > 0) ReceiveBatchResult.Got else ReceiveBatchResult.Nothing
     }
 
     override fun probe(): SocketProbe = if (cell.load().isOpen) SocketProbe.Open else SocketProbe.Closed

@@ -140,7 +140,8 @@ internal fun echoHerd(
                     "droppedBacklog=${counts.droppedBacklog} backlogged=${counts.backlogged} " +
                     "droppedUnknown=${counts.droppedUnknown} loopPasses=${server.loop.counts.passes} " +
                     "datagramsIn=${server.loop.counts.datagramsIn} datagramsOut=${server.loop.counts.datagramsOut} " +
-                    "receiveFailures=${server.loop.counts.receiveFailures} sendRefusals=${server.loop.counts.sendRefusals} " +
+                    "receiveFailures=${server.loop.counts.receiveFailures} truncated=${server.loop.counts.datagramsTruncated} " +
+                    "sendRefusals=${server.loop.counts.sendRefusals} " +
                     "socket=${server.socket.buffers.receiveBytes} B receive buffer, drops=${server.socket.drops()}; " +
                     "heap ${heapMebibytes()}; " +
                     "server loop ${timing(server.loop.counts)}; client loops $clientLoops; " +
