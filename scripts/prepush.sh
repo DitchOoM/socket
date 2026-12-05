@@ -311,8 +311,9 @@ finish_lane() { # <root> <out> <lane> <pass|fail|stalled> <start epoch>
     case "$lane" in mac-jni|mac-ffm) [ -n "$LOOPBACK_ALIAS_ENV" ] || failed="[127.0.0.2 not provisioned here: sudo ifconfig lo0 alias 127.0.0.2 up] $failed" ;; esac
     collect_lane "$root/wt/$(lane_wt "$lane")" "$out" "$lane"
   fi
-  printf '%s\t%s\t%d\t%s\n' "$lane" "$status" "$secs" "$failed" >> "$out/summary.tsv"
-  echo "finished $lane: $status in $((secs / 60)) min $((secs % 60)) s"
+  # The count is read now: the quiche legs share a worktree, and the next leg's start clears its results.
+  printf '%s\t%s\t%d\t%s\t%s\n' "$lane" "$status" "$secs" "$failed" "$ran" >> "$out/summary.tsv"
+  echo "finished $lane: $status in $((secs / 60)) min $((secs % 60)) s, $ran tests"
 }
 
 collect_lane() { # <worktree> <out> <lane>: reports, results, flight bundles, crash logs → <lane>.tar.gz
@@ -776,8 +777,8 @@ main() {
       printf '%s\tfail\t0\tNEVER REPORTED: its side ended first; see %s.log\n' "$want" "$(case " ${mac[*]} " in *" $want "*) echo mac ;; *) echo linux ;; esac)" >> "$evid/summary.tsv"
   done
   if [ -s "$evid/summary.tsv" ]; then
-    while IFS=$'\t' read -r name result secs failed; do
-      printf '%-10s %-8s %5d s  %s\n' "$name" "$result" "$secs" "$failed"
+    while IFS=$'\t' read -r name result secs failed ran; do
+      printf '%-10s %-8s %5d s %7s tests  %s\n' "$name" "$result" "$secs" "${ran:--}" "$failed"
     done < "$evid/summary.tsv"
     ! grep -qv $'\tpass\t' "$evid/summary.tsv" || rc=1
   else
