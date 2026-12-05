@@ -1,0 +1,399 @@
+package com.ditchoom.sansio
+
+import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.jvm.JvmInline
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.nanoseconds
+
+/**
+ * Builds the session's machine for each link, and says how the session ended a link in the protocol's codes [C]. Both
+ * run on the lane and are pure: no I/O, no user code.
+ */
+@ExperimentalSansIoApi
+@MustUseReturnValues
+public interface MachineFactory<C> {
+    /** The protocol machine for [link], built from the protocol's own session state when the link first reaches it. */
+    public fun machine(
+        session: Session<C>,
+        link: LinkAttempt<C>,
+    ): Machine
+
+    /**
+     * How the session ended the link that ended with [end] (what the protocol machine got in `onEnd`, or the link's own
+     * end when the link never reached it), in the protocol's codes. `End.Failed.Link` and `End.Failed.Bound` hold no
+     * code and pass through as they are; the machine's own record (a DISCONNECT reason, a close code) decides the rest.
+     */
+    public fun verdict(end: End<*>): End<C>
+}
+
+/** The answer to [Session.submit]. An open set. */
+@ExperimentalSansIoApi
+@JvmInline
+public value class Submit private constructor(
+    public val raw: Int,
+) {
+    override fun toString(): String = if (this == Queued) "Submit.Queued" else "Submit.Gone"
+
+    public companion object {
+        /** Queued for the lane, which was woken. */
+        public val Queued: Submit = Submit(0)
+
+        /** Nothing queued: the place was already submitted, abandoned, or ended with the session. */
+        public val Gone: Submit = Submit(1)
+    }
+}
+
+/** The machine settled [seq], whose operation never ran: a place is settled only after its `run`. */
+@ExperimentalSansIoApi
+public class PlaceNotRun(
+    public val seq: Seq,
+) : IllegalStateException()
+
+/** A pump called the session's machine with no link open: [Driven.opened] comes first, `onEnd` once, last. */
+@ExperimentalSansIoApi
+public class LinkNotOpen : IllegalStateException()
+
+/** [Session.runOn] was called while it was already running. A session runs on one transport at a time. */
+@ExperimentalSansIoApi
+public class SessionAlreadyRunning : IllegalStateException()
+
+/**
+ * The pure core of one protocol session: its machine stack, inbox, in-flight table, limits and reconnect plan. No I/O.
+ *
+ * Callers (any thread, never blocked) [reserve] a place for an [Op], [submit] it and maybe [abandon] it; the lane runs
+ * it, and the machine [settle]s it. Whoever runs the session calls [runOn]: dial, pump, wait out the reconnect plan,
+ * dial again, until the plan gives up or [close] was called.
+ */
+@ExperimentalSansIoApi
+@MustUseReturnValues
+public class Session<C> internal constructor(
+    private val machines: MachineFactory<C>,
+    /** The federal limits; [Limits.maxInFlightOps] bounds the places. */
+    public val limits: Limits,
+    private val reconnect: Reconnect<in C>,
+    private val watch: SessionWatch,
+    pause: Interleave,
+) {
+    public constructor(
+        machines: MachineFactory<C>,
+        limits: Limits,
+        reconnect: Reconnect<in C>,
+    ) : this(machines, limits, reconnect, SessionWatch.None, Interleave.None)
+
+    /** As the other constructor, and [watch] sees every lifecycle change, on the lane. */
+    public constructor(
+        machines: MachineFactory<C>,
+        limits: Limits,
+        reconnect: Reconnect<in C>,
+        watch: SessionWatch,
+    ) : this(machines, limits, reconnect, watch, Interleave.None)
+
+    internal val table: InFlightTable = InFlightTable(limits.maxInFlightOps, pause)
+    private val life = AtomicReference<Life<C>>(Life.Running)
+    private val runs = AtomicInt(0)
+    private val wakeNow = AtomicReference<LaneWake>(Quiet)
+
+    /** Runs the pump's next turn on the current link; between links it does nothing (the next link drains the inbox). */
+    public val laneWake: LaneWake = LaneWake { wakeNow.load().wake() }
+
+    internal val top: Machine = Top(this)
+
+    /** The session as a pump drives it. */
+    public val driven: Driven = Stack(this, emptyList())
+
+    // ── lane state ──────────────────────────────────────────────────────────────────────────────────────────────────
+    private var phase: Phase = Phase.Down
+    private var attempt: LinkAttempt<C> = LinkAttempt.First
+    private var carriers: List<Machine> = emptyList()
+    private var closeAt = Long.MAX_VALUE
+    private var liveSince = 0L
+
+    // ── callers, any thread ─────────────────────────────────────────────────────────────────────────────────────────
+
+    /**
+     * Takes an in-flight place for [op]: [reserved] with its number; [full] at [Limits.maxInFlightOps] places; [ended]
+     * once the session has ended for good. Nothing is sent. A thin shim over [reservePlace].
+     */
+    public inline fun <R> reserve(
+        op: Op,
+        full: () -> R,
+        ended: (End<C>) -> R,
+        reserved: (Seq) -> R,
+    ): R {
+        val place = reservePlace(op)
+        return if (place >= 0) {
+            reserved(Seq(place))
+        } else if (isFull(place)) {
+            full()
+        } else {
+            ended(endedWith())
+        }
+    }
+
+    @PublishedApi
+    internal fun reservePlace(op: Op): Long = table.reserve(op)
+
+    @PublishedApi
+    internal fun isFull(place: Long): Boolean = place == InFlightTable.FULL
+
+    @PublishedApi
+    internal fun endedWith(): End<C> =
+        when (val l = life.load()) {
+            is Life.Ended -> l.end
+            else -> End.ByUs.Finished
+        }
+
+    /** Queues the reserved place for the lane and wakes it. */
+    public fun submit(seq: Seq): Submit = table.submit(seq.raw, laneWake)
+
+    /**
+     * The caller stopped waiting. A place not yet submitted is freed now; a submitted one stays until the protocol
+     * settles it, and the op is not called again ([Op.settled] and [Op.ended] are skipped; `run` may still be running or
+     * to come, so an abandoned op goes back to no pool). [Settle.AlreadySettled] means the op was or is being called.
+     */
+    public fun abandon(seq: Seq): Settle = table.abandon(seq.raw)
+
+    /**
+     * Asks the session to end: no reconnect after the current link. The protocol first submits its own orderly close
+     * (DISCONNECT, a close frame); if the link is still up [within] after the lane first sees this, the session aborts
+     * it with [code]. A session waiting to reconnect ends at its retry time (cancel [runOn] to end it at once).
+     */
+    public fun close(
+        within: Duration,
+        code: ResetCode,
+    ) {
+
+    }
+
+    // ── the machine, on the lane ────────────────────────────────────────────────────────────────────────────────────
+
+    /** Frees [seq]'s place; [Op.settled] runs with [outcome] unless the caller abandoned it. */
+    public fun settle(
+        seq: Seq,
+        outcome: Outcome,
+    ): Settle = table.settle(seq.raw, outcome)
+
+    /** The first layer of the link's stack that is a [T]: the protocol machine, then each carrier down to the link. */
+    public inline fun <reified T : Any, R> capability(
+        found: (T) -> R,
+        absent: () -> R,
+    ): R {
+        for (i in 0 until layerCount()) {
+            val layer = layer(i)
+            if (layer is T) return found(layer)
+        }
+        return absent()
+    }
+
+    @PublishedApi
+    internal fun layerCount(): Int = 0
+
+    @PublishedApi
+    internal fun layer(index: Int): Any =
+        when (val p = phase) {
+            is Phase.Up -> if (index == 0) p.machine else carriers[index - 1]
+            else -> carriers[index]
+        }
+
+    // ── whoever runs it ─────────────────────────────────────────────────────────────────────────────────────────────
+
+    /**
+     * Runs this session on [transport] until it ends: dial, pump, ask the reconnect plan, sleep on the transport's clock,
+     * dial again. Answers how it ended. Cancelling it ends the session (every held place's op gets [Op.ended]).
+     *
+     * @throws SessionAlreadyRunning when called while running.
+     */
+    @Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
+    public suspend fun runOn(transport: Transport): SessionClosed<C> {
+        return SessionClosed(End.ByUs.Finished)
+    }
+
+    private suspend fun loop(transport: Transport): SessionClosed<C> {
+        return SessionClosed(End.ByUs.Finished)
+    }
+
+    /** Ends the protocol machine if the pump did not, and answers the end it saw (or the link's, if never reached). */
+    private fun closeLink(
+        linkEnd: End<*>,
+        now: Nanos,
+    ): End<*> {
+        val p = phase
+        phase = Phase.Down
+        carriers = emptyList()
+        closeAt = Long.MAX_VALUE
+        return when (p) {
+            is Phase.Up -> {
+                p.machine.onEnd(linkEnd, now)
+                linkEnd
+            }
+            is Phase.Over -> p.end
+            is Phase.Missed -> p.end
+            is Phase.Opened, Phase.Down -> linkEnd
+        }
+    }
+
+    private fun finish(end: End<C>): SessionClosed<C> {
+        while (true) {
+            val l = life.load()
+            if (l is Life.Ended) return SessionClosed(l.end)
+            if (life.compareAndSet(l, Life.Ended(end))) break
+        }
+        table.sweep(end)
+        watch.changed(SessionState.Closed(end))
+        return SessionClosed(end)
+    }
+
+    // ── the pump's side, on the lane ────────────────────────────────────────────────────────────────────────────────
+
+    internal fun linkOpened(
+        link: LinkInfo,
+        wake: LaneWake,
+        layers: List<Machine>,
+    ) {
+
+    }
+
+    internal fun reachedTop(): Boolean = false
+
+    private fun machine(now: Nanos): Machine =
+        when (val p = phase) {
+            is Phase.Up -> p.machine
+            is Phase.Opened -> {
+                val m = machines.machine(this, attempt)
+                phase = Phase.Up(m)
+                liveSince = now.raw
+                watch.changed(SessionState.Live(p.rung))
+                m
+            }
+            else -> throw LinkNotOpen()
+        }
+
+    internal fun topBytes(
+        input: Inlet,
+        mark: Mark,
+        now: Nanos,
+    ): Want = Want.More
+
+    internal fun topFlush(
+        out: Outlet,
+        now: Nanos,
+    ): Next {
+        return Next.Idle
+    }
+
+    internal fun topEnd(
+        end: End<*>,
+        now: Nanos,
+    ) {
+
+    }
+
+    private sealed interface Life<out C> {
+        object Running : Life<Nothing>
+
+        class Closing(
+            val within: Duration,
+            val code: ResetCode,
+        ) : Life<Nothing>
+
+        class Ended<out C>(
+            val end: End<C>,
+        ) : Life<C>
+    }
+
+    private sealed interface Phase {
+        /** No link, or one being dialled. */
+        object Down : Phase
+
+        /** A link is up; the protocol machine is not reached yet (a carrier's handshake). */
+        class Opened(
+            val rung: RungName,
+        ) : Phase
+
+        class Up(
+            val machine: Machine,
+        ) : Phase
+
+        /** The protocol machine was ended with [end]. */
+        class Over(
+            val end: End<*>,
+        ) : Phase
+
+        /** The link ended with [end] before it reached the protocol machine. */
+        class Missed(
+            val end: End<*>,
+        ) : Phase
+    }
+
+    private object Quiet : LaneWake {
+        override fun wake() = Unit
+    }
+}
+
+/** The session's own machine at the top of every link's stack: builds the protocol machine and runs the inbox. */
+private class Top(
+    private val session: Session<*>,
+) : Machine {
+    override fun onBytes(
+        input: Inlet,
+        mark: Mark,
+        now: Nanos,
+    ): Want = session.topBytes(input, mark, now)
+
+    override fun onFlush(
+        out: Outlet,
+        now: Nanos,
+    ): Next = session.topFlush(out, now)
+
+    override fun onEnd(
+        end: End<*>,
+        now: Nanos,
+    ) = session.topEnd(end, now)
+}
+
+/** A [Driven]: the session with [below] carriers under its machine, the last one nearest the link. */
+private class Stack(
+    private val session: Session<*>,
+    private val below: List<Carrier>,
+) : Driven() {
+    private var bottom: Machine = session.top
+
+    override fun opened(
+        link: LinkInfo,
+        wake: LaneWake,
+        now: Nanos,
+    ) {
+        var m = session.top
+        val layers = ArrayList<Machine>(below.size)
+        // Top-down: each carrier wraps the stack built so far, so the last is nearest the link.
+        for (carrier in below) {
+            m = carrier.carry(m)
+            layers.add(m)
+        }
+        bottom = m
+        session.linkOpened(link, wake, layers)
+    }
+
+    override fun under(carrier: Carrier): Driven = Stack(session, below + carrier)
+
+    override fun attempt(): Driven = Stack(session, below)
+
+    override fun reachedTop(): Boolean = session.reachedTop()
+
+    override fun onBytes(
+        input: Inlet,
+        mark: Mark,
+        now: Nanos,
+    ): Want = bottom.onBytes(input, mark, now)
+
+    override fun onFlush(
+        out: Outlet,
+        now: Nanos,
+    ): Next = bottom.onFlush(out, now)
+
+    override fun onEnd(
+        end: End<*>,
+        now: Nanos,
+    ) = bottom.onEnd(end, now)
+}

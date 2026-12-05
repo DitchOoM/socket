@@ -1,3 +1,17 @@
+public final class com/ditchoom/sansio/BudgetOutOfRange : java/lang/IllegalArgumentException {
+	public synthetic fun <init> (IJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getDials ()I
+	public final fun getPer-UwyO8pc ()J
+}
+
+public final class com/ditchoom/sansio/BudgetSpent : com/ditchoom/sansio/EndDetail {
+	public synthetic fun <init> (Lcom/ditchoom/sansio/End;IJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getDials ()I
+	public final fun getLast ()Lcom/ditchoom/sansio/End;
+	public final fun getPer-UwyO8pc ()J
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/sansio/ByteCountOutOfRange : java/lang/IllegalArgumentException {
 	public fun <init> (I)V
 	public final fun getBytes ()I
@@ -198,6 +212,17 @@ public final class com/ditchoom/sansio/FailureKind$Companion {
 	public final fun getViolation-pDjNLQc ()I
 }
 
+public final class com/ditchoom/sansio/Fallback : com/ditchoom/sansio/Transport {
+	public static final field Companion Lcom/ditchoom/sansio/Fallback$Companion;
+	public fun getClock ()Lcom/ditchoom/sansio/Clock;
+	public fun run (Lcom/ditchoom/sansio/Driven;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/Fallback$Companion {
+	public final fun of (Lcom/ditchoom/sansio/Transport;[Lcom/ditchoom/sansio/Transport;)Lcom/ditchoom/sansio/Fallback;
+}
+
 public final class com/ditchoom/sansio/FieldIndexOutOfRange : java/lang/IndexOutOfBoundsException {
 	public fun <init> (II)V
 	public final fun getIndex ()I
@@ -351,17 +376,28 @@ public final class com/ditchoom/sansio/LinkAttempt$First : com/ditchoom/sansio/L
 
 public final class com/ditchoom/sansio/LinkInfo {
 	public static final field Companion Lcom/ditchoom/sansio/LinkInfo$Companion;
+	public final fun getRung-cap_Ctk ()Ljava/lang/String;
 	public fun toString ()Ljava/lang/String;
+	public final fun withRung-X-HdxpA (Ljava/lang/String;)Lcom/ditchoom/sansio/LinkInfo;
 }
 
 public final class com/ditchoom/sansio/LinkInfo$Companion {
 	public final fun getByteStream ()Lcom/ditchoom/sansio/LinkInfo;
 }
 
+public final class com/ditchoom/sansio/LinkNotOpen : java/lang/IllegalStateException {
+	public fun <init> ()V
+}
+
 public abstract interface class com/ditchoom/sansio/Machine {
 	public abstract fun onBytes-130YBSw (Lcom/ditchoom/sansio/Inlet;IJ)J
 	public abstract fun onEnd-K7UplKY (Lcom/ditchoom/sansio/End;J)V
 	public abstract fun onFlush-Qtm7MI8 (Lcom/ditchoom/sansio/Outlet;J)J
+}
+
+public abstract interface class com/ditchoom/sansio/MachineFactory {
+	public abstract fun machine (Lcom/ditchoom/sansio/Session;Lcom/ditchoom/sansio/LinkAttempt;)Lcom/ditchoom/sansio/Machine;
+	public abstract fun verdict (Lcom/ditchoom/sansio/End;)Lcom/ditchoom/sansio/End;
 }
 
 public final class com/ditchoom/sansio/Mark {
@@ -382,6 +418,12 @@ public final class com/ditchoom/sansio/Mark$Companion {
 	public final fun getEndOfMessage-FOJk3DU ()I
 	public final fun getFinished-FOJk3DU ()I
 	public final fun getNone-FOJk3DU ()I
+}
+
+public final class com/ditchoom/sansio/MixedClocks : java/lang/IllegalArgumentException {
+	public fun <init> (Lcom/ditchoom/sansio/Clock;Lcom/ditchoom/sansio/Clock;)V
+	public final fun getFirst ()Lcom/ditchoom/sansio/Clock;
+	public final fun getOther ()Lcom/ditchoom/sansio/Clock;
 }
 
 public final class com/ditchoom/sansio/Nanos {
@@ -433,6 +475,7 @@ public abstract interface class com/ditchoom/sansio/NotNow : com/ditchoom/sansio
 
 public abstract class com/ditchoom/sansio/Op {
 	public fun <init> ()V
+	public abstract fun ended (Lcom/ditchoom/sansio/End;)V
 	public abstract fun run-H1eA7l0 (J)V
 	public abstract fun settled-xN6yaKs (J)V
 }
@@ -523,6 +566,11 @@ public final class com/ditchoom/sansio/PeerReason$Text : com/ditchoom/sansio/Pee
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/sansio/PlaceNotRun : java/lang/IllegalStateException {
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getSeq-0BWygUw ()J
+}
+
 public abstract interface class com/ditchoom/sansio/Probe {
 	public abstract fun probe-H1eA7l0 (J)V
 }
@@ -544,6 +592,23 @@ public final class com/ditchoom/sansio/Put {
 public final class com/ditchoom/sansio/Put$Companion {
 	public final fun getFull-BKN86N8 ()I
 	public final fun getTaken-BKN86N8 ()I
+}
+
+public final class com/ditchoom/sansio/Reconnect {
+	public static final field Companion Lcom/ditchoom/sansio/Reconnect$Companion;
+	public final fun getDials ()I
+	public final fun getPer-UwyO8pc ()J
+	public final fun getStableAfter-UwyO8pc ()J
+	public fun toString ()Ljava/lang/String;
+	public final fun withBudget-HG0u8IE (IJ)Lcom/ditchoom/sansio/Reconnect;
+	public final fun withStableAfter-LRDsOJo (J)Lcom/ditchoom/sansio/Reconnect;
+}
+
+public final class com/ditchoom/sansio/Reconnect$Companion {
+	public final fun getDefault ()Lcom/ditchoom/sansio/Reconnect;
+	public final fun getExponential ()Lcom/ditchoom/sansio/ReconnectDecide;
+	public final fun getNever ()Lcom/ditchoom/sansio/Reconnect;
+	public final fun with (Lcom/ditchoom/sansio/ReconnectDecide;)Lcom/ditchoom/sansio/Reconnect;
 }
 
 public abstract interface class com/ditchoom/sansio/ReconnectDecide {
@@ -596,6 +661,25 @@ public final class com/ditchoom/sansio/ResetCodeOutOfRange : java/lang/IllegalAr
 	public final fun getCode ()J
 }
 
+public final class com/ditchoom/sansio/RungName {
+	public static final field Companion Lcom/ditchoom/sansio/RungName$Companion;
+	public static final synthetic fun box-impl (Ljava/lang/String;)Lcom/ditchoom/sansio/RungName;
+	public static fun constructor-impl (Ljava/lang/String;)Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (Ljava/lang/String;Ljava/lang/Object;)Z
+	public static final fun equals-impl0 (Ljava/lang/String;Ljava/lang/String;)Z
+	public final fun getText ()Ljava/lang/String;
+	public fun hashCode ()I
+	public static fun hashCode-impl (Ljava/lang/String;)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (Ljava/lang/String;)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/RungName$Companion {
+	public final fun getSingle-cap_Ctk ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/sansio/Seq {
 	public static final synthetic fun box-impl (J)Lcom/ditchoom/sansio/Seq;
 	public static fun constructor-impl (J)J
@@ -610,10 +694,81 @@ public final class com/ditchoom/sansio/Seq {
 	public final synthetic fun unbox-impl ()J
 }
 
+public final class com/ditchoom/sansio/Session {
+	public fun <init> (Lcom/ditchoom/sansio/MachineFactory;Lcom/ditchoom/sansio/Limits;Lcom/ditchoom/sansio/Reconnect;)V
+	public fun <init> (Lcom/ditchoom/sansio/MachineFactory;Lcom/ditchoom/sansio/Limits;Lcom/ditchoom/sansio/Reconnect;Lcom/ditchoom/sansio/SessionWatch;)V
+	public final fun abandon-ZAfn7t0 (J)I
+	public final fun close-BtnvVHY (JJ)V
+	public final fun endedWith ()Lcom/ditchoom/sansio/End;
+	public final fun getDriven ()Lcom/ditchoom/sansio/Driven;
+	public final fun getLaneWake ()Lcom/ditchoom/sansio/LaneWake;
+	public final fun getLimits ()Lcom/ditchoom/sansio/Limits;
+	public final fun isFull (J)Z
+	public final fun layer (I)Ljava/lang/Object;
+	public final fun layerCount ()I
+	public final fun reserve (Lcom/ditchoom/sansio/Op;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
+	public final fun reservePlace (Lcom/ditchoom/sansio/Op;)J
+	public final fun runOn (Lcom/ditchoom/sansio/Transport;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun settle-ZMrGEQM (JJ)I
+	public final fun submit-eaLv0VM (J)I
+}
+
+public final class com/ditchoom/sansio/SessionAlreadyRunning : java/lang/IllegalStateException {
+	public fun <init> ()V
+}
+
 public final class com/ditchoom/sansio/SessionClosed {
 	public fun <init> (Lcom/ditchoom/sansio/End;)V
 	public final fun getLast ()Lcom/ditchoom/sansio/End;
 	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/sansio/SessionState {
+}
+
+public final class com/ditchoom/sansio/SessionState$Closed : com/ditchoom/sansio/SessionState {
+	public fun <init> (Lcom/ditchoom/sansio/End;)V
+	public final fun getLast ()Lcom/ditchoom/sansio/End;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/SessionState$Closing : com/ditchoom/sansio/SessionState {
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getWithin-UwyO8pc ()J
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/SessionState$Connecting : com/ditchoom/sansio/SessionState {
+	public fun <init> (I)V
+	public final fun getAttempt ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/SessionState$Idle : com/ditchoom/sansio/SessionState {
+	public static final field INSTANCE Lcom/ditchoom/sansio/SessionState$Idle;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/SessionState$Live : com/ditchoom/sansio/SessionState {
+	public synthetic fun <init> (Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getRung-cap_Ctk ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/SessionState$Waiting : com/ditchoom/sansio/SessionState {
+	public synthetic fun <init> (JLcom/ditchoom/sansio/End;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getLast ()Lcom/ditchoom/sansio/End;
+	public final fun getRetryIn-UwyO8pc ()J
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/sansio/SessionWatch {
+	public static final field Companion Lcom/ditchoom/sansio/SessionWatch$Companion;
+	public abstract fun changed (Lcom/ditchoom/sansio/SessionState;)V
+}
+
+public final class com/ditchoom/sansio/SessionWatch$Companion {
+	public final fun getNone ()Lcom/ditchoom/sansio/SessionWatch;
 }
 
 public final class com/ditchoom/sansio/Settle {
@@ -655,6 +810,25 @@ public final class com/ditchoom/sansio/Settlement$Companion {
 	public final fun getAbandoned-IktfpuA ()I
 	public final fun getDone-IktfpuA ()I
 	public final fun getPending-IktfpuA ()I
+}
+
+public final class com/ditchoom/sansio/Submit {
+	public static final field Companion Lcom/ditchoom/sansio/Submit$Companion;
+	public static final synthetic fun box-impl (I)Lcom/ditchoom/sansio/Submit;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (ILjava/lang/Object;)Z
+	public static final fun equals-impl0 (II)Z
+	public final fun getRaw ()I
+	public fun hashCode ()I
+	public static fun hashCode-impl (I)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (I)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()I
+}
+
+public final class com/ditchoom/sansio/Submit$Companion {
+	public final fun getGone-ecC5bCs ()I
+	public final fun getQueued-ecC5bCs ()I
 }
 
 public abstract interface class com/ditchoom/sansio/Transport {

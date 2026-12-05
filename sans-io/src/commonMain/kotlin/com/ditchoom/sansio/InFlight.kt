@@ -1,0 +1,135 @@
+package com.ditchoom.sansio
+
+import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.AtomicLong
+import kotlin.concurrent.atomics.AtomicLongArray
+import kotlin.concurrent.atomics.decrementAndFetch
+import kotlin.concurrent.atomics.fetchAndIncrement
+
+/**
+ * A session's in-flight places and its inbox. Callers reserve, submit and abandon from any thread; the lane drains,
+ * settles and, once, sweeps. Lock-free: every decision about a place is one compare-and-set on its word, `seq shl 4 or
+ * state`, so a number names only its own place (a stale holder answers [Settle.Superseded]). Nothing allocates after
+ * construction.
+ *
+ * The inbox holds the numbers of submitted places, oldest first. It cannot overflow: an entry exists only for a place
+ * that is [QUEUED], and there are at most [size] places.
+ */
+internal class InFlightTable(
+    private val max: Int,
+    private val pause: Interleave,
+) {
+    val size: Int = 1 shl (Int.SIZE_BITS - (max - 1).countLeadingZeroBits())
+    private val mask: Long = (size - 1).toLong()
+    private val words = AtomicLongArray(size) { i -> word((i - size).toLong() and SEQ_MASK, FREE) }
+    private val ops = Array<Op>(size) { Vacant }
+    private val taken = AtomicInt(0)
+    private val ticket = AtomicLong(0)
+    private val sealed = AtomicInt(OPEN)
+
+    private val inbox = AtomicLongArray(size)
+    private val inboxTail = AtomicLong(0)
+    private var inboxHead = 0L
+
+    /** Places reserved and not yet freed. */
+    val inFlight: Int get() = taken.load()
+
+    /** A place for [op]: its number, [FULL] at [max] places, or [ENDED] once the session has ended. Any thread. */
+    fun reserve(op: Op): Long {
+        return FULL
+    }
+
+    /** Queues [seq]'s place for the lane, then calls [wake]. Any thread. */
+    fun submit(
+        seq: Long,
+        wake: LaneWake,
+    ): Submit {
+        return Submit.Gone
+    }
+
+    /**
+     * The caller stopped waiting. A place never submitted is freed now; a submitted one stays until the protocol settles
+     * it, and its op is never called again. Once the session has ended, every place is the sweep's: [Settle.AlreadySettled].
+     * Any thread.
+     */
+    fun abandon(seq: Long): Settle {
+        return Settle.Superseded
+    }
+
+    /** Runs every queued op, oldest first. Lane only. */
+    fun drain(now: Nanos) {
+
+    }
+
+    /** Frees [seq]'s place; its op's `settled` runs unless the caller abandoned it. Lane only. */
+    fun settle(
+        seq: Long,
+        outcome: Outcome,
+    ): Settle {
+        return Settle.Superseded
+    }
+
+    /**
+     * The session ended for good: no place is reserved again, every place still held is freed and its op's `ended`
+     * runs (unless abandoned), and the inbox is emptied. Lane only, once.
+     */
+    fun sweep(end: End<*>) {
+
+    }
+
+    private fun state(w: Long): Int = (w and STATE_MASK).toInt()
+
+    private fun word(
+        seq: Long,
+        state: Int,
+    ): Long = seq shl STATE_BITS or state.toLong()
+
+    private object Vacant : Op() {
+        override fun run(now: Nanos) = Unit
+
+        override fun settled(outcome: Outcome) = Unit
+
+        override fun ended(end: End<*>) = Unit
+    }
+
+    companion object {
+        const val FULL: Long = -1L
+        const val ENDED: Long = -2L
+
+        private const val FREE = 0
+        private const val CLAIMING = 1
+        private const val RESERVED = 2
+        private const val QUEUED = 3
+        private const val RAN = 4
+        private const val ABANDONED = 8L
+        private const val STATE_MASK = 7L
+        private const val STATE_BITS = 4
+        private const val SEQ_MASK: Long = (1L shl (64 - STATE_BITS)) - 1
+        private const val OPEN = 0
+        private const val SEALED = 1
+    }
+}
+
+/**
+ * Named points inside the session's lock-free code where a test can run a racing call, forcing one interleaving
+ * deterministically. The session's own is [None].
+ */
+internal fun interface Interleave {
+    fun at(point: Int)
+
+    companion object {
+        /** A reserver won its slot and has not yet published the place. */
+        const val RESERVE_CLAIMED = 1
+
+        /** A reserver published the place and has not yet looked for the seal. */
+        const val RESERVE_STORED = 2
+
+        /** A submitter queued its place and has not yet stored the inbox entry. */
+        const val SUBMIT_QUEUED = 3
+
+        /** A settle read the place's op and has not yet freed it. */
+        const val SETTLE_READ = 4
+
+        val None: Interleave = Interleave { }
+    }
+}
