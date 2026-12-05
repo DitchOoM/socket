@@ -137,6 +137,72 @@ class LossEvidenceTests {
     }
 
     @Test
+    fun windowsNetstatTablesAreNamedByTheirHeader() {
+        val udp =
+            "\r\nUDP Statistics for IPv4\r\n\r\n  Datagrams Received    = 3014\r\n  No Ports              = 1288\r\n" +
+                "  Receive Errors        = 7\r\n  Datagrams Sent        = 2847\r\n"
+        val udp6 = "\r\nUDP Statistics for IPv6\r\n\r\n  Datagrams Received    = 12\r\n  Receive Errors        = 0\r\n"
+        assertEquals(
+            mapOf(
+                "UDP IPv4: Datagrams Received" to 3014L,
+                "UDP IPv4: No Ports" to 1288L,
+                "UDP IPv4: Receive Errors" to 7L,
+                "UDP IPv4: Datagrams Sent" to 2847L,
+            ),
+            windowsNetstatCounters(udp),
+        )
+        assertEquals(mapOf("UDP IPv6: Datagrams Received" to 12L, "UDP IPv6: Receive Errors" to 0L), windowsNetstatCounters(udp6))
+    }
+
+    @Test
+    fun eachHostReadsItsOwnSource() {
+        assertIs<CounterSource.WindowsNetstat>(counterSource("Windows Server 2025", { false }, { false }))
+        assertIs<CounterSource.PosixNetstat>(counterSource("Mac OS X", { false }, { it == "/usr/sbin/netstat" }))
+        assertIs<CounterSource.Proc>(counterSource("Linux", { it == "/proc/net/snmp" }, { true }))
+        assertIs<CounterSource.None>(counterSource("FreeBSD", { false }, { false }))
+    }
+
+    /** A process the JVM starts holds every JDK socket until it runs its program; a read must start none. */
+    @Test
+    fun aJdkSocketClosedWhileTheCountersAreReadFreesItsPortAtOnce() {
+        KernelBaseline.ask()
+        assertIs<Baseline.Taken>(KernelBaseline.awaitTaken(10.seconds), "the first read, which starts what reads need")
+        val refused = ArrayList<Int>()
+        repeat(ROUNDS) {
+            val read = Thread { readKernelCounters() }.apply { start() }
+            val port =
+                DatagramChannel.open().use { channel ->
+                    channel.bind(InetSocketAddress("127.0.0.1", 0))
+                    Thread.sleep(2)
+                    (channel.localAddress as InetSocketAddress).port
+                }
+            try {
+                DatagramChannel.open().use { it.bind(InetSocketAddress("127.0.0.1", port)) }
+            } catch (held: java.net.BindException) {
+                refused += port
+            }
+            read.join()
+        }
+        assertEquals(emptyList(), refused, "ports still held after their only socket closed, while the counters were read")
+    }
+
+    @Test
+    fun aStartThatCouldNotBeReadSaysWhy() {
+        val unread = KernelCounters.Unread(Unreadable.NoSource(listOf("/proc/net/snmp", "/usr/sbin/netstat")))
+        val file =
+            kernelCountersFile(
+                Baseline.Taken(
+                    kotlin.time.TimeSource.Monotonic
+                        .markNow(),
+                    unread,
+                ),
+                unread,
+                "context",
+            )
+        assertTrue("start: unread, none of /proc/net/snmp, /usr/sbin/netstat is here" in file, file)
+    }
+
+    @Test
     fun theFileSaysWhyThereIsNoDeltaWhenTheStartWasNotRead() {
         val end =
             KernelCounters.Read(
@@ -207,6 +273,8 @@ class LossEvidenceTests {
     }
 
     private companion object {
+        const val ROUNDS = 100
+
         const val RUNNING = "test-loop-running"
         const val STOPPED = "test-loop-stopped"
         const val SMALL_BUFFER = 4096
