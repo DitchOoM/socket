@@ -6,16 +6,10 @@ import com.ditchoom.buffer.flow.BytesWritten
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.flow.WritePolicy
-import com.ditchoom.buffer.unwrapFully
-import kotlinx.coroutines.CompletableDeferred
+import com.ditchoom.socket.io.PackingWriter
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ClosedReceiveChannelException
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import org.khronos.webgl.Int8Array
-import org.khronos.webgl.Uint8Array
-import org.khronos.webgl.set
-import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
 
 /**
@@ -100,7 +94,6 @@ open class NodeSocket(
     internal var netSocket: Socket? = null
     internal val incomingMessageChannel = Channel<SocketDataRead<ReadBuffer>>(Channel.UNLIMITED)
     internal var hadTransmissionError = false
-    private val writeMutex = Mutex()
 
     override val readPolicy: ReadPolicy get() = config.readPolicy
     override val writePolicy: WritePolicy get() = config.writePolicy
@@ -150,6 +143,27 @@ open class NodeSocket(
         return message.result
     }
 
+    /**
+     * Every write on this socket: one goes out at once when the socket is free, and writes that arrive while one is
+     * in flight leave together, corked and flushed as one `writev` (opportunistic packing). Built on the first write.
+     */
+    private var packer: PackingWriter? = null
+    private var packedSocket: Socket? = null
+
+    private fun packerFor(socket: Socket): PackingWriter {
+        packer?.takeIf { packedSocket === socket }?.let { return it }
+        val sink =
+            NodeGatherSink(socket) {
+                cleanSocket(socket)
+                if (netSocket === socket) netSocket = null
+            }
+        return PackingWriter(sink) { cont, result -> cont.resumeWith(result) }.also {
+            sink.writer = it
+            packer = it
+            packedSocket = socket
+        }
+    }
+
     override suspend fun write(
         buffer: ReadBuffer,
         deadline: Duration,
@@ -158,43 +172,16 @@ open class NodeSocket(
         if (socket == null || !isOpen) {
             throw SocketClosedException.General("Socket is closed. transmissionError=$hadTransmissionError")
         }
-        val bytesToWrite = buffer.remaining()
-        // unwrapFully traverses any BufferWrapper chain (PooledBuffer,
-        // TrackedSlice, LeakTrackingBuffer, …) so we reach the concrete
-        // JsBuffer regardless of how many decorators sit on top.
-        val unwrapped = buffer.unwrapFully()
-        val dataToWrite =
-            if (unwrapped is JsBuffer) {
-                val array = unwrapped.buffer
-                Uint8Array(array.buffer, array.byteOffset + unwrapped.position(), bytesToWrite)
-            } else {
-                // Non-JsBuffer ReadBuffer (e.g. a sliced/composite ReadBuffer) — at the
-                // Node.js socket.write boundary a materialise-into-Uint8Array is
-                // unavoidable. The bytes are read by index, so the source is never
-                // moved while they are staged; its position advances once, below.
-                val start = buffer.position()
-                Uint8Array(bytesToWrite).also { staged ->
-                    for (i in 0 until bytesToWrite) staged[i] = buffer[start + i]
-                }
-            }
-        // Back-pressure (RFC_WRITE_TIMEOUT_CONTRACT §1): Node's socket.write queues into an unbounded
-        // JS-side buffer and returns immediately, so a naive write acknowledges bytes it only *queued*.
-        // Await the write's flush callback instead — it fires when the chunk is actually handed to the
-        // OS, which a peer that isn't draining delays — so the writer suspends on back-pressure rather
-        // than letting bytes pile up. The default WritePolicy.UntilClosed passes an infinite deadline and
-        // simply suspends; an opt-in Bounded(d) bounds the wait.
-        val flushed = CompletableDeferred<Unit>()
-        writeMutex.withLock { socket.write(dataToWrite) { flushed.complete(Unit) } }
-        buffer.position(buffer.position() + bytesToWrite)
-        try {
+        val packer = packerFor(socket)
+        // Back-pressure (RFC_WRITE_TIMEOUT_CONTRACT §1): a write returns once Node flushed its bytes to the OS, which
+        // a peer that isn't draining delays, so the writer suspends on back-pressure rather than letting bytes pile
+        // up in Node's unbounded queue. An opt-in Bounded(d) write that blows its deadline is DESTRUCTIVE (§4).
+        val written =
             if (deadline.isInfinite()) {
-                flushed.await()
+                packer.write(buffer)
             } else {
-                // Bounded write-timeout is DESTRUCTIVE (§4): the send buffer is wedged. Tear the socket
-                // down and null it so isOpen is deterministically false, then surface the uniform typed
-                // timeout. A caller's enclosing timeout is an outer cancel, handled below.
-                when (withinDeadline(deadline) { flushed.await() }) {
-                    is WithinDeadline.Completed -> Unit
+                when (val waited = withinDeadline(deadline) { packer.write(buffer) }) {
+                    is WithinDeadline.Completed -> waited.value
                     WithinDeadline.Expired -> {
                         cleanSocket(socket)
                         netSocket = null
@@ -202,21 +189,9 @@ open class NodeSocket(
                     }
                 }
             }
-        } catch (e: CancellationException) {
-            // An outer cancel (not the deadline above) while the chunk is still queued: Node holds a
-            // view of the caller's own ArrayBuffer, not a copy, and the caller owns the buffer again
-            // the moment this throws. Left alone, Node flushes the queued tail later from memory the
-            // caller has since reused, and the peer receives the new bytes inside the old message.
-            // Destroying the socket drops the queue before this returns, exactly as the bounded
-            // timeout does and as every JVM cancelled write does (closeOnCancel). A flush that already
-            // completed has nothing queued, so a cancel racing that completion leaves the socket alone.
-            if (!flushed.isCompleted) {
-                cleanSocket(socket)
-                netSocket = null
-            }
-            throw e
-        }
-        return BytesWritten(bytesToWrite)
+        // Moved by the caller that owns the buffer again, only once Node flushed its bytes.
+        buffer.position(buffer.position() + written)
+        return BytesWritten(written)
     }
 
     /**
@@ -241,6 +216,7 @@ open class NodeSocket(
     override suspend fun close() {
         val socket = netSocket ?: return
         cleanSocket(socket)
+        packer?.close(SocketClosedException.General("Socket is closed"))
     }
 }
 

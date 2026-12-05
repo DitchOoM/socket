@@ -8,6 +8,7 @@ import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.managedMemoryAccess
 import com.ditchoom.buffer.nativeMemoryAccess
+import com.ditchoom.socket.io.PackingWriter
 import com.ditchoom.socket.linux.*
 import kotlinx.cinterop.*
 import kotlin.coroutines.cancellation.CancellationException
@@ -165,66 +166,39 @@ open class LinuxSocketWrapper : ClientSocket {
     override suspend fun write(
         buffer: ReadBuffer,
         deadline: Duration,
-    ): BytesWritten = descriptor.withOpen { fd -> writeOpen(fd, buffer, deadline) }
+    ): BytesWritten = writePacked(buffer, deadline)
 
-    private suspend fun writeOpen(
-        fd: Int,
+    /**
+     * Plain writes on this socket: one goes out at once when the socket is free, and writes that arrive while one is
+     * in flight leave together in one gathering `sendmsg` (opportunistic packing). Every byte of [buffer] is written.
+     */
+    private val packer: Lazy<PackingWriter> =
+        lazy(LazyThreadSafetyMode.PUBLICATION) {
+            val sink = IoUringGatherSink(descriptor, ::closeInternal)
+            PackingWriter(sink) { cont, result -> cont.resumeWith(result) }.also { sink.writer = it }
+        }
+
+    private suspend fun writePacked(
         buffer: ReadBuffer,
         deadline: Duration,
     ): BytesWritten {
-        val remaining = buffer.remaining()
-        if (remaining == 0) return BytesWritten(0)
-
-        // Zero-copy path: check if buffer has native memory access
-        val nativeAccess = buffer.nativeMemoryAccess
-        if (nativeAccess != null) {
-            val ptr =
-                (nativeAccess.nativeAddress + buffer.position())
-                    .toCPointer<ByteVar>()!!
-            val bytesSent = writeWithIoUring(fd, ptr, remaining, deadline)
-            return when {
-                bytesSent >= 0 -> {
-                    buffer.position(buffer.position() + bytesSent)
-                    BytesWritten(bytesSent)
-                }
-                else -> handleWriteError(-bytesSent)
-            }
-        }
-
-        // Zero-copy path: check if buffer has managed array access
-        val managedAccess = buffer.managedMemoryAccess
-        if (managedAccess != null) {
-            val array = managedAccess.backingArray
-            val offset = managedAccess.arrayOffset + buffer.position()
-            return array.usePinned { pinned ->
-                val bytesSent = writeWithIoUring(fd, pinned.addressOf(offset), remaining, deadline)
-                when {
-                    bytesSent >= 0 -> {
-                        buffer.position(buffer.position() + bytesSent)
-                        BytesWritten(bytesSent)
+        if (!descriptor.isOpen) throw SocketClosedException.General("Socket is closed")
+        val written =
+            if (deadline.isInfinite()) {
+                packer.value.write(buffer)
+            } else {
+                // An opt-in Bounded(d) write that blows its deadline is DESTRUCTIVE (RFC_WRITE_TIMEOUT_CONTRACT §4).
+                when (val waited = withinDeadline(deadline) { packer.value.write(buffer) }) {
+                    is WithinDeadline.Completed -> waited.value
+                    WithinDeadline.Expired -> {
+                        closeInternal()
+                        throw SocketTimeoutException(TimeoutContext.Write(deadline))
                     }
-                    else -> handleWriteError(-bytesSent)
                 }
             }
-        }
-
-        throw SocketIOException("Buffer has no accessible memory for io_uring write")
-    }
-
-    private suspend fun writeWithIoUring(
-        fd: Int,
-        ptr: CPointer<ByteVar>,
-        size: Int,
-        timeout: Duration,
-    ): Int =
-        descriptor.submit(fd, SocketDescriptor.Lane.Write, timeout) { sqe, open ->
-            io_uring_prep_send(sqe, open, ptr, size.convert(), 0)
-        }
-
-    private fun handleWriteError(errorCode: Int): Nothing {
-        val ex = mapErrnoToException(errorCode, "send")
-        if (ex is SocketClosedException) closeInternal()
-        throw ex
+        // Moved by the caller that owns the buffer again, only once its bytes were sent.
+        buffer.position(buffer.position() + written)
+        return BytesWritten(written)
     }
 
     /**
@@ -249,5 +223,6 @@ open class LinuxSocketWrapper : ClientSocket {
 
     override suspend fun close() {
         closeInternal()
+        if (packer.isInitialized()) packer.value.close(SocketClosedException.General("Socket is closed"))
     }
 }

@@ -11,6 +11,7 @@ import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.managedMemoryAccess
 import com.ditchoom.buffer.nativeMemoryAccess
+import com.ditchoom.socket.io.PackingWriter
 import com.ditchoom.socket.linux.*
 import kotlinx.cinterop.*
 import kotlinx.coroutines.CompletableDeferred
@@ -487,7 +488,45 @@ class LinuxClientSocket(
     override suspend fun write(
         buffer: ReadBuffer,
         deadline: Duration,
-    ): BytesWritten = descriptor.withOpen { fd -> writeOpen(fd, buffer, deadline) }
+    ): BytesWritten =
+        if (ssl == null) {
+            writePacked(buffer, deadline)
+        } else {
+            descriptor.withOpen { fd -> writeOpen(fd, buffer, deadline) }
+        }
+
+    /**
+     * Plain writes on this socket: one goes out at once when the socket is free, and writes that arrive while one is
+     * in flight leave together in one gathering `sendmsg` (opportunistic packing). Every byte of [buffer] is written.
+     */
+    private val packer: Lazy<PackingWriter> =
+        lazy(LazyThreadSafetyMode.PUBLICATION) {
+            val sink = IoUringGatherSink(descriptor, ::closeInternal)
+            PackingWriter(sink) { cont, result -> cont.resumeWith(result) }.also { sink.writer = it }
+        }
+
+    private suspend fun writePacked(
+        buffer: ReadBuffer,
+        deadline: Duration,
+    ): BytesWritten {
+        if (!descriptor.isOpen) throw SocketClosedException.General("Socket is closed")
+        val written =
+            if (deadline.isInfinite()) {
+                packer.value.write(buffer)
+            } else {
+                // An opt-in Bounded(d) write that blows its deadline is DESTRUCTIVE (RFC_WRITE_TIMEOUT_CONTRACT §4).
+                when (val waited = withinDeadline(deadline) { packer.value.write(buffer) }) {
+                    is WithinDeadline.Completed -> waited.value
+                    WithinDeadline.Expired -> {
+                        closeInternal()
+                        throw SocketTimeoutException(TimeoutContext.Write(deadline))
+                    }
+                }
+            }
+        // Moved by the caller that owns the buffer again, only once its bytes were sent.
+        buffer.position(buffer.position() + written)
+        return BytesWritten(written)
+    }
 
     private suspend fun writeOpen(
         fd: Int,
@@ -686,6 +725,7 @@ class LinuxClientSocket(
 
     override suspend fun close() {
         closeInternal()
+        if (packer.isInitialized()) packer.value.close(SocketClosedException.General("Socket is closed"))
     }
 
     /**

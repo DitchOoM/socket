@@ -12,9 +12,9 @@ import com.ditchoom.socket.SocketTimeoutException
 import com.ditchoom.socket.TimeoutContext
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.WithinDeadline
+import com.ditchoom.socket.io.PackingWriter
 import com.ditchoom.socket.nio.ByteBufferClientSocket
 import com.ditchoom.socket.nio2.util.aRead
-import com.ditchoom.socket.nio2.util.aWrite
 import com.ditchoom.socket.nio2.util.assignedPort
 import com.ditchoom.socket.offTheAndroidMainThread
 import com.ditchoom.socket.resumeOffThisThread
@@ -51,8 +51,6 @@ abstract class AsyncBaseClientSocket(
             throw wrapJvmException(e)
         }
     }
-
-    private val writeMutex = Mutex()
 
     /**
      * The single outstanding read, if one is in flight — enforces single-flight (§3.2), and is the
@@ -270,42 +268,38 @@ abstract class AsyncBaseClientSocket(
             }
         }
 
+    /**
+     * Every write on this channel, plain or TLS records: one goes out at once when the channel is free, and writes
+     * that arrive while one is in flight leave together in one gathering write (opportunistic packing). Built on the
+     * first write, once the channel exists.
+     */
+    private val packer: Lazy<PackingWriter> =
+        lazy(LazyThreadSafetyMode.PUBLICATION) {
+            val sink = Nio2GatherSink(socket)
+            PackingWriter(sink) { cont, result -> cont.resumeOffThisThread(result) }.also { sink.writer = it }
+        }
+
     internal override suspend fun rawSocketWrite(
         buffer: BaseJvmBuffer,
         timeout: Duration,
     ): Int {
-        val byteBuffer = buffer.byteBuffer
-        var totalWritten = 0
-        try {
-            writeMutex.withLock {
-                while (byteBuffer.hasRemaining()) {
-                    val bytesWritten = socket.aWrite(byteBuffer, timeout)
-                    if (bytesWritten < 0) {
-                        throw SocketClosedException.EndOfStream("Received $bytesWritten from server indicating a socket close.")
-                    }
-                    totalWritten += bytesWritten
-                }
+        if (timeout.isInfinite()) return packer.value.write(buffer)
+        // An opt-in Bounded(d) write that blows its deadline is DESTRUCTIVE (RFC_WRITE_TIMEOUT_CONTRACT §4): a write
+        // still queued is dropped untouched, one in flight closes the channel; either way the connection's write
+        // capacity is gone, so close, then surface the uniform typed Write timeout. UntilClosed never arms one.
+        return when (val waited = withinDeadline(timeout) { packer.value.write(buffer) }) {
+            is WithinDeadline.Completed -> waited.value
+            WithinDeadline.Expired -> {
+                close()
+                throw SocketTimeoutException(TimeoutContext.Write(timeout))
             }
-        } catch (e: SocketTimeoutException) {
-            // An opt-in Bounded(d) write blew its deadline: the JDK timed write's InterruptedByTimeout
-            // has already been mapped to SocketTimeoutException by asyncIOHandler().failed(). This is
-            // DESTRUCTIVE (RFC_WRITE_TIMEOUT_CONTRACT §4): the send buffer is wedged and the connection's
-            // write capacity is gone, so auto-close, then surface the uniform typed Write timeout. An
-            // UntilClosed/infinite write uses the untimed overload and never reaches here.
-            close()
-            throw SocketTimeoutException(TimeoutContext.Write(timeout), cause = e)
-        } catch (e: IOException) {
-            // Route every platform IOException (Broken pipe, Connection reset, etc.)
-            // through the single mapper. The async failed() callback also wraps; this
-            // catches synchronous throws and passes already-wrapped SocketException through.
-            throw wrapJvmException(e)
         }
-        return totalWritten
     }
 
     override suspend fun close() {
         // Closing the channel (in super.close) is what completes the outstanding JDK read, exceptionally,
-        // so no read leaks past close.
+        // so no read leaks past close, and the gather in flight; writes still queued fail here.
         offTheAndroidMainThread { super.close() }
+        if (packer.isInitialized()) packer.value.close(SocketClosedException.General("Socket is closed."))
     }
 }
