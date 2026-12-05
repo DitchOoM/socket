@@ -13,9 +13,17 @@ on:
     types:
       - synchronize
       - opened
+  # A candidate fix without a pull request runs the whole suite on its own branch by dispatch:
+  # `gh workflow run review.yaml --ref ci/<name>`. There is no push trigger: a ci/** branch with a pull request
+  # (as #1060 had) started two runs per push, the pull request's and the push's, each of the whole suite.
+  # Nothing here publishes (merged.yaml does, and only for a pull request merged into main).
+  workflow_dispatch:
 
+# One run per ref, the newest commit winning, except on an integrate/* pull request: there every commit
+# keeps a group of its own, so a fix pushed while the previous commit's run is still going leaves that run
+# to finish. Its result is still evidence about the commit it ran on.
 concurrency:
-  group: review-${{ github.ref }}
+  group: review-${{ github.ref }}-${{ startsWith(github.head_ref, 'integrate/') && github.sha || 'newest' }}
   cancel-in-progress: true
 
 jobs:
@@ -557,6 +565,9 @@ jobs:
       apple-natives-run-id: ${{ github.run_id }}
       windows-natives-run-id: ${{ github.run_id }}
       linux-natives-run-id: ${{ github.run_id }}
+      # build-apple and build-linux run in full beside it, so the Kotlin/Native lanes take their linked test
+      # binaries instead of linking their own.
+      kn-test-binaries: this-run
       stale: fail
 
   build-windows:

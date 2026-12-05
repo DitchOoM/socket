@@ -175,7 +175,12 @@ jobs:
             *~ppa*) echo "tshark $installed from the wireshark-dev PPA" ;;
             *) echo "::error title=tshark is not the PPA's::installed $installed; the rebind cells need the PPA's dissector"; exit 1 ;;
           esac
-          git clone --depth 1 https://github.com/quic-interop/quic-interop-runner.git /tmp/runner
+          # The runner is pinned to the commit integrate/5.0-alpha03 pins (test-harness/quic-interop/peer-images.json
+          # there). Its main read the captures with tshark instead of pyshark from 2026-11-27 (quic-interop-runner
+          # #533) and dropped pyshark from requirements.txt, so an unpinned clone failed every cell here with
+          # "patch-pyshark-reap: pyshark is not installed" (run 47289548637).
+          git clone https://github.com/quic-interop/quic-interop-runner.git /tmp/runner
+          git -C /tmp/runner checkout --quiet ee53e50e1ed33b7871bf67bdb0a7de7d173dd8bb
           pip install -r /tmp/runner/requirements.txt
           # Without this the runner dies about once in ten runs on a tshark that exited normally.
           python3 "$GITHUB_WORKSPACE/.github/scripts/patch-pyshark-reap.py"

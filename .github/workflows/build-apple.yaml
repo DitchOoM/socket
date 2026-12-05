@@ -9,7 +9,10 @@ name: "Build & Test (Apple)"
 #
 # `natives` builds every Apple libquiche.a/dylib + JNI shim once and hands them to the consumers as
 # an artifact, so the ~10-20 minute cargo/BoringSSL build is paid at most once per run instead of
-# being the serial prefix of everything.
+# being the serial prefix of everything. The consumers do not `needs:` it: they start with it and
+# wait for its artifact inside apple-quiche-env (await-natives-producer), after their JDK, Konan and
+# Gradle restores, so those 2-4 minutes overlap the natives build instead of following it. Their
+# timeouts carry 20 minutes for that wait. If `natives` fails, the wait fails at once.
 #
 # The win is mostly in taking `publish` off the tail: it used to run AFTER the ~15-19 minute K/N
 # suite and both ~8 minute JVM suites, purely because they shared a job, even though it depends on
@@ -152,16 +155,17 @@ jobs:
         with:
           targets: aarch64-apple-darwin,x86_64-apple-darwin,aarch64-apple-ios,aarch64-apple-ios-sim
 
-      # One digest of the inputs of a quiche native binary (the quiche pins, the native-input regions of
-      # socket-quic-quiche/build.gradle.kts, the JNI shim source, the header). The same action keys every
-      # writer and reader of these caches (see .github/scripts/quiche-native-inputs.sh), so a commit that
-      # touches none of those inputs reuses the natives instead of recompiling quiche.
+      # The digest of libquiche's inputs (the quiche pins, the native-input regions of
+      # socket-quic-quiche/build.gradle.kts, the header; not the JNI shim sources). The same action keys
+      # every writer and reader of these caches (see .github/scripts/quiche-native-inputs.sh), so a commit
+      # that touches none of those inputs reuses libquiche instead of recompiling it for five targets.
       - name: Compute quiche native cache key
         id: qkey
         uses: ./.github/actions/quiche-native-key
 
-      - name: Cache Cargo registry
-        uses: actions/cache@v6
+      - name: Restore Cargo registry
+        id: restore_cargo_registry
+        uses: actions/cache/restore@v6
         with:
           path: |
             ~/.cargo/registry
@@ -169,11 +173,16 @@ jobs:
           key: cargo-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
           restore-keys: cargo-${{ runner.os }}-
 
-      # All built quiche native libs for every Apple target: the macOS dylib + JNI shim (for the JVM
-      # JNI/FFM tests) and the macOS + iOS static libs the K/N test binaries -force_load. The expensive
-      # part is the from-source cargo + boring-crate BoringSSL build for five targets (~10-20 min; quiche
-      # 0.29 dropped vendored-BoringSSL, so boring-sys builds it — Xcode supplies libclang for bindgen), so cache
-      # it keyed on the quiche version + build script (patch source) + the JNI-shim source.
+      # libquiche for every Apple target: the macOS dylibs (for the JVM JNI/FFM tests) and the macOS + iOS
+      # static libs the K/N test binaries -force_load. The expensive part is the from-source cargo +
+      # boring-crate BoringSSL build for five targets (~8-10 min; quiche 0.29 dropped vendored-BoringSSL, so
+      # boring-sys builds it — Xcode supplies libclang for bindgen), so it is cached on libquiche's inputs
+      # alone. The JNI shims are NOT carried across runs: the scrub step below deletes them from whatever
+      # was restored and the build step relinks them from this checkout (seconds), so a shim-only commit
+      # reuses the cached libquiche and no cached libquiche is ever paired with another commit's shim.
+      # The path list is part of the cache version: native-deps-freshness.yaml's cache-warm-apple must
+      # name exactly the same four directories, or the main entry it writes never serves a pull request
+      # (.github/scripts/tests/quiche-native-caches.test.sh checks this).
       # NO restore-keys: a prefix fallback would resurrect a stale sibling dir (marker + libquiche.dylib)
       # built from a DIFFERENT quiche source patch — exactly the #260/#263 bug where a pre-caller-clock
       # dylib (missing quiche_set_virtual_time_nanos) satisfied the marker and the JNI shim failed to link.
@@ -190,7 +199,15 @@ jobs:
             socket-quic-quiche/libs/quiche/macos-x64/lib
             socket-quic-quiche/libs/quiche/ios-arm64/lib
             socket-quic-quiche/libs/quiche/ios-simulator-arm64/lib
-          key: quiche-apple-v4-${{ steps.qkey.outputs.digest }}
+          key: quiche-apple-v5-${{ steps.qkey.outputs.lib-digest }}
+
+      - name: Scrub the JNI shims out of the restored Apple natives
+        run: >-
+          .github/scripts/quiche-cache-scrub-shims.sh
+          socket-quic-quiche/libs/quiche/macos-arm64/lib
+          socket-quic-quiche/libs/quiche/macos-x64/lib
+          socket-quic-quiche/libs/quiche/ios-arm64/lib
+          socket-quic-quiche/libs/quiche/ios-simulator-arm64/lib
 
       # Build every Apple quiche native lib. buildQuicheAppleStaticLibs makes the macOS dylib+.a (arm64)
       # + the two iOS static libs (vendored BoringSSL, build.rs patched for the arm64 iOS
@@ -227,7 +244,16 @@ jobs:
             socket-quic-quiche/libs/quiche/macos-x64/lib
             socket-quic-quiche/libs/quiche/ios-arm64/lib
             socket-quic-quiche/libs/quiche/ios-simulator-arm64/lib
-          key: quiche-apple-v4-${{ steps.qkey.outputs.digest }}
+          key: quiche-apple-v5-${{ steps.qkey.outputs.lib-digest }}
+
+      - name: Save Cargo registry
+        if: ${{ steps.restore_cargo_registry.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/heads/ci/') }}
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: cargo-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
 
       # ⚠️ include-hidden-files IS LOAD-BEARING — do not drop it.
       # The consumers skip their cargo builds via `onlyIf { !markerFile.exists() || ... }`, and every
@@ -318,7 +344,6 @@ jobs:
   # NOT continue-on-error: a real Apple test failure must stay red.
   kn-tests:
     name: "K/N ${{ matrix.shard.name }}"
-    needs: natives
     if: ${{ !inputs.natives-only }}
     runs-on: macos-26
     # 60, not 45. The budget only exists to bound a hang; it must not sit inside the range a healthy
@@ -327,7 +352,8 @@ jobs:
     # extract 38s -> 68s, simulator boot 66s -> 189s, Gradle daemon start 32s -> 140s, compile+link
     # 9m23s -> 26m52s): run 42980546933 took 43m06s, and run 42980590574 passed every step and was
     # then cancelled at 45m05s — which skipped `publish` for a release whose tests were all green.
-    timeout-minutes: 60
+    # Plus 20 for the wait for `natives` (see the top of this file).
+    timeout-minutes: 80
     strategy:
       # One shard's failure must not cancel the others — with fail-fast the first red shard hides
       # whether the rest would have passed, which is the single most useful thing to know when
@@ -373,6 +399,8 @@ jobs:
             bootSimulator: "1"
             prCache: "ios-sim-quiche"
             prCacheSave: "1"
+            # quic-interop-native.yaml's Kotlin/Native lane runs this binary instead of linking its own.
+            binaryArtifact: "ios-simulator-arm64-quiche-test-binary"
           - name: "iOS simulator"
             tasks: "iosSimulatorArm64Test -x :socket-quic-quiche:iosSimulatorArm64Test"
             ring: "sample"
@@ -409,11 +437,17 @@ jobs:
             prCache: "ios-sim"
     steps:
       - uses: actions/checkout@v7
+      - uses: ./.github/actions/apple-quiche-env
+        id: quiche_env
+        with:
+          await-natives-producer: "Apple quiche natives"
+          github-token: ${{ github.token }}
       # The marker every failure-capture window starts from, and a hang watchdog: at 52 minutes (the
-      # job is cancelled at 60, and a cancelled job may run no further step) it samples every live
-      # test.kexe, then ends the test processes so the capture step below still gets its turn. 52 is
-      # the longest healthy run seen (43 min on the 2026-11-11 slow runners) plus margin; see the
-      # action for why this is a watchdog and not a step-level timeout-minutes.
+      # job is cancelled at 80, 60 after the natives wait above, and a cancelled job may run no further
+      # step) it samples every live test.kexe, then ends the test processes so the capture step below
+      # still gets its turn. 52 is the longest healthy run seen (43 min on the 2026-11-11 slow runners)
+      # plus margin; see the action for why this is a watchdog and not a step-level timeout-minutes.
+      # Started after the wait, so the budget counts this job's own work only.
       - uses: ./.github/actions/apple-failure-capture
         with:
           mode: start
@@ -423,8 +457,6 @@ jobs:
           # test.kexe runs as a host process), none on the tvOS / watchOS / ktlint / ABI
           # shards, which stay uninstrumented.
           trace-ring: ${{ matrix.shard.ring }}
-      - uses: ./.github/actions/apple-quiche-env
-        id: quiche_env
 
       # The PR's own build cache on top of the base restore above (pull_request runs only): this PR's
       # klibs from its previous run, so a push recompiles what it changed instead of the whole
@@ -477,6 +509,29 @@ jobs:
           .github/scripts/gradle-retry.sh
           ${{ matrix.shard.linkFirst }}
           --no-configuration-cache ${{ inputs.gradle-args }}
+
+      # Uploaded as soon as it is linked, ahead of this shard's tests: quic-interop-native.yaml's
+      # Kotlin/Native lane waits for it (kn-test-binaries: this-run). Two attempts, as for the natives.
+      - name: Upload the test binary for the interop lane
+        id: upload_binary
+        if: ${{ matrix.shard.binaryArtifact != '' && steps.link_first.outcome == 'success' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.shard.binaryArtifact }}
+          path: socket-quic-quiche/build/bin/iosSimulatorArm64/debugTest/test.kexe
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Upload the test binary for the interop lane (retry after transient finalize failure)
+        if: ${{ steps.upload_binary.outcome == 'failure' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.shard.binaryArtifact }}
+          path: socket-quic-quiche/build/bin/iosSimulatorArm64/debugTest/test.kexe
+          retention-days: 1
+          if-no-files-found: error
+          overwrite: true
 
       # The single Apple writer of the PR-scoped build cache, and only when its exact key missed.
       # It runs right after the compile, not after the tests: a push to the PR cancels the run in
@@ -577,10 +632,12 @@ jobs:
   # 25 runs code the JDK 21 legs never executed there. It carries no recorder, as on Linux.
   jvm-tests:
     name: "JVM quiche (${{ matrix.backend.name }})"
-    needs: natives
     if: ${{ !inputs.natives-only }}
     runs-on: macos-26
-    timeout-minutes: 30
+    # 60: the sum of the separately limited parts (the natives wait 20, setup, compile 12, tests 20)
+    # plus the capture and upload steps that follow them; a job limit at or below that sum would fire
+    # before the step limits and take the capture with it.
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -615,6 +672,8 @@ jobs:
         with:
           konan: "false"
           test-launcher-jdk: ${{ matrix.backend.test-launcher-jdk }}
+          await-natives-producer: "Apple quiche natives"
+          github-token: ${{ github.token }}
 
       # `streamSurvivesActiveMigrationToLoopbackAlias` migrates to a different local **address**
       # rather than a different port — the case closest to a real Wi-Fi↔cellular handoff, and the
@@ -730,13 +789,16 @@ jobs:
   # ── Stage 2c: link the macosArm64 test binaries for the integration job ──────────────────────
   link:
     name: "Link macosArm64 test binaries"
-    needs: natives
     if: ${{ !inputs.natives-only }}
     runs-on: macos-26
-    timeout-minutes: 30
+    # Plus 20 for the wait for `natives`.
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/apple-quiche-env
+        with:
+          await-natives-producer: "Apple quiche natives"
+          github-token: ${{ github.token }}
 
       # UNQUALIFIED so every module with a macosArm64 test target is linked — socket-quic-quiche /
       # socket-http3 / socket-webtransport carry the real Apple QUIC/H3/WebTransport loopback
@@ -829,13 +891,16 @@ jobs:
   # tests in the same job for no reason other than colocation.
   publish:
     name: "Publish Apple targets to Maven Local"
-    needs: natives
     if: ${{ !inputs.natives-only }}
     runs-on: macos-26
-    timeout-minutes: 40
+    # Plus 20 for the wait for `natives`.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/apple-quiche-env
+        with:
+          await-natives-producer: "Apple quiche natives"
+          github-token: ${{ github.token }}
 
       - name: Publish Apple targets to Maven Local
         run: >-

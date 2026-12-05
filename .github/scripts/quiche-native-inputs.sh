@@ -1,14 +1,22 @@
 #!/usr/bin/env bash
 # Prints one digest of everything that decides what a quiche native binary contains. Every CI cache of a
 # quiche native (Linux, Android, Apple) keys on it, so the key moves when an input moves and at no other
-# time. The inputs:
+# time. Two scopes:
+#   (default) every input below: libquiche AND the JNI shim built beside it. The Android cache keys on this,
+#             because one Gradle task builds both there.
+#   --lib     libquiche alone: the pins, the regions, the header, the plugin (and rustc with --rust), NOT
+#             the shim / qnet / cinterop sources. The Linux, Apple and simulation caches key on this and
+#             never carry a shim across runs: every restore of them runs quiche-cache-scrub-shims.sh, so
+#             the shim is linked from this checkout's sources each run (seconds) and a shim-only commit
+#             reuses the cached libquiche (minutes).
+# The inputs:
 #   * the quiche, quicheSha256 and quicheBoringCrate pins in gradle/libs.versions.toml (not the rest of
 #     the catalog, which changes with every dependency bump)
 #   * the `region quiche-native-inputs` regions of socket-quic-quiche/build.gradle.kts: the quiche source
 #     patches and their wiring, the cargo / NDK / clang invocations, the JNI shim build, the BoringSSL
 #     bundle pin. The Gradle build embeds a digest of the same regions in each `.built-` marker, so a key
 #     hit always carries a marker that matches.
-#   * EVERY file under the native source directories, found by glob, sorted by path, path included in the
+#   * EVERY file under the native source directories (--lib: only libs/quiche/include), found by glob, sorted by path, path included in the
 #     hash: socket-quic-quiche/src/jni (JNI / FFM shim C sources and headers),
 #     socket-quic-quiche/src/nativeInterop (cinterop .def files incl. QNet.def, and headers),
 #     socket-quic-quiche/src/qnetMain (the qnet Kotlin/Native binding) and
@@ -21,7 +29,7 @@
 # A stale hit is the failure this guards against, so the script fails rather than hash less than it should:
 # a missing input, or build.gradle.kts without exactly two balanced regions, exits non-zero.
 #
-# Usage: quiche-native-inputs.sh [--rust]
+# Usage: quiche-native-inputs.sh [--lib] [--rust]
 # Prints the digest on stdout, and `digest=<digest>` to $GITHUB_OUTPUT when that is set.
 set -euo pipefail
 
@@ -29,15 +37,20 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "${QUICHE_NATIVE_INPUTS_ROOT:-$root}"
 
 with_rust=false
+scope=all
 for arg in "$@"; do
   case "$arg" in
     --rust) with_rust=true ;;
+    --lib) scope=lib ;;
     *) echo "unknown argument: $arg" >&2; exit 2 ;;
   esac
 done
 
 build=socket-quic-quiche/build.gradle.kts
-NATIVE_DIRS=(socket-quic-quiche/src/jni socket-quic-quiche/src/nativeInterop socket-quic-quiche/src/qnetMain socket-quic-quiche/libs/quiche/include)
+case "$scope" in
+  all) NATIVE_DIRS=(socket-quic-quiche/src/jni socket-quic-quiche/src/nativeInterop socket-quic-quiche/src/qnetMain socket-quic-quiche/libs/quiche/include) ;;
+  lib) NATIVE_DIRS=(socket-quic-quiche/libs/quiche/include) ;;
+esac
 for f in gradle/libs.versions.toml "$build" settings.gradle.kts; do
   [ -f "$f" ] || { echo "quiche-native-inputs: missing input $f" >&2; exit 1; }
 done
@@ -71,6 +84,8 @@ digest="$(
     printf 'plugin\n%s\n' "$plugin"
     printf 'regions\n%s\n' "$regions"
     printf 'rust\n%s\n' "$rust"
+    # Only the lib scope is named, so the full digest (and the Android key built on it) is unchanged.
+    if [ "$scope" = lib ]; then printf 'scope\nlib\n'; fi
     while IFS= read -r f; do
       printf 'file %s %s\n' "$f" "$(sha <"$f" | cut -d' ' -f1)"
     done <<<"$native_files"

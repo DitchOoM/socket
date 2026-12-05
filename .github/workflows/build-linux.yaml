@@ -218,14 +218,19 @@ jobs:
           path: ~/.gradle/wrapper
           key: gradle-wrapper-linux-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties') }}
 
-      - name: Cache liburing x64
-        uses: actions/cache@v6
+      # Every cache this job writes is restored here and saved by an explicit step after the build, and
+      # never from a run dispatched on a `ci/**` branch: those branches exist to run CI, so what they would save is a duplicate
+      # entry in a ref scope nothing else reads (.github/scripts/tests/quiche-native-caches.test.sh).
+      - name: Restore liburing x64
+        id: restore_liburing_x64
+        uses: actions/cache/restore@v6
         with:
           path: libs/liburing/linux-x64
           key: liburing-linux-x64-v1-${{ hashFiles('gradle/libs.versions.toml') }}
 
-      - name: Cache liburing ARM64
-        uses: actions/cache@v6
+      - name: Restore liburing ARM64
+        id: restore_liburing_arm64
+        uses: actions/cache/restore@v6
         with:
           path: libs/liburing/linux-arm64
           key: liburing-linux-arm64-v1-${{ hashFiles('gradle/libs.versions.toml') }}
@@ -266,10 +271,10 @@ jobs:
               aarch64-linux-android armv7-linux-androideabi \
               x86_64-linux-android i686-linux-android
 
-      # One digest of the inputs of a quiche native binary (the quiche pins, the native-input regions of
-      # socket-quic-quiche/build.gradle.kts, the JNI shim source, the header). The same action keys every
-      # writer and reader of these caches (see .github/scripts/quiche-native-inputs.sh), so a commit that
-      # touches none of those inputs reuses the natives instead of recompiling quiche.
+      # The digest of libquiche's inputs (the quiche pins, the native-input regions of
+      # socket-quic-quiche/build.gradle.kts, the header; not the JNI shim sources). The same action keys
+      # every writer and reader of these caches (see .github/scripts/quiche-native-inputs.sh), so a commit
+      # that touches none of those inputs reuses libquiche instead of recompiling quiche.
       - name: Compute quiche native cache key
         id: qkey
         uses: ./.github/actions/quiche-native-key
@@ -277,22 +282,29 @@ jobs:
       - name: Install cargo-ndk
         run: cargo install cargo-ndk --quiet
 
-      # Combined quiche + JNI shim cache — shims now live under
-      # socket-quic-quiche/libs/quiche/<platform>/lib/ alongside libquiche.{so,a},
-      # matching the local-dev path (createBuildQuicheSharedTask +
-      # buildJvmJniShim*), so a single platform dir covers both outputs.
-      # Hash quiche_jni.c too so shim edits invalidate the cache.
-      - name: Cache quiche Linux x64
-        uses: actions/cache@v6
+      # libquiche.{so,a} per Linux triple, keyed on libquiche's inputs alone. The JNI shims built beside
+      # it are NOT carried across runs: the scrub step deletes them from whatever was restored, and the
+      # build below links them from this checkout (seconds). So a shim-only commit reuses the cached
+      # libquiche, and no cached libquiche is ever paired with another commit's shim.
+      - name: Restore quiche Linux x64
+        id: restore_quiche_linux_x64
+        uses: actions/cache/restore@v6
         with:
           path: socket-quic-quiche/libs/quiche/linux-x64
-          key: quiche-linux-x64-v9-${{ steps.qkey.outputs.digest }}
+          key: quiche-linux-x64-v10-${{ steps.qkey.outputs.lib-digest }}
 
-      - name: Cache quiche Linux ARM64
-        uses: actions/cache@v6
+      - name: Restore quiche Linux ARM64
+        id: restore_quiche_linux_arm64
+        uses: actions/cache/restore@v6
         with:
           path: socket-quic-quiche/libs/quiche/linux-arm64
-          key: quiche-linux-arm64-v9-${{ steps.qkey.outputs.digest }}
+          key: quiche-linux-arm64-v10-${{ steps.qkey.outputs.lib-digest }}
+
+      - name: Scrub the JNI shims out of the restored Linux natives
+        run: >-
+          .github/scripts/quiche-cache-scrub-shims.sh
+          socket-quic-quiche/libs/quiche/linux-x64
+          socket-quic-quiche/libs/quiche/linux-arm64
 
       # Cache the cargo target/ trees for all four quiche cross-compile
       # targets (Linux x64, Linux arm64, Windows x64, Android arm64). The
@@ -304,8 +316,7 @@ jobs:
       # a direct cargo call for Windows) recompiles the whole quiche crate
       # from scratch (~3-5 min per target). With target/ cached, cargo sees fingerprints
       # match and the build is near-instant. Also preserves the cloned quiche
-      # source itself (saves ~5-30s git clone). Key includes the JNI shim
-      # source hash so the cache invalidates on either change.
+      # source itself (saves ~5-30s git clone). Keyed on libquiche's inputs, like the libraries.
       # restore-keys gives a partial-hit on version bumps so cargo incremental
       # recompile picks up from the previous build instead of from zero.
       # Restore only: native-deps-freshness.yaml's cache-warm writes it on main. A pull request's own
@@ -314,11 +325,12 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: socket-quic-quiche/build/quiche
-          key: quiche-cargo-target-v4-${{ steps.qkey.outputs.digest }}
-          restore-keys: quiche-cargo-target-v4-
+          key: quiche-cargo-target-v5-${{ steps.qkey.outputs.lib-digest }}
+          restore-keys: quiche-cargo-target-v5-
 
-      - name: Cache Cargo registry
-        uses: actions/cache@v6
+      - name: Restore Cargo registry
+        id: restore_cargo_registry
+        uses: actions/cache/restore@v6
         with:
           path: |
             ~/.cargo/registry
@@ -578,6 +590,45 @@ jobs:
       # against any tree: .github/scripts/assert-linux-natives-complete.sh <repo-root>.
       - name: Assert the natives artifact is complete before anything uploads it
         run: .github/scripts/assert-linux-natives-complete.sh "${{ github.workspace }}"
+
+      # The saves of the caches restored above, now that every product is asserted. A run that failed
+      # before this point saves nothing.
+      - name: Save quiche Linux x64
+        if: ${{ steps.restore_quiche_linux_x64.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/heads/ci/') }}
+        uses: actions/cache/save@v6
+        with:
+          path: socket-quic-quiche/libs/quiche/linux-x64
+          key: quiche-linux-x64-v10-${{ steps.qkey.outputs.lib-digest }}
+
+      - name: Save quiche Linux ARM64
+        if: ${{ steps.restore_quiche_linux_arm64.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/heads/ci/') }}
+        uses: actions/cache/save@v6
+        with:
+          path: socket-quic-quiche/libs/quiche/linux-arm64
+          key: quiche-linux-arm64-v10-${{ steps.qkey.outputs.lib-digest }}
+
+      - name: Save liburing x64
+        if: ${{ steps.restore_liburing_x64.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/heads/ci/') }}
+        uses: actions/cache/save@v6
+        with:
+          path: libs/liburing/linux-x64
+          key: liburing-linux-x64-v1-${{ hashFiles('gradle/libs.versions.toml') }}
+
+      - name: Save liburing ARM64
+        if: ${{ steps.restore_liburing_arm64.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/heads/ci/') }}
+        uses: actions/cache/save@v6
+        with:
+          path: libs/liburing/linux-arm64
+          key: liburing-linux-arm64-v1-${{ hashFiles('gradle/libs.versions.toml') }}
+
+      - name: Save Cargo registry
+        if: ${{ steps.restore_cargo_registry.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/heads/ci/') }}
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: cargo-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
 
       # ⚠️ include-hidden-files IS LOAD-BEARING — do not drop it.
       # The consumers skip their cargo builds via `onlyIf { !markerFile.exists() || ... }`, and every
@@ -1060,9 +1111,8 @@ jobs:
           # :lincheckTest is a SEPARATE task from :jvmTest — Lincheck fails open under another
           # JVM agent, so it runs on a clean JVM and jvmTest excludes it. `check` does not
           # depend on it, so omitting it here means the model checks never run at all. The same
-          # goes for :socket-quic-quiche:lincheckTest, which needs no quiche natives (it checks
-          # plain Kotlin state), so it runs here rather than in the quiche-jvm job, and for
-          # :socket-udp:lincheckTest (the event loop's lifecycle).
+          # goes for :socket-udp:lincheckTest (the event loop's lifecycle). :socket-quic-quiche:lincheckTest
+          # has runners of its own: the lincheck-quiche job.
           # :socket-testsuite:mainThreadSafetyTest is separate for the same reason: it runs under the
           # BlockHound agent (one fresh JVM per test class), and `check` does not depend on it either.
           #
@@ -1079,7 +1129,7 @@ jobs:
             :network-monitor:jvmTest :network-monitor:jsNodeTest :network-monitor:wasmJsNodeTest :network-monitor:testDebugUnitTest :network-monitor:linuxX64Test :network-monitor:ktlintCheck \
             :network-monitor:netnsJvmProbeClasspath \
             :socket-quic:jvmTest :socket-quic:testDebugUnitTest :socket-quic:jsNodeTest :socket-quic:wasmJsNodeTest :socket-quic:linuxX64Test \
-            :socket-quic-quiche:jvmProcessResources :socket-quic-quiche:lincheckTest \
+            :socket-quic-quiche:jvmProcessResources \
             :socket-quic-default:jvmTest \
             :socket-quic:ktlintCheck :socket-quic-quiche:ktlintCheck :socket-quic-default:ktlintCheck \
             :socket-trace:jvmTest :socket-trace:testDebugUnitTest :socket-trace:jsNodeTest :socket-trace:wasmJsNodeTest :socket-trace:linuxX64Test :socket-trace:ktlintCheck \
@@ -1771,6 +1821,69 @@ jobs:
             /tmp/cores/core.*
             /tmp/cores/bt/*.txt
             socket-quic-quiche/libs/quiche/linux-x64/lib/libquiche_jni.so
+          retention-days: 90
+          if-no-files-found: ignore
+
+  # ── :socket-quic-quiche's Lincheck model checks, on runners of their own ──────────────────────────
+  # They ran inside checks-tests, on that job's 4 cores shared with every other task there. They split over two
+  # runners: the StreamSlot classes, and every other class (-PlincheckExclude, so a class added later lands in
+  # `rest` without any change here). The split is a first guess by name, to be rebalanced from the shards' timings.
+  # The checks need no quiche natives (plain Kotlin state) but the job still takes them like jvm-jdk21, so
+  # the module configures exactly as it does in checks-tests.
+  lincheck-quiche:
+    name: "Lincheck quiche (${{ matrix.shard.name }})"
+    needs: natives
+    if: ${{ !inputs.natives-only }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard:
+          - name: "stream slot"
+            args: "--tests '*StreamSlot*LincheckTest'"
+          - name: "rest"
+            args: "-PlincheckExclude=*StreamSlot*LincheckTest"
+    steps:
+      - uses: actions/checkout@v7
+      # The JDK 25 launcher, as in checks-tests, where these checks ran before.
+      - uses: ./.github/actions/linux-quiche-env
+        with:
+          konan: "false"
+          test-launcher-jdk: "25"
+
+      # A shard still going at 35 of its 38 minutes is hung: print every test worker's threads into this log
+      # before the step lid kills them without a trace.
+      - name: Run the Lincheck model checks
+        timeout-minutes: 38
+        env:
+          SOCKET_REQUIRE_ALL_TESTS: "1"
+        run: |
+          ( sleep 2100
+            for p in $(pgrep -f GradleWorkerMain); do echo "===== HANG: jstack pid=$p ====="; jstack -l "$p" || true; done
+          ) &
+          HANG_DUMP=$!
+          trap 'kill "$HANG_DUMP" 2>/dev/null || true' EXIT
+          .github/scripts/gradle-retry.sh :socket-quic-quiche:lincheckTest ${{ matrix.shard.args }} \
+            -PlinuxTargets=false \
+            -PjvmTestLauncher=25 -Porg.gradle.java.installations.fromEnv=JAVA_HOME_25_X64 \
+            --no-configuration-cache ${{ inputs.gradle-args }}
+      - uses: ./.github/actions/skip-inventory
+        if: ${{ !cancelled() }}
+
+      - name: Upload test reports (on failure)
+        if: ${{ failure() || cancelled() }}
+        continue-on-error: true # an upload hiccup must not mask the failure it was capturing
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-reports-linux-lincheck-quiche-${{ strategy.job-index }}
+          path: |
+            **/build/reports/tests/
+            **/build/test-results/
+            **/build/core-flight/
+            **/build/jvm-logs/
+            **/hs_err_pid*.log
+            **/replay_pid*.log
           retention-days: 90
           if-no-files-found: ignore
 
@@ -2797,11 +2910,11 @@ jobs:
       # Persist the accumulated corpus across runs so coverage compounds instead of restarting
       # from the committed seed every time. The fuzzer writes newly-discovered, coverage-expanding
       # inputs to <crash-dir>/corpus (the gitignored FIRST positional corpus dir; the committed
-      # seed is passed read-only second). The run_id key never pre-exists, so actions/cache always
-      # SAVES a fresh snapshot at job end; restore-keys prefix-matches the most recent prior
+      # seed is passed read-only second). The run_id key never pre-exists, so the save step after the
+      # fuzz run always stores a fresh snapshot; restore-keys prefix-matches the most recent prior
       # snapshot to warm-start this run. Each lane keys independently so parallel legs don't clash.
-      - name: Restore + persist fuzz corpus (${{ matrix.lane }})
-        uses: actions/cache@v6
+      - name: Restore fuzz corpus (${{ matrix.lane }})
+        uses: actions/cache/restore@v6
         with:
           path: ${{ matrix.crash-dir }}/corpus
           key: fuzz-corpus-jvm-${{ matrix.lane }}-${{ github.run_id }}
@@ -2832,6 +2945,14 @@ jobs:
             .github/scripts/gradle-retry.sh ${{ matrix.task }} -PquicFuzzSeconds=180 \
               --no-configuration-cache ${{ inputs.gradle-args }}
           fi
+
+      # The run_id key never pre-exists, so a passing run always saves a fresh snapshot; a run dispatched on a ci/** branch saves none.
+      - name: Save fuzz corpus (${{ matrix.lane }})
+        if: ${{ !startsWith(github.ref, 'refs/heads/ci/') }}
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ matrix.crash-dir }}/corpus
+          key: fuzz-corpus-jvm-${{ matrix.lane }}-${{ github.run_id }}
 
       # Native-crash post-mortem for the JNI lane: if the worker dumped a core, load it in gdb and
       # print every thread's backtrace into the live log AND a file, so an intermittent SIGABRT
@@ -2929,11 +3050,11 @@ jobs:
 
       # Persist the accumulated corpus across runs so ASAN coverage compounds. cargo-fuzz writes
       # newly-discovered inputs to build/fuzz-native/<lane>-corpus (the gitignored FIRST positional
-      # corpus dir; the committed seed is read-only second). run_id key → always save a fresh
-      # snapshot; restore-keys warm-starts from the latest prior one. Per-lane keys, so the two
+      # corpus dir; the committed seed is read-only second). run_id key → the save step after the
+      # run always stores a fresh snapshot; restore-keys warm-starts from the latest prior one. Per-lane keys, so the two
       # native legs don't clash.
-      - name: Restore + persist fuzz corpus (${{ matrix.lane }})
-        uses: actions/cache@v6
+      - name: Restore fuzz corpus (${{ matrix.lane }})
+        uses: actions/cache/restore@v6
         with:
           path: ${{ matrix.corpus-dir }}
           key: fuzz-corpus-native-${{ matrix.lane }}-${{ github.run_id }}
@@ -2953,6 +3074,14 @@ jobs:
           .github/scripts/gradle-retry.sh ${{ matrix.task }} -PquicFuzzSeconds=180 \
             --no-configuration-cache ${{ inputs.gradle-args }} \
             2>&1 | tee "/tmp/fuzz-logs/${{ matrix.lane }}-asan.log"
+
+      # The run_id key never pre-exists, so a passing run always saves a fresh snapshot; a run dispatched on a ci/** branch saves none.
+      - name: Save fuzz corpus (${{ matrix.lane }})
+        if: ${{ !startsWith(github.ref, 'refs/heads/ci/') }}
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ matrix.corpus-dir }}
+          key: fuzz-corpus-native-${{ matrix.lane }}-${{ github.run_id }}
 
       # Upload the deterministic reproducer input(s) AND the captured ASAN report together, so a
       # heap-overflow/UAF find is reproducible + triageable offline. Lane in the name so the two
