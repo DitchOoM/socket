@@ -688,6 +688,13 @@ main() {
   local wall=$(( $(date +%s) - start )) name result secs failed
   echo
   echo "════ prepush $short: $((wall / 60)) min $((wall % 60)) s wall ════"
+  # A requested lane with no row did not report (its side died): its own loud row, never silence.
+  local want
+  for want in cheap "${linux[@]}" "${mac[@]}"; do
+    [ -n "$want" ] || continue
+    grep -q "^$want"$'\t' "$evid/summary.tsv" 2>/dev/null ||
+      printf '%s\tfail\t0\tNEVER REPORTED: its side ended first; see %s.log\n' "$want" "$(case " ${mac[*]} " in *" $want "*) echo mac ;; *) echo linux ;; esac)" >> "$evid/summary.tsv"
+  done
   if [ -s "$evid/summary.tsv" ]; then
     while IFS=$'\t' read -r name result secs failed; do
       printf '%-10s %-8s %5d s  %s\n' "$name" "$result" "$secs" "$failed"
