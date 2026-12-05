@@ -599,7 +599,10 @@ class CoreRecordingReplayTests {
             val after = probe.at - actions[fired].at
             when (echo.clientTurn) {
                 is TurnTime.Live ->
-                    assertTrue(after >= LATE, "the probe left at ${probe.at}, $after after its timer ran at ${actions[fired].at}, not $LATE")
+                    assertTrue(
+                        after >= LATE,
+                        "the probe left at ${probe.at}, $after after its timer ran at ${actions[fired].at}, not $LATE",
+                    )
                 is TurnTime.Held ->
                     assertEquals(Duration.ZERO, after, "a held turn's probe left at ${probe.at}, its timer ran at ${actions[fired].at}")
             }
