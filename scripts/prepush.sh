@@ -154,8 +154,8 @@ lane_command() {
 # Job-level env of each lane's CI job (the workflow-level env is exported once, per machine).
 lane_env() {
   case "$1" in
-    jni) echo "QUIC_MIGRATION_REQUIRE_RUN=1 QUIC_TEST_TRACE_RING=1 PREPUSH_SUBSET_SKIPPED='$RIG_EXCLUDED'" ;;
-    ffm|jdk25-ffm) echo "QUIC_MIGRATION_REQUIRE_RUN=1 QUIC_TEST_TRACE_RING=0 PREPUSH_SUBSET_SKIPPED='$SUBSET_SKIPPED,$RIG_EXCLUDED'" ;;
+    jni) echo "QUIC_MIGRATION_REQUIRE_RUN=1 QUIC_TEST_TRACE_RING=1" ;;
+    ffm|jdk25-ffm) echo "QUIC_MIGRATION_REQUIRE_RUN=1 QUIC_TEST_TRACE_RING=0 PREPUSH_SUBSET_SKIPPED='$SUBSET_SKIPPED'" ;;
     jdk17) echo "QUIC_MIGRATION_REQUIRE_RUN=1 QUIC_TEST_TRACE_RING=0 PREPUSH_SUBSET_ONLY='$JDK17_ONLY'" ;;
     mac-jni|mac-ffm) echo "QUIC_MIGRATION_REQUIRE_RUN=1 SOCKET_REQUIRE_ALL_TESTS=1 $LOOPBACK_ALIAS_ENV" ;;
     mac-kn) echo "QUIC_TEST_TRACE_RING=1" ;;
@@ -186,12 +186,6 @@ SUBSET_SKIPPED="*.CoreServerAdmissionTests,*.QuicIdleTimeoutTests,*.CoreServerSl
 # loader's lifecycle, and one byte-exact echo over a real connection. Every pattern must match a class
 # that ran, or the lane fails (subset.init.gradle), so a rename cannot quietly empty it.
 JDK17_ONLY="*.JvmQuicheBackendIdentityTest,*.QuicheApiLifecycleTest,*.core.demux.CoreEchoTests"
-
-# Tests whose verdict on the Linux box is the box, not the code; every quiche leg there skips them and the
-# summary names them. 127.0.0.1 on this WSL2 box is loopback0, a Hyper-V NIC with 16 queues, not lo: a
-# segmented send's short tail can arrive after the next send's segments (FFM alone 1 of 1, JDK17 in the
-# gate, JNI passes), while CI's lo keeps order. CI runs them.
-RIG_EXCLUDED="*.NativeIoTests.aSegmentedSendReachesAGroSocketAsTheDatagramsSentWithTheReceivePathReportingGro"
 
 start_lane() { # <root> <out> <lane>: starts it in a session of its own; its pid goes to STARTED_PID
   local root="$1" out="$2" lane="$3" wrap=()
@@ -716,8 +710,6 @@ main() {
   local wall=$(( $(date +%s) - start )) name result secs failed
   echo
   echo "════ prepush $short: $((wall / 60)) min $((wall % 60)) s wall ════"
-  case " ${linux[*]} " in *" jni "* | *" ffm "* | *" jdk17 "* | *" jdk25-ffm "*)
-    echo "not run on the Linux box (its loopback, not the code; CI runs them): ${RIG_EXCLUDED//,/ }" ;; esac
   # A requested lane with no row did not report (its side died): its own loud row, never silence.
   local want
   for want in cheap "${linux[@]}" "${mac[@]}"; do
