@@ -49,8 +49,9 @@ jobs:
             echo "::error::alpha must be two digits (for example 07); got '${ALPHA}'"
             exit 1
           fi
-          if [ "$DRY_RUN" != "true" ] && [ "$REF" != "refs/heads/integrate/5.0-alpha01" ]; then
-            echo "::error::a real publish runs only from integrate/5.0-alpha01; this run is on ${REF}. Dispatch it there, or set dry_run."
+          branch="refs/heads/integrate/5.0-alpha${ALPHA}"
+          if [ "$DRY_RUN" != "true" ] && [ "$REF" != "$branch" ]; then
+            echo "::error::5.0.0-alpha${ALPHA} publishes only from ${branch#refs/heads/}; this run is on ${REF}. Dispatch it there, or set dry_run."
             exit 1
           fi
           version="5.0.0-alpha${ALPHA}"

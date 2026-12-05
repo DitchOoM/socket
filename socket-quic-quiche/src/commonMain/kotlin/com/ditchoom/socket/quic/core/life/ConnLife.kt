@@ -4,6 +4,7 @@ package com.ditchoom.socket.quic.core.life
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.socket.quic.QuicError
+import com.ditchoom.socket.quic.core.observe.DriverActions
 import com.ditchoom.socket.quic.core.observe.Published
 import com.ditchoom.socket.quic.core.observe.SingleOwner
 import com.ditchoom.socket.quic.core.time.Nanos
@@ -93,6 +94,8 @@ internal class ConnLife(
     val linger: Linger,
     val noError: CloseChoice,
     private val factory: BufferFactory,
+    /** Where each close asked of quiche is recorded. */
+    private val actions: DriverActions,
 ) {
     private val life = AtomicReference<Life>(Life.Running)
 
@@ -289,6 +292,7 @@ internal class ConnLife(
         error: QuicError,
     ) {
         life.store(handed)
+        actions.closeAsked(error)
         if (q.api.connClose(q.handle, error) == QUICHE_OK) linger.handedToQuiche() else linger.draining()
     }
 }

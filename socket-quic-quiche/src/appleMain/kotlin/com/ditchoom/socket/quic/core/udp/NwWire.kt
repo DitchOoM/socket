@@ -85,17 +85,27 @@ internal class NwWire(
         return SendBatchResult.Partial(handed, UdpError.WouldBlock)
     }
 
-    /** Copies what has arrived into [into], each datagram from [peer]. */
+    /**
+     * Copies what has arrived into [into], each datagram from [peer]. A datagram larger than a slot is counted
+     * ([ReceiveBatch.truncated]) and dropped, never cut to fit; it counts toward the batch, so a run of them ends a receive.
+     */
     fun receive(
         into: ReceiveBatch,
         peer: PathKey,
     ): ReceiveBatchResult {
         var got = 0
-        while (true) {
+        var cut = 0
+        while (got + cut < into.limits.maxDatagrams) {
             when (val arrival = arrivals.peek()) {
                 is Arrival.Waiting -> break
                 is Arrival.Ended -> return ReceiveBatchResult.Failed(UdpError.SocketClosed)
                 is Arrival.Datagram -> {
+                    if (arrival.content.length.toLong() > into.limits.maxDatagramSize) {
+                        into.truncated()
+                        arrivals.pop()
+                        cut++
+                        continue
+                    }
                     val buffer = into.take()
                     if (buffer !is ReceiveBuffer) break
                     val length = copyOut(arrival.content, buffer.bytes.address, into.limits.maxDatagramSize)
@@ -106,7 +116,7 @@ internal class NwWire(
             }
         }
         if (arrivals.hasRoom() && arming.compareAndSet(PAUSED, ARMED)) receiveOne()
-        return if (got > 0) ReceiveBatchResult.Got else ReceiveBatchResult.Nothing
+        return if (got + cut > 0) ReceiveBatchResult.Got else ReceiveBatchResult.Nothing
     }
 
     /**

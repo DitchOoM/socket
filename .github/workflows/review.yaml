@@ -13,9 +13,21 @@ on:
     types:
       - synchronize
       - opened
+  # A candidate fix runs without a pull request: push it as ci/<name>, cut from an integrate head, and the
+  # whole suite runs on that branch beside every other ci/* branch and the integrate PRs. Nothing here
+  # publishes (merged.yaml does, and only for a pull request merged into main).
+  push:
+    branches:
+      - 'ci/**'
+    paths-ignore:
+      - '**.md'
+  workflow_dispatch:
 
+# One run per ref, the newest commit winning, except on an integrate/* pull request: there every commit
+# keeps a group of its own, so a fix pushed while the previous commit's run is still going leaves that run
+# to finish. Its result is still evidence about the commit it ran on.
 concurrency:
-  group: review-${{ github.ref }}
+  group: review-${{ github.ref }}-${{ startsWith(github.head_ref, 'integrate/') && github.sha || 'newest' }}
   cancel-in-progress: true
 
 jobs:
@@ -685,7 +697,9 @@ jobs:
         shell: bash
         run: echo "TEST_LAUNCHER_JDK_HOME=${{ steps.launcher_jdk.outputs.path }}" >> "$GITHUB_ENV"
       # The Windows quiche JNI shim is cross-compiled on the Linux job and
-      # handed over as the quiche-windows-natives artifact. Drop it where
+      # handed over as the quiche-windows-test-natives artifact: the variant built with
+      # -DQJ_ABORT_REPORTER, so an abort here prints its thread and native frames (the published
+      # DLL is quiche-windows-natives, without it). Drop it where
       # stageQuicheNativeResources expects it (libs/quiche/windows-x64/lib/)
       # so NativeLibLoader can extract quiche_jni.dll from the test classpath.
       #
@@ -698,7 +712,7 @@ jobs:
       # That is a defect worth a red step, not a silent skip.
       - uses: ./.github/actions/await-artifact
         with:
-          name: quiche-windows-natives
+          name: quiche-windows-test-natives
           producer: "quiche natives (Linux/Android/Windows)"
           github-token: ${{ github.token }}
       - name: Download Windows quiche native lib
@@ -706,7 +720,7 @@ jobs:
         continue-on-error: true
         uses: actions/download-artifact@v8
         with:
-          name: quiche-windows-natives
+          name: quiche-windows-test-natives
           path: socket-quic-quiche/libs/quiche/windows-x64/lib
       # See .github/scripts/artifact-download-retry.sh: the action answered "Artifact not found" 5 s after
       # await-artifact saw the artifact finalized (run 45455922692), the service lagging its own listing.
@@ -717,7 +731,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           "$GITHUB_WORKSPACE/.github/scripts/artifact-download-retry.sh" \
-            quiche-windows-natives socket-quic-quiche/libs/quiche/windows-x64/lib
+            quiche-windows-test-natives socket-quic-quiche/libs/quiche/windows-x64/lib
       # The download above can succeed with an artifact that is empty or wrong (`if-no-files-found:
       # ignore` on the producer side means "upload nothing" is a possible shape), so assert the file
       # itself before handing the run to Gradle — a `Could not find quiche_jni.dll` deep inside a
@@ -727,10 +741,11 @@ jobs:
         run: |
           dll=socket-quic-quiche/libs/quiche/windows-x64/lib/quiche_jni.dll
           if [ ! -s "$dll" ]; then
-            echo "::error title=Windows DLL missing::$dll is absent or empty although build-linux's natives job reported success. The MinGW cross-build is REQUIRED there as of #515, so this is an artifact round-trip failure (quiche-windows-natives), not a tolerated cold cache — read the natives job's own annotations first."
+            echo "::error title=Windows DLL missing::$dll is absent or empty although build-linux's natives job reported success. The MinGW cross-build is REQUIRED there as of #515, so this is an artifact round-trip failure (quiche-windows-test-natives), not a tolerated cold cache — read the natives job's own annotations first."
             ls -la socket-quic-quiche/libs/quiche/windows-x64/lib 2>/dev/null || echo "(the directory does not exist)"
             exit 1
           fi
+          .github/scripts/assert-windows-abort-reporter.sh present "$dll"
           echo "quiche_jni.dll present ($(wc -c < "$dll" | tr -d ' ') bytes) — running Windows JVM tests."
       # :jvmTest is the root project's suite. :socket-quic-quiche:jvmTest is now
       # included (was excluded while no Windows native existed): the DLL above
@@ -836,7 +851,7 @@ jobs:
       - name: Compare with earlier runs
         env:
           GH_TOKEN: ${{ github.token }}
-          TREND_BRANCH: ${{ startsWith(github.base_ref, 'integrate/') && github.base_ref || github.head_ref }}
+          TREND_BRANCH: ${{ startsWith(github.base_ref, 'integrate/') && github.base_ref || github.head_ref || github.ref_name }}
         run: |
           python3 -I .github/scripts/perf-trend.py compare --current /tmp/perf-gates.json \
             --repo "$GITHUB_REPOSITORY" --branch "$TREND_BRANCH" --workflow review.yaml --artifact perf-gates \

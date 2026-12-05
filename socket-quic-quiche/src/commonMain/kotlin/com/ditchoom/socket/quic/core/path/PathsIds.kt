@@ -7,6 +7,7 @@ import com.ditchoom.socket.quic.core.life.QuicheConnRef
 import com.ditchoom.socket.quic.core.life.RetiredId
 import com.ditchoom.socket.quic.core.life.SpareId
 import com.ditchoom.socket.quic.core.observe.Confined
+import com.ditchoom.socket.quic.core.observe.DriverActions
 import com.ditchoom.socket.quic.core.udp.Addressed
 import com.ditchoom.socket.quic.core.udp.NativeBytes
 import kotlin.jvm.JvmInline
@@ -45,6 +46,8 @@ internal sealed interface Taken {
  */
 internal class IdIssuer(
     private val factory: BufferFactory,
+    /** Where each id quiche takes is recorded. */
+    private val actions: DriverActions,
 ) {
     private val scratch = ArrayList<NativeBytes>(1)
 
@@ -73,8 +76,11 @@ internal class IdIssuer(
                 AtLimit.PushOut -> true
             }
         val rc = q.api.connNewScid(q.handle, at + CID, QUIC_ISSUED_CONN_ID_LEN, at + TOKEN, pushOut, at + SEQ)
+        if (rc < 0) return Taken.Refused
         // quiche writes the sequence number out as a native `uint64_t`.
-        return if (rc >= 0) Taken.Seq(bytes.longAt(SEQ)) else Taken.Refused
+        val seq = bytes.longAt(SEQ)
+        actions.idIssued(seq, atLimit.ordinal)
+        return Taken.Seq(seq)
     }
 
     fun free() {

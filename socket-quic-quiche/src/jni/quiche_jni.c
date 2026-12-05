@@ -60,8 +60,11 @@
  * aborts on a freed object's refcount, for one) and from the JVM's UCRT alike, so a test JVM that dies
  * there says only "exit value 3". While this DLL is loaded, an abort first writes its thread and native
  * frames to stderr, each as module+offset and the nearest name the module exports (this DLL exports all of
- * quiche's and BoringSSL's). Nothing runs unless abort does. */
-#ifdef _WIN32
+ * quiche's and BoringSSL's). Nothing runs unless abort does.
+ * CI diagnostic only: compiled when QJ_ABORT_REPORTER is defined, which build-linux.yaml does for the DLL its
+ * Windows test lanes load and never for the published one (.github/scripts/assert-windows-abort-reporter.sh
+ * checks both). */
+#if defined(_WIN32) && defined(QJ_ABORT_REPORTER)
 #include <signal.h>
 
 typedef void (__cdecl *qj_signal_handler)(int);
@@ -176,7 +179,7 @@ BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID reserved) {
     }
     return TRUE;
 }
-#endif
+#endif /* _WIN32 && QJ_ABORT_REPORTER */
 
 /* Package: com.ditchoom.socket.quic */
 /* Class: JniQuicheApi */

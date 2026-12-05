@@ -17,6 +17,10 @@ internal class LoopCounts {
         private set
     var receiveFailures = 0L
         private set
+
+    /** Datagrams larger than a receive slot: dropped before quiche, whose decryption would fail on the cut bytes. */
+    var datagramsTruncated = 0L
+        private set
     var work = 0L
         private set
 
@@ -61,6 +65,10 @@ internal class LoopCounts {
         receiveFailures++
     }
 
+    fun truncated(count: Int) {
+        datagramsTruncated += count
+    }
+
     /** Times the loop cut a socket from lanes that stalled past their bound. */
     var lanesCut = 0L
         private set
@@ -74,5 +82,15 @@ internal class LoopCounts {
     }
 
     /** What these counts say, as a failure's evidence keeps it. */
-    fun tally(): LoopTally = LoopTally(passes, waits, datagramsIn, datagramsOut, sendRefusals, receiveFailures, lanesCut)
+    fun tally(): LoopTally =
+        LoopTally(
+            passes = passes,
+            waits = waits,
+            datagramsIn = datagramsIn,
+            datagramsOut = datagramsOut,
+            sendRefusals = sendRefusals,
+            receiveFailures = receiveFailures,
+            datagramsTruncated = datagramsTruncated,
+            lanesCut = lanesCut,
+        )
 }

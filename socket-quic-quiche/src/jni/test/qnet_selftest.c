@@ -214,12 +214,14 @@ static void split_case(int32_t total, int32_t gso, int32_t want_count, int32_t w
     int32_t n = qn_gro_count(total, gso);
     CHECK(n == want_count, "total %d gso %d: %d datagrams, want %d", total, gso, n, want_count);
     uint8_t dest[24] = {0};
-    int32_t written = qn_gro_split(data, total, gso, recv_records, 64, 2048, &from, dest);
+    int32_t written = qn_gro_split(data, total, gso, 0, recv_records, 64, 2048, &from, dest);
     CHECK(written == want_count, "total %d gso %d: wrote %d, want %d", total, gso, written, want_count);
     for (int32_t i = 0; i < written; i++) {
         int32_t length = rec_int(recv_records + i * QN_RECV_RECORD, 8);
         int32_t want = i == want_count - 1 ? want_last : gso;
         CHECK(length == want, "total %d gso %d: datagram %d has length %d, want %d", total, gso, i, length, want);
+        CHECK(rec_int(recv_records + i * QN_RECV_RECORD, QN_RECV_OUTCOME) == QN_RECV_WHOLE, "total %d gso %d: datagram %d not whole",
+              total, gso, i);
         for (int32_t b = 0; b < length; b++) {
             if (recv_bufs[i][b] != (uint8_t)i) {
                 CHECK(0, "total %d gso %d: datagram %d byte %d is %d", total, gso, i, b, recv_bufs[i][b]);
@@ -243,6 +245,88 @@ static void gro_split(void) {
     split_case(0, 0, 1, 0);                /* an empty datagram is a datagram */
     split_case(64 * 1000, 1000, 64, 1000); /* the kernel's most segments */
     split_case(64, 1, 64, 1);              /* one byte each */
+}
+
+/* A coalesced read split into 1,500-byte slots: `truncated` is the kernel's MSG_TRUNC; `want` each datagram's outcome. */
+static void split_truncated_case(int32_t total, int32_t gso, int truncated, int32_t want_count, const int32_t *want) {
+    static uint8_t data[70000];
+    for (int32_t i = 0; i < total; i++) data[i] = (uint8_t)(gso > 0 ? i / gso : 0);
+    struct sockaddr_storage from;
+    memset(&from, 0, sizeof from);
+    uint8_t dest[24] = {0};
+    memset(recv_records, 0, sizeof recv_records);
+    for (int i = 0; i < 64; i++) {
+        memset(recv_bufs[i], 0xEE, 2048);
+        int64_t addr = (int64_t)(uintptr_t)recv_bufs[i];
+        memcpy(recv_records + i * QN_RECV_RECORD, &addr, 8);
+    }
+    int32_t written = qn_gro_split(data, total, gso, truncated, recv_records, 64, 1500, &from, dest);
+    CHECK(written == want_count, "truncated split total %d gso %d: wrote %d, want %d", total, gso, written, want_count);
+    for (int32_t i = 0; i < written && i < want_count; i++) {
+        int32_t outcome = rec_int(recv_records + i * QN_RECV_RECORD, QN_RECV_OUTCOME);
+        CHECK(outcome == want[i], "truncated split total %d gso %d: datagram %d outcome %d, want %d", total, gso, i, outcome,
+              want[i]);
+        if (outcome == QN_RECV_TRUNCATED) CHECK(recv_bufs[i][0] == 0xEE, "a truncated datagram %d was copied", i);
+    }
+}
+
+static void gro_split_truncated(void) {
+    const int32_t four_long_one_short[] = {QN_RECV_TRUNCATED, QN_RECV_TRUNCATED, QN_RECV_TRUNCATED, QN_RECV_TRUNCATED,
+                                           QN_RECV_WHOLE};
+    split_truncated_case(1600 * 4 + 900, 1600, 0, 5, four_long_one_short); /* segments longer than a slot */
+    const int32_t one_long[] = {QN_RECV_TRUNCATED};
+    split_truncated_case(2000, 0, 0, 1, one_long); /* a lone datagram longer than a slot */
+    split_truncated_case(1500, 0, 1, 1, one_long); /* the kernel cut it: never whole, whatever fits */
+    const int32_t exact[] = {QN_RECV_WHOLE, QN_RECV_WHOLE};
+    split_truncated_case(3000, 1500, 0, 2, exact); /* exactly a slot each */
+}
+
+static int open_gro_server(int family, int want);
+
+/* Datagrams a byte and far past a 1,500-byte slot arrive QN_RECV_TRUNCATED at every batching; whole ones keep their
+ * bytes; and with UDP_GRO, a segmented run longer than a slot is truncated datagram by datagram. Over ::1, which is on
+ * lo everywhere: WSL2 routes 127.0.0.1 through a 1,500-byte device that refuses them with DF and loses their fragments. */
+static void oversized(int family, int mode, int coalesced) {
+    int server = coalesced ? open_gro_server(family, 1) : open_socket(spec_b, family, NULL);
+    CHECK(server >= 0, "oversized server open %d", server);
+    int client = open_socket(spec_a, family, spec_b + QN_SPEC_LOCAL);
+    int32_t sizes[] = {1200, 2000, 1500, 1501, 700, 1600, 1600, 1600, 900};
+    int32_t want[] = {QN_RECV_WHOLE,     QN_RECV_TRUNCATED, QN_RECV_WHOLE,     QN_RECV_TRUNCATED, QN_RECV_WHOLE,
+                      QN_RECV_TRUNCATED, QN_RECV_TRUNCATED, QN_RECV_TRUNCATED, QN_RECV_WHOLE};
+    int32_t n = 9;
+    for (int32_t i = 0; i < n; i++) fill(i, sizes[i]);
+    int send_mode = coalesced ? QN_IO_SEGMENT : mode;
+    int64_t r = qn_udp_send(client, family, send_mode, (int64_t)(uintptr_t)send_base, STRIDE,
+                            (int64_t)(uintptr_t)send_records, n, coalesced ? QN_GSO_MAX_SEGMENTS : 1);
+    CHECK((r & 0xffffffff) == n, "oversized family %d mode %d: sent %lld, refused with %lld", family, mode,
+          (long long)(r & 0xffffffff), (long long)((r >> 32) & 0xffff));
+    int32_t got = 0;
+    int64_t deadline = now_ms() + WAIT_MS;
+    while (got < n && now_ms() < deadline) {
+        for (int i = 0; i < 64; i++) {
+            int64_t a = (int64_t)(uintptr_t)recv_bufs[i];
+            memcpy(recv_records + i * QN_RECV_RECORD, &a, 8);
+            int32_t stale = -1;
+            memcpy(recv_records + i * QN_RECV_RECORD + QN_RECV_OUTCOME, &stale, 4);
+        }
+        r = coalesced ? qn_udp_recv_coalesced(server, (int64_t)(uintptr_t)recv_records, 64, 1500)
+                      : qn_udp_recv(server, mode, (int64_t)(uintptr_t)recv_records, 64, 1500);
+        int32_t k = (int32_t)(r & 0xffffffff);
+        for (int32_t i = 0; i < k && got < n; i++, got++) {
+            const uint8_t *rec = recv_records + i * QN_RECV_RECORD;
+            int32_t outcome = rec_int(rec, QN_RECV_OUTCOME), length = rec_int(rec, 8);
+            CHECK(outcome == want[got], "oversized family %d mode %d gro %d: datagram %d (%d bytes) outcome %d, want %d",
+                  family, mode, coalesced, got, sizes[got], outcome, want[got]);
+            if (outcome == QN_RECV_WHOLE)
+                CHECK(length == sizes[got] && recv_bufs[i][0] == 'a' + got, "oversized: datagram %d has length %d tag %c",
+                      got, length, recv_bufs[i][0]);
+            CHECK(length <= 1500, "oversized: datagram %d reports %d bytes in a 1,500-byte slot", got, length);
+        }
+        if (k == 0) usleep(1000);
+    }
+    CHECK(got == n, "oversized family %d mode %d gro %d: received %d of %d", family, mode, coalesced, got, n);
+    qn_close(client);
+    qn_close(server);
 }
 
 /* Reads what `socket` has with the coalescing receive into the 64 slots; appends each datagram's length and tag to
@@ -652,7 +736,7 @@ static void spec_layout(void) {
     uint32_t h = QN_SPEC_BYTES;
     const int32_t fields[] = {QN_SPEC_BIND,   QN_SPEC_PEER,   QN_SPEC_RCVBUF, QN_SPEC_SNDBUF, QN_SPEC_GRANTED_RCV,
                               QN_SPEC_GRANTED_SND, QN_SPEC_LOCAL, QN_SPEC_NET,   QN_SEND_RECORD, QN_SEND_SOURCE,
-                              QN_RECV_RECORD, QN_RECV_DEST};
+                              QN_RECV_RECORD, QN_RECV_DEST,   QN_RECV_OUTCOME};
     for (size_t i = 0; i < sizeof fields / sizeof fields[0]; i++) h = h * 31u + (uint32_t)fields[i];
     CHECK(qn_spec_layout() == (int32_t)h, "spec layout %d, the offsets fold to %d", qn_spec_layout(), (int32_t)h);
     /* every field sits inside the block, in order, without overlap */
@@ -660,8 +744,8 @@ static void spec_layout(void) {
               QN_SPEC_GRANTED_RCV == QN_SPEC_SNDBUF + 4 && QN_SPEC_GRANTED_SND == QN_SPEC_GRANTED_RCV + 4 &&
               QN_SPEC_LOCAL == QN_SPEC_GRANTED_SND + 4 && QN_SPEC_NET == QN_SPEC_LOCAL + 24 && QN_SPEC_BYTES == QN_SPEC_NET + 8,
           "spec fields overlap or leave a gap");
-    CHECK(QN_SEND_SOURCE == 8 + 24 && QN_SEND_RECORD == QN_SEND_SOURCE + 24 && QN_RECV_DEST == 16 + 24 &&
-              QN_RECV_RECORD == QN_RECV_DEST + 24,
+    CHECK(QN_SEND_SOURCE == 8 + 24 && QN_SEND_RECORD == QN_SEND_SOURCE + 24 && QN_RECV_OUTCOME == 8 + 4 &&
+              QN_RECV_DEST == 16 + 24 && QN_RECV_RECORD == QN_RECV_DEST + 24,
           "record fields overlap or leave a gap");
 }
 
@@ -692,6 +776,125 @@ static uint32_t other_local_v4(void) {
 
 /* A wildcard server reports the address each datagram was sent to, and a reply that names it as its source reaches a
  * client connected to it, though the client sends from another of the host's addresses. */
+#if QN_KQUEUE
+/* Whether `fd` is an open descriptor. */
+static int is_open(int fd) { return fcntl(fd, F_GETFD) != -1; }
+
+/* Waits on poller `p` for token `token` readable, then reads the wildcard `server` until `want` datagrams came. */
+static int32_t group_receive(int64_t p, int server, int32_t token, int32_t want) {
+    int32_t got = 0;
+    int64_t deadline = now_ms() + WAIT_MS;
+    while (got < want && now_ms() < deadline) {
+        int32_t r = qn_poller_wait(p, QN_WAIT_TIMED, 100000000LL);
+        int readable = 0;
+        for (int i = 0; i < (r >> 1); i++) {
+            int32_t e = qn_poller_ready_at(p, i);
+            if ((e >> 2) == token && (e & QN_READABLE)) readable = 1;
+        }
+        if (!readable) continue;
+        for (int i = 0; i < 64; i++) {
+            int64_t a = (int64_t)(uintptr_t)recv_bufs[i];
+            memcpy(recv_records + i * QN_RECV_RECORD, &a, 8);
+        }
+        got += (int32_t)(qn_udp_recv(server, QN_IO_MULTI, (int64_t)(uintptr_t)recv_records, 64, 2048) & 0xffffffff);
+    }
+    return got;
+}
+
+/* A wildcard server's first datagram on an address binds a member there; the address's datagrams arrive on the member
+ * from then on, the poller reports them under the wildcard's token with the destination the member is bound to, and a
+ * reply naming that source reaches a client connected to it. Closing the wildcard closes its members. */
+static void group_members(int family) {
+    int64_t p = qn_poller_open(8);
+    memset(spec_b, 0, QN_SPEC_BYTES);
+    put_record(spec_b + QN_SPEC_BIND, 6, 0, 0, 0);
+    int server = qn_udp_open_socket((int64_t)(uintptr_t)spec_b);
+    CHECK(server >= 0 && qn_group_of(server) != NULL, "group family %d: the wildcard heads no group", family);
+    CHECK(qn_poller_add(p, server, 3) == 0, "group: add");
+    struct qn_group *g = qn_group_of(server);
+    uint8_t target[24];
+    put_record(target, family, rec_int(spec_b + QN_SPEC_LOCAL, 4), 0, family == 4 ? 0x7f000001 : 1);
+    memset(spec_a, 0, QN_SPEC_BYTES);
+    put_record(spec_a + QN_SPEC_BIND, family, 0, 0, family == 4 ? 0x7f000001 : 1);
+    memcpy(spec_a + QN_SPEC_PEER, target, 24);
+    int client = qn_udp_open_socket((int64_t)(uintptr_t)spec_a);
+    for (int round = 0; round < 2; round++) {
+        fill(0, 100);
+        int64_t r = qn_udp_send(client, family, QN_IO_ONE, (int64_t)(uintptr_t)send_base, STRIDE, (int64_t)(uintptr_t)send_records, 1, 1);
+        CHECK((r & 0xffffffff) == 1, "group family %d round %d: client send refused", family, round);
+        CHECK(group_receive(p, server, 3, 1) == 1, "group family %d round %d: the server received nothing", family, round);
+        uint8_t *dest = recv_records + QN_RECV_DEST;
+        CHECK(rec_int(dest, 0) == family && memcmp(dest + 8, target + 8, 16) == 0,
+              "group family %d round %d: destination reported as family %d", family, round, rec_int(dest, 0));
+        CHECK(g->current->count == 1, "group family %d round %d: %d members, want 1", family, round, g->current->count);
+    }
+    const struct qn_member *m = qn_member_at(g->current, target);
+    CHECK(m != NULL && is_open(m->fd), "group family %d: no member bound to the dialed address", family);
+    /* The second datagram came by the member: its queue is where the address's datagrams land. */
+    fill(0, 100);
+    qn_udp_send(client, family, QN_IO_ONE, (int64_t)(uintptr_t)send_base, STRIDE, (int64_t)(uintptr_t)send_records, 1, 1);
+    CHECK(m != NULL && wait_fd(m->fd, POLLIN), "group family %d: the member's queue stayed empty", family);
+    CHECK(group_receive(p, server, 3, 1) == 1, "group family %d: the third datagram was not read", family);
+    uint8_t peer[24];
+    memcpy(peer, recv_records + 16, 24);
+    for (int mode = QN_IO_ONE; mode <= QN_IO_MULTI; mode++) {
+        fill(0, 100);
+        memcpy(send_records + 8, peer, 24);
+        memcpy(send_records + QN_SEND_SOURCE, target, 24);
+        memset(send_records + QN_SEND_SOURCE + 4, 0, 4);
+        int64_t r = qn_udp_send(server, 6, mode, (int64_t)(uintptr_t)send_base, STRIDE, (int64_t)(uintptr_t)send_records, 1, 1);
+        CHECK((r & 0xffffffff) == 1, "group family %d mode %d: reply refused %lld", family, mode, (long long)((r >> 32) & 0xffff));
+        memset(send_records + QN_SEND_SOURCE, 0, 24);
+        int32_t lengths[64];
+        CHECK(receive_all(0, client, QN_IO_ONE, 1, lengths) == 1, "group family %d mode %d: the connected client missed the reply",
+              family, mode);
+    }
+    int member = m != NULL ? m->fd : -1;
+    CHECK(qn_poller_remove(p, server) == 0, "group: remove");
+    qn_close(server);
+    CHECK(member < 0 || !is_open(member), "group family %d: closing the wildcard left its member open", family);
+    CHECK(qn_group_of(server) == NULL, "group family %d: the closed wildcard still heads a group", family);
+    qn_close(client);
+    qn_poller_close(p);
+}
+
+/* A set replaced while a sender is inside it keeps its leaving descriptor open until that sender leaves, and only then
+ * closes it; a set no sender is in closes its leaving descriptor as it is replaced. The interleaving is forced. */
+static void group_quiescence(void) {
+    struct qn_group g;
+    memset(&g, 0, sizeof g);
+    struct qn_members *a = calloc(1, sizeof *a), *b = calloc(1, sizeof *b), *c = calloc(1, sizeof *c);
+    int pair[2], other[2];
+    CHECK(pipe(pair) == 0 && pipe(other) == 0, "pipes");
+    a->count = 2;
+    a->m[0].fd = pair[0];
+    put_record(a->m[0].key, 4, 0, 0, 0x7f000001);
+    a->m[1].fd = other[0];
+    put_record(a->m[1].key, 4, 0, 0, 0x7f000002);
+    g.current = a;
+    struct qn_members *inside = qn_members_enter(&g);
+    CHECK(inside == a, "enter read another set");
+    b->count = 1;
+    b->m[0] = a->m[1]; /* pair[0]'s address leaves */
+    qn_group_publish(&g, b);
+    CHECK(g.current == b && a->retired, "publish did not replace the set");
+    CHECK(is_open(pair[0]), "the leaving descriptor closed while a sender was inside its set");
+    CHECK(qn_members_enter(&g) == b, "a later sender did not see the new set");
+    qn_members_leave(b);
+    qn_members_leave(inside);
+    CHECK(!is_open(pair[0]), "the leaving descriptor outlived the last sender of its set");
+    CHECK(is_open(other[0]), "a kept descriptor closed with the old set");
+    c->count = 0;
+    qn_group_publish(&g, c); /* no sender inside b: other[0] closes at once */
+    CHECK(!is_open(other[0]), "a set with no sender inside kept its leaving descriptor");
+    close(pair[1]);
+    close(other[1]);
+    free(a);
+    free(b);
+    free(c);
+}
+#endif
+
 static void reply_source(int mode) {
     uint32_t dialed = other_local_v4();
     if (dialed == 0) {
@@ -771,19 +974,96 @@ static ssize_t torn_sendmsg_x(int fd, const struct qn_msghdr_x *msgs, unsigned i
     return real_sendmsg_x(fd, copy, count, flags);
 }
 
+/* A sendmsg_x that sends to the socket's own idea of a destination: every message's address and PKTINFO dropped. */
+static ssize_t nameless_sendmsg_x(int fd, const struct qn_msghdr_x *msgs, unsigned int count, int flags) {
+    struct qn_msghdr_x copy[QN_MAX_BATCH];
+    memcpy(copy, msgs, sizeof(struct qn_msghdr_x) * count);
+    for (unsigned int i = 0; i < count; i++) {
+        copy[i].msg_name = NULL;
+        copy[i].msg_namelen = 0;
+        copy[i].msg_control = NULL;
+        copy[i].msg_controllen = 0;
+    }
+    return real_sendmsg_x(fd, copy, count, flags);
+}
+
+static int msg_x_calls;
+
+/* The real sendmsg_x, counted. */
+static ssize_t counted_sendmsg_x(int fd, const struct qn_msghdr_x *msgs, unsigned int count, int flags) {
+    msg_x_calls++;
+    return real_sendmsg_x(fd, msgs, count, flags);
+}
+
+/* A wildcard server's replies, which name their destination and source, ride sendmsg_x: one call per run of datagrams to
+ * one client from one source, every datagram arriving whole and in order at the client it names. */
+static void named_batches(void) {
+    memset(spec_b, 0, QN_SPEC_BYTES);
+    put_record(spec_b + QN_SPEC_BIND, 6, 0, 0, 0);
+    int server = qn_udp_open_socket((int64_t)(uintptr_t)spec_b);
+    CHECK(server >= 0, "named_batches: wildcard open %d", server);
+    uint8_t at_server[24];
+    put_record(at_server, 4, rec_int(spec_b + QN_SPEC_LOCAL, 4), 0, 0x7f000001);
+    int client_a = open_socket(spec_a, 4, at_server);
+    uint8_t local_a[24];
+    memcpy(local_a, spec_a + QN_SPEC_LOCAL, 24);
+    int client_b = open_socket(spec_a, 4, at_server);
+    uint8_t local_b[24];
+    memcpy(local_b, spec_a + QN_SPEC_LOCAL, 24);
+    CHECK(client_a >= 0 && client_b >= 0, "named_batches: client open %d %d", client_a, client_b);
+    uint8_t source[24];
+    put_record(source, 4, 0, 0, 0x7f000001);
+    /* Two to A, three to B, one to A: three runs. */
+    const int to_b[] = {0, 0, 1, 1, 1, 0};
+    for (int32_t i = 0; i < 6; i++) {
+        fill(i, 300 + 100 * i);
+        memcpy(send_records + i * QN_SEND_RECORD + 8, to_b[i] ? local_b : local_a, 24);
+        memcpy(send_records + i * QN_SEND_RECORD + QN_SEND_SOURCE, source, 24);
+    }
+    msg_x_calls = 0;
+    real_sendmsg_x = qn_sendmsg_x;
+    qn_sendmsg_x = counted_sendmsg_x;
+    int64_t r = qn_udp_send(server, 6, QN_IO_MULTI, (int64_t)(uintptr_t)send_base, STRIDE, (int64_t)(uintptr_t)send_records, 6, 1);
+    qn_sendmsg_x = real_sendmsg_x;
+    CHECK((r & 0xffffffff) == 6 && ((r >> 32) & 0xffff) == 0, "named_batches: took %lld code %lld", (long long)(r & 0xffffffff),
+          (long long)((r >> 32) & 0xffff));
+    CHECK(msg_x_calls == 3, "named_batches: %d sendmsg_x calls for three runs, want 3", msg_x_calls);
+    int32_t lengths[64];
+    CHECK(receive_all(0, client_a, QN_IO_ONE, 3, lengths) == 3, "named_batches: A missed datagrams");
+    CHECK((lengths[0] & 0xffffff) == 300 && (lengths[1] & 0xffffff) == 400 && (lengths[2] & 0xffffff) == 800,
+          "named_batches: A got %d %d %d", lengths[0] & 0xffffff, lengths[1] & 0xffffff, lengths[2] & 0xffffff);
+    CHECK(receive_all(0, client_b, QN_IO_ONE, 3, lengths) == 3, "named_batches: B missed datagrams");
+    CHECK((lengths[0] & 0xffffff) == 500 && (lengths[1] & 0xffffff) == 600 && (lengths[2] & 0xffffff) == 700,
+          "named_batches: B got %d %d %d", lengths[0] & 0xffffff, lengths[1] & 0xffffff, lengths[2] & 0xffffff);
+    for (int32_t i = 0; i < 6; i++) memset(send_records + i * QN_SEND_RECORD + QN_SEND_SOURCE, 0, 24);
+    qn_close(client_a);
+    qn_close(client_b);
+    qn_close(server);
+}
+
 /* The batched calls are used only after the self-test saw them deliver; one that miscounts or tears is caught by it. */
 static void msg_x_self_test(void) {
     int usable = qn_msg_x_available();
-    printf("sendmsg_x: %s\n", qn_msg_x_state == QN_MSG_X_USABLE ? "usable" : qn_msg_x_state == QN_MSG_X_ABSENT ? "absent" : "FAILED its self-test");
+    printf("sendmsg_x: %s\n", qn_msg_x_state == QN_MSG_X_USABLE           ? "usable, named destinations too"
+                              : qn_msg_x_state == QN_MSG_X_CONNECTED_ONLY ? "usable on connected sockets only"
+                              : qn_msg_x_state == QN_MSG_X_ABSENT         ? "absent"
+                                                                          : "FAILED its self-test");
     if (!usable) return;
     real_sendmsg_x = qn_sendmsg_x;
     qn_sendmsg_x = short_sendmsg_x;
     CHECK(!qn_msg_x_pair_works(AF_INET, AF_INET), "a sendmsg_x that sends less than it says passed the self-test");
+    CHECK(!qn_msg_x_named_works(AF_INET, AF_INET), "a sendmsg_x that sends less than it says passed the named self-test");
     qn_sendmsg_x = torn_sendmsg_x;
     CHECK(!qn_msg_x_pair_works(AF_INET6, AF_INET), "a sendmsg_x that tears a datagram passed the self-test");
+    CHECK(!qn_msg_x_named_works(AF_INET6, AF_INET), "a sendmsg_x that tears a datagram passed the named self-test");
+    qn_sendmsg_x = nameless_sendmsg_x;
+    CHECK(!qn_msg_x_named_works(AF_INET6, AF_INET6), "a sendmsg_x that drops each destination passed the named self-test");
     qn_sendmsg_x = real_sendmsg_x;
     CHECK(qn_msg_x_pair_works(AF_INET, AF_INET) && qn_msg_x_pair_works(AF_INET6, AF_INET6) && qn_msg_x_pair_works(AF_INET6, AF_INET),
           "the real sendmsg_x failed the self-test");
+    CHECK(qn_msg_x_named_works(AF_INET, AF_INET) && qn_msg_x_named_works(AF_INET6, AF_INET6) && qn_msg_x_named_works(AF_INET6, AF_INET),
+          "the real sendmsg_x failed the named self-test");
+    if (qn_msg_x_state == QN_MSG_X_USABLE) named_batches();
 }
 #endif
 
@@ -794,6 +1074,7 @@ int main(void) {
     send_base = calloc(SLOTS, STRIDE);
     for (int i = 0; i < 64; i++) recv_bufs[i] = calloc(1, 2048);
     gro_split();
+    gro_split_truncated();
     poller();
     dont_fragment();
 #if QN_KQUEUE && !QN_PUBLIC_SDK_ONLY
@@ -806,10 +1087,20 @@ int main(void) {
     caps &= (1 << QN_CAP_SEGMENTS_SHIFT) - 1;
     printf("capabilities: multi=%d gso=%d gro=%d\n", !!(caps & QN_CAP_MULTI), !!(caps & QN_CAP_GSO),
            !!(caps & QN_CAP_GRO));
+#if QN_KQUEUE
+    group_quiescence();
+    group_members(4);
+    group_members(6);
+#endif
     reply_source(QN_IO_ONE);
     if (caps & QN_CAP_MULTI) reply_source(QN_IO_MULTI);
     for (int family = 4; family <= 6; family += 2) {
         batch_round_trip(family, QN_IO_ONE, 1);
+        if (family == 6) {
+            oversized(family, QN_IO_ONE, 0);
+            if (caps & QN_CAP_MULTI) oversized(family, QN_IO_MULTI, 0);
+            if ((caps & QN_CAP_GSO) && (caps & QN_CAP_GRO)) oversized(family, QN_IO_MULTI, 1);
+        }
         if (caps & QN_CAP_MULTI) batch_round_trip(family, QN_IO_MULTI, 1);
         if (caps & QN_CAP_GSO) batch_round_trip(family, QN_IO_SEGMENT, QN_GSO_MAX_SEGMENTS);
         if ((caps & QN_CAP_GSO) && (caps & QN_CAP_GRO)) {

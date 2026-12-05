@@ -477,6 +477,59 @@ sealed interface TraceEvent {
     }
 
     /**
+     * This endpoint offered quiche [offered] bytes of stream [streamId], [end] `More` or `Finish`, and quiche took [taken]
+     * (its error code when negative): the application's write, where the connection handed it to quiche. A recording's
+     * replay hands its endpoint the same write at the same place in its order. Observation.
+     */
+    data class StreamWrite(
+        override val at: Duration,
+        val streamId: Long,
+        val offered: Int,
+        val taken: Int,
+        val end: String,
+    ) : TraceEvent {
+        override fun toString(): String = encodeTraceLine(this)
+    }
+
+    /**
+     * This endpoint asked quiche to close the connection with [code], in [space] (`Transport` or `Application`).
+     * Observation; a recording's replay closes its endpoint at the same place in its order.
+     */
+    data class CloseAsked(
+        override val at: Duration,
+        val space: String,
+        val code: Long,
+    ) : TraceEvent {
+        override fun toString(): String = encodeTraceLine(this)
+    }
+
+    /**
+     * One write-out pass of this endpoint's connection: quiche wrote [datagrams] datagrams (its `DGRAM_OUT` lines, just
+     * before this one), then the pass ended for [ended] (`All` when quiche had nothing more to send, `Paced` when its
+     * pacer held the rest). Stamped with the time of the record before it. Observation.
+     */
+    data class Pass(
+        override val at: Duration,
+        val datagrams: Int,
+        val ended: String,
+    ) : TraceEvent {
+        override fun toString(): String = encodeTraceLine(this)
+    }
+
+    /**
+     * This endpoint handed quiche one more connection id of its own for the peer, taken as sequence number [seq];
+     * [atLimit] says what quiche was told to do at the peer's limit (`Refuse`, or `PushOut` to retire the oldest).
+     * Observation.
+     */
+    data class IdIssued(
+        override val at: Duration,
+        val seq: Long,
+        val atLimit: String,
+    ) : TraceEvent {
+        override fun toString(): String = encodeTraceLine(this)
+    }
+
+    /**
      * True for the replayable input-event subset (RFC §2), false for observations.
      *
      * The exhaustive `when` is load-bearing, not stylistic: it is what makes adding a variant a
@@ -494,6 +547,7 @@ sealed interface TraceEvent {
                 // DgramOverwritten carries no bytes, so even an arrival has nothing to inject.
                 is DgramOut, is DgramOverwritten, is State, is PathState, is Stats, is StreamLoss, is Migration, is Silence,
                 is QlogRefused, is TrafficSecretsRefused, is Drop, is TimerFired, is Op, is HandOff, is SendGate, is Wake,
+                is StreamWrite, is CloseAsked, is Pass, is IdIssued,
                 -> false
             }
 

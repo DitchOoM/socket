@@ -825,7 +825,14 @@
           }
         }
       },
-      "rebind-port": "pass",
+      "rebind-port": {
+        "flaky": {
+          "why": "peer and simulator: as rebind-addr; the first rebinding fell inside xquic's slow start (263 and 255 ms after our first Initial), xquic sent 24 to 26 Mbit/s into the simulator's 10 Mbit/s 25-packet queue (38 and 44 of its datagrams to the old port tail-dropped beside the 65 the simulator dropped as an unknown binding), and the full queue dropped its first PATH_CHALLENGE to the new port (in the server-side capture, not the client-side one); xquic challenged again 0.73 s later, our client answered that and every other challenge (6 of 6), downloaded the file and exited 0, and the runner fails any challenge without a response (run 47470116534, attempt 1 and retry)",
+          "signature": {
+            "kind": "peer-challenge-to-new-address-lost"
+          }
+        }
+      },
       "resumption": "pass",
       "retry": "pass",
       "transfer": "pass",
@@ -922,14 +929,31 @@
     "nginx": {
       "active-migration": {
         "flaky": {
-          "why": "peer: nginx answers none of our PATH_CHALLENGEs on a new path until its download is nearly sent. Five 1200-byte probes (1.6, 2.6, 3.6, 5.7 and 8.1 s, each with a connection id nginx issued, each in the server-side capture) get no PATH_RESPONSE and no datagram to the new port, then the move is Hung while nginx keeps sending to the old path. When its first answer comes (8.15 s in run 46669779684, which moved four of four) it comes at the same connection age whether the move began at 1.4 s or 7.5 s (the 4.x client, run 46598672679), so it is nginx's, not the move's; one of four core runs passed (46669779684 passed; 46667112271, 46655435595 and 46735687126 are the same Hung), and the 4.x client's move 1 failed in both its runs",
+          "why": "peer: nginx answers none of our PATH_CHALLENGEs on a new path until its download is nearly sent. Five 1200-byte probes (1.6, 2.6, 3.6, 5.7 and 8.1 s, each with a connection id nginx issued, each in the server-side capture) get no PATH_RESPONSE and no datagram to the new port, then the move is Hung while nginx keeps sending to the old path. When its first answer comes (8.15 s in run 46669779684, which moved four of four) it comes at the same connection age whether the move began at 1.4 s or 7.5 s (the 4.x client, run 46598672679), so it is nginx's, not the move's; one of four core runs passed (46669779684 passed; 46667112271, 46655435595 and 46735687126 are the same Hung), and the 4.x client's move 1 failed in both its runs; or the moves land and nginx never validates the last one: nginx drops the connection when it cannot validate the path our moves land on, then resets us. nginx 1.29.4 sends PATH_CHALLENGE and PATH_RESPONSE through ngx_quic_frame_sendto, which drops the frame when its congestion window is full or the anti-amplification allowance has no room for it, and spends every allowance on stream data. In run 47392586949 move 1 was answered at 8.0 s, moves 2 and 3 followed at once (their byte marks had passed), and on the third port (47158) no PATH_CHALLENGE of nginx's reached us after 9.25 s while it sent 112523 bytes there, 2.997 times the 37552 it received (server-side capture): held at the limit RFC 9000 §8 sets until validation. Three tries later (1 + 2 + 4 s, ngx_quic_expire_path_validation) it had no validated path to fall back to, closed, and answered each of our packets from 16.18 s with a stateless reset bearing the token of its id 3 (20 datagrams). Runs whose download finishes before the moves pile up pass (47382743112)",
           "signature": {
-            "kind": "migration-peer-never-answered-path-challenge",
-            "min_challenges": 3
+            "kind": "any-of",
+            "signatures": [
+              {
+                "kind": "migration-peer-never-answered-path-challenge",
+                "min_challenges": 3
+              },
+              {
+                "kind": "peer-reset-path-it-never-validated",
+                "min_kb": 64
+              }
+            ]
           }
         }
       },
-      "transfer": "pass"
+      "transfer": {
+        "flaky": {
+          "why": "peer: nginx drops the connection when it cannot validate the path our moves land on, then resets us. nginx 1.29.4 sends PATH_CHALLENGE and PATH_RESPONSE through ngx_quic_frame_sendto, which drops the frame when its congestion window is full or the anti-amplification allowance has no room for it, and spends every allowance on stream data. In run 47392586949 move 1 was answered at 8.0 s, moves 2 and 3 followed at once (their byte marks had passed), and on the third port (47158) no PATH_CHALLENGE of nginx's reached us after 9.25 s while it sent 112523 bytes there, 2.997 times the 37552 it received (server-side capture): held at the limit RFC 9000 §8 sets until validation. Three tries later (1 + 2 + 4 s, ngx_quic_expire_path_validation) it had no validated path to fall back to, closed, and answered each of our packets from 16.18 s with a stateless reset bearing the token of its id 3 (20 datagrams). Runs whose download finishes before the moves pile up pass (47382743112)",
+          "signature": {
+            "kind": "peer-reset-path-it-never-validated",
+            "min_kb": 64
+          }
+        }
+      }
     },
     "ngtcp2": {
       "active-migration": "pass",

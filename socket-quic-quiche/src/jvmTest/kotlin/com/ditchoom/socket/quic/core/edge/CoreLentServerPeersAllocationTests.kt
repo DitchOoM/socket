@@ -3,11 +3,7 @@
 package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.buffer.flow.ConnectedDatagramChannel
-import com.ditchoom.buffer.flow.DatagramReadResult
 import com.ditchoom.buffer.flow.ExperimentalDatagramApi
-import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.quic.DatagramSupport
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicListener
@@ -15,8 +11,10 @@ import com.ditchoom.socket.quic.QuicServe
 import com.ditchoom.socket.quic.QuicSessionStore
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.testing.ALLOCATION_SAMPLE
+import com.ditchoom.socket.quic.core.testing.DatagramEchoes
 import com.ditchoom.socket.quic.core.testing.PerfGates
 import com.ditchoom.socket.quic.core.testing.allocationSamples
+import com.ditchoom.socket.quic.core.testing.cleanWindow
 import com.ditchoom.socket.quic.core.testing.platformTlsConfig
 import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.network
@@ -34,7 +32,6 @@ import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
-import kotlin.test.fail
 
 /**
  * A lent server with [PEERS] live peers converts each peer's address once: what its loop allocates under the peer
@@ -58,34 +55,41 @@ class CoreLentServerPeersAllocationTests {
                             }
                         }
                     val loops = LoopSet(1, stack = testNetStack)
+                    var echoes = emptyList<DatagramEchoes>()
                     try {
                         val clients = List(PEERS) { connectCore(shared.localAddress.port, loops = loops, options = on) }
                         val channels = clients.map { it.connection.datagramChannel() }
-                        val payload = payloadOf()
-                        repeat(WARM_UP) { for (c in channels) echo(c, payload) }
-                        val recording = jdk.jfr.Recording()
-                        recording.enable(ALLOCATION_SAMPLE).with("throttle", "off").withStackTrace()
-                        recording.start()
-                        val from = Instant.now()
-                        repeat(MEASURED) { for (c in channels) echo(c, payload) }
-                        recording.stop()
-                        val dump = Files.createTempFile("core-lent-peers", ".jfr")
-                        recording.dump(dump)
-                        recording.close()
-                        val inBook =
-                            allocationSamples(dump) { it == SERVER_THREAD }
-                                .filter { it.startTime >= from }
-                                .filter { e ->
-                                    e.stackTrace
-                                        ?.frames
-                                        .orEmpty()
-                                        .any {
-                                            it.method.type.name
-                                                .endsWith(".PeerBook")
-                                        }
-                                }.sumOf { it.getLong("weight") }
-                                .toDouble() / (MEASURED * PEERS)
-                        Files.delete(dump)
+                        echoes = channels.map { DatagramEchoes(it, PAYLOAD) }
+                        repeat(WARM_UP) { for (e in echoes) e.echo() }
+                        val measured =
+                            cleanWindow(echoes) {
+                                val recording = jdk.jfr.Recording()
+                                recording.enable(ALLOCATION_SAMPLE).with("throttle", "off").withStackTrace()
+                                recording.start()
+                                val from = Instant.now()
+                                repeat(MEASURED) { for (e in echoes) e.echo() }
+                                recording.stop()
+                                val dump = Files.createTempFile("core-lent-peers", ".jfr")
+                                recording.dump(dump)
+                                recording.close()
+                                val inBook =
+                                    allocationSamples(dump) { it == SERVER_THREAD }
+                                        .filter { it.startTime >= from }
+                                        .filter { e ->
+                                            e.stackTrace
+                                                ?.frames
+                                                .orEmpty()
+                                                .any {
+                                                    it.method.type.name
+                                                        .endsWith(".PeerBook")
+                                                }
+                                        }.sumOf { it.getLong("weight") }
+                                        .toDouble() / (MEASURED * PEERS)
+                                Files.delete(dump)
+                                inBook
+                            }
+                        val inBook = measured.value
+                        println("[core lent server, $PEERS peers] ${measured.discarded} measured windows discarded")
                         println("[core lent server, $PEERS peers] the peer book allocates %.1f B/datagram echo".format(inBook))
                         PerfGates.record(
                             CoreLentServerPeersAllocationTests::class.java,
@@ -101,6 +105,7 @@ class CoreLentServerPeersAllocationTests {
                         )
                         for (c in clients) c.connection.closeNow(QuicError.NoError)
                     } finally {
+                        echoes.forEach { it.close() }
                         loops.close()
                         echoing.cancel()
                         listener.close()
@@ -109,24 +114,6 @@ class CoreLentServerPeersAllocationTests {
                 }
             }
         }
-
-    private fun payloadOf(): PlatformBuffer =
-        BufferFactory.network().allocate(PAYLOAD).apply {
-            repeat(PAYLOAD) { writeByte(it.toByte()) }
-            resetForRead()
-        }
-
-    private suspend fun echo(
-        channel: ConnectedDatagramChannel,
-        payload: PlatformBuffer,
-    ) {
-        payload.position(0)
-        channel.send(payload)
-        when (val result = channel.receive()) {
-            is DatagramReadResult.Received -> result.datagram.payload.freeIfNeeded()
-            is DatagramReadResult.Closed -> fail("the echo ended early: ${result.reason}")
-        }
-    }
 
     private companion object {
         const val PEERS = 32

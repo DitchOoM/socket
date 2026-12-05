@@ -55,8 +55,10 @@ class ReceiverAllocationTests {
             val connection = connect(port)
             val stream = connection.openStream().getOrElse { fail("not opened: $it") }
             val pingPong = PingPong(stream, ECHO_WARM_UP + ECHOES)
-            assertSame(StreamReceive.Receiving, stream.receive.receive(pingPong))
+            // The first ping returns before the receiver is registered: a stream has one sender at a time, and a ping
+            // from the lane while this one is still inside trySend would be told SenderBusy.
             pingPong.start()
+            assertSame(StreamReceive.Receiving, stream.receive.receive(pingPong))
             pingPong.reached(ECHO_WARM_UP).get(WAIT_SECONDS, TimeUnit.SECONDS)
             val from = Counters(callerThread = Thread.currentThread().id)
             pingPong.reached(ECHO_WARM_UP + ECHOES).get(WAIT_SECONDS, TimeUnit.SECONDS)
@@ -122,9 +124,14 @@ class ReceiverAllocationTests {
 
         fun start() = ping()
 
+        /** Sends one ping; a ping not sent ends both waits with what it was told, at once. */
         private fun ping() {
             payload.position(0)
-            if (stream.send.trySend(payload) !== StreamSend.Sent) fail("a ping did not fit")
+            val sent = stream.send.trySend(payload)
+            if (sent === StreamSend.Sent) return
+            val failed = AssertionError("ping ${echoes.get() + 1} was not sent: $sent")
+            warm.completeExceptionally(failed)
+            all.completeExceptionally(failed)
         }
 
         override fun onBytes(bytes: ReadBuffer) {

@@ -107,6 +107,13 @@ QN_EXPORT int32_t qn_udp_set_gro(int32_t fd) {
 #endif
 }
 
+/* Writes a receive record's length and outcome: QN_RECV_TRUNCATED when the datagram was larger than its slot. */
+static inline void qn_put_received(uint8_t *rec, int32_t length, int truncated) {
+    int32_t outcome = truncated ? QN_RECV_TRUNCATED : QN_RECV_WHOLE;
+    memcpy(rec + 8, &length, 4);
+    memcpy(rec + QN_RECV_OUTCOME, &outcome, 4);
+}
+
 /* How many datagrams a coalesced read of `total` bytes holds when the kernel cut it every `gso` bytes (the last may be
  * shorter). A read with no segment size, or one no longer than it, is one datagram; so is an empty one. */
 static int32_t qn_gro_count(int32_t total, int32_t gso) {
@@ -114,9 +121,10 @@ static int32_t qn_gro_count(int32_t total, int32_t gso) {
     return (int32_t)(((int64_t)total + gso - 1) / gso);
 }
 
-/* Splits one coalesced read into the slots of `recs` (QN_RECV_RECORD each: slot address in, length and source out), as
- * many datagrams as fit `count`, each copied up to `size` bytes. Returns the datagrams written. */
-static int32_t qn_gro_split(const uint8_t *data, int32_t total, int32_t gso, uint8_t *recs, int32_t count,
+/* Splits one coalesced read into the slots of `recs` (QN_RECV_RECORD each: slot address in, length, outcome and source
+ * out), as many datagrams as fit `count`. A datagram longer than `size`, or any of a read the kernel cut
+ * (`truncated`), is QN_RECV_TRUNCATED and none of its bytes are copied. Returns the datagrams written. */
+static int32_t qn_gro_split(const uint8_t *data, int32_t total, int32_t gso, int truncated, uint8_t *recs, int32_t count,
                             int32_t size, const struct sockaddr_storage *from, const uint8_t *dest) {
     int32_t n = qn_gro_count(total, gso);
     if (n > count) n = count;
@@ -127,9 +135,12 @@ static int32_t qn_gro_split(const uint8_t *data, int32_t total, int32_t gso, uin
         int64_t start = (int64_t)i * (gso > 0 ? gso : total);
         int32_t length = total - (int32_t)start;
         if (gso > 0 && length > gso) length = gso;
-        if (length > size) length = size;
-        memcpy(qn_at(address), data + start, (size_t)length);
-        memcpy(rec + 8, &length, 4);
+        if (truncated || length > size) {
+            qn_put_received(rec, 0, 1);
+        } else {
+            memcpy(qn_at(address), data + start, (size_t)length);
+            qn_put_received(rec, length, 0);
+        }
         qn_from_sockaddr(from, rec + 16);
         memcpy(rec + QN_RECV_DEST, dest, 24);
     }
@@ -144,6 +155,11 @@ static int32_t qn_gro_split(const uint8_t *data, int32_t total, int32_t gso, uin
 /* RFC 9000 §14: a datagram is never fragmented by the sender's IP layer; one over the link's MTU is refused with
  * EMSGSIZE, which is what path MTU discovery needs. Linux/Android: PROBE sets DF and ignores the kernel's cached
  * PMTU, so only quiche's own discovery moves the size. Darwin: DONTFRAG. 0 when set, else the negated QN_E* code. */
+#if QN_KQUEUE
+static void qn_group_dont_fragment(int fd);
+static void qn_group_open(int fd, int port, int rcvbuf, int sndbuf);
+#endif
+
 QN_EXPORT int32_t qn_udp_set_dont_fragment(int32_t fd, int32_t family_of_socket) {
     int first = 0;
     int family = family_of_socket == 6 ? AF_INET6 : AF_INET;
@@ -163,6 +179,7 @@ QN_EXPORT int32_t qn_udp_set_dont_fragment(int32_t fd, int32_t family_of_socket)
     } else if (setsockopt(fd, IPPROTO_IP, IP_DONTFRAG, &on, sizeof on) < 0) {
         first = qn_code(errno);
     }
+    if (first == 0) qn_group_dont_fragment(fd);
 #endif
     return -first;
 }
@@ -252,6 +269,13 @@ QN_EXPORT int32_t qn_udp_open_socket(int64_t spec) {
     memset(&local, 0, sizeof local);
     if (getsockname(fd, (struct sockaddr *)&local, &local_len) < 0) goto failed;
     qn_from_sockaddr(&local, s + QN_SPEC_LOCAL);
+#if QN_KQUEUE
+    if (qn_spec_int(spec, QN_SPEC_PEER) == 0 && qn_is_wildcard(s + QN_SPEC_BIND)) {
+        int32_t port;
+        memcpy(&port, s + QN_SPEC_LOCAL + 4, 4);
+        qn_group_open(fd, port, qn_spec_int(spec, QN_SPEC_RCVBUF), qn_spec_int(spec, QN_SPEC_SNDBUF));
+    }
+#endif
     return fd;
 failed:
     e = errno;
@@ -263,8 +287,12 @@ static inline int64_t qn_result(int32_t count, int32_t code, int64_t flags) {
     return (int64_t)(uint32_t)count | ((int64_t)code << 32) | flags;
 }
 
+/* How a send treats its records' sources: named in PKTINFO, or left out because the socket is bound to the source. */
+#define QN_SOURCE_NAMED 0
+#define QN_SOURCE_BOUND 1
+
 /* One datagram per system call, each from the source its record names. */
-static int64_t qn_send_one(int fd, int family, uint8_t *base, int32_t stride, uint8_t *records, int32_t count) {
+static int64_t qn_send_one(int fd, int family, int source, uint8_t *base, int32_t stride, uint8_t *records, int32_t count) {
     for (int32_t i = 0; i < count; i++) {
         uint8_t *r = records + (size_t)i * QN_SEND_RECORD;
         int32_t length;
@@ -284,7 +312,7 @@ static int64_t qn_send_one(int fd, int family, uint8_t *base, int32_t stride, ui
             h.msg_name = &to;
             h.msg_namelen = to_len;
         }
-        socklen_t used = qn_put_source(control.buf, 0, r + QN_SEND_SOURCE);
+        socklen_t used = source == QN_SOURCE_NAMED ? qn_put_source(control.buf, 0, r + QN_SEND_SOURCE) : 0;
         if (used > 0) {
             h.msg_control = control.buf;
             h.msg_controllen = used;
@@ -391,8 +419,45 @@ static int64_t qn_send_multi(int fd, int family, uint8_t *base, int32_t stride, 
 }
 #endif
 
+/* One datagram per system call into each record's slot, until the socket has no more: the count received. */
+static int64_t qn_recv_each(int fd, uint8_t *recs, int32_t count, int32_t size) {
+    for (int32_t i = 0; i < count; i++) {
+        uint8_t *rec = recs + (size_t)i * QN_RECV_RECORD;
+        int64_t address;
+        memcpy(&address, rec, 8);
+        struct sockaddr_storage from;
+        memset(&from, 0, sizeof from);
+        union {
+            char buf[QN_PKTINFO_SPACE];
+            struct cmsghdr align;
+        } control;
+        struct iovec iov = {qn_at(address), (size_t)size};
+        struct msghdr h;
+        memset(&h, 0, sizeof h);
+        h.msg_name = &from;
+        h.msg_namelen = sizeof from;
+        h.msg_iov = &iov;
+        h.msg_iovlen = 1;
+        h.msg_control = control.buf;
+        h.msg_controllen = sizeof control.buf;
+        ssize_t got;
+        do {
+            got = recvmsg(fd, &h, MSG_DONTWAIT);
+        } while (got < 0 && errno == EINTR);
+        if (got < 0) {
+            if (errno == EAGAIN || errno == EWOULDBLOCK) return qn_result(i, 0, 0);
+            return qn_result(i, qn_code(errno), 0);
+        }
+        qn_put_received(rec, (int32_t)got, (h.msg_flags & MSG_TRUNC) != 0);
+        qn_from_sockaddr(&from, rec + 16);
+        qn_dest_of(&h, rec + QN_RECV_DEST);
+    }
+    return qn_result(count, 0, 0);
+}
+
 #if QN_KQUEUE
 #include "qnet_darwin.c"
+#include "qnet_group_darwin.c"
 #endif
 
 QN_EXPORT int64_t qn_udp_send(int32_t fd, int32_t family_of_socket, int32_t mode, int64_t base, int32_t stride,
@@ -403,9 +468,12 @@ QN_EXPORT int64_t qn_udp_send(int32_t fd, int32_t family_of_socket, int32_t mode
     if (mode == QN_IO_SEGMENT) return qn_send_multi(fd, family, qn_at(base), stride, qn_at(records), count, segments);
 #else
     (void)segments;
-    if (mode != QN_IO_ONE && qn_msg_x_available()) return qn_send_x(fd, family, qn_at(base), stride, qn_at(records), count);
+    struct qn_group *g = qn_group_of(fd);
+    if (g != NULL && g->wild == fd) return qn_group_send(g, family, mode, qn_at(base), stride, qn_at(records), count);
+    if (mode != QN_IO_ONE && qn_msg_x_available())
+        return qn_send_x(fd, family, QN_SOURCE_NAMED, qn_at(base), stride, qn_at(records), count);
 #endif
-    return qn_send_one(fd, family, qn_at(base), stride, qn_at(records), count);
+    return qn_send_one(fd, family, QN_SOURCE_NAMED, qn_at(base), stride, qn_at(records), count);
 }
 
 #if QN_EPOLL
@@ -450,49 +518,18 @@ QN_EXPORT int64_t qn_udp_recv(int32_t fd, int32_t mode, int64_t records, int32_t
         if (r < 0) return errno == EAGAIN || errno == EWOULDBLOCK ? 0 : qn_result(0, qn_code(errno), 0);
         for (int i = 0; i < r; i++) {
             uint8_t *rec = recs + (size_t)i * QN_RECV_RECORD;
-            int32_t length = (int32_t)msgs[i].msg_len;
-            memcpy(rec + 8, &length, 4);
+            qn_put_received(rec, (int32_t)msgs[i].msg_len, (msgs[i].msg_hdr.msg_flags & MSG_TRUNC) != 0);
             qn_from_sockaddr(&from[i], rec + 16);
             qn_dest_of(&msgs[i].msg_hdr, rec + QN_RECV_DEST);
         }
         return qn_result(r, 0, 0);
     }
 #else
+    struct qn_group *g = qn_group_of(fd);
+    if (g != NULL && g->wild == fd) return qn_group_recv(g, mode, recs, count, size);
     if (mode != QN_IO_ONE && qn_msg_x_available()) return qn_recv_x(fd, recs, count, size);
 #endif
-    for (int32_t i = 0; i < count; i++) {
-        uint8_t *rec = recs + (size_t)i * QN_RECV_RECORD;
-        int64_t address;
-        memcpy(&address, rec, 8);
-        struct sockaddr_storage from;
-        memset(&from, 0, sizeof from);
-        union {
-            char buf[QN_PKTINFO_SPACE];
-            struct cmsghdr align;
-        } control;
-        struct iovec iov = {qn_at(address), (size_t)size};
-        struct msghdr h;
-        memset(&h, 0, sizeof h);
-        h.msg_name = &from;
-        h.msg_namelen = sizeof from;
-        h.msg_iov = &iov;
-        h.msg_iovlen = 1;
-        h.msg_control = control.buf;
-        h.msg_controllen = sizeof control.buf;
-        ssize_t got;
-        do {
-            got = recvmsg(fd, &h, MSG_DONTWAIT);
-        } while (got < 0 && errno == EINTR);
-        if (got < 0) {
-            if (errno == EAGAIN || errno == EWOULDBLOCK) return qn_result(i, 0, 0);
-            return qn_result(i, qn_code(errno), 0);
-        }
-        int32_t length = (int32_t)got;
-        memcpy(rec + 8, &length, 4);
-        qn_from_sockaddr(&from, rec + 16);
-        qn_dest_of(&h, rec + QN_RECV_DEST);
-    }
-    return qn_result(count, 0, 0);
+    return qn_recv_each(fd, recs, count, size);
 }
 
 #if QN_EPOLL
@@ -527,9 +564,11 @@ struct qn_gro_state {
     int32_t count;
     int32_t length[QN_GRO_MAX_DATAGRAMS];
     int32_t segment[QN_GRO_MAX_DATAGRAMS];
+    int32_t truncated[QN_GRO_MAX_DATAGRAMS];
     struct sockaddr_storage from[QN_GRO_MAX_DATAGRAMS];
     uint8_t dest[QN_GRO_MAX_DATAGRAMS][24];
 };
+_Static_assert(sizeof(struct qn_gro_state) <= QN_GRO_HEADER_BYTES, "the coalescing state outgrew its header");
 
 /* Delivers the waiting messages, whole and in order, while their datagrams fit the slots left. Returns the filled total. */
 static int32_t qn_gro_deliver(struct qn_gro_state *st, uint8_t *messages, uint8_t *recs, int32_t filled, int32_t count,
@@ -538,7 +577,7 @@ static int32_t qn_gro_deliver(struct qn_gro_state *st, uint8_t *messages, uint8_
         int32_t j = st->first;
         int32_t n = qn_gro_count(st->length[j], st->segment[j]);
         if (filled + n > count) break;
-        filled += qn_gro_split(messages + (size_t)j * QN_GRO_MESSAGE_BYTES, st->length[j], st->segment[j],
+        filled += qn_gro_split(messages + (size_t)j * QN_GRO_MESSAGE_BYTES, st->length[j], st->segment[j], st->truncated[j],
                                recs + (size_t)filled * QN_RECV_RECORD, count - filled, size, &st->from[j], st->dest[j]);
         /* A message that took many pages gives them back once its datagrams are copied out: the buffer is free again. */
         if (st->length[j] > QN_GRO_RELEASE_ABOVE)
@@ -602,6 +641,7 @@ QN_EXPORT int64_t qn_udp_recv_coalesced(int32_t fd, int64_t records, int32_t cou
     for (int i = 0; i < r; i++) {
         st->length[i] = (int32_t)msgs[i].msg_len;
         st->segment[i] = qn_gro_segment_size(&msgs[i].msg_hdr);
+        st->truncated[i] = (msgs[i].msg_hdr.msg_flags & MSG_TRUNC) != 0;
         qn_dest_of(&msgs[i].msg_hdr, st->dest[i]);
     }
     st->first = 0;
@@ -625,5 +665,8 @@ QN_EXPORT int32_t qn_udp_error(int32_t fd) {
 
 QN_EXPORT int32_t qn_close(int32_t fd) {
     qn_gro_release(fd);
+#if QN_KQUEUE
+    qn_group_close(fd);
+#endif
     return close(fd) < 0 ? -qn_code(errno) : 0;
 }

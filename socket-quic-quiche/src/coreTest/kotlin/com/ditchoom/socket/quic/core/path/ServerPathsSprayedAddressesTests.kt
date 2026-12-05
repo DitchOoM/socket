@@ -8,6 +8,7 @@ import com.ditchoom.socket.quic.QuicheRecvInfo
 import com.ditchoom.socket.quic.ReplySource
 import com.ditchoom.socket.quic.SendTarget
 import com.ditchoom.socket.quic.core.life.QuicheConnRef
+import com.ditchoom.socket.quic.core.observe.testDriverActions
 import com.ditchoom.socket.quic.core.testing.platformQuicheApi
 import com.ditchoom.socket.quic.core.udp.SockAddr
 import com.ditchoom.socket.quic.encodeToNative
@@ -64,7 +65,16 @@ class ServerPathsSprayedAddressesTests {
         val target = SendTarget.ServerReply(key(FIRST_PORT), ReplySource.Recorded(server))
         val first = SinglePath(q, SockAddr(peer.address, peer.length), SockAddr(local.address, local.length), target)
         val paths =
-            ServerPaths(q, first, key(FIRST_PORT), server, factory, IdIssuer(factory), IdsWanted(), IdsRetired()) { info, _ ->
+            ServerPaths(
+                q,
+                first,
+                key(FIRST_PORT),
+                server,
+                factory,
+                IdIssuer(factory, testDriverActions()),
+                IdsWanted(),
+                IdsRetired(),
+            ) { info, _ ->
                 api.recvInfoFree(info)
             }
         try {

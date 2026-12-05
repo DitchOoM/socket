@@ -26,7 +26,7 @@ class EgressTests {
         ConnFlight(FlightSize(16), FlightArena(nativeBytes(8192)), PathKey(4, 1, 0L, 1L), TraceCapture.Off, 0L, MonotonicClock)
 
     @Test
-    fun aWriteTakesWhatQuicheHasAndRecordsEachDatagram() {
+    fun aWriteTakesWhatQuicheHasAndRecordsEachDatagramThenThePass() {
         val out = SendBatch(nativeBytes(4 * 1500), BatchLimits(4, 1500))
         api.connSendQueue.addAll(listOf(100, 200))
 
@@ -36,7 +36,8 @@ class EgressTests {
         assertEquals(listOf(100, 200), List(2) { out.lengthOf(it) })
         val recorded = ArrayList<TraceEvent>()
         flight.dump(TraceSink { recorded += it })
-        assertEquals(listOf(100, 200), recorded.map { (it as TraceEvent.DgramOut).len })
+        assertEquals(listOf(100, 200), recorded.filterIsInstance<TraceEvent.DgramOut>().map { it.len })
+        assertEquals(TraceEvent.Pass(recorded[1].at, 2, "All"), recorded.last(), "the pass follows its datagrams")
     }
 
     @Test
@@ -46,5 +47,18 @@ class EgressTests {
 
         assertEquals(Wrote.BatchFull, Egress(q, ConnCounts(), { Nanos(0) }).write(out, path, flight, Datagrams.Off))
         assertEquals(2, out.pending)
+        val recorded = ArrayList<TraceEvent>()
+        flight.dump(TraceSink { recorded += it })
+        assertEquals("v1 0 PASS 2 BatchFull", recorded.last().toString())
+    }
+
+    @Test
+    fun aPassThatWroteNothingIsNotRecorded() {
+        val out = SendBatch(nativeBytes(2 * 1500), BatchLimits(2, 1500))
+
+        assertEquals(Wrote.All, Egress(q, ConnCounts(), { Nanos(0) }).write(out, path, flight, Datagrams.Off))
+        val recorded = ArrayList<TraceEvent>()
+        flight.dump(TraceSink { recorded += it })
+        assertEquals(emptyList(), recorded, "every turn writes out; a pass with nothing in it would crowd the ring")
     }
 }

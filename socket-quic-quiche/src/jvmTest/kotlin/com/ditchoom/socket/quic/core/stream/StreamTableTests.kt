@@ -8,6 +8,7 @@ import com.ditchoom.socket.quic.StreamRecvStep
 import com.ditchoom.socket.quic.StubQuicheApi
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.life.QuicheConnRef
+import com.ditchoom.socket.quic.core.observe.testDriverActions
 import com.ditchoom.socket.quic.core.testing.testLoopMemory
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -17,7 +18,8 @@ import kotlin.test.assertSame
 class StreamTableTests {
     private val api = StubQuicheApi()
     private val q = QuicheConnRef(api, QuicheConn(1L))
-    private val table = StreamTable(q, StreamIo(q, QuicAppErrorCode(0L)), QuicRole.Client, testLoopMemory().drains, EarlyCopy.Off)
+    private val table =
+        StreamTable(q, StreamIo(q, QuicAppErrorCode(0L), testDriverActions()), QuicRole.Client, testLoopMemory().drains, EarlyCopy.Off)
     private val send = (table.state as Streams.Open).send
 
     private class Counting(

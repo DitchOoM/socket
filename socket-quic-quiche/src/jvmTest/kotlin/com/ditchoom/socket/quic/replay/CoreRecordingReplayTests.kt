@@ -12,12 +12,14 @@ import com.ditchoom.socket.quic.QuicRole
 import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.QuicheConfig
 import com.ditchoom.socket.quic.QuicheConn
+import com.ditchoom.socket.quic.QuichePairByHand
 import com.ditchoom.socket.quic.QuicheRecvInfo
 import com.ditchoom.socket.quic.QuicheSendInfo
 import com.ditchoom.socket.quic.ScopedReadResult
 import com.ditchoom.socket.quic.Tracing
 import com.ditchoom.socket.quic.core.conn.FlightSize
 import com.ditchoom.socket.quic.core.conn.MismatchResponse
+import com.ditchoom.socket.quic.core.conn.TurnTime
 import com.ditchoom.socket.quic.core.demux.ServerConfig
 import com.ditchoom.socket.quic.core.edge.CORE_TEST_IDLE
 import com.ditchoom.socket.quic.core.edge.ConnectDeadline
@@ -70,17 +72,17 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
  * A core client and a core server, each recording through its trace capture, echo over a link that loses the client's
- * first data datagram. The two recordings become one network schedule ([RecordingToSchedule]); a fresh quiche pair put
- * through it follows the recording whole, every datagram of ours in its place with its recorded fate and the
- * connection ending as recorded, and does so the same way twice: the schedule, not the run, decides what happens.
+ * first data datagram. The two recordings become one [RecordedRun] ([RecordingToRun]): each end's driver's actions, in
+ * its order, on its clock. A fresh quiche pair put through it follows both recordings whole, every datagram in its place
+ * and each connection ending as recorded, and does so the same way twice: the recordings, not the run, decide what
+ * happens.
  */
 class CoreRecordingReplayTests {
-    /** Loses the client's first datagram after the handshake's that is at least [DATA] bytes; sends the rest itself. */
+    /** Loses the client's first datagram that carries the payload ([carriesPayload]); sends the rest itself. */
     private class LossyLink(
         private val real: DatagramBatchIo,
         private val host: ClientHost,
@@ -138,14 +140,9 @@ class CoreRecordingReplayTests {
                 }
             for (n in 0 until batch.pending) {
                 val this0 = ordinal++
-                handed +=
-                    Handed(
-                        this0,
-                        System.nanoTime(),
-                        Thread.currentThread().name,
-                        hexOf(batch.storage, batch.offsetOf(n), batch.lengthOf(n)),
-                    )
-                if (dropped.isEmpty() && this0 >= HANDSHAKE_DATAGRAMS && batch.lengthOf(n) >= DATA) {
+                val hex = hexOf(batch.storage, batch.offsetOf(n), batch.lengthOf(n))
+                handed += Handed(this0, System.nanoTime(), Thread.currentThread().name, hex)
+                if (dropped.isEmpty() && carriesPayload(hex)) {
                     dropped += this0
                     continue
                 }
@@ -297,7 +294,16 @@ class CoreRecordingReplayTests {
     }
 
     /** An echo of [PAYLOAD] bytes between a core client and a core server on [host], as the two of them recorded it. */
-    private suspend fun recordAnEcho(host: ClientHost = ClientHost.Fast): Recorded {
+    private suspend fun recordAnEcho(host: ClientHost = ClientHost.Fast): Recorded = echo(host).recorded
+
+    /** What [echo] made: the two recordings, and the time the client's turns read ([TurnTime.Held] on a pinned libquiche). */
+    private class Echo(
+        val recorded: Recorded,
+        val clientTurn: TurnTime,
+    )
+
+    /** [recordAnEcho], with the time the client's loop gave its turns. */
+    private suspend fun echo(host: ClientHost): Echo {
         val clientRecording = CopyOnWriteArrayList<TraceEvent>()
         val serverRecording = CopyOnWriteArrayList<TraceEvent>()
         val server =
@@ -328,6 +334,7 @@ class CoreRecordingReplayTests {
                 }
             }
         val link = arrayOfNulls<LossyLink>(1)
+        val clientTurn = arrayOfNulls<TurnTime>(1)
         try {
             val client =
                 coreConnect(
@@ -357,6 +364,7 @@ class CoreRecordingReplayTests {
                     flight = BIG,
                     datagramSize = DatagramSize.Configured,
                 )
+            clientTurn[0] = TurnTime.of(client.loop.time, client.loop.clock)
             val payload = Random(3).nextBytes(PAYLOAD)
             assertContentEquals(payload, echoOver(client.connection.openStream(), payload))
             // Recordings reach their sinks off the loop: give them a moment to arrive.
@@ -392,43 +400,59 @@ class CoreRecordingReplayTests {
             "the client's recording holds every datagram it sent; receive calls returned ${link[0]!!.received}; " +
                 unrecorded(link[0]!!, clientRecording.toList(), snapshotNanos),
         )
-        return Recorded(clientRecording.toList(), serverRecording.toList(), link[0]!!.dropped.size)
+        return Echo(Recorded(clientRecording.toList(), serverRecording.toList(), link[0]!!.dropped.size), clientTurn[0]!!)
     }
 
-    private fun scheduleOf(
+    /**
+     * The run both ends of [recorded] recorded: each recording holds what its driver handed quiche, so nothing about either
+     * end's application is told the conversion.
+     */
+    private fun runOf(
         recorded: Recorded,
         client: List<TraceEvent> = recorded.client,
         server: List<TraceEvent> = recorded.server,
-    ): CaptureSchedule {
+    ): RecordedRun {
         recordings = Recorded(client, server, recorded.lost)
-        val converted =
-            RecordingToSchedule.convert(
-                name = "core client and core server over a lossy link",
-                ours = QuicRole.Client,
-                alpn = coreTestOptions.alpnProtocols.single(),
-                ourRecording = client,
-                peerRecording = server,
-                ourTransport = TransportSetup(idleTimeout = CORE_TEST_IDLE),
-                peerTransport = TransportSetup(idleTimeout = CORE_TEST_IDLE),
-                actions = listOf(writeOf(client)),
-                peerApp = PeerApp.Echoes,
-                ourApp = OurApp.Reads,
-                idsAtEstablishment = SPARE_IDS,
-            )
-        val schedule = assertIs<RecordingToSchedule.Converted.Schedule>(converted).schedule
+        val run = assertIs<RecordingToRun.Converted.Run>(convert(client, server)).run
+        val read =
+            run.server.actions
+                .mapNotNull { (it as? EndAction.Read)?.from as? Origin.Wrote }
+                .map { it.ordinal }
+                .toSet()
         assertEquals(
             recorded.lost,
-            schedule.steps.filterIsInstance<Step.OursSent>().count { it.fate == Fate.Lost },
-            "every datagram the link lost, and no other, is lost in the schedule",
+            run.client.actions
+                .filterIsInstance<EndAction.Wrote>()
+                .count { it.ordinal !in read },
+            "every datagram the link lost, and no other, is one the server never read",
         )
-        assertTrue(schedule.steps.any { it is Step.PeerSent && it.fate is Fate.Delivered }, "the server's datagrams arrived")
-        return schedule
+        return run
     }
+
+    /** The run of kept recording [name], made before the core recorded its driver's actions ([keptRecordingRun]). */
+    private fun keptRun(name: String): RecordedRun {
+        val client = keptRecording("$name.client.trace")
+        val server = keptRecording("$name.server.trace")
+        recordings = Recorded(client, server, 1)
+        return keptRecordingRun(name, client, server)
+    }
+
+    private fun convert(
+        client: List<TraceEvent>,
+        server: List<TraceEvent>,
+    ) = RecordingToRun.convert(
+        name = "core client and core server over a lossy link",
+        alpn = coreTestOptions.alpnProtocols.single(),
+        client = client,
+        server = server,
+        clientTransport = TransportSetup(idleTimeout = CORE_TEST_IDLE),
+        serverTransport = TransportSetup(idleTimeout = CORE_TEST_IDLE),
+    )
 
     /**
      * A client's close is sent after the last datagram the link had counted when close() returned: a recording without
      * the client's closing state has not got the close yet, whatever datagrams it holds (CI JDK 17 / JNI: the server
-     * closed on the 39-byte acknowledgement before the 38-byte close arrived, and the schedule lost both).
+     * closed on the 39-byte acknowledgement before the 38-byte close arrived).
      */
     @Test
     fun aClientRecordingHasItsCloseOnlyOnceItRecordsClosing() {
@@ -442,148 +466,107 @@ class CoreRecordingReplayTests {
 
     /** A recording holding a datagram whose bytes were overwritten converts to that typed condition, naming the record. */
     @Test
-    fun aRecordingWithAnOverwrittenPayloadConvertsToThatConditionNotASchedule() =
-        recordedBlocking {
-            val sent = TraceEvent.DgramOut(1.milliseconds, 2, null, "aabb")
-            val arrived = TraceEvent.DgramIn(2.milliseconds, 2, null, "aabb")
-            val gone = TraceEvent.DgramOverwritten(3.milliseconds, TraceDirection.In, 1200, null)
-            val converted =
-                RecordingToSchedule.convert("overwritten", QuicRole.Client, "h3", listOf(sent), listOf(arrived, gone))
-            val overwritten = assertIs<RecordingToSchedule.Converted.PayloadOverwritten>(converted)
-            assertEquals(RecordingToSchedule.Side.Peer, overwritten.side)
-            assertEquals(gone, overwritten.record)
-        }
-
-    /**
-     * A replay whose timer fell due after every recorded firing near it ran that timer at a later recorded firing, and its
-     * report says so: the due time, the recorded firing it just missed, and where it ran instead (CI FFM: a probe due at
-     * 185.05 ms, the recorded firing at 182.16 ms, the replay's probe never sent by 186.8 ms).
-     */
-    @Test
-    fun aReportNamesTheTimerThatMissedItsRecordedFiring() {
-        val schedule =
-            CaptureSchedule(
-                name = "timer",
-                ours = QuicRole.Client,
-                alpn = "h3",
-                ourTransport = TransportSetup(),
-                peerTransport = TransportSetup(),
-                peerPackets = PeerPackets.AsQuiche,
-                steps = emptyList(),
-                established = Moment.Never,
-                end = ConnectionEnd.Open,
-                runsFor = Duration.ZERO,
-                tolerance = SendTimeTolerance(),
+    fun aRecordingWithAnOverwrittenPayloadConvertsToThatConditionNotARun() {
+        val sent = TraceEvent.DgramOut(1.milliseconds, 2, null, "aabb")
+        val arrived = TraceEvent.DgramIn(2.milliseconds, 2, null, "aabb")
+        val gone = TraceEvent.DgramOverwritten(3.milliseconds, TraceDirection.In, 1200, null)
+        val overwritten =
+            assertIs<RecordingToRun.Converted.PayloadOverwritten>(
+                RecordingToRun.convert("overwritten", "h3", listOf(sent), listOf(arrived, gone)),
             )
-        val report =
-            ReplayReport(
-                schedule = schedule,
-                course = Course.FollowedCapture,
-                established = Moment.Never,
-                end = ConnectionEnd.Open,
-                sent = emptyList(),
-                peerRead = emptyList(),
-                standInGaps = emptyList(),
-                acksNotSent = emptyList(),
-                acksUncaptured = 0,
-                ranFor = Duration.ZERO,
-                timersThatMissed = listOf(TimerMissed(due = 185.milliseconds, recorded = 182.milliseconds, ranAt = 307.milliseconds)),
-            )
-        val described = report.describe()
-        assertTrue("due 185ms" in described && "recorded firing 182ms" in described && "ran at 307ms" in described, described)
+        assertEquals(QuicRole.Server, overwritten.role)
+        assertEquals(gone, overwritten.record)
     }
 
-    /** Replays [schedule] twice and holds the replay to the recording: followed whole, ended as recorded, identical. */
-    private suspend fun assertFollowedWholeTwice(schedule: CaptureSchedule) {
-        val first = replayCapture(jvmMigrationSimEnv(), schedule)
-        val second = replayCapture(jvmMigrationSimEnv(), schedule)
+    /** Replays [run] twice and holds the replay to the recording: both ends followed whole, ended as recorded, identical. */
+    private suspend fun assertFollowedWholeTwice(run: RecordedRun): RunReplayReport {
+        val first = replayRecording(jvmMigrationSimEnv(), run)
+        val second = replayRecording(jvmMigrationSimEnv(), run)
+        assertEquals(RunCourse.FollowedRecording, first.course, "the replay follows both recordings to their ends\n${first.describe()}")
+        assertEquals(QuichePairByHand.Ending.ClosedLocally, first.client.ending, "the client closed, as recorded\n${first.describe()}")
         assertEquals(
-            Course.FollowedCapture,
-            first.course,
-            "the replay follows the recording to its end\n${first.describe()}\n${schedule.steps.joinToString("\n")}",
+            PAYLOAD,
+            first.server.read
+                .single()
+                .bytes,
+            "the server read the whole payload\n${first.describe()}",
         )
-        assertIs<ConnectionEnd.ClosedByUs>(first.end, "the connection ends as recorded, closed by us\n${first.describe()}")
-        assertEquals(PAYLOAD, first.peerRead.single().bytes, "the server read the whole payload\n${first.describe()}")
-        assertEquals(first.describe(), second.describe(), "the same schedule replays the same way")
+        assertEquals(
+            PAYLOAD,
+            first.client.read
+                .single()
+                .bytes,
+            "the client read the whole echo\n${first.describe()}",
+        )
+        assertEquals(first.describe(), second.describe(), "the same run replays the same way")
+        return first
     }
 
     @Test
     fun aLossyCoreToCoreRunIsFollowedWholeByItsReplayTwice() =
         replayTest("aLossyCoreToCoreRunIsFollowedWholeByItsReplayTwice") {
-            assertFollowedWholeTwice(scheduleOf(recordAnEcho()))
+            assertFollowedWholeTwice(runOf(recordAnEcho()))
         }
 
     /**
      * A slow host: the client takes [SLOW] over each datagram it receives before it can answer, as a loaded runner's
-     * did with its handshake and its write (CI: 26 ms between a turn's start and quiche writing). The recording has each
-     * answer leave that long after what it answers was read, and the server's two handshake datagrams read by quiche
-     * [SLOW] apart; the replay's client takes both before it answers, and answers when the recording's did, so every
-     * timer quiche arms from those packets falls due when the recording's did.
+     * did (CI: 26 ms between a turn's start and quiche writing). The replay's client reads and writes at its recorded
+     * times, so every timer quiche arms from those packets falls due when the recording's did.
      */
     @Test
     fun aRunWhoseClientWasSlowToAnswerIsFollowedWholeByItsReplayTwice() =
         replayTest("aRunWhoseClientWasSlowToAnswerIsFollowedWholeByItsReplayTwice") {
-            assertFollowedWholeTwice(scheduleOf(recordAnEcho(ClientHost.SlowToAnswer)))
+            assertFollowedWholeTwice(runOf(recordAnEcho(ClientHost.SlowToAnswer)))
         }
 
     /**
      * A slow host: the client reaches quiche [SLOW] after each socket read. quiche measures its round trips to when it
-     * read the server's datagrams, so the recording has them arrive then, and the replay's client times its probes as the
-     * recording's did. Recorded at the read, the replay's round trip was [SLOW] shorter and its probes fell due early.
+     * read the server's datagrams, which is when the recording has them read.
      */
     @Test
     fun aRunWhoseClientWasSlowToReadIsFollowedWholeByItsReplayTwice() =
         replayTest("aRunWhoseClientWasSlowToReadIsFollowedWholeByItsReplayTwice") {
-            assertFollowedWholeTwice(scheduleOf(recordAnEcho(ClientHost.SlowToRead)))
+            assertFollowedWholeTwice(runOf(recordAnEcho(ClientHost.SlowToRead)))
         }
 
-    /**
-     * A loaded host wakes late for a timer: the client's woke [LATE] after each fell due, so its probe for the lost
-     * payload left [LATE] after quiche wanted it to. Its recording says when each timer ran, and the replay's client runs
-     * them then. Fired when they fell due, the replay's probe left [LATE] before the recording's (CI: "our datagram 3
-     * [OneRtt] is one more than the capture holds" at 36.8 ms, where the recorded probe left at 43.6 ms).
-     */
+    /** A loaded host wakes [LATE] after each timer falls due: its recording says when each ran, and the replay runs them then. */
     @Test
     fun aRunWhoseClientWokeLateForItsTimersIsFollowedWholeByItsReplayTwice() =
         replayTest("aRunWhoseClientWokeLateForItsTimersIsFollowedWholeByItsReplayTwice") {
-            assertFollowedWholeTwice(scheduleOf(recordAnEcho(ClientHost.LateForTimers)))
+            assertFollowedWholeTwice(runOf(recordAnEcho(ClientHost.LateForTimers)))
         }
 
     /**
      * A host whose first send call reaches quiche [ENTRY] after it read its clock for the write, as a cold FFM downcall
-     * does: quiche stamps the Initial then and measures its first round trip from then, so the recording has the Initial
-     * leave then. Recorded when the write began, the replay's first round trip was longer and every probe after it fell
-     * due later than the recording's ran (FFM, the JVM's first connection: 0.71 ms, and a probe 2.5 ms late).
+     * does: the Initial is recorded when quiche stamped it, and the replay's client writes it then.
      */
     @Test
     fun aRunWhoseClientWasColdToSendIsFollowedWholeByItsReplayTwice() =
         replayTest("aRunWhoseClientWasColdToSendIsFollowedWholeByItsReplayTwice") {
-            assertFollowedWholeTwice(scheduleOf(recordAnEcho(ClientHost.ColdToSend)))
+            assertFollowedWholeTwice(runOf(recordAnEcho(ClientHost.ColdToSend)))
         }
 
-    /**
-     * A host that confirmed its handshake only after its probe fell due learns of the probe when it next re-arms, after
-     * the turn that answers the server, and runs it when its loop next runs, here [LATE] later. The replay's client,
-     * told by quiche the probe is overdue as it reads the server's datagram, fired it at once (CI: "our datagram 4
-     * [OneRtt] was sent at 344.071 ms, the capture's at 362.326 ms" in the slow-to-answer run).
-     */
+    /** A host that confirmed its handshake only after its probe fell due, and ran the probe when its loop next ran. */
     @Test
     fun aRunWhoseClientRanAnOverdueTimerOnlyAfterItsNextStallIsFollowedWholeByItsReplayTwice() =
         replayTest("aRunWhoseClientRanAnOverdueTimerOnlyAfterItsNextStallIsFollowedWholeByItsReplayTwice") {
-            assertFollowedWholeTwice(scheduleOf(recordAnEcho(ClientHost.StalledAroundConfirmation)))
+            assertFollowedWholeTwice(runOf(recordAnEcho(ClientHost.StalledAroundConfirmation)))
         }
 
     /**
      * A host that took [SETUP] between making the trace's recorder and making its connection, as a Windows runner took
      * 35 ms: the datagrams and the states its recording holds count from one origin, so its close is recorded as closing
-     * before its linger repeats it, and the replay follows it whole (CI Windows: the Closed state, stamped 36 ms late,
-     * took two of the close's repeats into the connection: "expected:<1> but was:<3>").
+     * before its linger repeats it.
      */
     @Test
     fun aRunWhoseClientWasSlowToSetUpIsFollowedWholeByItsReplayTwice() =
         replayTest("aRunWhoseClientWasSlowToSetUpIsFollowedWholeByItsReplayTwice") {
             val recorded = recordAnEcho(ClientHost.SlowToSetUp)
-            val finished = recorded.client.filterIsInstance<TraceEvent.DgramOut>()[HANDSHAKE_DATAGRAMS - 1].at
+            val finished =
+                recorded.client
+                    .filterIsInstance<TraceEvent.DgramOut>()
+                    .last { carriesInitial(it.payloadHex) }
+                    .at
             val established =
                 recorded.client
                     .filterIsInstance<TraceEvent.State>()
@@ -593,228 +576,156 @@ class CoreRecordingReplayTests {
                 established >= finished && established - finished < SETUP,
                 "the client recorded itself established at $established, after its handshake's last datagram at $finished",
             )
-            assertFollowedWholeTwice(scheduleOf(recorded))
+            assertFollowedWholeTwice(runOf(recorded))
         }
 
     /**
-     * A host that stalled between running quiche's timeout and writing the probe it made: its recording has the timer
-     * fire, then the probe leave [LATE] later, stamped by quiche as it wrote it. The replay's client writes the probe when
-     * the recording's did, not when its timer ran (CI macOS JDK 25 FFM: a timer recorded at 55.90 ms, its probe at
-     * 70.71 ms, "our datagram 4 [OneRtt] was sent at 55.81 ms, the capture's at 70.62 ms").
+     * Retires `writeWhenCaptured`. A host that stalled [LATE] between running quiche's timeout and writing the probe it made
+     * recorded the firing, then the probe when quiche wrote it: its pass is in its recording, so the replay's client
+     * writes the probe at the recorded write, not at the firing (CI macOS JDK 25 FFM: a timer recorded at 55.90 ms, its
+     * probe at 70.71 ms, the old replay's probe at 55.81 ms). Where libquiche reads its own clock (Apple, Windows) it
+     * wrote the probe [LATE] after the firing; where the loop pins it to the pass's instant (Linux, Android), the stall is
+     * inside that instant, and quiche wrote the probe at the firing (CI Linux, all four quiche JVM legs: both at 33.31 ms).
      */
     @Test
-    fun aRunWhoseClientWasSlowAfterItsTimerIsFollowedWholeByItsReplayTwice() =
-        replayTest("aRunWhoseClientWasSlowAfterItsTimerIsFollowedWholeByItsReplayTwice") {
-            val recorded = recordAnEcho(ClientHost.SlowAfterItsTimer)
-            val fired =
-                recorded.client
-                    .filterIsInstance<TraceEvent.TimerFired>()
-                    .first()
-                    .at
-            val probe =
-                recorded.client
-                    .filterIsInstance<TraceEvent.DgramOut>()
-                    .first { it.at > fired }
-                    .at
-            assertTrue(probe - fired >= LATE, "the probe left $probe, at least $LATE after its timer ran at $fired")
-            assertFollowedWholeTwice(scheduleOf(recorded))
-        }
-
-    /**
-     * A host stalled past its next probe as well: by the time it reads the server's answer to its first probe, the next
-     * has fallen due, but the answer acknowledges what it would probe, so the host never runs that timer, and its
-     * recording holds no firing after the first probe's. The replay's client, with no recorded firing left, fired the
-     * probe when it fell due (CI, macOS: a [PAST_THE_PROBE] stall that overran to 194 ms, "our datagram 5 [OneRtt] is
-     * one more than the capture holds" at 112 ms).
-     */
-    @Test
-    fun aRunWhoseClientStalledPastItsNextProbeIsFollowedWholeByItsReplayTwice() =
-        replayTest("aRunWhoseClientStalledPastItsNextProbeIsFollowedWholeByItsReplayTwice") {
-            assertFollowedWholeTwice(scheduleOf(recordAnEcho(ClientHost.StalledPastItsNextProbe)))
-        }
-
-    /**
-     * A server that read the client's close late, with no timer of the client's recorded after it: nothing happens between
-     * the close and the end of the capture, and the replay's connection, closed by its own action, still ends closed by us
-     * (CI FFM, slow to read: the close read 259 ms after it left, "end: replay Open, capture ClosedByUs").
-     */
-    @Test
-    fun aCloseWhoseArrivalTheCaptureEndsBeforeIsStillTheReplaysEnd() =
-        replayTest("aCloseWhoseArrivalTheCaptureEndsBeforeIsStillTheReplaysEnd") {
-            val recorded = scheduleOf(recordAnEcho())
-            val closedAt = assertIs<ConnectionEnd.ClosedByUs>(recorded.end).at
-            val close = recorded.steps.filterIsInstance<Step.OursSent>().last()
-            assertTrue(close.at >= closedAt, "the client's last datagram is its close")
-            val readLate = close.copy(fate = Fate.Delivered(close.at + CLOSE_READ_LATE))
-            val timers =
-                when (val ourTimers = recorded.ourTimers) {
-                    OurTimers.WhenDue -> ourTimers
-                    is OurTimers.AsRecorded -> OurTimers.AsRecorded(ourTimers.firings.filter { it < closedAt })
-                }
-            assertFollowedWholeTwice(
-                CaptureSchedule(
-                    name = "${recorded.name}, its close read late",
-                    ours = recorded.ours,
-                    alpn = recorded.alpn,
-                    ourTransport = recorded.ourTransport,
-                    peerTransport = recorded.peerTransport,
-                    peerPackets = recorded.peerPackets,
-                    peerApp = recorded.peerApp,
-                    ourApp = recorded.ourApp,
-                    steps = recorded.steps.map { if (it === close) readLate else it },
-                    established = recorded.established,
-                    end = recorded.end,
-                    runsFor = recorded.runsFor,
-                    tolerance = recorded.tolerance,
-                    idsAtEstablishment = recorded.idsAtEstablishment,
-                    ourTimers = timers,
-                ),
+    fun aProbeIsWrittenWhereItsPassWroteItNotWhereItsTimerRan() =
+        replayTest("aProbeIsWrittenWhereItsPassWroteItNotWhereItsTimerRan") {
+            val echo = echo(ClientHost.SlowAfterItsTimer)
+            val run = runOf(echo.recorded)
+            val actions = run.client.actions
+            val fired = actions.indexOfFirst { it is EndAction.TimerRan }
+            val probe = actions.drop(fired).filterIsInstance<EndAction.Wrote>().first()
+            val after = probe.at - actions[fired].at
+            when (echo.clientTurn) {
+                is TurnTime.Live ->
+                    assertTrue(
+                        after >= LATE,
+                        "the probe left at ${probe.at}, $after after its timer ran at ${actions[fired].at}, not $LATE",
+                    )
+                is TurnTime.Held ->
+                    assertEquals(Duration.ZERO, after, "a held turn's probe left at ${probe.at}, its timer ran at ${actions[fired].at}")
+            }
+            val report = assertFollowedWholeTwice(run)
+            assertEquals(
+                probe.at,
+                report.client.wrote
+                    .single { it.ordinal == probe.ordinal }
+                    .at,
+                "the replay wrote the probe when the client did",
             )
         }
 
-    /**
-     * A client stalled far past its handshake probe ran its timer once, at the recorded firing, and probed once: one
-     * Handshake datagram, then its 1-RTT data. quiche re-arms that probe from the last packet it sent, so until the probe
-     * is sent the re-armed timer is overdue too; the replay that ran the timer while it stayed due probed twice (CI macOS
-     * JDK 25 FFM, the four-tuple run: "our datagram 4 is [Handshake], the capture's is [OneRtt] at 44.647834ms").
-     */
+    /** A host stalled past its next probe: the answer to its first made the next unnecessary, and it never ran that timer. */
     @Test
-    fun aTimerOverdueByMoreThanItsBackOffFiresOncePerRecordedFiring() =
-        replayTest("aTimerOverdueByMoreThanItsBackOffFiresOncePerRecordedFiring") {
-            val schedule =
-                CaptureSchedule(
-                    name = "core client stalled past its handshake probe (CI job 136431650679)",
-                    ours = QuicRole.Client,
-                    alpn = coreTestOptions.alpnProtocols.single(),
-                    ourTransport = TransportSetup(idleTimeout = CORE_TEST_IDLE),
-                    peerTransport = TransportSetup(idleTimeout = CORE_TEST_IDLE),
-                    peerPackets = PeerPackets.AsQuiche,
-                    peerApp = PeerApp.Echoes,
-                    ourApp = OurApp.Reads,
-                    steps =
-                        listOf(
-                            Step.OursSent(0.nanoseconds, listOf(PacketKind.Initial), Fate.Delivered(2_078_626.nanoseconds)),
-                            Step.PeerSent(
-                                3_545_209.nanoseconds,
-                                listOf(PacketKind.Initial, PacketKind.Handshake),
-                                Fate.Delivered(4_504_834.nanoseconds),
-                            ),
-                            Step.PeerSent(3_572_043.nanoseconds, listOf(PacketKind.Handshake), Fate.Delivered(4_637_043.nanoseconds)),
-                            Step.OursSent(
-                                4_838_710.nanoseconds,
-                                listOf(PacketKind.Initial, PacketKind.Handshake, PacketKind.OneRtt),
-                                Fate.Delivered(44_533_001.nanoseconds),
-                            ),
-                            Step.OursDid(44_313_584.nanoseconds, OurAction.Write(stream = 0, bytes = PAYLOAD, end = StreamEnd.Open)),
-                            Step.OursSent(44_313_584.nanoseconds, listOf(PacketKind.OneRtt), Fate.Lost),
-                            Step.OursSent(44_616_876.nanoseconds, listOf(PacketKind.Handshake), Fate.Delivered(44_616_876.nanoseconds)),
-                            Step.OursSent(44_647_834.nanoseconds, listOf(PacketKind.OneRtt), Fate.Delivered(45_757_043.nanoseconds)),
-                            Step.PeerSent(44_654_043.nanoseconds, listOf(PacketKind.OneRtt), Fate.Delivered(47_158_668.nanoseconds)),
-                            Step.PeerSent(45_668_751.nanoseconds, listOf(PacketKind.OneRtt), Fate.Delivered(47_247_001.nanoseconds)),
-                            Step.PeerSent(45_825_418.nanoseconds, listOf(PacketKind.OneRtt), Fate.Delivered(47_264_001.nanoseconds)),
-                            Step.PeerSent(46_262_542.nanoseconds, listOf(PacketKind.OneRtt), Fate.Delivered(47_273_376.nanoseconds)),
-                            Step.OursSent(
-                                47_539_627.nanoseconds,
-                                listOf(PacketKind.OneRtt),
-                                Fate.Delivered(47_792_501.nanoseconds),
-                                Carries.AcksOnly,
-                            ),
-                            Step.OursDid(674_425_709.nanoseconds, OurAction.Close),
-                            Step.OursSent(
-                                674_425_709.nanoseconds,
-                                listOf(PacketKind.OneRtt),
-                                Fate.Delivered(675_483_293.nanoseconds),
-                                Carries.AcksOnly,
-                            ),
-                        ),
-                    established = Moment.At(4_838_710.nanoseconds),
-                    end = ConnectionEnd.ClosedByUs(674_425_709.nanoseconds),
-                    runsFor = 674_425_709.nanoseconds,
-                    tolerance = SendTimeTolerance(),
-                    idsAtEstablishment = SPARE_IDS,
-                    ourTimers = OurTimers.AsRecorded(listOf(44_566_584.nanoseconds, 55_400_959.nanoseconds)),
-                )
-            recordings = Recorded(emptyList(), emptyList(), 1)
-            assertFollowedWholeTwice(schedule)
+    fun aRunWhoseClientStalledPastItsNextProbeIsFollowedWholeByItsReplayTwice() =
+        replayTest("aRunWhoseClientStalledPastItsNextProbeIsFollowedWholeByItsReplayTwice") {
+            assertFollowedWholeTwice(runOf(recordAnEcho(ClientHost.StalledPastItsNextProbe)))
         }
 
     /**
-     * The server took 1.32 ms to answer the client's handshake datagram, and said so in its acknowledgement's delay. The
-     * client read that answer 60 ms late, so its round trip was long enough for quiche to take the delay off it, and its
-     * probe fell due 1.49 ms before a round trip with no delay in it would have had it. The replay's modelled peer
-     * answered on arrival, reporting no delay: its client's probe fell due past the recorded firing and was never sent
-     * (CI Linux JDK 25 FFM: "our datagram 4 [OneRtt], captured at 98.58 ms, was not sent" at 110.26 ms).
+     * A server that read the client's close [CLOSE_READ_LATE] late: its recording reads the close then, on its own clock,
+     * and the replay's server, closed by its peer, ends there; the client ended at its own close (CI FFM, slow to read:
+     * the close read 259 ms after it left, the old replay's "end: replay Open, capture ClosedByUs").
      */
     @Test
-    fun aPeerThatAnsweredLateIsReplayedWithTheAcknowledgementDelayItReported() =
-        replayTest("aPeerThatAnsweredLateIsReplayedWithTheAcknowledgementDelayItReported") {
-            fun at(nanos: Long) = nanos.nanoseconds
-            val oneRtt = listOf(PacketKind.OneRtt)
-            val schedule =
-                CaptureSchedule(
-                    name = "core client stalled 60 ms after its payload was lost, its server 1.32 ms to answer",
-                    ours = QuicRole.Client,
-                    alpn = coreTestOptions.alpnProtocols.single(),
-                    ourTransport = TransportSetup(idleTimeout = CORE_TEST_IDLE),
-                    peerTransport = TransportSetup(idleTimeout = CORE_TEST_IDLE),
-                    peerPackets = PeerPackets.AsQuiche,
-                    peerApp = PeerApp.Echoes,
-                    ourApp = OurApp.Reads,
-                    steps =
-                        listOf(
-                            Step.OursSent(at(0), listOf(PacketKind.Initial), Fate.Delivered(at(562_347))),
-                            Step.PeerSent(at(1_465_642), listOf(PacketKind.Initial, PacketKind.Handshake), Fate.Delivered(at(1_661_641))),
-                            Step.PeerSent(at(1_465_642), listOf(PacketKind.Handshake), Fate.Delivered(at(1_661_641))),
-                            Step.OursSent(
-                                at(2_729_985),
-                                listOf(PacketKind.Initial, PacketKind.Handshake, PacketKind.OneRtt),
-                                Fate.Delivered(at(2_889_303)),
-                            ),
-                            Step.OursDid(at(3_004_991), OurAction.Write(stream = 0, bytes = PAYLOAD, end = StreamEnd.Open)),
-                            Step.OursSent(at(3_004_991), oneRtt, Fate.Lost),
-                            Step.PeerSent(at(4_212_632), oneRtt, Fate.Delivered(at(64_660_759))),
-                            Step.PeerSent(at(4_423_921), oneRtt, Fate.Delivered(at(64_913_196))),
-                            Step.PeerSent(at(33_084_924), oneRtt, Fate.Delivered(at(64_913_196))),
-                            Step.OursSent(at(64_996_883), oneRtt, Fate.Delivered(at(65_164_943)), Carries.AcksOnly),
-                            Step.OursSent(at(98_579_641), oneRtt, Fate.Delivered(at(98_803_767))),
-                            Step.PeerSent(at(98_952_612), oneRtt, Fate.Delivered(at(99_148_822))),
-                            Step.PeerSent(at(99_657_220), oneRtt, Fate.Delivered(at(99_850_332))),
-                            Step.OursSent(at(99_891_134), oneRtt, Fate.Delivered(at(99_891_134)), Carries.AcksOnly),
-                            Step.OursDid(at(600_207_275), OurAction.Close),
-                            Step.OursSent(at(600_207_275), oneRtt, Fate.Delivered(at(600_771_323)), Carries.AcksOnly),
-                        ),
-                    established = Moment.At(at(2_729_985)),
-                    end = ConnectionEnd.ClosedByUs(at(600_207_275)),
-                    runsFor = at(600_207_275),
-                    tolerance = SendTimeTolerance(),
-                    idsAtEstablishment = SPARE_IDS,
-                    ourTimers = OurTimers.AsRecorded(listOf(at(98_579_641))),
-                )
-            recordings = Recorded(emptyList(), emptyList(), 1)
-            assertFollowedWholeTwice(schedule)
+    fun aCloseReadLateIsTheServersEndWhenItReadIt() =
+        replayTest("aCloseReadLateIsTheServersEndWhenItReadIt") {
+            val recorded = recordAnEcho()
+            val close = (RecordedClose.of(recorded.client) as RecordedClose.Sent).hex
+            val read = recorded.server.indexOfFirst { it is TraceEvent.DgramIn && it.payloadHex == close }
+            assertTrue(read >= 0, "the server read the client's close")
+            val arrived = recorded.server[read] as TraceEvent.DgramIn
+            val closed =
+                recorded.server
+                    .drop(read)
+                    .filterIsInstance<TraceEvent.State>()
+                    .first { it.name.endsWith(".Closed") }
+            // Read late, and closed on reading it: what the server did after it closed is its linger's.
+            val late =
+                recorded.server.take(read) + arrived.copy(at = arrived.at + CLOSE_READ_LATE) + closed.copy(at = closed.at + CLOSE_READ_LATE)
+            val report = assertFollowedWholeTwice(runOf(recorded, server = late))
+            assertEquals(QuichePairByHand.Ending.ClosedByPeer, report.server.ending, report.describe())
+        }
+
+    /**
+     * Retires the modelled peer (`answer`, its held input, its brought-forward retransmissions). The kept recording's
+     * server answered the client's probes late and resent on its own timers; the replay's server is quiche, put through
+     * its own recording, so it writes every datagram it wrote, when it wrote it, after the reads it had made, and the
+     * acknowledgement delays it reports are its own (CI Linux JDK 25 FFM: the modelled peer answered on arrival, reported
+     * no delay, and the client's probe fell due 1.49 ms past the recorded firing).
+     */
+    @Test
+    fun theServerWritesWhatItsRecordingWroteWhenItWroteIt() =
+        replayTest("theServerWritesWhatItsRecordingWroteWhenItWroteIt") {
+            val run = keptRun("loss-found-on-a-late-ack")
+            val recorded = run.server.actions.filterIsInstance<EndAction.Wrote>()
+            val replayed = assertFollowedWholeTwice(run).server.wrote
+            assertEquals(recorded.map { it.ordinal to it.shape }, replayed.map { it.ordinal to it.shape })
+            assertEquals(recorded.map { it.at }, replayed.map { it.at }, "each at the server's recorded time")
+        }
+
+    /**
+     * Retires the timers run as recorded or brought forward (`OurTimers.AsRecorded`, `bringTimerForward`, `TimerMissed`).
+     * Each end runs quiche's timeout once at each firing it recorded, and at no other time: a host late for its timers
+     * ran them late, and its replay runs them when it did. A recorded firing a replay's quiche falls due a hair after
+     * (macOS JDK 21 FFM: 2.0 ms, an RTT sample 72 µs past RFC 9002 §5.3's edge for taking off the peer's ACK delay) runs
+     * at its due time, and the report names the slip.
+     */
+    @Test
+    fun eachEndRunsItsTimeoutOncePerRecordedFiringAndNeverOtherwise() =
+        replayTest("eachEndRunsItsTimeoutOncePerRecordedFiringAndNeverOtherwise") {
+            val run = runOf(recordAnEcho(ClientHost.LateForTimers))
+            assertTrue(run.client.actions.any { it is EndAction.TimerRan }, "the client ran a timer")
+            val report = assertFollowedWholeTwice(run)
+            for ((end, recorded) in listOf(report.client to run.client, report.server to run.server)) {
+                assertEquals(recorded.actions.count { it is EndAction.TimerRan }, end.timers, "${end.role}\n${report.describe()}")
+            }
+            val slipped = assertFollowedWholeTwice(keptRun("timer-fired-before-replay-due"))
+            val slip = slipped.client.slips.single()
+            assertTrue(slip.ranAt - slip.recorded in Duration.ZERO..3.milliseconds, slipped.describe())
+            assertTrue("timer recorded at ${slip.recorded} ran at ${slip.ranAt}" in slipped.describe(), slipped.describe())
+        }
+
+    /**
+     * Retires `writeOf`, the test's guess of where the application wrote. The client's recording holds the write as quiche
+     * took it, before the pass that carried it, and the replay hands it over there.
+     */
+    @Test
+    fun theApplicationsWriteIsReplayedWhereItsDriverHandedItToQuiche() =
+        replayTest("theApplicationsWriteIsReplayedWhereItsDriverHandedItToQuiche") {
+            val recorded = recordAnEcho()
+            assertTrue(
+                recorded.client.any { it is TraceEvent.StreamWrite && it.offered == PAYLOAD && it.taken == PAYLOAD && it.end == "More" },
+                "the client recorded its write",
+            )
+            val run = runOf(recorded)
+            val write = run.client.actions.indexOfFirst { it is EndAction.StreamWritten && it.offered == PAYLOAD }
+            val carried =
+                run.client.actions
+                    .drop(write)
+                    .filterIsInstance<EndAction.Wrote>()
+                    .first()
+            assertTrue(carried.length >= DATA, "the next datagram the client wrote carried the payload: $carried")
+            assertFollowedWholeTwice(run)
         }
 
     /**
      * Kept recordings of clients that never ran quiche's timeout: each read the server's next datagrams late, and what
-     * it read made the probe it was owed unnecessary. A replay runs no timer its recording does not hold, so it sends
-     * what was recorded and nothing more (CI: "our datagram 4 [OneRtt] is one more than the capture holds" at 38.61 ms,
-     * and "our datagram 3 [Handshake]" at 9.43 ms).
+     * it read made the probe it was owed unnecessary (CI: "our datagram 4 [OneRtt] is one more than the capture holds").
      */
     @Test
     fun aClientThatRanNoTimerIsReplayedRunningNone() =
         replayTest("aClientThatRanNoTimerIsReplayedRunningNone") {
             for (kept in listOf("no-timer-run-one-rtt", "no-timer-run-handshake", "no-timer-run-handshake-then-late-ack")) {
-                val client = keptRecording("$kept.client.trace")
-                assertTrue(client.none { it is TraceEvent.TimerFired }, "$kept: the recorded client ran no timer")
-                assertFollowedWholeTwice(scheduleOf(Recorded(client, keptRecording("$kept.server.trace"), 1)))
+                val run = keptRun(kept)
+                assertTrue(run.client.actions.none { it is EndAction.TimerRan }, "$kept: the recorded client ran no timer")
+                assertEquals(0, assertFollowedWholeTwice(run).client.timers)
             }
         }
 
     /**
      * A kept recording whose client read the server's datagram and sent its acknowledgement in one turn, both stamped
-     * with that turn's one clock reading. The acknowledgement follows the datagram it acknowledges in the schedule, so
-     * the replay sends it (CI: "captured acknowledgements not sent: our datagrams [3]", then "our datagram 4 [OneRtt],
-     * captured at 62.54 ms, was not sent").
+     * with that turn's one clock reading: the recording's order, read before written, is the replay's.
      */
     @Test
     fun anAnswerSentInTheTurnThatReadItsDatagramIsReplayedAfterThatDatagram() =
@@ -825,100 +736,13 @@ class CoreRecordingReplayTests {
                 client.filterIsInstance<TraceEvent.DgramOut>().any { out -> read.any { it.at == out.at } },
                 "the recording holds a datagram read and one sent at the same instant",
             )
-            assertFollowedWholeTwice(scheduleOf(Recorded(client, keptRecording("same-turn-answer.server.trace"), 1)))
-        }
-
-    /** A kept CI recording whose client's probe left 14.8 ms after its timer ran (macOS JDK 25 FFM). */
-    @Test
-    fun aProbeWrittenLateAfterItsTimerIsReplayedWhenItWasWritten() =
-        replayTest("aProbeWrittenLateAfterItsTimerIsReplayedWhenItWasWritten") {
-            assertFollowedWholeTwice(
-                scheduleOf(Recorded(keptRecording("probe-written-late.client.trace"), keptRecording("probe-written-late.server.trace"), 1)),
-            )
-        }
-
-    /**
-     * A kept CI recording (macOS JDK 21 FFM) whose client's write reached quiche with its handshake probe due: one turn ran
-     * the timeout and took the write, and quiche coalesced the Handshake probe with the payload's 1-RTT packet. The write is
-     * replayed in that turn, so the replay's probe carries the payload too.
-     */
-    @Test
-    fun aWriteTakenInItsProbesTurnIsCoalescedWithTheProbe() =
-        replayTest("aWriteTakenInItsProbesTurnIsCoalescedWithTheProbe") {
-            assertFollowedWholeTwice(
-                scheduleOf(
-                    Recorded(
-                        keptRecording("write-with-handshake-probe.client.trace"),
-                        keptRecording("write-with-handshake-probe.server.trace"),
-                        1,
-                    ),
-                ),
-            )
-        }
-
-    /**
-     * A kept CI recording (macOS JDK 21 FFM) whose client read nothing for 165 ms after its stall, then read its server's
-     * probes and resent its lost payload on the acknowledgement they carried, running no timer. The modelled peer stands in
-     * for each probe with one it wrote after reading what the captured server had read, so its last probe acknowledges
-     * the client's datagram as the server's did, and the replay's client finds the payload lost and resends it too.
-     */
-    @Test
-    fun aLossFoundOnALateAcknowledgementIsResentInTheReplay() =
-        replayTest("aLossFoundOnALateAcknowledgementIsResentInTheReplay") {
-            assertFollowedWholeTwice(
-                scheduleOf(
-                    Recorded(
-                        keptRecording("loss-found-on-a-late-ack.client.trace"),
-                        keptRecording("loss-found-on-a-late-ack.server.trace"),
-                        1,
-                    ),
-                ),
-            )
-        }
-
-    /**
-     * A kept CI recording (macOS JDK 21 FFM, PR 1053) whose client lost its payload and ran quiche's timeout at 35.03 ms,
-     * its last recorded firing, to probe; the replay's quiche, its RTT estimated from recorded times, was due at 37.30 ms
-     * and so never ran it: the ACK delay of its second sample sat 72 µs past the edge of RFC 9002's subtraction. The
-     * replay brings its timer forward to the recorded firing and follows the recording whole.
-     */
-    @Test
-    fun aTimerTheRecordingRanBeforeTheReplaysFellDueRunsAtTheRecordedFiring() =
-        replayTest("aTimerTheRecordingRanBeforeTheReplaysFellDueRunsAtTheRecordedFiring") {
-            assertFollowedWholeTwice(
-                scheduleOf(
-                    Recorded(
-                        keptRecording("timer-fired-before-replay-due.client.trace"),
-                        keptRecording("timer-fired-before-replay-due.server.trace"),
-                        1,
-                    ),
-                ),
-            )
-        }
-
-    /**
-     * A kept CI recording (macOS JDK 21 FFM) of a slow client on the lossy link: its payload (datagram 2) was lost and it
-     * retransmitted at 206.75 ms, when quiche's timeout ran. The replay follows it whole.
-     */
-    @Test
-    fun aSlowClientsRetransmitAfterALostPayloadIsFollowedWholeByItsReplayTwice() =
-        replayTest("aSlowClientsRetransmitAfterALostPayloadIsFollowedWholeByItsReplayTwice") {
-            assertFollowedWholeTwice(
-                scheduleOf(
-                    Recorded(
-                        keptRecording("slow-client-lossy-retransmit.client.trace"),
-                        keptRecording("slow-client-lossy-retransmit.server.trace"),
-                        1,
-                    ),
-                ),
-            )
+            assertFollowedWholeTwice(keptRun("same-turn-answer"))
         }
 
     /**
      * A kept CI recording (Windows JDK 21 JNI, slow to answer) whose client ran quiche's timeout at 200.92 ms and, in that
-     * turn, read the server's datagram 55 µs later, then wrote the probe 16.5 ms after, as the read held it. The replay's
-     * client takes that read before it writes what its timeout made, so the probe leaves when the recording's did (CI:
-     * "our datagram 4 [OneRtt] is one more than the capture holds" at 200.92 ms; the capture's left at 217.51 ms).
+     * turn, read the server's datagram 55 µs later, then wrote the probe 16.5 ms after: run, read, then write, in the
+     * recording's order.
      */
     @Test
     fun aDatagramReadInItsTimersTurnIsTakenBeforeTheProbeIsWritten() =
@@ -930,7 +754,25 @@ class CoreRecordingReplayTests {
                 client.filterIsInstance<TraceEvent.DgramOut>().none { it.at in fired..read },
                 "the recorded client wrote nothing between its timeout at $fired and its read at $read",
             )
-            assertFollowedWholeTwice(scheduleOf(Recorded(client, keptRecording("timer-then-read-in-one-turn.server.trace"), 1)))
+            assertFollowedWholeTwice(keptRun("timer-then-read-in-one-turn"))
+        }
+
+    /**
+     * A kept local recording (macOS JDK 21 FFM) whose client never read the server's first flight: it sent its Initial
+     * again at 999.56 ms, so its handshake took three datagrams, and the link lost the third, which finished it. The
+     * payload left 0.6 ms later on its own, written then, not with the handshake's last datagram (local gate: "our
+     * datagram 3 [OneRtt], captured at 1.044525375s, was not sent").
+     */
+    @Test
+    fun aWriteAfterAHandshakeOfThreeDatagramsIsReplayedAfterTheHandshakesLast() =
+        replayTest("aWriteAfterAHandshakeOfThreeDatagramsIsReplayedAfterTheHandshakesLast") {
+            val client = keptRecording("handshake-flight-lost-initial-retransmitted.client.trace")
+            assertEquals(
+                3,
+                client.filterIsInstance<TraceEvent.DgramOut>().count { carriesInitial(it.payloadHex) },
+                "the recorded client sent its Initial twice, then finished the handshake",
+            )
+            assertFollowedWholeTwice(keptRun("handshake-flight-lost-initial-retransmitted"))
         }
 
     private fun keptRecording(name: String): List<TraceEvent> =
@@ -1017,13 +859,14 @@ class CoreRecordingReplayTests {
 
     /**
      * The walk failure class: the client's four-tuple changes mid-connection. Both recordings say so (the client's
-     * address is another one from its first data datagram on), and the replay follows them end to end.
+     * address is another one from its first data datagram on); a datagram is the other end's by its bytes, not its
+     * address, and the replay follows both ends whole.
      */
     @Test
     fun aRunWhoseClientChangedFourTupleMidConnectionIsFollowedWholeByItsReplayTwice() =
         replayTest("aRunWhoseClientChangedFourTupleMidConnectionIsFollowedWholeByItsReplayTwice") {
             val recorded = recordAnEcho()
-            val changedAt = writeOf(recorded.client).at
+            val changedAt = recorded.client.first { it is TraceEvent.StreamWrite }.at
             val moved = TracePath(family = 4, port = MOVED_PORT, hi = 0, lo = MOVED_ADDRESS)
 
             fun List<TraceEvent>.movedAfter(at: Duration): List<TraceEvent> =
@@ -1035,7 +878,6 @@ class CoreRecordingReplayTests {
                     }
                 }
             val client = recorded.client.movedAfter(changedAt)
-            // The two recordings keep clocks of their own: the server sees the move once it is established.
             val server =
                 recorded.server.movedAfter(
                     recorded.server
@@ -1051,19 +893,17 @@ class CoreRecordingReplayTests {
                     .size > 1,
                 "the client's path changed",
             )
-            assertFollowedWholeTwice(scheduleOf(recorded, client, server))
+            assertFollowedWholeTwice(runOf(recorded, client, server))
         }
 
     /**
      * A client that closed lingers (RFC 9000 §10.2.1): a datagram the server sent late reaches it, and it answers with
-     * its CONNECTION_CLOSE again, byte for byte, which the server, already gone, never records. Its recording holds
-     * both; the schedule is the connection's alone, the same as without them, and its replay still follows it whole.
-     * CI found this: the answer's bytes matched the close's first arrival, which moved the clocks' alignment by the
-     * linger's length.
+     * its CONNECTION_CLOSE again, byte for byte, which the server, already gone, never records. Each end's run is its
+     * connection's alone, cut where it recorded closing, so the linger's datagrams change nothing in it.
      */
     @Test
-    fun whatAClosedClientSentAndReceivedWhileLingeringIsNotInItsSchedule() =
-        replayTest("whatAClosedClientSentAndReceivedWhileLingeringIsNotInItsSchedule") {
+    fun whatAClosedClientSentAndReceivedWhileLingeringIsNotInItsRun() =
+        replayTest("whatAClosedClientSentAndReceivedWhileLingeringIsNotInItsRun") {
             val recorded = recordAnEcho()
             val closedAt =
                 recorded.client
@@ -1073,7 +913,6 @@ class CoreRecordingReplayTests {
             val close = recorded.client.filterIsInstance<TraceEvent.DgramOut>().last { it.at <= closedAt }
             val late = recorded.server.filterIsInstance<TraceEvent.DgramOut>().last()
             val serverEnd = recorded.server.maxOf { it.at }
-            val lateSent = late.copy(at = serverEnd + LINGER_STEP)
             val clientEnd = recorded.client.maxOf { it.at }
             val lingered =
                 recorded.client +
@@ -1081,37 +920,14 @@ class CoreRecordingReplayTests {
                         TraceEvent.DgramIn(clientEnd + LINGER_STEP, late.len, late.path, late.payloadHex),
                         close.copy(at = clientEnd + LINGER_STEP),
                     )
-            val without = scheduleOf(recorded).steps
-            val with = scheduleOf(recorded, lingered, recorded.server + lateSent).steps
-            assertEquals(
-                without.filterIsInstance<Step.OursSent>(),
-                with.filterIsInstance<Step.OursSent>(),
-                "the linger's answer is not the connection's, and every delivery keeps its time",
-            )
-            // The server's late datagram reached only the linger, never quiche: to the connection it was lost.
-            assertEquals(without + (with - without.toSet()), with)
-            assertEquals(Fate.Lost, assertIs<Step.PeerSent>((with - without.toSet()).single()).fate)
-            assertFollowedWholeTwice(scheduleOf(recorded, lingered, recorded.server + lateSent))
+            val without = runOf(recorded)
+            val with = runOf(recorded, lingered, recorded.server + late.copy(at = serverEnd + LINGER_STEP))
+            assertEquals(without.client.actions, with.client.actions, "the linger's datagrams are not the client connection's")
+            assertEquals(without.server.actions, with.server.actions, "nor is what the server sent after it closed")
+            assertFollowedWholeTwice(with)
         }
 
-    /**
-     * The client's application wrote the payload on its first stream when its first datagram carrying it left: the first
-     * after the handshake's at least [DATA] long, the one the link loses. It may lead with a Handshake probe the same turn
-     * coalesced with it.
-     */
-    private fun writeOf(recording: List<TraceEvent>): RecordingToSchedule.RecordedAction {
-        val first =
-            recording
-                .filterIsInstance<TraceEvent.DgramOut>()
-                .drop(HANDSHAKE_DATAGRAMS)
-                .first { it.len >= DATA }
-        return RecordingToSchedule.RecordedAction(first.at, OurAction.Write(stream = 0, bytes = PAYLOAD, end = StreamEnd.Open))
-    }
-
     private companion object {
-        /** The handshake's datagrams of the client: its Initial, then its Initial and Handshake coalesced. */
-        const val HANDSHAKE_DATAGRAMS = 2
-
         /** A datagram this long carries the payload; acknowledgements are far shorter, and the handshake's come first. */
         const val DATA = 500
         const val PAYLOAD = 600
@@ -1124,25 +940,36 @@ class CoreRecordingReplayTests {
             length: Int,
         ): String = (offset until offset + length).joinToString("") { "%02x".format(bytes.byteAt(it)) }
 
-        /** The spare ids a core client hands its peer as its handshake completes, with the default limit of 8. */
-        const val SPARE_IDS = 7
+        /**
+         * Whether the client's datagram [hex] carries the payload: at least [DATA] long and no Initial in it. Every datagram
+         * of the client's handshake carries an Initial, however many it sent: two, or three when it sent its first again.
+         */
+        fun carriesPayload(hex: String): Boolean = hex.length / 2 >= DATA && !carriesInitial(hex)
+
+        /** Whether the datagram [hex] coalesces an Initial packet: the client's do until its handshake is finished. */
+        fun carriesInitial(hex: String): Boolean =
+            packetSpans(ByteArray(hex.length / 2) { hex.substring(2 * it, 2 * it + 2).toInt(HEX).toByte() })
+                .any { it.kind == PacketKind.Initial }
+
+        const val HEX = 16
+
         const val MOVED_PORT = 40_000
         const val MOVED_ADDRESS = 0x7f000002L
         val LINGER_STEP = 100.milliseconds
 
-        /** Far past the replay's tolerance of the close's time: no arrival of it ends the capture's run. */
+        /** Far past any timer of the server's: its close is read long after it left. */
         val CLOSE_READ_LATE = 300.milliseconds
 
-        /** Longer than the replay's tolerance of a send's time: a replay that answers at once leaves the recording. */
+        /** A loaded host's work over a datagram: far more than quiche's own clock readings differ from the loop's. */
         val SLOW = 15.milliseconds
 
-        /** Longer than the replay's tolerance of a send's time: a replay that fires when due leaves the recording. */
+        /** A loaded host's lateness for its timers and its writes. */
         val LATE = 20.milliseconds
 
         /** Longer than the close's linger takes to repeat it twice. */
         val SETUP = 40.milliseconds
 
-        /** Trebled from a first round trip into its probe, far past the replay's precision on a timer. */
+        /** A cold first downcall's delay, trebled from a first round trip into its probe. */
         val ENTRY = 3.milliseconds
 
         /** quiche's wait for a timer that has fallen due. */

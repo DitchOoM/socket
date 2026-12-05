@@ -8,7 +8,7 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
 /** Which end of a connection a flight recording was made at. */
 enum class FlightSide { Client, Server }
 
-/** What [FlightEvidence] keeps: a connection's recording, or a loop's end. */
+/** What [FlightEvidence] keeps: a connection's recording, a loop's end, a loop still running, or a socket opened. */
 sealed interface KeptRecord
 
 /** One connection's flight recording as it stood when the connection ended, and the name of how it ended. */
@@ -42,7 +42,10 @@ data class LoopTally(
     val datagramsOut: Long,
     /** Sends the socket refused, each a send that left datagrams in the batch or dropped one. */
     val sendRefusals: Long,
+    /** Receives the socket refused with an error. */
     val receiveFailures: Long,
+    /** Datagrams larger than a receive slot: dropped, never handed to quiche. */
+    val datagramsTruncated: Long,
     val lanesCut: Long,
 )
 

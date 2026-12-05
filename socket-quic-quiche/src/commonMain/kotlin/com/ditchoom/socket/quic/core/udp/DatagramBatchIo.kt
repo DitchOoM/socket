@@ -150,7 +150,10 @@ internal sealed interface SendBatchResult {
 }
 
 internal sealed interface ReceiveBatchResult {
-    /** The batch holds what was received; [ReceiveBatch.count] says how many. */
+    /**
+     * Datagrams were read: the batch holds the whole ones ([ReceiveBatch.count], possibly none) and counted the ones
+     * larger than a slot ([ReceiveBatch.takeTruncated]); more may wait.
+     */
     data object Got : ReceiveBatchResult
 
     /**

@@ -401,7 +401,22 @@ check_kind "a PATH_RESPONSE that came back is not the signature" "$nopath" our-c
 check_kind "fewer probes than the minimum is not the signature" "$nopath" our-client-migrating "{\"connections\":[$(hconn a '"peer_closes":[],"path_challenges_tx":2,"path_responses_rx":0')],$hung}" NotMatched
 check_kind "a move refused rather than hung is not the signature" "$nopath" our-client-migrating "{\"connections\":[$(hconn a '"peer_closes":[],"path_challenges_tx":5,"path_responses_rx":0')],\"migrations\":[{\"attempted\":1,\"succeeded\":0,\"first_unmoved\":\"PathNotValidated\"}]}" NotMatched
 check_kind "a peer that closed is not the signature" "$nopath" our-client-migrating "{\"connections\":[$(hconn a '"peer_closes":[{"space":"transport","code":0}],"path_challenges_tx":5,"path_responses_rx":0')],$hung}" NotMatched
-expect "nginx active-migration expects the unanswered-challenge signature" "$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["our-client-migrating"]["nginx"]["active-migration"]["flaky"]["signature"]; print(s["kind"])' "$here/../../../test-harness/quic-interop/expectations.json")" "migration-peer-never-answered-path-challenge"
+expect "nginx active-migration expects the unanswered-challenge signature or the reset after an unvalidated move" "$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["our-client-migrating"]["nginx"]["active-migration"]["flaky"]["signature"]; print(sorted(x["kind"] for x in s["signatures"]))' "$here/../../../test-harness/quic-interop/expectations.json")" "['migration-peer-never-answered-path-challenge', 'peer-reset-path-it-never-validated']"
+# Run 47392586949, our client's migrating transfer against nginx: its last move's port got 112523 bytes from nginx,
+# 2.996 times the 37552 nginx received from there, then 20 stateless resets bearing the token of nginx's id 3.
+unval='{"kind":"peer-reset-path-it-never-validated","min_kb":64}'
+moved='{"to":"193.167.0.100:43685","first_delivered":true,"datagrams":67,"last_to":false,"peer_bytes":27634,"our_bytes":3318}'
+held() { # <peer bytes> <our bytes> <last_to> <reset datagrams>
+  printf '{"connections":[%s],"peer_new_destinations":[%s,{"to":"193.167.0.100:47158","first_delivered":true,"datagrams":824,"last_to":%s,"peer_bytes":%s,"our_bytes":%s}]}' \
+    "$(hconn a "\"peer_stateless_resets\":{\"datagrams\":$4,\"id_seqs\":[3]}")" "$moved" "$3" "$1" "$2"
+}
+check_kind "a last path held at the amplification limit, then resets" "$unval" our-client-migrating "$(held 112523 37552 true 20)" Matched
+check_kind "no stateless reset is not the signature" "$unval" our-client-migrating "$(held 112523 37552 true 0)" NotMatched
+check_kind "a path the peer sent past the limit on was validated" "$unval" our-client-migrating "$(held 130000 37552 true 20)" NotMatched
+check_kind "a path well under the limit is not one held at it" "$unval" our-client-migrating "$(held 90000 37552 true 20)" NotMatched
+check_kind "too few bytes is not the signature" "$unval" our-client-migrating "$(held 3000 1000 true 20)" NotMatched
+check_kind "a path the peer left is not the last one" "$unval" our-client-migrating "$(held 112523 37552 false 20)" NotMatched
+expect "nginx's migrating transfer expects the reset after an unvalidated move" "$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["our-client-migrating"]["nginx"]["transfer"]["flaky"]["signature"]; print(s["kind"], s["min_kb"])' "$here/../../../test-harness/quic-interop/expectations.json")" "peer-reset-path-it-never-validated 64"
 expect "xquic handshakecorruption expects the empty-download signature as well" "$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["our-server"]["xquic"]["handshakecorruption"]["flaky"]["signature"]; print(sorted(x["kind"] for x in s["signatures"]))' "$here/../../../test-harness/quic-interop/expectations.json")" "['peer-left-a-download-empty', 'runner-time-limit-while-we-answered']"
 # Run 44402991044, our-server-raised-streams against the stock quiche client: 1999 requests opened, 1992 answered, the
 # other 7 began as short STREAM frames (3 bytes, no FIN: the client's send said Done) and were never finished; the
@@ -989,7 +1004,45 @@ PY
 python3 -I "$extract" "$tmp/logs4" our-client p "$tmp/ev4.json"
 expect_rc "the extractor reads both captures of a rebinding test" $? 0
 ev="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["tests"]["rebind-addr"]["peer_new_destinations"])' "$tmp/ev4.json")"
-expect "the extractor finds the peer's lost first datagram to the rebound address" "$ev" "[{'datagrams': 2, 'first_delivered': False, 'last_to': True, 'to': '193.167.0.224:2000'}]"
+expect "the extractor finds the peer's lost first datagram to the rebound address" "$ev" "[{'datagrams': 2, 'first_delivered': False, 'last_to': True, 'our_bytes': 0, 'peer_bytes': 15, 'to': '193.167.0.224:2000'}]"
+
+# The extractor counts the peer's stateless resets: datagrams ending in a token the peer gave the connection in a
+# NEW_CONNECTION_ID frame (the qlog has the tokens; the evidence names only their ids). The bytes on each new address
+# are counted up to the first reset.
+d="$tmp/logs7/p_ditchoom/transfer"
+mkdir -p "$d/sim" "$d/client/qlog"
+token=0123456789abcdef0123456789abcdef
+printf '{"time":10,"name":"quic:packet_received","data":{"header":{"packet_type":"1RTT"},"frames":[{"frame_type":"new_connection_id","sequence_number":3,"connection_id":"aa","stateless_reset_token":"%s"}]}}\n' "$token" >"$d/client/qlog/quiche-client-7.sqlog"
+python3 - "$d/sim" "$token" <<'PY'
+import socket, struct, sys
+
+def capture(path, datagrams):
+    shb = struct.pack("<IIIHHq", 0x0A0D0D0A, 28, 0x1A2B3C4D, 1, 0, -1) + struct.pack("<I", 28)
+    idb = struct.pack("<IIHHI", 1, 20, 1, 0, 0) + struct.pack("<I", 20)
+    blocks = [shb, idb]
+    for at, (src, sport), (dst, dport), payload in datagrams:
+        udp = struct.pack(">HHHH", sport, dport, 8 + len(payload), 0) + payload
+        ip = struct.pack(">BBHHHBBH4s4s", 0x45, 0, 20 + len(udp), 0, 0, 64, 17, 0, socket.inet_aton(src), socket.inet_aton(dst))
+        frame = b"\0" * 12 + b"\x08\x00" + ip + udp
+        padded = frame + b"\0" * (-len(frame) % 4)
+        length = 32 + len(padded)
+        blocks.append(struct.pack("<IIIIIII", 6, length, 0, at >> 32, at & 0xFFFFFFFF, len(frame), len(frame)) + padded + struct.pack("<I", length))
+    with open(path, "wb") as f:
+        f.write(b"".join(blocks))
+
+server, client, moved = ("193.167.100.100", 443), ("193.167.0.100", 1000), ("193.167.0.100", 2000)
+reset = b"\x45" + b"\x11" * 8 + bytes.fromhex(sys.argv[2])
+wrong = b"\x45" + b"\x11" * 8 + b"\x22" * 16
+flow = [(1, server, client, b"\x40old"), (2, moved, server, b"\x40probe"), (3, server, moved, b"\x40challenge"), (4, moved, server, b"\x40ack"),
+        (5, server, moved, reset), (6, moved, server, b"\x40ping"), (7, server, moved, wrong)]
+capture(f"{sys.argv[1]}/trace_node_right.pcap", flow)
+capture(f"{sys.argv[1]}/trace_node_left.pcap", flow)
+PY
+python3 -I "$extract" "$tmp/logs7" our-client p "$tmp/ev7.json"
+expect_rc "the extractor reads a test the peer reset" $? 0
+ev="$(python3 -c 'import json,sys; t=json.load(open(sys.argv[1]))["tests"]["transfer"]; print(t["connections"][0]["peer_stateless_resets"], t["peer_new_destinations"])' "$tmp/ev7.json")"
+expect "the extractor counts the reset bearing the peer's token, and the bytes before it" "$ev" "{'datagrams': 1, 'id_seqs': [3]} [{'datagrams': 3, 'first_delivered': True, 'last_to': True, 'our_bytes': 10, 'peer_bytes': 10, 'to': '193.167.0.100:2000'}]"
+expect "the evidence never holds a reset token" "$(grep -c "$token" "$tmp/ev7.json")" "0"
 
 # Run 46805783156, our client against xquic, rebind-addr, both attempts: at the first rebinding, inside xquic's slow
 # start, the simulator's full 25-packet queue drops xquic's first PATH_CHALLENGE to the new address (the server-side
@@ -1031,6 +1084,13 @@ check_kind "a delivered challenge is not the signature" "$stayed" our-client-mig
 check_kind "a peer that followed our move is not the signature" "$stayed" our-client-migrating "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); d["peer_new_destinations"][-1]["last_to"]=True; print(json.dumps(d))' "$ls")" NotMatched
 check_kind "a connection that did not idle out is not the signature" "$stayed" our-client-migrating "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); c=d["connections"][0]; c["end_ms"]=c["last_rx_ms"]+5000; print(json.dumps(d))' "$ls")" NotMatched
 expect "xquic rebind-addr expects its lost challenge" "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["our-client"]["xquic"]["rebind-addr"]["flaky"]["signature"]["kind"])' "$here/../../../test-harness/quic-interop/expectations.json")" "peer-challenge-to-new-address-lost"
+# Run 47470116534, our client against xquic, rebind-port, both attempts: as rebind-addr, the first rebinding fell inside
+# xquic's slow start (263 ms after our first Initial; it sent 24 Mbit/s into the 10 Mbit/s queue) and the full queue
+# tail-dropped its first PATH_CHALLENGE to the new port; our client answered all 6 challenges that reached it.
+xp="$lost/xquic-rebind-port.evidence.json"
+check_kind "xquic's first datagram to a rebound port lost" "$tonew" our-client "$(cat "$xp")" Matched
+check_kind "an xquic rebind-port challenge we received and did not answer is ours" "$tonew" our-client "$(sed 's/"path_responses_tx": 6/"path_responses_tx": 5/' "$xp")" NotMatched
+expect "xquic rebind-port expects its lost challenge" "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["our-client"]["xquic"]["rebind-port"]["flaky"]["signature"]["kind"])' "$here/../../../test-harness/quic-interop/expectations.json")" "peer-challenge-to-new-address-lost"
 for t in transfer active-migration; do
   expect "lsquic migrating $t allows its crash and its lost challenge" "$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["our-client-migrating"]["lsquic"][sys.argv[2]]["flaky"]["signature"]; print(sorted(x["kind"] for x in s["signatures"]))' "$here/../../../test-harness/quic-interop/expectations.json" "$t")" "['peer-process-died', 'peer-stayed-on-old-path-after-its-challenge-was-lost']"
 done

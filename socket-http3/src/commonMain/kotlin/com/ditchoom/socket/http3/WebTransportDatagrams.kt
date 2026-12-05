@@ -242,7 +242,7 @@ internal sealed class SessionDatagrams(
         factory: BufferFactory,
         bound: DatagramQueueBound,
     ) : SessionDatagrams(core, link) {
-        private val ring = SessionDatagramRing(bound, factory)
+        internal val ring = SessionDatagramRing(bound, factory)
         private val receiving = AtomicInt(FREE)
 
         /** Datagrams dropped, oldest first, because the ring was full. */
@@ -250,57 +250,34 @@ internal sealed class SessionDatagrams(
 
         /**
          * Lends [block] the oldest datagram's payload, suspending until one is queued, and answers what it made; or the
-         * session's end. The payload is the ring's until [block] returns.
+         * session's end. The payload is the ring's until [block] returns. Inline, as a stream's receive is: a suspend
+         * function answering a value class unboxes what each suspend call it makes answers, so none is a tail call and
+         * every call would make a continuation, datagram or not.
          */
-        suspend fun <R> receive(block: (ReadBuffer) -> R): WebTransportDatagramReceive<R> {
-            if (!receiving.compareAndSet(
-                    FREE,
-                    TAKEN,
-                )
-            ) {
-                return WebTransportDatagramReceive.notReceived(WebTransportDatagramReceive.ReceiverBusy)
-            }
+        suspend inline fun <R> receive(block: (ReadBuffer) -> R): WebTransportDatagramReceive<R> {
+            if (!claimReader()) return WebTransportDatagramReceive.notReceived(WebTransportDatagramReceive.ReceiverBusy)
             val polled =
                 try {
-                    poll(block)
-                } catch (thrown: Throwable) {
-                    receiving.store(FREE)
-                    throw thrown
-                }
-            // Every suspend call below is a tail call, so a receive that finds a datagram allocates no continuation.
-            return when (polled) {
-                RingLook.Empty -> awaited(block)
-                RingLook.Ended -> {
-                    receiving.store(FREE)
-                    sessionEnded()
-                }
-                else -> {
-                    receiving.store(FREE)
-                    WebTransportDatagramReceive(polled)
-                }
-            }
-        }
-
-        /** The receive that found the ring empty: it holds the reader's place until it answers. */
-        private suspend fun <R> awaited(block: (ReadBuffer) -> R): WebTransportDatagramReceive<R> {
-            try {
-                while (true) {
-                    when (val polled = poll(block)) {
-                        RingLook.Empty -> ring.awaitArrival()
-                        RingLook.Ended -> return sessionEnded()
-                        else -> return WebTransportDatagramReceive(polled)
+                    var now: Any? = RingLook.Empty
+                    while (now === RingLook.Empty) {
+                        // The answer's held value, never its box, crosses [take]'s generic return; else a [RingLook].
+                        now = ring.take({ WebTransportDatagramReceive.received(block(it)).held }, { RingLook.Empty }, { RingLook.Ended })
+                        if (now === RingLook.Empty) ring.awaitArrival()
                     }
+                    now
+                } finally {
+                    releaseReader()
                 }
-            } finally {
-                receiving.store(FREE)
-            }
+            return if (polled === RingLook.Ended) sessionEnded() else WebTransportDatagramReceive(polled)
         }
 
-        // The answer's held value, never its box, to cross [take]'s generic return; else a [RingLook].
-        private fun <R> poll(block: (ReadBuffer) -> R): Any? =
-            ring.take({ WebTransportDatagramReceive.received(block(it)).held }, { RingLook.Empty }, { RingLook.Ended })
+        /** Takes the reader's place for [receive]; false when another receive holds it. */
+        internal fun claimReader(): Boolean = receiving.compareAndSet(FREE, TAKEN)
 
-        private suspend fun sessionEnded(): WebTransportDatagramReceive<Nothing> =
+        /** Gives the reader's place back once [receive] has its answer, or was cancelled. */
+        internal fun releaseReader() = receiving.store(FREE)
+
+        internal suspend fun sessionEnded(): WebTransportDatagramReceive<Nothing> =
             WebTransportDatagramReceive.notReceived(WebTransportDatagramReceive.SessionEnded(core.awaitEnd()))
 
         override fun deliver(lent: ReadBuffer): Delivery {

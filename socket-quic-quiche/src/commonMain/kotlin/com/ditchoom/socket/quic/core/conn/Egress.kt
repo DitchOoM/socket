@@ -89,7 +89,7 @@ internal class Egress(
         offset: Int,
     ): Boolean = out.storage.byteAt(offset) and LONG_HEADER != 0
 
-    /** Writes quiche's output into [out] at once; each time it runs dry, [datagrams] queued to send refill it. */
+    /** Writes quiche's output into [out] at once; each time it runs dry with its queue emptied, [datagrams] queued to send refill it. */
     fun write(
         out: SendBatch,
         paths: Paths,
@@ -99,21 +99,21 @@ internal class Egress(
         last = LastOut.None
         before = LastOut.None
         val at = clock.now()
-        if (feed.fed(datagrams, at) == Dry.Refused) return Wrote.DatagramRefused
+        if (feed.fed(datagrams, at) == Dry.Refused) return flight.passed(Wrote.DatagramRefused)
         while (out.room() == Room.Open) {
             one(out, paths, flight, at).fold(
                 done = {
-                    when (feed.fed(datagrams, at)) {
+                    when (feed.ranDry(datagrams, at)) {
                         Dry.No -> Unit
-                        Dry.Yes -> return Wrote.All
-                        Dry.Refused -> return Wrote.DatagramRefused
+                        Dry.Yes -> return flight.passed(Wrote.All)
+                        Dry.Refused -> return flight.passed(Wrote.DatagramRefused)
                     }
                 },
                 wrote = { datagrams.quicheWrote() },
-                refused = { return refused(it) },
+                refused = { return flight.passed(refused(it)) },
             )
         }
-        return Wrote.BatchFull
+        return flight.passed(Wrote.BatchFull)
     }
 
     private fun refused(code: Int): Wrote {
@@ -136,34 +136,34 @@ internal class Egress(
         last = LastOut.None
         before = LastOut.None
         val at = clock.now()
-        if (feed.fed(datagrams, at) == Dry.Refused) return Wrote.DatagramRefused
-        if (pacer.state(at) == PaceState.Holding) return Wrote.All
+        if (feed.fed(datagrams, at) == Dry.Refused) return flight.passed(Wrote.DatagramRefused)
+        if (pacer.state(at) == PaceState.Holding) return flight.passed(Wrote.Paced)
         while (out.room() == Room.Open) {
             one(out, paths, flight, at).fold(
                 done = {
-                    when (feed.fed(datagrams, at)) {
+                    when (feed.ranDry(datagrams, at)) {
                         Dry.No -> Unit
-                        Dry.Yes -> return Wrote.All
-                        Dry.Refused -> return Wrote.DatagramRefused
+                        Dry.Yes -> return flight.passed(Wrote.All)
+                        Dry.Refused -> return flight.passed(Wrote.DatagramRefused)
                     }
                 },
                 wrote = { datagrams.quicheWrote() },
-                refused = { return refused(it) },
+                refused = { return flight.passed(refused(it)) },
             )
             when (judged(pacer, at, flight)) {
                 is ClockVerdict.Differs ->
                     when (pacer.response()) {
                         is MismatchResponse.Unpaced -> Unit
-                        is MismatchResponse.Fail -> return Wrote.ClockMismatch
+                        is MismatchResponse.Fail -> return flight.passed(Wrote.ClockMismatch)
                     }
                 is ClockVerdict.Unjudged, is ClockVerdict.Pinned, is ClockVerdict.Agrees ->
                     when (pacer.sent(lastDueNanos, at)) {
                         is Due.Now -> Unit
-                        is Due.Hold -> return Wrote.All
+                        is Due.Hold -> return flight.passed(Wrote.Paced)
                     }
             }
         }
-        return Wrote.BatchFull
+        return flight.passed(Wrote.BatchFull)
     }
 
     /**

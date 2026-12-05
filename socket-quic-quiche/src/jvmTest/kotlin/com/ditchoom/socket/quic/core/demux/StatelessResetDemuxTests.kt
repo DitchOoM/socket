@@ -1,7 +1,5 @@
 package com.ditchoom.socket.quic.core.demux
 
-import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
 import com.ditchoom.socket.quic.SendTarget
 import com.ditchoom.socket.quic.StubQuicheApi
 import com.ditchoom.socket.quic.SystemEntropy
@@ -26,7 +24,7 @@ class StatelessResetDemuxTests {
         c1: Long,
         key: ResetKey = this.key,
     ): ByteArray {
-        val tokens = ResetTokens(BufferFactory.Default, key, SystemEntropy.shared)
+        val tokens = ResetTokens(key, SystemEntropy.shared)
         val out = nativeBytes(ResetTokens.TOKEN_BYTES)
         try {
             tokens.write(c0, c1, out, 0)

@@ -97,6 +97,10 @@ internal class NativeIo(
         const val RECV_RECORD = 64
         const val RECV_DEST = 40
 
+        /** Where a receive record holds its outcome, and the outcome of a datagram larger than its slot. */
+        const val RECV_OUTCOME = 12
+        const val RECV_TRUNCATED = 1
+
         /** The most datagrams one receive takes. */
         const val MAX_RECEIVE = 64
     }

@@ -37,10 +37,6 @@ internal class CaptureSchedule(
     /** The capture's length. */
     val runsFor: Duration,
     val tolerance: SendTimeTolerance,
-    /** Spare connection ids our endpoint hands its peer in the pass its handshake completes, before it writes again. */
-    val idsAtEstablishment: Int = 0,
-    /** When our endpoint's timers fire. */
-    val ourTimers: OurTimers = OurTimers.WhenDue,
 ) {
     /**
      * This schedule up to [at], with the connection still open there: what a peer that had not gone
@@ -61,8 +57,6 @@ internal class CaptureSchedule(
             end = ConnectionEnd.Open,
             runsFor = at,
             tolerance = tolerance,
-            idsAtEstablishment = idsAtEstablishment,
-            ourTimers = ourTimers,
         )
 
     /**
@@ -87,26 +81,8 @@ internal class CaptureSchedule(
             end = end,
             runsFor = runsFor,
             tolerance = tolerance,
-            idsAtEstablishment = idsAtEstablishment,
-            ourTimers = ourTimers,
         )
     }
-}
-
-/** When our endpoint's timers fire in a replay. */
-internal sealed interface OurTimers {
-    /** When quiche says they fall due: a capture that does not say when its host ran them. */
-    data object WhenDue : OurTimers
-
-    /**
-     * At the first of [firings], the times the capture's host ran quiche's timeout, at or after quiche says one falls
-     * due. A host runs a timer only when its loop starts a pass: one that stalled, mid-pass or between passes, ran it
-     * when it next did, and every timer armed after that one moves with it. Past the last, never on the capture: the
-     * recording holds every timer its host ran, and one that fell due after the last was never run.
-     */
-    data class AsRecorded(
-        val firings: List<Duration>,
-    ) : OurTimers
 }
 
 /** A packet's type as its unprotected header gives it (RFC 9000 §17), which is also its packet number space. */
