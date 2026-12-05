@@ -1,6 +1,6 @@
 package com.ditchoom.socket.testkit.flight
 
-internal actual fun readKernelCounters(): KernelCounters = KernelCounters.Unread("Kotlin/JS test runs do not read the kernel's counters")
+internal actual fun readKernelCounters(): KernelCounters = KernelCounters.Unread(Unreadable.NotOnThisRuntime("Kotlin/JS"))
 
 internal actual fun offTestThread(task: () -> Unit) = task()
 
