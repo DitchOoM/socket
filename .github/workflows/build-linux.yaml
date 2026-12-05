@@ -1119,7 +1119,8 @@ jobs:
           # :lincheckTest is a SEPARATE task from :jvmTest — Lincheck fails open under another
           # JVM agent, so it runs on a clean JVM and jvmTest excludes it. `check` does not
           # depend on it, so omitting it here means the model checks never run at all. The same
-          # goes for :socket-udp:lincheckTest (the event loop's lifecycle) and :socket-testkit:lincheckTest (the flight ring's freeze).
+          # goes for :socket-udp:lincheckTest (the event loop's lifecycle), :socket-testkit:lincheckTest (the flight ring's freeze)
+          # and :sans-io:lincheckTest (the ordered-completion ring).
           # :socket-testsuite:mainThreadSafetyTest is separate for the same reason: it runs under the
           # BlockHound agent (one fresh JVM per test class), and `check` does not depend on it either.
           #
@@ -1147,6 +1148,8 @@ jobs:
             :socket-http3:testDebugUnitTest :socket-http3:ktlintCheck \
             :socket-webtransport:jvmTest :socket-webtransport:testDebugUnitTest :socket-webtransport:jsNodeTest :socket-webtransport:wasmJsNodeTest :socket-webtransport:linuxX64Test :socket-webtransport:ktlintCheck \
             :socket-udp:jvmTest :socket-udp:lincheckTest :socket-udp:testDebugUnitTest :socket-udp:jsNodeTest :socket-udp:linuxX64Test :socket-udp:ktlintCheck \
+            :sans-io:jvmTest :sans-io:lincheckTest :sans-io:testDebugUnitTest :sans-io:jsNodeTest :sans-io:wasmJsNodeTest :sans-io:linuxX64Test :sans-io:ktlintCheck :sans-io:verifyNoCoroutines \
+            :sans-io-testkit:jvmTest :sans-io-testkit:testDebugUnitTest :sans-io-testkit:jsNodeTest :sans-io-testkit:wasmJsNodeTest :sans-io-testkit:linuxX64Test :sans-io-testkit:ktlintCheck \
             -PquicEchoAllArches=true \
             -PjvmTestLauncher=25 -Porg.gradle.java.installations.fromEnv=JAVA_HOME_25_X64 \
             --no-configuration-cache ${{ inputs.gradle-args }} 2>&1 | tee -a "$LOG"

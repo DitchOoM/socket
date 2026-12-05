@@ -38,6 +38,13 @@ import java.util.stream.Stream;
  * variant of a public sealed type in a published module is a `data class` or a `data object`); the
  * default `--rules=legacy` is the seven defaults only, because the old core tree is deleted in a later step.
  * `--selftest` exercises every rule of both sets.
+ *
+ * Both rule sets also scan the sans-io contract (sans-io/ and sans-io-testkit/ production sources, `sansioScan`): the
+ * seven defaults as text rules, where `throw` (typed wiring errors) and `suspend` (Clock, Transport) are part of the
+ * contract, plus its own stability rules: no `data class`/`data object` (R2), no `enum class` in sans-io (open sets are
+ * value classes, R2), and no kotlinx.coroutines (the module's promise; its build check is `verifyNoCoroutines`). The
+ * test kit is test support: it may build buffers, carry assertion messages and keep private enums. Rule K does not
+ * scan sans-io, whose R2 forbids the data classes K asks for.
  */
 public class CoreDefaultsCheck {
     record Rule(String name, Pattern pattern, List<String> exemptPieces) {}
@@ -152,6 +159,15 @@ public class CoreDefaultsCheck {
                 findings.addAll(check(src.relativize(file).toString(), piece, Files.readString(file)));
             }
         }
+        List<Path> sansIo = sansIoScope(Path.of(root));
+        if (sansIo.isEmpty()) {
+            System.err.println("CoreDefaultsCheck: no sans-io production source found under " + root + "; refusing to pass an empty scan");
+            System.exit(1);
+        }
+        for (Path file : sansIo) {
+            String path = Path.of(root).relativize(file).toString().replace('\\', '/');
+            findings.addAll(checkSansIo(path, Files.readString(file)));
+        }
         findings.forEach(System.out::println);
         if (all) {
             Map<String, Integer> perRule = new TreeMap<>();
@@ -159,7 +175,7 @@ public class CoreDefaultsCheck {
             perRule.forEach((rule, n) -> System.out.println("  rule " + rule + ": " + n));
         }
         System.out.println("CoreDefaultsCheck (" + (all ? "all" : "legacy") + " rules): " + files.size() + " files, "
-            + tests.size() + " QUIC test files, "
+            + tests.size() + " QUIC test files, " + sansIo.size() + " sans-io files, "
             + findings.size() + " violations");
         if (!findings.isEmpty()) System.exit(1);
     }
@@ -1308,7 +1324,7 @@ public class CoreDefaultsCheck {
     /** Whether [path] (relative to the repository root, `/`-separated) is a Kotlin production source of a published module. */
     static boolean inDataScope(String path) {
         String[] parts = path.split("/");
-        if (UNPUBLISHED.contains(parts[0]) || !path.endsWith(".kt")) return false;
+        if (UNPUBLISHED.contains(parts[0]) || SANS_IO_MODULES.contains(parts[0]) || !path.endsWith(".kt")) return false;
         int src = parts[0].equals("src") ? 0 : 1;
         if (parts.length < src + 3 || !parts[src].equals("src")) return false;
         return parts[src + 1].endsWith("Main");
@@ -1695,6 +1711,101 @@ public class CoreDefaultsCheck {
         Map.entry("throwing-timeout", "fun f(d: Duration) = scope.launch { withTimeout(d) { g() } }"),
         Map.entry("lane-only-load", "val stack = NetStack.Native(loadNetShim(), MILLISECOND)"));
 
+    /** The sans-io contract modules: scanned by [checkSansIo], not by rule K (their R2 forbids public data classes). */
+    static final Set<String> SANS_IO_MODULES = Set.of("sans-io", "sans-io-testkit");
+
+    static final Pattern DATA_DECL = Pattern.compile("\\bdata\\s+(class|object)\\b");
+    static final Pattern ENUM_DECL = Pattern.compile("\\benum\\s+class\\b");
+    static final Pattern COROUTINES = Pattern.compile("\\bkotlinx\\.coroutines\\b");
+
+    /** Every Kotlin production source of the sans-io modules. */
+    static List<Path> sansIoScope(Path root) throws IOException {
+        List<Path> out = new ArrayList<>();
+        for (String module : SANS_IO_MODULES.stream().sorted().toList()) {
+            Path src = root.resolve(module).resolve("src");
+            if (!Files.isDirectory(src)) continue;
+            try (Stream<Path> sets = Files.list(src)) {
+                for (Path set : sets.filter(p -> p.getFileName().toString().endsWith("Main")).sorted().toList()) {
+                    try (Stream<Path> walk = Files.walk(set)) {
+                        walk.filter(p -> p.toString().endsWith(".kt")).sorted().forEach(out::add);
+                    }
+                }
+            }
+        }
+        return out;
+    }
+
+    /** The seven defaults and the contract's own rules on one sans-io source; [path] is relative to the repository root. */
+    static List<Finding> checkSansIo(String path, String source) {
+        boolean kit = path.startsWith("sans-io-testkit/");
+        Set<String> skip = kit
+            ? Set.of("throw-outside-edge", "suspend-outside-edge", "own-buffer-factory", "message-exception", "message-exception-literal")
+            : Set.of("throw-outside-edge", "suspend-outside-edge");
+        List<Finding> findings = new ArrayList<>();
+        for (Finding f : check(path, "sans-io", source, skip)) if (!skip.contains(f.rule())) findings.add(f);
+        String[] raw = source.split("\n", -1);
+        String[] code = strip(source).split("\n", -1);
+        for (int i = 0; i < code.length; i++) {
+            if (DATA_DECL.matcher(code[i]).find()) findings.add(new Finding(path, i + 1, "sansio-data-class", raw[i]));
+            if (!kit && ENUM_DECL.matcher(code[i]).find()) findings.add(new Finding(path, i + 1, "sansio-enum", raw[i]));
+            if (COROUTINES.matcher(code[i]).find()) findings.add(new Finding(path, i + 1, "sansio-coroutines", raw[i]));
+        }
+        return findings;
+    }
+
+    static int selfTestSansIo() {
+        int failures = 0;
+        Map<String, String> planted = new LinkedHashMap<>();
+        planted.put("public data class Behind(val unretired: Int)", "sansio-data-class");
+        planted.put("public data object None : Lag", "sansio-data-class");
+        planted.put("public enum class Settlement { Done, Abandoned }", "sansio-enum");
+        planted.put("import kotlinx.coroutines.flow.StateFlow", "sansio-coroutines");
+        planted.put("public val maybe: Limits? = null", "nullable");
+        planted.put("private var open: Boolean = true", "boolean-property");
+        planted.put("fun f(): Nothing = error(\"stringly\")", "message-exception");
+        planted.put("fun f(b: ByteArray) = b.size", "byte-array");
+        for (var entry : planted.entrySet()) {
+            List<Finding> found = checkSansIo("sans-io/src/commonMain/kotlin/com/ditchoom/sansio/P.kt", entry.getKey() + "\n");
+            if (found.stream().noneMatch(f -> f.rule().equals(entry.getValue()))) {
+                System.err.println("SELFTEST: a planted sans-io " + entry.getValue() + " was not caught: " + entry.getKey());
+                failures++;
+            }
+        }
+        List<Finding> kitData = checkSansIo("sans-io-testkit/src/commonMain/kotlin/K.kt", "data class Row(val a: Int)\n");
+        if (kitData.stream().noneMatch(f -> f.rule().equals("sansio-data-class"))) {
+            System.err.println("SELFTEST: a data class in the sans-io test kit was not caught: " + kitData);
+            failures++;
+        }
+        String clean = String.join("\n",
+            "public class CapacityOutOfRange(public val capacity: Int) : IllegalArgumentException()",
+            "fun f(c: Int) { if (c < 1) throw CapacityOutOfRange(c) }",
+            "public interface Clock { public suspend fun sleepUntil(time: Nanos) }",
+            "public val isGone: Boolean get() = this != Settled",
+            "override fun toString(): String = \"Want.More\"",
+            "");
+        List<Finding> cleanFound = checkSansIo("sans-io/src/commonMain/kotlin/com/ditchoom/sansio/C.kt", clean);
+        if (!cleanFound.isEmpty()) {
+            System.err.println("SELFTEST: clean sans-io code was flagged: " + cleanFound);
+            failures++;
+        }
+        String kitClean = String.join("\n",
+            "private enum class Phase { Open, Finished }",
+            "private val inBuf = BufferFactory.managed().allocate(holdBound)",
+            "override val message: String get() = \"sans-io contract rule $rule broken\"",
+            "");
+        List<Finding> kitFound = checkSansIo("sans-io-testkit/src/commonMain/kotlin/K.kt", kitClean);
+        if (!kitFound.isEmpty()) {
+            System.err.println("SELFTEST: test-kit support code was flagged: " + kitFound);
+            failures++;
+        }
+        if (inDataScope("sans-io/src/commonMain/kotlin/com/ditchoom/sansio/Session.kt")) {
+            System.err.println("SELFTEST: rule K scans sans-io, whose R2 forbids the data classes K asks for");
+            failures++;
+        }
+        if (failures == 0) System.out.println("  sans-io: planted " + planted.size() + "/" + planted.size() + " + kit data class, clean 2/2, rule K excludes it");
+        return failures;
+    }
+
     static void selfTest() {
         int failures = 0;
         Map<String, int[]> perRule = new TreeMap<>();
@@ -1817,6 +1928,7 @@ public class CoreDefaultsCheck {
         failures += selfTestRecorded();
         failures += selfTestGenerator();
         failures += selfTestDataVariants();
+        failures += selfTestSansIo();
         if (failures > 0) System.exit(1);
         int legacyCaught = perRule.values().stream().mapToInt(c -> c[1]).sum();
         System.out.println("CoreDefaultsCheck selftest: legacy rules, " + legacyCaught + " planted violations caught, clean code passes");
