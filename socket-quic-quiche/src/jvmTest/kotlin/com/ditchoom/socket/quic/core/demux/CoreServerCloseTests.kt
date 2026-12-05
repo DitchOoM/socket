@@ -18,12 +18,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.withTimeout
 import org.junit.Rule
 import java.net.InetSocketAddress
 import java.nio.ByteBuffer
 import java.nio.channels.DatagramChannel
+import java.util.concurrent.ConcurrentLinkedDeque
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.thread
@@ -117,11 +121,23 @@ class CoreServerCloseTests {
         }
 
     @Test
-    fun oneConnectionsPlantedFailureEndsOnlyThatConnection() =
+    fun oneConnectionsPlantedFailureEndsOnlyThatConnection() = plantedFailureEndsOnlyThatConnection(OfferOrder.AsOffered)
+
+    /** The server offers connections from its pool's lanes, so the doomed one may be offered second ([CoreServer.accept]). */
+    @Test
+    fun oneConnectionsPlantedFailureEndsOnlyThatConnectionWhicheverWasOfferedFirst() =
+        plantedFailureEndsOnlyThatConnection(OfferOrder.Reversed)
+
+    private fun plantedFailureEndsOnlyThatConnection(order: OfferOrder) =
         recordedBlocking {
             val api = PlantingApi(loadQuicheApi())
-            val accepted = ConcurrentLinkedQueue<CoreConnection>()
-            withCoreEchoServer(api = api, onAccepted = accepted::add) { server ->
+            val accepted = ConcurrentLinkedDeque<CoreConnection>()
+            val keep: (CoreConnection) -> Unit =
+                when (order) {
+                    OfferOrder.AsOffered -> accepted::addLast
+                    OfferOrder.Reversed -> accepted::addFirst
+                }
+            withCoreEchoServer(api = api, onAccepted = keep) { server ->
                 val doomed = connectCore(server.port, loops = loops)
                 val healthy = connectCore(server.port, loops = loops)
                 val doomedStream = doomed.connection.openStream()
@@ -135,18 +151,29 @@ class CoreServerCloseTests {
                 // The next datagram of the first connection makes quiche's receive throw inside the server.
                 runCatching { echoOver(doomedStream, Random(4).nextBytes(300)) }
 
-                val serverSide = accepted.first()
-                val ended = withTimeout(5.seconds) { serverSide.state.first { it is ConnectionPhase.Closed } }
-                assertIs<QuicConnectionEnd.OurFailure.Processing>(assertIs<ConnectionPhase.Closed>(ended).end)
+                // The server offers each connection from its own lane, so which one it offered first says nothing.
+                val (doomedSide, ended) = withTimeout(5.seconds) { firstClosed(accepted.toList()) }
+                assertIs<QuicConnectionEnd.OurFailure.Processing>(ended.end)
+                val healthySide = accepted.single { it !== doomedSide }
 
                 val passes = server.loop.counts.passes
                 val second = Random(5).nextBytes(5_000)
                 assertContentEquals(second, echoOver(healthyStream, second), "the other connection still echoes")
                 assertTrue(server.loop.counts.passes > passes, "the loop kept passing")
-                assertIs<ConnectionPhase.Established>(accepted.last().state.value)
+                assertIs<ConnectionPhase.Established>(healthySide.state.value)
                 healthy.connection.close(QuicError.NoError)
             }
         }
+
+    /** The first of [connections] to close, and how it closed. */
+    private suspend fun firstClosed(connections: List<CoreConnection>): Pair<CoreConnection, ConnectionPhase.Closed> =
+        connections
+            .map { connection -> connection.state.filterIsInstance<ConnectionPhase.Closed>().map { connection to it } }
+            .merge()
+            .first()
+
+    /** The order the test keeps the server's offered connections in: as offered, or the reverse. */
+    private enum class OfferOrder { AsOffered, Reversed }
 
     /** Sends random 1200-byte datagrams at [port] as fast as the socket takes them, until stopped. */
     private class Flood(
