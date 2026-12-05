@@ -286,6 +286,12 @@ private class CaptureReplay(
     /** Whether the modelled peer has answered everything that reached it, or holds input until the captured peer next sends. */
     private enum class PeerInput { Answered, Held }
 
+    /**
+     * Whether the modelled peer's application holds its connection: the core hands it over in the pass the handshake
+     * completes, after that pass's send, so the application reads from the next pass on.
+     */
+    private enum class PeerApplication { Waiting, Handed, Holds }
+
     private class InFlight(
         val arrives: Duration,
         /** When the capture has it arrive: the replay's own time of arrival is never earlier. */
@@ -362,6 +368,7 @@ private class CaptureReplay(
     private var peerHeardFirst: Moment = Moment.Never
     private var peerState = PeerState.Answering
     private var peerInput = PeerInput.Answered
+    private var peerApplication = PeerApplication.Waiting
     private var phase: Phase = Phase.OnCapture
     private var events = 0
 
@@ -734,11 +741,21 @@ private class CaptureReplay(
         }
     }
 
-    /** The modelled peer writes what it has to say to what reached it, then reads it, then writes again. */
+    /**
+     * The modelled peer answers what reached it as one pass of the core's loop does: its application reads and writes
+     * first, then the pass sends once, so an echo carries the acknowledgement of what it echoes.
+     */
     private fun answerAtPeer() {
         peerInput = PeerInput.Answered
-        collectPeer()
-        readAtPeer()
+        peerApplication =
+            when (peerApplication) {
+                PeerApplication.Waiting -> if (pair.established(peer)) PeerApplication.Handed else PeerApplication.Waiting
+                PeerApplication.Handed, PeerApplication.Holds -> PeerApplication.Holds
+            }
+        when (peerApplication) {
+            PeerApplication.Holds -> readAtPeer()
+            PeerApplication.Waiting, PeerApplication.Handed -> Unit
+        }
         collectPeer()
     }
 

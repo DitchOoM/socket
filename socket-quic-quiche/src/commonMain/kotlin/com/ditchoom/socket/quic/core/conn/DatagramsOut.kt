@@ -166,6 +166,13 @@ internal class DatagramSender(
         return moved
     }
 
+    /** As a write ran dry at [now]: a quiche still holding datagrams of ours is held back by the path (its congestion
+     * window, anti-amplification), not short of data, and is fed nothing; one whose queue emptied is fed ([feed]). */
+    fun refillDry(now: Nanos): Refill {
+        settle()
+        return if (inQuiche > 0) Refill.Nothing else feed(now)
+    }
+
     /** At [now], once a turn: lets go of the memory of free slots beyond twice what the last two windows needed. */
     fun trim(now: Nanos) {
         peak = maxOf(peak, queue.size())

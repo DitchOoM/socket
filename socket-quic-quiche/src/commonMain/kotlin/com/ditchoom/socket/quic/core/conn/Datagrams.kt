@@ -98,6 +98,13 @@ internal fun Datagrams.refill(now: Nanos): Refill =
         is Datagrams.On -> out.feed(now)
     }
 
+/** Inside, as a write's output ran dry at [now]: queued sends go to quiche only when its queue emptied. */
+internal fun Datagrams.refillDry(now: Nanos): Refill =
+    when (this) {
+        is Datagrams.Off -> Refill.Nothing
+        is Datagrams.On -> out.refillDry(now)
+    }
+
 /** Inside: quiche wrote a packet, which may have taken datagrams out of its queue. */
 internal fun Datagrams.quicheWrote() =
     when (this) {

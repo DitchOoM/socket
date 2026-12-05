@@ -38,6 +38,11 @@ how many packets the client says it received on that connection. The runner's "m
 found missing. Per test, "peer_new_destinations" lists each address a peer server sent to after its first,
 with whether its first datagram there (its PATH_CHALLENGE at a rebinding or our move) reached the client-side capture.
 "peer_backend_unanswered" lists the requests a haproxy server's log shows its backend closing with no response.
+Each destination also carries "peer_bytes" and "our_bytes": the UDP payload bytes the server-side capture shows the
+peer sending there and receiving from there before its first stateless reset, the measure of RFC 9000 §8's
+anti-amplification limit. A connection's "peer_stateless_resets" counts the peer's datagrams on our side of the link
+that end in a stateless reset token it gave that connection (RFC 9000 §10.3), with the sequence numbers of the ids
+those tokens came with; the tokens themselves are read from our qlog and never written out.
 
 The output maps test -> {"connections": [...], "exits": {"client": n, "server": n}, "migrations": [...]}. A
 connection, exit or summary the logs do not show is absent, never written as a placeholder. A test the cell's job
@@ -79,6 +84,9 @@ OUR_SERVER_REQUEST = re.compile(r"\bREQUEST session=([0-9a-f]+) path=(/\S+)")
 HAPROXY_TRACE_TIME = re.compile(r"^<\d+>(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d+)\+00:00 ")
 HAPROXY_SESSION_EVENT = re.compile(r"^([0-9a-f]{8}):(fe\.clireq|be\.srvrep|be\.closed)\[[^\]]*\]:?\s*(?:GET (/\S+))?")
 TRANSPORT_SPACE = "transport"
+RESET_TOKEN_LENGTH = 16
+SMALLEST_STATELESS_RESET = 21  # RFC 9000 §10.3: 5 unpredictable bytes before the token
+LONG_HEADER = 0x80
 
 
 def our_side(direction):
@@ -967,17 +975,27 @@ def wire_path_frames(test_dir, side):
     }
 
 
-def peer_new_destinations(captures, side):
-    """[{"to", "first_delivered", "datagrams", "last_to"}] of each address the peer server sent to after its first, in
-    the order it first did, read from the server-side capture: whether that first datagram (at a rebinding or our
-    move, the peer's PATH_CHALLENGE) reached us unchanged, how many datagrams the peer sent there, and whether the
-    peer's last datagram went there. [] for a peer client."""
+def peer_new_destinations(captures, side, tokens):
+    """[{"to", "first_delivered", "datagrams", "last_to", "peer_bytes", "our_bytes"}] of each address the peer server
+    sent to after its first, in the order it first did, read from the server-side capture: whether that first datagram
+    (at a rebinding or our move, the peer's PATH_CHALLENGE) reached us unchanged, how many datagrams the peer sent
+    there, whether the peer's last datagram went there, and the bytes it sent there and received from there before its
+    first stateless reset bearing one of [tokens]. [] for a peer client."""
     if side != "client":
         return []
     theirs = PEER_ADDRESS[side]
     reached = collections.Counter(d[5] for d in captures["client"] if d[1] == theirs)
     sent = [d for d in captures["server"] if d[1] == theirs]
+    reset_at = next((d[0] for d in sent if reset_token_of(d[5], tokens) is not None), float("inf"))
     order, first, count = [], {}, collections.Counter()
+    peer_bytes, our_bytes = collections.Counter(), collections.Counter()
+    for d in captures["server"]:
+        if d[0] >= reset_at:
+            break
+        if d[1] == theirs:
+            peer_bytes[f"{d[3]}:{d[4]}"] += len(d[5])
+        elif d[3] == theirs:
+            our_bytes[f"{d[1]}:{d[2]}"] += len(d[5])
     for d in sent:
         to = f"{d[3]}:{d[4]}"
         if to not in first:
@@ -986,9 +1004,51 @@ def peer_new_destinations(captures, side):
         count[to] += 1
     last_to = f"{sent[-1][3]}:{sent[-1][4]}" if sent else ""
     return [
-        {"to": to, "first_delivered": reached[first[to]] > 0, "datagrams": count[to], "last_to": to == last_to}
+        {
+            "to": to,
+            "first_delivered": reached[first[to]] > 0,
+            "datagrams": count[to],
+            "last_to": to == last_to,
+            "peer_bytes": peer_bytes[to],
+            "our_bytes": our_bytes[to],
+        }
         for to in order[1:]
     ]
+
+
+def peer_reset_tokens(records):
+    """{token: sequence number of the peer's id it came with} of every stateless reset token the peer gave this
+    connection: its transport parameters' (id 0) and each NEW_CONNECTION_ID frame's."""
+    tokens = {}
+    for r in records:
+        data = r.get("data") or {}
+        name = r.get("name", "")
+        if name.endswith("parameters_set") and data.get("initiator") == "remote" and data.get("stateless_reset_token"):
+            tokens[bytes.fromhex(data["stateless_reset_token"])] = 0
+        elif name.endswith("packet_received"):
+            for f in data.get("frames") or []:
+                if f.get("frame_type") == "new_connection_id" and f.get("stateless_reset_token"):
+                    tokens[bytes.fromhex(f["stateless_reset_token"])] = int(f.get("sequence_number", 0))
+    return tokens
+
+
+def reset_token_of(payload, tokens):
+    """The token [payload] ends in when it is a stateless reset bearing one of [tokens] (a short header, at least 21
+    bytes), else None."""
+    if len(payload) < SMALLEST_STATELESS_RESET or payload[0] & LONG_HEADER:
+        return None
+    tail = payload[-RESET_TOKEN_LENGTH:]
+    return tail if tail in tokens else None
+
+
+def peer_stateless_resets(records, side, captures):
+    """{"datagrams", "id_seqs"} of the peer's datagrams on our side of the link that are stateless resets bearing a
+    token it gave this connection; None when there is no capture of our side."""
+    if not captures[side]:
+        return None
+    tokens = peer_reset_tokens(records)
+    seqs = [tokens[t] for d in captures[side] if d[1] == PEER_ADDRESS[side] and (t := reset_token_of(d[5], tokens)) is not None]
+    return {"datagrams": len(seqs), "id_seqs": sorted(set(seqs))}
 
 
 def timer_and_wire(path, side, captures, gave_up, handshake_timeouts):
@@ -1001,6 +1061,9 @@ def timer_and_wire(path, side, captures, gave_up, handshake_timeouts):
     facts["peer_handshake_timeouts"] = [
         {"received": handshake_timeouts[i.hex()]} for i in sorted(peer_connection_ids(records)) if i.hex() in handshake_timeouts
     ]
+    resets = peer_stateless_resets(records, side, captures)
+    if resets is not None:
+        facts["peer_stateless_resets"] = resets
     wire = wire_facts(records, side, facts, captures)
     if wire is not None:
         facts["wire"] = wire
@@ -1039,6 +1102,7 @@ def evidence(logs, direction, peer):
         gave_up = peer_gave_up_by_port(os.path.join(test_dir, "client", "log.txt")) if side == "server" else collections.Counter()
         handshake_timeouts = peer_handshake_timeouts(os.path.join(test_dir, "client" if side == "server" else "server"))
         connections = [timer_and_wire(os.path.join(qlog_dir, q), side, captures, gave_up, handshake_timeouts) for q in qlogs]
+        tokens = {t: s for q in qlogs for t, s in peer_reset_tokens(qlog_records(os.path.join(qlog_dir, q))).items()}
         unanswered = peer_idle_timeouts(
             os.path.join(test_dir, "client" if side == "server" else "server", "log.txt"), os.path.join(test_dir, "output.txt")
         )
@@ -1056,7 +1120,7 @@ def evidence(logs, direction, peer):
             "sim_from_peer": from_peer,
             "sim_droplist_from_peer": droplist_from_peer,
             "peer_unanswered_requests": unanswered,
-            "peer_new_destinations": peer_new_destinations(captures, side),
+            "peer_new_destinations": peer_new_destinations(captures, side, tokens),
             "peer_backend_unanswered": peer_backend_unanswered(os.path.join(test_dir, "server", "log.txt")) if side == "client" else [],
         }
         path_frames = wire_path_frames(test_dir, side)

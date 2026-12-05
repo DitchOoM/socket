@@ -312,6 +312,7 @@ jobs:
             gradle/wrapper/
             /gradlew
             .github/scripts/verify-quiche-jvm-natives.sh
+            .github/scripts/assert-windows-abort-reporter.sh
             .github/scripts/release-entropy-guard.py
             .github/scripts/release-entropy-lookup.py
           sparse-checkout-cone-mode: false
@@ -466,6 +467,16 @@ jobs:
             echo "FAIL: socket-quic-quiche JVM JAR not found at $QUIC_JAR"
             FAILED=true
           fi
+          # No staged quiche_jni.dll, in any jar, carries the CI-only abort reporter (-DQJ_ABORT_REPORTER).
+          DLL_DIR=$(mktemp -d)
+          while IFS= read -r jar; do
+            while IFS= read -r entry; do
+              dll="$DLL_DIR/$(basename "$jar")-$(basename "$entry")"
+              unzip -p "$jar" "$entry" > "$dll"
+              .github/scripts/assert-windows-abort-reporter.sh absent "$dll" || FAILED=true
+            done < <(unzip -Z1 "$jar" | grep 'quiche_jni\.dll$' || true)
+          done < <(find /tmp/maven-local -name '*.jar')
+          rm -rf "$DLL_DIR"
 
           # ── 6. Signing coverage — detect uncovered file types ──
           SIGNED_EXTENSIONS="jar klib pom module aar json"

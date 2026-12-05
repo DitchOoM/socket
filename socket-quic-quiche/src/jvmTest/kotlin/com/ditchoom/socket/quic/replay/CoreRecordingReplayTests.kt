@@ -82,7 +82,7 @@ import kotlin.time.Duration.Companion.seconds
  * happens.
  */
 class CoreRecordingReplayTests {
-    /** Loses the client's first datagram after the handshake's that is at least [DATA] bytes; sends the rest itself. */
+    /** Loses the client's first datagram that carries the payload ([carriesPayload]); sends the rest itself. */
     private class LossyLink(
         private val real: DatagramBatchIo,
         private val host: ClientHost,
@@ -140,14 +140,9 @@ class CoreRecordingReplayTests {
                 }
             for (n in 0 until batch.pending) {
                 val this0 = ordinal++
-                handed +=
-                    Handed(
-                        this0,
-                        System.nanoTime(),
-                        Thread.currentThread().name,
-                        hexOf(batch.storage, batch.offsetOf(n), batch.lengthOf(n)),
-                    )
-                if (dropped.isEmpty() && this0 >= HANDSHAKE_DATAGRAMS && batch.lengthOf(n) >= DATA) {
+                val hex = hexOf(batch.storage, batch.offsetOf(n), batch.lengthOf(n))
+                handed += Handed(this0, System.nanoTime(), Thread.currentThread().name, hex)
+                if (dropped.isEmpty() && carriesPayload(hex)) {
                     dropped += this0
                     continue
                 }
@@ -567,7 +562,11 @@ class CoreRecordingReplayTests {
     fun aRunWhoseClientWasSlowToSetUpIsFollowedWholeByItsReplayTwice() =
         replayTest("aRunWhoseClientWasSlowToSetUpIsFollowedWholeByItsReplayTwice") {
             val recorded = recordAnEcho(ClientHost.SlowToSetUp)
-            val finished = recorded.client.filterIsInstance<TraceEvent.DgramOut>()[HANDSHAKE_DATAGRAMS - 1].at
+            val finished =
+                recorded.client
+                    .filterIsInstance<TraceEvent.DgramOut>()
+                    .last { carriesInitial(it.payloadHex) }
+                    .at
             val established =
                 recorded.client
                     .filterIsInstance<TraceEvent.State>()
@@ -758,6 +757,24 @@ class CoreRecordingReplayTests {
             assertFollowedWholeTwice(keptRun("timer-then-read-in-one-turn"))
         }
 
+    /**
+     * A kept local recording (macOS JDK 21 FFM) whose client never read the server's first flight: it sent its Initial
+     * again at 999.56 ms, so its handshake took three datagrams, and the link lost the third, which finished it. The
+     * payload left 0.6 ms later on its own, written then, not with the handshake's last datagram (local gate: "our
+     * datagram 3 [OneRtt], captured at 1.044525375s, was not sent").
+     */
+    @Test
+    fun aWriteAfterAHandshakeOfThreeDatagramsIsReplayedAfterTheHandshakesLast() =
+        replayTest("aWriteAfterAHandshakeOfThreeDatagramsIsReplayedAfterTheHandshakesLast") {
+            val client = keptRecording("handshake-flight-lost-initial-retransmitted.client.trace")
+            assertEquals(
+                3,
+                client.filterIsInstance<TraceEvent.DgramOut>().count { carriesInitial(it.payloadHex) },
+                "the recorded client sent its Initial twice, then finished the handshake",
+            )
+            assertFollowedWholeTwice(keptRun("handshake-flight-lost-initial-retransmitted"))
+        }
+
     private fun keptRecording(name: String): List<TraceEvent> =
         TraceEvent.parseAll(
             assertNotNull(this::class.java.classLoader.getResource("replay-recordings/$name"), "no kept recording $name").readText(),
@@ -911,9 +928,6 @@ class CoreRecordingReplayTests {
         }
 
     private companion object {
-        /** The handshake's datagrams of the client: its Initial, then its Initial and Handshake coalesced. */
-        const val HANDSHAKE_DATAGRAMS = 2
-
         /** A datagram this long carries the payload; acknowledgements are far shorter, and the handshake's come first. */
         const val DATA = 500
         const val PAYLOAD = 600
@@ -925,6 +939,19 @@ class CoreRecordingReplayTests {
             offset: Int,
             length: Int,
         ): String = (offset until offset + length).joinToString("") { "%02x".format(bytes.byteAt(it)) }
+
+        /**
+         * Whether the client's datagram [hex] carries the payload: at least [DATA] long and no Initial in it. Every datagram
+         * of the client's handshake carries an Initial, however many it sent: two, or three when it sent its first again.
+         */
+        fun carriesPayload(hex: String): Boolean = hex.length / 2 >= DATA && !carriesInitial(hex)
+
+        /** Whether the datagram [hex] coalesces an Initial packet: the client's do until its handshake is finished. */
+        fun carriesInitial(hex: String): Boolean =
+            packetSpans(ByteArray(hex.length / 2) { hex.substring(2 * it, 2 * it + 2).toInt(HEX).toByte() })
+                .any { it.kind == PacketKind.Initial }
+
+        const val HEX = 16
 
         const val MOVED_PORT = 40_000
         const val MOVED_ADDRESS = 0x7f000002L

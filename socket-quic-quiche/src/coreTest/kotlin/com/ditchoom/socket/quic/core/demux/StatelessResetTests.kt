@@ -6,6 +6,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.flow.writeFully
+import com.ditchoom.socket.quic.MoveOutcome
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.core.conn.MismatchResponse
@@ -23,7 +24,10 @@ import com.ditchoom.socket.quic.core.udp.ReceiveBatch
 import com.ditchoom.socket.quic.core.udp.ReceiveBatchResult
 import com.ditchoom.socket.quic.core.udp.SendBatch
 import com.ditchoom.socket.quic.core.udp.SendBatchResult
+import com.ditchoom.socket.quic.describe
+import com.ditchoom.socket.quic.moveOnce
 import com.ditchoom.socket.quic.network
+import com.ditchoom.socket.quic.wildcardOf
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
@@ -33,6 +37,7 @@ import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
@@ -76,6 +81,45 @@ class StatelessResetTests {
                     assertTrue(reset.length >= MIN_RESET, "a reset carries unpredictable bits before its token: $sent")
                     assertTrue(reset.length < seen.largestReceived.load(), "a reset is shorter than what it answers: $sent")
                 }
+            } finally {
+                second.close()
+            }
+        }
+
+    /**
+     * After a move the client sends on an id the server issued in a NEW_CONNECTION_ID frame, whose reset token came in
+     * that frame rather than in the transport parameters; a reset bearing it ends the client all the same (RFC 9000
+     * §10.3.1). nginx reset our client this way after its moves in the interop runner (run 47392586949), and the client
+     * waited out its idle timeout.
+     */
+    @Test
+    fun aClientResetOnAnIdItMovedOntoEndsAtOnceAndWithNoErrorRecorded() =
+        recordedBlocking {
+            val key = ResetKey.Shared.drawn()
+            val muted = AtomicReference(Muting.Speaking)
+            val first = serve(ServerConfig(statelessReset = key), loopbackV4()) { MutedIo(it, muted) }
+            val client = connectCore(first.port)
+            val moved = moveOnce(client, wildcardOf(client), WAIT)
+            assertIs<MoveOutcome.Moved>(moved, "the client moved onto another id: ${moved.describe()}")
+            muted.store(Muting.Muted)
+            first.close()
+            val second = serve(ServerConfig(statelessReset = key), loopbackV4(first.port)) { it }
+            try {
+                val stream = client.connection.openStream()
+                val payload =
+                    BufferFactory.network().allocate(PAYLOAD).apply {
+                        writeBytes(ByteArray(PAYLOAD))
+                        resetForRead()
+                    }
+                stream.writeFully(payload, WAIT)
+                // Well inside the idle timeout, which is what ends a client that does not read the reset as one.
+                val closed =
+                    withTimeout(WAIT) {
+                        client.connection.state
+                            .filterIsInstance<ConnectionPhase.Closed>()
+                            .first()
+                    }
+                assertEquals<QuicConnectionEnd>(QuicConnectionEnd.Network.NoErrorRecorded, closed.end, "the reset ended the client")
             } finally {
                 second.close()
             }
