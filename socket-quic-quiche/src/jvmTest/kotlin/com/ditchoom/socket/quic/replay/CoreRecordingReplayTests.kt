@@ -19,6 +19,7 @@ import com.ditchoom.socket.quic.ScopedReadResult
 import com.ditchoom.socket.quic.Tracing
 import com.ditchoom.socket.quic.core.conn.FlightSize
 import com.ditchoom.socket.quic.core.conn.MismatchResponse
+import com.ditchoom.socket.quic.core.conn.TurnTime
 import com.ditchoom.socket.quic.core.demux.ServerConfig
 import com.ditchoom.socket.quic.core.edge.CORE_TEST_IDLE
 import com.ditchoom.socket.quic.core.edge.ConnectDeadline
@@ -298,7 +299,16 @@ class CoreRecordingReplayTests {
     }
 
     /** An echo of [PAYLOAD] bytes between a core client and a core server on [host], as the two of them recorded it. */
-    private suspend fun recordAnEcho(host: ClientHost = ClientHost.Fast): Recorded {
+    private suspend fun recordAnEcho(host: ClientHost = ClientHost.Fast): Recorded = echo(host).recorded
+
+    /** What [echo] made: the two recordings, and the time the client's turns read ([TurnTime.Held] on a pinned libquiche). */
+    private class Echo(
+        val recorded: Recorded,
+        val clientTurn: TurnTime,
+    )
+
+    /** [recordAnEcho], with the time the client's loop gave its turns. */
+    private suspend fun echo(host: ClientHost): Echo {
         val clientRecording = CopyOnWriteArrayList<TraceEvent>()
         val serverRecording = CopyOnWriteArrayList<TraceEvent>()
         val server =
@@ -329,6 +339,7 @@ class CoreRecordingReplayTests {
                 }
             }
         val link = arrayOfNulls<LossyLink>(1)
+        val clientTurn = arrayOfNulls<TurnTime>(1)
         try {
             val client =
                 coreConnect(
@@ -358,6 +369,7 @@ class CoreRecordingReplayTests {
                     flight = BIG,
                     datagramSize = DatagramSize.Configured,
                 )
+            clientTurn[0] = TurnTime.of(client.loop.time, client.loop.clock)
             val payload = Random(3).nextBytes(PAYLOAD)
             assertContentEquals(payload, echoOver(client.connection.openStream(), payload))
             // Recordings reach their sinks off the loop: give them a moment to arrive.
@@ -393,7 +405,7 @@ class CoreRecordingReplayTests {
             "the client's recording holds every datagram it sent; receive calls returned ${link[0]!!.received}; " +
                 unrecorded(link[0]!!, clientRecording.toList(), snapshotNanos),
         )
-        return Recorded(clientRecording.toList(), serverRecording.toList(), link[0]!!.dropped.size)
+        return Echo(Recorded(clientRecording.toList(), serverRecording.toList(), link[0]!!.dropped.size), clientTurn[0]!!)
     }
 
     /**
@@ -572,19 +584,25 @@ class CoreRecordingReplayTests {
      * Retires `writeWhenCaptured`. A host that stalled [LATE] between running quiche's timeout and writing the probe it made
      * recorded the firing, then the probe when quiche wrote it: its pass is in its recording, so the replay's client
      * writes the probe at the recorded write, not at the firing (CI macOS JDK 25 FFM: a timer recorded at 55.90 ms, its
-     * probe at 70.71 ms, the old replay's probe at 55.81 ms).
+     * probe at 70.71 ms, the old replay's probe at 55.81 ms). Where libquiche reads its own clock (Apple, Windows) it
+     * wrote the probe [LATE] after the firing; where the loop pins it to the pass's instant (Linux, Android), the stall is
+     * inside that instant, and quiche wrote the probe at the firing (CI Linux, all four quiche JVM legs: both at 33.31 ms).
      */
     @Test
     fun aProbeIsWrittenWhereItsPassWroteItNotWhereItsTimerRan() =
         replayTest("aProbeIsWrittenWhereItsPassWroteItNotWhereItsTimerRan") {
-            val run = runOf(recordAnEcho(ClientHost.SlowAfterItsTimer))
+            val echo = echo(ClientHost.SlowAfterItsTimer)
+            val run = runOf(echo.recorded)
             val actions = run.client.actions
             val fired = actions.indexOfFirst { it is EndAction.TimerRan }
             val probe = actions.drop(fired).filterIsInstance<EndAction.Wrote>().first()
-            assertTrue(
-                probe.at - actions[fired].at >= LATE,
-                "the probe left at ${probe.at}, $LATE after its timer ran at ${actions[fired].at}",
-            )
+            val after = probe.at - actions[fired].at
+            when (echo.clientTurn) {
+                is TurnTime.Live ->
+                    assertTrue(after >= LATE, "the probe left at ${probe.at}, $after after its timer ran at ${actions[fired].at}, not $LATE")
+                is TurnTime.Held ->
+                    assertEquals(Duration.ZERO, after, "a held turn's probe left at ${probe.at}, its timer ran at ${actions[fired].at}")
+            }
             val report = assertFollowedWholeTwice(run)
             assertEquals(
                 probe.at,
