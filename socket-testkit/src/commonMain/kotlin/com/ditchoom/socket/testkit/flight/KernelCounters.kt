@@ -316,3 +316,19 @@ private val WINDOWS_HEADER = Regex("(\\S+) Statistics for (\\S+)")
 private val DIGITS = Regex("\\b\\d+\\b")
 private val SPACE = Regex("\\s+")
 private const val UDP6 = "Udp6"
+
+/** Red-first placeholder: classifies nothing yet. */
+internal enum class DropCounter {
+    FullSocketBuffer,
+    NoSocket,
+    BadChecksum,
+    IncompleteHeader,
+    BadLength,
+    NotForHashedPcb,
+    OutputNoBuffers,
+    ;
+
+    companion object {
+        fun of(name: String): DropCounter? = null
+    }
+}
