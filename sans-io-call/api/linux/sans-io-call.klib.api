@@ -36,7 +36,7 @@ abstract interface <#A: out kotlin/Any?, #B: out kotlin/Any?> com.ditchoom.sansi
         abstract fun <get-state>(): kotlinx.coroutines.flow/StateFlow<com.ditchoom.sansio.call/StreamState<#B>> // com.ditchoom.sansio.call/ReceiveStream.state.<get-state>|<get-state>(){}[0]
 
     abstract suspend fun <#A1: kotlin/Any?> receive(kotlin.coroutines/SuspendFunction1<#A, #A1>): com.ditchoom.sansio.call/Received<#A1, #B> // com.ditchoom.sansio.call/ReceiveStream.receive|receive(kotlin.coroutines.SuspendFunction1<1:0,0:0>){0§<kotlin.Any?>}[0]
-    abstract suspend fun receiveEach(kotlin.coroutines/SuspendFunction1<#A, kotlin/Unit>): com.ditchoom.sansio/End<#B> // com.ditchoom.sansio.call/ReceiveStream.receiveEach|receiveEach(kotlin.coroutines.SuspendFunction1<1:0,kotlin.Unit>){}[0]
+    abstract suspend fun receiveEach(kotlinx.coroutines.flow/FlowCollector<#A>): com.ditchoom.sansio/End<#B> // com.ditchoom.sansio.call/ReceiveStream.receiveEach|receiveEach(kotlinx.coroutines.flow.FlowCollector<1:0>){}[0]
 }
 
 abstract interface com.ditchoom.sansio.call/Around { // com.ditchoom.sansio.call/Around|null[0]
