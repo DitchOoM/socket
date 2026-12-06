@@ -340,14 +340,18 @@ public class H1Server(
             C_SWITCHED -> return above.onFlush(out, now)
             C_FAILED -> return Next.abort(ABORT)
             C_OPEN -> Unit
-            else -> return Next.Idle
+            else -> return lingering(now)
         }
         nowRaw = now.raw
         expire()
         val owed = writeOwed(out, now)
+        if (conn == C_CLOSED) return lingering(now)
         if (conn != C_OPEN || owed != Next.Idle) return owed
         return wake()
     }
+
+    /** After our end the client's is awaited [H1ServerSettings.idleWait] at most; past it the link is reset. */
+    private fun lingering(now: Nanos): Next = if (now.raw >= idleDeadline) Next.abort(ABORT) else Next.wakeAt(Nanos(idleDeadline))
 
     /** Writes what is owed, in the exchanges' order. */
     private fun writeOwed(
@@ -724,6 +728,7 @@ public class H1Server(
     private fun finishConnection(out: Outlet) {
         out.cut(Mark.Finished)
         conn = C_CLOSED
+        idleDeadline = after(idleNanos)
         readPhase = R_DONE
         if (reading == YES) {
             reading = NO

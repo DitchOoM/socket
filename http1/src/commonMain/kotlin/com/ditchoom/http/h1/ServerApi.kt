@@ -115,7 +115,8 @@ public class H1ServerSettings private constructor(
     public val headWait: Duration,
     /**
      * How long the connection may sit with no request and no response owed (keep-alive, RFC 9112 §9.5): past it the
-     * connection finishes in order. Not a failure: the verdict is the link's end.
+     * connection finishes in order. Not a failure: the verdict is the link's end. Once the server ended a connection,
+     * the client's end is awaited this long at most; past it the connection is reset.
      */
     public val idleWait: Duration,
     /**
