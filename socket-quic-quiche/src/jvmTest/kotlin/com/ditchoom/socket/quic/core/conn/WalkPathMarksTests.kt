@@ -1,0 +1,17 @@
+package com.ditchoom.socket.quic.core.conn
+
+import com.ditchoom.socket.testkit.trace.TraceEvent
+import com.ditchoom.socket.testkit.walk.WalkPath
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.time.Duration
+
+/** Every token a connection's flight writes as a [TraceEvent.PathState] is one a walk's [WalkPath] names. */
+class WalkPathMarksTests {
+    @Test
+    fun everyPathMarkAndNetworkChangeIsNamedByTheWalksReading() {
+        val tokens = PathMark.entries.map { it.name } + NetworkChange.entries.map { it.name }
+        val unknown = tokens.filter { WalkPath.of(TraceEvent.PathState(Duration.ZERO, it, null, 0)) is WalkPath.Unknown }
+        assertEquals(emptyList(), unknown, "marks the walk's reading does not name, so cannot tell open, end or unrelated")
+    }
+}

@@ -3,6 +3,7 @@ package com.ditchoom.socket.quic.core.conn
 import com.ditchoom.socket.quic.LinkClass
 import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.QuicheConfig
+import kotlin.time.Duration
 
 /** How a connection's handshake retransmits before it is confirmed. */
 internal sealed interface PtoRule {
@@ -27,7 +28,23 @@ internal sealed interface HandshakeBound {
     class Bounded(
         val nanos: Long,
     ) : HandshakeBound
+
+    companion object {
+        /** A bound of [duration]; one that never passes is [UntilClosed]. */
+        fun of(duration: Duration): HandshakeBound = if (duration.isInfinite()) UntilClosed else Bounded(duration.inWholeNanoseconds)
+    }
 }
+
+/** The nearer of this bound and [other]: the one that passes first. */
+internal fun HandshakeBound.nearer(other: HandshakeBound): HandshakeBound =
+    when (this) {
+        is HandshakeBound.UntilClosed -> other
+        is HandshakeBound.Bounded ->
+            when (other) {
+                is HandshakeBound.UntilClosed -> this
+                is HandshakeBound.Bounded -> if (other.nanos < nanos) other else this
+            }
+    }
 
 /** The handshake rule every connection of an endpoint is built with; immutable and shared. */
 internal class HandshakeRule(

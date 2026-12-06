@@ -1,4 +1,5 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.util.concurrent.Callable
 
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
@@ -27,12 +28,16 @@ repositories {
 
 // HTTP/3 layer on top of :socket-quic — the frame + QPACK codecs, the stream reader,
 // and the Http3Connection client. Pure Kotlin (no platform actuals of its own); it
-// rides on :socket-quic's multiplatform QuicScope/QuicByteStream.
+// rides on :socket-quic's multiplatform QuicConnection and its streams.
 //
 // Targets mirror :socket-quic's host-gated matrix exactly: because commonMain
 // `api`-depends on :socket-quic, both modules must expose the SAME target set per host
 // or dependency resolution fails. So Apple targets are declared only when `appleTargets` and the
 // Linux-native targets only when `linuxTargets` — the same guards :socket-quic uses.
+
+/** HTTP/3's allocation gates: src/allocationGateTest, counted by each platform's own platformAllocationGate. */
+val http3AllocationGateClass = "com.ditchoom.socket.http3.Http3AllocationGates"
+
 kotlin {
     jvmToolchain(21)
 
@@ -81,7 +86,15 @@ kotlin {
         // frameworks in its manifest linkerOpts, so the live H3 loopback test.kexe links quiche +
         // frameworks straight from that klib. tvOS/watchOS have no quiche target
         // (UnsupportedQuicEngine), so they link no quiche.
-        macosArm64()
+        macosArm64 {
+            // The allocation gates (src/allocationGateTest) on an optimized test binary, the code that ships:
+            // macosArm64AllocationGateTest. Every other native test task leaves them out.
+            binaries { test(listOf(org.jetbrains.kotlin.gradle.plugin.mpp.NativeBuildType.RELEASE)) }
+            testRuns.create("allocationGate") {
+                setExecutionSourceFrom(binaries.getTest(org.jetbrains.kotlin.gradle.plugin.mpp.NativeBuildType.RELEASE))
+                filter { includeTestsMatching(http3AllocationGateClass) }
+            }
+        }
         iosArm64()
         iosSimulatorArm64()
         tvosArm64()
@@ -104,11 +117,11 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             api(project(":socket-quic"))
-            // The withQuicConnection/withQuicServer entrypoints that WithHttp3* call live in
+            // The connectQuic/serveQuic entrypoints that WithHttp3* call live in
             // :socket-quic-default (which selects the per-platform engine: quiche on
-            // jvm/android/linux/macOS/iOS, Unsupported on tvOS/watchOS and js/wasm). It transitively
+            // jvm/android/linux/macOS/iOS, a typed refusal on tvOS/watchOS and js/wasm). It transitively
             // contributes the quiche backend (+ root :socket BoringSSL) on jvm/linux. implementation,
-            // not api: withQuic* are called internally; no :socket-quic-default type is in http3's API.
+            // not api: connectQuic/serveQuic are called internally; no :socket-quic-default type is in http3's API.
             implementation(project(":socket-quic-default"))
             api(libs.buffer)
             api(libs.buffer.flow)
@@ -136,8 +149,22 @@ kotlin {
             }
         }
         // The 0-RTT tests bind the server's UDP socket themselves, to drop the client's Handshake packets.
+        // HTTP/3's send of a body chunk with no transport under it, which every platform's allocation gate counts.
+        jvmTest.get().kotlin.srcDir("src/http3SendRig/kotlin")
+        // The allocation gates on Kotlin/Native, counted by the collector's heap account; the counting is shared with
+        // socket-quic-quiche's gates.
+        findByName("nativeTest")?.kotlin?.apply {
+            srcDir("src/allocationGateTest/kotlin")
+            srcDir("src/http3SendRig/kotlin")
+            srcDir("../socket-quic-quiche/src/allocationCountTest/kotlin")
+            srcDir("../socket-quic-quiche/src/allocationCountNativeTest/kotlin")
+        }
         jvmTest.dependencies {
             implementation(project(":socket-udp"))
+            // recordedTest / recordedBlocking dump every coroutine of a failed test through DebugProbes when it is on the classpath.
+            implementation(libs.kotlinx.coroutines.debug)
+            // Model checks of the lock-free WebTransport session state, run by `lincheckTest` alone.
+            implementation(libs.lincheck)
         }
         // Android instrumented (on-device) HTTP/3 loopback conformance — the 27-test parity gap vs
         // JVM/Linux/Apple. Android runs the same quiche backing as the JVM; the quiche JNI `.so` merges
@@ -146,6 +173,11 @@ kotlin {
         // AndroidJUnit runner are explicit because androidInstrumentedTest does NOT dependsOn commonTest.
         val androidInstrumentedTest by getting {
             kotlin.srcDir("src/loopbackShared/kotlin")
+            // The allocation gates on ART, counted by ART's allocation counter; run alone (see testInstrumentationRunnerArguments).
+            kotlin.srcDir("src/allocationGateTest/kotlin")
+            kotlin.srcDir("src/http3SendRig/kotlin")
+            kotlin.srcDir("../socket-quic-quiche/src/allocationCountTest/kotlin")
+            kotlin.srcDir("../socket-quic-quiche/src/allocationCountArtTest/kotlin")
             dependencies {
                 implementation(kotlin("test"))
                 implementation(libs.kotlinx.coroutines.core)
@@ -168,6 +200,8 @@ android {
     defaultConfig {
         minSdk = 28
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // The allocation gates measure one device at a time, run alone with `am instrument -e class`, never in connectedAndroidTest.
+        testInstrumentationRunnerArguments["notClass"] = http3AllocationGateClass
     }
     namespace = "com.ditchoom.socket.http3"
 
@@ -175,6 +209,23 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+}
+
+// The allocation gates (src/allocationGateTest) count what HTTP/3's send of one body chunk allocates: on Kotlin/Native
+// with the collector's heap account, on ART with its allocation counter. Their pins are measured on one platform at a
+// time, so they run in a task of their own, never in a native test lane.
+tasks
+    .withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeTest>()
+    .matching { it.name != "macosArm64AllocationGateTest" }
+    .configureEach { filter.excludeTestsMatching(http3AllocationGateClass) }
+tasks.matching { it.name == "macosArm64AllocationGateTest" }.configureEach {
+    doNotTrackState("an allocation gate measures the run it is in; a cached result is not a measurement")
+}
+
+tasks.register("nativeAllocationGate") {
+    group = "verification"
+    description = "Runs HTTP/3's allocation gates on the macOS arm64 release test binary"
+    dependsOn("macosArm64AllocationGateTest")
 }
 
 // The live HTTP/3 interop test (Http3PublicEndpointInteropTests) needs :socket-quic's quiche
@@ -299,17 +350,6 @@ tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompilationTask<*>>().con
 tasks
     .matching { it.name.startsWith("ksp") && it.name.contains("Kotlin") && it.name != "kspCommonMainKotlinMetadata" }
     .configureEach { dependsOn("kspCommonMainKotlinMetadata") }
-
-// The ktlint commonMain tasks read the KSP-generated srcDir (even though they filter it out of the
-// lint pass), so Gradle reports an implicit-dependency validation error without this. Declare it
-// explicitly (mirrors buffer's buffer-codec-test).
-tasks
-    .matching {
-        it.name == "runKtlintCheckOverCommonMainSourceSet" ||
-            it.name == "runKtlintFormatOverCommonMainSourceSet"
-    }.configureEach {
-        dependsOn("kspCommonMainKotlinMetadata")
-    }
 
 // Publishing tasks (`sourcesJar`, per-target `<target>SourcesJar`, and the Dokka-backed
 // `javadocJar`) package commonMain sources, which now include the KSP-generated srcDir — so they
@@ -531,4 +571,61 @@ afterEvaluate {
         // Default cert paths (testcerts/cert.{crt,key}) resolve relative to the module dir.
         workingDir = projectDir
     }
+}
+
+// Lincheck model checking runs in its own task, on a JVM with no other agent (see the root build's `lincheckTest`):
+// jvmTest leaves the *Lincheck* classes out, and `lincheckTest` runs them alone.
+val lincheckTest by tasks.registering(org.gradle.api.tasks.testing.Test::class) {
+    description = "Model checks concurrent code with Lincheck (runs on a JVM with no other agents)"
+    group = "verification"
+    val jvmTestTask = tasks.named<org.gradle.api.tasks.testing.Test>("jvmTest")
+    testClassesDirs = files(jvmTestTask.map { it.testClassesDirs })
+    classpath = files(jvmTestTask.map { it.classpath })
+    filter { includeTestsMatching("*Lincheck*") }
+}
+// The allocation gates run in a JVM of their own: C2 removes an object only where it inlines the call it is passed to, and
+// a call site that earlier tests' fakes reached in the same JVM is no longer inlined (HotSpot inlines the profile's
+// types), so jvmTest's other classes would set what a gate counts. `http3AllocationTest` runs them after jvmTest.
+val http3AllocationGates = "com.ditchoom.socket.http3.*AllocationTest"
+val http3AllocationTest by tasks.registering(org.gradle.api.tasks.testing.Test::class) {
+    description = "Runs HTTP/3's allocation gates in a JVM no other test class profiled"
+    group = "verification"
+    val jvmTestTask = tasks.named<org.gradle.api.tasks.testing.Test>("jvmTest")
+    dependsOn("jvmTestClasses", ":socket-quic-quiche:stageQuicheNativeResources")
+    testClassesDirs = files(jvmTestTask.map { it.testClassesDirs })
+    classpath = files(Callable { jvmTestTask.get().classpath })
+    javaLauncher.set(jvmTestTask.flatMap { it.javaLauncher })
+    // jvmTest's flags and properties but its flight lane and the coroutine probes: the gates measure the production path.
+    jvmArgumentProviders.add(
+        CommandLineArgumentProvider {
+            val test = jvmTestTask.get()
+            test.jvmArgs.orEmpty() +
+                test.systemProperties
+                    .filterKeys { !it.startsWith("core.flight.") && it != "core.coroutines.dump" && it != "kotlinx.coroutines.debug" }
+                    .map { (key, value) -> "-D$key=$value" }
+        },
+    )
+    doFirst { environment(jvmTestTask.get().environment) }
+    // Assertions turn on coroutine debug mode, which names each coroutine's thread per step: not the production path.
+    systemProperty("kotlinx.coroutines.debug", "off")
+    filter { includeTestsMatching(http3AllocationGates) }
+    testLogging {
+        events("passed", "skipped", "failed")
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+        showStandardStreams = true
+    }
+}
+tasks.named<org.gradle.api.tasks.testing.Test>("jvmTest").configure {
+    filter {
+        excludeTestsMatching("*Lincheck*")
+        excludeTestsMatching(http3AllocationGates)
+        isFailOnNoMatchingTests = false
+    }
+    finalizedBy(http3AllocationTest)
+}
+
+// Android host tests run Android's buffer on a desktop JVM, which reads a direct buffer's address
+// by reflection into java.nio: the encoder's unmoved copy takes that path, as QUIC's tests do.
+tasks.withType<Test>().configureEach {
+    jvmArgs("--add-opens", "java.base/java.nio=ALL-UNNAMED")
 }

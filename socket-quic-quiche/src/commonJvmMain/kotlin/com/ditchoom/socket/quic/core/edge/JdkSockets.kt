@@ -1,21 +1,28 @@
 package com.ditchoom.socket.quic.core.edge
 
+import com.ditchoom.socket.quic.NativeSocketRefusal
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.QuicCloseCircumstance
 import com.ditchoom.socket.quic.RouteProbeFailure
+import com.ditchoom.socket.quic.SocketRefusal
 import com.ditchoom.socket.quic.core.loop.LoopIo
 import com.ditchoom.socket.quic.core.ready.SocketRef
+import com.ditchoom.socket.quic.core.ready.SocketRefs
+import com.ditchoom.socket.quic.core.udp.ChannelConnect
 import com.ditchoom.socket.quic.core.udp.DontFragment
 import com.ditchoom.socket.quic.core.udp.JdkBacked
 import com.ditchoom.socket.quic.core.udp.JdkBytes
 import com.ditchoom.socket.quic.core.udp.NativeBytes
 import com.ditchoom.socket.quic.core.udp.NativeIo
 import com.ditchoom.socket.quic.core.udp.NioOneByOne
+import com.ditchoom.socket.quic.core.udp.Pinning
 import com.ditchoom.socket.quic.core.udp.SendView
 import com.ditchoom.socket.quic.core.udp.SocketBuffers
 import com.ditchoom.socket.quic.core.udp.SocketPeer
 import com.ditchoom.socket.quic.core.udp.applyTo
+import com.ditchoom.socket.quic.core.udp.connectChannel
 import com.ditchoom.socket.quic.core.udp.forbidFragmentation
+import com.ditchoom.socket.quic.core.udp.pinned
 import com.ditchoom.socket.quic.core.udp.toPathKey
 import com.ditchoom.socket.quic.toInetSocketAddress
 import java.net.InetSocketAddress
@@ -36,15 +43,21 @@ internal actual fun openJdkSocket(
     bind: PathKey,
     peer: SocketPeer,
     buffers: SocketBuffers,
+    pin: FirstPin,
 ): StackSocket.Jdk {
     val channel = DatagramChannel.open()
     var opened = false
     try {
         val granted = buffers.applyTo(channel)
         val dontFragment = channel.forbidFragmentation()
+        pinFirst(channel, pin)
         channel.bind(bind.toInetSocketAddress() ?: unresolved())
         when (peer) {
-            is SocketPeer.Connected -> channel.connect(peer.peer.toInetSocketAddress() ?: unresolved())
+            is SocketPeer.Connected ->
+                when (val connected = connectChannel(channel, peer.peer.toInetSocketAddress() ?: unresolved())) {
+                    is ChannelConnect.Connected -> Unit
+                    is ChannelConnect.Refused -> raise(pin.jdkOpenFailed(connected.thrown), QuicCloseCircumstance.HandshakeFailed)
+                }
             is SocketPeer.Unconnected -> Unit
         }
         channel.configureBlocking(false)
@@ -57,16 +70,35 @@ internal actual fun openJdkSocket(
     }
 }
 
+/** Pins [channel] to [pin]'s radio before it binds; a pin the platform refused raises the radio offering no path. */
+private fun pinFirst(
+    channel: DatagramChannel,
+    pin: FirstPin,
+) {
+    when (pin) {
+        is FirstPin.Default -> Unit
+        is FirstPin.Radio ->
+            when (val pinned = pinned(channel, pin.pin)) {
+                is Pinning.Pinned -> Unit
+                is Pinning.Refused -> raise(pin.noPath(pinned.thrown.throwable), QuicCloseCircumstance.HandshakeFailed)
+                is Pinning.Unpinnable ->
+                    raise(pin.noPath(NativeSocketRefusal(SocketRefusal.EUnpinnable)), QuicCloseCircumstance.HandshakeFailed)
+            }
+    }
+}
+
 internal actual fun jdkSocketIo(
     socket: StackSocket.Jdk,
     sends: List<NativeBytes>,
     maxPeersCached: Int,
 ): SocketIo {
     val nio = NioOneByOne(socket.socket.channel, sends.map { SendView(it, jdkView(it)) }, socket.loop.receiveViews.views, maxPeersCached)
-    return SocketIo(nio, SocketRef(Supplier { nio.channel }))
+    return SocketIo(nio, SocketRefs(SocketRef(Supplier { nio.channel }), SocketRef(Supplier { nio.secondChannel })))
 }
 
 internal actual fun descriptorRef(io: NativeIo): SocketRef = SocketRef(IntSupplier { io.descriptor() })
+
+internal actual fun secondDescriptorRef(io: NativeIo): SocketRef = SocketRef(IntSupplier { io.secondDescriptor() })
 
 /** The JDK view a channel writes [bytes] through. */
 private fun jdkView(bytes: NativeBytes): JdkBytes =

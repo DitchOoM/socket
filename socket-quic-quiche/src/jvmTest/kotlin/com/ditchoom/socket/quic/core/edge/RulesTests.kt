@@ -2,7 +2,10 @@ package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.socket.quic.HandshakePacing
 import com.ditchoom.socket.quic.HandshakePolicy
+import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.LinkClass
+import com.ditchoom.socket.quic.QuicCloseLinger
+import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicheConfig
 import com.ditchoom.socket.quic.RttPrior
@@ -10,11 +13,14 @@ import com.ditchoom.socket.quic.StubQuicheApi
 import com.ditchoom.socket.quic.core.conn.HandshakeBound
 import com.ditchoom.socket.quic.core.conn.HandshakeRule
 import com.ditchoom.socket.quic.core.conn.PtoRule
+import com.ditchoom.socket.quic.core.life.CloseChoice
+import com.ditchoom.socket.quic.core.life.DrainUntil
 import com.ditchoom.socket.transport.NetworkId
 import com.ditchoom.socket.transport.NetworkKind
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -36,7 +42,7 @@ class RulesTests {
                 LinkClass.Unknown to 333L,
             )
         for ((link, priorMs) in expected) {
-            val rule = clientHandshakeRule(defaults, link)
+            val rule = clientHandshakeRule(defaults, link, Duration.INFINITE)
             assertEquals(priorMs * ms, adaptive(rule).priorNanos, "$link")
             assertEquals(3 * priorMs * ms, adaptive(rule).firstCeilingNanos, "$link")
             assertEquals(link, rule.link)
@@ -56,11 +62,11 @@ class RulesTests {
     @Test
     fun theConsumersPriorOverridesTheLink() {
         val satellite = defaults.copy(handshakePacing = HandshakePacing.Adaptive(prior = RttPrior.OfLink(LinkClass.Satellite)))
-        val stated = clientHandshakeRule(satellite, LinkClass.Wifi)
+        val stated = clientHandshakeRule(satellite, LinkClass.Wifi, Duration.INFINITE)
         assertEquals(700 * ms, adaptive(stated).priorNanos)
         assertEquals(LinkClass.Satellite, stated.link)
         val known = defaults.copy(handshakePacing = HandshakePacing.Adaptive(prior = RttPrior.Known(20.milliseconds)))
-        val rule = clientHandshakeRule(known, LinkClass.Cellular)
+        val rule = clientHandshakeRule(known, LinkClass.Cellular, Duration.INFINITE)
         assertEquals(20 * ms, adaptive(rule).priorNanos)
         assertEquals(60 * ms, adaptive(rule).firstCeilingNanos)
         assertEquals(LinkClass.Cellular, rule.link)
@@ -69,7 +75,7 @@ class RulesTests {
     @Test
     fun theFloorRaisesASmallPriorToAThirdOfItAndBoundsTheFirstCeiling() {
         val lan = defaults.copy(handshakePacing = HandshakePacing.Adaptive(prior = RttPrior.Known(1.milliseconds)))
-        val rule = adaptive(clientHandshakeRule(lan, LinkClass.Ethernet))
+        val rule = adaptive(clientHandshakeRule(lan, LinkClass.Ethernet, Duration.INFINITE))
         assertEquals(25 * ms / 3, rule.priorNanos)
         assertEquals(25 * ms, rule.firstCeilingNanos)
     }
@@ -84,9 +90,12 @@ class RulesTests {
 
     @Test
     fun theDefaultBoundIsTenSecondsAndUntilClosedHasNone() {
-        assertEquals(10_000 * ms, assertIs<HandshakeBound.Bounded>(clientHandshakeRule(defaults, LinkClass.Wifi).bound).nanos)
+        assertEquals(
+            10_000 * ms,
+            assertIs<HandshakeBound.Bounded>(clientHandshakeRule(defaults, LinkClass.Wifi, Duration.INFINITE).bound).nanos,
+        )
         val open = defaults.copy(handshakePolicy = HandshakePolicy.UntilClosed)
-        assertIs<HandshakeBound.UntilClosed>(clientHandshakeRule(open, LinkClass.Wifi).bound)
+        assertIs<HandshakeBound.UntilClosed>(clientHandshakeRule(open, LinkClass.Wifi, Duration.INFINITE).bound)
         val short = defaults.copy(handshakePolicy = HandshakePolicy.Bounded(3.seconds))
         assertEquals(3_000 * ms, assertIs<HandshakeBound.Bounded>(serverHandshakeRule(short).bound).nanos)
     }
@@ -94,12 +103,26 @@ class RulesTests {
     @Test
     fun theRuleGivesQuicheItsInitialRttAndRfc9002KeepsQuichesOwn() {
         val api = StubQuicheApi()
-        clientHandshakeRule(defaults, LinkClass.Wifi).applyTo(api, QuicheConfig(1L))
+        clientHandshakeRule(defaults, LinkClass.Wifi, Duration.INFINITE).applyTo(api, QuicheConfig(1L))
         val rfc = defaults.copy(handshakePacing = HandshakePacing.Rfc9002)
-        val rule = clientHandshakeRule(rfc, LinkClass.Wifi)
+        val rule = clientHandshakeRule(rfc, LinkClass.Wifi, Duration.INFINITE)
         rule.applyTo(api, QuicheConfig(1L))
         assertIs<PtoRule.Rfc9002>(rule.pto)
         assertEquals(333 * ms, rule.priorNanos())
         assertEquals(listOf(80 * ms), api.initialRtts)
+    }
+
+    @Test
+    fun aGracefulCloseIsLimitedToTenSecondsWhateverTheIdleTimeout() {
+        for (idle in listOf(5.seconds, 60.seconds)) {
+            val graceful = assertIs<CloseChoice.Graceful>(closeChoiceOf(defaults.copy(idleTimeout = IdleTimeout.After(idle))), "$idle")
+            assertEquals(10_000 * ms, graceful.limitNanos, "$idle")
+            assertEquals(DrainUntil.Acknowledged, graceful.waits)
+        }
+        val peerDone = assertIs<CloseChoice.Graceful>(closeChoiceOf(defaults.copy(closeLinger = QuicCloseLinger.UntilPeerDone(3.seconds))))
+        assertEquals(3_000 * ms, peerDone.limitNanos)
+        assertEquals(DrainUntil.PeerDone, peerDone.waits)
+        val now = assertIs<CloseChoice.Immediate>(closeChoiceOf(defaults.copy(closeLinger = QuicCloseLinger.Immediate)))
+        assertEquals(QuicError.NoError, now.error)
     }
 }

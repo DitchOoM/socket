@@ -49,8 +49,9 @@ jobs:
             echo "::error::alpha must be two digits (for example 07); got '${ALPHA}'"
             exit 1
           fi
-          if [ "$DRY_RUN" != "true" ] && [ "$REF" != "refs/heads/integrate/5.0-alpha01" ]; then
-            echo "::error::a real publish runs only from integrate/5.0-alpha01; this run is on ${REF}. Dispatch it there, or set dry_run."
+          branch="refs/heads/integrate/5.0-alpha${ALPHA}"
+          if [ "$DRY_RUN" != "true" ] && [ "$REF" != "$branch" ]; then
+            echo "::error::5.0.0-alpha${ALPHA} publishes only from ${branch#refs/heads/}; this run is on ${REF}. Dispatch it there, or set dry_run."
             exit 1
           fi
           version="5.0.0-alpha${ALPHA}"
@@ -87,6 +88,26 @@ jobs:
         with:
           name: maven-local-merged
           path: merged
+
+      # An alpha must never be anyone's `latest.release`: every .module of a prerelease has to say "milestone".
+      - name: Check every module is marked milestone
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          set -euo pipefail
+          count=0
+          while IFS= read -r -d '' module; do
+            count=$((count + 1))
+            if ! grep -q '"org.gradle.status": "milestone"' "$module"; then
+              echo "::error::${module} is not marked milestone"
+              exit 1
+            fi
+          done < <(find merged/com/ditchoom -path "*/${VERSION}/*.module" -print0)
+          if [ "$count" -eq 0 ]; then
+            echo "::error::no .module files found for ${VERSION}"
+            exit 1
+          fi
+          echo "${count} modules marked milestone"
 
       - name: Print the coordinates
         env:

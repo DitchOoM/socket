@@ -17,7 +17,7 @@ plugins {
 // `testImplementation` only (test-support library; never a main-code dependency). Two families today:
 //   - QUIC backend conformance (the `Quic*TestSuite`s): extended by :socket-quic-quiche's test
 //     source sets on every platform (quiche is the sole QUIC backend — jvm/android/linux/apple).
-//     These drive only the public default-engine entrypoints (withQuicConnection/Server).
+//     These drive only the public entry points (connectQuic/serveQuic).
 //   - WebTransport conformance (`WebTransportTestSuite`): extended by :socket-webtransport's native
 //     test source sets. Drives the PUBLIC h3 server (withHttp3Server) + the PUBLIC neutral client
 //     (webTransportSupport()) — never any socket-http3 codec internals, so socket-http3's white-box
@@ -70,8 +70,8 @@ kotlin {
     applyDefaultHierarchyTemplate()
     sourceSets {
         commonMain.dependencies {
-            // The suites drive QUIC through the public default-engine entrypoints
-            // (withQuicConnection/withQuicServer), which live in :socket-quic-default; it
+            // The suites drive QUIC through the public entry points (connectQuic/serveQuic),
+            // which live in :socket-quic-default; it
             // transitively exposes the :socket-quic SPI. No cycle: the backends' *main* code never
             // depends on this test-support module (only their *test* source sets do).
             api(project(":socket-quic-default"))
@@ -134,6 +134,14 @@ android {
         minSdk = 28
     }
     namespace = "com.ditchoom.socket.quic.testsuite"
+    // The Android unit-test JVM has android.jar's stubs, not a device: every framework method throws "not mocked"
+    // unless it answers its default. The core's loop opens a system-trace section each pass (android.os.Trace), and
+    // a pass that throws stops the loop, so every QUIC connect here would end as CoreLoopsClosed.
+    testOptions {
+        unitTests {
+            isReturnDefaultValues = true
+        }
+    }
 }
 
 // NetworkHarnessTests' quicEcho scenario stands up a real quiche client, which on JDK 21+ loads

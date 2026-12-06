@@ -14,5 +14,6 @@ class AppleServerCertVerifierTests : ServerCertVerifierTestSuite() {
 
     override fun twoCertificateChainPem(): String = AppleTestCerts.readText(AppleTestCerts.requireGenerated("two-cert-chain.crt"))
 
-    override suspend fun wrapTestBody(block: suspend () -> Unit) = AppleTestCerts.skippingWhenSimulatorLacksFixtures(block)
+    override suspend fun wrapTestBody(block: suspend () -> Unit) =
+        AppleTestCerts.skippingWhenSimulatorLacksFixtures(AppleServerCertVerifierTests::class, block)
 }

@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalAtomicApi::class)
+
 package com.ditchoom.socket.quic.core.udp
 
 import com.ditchoom.socket.quic.NativeSocketRefusal
@@ -5,6 +7,10 @@ import com.ditchoom.socket.quic.NetShim
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.SocketRefusal
 import com.ditchoom.socket.quic.UdpBatching
+import com.ditchoom.socket.quic.core.observe.Published
+import com.ditchoom.socket.quic.nativeRefusalOf
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /** How a socket's reads reach the loop: one datagram per message, or split from coalesced messages. */
 internal sealed interface Receiving {
@@ -15,11 +21,14 @@ internal sealed interface Receiving {
 }
 
 /**
- * A UDP socket `qnet` opened: non-blocking, close-on-exec, its buffers asked of the kernel and read back, bound and, for a
- * client, connected. [spec] is the native block the socket was opened from; [reopen] opens it again from the same
- * block on the same local address and port. Its batching is probed once, at open ([SocketOpening]), and [gro] says
- * how `UDP_GRO` went the last time a descriptor was opened.
+ * A UDP socket `qnet` opened: non-blocking, close-on-exec, its buffers asked of the kernel and read back, bound and,
+ * for a client, connected. [spec] is the native block the socket was opened from, and holds the carrying socket's local
+ * address and network between calls; [reopen] opens it again from the same block on the same local address, port and
+ * network. A client's move opens a second descriptor beside it ([openBeside]), which [promote] makes the carrying one,
+ * leaving the old one read only, or [closeSecond] closes, as it closes a left one: never more than two. Its batching
+ * is probed once, at open ([SocketOpening]), and [gro] says how `UDP_GRO` went the last time a descriptor was opened.
  */
+@Published
 internal class NativeSocket internal constructor(
     private val shim: NetShim,
     private val spec: NativeBytes,
@@ -29,8 +38,6 @@ internal class NativeSocket internal constructor(
     val capability: BatchCapability,
     val receiving: Receiving,
 ) {
-    val cell = DescriptorCell(first)
-
     private val options = OptionsCell(firstOptions)
 
     /** What the socket's last open did about `UDP_GRO`. */
@@ -39,8 +46,10 @@ internal class NativeSocket internal constructor(
     /** Whether this socket's datagrams carry DF, as it was set at its last open. */
     val dontFragment: DontFragment get() = options.load().dontFragment
 
-    /** 4 or 6: the family of the socket, which an IPv4 target on an IPv6 socket is mapped into. */
-    val family: Int = spec.intAt(SpecLayout.BIND)
+    private val pair = AtomicReference<NativePair>(NativePair.One(SocketTicket.FIRST, spec.intAt(SpecLayout.BIND), DescriptorCell(first)))
+
+    /** The carrying socket's descriptor and the senders using it. */
+    val cell: DescriptorCell get() = pair.load().cell()
 
     val local: PathKey get() = recordAt(spec, SpecLayout.LOCAL)
 
@@ -75,36 +84,123 @@ internal class NativeSocket internal constructor(
     }
 
     /**
-     * Loop thread: opens a socket on [bind]'s address and a port of its own, to the same peer, and closes this one once
-     * the new one is open. A socket that cannot be opened there leaves this one in place.
+     * Loop thread: opens a socket on [bind]'s address and a port of its own, on [network], to the same peer, beside this
+     * one, and names it [ticket]; a second one still open is closed first. The carrying descriptor and the local address
+     * and network this socket reports are unchanged until [promote]. A pin `qnet` cannot make is [Beside.Unpinnable], one
+     * the platform refused [Beside.Refused]; neither leaves a descriptor open.
      */
-    fun moveTo(bind: PathKey): Moved {
+    fun openBeside(
+        bind: PathKey,
+        ticket: SocketTicket,
+        network: NativeNetwork,
+    ): Beside {
+        closeSecond()
+        val carrying = pair.load()
+        val carryingLocal = local
+        val carryingNetwork = spec.longAt(SpecLayout.NET)
         putRecord(spec, SpecLayout.BIND, PathKey(bind.family, 0, bind.hi, bind.lo))
-        var answer: Moved = Moved.Unsupported
-        val replaced =
-            cell.replace { old ->
-                val fd = shim.udpOpenSocket(spec.address)
-                if (fd >= 0) {
-                    options.store(applyOptions(shim, fd, spec.intAt(SpecLayout.BIND), request))
-                    shim.close(old)
-                    answer = Moved.To(recordAt(spec, SpecLayout.LOCAL))
-                    Swapped.To(fd)
-                } else {
-                    answer = Moved.Refused(Thrown(NativeSocketRefusal(SocketRefusal.of(-fd))))
-                    Swapped.To(old)
-                }
-            }
-        return when (replaced) {
-            Quiesced.Quiet -> answer
-            Quiesced.WasClosed -> Moved.Refused(Thrown(NativeSocketRefusal(SocketRefusal.EBadF)))
+        putNetwork(spec, network)
+        val fd = shim.udpOpenSocket(spec.address)
+        spec.putLong(SpecLayout.NET, carryingNetwork)
+        if (fd < 0) {
+            putRecord(spec, SpecLayout.LOCAL, carryingLocal)
+            val refused = nativeRefusalOf(-fd)
+            return if (refused.refusal == SocketRefusal.EUnpinnable) Beside.Unpinnable else Beside.Refused(Thrown(refused))
         }
+        val family = spec.intAt(SpecLayout.BIND)
+        val applied = applyOptions(shim, fd, family, request)
+        val second = SecondDescriptor(ticket, DescriptorCell(fd), recordAt(spec, SpecLayout.LOCAL), family, applied, network)
+        putRecord(spec, SpecLayout.LOCAL, carryingLocal)
+        pair.store(NativePair.Two(carrying.carrying(), carrying.family(), carrying.cell(), second))
+        return Beside.Opened(second.local)
     }
+
+    /**
+     * Loop thread: the second descriptor carries from now on, its cell and ticket published in one store, and the old
+     * one is left: read through a cell of its own until [closeSecond]. Its old cell is shut, the descriptor kept open,
+     * once no sender is inside a call on it: a sender that read the old pairing finds it closed, a replacement, which
+     * drops its datagrams ([NativeSend]), so nothing is sent from the left descriptor.
+     */
+    fun promote() {
+        val two =
+            when (val now = pair.load()) {
+                is NativePair.Two -> now
+                is NativePair.One, is NativePair.Draining -> return
+            }
+        val second = two.second
+        val shared = DescriptorCell(two.cell.descriptor())
+        val left = SecondDescriptor(two.carrying, shared, local, two.family, options.load(), networkAt(spec))
+        putRecord(spec, SpecLayout.LOCAL, second.local)
+        putNetwork(spec, second.network)
+        options.store(second.options)
+        pair.store(NativePair.Draining(second.ticket, second.family, second.cell, left))
+        two.cell.close { }
+    }
+
+    /** Loop thread: [reopen] for the second descriptor, on its own address and port; one that cannot be is closed. */
+    fun reopenSecond(): Reopened {
+        val two =
+            when (val now = pair.load()) {
+                is NativePair.Two -> now
+                is NativePair.One, is NativePair.Draining -> return Reopened.SameEndpoint
+            }
+        val old = two.second
+        val carryingLocal = local
+        old.cell.close { fd -> shim.close(fd) }
+        val carryingNetwork = spec.longAt(SpecLayout.NET)
+        putRecord(spec, SpecLayout.BIND, old.local)
+        putNetwork(spec, old.network)
+        val fd = shim.udpOpenSocket(spec.address)
+        spec.putLong(SpecLayout.NET, carryingNetwork)
+        putRecord(spec, SpecLayout.LOCAL, carryingLocal)
+        if (fd < 0) {
+            pair.store(NativePair.One(two.carrying, two.family, two.cell))
+            return Reopened.Refused(Thrown(NativeSocketRefusal(SocketRefusal.of(-fd))))
+        }
+        val applied = applyOptions(shim, fd, old.family, request)
+        pair.store(
+            NativePair.Two(
+                two.carrying,
+                two.family,
+                two.cell,
+                SecondDescriptor(old.ticket, DescriptorCell(fd), old.local, old.family, applied, old.network),
+            ),
+        )
+        return Reopened.SameEndpoint
+    }
+
+    /** Loop thread: closes the second descriptor, open or left, once no sender is inside a call on it. */
+    fun closeSecond() {
+        val now = pair.load()
+        val second =
+            when (now) {
+                is NativePair.Two -> now.second
+                is NativePair.Draining -> now.left
+                is NativePair.One -> return
+            }
+        pair.store(NativePair.One(now.carrying(), now.family(), now.cell()))
+        second.cell.close { fd -> shim.close(fd) }
+    }
+
+    /** Any thread: the carrying socket's ticket and family, and the second descriptor while one is open or left. */
+    fun pair(): NativePair = pair.load()
+
+    /** The second descriptor, for the poller, once one is open or left; the carrying one otherwise. */
+    fun secondDescriptor(): Int =
+        when (val now = pair.load()) {
+            is NativePair.Two -> now.second.cell.descriptor()
+            is NativePair.Draining -> now.left.cell.descriptor()
+            is NativePair.One -> now.cell.descriptor()
+        }
 
     companion object {
         /** The spec block's size in bytes, as `qnet.h` lays it out. */
         const val SPEC_BYTES = SpecLayout.BYTES
 
-        /** The most datagrams one coalesced read holds: a socket asks for `UDP_GRO` only when its batch can take them all. */
+        /**
+         * The most datagrams one coalesced read holds: a socket asks for `UDP_GRO` only when its batch can take them
+         * all.
+         */
         const val GRO_MAX_DATAGRAMS = 64
 
         fun open(
@@ -117,7 +213,8 @@ internal class NativeSocket internal constructor(
             ceiling: UdpBatching,
             maxDatagrams: Int,
             gro: GroRequest = GroRequest.Declined,
-        ): NativeOpened = SocketOpening.open(shim, spec, bind, peer, receiveBytes, sendBytes, ceiling, maxDatagrams, gro)
+            network: NativeNetwork = NativeNetwork.Default,
+        ): NativeOpened = SocketOpening.open(shim, spec, bind, peer, receiveBytes, sendBytes, ceiling, maxDatagrams, gro, network)
 
         /** The newest batching both the kernel and [batching] allow, chosen once per socket. */
         fun capabilityOf(

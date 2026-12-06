@@ -1,0 +1,161 @@
+package com.ditchoom.socket.http3
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.codec.EncodeContext
+import com.ditchoom.buffer.codec.WireSize
+import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.http3.codec.HandwrittenHttp3FrameCodec
+import com.ditchoom.socket.http3.codec.Http3Frame
+import com.ditchoom.socket.http3.codec.QpackFieldSectionCodec
+import com.ditchoom.socket.http3.codec.QpackHeaderField
+import com.ditchoom.socket.http3.codec.WebTransportWire
+import com.ditchoom.socket.quic.QuicConnection
+import com.ditchoom.socket.quic.QuicIncomingStream
+import com.ditchoom.socket.quic.QuicSendStream
+import com.ditchoom.socket.quic.QuicStream
+import com.ditchoom.socket.quic.QuicStreamId
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+
+// The rigs the WebTransport Layer 1 tests start from: a session table over a fake core connection, and an HTTP/3
+// connection of either role with WebTransport streams routed, whose peer streams a test hands in one at a time.
+
+/** A session table of [limit] over [connection], whose streams the table's sessions open. */
+internal fun testSessions(
+    connection: QuicConnection = FakeQuicConnection(),
+    limit: WebTransportSessionLimit = WebTransportSessionLimit.WithoutFlowControl,
+    config: TransportConfig = TransportConfig(),
+): WebTransportSessions = WebTransportSessions(limit, QuicLink(connection, config))
+
+/** The wire bytes of [frame]. */
+internal fun wireOf(frame: Http3Frame): List<Int> {
+    val buf = BufferFactory.Default.allocate(256)
+    HandwrittenHttp3FrameCodec.encode(buf, frame, EncodeContext.Empty)
+    buf.resetForRead()
+    return List(buf.remaining()) { buf.readByte().toInt() and 0xFF }
+}
+
+/** A HEADERS frame of [fields], QPACK static-only. */
+internal fun headersOf(vararg fields: Pair<String, String>): Http3Frame.Headers {
+    val list = fields.map { QpackHeaderField(it.first, it.second) }
+    val size = (QpackFieldSectionCodec.wireSize(list, EncodeContext.Empty) as WireSize.Exact).bytes
+    val buf = BufferFactory.Default.allocate(size.coerceAtLeast(1))
+    QpackFieldSectionCodec.encode(buf, list, EncodeContext.Empty)
+    buf.resetForRead()
+    return Http3Frame.Headers(buf)
+}
+
+/** A GET request's HEADERS, as a client's first bytes on a request stream. */
+internal fun getRequest(): List<Int> = wireOf(headersOf(":method" to "GET", ":scheme" to "https", ":authority" to "h.test", ":path" to "/"))
+
+/** A unidirectional WebTransport stream's header for [session]. */
+internal fun uniHeader(session: Long): List<Int> = varint(WebTransportWire.WT_UNI_STREAM_TYPE) + varint(session)
+
+/** A bidirectional WebTransport stream's header for [session]. */
+internal fun bidiHeader(session: Long): List<Int> = varint(WebTransportWire.WT_BIDI_STREAM_SIGNAL) + varint(session)
+
+/** What a lent buffer held, taken. */
+internal fun taken(buffer: ReadBuffer): List<Int> = List(buffer.remaining()) { buffer.readByte().toInt() and 0xFF }
+
+/** One HTTP/3 connection with WebTransport streams routed to [sessions]; [arrive] hands it a peer stream. */
+internal class WebTransportRig(
+    val connection: FakeQuicConnection,
+    private val peerStreams: Channel<QuicIncomingStream>,
+    val sessions: WebTransportSessions,
+    val holds: WebTransportStreamHolds,
+    val pool: BufferPool,
+) {
+    /** The peer opens [stream]. */
+    fun arrive(stream: QuicIncomingStream) {
+        peerStreams.trySend(stream)
+    }
+
+    /** The connection ends: no more peer streams. */
+    fun end() {
+        peerStreams.close()
+    }
+
+    /** A session admitted for the CONNECT stream [id], as a client does before its HEADERS leave or a server on them. */
+    fun admitted(id: Long = 0): WebTransportSessionCore = (sessions.admit(QuicStreamId(id)) as SessionAdmit.Admitted).session
+}
+
+/** A server with WebTransport routing over a fake connection; [WebTransportRig.end] ends it. */
+internal fun TestScope.serverRig(
+    config: TransportConfig = TransportConfig(),
+    holds: WebTransportStreamHolds = WebTransportStreamHolds.Default,
+    onRequest: suspend Http3ServerExchange.() -> Unit = { response.send(200) },
+    bidi: List<QuicStream> = emptyList(),
+): WebTransportRig {
+    val peerStreams = Channel<QuicIncomingStream>(Channel.UNLIMITED)
+    val outgoing = ArrayDeque<QuicSendStream>(listOf(FakeSend(3, StalledStream(emptyList()))))
+    val connection = FakeQuicConnection(outgoing, peerStreams.receiveAsFlow(), ArrayDeque(bidi))
+    val link = QuicLink(connection, config)
+    val sessions = WebTransportSessions(WebTransportSessionLimit.WithoutFlowControl, link)
+    val routing = WebTransportRouting.On(WebTransportStreamRouter(sessions, holds, config))
+    launch { Http3ServerConnection(this, link, config, 0, onRequest, webTransport = routing).serve() }
+    return WebTransportRig(connection, peerStreams, sessions, holds, link.pool)
+}
+
+/** A client with WebTransport routing over a fake connection, whose bidirectional opens take [bidi]. */
+internal suspend fun TestScope.clientRig(
+    config: TransportConfig = TransportConfig(),
+    holds: WebTransportStreamHolds = WebTransportStreamHolds.Default,
+    bidi: List<QuicStream> = emptyList(),
+): Pair<WebTransportRig, Http3Connection> {
+    val peerStreams = Channel<QuicIncomingStream>(Channel.UNLIMITED)
+    val outgoing = ArrayDeque<QuicSendStream>(listOf(2L, 6L, 10L).map { FakeSend(it, StalledStream(emptyList())) })
+    val connection = FakeQuicConnection(outgoing, peerStreams.receiveAsFlow(), ArrayDeque(bidi))
+    val link = QuicLink(connection, config)
+    val sessions = WebTransportSessions(WebTransportSessionLimit.WithoutFlowControl, link)
+    val routing = WebTransportRouting.On(WebTransportStreamRouter(sessions, holds, config))
+    val client = Http3Connection.bootstrap(this, link, config, -1, routing)
+    return WebTransportRig(connection, peerStreams, sessions, holds, link.pool) to client
+}
+
+/** An established session on a scripted CONNECT stream; the peer's FIN on [connect] ends it. */
+internal class OpenSession(
+    val core: WebTransportSessionCore,
+    val connect: ConnectStreamPeer,
+    val control: Deferred<WebTransportSessionControl>,
+    val end: Deferred<WebTransportSessionEnd>,
+)
+
+/** What a test session's block does with the peer's streams. */
+internal sealed interface StreamsHandler
+
+/** Registers no handler: the peer's streams are held. */
+internal data object NoHandler : StreamsHandler
+
+/** Registers [handler]. */
+internal class Handles(
+    val handler: suspend (WebTransportIncomingStream) -> Unit,
+) : StreamsHandler
+
+/** Answers [session]'s CONNECT and runs it, its block handling the peer's streams as [handler] says. */
+internal fun TestScope.open(
+    session: WebTransportSessionCore,
+    handler: StreamsHandler = NoHandler,
+): OpenSession {
+    val peer = ConnectStreamPeer()
+    val control = CompletableDeferred<WebTransportSessionControl>()
+    val stream = FakeStream(session.id.id, peer)
+    val end =
+        async {
+            session.run(RawStream.Both(stream.send, stream.receive), session.table.link.pool, TransportConfig()) {
+                control.complete(it)
+                when (handler) {
+                    NoHandler -> it.awaitEnd()
+                    is Handles -> it.handleStreams(handler.handler)
+                }
+            }
+        }
+    return OpenSession(session, peer, control, end)
+}

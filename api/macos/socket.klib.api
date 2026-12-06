@@ -160,6 +160,12 @@ sealed interface <#A: in kotlin/Any?> com.ditchoom.socket.transport/OverflowPoli
 
         final val onOverflow // com.ditchoom.socket.transport/OverflowPolicy.DropNewest.onOverflow|{}onOverflow[0]
             final fun <get-onOverflow>(): kotlin/Function1<#A1, kotlin/Unit> // com.ditchoom.socket.transport/OverflowPolicy.DropNewest.onOverflow.<get-onOverflow>|<get-onOverflow>(){}[0]
+
+        final fun component1(): kotlin/Function1<#A1, kotlin/Unit> // com.ditchoom.socket.transport/OverflowPolicy.DropNewest.component1|component1(){}[0]
+        final fun copy(kotlin/Function1<#A1, kotlin/Unit> = ...): com.ditchoom.socket.transport/OverflowPolicy.DropNewest<#A1> // com.ditchoom.socket.transport/OverflowPolicy.DropNewest.copy|copy(kotlin.Function1<1:0,kotlin.Unit>){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.transport/OverflowPolicy.DropNewest.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.transport/OverflowPolicy.DropNewest.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.transport/OverflowPolicy.DropNewest.toString|toString(){}[0]
     }
 
     final class <#A1: kotlin/Any?> DropOldest : com.ditchoom.socket.transport/OverflowPolicy<#A1> { // com.ditchoom.socket.transport/OverflowPolicy.DropOldest|null[0]
@@ -167,6 +173,12 @@ sealed interface <#A: in kotlin/Any?> com.ditchoom.socket.transport/OverflowPoli
 
         final val onOverflow // com.ditchoom.socket.transport/OverflowPolicy.DropOldest.onOverflow|{}onOverflow[0]
             final fun <get-onOverflow>(): kotlin/Function1<#A1, kotlin/Unit> // com.ditchoom.socket.transport/OverflowPolicy.DropOldest.onOverflow.<get-onOverflow>|<get-onOverflow>(){}[0]
+
+        final fun component1(): kotlin/Function1<#A1, kotlin/Unit> // com.ditchoom.socket.transport/OverflowPolicy.DropOldest.component1|component1(){}[0]
+        final fun copy(kotlin/Function1<#A1, kotlin/Unit> = ...): com.ditchoom.socket.transport/OverflowPolicy.DropOldest<#A1> // com.ditchoom.socket.transport/OverflowPolicy.DropOldest.copy|copy(kotlin.Function1<1:0,kotlin.Unit>){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.transport/OverflowPolicy.DropOldest.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.transport/OverflowPolicy.DropOldest.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.transport/OverflowPolicy.DropOldest.toString|toString(){}[0]
     }
 
     final object Fail : com.ditchoom.socket.transport/OverflowPolicy<kotlin/Any?> { // com.ditchoom.socket.transport/OverflowPolicy.Fail|null[0]
@@ -468,11 +480,17 @@ sealed interface com.ditchoom.socket/ConnectionFailureReason { // com.ditchoom.s
 }
 
 sealed interface com.ditchoom.socket/ConnectionState { // com.ditchoom.socket/ConnectionState|null[0]
-    open class Disconnected : com.ditchoom.socket/ConnectionState { // com.ditchoom.socket/ConnectionState.Disconnected|null[0]
+    final class Disconnected : com.ditchoom.socket/ConnectionState { // com.ditchoom.socket/ConnectionState.Disconnected|null[0]
         constructor <init>(kotlin/Throwable? = ...) // com.ditchoom.socket/ConnectionState.Disconnected.<init>|<init>(kotlin.Throwable?){}[0]
 
         final val t // com.ditchoom.socket/ConnectionState.Disconnected.t|{}t[0]
             final fun <get-t>(): kotlin/Throwable? // com.ditchoom.socket/ConnectionState.Disconnected.t.<get-t>|<get-t>(){}[0]
+
+        final fun component1(): kotlin/Throwable? // com.ditchoom.socket/ConnectionState.Disconnected.component1|component1(){}[0]
+        final fun copy(kotlin/Throwable? = ...): com.ditchoom.socket/ConnectionState.Disconnected // com.ditchoom.socket/ConnectionState.Disconnected.copy|copy(kotlin.Throwable?){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket/ConnectionState.Disconnected.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket/ConnectionState.Disconnected.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket/ConnectionState.Disconnected.toString|toString(){}[0]
     }
 
     final object Connected : com.ditchoom.socket/ConnectionState { // com.ditchoom.socket/ConnectionState.Connected|null[0]
@@ -516,12 +534,14 @@ sealed interface com.ditchoom.socket/NameResolution { // com.ditchoom.socket/Nam
 }
 
 sealed interface com.ditchoom.socket/ReconnectDecision { // com.ditchoom.socket/ReconnectDecision|null[0]
-    final value class RetryAfter : com.ditchoom.socket/ReconnectDecision { // com.ditchoom.socket/ReconnectDecision.RetryAfter|null[0]
+    final class RetryAfter : com.ditchoom.socket/ReconnectDecision { // com.ditchoom.socket/ReconnectDecision.RetryAfter|null[0]
         constructor <init>(kotlin.time/Duration) // com.ditchoom.socket/ReconnectDecision.RetryAfter.<init>|<init>(kotlin.time.Duration){}[0]
 
         final val delay // com.ditchoom.socket/ReconnectDecision.RetryAfter.delay|{}delay[0]
             final fun <get-delay>(): kotlin.time/Duration // com.ditchoom.socket/ReconnectDecision.RetryAfter.delay.<get-delay>|<get-delay>(){}[0]
 
+        final fun component1(): kotlin.time/Duration // com.ditchoom.socket/ReconnectDecision.RetryAfter.component1|component1(){}[0]
+        final fun copy(kotlin.time/Duration = ...): com.ditchoom.socket/ReconnectDecision.RetryAfter // com.ditchoom.socket/ReconnectDecision.RetryAfter.copy|copy(kotlin.time.Duration){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket/ReconnectDecision.RetryAfter.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.socket/ReconnectDecision.RetryAfter.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.socket/ReconnectDecision.RetryAfter.toString|toString(){}[0]

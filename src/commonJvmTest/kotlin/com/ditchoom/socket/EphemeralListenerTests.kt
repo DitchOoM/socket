@@ -3,6 +3,7 @@ package com.ditchoom.socket
 import com.ditchoom.socket.nio2.AsyncServerSocket
 import com.ditchoom.socket.nio2.util.LoopbackReach
 import com.ditchoom.socket.nio2.util.bindEphemeralListener
+import com.ditchoom.socket.nio2.util.bindEphemeralServerChannel
 import com.ditchoom.socket.nio2.util.loopbackReach
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.runBlocking
@@ -11,6 +12,7 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.nio.channels.AsynchronousServerSocketChannel
+import java.nio.channels.ServerSocketChannel
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -94,6 +96,52 @@ class EphemeralListenerTests {
                         bindEphemeralListener(
                             backlog = 1,
                             bind = { AsynchronousServerSocketChannel.open().bind(null, 1).also { candidates += it } },
+                            dial = { InetSocketAddress(loopback, stranger.localPort) },
+                        )
+                    }
+                }
+                assertEquals(1, candidates.size, "a cancelled caller must not cause another draw")
+                assertFalse(candidates.single().isOpen, "the candidate leaked")
+            }
+        }
+
+    /** The plain-NIO listeners (`SelectorServerSocket`, `NioServerSocket`) draw again past a stranger, as the NIO2 one does. */
+    @Test
+    fun aPlainNioCandidateAStrangerInterceptsIsClosedAndAnotherDrawn() =
+        runBlocking {
+            ServerSocket(0, 1, loopback).use { stranger ->
+                val candidates = mutableListOf<ServerSocketChannel>()
+                val chosen =
+                    bindEphemeralServerChannel(
+                        backlog = 1,
+                        bind = { ServerSocketChannel.open().also { it.socket().bind(null, 1) }.also { candidates += it } },
+                        dial = { candidate ->
+                            val port = if (candidate === candidates.first()) stranger.localPort else candidate.socket().localPort
+                            InetSocketAddress(loopback, port)
+                        },
+                    )
+                try {
+                    assertEquals(2, candidates.size, "the intercepted candidate was replaced by exactly one more")
+                    assertFalse(candidates.first().isOpen, "the intercepted candidate was left open")
+                    assertSame(candidates.last(), chosen)
+                    assertTrue(chosen.isOpen)
+                    assertTrue(chosen.isBlocking, "the proof leaves the channel's blocking mode to the caller")
+                } finally {
+                    chosen.close()
+                }
+            }
+        }
+
+    @Test
+    fun aCallerTimeoutShorterThanAPlainNioProofPropagatesAndLeaksNoCandidate() =
+        runBlocking {
+            ServerSocket(0, 1, loopback).use { stranger ->
+                val candidates = mutableListOf<ServerSocketChannel>()
+                assertFailsWith<TimeoutCancellationException> {
+                    withTimeout(100) {
+                        bindEphemeralServerChannel(
+                            backlog = 1,
+                            bind = { ServerSocketChannel.open().also { it.socket().bind(null, 1) }.also { candidates += it } },
                             dial = { InetSocketAddress(loopback, stranger.localPort) },
                         )
                     }

@@ -6,26 +6,26 @@ import com.ditchoom.buffer.flow.HalfCloseable
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.flow.writeFully
+import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.QuicCloseLinger
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicOptions
-import com.ditchoom.socket.quic.QuicTlsConfig
-import com.ditchoom.socket.quic.ScopedRead
+import com.ditchoom.socket.quic.ScopedReadResult
 import com.ditchoom.socket.quic.core.conn.MismatchResponse
+import com.ditchoom.socket.quic.core.demux.withCoreStreamServer
+import com.ditchoom.socket.quic.core.edge.ConnectDeadline
 import com.ditchoom.socket.quic.core.edge.EdgeEnd
 import com.ditchoom.socket.quic.core.edge.coreConnect
-import com.ditchoom.socket.quic.core.edge.coreTlsConfig
+import com.ditchoom.socket.quic.core.edge.openStream
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.loadQuicheApi
 import com.ditchoom.socket.quic.read
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
-import com.ditchoom.socket.quic.withQuicServer
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import kotlin.random.Random
@@ -39,7 +39,7 @@ import kotlin.time.Duration.Companion.seconds
  * written as fast as flow control allows, the same bytes echoed back, the connection closed and seen closed.
  */
 class CoreClientAgainstServerTests {
-    private val options = QuicOptions(alpnProtocols = listOf("test"), verifyPeer = false, idleTimeout = 10.seconds)
+    private val options = QuicOptions(alpnProtocols = listOf("test"), verifyPeer = false, idleTimeout = IdleTimeout.After(10.seconds))
 
     /**
      * The server keeps each connection open after its handler returns until the client closes it. With the default
@@ -50,19 +50,17 @@ class CoreClientAgainstServerTests {
 
     @Test
     fun aCoreClientEchoesOneMebibyteByteExactAndClosesItsConnection() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(CoreClientAgainstServerTests::class) {
-                withQuicServer(port = 0, tlsConfig = tlsConfig(), quicOptions = serverOptions) {
-                    val server =
-                        launch(Dispatchers.IO) {
-                            connections {
-                                val stream = acceptStream()
-                                while (stream.read(10.seconds) { stream.writeFully(it, 10.seconds) } is ScopedRead.Data<*>) Unit
-                                stream.shutdownSend()
-                            }
-                        }
+                withCoreStreamServer(
+                    options = serverOptions,
+                    onStream = { stream ->
+                        while (stream.read(10.seconds) { stream.writeFully(it, 10.seconds) } is ScopedReadResult.Data<*>) Unit
+                        stream.shutdownSend()
+                    },
+                ) { server ->
                     val payload = Random(7).nextBytes(PAYLOAD)
-                    val echoed = withContext(Dispatchers.IO) { echoThroughCoreClient(port, payload) }
+                    val echoed = withContext(Dispatchers.IO) { echoThroughCoreClient(server.port, payload) }
                     val got = echoed.second
                     val firstDiff = (0 until minOf(got.size, payload.size)).firstOrNull { got[it] != payload[it] } ?: -1
                     val nextMatch =
@@ -89,7 +87,6 @@ class CoreClientAgainstServerTests {
                         got,
                         "${echoed.first}; first difference at $firstDiff; echo resumes at payload offset $nextMatch",
                     )
-                    server.cancel()
                 }
             }
         }
@@ -108,7 +105,7 @@ class CoreClientAgainstServerTests {
                 options = options,
                 factory = BufferFactory.Default,
                 api = loadQuicheApi(),
-                timeout = 10.seconds,
+                deadline = ConnectDeadline.after(10.seconds),
                 readPolicy = ReadPolicy.Bounded(10.seconds),
                 writePolicy = WritePolicy.Bounded(10.seconds),
             )
@@ -119,7 +116,7 @@ class CoreClientAgainstServerTests {
             val reader =
                 async {
                     while (true) {
-                        if (stream.read(10.seconds) { received.write(it.readByteArray(it.remaining())) } !is ScopedRead.Data<*>) {
+                        if (stream.read(10.seconds) { received.write(it.readByteArray(it.remaining())) } !is ScopedReadResult.Data<*>) {
                             endedBy = "fin after ${payload.size} written"
                             break
                         }
@@ -142,8 +139,6 @@ class CoreClientAgainstServerTests {
         assertIs<ConnEnd.ByLocal>((client.connection.end() as EdgeEnd.Ended).end, "the connection ended by our close")
         return endedBy to received.toByteArray()
     }
-
-    private fun tlsConfig(): QuicTlsConfig = coreTlsConfig()
 
     private companion object {
         const val PAYLOAD = 1 shl 20

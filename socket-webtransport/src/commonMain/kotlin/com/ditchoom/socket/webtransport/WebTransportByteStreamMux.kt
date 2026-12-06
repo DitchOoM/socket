@@ -11,15 +11,14 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 
 /**
- * Adapts a [WebTransportSession] to a [ByteStreamMux] — the codec-free mux primitive, and the
- * WebTransport counterpart of `QuicByteStreamMux`. Streams come back raw, so heterogeneous
+ * Adapts a [WebTransportSession] to a [ByteStreamMux], the codec-free mux primitive. Streams come back raw, so heterogeneous
  * protocols can classify each accepted stream before choosing a decoder; the single-codec typed
  * surface is `WebTransportStreamMux`, a [com.ditchoom.socket.transport.TypedMuxView] over this
  * adapter.
  *
  * WebTransport already surfaces peer-initiated streams as two **separate** flows
  * ([WebTransportSession.incomingBidiStreams] / [incomingUniStreams][WebTransportSession.incomingUniStreams]),
- * so no demux router is needed (unlike QUIC's single `streams()`). Each flow is drained lazily into an
+ * so no demux router is needed. Each flow is drained lazily into an
  * unbounded channel on first `accept*`, on the [scope] the enclosing block runs in; structured
  * concurrency cancels the collectors when that scope ends.
  */

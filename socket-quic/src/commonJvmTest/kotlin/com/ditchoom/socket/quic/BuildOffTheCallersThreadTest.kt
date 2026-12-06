@@ -1,10 +1,10 @@
 package com.ditchoom.socket.quic
 
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -23,7 +23,7 @@ import kotlin.test.assertTrue
 class BuildOffTheCallersThreadTest {
     @Test
     fun aResultBuiltAfterTheCallerWasCancelledIsAbandonedNotLeaked() =
-        runBlocking {
+        recordedBlocking {
             val started = CountDownLatch(1)
             val finish = CountDownLatch(1)
             val abandoned = AtomicReference<String?>(null)
@@ -44,7 +44,7 @@ class BuildOffTheCallersThreadTest {
 
     @Test
     fun aResultTheCallerReceivesIsNotAbandoned() =
-        runBlocking {
+        recordedBlocking {
             val abandoned = AtomicReference<String?>(null)
             assertEquals("built", buildOffTheCallersThread(onAbandoned = { abandoned.set(it) }) { "built" })
             assertNull(abandoned.get())

@@ -37,7 +37,7 @@ public sealed interface LanePhase {
         override val name: String get() = "Backoff"
         override val owedSince: Duration get() = since
         override val owed: String
-            get() = "expected attempt ${attempt + 1} when the ${(until - since).inWholeSeconds}s backoff ended; none started"
+            get() = "expected attempt ${attempt + 1} when the ${(until - since).label} backoff ended; none started"
     }
 
     /** Attempt [attempt] has started and has neither connected nor failed. */

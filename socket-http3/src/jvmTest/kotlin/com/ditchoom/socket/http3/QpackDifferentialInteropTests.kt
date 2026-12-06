@@ -6,10 +6,17 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
-import com.ditchoom.socket.http3.Http3FuzzGenerators.SeededEntropy
-import com.ditchoom.socket.http3.Http3FuzzGenerators.headerFields
-import com.ditchoom.socket.quic.QuicStreamId
-import kotlinx.coroutines.runBlocking
+import com.ditchoom.socket.http3.codec.Http3FuzzGenerators
+import com.ditchoom.socket.http3.codec.Http3FuzzGenerators.SeededEntropy
+import com.ditchoom.socket.http3.codec.Http3FuzzGenerators.headerFields
+import com.ditchoom.socket.http3.codec.Http3StreamId
+import com.ditchoom.socket.http3.codec.QpackDecoder
+import com.ditchoom.socket.http3.codec.QpackEncoder
+import com.ditchoom.socket.http3.codec.QpackEncoderInstruction
+import com.ditchoom.socket.http3.codec.QpackEncoderInstructionCodec
+import com.ditchoom.socket.http3.codec.QpackHeaderField
+import com.ditchoom.socket.http3.codec.RecordingQpackDecoderStream
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import java.io.IOException
 import java.net.URI
 import java.net.http.HttpClient
@@ -149,7 +156,7 @@ class QpackDifferentialInteropTests {
         val instructions = mutableListOf<QpackEncoderInstruction>()
         val encoder = QpackEncoder(capacity, blocked) { instructions += it }
         if (capacity > 0) encoder.setCapacity(capacity)
-        val section = encoder.encodeSection(fields, QuicStreamId(streamId), pool())
+        val section = encoder.encodeSection(fields, Http3StreamId(streamId), pool())
 
         // Serialize the encoder-stream instructions (Set Capacity + inserts) into ls-qpack's wire format.
         val encStream = BufferFactory.Default.allocate(65_536)
@@ -202,7 +209,7 @@ class QpackDifferentialInteropTests {
                 val buf = bufferOf(encStream)
                 while (buf.hasRemaining()) decoder.applyEncoderInstruction(QpackEncoderInstructionCodec.decode(buf, scratchPool = null))
             }
-            val decoded = decoder.decodeSection(bufferOf(frame), QuicStreamId(streamId), scratchPool = null)
+            val decoded = decoder.decodeSection(bufferOf(frame), Http3StreamId(streamId), scratchPool = null)
             assertEquals(fields, decoded, "ref-encode -> ours-decode (cap=$capacity)")
         }
     }
@@ -227,7 +234,7 @@ class QpackDifferentialInteropTests {
             println("SKIP QpackDifferentialInteropTests: qpack-diff oracle not reachable on $base (start qpack-diff/run-qpack-diff.sh)")
             return
         }
-        runBlocking {
+        recordedBlocking {
             val e = SeededEntropy(0x9AC0_0001)
             for (i in 0 until 600) {
                 val (capacity, blocked) = regimes[i % regimes.size]
@@ -242,7 +249,7 @@ class QpackDifferentialInteropTests {
             println("SKIP QpackDifferentialInteropTests: qpack-diff oracle not reachable on $base (start qpack-diff/run-qpack-diff.sh)")
             return
         }
-        runBlocking {
+        recordedBlocking {
             val e = SeededEntropy(0x9AC0_0002)
             for (i in 0 until 600) {
                 val (capacity, blocked) = regimes[i % regimes.size]

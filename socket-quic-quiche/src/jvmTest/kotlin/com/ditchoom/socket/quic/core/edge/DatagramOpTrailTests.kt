@@ -1,0 +1,55 @@
+package com.ditchoom.socket.quic.core.edge
+
+import com.ditchoom.buffer.codec.WireSize
+import com.ditchoom.socket.quic.DatagramOptions
+import com.ditchoom.socket.quic.DatagramSend
+import com.ditchoom.socket.quic.DatagramSupport
+import com.ditchoom.socket.quic.IdleTimeout
+import com.ditchoom.socket.quic.QuicOptions
+import com.ditchoom.socket.quic.core.observe.OpKind
+import com.ditchoom.socket.quic.core.observe.OpOutcome
+import com.ditchoom.socket.quic.core.observe.OpStage
+import com.ditchoom.socket.quic.core.observe.records
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.time.Duration.Companion.seconds
+
+/** A datagram send's completion in the operation trail counts the bytes queued, whether the encoder stated them or not. */
+class DatagramOpTrailTests {
+    @Test
+    fun aValueWhoseSizeIsKnownOnlyOnceEncodedCountsItsEncodedBytes() = sentCounts(Filler(SIZE, WireSize.BackPatch))
+
+    @Test
+    fun aValueWithAStatedSizeCountsItsBytes() = sentCounts(Filler(SIZE))
+
+    private fun sentCounts(encoder: Filler) =
+        VirtualPair.with(options) { pair ->
+            pair.accept()
+            assertIs<DatagramSend.Sent>(
+                pair.client.connection.coreDatagrams
+                    .send(Unit, encoder),
+            )
+            val completed =
+                pair.client.parts.conn.ops.trail
+                    .records()
+                    .filter { it.mark.kind == OpKind.DatagramSend }
+                    .map { it.stage }
+                    .filterIsInstance<OpStage.Completed>()
+                    .single()
+            assertEquals(OpOutcome.Sent, completed.outcome)
+            assertEquals(SIZE.toLong(), completed.value, "the bytes the datagram send recorded")
+        }
+
+    private companion object {
+        const val SIZE = 40
+        val options =
+            QuicOptions(
+                alpnProtocols = listOf("test"),
+                verifyPeer = false,
+                idleTimeout = IdleTimeout.After(30.seconds),
+                enablePmtuDiscovery = false,
+                datagrams = DatagramSupport.Enabled(DatagramOptions(sendQueueLen = 8)),
+            )
+    }
+}

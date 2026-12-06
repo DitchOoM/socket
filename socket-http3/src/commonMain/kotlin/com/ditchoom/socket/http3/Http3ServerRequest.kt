@@ -3,6 +3,14 @@ package com.ditchoom.socket.http3
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.socket.http3.codec.Http3Frame
+import com.ditchoom.socket.http3.codec.Http3FrameContext
+import com.ditchoom.socket.http3.codec.Http3FrameType
+import com.ditchoom.socket.http3.codec.Http3StreamException
+import com.ditchoom.socket.http3.codec.Http3Violation
+import com.ditchoom.socket.http3.codec.QpackHeaderField
+import com.ditchoom.socket.http3.codec.rejectIfReservedHttp2Frame
+import com.ditchoom.socket.http3.codec.wireType
 import kotlin.time.Duration
 
 /**
@@ -34,8 +42,9 @@ class Http3ServerRequest internal constructor(
     private var bodyDone = false
 
     /**
-     * The next request-body DATA-frame payload, or null at end of body. The returned buffer is
-     * **borrowed** from the reader — read or copy it before the next call. A trailing HEADERS frame is
+     * The next piece of the request body as it arrived, a DATA frame's payload or part of one, or null
+     * at end of body. The returned buffer is **borrowed**: it is the stream's own bytes, not a copy —
+     * read or copy it before the next call. A trailing HEADERS frame is
      * decoded into [trailers] and ends the body (returns null); unknown frames are skipped (RFC 9114 §9).
      */
     suspend fun nextBodyChunk(): ReadBuffer? {

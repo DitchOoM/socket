@@ -2,12 +2,13 @@
 
 package com.ditchoom.socket.quic.core.edge
 
+import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.QuicheConfig
 import com.ditchoom.socket.quic.core.demux.withCoreEchoServer
 import com.ditchoom.socket.quic.core.testing.platformQuicheApi
-import kotlinx.coroutines.runBlocking
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.fetchAndIncrement
@@ -24,7 +25,7 @@ import kotlin.time.Duration.Companion.seconds
 class SharedClientConfigTests {
     @Test
     fun connectsWithTheSameOptionsBuildOneConfig() =
-        runBlocking {
+        recordedBlocking {
             val api = ConfigCountingApi(platformQuicheApi())
             withCoreEchoServer { server ->
                 repeat(CONNECTS) { connectCore(server.port, api = api).connection.close(QuicError.NoError) }
@@ -34,12 +35,12 @@ class SharedClientConfigTests {
 
     @Test
     fun connectsThatDifferInAConfigInputBuildTheirOwn() =
-        runBlocking {
+        recordedBlocking {
             val api = ConfigCountingApi(platformQuicheApi())
             withCoreEchoServer { server ->
                 repeat(2) {
                     for (seconds in IDLE_SECONDS) {
-                        val options = coreTestOptions.copy(idleTimeout = seconds.seconds)
+                        val options = coreTestOptions.copy(idleTimeout = IdleTimeout.After(seconds.seconds))
                         connectCore(server.port, api = api, options = options).connection.close(QuicError.NoError)
                     }
                 }
@@ -49,13 +50,13 @@ class SharedClientConfigTests {
 
     @Test
     fun aConnectionOutlivesTheConfigItWasMadeFrom() =
-        runBlocking {
+        recordedBlocking {
             val api = ConfigCountingApi(platformQuicheApi())
             withCoreEchoServer { server ->
                 val first = connectCore(server.port, api = api)
                 val firstConfig = api.last.load()
                 for (i in 1..OnSetupLane.CONFIGS_KEPT) {
-                    val options = coreTestOptions.copy(idleTimeout = (FIRST_PUSHING_SECONDS + i).seconds)
+                    val options = coreTestOptions.copy(idleTimeout = IdleTimeout.After((FIRST_PUSHING_SECONDS + i).seconds))
                     connectCore(server.port, api = api, options = options).connection.close(QuicError.NoError)
                 }
                 assertTrue(firstConfig in api.freed.load(), "the first connection's config was freed by newer plans")

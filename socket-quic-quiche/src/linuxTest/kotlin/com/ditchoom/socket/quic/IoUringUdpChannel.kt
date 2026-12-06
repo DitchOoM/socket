@@ -23,15 +23,15 @@ import kotlin.time.Duration.Companion.seconds
  */
 internal class IoUringUdpChannel(
     private val fd: Int,
-) : UdpChannel {
-    override suspend fun receive(buffer: PlatformBuffer): Int {
+) {
+    suspend fun receive(buffer: PlatformBuffer): Int {
         val ptr = buffer.nativeMemoryAccess!!.nativeAddress.toCPointer<ByteVar>()!!
         return IoUringManager.submitAndWait(1.seconds) { sqe, _ ->
             io_uring_prep_recv(sqe, fd, ptr, buffer.capacity.convert(), 0)
         }
     }
 
-    override suspend fun send(
+    suspend fun send(
         buffer: PlatformBuffer,
         len: Int,
         target: SendTarget,
@@ -45,7 +45,7 @@ internal class IoUringUdpChannel(
         }
     }
 
-    override fun close() {
+    fun close() {
         platform.posix.close(fd)
     }
 }

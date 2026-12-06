@@ -5,12 +5,12 @@ package com.ditchoom.socket.quic
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.deterministic
+import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.yield
@@ -48,8 +48,8 @@ class AppleSystemChainTrustTests {
 
     @Test
     fun anEvaluationLeftToFinishAnswersUntrusted() =
-        runTest(timeout = 60.seconds) {
-            AppleTestCerts.skippingWhenSimulatorLacksFixtures {
+        recordedTest(timeout = 60.seconds) {
+            AppleTestCerts.skippingWhenSimulatorLacksFixtures(AppleSystemChainTrustTests::class) {
                 withContext(Dispatchers.Default) {
                     val verdict = withTimeoutOrNull(30.seconds) { evaluate() }
                     assertIs<SystemTrustVerdict.Untrusted>(verdict, "a self-signed chain is refused by the system store")
@@ -59,8 +59,8 @@ class AppleSystemChainTrustTests {
 
     @Test
     fun anEvaluationCancelledAtAnyInstantReturnsAndLeavesTheNextOneWorking() =
-        runTest(timeout = 120.seconds) {
-            AppleTestCerts.skippingWhenSimulatorLacksFixtures {
+        recordedTest(timeout = 120.seconds) {
+            AppleTestCerts.skippingWhenSimulatorLacksFixtures(AppleSystemChainTrustTests::class) {
                 withContext(Dispatchers.Default) {
                     val random = Random(11)
                     var hung = 0

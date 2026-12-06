@@ -10,8 +10,7 @@ plugins {
 
 // :socket-quic is the PURE QUIC API/SPI module. The quiche engine, JNI/FFM/cinterop bindings,
 // native build wiring, and the quiche test suites live in the sibling :socket-quic-quiche module.
-// The default-engine wrappers (withQuicConnection / withQuicServer) and the multiplatform
-// `defaultQuicEngine` live in :socket-quic-default.
+// The default-engine entry points (connectQuic / serveQuic) live in :socket-quic-default.
 //
 // There is exactly ONE engine on every platform: Cloudflare quiche. On Apple, quiche runs the
 // protocol and Network.framework only carries the client's UDP datagrams.
@@ -84,6 +83,8 @@ kotlin {
                 implementation(kotlin("test"))
                 implementation(libs.kotlinx.coroutines.core)
                 implementation(libs.kotlinx.coroutines.test)
+                // recordedTest: a failing test writes and names its connections' flight recordings.
+                implementation(project(":socket-testkit"))
             }
         }
         // Shared jvm+android test source set so the TestHelpers expect-fun actuals
@@ -93,6 +94,10 @@ kotlin {
             dependsOn(commonTest.get())
         }
         jvmTest.get().dependsOn(commonJvmTest)
+        jvmTest.dependencies {
+            // recordedTest / recordedBlocking dump every coroutine of a failed test through DebugProbes when it is on the classpath.
+            implementation(libs.kotlinx.coroutines.debug)
+        }
         val androidUnitTest by getting {
             dependsOn(commonJvmTest)
             dependencies {

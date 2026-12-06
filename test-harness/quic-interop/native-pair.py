@@ -97,11 +97,13 @@ class Process:
             self.out.write(f"+{now:8.3f}s {text}")
             self.out.flush()
 
-    def wait(self, timeout):
-        """Wait for exit; past the timeout, SIGTERM then SIGKILL so buffered output and logs flush."""
+    def wait(self, timeout, on_timeout=lambda: None):
+        """Wait for exit; past the timeout, [on_timeout] while the process still runs, then SIGTERM and SIGKILL so
+        buffered output and logs flush."""
         try:
             self.proc.wait(timeout)
         except subprocess.TimeoutExpired:
+            on_timeout()
             return self.stop()
         self.end = Ended.EXITED
         self.ended_at = time.monotonic() - self.t0
@@ -150,6 +152,28 @@ def timeline(server, client, total):
     return "\n".join(lines)
 
 
+def save_udp_sockets(path):
+    """Every UDP socket on the machine, listed while a stalled client still holds its own: on Darwin a dual-stack
+    wildcard bind (quic-go's client socket) can be handed a port whose IPv4 half another socket holds, which then
+    receives every reply to 127.0.0.1 (darwin-dual-stack-wildcard-bind)."""
+    # Unprivileged lsof lists only this user's sockets, and the holder may be a system daemon: sudo where it needs no
+    # password (CI runners), else what this user can see.
+    tries = [["netstat", "-ano", "-p", "UDP"]] if os.name == "nt" else [["sudo", "-n", "lsof", "-nP", "-iUDP"],
+                                                                     ["lsof", "-nP", "-iUDP"]]
+    listed = ""
+    for cmd in tries:
+        try:
+            ran = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+        except (OSError, subprocess.TimeoutExpired) as failed:
+            listed += f"$ {' '.join(cmd)}: {failed}\n"
+            continue
+        listed += f"$ {' '.join(cmd)} (exit {ran.returncode})\n{ran.stdout}"
+        if ran.returncode == 0:
+            break
+    with open(path, "w") as f:
+        f.write(listed)
+
+
 def run_test(args, test, workdir):
     www = os.path.join(workdir, "www")
     downloads = os.path.join(workdir, "downloads")
@@ -166,7 +190,13 @@ def run_test(args, test, workdir):
         names.append(name)
     port = free_udp_port()
     urls = [f"https://127.0.0.1:{port}/{n}" for n in names]
-    base = dict(os.environ, TESTCASE=test, WWW=www, CERTS=certs, DOWNLOADS=downloads, LOGS=logs, PORT=str(port))
+    # Both sides write qlogs, kept only with a failed cell: QUIC_QLOG_DIR is ours, QLOGDIR the runner's name for a
+    # peer's. Each directory must exist: ours refuses a missing one, and quic-go makes one it cannot write into.
+    qlogs = {"QUIC_QLOG_DIR": os.path.join(logs, "qlog-ours"), "QLOGDIR": os.path.join(logs, "qlog-peer")}
+    for d in qlogs.values():
+        os.makedirs(d)
+    base = dict(os.environ, TESTCASE=test, WWW=www, CERTS=certs, DOWNLOADS=downloads, LOGS=logs, PORT=str(port),
+                **qlogs)
     server_env = dict(base, ROLE="server")
     client_env = dict(base, ROLE="client", REQUESTS=" ".join(urls))
     if args.direction.endswith("our-client-migrating"):
@@ -187,7 +217,7 @@ def run_test(args, test, workdir):
             return ("unsupported" if server.proc.returncode == UNSUPPORTED else "failed"), log, logs
         client_cmd = shlex.split(args.client, posix=os.name != "nt") + (urls if args.client_urls_as_args else [])
         client = Process("client", client_cmd, client_env, workdir, os.path.join(logs, "client.out"), t0)
-        end = client.wait(TIMEOUT[test])
+        end = client.wait(TIMEOUT[test], lambda: save_udp_sockets(os.path.join(logs, "udp-sockets.txt")))
         client.finish()
         log.append(client.text())
         code = client.proc.returncode
@@ -232,8 +262,9 @@ def main():
     p.add_argument("--client-urls-as-args", action="store_true")
     p.add_argument("--server-start", type=float, default=4.0)
     p.add_argument("--results", required=True)
-    p.add_argument("--captures", help="directory receiving each failed cell's LOGS dir (qlog, keylog, traces, "
-                                      "timestamped process output); passing cells keep nothing")
+    p.add_argument("--captures", help="directory receiving each failed cell's LOGS dir (both sides' qlogs, traces, "
+                                      "timestamped process output, the UDP sockets at a client's timeout); "
+                                      "passing cells keep nothing")
     args = p.parse_args()
 
     os.makedirs(args.results, exist_ok=True)

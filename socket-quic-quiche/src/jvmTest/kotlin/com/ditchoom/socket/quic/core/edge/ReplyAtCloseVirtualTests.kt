@@ -3,11 +3,12 @@ package com.ditchoom.socket.quic.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.flow.writeFully
+import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.QuicCloseException
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicUnreadAtClose
-import com.ditchoom.socket.quic.ScopedRead
+import com.ditchoom.socket.quic.ScopedReadResult
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.read
 import kotlinx.coroutines.launch
@@ -24,7 +25,12 @@ import kotlin.time.Duration.Companion.seconds
  */
 class ReplyAtCloseVirtualTests {
     private val options =
-        QuicOptions(alpnProtocols = listOf("test"), verifyPeer = false, idleTimeout = 30.seconds, enablePmtuDiscovery = false)
+        QuicOptions(
+            alpnProtocols = listOf("test"),
+            verifyPeer = false,
+            idleTimeout = IdleTimeout.After(30.seconds),
+            enablePmtuDiscovery = false,
+        )
 
     @Test
     fun aReplyReceivedBeforeThePeersCloseIsReadAfterIt() =
@@ -36,7 +42,7 @@ class ReplyAtCloseVirtualTests {
             }
             val client = pair.client.connection
             pair.runUntil { client.end() is EdgeEnd.Ended }
-            assertIs<ConnEnd.ByPeer>(assertIs<EdgeEnd.Ended>(client.end()).end, "the server's close ended the client")
+            assertIs<ConnEnd.ByPeerTransport>(assertIs<EdgeEnd.Ended>(client.end()).end, "the server's close ended the client")
             assertIs<QuicUnreadAtClose.Unread>(client.unreadAtClose.value, "the reply is still the client's to read")
             var read = ByteArray(0)
             var done = false
@@ -66,20 +72,20 @@ class ReplyAtCloseVirtualTests {
             pair.runUntil { client.end() is EdgeEnd.Ended }
             val unread = assertIs<QuicUnreadAtClose.Unread>(client.unreadAtClose.value)
             assertEquals(2, unread.streams.size, "both streams still hold the reply: $unread")
-            var finished: ScopedRead<Int> = ScopedRead.Reset
+            var finished: ScopedReadResult<Int> = ScopedReadResult.Reset
             var unfinished: Throwable = AssertionError("not read")
             var done = false
             launch {
                 val first = client.acceptStream()
-                assertIs<ScopedRead.Data<*>>(first.read(1.hours) { it.remaining() })
+                assertIs<ScopedReadResult.Data<*>>(first.read(1.hours) { it.remaining() })
                 finished = first.read(1.hours) { it.remaining() }
                 val second = client.acceptStream()
-                assertIs<ScopedRead.Data<*>>(second.read(1.hours) { it.remaining() })
+                assertIs<ScopedReadResult.Data<*>>(second.read(1.hours) { it.remaining() })
                 unfinished = assertFailsWith<QuicCloseException> { second.read(1.hours) { it.remaining() } }
                 done = true
             }
             pair.runUntil { done }
-            assertEquals<ScopedRead<Int>>(ScopedRead.End, finished, "the FIN that came with the reply ends its stream")
+            assertEquals<ScopedReadResult<Int>>(ScopedReadResult.End, finished, "the FIN that came with the reply ends its stream")
             assertIs<QuicCloseException>(unfinished)
             assertEquals<QuicUnreadAtClose>(QuicUnreadAtClose.AllRead, client.unreadAtClose.value)
         }

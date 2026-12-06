@@ -1,6 +1,9 @@
 package com.ditchoom.socket.http3
 
-import com.ditchoom.socket.quic.QuicStreamId
+import com.ditchoom.socket.http3.codec.Http3StreamException
+import com.ditchoom.socket.http3.codec.Http3StreamId
+import com.ditchoom.socket.http3.codec.Http3Violation
+import com.ditchoom.socket.http3.codec.InsertCountDelta
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertFalse
@@ -10,7 +13,7 @@ import kotlin.test.assertFalse
  * these assert on its OUTPUT rather than on the recording call succeeding.
  *
  * Context (#291): `productionServerRole_dynamicQpackRoundTrip` fails as
- * `QuicCloseException: connection closed [ApplicationError(applicationCode=514)]`. 514 is 0x202,
+ * a connection closed with application error 514. 514 is 0x202,
  * `QPACK_DECODER_STREAM_ERROR` (RFC 9204 §6) — which narrows the cause to one of four named violations
  * but never says WHICH, or with what operands. Those four are the difference between a hypothesis and
  * a fix, and the peer that raised one keeps it fully typed; only the observing peer is left with the
@@ -22,14 +25,14 @@ class Http3LoopbackDiagnosticsTests {
         val diagnostics = Http3LoopbackDiagnostics()
         diagnostics.recordStreamViolation(
             "S",
-            Http3StreamException(Http3Violation.QpackSectionAckWithoutOutstanding(streamId = QuicStreamId(4L))),
+            Http3StreamException(Http3Violation.QpackSectionAckWithoutOutstanding(streamId = Http3StreamId(4L))),
         )
 
         val report = diagnostics.report(IllegalStateException("boom"))
 
         // The discriminator: which of the four, and its operand.
         assertContains(report, "QpackSectionAckWithoutOutstanding")
-        assertContains(report, "streamId=QuicStreamId(4)")
+        assertContains(report, "streamId=Http3StreamId(4)")
         // The human-readable form, so the report stands alone without the reader consulting the source.
         assertContains(report, "Section Acknowledgment for stream 4 with no outstanding section")
         // Rendered as the wire code the QUIC layer reports, so the report can be tied back to the

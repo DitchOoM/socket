@@ -37,7 +37,7 @@ internal class JvmTlsHandler(
     private val hostname: String?,
     private val port: Int,
     private val rawRead: suspend (BaseJvmBuffer, Duration) -> Int,
-    private val rawWrite: suspend (ReadBuffer, Duration) -> Int,
+    private val rawWrite: suspend (BaseJvmBuffer, Duration) -> Int,
     private val bufferFactory: BufferFactory = BufferFactory.Default,
 ) {
     private lateinit var engine: SSLEngine

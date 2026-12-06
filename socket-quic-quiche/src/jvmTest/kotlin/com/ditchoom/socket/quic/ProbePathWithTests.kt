@@ -1,6 +1,6 @@
 package com.ditchoom.socket.quic
 
-import kotlinx.coroutines.test.runTest
+import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -17,7 +17,7 @@ class ProbePathWithTests {
 
     @Test
     fun aProbedPathAssumesTheRoundTripItIsGivenUntilItHasASample() =
-        runTest {
+        recordedTest {
             val pair = QuichePairByHand.open(env)
             try {
                 pair.establishWithSpareIds()
@@ -31,7 +31,7 @@ class ProbePathWithTests {
 
     @Test
     fun aChallengeLeavesPastAWindowFilledByUnansweredChallenges() =
-        runTest {
+        recordedTest {
             val pair = QuichePairByHand.open(env)
             try {
                 pair.establishWithSpareIds()

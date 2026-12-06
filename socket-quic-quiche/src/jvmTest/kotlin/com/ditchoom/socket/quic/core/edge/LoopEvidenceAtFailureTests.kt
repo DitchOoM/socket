@@ -1,0 +1,64 @@
+package com.ditchoom.socket.quic.core.edge
+
+import com.ditchoom.socket.quic.core.loop.LoopSet
+import com.ditchoom.socket.quic.core.testing.testNetStack
+import com.ditchoom.socket.testkit.flight.EvidenceWritten
+import com.ditchoom.socket.testkit.flight.RecordedFailure
+import com.ditchoom.socket.testkit.flight.recordedBlocking
+import java.io.File
+import java.nio.file.Files
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+
+/**
+ * A test that owns its client loops closes them after its failure was written. The bundle still holds the client
+ * loop's counts and recording, read from the loop's own thread while it ran, the server loop's, and each socket's
+ * granted buffers beside the kernel's UDP counter deltas.
+ */
+class LoopEvidenceAtFailureTests {
+    private val directory = Files.createTempDirectory("loop-evidence").toFile()
+    private val settings = listOf("core.flight.dir", "core.flight.root")
+    private val before = settings.associateWith { System.getProperty(it) }
+    private val loops = LoopSet(1, stack = testNetStack)
+
+    @BeforeTest
+    fun into() {
+        System.setProperty("core.flight.dir", directory.path)
+        System.setProperty("core.flight.root", directory.path)
+    }
+
+    @AfterTest
+    fun back() {
+        loops.close()
+        for ((key, value) in before) if (value == null) System.clearProperty(key) else System.setProperty(key, value)
+        directory.deleteRecursively()
+    }
+
+    @Test
+    fun aFailureWhileTheTestsOwnLoopRunsWritesThatLoopTheServersAndEverySocket() {
+        val failure =
+            assertFailsWith<RecordedFailure> {
+                recordedBlocking {
+                    withCoreServer(onConnection = { }) { server ->
+                        connectCore(server.port, loops = loops)
+                        throw IllegalStateException("planted while the client's loop runs")
+                    }
+                }
+            }
+        val paths = assertIs<EvidenceWritten.Files>(failure.evidence).paths
+        val client = paths.single { Regex("\\.${LoopSet.THREAD_PREFIX}-\\d+\\.loop$").containsMatchIn(it) }
+        val text = File(client).readText()
+        assertTrue(text.startsWith("running at the failure: read from its own thread\n"), text.take(300))
+        assertTrue(Regex("^counts passes=[1-9]", RegexOption.MULTILINE).containsMatchIn(text), "the loop's counts: ${text.take(300)}")
+        assertTrue(paths.any { it.endsWith(".$SERVER_THREAD.loop") }, "the server loop is written: $paths")
+        val sockets = File(paths.single { it.endsWith(".sockets.txt") }).readText()
+        assertTrue("client :" in sockets && "server :" in sockets, sockets)
+        assertTrue(Regex("receive buffer asked \\d+ B, granted \\d+ B").containsMatchIn(sockets), sockets)
+        val kernel = File(paths.single { it.endsWith(".kernel-udp.txt") }).readText()
+        assertTrue("drop counters:" in kernel, kernel)
+    }
+}

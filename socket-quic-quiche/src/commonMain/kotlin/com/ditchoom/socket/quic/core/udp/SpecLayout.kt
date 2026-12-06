@@ -15,11 +15,14 @@ internal object SpecLayout {
     const val GRANTED_RCV = 56
     const val GRANTED_SND = 60
     const val LOCAL = 64
-    const val BYTES = 88
+
+    /** The network handle the socket is pinned to, 0 for the default route. */
+    const val NET = 88
+    const val BYTES = 96
 
     /**
      * `QN_SPEC_LAYOUT`: the block's size and offsets folded as `h * 31 + offset`, in the order above, then the send and
-     * receive records' sizes and local-address offsets ([NativeIo]).
+     * receive records' sizes and local-address offsets, then the receive record's outcome ([NativeIo]).
      */
     val FINGERPRINT: Int =
         intArrayOf(
@@ -31,10 +34,12 @@ internal object SpecLayout {
             GRANTED_RCV,
             GRANTED_SND,
             LOCAL,
+            NET,
             NativeIo.SEND_RECORD,
             NativeIo.SEND_SOURCE,
             NativeIo.RECV_RECORD,
             NativeIo.RECV_DEST,
+            NativeIo.RECV_OUTCOME,
         ).fold(0) { h, v -> h * 31 + v }
 }
 
@@ -61,6 +66,18 @@ internal fun recordAt(
     bytes: NativeBytes,
     offset: Int,
 ): PathKey = PathKey(bytes.intAt(offset), bytes.intAt(offset + 4), bytes.longAt(offset + 8), bytes.longAt(offset + 16))
+
+/** Writes [network] as the spec's network: 0 for the default route, else the platform's handle. */
+internal fun putNetwork(
+    bytes: NativeBytes,
+    network: NativeNetwork,
+) = bytes.putLong(
+    SpecLayout.NET,
+    when (network) {
+        is NativeNetwork.Default -> 0L
+        is NativeNetwork.Pinned -> network.handle
+    },
+)
 
 internal fun copyRecord(
     bytes: NativeBytes,

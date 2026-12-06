@@ -1,0 +1,10 @@
+13:07:27.318368 [DEBUG] [QUIC:9E5D6B21463FC3D0] handshake: created client, DCID: 5F07033DF97B97423B7ACE7168A48DE6DB20C0
+13:07:27.318954 [DEBUG] [QUIC:9E5D6B21463FC3D0] event: TX packet #0 INIT (PADDING CRYPTO), size 1200, ecn: 0, spin: 0; kp: 0, path: 0, flags: 99082
+13:07:27.470331 [DEBUG] [QUIC:9E5D6B21463FC3D0] event: TX packet #1 INIT (PADDING CRYPTO), size 1200, ecn: 0, spin: 0; kp: 0, path: 0, flags: 33653514
+13:07:27.770974 [DEBUG] [QUIC:9E5D6B21463FC3D0] event: TX packet #2 INIT (PADDING CRYPTO), size 1200, ecn: 0, spin: 0; kp: 0, path: 0, flags: 33653514
+13:07:28.371837 [DEBUG] [QUIC:9E5D6B21463FC3D0] event: TX packet #3 INIT (PADDING CRYPTO), size 1200, ecn: 0, spin: 0; kp: 0, path: 0, flags: 33653514
+13:07:29.573384 [DEBUG] [QUIC:9E5D6B21463FC3D0] event: TX packet #4 INIT (PADDING CRYPTO), size 1200, ecn: 0, spin: 0; kp: 0, path: 0, flags: 33653514
+13:07:31.974839 [DEBUG] [QUIC:9E5D6B21463FC3D0] event: TX packet #5 INIT (PADDING CRYPTO), size 1200, ecn: 0, spin: 0; kp: 0, path: 0, flags: 33653514
+13:07:36.779756 [DEBUG] [QUIC:9E5D6B21463FC3D0] event: TX packet #6 INIT (PADDING CRYPTO), size 1200, ecn: 0, spin: 0; kp: 0, path: 0, flags: 33653514
+13:07:37.319287 [INFO] [QUIC:9E5D6B21463FC3D0] alarmset: ring expired HANDSHAKE alarm
+13:07:37.319384 [NOTICE] [QUIC:9E5D6B21463FC3D0] conn: received 0 packets, of which 0 were not decryptable, 0 were dups and 0 were errors; sent 7 packets, avg stream data per outgoing packet is 0 byte

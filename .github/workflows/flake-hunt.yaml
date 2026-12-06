@@ -122,6 +122,8 @@ jobs:
           gh api "repos/${GITHUB_REPOSITORY}/actions/runs/$RID" \
             --jq '"  built on \(.head_branch) @ \(.head_sha[0:8]), \(.created_at)"'
 
+      # simulation-natives stays at its default: natives are borrowed from another run, which has no simulation
+      # artifact; a jvmSimTest this lane runs builds them itself.
       - uses: ./.github/actions/linux-quiche-env
         with:
           natives-run-id: ${{ steps.natives.outputs.run-id }}
@@ -181,6 +183,10 @@ jobs:
               mkdir -p "$D"
               find . -path '*/build/test-results/*' -name '*.xml' -exec cp {} "$D/" \; 2>/dev/null || true
               cp /tmp/iter.log "$D/gradle.log" 2>/dev/null || true
+              # The failed tests' flight recordings, moved so the next failing iteration's are its own.
+              while IFS= read -r flight; do
+                mkdir -p "$D/${flight#./}" && cp -R "$flight/." "$D/${flight#./}/" && rm -rf "$flight"
+              done < <(find . -path '*/build/core-flight' -type d -prune 2>/dev/null)
               grep -h -A4 '<failure' "$D"/*.xml 2>/dev/null | head -30 || true
             fi
           done

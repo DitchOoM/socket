@@ -14,6 +14,13 @@ public sealed interface ConnectFailure {
         override val label: String = "UnresolvedRoute"
     }
 
+    /** The connect answered no connection: its handshake ended as [end] names, before it completed. */
+    public data class NotConnected(
+        val end: String,
+    ) : ConnectFailure {
+        override val label: String get() = end
+    }
+
     /** Any other failure, labelled by the type the connect threw. */
     public data class Threw(
         val type: String,

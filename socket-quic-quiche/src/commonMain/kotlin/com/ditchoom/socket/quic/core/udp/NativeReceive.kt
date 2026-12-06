@@ -6,13 +6,18 @@ import com.ditchoom.socket.quic.core.observe.LoopOnly
 import com.ditchoom.socket.quic.core.pool.Pooled
 import com.ditchoom.socket.quic.core.pool.Taken
 
+/** Which of a socket's descriptors a receive reads: the carrying one, or the second one beside it. */
+internal sealed interface ReceiveOn {
+    data object Carrying : ReceiveOn
+}
+
 /**
- * The receive half of [NativeIo], the loop's alone: it hands `qnet` the records of the batch's armed [ReceiveSlots], which
- * keep their buffers between receives, and
- * `qnet` answers how many datagrams came, exactly, and what stopped it. A socket with `UDP_GRO` on ([Receiving.Coalesced])
- * reads one `recvmmsg` per call and `qnet` splits each message into the batch's slots, so what is handed on is the
- * datagrams as the sender sent them; whole messages that did not fit wait inside `qnet` and the result says so
- * ([ReceiveBatchResult.GotWithBacklog]).
+ * The receive half of [NativeIo], the loop's alone: it hands `qnet` the records of the batch's armed [ReceiveSlots],
+ * which keep their buffers between receives, and `qnet` answers how many datagrams came, exactly, and what stopped it.
+ * A socket with `UDP_GRO` on ([Receiving.Coalesced]) reads one `recvmmsg` per call and `qnet` splits each message into
+ * the batch's slots, so what is handed on is the datagrams as the sender sent them; whole messages that did not fit
+ * wait inside `qnet` and the result says so ([ReceiveBatchResult.GotWithBacklog]). A datagram larger than its slot is
+ * never handed up: its slot stays armed and the batch counts it ([ReceiveBatch.truncated]).
  */
 @LoopOnly
 internal class NativeReceive(
@@ -25,11 +30,20 @@ internal class NativeReceive(
 ) {
     private var lastAt: ArrivedOn = ArrivedOn.Unreported
 
-    fun receive(into: ReceiveBatch): ReceiveBatchResult {
+    /** Receives from the socket [on] names. */
+    fun receive(
+        into: ReceiveBatch,
+        on: ReceiveOn,
+    ): ReceiveBatchResult {
         val count = into.slots.arm(receiveRecords)
         if (count == 0) return ReceiveBatchResult.Nothing
+        val cell =
+            when (on) {
+                is ReceiveOn.Carrying -> socket.cell
+                is SecondDescriptor -> on.cell
+            }
         val result =
-            socket.cell.use(
+            cell.use(
                 call = { fd -> readInto(fd, count, into.limits.maxDatagramSize) },
                 replacing = { 0L },
                 closed = { NativeResult.CLOSED },
@@ -37,9 +51,13 @@ internal class NativeReceive(
         val got = NativeResult.count(result)
         for (i in 0 until got) {
             val at = i * NativeIo.RECV_RECORD
+            if (receiveRecords.intAt(at + NativeIo.RECV_OUTCOME) == NativeIo.RECV_TRUNCATED) {
+                into.truncated()
+                continue
+            }
             when (val buffer = into.slots.handUp(i)) {
                 is ReceiveBuffer ->
-                    into.received(buffer, receiveRecords.intAt(at + LENGTH), keyAt(at + SOURCE), arrivedAt(at + NativeIo.RECV_DEST))
+                    into.received(buffer, receiveRecords.intAt(at + LENGTH), keyAt(at + SOURCE), arrivedAt(at + NativeIo.RECV_DEST, on))
                 // A datagram reported past the armed slots cannot be: `qnet` fills at most the records it was given.
                 is Taken.Empty, is Pooled -> Unit
             }
@@ -76,10 +94,17 @@ internal class NativeReceive(
      * The local address the datagram was sent to, on the socket's port, when `qnet` reports it (a wildcard server's
      * socket does); built once per run of datagrams to one address.
      */
-    private fun arrivedAt(offset: Int): ArrivedOn {
+    private fun arrivedAt(
+        offset: Int,
+        on: ReceiveOn,
+    ): ArrivedOn {
         val family = receiveRecords.intAt(offset)
         if (family == 0) return ArrivedOn.Unreported
-        val port = socket.local.port
+        val port =
+            when (on) {
+                is ReceiveOn.Carrying -> socket.local.port
+                is SecondDescriptor -> on.local.port
+            }
         val hi = receiveRecords.longAt(offset + 8)
         val lo = receiveRecords.longAt(offset + 16)
         when (val last = lastAt) {

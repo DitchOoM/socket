@@ -159,6 +159,15 @@ internal class SelectorDatagramRelay(
 
     fun writeToClientBytes(a: ByteArray) = guarded { clientAddr?.let { clientChannel.send(ByteBuffer.wrap(a), it) } }
 
+    /** Forward toward [to], one client of several behind this relay. Thread-safe. */
+    fun writeToClientAt(
+        b: ByteBuffer,
+        to: SocketAddress,
+    ) = guarded { clientChannel.send(b, to) }
+
+    /** The source of the client datagram being handed to `onClientToServer`; read it there, on the pump thread. */
+    val lastClient: SocketAddress? get() = clientAddr
+
     /**
      * Passive NAT rebind: swap the upstream for one with a fresh source port so the server sees the same
      * connection arrive from a new 4-tuple. Performed on the pump thread (via [Selector.wakeup]) so the old

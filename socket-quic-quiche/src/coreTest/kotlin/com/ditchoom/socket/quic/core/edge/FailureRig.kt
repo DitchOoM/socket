@@ -17,10 +17,12 @@ import com.ditchoom.socket.quic.core.loop.Loop
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.sched.LoopPort
 import com.ditchoom.socket.quic.core.sched.LoopWork
+import com.ditchoom.socket.quic.core.sched.SendRule
+import com.ditchoom.socket.quic.core.stream.Streams
 import com.ditchoom.socket.quic.core.stream.WriteEnd
-import com.ditchoom.socket.quic.core.testing.coreTest
 import com.ditchoom.socket.quic.core.testing.currentThreadName
 import com.ditchoom.socket.quic.core.testing.runOnANewThread
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
 import com.ditchoom.socket.quic.core.udp.NativeBytes
 import com.ditchoom.socket.quic.core.udp.ReadAddress
@@ -28,6 +30,7 @@ import com.ditchoom.socket.quic.core.udp.SendBatch
 import com.ditchoom.socket.quic.core.udp.SendBatchResult
 import com.ditchoom.socket.quic.core.udp.UdpError
 import com.ditchoom.socket.quic.network
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -72,8 +75,11 @@ internal class FailureRig(
     fun stop() = loops.close()
 
     companion object {
-        suspend fun start(port: Int): FailureRig {
-            val loops = LoopSet(1)
+        suspend fun start(
+            port: Int,
+            sends: SendRule,
+        ): FailureRig {
+            val loops = LoopSet(1, sends = sends, stack = testNetStack)
             val wrapped = ArrayList<RefusingIo>(1)
             val client = connectCore(port, loops = loops) { RefusingIo(it).also { io -> wrapped.add(io) } }
             return FailureRig(client.connection, client.conn, client.loop, wrapped[0], loops)
@@ -81,18 +87,26 @@ internal class FailureRig(
     }
 }
 
-/** Runs the core test [test] (`Class.method`) against a fresh rig and core echo server, bounded by 30 seconds. */
+/** The rules every failure case runs under, unless it needs a caller inside the connection. */
+private val EVERY_RULE = listOf(SendRule.ByLoop, SendRule.InPlace)
+
+/**
+ * Runs a core test against a fresh rig and core echo server for each rule of [sends], bounded by
+ * 30 seconds each. A case that needs a caller inside the connection passes [SendRule.InPlace] alone: only that rule lends lanes.
+ */
 internal fun withFailureRig(
-    test: String,
+    sends: List<SendRule> = EVERY_RULE,
     body: suspend CoroutineScope.(FailureRig) -> Unit,
-) = coreTest(test) {
-    withCoreEchoServer { server ->
-        withContext(Dispatchers.IO) {
-            val rig = FailureRig.start(server.port)
-            try {
-                withTimeout(30.seconds) { body(rig) }
-            } finally {
-                rig.stop()
+) = recordedBlocking {
+    for (rule in sends) {
+        withCoreEchoServer(sends = rule) { server ->
+            withContext(Dispatchers.IO) {
+                val rig = FailureRig.start(server.port, rule)
+                try {
+                    withTimeout(30.seconds) { body(rig) }
+                } finally {
+                    rig.stop()
+                }
             }
         }
     }
@@ -214,7 +228,7 @@ internal class SendOnACaller(
     override fun run(inside: Inside) {
         if (!onTheLoop()) {
             val address = (NativeBytes.addressOf(bytes) as ReadAddress.At).address
-            inside.streams.io.send(stream, address, bytes.remaining(), WriteEnd.More)
+            (inside.streams.state as Streams.Open).send.send(stream, address, bytes.remaining(), WriteEnd.More)
             sent = true
         }
         settled.complete(Unit)

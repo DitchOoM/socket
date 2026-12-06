@@ -1,11 +1,11 @@
 package com.ditchoom.socket.quic
 
+import com.ditchoom.socket.testkit.flight.recordedBlocking
+import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.runTest
 import java.io.ByteArrayOutputStream
 import java.io.PrintStream
 import kotlin.test.Test
@@ -25,7 +25,7 @@ import kotlin.test.assertFailsWith
 class UncaughtCoroutineReporterTests {
     @Test
     fun aLeakedExceptionIsReportedOnStderrWithItsCoroutineNameAndOwnStack() {
-        runTest { }
+        recordedTest { }
         val name = "quiche-driver/server/deadbeef"
         val original = System.err
         val captured = ByteArrayOutputStream()
@@ -35,7 +35,7 @@ class UncaughtCoroutineReporterTests {
                 CoroutineScope(Dispatchers.Default + CoroutineName(name)).launch {
                     throw IllegalStateException(LEAK)
                 }
-            runBlocking { leaker.join() }
+            recordedBlocking { leaker.join() }
         } finally {
             System.setErr(original)
         }
@@ -49,7 +49,7 @@ class UncaughtCoroutineReporterTests {
         assertContains(report, "java.lang.IllegalStateException: $LEAK")
         assertContains(report, "at com.ditchoom.socket.quic.UncaughtCoroutineReporterTests")
 
-        val replayed = assertFailsWith<IllegalStateException> { runTest { } }
+        val replayed = assertFailsWith<IllegalStateException> { recordedTest { } }
         assertEquals("UncaughtExceptionsBeforeTest", replayed::class.simpleName)
         assertEquals(listOf(LEAK), replayed.suppressed.map { it.message })
     }

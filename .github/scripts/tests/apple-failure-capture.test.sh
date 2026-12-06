@@ -28,6 +28,9 @@ trap cleanup EXIT
 uniq="cp$$"
 export CAPTURE_NATIVE_NAME="$uniq"
 export CAPTURE_JVM_PATTERN="no-such-jvm-worker-$$"
+# Search only this test's folders for JVM crash logs, never the machine's /tmp or $TMPDIR.
+mkdir -p "$work/spill"
+export CAPTURE_JVM_SPILL_DIRS="$work/spill"
 export CAPTURE_KILL_PATTERNS="$CAPTURE_JVM_PATTERN"
 export CAPTURE_CRASH_WAIT_SECONDS=3
 export CAPTURE_LOG_SHOW_SECONDS=20
@@ -151,15 +154,29 @@ fi
 # ── 5. a REAL crash: the segfault's own .ips from the system crash reporter (macOS) ──────────────
 if [ "$(uname -s)" = Darwin ] && command -v cc >/dev/null 2>&1; then
   printf 'int main(void){volatile int *p = 0; *p = 1; return 0;}\n' >"$work/crash.c"
-  cc -g -o "$work/crash" "$work/crash.c"
+  # The executable name is unique per run: macOS stops writing reports for a name that has crashed
+  # repeatedly (this Mac: a binary called plain "crash" got NO .ips from any run once ~25 of them sat
+  # in DiagnosticReports, while a fresh name was reported within 1-2 s every time, loaded or not).
+  crash_bin="crash$uniq"
+  cc -g -o "$work/$crash_bin" "$work/crash.c"
   export CAPTURE_DIAG_DIRS="$real_home/Library/Logs/DiagnosticReports:/Library/Logs/DiagnosticReports"
+  export CAPTURE_CRASH_WAIT_SECONDS=30 # a loaded Mac writes the report seconds after the death
   "$script" start "$work/cap7" 0 0 >/dev/null
   sleep 1
-  "$work/crash" 2>/dev/null
-  out="$("$script" collect "$work/cap7" "$work/out7" 2>&1)"
-  expect "real crash: the segfault is found and its signal printed" "EXC_BAD_ACCESS SIGSEGV" "$out"
-  expect "real crash: the faulting frame is main in the crashed binary" "crash                        main" "$out"
-  ls "$work"/out7/crash-reports/crash-*.ips >/dev/null 2>&1 && ok "real crash: the .ips is in the artifact" || bad "real crash: no .ips copied"
+  "$work/$crash_bin" 2>/dev/null
+  # Ground truth independent of the script under test: did the system write a report at all?
+  for _ in $(seq 1 30); do
+    ls "$real_home"/Library/Logs/DiagnosticReports/"$crash_bin"-*.ips >/dev/null 2>&1 && break
+    sleep 1
+  done
+  if ls "$real_home"/Library/Logs/DiagnosticReports/"$crash_bin"-*.ips >/dev/null 2>&1; then
+    out="$("$script" collect "$work/cap7" "$work/out7" 2>&1)"
+    expect "real crash: the segfault is found and its signal printed" "EXC_BAD_ACCESS SIGSEGV" "$out"
+    if grep -Eq "^ +[0-9]+ +$crash_bin +main\+" <<<"$out"; then ok "real crash: the faulting frame is main in the crashed binary"; else bad "real crash: no '$crash_bin main' frame" "$(head -c 1500 <<<"$out")"; fi
+    ls "$work"/out7/crash-reports/"$crash_bin"-*.ips >/dev/null 2>&1 && ok "real crash: the .ips is in the artifact" || bad "real crash: no .ips copied"
+  else
+    echo "skip: real-crash half: macOS wrote no report for $crash_bin within 30 s (load $(uptime | sed 's/.*averages: //'), $(ls "$real_home"/Library/Logs/DiagnosticReports | grep -c '\.ips$') .ips present); the system reporter declined, not the capture script"
+  fi
 else
   echo "skip: the real-crash half needs macOS and a C compiler"
 fi
@@ -230,6 +247,49 @@ if [ "$(uname -s)" = Darwin ] && command -v cc >/dev/null 2>&1; then
   kill "$HANG_PID" 2>/dev/null; wait "$HANG_PID" 2>/dev/null; HANG_PID=""
 else
   echo "skip: the ring half needs macOS and a C compiler"
+fi
+
+# ── 13. the budget message: tests still progressing vs a test that never ended ────────────────────
+progress="$here/../gradle-test-progress.py"
+if command -v python3 >/dev/null 2>&1; then
+  mk() { # <file> <epoch-of-last-line> <lines...>: stamps each line 1 s apart, the last at <epoch>
+    local f="$1" end="$2" n i; shift 2; n=$#; i=0; : >"$f"
+    for l in "$@"; do
+      printf '%s %s\n' "$(date -u -r $((end - n + 1 + i)) '+%Y-%m-%dT%H:%M:%S.000Z' 2>/dev/null || date -u -d "@$((end - n + 1 + i))" '+%Y-%m-%dT%H:%M:%S.000Z')" "$l" >>"$f"
+      i=$((i + 1))
+    done
+  }
+  now="$(date +%s)"
+  mk "$work/prog-run.log" $((now - 21)) "TEST SUCCESS a.A.one (5ms)" "TEST START a.A.two" "TEST SUCCESS a.A.two (7ms)" "TEST START a.A.three"
+  mk "$work/prog-stuck.log" $((now - 600)) "TEST SUCCESS a.A.one (5ms)" "TEST START a.A.two" "TEST START a.A.three" "TEST SUCCESS a.A.three (9ms)"
+  out="$(python3 -I "$progress" last "$work/prog-run.log" --now "$now")"
+  expect "progress: a test started 21 s ago is progressing, naming it" "state=progressing age=21 last=START a.A.three unfinished=a.A.three" "$out"
+  out="$(python3 -I "$progress" last "$work/prog-stuck.log" --now "$now")"
+  expect "progress: 600 s of silence is silent, naming the test that never ended" "state=silent age=600 last=SUCCESS a.A.three unfinished=a.A.two" "$out"
+  printf 'no events here\n2026-11-22T16:00:00.000Z Starting a Gradle Daemon\n' >"$work/prog-none.log"
+  out="$(python3 -I "$progress" last "$work/prog-none.log")"
+  expect "progress: no test line is reported as none (no match is not an error)" "state=none" "$out"
+  out="$(printf 'TEST START x.Y.z\nTEST SUCCESS x.Y.z (1ms)\n' | python3 -I "$progress" stamp "$work/stamped.log")"
+  expect "progress/stamp: stdin reaches stdout unchanged" "TEST START x.Y.z" "$out"
+  out="$(python3 -I "$progress" last "$work/stamped.log")"
+  expect "progress/stamp: the stamped copy is readable by last" "state=progressing" "$out"
+
+  # through collect: a fired watchdog is worded by what the stamped log says
+  for kind in run stuck; do
+    mkdir -p "$work/cap13$kind"
+    : >"$work/cap13$kind/marker"; date +%s >"$work/cap13$kind/start.epoch"; : >"$work/cap13$kind/watchdog-fired"
+    out="$(CAPTURE_TEST_PROGRESS_LOG="$work/prog-$kind.log" "$script" collect "$work/cap13$kind" "$work/out13$kind" 2>&1)"
+    case "$kind" in
+      run) expect "budget message: progressing says it is the budget, not a hang" "::error title=Out of time, tests progressing::" "$out" ;;
+      stuck) expect "budget message: silence keeps the hang title with the age and the stuck test" "no test started or finished for 6" "$out"
+             expect "budget message: the stuck test is named" "unfinished test: a.A.two" "$out" ;;
+    esac
+  done
+  mkdir -p "$work/cap13plain"; : >"$work/cap13plain/marker"; date +%s >"$work/cap13plain/start.epoch"; : >"$work/cap13plain/watchdog-fired"
+  out="$(CAPTURE_TEST_PROGRESS_LOG="$work/does-not-exist.log" "$script" collect "$work/cap13plain" "$work/out13plain" 2>&1)"
+  expect "budget message: a job with no stamped log keeps the plain hang message" "::error title=Hang watchdog::a test process was still running at the budget; its stacks are in" "$out"
+else
+  echo "skip: the budget-message half needs python3"
 fi
 
 echo "---"
