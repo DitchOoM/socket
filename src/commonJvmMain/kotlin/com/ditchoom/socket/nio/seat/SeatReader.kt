@@ -64,7 +64,7 @@ internal class SeatReader(
             when (val now = state.get()) {
                 is ReadState.Ahead -> if (state.compareAndSet(now, ReadState.Idle)) return now.buffer
                 ReadState.Idle -> return readInline(eof) ?: continue
-                ReadState.Abandoned -> return awaitLoop(now, eof)
+                ReadState.Abandoned -> return awaitLoop(eof)
                 ReadState.Finished -> throw eof()
                 is ReadState.Failed -> throw now.cause
                 // Only one reader at a time: a second one is a caller bug, refused before any byte moves.
@@ -93,26 +93,41 @@ internal class SeatReader(
             end(ReadState.Finished)
             throw eof()
         }
-        return awaitLoop(ReadState.Idle, eof)
+        return awaitLoop(eof)
     }
 
     /**
-     * Waits for the loop's read, from [from] (Idle arms read interest; Abandoned has it armed still). Only a close can
-     * move the state from under it, and then the wait fails as the close says.
+     * Waits for the loop's read. The state is read and claimed in one place: the loop may move it between the caller's
+     * look and this wait (an abandoned read's bytes arriving as [ReadState.Ahead]), so every state is handled here.
      */
-    private suspend fun awaitLoop(
-        from: ReadState,
-        eof: () -> Throwable,
-    ): PlatformBuffer =
+    private suspend fun awaitLoop(eof: () -> Throwable): PlatformBuffer =
         suspendCancellableCoroutine { cont ->
             val waiting = ReadState.Waiting(cont, eof)
-            if (!state.compareAndSet(from, waiting)) {
-                cont.resumeWith(Result.failure(failureOf(state.get(), eof)))
-                return@suspendCancellableCoroutine
+            while (true) {
+                when (val now = state.get()) {
+                    // Idle arms read interest; Abandoned has it armed still.
+                    ReadState.Idle, ReadState.Abandoned ->
+                        if (state.compareAndSet(now, waiting)) {
+                            // A reader that gives up leaves the read to the loop: what it reads waits for the next read.
+                            cont.invokeOnCancellation { state.compareAndSet(waiting, ReadState.Abandoned) }
+                            if (now === ReadState.Idle) loopSide.armRead()
+                            return@suspendCancellableCoroutine
+                        }
+                    is ReadState.Ahead ->
+                        if (state.compareAndSet(now, ReadState.Idle)) {
+                            cont.resume(now.buffer) { _, buffer, _ -> buffer.freeNativeMemory() }
+                            return@suspendCancellableCoroutine
+                        }
+                    ReadState.Finished, is ReadState.Failed -> {
+                        cont.resumeWith(Result.failure(failureOf(now, eof)))
+                        return@suspendCancellableCoroutine
+                    }
+                    is ReadState.Waiting -> {
+                        cont.resumeWith(Result.failure(ConcurrentRead()))
+                        return@suspendCancellableCoroutine
+                    }
+                }
             }
-            // A reader that gives up leaves the read to the loop: what it reads waits for the next read.
-            cont.invokeOnCancellation { state.compareAndSet(waiting, ReadState.Abandoned) }
-            if (from === ReadState.Idle) loopSide.armRead()
         }
 
     /** Loop thread: the channel is readable. Returns whether read interest stays on (someone still wants bytes). */
