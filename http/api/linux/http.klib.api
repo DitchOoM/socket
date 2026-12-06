@@ -70,6 +70,8 @@ final class com.ditchoom.http.client/Exchange : com.ditchoom.sansio.call/Attempt
     final suspend fun <#A1: kotlin/Any> receive(com.ditchoom.http.client/BodyDecoder<#A1>): com.ditchoom.sansio.call/CallResult<#A1, com.ditchoom.http/HttpFailure> // com.ditchoom.http.client/Exchange.receive|receive(com.ditchoom.http.client.BodyDecoder<0:0>){0§<kotlin.Any>}[0]
     final suspend fun <#A1: kotlin/Any> receiveOrThrow(com.ditchoom.http.client/BodyDecoder<#A1>): #A1 // com.ditchoom.http.client/Exchange.receiveOrThrow|receiveOrThrow(com.ditchoom.http.client.BodyDecoder<0:0>){0§<kotlin.Any>}[0]
     final suspend fun <#A1: kotlin/Any?> body(com.ditchoom.http.client/BodyEncoder<#A1>, #A1) // com.ditchoom.http.client/Exchange.body|body(com.ditchoom.http.client.BodyEncoder<0:0>;0:0){0§<kotlin.Any?>}[0]
+    final suspend fun receiveEach(kotlinx.coroutines.flow/FlowCollector<com.ditchoom.buffer/ReadBuffer>): com.ditchoom.sansio.call/CallResult<kotlin/Unit, com.ditchoom.http/HttpFailure> // com.ditchoom.http.client/Exchange.receiveEach|receiveEach(kotlinx.coroutines.flow.FlowCollector<com.ditchoom.buffer.ReadBuffer>){}[0]
+    final suspend fun receiveEachOrThrow(kotlinx.coroutines.flow/FlowCollector<com.ditchoom.buffer/ReadBuffer>) // com.ditchoom.http.client/Exchange.receiveEachOrThrow|receiveEachOrThrow(kotlinx.coroutines.flow.FlowCollector<com.ditchoom.buffer.ReadBuffer>){}[0]
     final suspend fun run(): com.ditchoom.sansio.call/CallResult<kotlin/Any, com.ditchoom.http/HttpFailure> // com.ditchoom.http.client/Exchange.run|run(){}[0]
 }
 

@@ -37,9 +37,11 @@ import com.ditchoom.sansio.call.CallResult
 import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.sansio.call.Resume
 import kotlinx.coroutines.CancellableContinuation
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletionHandler
 import kotlinx.coroutines.MainCoroutineDispatcher
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlin.concurrent.atomics.AtomicInt
@@ -52,8 +54,9 @@ import kotlin.time.Duration.Companion.nanoseconds
 
 /**
  * One call of a generated method, staged: the request target and fields ([path], [segment], [query], [header]), the
- * content ([body]), then [receive], which runs the call through the client's interceptors and answers. Pooled by its
- * [Http] and valid from [Http.begin] until [receive] returns; generated code is its only caller.
+ * content ([body]), then [receive] (the content decoded whole) or [receiveEach] (the content streamed to a handler),
+ * which run the call through the client's interceptors and answer. Pooled by its [Http] and valid from [Http.begin]
+ * until that call returns; generated code is its only caller.
  *
  * It is also the call's [CallInfo] and terminal [Attempt], the connection's [Op], and the [ResponseEvents] and
  * [RequestContent] of its exchange: one object per call in flight, reused, so a call allocates only what its values
@@ -85,6 +88,10 @@ public class Exchange internal constructor(
     private var contentFrom = 0
     private var hasContent = 0
     private var decoder: BodyDecoder<Any> = Bodies.Discard
+
+    /** The handler of a streamed call ([receiveEach]), or [NoHandler] for a decoded one. */
+    private var handler: FlowCollector<ReadBuffer> = NoHandler
+    private val stream = BodyStream()
     override var id: CallId = CallId(0)
         private set
     override var replay: ReplaySafety = ReplaySafety.Unsafe
@@ -113,6 +120,12 @@ public class Exchange internal constructor(
     private var held: Kept = NoKept
     private var assembled: PlatformBuffer = buffers.allocate(0)
     private var tooLarge = 0
+
+    /** 1 once a streamed call's 2xx head arrived: its pieces go to [stream] and its caller was resumed. Lane only. */
+    private var streaming = 0
+
+    /** 1 when a streamed call left its content before the end (a throw, a cancel): the exchange is not pooled again. */
+    private var abandoned = 0
 
     private val cancelled: CompletionHandler = { abandon() }
 
@@ -255,6 +268,35 @@ public class Exchange internal constructor(
         return (result as HttpResult<T>).orThrow()
     }
 
+    /**
+     * Runs the call through the client's interceptors and, for a 2xx, hands its content to [each] piece by piece as it
+     * arrives, without a copy: a piece is valid only inside [each] and is released when [each] returns or throws, so a
+     * slow [each] is the backpressure (the connection holds no more than its bound; on HTTP/2 the stream's window).
+     * Answers `Ok` once the content was read whole; `Interrupted` (phase `ResponseBody`) when it was cut; `Undecodable`
+     * with what [each] threw, the connection then ended. Any other status is a failure with its body, as for [receive].
+     *
+     * [each] runs on the caller's dispatcher, or on [HttpSettings.dispatcher] when the caller is on a main thread. Once a
+     * piece may have reached [each], the call is no longer replay-safe: an interceptor does not send it again.
+     */
+    @Suppress("UNCHECKED_CAST")
+    public suspend fun receiveEach(each: FlowCollector<ReadBuffer>): HttpResult<Unit> {
+        handler = each
+        prepare(Bodies.Discard)
+        val result = if (bound === this) attempts() else bound.run()
+        recycle()
+        return result as HttpResult<Unit>
+    }
+
+    /** As [receiveEach], for a method declared to return `Unit`: [HttpException] with the failure. */
+    @Suppress("UNCHECKED_CAST")
+    public suspend fun receiveEachOrThrow(each: FlowCollector<ReadBuffer>) {
+        handler = each
+        prepare(Bodies.Discard)
+        val result = if (bound === this) attempts() else bound.run()
+        recycle()
+        (result as HttpResult<Unit>).orThrow()
+    }
+
     private fun prepare(decoder: BodyDecoder<*>) {
         this.decoder = decoder
         for (step in http.steps) step.apply(fields, this)
@@ -285,7 +327,17 @@ public class Exchange internal constructor(
             var got = pool.tryAcquire(this, tries != 0)
             if (got == Pool.WAIT) got = pool.acquire(this, tries != 0)
             if (got != Pool.GOT) return refused(got)
-            if (place()) suspendCancellableCoroutine(::submit)
+            if (place()) {
+                try {
+                    suspendCancellableCoroutine(::submit)
+                } catch (e: CancellationException) {
+                    // Cancelled as a streamed 2xx resumed it: no handler takes the pieces the lane goes on offering.
+                    if (streaming != 0) leaveStream()
+                    throw e
+                }
+            }
+            // A streamed 2xx resumes at its head: the lane still writes the attempt's state, so only the stream is read.
+            if (streaming != 0) return if (onMain()) withContext(settings.dispatcher) { streamed() } else streamed()
             if (retryFresh()) continue
             return if (onMain()) withContext(settings.dispatcher) { answer() } else answer()
         }
@@ -323,6 +375,8 @@ public class Exchange internal constructor(
         received = 0
         pieces = 0
         tooLarge = 0
+        streaming = 0
+        if (handler !== NoHandler) stream.reset()
         if (hasContent != 0) content.position(contentFrom)
         val placed =
             c.session.reserve(this, full = { false }, ended = { false }) { s ->
@@ -382,10 +436,20 @@ public class Exchange internal constructor(
         if (code < 200) return
         status = code
         keepAlive = keepAliveTimeout(response.fields)
+        if (handler === NoHandler || Status(code).statusClass != StatusClass.Successful) return
+        // A streamed 2xx: the caller takes the content from here, as it comes.
+        streaming = 1
+        val w = waiter
+        waiter = NoWaiter
+        w.resume(Unit)
     }
 
     private fun onPiece(content: Kept) {
         val n = content.bytes.remaining()
+        if (streaming != 0) {
+            received += n
+            return stream.offer(content)
+        }
         if (tooLarge != 0) return content.release()
         if (received + n > maxContent) {
             tooLarge = 1
@@ -424,6 +488,8 @@ public class Exchange internal constructor(
         // Free the place first, so the connection is lent only once it can take the next exchange.
         c.session.settle(seq, DONE).let { }
         pool.giveBack(c, l, reusable, keep)
+        // Last: once the stream ends, its caller may return and pool this exchange.
+        if (streaming != 0) stream.end(end)
     }
 
     // ── the request content, on the lane ──────────────────────────────────────────────────────────────────────────────
@@ -467,6 +533,37 @@ public class Exchange internal constructor(
         } finally {
             releaseContent()
         }
+    }
+
+    /**
+     * A streamed 2xx, on the caller: the content to [handler] until it ends. Reads only what the lane does not write
+     * any more ([seq], [conn], [lease], [idleNanos]) and the stream.
+     */
+    private suspend fun streamed(): CallResult<Any, HttpFailure> {
+        replay = ReplaySafety.Unsafe
+        val end =
+            try {
+                stream.receiveEach(handler)
+            } catch (e: CancellationException) {
+                leaveStream()
+                throw e
+            } catch (e: Throwable) {
+                leaveStream()
+                return CallResult.failed(HttpFailure.Rejected.Undecodable(e))
+            }
+        if (end is End.ByPeer.Finished<*>) return CallResult.ok(Unit)
+        if (pool.isClosed) return CallResult.failed(closedFailure)
+        val use = if (idleNanos == Pool.FRESH) ConnectionUse.Fresh else ConnectionUse.Reused(idleNanos.nanoseconds)
+        return CallResult.failed(HttpFailure.Unavailable.Interrupted(end, Phase.ResponseBody, use))
+    }
+
+    /** The caller left a streamed content (it threw, or was cancelled): what was held is released, the exchange ended. */
+    private fun leaveStream() {
+        stream.close()
+        if (stream.isEnded) return
+        // The lane may still hand this exchange pieces until the link ends: it is not pooled again.
+        abandoned = 1
+        abandon()
     }
 
     private fun contentView(): ReadBuffer =
@@ -529,10 +626,13 @@ public class Exchange internal constructor(
     }
 
     private fun recycle() {
+        // A left stream's lane may still call it: it keeps its state and is never pooled again.
+        if (abandoned != 0) return
         conn = Slot.Vacant
         waiter = NoWaiter
         content = ReadBuffer.EMPTY_BUFFER
         decoder = Bodies.Discard
+        handler = NoHandler
         claimed.store(0)
     }
 
@@ -568,6 +668,11 @@ private object NoWaiter : Continuation<Unit> {
     override val context: CoroutineContext get() = EmptyCoroutineContext
 
     override fun resumeWith(result: Result<Unit>) = Unit
+}
+
+/** No handler: a decoded call. */
+private object NoHandler : FlowCollector<ReadBuffer> {
+    override suspend fun emit(value: ReadBuffer) = Unit
 }
 
 /** No piece held. */
