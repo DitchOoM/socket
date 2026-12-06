@@ -75,9 +75,10 @@ class UdpConformanceTests {
             val b = bind()
             b.send(payload("one"), to = a.addr())
             b.send(payload("two"), to = a.addr())
-            // Two sends → two whole datagrams, never concatenated into "onetwo".
-            assertEquals("one", a.recv().text())
-            assertEquals("two", a.recv().text())
+            // Two sends → two whole datagrams, never "onetwo" or a fragment. Order is not part of the
+            // contract: UDP does not promise it, and WSL2 mirrored networking routes 127.0.0.1 through a
+            // multi-queue Hyper-V NIC that was measured delivering "two" first under load.
+            assertEquals(listOf("one", "two"), listOf(a.recv().text(), a.recv().text()).sorted())
         }
 
     @Test
@@ -234,9 +235,8 @@ class UdpConformanceTests {
                     OutboundDatagram(payload("3"), to = b.addr()),
                 ),
             )
-            assertEquals("1", b.recv().text())
-            assertEquals("2", b.recv().text())
-            assertEquals("3", b.recv().text())
+            // Every datagram of the batch arrives whole; arrival order is not part of the UDP contract.
+            assertEquals(listOf("1", "2", "3"), List(3) { b.recv().text() }.sorted())
         }
 
     @Test
@@ -247,7 +247,8 @@ class UdpConformanceTests {
             repeat(3) { b.send(payload("m$it"), to = a.addr()) }
             val batch = a.receiveBatch(3)
             assertEquals(3, batch.size)
-            assertEquals(listOf("m0", "m1", "m2"), batch.map { it.text() })
+            // receiveBatch hands back what arrived, in arrival order; UDP does not promise send order.
+            assertEquals(listOf("m0", "m1", "m2"), batch.map { it.text() }.sorted())
         }
 
     @Test
