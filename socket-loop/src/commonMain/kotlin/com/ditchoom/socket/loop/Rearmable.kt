@@ -130,7 +130,9 @@ class Rearmable internal constructor(
  */
 @Queue
 @InternalSocketLoopApi
-class Rearmables {
+class Rearmables(
+    private val lateness: LatenessCell = LatenessCell(),
+) {
     private val inbox = AtomicReference<PostLink>(PostLink.End)
 
     @LoopOnly
@@ -173,6 +175,7 @@ class Rearmables {
                 top.claim(seen) -> {
                     // Out of the heap before the action runs: an action that re-arms posts, and the next pass places it.
                     removeAt(0)
+                    lateness.fired(nowNanos, seen)
                     top.fire(seen)
                 }
             }

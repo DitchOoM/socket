@@ -75,8 +75,13 @@ abstract class DeadlineNode(
     }
 
     /** Fires the action if this call is the one that takes the node from armed to fired; false when it was disarmed first. */
-    internal fun fireIfArmed(): Boolean {
+    internal fun fireIfArmed(
+        lateness: LatenessCell,
+        nowNanos: Long,
+    ): Boolean {
         if (loadState() !== this || !swapState(this, NodeState.Fired)) return false
+        // Recorded before the action runs, so what it reads is this fire's lateness.
+        lateness.fired(nowNanos, dueNanos)
         runGuarded(::fire)
         return true
     }

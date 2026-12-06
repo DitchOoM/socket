@@ -157,6 +157,7 @@ internal class Loop(
     private fun passInside(now: Nanos): NextDue {
         counts.passed()
         handlers.begin()
+        port.beginPass(now)
         port.fireDue(now)
         for (i in 0 until ready.count) {
             when (val slot = slots[ready.tokenAt(i)]) {
@@ -192,6 +193,7 @@ internal class Loop(
             }
         }
         handlers.end()
+        port.endPass()
         val due = port.nextDue(now)
         // Datagrams the io holds are invisible to the poller: with any, the next pass is due now, whatever cut this one short.
         return if (backlog) NextDue.at(now.value) else due
