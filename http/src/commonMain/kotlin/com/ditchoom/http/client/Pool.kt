@@ -104,9 +104,26 @@ internal class Pool(
     val isClosed: Boolean get() = life.load() != OPEN
 
     /**
-     * Lends [into] a connection: [GOT] with [Exchange.conn], [Exchange.lease] and [Exchange.idleFor] set; [BUSY] past
-     * the wait; [CLOSED] once the pool closed. [fresh] skips idle connections (a retry after a reused one failed).
+     * Lends [into] a connection without waiting: [GOT] with [Exchange.conn], [Exchange.lease] and [Exchange.idleFor] set;
+     * [WAIT] when every permit is lent ([acquire] then waits); [CLOSED] once the pool closed. Not a suspend function, so
+     * a call that finds a permit allocates no frame for it. [fresh] skips idle connections (a retry after a reused one
+     * failed).
      */
+    fun tryAcquire(
+        into: Exchange,
+        fresh: Boolean,
+    ): Int {
+        while (true) {
+            if (isClosed) return CLOSED
+            if (!permits.tryAcquire()) return WAIT
+            when (val got = withPermit(into, fresh)) {
+                LOST_PERMIT -> continue
+                else -> return got
+            }
+        }
+    }
+
+    /** As [tryAcquire], waiting for a permit first come, first served: [BUSY] past [PoolLimits.wait]. */
     suspend fun acquire(
         into: Exchange,
         fresh: Boolean,
@@ -119,17 +136,24 @@ internal class Pool(
                     is WritePolicy.Bounded -> withTimeoutOrNull(w.deadline) { permits.acquire() } ?: return BUSY
                 }
             }
-            if (isClosed) {
-                permits.release()
-                return CLOSED
-            }
-            pause(AFTER_PERMIT)
-            // Holding a permit, a connection is idle or a slot is free: lent connections hold the other permits.
-            when (val got = lend(into, fresh)) {
+            when (val got = withPermit(into, fresh)) {
                 LOST_PERMIT -> continue
                 else -> return got
             }
         }
+    }
+
+    private fun withPermit(
+        into: Exchange,
+        fresh: Boolean,
+    ): Int {
+        if (isClosed) {
+            permits.release()
+            return CLOSED
+        }
+        pause(AFTER_PERMIT)
+        // Holding a permit, a connection is idle or a slot is free: lent connections hold the other permits.
+        return lend(into, fresh)
     }
 
     /** With a permit held: an idle connection, else a dial into a free slot. [LOST_PERMIT] when it must be taken again. */
@@ -304,7 +328,8 @@ internal class Pool(
         const val GOT = 0
         const val BUSY = 1
         const val CLOSED = 2
-        private const val LOST_PERMIT = 3
+        const val WAIT = 3
+        private const val LOST_PERMIT = 4
 
         const val NO_KEEP_ALIVE = -1L
         const val FRESH = -1L

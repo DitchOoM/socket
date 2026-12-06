@@ -92,6 +92,9 @@ public class Exchange internal constructor(
     internal var conn: Conn? = null
     internal var lease = 0L
     private var idleNanos = Pool.FRESH
+
+    /** 0 on a call's first try, 1 on its one retry on a fresh connection: a field, not a frame's local. */
+    private var tries = 0
     private var seq = Seq(0)
     private var waiter: CancellableContinuation<Unit>? = null
     private var offered = OFFER_NONE
@@ -228,12 +231,33 @@ public class Exchange internal constructor(
      */
     @Suppress("UNCHECKED_CAST")
     public suspend fun <T> receive(decoder: BodyDecoder<T>): HttpResult<T> {
+        prepare(decoder)
+        // With no interceptor the attempts run in this frame: no frame of `run`'s own.
+        val result = if (bound === this) attempts() else bound.run()
+        recycle()
+        return result as HttpResult<T>
+    }
+
+    /**
+     * As [receive], for a method declared to return `T`: the value, or [HttpException] with the failure. A generated
+     * method ends in it as a tail call, so the method has no frame of its own.
+     */
+    @Suppress("UNCHECKED_CAST")
+    public suspend fun <T> receiveOrThrow(decoder: BodyDecoder<T>): T {
+        prepare(decoder)
+        val result = if (bound === this) attempts() else bound.run()
+        recycle()
+        return (result as HttpResult<T>).orThrow()
+    }
+
+    private fun prepare(decoder: BodyDecoder<*>) {
         this.decoder = decoder
         for (step in http.steps) step.apply(fields, this)
-        head = RequestHead(route.method, RequestTarget(if (target.isEmpty()) "/" else target.toString()), HttpVersion.Http11, fields)
-        val result = bound.run() as HttpResult<T>
-        recycle()
-        return result
+        // The previous call's head again when it asked for the same: a client polling one resource builds no head.
+        val last = head
+        val text: CharSequence = if (target.isEmpty()) "/" else target
+        if (last.fields === fields && last.method == route.method && last.target.text.contentEquals(text)) return
+        head = RequestHead(route.method, RequestTarget(text.toString()), HttpVersion.Http11, fields)
     }
 
     // ── Attempt ──────────────────────────────────────────────────────────────────────────────────────────────────
@@ -241,21 +265,36 @@ public class Exchange internal constructor(
     override fun failure(kind: FailureKind): HttpFailure = HttpFailure.Unavailable.Declined(kind)
 
     /** One try through the interceptors: once more on a fresh connection when a reused one failed in a way that allows it. */
-    override suspend fun run(): CallResult<Any?, HttpFailure> {
-        var fresh = false
+    override suspend fun run(): CallResult<Any?, HttpFailure> = attempts()
+
+    /**
+     * The attempts, inlined into the one frame that runs them ([receive]'s, or [run]'s under interceptors): taking a
+     * connection and answering suspend only when they must wait (a permit, a decode moved off a main thread), so a call
+     * on an idle pooled connection suspends once, for its response.
+     */
+    @Suppress("NOTHING_TO_INLINE")
+    private suspend inline fun attempts(): CallResult<Any?, HttpFailure> {
+        // Only `this` is live across the suspension for the response, so the frame holding it stays small.
+        tries = 0
         while (true) {
-            when (pool.acquire(this, fresh)) {
-                Pool.BUSY -> return CallResult.failed(HttpFailure.Unavailable.Busy)
-                Pool.CLOSED -> return CallResult.failed(closedFailure)
-            }
-            exchangeOnce()
-            if (!fresh && idleNanos != Pool.FRESH && staleRetryAllowed()) {
-                releaseContent()
-                fresh = true
-                continue
-            }
-            return answer()
+            var got = pool.tryAcquire(this, tries != 0)
+            if (got == Pool.WAIT) got = pool.acquire(this, tries != 0)
+            if (got != Pool.GOT) return refused(got)
+            if (place()) suspendCancellableCoroutine(::submit)
+            if (retryFresh()) continue
+            return if (onMain()) withContext(settings.dispatcher) { answer() } else answer()
         }
+    }
+
+    private fun refused(got: Int): CallResult<Any?, HttpFailure> =
+        CallResult.failed(if (got == Pool.BUSY) HttpFailure.Unavailable.Busy else closedFailure)
+
+    /** Whether to try once more, on a fresh connection: the first try's reused connection failed in a way that allows it. */
+    private fun retryFresh(): Boolean {
+        if (tries != 0 || idleNanos == Pool.FRESH || !staleRetryAllowed()) return false
+        releaseContent()
+        tries = 1
+        return true
     }
 
     /**
@@ -267,8 +306,9 @@ public class Exchange internal constructor(
         return outcome == O_ENDED && status == 0 && received == 0L && replay == ReplaySafety.Safe
     }
 
-    private suspend fun exchangeOnce() {
-        val c = conn ?: return
+    /** Resets the attempt and reserves the lent connection's one place: false, the attempt not processed, when it could not. */
+    private fun place(): Boolean {
+        val c = conn ?: return false
         outcome = O_NONE
         sent = 0
         offered = OFFER_NONE
@@ -283,16 +323,22 @@ public class Exchange internal constructor(
                 seq = s
                 true
             }
-        if (!placed) {
-            outcome = O_NOT_PROCESSED
-            pool.retire(c, lease).let { }
-            return
-        }
-        suspendCancellableCoroutine { cont ->
-            waiter = cont
-            cont.invokeOnCancellation(cancelled)
-            c.session.submit(seq).let { }
-        }
+        if (placed) return true
+        outcome = O_NOT_PROCESSED
+        pool.retire(c, lease).let { }
+        return false
+    }
+
+    /** Waits for the place [place] reserved: on the lane, [settled] or [ended] resumes [cont]. */
+    private fun submit(cont: CancellableContinuation<Unit>) {
+        waiter = cont
+        cont.invokeOnCancellation(cancelled)
+        val c = conn
+        if (c != null) return c.session.submit(seq).let { }
+        // Unreachable ([place] reserved on the lent connection; only [recycle], after the call, clears it): answered as
+        // not processed rather than left waiting.
+        outcome = O_NOT_PROCESSED
+        cont.resume(Unit)
     }
 
     // ── Op: on the lane ──────────────────────────────────────────────────────────────────────────────────────────
@@ -384,7 +430,7 @@ public class Exchange internal constructor(
 
     // ── the caller, after the attempt ─────────────────────────────────────────────────────────────────────────────
 
-    private suspend fun answer(): CallResult<Any?, HttpFailure> {
+    private fun answer(): CallResult<Any?, HttpFailure> {
         try {
             when (outcome) {
                 O_NOT_PROCESSED -> return CallResult.failed(if (pool.isClosed) closedFailure else HttpFailure.Unavailable.NotProcessed)
@@ -404,7 +450,7 @@ public class Exchange internal constructor(
             val d = decoder
             val view = contentView()
             return try {
-                CallResult.ok(offMain { d.decode(view) })
+                CallResult.ok(d.decode(view))
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Throwable) {
@@ -476,7 +522,6 @@ public class Exchange internal constructor(
     private fun recycle() {
         conn = null
         waiter = null
-        head = NoHead
         content = ReadBuffer.EMPTY_BUFFER
         decoder = Bodies.Discard
         claimed.store(0)
@@ -487,11 +532,10 @@ public class Exchange internal constructor(
     override fun toString(): String = "Exchange(${route.method} $target, outcome=$outcome, status=$status)"
 
     private suspend inline fun <R> offMain(crossinline block: () -> R): R =
-        if (currentCoroutineContext()[ContinuationInterceptor] is MainCoroutineDispatcher) {
-            withContext(settings.dispatcher) { block() }
-        } else {
-            block()
-        }
+        if (onMain()) withContext(settings.dispatcher) { block() } else block()
+
+    @Suppress("NOTHING_TO_INLINE")
+    private suspend inline fun onMain(): Boolean = currentCoroutineContext()[ContinuationInterceptor] is MainCoroutineDispatcher
 
     private companion object {
         const val O_NONE = 0
