@@ -1,5 +1,7 @@
 package com.ditchoom.http.json
 
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.managed
 import com.ditchoom.http.HttpFailure
 import com.ditchoom.http.client.Authority
 import com.ditchoom.http.client.Bodies
@@ -49,6 +51,7 @@ class GeneratedClientTest {
         Http(
             ClientSocket.transport(server.address.port, "127.0.0.1", TransportConfig()),
             Authority("127.0.0.1:${server.address.port}"),
+            BufferFactory.managed(),
         )
     private val api = ItemApi(http, Json)
 
@@ -125,7 +128,7 @@ class GeneratedClientTest {
             assertIs<CallResult.Failed<HttpFailure>>(result)
             val refused = assertIs<HttpFailure.Rejected.Refused>(result.failure)
             assertEquals(404, refused.status.code)
-            assertEquals("""{"error":"no item"}""", refused.body(Bodies.Text))
+            assertEquals("""{"error":"no item"}""", refused.body(Bodies.Text, http.buffers))
             val thrown = runCatching { api.item(9) }.exceptionOrNull()
             val e = assertIs<HttpException>(thrown)
             assertIs<HttpFailure.Rejected.Refused>(e.reason)

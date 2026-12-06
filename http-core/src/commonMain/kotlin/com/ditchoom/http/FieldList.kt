@@ -47,9 +47,7 @@ public class FieldList(
         name: FieldName,
         value: CharSequence,
     ) {
-        checkName(name)
-        val bad = invalidValueAt(value.length) { if (value[it].code < 0x80) value[it].code else -1 }
-        if (bad >= 0) throw InvalidSyntax(SyntaxKind.FieldValue, bad)
+        checkField(name, value)
         val start = reserve(value.length)
         for (c in value) arena.writeByte(c.code.toByte())
         append(name, start)
@@ -94,23 +92,6 @@ public class FieldList(
 
     override fun toString(): String = "FieldList(size=$size)"
 
-    private fun checkName(name: FieldName) {
-        if (!Syntax.isToken(name.text)) throw InvalidSyntax(SyntaxKind.FieldName, firstNonToken(name.text))
-    }
-
-    // The first offset that breaks the field-value grammar, or -1. [octet] answers -1 for a char that is not an octet.
-    private inline fun invalidValueAt(
-        length: Int,
-        octet: (Int) -> Int,
-    ): Int {
-        for (i in 0 until length) {
-            val o = octet(i)
-            if (o < 0 || !Syntax.isFieldValueOctet(o)) return i
-            if ((i == 0 || i == length - 1) && (o == Syntax.SP || o == Syntax.HTAB)) return i
-        }
-        return -1
-    }
-
     private fun reserve(length: Int): Int {
         val used = arena.position()
         if (arena.limit() - used < length) {
@@ -136,4 +117,36 @@ public class FieldList(
         ends[index] = arena.position()
         names.add(name.text)
     }
+}
+
+/**
+ * What [FieldList.add] checks of [name] and the text [value], with nothing stored.
+ *
+ * @throws InvalidSyntax when [name] is not a token or [value] is not a field value.
+ */
+@InternalHttpApi
+public fun checkField(
+    name: FieldName,
+    value: CharSequence,
+) {
+    checkName(name)
+    val bad = invalidValueAt(value.length) { if (value[it].code < 0x80) value[it].code else -1 }
+    if (bad >= 0) throw InvalidSyntax(SyntaxKind.FieldValue, bad)
+}
+
+private fun checkName(name: FieldName) {
+    if (!Syntax.isToken(name.text)) throw InvalidSyntax(SyntaxKind.FieldName, firstNonToken(name.text))
+}
+
+// The first offset that breaks the field-value grammar, or -1. [octet] answers -1 for a char that is not an octet.
+private inline fun invalidValueAt(
+    length: Int,
+    octet: (Int) -> Int,
+): Int {
+    for (i in 0 until length) {
+        val o = octet(i)
+        if (o < 0 || !Syntax.isFieldValueOctet(o)) return i
+        if ((i == 0 || i == length - 1) && (o == Syntax.SP || o == Syntax.HTAB)) return i
+    }
+    return -1
 }

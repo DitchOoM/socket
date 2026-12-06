@@ -92,9 +92,31 @@ public class PoolLimits private constructor(
     }
 }
 
-/** Which setting of a [PoolLimits] was refused. Spec-closed for this release. */
+/** Which setting of a [PoolLimits] was refused. An open set: a later release may add one. */
 @ExperimentalHttpApi
-public enum class PoolSetting { MaxConnections, IdleFor, Lifetime }
+@JvmInline
+public value class PoolSetting private constructor(
+    public val id: Int,
+) {
+    override fun toString(): String =
+        when (this) {
+            MaxConnections -> "PoolSetting.MaxConnections"
+            IdleFor -> "PoolSetting.IdleFor"
+            Lifetime -> "PoolSetting.Lifetime"
+            else -> "PoolSetting($id)"
+        }
+
+    public companion object {
+        /** [PoolLimits.withMaxConnections]. */
+        public val MaxConnections: PoolSetting = PoolSetting(0)
+
+        /** [PoolLimits.withIdleFor]. */
+        public val IdleFor: PoolSetting = PoolSetting(1)
+
+        /** [Lifetime.Bounded]. */
+        public val Lifetime: PoolSetting = PoolSetting(2)
+    }
+}
 
 /** A `with…` of [PoolLimits] or a [Lifetime] was given a value outside the range of [setting]. */
 @ExperimentalHttpApi

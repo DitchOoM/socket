@@ -84,6 +84,10 @@ public final class com/ditchoom/http/FieldList : com/ditchoom/sansio/Fields, com
 	public final fun valueStart (I)I
 }
 
+public final class com/ditchoom/http/FieldListKt {
+	public static final fun checkField-kN7b4hw (Ljava/lang/String;Ljava/lang/CharSequence;)V
+}
+
 public final class com/ditchoom/http/FieldLookupKt {
 	public static final fun count-fCoOSw4 (Lcom/ditchoom/sansio/Fields;Ljava/lang/String;)I
 	public static final fun first-wScSbGM (Lcom/ditchoom/sansio/Fields;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;)Ljava/lang/Object;

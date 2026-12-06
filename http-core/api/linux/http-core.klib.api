@@ -934,6 +934,7 @@ final const val com.ditchoom.http/PORT_REQUIRED // com.ditchoom.http/PORT_REQUIR
 final fun (com.ditchoom.sansio/Fields).com.ditchoom.http/count(com.ditchoom.sansio/FieldName): kotlin/Int // com.ditchoom.http/count|count@com.ditchoom.sansio.Fields(com.ditchoom.sansio.FieldName){}[0]
 final fun (com.ditchoom.sansio/Fields).com.ditchoom.http/nameIs(kotlin/Int, com.ditchoom.sansio/FieldName): kotlin/Boolean // com.ditchoom.http/nameIs|nameIs@com.ditchoom.sansio.Fields(kotlin.Int;com.ditchoom.sansio.FieldName){}[0]
 final fun (com.ditchoom.sansio/Fields).com.ditchoom.http/valueText(kotlin/Int): kotlin/String // com.ditchoom.http/valueText|valueText@com.ditchoom.sansio.Fields(kotlin.Int){}[0]
+final fun com.ditchoom.http/checkField(com.ditchoom.sansio/FieldName, kotlin/CharSequence) // com.ditchoom.http/checkField|checkField(com.ditchoom.sansio.FieldName;kotlin.CharSequence){}[0]
 final fun com.ditchoom.http/isAlpha(kotlin/Int): kotlin/Boolean // com.ditchoom.http/isAlpha|isAlpha(kotlin.Int){}[0]
 final fun com.ditchoom.http/isHex(kotlin/Int): kotlin/Boolean // com.ditchoom.http/isHex|isHex(kotlin.Int){}[0]
 final fun com.ditchoom.http/isListSpace(kotlin/Int): kotlin/Boolean // com.ditchoom.http/isListSpace|isListSpace(kotlin.Int){}[0]

@@ -2,7 +2,6 @@ package com.ditchoom.http.client
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.utf8Size
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.HttpFailure
@@ -12,12 +11,16 @@ import com.ditchoom.http.HttpFailure
  * run on the caller's dispatcher, or off it when that is a main thread.
  */
 @ExperimentalHttpApi
-public fun interface BodyDecoder<out T> {
+public fun interface BodyDecoder<out T : Any> {
     /**
      * [content], position to limit, is the whole content, borrowed for this call only: answer a value that does not
-     * refer to it. A throw is the call's `HttpFailure.Rejected.Undecodable`.
+     * refer to it, in buffers from [buffers] (the client's) when it needs any. A throw is the call's
+     * `HttpFailure.Rejected.Undecodable`.
      */
-    public fun decode(content: ReadBuffer): T
+    public fun decode(
+        content: ReadBuffer,
+        buffers: BufferFactory,
+    ): T
 }
 
 /** Writes a [T] as a request's content, typed by [contentType]. */
@@ -26,8 +29,14 @@ public interface BodyEncoder<in T> {
     /** The Content-Type field value this encoder writes. */
     public val contentType: String
 
-    /** [value] as bytes, position to limit, that the call owns until it ends (and sends again on a retry). */
-    public fun encode(value: T): ReadBuffer
+    /**
+     * [value] as bytes, position to limit, that the call owns until it ends (and sends again on a retry), in a buffer
+     * from [buffers] (the client's) when it needs one.
+     */
+    public fun encode(
+        value: T,
+        buffers: BufferFactory,
+    ): ReadBuffer
 }
 
 /** The codecs every API has without a library: raw bytes, UTF-8 text, nothing. */
@@ -35,18 +44,18 @@ public interface BodyEncoder<in T> {
 public object Bodies {
     /** The content as bytes the caller owns: one copy out of the connection's memory. */
     public val Bytes: BodyDecoder<ReadBuffer> =
-        BodyDecoder { content ->
-            val owned = BufferFactory.managed().allocate(content.remaining())
+        BodyDecoder { content, buffers ->
+            val owned = buffers.allocate(content.remaining())
             owned.write(content)
             owned.resetForRead()
             owned
         }
 
     /** The content as UTF-8 text. */
-    public val Text: BodyDecoder<String> = BodyDecoder { content -> content.readString(content.remaining()) }
+    public val Text: BodyDecoder<String> = BodyDecoder { content, _ -> content.readString(content.remaining()) }
 
     /** The content read and dropped: a method returning `Unit`. */
-    public val Discard: BodyDecoder<Unit> = BodyDecoder { }
+    public val Discard: BodyDecoder<Unit> = BodyDecoder { _, _ -> }
 
     /** Bytes sent as they are, typed [contentType]. */
     public fun bytes(contentType: String): BodyEncoder<ReadBuffer> = BytesEncoder(contentType)
@@ -63,7 +72,10 @@ public object Bodies {
     private class BytesEncoder(
         override val contentType: String,
     ) : BodyEncoder<ReadBuffer> {
-        override fun encode(value: ReadBuffer): ReadBuffer = value.slice()
+        override fun encode(
+            value: ReadBuffer,
+            buffers: BufferFactory,
+        ): ReadBuffer = value.slice()
 
         override fun toString(): String = "Bodies.bytes($contentType)"
     }
@@ -71,8 +83,11 @@ public object Bodies {
     private class TextEncoder(
         override val contentType: String,
     ) : BodyEncoder<String> {
-        override fun encode(value: String): ReadBuffer {
-            val out = BufferFactory.managed().allocate(value.utf8Size())
+        override fun encode(
+            value: String,
+            buffers: BufferFactory,
+        ): ReadBuffer {
+            val out = buffers.allocate(value.utf8Size())
             out.writeString(value)
             out.resetForRead()
             return out
@@ -83,8 +98,11 @@ public object Bodies {
 }
 
 /**
- * Decodes this failure's body with [decoder]: an API's own error type, read only when the caller asks. [content] is
- * not consumed, so it can be read again.
+ * Decodes this failure's body with [decoder], in buffers from [buffers] when it needs any: an API's own error type, read
+ * only when the caller asks. [content] is not consumed, so it can be read again.
  */
 @ExperimentalHttpApi
-public fun <E> HttpFailure.Answered.body(decoder: BodyDecoder<E>): E = decoder.decode(content.slice())
+public fun <E : Any> HttpFailure.Answered.body(
+    decoder: BodyDecoder<E>,
+    buffers: BufferFactory,
+): E = decoder.decode(content.slice(), buffers)

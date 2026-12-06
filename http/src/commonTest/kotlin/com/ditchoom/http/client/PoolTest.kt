@@ -347,7 +347,7 @@ class PoolTest {
             link.feed("HTTP/1.1 404 Not Found\r\ncontent-length: 7\r\n\r\nmissing")
             val refused = assertIs<HttpFailure.Rejected.Refused>(a.await().failure())
             assertEquals(404, refused.status.code)
-            assertEquals("missing", refused.body(Bodies.Text))
+            assertEquals("missing", refused.body(Bodies.Text, o.http.buffers))
             val b = async { o.get("/b") }
             runCurrent()
             link.requestLine()

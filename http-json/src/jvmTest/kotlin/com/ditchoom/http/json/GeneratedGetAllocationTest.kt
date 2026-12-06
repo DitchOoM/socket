@@ -1,6 +1,8 @@
 package com.ditchoom.http.json
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.http.Method
 import com.ditchoom.http.client.Authority
@@ -35,7 +37,8 @@ import kotlin.test.assertTrue
 class GeneratedGetAllocationTest {
     private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
     private val net = VirtualTransport(VirtualClock())
-    private val http = Http(net, Authority("api.example.test"), HttpSettings.Default.withDispatcher(Dispatchers.Unconfined))
+    private val http =
+        Http(net, Authority("api.example.test"), BufferFactory.managed(), HttpSettings.Default.withDispatcher(Dispatchers.Unconfined))
     private val api = ItemApi(http, Json)
     private lateinit var link: MachineHarness
 
@@ -66,7 +69,7 @@ class GeneratedGetAllocationTest {
     private val content = wire("{\"id\":7,\"name\":\"seven\"}")
     private val decodeOnly: suspend () -> Any? = {
         content.position(0)
-        decoder.decode(content)
+        decoder.decode(content, BufferFactory.managed())
     }
 
     private fun wire(text: String): ReadBuffer = text.toReadBuffer()

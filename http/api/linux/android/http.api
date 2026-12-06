@@ -24,15 +24,15 @@ public final class com/ditchoom/http/client/Bodies {
 }
 
 public final class com/ditchoom/http/client/BodiesKt {
-	public static final fun body (Lcom/ditchoom/http/HttpFailure$Answered;Lcom/ditchoom/http/client/BodyDecoder;)Ljava/lang/Object;
+	public static final fun body (Lcom/ditchoom/http/HttpFailure$Answered;Lcom/ditchoom/http/client/BodyDecoder;Lcom/ditchoom/buffer/BufferFactory;)Ljava/lang/Object;
 }
 
 public abstract interface class com/ditchoom/http/client/BodyDecoder {
-	public abstract fun decode (Lcom/ditchoom/buffer/ReadBuffer;)Ljava/lang/Object;
+	public abstract fun decode (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/BufferFactory;)Ljava/lang/Object;
 }
 
 public abstract interface class com/ditchoom/http/client/BodyEncoder {
-	public abstract fun encode (Ljava/lang/Object;)Lcom/ditchoom/buffer/ReadBuffer;
+	public abstract fun encode (Ljava/lang/Object;Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/buffer/ReadBuffer;
 	public abstract fun getContentType ()Ljava/lang/String;
 }
 
@@ -76,6 +76,7 @@ public final class com/ditchoom/http/client/Http {
 	public final fun around (Lcom/ditchoom/sansio/call/Around;)Lcom/ditchoom/http/client/Http;
 	public final fun begin (Lcom/ditchoom/http/client/Route;)Lcom/ditchoom/http/client/Exchange;
 	public final fun close ()V
+	public final fun getBuffers ()Lcom/ditchoom/buffer/BufferFactory;
 	public final fun getClock ()Lcom/ditchoom/sansio/Clock;
 	public final fun step (Lcom/ditchoom/sansio/call/Step;)Lcom/ditchoom/http/client/Http;
 	public fun toString ()Ljava/lang/String;
@@ -93,8 +94,8 @@ public final class com/ditchoom/http/client/HttpException : com/ditchoom/sansio/
 }
 
 public final class com/ditchoom/http/client/HttpKt {
-	public static final fun Http-vCdjZS8 (Lcom/ditchoom/sansio/Transport;Ljava/lang/String;Lcom/ditchoom/http/client/HttpSettings;)Lcom/ditchoom/http/client/Http;
-	public static synthetic fun Http-vCdjZS8$default (Lcom/ditchoom/sansio/Transport;Ljava/lang/String;Lcom/ditchoom/http/client/HttpSettings;ILjava/lang/Object;)Lcom/ditchoom/http/client/Http;
+	public static final fun Http-iUqeO3o (Lcom/ditchoom/sansio/Transport;Ljava/lang/String;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/http/client/HttpSettings;)Lcom/ditchoom/http/client/Http;
+	public static synthetic fun Http-iUqeO3o$default (Lcom/ditchoom/sansio/Transport;Ljava/lang/String;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/http/client/HttpSettings;ILjava/lang/Object;)Lcom/ditchoom/http/client/Http;
 }
 
 public final class com/ditchoom/http/client/HttpSettings {
@@ -129,8 +130,8 @@ public final class com/ditchoom/http/client/Lifetime$Unbounded : com/ditchoom/ht
 }
 
 public final class com/ditchoom/http/client/PoolLimitOutOfRange : java/lang/IllegalArgumentException {
-	public fun <init> (Lcom/ditchoom/http/client/PoolSetting;)V
-	public final fun getSetting ()Lcom/ditchoom/http/client/PoolSetting;
+	public synthetic fun <init> (ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getSetting-tRhMZ2k ()I
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -151,13 +152,24 @@ public final class com/ditchoom/http/client/PoolLimits$Companion {
 	public final fun getDefault ()Lcom/ditchoom/http/client/PoolLimits;
 }
 
-public final class com/ditchoom/http/client/PoolSetting : java/lang/Enum {
-	public static final field IdleFor Lcom/ditchoom/http/client/PoolSetting;
-	public static final field Lifetime Lcom/ditchoom/http/client/PoolSetting;
-	public static final field MaxConnections Lcom/ditchoom/http/client/PoolSetting;
-	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/http/client/PoolSetting;
-	public static fun values ()[Lcom/ditchoom/http/client/PoolSetting;
+public final class com/ditchoom/http/client/PoolSetting {
+	public static final field Companion Lcom/ditchoom/http/client/PoolSetting$Companion;
+	public static final synthetic fun box-impl (I)Lcom/ditchoom/http/client/PoolSetting;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (ILjava/lang/Object;)Z
+	public static final fun equals-impl0 (II)Z
+	public final fun getId ()I
+	public fun hashCode ()I
+	public static fun hashCode-impl (I)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (I)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()I
+}
+
+public final class com/ditchoom/http/client/PoolSetting$Companion {
+	public final fun getIdleFor-tRhMZ2k ()I
+	public final fun getLifetime-tRhMZ2k ()I
+	public final fun getMaxConnections-tRhMZ2k ()I
 }
 
 public final class com/ditchoom/http/client/ResultsKt {

@@ -4,7 +4,6 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.kotlinxio.asRawSource
 import com.ditchoom.buffer.kotlinxio.copyToPlatformBuffer
-import com.ditchoom.buffer.managed
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.client.BodyDecoder
 import com.ditchoom.http.client.BodyEncoder
@@ -29,10 +28,10 @@ public object JsonBody {
     public const val CONTENT_TYPE: String = "application/json"
 
     /** Decodes a [T] with [json] and [deserializer]. */
-    public fun <T> decoder(
+    public fun <T : Any> decoder(
         json: Json,
         deserializer: DeserializationStrategy<T>,
-    ): BodyDecoder<T> = BodyDecoder { content -> json.decodeFromSource(deserializer, content.asRawSource().buffered()) }
+    ): BodyDecoder<T> = BodyDecoder { content, _ -> json.decodeFromSource(deserializer, content.asRawSource().buffered()) }
 
     /** Encodes a [T] with [json] and [serializer], as `application/json`. */
     public fun <T> encoder(
@@ -46,10 +45,13 @@ public object JsonBody {
     ) : BodyEncoder<T> {
         override val contentType: String get() = CONTENT_TYPE
 
-        override fun encode(value: T): ReadBuffer {
+        override fun encode(
+            value: T,
+            buffers: BufferFactory,
+        ): ReadBuffer {
             val sink = Buffer()
             json.encodeToSink(serializer, value, sink)
-            return sink.copyToPlatformBuffer(BufferFactory.managed())
+            return sink.copyToPlatformBuffer(buffers)
         }
 
         override fun toString(): String = "JsonBody.encoder(${serializer.descriptor.serialName})"
