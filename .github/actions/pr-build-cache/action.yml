@@ -14,8 +14,12 @@ description: >-
   Exactly ONE job per OS calls `save` (the caller decides), and only when the exact key missed: entries are
   immutable per key, @actions/cache tars the directory before it learns the key is taken, and two jobs
   saving one key race. Only build-cache-1 is saved (not modules-2: the base restore already provides it),
-  with lock and GC files removed. A no-op outside `pull_request` events (push/dispatch runs keep using the
-  main-scoped warm entries; merged.yaml's pull_request_target token cannot write caches at all).
+  with lock and GC files removed. Also on for an integrate/* branch's own push and dispatch runs, keyed on
+  the branch and the commit: those are cut far from main (alpha05: hundreds of commits), so main's entries
+  never match and every dispatch run compiled Kotlin/Native cold (run 47650379094: 435 of 435 tasks executed,
+  25 min on the iOS shard). The commit is in that key because an integrate branch moves by merges, mostly
+  source edits, so a key on the build scripts alone would freeze the cache at the first run's sources. A
+  no-op on every other ref (main keeps its nightly entries; ci/** pushes save nothing, see #1060).
 inputs:
   mode:
     description: "restore | save"
@@ -52,22 +56,48 @@ runs:
         echo "::error::pr-build-cache mode must be restore or save; got '${{ inputs.mode }}'"
         exit 1
 
-    # Key = lane + PR + a hash of everything that defines how tasks are wired (version catalog, build
+    # Which runs take part, and the key they use. `prefix` is restored by recency, so a branch run picks up
+    # the newest entry of its lane; the superseded ones are deleted after a save (below).
+    - name: Scope the build cache to this pull request or integrate branch
+      id: scope
+      shell: bash
+      env:
+        EVENT: ${{ github.event_name }}
+        PR: ${{ github.event.pull_request.number }}
+        BUILD_HASH: ${{ hashFiles('gradle/libs.versions.toml', 'gradle.properties', '**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties') }}
+        LANE: gradle-bc-${{ inputs.os }}-${{ inputs.lane }}
+      run: |
+        set -euo pipefail
+        if [ "$EVENT" = "pull_request" ]; then
+          prefix="${LANE}-pr${PR}-"
+          { echo "enabled=true"; echo "prefix=${prefix}"; echo "key=${prefix}${BUILD_HASH}"; echo "ref=refs/pull/${PR}/merge"; } >>"$GITHUB_OUTPUT"
+          exit 0
+        fi
+        case "$GITHUB_REF" in
+          refs/heads/integrate/*)
+            prefix="${LANE}-${GITHUB_REF_NAME}-"
+            { echo "enabled=true"; echo "prefix=${prefix}"; echo "key=${prefix}${BUILD_HASH}-${GITHUB_SHA}"; echo "ref=${GITHUB_REF}"; } >>"$GITHUB_OUTPUT" ;;
+          *)
+            echo "enabled=false" >>"$GITHUB_OUTPUT"
+            echo "build cache: off for ${EVENT} on ${GITHUB_REF} (pull requests and integrate/* branches only)" ;;
+        esac
+
+    # Key = lane + PR (or branch + commit) + a hash of everything that defines how tasks are wired (version catalog, build
     # scripts, wrapper, gradle.properties). A push that only edits sources hits the exact key (no
     # save; Gradle recompiles just the changed modules on top of the restored klibs). A build-definition
     # edit misses, restores the PR's previous entry through the prefix, and saves a fresh one.
     - name: Restore the PR's Gradle build cache
       id: restore
-      if: inputs.mode == 'restore' && github.event_name == 'pull_request'
+      if: inputs.mode == 'restore' && steps.scope.outputs.enabled == 'true'
       uses: actions/cache/restore@v6
       with:
         path: ~/.gradle/caches/build-cache-1
-        key: gradle-bc-${{ inputs.os }}-${{ inputs.lane }}-pr${{ github.event.pull_request.number }}-${{ hashFiles('gradle/libs.versions.toml', 'gradle.properties', '**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties') }}
+        key: ${{ steps.scope.outputs.key }}
         restore-keys: |
-          gradle-bc-${{ inputs.os }}-${{ inputs.lane }}-pr${{ github.event.pull_request.number }}-
+          ${{ steps.scope.outputs.prefix }}
 
     - name: Report what was restored
-      if: inputs.mode == 'restore' && github.event_name == 'pull_request'
+      if: inputs.mode == 'restore' && steps.scope.outputs.enabled == 'true'
       shell: bash
       run: |
         echo "PR build cache: matched='${{ steps.restore.outputs.cache-matched-key }}' exact=${{ steps.restore.outputs.cache-hit }}"
@@ -75,7 +105,7 @@ runs:
 
     - name: Prune lock and GC files from the build cache
       id: prune
-      if: ${{ !cancelled() && inputs.mode == 'save' && github.event_name == 'pull_request' && inputs.restored-exact != 'true' }}
+      if: ${{ !cancelled() && inputs.mode == 'save' && steps.scope.outputs.enabled == 'true' && inputs.restored-exact != 'true' }}
       shell: bash
       run: |
         bc="$HOME/.gradle/caches/build-cache-1"
@@ -93,24 +123,24 @@ runs:
     # never redden the job.
     - name: Save the PR's Gradle build cache
       id: save
-      if: ${{ !cancelled() && inputs.mode == 'save' && github.event_name == 'pull_request' && inputs.restored-exact != 'true' && steps.prune.outputs.mb != '0' && steps.prune.outputs.mb != '' && fromJSON(steps.prune.outputs.mb) <= fromJSON(inputs.max-save-mb) }}
+      if: ${{ !cancelled() && inputs.mode == 'save' && steps.scope.outputs.enabled == 'true' && !startsWith(github.ref, 'refs/heads/ci/') && inputs.restored-exact != 'true' && steps.prune.outputs.mb != '0' && steps.prune.outputs.mb != '' && fromJSON(steps.prune.outputs.mb) <= fromJSON(inputs.max-save-mb) }}
       continue-on-error: true
       uses: actions/cache/save@v6
       with:
         path: ~/.gradle/caches/build-cache-1
-        key: gradle-bc-${{ inputs.os }}-${{ inputs.lane }}-pr${{ github.event.pull_request.number }}-${{ hashFiles('gradle/libs.versions.toml', 'gradle.properties', '**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties') }}
+        key: ${{ steps.scope.outputs.key }}
 
-    # The previous entry of this lane on this PR is superseded by the one just saved (same lane, older
+    # The previous entry of this lane on this PR (or integrate branch) is superseded by the one just saved (same lane, older
     # build-script hash); keep the repo under its cap. Needs `actions: write`; a read-only token (fork PR)
     # only warns. purge-pr-caches.yaml deletes whatever is left when the PR closes.
-    - name: Delete this PR's superseded entries of this lane
+    - name: Delete this PR's or branch's superseded entries of this lane
       if: ${{ !cancelled() && steps.save.outcome == 'success' }}
       shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
-        KEEP_KEY: gradle-bc-${{ inputs.os }}-${{ inputs.lane }}-pr${{ github.event.pull_request.number }}-${{ hashFiles('gradle/libs.versions.toml', 'gradle.properties', '**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties') }}
-        PREFIX: gradle-bc-${{ inputs.os }}-${{ inputs.lane }}-pr${{ github.event.pull_request.number }}-
-        REF: refs/pull/${{ github.event.pull_request.number }}/merge
+        KEEP_KEY: ${{ steps.scope.outputs.key }}
+        PREFIX: ${{ steps.scope.outputs.prefix }}
+        REF: ${{ steps.scope.outputs.ref }}
       run: |
         ids=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/caches?per_page=100&ref=${REF}&key=${PREFIX}" \
           --jq ".actions_caches[] | select(.key != \"${KEEP_KEY}\") | [.id, .key, .size_in_bytes] | @tsv") \
