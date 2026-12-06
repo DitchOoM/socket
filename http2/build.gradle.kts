@@ -5,6 +5,7 @@ plugins {
     alias(libs.plugins.android.library)
     alias(libs.plugins.ktlint)
     alias(libs.plugins.maven.publish)
+    id("org.jetbrains.kotlinx.benchmark")
     signing
 }
 
@@ -36,6 +37,25 @@ kotlin {
     }
     jvm {
         compilerOptions.jvmTarget.set(JvmTarget.JVM_17)
+        // JMH benchmarks (src/jvmBenchmark): HPACK against OkHttp's on the hpack-test-case vectors. Its own compilation,
+        // never published; it reads the decoder's internals and the vectors' loader from the test compilation.
+        val main = compilations.getByName("main")
+        val test = compilations.getByName("test")
+        compilations.create("benchmark") {
+            associateWith(main)
+            associateWith(test)
+            defaultSourceSet {
+                kotlin.srcDir("src/jvmBenchmark/kotlin")
+                resources.srcDir("src/jvmTest/resources")
+                dependencies {
+                    implementation(
+                        "org.jetbrains.kotlinx:kotlinx-benchmark-runtime:${providers.gradleProperty("kotlinxBenchmarkVersion").get()}",
+                    )
+                    implementation("com.squareup.okhttp3:okhttp-jvm:5.3.2")
+                    implementation(kotlin("test"))
+                }
+            }
+        }
     }
     js {
         browser()
@@ -154,6 +174,36 @@ val verifyNoCoroutines by tasks.registering {
     }
 }
 tasks.named("check") { dependsOn(verifyNoCoroutines) }
+
+// `./gradlew :http2:jvmBenchmarkHpackBenchmark` runs the HPACK A/B in place; for -prof gc, a profiler or a pinned machine,
+// build `:http2:jvmBenchmarkBenchmarkJar` and run `java -jar http2/build/benchmarks/jvmBenchmark/jars/*-JMH.jar`.
+benchmark {
+    targets {
+        register("jvmBenchmark") {
+            this as kotlinx.benchmark.gradle.JvmBenchmarkTarget
+            jmhVersion = providers.gradleProperty("jmhVersion").get()
+        }
+    }
+    configurations {
+        register("hpack") {
+            include(".*Hpack.*")
+            warmups = 5
+            iterations = 10
+            iterationTime = 1
+            iterationTimeUnit = "s"
+            reportFormat = "json"
+            advanced("jvmForks", 2)
+        }
+    }
+}
+
+// buffer is a multi-release jar (its JDK 21 layer); the fat JMH jar must say so or a JVM loads only the JDK 8 classes.
+afterEvaluate {
+    tasks.named<org.gradle.jvm.tasks.Jar>("jvmBenchmarkBenchmarkJar") {
+        manifest { attributes("Multi-Release" to "true") }
+        exclude("META-INF/*.SF", "META-INF/*.DSA", "META-INF/*.RSA", "META-INF/*.EC")
+    }
+}
 
 android {
     compileSdk = 37
