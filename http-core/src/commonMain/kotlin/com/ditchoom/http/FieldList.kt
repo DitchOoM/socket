@@ -21,7 +21,8 @@ public class FieldList(
     private val names = ArrayList<FieldName>()
     private var starts = IntArray(8)
     private var ends = IntArray(8)
-    private var arena: PlatformBuffer = factory.allocate(256)
+
+    @PublishedApi internal var arena: PlatformBuffer = factory.allocate(256)
 
     override val size: Int get() = names.size
 
@@ -71,6 +72,17 @@ public class FieldList(
         arena.write(value.slice())
         append(name, start)
     }
+
+    /** Where the value at [index] starts in [arena]. */
+    @PublishedApi
+    internal fun valueStart(index: Int): Int {
+        if (index !in 0 until names.size) throw FieldIndexOutOfRange(index, names.size)
+        return starts[index]
+    }
+
+    /** Where the value at [index] ends in [arena]. */
+    @PublishedApi
+    internal fun valueEnd(index: Int): Int = ends[index]
 
     override fun toString(): String = "FieldList(size=$size)"
 
