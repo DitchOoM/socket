@@ -7,6 +7,10 @@
 // - Show declarations: true
 
 // Library unique name: <com.ditchoom:socket>
+open annotation class com.ditchoom.socket/InternalSocketApi : kotlin/Annotation { // com.ditchoom.socket/InternalSocketApi|null[0]
+    constructor <init>() // com.ditchoom.socket/InternalSocketApi.<init>|<init>(){}[0]
+}
+
 final enum class com.ditchoom.socket.transport/CacheScope : kotlin/Enum<com.ditchoom.socket.transport/CacheScope> { // com.ditchoom.socket.transport/CacheScope|null[0]
     enum entry None // com.ditchoom.socket.transport/CacheScope.None|null[0]
     enum entry PerHost // com.ditchoom.socket.transport/CacheScope.PerHost|null[0]
@@ -103,6 +107,29 @@ abstract fun interface com.ditchoom.socket/ReconnectionClassifier { // com.ditch
 abstract interface <#A: kotlin/Any> com.ditchoom.socket.transport/SessionTransport { // com.ditchoom.socket.transport/SessionTransport|null[0]
     abstract suspend fun close(#A) // com.ditchoom.socket.transport/SessionTransport.close|close(1:0){}[0]
     abstract suspend fun establish(kotlin/String, kotlin/Int, com.ditchoom.socket/TransportConfig = ...): #A // com.ditchoom.socket.transport/SessionTransport.establish|establish(kotlin.String;kotlin.Int;com.ditchoom.socket.TransportConfig){}[0]
+}
+
+abstract interface com.ditchoom.socket.sansio/LinkReads { // com.ditchoom.socket.sansio/LinkReads|null[0]
+    abstract fun bytes(kotlin/Int) // com.ditchoom.socket.sansio/LinkReads.bytes|bytes(kotlin.Int){}[0]
+    abstract fun ended(com.ditchoom.sansio/End<*>) // com.ditchoom.socket.sansio/LinkReads.ended|ended(com.ditchoom.sansio.End<*>){}[0]
+    abstract fun finished() // com.ditchoom.socket.sansio/LinkReads.finished|finished(){}[0]
+}
+
+abstract interface com.ditchoom.socket.sansio/LinkWrites { // com.ditchoom.socket.sansio/LinkWrites|null[0]
+    abstract fun ended(com.ditchoom.sansio/End<*>) // com.ditchoom.socket.sansio/LinkWrites.ended|ended(com.ditchoom.sansio.End<*>){}[0]
+    abstract fun written() // com.ditchoom.socket.sansio/LinkWrites.written|written(){}[0]
+}
+
+abstract interface com.ditchoom.socket.sansio/PumpLink { // com.ditchoom.socket.sansio/PumpLink|null[0]
+    abstract val info // com.ditchoom.socket.sansio/PumpLink.info|{}info[0]
+        abstract fun <get-info>(): com.ditchoom.sansio/LinkInfo // com.ditchoom.socket.sansio/PumpLink.info.<get-info>|<get-info>(){}[0]
+
+    abstract fun stop(com.ditchoom.sansio/ResetCode) // com.ditchoom.socket.sansio/PumpLink.stop|stop(com.ditchoom.sansio.ResetCode){}[0]
+    abstract suspend fun abort(com.ditchoom.sansio/ResetCode) // com.ditchoom.socket.sansio/PumpLink.abort|abort(com.ditchoom.sansio.ResetCode){}[0]
+    abstract suspend fun close() // com.ditchoom.socket.sansio/PumpLink.close|close(){}[0]
+    abstract suspend fun finish(com.ditchoom.socket.sansio/LinkWrites) // com.ditchoom.socket.sansio/PumpLink.finish|finish(com.ditchoom.socket.sansio.LinkWrites){}[0]
+    abstract suspend fun read(com.ditchoom.buffer/WriteBuffer, com.ditchoom.socket.sansio/LinkReads) // com.ditchoom.socket.sansio/PumpLink.read|read(com.ditchoom.buffer.WriteBuffer;com.ditchoom.socket.sansio.LinkReads){}[0]
+    abstract suspend fun write(kotlin.collections/List<com.ditchoom.buffer/ReadBuffer>, com.ditchoom.socket.sansio/LinkWrites) // com.ditchoom.socket.sansio/PumpLink.write|write(kotlin.collections.List<com.ditchoom.buffer.ReadBuffer>;com.ditchoom.socket.sansio.LinkWrites){}[0]
 }
 
 abstract interface com.ditchoom.socket.transport/CapabilityCache { // com.ditchoom.socket.transport/CapabilityCache|null[0]
@@ -1453,6 +1480,11 @@ sealed class com.ditchoom.socket/SocketException : com.ditchoom.socket/PlatformI
         open fun <get-message>(): kotlin/String // com.ditchoom.socket/SocketException.message.<get-message>|<get-message>(){}[0]
 }
 
+final object com.ditchoom.socket.sansio/MonotonicClock : com.ditchoom.sansio/Clock { // com.ditchoom.socket.sansio/MonotonicClock|null[0]
+    final fun now(): com.ditchoom.sansio/Nanos // com.ditchoom.socket.sansio/MonotonicClock.now|now(){}[0]
+    final suspend fun sleepUntil(com.ditchoom.sansio/Nanos) // com.ditchoom.socket.sansio/MonotonicClock.sleepUntil|sleepUntil(com.ditchoom.sansio.Nanos){}[0]
+}
+
 final object com.ditchoom.socket.transport/DefaultFallbackPolicy : com.ditchoom.socket.transport/FallbackPolicy { // com.ditchoom.socket.transport/DefaultFallbackPolicy|null[0]
     final fun classify(kotlin/Throwable): com.ditchoom.socket.transport/FallbackVerdict // com.ditchoom.socket.transport/DefaultFallbackPolicy.classify|classify(kotlin.Throwable){}[0]
 }
@@ -1467,6 +1499,7 @@ final fun (com.ditchoom.buffer.flow/ByteSource).com.ditchoom.data/readFlow(kotli
 final fun (com.ditchoom.buffer.flow/ByteSource).com.ditchoom.data/readFlowLines(com.ditchoom.buffer/Charset = ..., kotlin.time/Duration = ...): kotlinx.coroutines.flow/Flow<kotlin/String> // com.ditchoom.data/readFlowLines|readFlowLines@com.ditchoom.buffer.flow.ByteSource(com.ditchoom.buffer.Charset;kotlin.time.Duration){}[0]
 final fun (com.ditchoom.buffer.flow/ByteSource).com.ditchoom.data/readFlowString(com.ditchoom.buffer/Charset = ..., kotlin.time/Duration = ...): kotlinx.coroutines.flow/Flow<kotlin/String> // com.ditchoom.data/readFlowString|readFlowString@com.ditchoom.buffer.flow.ByteSource(com.ditchoom.buffer.Charset;kotlin.time.Duration){}[0]
 final fun (com.ditchoom.buffer.flow/ReadResult).com.ditchoom.data/freeIfData() // com.ditchoom.data/freeIfData|freeIfData@com.ditchoom.buffer.flow.ReadResult(){}[0]
+final fun (com.ditchoom.socket/ClientSocket.Companion).com.ditchoom.socket.sansio/transport(kotlin/Int, kotlin/String, com.ditchoom.socket/TransportConfig): com.ditchoom.sansio/Transport // com.ditchoom.socket.sansio/transport|transport@com.ditchoom.socket.ClientSocket.Companion(kotlin.Int;kotlin.String;com.ditchoom.socket.TransportConfig){}[0]
 final fun (com.ditchoom.socket/ClientSocket.Companion).com.ditchoom.socket/allocate(com.ditchoom.socket/TransportConfig = ...): com.ditchoom.socket/ClientToServerSocket // com.ditchoom.socket/allocate|allocate@com.ditchoom.socket.ClientSocket.Companion(com.ditchoom.socket.TransportConfig){}[0]
 final fun (com.ditchoom.socket/ServerSocket.Companion).com.ditchoom.socket/allocate(com.ditchoom.socket/TransportConfig = ...): com.ditchoom.socket/ServerSocket // com.ditchoom.socket/allocate|allocate@com.ditchoom.socket.ServerSocket.Companion(com.ditchoom.socket.TransportConfig){}[0]
 final fun (kotlin/BooleanArray).com.ditchoom.data/toByte(): kotlin/Byte // com.ditchoom.data/toByte|toByte@kotlin.BooleanArray(){}[0]
@@ -1485,6 +1518,7 @@ final suspend fun (com.ditchoom.socket/NameResolution).com.ditchoom.socket/candi
 final suspend fun <#A: kotlin/Any, #B: kotlin/Any?> (com.ditchoom.socket.transport/SessionTransport<#A>).com.ditchoom.socket.transport/use(kotlin/String, kotlin/Int, com.ditchoom.socket/TransportConfig = ..., kotlin.coroutines/SuspendFunction1<#A, #B>): #B // com.ditchoom.socket.transport/use|use@com.ditchoom.socket.transport.SessionTransport<0:0>(kotlin.String;kotlin.Int;com.ditchoom.socket.TransportConfig;kotlin.coroutines.SuspendFunction1<0:0,0:1>){0§<kotlin.Any>;1§<kotlin.Any?>}[0]
 final suspend fun <#A: kotlin/Any?, #B: kotlin/Any?> com.ditchoom.socket/connectRace(kotlin.collections/List<#A>, com.ditchoom.socket/ConnectPacing, kotlin/Function1<kotlin/Throwable, com.ditchoom.socket/AttemptVerdict>, kotlin.coroutines/SuspendFunction1<#B, kotlin/Unit>, kotlin.coroutines/SuspendFunction1<#A, #B>): #B // com.ditchoom.socket/connectRace|connectRace(kotlin.collections.List<0:0>;com.ditchoom.socket.ConnectPacing;kotlin.Function1<kotlin.Throwable,com.ditchoom.socket.AttemptVerdict>;kotlin.coroutines.SuspendFunction1<0:1,kotlin.Unit>;kotlin.coroutines.SuspendFunction1<0:0,0:1>){0§<kotlin.Any?>;1§<kotlin.Any?>}[0]
 final suspend fun <#A: kotlin/Any?> (com.ditchoom.socket/ClientSocket.Companion).com.ditchoom.socket/connect(kotlin/Int, kotlin/String? = ..., com.ditchoom.socket/TransportConfig = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.socket/ClientSocket, #A>): #A // com.ditchoom.socket/connect|connect@com.ditchoom.socket.ClientSocket.Companion(kotlin.Int;kotlin.String?;com.ditchoom.socket.TransportConfig;kotlin.coroutines.SuspendFunction1<com.ditchoom.socket.ClientSocket,0:0>){0§<kotlin.Any?>}[0]
+final suspend fun com.ditchoom.socket.sansio/pumpSession(com.ditchoom.socket.sansio/PumpLink, com.ditchoom.sansio/Driven, com.ditchoom.sansio/Clock, com.ditchoom.sansio/Limits, kotlin/Int): com.ditchoom.sansio/End<*> // com.ditchoom.socket.sansio/pumpSession|pumpSession(com.ditchoom.socket.sansio.PumpLink;com.ditchoom.sansio.Driven;com.ditchoom.sansio.Clock;com.ditchoom.sansio.Limits;kotlin.Int){}[0]
 
 // Targets: [linux]
 final class com.ditchoom.socket/LinuxClientSocket : com.ditchoom.socket/ClientToServerSocket { // com.ditchoom.socket/LinuxClientSocket|null[0]
@@ -1663,6 +1697,7 @@ final class com.ditchoom.socket/Socket { // com.ditchoom.socket/Socket|null[0]
     final fun destroy(): com.ditchoom.socket/Socket // com.ditchoom.socket/Socket.destroy|destroy(){}[0]
     final fun end(kotlin/Function0<kotlin/Unit>): com.ditchoom.socket/Socket // com.ditchoom.socket/Socket.end|end(kotlin.Function0<kotlin.Unit>){}[0]
     final fun on(kotlin/String, kotlin/Function1<kotlin/Any, kotlin/Unit>) // com.ditchoom.socket/Socket.on|on(kotlin.String;kotlin.Function1<kotlin.Any,kotlin.Unit>){}[0]
+    final fun pause(): com.ditchoom.socket/Socket // com.ditchoom.socket/Socket.pause|pause(){}[0]
     final fun removeAllListeners(): com.ditchoom.socket/Socket // com.ditchoom.socket/Socket.removeAllListeners|removeAllListeners(){}[0]
     final fun resume(): com.ditchoom.socket/Socket // com.ditchoom.socket/Socket.resume|resume(){}[0]
     final fun setNoDelay(kotlin/Boolean = ...): com.ditchoom.socket/Socket // com.ditchoom.socket/Socket.setNoDelay|setNoDelay(kotlin.Boolean){}[0]

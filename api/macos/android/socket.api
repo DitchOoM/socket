@@ -385,6 +385,9 @@ public final class com/ditchoom/socket/HostResolverKt {
 	public static final fun happyEyeballsOrder (Ljava/util/List;)Ljava/util/List;
 }
 
+public abstract interface annotation class com/ditchoom/socket/InternalSocketApi : java/lang/annotation/Annotation {
+}
+
 public final class com/ditchoom/socket/IoTuning {
 	public fun <init> ()V
 	public synthetic fun <init> (Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Integer;Ljava/lang/Integer;IIJIIJILkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -1257,6 +1260,41 @@ public final class com/ditchoom/socket/nio2/util/ChannelExtensionsKt {
 	public static final fun blockingClose (Ljava/nio/channels/Channel;)V
 	public static final fun closeOnCancel (Ljava/nio/channels/AsynchronousFileChannel;Lkotlinx/coroutines/CancellableContinuation;)V
 	public static final fun closeOnCancel (Ljava/nio/channels/NetworkChannel;Lkotlinx/coroutines/CancellableContinuation;)V
+}
+
+public abstract interface class com/ditchoom/socket/sansio/LinkReads {
+	public abstract fun bytes (I)V
+	public abstract fun ended (Lcom/ditchoom/sansio/End;)V
+	public abstract fun finished ()V
+}
+
+public abstract interface class com/ditchoom/socket/sansio/LinkWrites {
+	public abstract fun ended (Lcom/ditchoom/sansio/End;)V
+	public abstract fun written ()V
+}
+
+public final class com/ditchoom/socket/sansio/MonotonicClock : com/ditchoom/sansio/Clock {
+	public static final field INSTANCE Lcom/ditchoom/socket/sansio/MonotonicClock;
+	public fun now-KZdvzcA ()J
+	public fun sleepUntil-BCEHIn4 (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/socket/sansio/PumpKt {
+	public static final fun pumpSession (Lcom/ditchoom/socket/sansio/PumpLink;Lcom/ditchoom/sansio/Driven;Lcom/ditchoom/sansio/Clock;Lcom/ditchoom/sansio/Limits;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public abstract interface class com/ditchoom/socket/sansio/PumpLink {
+	public abstract fun abort-W8qrZC0 (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun close (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun finish (Lcom/ditchoom/socket/sansio/LinkWrites;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun getInfo ()Lcom/ditchoom/sansio/LinkInfo;
+	public abstract fun read (Lcom/ditchoom/buffer/WriteBuffer;Lcom/ditchoom/socket/sansio/LinkReads;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun stop-OBY4-dQ (J)V
+	public abstract fun write (Ljava/util/List;Lcom/ditchoom/socket/sansio/LinkWrites;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/socket/sansio/SocketTransportKt {
+	public static final fun transport (Lcom/ditchoom/socket/ClientSocket$Companion;ILjava/lang/String;Lcom/ditchoom/socket/TransportConfig;)Lcom/ditchoom/sansio/Transport;
 }
 
 public final class com/ditchoom/socket/transport/CacheScope : java/lang/Enum {
