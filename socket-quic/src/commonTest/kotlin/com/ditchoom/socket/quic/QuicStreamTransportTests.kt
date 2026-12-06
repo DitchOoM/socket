@@ -29,6 +29,7 @@ import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.Transport
 import com.ditchoom.sansio.Want
 import com.ditchoom.socket.InternalSocketApi
+import com.ditchoom.socket.LocalStall
 import com.ditchoom.socket.sansio.MonotonicClock
 import com.ditchoom.socket.sansio.pumpSession
 import kotlinx.coroutines.CompletableDeferred
@@ -111,7 +112,10 @@ class QuicStreamTransportTests {
             assertEquals(QuicAppErrorCode(5), end.code)
             assertEquals("bye", (end.reason as PeerReason.Text).text())
             assertIs<End.Failed.Link.Lost>(connectionEnd(QuicConnectionEnd.Network.Lost), "a lost path is a lost link")
-            assertIs<End.Failed.Link.Lost>(connectionEnd(QuicConnectionEnd.TimedOut.Idle), "an idle timeout is a lost link")
+            assertIs<End.Failed.Link.Lost>(
+                connectionEnd(QuicConnectionEnd.TimedOut.Idle(LocalStall.Unsupported)),
+                "an idle timeout is a lost link",
+            )
         }
 
     // ── fixture ────────────────────────────────────────────────────────────────────────────────────────────────────

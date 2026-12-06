@@ -9,6 +9,7 @@ import com.ditchoom.buffer.flow.BytesWritten
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.data.freeIfData
+import com.ditchoom.socket.LocalStall
 import com.ditchoom.socket.SocketClosedException
 import com.ditchoom.socket.SocketTimeoutException
 import com.ditchoom.socket.TimeoutContext
@@ -206,7 +207,7 @@ abstract class AsyncBaseClientSocket(
                     is WithinDeadline.Completed -> waited.value
                     // Our deadline elapsed: orphan the read (keep the buffer + single-flight state) and
                     // abandon only the wait. The next read() re-awaits this same background read.
-                    WithinDeadline.Expired -> throw SocketTimeoutException(TimeoutContext.Read(deadline))
+                    WithinDeadline.Expired -> throw SocketTimeoutException(TimeoutContext.Read(deadline), LocalStall.Unsupported)
                 }
             inFlightRead = null
             if (bytesRead < 0) {
@@ -293,7 +294,7 @@ abstract class AsyncBaseClientSocket(
             is WithinDeadline.Completed -> waited.value
             WithinDeadline.Expired -> {
                 close()
-                throw SocketTimeoutException(TimeoutContext.Write(timeout))
+                throw SocketTimeoutException(TimeoutContext.Write(timeout), LocalStall.Unsupported)
             }
         }
     }

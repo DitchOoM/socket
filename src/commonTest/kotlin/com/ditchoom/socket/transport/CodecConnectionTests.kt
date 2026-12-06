@@ -12,6 +12,7 @@ import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.stream.StreamProcessor
+import com.ditchoom.socket.LocalStall
 import com.ditchoom.socket.MockClientToServerSocket
 import com.ditchoom.socket.SocketClosedException
 import com.ditchoom.socket.SocketTimeoutException
@@ -228,7 +229,7 @@ class CodecConnectionTests {
         runTest {
             val mock = MockClientToServerSocket(testConfig)
             mock.open(80, "test")
-            mock.enqueueReadError(SocketTimeoutException("timed out"))
+            mock.enqueueReadError(SocketTimeoutException("timed out", LocalStall.Unsupported))
 
             val codec =
                 testCodecConnection(

@@ -3,6 +3,7 @@
 package com.ditchoom.socket.quic.core.life
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.socket.LocalStall
 import com.ditchoom.socket.loop.Nanos
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.core.observe.DriverActions
@@ -96,6 +97,8 @@ internal class ConnLife(
     private val factory: BufferFactory,
     /** Where each close asked of quiche is recorded. */
     private val actions: DriverActions,
+    /** What this process's loop shows now; read once, when quiche's timeout ends the connection. */
+    private val stalls: () -> LocalStall,
 ) {
     private val life = AtomicReference<Life>(Life.Running)
 
@@ -130,10 +133,10 @@ internal class ConnLife(
     fun quicheEnd(): ConnEnd {
         val timedOut = q.api.connIsTimedOut(q.handle)
         when (val now = life.load()) {
-            is Life.Closing -> return if (timedOut) ConnEnd.IdleTimeout else endOf(now)
+            is Life.Closing -> return if (timedOut) ConnEnd.IdleTimeout(stalls()) else endOf(now)
             is Life.Running, is Life.Over -> Unit
         }
-        if (timedOut) return ConnEnd.IdleTimeout
+        if (timedOut) return ConnEnd.IdleTimeout(stalls())
         when (val peer = q.peerEnd(factory)) {
             is PeerEnd.Closed -> return peer.end
             is PeerEnd.NotClosed -> Unit

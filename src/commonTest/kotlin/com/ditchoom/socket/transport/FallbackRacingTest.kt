@@ -2,6 +2,7 @@ package com.ditchoom.socket.transport
 
 import com.ditchoom.buffer.flow.ByteStream
 import com.ditchoom.socket.ConnectionFailureReason
+import com.ditchoom.socket.LocalStall
 import com.ditchoom.socket.SSLHandshakeFailedException
 import com.ditchoom.socket.SocketConnectionException
 import com.ditchoom.socket.SocketTimeoutException
@@ -28,7 +29,7 @@ class FallbackRacingTest {
     private val wifi = NetworkId.Link(NetworkKind.Wifi, 7)
     private val cellular = NetworkId.Link(NetworkKind.Cellular, 8)
 
-    private fun timeout() = SocketTimeoutException("t")
+    private fun timeout() = SocketTimeoutException("t", LocalStall.Unsupported)
 
     private fun refused() = SocketConnectionException.Refused("h", 1)
 

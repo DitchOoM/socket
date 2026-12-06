@@ -1,6 +1,7 @@
 package com.ditchoom.socket.transport
 
 import com.ditchoom.socket.ConnectionFailureReason
+import com.ditchoom.socket.LocalStall
 import com.ditchoom.socket.SSLHandshakeFailedException
 import com.ditchoom.socket.SocketConnectionException
 import com.ditchoom.socket.SocketTimeoutException
@@ -46,7 +47,7 @@ class FallbackTransportTest {
     @Test
     fun allRungsFailingThrowsTransportsExhausted() =
         runTest {
-            val a = ScriptedTransport("A", ScriptedTransport.Outcome.Fail(SocketTimeoutException("t")))
+            val a = ScriptedTransport("A", ScriptedTransport.Outcome.Fail(SocketTimeoutException("t", LocalStall.Unsupported)))
             val b = ScriptedTransport("B", ScriptedTransport.Outcome.Fail(SocketConnectionException.Refused("h", 1)))
             val e = assertFailsWith<TransportsExhausted> { FallbackTransport(listOf(a, b)).connect("h", 1, config) }
             assertEquals(2, e.failures.size)
@@ -80,7 +81,7 @@ class FallbackTransportTest {
             val a =
                 ScriptedTransport(
                     "A",
-                    ScriptedTransport.Outcome.Fail(SocketTimeoutException("blip")),
+                    ScriptedTransport.Outcome.Fail(SocketTimeoutException("blip", LocalStall.Unsupported)),
                     ScriptedTransport.Outcome.Succeed,
                 )
             val b = ScriptedTransport("B", ScriptedTransport.Outcome.Succeed, ScriptedTransport.Outcome.Succeed)

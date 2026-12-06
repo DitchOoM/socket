@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic.core.conn
 
+import com.ditchoom.socket.LocalStall
 import com.ditchoom.socket.quic.MigrateOutcome
 import com.ditchoom.socket.quic.StubQuicheApi
 import com.ditchoom.socket.quic.core.conn.PromotionIds.CONNECT_SOCKADDR
@@ -31,6 +32,8 @@ import kotlin.test.assertTrue
  * flight, and a socket the loop loses first takes the connection back to the old path. On a [ConnRig] over
  * [StubQuicheApi] whose loop answers only what a test hands it; virtual time.
  */
+private val idleEnd = ConnEnd.IdleTimeout(LocalStall.Unsupported)
+
 class PromotionFactTests {
     /** The promotion the connection asked for is never answered: the old path's id is kept and its flight is not resent. */
     @Test
@@ -138,7 +141,7 @@ class PromotionFactTests {
         f.stub.closed = true
         f.work(TakeATurn())
         assertSame(
-            ConnEnd.IdleTimeout,
+            idleEnd,
             f.rig.sink.ended
                 .single(),
             "an idle timeout while an optional move probed read as no usable path",

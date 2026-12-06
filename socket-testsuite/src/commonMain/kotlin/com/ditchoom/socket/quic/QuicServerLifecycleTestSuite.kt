@@ -8,7 +8,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.Test
-import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.time.Duration.Companion.seconds
@@ -106,7 +105,7 @@ abstract class QuicServerLifecycleTestSuite {
                                 // asserted below.
                                 withTimeout(8.seconds.scaled) { connection.handleStreams { receiveOf(it).readEach { } } }
                             }
-                        assertEquals<QuicConnectionEnd>(QuicConnectionEnd.TimedOut.Idle, end, "handleStreams returns the idle end")
+                        assertIs<QuicConnectionEnd.TimedOut.Idle>(end, "handleStreams returns the idle end")
                     } finally {
                         serving.cancel()
                     }

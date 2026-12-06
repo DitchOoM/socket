@@ -62,7 +62,7 @@ internal fun publicEndOf(end: ConnEnd): QuicConnectionEnd =
         is ConnEnd.ByPeerTransport -> QuicConnectionEnd.ByASide.ByPeerTransport(end.error, end.frame, end.reason)
         is ConnEnd.ByPeerApplication -> QuicConnectionEnd.ByASide.ByPeerApplication(end.code, end.reason)
         is ConnEnd.ByLocal -> QuicConnectionEnd.ByASide.ByLocal(end.error)
-        is ConnEnd.IdleTimeout -> QuicConnectionEnd.TimedOut.Idle
+        is ConnEnd.IdleTimeout -> QuicConnectionEnd.TimedOut.Idle(end.localStall)
         is ConnEnd.HandshakeTimedOut -> QuicConnectionEnd.TimedOut.Handshake(publicProgressOf(end.progress))
         is ConnEnd.NeverSent -> QuicConnectionEnd.Lifecycle.NeverSent(end.waited, end.held)
         is ConnEnd.HandshakeSendRefused ->

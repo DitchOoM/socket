@@ -142,7 +142,7 @@ open class NWSocketWrapper(
                 // Deadline elapsed: leave the native receive outstanding (single-flight) and abandon only
                 // the wait — the next read() re-awaits this same receive. Do NOT cancel the connection
                 // (RFC §3.2, Axis 2).
-                WithinDeadline.Expired -> throw SocketTimeoutException(TimeoutContext.Read(deadline))
+                WithinDeadline.Expired -> throw SocketTimeoutException(TimeoutContext.Read(deadline), LocalStall.Unsupported)
             }
         }
     }
@@ -223,7 +223,7 @@ open class NWSocketWrapper(
                     is WithinDeadline.Completed -> waited.value
                     WithinDeadline.Expired -> {
                         closeInternal()
-                        throw SocketTimeoutException(TimeoutContext.Write(deadline))
+                        throw SocketTimeoutException(TimeoutContext.Write(deadline), LocalStall.Unsupported)
                     }
                 }
             }
@@ -315,7 +315,7 @@ open class NWSocketWrapper(
                         msgLower.contains("connection refused") || msgLower.contains("econnrefused") ->
                             SocketConnectionException.Refused(null, 0, platformError = message)
                         msgLower.contains("timed out") || msgLower.contains("timeout") ->
-                            SocketTimeoutException(message)
+                            SocketTimeoutException(message, LocalStall.Unsupported)
                         msgLower.contains("reset") || msgLower.contains("connection abort") ->
                             SocketClosedException.ConnectionReset(message)
                         msgLower.contains("broken pipe") ->

@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic
 
+import com.ditchoom.socket.LocalStall
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
@@ -9,11 +10,11 @@ class ResultVariantEqualityTests {
     @Test
     fun aVariantWithAPayloadEqualsAnotherCarryingTheSame() {
         assertEquals(
-            ScopedRead.End.ConnectionEnded(QuicConnectionEnd.TimedOut.Idle),
-            ScopedRead.End.ConnectionEnded(QuicConnectionEnd.TimedOut.Idle),
+            ScopedRead.End.ConnectionEnded(QuicConnectionEnd.TimedOut.Idle(LocalStall.Unsupported)),
+            ScopedRead.End.ConnectionEnded(QuicConnectionEnd.TimedOut.Idle(LocalStall.Unsupported)),
         )
         assertNotEquals<ScopedRead.End>(
-            ScopedRead.End.ConnectionEnded(QuicConnectionEnd.TimedOut.Idle),
+            ScopedRead.End.ConnectionEnded(QuicConnectionEnd.TimedOut.Idle(LocalStall.Unsupported)),
             ScopedRead.End.ConnectionEnded(QuicConnectionEnd.Lifecycle.Released),
         )
     }

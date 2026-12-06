@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic.core.conn
 
+import com.ditchoom.socket.LocalStall
 import com.ditchoom.socket.loop.Nanos
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.QuicError
@@ -16,7 +17,7 @@ import com.ditchoom.socket.quic.core.testing.stubClientPaths
 import com.ditchoom.socket.quic.core.time.RttPrior
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertSame
+import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -25,6 +26,8 @@ import kotlin.time.Duration.Companion.seconds
  * validated one it had, so a close, an idle end and the ACK hold read it as on a settled path. On a [ConnRig] over
  * [StubQuicheApi] whose loop never answers the ask, as an NWConnection that stays in the making; virtual time.
  */
+private val idleEnd = ConnEnd.IdleTimeout(LocalStall.Unsupported)
+
 class MoveAskedTests {
     /** A close while the second socket is being made is repeated one and two probe timeouts after it, as on a settled path. */
     @Test
@@ -53,7 +56,7 @@ class MoveAskedTests {
         val end =
             f.rig.sink.ended
                 .single()
-        assertSame(ConnEnd.IdleTimeout, end, "an ask the loop had not answered read as a move with no usable path")
+        assertIs<ConnEnd.IdleTimeout>(end, "an ask the loop had not answered read as a move with no usable path")
     }
 
     /** While the second socket is being made the path is calm and its address validated: the ACK may be held as on a settled path. */

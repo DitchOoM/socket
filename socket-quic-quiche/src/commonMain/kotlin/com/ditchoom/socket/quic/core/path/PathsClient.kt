@@ -243,7 +243,7 @@ internal class ClientPaths(
     fun address(): PeerAddress = move.address()
 
     /** How an idle timeout reads while the move stands ([Move.idleEnd]). */
-    fun idleEnd(): ConnEnd = move.idleEnd(hold.held)
+    fun idleEnd(idle: ConnEnd.IdleTimeout): ConnEnd = move.idleEnd(hold.held, idle)
 
     /** Hands [each] every endpoint this connection made, for its release, and frees the paths' own memory. */
     fun made(each: (LocalAddr) -> Unit) {

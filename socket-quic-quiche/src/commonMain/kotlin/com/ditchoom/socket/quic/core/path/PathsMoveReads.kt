@@ -90,23 +90,29 @@ internal fun Move.address(): PeerAddress =
  * How an idle timeout reads: with no usable path while a required move's second socket's path is probed or stranded,
  * or while a move [held] waits for a spare id that never came; else as the idle timeout it is.
  */
-internal fun Move.idleEnd(held: HeldMove): ConnEnd =
+internal fun Move.idleEnd(
+    held: HeldMove,
+    idle: ConnEnd.IdleTimeout,
+): ConnEnd =
     when (this) {
-        is Move.Probing -> toward.need.idleEnd(held)
-        is Move.Stranded -> toward.need.idleEnd(held)
-        is Move.Settled, is Move.Asked, is Move.Landing -> held.idleEnd()
+        is Move.Probing -> toward.need.idleEnd(held, idle)
+        is Move.Stranded -> toward.need.idleEnd(held, idle)
+        is Move.Settled, is Move.Asked, is Move.Landing -> held.idleEnd(idle)
     }
 
 /** An idle end while a move of this need is probed: an optional move's leaves the carrying path's end standing. */
-private fun Need.idleEnd(held: HeldMove): ConnEnd =
+private fun Need.idleEnd(
+    held: HeldMove,
+    idle: ConnEnd.IdleTimeout,
+): ConnEnd =
     when (this) {
         Need.Required -> ConnEnd.NoUsablePath
-        Need.Optional -> held.idleEnd()
+        Need.Optional -> held.idleEnd(idle)
     }
 
-private fun HeldMove.idleEnd(): ConnEnd =
+private fun HeldMove.idleEnd(idle: ConnEnd.IdleTimeout): ConnEnd =
     when (this) {
-        is HeldMove.None, is HeldMove.Unconfirmed -> ConnEnd.IdleTimeout
+        is HeldMove.None, is HeldMove.Unconfirmed -> idle
         is HeldMove.Waiting -> ConnEnd.NoUsablePath
     }
 

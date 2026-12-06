@@ -29,7 +29,13 @@ internal fun wrapJvmException(
     // NIO2's read/write timeout (RFC_READ_TIMEOUT_CONTRACT §4.1, Axis 3). Matched reflectively: Android
     // below API 26 lacks the class, and an `is` check there throws NoClassDefFoundError.
     if (isInterruptedByTimeout(ex)) {
-        return com.ditchoom.socket.SocketTimeoutException(ex.message ?: "Socket operation timed out", host, port, ex)
+        return com.ditchoom.socket.SocketTimeoutException(
+            ex.message ?: "Socket operation timed out",
+            LocalStall.Unsupported,
+            host,
+            port,
+            ex,
+        )
     }
 
     return when (ex) {
@@ -39,7 +45,7 @@ internal fun wrapJvmException(
                 msg.contains("refused") ->
                     SocketConnectionException.Refused(host, port, ex, ex.message)
                 msg.contains("timed out") || msg.contains("timeout") ->
-                    SocketTimeoutException("Connection timed out: $host:$port", host, port, ex)
+                    SocketTimeoutException("Connection timed out: $host:$port", LocalStall.Unsupported, host, port, ex)
                 msg.contains("network is unreachable") || msg.contains("enetunreach") ->
                     SocketConnectionException.NetworkUnreachable(ex.message ?: "Network unreachable", ex)
                 msg.contains("no route to host") || msg.contains("ehostunreach") ->
@@ -53,6 +59,7 @@ internal fun wrapJvmException(
         is SocketTimeoutException ->
             com.ditchoom.socket.SocketTimeoutException(
                 ex.message ?: "Socket operation timed out",
+                LocalStall.Unsupported,
                 host,
                 port,
                 ex,

@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic
 
+import com.ditchoom.socket.LocalStall
 import kotlin.time.Duration
 
 /**
@@ -37,8 +38,20 @@ sealed interface QuicConnectionEnd {
 
     /** A bound passed with the network usable. */
     sealed interface TimedOut : QuicConnectionEnd {
-        /** The idle timeout passed with the network usable. */
-        data object Idle : TimedOut
+        /**
+         * The idle timeout passed with the network usable; [localStall] says whether this process stalled around it,
+         * so a connection a stalled loop let lapse is told from one the network went quiet on. Match with `is`: this is
+         * a class, and `== TimedOut.Idle` is never true.
+         */
+        class Idle(
+            val localStall: LocalStall,
+        ) : TimedOut {
+            override fun equals(other: Any?): Boolean = other is Idle && other.localStall == localStall
+
+            override fun hashCode(): Int = localStall.hashCode()
+
+            override fun toString(): String = "Idle($localStall)"
+        }
 
         /** The handshake did not complete within its bound; [progress] says what it had reached. */
         data class Handshake(

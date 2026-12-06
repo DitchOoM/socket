@@ -1,11 +1,14 @@
 package com.ditchoom.socket.quic.core.conn
 
+import com.ditchoom.socket.LocalStall
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertSame
+
+private val idleEnd = ConnEnd.IdleTimeout(LocalStall.Unsupported)
 
 class NetworkWatchTests {
     private val watch = NetworkWatch()
@@ -21,7 +24,7 @@ class NetworkWatchTests {
     @Test
     fun noUsableNetworkWaitsAndAnIdleTimeoutDuringItIsNetworkLost() {
         assertEquals(NetworkStep.Wait, watch.changed(NetworkChange.Gone))
-        assertSame(ConnEnd.NetworkLost, watch.endOf(ConnEnd.IdleTimeout))
+        assertSame(ConnEnd.NetworkLost, watch.endOf(idleEnd))
         assertIs<ConnEnd.ByPeerTransport>(watch.endOf(ConnEnd.ByPeerTransport(QuicError.NoError)), "a peer's close says itself")
     }
 
@@ -29,7 +32,7 @@ class NetworkWatchTests {
     fun aUsableNetworkBackLeavesAnIdleTimeoutAsItIs() {
         watch.changed(NetworkChange.Gone)
         watch.changed(NetworkChange.Usable)
-        assertSame(ConnEnd.IdleTimeout, watch.endOf(ConnEnd.IdleTimeout))
+        assertSame(idleEnd, watch.endOf(idleEnd))
     }
 
     @Test

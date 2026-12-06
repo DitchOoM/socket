@@ -182,7 +182,7 @@ internal fun ConnParts.carryingRehomed(now: Nanos) {
 /** How an end quiche reported reads: a client's idle timeout as its move reads it ([ClientPaths.idleEnd]). */
 internal fun Paths.endOf(end: ConnEnd): ConnEnd =
     when (this) {
-        is Paths.Client -> if (end is ConnEnd.IdleTimeout) paths.idleEnd() else end
+        is Paths.Client -> if (end is ConnEnd.IdleTimeout) paths.idleEnd(end) else end
         is Paths.Server -> end
     }
 
