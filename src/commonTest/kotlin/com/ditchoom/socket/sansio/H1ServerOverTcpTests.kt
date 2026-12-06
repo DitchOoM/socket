@@ -42,7 +42,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.test.Ignore
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -169,11 +168,9 @@ class H1ServerOverTcpTests {
         }
 
     @Test
-    @Ignore // waits on a TCP half-close: ByteStreamLink.finish is a no-op, so the server's finish never reaches the client
     fun aServerThatEndsTheConnectionIsSeenToEndItWithoutTheClientClosingFirst() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
-            // A close-delimited response (HTTP/1.0, no length) ends only where the connection does: the client cannot
-            // know the content is whole until it reads the server's end.
+            // The server finishes after the response `connection: close` asked for; the client reads to that end.
             val server = ServerSocket.allocate()
             val accepted = server.bind()
             val serving =
@@ -190,6 +187,64 @@ class H1ServerOverTcpTests {
             server.close()
             serving.cancel()
         }
+
+    @Test
+    fun aCloseDelimitedResponseEndsWhereTheServerEndsTheConnection() =
+        runTestNoTimeSkipping(timeout = 60.seconds) {
+            // An HTTP/1.0 request answered with no length: the content ends only where the connection does, so the
+            // client knows it is whole only when it reads the server's end, before it closes anything itself.
+            val sessions = CompletableDeferred<SessionClosed<Unit>>()
+            val server = ServerSocket.allocate()
+            val accepted = server.bind()
+            val serving =
+                launch(Dispatchers.Default) {
+                    accepted.collect { socket ->
+                        launch {
+                            val session = Session(UntilClose(), Limits.Default, Reconnect.Never)
+                            sessions.complete(session.runOn(socket.transport(TransportConfig())))
+                        }
+                    }
+                }
+            val client = ClientSocket.allocate()
+            client.open(server.port(), "127.0.0.1")
+            client.writeFully(ascii("GET / HTTP/1.0\r\nHost: h\r\n\r\n"))
+            assertEquals(
+                "HTTP/1.1 200 OK\r\nconnection: close\r\n\r\n$UNTIL_CLOSE_CONTENT",
+                withTimeout(10.seconds) { readToEnd(client) },
+            )
+            client.close()
+            val closed = withTimeoutOrNull(8.seconds) { sessions.await() } ?: error("session never ended")
+            assertIs<End.ByPeer.Finished<*>>(closed.last, "both directions finished, ours first")
+            server.close()
+            serving.cancel()
+        }
+
+    /** Answers every request with [UNTIL_CLOSE_CONTENT] and no length field: close-delimited for an HTTP/1.0 client. */
+    private class UntilClose : MachineFactory<Unit> {
+        override fun machine(
+            session: Session<Unit>,
+            link: LinkAttempt<Unit>,
+        ): Machine {
+            lateinit var server: H1Server
+            server =
+                H1Server(H1ServerSettings.Default) { _, exchange ->
+                    object : RequestEvents {
+                        override fun piece(content: Kept) = content.release()
+
+                        override fun contentEnded(end: End<*>) {
+                            if (end !is End.ByPeer.Finished<*>) return
+                            val head = ResponseHead(Status.Ok, HttpVersion.Http11, FieldList(BufferFactory.managed()))
+                            server.respond(exchange, head, Once(ascii(UNTIL_CLOSE_CONTENT)))
+                        }
+
+                        override fun ended(end: End<*>) = Unit
+                    }
+                }
+            return server
+        }
+
+        override fun verdict(end: End<*>): End<Unit> = unitVerdict(end)
+    }
 
     private val seen = StringBuilder()
 
@@ -233,6 +288,7 @@ class H1ServerOverTcpTests {
     }
 
     private companion object {
+        const val UNTIL_CLOSE_CONTENT = "content to the end"
         const val ONE_EMPTY_CLOSE = "HTTP/1.1 200 OK\r\ncontent-length: 5\r\nconnection: close\r\n\r\nempty"
     }
 }

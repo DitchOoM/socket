@@ -220,9 +220,22 @@ open class NodeSocket(
         incomingMessageChannel.close(cause)
     }
 
+    /** Ends our direction (`end()`: close_notify under TLS, then a FIN) after what was written; reads go on. */
+    internal fun shutdownWrite(): WriteShutdown {
+        val socket = netSocket
+        if (socket == null || !isOpen) {
+            throw SocketClosedException.General("Socket is closed. transmissionError=$hadTransmissionError")
+        }
+        socket.end {}
+        return WriteShutdown.Sent
+    }
+
     fun cleanSocket(socket: Socket) {
         endIncoming(SocketClosedException.General("Socket closed during read"))
         socket.removeAllListeners()
+        // A write still queued fails once more as the socket goes (EPIPE behind a peer's end): reads already have
+        // their cause, and an `error` with no listener would be thrown at the process.
+        socket.on("error") { _ -> }
         socket.end {}
         socket.destroy()
         socket.unref()
@@ -280,6 +293,8 @@ class NodeClientSocket(
                                 Array(offer.size) { offer[it].name }
                             },
                     )
+                // Half-open: the peer's end ends our reads only, and ours is sent by shutdownWrite or close.
+                options.asDynamic().allowHalfOpen = true
                 connect(useTls, options, config.connectTimeout, tls?.applicationProtocols.orEmpty())
             }
         if (tls != null) {
@@ -303,6 +318,8 @@ class NodeClientSocket(
             buffer.resetForRead()
             received(netSocket, buffer, result.length)
         }
+        // The peer's end: reads drain what came before it, then end; this side may still write.
+        netSocket.on("end") { _ -> endIncoming(SocketClosedException.EndOfStream()) }
         netSocket.on("error") { e ->
             hadTransmissionError = true
             endIncoming(wrapNodeError(e, hostname))

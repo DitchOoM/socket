@@ -56,6 +56,18 @@ class ServerTimeoutTest {
     }
 
     @Test
+    fun afterItsEndTheServerAwaitsTheClientsForTheIdleWaitThenResets() {
+        val rig = ServerRig(settings, answerWith("ok"))
+        rig.h.feed("GET / HTTP/1.1\r\nHost: h\r\nConnection: close\r\n\r\n")
+        assertTrue(rig.h.writtenHex().endsWith("|Finished|"), "finished after the answer")
+        assertEquals(Next.wakeAt(com.ditchoom.sansio.Nanos(30 * second)), rig.h.lastNext, "the client's end awaited")
+        rig.h.advance(29 * second)
+        assertEquals(Next.wakeAt(com.ditchoom.sansio.Nanos(30 * second)), rig.h.lastNext)
+        rig.h.advance(1 * second)
+        assertTrue(rig.log.transcript().endsWith("end(End.ByUs.Reset(ResetCode(raw=0)));"), rig.log.transcript())
+    }
+
+    @Test
     fun noIdleDeadlineRunsWhileARequestAwaitsItsAnswer() {
         val rig = ServerRig(settings)
         rig.h.feed("GET / HTTP/1.1\r\nHost: h\r\n\r\n")

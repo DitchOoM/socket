@@ -156,6 +156,12 @@ void nw_helper_send_tcp(
     NSData * _Nullable data,
     nw_helper_tcp_send_handler_t _Nonnull completion);
 
+// TCP half-close — a send of no bytes with the final-message context: once every earlier send is out, a FIN
+// (after close_notify under TLS). Receives go on until the peer's end.
+void nw_helper_send_tcp_final(
+    nw_connection_t _Nonnull connection,
+    nw_helper_tcp_send_handler_t _Nonnull completion);
+
 // TCP gather send — copies [count] byte ranges, in order, into one block now and sends it with ONE
 // nw_connection_send (the caller's memory is free again on return). Returns 0, or -1 when the block
 // could not be allocated (nothing was sent and the completion is not called).

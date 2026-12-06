@@ -10,11 +10,13 @@ import com.ditchoom.socket.linux.SSL_CTX_new
 import com.ditchoom.socket.linux.SSL_CTX_set_alpn_select_cb
 import com.ditchoom.socket.linux.SSL_CTX_use_PrivateKey_file
 import com.ditchoom.socket.linux.SSL_CTX_use_certificate_file
+import com.ditchoom.socket.linux.SSL_ERROR_ZERO_RETURN
 import com.ditchoom.socket.linux.SSL_FILETYPE_PEM
 import com.ditchoom.socket.linux.SSL_TLSEXT_ERR_ALERT_FATAL
 import com.ditchoom.socket.linux.SSL_TLSEXT_ERR_OK
 import com.ditchoom.socket.linux.SSL_accept
 import com.ditchoom.socket.linux.SSL_free
+import com.ditchoom.socket.linux.SSL_get_error
 import com.ditchoom.socket.linux.SSL_new
 import com.ditchoom.socket.linux.SSL_read
 import com.ditchoom.socket.linux.SSL_select_next_proto
@@ -124,7 +126,13 @@ private class OpenSslAlpnServer(
                 val chunk = allocArray<ByteVar>(1024)
                 while (true) {
                     val read = SSL_read(ssl, chunk, 1024)
-                    if (read <= 0 || SSL_write(ssl, chunk, read) <= 0) break
+                    if (read <= 0) {
+                        if (SSL_get_error(ssl, read) == SSL_ERROR_ZERO_RETURN) {
+                            SSL_write(ssl, TLS_SERVER_TRAILER.cstr.getPointer(this), TLS_SERVER_TRAILER.length)
+                        }
+                        break
+                    }
+                    if (SSL_write(ssl, chunk, read) <= 0) break
                 }
             }
             SSL_shutdown(ssl)
@@ -186,3 +194,5 @@ private fun selectAlpn(
     val result = SSL_select_next_proto(out, outLength, supported + 2, octets.convert(), offered, offeredLength)
     return if (result == OPENSSL_NPN_NEGOTIATED) SSL_TLSEXT_ERR_OK else SSL_TLSEXT_ERR_ALERT_FATAL
 }
+
+internal actual val tlsWriteShutdown: WriteShutdown = WriteShutdown.Sent

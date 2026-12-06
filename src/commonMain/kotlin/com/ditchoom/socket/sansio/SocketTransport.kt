@@ -4,7 +4,6 @@ package com.ditchoom.socket.sansio
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
-import com.ditchoom.buffer.flow.ByteStream
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.sansio.Clock
@@ -24,6 +23,7 @@ import com.ditchoom.socket.SocketClosedException
 import com.ditchoom.socket.SocketConnectionException
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.allocate
+import com.ditchoom.socket.shutdownWrite
 import kotlinx.coroutines.CancellationException
 import kotlin.time.Duration
 
@@ -73,11 +73,11 @@ private class SocketTransport(
 }
 
 /**
- * A [PumpLink] over a buffer-flow [ByteStream]: what every socket's `read` hands back is copied into the pump's chunk
+ * A [PumpLink] over a [ClientSocket]: what every socket's `read` hands back is copied into the pump's chunk
  * and returned to the socket's pool at once; a read larger than the chunk's room is kept here for the next one.
  */
 internal class ByteStreamLink(
-    private val stream: ByteStream,
+    private val stream: ClientSocket,
 ) : PumpLink {
     override val info: LinkInfo get() = LinkInfo.ByteStream
 
@@ -131,8 +131,20 @@ internal class ByteStreamLink(
         to.written()
     }
 
-    /** A byte stream has no half-close here: our direction ends when the whole link does. */
-    override suspend fun finish(to: LinkWrites) = to.written()
+    /**
+     * Ends our direction (a FIN; close_notify first under TLS) while reads go on. A socket this library did not make
+     * cannot: its direction ends when the whole link does.
+     */
+    override suspend fun finish(to: LinkWrites) {
+        try {
+            stream.shutdownWrite()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            return to.ended(linkEnd(e))
+        }
+        to.written()
+    }
 
     /** TCP cannot tell the peer to stop sending: what arrives after is read and dropped. */
     override fun stop(code: ResetCode) = Unit

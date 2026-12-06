@@ -396,10 +396,8 @@ class LinuxClientSocket(
                         buffer.resetForRead()
                         buffer
                     }
-                    bytesRead == 0 -> {
-                        closeInternal()
-                        throw SocketClosedException.EndOfStream()
-                    }
+                    // The peer's end ends reads only: this side may still write, until it closes.
+                    bytesRead == 0 -> throw SocketClosedException.EndOfStream()
                     else -> {
                         if (ssl != null) {
                             handleSslReadError(bytesRead, deadline)
@@ -430,10 +428,8 @@ class LinuxClientSocket(
                         buffer.resetForRead()
                         buffer
                     }
-                    bytesRead == 0 -> {
-                        closeInternal()
-                        throw SocketClosedException.EndOfStream()
-                    }
+                    // The peer's end ends reads only: this side may still write, until it closes.
+                    bytesRead == 0 -> throw SocketClosedException.EndOfStream()
                     else -> {
                         if (ssl != null) {
                             handleSslReadError(bytesRead, deadline)
@@ -516,10 +512,8 @@ class LinuxClientSocket(
             SSL_ERROR_WANT_READ, SSL_ERROR_WANT_WRITE -> {
                 throw SocketTimeoutException(TimeoutContext.Read(deadline))
             }
-            SSL_ERROR_ZERO_RETURN -> {
-                closeInternal()
-                throw SocketClosedException.EndOfStream()
-            }
+            // The peer's close_notify ends reads only: this side may still write, until it closes.
+            SSL_ERROR_ZERO_RETURN -> throw SocketClosedException.EndOfStream()
             else -> {
                 throw SSLProtocolException("SSL read error: ${getOpenSSLError()}")
             }
@@ -744,6 +738,27 @@ class LinuxClientSocket(
         }
         // Otherwise use the cached SO_RCVBUF value
         return cachedReadBufferSize
+    }
+
+    /** Ends our direction after every byte written: close_notify first under TLS, then a FIN. Reads go on. */
+    internal suspend fun shutdownWrite(): WriteShutdown =
+        descriptor.withOpen { fd ->
+            if (ssl != null) sslSendCloseNotify(fd)
+            if (platform.posix.shutdown(fd, platform.posix.SHUT_WR) != 0) throwSocketException("shutdown")
+            WriteShutdown.Sent
+        }
+
+    /** Sends close_notify, waiting for the socket to take it; the peer's own is not awaited (reads see it). */
+    private suspend fun sslSendCloseNotify(fd: Int) {
+        while (true) {
+            val result = SSL_shutdown(ssl)
+            if (result >= 0) return
+            when (SSL_get_error(ssl, result)) {
+                SSL_ERROR_WANT_WRITE -> waitForPoll(fd, SocketDescriptor.Lane.Write, POLLOUT.toShort(), Duration.INFINITE)
+                SSL_ERROR_WANT_READ -> waitForPoll(fd, SocketDescriptor.Lane.Write, POLLIN.toShort(), Duration.INFINITE)
+                else -> throw SSLProtocolException("SSL shutdown error: ${getOpenSSLError()}")
+            }
+        }
     }
 
     /**

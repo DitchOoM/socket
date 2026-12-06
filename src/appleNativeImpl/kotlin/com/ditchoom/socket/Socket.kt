@@ -16,3 +16,9 @@ actual fun ServerSocket.Companion.allocate(config: TransportConfig): ServerSocke
 
 internal actual fun ClientToServerSocket.completedTlsHandshake(): TlsHandshake =
     checkNotNull((this as NWClientSocketWrapper).handshake) { "No TLS handshake on $this" }
+
+internal actual suspend fun ClientSocket.platformShutdownWrite(): WriteShutdown =
+    when (this) {
+        is NWSocketWrapper -> shutdownWrite()
+        else -> WriteShutdown.Unsupported
+    }

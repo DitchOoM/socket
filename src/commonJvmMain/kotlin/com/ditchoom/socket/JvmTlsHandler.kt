@@ -295,6 +295,15 @@ internal class JvmTlsHandler(
         }
     }
 
+    /** Ends our direction: seals close_notify and sends it through `rawWrite`. [unwrap] goes on until the peer's. */
+    suspend fun sendCloseNotify(timeout: Duration) {
+        engine.closeOutbound()
+        val empty = EMPTY_BUFFER.unwrapFully() as BaseJvmBuffer
+        while (!engine.isOutboundDone) {
+            if (sendRecord(empty, timeout).ciphertextSent.count == 0) break
+        }
+    }
+
     private suspend fun doHandshake(timeout: Duration) {
         var cachedBuffer: BaseJvmBuffer? = null
         val emptyBuffer = EMPTY_BUFFER.unwrapFully() as BaseJvmBuffer
