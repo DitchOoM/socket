@@ -88,10 +88,10 @@ internal actual fun repoRelative(path: String): String =
 
 internal actual fun flightLane(): String = jvmFlightLane()
 
-internal actual fun platformTracesSince(epochMillis: Long): List<String> =
+internal actual fun platformTraces(): PlatformTraces =
     when (sink) {
-        is FlightSink.HostFiles, is FlightSink.PulledFiles -> jvmPlatformTracesSince(epochMillis)
-        is FlightSink.Unwritable -> emptyList()
+        is FlightSink.HostFiles, is FlightSink.PulledFiles -> jvmPlatformTraces()
+        is FlightSink.Unwritable -> PlatformTraces.None
     }
 
 internal actual fun isTestAbort(failure: Throwable): Boolean = jvmIsTestAbort(failure)
