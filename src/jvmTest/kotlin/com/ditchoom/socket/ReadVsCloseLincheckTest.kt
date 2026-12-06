@@ -2,6 +2,7 @@ package com.ditchoom.socket
 
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.socket.nio.NioClientSocket
+import com.ditchoom.socket.nio.seat.SeatClientToServerSocket
 import com.ditchoom.socket.nio2.AsyncClientSocket
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
@@ -186,9 +187,10 @@ private const val INVOCATIONS = 300
 
 private fun nio2() = AsyncClientSocket()
 
-private fun nioBlocking() = NioClientSocket(blocking = true)
+private fun nioBlocking() = NioClientSocket()
 
-private fun nioSelector() = NioClientSocket(blocking = false)
+/** Non-blocking NIO, which now always runs on the owned loops. */
+private fun nioSelector() = SeatClientToServerSocket(TransportConfig())
 
 class Nio2SilentPeerReadVsCloseLincheckTest : ReadVsCloseModel(::nio2, null, false) {
     @Test

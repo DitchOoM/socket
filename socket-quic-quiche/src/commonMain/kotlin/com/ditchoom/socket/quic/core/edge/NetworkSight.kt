@@ -4,10 +4,10 @@ package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.socket.NetworkMonitor
 import com.ditchoom.socket.NetworkObservation
+import com.ditchoom.socket.loop.Nanos
 import com.ditchoom.socket.quic.NetworkAtClose
 import com.ditchoom.socket.quic.core.observe.Published
 import com.ditchoom.socket.quic.core.time.LoopClock
-import com.ditchoom.socket.quic.core.time.Nanos
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch

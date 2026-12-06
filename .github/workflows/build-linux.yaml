@@ -1179,9 +1179,10 @@ jobs:
           # :lincheckTest is a SEPARATE task from :jvmTest — Lincheck fails open under another
           # JVM agent, so it runs on a clean JVM and jvmTest excludes it. `check` does not
           # depend on it, so omitting it here means the model checks never run at all. The same
-          # goes for :socket-udp:lincheckTest (the event loop's lifecycle), :socket-testkit:lincheckTest (the flight ring's freeze),
-          # :sans-io:lincheckTest (the ordered-completion ring) and :sans-io-call:lincheckTest (the retry budget).
-          # :socket-quic-quiche:lincheckTest has runners of its own: the lincheck-quiche job.
+          # goes for :socket-loop:lincheckTest (the shared loop's inbox, deadlines and readiness waits),
+          # :socket-udp:lincheckTest (a close that never waits for a socket call), :socket-testkit:lincheckTest (the
+          # flight ring's freeze), :sans-io:lincheckTest (the ordered-completion ring) and :sans-io-call:lincheckTest
+          # (the retry budget). :socket-quic-quiche:lincheckTest has runners of its own: the lincheck-quiche job.
           # :socket-testsuite:mainThreadSafetyTest is separate for the same reason: it runs under the
           # BlockHound agent (one fresh JVM per test class), and `check` does not depend on it either.
           #
@@ -1208,6 +1209,7 @@ jobs:
             :socket-http3:jvmTest :socket-http3:jsNodeTest :socket-http3:wasmJsNodeTest :socket-http3:linuxX64Test \
             :socket-http3:testDebugUnitTest :socket-http3:ktlintCheck \
             :socket-webtransport:jvmTest :socket-webtransport:testDebugUnitTest :socket-webtransport:jsNodeTest :socket-webtransport:wasmJsNodeTest :socket-webtransport:linuxX64Test :socket-webtransport:ktlintCheck \
+            :socket-loop:jvmTest :socket-loop:lincheckTest :socket-loop:testDebugUnitTest :socket-loop:linuxX64Test :socket-loop:ktlintCheck \
             :socket-udp:jvmTest :socket-udp:lincheckTest :socket-udp:testDebugUnitTest :socket-udp:jsNodeTest :socket-udp:linuxX64Test :socket-udp:ktlintCheck \
             :sans-io:jvmTest :sans-io:lincheckTest :sans-io:testDebugUnitTest :sans-io:jsNodeTest :sans-io:wasmJsNodeTest :sans-io:linuxX64Test :sans-io:ktlintCheck :sans-io:verifyNoCoroutines \
             :sans-io-testkit:jvmTest :sans-io-testkit:testDebugUnitTest :sans-io-testkit:jsNodeTest :sans-io-testkit:wasmJsNodeTest :sans-io-testkit:linuxX64Test :sans-io-testkit:ktlintCheck \

@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic.core.edge
 
+import com.ditchoom.socket.loop.Span
 import com.ditchoom.socket.quic.DatagramMaxAge
 import com.ditchoom.socket.quic.DatagramOptions
 import com.ditchoom.socket.quic.DatagramOverflow
@@ -26,7 +27,6 @@ import com.ditchoom.socket.quic.core.conn.nearer
 import com.ditchoom.socket.quic.core.conn.quicheHandOff
 import com.ditchoom.socket.quic.core.life.CloseChoice
 import com.ditchoom.socket.quic.core.life.DrainUntil
-import com.ditchoom.socket.quic.core.time.Span
 import com.ditchoom.socket.transport.NetworkId
 import com.ditchoom.socket.transport.NetworkKind
 import kotlin.time.Duration

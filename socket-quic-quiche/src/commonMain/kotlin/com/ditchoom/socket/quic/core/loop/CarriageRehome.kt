@@ -1,6 +1,6 @@
 package com.ditchoom.socket.quic.core.loop
 
-import com.ditchoom.socket.quic.core.ready.Poller
+import com.ditchoom.socket.loop.Poller
 import com.ditchoom.socket.quic.core.udp.Reopened
 import com.ditchoom.socket.quic.core.udp.SocketPin
 import com.ditchoom.socket.transport.NetworkId

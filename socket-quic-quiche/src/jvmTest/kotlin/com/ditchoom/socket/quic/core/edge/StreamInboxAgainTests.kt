@@ -2,6 +2,7 @@ package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.socket.loop.WorkInbox
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicRole
 import com.ditchoom.socket.quic.QuicStreamId
@@ -11,9 +12,9 @@ import com.ditchoom.socket.quic.ScopedRead
 import com.ditchoom.socket.quic.StreamRecvStep
 import com.ditchoom.socket.quic.StubQuicheApi
 import com.ditchoom.socket.quic.core.conn.ConnWork
+import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.life.QuicheConnRef
 import com.ditchoom.socket.quic.core.observe.testDriverActions
-import com.ditchoom.socket.quic.core.sched.WorkInbox
 import com.ditchoom.socket.quic.core.stream.EarlyCopy
 import com.ditchoom.socket.quic.core.stream.StreamIo
 import com.ditchoom.socket.quic.core.stream.StreamTable
@@ -75,7 +76,7 @@ class StreamInboxAgainTests {
         OutboxHost,
         InboxHost {
         override val bufferFactory: BufferFactory = BufferFactory.network()
-        val loop = WorkInbox<ConnWork>()
+        val loop = WorkInbox<ConnWork, ConnEnd>()
         val handed = ArrayList<ConnWork>()
 
         override fun end(): EdgeEnd = EdgeEnd.Open

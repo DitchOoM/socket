@@ -3,6 +3,7 @@ package com.ditchoom.socket.nio.util
 import com.ditchoom.socket.WriteShutdown
 import com.ditchoom.socket.wrapJvmException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.net.SocketAddress
@@ -19,8 +20,9 @@ fun NetworkChannel.localAddressOrNull(): SocketAddress? =
         null
     }
 
+/** Closes on the IO pool, and closes even for a caller already cancelled (a close in its `finally`): a close must close. */
 suspend fun NetworkChannel.aClose() =
-    withContext(Dispatchers.IO) {
+    withContext(NonCancellable + Dispatchers.IO) {
         suspendCoroutine<Unit> { cont ->
             blockingClose()
             cont.resume(Unit)

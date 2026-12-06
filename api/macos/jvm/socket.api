@@ -1228,11 +1228,9 @@ public final class com/ditchoom/socket/TransportsExhausted : com/ditchoom/socket
 
 public abstract class com/ditchoom/socket/nio/BaseClientSocket : com/ditchoom/socket/nio/ByteBufferClientSocket {
 	public fun <init> ()V
-	public fun <init> (ZLcom/ditchoom/socket/TransportConfig;)V
-	public synthetic fun <init> (ZLcom/ditchoom/socket/TransportConfig;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lcom/ditchoom/socket/TransportConfig;)V
+	public synthetic fun <init> (Lcom/ditchoom/socket/TransportConfig;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun close (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	protected final fun getBlocking ()Z
-	public final fun getSelector ()Ljava/nio/channels/Selector;
 	public fun read-8Mi8wO0 (Lcom/ditchoom/buffer/BaseJvmBuffer;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun read-VtjQ1oo (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun remotePort (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -1268,8 +1266,8 @@ public abstract class com/ditchoom/socket/nio/ByteBufferClientSocket : com/ditch
 
 public final class com/ditchoom/socket/nio/NioClientSocket : com/ditchoom/socket/nio/BaseClientSocket, com/ditchoom/socket/ClientToServerSocket {
 	public fun <init> ()V
-	public fun <init> (ZLcom/ditchoom/socket/TransportConfig;)V
-	public synthetic fun <init> (ZLcom/ditchoom/socket/TransportConfig;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lcom/ditchoom/socket/TransportConfig;)V
+	public synthetic fun <init> (Lcom/ditchoom/socket/TransportConfig;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun open (ILjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
@@ -1313,30 +1311,10 @@ public final class com/ditchoom/socket/nio/util/SocketChannelExtensionsKt {
 	public static final fun aConnect-exY8QGI (Ljava/nio/channels/SocketChannel;Ljava/net/SocketAddress;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun aFinishConnecting (Ljava/nio/channels/SocketChannel;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun closeOnCancel (Ljava/nio/channels/NetworkChannel;Lkotlinx/coroutines/CancellableContinuation;)V
-	public static final fun connect-zkXUZaI (Ljava/nio/channels/SocketChannel;Ljava/net/SocketAddress;Ljava/nio/channels/Selector;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun connect-zkXUZaI$default (Ljava/nio/channels/SocketChannel;Ljava/net/SocketAddress;Ljava/nio/channels/Selector;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun connect-exY8QGI (Ljava/nio/channels/SocketChannel;Ljava/net/SocketAddress;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun openSocketChannel (Ljava/net/SocketAddress;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun openSocketChannel$default (Ljava/net/SocketAddress;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static final fun read-zkXUZaI (Ljava/nio/channels/spi/AbstractSelectableChannel;Ljava/nio/ByteBuffer;Ljava/nio/channels/Selector;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun remoteAddressOrNull (Ljava/nio/channels/SocketChannel;)Ljava/net/SocketAddress;
-	public static final fun select-zkXUZaI (Ljava/nio/channels/Selector;Ljava/nio/channels/SelectionKey;Ljava/lang/Object;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static final fun suspendUntilReady-zkXUZaI (Ljava/nio/channels/spi/AbstractSelectableChannel;Ljava/nio/channels/Selector;IJLkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static final fun write-zkXUZaI (Ljava/nio/channels/spi/AbstractSelectableChannel;Ljava/nio/ByteBuffer;Ljava/nio/channels/Selector;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
-}
-
-public final class com/ditchoom/socket/nio/util/WrappedContinuation {
-	public fun <init> (Lkotlinx/coroutines/CancellableContinuation;Ljava/lang/Object;)V
-	public final fun cancel ()Z
-	public final fun component1 ()Lkotlinx/coroutines/CancellableContinuation;
-	public final fun component2 ()Ljava/lang/Object;
-	public final fun copy (Lkotlinx/coroutines/CancellableContinuation;Ljava/lang/Object;)Lcom/ditchoom/socket/nio/util/WrappedContinuation;
-	public static synthetic fun copy$default (Lcom/ditchoom/socket/nio/util/WrappedContinuation;Lkotlinx/coroutines/CancellableContinuation;Ljava/lang/Object;ILjava/lang/Object;)Lcom/ditchoom/socket/nio/util/WrappedContinuation;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getAttachment ()Ljava/lang/Object;
-	public final fun getContinuation ()Lkotlinx/coroutines/CancellableContinuation;
-	public fun hashCode ()I
-	public final fun resume ()V
-	public fun toString ()Ljava/lang/String;
 }
 
 public abstract class com/ditchoom/socket/nio2/AsyncBaseClientSocket : com/ditchoom/socket/nio/ByteBufferClientSocket {

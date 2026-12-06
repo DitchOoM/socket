@@ -1,8 +1,8 @@
 package com.ditchoom.socket.quic.core.loop
 
+import com.ditchoom.socket.loop.Poller
 import com.ditchoom.socket.quic.core.conn.CarriedCell
 import com.ditchoom.socket.quic.core.observe.LoopOnly
-import com.ditchoom.socket.quic.core.ready.Poller
 import com.ditchoom.socket.quic.core.udp.SocketPin
 
 /**

@@ -5,6 +5,7 @@ import com.ditchoom.socket.LinkAddresses
 import com.ditchoom.socket.NetworkMonitor
 import com.ditchoom.socket.NumericAddress
 import com.ditchoom.socket.ParsedAddress
+import com.ditchoom.socket.loop.Span
 import com.ditchoom.socket.ownerOf
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.MigrationPolicy
@@ -13,7 +14,6 @@ import com.ditchoom.socket.quic.RouteSource
 import com.ditchoom.socket.quic.core.conn.Carried
 import com.ditchoom.socket.quic.core.observe.CallerSide
 import com.ditchoom.socket.quic.core.path.Silence
-import com.ditchoom.socket.quic.core.time.Span
 import com.ditchoom.socket.quic.core.udp.SocketPin
 import com.ditchoom.socket.quic.hostLiteral
 import com.ditchoom.socket.transport.NetworkId

@@ -1,5 +1,7 @@
 package com.ditchoom.socket.quic.core.ready
 
+import com.ditchoom.socket.loop.Poller
+import com.ditchoom.socket.loop.SelectedKeys
 import com.ditchoom.socket.quic.NetShim
 import com.ditchoom.socket.quic.core.time.WaitResolution
 
@@ -37,9 +39,6 @@ internal expect fun SetupLaneProof.loadNetStack(): NetStack
 
 /** The JDK stack's poller: NIO's selector. */
 internal expect fun jdkPoller(stack: NetStack.Jdk): Poller
-
-/** How a selector's ready keys are read: the consumer form allocates nothing; the set form allocates a node per key. */
-internal enum class SelectedKeys { ByConsumer, BySet }
 
 /** Where a server bound to a wildcard address sends each reply from, on a stack. */
 internal sealed interface WildcardReplySource {

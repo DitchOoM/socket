@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic.core.demux
 
+import com.ditchoom.socket.loop.SleepPlan
 import com.ditchoom.socket.quic.QuicCloseCircumstance
 import com.ditchoom.socket.quic.QuicCloseException
 import com.ditchoom.socket.quic.QuicConnectionEnd
@@ -17,7 +18,6 @@ import com.ditchoom.socket.quic.core.edge.endedWith
 import com.ditchoom.socket.quic.core.edge.publicEndOf
 import com.ditchoom.socket.quic.core.life.CloseChoice
 import com.ditchoom.socket.quic.core.life.ConnEnd
-import com.ditchoom.socket.quic.core.sched.SleepPlan
 import com.ditchoom.socket.quic.quicError
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit

@@ -2,6 +2,7 @@ package com.ditchoom.socket.quic.core.life
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.socket.loop.Nanos
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicCloseFrameType
 import com.ditchoom.socket.quic.QuicConnectionEnd
@@ -13,7 +14,6 @@ import com.ditchoom.socket.quic.core.edge.publicEndOf
 import com.ditchoom.socket.quic.core.observe.ConnCounts
 import com.ditchoom.socket.quic.core.observe.testDriverActions
 import com.ditchoom.socket.quic.core.testing.nativeBytes
-import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.core.time.WakeSink
 import com.ditchoom.socket.quic.core.udp.BatchLimits
 import com.ditchoom.socket.quic.core.udp.Room

@@ -1,8 +1,8 @@
 package com.ditchoom.socket.quic.core.loop
 
+import com.ditchoom.socket.loop.Nanos
 import com.ditchoom.socket.quic.core.observe.LoopOnly
 import com.ditchoom.socket.quic.core.time.LoopClock
-import com.ditchoom.socket.quic.core.time.Nanos
 
 internal enum class Budget { Left, Spent }
 

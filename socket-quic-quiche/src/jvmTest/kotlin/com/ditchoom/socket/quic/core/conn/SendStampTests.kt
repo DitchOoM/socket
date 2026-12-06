@@ -1,15 +1,15 @@
 package com.ditchoom.socket.quic.core.conn
 
+import com.ditchoom.socket.loop.LoopPort
+import com.ditchoom.socket.loop.Nanos
 import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.QuicheConn
 import com.ditchoom.socket.quic.QuicheSendInfo
 import com.ditchoom.socket.quic.StubQuicheApi
 import com.ditchoom.socket.quic.core.life.ConnEnd
-import com.ditchoom.socket.quic.core.sched.LoopPort
 import com.ditchoom.socket.quic.core.sched.LoopWork
 import com.ditchoom.socket.quic.core.testing.ConnRig
 import com.ditchoom.socket.quic.core.testing.VirtualClock
-import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.testkit.trace.TraceEvent
 import com.ditchoom.socket.testkit.trace.TraceSink
 import kotlin.test.Test
@@ -127,7 +127,7 @@ class SendStampTests {
         private val rig: ConnRig,
         private val work: ConnWork,
     ) : LoopWork() {
-        override fun run(port: LoopPort) = rig.conn.submitFromLoop(work)
+        override fun run(port: LoopPort<LoopWork, ConnEnd>) = rig.conn.submitFromLoop(work)
 
         override fun gone(end: ConnEnd) = Unit
     }

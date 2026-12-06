@@ -2,8 +2,8 @@
 
 package com.ditchoom.socket.quic.core.conn
 
+import com.ditchoom.socket.loop.Nanos
 import com.ditchoom.socket.quic.core.observe.Pool
-import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.core.udp.HeapInto
 import com.ditchoom.socket.quic.core.udp.NativeBytes
 import kotlin.concurrent.atomics.AtomicInt

@@ -1,12 +1,14 @@
 package com.ditchoom.socket.quic.core.conn
 
+import com.ditchoom.socket.loop.LoopPort
+import com.ditchoom.socket.loop.Nanos
+import com.ditchoom.socket.loop.Rearmable
 import com.ditchoom.socket.quic.NO_TIMEOUT_NANOS
-import com.ditchoom.socket.quic.Rearmable
+import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.life.QuicheConnRef
 import com.ditchoom.socket.quic.core.observe.Confined
 import com.ditchoom.socket.quic.core.observe.TimerCounts
-import com.ditchoom.socket.quic.core.sched.LoopPort
-import com.ditchoom.socket.quic.core.time.Nanos
+import com.ditchoom.socket.quic.core.sched.LoopWork
 import com.ditchoom.socket.quic.core.time.WakeSink
 import com.ditchoom.socket.quic.core.time.WakeState
 import kotlinx.coroutines.Runnable
@@ -33,7 +35,7 @@ private sealed interface TimerDeadline {
 @Confined
 internal class ConnTimer(
     private val q: QuicheConnRef,
-    private val port: LoopPort,
+    private val port: LoopPort<LoopWork, ConnEnd>,
     val sink: WakeSink,
     private val counts: TimerCounts = TimerCounts(),
 ) {

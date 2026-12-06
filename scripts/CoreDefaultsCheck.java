@@ -116,6 +116,23 @@ public class CoreDefaultsCheck {
                 }
             }
         }
+        // The owned loop the transports share (:socket-loop): the seven defaults as line rules, under both rule sets. The
+        // composition rules are the QUIC core's design (its pieces and wiring), so they stay on core/.
+        Path loopSrc = Path.of(root, "socket-loop", "src");
+        List<Path> loopFiles = new ArrayList<>();
+        try (Stream<Path> sets = Files.list(loopSrc)) {
+            for (Path set : sets.filter(p -> p.getFileName().toString().endsWith("Main")).toList()) {
+                Path loop = set.resolve("kotlin/com/ditchoom/socket/loop");
+                if (!Files.isDirectory(loop)) continue;
+                try (Stream<Path> walk = Files.walk(loop)) {
+                    walk.filter(p -> p.toString().endsWith(".kt")).sorted().forEach(loopFiles::add);
+                }
+            }
+        }
+        if (loopFiles.isEmpty()) {
+            System.err.println("CoreDefaultsCheck: no socket-loop source file found under " + loopSrc + "; refusing to pass an empty scan");
+            System.exit(1);
+        }
         if (files.isEmpty()) {
             System.err.println("CoreDefaultsCheck: no core source file found under " + src + "; refusing to pass an empty scan");
             System.exit(1);
@@ -159,6 +176,21 @@ public class CoreDefaultsCheck {
                 findings.addAll(check(src.relativize(file).toString(), piece, Files.readString(file)));
             }
         }
+        for (Path file : loopFiles) {
+            // loop/edge/ is the loop's caller side (a suspending wait for readiness), as core/edge/ is the QUIC core's.
+            findings.addAll(checkLoopFile(Path.of(root).relativize(file).toString().replace('\\', '/'), Files.readString(file)));
+        }
+        // The TCP seat (the owned loop's TCP side, in the root module) is held to L.
+        Path seatDir = Path.of(root, "src", "commonJvmMain", "kotlin", "com", "ditchoom", "socket", "nio", "seat");
+        if (!Files.isDirectory(seatDir)) {
+            System.err.println("CoreDefaultsCheck: no TCP seat source found under " + seatDir + "; refusing to pass an empty scan");
+            System.exit(1);
+        }
+        try (Stream<Path> walk = Files.walk(seatDir)) {
+            for (Path file : walk.filter(p -> p.toString().endsWith(".kt")).sorted().toList()) {
+                findings.addAll(sizeFindings(Path.of(root).relativize(file).toString().replace('\\', '/'), Files.readString(file)));
+            }
+        }
         List<Path> sansIo = sansIoScope(Path.of(root));
         if (sansIo.isEmpty()) {
             System.err.println("CoreDefaultsCheck: no sans-io production source found under " + root + "; refusing to pass an empty scan");
@@ -175,7 +207,7 @@ public class CoreDefaultsCheck {
             perRule.forEach((rule, n) -> System.out.println("  rule " + rule + ": " + n));
         }
         System.out.println("CoreDefaultsCheck (" + (all ? "all" : "legacy") + " rules): " + files.size() + " files, "
-            + tests.size() + " QUIC test files, " + sansIo.size() + " sans-io files, "
+            + loopFiles.size() + " socket-loop files, " + tests.size() + " QUIC test files, " + sansIo.size() + " sans-io files, "
             + findings.size() + " violations");
         if (!findings.isEmpty()) System.exit(1);
     }
@@ -462,9 +494,7 @@ public class CoreDefaultsCheck {
         SEAMS.put("QuicheApi", "");
         SEAMS.put("LoopClock", "time");
         SEAMS.put("DatagramBatchIo", "udp");
-        SEAMS.put("Poller", "ready");
         SEAMS.put("SetupLaneProof", "ready");
-        SEAMS.put("InboxItem", "sched");
         SEAMS.put("LoopWork", "sched");
         SEAMS.put("ConnWork", "conn");
         SEAMS.put("Waiter", "stream");
@@ -503,7 +533,9 @@ public class CoreDefaultsCheck {
         // UdpBatching (:socket-quic).
         "Newest", "PublicCallsOnly", "WithoutSegments", "OneDatagramPerCall",
         // LowestOwnId, OwnIdRoom (OwnIdFacts.kt): quiche's own-id facts.
-        "Carrying", "NotCarrying", "Open", "Full");
+        "Carrying", "NotCarrying", "Open", "Full",
+        // SleepPlan, WakeCause, WriteInterest, SelectedKeys (:socket-loop): the shared loop's answers.
+        "Await", "Skip", "Readable", "Writable", "Woken", "Deadline", "None", "Wanted", "ByConsumer", "BySet");
 
     /** `when` over an open platform type (Throwable, IOException) may keep its `else`. */
     static final List<String> OPEN_WHEN_FILES = List.of("udp/*Errors.kt", "edge/Failures.kt", "life/Tiers.kt");
@@ -1184,9 +1216,47 @@ public class CoreDefaultsCheck {
 
     /** L: a file over 300 lines. */
     static void ruleSize(Parsed p, List<Finding> out) {
-        String text = String.join("\n", p.raw);
+        out.addAll(sizeFindings(p.path, String.join("\n", p.raw)));
+    }
+
+    /** L on its own, for the owned loop (:socket-loop) and the TCP seat, which the composition rules do not parse. */
+    static List<Finding> sizeFindings(String path, String text) {
         int lines = text.isEmpty() ? 0 : (int) text.chars().filter(c -> c == '\n').count() + (text.endsWith("\n") ? 0 : 1);
-        if (lines > 300) out.add(new Finding(p.path, 301, "L", lines + " lines"));
+        return lines > 300 ? List.of(new Finding(path, 301, "L", lines + " lines")) : List.of();
+    }
+
+    /** The owned loop's line rules (the seven defaults, loop/edge/ as the edge) and L. */
+    static List<Finding> checkLoopFile(String path, String text) {
+        String piece = path.contains("/loop/edge/") ? "edge" : "";
+        List<Finding> out = new ArrayList<>(check(path, piece, text));
+        out.addAll(sizeFindings(path, text));
+        return out;
+    }
+
+    /** L reaches the owned loop and the TCP seat: a file over 300 lines there is caught, one of 300 is not. */
+    static int selfTestLoopSize() {
+        int failures = 0;
+        String big = "val a = 1\n".repeat(300) + "val b = 2\n";
+        String fits = "val a = 1\n".repeat(299) + "val b = 2\n";
+        for (String path : List.of(
+                "socket-loop/src/commonMain/kotlin/com/ditchoom/socket/loop/Big.kt",
+                "socket-loop/src/commonJvmMain/kotlin/com/ditchoom/socket/loop/edge/Big.kt")) {
+            if (checkLoopFile(path, big).stream().noneMatch(f -> f.rule().equals("L"))) {
+                System.err.println("SELFTEST: rule L missed a 301-line loop file " + path);
+                failures++;
+            }
+            if (checkLoopFile(path, fits).stream().anyMatch(f -> f.rule().equals("L"))) {
+                System.err.println("SELFTEST: rule L flagged a 300-line loop file " + path);
+                failures++;
+            }
+        }
+        String seat = "src/commonJvmMain/kotlin/com/ditchoom/socket/nio/seat/Big.kt";
+        if (sizeFindings(seat, big).isEmpty() || !sizeFindings(seat, fits).isEmpty()) {
+            System.err.println("SELFTEST: rule L does not hold the TCP seat to 300 lines");
+            failures++;
+        }
+        if (failures == 0) System.out.println("  rule L (owned loop and TCP seat): planted 3/3, clean 3/3");
+        return failures;
     }
 
     /** The modules whose tests open QUIC connections. */
@@ -1240,6 +1310,12 @@ public class CoreDefaultsCheck {
 
     /** Directories at the repository root that hold a `src` tree and publish nothing. */
     static final Set<String> UNPUBLISHED = Set.of("socket-quic-sim", "ios-probe", "benchmarks", "buildSrc", "test-harness");
+
+    /**
+     * Published, but every public declaration is an opt-in internal API between the transports (`@InternalSocketLoopApi`),
+     * never a result an application compares: rule K's equality promise is not theirs to keep.
+     */
+    static final Set<String> TRANSPORT_INTERNAL = Set.of("socket-loop");
 
     /**
      * Production sources that draw from a seeded generator by design, each with what its seed decides: the fault
@@ -1327,7 +1403,8 @@ public class CoreDefaultsCheck {
     /** Whether [path] (relative to the repository root, `/`-separated) is a Kotlin production source of a published module. */
     static boolean inDataScope(String path) {
         String[] parts = path.split("/");
-        if (UNPUBLISHED.contains(parts[0]) || SANS_IO_MODULES.contains(parts[0]) || !path.endsWith(".kt")) return false;
+        if (UNPUBLISHED.contains(parts[0]) || SANS_IO_MODULES.contains(parts[0]) || TRANSPORT_INTERNAL.contains(parts[0])
+            || !path.endsWith(".kt")) return false;
         int src = parts[0].equals("src") ? 0 : 1;
         if (parts.length < src + 3 || !parts[src].equals("src")) return false;
         return parts[src + 1].endsWith("Main");
@@ -1600,9 +1677,9 @@ public class CoreDefaultsCheck {
         planted("I", "conn/A.kt", "internal interface ConnEvents");
         planted("I", "conn/A.kt", "open class Base");
         planted("I", "conn/A.kt", "sealed interface S { fun f() }");
-        CASES.add(new Case("I", true, true, "ready/Poller.kt", "internal interface Poller", "conn/A.kt", "class A"));
+        CASES.add(new Case("I", true, true, "time/LoopClock.kt", "internal fun interface LoopClock", "conn/A.kt", "class A"));
         clean("I", "conn/A.kt", "sealed interface Pacing { data object Unpaced : Pacing }");
-        clean("I", "ready/Poller.kt", "internal interface Poller");
+        clean("I", "time/LoopClock.kt", "internal fun interface LoopClock");
         CASES.add(new Case("I", false, true, "seams/All.kt", seamsDeclared));
         // N nullable
         planted("N", "conn/A.kt", "fun f(): String? = x");
@@ -1951,6 +2028,7 @@ public class CoreDefaultsCheck {
         failures += selfTestGenerator();
         failures += selfTestDataVariants();
         failures += selfTestSansIo();
+        failures += selfTestLoopSize();
         if (failures > 0) System.exit(1);
         int legacyCaught = perRule.values().stream().mapToInt(c -> c[1]).sum();
         System.out.println("CoreDefaultsCheck selftest: legacy rules, " + legacyCaught + " planted violations caught, clean code passes");

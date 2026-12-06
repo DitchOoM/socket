@@ -1,5 +1,8 @@
 package com.ditchoom.socket.quic.core.conn
 
+import com.ditchoom.socket.loop.LoopPort
+import com.ditchoom.socket.loop.Nanos
+import com.ditchoom.socket.loop.Pushed
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicRole
@@ -15,10 +18,8 @@ import com.ditchoom.socket.quic.core.observe.TraceSection
 import com.ditchoom.socket.quic.core.observe.traced
 import com.ditchoom.socket.quic.core.path.MoveAnswer
 import com.ditchoom.socket.quic.core.path.PathStep
-import com.ditchoom.socket.quic.core.sched.LoopPort
-import com.ditchoom.socket.quic.core.sched.Pushed
+import com.ditchoom.socket.quic.core.sched.LoopWork
 import com.ditchoom.socket.quic.core.time.LoopClock
-import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.core.udp.NativeBytes
 import com.ditchoom.socket.quic.core.udp.SendBatch
 import com.ditchoom.socket.quic.core.udp.SocketTicket
@@ -32,13 +33,13 @@ import kotlinx.coroutines.Runnable
 internal class Turn(
     private val c: ConnParts,
     clock: LoopClock,
-    port: LoopPort,
+    port: LoopPort<LoopWork, ConnEnd>,
 ) {
     private val inside = Inside(c, clock, port, this)
     private val runWork: (ConnWork) -> Unit = { runOne(it) }
     private val paths: Paths = c.slots.paths
 
-    fun push(work: ConnWork): Pushed = c.inbox.push(work)
+    fun push(work: ConnWork): Pushed<ConnEnd> = c.inbox.push(work)
 
     /** Makes the connection's deadline with [fire], before it is ever armed. */
     fun makeTimer(fire: Runnable) = c.timer.make(fire)

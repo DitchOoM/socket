@@ -2,10 +2,10 @@ package com.ditchoom.socket.quic.core.demux
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.socket.loop.Nanos
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.QUIC_ISSUED_CONN_ID_LEN
 import com.ditchoom.socket.quic.SystemEntropy
-import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.sha256Into
 
 /** What [AddressTokens.check] concluded about the token an Initial carried. */

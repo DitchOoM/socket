@@ -3,11 +3,11 @@
 package com.ditchoom.socket.quic.core.life
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.socket.loop.Nanos
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.core.observe.DriverActions
 import com.ditchoom.socket.quic.core.observe.Published
 import com.ditchoom.socket.quic.core.observe.SingleOwner
-import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.core.time.WakeSink
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi

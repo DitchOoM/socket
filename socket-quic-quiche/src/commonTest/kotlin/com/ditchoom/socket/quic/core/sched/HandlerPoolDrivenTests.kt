@@ -2,12 +2,12 @@
 
 package com.ditchoom.socket.quic.core.sched
 
+import com.ditchoom.socket.loop.Nanos
 import com.ditchoom.socket.quic.QuicSessionId
 import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.core.edge.HandlerClaim
 import com.ditchoom.socket.quic.core.edge.HandlerSeat
 import com.ditchoom.socket.quic.core.time.LoopClock
-import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.core.udp.Thrown
 import kotlinx.coroutines.Runnable
 import kotlin.concurrent.atomics.AtomicInt

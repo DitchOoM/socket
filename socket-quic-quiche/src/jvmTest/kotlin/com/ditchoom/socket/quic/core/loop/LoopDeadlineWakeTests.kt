@@ -1,10 +1,10 @@
 package com.ditchoom.socket.quic.core.loop
 
-import com.ditchoom.socket.quic.core.ready.SelectorPoller
+import com.ditchoom.socket.loop.Nanos
+import com.ditchoom.socket.loop.SelectorPoller
 import com.ditchoom.socket.quic.core.ready.jdkStackOfThisRuntime
 import com.ditchoom.socket.quic.core.testing.loopOver
 import com.ditchoom.socket.quic.core.time.MonotonicClock
-import com.ditchoom.socket.quic.core.time.Nanos
 import kotlinx.coroutines.Runnable
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch

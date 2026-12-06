@@ -3,8 +3,8 @@
 
 package com.ditchoom.socket.quic.core.path
 
+import com.ditchoom.socket.loop.Span
 import com.ditchoom.socket.quic.core.observe.Published
-import com.ditchoom.socket.quic.core.time.Span
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlin.concurrent.atomics.AtomicLong

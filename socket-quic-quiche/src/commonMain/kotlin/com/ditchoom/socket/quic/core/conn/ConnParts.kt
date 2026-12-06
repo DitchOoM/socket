@@ -1,9 +1,10 @@
 package com.ditchoom.socket.quic.core.conn
 
+import com.ditchoom.socket.loop.WorkInbox
 import com.ditchoom.socket.quic.QuicRole
+import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.life.ConnLife
 import com.ditchoom.socket.quic.core.sched.SendLedger
-import com.ditchoom.socket.quic.core.sched.WorkInbox
 import com.ditchoom.socket.quic.core.stream.StreamTable
 
 /** The components of one connection, each held here and nowhere else. An immutable record; [Turn] orders them. */
@@ -18,7 +19,7 @@ internal class ConnParts(
     val release: Release,
     val network: NetworkWatch,
     val flight: ConnFlight,
-    val inbox: WorkInbox<ConnWork>,
+    val inbox: WorkInbox<ConnWork, ConnEnd>,
     val slots: ConnSlots,
     val sink: ConnSink,
     val ackReads: AckHoldReads,

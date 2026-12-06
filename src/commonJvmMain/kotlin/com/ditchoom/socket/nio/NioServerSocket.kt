@@ -113,7 +113,7 @@ class NioServerSocket(
 class NioServerToClientSocket(
     channel: SocketChannel,
     config: TransportConfig = TransportConfig(),
-) : BaseClientSocket(blocking = true, config) {
+) : BaseClientSocket(config) {
     init {
         this.socket = channel
     }

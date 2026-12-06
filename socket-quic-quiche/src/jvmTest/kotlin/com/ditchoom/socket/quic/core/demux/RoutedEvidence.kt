@@ -1,12 +1,12 @@
 package com.ditchoom.socket.quic.core.demux
 
+import com.ditchoom.socket.loop.LoopPort
 import com.ditchoom.socket.quic.core.conn.ArmedDeadline
 import com.ditchoom.socket.quic.core.conn.LingerView
 import com.ditchoom.socket.quic.core.edge.CoreServer
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.life.Life
 import com.ditchoom.socket.quic.core.life.Wire
-import com.ditchoom.socket.quic.core.sched.LoopPort
 import com.ditchoom.socket.quic.core.sched.LoopWork
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
@@ -59,7 +59,7 @@ private class ReadRouted(
     private val demux: Demux,
     private val seen: CompletableDeferred<Routed>,
 ) : LoopWork() {
-    override fun run(port: LoopPort) {
+    override fun run(port: LoopPort<LoopWork, ConnEnd>) {
         val views = demux.routedViews()
         seen.complete(if (views.isEmpty()) Routed.Nothing else Routed.Connections(views.maxOf { lingerLeft(it) }))
     }

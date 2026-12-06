@@ -2,11 +2,11 @@
 
 package com.ditchoom.socket.quic.core.loop
 
+import com.ditchoom.socket.loop.LoopPort
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.observe.LoopCounts
 import com.ditchoom.socket.quic.core.observe.LoopEnd
 import com.ditchoom.socket.quic.core.observe.Published
-import com.ditchoom.socket.quic.core.sched.LoopPort
 import com.ditchoom.socket.quic.core.sched.LoopWork
 import com.ditchoom.socket.testkit.trace.EndedLoop
 import com.ditchoom.socket.testkit.trace.Evidence
@@ -88,7 +88,7 @@ private class LoopAsk(
 
     override fun read(): LoopRead = answer.load()
 
-    override fun run(port: LoopPort) {
+    override fun run(port: LoopPort<LoopWork, ConnEnd>) {
         answer.store(LoopRead.Answered(loop.counts.tally(), loop.flight.events()))
     }
 

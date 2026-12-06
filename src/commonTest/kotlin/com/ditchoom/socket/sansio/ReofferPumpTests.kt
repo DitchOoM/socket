@@ -27,7 +27,9 @@ import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.InternalSocketApi
 import com.ditchoom.socket.ServerSocket
 import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.TransportKind
 import com.ditchoom.socket.allocate
+import com.ditchoom.socket.networkCapabilities
 import com.ditchoom.socket.runTestNoTimeSkipping
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -47,9 +49,13 @@ import kotlin.time.Duration.Companion.seconds
  * decision's flush runs, though the peer sends nothing more.
  */
 class ReofferPumpTests {
+    private fun tcpAvailable() = networkCapabilities().transports.contains(TransportKind.TCP)
+
     @Test
     fun bytesLeftUnreadDuringAUserWaitAreReadOnceItEndsWithNoNewByte() =
         runTestNoTimeSkipping(timeout = 30.seconds) {
+            // A browser has no sockets: nothing to pump over.
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val serverDone = CompletableDeferred<Unit>()
             val server = ServerSocket.allocate()
             val accepted = server.bind()
@@ -85,6 +91,8 @@ class ReofferPumpTests {
     @Test
     fun aMachineThatAsksForAReofferAtEveryFlushAndReadsNothingEndsTheSessionWithAViolation() =
         runTestNoTimeSkipping(timeout = 30.seconds) {
+            // A browser has no sockets: nothing to pump over.
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val serverDone = CompletableDeferred<Unit>()
             val server = ServerSocket.allocate()
             val accepted = server.bind()

@@ -1,12 +1,12 @@
 package com.ditchoom.socket.quic.core.edge
 
+import com.ditchoom.socket.loop.LoopPort
 import com.ditchoom.socket.quic.QuicCloseOutcome
 import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.QuicheConn
 import com.ditchoom.socket.quic.core.demux.withCoreEchoServer
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.loop.LoopSet
-import com.ditchoom.socket.quic.core.sched.LoopPort
 import com.ditchoom.socket.quic.core.sched.LoopWork
 import com.ditchoom.socket.quic.core.testing.platformQuicheApi
 import com.ditchoom.socket.quic.core.testing.testNetStack
@@ -196,7 +196,7 @@ class CoreCloseReleaseTests {
     private class ThrowingWork(
         private val planted: Exception,
     ) : LoopWork() {
-        override fun run(port: LoopPort) = throw planted
+        override fun run(port: LoopPort<LoopWork, ConnEnd>) = throw planted
 
         override fun gone(end: ConnEnd) = Unit
     }

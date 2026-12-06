@@ -1,6 +1,9 @@
 package com.ditchoom.socket.quic.core.conn
 
+import com.ditchoom.socket.loop.LoopPort
 import com.ditchoom.socket.quic.StubQuicheApi
+import com.ditchoom.socket.quic.core.life.ConnEnd
+import com.ditchoom.socket.quic.core.sched.LoopWork
 import com.ditchoom.socket.quic.core.testing.ConnRig
 import com.ditchoom.socket.quic.core.testing.FakeIo
 import com.ditchoom.socket.quic.core.udp.SendBatchResult
@@ -67,16 +70,16 @@ class FlightReplayTests {
     private object Nudge : ConnWork() {
         override fun run(inside: Inside) = Unit
 
-        override fun gone(end: com.ditchoom.socket.quic.core.life.ConnEnd) = Unit
+        override fun gone(end: ConnEnd) = Unit
     }
 
     private class Dump(
         private val rig: ConnRig,
         private val sink: TraceSink,
-    ) : com.ditchoom.socket.quic.core.sched.LoopWork() {
-        override fun run(port: com.ditchoom.socket.quic.core.sched.LoopPort) = rig.conn.submit(DumpInside(sink))
+    ) : LoopWork() {
+        override fun run(port: LoopPort<LoopWork, ConnEnd>) = rig.conn.submit(DumpInside(sink))
 
-        override fun gone(end: com.ditchoom.socket.quic.core.life.ConnEnd) = Unit
+        override fun gone(end: ConnEnd) = Unit
     }
 
     private class DumpInside(
@@ -84,6 +87,6 @@ class FlightReplayTests {
     ) : ConnWork() {
         override fun run(inside: Inside) = inside.dump(sink)
 
-        override fun gone(end: com.ditchoom.socket.quic.core.life.ConnEnd) = Unit
+        override fun gone(end: ConnEnd) = Unit
     }
 }

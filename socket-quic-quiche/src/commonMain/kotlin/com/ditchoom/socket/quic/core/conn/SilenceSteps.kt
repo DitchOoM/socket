@@ -1,9 +1,9 @@
 package com.ditchoom.socket.quic.core.conn
 
+import com.ditchoom.socket.loop.Nanos
 import com.ditchoom.socket.quic.core.path.PathSilence
 import com.ditchoom.socket.quic.core.path.ProbeStep
 import com.ditchoom.socket.quic.core.path.Unrecorded
-import com.ditchoom.socket.quic.core.time.Nanos
 
 // A client's silence watch ([PathSilence]), served from the connection's turn and timer.
 

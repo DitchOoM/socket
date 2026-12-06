@@ -1,10 +1,10 @@
 package com.ditchoom.socket.quic.core.conn
 
+import com.ditchoom.socket.loop.Nanos
 import com.ditchoom.socket.quic.PinAnswer
 import com.ditchoom.socket.quic.QuicheClockPin
 import com.ditchoom.socket.quic.core.testing.VirtualClock
 import com.ditchoom.socket.quic.core.time.ClockBase
-import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.core.time.QuicheTime
 import kotlin.test.Test
 import kotlin.test.assertEquals

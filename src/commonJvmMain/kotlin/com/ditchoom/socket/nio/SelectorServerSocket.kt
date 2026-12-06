@@ -1,11 +1,16 @@
+@file:OptIn(InternalSocketLoopApi::class)
+
 package com.ditchoom.socket.nio
 
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.ServerSocket
 import com.ditchoom.socket.SocketClosedException
 import com.ditchoom.socket.TransportConfig
-import com.ditchoom.socket.nio.util.SelectorLoop
-import com.ditchoom.socket.nio.util.SelectorLoopGroup
+import com.ditchoom.socket.loop.ChannelLoopGroup
+import com.ditchoom.socket.loop.InternalSocketLoopApi
+import com.ditchoom.socket.loop.Readiness
+import com.ditchoom.socket.loop.edge.ReadinessSeat
+import com.ditchoom.socket.nio.seat.SeatServerToClientSocket
 import com.ditchoom.socket.nio.util.aClose
 import com.ditchoom.socket.nio2.util.bindEphemeralServerChannel
 import com.ditchoom.socket.offTheAndroidMainThread
@@ -19,18 +24,17 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withContext
 import java.net.InetSocketAddress
 import java.nio.channels.ClosedChannelException
-import java.nio.channels.SelectionKey
 import java.nio.channels.ServerSocketChannel
 import java.nio.channels.SocketChannel
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.cancellation.CancellationException
-import kotlin.time.Duration
 
 /**
- * A listener on plain NIO whose accepted connections are non-blocking: accept and every read and write wait for
- * readiness on the shared selector loops, so no thread is parked in `accept()` or in a read. It is what
- * `ServerSocket.allocate` returns where NIO2 is missing (Android below API 26) unless `useNioBlocking` is set.
- * Binds through `socket().bind(…)` because `ServerSocketChannel.bind(…)` needs API 24.
+ * A listener on plain NIO whose accepted connections are seated on the shared owned loops: an accept with nothing
+ * queued waits on the listener's seat, and every read and write of an accepted connection runs on its [TcpSeat][
+ * com.ditchoom.socket.nio.seat.TcpSeat], so no thread is parked in `accept()` or in a read. It is what
+ * `ServerSocket.allocate` returns with the owned-loop transport, or where NIO2 is missing unless `useNioBlocking` is
+ * set. Binds through `socket().bind(…)` because `ServerSocketChannel.bind(…)` needs API 24.
  */
 class SelectorServerSocket(
     private val config: TransportConfig = TransportConfig(),
@@ -38,12 +42,17 @@ class SelectorServerSocket(
     private sealed interface Listener {
         data object Unbound : Listener
 
-        /** A listening [channel] whose accepts wait on [loop]. */
+        /** A listening [channel] whose accepts wait on [seat]. */
         class Bound(
             val channel: ServerSocketChannel,
-            val loop: SelectorLoop,
-        ) : Listener
+            val seat: ReadinessSeat,
+        ) : Listener {
+            /** The seat is closed once, whichever of close() and a cancelled collector comes first. */
+            val closing = AtomicReference(Closing.Open)
+        }
     }
+
+    private enum class Closing { Open, Closed }
 
     /** What one `accept()` found. */
     private sealed interface Accepted {
@@ -64,13 +73,6 @@ class SelectorServerSocket(
                     .socket()
                     .localPort
                     .takeIf { it > 0 } ?: -1
-        }
-
-    /** The listening channel once bound, none before: for a test that must find its registration on a loop. */
-    internal fun boundChannels(): List<ServerSocketChannel> =
-        when (val l = listener.get()) {
-            Listener.Unbound -> emptyList()
-            is Listener.Bound -> listOf(l.channel)
         }
 
     override fun isListening() =
@@ -110,7 +112,8 @@ class SelectorServerSocket(
                     throw wrapJvmException(e, host, port)
                 }
             }
-        val bound = Listener.Bound(server, SelectorLoopGroup.shared.next())
+        // A loop that dies under the listener closes it, which ends the flow.
+        val bound = Listener.Bound(server, ReadinessSeat(server, ChannelLoopGroup.shared.next()) { server.closeQuietly() })
         listener.set(bound)
         return flow {
             while (isListening()) {
@@ -125,10 +128,7 @@ class SelectorServerSocket(
                         break
                     } catch (e: CancellationException) {
                         // A cancelled collector closes the listener; its key is dropped too, or the port stays open.
-                        withContext(NonCancellable) {
-                            offTheAndroidMainThread { server.closeQuietly() }
-                            bound.loop.release(server)
-                        }
+                        withContext(NonCancellable) { closeBound(bound) }
                         throw e
                     }
                 when (connection) {
@@ -146,20 +146,21 @@ class SelectorServerSocket(
                 server.accept()?.let { Accepted.Connection(it) } ?: Accepted.NoneQueued
             }
         when (accepted) {
-            Accepted.NoneQueued -> bound.loop.awaitReady(server, SelectionKey.OP_ACCEPT, Duration.INFINITE)
+            Accepted.NoneQueued ->
+                when (bound.seat.awaitIncoming()) {
+                    Readiness.Ready -> Unit
+                    Readiness.Closed -> throw SocketClosedException.General("The listener closed while waiting to accept")
+                }
             is Accepted.Connection -> Unit
         }
         return accepted
     }
 
-    /** Makes the accepted channel non-blocking and wraps it; a connection that cannot reach the collector is closed. */
+    /** Seats the accepted channel on a shared loop; a connection that cannot reach the collector is closed. */
     private suspend fun handOver(channel: SocketChannel): ClientSocket =
         try {
             currentCoroutineContext().ensureActive()
-            offTheAndroidMainThread(onAbandoned = { channel.closeQuietly() }) {
-                channel.configureBlocking(false)
-                SelectorServerToClientSocket(channel, config)
-            }
+            offTheAndroidMainThread(onAbandoned = { channel.closeQuietly() }) { SeatServerToClientSocket(channel, config) }
         } catch (t: Throwable) {
             channel.closeQuietly()
             throw t
@@ -168,11 +169,14 @@ class SelectorServerSocket(
     override suspend fun close() {
         when (val l = listener.get()) {
             Listener.Unbound -> Unit
-            is Listener.Bound -> {
-                l.channel.aClose()
-                l.loop.release(l.channel)
-            }
+            is Listener.Bound -> closeBound(l)
         }
+    }
+
+    /** Waits end, the loop lets go of the listener's key, and the channel closes. Idempotent. */
+    private suspend fun closeBound(bound: Listener.Bound) {
+        if (bound.closing.compareAndSet(Closing.Open, Closing.Closed)) bound.seat.close()
+        offTheAndroidMainThread { bound.channel.aClose() }
     }
 
     private fun bindNamed(
@@ -201,15 +205,5 @@ class SelectorServerSocket(
             close()
         } catch (_: Throwable) {
         }
-    }
-}
-
-/** The server side of a connection [SelectorServerSocket] accepted: a non-blocking channel on the shared loops. */
-internal class SelectorServerToClientSocket(
-    channel: SocketChannel,
-    config: TransportConfig,
-) : BaseClientSocket(blocking = false, config) {
-    init {
-        this.socket = channel
     }
 }

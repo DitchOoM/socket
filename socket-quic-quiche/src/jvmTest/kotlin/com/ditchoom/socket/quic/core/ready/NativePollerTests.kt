@@ -1,8 +1,12 @@
 package com.ditchoom.socket.quic.core.ready
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.socket.loop.NextDue
+import com.ditchoom.socket.loop.ReadyTokens
+import com.ditchoom.socket.loop.SocketRef
+import com.ditchoom.socket.loop.WakeCause
+import com.ditchoom.socket.loop.WriteInterest
 import com.ditchoom.socket.quic.NetBinding
-import com.ditchoom.socket.quic.NextDue
 import com.ditchoom.socket.quic.SendTarget
 import com.ditchoom.socket.quic.UdpBatching
 import com.ditchoom.socket.quic.core.testing.assumeNativeStack

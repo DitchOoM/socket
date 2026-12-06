@@ -1,14 +1,21 @@
 package com.ditchoom.socket.quic.core.ready
 
+import com.ditchoom.socket.loop.Nanos
+import com.ditchoom.socket.loop.NextDue
+import com.ditchoom.socket.loop.PollHandle
+import com.ditchoom.socket.loop.Poller
+import com.ditchoom.socket.loop.ReadyTokens
+import com.ditchoom.socket.loop.SocketRef
+import com.ditchoom.socket.loop.WakeCause
+import com.ditchoom.socket.loop.WriteInterest
+import com.ditchoom.socket.loop.pollHandle
 import com.ditchoom.socket.quic.NetShim
-import com.ditchoom.socket.quic.NextDue
 import com.ditchoom.socket.quic.SocketRefusal
 import com.ditchoom.socket.quic.checkedAdd
 import com.ditchoom.socket.quic.checkedModify
 import com.ditchoom.socket.quic.checkedWait
 import com.ditchoom.socket.quic.checkedWake
 import com.ditchoom.socket.quic.core.observe.LoopOnly
-import com.ditchoom.socket.quic.core.time.Nanos
 
 /** What opening a [NativePoller] did. */
 internal sealed interface PollerOpened {

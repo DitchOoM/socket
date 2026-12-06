@@ -1,5 +1,7 @@
 package com.ditchoom.socket.quic.core.loop
 
+import com.ditchoom.socket.loop.Nanos
+import com.ditchoom.socket.loop.SocketRef
 import com.ditchoom.socket.quic.PinAnswer
 import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.QuicheClockPin
@@ -8,7 +10,6 @@ import com.ditchoom.socket.quic.QuicheSendInfo
 import com.ditchoom.socket.quic.SendTarget
 import com.ditchoom.socket.quic.StubQuicheApi
 import com.ditchoom.socket.quic.core.observe.ConnCounts
-import com.ditchoom.socket.quic.core.ready.SocketRef
 import com.ditchoom.socket.quic.core.ready.SocketRefs
 import com.ditchoom.socket.quic.core.sched.CallerLanes
 import com.ditchoom.socket.quic.core.sched.SendPort
@@ -24,7 +25,6 @@ import com.ditchoom.socket.quic.core.testing.testConn
 import com.ditchoom.socket.quic.core.testing.unreadCarried
 import com.ditchoom.socket.quic.core.time.ClockBase
 import com.ditchoom.socket.quic.core.time.LoopClock
-import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.core.time.QuicheTime
 import com.ditchoom.socket.quic.core.udp.BatchLimits
 import com.ditchoom.socket.quic.core.udp.SendBatch

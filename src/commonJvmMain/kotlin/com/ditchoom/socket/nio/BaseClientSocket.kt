@@ -12,13 +12,8 @@ import com.ditchoom.socket.SocketTimeoutException
 import com.ditchoom.socket.TimeoutContext
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.WithinDeadline
-import com.ditchoom.socket.nio.util.ReadPacing
-import com.ditchoom.socket.nio.util.SelectorLoop
-import com.ditchoom.socket.nio.util.SelectorLoopGroup
-import com.ditchoom.socket.nio.util.read
 import com.ditchoom.socket.nio.util.readBlocking
 import com.ditchoom.socket.nio.util.remoteAddressOrNull
-import com.ditchoom.socket.nio.util.write
 import com.ditchoom.socket.nio.util.writeBlocking
 import com.ditchoom.socket.offTheAndroidMainThread
 import com.ditchoom.socket.translateRead
@@ -38,54 +33,21 @@ import kotlinx.coroutines.sync.withLock
 import java.io.IOException
 import java.net.InetSocketAddress
 import java.nio.ByteBuffer
-import java.nio.channels.Selector
 import java.nio.channels.SocketChannel
 import kotlin.time.Duration
 
+/**
+ * A TCP client on blocking NIO: a read or write holds a `Dispatchers.IO` thread until it can proceed. Reads honor their
+ * deadline through an orphaned background read (RFC §3.2); a bounded write that times out closes the socket.
+ * Non-blocking NIO runs on the owned loops instead (`SeatClientSocket`).
+ */
 abstract class BaseClientSocket(
-    protected val blocking: Boolean = false,
     config: TransportConfig = TransportConfig(),
 ) : ByteBufferClientSocket<SocketChannel>(config) {
-    private sealed interface Readiness {
-        /** A blocking channel: a read or write blocks a thread until it can proceed, so nothing waits on a loop. */
-        data object Blocking : Readiness
-
-        /** A non-blocking channel: a read or write that cannot proceed waits for readiness on [loop]. */
-        class OnLoop(
-            val loop: SelectorLoop,
-        ) : Readiness
-    }
-
-    private val readiness: Readiness = if (blocking) Readiness.Blocking else Readiness.OnLoop(SelectorLoopGroup.shared.next())
-
-    /**
-     * The selector of this socket's loop, null for a blocking socket. It is shared by every non-blocking
-     * socket on that loop, so closing it or selecting on it by hand breaks them all.
-     */
-    @Deprecated("Shared by every non-blocking socket on this loop: closing it or selecting on it affects them all.")
-    val selector: Selector?
-        get() =
-            when (val r = readiness) {
-                Readiness.Blocking -> null
-                is Readiness.OnLoop -> r.loop.selector
-            }
-
     private val readMutex = Mutex()
 
-    /** Waiters parked on this socket's channel right now, for a test that must know a read and a write are really waiting. */
-    internal suspend fun parkedWaiters(): Int =
-        when (val r = readiness) {
-            Readiness.Blocking -> 0
-            is Readiness.OnLoop -> r.loop.parkedWaiters(socket)
-        }
+    override fun toString() = "${super.toString()} blockingReadPending=${inFlightBlockingRead != null}"
 
-    /** The channel this socket reads and writes, for a test that must find its registrations on a loop. */
-    internal val channel: SocketChannel get() = socket
-
-    override fun toString() =
-        "${super.toString()} readiness=${readiness::class.simpleName} blockingReadPending=${inFlightBlockingRead != null}"
-
-    private val readPacing = ReadPacing()
     private val writeMutex = Mutex()
 
     /**
@@ -131,17 +93,7 @@ abstract class BaseClientSocket(
         tlsHandler?.let { return it.unwrap(deadline) }
         // The blocking channel can't honor a deadline in-line without being torn down, so route it
         // through the orphaned-read single-flight (RFC §3.2) — enforced *and* non-destructive.
-        if (blocking) return blockingReadRaw(deadline)
-        val buffer = readBufferSource.acquire(effectiveReadBufferSize(receiveBufferSize()))
-        try {
-            read(buffer.unwrapFully() as BaseJvmBuffer, deadline)
-            buffer.resetForRead()
-            return buffer
-        } catch (e: Exception) {
-            // Return the pooled buffer instead of dropping it to the GC.
-            buffer.freeNativeMemory()
-            throw e
-        }
+        return blockingReadRaw(deadline)
     }
 
     /**
@@ -174,7 +126,7 @@ abstract class BaseClientSocket(
      *    (fails / EOF), never on a caller timeout, so a gave-up caller can't free a buffer a live read
      *    is still writing into.
      *
-     * `withLock` serializes readers (matching the non-blocking path's `readMutex`), so at most one
+     * `withLock` serializes readers, so at most one
      * background read is ever in flight.
      */
     private suspend fun blockingReadRaw(deadline: Duration): ReadBuffer =
@@ -248,12 +200,7 @@ abstract class BaseClientSocket(
         val bytesRead =
             try {
                 readMutex.withLock {
-                    offTheAndroidMainThread {
-                        when (val r = readiness) {
-                            Readiness.Blocking -> socket.readBlocking(buffer.byteBuffer)
-                            is Readiness.OnLoop -> socket.read(buffer.byteBuffer, r.loop, timeout, readPacing)
-                        }
-                    }
+                    offTheAndroidMainThread { socket.readBlocking(buffer.byteBuffer) }
                 }
             } catch (e: IOException) {
                 // Route every platform IOException (ClosedChannelException, Connection reset,
@@ -282,39 +229,9 @@ abstract class BaseClientSocket(
         buffer: BaseJvmBuffer,
         timeout: Duration,
     ): Int {
-        val byteBuffer = buffer.byteBuffer
         // The blocking channel can't honor a deadline in-line, so route bounded blocking writes through
         // a background write the caller withTimeouts (RFC_WRITE_TIMEOUT_CONTRACT §5).
-        val loop =
-            when (val r = readiness) {
-                Readiness.Blocking -> return blockingWriteRaw(byteBuffer, timeout)
-                is Readiness.OnLoop -> r.loop
-            }
-        var totalWritten = 0
-        try {
-            writeMutex.withLock {
-                while (byteBuffer.hasRemaining()) {
-                    val bytesWritten = socket.write(byteBuffer, loop, timeout)
-                    if (bytesWritten < 0) {
-                        throw SocketClosedException.EndOfStream("Received $bytesWritten from server indicating a socket close.")
-                    }
-                    totalWritten += bytesWritten
-                }
-            }
-        } catch (e: SocketTimeoutException) {
-            // Selector OP_WRITE starvation: an opt-in Bounded(d) write blew its deadline. This is
-            // DESTRUCTIVE (RFC §4) — auto-close, then surface the uniform typed Write timeout. (An
-            // UntilClosed write waits on an infinite selector deadline and never lands here.)
-            close()
-            throw SocketTimeoutException(TimeoutContext.Write(timeout), cause = e)
-        } catch (e: IOException) {
-            // Route every platform IOException (Broken pipe, Connection reset,
-            // ClosedChannelException, etc.) through the single mapper so callers see
-            // SocketClosedException.BrokenPipe / .ConnectionReset / .General — not a
-            // raw IOException. CancellationException is not an IOException → propagates.
-            throw wrapJvmException(e)
-        }
-        return totalWritten
+        return blockingWriteRaw(buffer.byteBuffer, timeout)
     }
 
     /**
@@ -365,15 +282,8 @@ abstract class BaseClientSocket(
     override suspend fun close() {
         // Closing the channel (in super.close) is what unblocks an orphaned blocking read/write;
         // cancelling their scopes tears down the waiters so nothing leaks past close.
-        if (blocking) {
-            blockingReadScope.cancel()
-            blockingWriteScope.cancel()
-        }
+        blockingReadScope.cancel()
+        blockingWriteScope.cancel()
         offTheAndroidMainThread { super.close() }
-        // Once the channel is closed whoever still waits on it fails, rather than waiting on a key that never fires.
-        when (val r = readiness) {
-            Readiness.Blocking -> Unit
-            is Readiness.OnLoop -> if (isSocketInitialized) r.loop.release(socket)
-        }
     }
 }

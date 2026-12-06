@@ -1,8 +1,8 @@
 package com.ditchoom.socket.quic.core.conn
 
+import com.ditchoom.socket.loop.Nanos
 import com.ditchoom.socket.quic.core.life.QuicheConnRef
 import com.ditchoom.socket.quic.core.observe.Confined
-import com.ditchoom.socket.quic.core.time.Nanos
 
 /** Whether loss was seen lately: quiet, or lossy until a time. */
 private sealed interface LossMemory {

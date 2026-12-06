@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.socket.loop.InternalSocketLoopApi::class)
+
 package com.ditchoom.socket.nio2
 
 import com.ditchoom.buffer.BaseJvmBuffer
@@ -13,11 +15,11 @@ import com.ditchoom.socket.TimeoutContext
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.WithinDeadline
 import com.ditchoom.socket.io.PackingWriter
+import com.ditchoom.socket.loop.resumeOffThisThread
 import com.ditchoom.socket.nio.ByteBufferClientSocket
 import com.ditchoom.socket.nio2.util.aRead
 import com.ditchoom.socket.nio2.util.assignedPort
 import com.ditchoom.socket.offTheAndroidMainThread
-import com.ditchoom.socket.resumeOffThisThread
 import com.ditchoom.socket.translateRead
 import com.ditchoom.socket.withinDeadline
 import com.ditchoom.socket.wrapJvmException

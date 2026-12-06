@@ -1,11 +1,11 @@
 package com.ditchoom.socket.quic.core.loop
 
+import com.ditchoom.socket.loop.LoopPort
+import com.ditchoom.socket.loop.Span
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.core.life.ConnEnd
-import com.ditchoom.socket.quic.core.sched.LoopPort
 import com.ditchoom.socket.quic.core.sched.LoopWork
 import com.ditchoom.socket.quic.core.time.RttPrior
-import com.ditchoom.socket.quic.core.time.Span
 import com.ditchoom.socket.quic.core.udp.SocketPin
 import com.ditchoom.socket.quic.core.udp.SocketTicket
 import com.ditchoom.socket.transport.NetworkId
@@ -13,7 +13,7 @@ import kotlinx.coroutines.Runnable
 
 /** Wakes the loop when a socket died on another thread: the next pass sees the socket's health. One per socket. */
 internal class SocketDiedNotice : LoopWork() {
-    override fun run(port: LoopPort) = Unit
+    override fun run(port: LoopPort<LoopWork, ConnEnd>) = Unit
 
     override fun gone(end: ConnEnd) = Unit
 }
@@ -23,7 +23,7 @@ internal class PlaceWork(
     private val loop: Loop,
     private val endpoint: Endpoint,
 ) : LoopWork() {
-    override fun run(port: LoopPort) = loop.attach(endpoint)
+    override fun run(port: LoopPort<LoopWork, ConnEnd>) = loop.attach(endpoint)
 
     override fun gone(end: ConnEnd) = endpoint.loopEnded(end, loop.poller, loop)
 }
@@ -35,7 +35,7 @@ internal class RehomeWork(
     private val ticket: SocketTicket,
     private val network: NetworkId,
 ) : LoopWork() {
-    override fun run(port: LoopPort) = endpoint.rehome(loop.poller, loop, ticket, network)
+    override fun run(port: LoopPort<LoopWork, ConnEnd>) = endpoint.rehome(loop.poller, loop, ticket, network)
 
     override fun gone(end: ConnEnd) = Unit
 }
@@ -83,7 +83,8 @@ internal class MoveWork(
     private val network: NetworkId,
     private val pin: SocketPin,
 ) : LoopWork() {
-    override fun run(port: LoopPort) = endpoint.ask(MoveEvent.OpenBeside(ticket, bind, prior, network, pin), loop.poller, loop)
+    override fun run(port: LoopPort<LoopWork, ConnEnd>) =
+        endpoint.ask(MoveEvent.OpenBeside(ticket, bind, prior, network, pin), loop.poller, loop)
 
     override fun gone(end: ConnEnd) = Unit
 }
@@ -95,7 +96,7 @@ internal class PromoteWork(
     private val ticket: SocketTicket,
     private val drain: Span,
 ) : LoopWork() {
-    override fun run(port: LoopPort) = endpoint.promote(loop.poller, loop, ticket, drain)
+    override fun run(port: LoopPort<LoopWork, ConnEnd>) = endpoint.promote(loop.poller, loop, ticket, drain)
 
     override fun gone(end: ConnEnd) = Unit
 }
@@ -106,7 +107,7 @@ internal class CloseSecondWork(
     private val endpoint: Endpoint,
     private val ticket: SocketTicket,
 ) : LoopWork() {
-    override fun run(port: LoopPort) = endpoint.ask(MoveEvent.CloseSecond(ticket), loop.poller, loop)
+    override fun run(port: LoopPort<LoopWork, ConnEnd>) = endpoint.ask(MoveEvent.CloseSecond(ticket), loop.poller, loop)
 
     override fun gone(end: ConnEnd) = Unit
 }
@@ -116,7 +117,7 @@ internal class StopWork(
     private val loop: Loop,
     private val then: Runnable,
 ) : LoopWork() {
-    override fun run(port: LoopPort) = loop.beginClosing(then)
+    override fun run(port: LoopPort<LoopWork, ConnEnd>) = loop.beginClosing(then)
 
     override fun gone(end: ConnEnd) = then.run()
 }

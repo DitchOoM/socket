@@ -77,7 +77,7 @@ class AndroidQuicConnectivityTests {
     fun connectToLocalServer() =
         recordedBlocking(Dispatchers.IO) {
             val connect = connectQuicOnCore(peer(), testQuicOptions, TransportConfig(), 10.seconds) { it.handshake.applicationProtocol }
-            assertEquals(ApplicationProtocol("test"), assertIs<QuicConnect.Connected<ApplicationProtocol?>>(connect, "$connect").value)
+            assertEquals(ApplicationProtocol("test"), assertIs<QuicConnect.Connected<ApplicationProtocol>>(connect, "$connect").value)
         }
 
     @Test

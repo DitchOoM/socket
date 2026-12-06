@@ -7,6 +7,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.flow.writeFully
+import com.ditchoom.socket.loop.LoopPort
 import com.ditchoom.socket.quic.QuicByteStream
 import com.ditchoom.socket.quic.QuicCloseException
 import com.ditchoom.socket.quic.QuicError
@@ -34,7 +35,6 @@ import com.ditchoom.socket.quic.core.observe.CountsSeen
 import com.ditchoom.socket.quic.core.observe.LoopEnd
 import com.ditchoom.socket.quic.core.observe.pendingTrails
 import com.ditchoom.socket.quic.core.observe.records
-import com.ditchoom.socket.quic.core.sched.LoopPort
 import com.ditchoom.socket.quic.core.sched.LoopWork
 import com.ditchoom.socket.quic.core.testing.LoopScheduling
 import com.ditchoom.socket.quic.core.testing.testNetStack
@@ -644,7 +644,7 @@ class SharedClientLoopTests {
     private class ThrowingWork(
         private val planted: Exception,
     ) : LoopWork() {
-        override fun run(port: LoopPort) = throw planted
+        override fun run(port: LoopPort<LoopWork, ConnEnd>) = throw planted
 
         override fun gone(end: ConnEnd) = Unit
     }
@@ -653,7 +653,7 @@ class SharedClientLoopTests {
     private class HeldWork(
         private val released: java.util.concurrent.CountDownLatch,
     ) : LoopWork() {
-        override fun run(port: LoopPort) {
+        override fun run(port: LoopPort<LoopWork, ConnEnd>) {
             if (!released.await(10, java.util.concurrent.TimeUnit.SECONDS)) throw AssertionError("the connect never held its share")
         }
 

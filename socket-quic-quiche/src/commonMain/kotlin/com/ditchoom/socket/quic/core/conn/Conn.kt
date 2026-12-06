@@ -2,6 +2,10 @@
 
 package com.ditchoom.socket.quic.core.conn
 
+import com.ditchoom.socket.loop.LoopPort
+import com.ditchoom.socket.loop.Nanos
+import com.ditchoom.socket.loop.Pushed
+import com.ditchoom.socket.loop.Shut
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.life.Life
@@ -18,13 +22,10 @@ import com.ditchoom.socket.quic.core.sched.Entry
 import com.ditchoom.socket.quic.core.sched.LaneSent
 import com.ditchoom.socket.quic.core.sched.LaneTake
 import com.ditchoom.socket.quic.core.sched.Leave
-import com.ditchoom.socket.quic.core.sched.LoopPort
+import com.ditchoom.socket.quic.core.sched.LoopWork
 import com.ditchoom.socket.quic.core.sched.OwnerWord
-import com.ditchoom.socket.quic.core.sched.Pushed
 import com.ditchoom.socket.quic.core.sched.SendPort
-import com.ditchoom.socket.quic.core.sched.Shut
 import com.ditchoom.socket.quic.core.sched.WorkLeft
-import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.core.udp.NativeBytes
 import com.ditchoom.socket.quic.core.udp.SendBatch
 import com.ditchoom.socket.quic.core.udp.SocketTicket
@@ -41,7 +42,7 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
 @LoopOnly
 internal class Conn(
     private val turn: Turn,
-    private val port: LoopPort,
+    private val port: LoopPort<LoopWork, ConnEnd>,
     private val socket: SendPort,
     private val clock: TurnClock,
     private val loopEntrant: Entrant,
@@ -87,7 +88,7 @@ internal class Conn(
         place: CallerPlace,
     ): OpPlace {
         when (val pushed = turn.push(work)) {
-            is Shut -> return OpPlace.AfterEnd.also { work.gone(pushed.end) }
+            is Shut<ConnEnd> -> return OpPlace.AfterEnd.also { work.gone(pushed.end) }
             is Pushed.Open -> Unit
         }
         return when (owner.leaveWork()) {
@@ -157,7 +158,7 @@ internal class Conn(
      * connection ends with [end] inside: here when it is free or the loop holds it, else on the caller inside.
      */
     fun endWithLoop(end: ConnEnd) {
-        if (turn.push(EndWork(end)) is Shut) return
+        if (turn.push(EndWork(end)) is Shut<ConnEnd>) return
         when (owner.leaveWork()) {
             WorkLeft.ForHolder -> if (hold != LoopHold.Out) finishAsLoop()
             WorkLeft.NobodyInside ->
@@ -215,7 +216,7 @@ internal class Conn(
                 is Copy.Dropped -> return
             }
         when (val pushed = turn.push(work)) {
-            is Shut -> {
+            is Shut<ConnEnd> -> {
                 turn.ingress().copyRefused()
                 return work.gone(pushed.end)
             }

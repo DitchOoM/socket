@@ -1,7 +1,7 @@
 package com.ditchoom.socket.quic.core.conn
 
+import com.ditchoom.socket.loop.Nanos
 import com.ditchoom.socket.quic.core.pool.LongQueue
-import com.ditchoom.socket.quic.core.time.Nanos
 
 /** When the datagrams quiche holds arrived, as far as an incoming age bound asks. */
 internal sealed interface DatagramArrivals {

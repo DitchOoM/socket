@@ -169,6 +169,18 @@ benchmark {
             reportFormat = "json"
             advanced("jvmForks", 1)
         }
+        // `seatBenchmark`: TCP on the owned loops' seats against NIO2, round trip and many callers' small writes.
+        register("seat") {
+            include(".*TcpRoundTrip.*")
+            include(".*TcpBurst.*")
+            param("backend", "nio2", "loop")
+            warmups = 5
+            iterations = 10
+            iterationTime = 1
+            iterationTimeUnit = "s"
+            reportFormat = "json"
+            advanced("jvmForks", 2)
+        }
         register("compareSmoke") {
             include(comparisonSet)
             warmups = 1

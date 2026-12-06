@@ -6,6 +6,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.socket.loop.LoopPort
 import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.core.conn.CallerPlace
 import com.ditchoom.socket.quic.core.conn.Conn
@@ -15,7 +16,6 @@ import com.ditchoom.socket.quic.core.demux.withCoreEchoServer
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.loop.Loop
 import com.ditchoom.socket.quic.core.loop.LoopSet
-import com.ditchoom.socket.quic.core.sched.LoopPort
 import com.ditchoom.socket.quic.core.sched.LoopWork
 import com.ditchoom.socket.quic.core.sched.SendRule
 import com.ditchoom.socket.quic.core.stream.Streams
@@ -147,7 +147,7 @@ private class ThrowingBuffer(
 internal class ThrowingLoopWork(
     private val planted: Exception,
 ) : LoopWork() {
-    override fun run(port: LoopPort) = throw planted
+    override fun run(port: LoopPort<LoopWork, ConnEnd>) = throw planted
 
     override fun gone(end: ConnEnd) = Unit
 }
@@ -158,7 +158,7 @@ private class PassesWork(
 ) : LoopWork() {
     val passes = CompletableDeferred<Long>()
 
-    override fun run(port: LoopPort) {
+    override fun run(port: LoopPort<LoopWork, ConnEnd>) {
         passes.complete(loop.counts.passes)
     }
 

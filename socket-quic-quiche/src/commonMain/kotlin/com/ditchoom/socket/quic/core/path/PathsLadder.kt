@@ -2,9 +2,9 @@
 
 package com.ditchoom.socket.quic.core.path
 
+import com.ditchoom.socket.loop.Nanos
+import com.ditchoom.socket.loop.Span
 import com.ditchoom.socket.quic.core.observe.SingleOwner
-import com.ditchoom.socket.quic.core.time.Nanos
-import com.ditchoom.socket.quic.core.time.Span
 
 /** Where a silent path's rebinds stand: the ladder of asks for a fresh port, kept across the path's silences. */
 @SingleOwner(owner = "path/PathsRebind.kt")

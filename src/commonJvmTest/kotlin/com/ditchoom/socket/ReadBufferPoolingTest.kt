@@ -6,6 +6,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.flow.ReadResult
 import kotlinx.coroutines.runBlocking
+import java.net.InetAddress
 import java.net.ServerSocket
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
@@ -46,7 +47,7 @@ class ReadBufferPoolingTest {
 
     @Test
     fun receiveBuffersAreRecycledNotAllocatedPerRead() {
-        val server = ServerSocket(0)
+        val server = ServerSocket(0, 50, InetAddress.getLoopbackAddress())
         val port = server.localPort
         thread(isDaemon = true, name = "tcp-echo") {
             try {
@@ -71,7 +72,7 @@ class ReadBufferPoolingTest {
         var totalReads = 0
 
         runBlocking {
-            val socket = ClientSocket.connect(port, "localhost", TransportConfig(bufferFactory = counting))
+            val socket = ClientSocket.connect(port, "127.0.0.1", TransportConfig(bufferFactory = counting))
             try {
                 repeat(300) {
                     payload.resetForRead()
@@ -131,7 +132,7 @@ class ReadBufferPoolingTest {
         val overrideSize = 500_000
         val expectedRounded = 512 * 1024 // BufferSizeClass.roundUp(500_000) = next power of two
 
-        val server = ServerSocket(0)
+        val server = ServerSocket(0, 50, InetAddress.getLoopbackAddress())
         val port = server.localPort
         thread(isDaemon = true, name = "tcp-echo-override") {
             try {
@@ -160,7 +161,7 @@ class ReadBufferPoolingTest {
                     bufferFactory = recorder,
                     io = IoTuning(receiveBuffer = soRcvBuf, readBufferSize = overrideSize),
                 )
-            val socket = ClientSocket.connect(port, "localhost", config)
+            val socket = ClientSocket.connect(port, "127.0.0.1", config)
             try {
                 repeat(5) {
                     payload.resetForRead()

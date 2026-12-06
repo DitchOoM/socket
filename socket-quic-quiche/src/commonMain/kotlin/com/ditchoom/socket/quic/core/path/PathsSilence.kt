@@ -2,10 +2,10 @@
 
 package com.ditchoom.socket.quic.core.path
 
+import com.ditchoom.socket.loop.Nanos
+import com.ditchoom.socket.loop.Span
 import com.ditchoom.socket.quic.core.life.QuicheConnRef
 import com.ditchoom.socket.quic.core.observe.Confined
-import com.ditchoom.socket.quic.core.time.Nanos
-import com.ditchoom.socket.quic.core.time.Span
 import com.ditchoom.socket.quic.core.time.WakeSink
 
 /** Whether a serve sent the awaiting-peer probe. */

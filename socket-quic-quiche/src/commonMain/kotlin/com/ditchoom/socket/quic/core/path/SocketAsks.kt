@@ -1,6 +1,6 @@
 package com.ditchoom.socket.quic.core.path
 
-import com.ditchoom.socket.quic.core.time.Span
+import com.ditchoom.socket.loop.Span
 import com.ditchoom.socket.quic.core.udp.SocketTicket
 
 /** What a client whose socket is wanted on another address answers. */

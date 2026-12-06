@@ -1,5 +1,7 @@
 package com.ditchoom.socket.quic.core.conn
 
+import com.ditchoom.socket.loop.Nanos
+import com.ditchoom.socket.loop.Span
 import com.ditchoom.socket.quic.QuicPathStats
 import com.ditchoom.socket.quic.QuicheConn
 import com.ditchoom.socket.quic.QuichePairByHand
@@ -10,8 +12,6 @@ import com.ditchoom.socket.quic.core.path.PathNewsCell
 import com.ditchoom.socket.quic.core.path.PathSilence
 import com.ditchoom.socket.quic.core.path.Silence
 import com.ditchoom.socket.quic.core.path.SilenceRule
-import com.ditchoom.socket.quic.core.time.Nanos
-import com.ditchoom.socket.quic.core.time.Span
 import com.ditchoom.socket.quic.core.time.WakeSink
 import com.ditchoom.socket.quic.jvmMigrationSimEnv
 import com.ditchoom.socket.testkit.flight.recordedBlocking

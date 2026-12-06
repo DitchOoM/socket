@@ -504,6 +504,8 @@ kotlin {
                     "TlsAlpnTests",
                     // Ends one direction of loopback TCP and TLS connections and reads on.
                     "HalfCloseTests",
+                    // Pumps a session over loopback TCP.
+                    "sansio.ReofferPumpTests",
                 ).forEach { filter.excludeTestsMatching("com.ditchoom.socket.$it") }
             }
         }
@@ -615,6 +617,8 @@ kotlin {
         }
         val commonJvmMain by creating {
             dependsOn(commonMain.get())
+            // The owned selector loop the JVM TCP seat runs on; JVM and Android only (no js/wasm/native here).
+            dependencies { implementation(project(":socket-loop")) }
         }
         jvmMain.get().dependsOn(commonJvmMain)
         androidMain.get().dependsOn(commonJvmMain)
@@ -876,6 +880,7 @@ afterEvaluate {
         classpath = jvmTestTask.classpath
         filter {
             includeTestsMatching("com.ditchoom.socket.io.*AllocationTest")
+            includeTestsMatching("com.ditchoom.socket.nio.seat.*AllocationTest")
             includeTestsMatching("com.ditchoom.socket.sansio.*AllocationTest")
         }
     }
@@ -906,7 +911,7 @@ project(":sans-io") {
     }
 }
 
-// :socket-udp gets the same isolated task, for the event loop's lifecycle (LoopLifecycle): plain Kotlin
+// :socket-udp gets the same isolated task, for the close that never waits for a socket call (SocketCalls): plain Kotlin
 // state, no sockets.
 project(":socket-udp") {
     tasks.register<Test>("lincheckTest") {
@@ -928,6 +933,49 @@ project(":socket-udp") {
                 isFailOnNoMatchingTests = false
             }
         }
+    }
+}
+
+// :socket-loop gets the same isolated task, for the inbox, the deadlines and the readiness waits the transports share.
+project(":socket-loop") {
+    tasks.register<Test>("lincheckTest") {
+        description = "Model checks concurrent code with Lincheck (runs on a JVM with no other agents)"
+        group = "verification"
+        dependsOn("compileTestKotlinJvm")
+    }
+    afterEvaluate {
+        dependencies.add("jvmTestImplementation", libs.lincheck)
+        val jvmTestTask = tasks.named<Test>("jvmTest").get()
+        tasks.named<Test>("lincheckTest") {
+            testClassesDirs = jvmTestTask.testClassesDirs
+            classpath = jvmTestTask.classpath
+            filter { includeTestsMatching("*Lincheck*") }
+        }
+        tasks.named<Test>("jvmTest") {
+            filter {
+                excludeTestsMatching("*Lincheck*")
+                isFailOnNoMatchingTests = false
+            }
+        }
+    }
+}
+
+// :socket-loop's allocation gates again with C2 off, as the root module's (jvmAllocationC1Test above). Part of `check`.
+project(":socket-loop") {
+    tasks.register<Test>("jvmAllocationC1Test") {
+        description = "Runs the shared loop's allocation gates with -XX:TieredStopAtLevel=1 (no C2)"
+        group = "verification"
+        dependsOn("compileTestKotlinJvm")
+        jvmArgs("-XX:TieredStopAtLevel=1")
+    }
+    afterEvaluate {
+        val jvmTestTask = tasks.named<Test>("jvmTest").get()
+        tasks.named<Test>("jvmAllocationC1Test") {
+            testClassesDirs = jvmTestTask.testClassesDirs
+            classpath = jvmTestTask.classpath
+            filter { includeTestsMatching("com.ditchoom.socket.loop.*AllocationTest") }
+        }
+        tasks.named("check") { dependsOn("jvmAllocationC1Test") }
     }
 }
 
@@ -2106,4 +2154,16 @@ val checkSimNeverPublished =
 tasks.matching { it.name == "check" }.configureEach { dependsOn(checkSimNeverPublished) }
 allprojects {
     tasks.withType<AbstractPublishToMaven>().configureEach { dependsOn(checkSimNeverPublished) }
+}
+
+// ─── -PjvmTcpTransport=loop: every JVM and Android unit test runs TCP on the owned loops ────────
+// The transport is internal (no public switch); this runs the same suites through it, read once per worker.
+allprojects {
+    providers.gradleProperty("jvmTcpTransport").orNull?.let { transport ->
+        require(transport == "loop") { "-PjvmTcpTransport takes only 'loop', got '$transport'" }
+        tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+            systemProperty("socket.jvm.tcp", transport)
+            inputs.property("socket.jvm.tcp", transport)
+        }
+    }
 }

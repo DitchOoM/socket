@@ -7,17 +7,16 @@ import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.candidatesFor
 import com.ditchoom.socket.connectRace
 import com.ditchoom.socket.handshakeTls
-import com.ditchoom.socket.nio.util.aConfigureBlocking
 import com.ditchoom.socket.nio.util.connect
 import com.ditchoom.socket.nio.util.openSocketChannel
 import com.ditchoom.socket.offTheAndroidMainThread
 import java.net.InetAddress
 import java.net.InetSocketAddress
 
+/** A client on blocking NIO: every read and write holds a `Dispatchers.IO` thread while it waits. */
 class NioClientSocket(
-    blocking: Boolean = true,
     config: TransportConfig = TransportConfig(),
-) : BaseClientSocket(blocking, config),
+) : BaseClientSocket(config),
     ClientToServerSocket {
     /** Connects (and, with TLS, handshakes) off the Android main thread: see [offTheAndroidMainThread]. */
     override suspend fun open(
@@ -40,9 +39,8 @@ class NioClientSocket(
             ) { candidate ->
                 val attempt = openSocketChannel()
                 try {
-                    attempt.aConfigureBlocking(blocking)
                     val address = InetSocketAddress(InetAddress.getByName(candidate.ip), port)
-                    if (!attempt.connect(address, @Suppress("DEPRECATION") selector, timeout)) {
+                    if (!attempt.connect(address, timeout)) {
                         throw SocketIOException("Failed to connect client $port $attempt")
                     }
                     attempt

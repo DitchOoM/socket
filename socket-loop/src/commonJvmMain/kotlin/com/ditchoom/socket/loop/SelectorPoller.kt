@@ -1,0 +1,183 @@
+package com.ditchoom.socket.loop
+
+import java.nio.channels.CancelledKeyException
+import java.nio.channels.SelectableChannel
+import java.nio.channels.SelectionKey
+import java.nio.channels.Selector
+import java.util.function.Consumer
+
+private sealed interface Scanner {
+    class ByConsumer(
+        val scan: ConsumerScan,
+    ) : Scanner
+
+    class BySet(
+        val scan: SetScan,
+    ) : Scanner
+}
+
+/**
+ * The JDK stack's poller: an NIO [Selector] over the loop's sockets. A socket's token rides on its key as the key's
+ * attachment, made once when it registers, so a ready key names its token with no lookup and no allocation.
+ */
+@LoopOnly
+@InternalSocketLoopApi
+class SelectorPoller internal constructor(
+    scan: SelectedKeys,
+    private val readyOps: ReadyOps,
+) : Poller {
+    constructor(scan: SelectedKeys) : this(scan, ReadyOps.OfKey)
+
+    private val selector: Selector = Selector.open()
+    private val keys = ArrayList<SelectionKey>()
+    private var tokens = IntArray(INITIAL_SOCKETS)
+    private var readySeen = 0
+    private var current = ReadyTokens(0)
+    private val onReady = Consumer<SelectionKey> { key -> found(key) }
+    private val scanner: Scanner =
+        when (scan) {
+            SelectedKeys.ByConsumer -> Scanner.ByConsumer(ConsumerScan(selector, onReady))
+            SelectedKeys.BySet -> Scanner.BySet(SetScan(selector, onReady))
+        }
+
+    override fun add(
+        socket: SocketRef,
+        token: Int,
+    ) {
+        if (keys.size == tokens.size) tokens = tokens.copyOf(tokens.size * 2)
+        tokens[keys.size] = token
+        when (val handle = socket.handle) {
+            is SocketHandle.Channel -> keys.add(handle.current.get().register(selector, SelectionKey.OP_READ, Token(token)))
+            // A descriptor belongs to the native stack's poller; no stack builds one for this selector.
+            is SocketHandle.Descriptor, is SocketHandle.NotPolled -> Unit
+        }
+    }
+
+    /**
+     * Registers [channel] for [ops] as [token], for an owner that keeps the key and sets its interest itself (a TCP
+     * link turns reading off when its reader is behind). Its readiness is reported like any other; [SelectionKey.cancel]
+     * ends it. Not for [remove] or [interest], which are for the sockets [add] watches.
+     */
+    fun register(
+        channel: SelectableChannel,
+        ops: Int,
+        token: Int,
+    ): SelectionKey = channel.register(selector, ops, Token(token))
+
+    /** The token [register] gave [key]. */
+    fun tokenOf(key: SelectionKey): Int = (key.attachment() as Token).value
+
+    override fun remove(token: Int) {
+        for (i in keys.indices) {
+            if (tokens[i] != token) continue
+            keys[i].cancel()
+            keys.removeAt(i)
+            for (j in i until keys.size) tokens[j] = tokens[j + 1]
+            // The JDK closes a registered channel's descriptor only once its key is deregistered, in a select: do it
+            // now, so a channel closed after this frees its port at once and a socket reopened on it can bind it.
+            select(Wait.Now, 0L)
+            return
+        }
+    }
+
+    override fun interest(
+        token: Int,
+        write: WriteInterest,
+    ) {
+        val wanted =
+            when (write) {
+                WriteInterest.None -> SelectionKey.OP_READ
+                WriteInterest.Wanted -> SelectionKey.OP_READ or SelectionKey.OP_WRITE
+            }
+        for (i in keys.indices) {
+            if (tokens[i] == token && keys[i].interestOps() != wanted) keys[i].interestOps(wanted)
+        }
+    }
+
+    override fun await(
+        until: NextDue,
+        ready: ReadyTokens,
+        now: Nanos,
+    ): WakeCause {
+        ready.clear()
+        current = ready
+        readySeen = 0
+        until.fold(
+            none = { select(Wait.Forever, 0L) },
+            due = { due ->
+                val nanos = due - now.value
+                // The selector counts whole milliseconds; a shorter wait rounds up so a deadline is never early.
+                if (nanos <= 0) {
+                    select(Wait.Now, 0L)
+                } else {
+                    select(Wait.Timed, (nanos + NANOS_PER_MILLI - 1) / NANOS_PER_MILLI)
+                }
+            },
+        )
+        return when {
+            readySeen and SelectionKey.OP_READ != 0 -> WakeCause.Readable
+            readySeen and SelectionKey.OP_WRITE != 0 -> WakeCause.Writable
+            until != NextDue.None -> WakeCause.Deadline
+            else -> WakeCause.Woken
+        }
+    }
+
+    override fun wake() {
+        selector.wakeup()
+    }
+
+    override fun close() {
+        selector.close()
+    }
+
+    private fun found(key: SelectionKey) {
+        // A caller's thread may close the channel (cancelling its key) after the selector chose the key and before this
+        // reads it: that key is skipped, never thrown out of the pass, which would stop the loop for every channel on it.
+        val ready =
+            try {
+                readyOps.of(key)
+            } catch (_: CancelledKeyException) {
+                return
+            }
+        readySeen = readySeen or ready
+        current.add((key.attachment() as Token).value, ready)
+    }
+
+    private fun select(
+        how: Wait,
+        millis: Long,
+    ): Int =
+        when (val s = scanner) {
+            is Scanner.ByConsumer ->
+                when (how) {
+                    Wait.Forever -> s.scan.forever()
+                    Wait.Timed -> s.scan.timed(millis)
+                    Wait.Now -> s.scan.now()
+                }
+            is Scanner.BySet ->
+                when (how) {
+                    Wait.Forever -> s.scan.forever()
+                    Wait.Timed -> s.scan.timed(millis)
+                    Wait.Now -> s.scan.now()
+                }
+        }
+}
+
+private enum class Wait { Forever, Timed, Now }
+
+/** How a ready key's ops are read: [OfKey] everywhere but in a test that closes a channel inside that read. */
+internal fun interface ReadyOps {
+    fun of(key: SelectionKey): Int
+
+    object OfKey : ReadyOps {
+        override fun of(key: SelectionKey): Int = key.readyOps()
+    }
+}
+
+/** A registered socket's token, as its key's attachment. */
+private class Token(
+    val value: Int,
+)
+
+private const val NANOS_PER_MILLI = 1_000_000L
+private const val INITIAL_SOCKETS = 4

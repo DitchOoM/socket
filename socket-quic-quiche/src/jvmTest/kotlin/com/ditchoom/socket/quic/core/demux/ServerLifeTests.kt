@@ -1,8 +1,8 @@
 package com.ditchoom.socket.quic.core.demux
 
+import com.ditchoom.socket.loop.Nanos
 import com.ditchoom.socket.quic.core.life.CloseChoice
 import com.ditchoom.socket.quic.core.life.DrainUntil
-import com.ditchoom.socket.quic.core.time.Nanos
 import kotlin.test.Test
 import kotlin.test.assertEquals
 

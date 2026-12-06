@@ -1,10 +1,10 @@
 package com.ditchoom.socket.quic.core.testing
 
+import com.ditchoom.socket.loop.Nanos
 import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.clearThreadVirtualTime
 import com.ditchoom.socket.quic.core.time.ClockBase
 import com.ditchoom.socket.quic.core.time.LoopClock
-import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.core.time.monotonicNanos
 import com.ditchoom.socket.quic.setThreadVirtualTimeNanos
 import java.lang.reflect.InvocationTargetException

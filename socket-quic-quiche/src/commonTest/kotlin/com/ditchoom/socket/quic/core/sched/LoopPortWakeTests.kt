@@ -1,10 +1,11 @@
 package com.ditchoom.socket.quic.core.sched
 
-import com.ditchoom.socket.quic.NextDue
+import com.ditchoom.socket.loop.Nanos
+import com.ditchoom.socket.loop.NextDue
+import com.ditchoom.socket.loop.SleepPlan
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.testing.FakePoller
 import com.ditchoom.socket.quic.core.testing.RecordingWork
-import com.ditchoom.socket.quic.core.time.Nanos
 import kotlinx.coroutines.Runnable
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -16,7 +17,7 @@ import kotlin.test.assertSame
  */
 class LoopPortWakeTests {
     private val poller = FakePoller()
-    private val port = LoopPort(poller)
+    private val port = loopPort(poller)
 
     @Test
     fun aPokeWhileTheLoopIsAwakeMakesItPassAgainInsteadOfSleeping() {

@@ -1,6 +1,9 @@
 package com.ditchoom.socket.quic.core.sched
 
+import com.ditchoom.socket.loop.InboxItem
+import com.ditchoom.socket.loop.WorkInbox
 import com.ditchoom.socket.quic.LincheckBudget
+import com.ditchoom.socket.quic.core.life.ConnEnd
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
 import org.jetbrains.lincheck.datastructures.Operation
 import org.jetbrains.lincheck.datastructures.Validate
@@ -17,7 +20,7 @@ class QueuedOnceLincheckTest {
         override fun self() = this
     }
 
-    private val inbox = WorkInbox<Item>()
+    private val inbox = WorkInbox<Item, ConnEnd>()
     private val reused = Item()
     private val again = QueuedOnce(reused) { inbox.push(it).also { queued.incrementAndGet() } }
     private val queued = AtomicInteger()

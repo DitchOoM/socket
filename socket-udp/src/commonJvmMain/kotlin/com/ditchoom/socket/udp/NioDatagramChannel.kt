@@ -1,4 +1,4 @@
-@file:OptIn(InternalDatagramLoopApi::class)
+@file:OptIn(InternalDatagramLoopApi::class, InternalSocketLoopApi::class)
 
 package com.ditchoom.socket.udp
 
@@ -12,6 +12,7 @@ import com.ditchoom.buffer.flow.ConnectedDatagramChannel
 import com.ditchoom.buffer.flow.Datagram
 import com.ditchoom.buffer.flow.DatagramCapabilities
 import com.ditchoom.buffer.flow.DatagramChannel
+import com.ditchoom.buffer.flow.DatagramCloseReason
 import com.ditchoom.buffer.flow.DatagramReadResult
 import com.ditchoom.buffer.flow.DatagramSendOptions
 import com.ditchoom.buffer.flow.Ecn
@@ -22,17 +23,19 @@ import com.ditchoom.buffer.flow.LocalAddress
 import com.ditchoom.buffer.flow.SocketAddress
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.unwrapFully
+import com.ditchoom.socket.loop.ChannelLoopGroup
+import com.ditchoom.socket.loop.InternalSocketLoopApi
+import com.ditchoom.socket.loop.Readiness
+import com.ditchoom.socket.loop.edge.ReadinessSeat
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.SocketOption
 import java.nio.ByteBuffer
 import java.nio.channels.ClosedChannelException
-import java.util.concurrent.CopyOnWriteArraySet
-import kotlin.coroutines.ContinuationInterceptor
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.Duration.Companion.seconds
@@ -118,6 +121,14 @@ internal suspend fun writeAbsorbingBackpressure(
     }
 }
 
+/** The loop the channel was seated on stopped: [cause] is why. Reported as a receive's close reason. */
+@ExperimentalDatagramApi
+internal class LoopFailed(
+    val cause: Throwable,
+) : DatagramCloseReason {
+    override fun toString(): String = "LoopFailed($cause)"
+}
+
 /**
  * JVM/Android [DatagramChannel] machinery backed by a NIO [NioChannel] — the real-socket
  * lift of the quiche `NioUdpChannel`, cleaned to the public datagram shape (RFC §7):
@@ -137,17 +148,12 @@ internal suspend fun writeAbsorbingBackpressure(
  * core holds only the mode-agnostic machinery — receive loop, control-plane appliers, lifecycle — and
  * deliberately implements neither send refinement.
  *
- * Cancellation-correct: the channel is non-blocking, and a receive or a full send waits for readiness
- * in one of two places, both cancellable without closing the socket (a blocking `receive()` would
- * `ClosedByInterruptException` it):
- *
- * - On a [DatagramEventLoop] (the coroutine is dispatched by one), in that loop's own selector, which
- *   multiplexes every channel the loop serves. No thread is parked for this channel, and readiness
- *   resumes the waiter on the thread that observed it.
- * - Anywhere else, in the selector of the [DatagramEventLoop] this channel is homed on ([udpLoopGroup]):
- *   the wait hops to that loop's thread and back. A `Selector` is only ever selected by the platform
- *   thread of the loop that owns it: never on `Dispatchers.IO` (64 parked receives exhaust it) and never
- *   on a virtual thread (a virtual thread in `select()` holds its carrier).
+ * Cancellation-correct: the channel is non-blocking, and a receive or a full send that must wait does so
+ * on the channel's [ReadinessSeat], on one of the process's shared loops ([ChannelLoopGroup.shared], the
+ * same threads TCP uses). The caller suspends; no thread is parked for this channel, the loop resumes
+ * the caller through its own dispatcher, and cancelling the wait leaves the socket open (a blocking
+ * `receive()` would `ClosedByInterruptException` it). A `Selector` is only ever selected by its loop's
+ * platform thread: never on `Dispatchers.IO` and never on a virtual thread.
  *
  * Not thread-safe; confine [receive] and `send` each to one coroutine, per the buffer-flow contract.
  * [close] may come from any thread and never waits for either: see [SocketCalls].
@@ -158,17 +164,16 @@ internal abstract class NioDatagramChannelCore(
     private val receiveBufferSize: Int = MAX_UDP_PAYLOAD,
     private val bufferFactory: BufferFactory = BufferFactory.Default,
 ) : DatagramChannel {
-    /** The loop this channel waits on when the caller is not on a loop; chosen on first use. */
-    private val home: DatagramEventLoop by lazy { udpLoopGroup.next() }
+    /** Open, or closed and why: [DatagramCloseReason.Normal] by [close], [LoopFailed] when the loop died under it. */
+    private val life = AtomicReference<Life>(Life.Open)
 
-    /** The loops this channel has waited on, each told by [close] to wake whatever still waits there. */
-    private val loops = CopyOnWriteArraySet<DatagramEventLoop>()
-
-    @Volatile
-    private var closed = false
+    private val closed: Boolean get() = life.get() !== Life.Open
 
     /** Every `receive`, `send` and `write` on [channel] runs inside this, and its close goes through it. */
     private val socketCalls = SocketCalls { runCatching { channel.close() } }
+
+    /** Where a receive or a send waits for readiness. */
+    private val seat = ReadinessSeat(channel, ChannelLoopGroup.shared.next()) { stopped -> end(LoopFailed(stopped.cause)) }
 
     override val isOpen: Boolean get() = !closed && channel.isOpen
 
@@ -234,7 +239,10 @@ internal abstract class NioDatagramChannelCore(
 
     private suspend fun receiveInPlace(): DatagramReadResult {
         while (true) {
-            if (closed) return DatagramReadResult.Closed()
+            when (val now = life.get()) {
+                is Life.Closed -> return now.result
+                Life.Open -> Unit
+            }
             var payload: PlatformBuffer? = null
             // Ownership of `payload` transfers to the caller only on the Received path. Tracking that
             // explicitly, and freeing in `finally` otherwise, is what makes the staging buffer safe on
@@ -261,7 +269,7 @@ internal abstract class NioDatagramChannelCore(
                     // Give the staging buffer back while waiting: a wait can last the connection's life.
                     payload = null
                     buffer.freeNativeMemory()
-                    awaitReadable()
+                    seat.awaitIncoming()
                     continue // re-check closed, then read what woke us
                 }
                 val length = byteBuffer.position()
@@ -283,32 +291,11 @@ internal abstract class NioDatagramChannelCore(
                 // the receive reads or registers. The contract is that a receive on a closed channel
                 // *yields* Closed, so this must not escape as an exception: a caller draining in a loop
                 // would take a spurious failure purely from shutdown ordering.
-                return DatagramReadResult.Closed()
+                return closedResult()
             } finally {
                 if (!handedOff) payload?.freeNativeMemory()
             }
         }
-    }
-
-    /**
-     * Waits until the channel may be readable: in the loop's selector when this coroutine runs on a
-     * [DatagramEventLoop], else in the selector of this channel's [home] loop. Returns when the channel
-     * is closed too; the caller re-checks [closed].
-     */
-    private suspend fun awaitReadable() {
-        val loop = currentCoroutineContext()[ContinuationInterceptor] as? DatagramEventLoop
-        if (loop != null && loop.isLoopThread()) {
-            // Registered BEFORE the closed check, and close() sets `closed` before it reads the set:
-            // either this wait sees the close, or the close sees this loop and wakes the wait.
-            loops.add(loop)
-            if (closed) return
-            loop.awaitReadable(channel)
-            return
-        }
-        val home = home
-        loops.add(home)
-        if (closed) return
-        withContext(home) { home.awaitReadable(channel) }
     }
 
     /** Shared send staging: closed-sink guard, control plane, and the zero-copy view to transmit. */
@@ -400,38 +387,46 @@ internal abstract class NioDatagramChannelCore(
      * The reactive half of the send path: a full output buffer is a readiness condition the
      * platform already reports, so it is awaited rather than polled — one wakeup when the buffer
      * drains, instead of a backoff ladder of timer wakeups that both wastes them and adds latency to
-     * the retry. The wait is `OP_WRITE` interest in a loop's selector (the caller's loop, else this
-     * channel's [home] loop), so it returns as soon as there is room, and cancelling it leaves the
-     * socket open. [timeout] is a timer on that wait, never a `select(0)`, which would mean forever.
+     * the retry. The wait is `OP_WRITE` interest on the channel's seat, so it returns as soon as there
+     * is room, and cancelling it leaves the socket open. [timeout] is a timer on that wait.
      */
     internal suspend fun awaitWritable(timeout: Duration): WriteReadiness {
         if (closed) return WriteReadiness.Closed
-        val current = currentCoroutineContext()[ContinuationInterceptor] as? DatagramEventLoop
-        val loop = if (current != null && current.isLoopThread()) current else home
-        // Registered BEFORE the closed check; close() sets `closed` before it reads the set.
-        loops.add(loop)
-        if (closed) return WriteReadiness.Closed
-        return try {
-            val ready =
-                withTimeoutOrNull(timeout) {
-                    if (loop === current) loop.awaitWritable(channel) else withContext(loop) { loop.awaitWritable(channel) }
-                }
-            when {
-                closed -> WriteReadiness.Closed
-                ready != null -> WriteReadiness.Writable
-                else -> WriteReadiness.TimedOut
-            }
-        } catch (_: ClosedChannelException) {
-            WriteReadiness.Closed
+        return when (withTimeoutOrNull(timeout) { seat.awaitWritable() }) {
+            Readiness.Ready -> if (closed) WriteReadiness.Closed else WriteReadiness.Writable
+            Readiness.Closed -> WriteReadiness.Closed
+            null -> if (closed) WriteReadiness.Closed else WriteReadiness.TimedOut
         }
     }
 
-    override fun close() {
-        closed = true
-        // Every loop this channel waited on wakes its waiters before the key is cancelled: a cancelled
-        // key is never selected, so a waiter the loop was not told about would wait forever.
-        for (loop in loops) loop.channelClosing(channel)
+    /**
+     * Ends the channel at once, without waiting. Its port is free a moment later, not on return: once the channel has
+     * waited on its loop it is registered with the loop's selector, and the JDK closes a registered channel's
+     * descriptor only when that selector next selects (on the loop, the turn this close wakes). A caller that binds the
+     * same port again at once can see `BindException`; `RegisteredChannelCloseTests` pins that JDK behaviour.
+     */
+    override fun close() = end(DatagramCloseReason.Normal)
+
+    /** Any thread, first call only: waits end, the loop lets go of the key, and the channel closes. */
+    private fun end(reason: DatagramCloseReason) {
+        if (!life.compareAndSet(Life.Open, Life.Closed(DatagramReadResult.Closed(reason)))) return
+        seat.close()
         socketCalls.close()
+    }
+
+    private fun closedResult(): DatagramReadResult =
+        when (val now = life.get()) {
+            is Life.Closed -> now.result
+            Life.Open -> DatagramReadResult.Closed()
+        }
+
+    /** Whether the channel is still open; a closed one keeps the one result every later receive returns. */
+    private sealed interface Life {
+        data object Open : Life
+
+        class Closed(
+            val result: DatagramReadResult.Closed,
+        ) : Life
     }
 }
 

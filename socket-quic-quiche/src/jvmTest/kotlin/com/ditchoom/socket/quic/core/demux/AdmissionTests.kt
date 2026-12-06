@@ -58,7 +58,7 @@ class AdmissionTests {
                     config: com.ditchoom.socket.quic.QuicheConfig,
                 ): com.ditchoom.socket.quic.QuicheConn {
                     rig.clock.at =
-                        com.ditchoom.socket.quic.core.time
+                        com.ditchoom.socket.loop
                             .Nanos(rig.clock.at.value + 1_000_000L)
                     return com.ditchoom.socket.quic
                         .QuicheConn(1L)
@@ -87,7 +87,7 @@ class AdmissionTests {
         val rig = ServerRig(bounds = AdmissionBounds(perPass = 256, inProgress = 1_000))
         rig.io.onRead = {
             rig.clock.at =
-                com.ditchoom.socket.quic.core.time
+                com.ditchoom.socket.loop
                     .Nanos(rig.clock.at.value + 1_000_000L)
         }
         repeat(300) { rig.io.arrive(ServerRig.short(it.toLong(), it.toLong()), peer(it)) }
