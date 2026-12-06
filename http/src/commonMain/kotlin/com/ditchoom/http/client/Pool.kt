@@ -1,0 +1,327 @@
+package com.ditchoom.http.client
+
+import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.http.h1.H1Client
+import com.ditchoom.sansio.Clock
+import com.ditchoom.sansio.End
+import com.ditchoom.sansio.Limits
+import com.ditchoom.sansio.LinkAttempt
+import com.ditchoom.sansio.Machine
+import com.ditchoom.sansio.MachineFactory
+import com.ditchoom.sansio.Nanos
+import com.ditchoom.sansio.Reconnect
+import com.ditchoom.sansio.ResetCode
+import com.ditchoom.sansio.Session
+import com.ditchoom.sansio.Transport
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.AtomicLong
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.incrementAndFetch
+import kotlin.time.Duration
+
+/** A pool slot: nothing, or a connection (a retired one is free to take). */
+internal sealed interface Slot {
+    object Vacant : Slot
+}
+
+/**
+ * One HTTP/1.1 connection: a session with one in-flight place and no reconnect, its machine, and its lease word.
+ *
+ * The lease word is the whole of its pool state, so no state is a combination of flags: an even value ≥ 0 is idle, an
+ * odd value is lent (the value is the borrower's lease, so only that borrower can give it back), [RETIRED] is over. Every
+ * transition is one compare-and-set; whoever moves it out of a lent value releases the permit the lease held.
+ */
+internal class Conn(
+    private val pool: Pool,
+    settings: HttpSettings,
+    /** When it was dialled, on the transport's clock. */
+    val born: Long,
+) : Slot,
+    MachineFactory<Any?> {
+    val machine: H1Client = H1Client(settings.h1)
+    val session: Session<Any?> = Session(this, Limits.Default.withMaxInFlightOps(1), Reconnect.Never)
+    val lease = AtomicLong(FIRST_LEASE)
+
+    /** When it last went idle, and when it must be retired if still idle: written before the lease is given back. */
+    var idleSince = 0L
+    var retireAt = 0L
+
+    override fun machine(
+        session: Session<Any?>,
+        link: LinkAttempt<Any?>,
+    ): Machine = machine
+
+    override fun verdict(end: End<*>): End<Any?> = machine.verdict(end)
+
+    /** Ends the link now: an idle connection retired, or one whose exchange the caller left. */
+    fun abort() = session.close(Duration.ZERO, ABORT)
+
+    override fun toString(): String = "Conn(lease=${lease.load()})"
+
+    companion object {
+        const val RETIRED = -1L
+        const val FIRST_LEASE = 1L
+        private val ABORT = ResetCode(0)
+
+        fun isIdle(word: Long): Boolean = word >= 0 && word and 1L == 0L
+
+        fun isLent(word: Long): Boolean = word > 0 && word and 1L == 1L
+    }
+}
+
+/**
+ * The connections of one origin. Lock-free: a FIFO semaphore of [PoolLimits.maxConnections] permits (one per lent
+ * connection), an array of slots, and each connection's lease word. Acquire takes a permit (waiting first come, first
+ * served under [PoolLimits.wait]), then the most recently idle connection, else dials one into a free slot.
+ */
+internal class Pool(
+    private val transport: Transport,
+    private val settings: HttpSettings,
+    private val scope: CoroutineScope,
+    /** Test hook: runs at the named points of an acquire and a give-back, on the caller's stack. */
+    val pause: (Int) -> Unit = NoPause,
+) {
+    private val limits = settings.pool
+    val clock: Clock = transport.clock
+    private val permits = Semaphore(limits.maxConnections)
+    private val slots = Array(limits.maxConnections) { AtomicReference<Slot>(Slot.Vacant) }
+    private val life = AtomicInt(OPEN)
+    private val reaping = AtomicInt(0)
+    private val idleNanos = limits.idleFor.inWholeNanoseconds
+    private val lifetimeNanos =
+        when (val l = limits.lifetime) {
+            Lifetime.Unbounded -> Long.MAX_VALUE
+            is Lifetime.Bounded -> l.lifetime.inWholeNanoseconds
+        }
+
+    /** How many connections were dialled. */
+    val dialled = AtomicLong(0)
+
+    val isClosed: Boolean get() = life.load() != OPEN
+
+    /**
+     * Lends [into] a connection: [GOT] with [Exchange.conn], [Exchange.lease] and [Exchange.idleFor] set; [BUSY] past
+     * the wait; [CLOSED] once the pool closed. [fresh] skips idle connections (a retry after a reused one failed).
+     */
+    suspend fun acquire(
+        into: Exchange,
+        fresh: Boolean,
+    ): Int {
+        while (true) {
+            if (isClosed) return CLOSED
+            if (!permits.tryAcquire()) {
+                when (val w = limits.wait) {
+                    WritePolicy.UntilClosed -> permits.acquire()
+                    is WritePolicy.Bounded -> withTimeoutOrNull(w.deadline) { permits.acquire() } ?: return BUSY
+                }
+            }
+            if (isClosed) {
+                permits.release()
+                return CLOSED
+            }
+            pause(AFTER_PERMIT)
+            // Holding a permit, a connection is idle or a slot is free: lent connections hold the other permits.
+            when (val got = lend(into, fresh)) {
+                LOST_PERMIT -> continue
+                else -> return got
+            }
+        }
+    }
+
+    /** With a permit held: an idle connection, else a dial into a free slot. [LOST_PERMIT] when it must be taken again. */
+    private fun lend(
+        into: Exchange,
+        fresh: Boolean,
+    ): Int {
+        var dial: Conn? = null
+        while (true) {
+            val now = clock.now().raw
+            if (!fresh) {
+                val idle = mostRecentIdle()
+                if (idle != null) {
+                    val word = idle.lease.load()
+                    if (Conn.isIdle(word) && idle.lease.compareAndSet(word, word + 1)) {
+                        pause(AFTER_LEASE)
+                        if (now >= idle.retireAt || now - idle.born >= lifetimeNanos) {
+                            // Lent to us and too old to lend: retire it under our lease and keep the permit.
+                            if (idle.lease.compareAndSet(word + 1, Conn.RETIRED)) {
+                                idle.abort()
+                                continue
+                            }
+                            // The link ended under us and its end released our permit.
+                            return LOST_PERMIT
+                        }
+                        into.lent(idle, word + 1, now - idle.idleSince)
+                        return GOT
+                    }
+                    continue
+                }
+            }
+            for (i in slots.indices) {
+                val slot = slots[i]
+                val current = slot.load()
+                if (current is Conn && current.lease.load() != Conn.RETIRED) continue
+                val conn = dial ?: Conn(this, settings, now).also { dial = it }
+                if (slot.compareAndSet(current, conn)) {
+                    dialled.incrementAndFetch()
+                    scope.launch {
+                        try {
+                            conn.session.runOn(transport).let { }
+                        } finally {
+                            linkEnded(conn)
+                        }
+                    }
+                    into.lent(conn, Conn.FIRST_LEASE, FRESH)
+                    return GOT
+                }
+            }
+            if (fresh) retireOldestIdle()
+            // Otherwise a slot is between owners (a give-back in flight): look again.
+        }
+    }
+
+    private fun mostRecentIdle(): Conn? {
+        var best: Conn? = null
+        for (slot in slots) {
+            val c = slot.load()
+            if (c is Conn && Conn.isIdle(c.lease.load()) && (best == null || c.idleSince > best.idleSince)) best = c
+        }
+        return best
+    }
+
+    private fun retireOldestIdle() {
+        var oldest: Conn? = null
+        for (slot in slots) {
+            val c = slot.load()
+            if (c is Conn && Conn.isIdle(c.lease.load()) && (oldest == null || c.idleSince < oldest.idleSince)) oldest = c
+        }
+        val c = oldest ?: return
+        val word = c.lease.load()
+        if (Conn.isIdle(word) && c.lease.compareAndSet(word, Conn.RETIRED)) c.abort()
+    }
+
+    /**
+     * On the lane, an exchange on [conn] under [lease] ended: idle again when [reusable], else retired. [keepAlive] is
+     * the server's `Keep-Alive: timeout` in nanoseconds, or [NO_KEEP_ALIVE].
+     */
+    fun giveBack(
+        conn: Conn,
+        lease: Long,
+        reusable: Boolean,
+        keepAlive: Long,
+    ) {
+        val now = clock.now().raw
+        var keepFor = idleNanos
+        if (keepAlive != NO_KEEP_ALIVE) keepFor = minOf(keepFor, keepAlive - KEEP_ALIVE_MARGIN)
+        if (reusable && !isClosed && keepFor > 0 && now - conn.born < lifetimeNanos) {
+            conn.idleSince = now
+            conn.retireAt = now + keepFor
+            pause(BEFORE_IDLE)
+            if (conn.lease.compareAndSet(lease, lease + 1)) {
+                permits.release()
+                startReaper()
+            }
+            return
+        }
+        retire(conn, lease)
+    }
+
+    /** The borrower under [lease] ends [conn]: the link is aborted. False when the connection was no longer its own. */
+    fun retire(
+        conn: Conn,
+        lease: Long,
+    ): Boolean {
+        if (!conn.lease.compareAndSet(lease, Conn.RETIRED)) return false
+        permits.release()
+        conn.abort()
+        return true
+    }
+
+    /** The connection's session ended for good (its link closed, or the pool's scope was cancelled). */
+    private fun linkEnded(conn: Conn) {
+        while (true) {
+            val word = conn.lease.load()
+            if (word == Conn.RETIRED) return
+            if (conn.lease.compareAndSet(word, Conn.RETIRED)) {
+                if (Conn.isLent(word)) permits.release()
+                return
+            }
+        }
+    }
+
+    /** Closes idle connections once they reach their retire time, on the transport's clock. */
+    private fun startReaper() {
+        if (!reaping.compareAndSet(0, 1)) return
+        scope.launch {
+            val floor = maxOf(idleNanos, MIN_REAP_NANOS)
+            while (!isClosed) {
+                val now = clock.now().raw
+                var next = now + floor
+                for (slot in slots) {
+                    val c = slot.load()
+                    if (c !is Conn) continue
+                    val word = c.lease.load()
+                    if (!Conn.isIdle(word)) continue
+                    if (now >= c.retireAt) {
+                        if (c.lease.compareAndSet(word, Conn.RETIRED)) c.abort()
+                    } else if (c.retireAt < next) {
+                        next = c.retireAt
+                    }
+                }
+                clock.sleepUntil(Nanos(next))
+            }
+        }
+    }
+
+    /** No more lending; every connection's link is ended by the caller cancelling [scope]. */
+    fun close() {
+        life.store(CLOSED_STATE)
+        for (slot in slots) {
+            val c = slot.load()
+            if (c is Conn) c.abort()
+        }
+    }
+
+    /** How many connections are idle now (tests). */
+    fun idleCount(): Int =
+        slots.count {
+            val c = it.load()
+            c is Conn && Conn.isIdle(c.lease.load())
+        }
+
+    /** How many connections are lent now (tests). */
+    fun lentCount(): Int =
+        slots.count {
+            val c = it.load()
+            c is Conn && Conn.isLent(c.lease.load())
+        }
+
+    companion object {
+        const val GOT = 0
+        const val BUSY = 1
+        const val CLOSED = 2
+        private const val LOST_PERMIT = 3
+
+        const val NO_KEEP_ALIVE = -1L
+        const val FRESH = -1L
+
+        private const val OPEN = 0
+        private const val CLOSED_STATE = 1
+
+        /** A connection the server keeps for N seconds is retired this much before. */
+        const val KEEP_ALIVE_MARGIN = 1_000_000_000L
+        private const val MIN_REAP_NANOS = 1_000_000_000L
+
+        // Pause points (tests).
+        const val AFTER_PERMIT = 1
+        const val AFTER_LEASE = 2
+        const val BEFORE_IDLE = 3
+        const val BEFORE_SETTLE = 4
+
+        val NoPause: (Int) -> Unit = {}
+    }
+}

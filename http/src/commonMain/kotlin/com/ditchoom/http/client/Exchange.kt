@@ -1,0 +1,560 @@
+package com.ditchoom.http.client
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.managed
+import com.ditchoom.http.ConnectionUse
+import com.ditchoom.http.ExperimentalHttpApi
+import com.ditchoom.http.FieldList
+import com.ditchoom.http.FieldNames
+import com.ditchoom.http.HttpFailure
+import com.ditchoom.http.HttpVersion
+import com.ditchoom.http.Phase
+import com.ditchoom.http.RequestHead
+import com.ditchoom.http.RequestTarget
+import com.ditchoom.http.Status
+import com.ditchoom.http.StatusClass
+import com.ditchoom.http.h1.Begun
+import com.ditchoom.http.h1.ContentOutlet
+import com.ditchoom.http.h1.H1Code
+import com.ditchoom.http.h1.ReceivedResponse
+import com.ditchoom.http.h1.RequestContent
+import com.ditchoom.http.h1.ResponseEvents
+import com.ditchoom.http.valueBytes
+import com.ditchoom.sansio.End
+import com.ditchoom.sansio.FailureKind
+import com.ditchoom.sansio.FieldName
+import com.ditchoom.sansio.Fields
+import com.ditchoom.sansio.Kept
+import com.ditchoom.sansio.Nanos
+import com.ditchoom.sansio.Op
+import com.ditchoom.sansio.Outcome
+import com.ditchoom.sansio.Put
+import com.ditchoom.sansio.Seq
+import com.ditchoom.sansio.call.Attempt
+import com.ditchoom.sansio.call.CallId
+import com.ditchoom.sansio.call.CallInfo
+import com.ditchoom.sansio.call.CallResult
+import com.ditchoom.sansio.call.ReplaySafety
+import com.ditchoom.sansio.call.Resume
+import kotlinx.coroutines.CancellableContinuation
+import kotlinx.coroutines.MainCoroutineDispatcher
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlin.concurrent.atomics.AtomicInt
+import kotlin.coroutines.ContinuationInterceptor
+import kotlin.coroutines.resume
+import kotlin.time.Duration.Companion.nanoseconds
+
+/**
+ * One call of a generated method, staged: the request target and fields ([path], [segment], [query], [header]), the
+ * content ([body]), then [receive], which runs the call through the client's interceptors and answers. Pooled by its
+ * [Http] and valid from [Http.begin] until [receive] returns; generated code is its only caller.
+ *
+ * It is also the call's [CallInfo] and terminal [Attempt], the connection's [Op], and the [ResponseEvents] and
+ * [RequestContent] of its exchange: one object per call in flight, reused, so a call allocates only what its values
+ * need (the target text, the head, the decoded value).
+ */
+@ExperimentalHttpApi
+@HttpBindingApi
+public class Exchange internal constructor(
+    private val http: Http,
+) : Op(),
+    CallInfo,
+    Attempt<Any?, HttpFailure> {
+    private val pool = http.core.pool
+    private val settings = http.core.settings
+    private val maxContent = settings.maxContentBytes
+    private val authority = http.core.authority.text
+    private val claimed = AtomicInt(0)
+    private val bound = http.arounds.wrap(this, this)
+
+    // ── the request, built by the caller ─────────────────────────────────────────────────────────────────────────
+    private var route: Route = NoRoute
+    private val target = StringBuilder(64)
+    private var queries = 0
+    private val fields = FieldList(BufferFactory.managed())
+    private val digits = StringBuilder(20)
+    private var head: RequestHead = NoHead
+    private var content: ReadBuffer = ReadBuffer.EMPTY_BUFFER
+    private var contentFrom = 0
+    private var hasContent = 0
+    private var decoder: BodyDecoder<Any?> = Bodies.Discard
+    override var id: CallId = CallId(0)
+        private set
+    override var replay: ReplaySafety = ReplaySafety.Unsafe
+        private set
+    override val resume: Resume get() = Resume.FromStart
+
+    // ── one attempt: written on the lane, read by the caller after it resumes ───────────────────────────────────
+    internal var conn: Conn? = null
+    internal var lease = 0L
+    private var idleNanos = Pool.FRESH
+    private var seq = Seq(0)
+    private var waiter: CancellableContinuation<Unit>? = null
+    private var offered = OFFER_NONE
+    private var sent = 0
+    private var outcome = O_NONE
+    private var end: End<*> = End.ByUs.Finished
+    private var status = 0
+    private var keepAlive = Pool.NO_KEEP_ALIVE
+    private var received = 0L
+    private var pieces = 0
+    private var held: Kept = NoKept
+    private var assembled: PlatformBuffer = EMPTY
+    private var tooLarge = 0
+
+    private val cancelled: (Throwable?) -> Unit = { abandon() }
+
+    /** The exchange's side of the connection machine: its response, and its request content. */
+    private val wire =
+        object : ResponseEvents, RequestContent {
+            override fun head(response: ReceivedResponse) = onHead(response)
+
+            override fun piece(content: Kept) = onPiece(content)
+
+            override fun ended(end: End<*>) = onResponseEnded(end)
+
+            override fun writeTo(out: ContentOutlet) = writeContent(out)
+        }
+
+    internal fun claim(): Boolean = claimed.compareAndSet(0, 1)
+
+    internal fun begin(
+        route: Route,
+        id: Long,
+    ) {
+        this.route = route
+        this.id = CallId(id)
+        replay = route.replay
+        target.setLength(0)
+        queries = 0
+        fields.clear()
+        fields.add(FieldNames.Host, authority)
+        for (i in route.names.indices) fields.add(route.names[i], route.values[i])
+        content = ReadBuffer.EMPTY_BUFFER
+        hasContent = 0
+    }
+
+    /** Appends [literal] to the target as it is: a path or query part checked when the API was processed. */
+    public fun path(literal: String) {
+        target.append(literal)
+        if (queries == 0 && literal.indexOf('?') >= 0) queries = 1
+    }
+
+    /** Appends [value] as one percent-encoded path segment. */
+    public fun segment(value: CharSequence): Unit = percentEncode(value, target, ::keptInSegment)
+
+    /** Appends [value] as a path segment: its decimal digits. */
+    public fun segment(value: Long) {
+        target.append(value)
+    }
+
+    /** Appends [value], already percent-encoded, to the path; `/` stays a separator. */
+    public fun rawPath(value: CharSequence): Unit = percentEncode(value, target, ::keptInRawPath)
+
+    /** Adds the query parameter [name]=[value], both percent-encoded. */
+    public fun query(
+        name: String,
+        value: CharSequence,
+    ) {
+        querySeparator()
+        percentEncode(name, target, ::keptInQuery)
+        target.append('=')
+        percentEncode(value, target, ::keptInQuery)
+    }
+
+    /** Adds the query parameter [name]=[value] in decimal. */
+    public fun query(
+        name: String,
+        value: Long,
+    ) {
+        querySeparator()
+        percentEncode(name, target, ::keptInQuery)
+        target.append('=')
+        target.append(value)
+    }
+
+    private fun querySeparator() {
+        target.append(if (queries == 0) '?' else '&')
+        queries++
+    }
+
+    /**
+     * Adds the field [name]: [value]. `Idempotency-Key` makes the call replay-safe.
+     *
+     * @throws com.ditchoom.http.InvalidSyntax when [value] is not a field value.
+     * @throws FieldReserved when [name] is one the connection writes itself.
+     */
+    public fun header(
+        name: FieldName,
+        value: CharSequence,
+    ) {
+        checkNotReserved(name)
+        fields.add(name, value)
+        if (isIdempotencyKey(name)) replay = ReplaySafety.Safe
+    }
+
+    /** Adds the field [name] with [value] in decimal. */
+    public fun header(
+        name: FieldName,
+        value: Long,
+    ) {
+        digits.setLength(0)
+        digits.append(value)
+        header(name, digits)
+    }
+
+    /** The request's content: [value] written by [encoder], now (off a main thread), and kept for a retry. */
+    public suspend fun <B> body(
+        encoder: BodyEncoder<B>,
+        value: B,
+    ) {
+        val bytes = offMain { encoder.encode(value) }
+        content = bytes
+        contentFrom = bytes.position()
+        hasContent = 1
+        fields.add(FieldNames.ContentType, encoder.contentType)
+        digits.setLength(0)
+        digits.append(bytes.remaining())
+        fields.add(FieldNames.ContentLength, digits)
+    }
+
+    /**
+     * Runs the call through the client's interceptors and answers: the content decoded by [decoder] for a 2xx, else
+     * why not. The exchange goes back to its pool when this returns, and is dropped when the caller is cancelled.
+     */
+    @Suppress("UNCHECKED_CAST")
+    public suspend fun <T> receive(decoder: BodyDecoder<T>): HttpResult<T> {
+        this.decoder = decoder
+        for (step in http.steps) step.apply(fields, this)
+        head = RequestHead(route.method, RequestTarget(if (target.isEmpty()) "/" else target.toString()), HttpVersion.Http11, fields)
+        val result = bound.run() as HttpResult<T>
+        recycle()
+        return result
+    }
+
+    // ── Attempt ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+    override fun failure(kind: FailureKind): HttpFailure = HttpFailure.Unavailable.Declined(kind)
+
+    /** One try through the interceptors: once more on a fresh connection when a reused one failed in a way that allows it. */
+    override suspend fun run(): CallResult<Any?, HttpFailure> {
+        var fresh = false
+        while (true) {
+            when (pool.acquire(this, fresh)) {
+                Pool.BUSY -> return CallResult.failed(HttpFailure.Unavailable.Busy)
+                Pool.CLOSED -> return CallResult.failed(closedFailure)
+            }
+            exchangeOnce()
+            if (!fresh && idleNanos != Pool.FRESH && staleRetryAllowed()) {
+                releaseContent()
+                fresh = true
+                continue
+            }
+            return answer()
+        }
+    }
+
+    /**
+     * A reused connection failed before any response byte: the server closed it as the request went out. Sent again on
+     * a fresh connection when provably nothing was sent, or when the call is replay-safe; never otherwise.
+     */
+    private fun staleRetryAllowed(): Boolean {
+        if (outcome == O_NOT_PROCESSED) return true
+        return outcome == O_ENDED && status == 0 && received == 0L && replay == ReplaySafety.Safe
+    }
+
+    private suspend fun exchangeOnce() {
+        val c = conn ?: return
+        outcome = O_NONE
+        sent = 0
+        offered = OFFER_NONE
+        status = 0
+        keepAlive = Pool.NO_KEEP_ALIVE
+        received = 0
+        pieces = 0
+        tooLarge = 0
+        if (hasContent != 0) content.position(contentFrom)
+        val placed =
+            c.session.reserve(this, full = { false }, ended = { false }) { s ->
+                seq = s
+                true
+            }
+        if (!placed) {
+            outcome = O_NOT_PROCESSED
+            pool.retire(c, lease).let { }
+            return
+        }
+        suspendCancellableCoroutine { cont ->
+            waiter = cont
+            cont.invokeOnCancellation(cancelled)
+            c.session.submit(seq).let { }
+        }
+    }
+
+    // ── Op: on the lane ──────────────────────────────────────────────────────────────────────────────────────────
+
+    override fun run(now: Nanos) {
+        val c = conn ?: return
+        val begun = c.machine.send(head, if (hasContent != 0) wire else RequestContent.None, wire)
+        if (begun == Begun.Started) {
+            sent = 1
+            return
+        }
+        // The connection is closing: nothing of this request was written.
+        outcome = O_NOT_PROCESSED
+        val l = lease
+        c.session.settle(seq, DONE).let { }
+        pool.retire(c, l).let { }
+    }
+
+    override fun settled(outcome: Outcome) {
+        waiter?.resume(Unit)
+    }
+
+    override fun ended(end: End<*>) {
+        // The session ended before the machine took the request (a dial that failed, a link that closed first).
+        if (outcome == O_NONE) outcome = if (sent == 0) O_NOT_PROCESSED else O_ENDED
+        this.end = end
+        waiter?.resume(Unit)
+    }
+
+    // ── the response, on the lane ──────────────────────────────────────────────────────────────────────────────
+
+    private fun onHead(response: ReceivedResponse) {
+        val code = response.status.code
+        if (code < 200) return
+        status = code
+        keepAlive = keepAliveTimeout(response.fields)
+    }
+
+    private fun onPiece(content: Kept) {
+        val n = content.bytes.remaining()
+        if (tooLarge != 0) return content.release()
+        if (received + n > maxContent) {
+            tooLarge = 1
+            releaseHeld()
+            return content.release()
+        }
+        received += n
+        when (pieces) {
+            0 -> held = content
+            1 -> {
+                ensureAssembled(received.toInt())
+                assembled.write(held.bytes)
+                releaseHeld()
+                assembled.write(content.bytes)
+                content.release()
+            }
+            else -> {
+                ensureAssembled(received.toInt())
+                assembled.write(content.bytes)
+                content.release()
+            }
+        }
+        pieces++
+    }
+
+    private fun onResponseEnded(end: End<*>) {
+        this.end = end
+        val c = conn ?: return
+        val l = lease
+        val complete = end is End.ByPeer.Finished<*> && status != 0
+        outcome = if (complete) O_ANSWERED else O_ENDED
+        val reusable = complete && end.code == H1Code.Complete && tooLarge == 0 && c.machine.readiness() == Begun.Started
+        val keep = keepAlive
+        pool.pause(Pool.BEFORE_SETTLE)
+        // Free the place first, so the connection is lent only once it can take the next exchange.
+        c.session.settle(seq, DONE).let { }
+        pool.giveBack(c, l, reusable, keep)
+    }
+
+    // ── the request content, on the lane ──────────────────────────────────────────────────────────────────────────────
+
+    private fun writeContent(out: ContentOutlet) {
+        if (offered == OFFER_NONE) {
+            if (out.piece(content) != Put.Taken) return
+            offered = OFFER_PIECE
+        }
+        if (offered == OFFER_PIECE && out.finish(Fields.Empty) == Put.Taken) offered = OFFER_DONE
+    }
+
+    // ── the caller, after the attempt ─────────────────────────────────────────────────────────────────────────────
+
+    private suspend fun answer(): CallResult<Any?, HttpFailure> {
+        try {
+            when (outcome) {
+                O_NOT_PROCESSED -> return CallResult.failed(if (pool.isClosed) closedFailure else HttpFailure.Unavailable.NotProcessed)
+                O_ENDED -> {
+                    if (pool.isClosed) return CallResult.failed(closedFailure)
+                    val phase = if (status == 0) Phase.ResponseHead else Phase.ResponseBody
+                    val use = if (idleNanos == Pool.FRESH) ConnectionUse.Fresh else ConnectionUse.Reused(idleNanos.nanoseconds)
+                    return CallResult.failed(HttpFailure.Unavailable.Interrupted(end, phase, use))
+                }
+            }
+            if (tooLarge != 0) return CallResult.failed(HttpFailure.Rejected.ContentTooLarge(maxContent))
+            val s = Status(status)
+            if (s.statusClass != StatusClass.Successful) {
+                val copy = Bodies.Bytes.decode(contentView())
+                return CallResult.failed(if (s.asksLater) HttpFailure.Unavailable.Later(s, copy) else HttpFailure.Rejected.Refused(s, copy))
+            }
+            val d = decoder
+            val view = contentView()
+            return try {
+                CallResult.ok(offMain { d.decode(view) })
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                CallResult.failed(HttpFailure.Rejected.Undecodable(e))
+            }
+        } finally {
+            releaseContent()
+        }
+    }
+
+    private fun contentView(): ReadBuffer =
+        when (pieces) {
+            0 -> ReadBuffer.EMPTY_BUFFER
+            1 -> held.bytes
+            else -> {
+                assembled.position(0)
+                assembled.setLimit(received.toInt())
+                assembled
+            }
+        }
+
+    private fun releaseContent() {
+        releaseHeld()
+        pieces = 0
+        if (assembled !== EMPTY) {
+            assembled.position(0)
+            assembled.setLimit(assembled.capacity)
+        }
+    }
+
+    private fun releaseHeld() {
+        val h = held
+        if (h !== NoKept) {
+            held = NoKept
+            h.release()
+        }
+    }
+
+    private fun ensureAssembled(size: Int) {
+        val a = assembled
+        if (a.capacity >= size) return
+        val grown = BufferFactory.managed().allocate(maxOf(size, a.capacity * 2, MIN_ASSEMBLED))
+        if (a !== EMPTY) {
+            a.setLimit(a.position())
+            a.position(0)
+            grown.write(a)
+        }
+        assembled = grown
+    }
+
+    /** The caller left while the attempt was in flight: the place is abandoned and the connection ended. */
+    private fun abandon() {
+        val c = conn ?: return
+        c.session.abandon(seq).let { }
+        pool.retire(c, lease).let { }
+        releaseHeld()
+    }
+
+    internal fun lent(
+        conn: Conn,
+        lease: Long,
+        idleFor: Long,
+    ) {
+        this.conn = conn
+        this.lease = lease
+        idleNanos = idleFor
+    }
+
+    private fun recycle() {
+        conn = null
+        waiter = null
+        head = NoHead
+        content = ReadBuffer.EMPTY_BUFFER
+        decoder = Bodies.Discard
+        claimed.store(0)
+    }
+
+    private val closedFailure: HttpFailure get() = HttpFailure.Closed.Ended(End.ByUs.Finished)
+
+    override fun toString(): String = "Exchange(${route.method} $target, outcome=$outcome, status=$status)"
+
+    private suspend inline fun <R> offMain(crossinline block: () -> R): R =
+        if (currentCoroutineContext()[ContinuationInterceptor] is MainCoroutineDispatcher) {
+            withContext(settings.dispatcher) { block() }
+        } else {
+            block()
+        }
+
+    private companion object {
+        const val O_NONE = 0
+        const val O_NOT_PROCESSED = 1
+        const val O_ENDED = 2
+        const val O_ANSWERED = 3
+
+        const val OFFER_NONE = 0
+        const val OFFER_PIECE = 1
+        const val OFFER_DONE = 2
+
+        const val MIN_ASSEMBLED = 4096
+        val DONE = Outcome(0)
+        val EMPTY: PlatformBuffer = BufferFactory.managed().allocate(0)
+        val NoRoute = Route(com.ditchoom.http.Method.Get, ReplaySafety.Safe)
+        val NoHead = RequestHead(com.ditchoom.http.Method.Get, RequestTarget.Root, HttpVersion.Http11, Fields.Empty)
+    }
+}
+
+/** No piece held. */
+private object NoKept : Kept {
+    override val bytes: ReadBuffer get() = ReadBuffer.EMPTY_BUFFER
+
+    override fun release() = Unit
+}
+
+/** The server's `Keep-Alive: timeout=N` in nanoseconds, or [Pool.NO_KEEP_ALIVE]. */
+internal fun keepAliveTimeout(fields: Fields): Long {
+    for (i in 0 until fields.size) {
+        if (!fields.name(i).text.equals(FieldNames.KeepAlive.text, ignoreCase = true)) continue
+        return fields.valueBytes(i) { b, from, to -> timeoutParam(b, from, to) }
+    }
+    return Pool.NO_KEEP_ALIVE
+}
+
+private fun timeoutParam(
+    b: ReadBuffer,
+    from: Int,
+    to: Int,
+): Long {
+    val key = "timeout="
+    var i = from
+    while (i <= to - key.length) {
+        var match = true
+        for (k in key.indices) {
+            val c = b[i + k].toInt() or 0x20
+            if (c != key[k].code) {
+                match = false
+                break
+            }
+        }
+        if (match && (i == from || b[i - 1].toInt().toChar().let { it == ' ' || it == ',' || it == '\t' })) {
+            var j = i + key.length
+            var seconds = 0L
+            var digits = 0
+            while (j < to && b[j].toInt() in '0'.code..'9'.code && digits < 9) {
+                seconds = seconds * 10 + (b[j] - '0'.code.toByte())
+                digits++
+                j++
+            }
+            return if (digits == 0) Pool.NO_KEEP_ALIVE else seconds * 1_000_000_000L
+        }
+        i++
+    }
+    return Pool.NO_KEEP_ALIVE
+}

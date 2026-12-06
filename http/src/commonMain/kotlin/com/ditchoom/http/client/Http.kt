@@ -1,0 +1,175 @@
+package com.ditchoom.http.client
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.managed
+import com.ditchoom.http.ExperimentalHttpApi
+import com.ditchoom.http.FieldList
+import com.ditchoom.http.FieldNames
+import com.ditchoom.http.Method
+import com.ditchoom.sansio.FieldName
+import com.ditchoom.sansio.FieldsWriter
+import com.ditchoom.sansio.Transport
+import com.ditchoom.sansio.call.Around
+import com.ditchoom.sansio.call.Arounds
+import com.ditchoom.sansio.call.ReplaySafety
+import com.ditchoom.sansio.call.Step
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlin.concurrent.atomics.AtomicLong
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.incrementAndFetch
+
+/**
+ * Marks what only generated code calls: the staged exchange a generated method drives. An application calls the
+ * generated `XApi(http, …)` entry function instead.
+ */
+@RequiresOptIn(level = RequiresOptIn.Level.ERROR)
+@Retention(AnnotationRetention.BINARY)
+@Target(AnnotationTarget.CLASS, AnnotationTarget.FUNCTION, AnnotationTarget.CONSTRUCTOR)
+public annotation class HttpBindingApi
+
+/**
+ * The HTTP client of one origin, named after its protocol: the target a generated `XApi(http, …)` runs on. Every call
+ * through it shares its pooled HTTP/1.1 connections ([PoolLimits]), dialled on [Transport.run]; DNS, Happy Eyeballs and
+ * TLS are the transport's.
+ *
+ * ```
+ * val http = Http(ClientSocket.transport(443, "users.example.com", TransportConfig(tls = true)), Authority("users.example.com"))
+ * val api = UserApi(http.around(retry(RetryPolicy.Default, http.clock)), json = Json)
+ * ```
+ *
+ * A value: [around] and [step] answer a new [Http] on the same connections. Main-thread safe: nothing blocks, and the
+ * connections are pumped on [HttpSettings.dispatcher]. [close] ends every connection; a call after it fails
+ * `HttpFailure.Closed.Ended`.
+ */
+@ExperimentalHttpApi
+public class Http internal constructor(
+    internal val core: HttpCore,
+    private val layers: List<Around>,
+    internal val steps: Array<Step<FieldsWriter>>,
+) {
+    internal val arounds: Arounds = if (layers.isEmpty()) Arounds.None else Arounds.of(layers[0], *layers.drop(1).toTypedArray())
+    private val spare = AtomicReference(emptyArray<Exchange>())
+
+    /** The transport's clock, the one `retry` should wait on. */
+    public val clock: com.ditchoom.sansio.Clock get() = core.pool.clock
+
+    /** This client with [around] outside every interceptor it has: `http.around(a).around(b)` runs `b` first. */
+    public fun around(around: Around): Http = Http(core, listOf(around) + layers, steps)
+
+    /** This client with [step] editing every request's fields after the method's own, with no coroutine and no allocation. */
+    public fun step(step: Step<FieldsWriter>): Http = Http(core, layers, steps + step)
+
+    /** Ends every connection of this origin, for every [Http] made from it. */
+    public fun close() {
+        core.pool.close()
+        core.scope.cancel()
+    }
+
+    /** Begins a call of [route]: a pooled exchange the generated method fills, then [Exchange.receive]s. */
+    @HttpBindingApi
+    public fun begin(route: Route): Exchange {
+        val ex = takeSpare()
+        ex.begin(route, core.ids.incrementAndFetch())
+        return ex
+    }
+
+    @Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
+    private fun takeSpare(): Exchange {
+        val pool = spare.load()
+        for (ex in pool) if (ex.claim()) return ex
+        val made = Exchange(this)
+        val _ = made.claim()
+        // Kept for the next call when the array did not change meanwhile; otherwise this one is used once.
+        if (pool.size < MAX_SPARE) {
+            val _ = spare.compareAndSet(pool, pool + made)
+        }
+        return made
+    }
+
+    override fun toString(): String = "Http(${core.authority}, ${layers.size} interceptors)"
+
+    private companion object {
+        const val MAX_SPARE = 64
+    }
+}
+
+/** What every [Http] made from one origin shares. */
+internal class HttpCore(
+    transport: Transport,
+    val authority: Authority,
+    val settings: HttpSettings,
+    pause: (Int) -> Unit,
+) {
+    val scope = CoroutineScope(SupervisorJob() + settings.dispatcher)
+    val pool = Pool(transport, settings, scope, pause)
+    val ids = AtomicLong(0)
+}
+
+/** The HTTP client of the origin [authority], reached through [transport]. */
+@ExperimentalHttpApi
+public fun Http(
+    transport: Transport,
+    authority: Authority,
+    settings: HttpSettings = HttpSettings.Default,
+): Http = Http(HttpCore(transport, authority, settings, Pool.NoPause), emptyList(), emptyArray())
+
+/** As [Http], with a hook at the pool's race points (tests). */
+internal fun httpForTest(
+    transport: Transport,
+    authority: Authority,
+    settings: HttpSettings,
+    pause: (Int) -> Unit,
+): Http = Http(HttpCore(transport, authority, settings, pause), emptyList(), emptyArray())
+
+/**
+ * One method of an API as generated code declares it, built once: its [method], whether it is replay-safe, and the
+ * fields every request of it carries.
+ */
+@ExperimentalHttpApi
+@HttpBindingApi
+public class Route private constructor(
+    public val method: Method,
+    public val replay: ReplaySafety,
+    internal val names: Array<FieldName>,
+    internal val values: Array<String>,
+) {
+    public constructor(method: Method, replay: ReplaySafety) : this(method, replay, emptyArray(), emptyArray())
+
+    /**
+     * This route with the field [name]: [value] on every request.
+     *
+     * @throws com.ditchoom.http.InvalidSyntax when [name] is not a token or [value] not a field value.
+     * @throws FieldReserved when [name] is one the connection writes itself.
+     */
+    public fun withField(
+        name: FieldName,
+        value: String,
+    ): Route {
+        checkNotReserved(name)
+        FieldList(BufferFactory.managed()).add(name, value)
+        val safe = if (isIdempotencyKey(name)) ReplaySafety.Safe else replay
+        return Route(method, safe, names + name, values + value)
+    }
+
+    override fun toString(): String = "Route($method, $replay, fields=${names.size})"
+}
+
+/** A field the connection writes itself (Host, Content-Length, Transfer-Encoding, Connection) was given to a request. */
+@ExperimentalHttpApi
+public class FieldReserved(
+    public val name: FieldName,
+) : IllegalArgumentException() {
+    override fun toString(): String = "FieldReserved(${name.text})"
+}
+
+private val reserved =
+    arrayOf(FieldNames.Host, FieldNames.ContentLength, FieldNames.TransferEncoding, FieldNames.Connection, FieldNames.KeepAlive)
+
+internal fun checkNotReserved(name: FieldName) {
+    for (r in reserved) if (r.text.equals(name.text, ignoreCase = true)) throw FieldReserved(name)
+}
+
+/** Whether [name] is `Idempotency-Key`, which makes a call replay-safe. */
+internal fun isIdempotencyKey(name: FieldName): Boolean = name.text.equals("idempotency-key", ignoreCase = true)
