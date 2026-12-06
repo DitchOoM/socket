@@ -343,8 +343,17 @@ ensure_worktree() { # <repo git dir> <root> <name> <sha>
     git -C "$1" worktree prune
     git -C "$1" worktree add -q --detach --force "$wt" "$4"
   else
+    local prev
+    prev=$(git -C "$wt" rev-parse -q --verify HEAD || true)
     git -C "$wt" checkout -q --force --detach "$4"
     git -C "$wt" clean -ffdq # untracked only; ignored build outputs stay warm
+    # A jump to a commit that does not descend from the last one (another branch) can leave
+    # Kotlin's incremental caches describing classes that no longer exist, and the compiler then
+    # dies ("FqNames can't be derived from DirtyData"), a red that is the gate's, not the
+    # commit's. Drop only those caches; a forward move on the same branch keeps them warm.
+    if [ -z "$prev" ] || ! git -C "$wt" merge-base --is-ancestor "$prev" "$4" 2>/dev/null; then
+      find "$wt" -path "$wt/.git" -prune -o -type d -path '*/build/kotlin' -prune -exec rm -rf {} +
+    fi
   fi
 }
 
