@@ -7,7 +7,6 @@ import com.ditchoom.sansio.Driven
 import com.ditchoom.sansio.End
 import com.ditchoom.sansio.EndDetail
 import com.ditchoom.sansio.ExperimentalSansIoApi
-import com.ditchoom.sansio.Limits
 import com.ditchoom.sansio.Transport
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.InternalSocketApi
@@ -48,7 +47,7 @@ private class AcceptedTransport(
 
     override suspend fun run(session: Driven): End<*> {
         if (!runs.compareAndSet(0, 1)) return End.Failed.Link.Unreachable(AcceptedOnce)
-        return pumpSession(ByteStreamLink(socket), session, clock, Limits.Default, config.io.readBufferSize)
+        return pumpSession(ByteStreamLink(socket), session, clock, config.sessionLimits(), config.io.readBufferSize)
     }
 
     override fun toString(): String = "AcceptedTransport($socket)"

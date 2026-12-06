@@ -66,11 +66,15 @@ private class SocketTransport(
             socket.close()
             return dialEnd(e)
         }
-        return pumpSession(ByteStreamLink(socket), session, clock, Limits.Default, config.io.readBufferSize)
+        return pumpSession(ByteStreamLink(socket), session, clock, config.sessionLimits(), config.io.readBufferSize)
     }
 
     override fun toString(): String = "SocketTransport($hostname:$port)"
 }
+
+/** The session bounds a socket's pump keeps: the defaults, holding at most [TransportConfig.heldBytes] read. */
+@ExperimentalSansIoApi
+internal fun TransportConfig.sessionLimits(): Limits = Limits.Default.withMaxHeldBytes(heldBytes)
 
 /**
  * A [PumpLink] over a [ClientSocket]: what every socket's `read` hands back is copied into the pump's chunk

@@ -356,6 +356,7 @@ internal class Pool(
         const val AFTER_LEASE = 2
         const val BEFORE_IDLE = 3
         const val BEFORE_SETTLE = 4
+        const val BEFORE_HOLD = 5
 
         val NoPause: (Int) -> Unit = {}
     }

@@ -125,16 +125,18 @@ class StreamTest {
         }
 
     @Test
-    fun aHandlerThatThrowsReleasesItsPieceAndEndsTheConnectionTyped() =
+    fun aHandlerThatThrowsHasItsOwnExceptionRethrownItsPiecesReleasedAndTheConnectionEnded() =
         runTest {
             val o = Origin()
             val boom = Boom()
             var calls = 0
             val call =
                 async {
-                    o.stream("/a") {
-                        calls++
-                        throw boom
+                    runCatching {
+                        o.stream("/a") {
+                            calls++
+                            throw boom
+                        }
                     }
                 }
             runCurrent()
@@ -142,8 +144,7 @@ class StreamTest {
             link.feed("HTTP/1.1 200 OK\r\ncontent-length: 30\r\n\r\n")
             link.feed("0123456789")
             link.feed("0123456789")
-            val failure = assertIs<CallResult.Failed<HttpFailure>>(call.await()).failure
-            assertSame(boom, assertIs<HttpFailure.Rejected.Undecodable>(failure).cause)
+            assertSame(boom, call.await().exceptionOrNull(), "the handler's own exception, unchanged, as from Flow.collect")
             assertEquals(1, calls, "the stream stops at the throw")
             runCurrent()
             assertEquals(0, link.keptOutstanding, "the piece the handler threw on and the one queued behind it are released")
@@ -153,6 +154,33 @@ class StreamTest {
             assertEquals(2, o.net.dials)
             o.open().feed(Origin.ok("two"))
             assertIs<CallResult.Ok<String>>(next.await())
+        }
+
+    @Test
+    fun aHandlerThatThrowsOnTheLastPieceIsRethrownAndLeavesTheConnectionAndExchangeReusable() =
+        runTest {
+            val o = Origin()
+            val boom = Boom()
+            val first = o.http.begin(Origin.GET)
+            first.path("/a")
+            val call = async { runCatching { first.receiveEach { throw boom } } }
+            runCurrent()
+            val link = o.open()
+            assertEquals("GET /a HTTP/1.1", link.requestLine())
+            link.feed(Origin.ok("0123456789"))
+            assertSame(boom, call.await().exceptionOrNull())
+            assertEquals(0, link.keptOutstanding)
+            // The content was read whole: the connection is reused, and the exchange went back to its pool.
+            val again = o.http.begin(Origin.GET)
+            assertSame(first, again)
+            again.path("/b")
+            val next = async { again.receive(Bodies.Text) }
+            runCurrent()
+            assertEquals("GET /b HTTP/1.1", link.requestLine())
+            link.feed(Origin.ok("two"))
+            assertEquals("two", assertIs<CallResult.Ok<String>>(next.await()).value)
+            assertEquals(1, o.net.dials)
+            link.assertNothingKept()
         }
 
     @Test

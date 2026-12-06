@@ -6,8 +6,8 @@ title: Slow consumers
 # Slow consumers
 
 A response's content arrives in pieces the connection keeps without copying. Until a piece is released, the
-connection counts it as held: on HTTP/1.1 against the link's held bound (once full, the socket is not read and TCP
-slows the server), on HTTP/2 against the stream's flow-control window (the credit goes back only on release, so the
+connection counts it as held: on HTTP/1.1 against the link's held bound (`TransportConfig.withHeldBytes`, 64 MiB by
+default; once full, the socket is not read and TCP slows the server), on HTTP/2 against the stream's flow-control window (the credit goes back only on release, so the
 server stops at the window for that stream alone). How fast your code lets go of pieces is how fast the server may
 send. There are two ways to consume a response.
 
@@ -49,8 +49,9 @@ api.export(since) { chunk -> db.insert(chunk) } // copy out of `chunk` what you 
 ```
 
 Memory per call is the stream's window (HTTP/2, `H2Settings.streamWindow`) or the link's held bound (HTTP/1.1), never
-the size of the content. The answer is `Ok` once the content was read whole, `Interrupted` (phase `ResponseBody`) when
-it was cut, and `Undecodable` with what the handler threw. A streamed call is not sent again by `retry` once a piece
+the size of the content. The answer is `Ok` once the content was read whole and `Interrupted` (phase `ResponseBody`)
+when it was cut. What the handler throws is rethrown unchanged, as from `Flow.collect`: every piece is released and a
+connection with content left unread is ended. A streamed call is not sent again by `retry` once a piece
 may have reached the handler. On a main thread the handler runs on `HttpSettings.dispatcher`.
 
 Pick decode-then-release when the value fits in memory and the slow work comes after; pick stream-and-hold when the
