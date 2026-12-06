@@ -116,7 +116,7 @@ kotlin {
 // The promise of the pure HTTP modules: no kotlinx-coroutines (the check sans-io has). Every main compile classpath
 // must be free of it, and on every main runtime classpath it may appear only through com.ditchoom:buffer, which brings
 // it at runtime on Android (buffer-android) and JS/Wasm (kotlin-wrappers) as of 6.30.9; those paths are printed so the
-// exception stays visible. Test classpaths may use it. A violation names the configuration and the path.
+// exception stays visible. Test and benchmark classpaths may use it. A violation names the configuration and the path.
 val verifyNoCoroutines by tasks.registering {
     description = "Fails when kotlinx-coroutines reaches a main classpath of http2 other than through buffer at runtime"
     group = "verification"
@@ -124,7 +124,7 @@ val verifyNoCoroutines by tasks.registering {
         provider {
             kotlin.targets
                 .flatMap { it.compilations }
-                .filter { !it.name.contains("test", ignoreCase = true) }
+                .filter { c -> listOf("test", "benchmark").none { c.name.contains(it, ignoreCase = true) } }
                 .flatMap { c ->
                     listOf(c.compileDependencyConfigurationName to true) +
                         listOfNotNull(c.runtimeDependencyConfigurationName).map { it to false }
