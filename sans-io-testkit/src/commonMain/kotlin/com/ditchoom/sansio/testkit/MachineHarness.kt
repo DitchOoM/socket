@@ -87,6 +87,11 @@ public class MachineHarness(
     private var opened = false
     private var ended = false
     private var wake: Next = Next.Idle
+    private var busy = 0
+    private var wakePending = false
+
+    /** Told the link's end once, after [Machine.onEnd]: how a [VirtualTransport] answers its dial. */
+    internal var onEnded: (End<*>) -> Unit = NoOne
 
     /** The largest number of bytes the layer below held for the machine at once. */
     public var heldHighWater: Int = 0
@@ -191,10 +196,13 @@ public class MachineHarness(
         feed(ReadBuffer.EMPTY_BUFFER, Mark.Finished)
     }
 
-    /** Sets the room the link has now to [bytes] and, as a host does when room appears, runs [Machine.onFlush]. */
+    /**
+     * Sets the room the link has now to [bytes] and, as a host does when room appears, runs [Machine.onFlush]. As the
+     * first action, it is the room the stream opens with.
+     */
     public fun room(bytes: Int) {
-        openOnce()
         roomNow = bytes.coerceAtLeast(0)
+        openOnce()
         if (!ended) turn()
     }
 
@@ -290,7 +298,31 @@ public class MachineHarness(
         flushOnce()
     }
 
+    /** Runs the host's turn, then one more for each lane wake that arrived during it. */
     private fun turn() {
+        busy++
+        try {
+            turnOnce()
+            while (wakePending && !ended) {
+                wakePending = false
+                turnOnce()
+            }
+        } finally {
+            busy--
+        }
+    }
+
+    /** A lane wake (an op submitted, a place settled): a turn now, or after the one running. Same thread only. */
+    internal fun wakeTurn() {
+        if (!opened || ended) return
+        if (busy > 0) {
+            wakePending = true
+        } else {
+            turn()
+        }
+    }
+
+    private fun turnOnce() {
         var rounds = 0
         while (!ended) {
             offer()
@@ -375,6 +407,7 @@ public class MachineHarness(
         if (ended) return
         ended = true
         machine.onEnd(end, clock.now())
+        onEnded(end)
     }
 
     // ── input storage ────────────────────────────────────────────────────────────────────────────────────────────
@@ -478,6 +511,7 @@ public class MachineHarness(
         const val NOT_REFUSED = 0
         const val REFUSED = 1
         val HEX = "0123456789abcdef".toCharArray()
+        val NoOne: (End<*>) -> Unit = { }
 
         fun wholeView(buffer: PlatformBuffer): PlatformBuffer {
             buffer.position(0)

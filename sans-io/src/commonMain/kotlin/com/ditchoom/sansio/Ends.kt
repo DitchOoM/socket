@@ -229,29 +229,29 @@ private fun refuseNamed(kind: FailureKind) {
 }
 
 /**
- * Why a call did not happen, answered as what the caller may do next. Exactly three groups, frozen: [NotNow], [Gone],
- * [NeverThis]. Each protocol's failure leaves implement exactly one of them; nothing outside sans-io can implement
- * [Failure] directly, so a `when` over the three groups is exhaustive in every module.
+ * Why a call did not happen, answered as what the caller may do next. Exactly three groups, frozen: [Unavailable],
+ * [Closed], [Rejected]. Each protocol's failure leaves implement exactly one of them; nothing outside sans-io can
+ * implement [Failure] directly, so a `when` over the three groups is exhaustive in every module.
  */
 @ExperimentalSansIoApi
 public sealed interface Failure {
     /** The flat projection generic code (metrics, interceptors) branches on. */
     public val kind: FailureKind
+
+    /** Might work later on this connection: overloaded, rate-limited, reconnecting. */
+    @ExperimentalSansIoApi
+    public interface Unavailable : Failure
+
+    /** This session or connection has ended, as [end] says: a new one might work. */
+    @ExperimentalSansIoApi
+    public interface Closed : Failure {
+        public val end: End<*>
+    }
+
+    /** This request will never succeed as asked: refused, unauthorized, malformed, unsupported. */
+    @ExperimentalSansIoApi
+    public interface Rejected : Failure
 }
-
-/** Nothing is wrong with what was asked: the same call on the same object can succeed later. */
-@ExperimentalSansIoApi
-public interface NotNow : Failure
-
-/** The object the call was made on is over, as [end] says: the same call needs a new one. */
-@ExperimentalSansIoApi
-public interface Gone : Failure {
-    public val end: End<*>
-}
-
-/** What was asked cannot succeed as asked: do not repeat it unchanged. */
-@ExperimentalSansIoApi
-public interface NeverThis : Failure
 
 /**
  * The one open set of causes, for [End.Failed] and [Failure] alike. A later release may add kinds, so a `when` on it

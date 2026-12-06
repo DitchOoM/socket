@@ -189,20 +189,20 @@ public abstract interface class com/ditchoom/http/HttpFailure {
 	public abstract fun getKind-pDjNLQc ()I
 }
 
-public abstract interface class com/ditchoom/http/HttpFailure$Gone : com/ditchoom/http/HttpFailure, com/ditchoom/sansio/Gone {
+public abstract interface class com/ditchoom/http/HttpFailure$Closed : com/ditchoom/http/HttpFailure, com/ditchoom/sansio/Failure$Closed {
 }
 
-public final class com/ditchoom/http/HttpFailure$Gone$Ended : com/ditchoom/http/HttpFailure$Gone {
+public final class com/ditchoom/http/HttpFailure$Closed$Ended : com/ditchoom/http/HttpFailure$Closed {
 	public fun <init> (Lcom/ditchoom/sansio/End;)V
 	public fun getEnd ()Lcom/ditchoom/sansio/End;
 	public fun getKind-pDjNLQc ()I
 	public fun toString ()Ljava/lang/String;
 }
 
-public abstract interface class com/ditchoom/http/HttpFailure$NeverThis : com/ditchoom/http/HttpFailure, com/ditchoom/sansio/NeverThis {
+public abstract interface class com/ditchoom/http/HttpFailure$Rejected : com/ditchoom/http/HttpFailure, com/ditchoom/sansio/Failure$Rejected {
 }
 
-public final class com/ditchoom/http/HttpFailure$NeverThis$HeadTooLarge : com/ditchoom/http/HttpFailure$NeverThis {
+public final class com/ditchoom/http/HttpFailure$Rejected$HeadTooLarge : com/ditchoom/http/HttpFailure$Rejected {
 	public synthetic fun <init> (IJJLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getAllowed ()J
 	public final fun getAsked ()J
@@ -211,24 +211,24 @@ public final class com/ditchoom/http/HttpFailure$NeverThis$HeadTooLarge : com/di
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/http/HttpFailure$NeverThis$Unsupported : com/ditchoom/http/HttpFailure$NeverThis {
+public final class com/ditchoom/http/HttpFailure$Rejected$Unsupported : com/ditchoom/http/HttpFailure$Rejected {
 	public synthetic fun <init> (ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun getKind-pDjNLQc ()I
 	public final fun getVersion-oZG0mM8 ()I
 	public fun toString ()Ljava/lang/String;
 }
 
-public abstract interface class com/ditchoom/http/HttpFailure$NotNow : com/ditchoom/http/HttpFailure, com/ditchoom/sansio/NotNow {
+public abstract interface class com/ditchoom/http/HttpFailure$Unavailable : com/ditchoom/http/HttpFailure, com/ditchoom/sansio/Failure$Unavailable {
 }
 
-public final class com/ditchoom/http/HttpFailure$NotNow$Busy : com/ditchoom/http/HttpFailure$NotNow {
-	public static final field INSTANCE Lcom/ditchoom/http/HttpFailure$NotNow$Busy;
+public final class com/ditchoom/http/HttpFailure$Unavailable$Busy : com/ditchoom/http/HttpFailure$Unavailable {
+	public static final field INSTANCE Lcom/ditchoom/http/HttpFailure$Unavailable$Busy;
 	public fun getKind-pDjNLQc ()I
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/http/HttpFailure$NotNow$NotProcessed : com/ditchoom/http/HttpFailure$NotNow {
-	public static final field INSTANCE Lcom/ditchoom/http/HttpFailure$NotNow$NotProcessed;
+public final class com/ditchoom/http/HttpFailure$Unavailable$NotProcessed : com/ditchoom/http/HttpFailure$Unavailable {
+	public static final field INSTANCE Lcom/ditchoom/http/HttpFailure$Unavailable$NotProcessed;
 	public fun getKind-pDjNLQc ()I
 	public fun toString ()Ljava/lang/String;
 }

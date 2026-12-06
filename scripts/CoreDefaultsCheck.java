@@ -199,7 +199,10 @@ public class CoreDefaultsCheck {
             String line = code[i];
             for (Rule rule : LINE_RULES) {
                 if (rule.exemptPieces().contains(piece) || skip.contains(rule.name())) continue;
-                if (rule.pattern().matcher(line).find()) findings.add(new Finding(name, i + 1, rule.name(), raw[i]));
+                // `Any?` as a type argument is the top type a contravariant value is declared at (one `Reconnect<Any?>`
+                // fits every code type), not a nullable value.
+                String seen = rule.name().equals("nullable") ? line.replace("<Any?>", "<Any>") : line;
+                if (rule.pattern().matcher(seen).find()) findings.add(new Finding(name, i + 1, rule.name(), raw[i]));
             }
             if (BYTE_ARRAY.matcher(line).find() && !boundaryAbove(raw, i)) {
                 findings.add(new Finding(name, i + 1, "byte-array", raw[i]));
@@ -1715,7 +1718,9 @@ public class CoreDefaultsCheck {
      * The sans-io contract modules and the pure HTTP modules on it: scanned by [checkSansIo], not by rule K (their R2
      * forbids public data classes). The HTTP modules may declare enums for spec-closed sets (StatusClass, TargetForm).
      */
-    static final Set<String> SANS_IO_MODULES = Set.of("sans-io", "sans-io-testkit", "http-core", "http1");
+    static final Set<String> SANS_IO_MODULES = Set.of("sans-io", "sans-io-testkit", "sans-io-call", "http-core", "http1");
+    /** The sans-io modules built on kotlinx-coroutines by design (versioned with sans-io; the pure core stays free of it). */
+    static final Set<String> COROUTINE_MODULES = Set.of("sans-io-call");
     static final Set<String> SPEC_CLOSED_ENUM_MODULES = Set.of("http-core", "http1");
 
     static final Pattern DATA_DECL = Pattern.compile("\\bdata\\s+(class|object)\\b");
@@ -1752,7 +1757,7 @@ public class CoreDefaultsCheck {
         for (int i = 0; i < code.length; i++) {
             if (DATA_DECL.matcher(code[i]).find()) findings.add(new Finding(path, i + 1, "sansio-data-class", raw[i]));
             if (!kit && !SPEC_CLOSED_ENUM_MODULES.contains(path.split("/")[0]) && ENUM_DECL.matcher(code[i]).find()) findings.add(new Finding(path, i + 1, "sansio-enum", raw[i]));
-            if (COROUTINES.matcher(code[i]).find()) findings.add(new Finding(path, i + 1, "sansio-coroutines", raw[i]));
+            if (!COROUTINE_MODULES.contains(path.split("/")[0]) && COROUTINES.matcher(code[i]).find()) findings.add(new Finding(path, i + 1, "sansio-coroutines", raw[i]));
         }
         return findings;
     }
@@ -1796,6 +1801,8 @@ public class CoreDefaultsCheck {
             "public interface Clock { public suspend fun sleepUntil(time: Nanos) }",
             "public val isGone: Boolean get() = this != Settled",
             "override fun toString(): String = \"Want.More\"",
+            "public val Never: Reconnect<Any?> = with(Stop)",
+            "override fun decide(end: End<Any?>, dials: Int): ReconnectDecision = GiveUp",
             "");
         List<Finding> cleanFound = checkSansIo("sans-io/src/commonMain/kotlin/com/ditchoom/sansio/C.kt", clean);
         if (!cleanFound.isEmpty()) {

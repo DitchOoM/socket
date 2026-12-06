@@ -23,6 +23,10 @@ class InFlightTableTests {
         override fun ended(end: End<*>) {
             log.append("ended $end;")
         }
+
+        override fun reached(milestone: Outcome) {
+            log.append("reached ${milestone.raw};")
+        }
     }
 
     private class Wakes : LaneWake {
@@ -304,5 +308,67 @@ class InFlightTableTests {
         table.sweep(end)
         assertEquals(Settle.AlreadySettled, abandoned, "the end came first: the op is called")
         assertEquals("run;ended $end;", op.log.toString())
+    }
+
+    // ── milestones ───────────────────────────────────────────────────────────────────────────────────────────────────
+
+    @Test
+    fun milestonesAreToldInOrderAndThePlaceStaysUntilSettled() {
+        val table = InFlightTable(1, Interleave.None)
+        val op = Calls()
+        val seq = table.ran(op)
+        assertEquals(Settle.Settled, table.reach(seq, Outcome(3)))
+        assertEquals(Settle.Settled, table.reach(seq, Outcome(4)))
+        assertEquals(1, table.inFlight, "a milestone frees nothing")
+        assertEquals(Settle.Settled, table.settle(seq, Outcome(5)))
+        assertEquals(Settle.AlreadySettled, table.reach(seq, Outcome(6)))
+        assertEquals("run;reached 3;reached 4;settled 5;", op.log.toString())
+    }
+
+    @Test
+    fun aMilestoneForAPlaceNotRunIsRefusedTypedAndForAnotherNumberIsSuperseded() {
+        val table = InFlightTable(1, Interleave.None)
+        val seq = table.reserve(Calls())
+        assertFailsWith<PlaceNotRun> { table.reach(seq, Outcome(1)) }
+        assertEquals(Settle.Superseded, table.reach(seq + 1, Outcome(1)))
+    }
+
+    @Test
+    fun aMilestoneAfterTheCallerAbandonedTellsNoOne() {
+        val table = InFlightTable(1, Interleave.None)
+        val op = Calls()
+        val seq = table.ran(op)
+        assertEquals(Settle.Settled, table.abandon(seq))
+        assertEquals(Settle.Settled, table.reach(seq, Outcome(3)), "the place is still held")
+        assertEquals(Settle.Settled, table.settle(seq, Outcome(5)))
+        assertEquals("run;", op.log.toString())
+    }
+
+    @Test
+    fun anAbandonAfterAMilestoneReadItsPlaceIsOrderedAfterItAndNothingIsToldThen() {
+        val at = At(Interleave.REACH_READ)
+        val table = InFlightTable(1, at)
+        val op = Calls()
+        val seq = table.ran(op)
+        var abandoned = Settle.Superseded
+        at.race = { abandoned = table.abandon(seq) }
+        assertEquals(Settle.Settled, table.reach(seq, Outcome(3)))
+        assertEquals(Settle.Settled, abandoned, "the caller left after the milestone")
+        assertEquals(Settle.Settled, table.reach(seq, Outcome(4)))
+        assertEquals(Settle.Settled, table.settle(seq, Outcome(5)))
+        assertEquals("run;reached 3;", op.log.toString(), "the milestone under way finished; nothing after it")
+        assertEquals(0, table.inFlight)
+    }
+
+    @Test
+    fun aSlotNamesOnePlaceAtATime() {
+        val table = InFlightTable(3, Interleave.None)
+        val seqs = LongArray(3) { table.reserve(Calls()) }
+        val slots = seqs.map { table.slotOf(it) }
+        assertEquals(3, slots.toSet().size)
+        assertEquals(true, slots.all { it in 0 until table.size })
+        assertEquals(Settle.Settled, table.abandon(seqs[1]))
+        val again = table.reserve(Calls())
+        assertEquals(false, table.slotOf(again) == slots[0] || table.slotOf(again) == slots[2], "a held slot is never handed out")
     }
 }

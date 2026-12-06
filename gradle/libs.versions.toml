@@ -30,6 +30,8 @@ ktlint = "14.2.0"
 mavenPublish = "0.37.0"
 dokka = "2.3.0"
 kotlinxCoroutines = "1.11.0"
+junitJupiter = "5.14.4"
+junitPlatform = "1.14.4"
 # Lincheck — model checks concurrent code by enumerating interleavings under a deterministic
 # scheduler and reporting a minimal failing schedule, instead of sampling them the way a thread
 # prober does. JVM-only. Group id is `org.jetbrains.lincheck` as of 3.x.
@@ -165,6 +167,10 @@ buffer-flow = { module = "com.ditchoom:buffer-flow", version.ref = "buffer" }
 buffer-codec = { module = "com.ditchoom:buffer-codec", version.ref = "buffer" }
 buffer-codec-processor = { module = "com.ditchoom:buffer-codec-processor", version.ref = "buffer" }
 buffer-crypto = { module = "com.ditchoom:buffer-crypto", version.ref = "buffer" }
+# sans-io-testkit compiles JUnit 5's @Test in beside JUnit 4's (compileOnly) and proves discovery under each in its tests.
+junit-jupiter-api = { module = "org.junit.jupiter:junit-jupiter-api", version.ref = "junitJupiter" }
+junit-jupiter-engine = { module = "org.junit.jupiter:junit-jupiter-engine", version.ref = "junitJupiter" }
+junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher", version.ref = "junitPlatform" }
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "kotlinxCoroutines" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "kotlinxCoroutines" }
 kotlinx-coroutines-debug = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-debug", version.ref = "kotlinxCoroutines" }

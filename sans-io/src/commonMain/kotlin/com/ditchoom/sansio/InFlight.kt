@@ -110,6 +110,31 @@ internal class InFlightTable(
         }
     }
 
+    /** [seq]'s slot: `0 until size`, held by no other live place, fixed for the place's life. Any thread. */
+    fun slotOf(seq: Long): Int = (seq and mask).toInt()
+
+    /**
+     * [seq]'s place reached a milestone short of settling: its op's `reached` runs unless the caller abandoned it. An
+     * abandon racing it is ordered after it: that one call may finish, and nothing is told after. Lane only.
+     */
+    fun reach(
+        seq: Long,
+        milestone: Outcome,
+    ): Settle {
+        val i = (seq and mask).toInt()
+        val w = words.loadAt(i)
+        if (w ushr STATE_BITS != seq) return Settle.Superseded
+        return when (state(w)) {
+            FREE -> Settle.AlreadySettled
+            RAN -> {
+                pause.at(Interleave.REACH_READ)
+                if (w and ABANDONED == 0L) ops[i].reached(milestone)
+                Settle.Settled
+            }
+            else -> throw PlaceNotRun(Seq(seq))
+        }
+    }
+
     /** Runs every queued op, oldest first. Lane only. */
     fun drain(now: Nanos) {
         while (true) {
@@ -239,6 +264,9 @@ internal fun interface Interleave {
 
         /** The sweep sealed the table and has not yet decided any place. */
         const val SWEEP_SEALED = 5
+
+        /** A milestone read its place, not abandoned, and has not yet told the op. */
+        const val REACH_READ = 6
 
         val None: Interleave = Interleave { }
     }

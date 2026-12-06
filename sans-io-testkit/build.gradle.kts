@@ -48,12 +48,17 @@ kotlin {
 
     if (appleTargets) {
         macosArm64()
+        macosX64()
         iosArm64()
         iosSimulatorArm64()
+        iosX64()
         tvosArm64()
         tvosSimulatorArm64()
+        tvosX64()
+        watchosArm64()
         watchosDeviceArm64()
         watchosSimulatorArm64()
+        watchosX64()
     }
 
     if (linuxTargets) {
@@ -63,6 +68,7 @@ kotlin {
 
     compilerOptions {
         freeCompilerArgs.add("-Xreturn-value-checker=check")
+        freeCompilerArgs.add("-Xexpect-actual-classes")
     }
 
     applyDefaultHierarchyTemplate()
@@ -76,12 +82,29 @@ kotlin {
             // api: ContractSuite is a test class its users subclass, so kotlin-test's annotations are its API.
             api(kotlin("test"))
         }
-        // kotlin-test's @Test is an expect annotation; on the JVM a main compilation is not given the JUnit variant the
-        // way a test compilation is, so name it. JUnit 4, as every test task in this build runs.
-        jvmMain.dependencies { api(kotlin("test-junit")) }
-        androidMain.dependencies { api(kotlin("test-junit")) }
-        // The compiler itself, to prove from outside sans-io that Failure and End cannot be implemented there.
-        jvmTest.dependencies { implementation(kotlin("compiler-embeddable")) }
+        // kotlin-test's @Test is an expect annotation; on the JVM a main compilation is not given a JUnit variant the way
+        // a test compilation is. Both frameworks' annotations are compiled in (kotlin-test-junit's @Test is JUnit 4's;
+        // JupiterTest is JUnit 5's) and neither framework is published as a dependency: the consumer's test runtime
+        // picks, and an annotation whose class is absent is ignored.
+        jvmMain.dependencies {
+            compileOnly(kotlin("test-junit"))
+            compileOnly(libs.junit.jupiter.api)
+        }
+        androidMain.dependencies {
+            compileOnly(kotlin("test-junit"))
+            compileOnly(libs.junit.jupiter.api)
+        }
+        // The compiler itself, to prove from outside sans-io that Failure and End cannot be implemented there; and both
+        // JUnit launchers, to prove ContractSuite is discovered and run under JUnit 4 and under JUnit 5 alone.
+        // The kit's own tests run on JUnit 4 on Android: its main source set only compiles against the framework.
+        getByName("androidUnitTest").dependencies {
+            implementation(kotlin("test-junit"))
+        }
+        jvmTest.dependencies {
+            implementation(kotlin("compiler-embeddable"))
+            implementation(libs.junit.jupiter.engine)
+            implementation(libs.junit.platform.launcher)
+        }
     }
 }
 
