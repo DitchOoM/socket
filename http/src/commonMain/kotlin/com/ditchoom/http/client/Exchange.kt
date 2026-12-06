@@ -275,8 +275,9 @@ public class Exchange internal constructor(
      * Runs the call through the client's interceptors and, for a 2xx, hands its content to [each] piece by piece as it
      * arrives, without a copy: a piece is valid only inside [each] and is released when [each] returns or throws, so a
      * slow [each] is the backpressure (the connection holds no more than its bound; on HTTP/2 the stream's window).
-     * Answers `Ok` once the content was read whole; `Interrupted` (phase `ResponseBody`) when it was cut; `Undecodable`
-     * with what [each] threw, the connection then ended. Any other status is a failure with its body, as for [receive].
+     * Answers `Ok` once the content was read whole; `Interrupted` (phase `ResponseBody`) when it was cut. What [each]
+     * throws is rethrown unchanged, as from `Flow.collect`, every piece released and the connection ended when content
+     * was left unread. Any other status is a failure with its body, as for [receive].
      *
      * [each] runs on the caller's dispatcher, or on [HttpSettings.dispatcher] when the caller is on a main thread. Once a
      * piece may have reached [each], the call is no longer replay-safe: an interceptor does not send it again.
@@ -285,7 +286,7 @@ public class Exchange internal constructor(
     public suspend fun receiveEach(each: FlowCollector<ReadBuffer>): HttpResult<Unit> {
         handler = each
         prepare(Bodies.Discard)
-        val result = if (bound === this) attempts() else bound.run()
+        val result = streamedAttempts()
         recycle()
         return result as HttpResult<Unit>
     }
@@ -295,10 +296,23 @@ public class Exchange internal constructor(
     public suspend fun receiveEachOrThrow(each: FlowCollector<ReadBuffer>) {
         handler = each
         prepare(Bodies.Discard)
-        val result = if (bound === this) attempts() else bound.run()
+        val result = streamedAttempts()
         recycle()
         (result as HttpResult<Unit>).orThrow()
     }
+
+    /** The attempts of a streamed call: when its handler threw, the exchange is pooled again before the throw goes on. */
+    @Suppress("NOTHING_TO_INLINE")
+    private suspend inline fun streamedAttempts(): CallResult<Any, HttpFailure> =
+        try {
+            if (bound === this) attempts() else bound.run()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            // Not when it left content unread: the lane may still call it ([recycle] keeps it out of the pool then).
+            recycle()
+            throw e
+        }
 
     private fun prepare(decoder: BodyDecoder<*>) {
         this.decoder = decoder
@@ -566,7 +580,7 @@ public class Exchange internal constructor(
                 throw e
             } catch (e: Throwable) {
                 leaveStream()
-                return CallResult.failed(HttpFailure.Rejected.Undecodable(e))
+                throw e
             }
         if (end is End.ByPeer.Finished<*>) return CallResult.ok(Unit)
         if (pool.isClosed) return CallResult.failed(closedFailure)
