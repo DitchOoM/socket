@@ -3427,6 +3427,10 @@ public final class com/ditchoom/socket/quic/QuicStreamSide$Write : com/ditchoom/
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/socket/quic/QuicStreamTransportKt {
+	public static final fun streamTransport (Lcom/ditchoom/socket/quic/QuicConnection;)Lcom/ditchoom/sansio/Transport;
+}
+
 public final class com/ditchoom/socket/quic/QuicStreamsAlreadyHandledException : java/lang/IllegalStateException {
 	public fun <init> ()V
 }

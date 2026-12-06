@@ -86,6 +86,8 @@ external class Socket {
 
     fun setNoDelay(noDelay: Boolean = definedExternally): Socket
 
+    fun pause(): Socket
+
     fun resume(): Socket
 
     fun end(callback: () -> Unit): Socket

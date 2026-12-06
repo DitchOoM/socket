@@ -14,7 +14,9 @@ class NodeServerSocket(
     private val config: TransportConfig = TransportConfig(),
 ) : ServerSocket {
     private var server: Server? = null
-    private val acceptedConnections = mutableListOf<Socket>()
+
+    /** Every accepted connection still open, so closing the server ends each one, its reads included. */
+    private val acceptedConnections = mutableListOf<NodeSocket>()
 
     override suspend fun bind(
         port: Int,
@@ -26,8 +28,8 @@ class NodeServerSocket(
         val flow =
             callbackFlow {
                 server.on<Socket>("connection") { clientSocket ->
-                    connections.add(clientSocket)
                     val nodeSocket = NodeSocket(config)
+                    connections.add(nodeSocket)
                     nodeSocket.isClosed = false
                     nodeSocket.netSocket = clientSocket
                     clientSocket.on("data") { data ->
@@ -35,17 +37,17 @@ class NodeServerSocket(
                         val buffer = JsBuffer(result)
                         buffer.position(result.length)
                         buffer.resetForRead()
-                        nodeSocket.incomingMessageChannel.trySend(SocketDataRead(buffer, result.length))
+                        nodeSocket.received(clientSocket, buffer, result.length)
                     }
                     clientSocket.on("close") { _ ->
-                        connections.remove(clientSocket)
+                        connections.remove(nodeSocket)
                         clientSocket.removeAllListeners()
                         // No error came first, so the peer closed gracefully.
                         nodeSocket.endIncoming(SocketClosedException.EndOfStream())
                         nodeSocket.isClosed = true
                     }
                     clientSocket.on("error") { e ->
-                        connections.remove(clientSocket)
+                        connections.remove(nodeSocket)
                         clientSocket.removeAllListeners()
                         nodeSocket.hadTransmissionError = true
                         nodeSocket.endIncoming(wrapNodeError(e, null))
@@ -69,12 +71,12 @@ class NodeServerSocket(
         return flow
     }
 
+    /**
+     * Destroys every accepted connection and ends its reads: its listeners go with it, so a read waiting on one would
+     * otherwise wait forever (no `close` event comes to end it).
+     */
     private fun destroyAllConnections() {
-        acceptedConnections.forEach { socket ->
-            socket.removeAllListeners()
-            socket.destroy()
-            socket.unref()
-        }
+        acceptedConnections.forEach { connection -> connection.netSocket?.let(connection::cleanSocket) }
         acceptedConnections.clear()
     }
 

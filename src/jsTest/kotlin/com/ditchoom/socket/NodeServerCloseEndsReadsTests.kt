@@ -1,0 +1,42 @@
+package com.ditchoom.socket
+
+import com.ditchoom.buffer.flow.ReadResult
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
+import kotlin.test.Test
+import kotlin.test.assertTrue
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * On Node, closing a server destroys the connections it accepted. A read waiting on one of them must end then: the
+ * destroy removes the socket's listeners, so no `close` event will ever come to end it. It used to wait forever, and a
+ * test whose server handler read until the peer finished never completed when the server closed first.
+ */
+class NodeServerCloseEndsReadsTests {
+    @Test
+    fun aReadOnAnAcceptedConnectionEndsWhenTheServerCloses() =
+        runTestNoTimeSkipping {
+            val server = ServerSocket.allocate()
+            val accepted = server.bind()
+            val reading = CompletableDeferred<Unit>()
+            val readEnded = CompletableDeferred<Result<ReadResult>>()
+            launch(Dispatchers.Default) {
+                accepted.collect { client ->
+                    launch {
+                        reading.complete(Unit)
+                        readEnded.complete(runCatching { client.read(Duration.INFINITE) })
+                    }
+                }
+            }
+            val client = ClientSocket.allocate(TransportConfig())
+            client.open(server.port(), "127.0.0.1")
+            withTimeout(5.seconds) { reading.await() }
+            server.close()
+            val ended = withTimeout(5.seconds) { readEnded.await() }
+            assertTrue(ended.isFailure || ended.getOrNull() !is ReadResult.Data, "the read ended without data, was $ended")
+            client.close()
+        }
+}
