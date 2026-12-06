@@ -1515,7 +1515,7 @@ final class com.ditchoom.socket/TlsHandshake { // com.ditchoom.socket/TlsHandsha
 }
 
 final class com.ditchoom.socket/TransportConfig { // com.ditchoom.socket/TransportConfig|null[0]
-    constructor <init>(com.ditchoom.buffer/BufferFactory = ..., com.ditchoom.buffer.flow/ReadPolicy = ..., com.ditchoom.buffer.flow/WritePolicy = ..., kotlin.time/Duration = ..., com.ditchoom.socket/TlsConfig? = ..., com.ditchoom.socket/IoTuning = ..., com.ditchoom.socket.transport/NetworkId = ..., com.ditchoom.socket/NameResolution = ..., com.ditchoom.socket/ConnectPacing = ...) // com.ditchoom.socket/TransportConfig.<init>|<init>(com.ditchoom.buffer.BufferFactory;com.ditchoom.buffer.flow.ReadPolicy;com.ditchoom.buffer.flow.WritePolicy;kotlin.time.Duration;com.ditchoom.socket.TlsConfig?;com.ditchoom.socket.IoTuning;com.ditchoom.socket.transport.NetworkId;com.ditchoom.socket.NameResolution;com.ditchoom.socket.ConnectPacing){}[0]
+    constructor <init>(com.ditchoom.buffer/BufferFactory = ..., com.ditchoom.buffer.flow/ReadPolicy = ..., com.ditchoom.buffer.flow/WritePolicy = ..., kotlin.time/Duration = ..., com.ditchoom.socket/TlsConfig? = ..., com.ditchoom.socket/IoTuning = ..., com.ditchoom.socket.transport/NetworkId = ..., com.ditchoom.socket/NameResolution = ..., com.ditchoom.socket/ConnectPacing = ..., kotlin/Long = ...) // com.ditchoom.socket/TransportConfig.<init>|<init>(com.ditchoom.buffer.BufferFactory;com.ditchoom.buffer.flow.ReadPolicy;com.ditchoom.buffer.flow.WritePolicy;kotlin.time.Duration;com.ditchoom.socket.TlsConfig?;com.ditchoom.socket.IoTuning;com.ditchoom.socket.transport.NetworkId;com.ditchoom.socket.NameResolution;com.ditchoom.socket.ConnectPacing;kotlin.Long){}[0]
 
     final val bufferFactory // com.ditchoom.socket/TransportConfig.bufferFactory|{}bufferFactory[0]
         final fun <get-bufferFactory>(): com.ditchoom.buffer/BufferFactory // com.ditchoom.socket/TransportConfig.bufferFactory.<get-bufferFactory>|<get-bufferFactory>(){}[0]
@@ -1523,6 +1523,8 @@ final class com.ditchoom.socket/TransportConfig { // com.ditchoom.socket/Transpo
         final fun <get-connectPacing>(): com.ditchoom.socket/ConnectPacing // com.ditchoom.socket/TransportConfig.connectPacing.<get-connectPacing>|<get-connectPacing>(){}[0]
     final val connectTimeout // com.ditchoom.socket/TransportConfig.connectTimeout|{}connectTimeout[0]
         final fun <get-connectTimeout>(): kotlin.time/Duration // com.ditchoom.socket/TransportConfig.connectTimeout.<get-connectTimeout>|<get-connectTimeout>(){}[0]
+    final val heldBytes // com.ditchoom.socket/TransportConfig.heldBytes|{}heldBytes[0]
+        final fun <get-heldBytes>(): kotlin/Long // com.ditchoom.socket/TransportConfig.heldBytes.<get-heldBytes>|<get-heldBytes>(){}[0]
     final val io // com.ditchoom.socket/TransportConfig.io|{}io[0]
         final fun <get-io>(): com.ditchoom.socket/IoTuning // com.ditchoom.socket/TransportConfig.io.<get-io>|<get-io>(){}[0]
     final val nameResolution // com.ditchoom.socket/TransportConfig.nameResolution|{}nameResolution[0]
@@ -1537,6 +1539,7 @@ final class com.ditchoom.socket/TransportConfig { // com.ditchoom.socket/Transpo
         final fun <get-writePolicy>(): com.ditchoom.buffer.flow/WritePolicy // com.ditchoom.socket/TransportConfig.writePolicy.<get-writePolicy>|<get-writePolicy>(){}[0]
 
     final fun component1(): com.ditchoom.buffer/BufferFactory // com.ditchoom.socket/TransportConfig.component1|component1(){}[0]
+    final fun component10(): kotlin/Long // com.ditchoom.socket/TransportConfig.component10|component10(){}[0]
     final fun component2(): com.ditchoom.buffer.flow/ReadPolicy // com.ditchoom.socket/TransportConfig.component2|component2(){}[0]
     final fun component3(): com.ditchoom.buffer.flow/WritePolicy // com.ditchoom.socket/TransportConfig.component3|component3(){}[0]
     final fun component4(): kotlin.time/Duration // com.ditchoom.socket/TransportConfig.component4|component4(){}[0]
@@ -1545,12 +1548,16 @@ final class com.ditchoom.socket/TransportConfig { // com.ditchoom.socket/Transpo
     final fun component7(): com.ditchoom.socket.transport/NetworkId // com.ditchoom.socket/TransportConfig.component7|component7(){}[0]
     final fun component8(): com.ditchoom.socket/NameResolution // com.ditchoom.socket/TransportConfig.component8|component8(){}[0]
     final fun component9(): com.ditchoom.socket/ConnectPacing // com.ditchoom.socket/TransportConfig.component9|component9(){}[0]
-    final fun copy(com.ditchoom.buffer/BufferFactory = ..., com.ditchoom.buffer.flow/ReadPolicy = ..., com.ditchoom.buffer.flow/WritePolicy = ..., kotlin.time/Duration = ..., com.ditchoom.socket/TlsConfig? = ..., com.ditchoom.socket/IoTuning = ..., com.ditchoom.socket.transport/NetworkId = ..., com.ditchoom.socket/NameResolution = ..., com.ditchoom.socket/ConnectPacing = ...): com.ditchoom.socket/TransportConfig // com.ditchoom.socket/TransportConfig.copy|copy(com.ditchoom.buffer.BufferFactory;com.ditchoom.buffer.flow.ReadPolicy;com.ditchoom.buffer.flow.WritePolicy;kotlin.time.Duration;com.ditchoom.socket.TlsConfig?;com.ditchoom.socket.IoTuning;com.ditchoom.socket.transport.NetworkId;com.ditchoom.socket.NameResolution;com.ditchoom.socket.ConnectPacing){}[0]
+    final fun copy(com.ditchoom.buffer/BufferFactory = ..., com.ditchoom.buffer.flow/ReadPolicy = ..., com.ditchoom.buffer.flow/WritePolicy = ..., kotlin.time/Duration = ..., com.ditchoom.socket/TlsConfig? = ..., com.ditchoom.socket/IoTuning = ..., com.ditchoom.socket.transport/NetworkId = ..., com.ditchoom.socket/NameResolution = ..., com.ditchoom.socket/ConnectPacing = ..., kotlin/Long = ...): com.ditchoom.socket/TransportConfig // com.ditchoom.socket/TransportConfig.copy|copy(com.ditchoom.buffer.BufferFactory;com.ditchoom.buffer.flow.ReadPolicy;com.ditchoom.buffer.flow.WritePolicy;kotlin.time.Duration;com.ditchoom.socket.TlsConfig?;com.ditchoom.socket.IoTuning;com.ditchoom.socket.transport.NetworkId;com.ditchoom.socket.NameResolution;com.ditchoom.socket.ConnectPacing;kotlin.Long){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket/TransportConfig.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.socket/TransportConfig.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.socket/TransportConfig.toString|toString(){}[0]
+    final fun withHeldBytes(kotlin/Long): com.ditchoom.socket/TransportConfig // com.ditchoom.socket/TransportConfig.withHeldBytes|withHeldBytes(kotlin.Long){}[0]
 
     final object Companion { // com.ditchoom.socket/TransportConfig.Companion|null[0]
+        final const val DEFAULT_HELD_BYTES // com.ditchoom.socket/TransportConfig.Companion.DEFAULT_HELD_BYTES|{}DEFAULT_HELD_BYTES[0]
+            final fun <get-DEFAULT_HELD_BYTES>(): kotlin/Long // com.ditchoom.socket/TransportConfig.Companion.DEFAULT_HELD_BYTES.<get-DEFAULT_HELD_BYTES>|<get-DEFAULT_HELD_BYTES>(){}[0]
+
         final val LOW_LATENCY // com.ditchoom.socket/TransportConfig.Companion.LOW_LATENCY|{}LOW_LATENCY[0]
             final fun <get-LOW_LATENCY>(): com.ditchoom.socket/TransportConfig // com.ditchoom.socket/TransportConfig.Companion.LOW_LATENCY.<get-LOW_LATENCY>|<get-LOW_LATENCY>(){}[0]
 

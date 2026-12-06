@@ -4,6 +4,9 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.Limit
+import com.ditchoom.sansio.LimitOutOfRange
 import com.ditchoom.socket.transport.NetworkId
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -49,7 +52,11 @@ import kotlin.time.Duration.Companion.seconds
  *   from the platform `NetworkMonitor.state` via the total `NetworkState.networkId` projection —
  *   either stamped per connect by `FallbackTransport(networkId = { monitor.state.value.networkId })`,
  *   or set here explicitly (an explicit value always wins over the producer).
+ * - [heldBytes] — the most bytes a sans-io session's connection ([com.ditchoom.socket.sansio.transport]) holds read
+ *   and not yet released by its machine or caller ([withHeldBytes]): past it the connection stops reading, so a slow
+ *   consumer (an HTTP streaming handler) holds the peer back at this bound. 64 MiB by default.
  */
+@OptIn(ExperimentalSansIoApi::class)
 data class TransportConfig(
     val bufferFactory: BufferFactory = BufferFactory.Default,
     val readPolicy: ReadPolicy = ReadPolicy.Bounded(15.seconds),
@@ -66,8 +73,23 @@ data class TransportConfig(
     val networkId: NetworkId = NetworkId.Unidentified,
     val nameResolution: NameResolution = NameResolution.Platform,
     val connectPacing: ConnectPacing = ConnectPacing.Staggered.RECOMMENDED,
+    val heldBytes: Long = DEFAULT_HELD_BYTES,
 ) {
+    init {
+        if (heldBytes < 1) throw LimitOutOfRange(Limit.HeldBytes, heldBytes)
+    }
+
+    /**
+     * This configuration holding at most [bytes] read and not yet released per connection ([heldBytes]).
+     *
+     * @throws LimitOutOfRange when [bytes] is less than one.
+     */
+    fun withHeldBytes(bytes: Long): TransportConfig = copy(heldBytes = bytes)
+
     companion object {
+        /** 64 MiB: `Limits.Default.maxHeldBytes`. */
+        const val DEFAULT_HELD_BYTES: Long = 64L shl 20
+
         /** Good defaults for interactive protocols (WebSocket, MQTT, HTTP): TCP_NODELAY on. */
         val LOW_LATENCY = TransportConfig(io = IoTuning(tcpNoDelay = true))
 
