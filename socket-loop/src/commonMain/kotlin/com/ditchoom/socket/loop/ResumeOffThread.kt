@@ -4,7 +4,6 @@ import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlin.coroutines.ContinuationInterceptor
-import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 
 /**
@@ -38,26 +37,4 @@ fun <T> CancellableContinuation<T>.resumeOffThisThread(result: Result<T>) {
 
 private fun <T> CancellableContinuation<T>.resumeOnDefault(result: Result<T>) {
     Dispatchers.Default.dispatch(EmptyCoroutineContext) { resumeWith(result) }
-}
-
-/**
- * As [resumeOffThisThread], handing over [value] that its taker must release: if the caller was cancelled before it
- * took it, [release] gets it back instead (on whichever thread saw the cancellation), so it is never lost.
- */
-@InternalSocketLoopApi
-fun <T> CancellableContinuation<T>.resumeOffThisThread(
-    value: T,
-    release: (T) -> Unit,
-) {
-    val onCancellation: (Throwable, T, CoroutineContext) -> Unit = { _, kept, _ -> release(kept) }
-    val interceptor = context[ContinuationInterceptor]
-    if (interceptor is CoroutineDispatcher && interceptor.isDispatchNeeded(context)) {
-        try {
-            resume(value, onCancellation)
-        } catch (_: Throwable) {
-            // The dispatcher refused the task; the value went with it to the cancellation handler or nowhere.
-        }
-    } else {
-        Dispatchers.Default.dispatch(EmptyCoroutineContext) { resume(value, onCancellation) }
-    }
 }

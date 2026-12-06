@@ -315,7 +315,6 @@ public final class com/ditchoom/socket/loop/ReportOnThisThread_jvmKt {
 
 public final class com/ditchoom/socket/loop/ResumeOffThreadKt {
 	public static final fun resumeOffThisThread (Lkotlinx/coroutines/CancellableContinuation;Ljava/lang/Object;)V
-	public static final fun resumeOffThisThread (Lkotlinx/coroutines/CancellableContinuation;Ljava/lang/Object;Lkotlin/jvm/functions/Function1;)V
 }
 
 public final class com/ditchoom/socket/loop/SelectedKeys : java/lang/Enum {

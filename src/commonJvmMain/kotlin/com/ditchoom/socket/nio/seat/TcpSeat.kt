@@ -70,7 +70,7 @@ internal class TcpSeat(
     private var connecting: Connecting = Connecting.None
     private val life = AtomicReference<Life>(Life.Open)
 
-    val reader = SeatReader({ channel.read(it) }, buffers) { submit(Job.ArmRead) }
+    val reader = SeatReader({ channel.read(it) }, buffers, { submit(Job.ArmRead) })
 
     private val gathers = SeatGathers(ChannelWritev(channel), Sides())
 
