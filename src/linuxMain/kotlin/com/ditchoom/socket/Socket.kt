@@ -13,4 +13,9 @@ actual fun ServerSocket.Companion.allocate(config: TransportConfig): ServerSocke
 internal actual fun ClientToServerSocket.completedTlsHandshake(): TlsHandshake =
     checkNotNull((this as LinuxClientSocket).handshake) { "No TLS handshake on $this" }
 
-internal actual suspend fun ClientSocket.platformShutdownWrite(): WriteShutdown = WriteShutdown.Unsupported
+internal actual suspend fun ClientSocket.platformShutdownWrite(): WriteShutdown =
+    when (this) {
+        is LinuxClientSocket -> shutdownWrite()
+        is LinuxSocketWrapper -> shutdownWrite()
+        else -> WriteShutdown.Unsupported
+    }
