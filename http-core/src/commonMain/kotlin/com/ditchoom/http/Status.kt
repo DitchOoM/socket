@@ -1,5 +1,6 @@
 package com.ditchoom.http
 
+import com.ditchoom.sansio.FailureKind
 import kotlin.jvm.JvmInline
 
 /**
@@ -26,9 +27,21 @@ public value class Status(
     /** The reason phrase RFC 9110 §15 gives this code; empty for a code it does not name. What a writer sends. */
     public val reasonPhrase: String get() = canonicalReason(this)
 
+    /**
+     * A status that asks the client to try later rather than refusing the request: 408, 425, 429, 502, 503, 504. A call
+     * answered with one fails `HttpFailure.Unavailable.Later`; any other non-success fails `HttpFailure.Rejected.Refused`.
+     */
+    public val asksLater: Boolean get() = code == 408 || code == 425 || code == 429 || code in 502..504
+
+    /** This status as a [FailureKind]: HTTP's prefix in the upper half, the code in the lower. */
+    public val kind: FailureKind get() = FailureKind(KIND_PREFIX or code)
+
     override fun toString(): String = code.toString()
 
     public companion object {
+        // 'H' 'T' in the upper half, as FailureKind asks of a protocol's own kinds.
+        private const val KIND_PREFIX = 0x4854_0000
+
         public val Continue: Status = Status(100)
         public val SwitchingProtocols: Status = Status(101)
         public val EarlyHints: Status = Status(103)
