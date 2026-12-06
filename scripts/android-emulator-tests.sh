@@ -543,8 +543,22 @@ if [ "$NETWORK_READY" = "1" ]; then
   # The run is watched rather than waited on (see WATCHDOG above), so a hang is recorded and ended
   # by this script instead of by the step timeout. Gradle's output is also kept in a file, so the
   # capture can list the connected-test tasks it had started.
+  # The h2 TLS server AlpnInstrumentedTest dials on the host (10.0.2.2 from the emulator). A lane that
+  # cannot start it fails here, not in a skip. CI also makes the test itself fail without the arguments.
+  # shellcheck source=scripts/android-alpn-host.sh
+  source "$(dirname "${BASH_SOURCE[0]}")/android-alpn-host.sh"
+  trap alpn_host_stop EXIT
+  ALPN_REQUIRED=0
+  if [ "${GITHUB_ACTIONS:-}" = "true" ]; then ALPN_REQUIRED=1; fi
+  if ! alpn_host_start; then
+    echo "::error::the ALPN host server did not start" >&2
+    exit 1
+  fi
+
   set +e
+  # shellcheck disable=SC2046  # alpn_host_args prints separate -P words
   ./gradlew connectedAndroidTest :socket-quic-quiche:connectedAndroidTest \
+    $(alpn_host_args) \
     -Pandroid.testInstrumentationRunnerArguments.deviceKind=emulator \
     -Pandroid.testInstrumentationRunnerArguments.netCtrlHost=127.0.0.1 \
     -Pandroid.testInstrumentationRunnerArguments.netCtrlPort="$NET_CTRL_PORT" \
