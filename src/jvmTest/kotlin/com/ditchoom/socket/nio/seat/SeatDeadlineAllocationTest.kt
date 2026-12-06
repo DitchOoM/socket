@@ -61,8 +61,11 @@ class SeatDeadlineAllocationTest {
                                 peer.getOutputStream().write(out)
                                 peer.getOutputStream().flush()
                                 // Let the loop's wake land before the first yield, so the caller does not spin allocating.
-                                LockSupport.parkNanos(PARK_NANOS)
-                                while (!read.isCompleted) yield()
+                                // Slow hosts (WSL2) take longer than one park to wake it: park between yields, never spin.
+                                do {
+                                    LockSupport.parkNanos(PARK_NANOS)
+                                    yield()
+                                } while (!read.isCompleted)
                                 (read.getCompleted() as ReadResult.Data).buffer.freeIfNeeded()
                             }
                             Op.InlineWrite -> {
