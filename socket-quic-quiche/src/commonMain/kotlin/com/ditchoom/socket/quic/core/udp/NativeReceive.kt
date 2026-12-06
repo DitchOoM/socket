@@ -99,15 +99,16 @@ internal class NativeReceive(
         offset: Int,
         on: ReceiveOn,
     ): ArrivedOn {
+        // A sibling is bound to one address, which every datagram it reads was sent to.
+        if (on is Sibling) return on.arrived
         val family = receiveRecords.intAt(offset)
+        if (family == 0) return ArrivedOn.Unreported
         val port =
             when (on) {
                 is ReceiveOn.Carrying -> socket.local.port
                 is SecondDescriptor -> on.local.port
-                // Bound to one address, which every datagram it reads was sent to.
-                is Sibling -> return on.arrived
+                is Sibling -> on.arrived.local.port
             }
-        if (family == 0) return ArrivedOn.Unreported
         val hi = receiveRecords.longAt(offset + 8)
         val lo = receiveRecords.longAt(offset + 16)
         when (val last = lastAt) {
