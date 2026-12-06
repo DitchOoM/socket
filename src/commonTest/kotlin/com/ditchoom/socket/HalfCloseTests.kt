@@ -19,11 +19,14 @@ import kotlin.time.Duration.Companion.seconds
  * and still reads what the peer writes after that. Every platform with sockets (Node, not the browser).
  */
 class HalfCloseTests {
+    /** The listener each test serves on; a platform's own test swaps in another of its servers. */
+    internal var newServer: () -> ServerSocket = { ServerSocket.allocate() }
+
     @Test
     fun aClientThatEndsItsDirectionReadsWhatThePeerWritesAfterReadingThatEnd() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
             val serverRead = CompletableDeferred<String>()
-            val server = ServerSocket.allocate()
+            val server = newServer()
             val accepted = server.bind()
             val serving =
                 launch(Dispatchers.Default) {
@@ -52,7 +55,7 @@ class HalfCloseTests {
     fun anAcceptedConnectionThatEndsItsDirectionReadsWhatTheClientWritesAfterReadingThatEnd() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
             val serverRead = CompletableDeferred<String>()
-            val server = ServerSocket.allocate()
+            val server = newServer()
             val accepted = server.bind()
             val serving =
                 launch(Dispatchers.Default) {

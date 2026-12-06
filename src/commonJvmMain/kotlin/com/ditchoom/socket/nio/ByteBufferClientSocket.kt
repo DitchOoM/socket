@@ -13,8 +13,11 @@ import com.ditchoom.socket.ReadBufferSource
 import com.ditchoom.socket.SocketClosedException
 import com.ditchoom.socket.TlsConfig
 import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.WriteShutdown
 import com.ditchoom.socket.nio.util.aClose
 import com.ditchoom.socket.nio.util.localAddressOrNull
+import com.ditchoom.socket.nio.util.shutdownOutputNow
+import com.ditchoom.socket.offTheAndroidMainThread
 import java.net.InetSocketAddress
 import java.net.StandardSocketOptions
 import java.nio.channels.NetworkChannel
@@ -168,6 +171,14 @@ abstract class ByteBufferClientSocket<T : NetworkChannel>(
 
     /** The socket's state, for a test failure that needs to say what this side was doing. */
     override fun toString() = "${this::class.simpleName}(close=${closeState.get()}, open=$isOpen, tls=${tlsHandler != null})"
+
+    /** Ends our direction after every byte written: close_notify first under TLS, then a FIN. Reads go on. */
+    internal suspend fun shutdownWrite(): WriteShutdown =
+        offTheAndroidMainThread {
+            if (!isOpen) throw SocketClosedException.General("Socket is closed.")
+            tlsHandler?.sendCloseNotify(Duration.INFINITE)
+            socket.shutdownOutputNow()
+        }
 
     override suspend fun close() {
         closeState.compareAndSet(CloseState.Open, CloseState.Closing)

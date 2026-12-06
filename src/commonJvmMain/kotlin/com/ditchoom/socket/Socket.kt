@@ -80,4 +80,8 @@ internal val nio2Available: Boolean by lazy(LazyThreadSafetyMode.PUBLICATION) {
 internal actual fun ClientToServerSocket.completedTlsHandshake(): TlsHandshake =
     checkNotNull((this as ByteBufferClientSocket<*>).tlsHandler) { "No TLS handshake on $this" }.settled
 
-internal actual suspend fun ClientSocket.platformShutdownWrite(): WriteShutdown = WriteShutdown.Unsupported
+internal actual suspend fun ClientSocket.platformShutdownWrite(): WriteShutdown =
+    when (this) {
+        is ByteBufferClientSocket<*> -> shutdownWrite()
+        else -> WriteShutdown.Unsupported
+    }
