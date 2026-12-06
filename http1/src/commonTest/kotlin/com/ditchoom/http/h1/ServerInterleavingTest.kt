@@ -3,7 +3,6 @@ package com.ditchoom.http.h1
 import com.ditchoom.http.Status
 import com.ditchoom.sansio.End
 import com.ditchoom.sansio.testkit.EventLog
-import kotlin.test.Ignore
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -113,10 +112,9 @@ class ServerInterleavingTest {
         for (order in permutations(listOf(Step.NoRoom, Step.FeedSecond, Step.Answer1, Step.Answer0, Step.Close, Step.Room))) run(order)
     }
 
-    // ── waiting on Next.reoffer (socket branch a5/reoffer): bytes left unread while a switch is decided ────────────
+    // ── bytes left unread while a switch is decided: re-offered (Next.Reoffer) once it is ───────────────────────────
 
     @Test
-    @Ignore // waits on Next.reoffer (a5/reoffer): a CONNECT tunnel's early bytes reach the machine above at the switch
     fun earlyTunnelBytesReachTheMachineAboveWhenTheSwitchIsAnswered() {
         val log = EventLog()
         val rig = ServerRig()
@@ -127,7 +125,6 @@ class ServerInterleavingTest {
     }
 
     @Test
-    @Ignore // waits on Next.reoffer (a5/reoffer): a request pipelined after a declined upgrade is read at the decline
     fun aRequestPipelinedAfterADeclinedUpgradeIsReadWhenTheUpgradeIsAnswered() {
         val rig = ServerRig()
         rig.h.feed("GET / HTTP/1.1\r\nHost: h\r\nUpgrade: h2c\r\n\r\nGET /next HTTP/1.1\r\nHost: h\r\n\r\n")
@@ -137,7 +134,6 @@ class ServerInterleavingTest {
     }
 
     @Test
-    @Ignore // waits on Next.reoffer (a5/reoffer): bytes then the peer's finish, both before the switch, reach it in order
     fun bytesAndThePeersFinishBeforeTheSwitchReachTheMachineAboveInOrder() {
         val log = EventLog()
         val rig = ServerRig()
