@@ -21,6 +21,16 @@ internal sealed interface SocketSlot {
     ) : SocketSlot
 }
 
+/** What [SocketSlots.reserve] did. */
+internal sealed interface Reserve {
+    class Taken(
+        val ticket: SocketTicket,
+    ) : Reserve
+
+    /** Every slot holds a socket. */
+    data object Full : Reserve
+}
+
 /** What [SocketTable.publish] did. */
 internal sealed interface Publish {
     class Placed(
@@ -79,12 +89,32 @@ internal class SocketSlots(
         fd: Int,
         scope: SocketScope,
         family: Int,
-    ): Publish {
-        if (freeCount == 0) return Publish.Full
+    ): Publish =
+        when (val reserved = reserve()) {
+            is Reserve.Full -> Publish.Full
+            is Reserve.Taken -> Publish.Placed(place(SocketSlot.Held(reserved.ticket, cellOf(fd), scope, family)))
+        }
+
+    /** A slot for a socket not yet published: its ticket, which no sender finds until [place]. */
+    fun reserve(): Reserve {
+        if (freeCount == 0) return Reserve.Full
         val index = free[--freeCount]
-        val held = SocketSlot.Held(SocketTicket.of(index, generations[index]), DescriptorCell(fd, close), scope, family)
-        table.put(index, held)
-        return Publish.Placed(held)
+        return Reserve.Taken(SocketTicket.of(index, generations[index]))
+    }
+
+    /** The cell a descriptor of this table is kept in: it closes once retired and its last sender left. */
+    fun cellOf(fd: Int): DescriptorCell = DescriptorCell(fd, close)
+
+    /** Publishes [held] in the slot its ticket reserved: senders find it from now on. */
+    fun place(held: SocketSlot.Held): SocketSlot.Held {
+        table.put(held.ticket.index, held)
+        return held
+    }
+
+    /** Gives back a slot [reserve] took that nothing was published in; its ticket never names a socket. */
+    fun release(ticket: SocketTicket) {
+        generations[ticket.index] = (generations[ticket.index] + 1) and GENERATION_MASK
+        free[freeCount++] = ticket.index
     }
 
     /**
@@ -113,9 +143,12 @@ internal class SocketSlots(
     }
 }
 
-/** A table of this listening socket alone, in slot 0: its scope is its bound address, or the wildcard. */
-internal fun NativeSocket.listenerTable(): SocketTable {
+/** A table of this listening socket in slot 0, with [slots] in all: its scope is its bound address, or the wildcard. */
+internal fun NativeSocket.listenerTable(slots: Int = 1): SocketTable =
+    SocketTable(SocketSlot.Held(SocketTicket.FIRST, cell, listenerScope(), pair().family()), capacity = slots)
+
+/** Which datagrams this listening socket takes: its bound address's, or the wildcard's. */
+internal fun NativeSocket.listenerScope(): SocketScope {
     val bound = local
-    val scope = if (bound.isWildcard()) SocketScope.Wildcard else SocketScope.Local(bound)
-    return SocketTable(SocketSlot.Held(SocketTicket.FIRST, cell, scope, pair().family()), capacity = 1)
+    return if (bound.isWildcard()) SocketScope.Wildcard else SocketScope.Local(bound)
 }

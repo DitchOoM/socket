@@ -33,7 +33,7 @@ internal class Demux(
     private val scratch: DemuxScratch,
     private val port: LoopPort<LoopWork, ConnEnd>,
     private val clock: LoopClock,
-    private val counts: ServerCounts,
+    val counts: ServerCounts,
     close: CloseChoice,
 ) {
     private val header = PacketHeader()

@@ -70,7 +70,7 @@ internal class NativeSend(
             val pair = socket.pair()
             val ticket = batch.socketOf(taken)
             if (ticket == pair.carrying()) {
-                when (val sent = sendRun(batch, records, taken, run, longest, pair.cell(), pair.family())) {
+                when (val sent = sendRun(batch, records, taken, run, longest, pair.cell(), pair.family(), SendSource.Named)) {
                     is SendBatchResult.AllTaken -> taken += run
                     is SendBatchResult.Partial -> return SendBatchResult.Partial(taken + sent.taken, sent.why)
                 }
@@ -79,7 +79,7 @@ internal class NativeSend(
                 when (pair) {
                     is NativePair.Two ->
                         if (pair.second.ticket == ticket) {
-                            sendRun(batch, records, taken, run, longest, pair.second.cell, pair.second.family)
+                            sendRun(batch, records, taken, run, longest, pair.second.cell, pair.second.family, SendSource.Named)
                         }
                     // A left descriptor is read, never written.
                     is NativePair.One, is NativePair.Draining -> Unit
@@ -110,7 +110,9 @@ internal class NativeSend(
                     is SocketSlot.Held -> slot
                     is SocketSlot.Empty -> table.listener
                 }
-            when (val sent = sendRun(batch, records, taken, run, longest, held.cell, held.family)) {
+            // The listener names each reply's source as it always has; a socket beside it is bound or connected to it.
+            val source = if (held === table.listener) SendSource.Named else SendSource.of(held.scope)
+            when (val sent = sendRun(batch, records, taken, run, longest, held.cell, held.family, source)) {
                 is SendBatchResult.AllTaken -> taken += run
                 is SendBatchResult.Partial ->
                     if (held !== table.listener && sent.why is UdpError.Replaced) {
@@ -124,7 +126,7 @@ internal class NativeSend(
         return SendBatchResult.AllTaken
     }
 
-    /** Sends the [count] datagrams from the [skip]th on through [cell]'s descriptor, of [family]. */
+    /** Sends the [count] datagrams from the [skip]th on through [cell]'s descriptor, of [family], their sources as [source] says. */
     private fun sendRun(
         batch: SendBatch,
         records: NativeBytes,
@@ -133,6 +135,7 @@ internal class NativeSend(
         longest: Int,
         cell: DescriptorCell,
         family: Int,
+        source: SendSource,
     ): SendBatchResult {
         var taken = 0
         while (true) {
@@ -143,7 +146,7 @@ internal class NativeSend(
                 }
             val segmented = capability is BatchCapability.Segmented && capability.send is Gso.On && segmentLimit.allows(longest)
             val used = if (segmented) capability else unsegmented(capability)
-            val result = sendFrom(batch, records, skip + taken, count - taken, used, cell, family)
+            val result = sendFrom(batch, records, skip + taken, count - taken, used, cell, family, source)
             if (result and NativeResult.SEGMENT_REFUSED != 0L) mode.stepDown(capability)
             val went = NativeResult.count(result)
             taken += went
@@ -160,7 +163,7 @@ internal class NativeSend(
                 SendCallsCell.refusedBy(SocketRefusal.of(code)) == RefusedBy.CallOrDatagram
             ) {
                 // The batched call may be what the kernel refuses: the datagram alone says which.
-                val alone = sendFrom(batch, records, skip + taken, 1, BatchCapability.OneByOne, cell, family)
+                val alone = sendFrom(batch, records, skip + taken, 1, BatchCapability.OneByOne, cell, family, source)
                 if (NativeResult.count(alone) == 1) {
                     calls.refuseBatched(SocketRefusal.of(code))
                     taken++
@@ -181,13 +184,14 @@ internal class NativeSend(
         capability: BatchCapability,
         cell: DescriptorCell,
         family: Int,
+        source: SendSource,
     ): Long =
         cell.use(
             call = { fd ->
                 shim.udpSend(
                     fd,
                     family,
-                    modeOf(capability),
+                    modeOf(capability) or source.bits,
                     batch.storage.address + batch.offsetOf(skip),
                     batch.limits.maxDatagramSize,
                     records.address + skip * NativeIo.SEND_RECORD,
@@ -204,6 +208,34 @@ internal class NativeSend(
         const val TARGET = 8
     }
 }
+
+/** How a send's socket treats each record's source, as the bits `qn_udp_send`'s mode carries above `QN_SOURCE_SHIFT`. */
+internal enum class SendSource(
+    val bits: Int,
+) {
+    /** Named in each datagram (PKTINFO): an unconnected socket on the wildcard, or a client's. */
+    Named(0 shl SHIFT),
+
+    /** Left out: the socket is bound to it. */
+    Bound(1 shl SHIFT),
+
+    /** Left out with the target: the socket is connected to both. */
+    Connected(2 shl SHIFT),
+    ;
+
+    companion object {
+        /** How a socket of [scope] beside a listener sends. */
+        fun of(scope: SocketScope): SendSource =
+            when (scope) {
+                is SocketScope.Wildcard -> Named
+                is SocketScope.Local -> Bound
+                is SocketScope.Tuple -> Connected
+            }
+    }
+}
+
+/** `QN_SOURCE_SHIFT`. */
+private const val SHIFT = 8
 
 /** Which sockets a [NativeSend] sends from. */
 internal sealed interface SendFrom {

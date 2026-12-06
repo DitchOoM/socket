@@ -34,10 +34,26 @@ internal class PeerAddr(
     val from: PathKey,
     val key: PathKey,
     val recvInfo: QuicheRecvInfo,
-    val to: Outgoing.To,
+    to: Outgoing.To,
     val sockAddr: Made,
 ) {
     val info = RecvFrom.Info(recvInfo)
+
+    /** Where replies to this address go: by the socket its latest datagram arrived on, the most specific one it has. */
+    var to: Outgoing.To = to
+        private set
+
+    /** The socket it arrived on before, kept so a path that moves between two sockets allocates nothing. */
+    private var before: Outgoing.To = to
+
+    /** A datagram from this address arrived on the socket [on] names; whether its replies leave by another one now. */
+    fun arrivedOn(on: SocketTicket): Boolean {
+        if (to.socket == on) return false
+        val next = if (before.socket == on) before else Outgoing.To(to.target, on)
+        before = to
+        to = next
+        return true
+    }
 
     var check = PeerCheck.Done
         private set
@@ -105,7 +121,10 @@ internal class ServerPaths(
     private val free: (QuicheRecvInfo, Made) -> Unit,
 ) {
     private val firstTo = Outgoing.To(first.target, arrival)
-    private val fixed = Sorting.Fixed(firstTo)
+    private var fixed = Sorting.Fixed(firstTo)
+
+    /** The sorting of each socket the lone peer address has arrived on: its first, and the last other one. */
+    private var fixedBefore = fixed
     private val peers = ArrayList<PeerAddr>(1)
     private var events: EventMemory = EventMemory.None
     private val retiredIds = RetiredReader(factory)
@@ -137,9 +156,11 @@ internal class ServerPaths(
     ): RecvFrom {
         arrived++
         for (i in peers.indices) {
-            if (peers[i].from == from) {
+            val peer = peers[i]
+            if (peer.from == from) {
                 latest = i
-                return peers[i].info
+                if (peer.arrivedOn(on) && peers.size == 1) refix(peer.to)
+                return peer.info
             }
         }
         if (peers.size == MAX_PEERS && !evictOne()) return RecvFrom.TooManyAddresses
@@ -152,6 +173,13 @@ internal class ServerPaths(
         latest = peers.size - 1
         wanted.want(q.api.connScidsLeft(q.handle).toInt())
         return peer.info
+    }
+
+    /** The lone peer address's replies leave by [to] now. */
+    private fun refix(to: Outgoing.To) {
+        val next = if (fixedBefore.to === to) fixedBefore else Sorting.Fixed(to)
+        fixedBefore = fixed
+        fixed = next
     }
 
     fun window(full: Window): Window = if (validating()) full.whileValidating() else full

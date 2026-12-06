@@ -99,6 +99,12 @@ internal interface NetShim {
     /** The socket's pending error (0 for none), or a negated code when the descriptor is no longer a socket. */
     fun udpError(fd: Int): Int
 
+    /** Descriptors this process may still open (the soft limit less those open now), or a negated code. Never raises the limit. */
+    fun fdBudget(): Int
+
+    /** 1 when the host has the address the record at [record] names on an interface that is up, 0 when not, or a negated code. */
+    fun hostHas(record: Long): Int
+
     fun close(fd: Int): Int
 }
 

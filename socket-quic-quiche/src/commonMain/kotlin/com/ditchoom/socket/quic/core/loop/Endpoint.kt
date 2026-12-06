@@ -19,6 +19,7 @@ import com.ditchoom.socket.quic.core.sched.SocketHealth
 import com.ditchoom.socket.quic.core.time.LoopClock
 import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
 import com.ditchoom.socket.quic.core.udp.ReceiveBatch
+import com.ditchoom.socket.quic.core.udp.Sibling
 import com.ditchoom.socket.quic.core.udp.SocketFault
 import com.ditchoom.socket.quic.core.udp.SocketTicket
 import com.ditchoom.socket.quic.core.udp.Thrown
@@ -44,7 +45,15 @@ internal class Endpoint(
         private set
     private var interest = WriteInterest.None
     private val sockets = CarriageIo(io, refs, readiness)
-    private val seat = if (route is Route.Fixed) Seat.OfClient(route) else Seat.OfServer(SocketSet(route.planner(), SocketMaker.None))
+    private val siblings = SiblingSeats(this)
+    private val seat =
+        if (route is Route.Fixed) {
+            Seat.OfClient(
+                route,
+            )
+        } else {
+            Seat.OfServer(SocketSet(route.planner(), io.maker(), route.serverCounts()))
+        }
     private val closing = SocketClose(io, socket)
     private val out: Outbox = route.outbox()
 
@@ -54,6 +63,7 @@ internal class Endpoint(
         seats: Loop,
     ) {
         this.token = token
+        siblings.placed(seats)
         step(SocketEvent.Placed(ownership, route.firstNetwork(), route.firstPin()), poller, seats)
         io.placed()
     }
@@ -90,6 +100,15 @@ internal class Endpoint(
         }
     }
 
+    /** Reads what waits on [sibling], beside a server's listener, as [input] says it may; how the read left it. */
+    fun receiveSibling(
+        sibling: Sibling,
+        input: ReceiveInput,
+        batch: ReceiveBatch,
+        counts: LoopCounts,
+        clock: LoopClock,
+    ): ReceiveInput = sockets.readSibling(sibling, input, route, batch, counts, clock)
+
     private fun readBeside(
         ticket: SocketTicket,
         batch: ReceiveBatch,
@@ -114,7 +133,7 @@ internal class Endpoint(
     ): Stay {
         noticeSocket(poller, seats)
         // Every ready socket of this pass was read: only now may a server's poller set change.
-        if (carries() == Carries.Live) seat.planSockets(now)
+        if (carries() == Carries.Live) seat.planSockets(now, siblings)
         when (carries()) {
             Carries.Live -> socket.flushWaiting(seats.flight.ring, now)
             // Lanes handed over for a socket that sends no more are dropped, so none stays owed and holds its close.
@@ -264,7 +283,7 @@ internal class Endpoint(
                 is Seat.OfClient -> seat.take(event, sockets, poller, seats, this)
                 is Seat.OfServer ->
                     when (event) {
-                        is SocketEvent -> seat.take(event, sockets, poller, token)
+                        is SocketEvent -> seat.take(event, sockets, poller, token, siblings)
                         is ClientEvent -> Step.Same
                     }
             }
@@ -296,5 +315,6 @@ internal class Endpoint(
         if (wanted == interest) return
         interest = wanted
         poller.interest(token, wanted)
+        siblings.interest(wanted)
     }
 }

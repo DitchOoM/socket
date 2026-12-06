@@ -772,14 +772,15 @@ static void spec_network(void) {
 static void spec_layout(void) {
     uint32_t h = QN_SPEC_BYTES;
     const int32_t fields[] = {QN_SPEC_BIND,   QN_SPEC_PEER,   QN_SPEC_RCVBUF, QN_SPEC_SNDBUF, QN_SPEC_GRANTED_RCV,
-                              QN_SPEC_GRANTED_SND, QN_SPEC_LOCAL, QN_SPEC_NET,   QN_SEND_RECORD, QN_SEND_SOURCE,
+                              QN_SPEC_GRANTED_SND, QN_SPEC_LOCAL, QN_SPEC_NET,   QN_SPEC_SHARE, QN_SEND_RECORD, QN_SEND_SOURCE,
                               QN_RECV_RECORD, QN_RECV_DEST,   QN_RECV_OUTCOME};
     for (size_t i = 0; i < sizeof fields / sizeof fields[0]; i++) h = h * 31u + (uint32_t)fields[i];
     CHECK(qn_spec_layout() == (int32_t)h, "spec layout %d, the offsets fold to %d", qn_spec_layout(), (int32_t)h);
     /* every field sits inside the block, in order, without overlap */
     CHECK(QN_SPEC_PEER == QN_SPEC_BIND + 24 && QN_SPEC_RCVBUF == QN_SPEC_PEER + 24 && QN_SPEC_SNDBUF == QN_SPEC_RCVBUF + 4 &&
               QN_SPEC_GRANTED_RCV == QN_SPEC_SNDBUF + 4 && QN_SPEC_GRANTED_SND == QN_SPEC_GRANTED_RCV + 4 &&
-              QN_SPEC_LOCAL == QN_SPEC_GRANTED_SND + 4 && QN_SPEC_NET == QN_SPEC_LOCAL + 24 && QN_SPEC_BYTES == QN_SPEC_NET + 8,
+              QN_SPEC_LOCAL == QN_SPEC_GRANTED_SND + 4 && QN_SPEC_NET == QN_SPEC_LOCAL + 24 && QN_SPEC_SHARE == QN_SPEC_NET + 8 &&
+              QN_SPEC_BYTES == QN_SPEC_SHARE + 8,
           "spec fields overlap or leave a gap");
     CHECK(QN_SEND_SOURCE == 8 + 24 && QN_SEND_RECORD == QN_SEND_SOURCE + 24 && QN_RECV_OUTCOME == 8 + 4 &&
               QN_RECV_DEST == 16 + 24 && QN_RECV_RECORD == QN_RECV_DEST + 24,
@@ -814,121 +815,151 @@ static uint32_t other_local_v4(void) {
 /* A wildcard server reports the address each datagram was sent to, and a reply that names it as its source reaches a
  * client connected to it, though the client sends from another of the host's addresses. */
 #if QN_KQUEUE
-/* Whether `fd` is an open descriptor. */
-static int is_open(int fd) { return fcntl(fd, F_GETFD) != -1; }
-
-/* Waits on poller `p` for token `token` readable, then reads the wildcard `server` until `want` datagrams came. */
-static int32_t group_receive(int64_t p, int server, int32_t token, int32_t want) {
-    int32_t got = 0;
-    int64_t deadline = now_ms() + WAIT_MS;
-    while (got < want && now_ms() < deadline) {
-        int32_t r = qn_poller_wait(p, QN_WAIT_TIMED, 100000000LL);
-        int readable = 0;
-        for (int i = 0; i < (r >> 1); i++) {
-            int32_t e = qn_poller_ready_at(p, i);
-            if ((e >> 2) == token && (e & QN_READABLE)) readable = 1;
-        }
-        if (!readable) continue;
-        for (int i = 0; i < 64; i++) {
-            int64_t a = (int64_t)(uintptr_t)recv_bufs[i];
-            memcpy(recv_records + i * QN_RECV_RECORD, &a, 8);
-        }
-        got += (int32_t)(qn_udp_recv(server, QN_IO_MULTI, (int64_t)(uintptr_t)recv_records, 64, 2048) & 0xffffffff);
-    }
-    return got;
-}
-
-/* A wildcard server's first datagram on an address binds a member there; the address's datagrams arrive on the member
- * from then on, the poller reports them under the wildcard's token with the destination the member is bound to, and a
- * reply naming that source reaches a client connected to it. Closing the wildcard closes its members. */
-static void group_members(int family) {
-    int64_t p = qn_poller_open(8);
+/* Opens a wildcard server on IPv6 (dual stack), as a listener is: its port is the siblings'. */
+static int open_wildcard(void) {
     memset(spec_b, 0, QN_SPEC_BYTES);
     put_record(spec_b + QN_SPEC_BIND, 6, 0, 0, 0);
-    int server = qn_udp_open_socket((int64_t)(uintptr_t)spec_b);
-    CHECK(server >= 0 && qn_group_of(server) != NULL, "group family %d: the wildcard heads no group", family);
-    CHECK(qn_poller_add(p, server, 3) == 0, "group: add");
-    struct qn_group *g = qn_group_of(server);
-    uint8_t target[24];
-    put_record(target, family, rec_int(spec_b + QN_SPEC_LOCAL, 4), 0, family == 4 ? 0x7f000001 : 1);
+    return qn_udp_open_socket((int64_t)(uintptr_t)spec_b);
+}
+
+/* Opens a sibling bound to the loopback address of `family` on `port` (QN_SHARE_ADDRESS), connected to `peer` when
+ * it is not NULL. */
+static int open_sibling(int family, int32_t port, const uint8_t *peer) {
     memset(spec_a, 0, QN_SPEC_BYTES);
-    put_record(spec_a + QN_SPEC_BIND, family, 0, 0, family == 4 ? 0x7f000001 : 1);
-    memcpy(spec_a + QN_SPEC_PEER, target, 24);
-    int client = qn_udp_open_socket((int64_t)(uintptr_t)spec_a);
-    for (int round = 0; round < 2; round++) {
-        fill(0, 100);
-        int64_t r = qn_udp_send(client, family, QN_IO_ONE, (int64_t)(uintptr_t)send_base, STRIDE, (int64_t)(uintptr_t)send_records, 1, 1);
-        CHECK((r & 0xffffffff) == 1, "group family %d round %d: client send refused", family, round);
-        CHECK(group_receive(p, server, 3, 1) == 1, "group family %d round %d: the server received nothing", family, round);
-        uint8_t *dest = recv_records + QN_RECV_DEST;
-        CHECK(rec_int(dest, 0) == family && memcmp(dest + 8, target + 8, 16) == 0,
-              "group family %d round %d: destination reported as family %d", family, round, rec_int(dest, 0));
-        CHECK(g->current->count == 1, "group family %d round %d: %d members, want 1", family, round, g->current->count);
-    }
-    const struct qn_member *m = qn_member_at(g->current, target);
-    CHECK(m != NULL && is_open(m->fd), "group family %d: no member bound to the dialed address", family);
-    /* The second datagram came by the member: its queue is where the address's datagrams land. */
+    put_record(spec_a + QN_SPEC_BIND, family, port, 0, family == 4 ? 0x7f000001 : 1);
+    if (peer != NULL) memcpy(spec_a + QN_SPEC_PEER, peer, 24);
+    qn_spec_put((int64_t)(uintptr_t)spec_a, QN_SPEC_SHARE, QN_SHARE_ADDRESS);
+    return qn_udp_open_socket((int64_t)(uintptr_t)spec_a);
+}
+
+/* A client of `family` on loopback, connected to `port` on loopback; its own local record is written to `local`. */
+static int open_client(int family, int32_t port, uint8_t *local) {
+    static uint8_t spec_c[QN_SPEC_BYTES];
+    memset(spec_c, 0, QN_SPEC_BYTES);
+    put_record(spec_c + QN_SPEC_BIND, family, 0, 0, family == 4 ? 0x7f000001 : 1);
+    put_record(spec_c + QN_SPEC_PEER, family, port, 0, family == 4 ? 0x7f000001 : 1);
+    int fd = qn_udp_open_socket((int64_t)(uintptr_t)spec_c);
+    memcpy(local, spec_c + QN_SPEC_LOCAL, 24);
+    return fd;
+}
+
+static void client_sends(int client, int family) {
     fill(0, 100);
-    qn_udp_send(client, family, QN_IO_ONE, (int64_t)(uintptr_t)send_base, STRIDE, (int64_t)(uintptr_t)send_records, 1, 1);
-    CHECK(m != NULL && wait_fd(m->fd, POLLIN), "group family %d: the member's queue stayed empty", family);
-    CHECK(group_receive(p, server, 3, 1) == 1, "group family %d: the third datagram was not read", family);
+    int64_t r = qn_udp_send(client, family, QN_IO_ONE, (int64_t)(uintptr_t)send_base, STRIDE, (int64_t)(uintptr_t)send_records, 1, 1);
+    CHECK((r & 0xffffffff) == 1, "family %d: a client's send was refused", family);
+}
+
+/* Kernel semantics the core's PerLocalAddress planner relies on: a sibling bound to one address of a wildcard socket's
+ * port takes that address's datagrams (they never reach the wildcard), reports no destination (it asked for no
+ * PKTINFO: the core stamps its own address), and replies from it with the source left out (QN_SOURCE_BOUND) reach a
+ * client connected to that address. Once it closes, the address's datagrams reach the wildcard again. */
+static void sibling_takes_its_address(int family) {
+    int server = open_wildcard();
+    CHECK(server >= 0, "siblings family %d: wildcard open %d", family, server);
+    int32_t port = rec_int(spec_b + QN_SPEC_LOCAL, 4);
+    int sibling = open_sibling(family, port, NULL);
+    CHECK(sibling >= 0, "siblings family %d: the sibling was refused %d", family, sibling);
+    uint8_t local[24];
+    int client = open_client(family, port, local);
+    client_sends(client, family);
+    int32_t lengths[64];
+    CHECK(receive_all(0, sibling, QN_IO_ONE, 1, lengths) == 1, "siblings family %d: the sibling did not get its address's datagram", family);
+    CHECK(rec_int(recv_records + QN_RECV_DEST, 0) == 0, "siblings family %d: a sibling reported a destination", family);
+    CHECK(receive_all(0, server, QN_IO_MULTI, 1, lengths) == 0, "siblings family %d: the wildcard got the sibling's datagram", family);
     uint8_t peer[24];
     memcpy(peer, recv_records + 16, 24);
     for (int mode = QN_IO_ONE; mode <= QN_IO_MULTI; mode++) {
         fill(0, 100);
         memcpy(send_records + 8, peer, 24);
-        memcpy(send_records + QN_SEND_SOURCE, target, 24);
-        memset(send_records + QN_SEND_SOURCE + 4, 0, 4);
-        int64_t r = qn_udp_send(server, 6, mode, (int64_t)(uintptr_t)send_base, STRIDE, (int64_t)(uintptr_t)send_records, 1, 1);
-        CHECK((r & 0xffffffff) == 1, "group family %d mode %d: reply refused %lld", family, mode, (long long)((r >> 32) & 0xffff));
+        put_record(send_records + QN_SEND_SOURCE, family, 0, 0, family == 4 ? 0x7f000001 : 1);
+        int64_t r = qn_udp_send(sibling, family, mode | QN_SOURCE_BOUND << QN_SOURCE_SHIFT, (int64_t)(uintptr_t)send_base, STRIDE,
+                                (int64_t)(uintptr_t)send_records, 1, 1);
+        CHECK((r & 0xffffffff) == 1, "siblings family %d mode %d: a bound reply was refused %lld", family, mode, (long long)((r >> 32) & 0xffff));
         memset(send_records + QN_SEND_SOURCE, 0, 24);
-        int32_t lengths[64];
-        CHECK(receive_all(0, client, QN_IO_ONE, 1, lengths) == 1, "group family %d mode %d: the connected client missed the reply",
+        CHECK(receive_all(0, client, QN_IO_ONE, 1, lengths) == 1, "siblings family %d mode %d: the connected client missed the reply",
               family, mode);
     }
-    int member = m != NULL ? m->fd : -1;
-    CHECK(qn_poller_remove(p, server) == 0, "group: remove");
-    qn_close(server);
-    CHECK(member < 0 || !is_open(member), "group family %d: closing the wildcard left its member open", family);
-    CHECK(qn_group_of(server) == NULL, "group family %d: the closed wildcard still heads a group", family);
+    qn_close(sibling);
+    client_sends(client, family);
+    CHECK(receive_all(0, server, QN_IO_MULTI, 1, lengths) == 1, "siblings family %d: a closed sibling's address did not return to the wildcard",
+          family);
+    CHECK(rec_int(recv_records + QN_RECV_DEST, 0) == family, "siblings family %d: the wildcard did not report the destination", family);
     qn_close(client);
-    qn_poller_close(p);
+    qn_close(server);
 }
 
-/* A set replaced while a sender is inside it keeps its leaving descriptor open until that sender leaves, and only then
- * closes it; a set no sender is in closes its leaving descriptor as it is replaced. The interleaving is forced. */
-static void group_quiescence(void) {
-    struct qn_group g;
-    memset(&g, 0, sizeof g);
-    struct qn_members *a = calloc(1, sizeof *a), *b = calloc(1, sizeof *b), *c = calloc(1, sizeof *c);
-    int pair[2], other[2];
-    CHECK(pipe(pair) == 0 && pipe(other) == 0, "pipes");
-    a->count = 2;
-    a->m[0].fd = pair[0];
-    put_record(a->m[0].key, 4, 0, 0, 0x7f000001);
-    a->m[1].fd = other[0];
-    put_record(a->m[1].key, 4, 0, 0, 0x7f000002);
-    g.current = a;
-    struct qn_members *inside = qn_members_enter(&g);
-    CHECK(inside == a, "enter read another set");
-    b->count = 1;
-    b->m[0] = a->m[1]; /* pair[0]'s address leaves */
-    qn_group_publish(&g, b);
-    CHECK(g.current == b && a->retired, "publish did not replace the set");
-    CHECK(is_open(pair[0]), "the leaving descriptor closed while a sender was inside its set");
-    CHECK(qn_members_enter(&g) == b, "a later sender did not see the new set");
-    qn_members_leave(b);
-    qn_members_leave(inside);
-    CHECK(!is_open(pair[0]), "the leaving descriptor outlived the last sender of its set");
-    CHECK(is_open(other[0]), "a kept descriptor closed with the old set");
-    c->count = 0;
-    qn_group_publish(&g, c); /* no sender inside b: other[0] closes at once */
-    CHECK(!is_open(other[0]), "a set with no sender inside kept its leaving descriptor");
-    close(pair[1]);
-    close(other[1]);
-    free(a);
-    free(b);
-    free(c);
+/* A sibling bound and connected to one peer takes every datagram of that 4-tuple; another client on the same address
+ * still reaches the wildcard. */
+static void connected_sibling_takes_its_tuple(int family) {
+    int server = open_wildcard();
+    int32_t port = rec_int(spec_b + QN_SPEC_LOCAL, 4);
+    uint8_t first_local[24], other_local[24];
+    int first = open_client(family, port, first_local);
+    int other = open_client(family, port, other_local);
+    int connected = open_sibling(family, port, first_local);
+    CHECK(connected >= 0, "tuple family %d: the connected sibling was refused %d", family, connected);
+    int32_t lengths[64];
+    client_sends(first, family);
+    CHECK(receive_all(0, connected, QN_IO_ONE, 1, lengths) == 1, "tuple family %d: the connected sibling missed its peer", family);
+    client_sends(other, family);
+    CHECK(receive_all(0, server, QN_IO_MULTI, 1, lengths) == 1, "tuple family %d: another peer did not reach the wildcard", family);
+    CHECK(receive_all(0, connected, QN_IO_ONE, 1, lengths) == 0, "tuple family %d: the connected sibling took another peer's", family);
+    qn_close(connected);
+    qn_close(first);
+    qn_close(other);
+    qn_close(server);
+}
+
+/* The bind-to-connect window: a datagram from another peer that reached a sibling after its bind and before its
+ * connect. Reported, not asserted: the core reads a new socket dry before it publishes it, so either outcome is
+ * delivered to the right connection. */
+static void bind_to_connect_stray(void) {
+    int server = open_wildcard();
+    int32_t port = rec_int(spec_b + QN_SPEC_LOCAL, 4);
+    uint8_t first_local[24], other_local[24];
+    int first = open_client(6, port, first_local);
+    int other = open_client(6, port, other_local);
+    int sibling = socket(AF_INET6, SOCK_DGRAM, 0);
+    int on = 1;
+    setsockopt(sibling, SOL_SOCKET, SO_REUSEADDR, &on, sizeof on);
+    setsockopt(sibling, IPPROTO_IPV6, IPV6_V6ONLY, &on, sizeof on);
+    fcntl(sibling, F_SETFL, fcntl(sibling, F_GETFL) | O_NONBLOCK);
+    struct sockaddr_storage at;
+    uint8_t bound[24];
+    put_record(bound, 6, port, 0, 1);
+    socklen_t len = qn_to_sockaddr(bound, AF_INET6, &at);
+    CHECK(bind(sibling, (struct sockaddr *)&at, len) == 0, "stray: bind");
+    client_sends(other, 6); /* lands in the bound, not yet connected, sibling */
+    wait_fd(sibling, POLLIN);
+    len = qn_to_sockaddr(first_local, AF_INET6, &at);
+    CHECK(connect(sibling, (struct sockaddr *)&at, len) == 0, "stray: connect");
+    int32_t lengths[64];
+    int32_t kept = receive_all(0, sibling, QN_IO_ONE, 1, lengths);
+    if (kept == 1) {
+        CHECK(memcmp(recv_records + 16 + 8, other_local + 8, 16) == 0 && rec_int(recv_records + 16, 4) == rec_int(other_local, 4),
+              "stray: a kept stray reports another source than its sender's");
+    }
+    printf("bind-to-connect stray: %s\n", kept == 1 ? "kept in the connected socket, with its own source" : "dropped at connect");
+    close(sibling);
+    qn_close(first);
+    qn_close(other);
+    qn_close(server);
+}
+
+/* The descriptor budget is the soft limit less what is open, and one more socket takes one from it; the host has its
+ * loopback address and not a documentation one. */
+static void budget_and_host(void) {
+    int32_t before = qn_fd_budget();
+    CHECK(before > 0, "fd budget %d", before);
+    int fd = open_socket(spec_a, 6, NULL);
+    int32_t after = qn_fd_budget();
+    CHECK(after == before - 1, "fd budget %d after one more socket, was %d", after, before);
+    qn_close(fd);
+    uint8_t record[24];
+    put_record(record, 6, 0, 0, 1);
+    CHECK(qn_host_has((int64_t)(uintptr_t)record) == 1, "the host has no ::1");
+    put_record(record, 6, 0, 0x20010db800000000ULL, 0xdeadULL);
+    CHECK(qn_host_has((int64_t)(uintptr_t)record) == 0, "the host has 2001:db8::dead");
 }
 #endif
 
@@ -1125,9 +1156,12 @@ int main(void) {
     printf("capabilities: multi=%d gso=%d gro=%d\n", !!(caps & QN_CAP_MULTI), !!(caps & QN_CAP_GSO),
            !!(caps & QN_CAP_GRO));
 #if QN_KQUEUE
-    group_quiescence();
-    group_members(4);
-    group_members(6);
+    sibling_takes_its_address(4);
+    sibling_takes_its_address(6);
+    connected_sibling_takes_its_tuple(4);
+    connected_sibling_takes_its_tuple(6);
+    bind_to_connect_stray();
+    budget_and_host();
 #endif
     reply_source(QN_IO_ONE);
     if (caps & QN_CAP_MULTI) reply_source(QN_IO_MULTI);

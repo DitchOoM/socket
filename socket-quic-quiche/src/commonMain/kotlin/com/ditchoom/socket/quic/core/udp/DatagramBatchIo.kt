@@ -1,6 +1,7 @@
 package com.ditchoom.socket.quic.core.udp
 
 import com.ditchoom.socket.quic.PathKey
+import com.ditchoom.socket.quic.core.loop.SocketMaker
 
 /**
  * A socket owned by one loop, with at most one more beside it while a client moves: the carrying socket, and a second
@@ -25,6 +26,15 @@ internal interface DatagramBatchIo {
 
     /** Receives what waits on the second socket, while one is open or left. */
     fun receiveSecond(into: ReceiveBatch): ReceiveBatchResult = ReceiveBatchResult.Nothing
+
+    /** Receives what waits on [sibling], a socket a server's listener opened beside itself. */
+    fun receiveOn(
+        sibling: Sibling,
+        into: ReceiveBatch,
+    ): ReceiveBatchResult = ReceiveBatchResult.Nothing
+
+    /** What opens sockets beside a server's listener on this io's stack: nothing, unless its stack has siblings. */
+    fun maker(): SocketMaker = SocketMaker.None
 
     /** Loop thread, once: the endpoint joined its loop, so an io that waits to run until then starts now. */
     fun placed() = Unit

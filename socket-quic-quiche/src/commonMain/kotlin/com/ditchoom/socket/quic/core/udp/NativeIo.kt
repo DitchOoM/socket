@@ -2,6 +2,7 @@ package com.ditchoom.socket.quic.core.udp
 
 import com.ditchoom.socket.quic.NetShim
 import com.ditchoom.socket.quic.PathKey
+import com.ditchoom.socket.quic.core.loop.SocketMaker
 import com.ditchoom.socket.quic.core.observe.LoopOnly
 
 /**
@@ -27,6 +28,15 @@ internal class NativeIo(
     private val mode = CapabilityCell(first)
     private val sending = NativeSend(shim, socket, sendRecords, mode, sendFrom)
     private val receiving = NativeReceive(shim, socket, receiveRecords, mode, peers)
+    private val maker: SocketMaker =
+        when (sendFrom) {
+            is SendFrom.Pair -> SocketMaker.None
+            is SendFrom.Table ->
+                when (socket.siblings) {
+                    is KernelSiblings.None -> SocketMaker.None
+                    is KernelSiblings.ByAddress -> SiblingMaker(socket, SocketSlots(sendFrom.table) { fd -> shim.close(fd) })
+                }
+        }
 
     override val capability: BatchCapability get() = mode.load()
 
@@ -42,6 +52,13 @@ internal class NativeIo(
     override fun send(batch: SendBatch): SendBatchResult = sending.send(batch)
 
     override fun receive(into: ReceiveBatch): ReceiveBatchResult = receiving.receive(into, ReceiveOn.Carrying)
+
+    override fun maker(): SocketMaker = maker
+
+    override fun receiveOn(
+        sibling: Sibling,
+        into: ReceiveBatch,
+    ): ReceiveBatchResult = receiving.receive(into, sibling)
 
     override fun receiveSecond(into: ReceiveBatch): ReceiveBatchResult =
         when (val pair = socket.pair()) {

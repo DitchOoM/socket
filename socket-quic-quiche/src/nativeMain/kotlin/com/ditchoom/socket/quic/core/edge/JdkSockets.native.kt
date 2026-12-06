@@ -6,6 +6,7 @@ import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.core.loop.LoopIo
 import com.ditchoom.socket.quic.core.udp.NativeBytes
 import com.ditchoom.socket.quic.core.udp.NativeIo
+import com.ditchoom.socket.quic.core.udp.Sibling
 import com.ditchoom.socket.quic.core.udp.SocketBuffers
 import com.ditchoom.socket.quic.core.udp.SocketPeer
 
@@ -35,3 +36,8 @@ internal actual fun jdkSocketIo(
 internal actual fun descriptorRef(io: NativeIo): SocketRef = SocketRef { PollHandle.Descriptor(io.descriptor()) }
 
 internal actual fun secondDescriptorRef(io: NativeIo): SocketRef = SocketRef { PollHandle.Descriptor(io.secondDescriptor()) }
+
+internal actual fun siblingRef(sibling: Sibling): SocketRef {
+    val handle = PollHandle.Descriptor(sibling.cell.descriptor())
+    return SocketRef { handle }
+}

@@ -77,22 +77,28 @@ internal sealed interface Seat {
             io: CarriageIo,
             poller: Poller,
             token: Int,
+            home: SiblingHome,
         ): Step<Carriage.Single> {
-            if (event is SocketEvent.Leave) sockets.leave()
+            if (event is SocketEvent.Leave) sockets.leave(home)
             return held.held(event, io, poller, token).also { held = it.nextOr(held) }
         }
 
-        /** The serve phase's look at the sockets beside the listener: what its planner asks is done now. */
-        fun plan(now: Nanos) = sockets.plan(now)
+        /** The serve phase's look at the sockets beside the listener: what its planner asks is done now, in [home]. */
+        fun plan(
+            now: Nanos,
+            home: SiblingHome,
+        ) = sockets.plan(now, home)
     }
 }
 
 /** The serve phase's look at a server's sockets beside its listener; a client's seat has none. */
-internal fun Seat.planSockets(now: Nanos) =
-    when (this) {
-        is Seat.OfClient -> Unit
-        is Seat.OfServer -> plan(now)
-    }
+internal fun Seat.planSockets(
+    now: Nanos,
+    home: SiblingHome,
+) = when (this) {
+    is Seat.OfClient -> Unit
+    is Seat.OfServer -> plan(now, home)
+}
 
 /** The state the seat holds now. */
 internal fun Seat.carriage(): Carriage =

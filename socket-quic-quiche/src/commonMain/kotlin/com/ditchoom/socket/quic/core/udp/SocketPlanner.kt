@@ -2,6 +2,7 @@ package com.ditchoom.socket.quic.core.udp
 
 import com.ditchoom.socket.loop.Nanos
 import com.ditchoom.socket.quic.PathKey
+import com.ditchoom.socket.quic.isWildcard
 
 /**
  * Decides which sockets a server's listener holds beside itself: a strategy as an implementation. Pure: it opens no
@@ -9,6 +10,9 @@ import com.ditchoom.socket.quic.PathKey
  * came of each. Loop thread.
  */
 internal interface SocketPlanner {
+    /** Whether [arrived] is told of what the listener reads: a planner that never asks for a socket by arrival is not. */
+    val arrivals: Arrivals
+
     /** A datagram from [from] to [to] arrived on a socket of [on], broader than this planner could give it. */
     fun arrived(
         on: SocketScope,
@@ -79,8 +83,13 @@ internal sealed interface PlannerAnswer {
     data object Left : PlannerAnswer
 }
 
-/** The listener alone: never asks for a socket. Every platform's choice until a planner of its own is chosen. */
+/** Whether a planner is told of the datagrams its listener reads. */
+internal enum class Arrivals { Unheard, Heard }
+
+/** The listener alone: never asks for a socket. Linux's, Android's and every stack's without siblings. */
 internal object SharedOnly : SocketPlanner {
+    override val arrivals: Arrivals get() = Arrivals.Unheard
+
     override fun arrived(
         on: SocketScope,
         to: ArrivedOn,
@@ -116,12 +125,27 @@ internal sealed interface SocketChoice {
     ) : SocketChoice
 }
 
-/** The planner [choice] names, within [bounds]: the platform's own is [SharedOnly] on every platform today. */
+/**
+ * The planner [choice] names, within [bounds], for a listener bound to [bind] on a stack offering [siblings]. The
+ * platform's own: a wildcard listener on Darwin holds a socket per local address its clients use ([PerLocalAddress],
+ * asking [host] after addresses gone); every other listener, and every other kernel, the listener alone ([SharedOnly]).
+ */
 internal fun plannerFor(
+    siblings: Siblings,
+    bind: PathKey,
     choice: SocketChoice,
     bounds: SocketBounds,
+    host: HostAddresses,
 ): SocketPlanner =
     when (choice) {
-        is SocketChoice.Platform -> SharedOnly
         is SocketChoice.Named -> choice.planner(bounds)
+        is SocketChoice.Platform ->
+            when (siblings) {
+                is Siblings.None -> SharedOnly
+                is Siblings.BySpecificity ->
+                    when (siblings.kernel) {
+                        Kernel.Darwin -> if (bind.isWildcard()) PerLocalAddress(bounds, host) else SharedOnly
+                        Kernel.Linux -> SharedOnly
+                    }
+            }
     }

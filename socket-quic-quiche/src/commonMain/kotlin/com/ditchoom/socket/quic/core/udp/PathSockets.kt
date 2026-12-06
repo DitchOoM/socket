@@ -102,6 +102,24 @@ internal class SocketBounds(
     /** After a platform refusal no open is tried for this long. */
     val retry: Span,
 ) {
+    /** Slots a listener's table needs for these bounds: its own and one per socket beside it. */
+    val slots: Int get() = 1 + members + paths
+
+    /**
+     * These bounds within [siblings]' descriptor budget: at most half of the descriptors the process may still open are
+     * spent beside the listener, members first, so the process keeps the rest. Without siblings nothing is.
+     */
+    fun within(siblings: Siblings): SocketBounds {
+        val share =
+            when (siblings) {
+                is Siblings.None -> 0
+                is Siblings.BySpecificity -> siblings.budget / 2
+            }
+        val members = minOf(members, share)
+        val paths = minOf(paths, share - members)
+        return if (members == this.members && paths == this.paths) this else SocketBounds(members, paths, linger, idle, retry)
+    }
+
     companion object {
         /** Arm A's member bound and retry; the path, linger and idle bounds are measured in step 3. */
         val Default =

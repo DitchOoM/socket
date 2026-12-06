@@ -18,7 +18,10 @@ internal object SpecLayout {
 
     /** The network handle the socket is pinned to, 0 for the default route. */
     const val NET = 88
-    const val BYTES = 96
+
+    /** How the socket shares its port ([PortShare]). */
+    const val SHARE = 96
+    const val BYTES = 104
 
     /**
      * `QN_SPEC_LAYOUT`: the block's size and offsets folded as `h * 31 + offset`, in the order above, then the send and
@@ -35,12 +38,24 @@ internal object SpecLayout {
             GRANTED_SND,
             LOCAL,
             NET,
+            SHARE,
             NativeIo.SEND_RECORD,
             NativeIo.SEND_SOURCE,
             NativeIo.RECV_RECORD,
             NativeIo.RECV_DEST,
             NativeIo.RECV_OUTCOME,
         ).fold(0) { h, v -> h * 31 + v }
+}
+
+/** How a socket shares its port, as `QN_SPEC_SHARE` codes it. */
+internal enum class PortShare(
+    val code: Int,
+) {
+    /** Alone on its port: a client's, or a listener's. */
+    Alone(0),
+
+    /** Bound to one address of a port a wildcard listener holds, beside it: that address's datagrams are its own. */
+    Address(1),
 }
 
 /** The loaded `qnet`'s [reported] fingerprint is not the [expected] one: a stale or mismatched native library. */

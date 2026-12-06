@@ -14,14 +14,17 @@ import com.ditchoom.socket.quic.core.conn.SendsRefusedWork
 import com.ditchoom.socket.quic.core.demux.ServerPhase
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.life.Life
+import com.ditchoom.socket.quic.core.observe.ServerCounts
 import com.ditchoom.socket.quic.core.observe.TraceSection
 import com.ditchoom.socket.quic.core.observe.traced
 import com.ditchoom.socket.quic.core.sched.RefusalNews
+import com.ditchoom.socket.quic.core.udp.Arrivals
 import com.ditchoom.socket.quic.core.udp.ReceiveBatch
 import com.ditchoom.socket.quic.core.udp.SendBatch
 import com.ditchoom.socket.quic.core.udp.SharedOnly
 import com.ditchoom.socket.quic.core.udp.SocketPin
 import com.ditchoom.socket.quic.core.udp.SocketPlanner
+import com.ditchoom.socket.quic.core.udp.SocketScope
 import com.ditchoom.socket.quic.core.udp.SocketTicket
 import com.ditchoom.socket.transport.NetworkId
 
@@ -40,6 +43,12 @@ internal sealed interface LoopSlot {
     /** [endpoint]'s second socket, the one its [Via.Probing] names: read here, served from its endpoint's own slot. */
     class Second(
         val endpoint: Endpoint,
+    ) : LoopSlot
+
+    /** A socket a server's listener, [endpoint]'s, opened beside itself: read here, served from its endpoint's own slot. */
+    class Member(
+        val endpoint: Endpoint,
+        val seat: SiblingSeat,
     ) : LoopSlot
 }
 
@@ -63,8 +72,17 @@ internal sealed interface Route {
         val demux: com.ditchoom.socket.quic.core.demux.Demux,
         val out: OwnBatch,
         val planner: SocketPlanner,
+        /** Which datagrams the listener takes: what arrives on it is told to a [planner] that hears arrivals. */
+        val listener: SocketScope = SocketScope.Wildcard,
     ) : Route
 }
+
+/** What a server counts of what reached it; a client's route counts into a server's of its own, never read. */
+internal fun Route.serverCounts(): ServerCounts =
+    when (this) {
+        is Route.Fixed -> ServerCounts()
+        is Route.Demux -> demux.counts
+    }
 
 /** What decides a server's sockets beside its listener; a client's route has none beside its socket. */
 internal fun Route.planner(): SocketPlanner =
@@ -158,7 +176,12 @@ internal fun Route.deliver(
         is Route.Fixed -> for (i in 0 until batch.count) {
             conn.received(batch.bufferAt(i).bytes, batch.lengthAt(i), batch.fromAt(i), at, on)
         }
-        is Route.Demux -> traced(TraceSection.Demux) { demux.route(batch, out.batch, at, on) }
+        is Route.Demux -> {
+            if (on == SocketTicket.FIRST && planner.arrivals == Arrivals.Heard) {
+                for (i in 0 until batch.count) planner.arrived(listener, batch.toAt(i), batch.fromAt(i), at)
+            }
+            traced(TraceSection.Demux) { demux.route(batch, out.batch, at, on) }
+        }
     }
     batch.release()
 }

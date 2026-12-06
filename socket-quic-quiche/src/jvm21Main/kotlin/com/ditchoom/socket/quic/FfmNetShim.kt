@@ -98,6 +98,10 @@ internal class FfmNetShim private constructor(
 
     override fun udpError(fd: Int): Int = NetCalls.hUdpError.invokeExact(fd) as Int
 
+    override fun fdBudget(): Int = NetCalls.hFdBudget.invokeExact() as Int
+
+    override fun hostHas(record: Long): Int = NetCalls.hHostHas.invokeExact(record) as Int
+
     override fun close(fd: Int): Int = NetCalls.hClose.invokeExact(fd) as Int
 
     companion object {
@@ -178,6 +182,12 @@ internal object NetCalls {
 
     @JvmField
     val hUdpError: MethodHandle = downcall("qn_udp_error", FunctionDescriptor.of(JAVA_INT, JAVA_INT))
+
+    @JvmField
+    val hFdBudget: MethodHandle = downcall("qn_fd_budget", FunctionDescriptor.of(JAVA_INT))
+
+    @JvmField
+    val hHostHas: MethodHandle = downcall("qn_host_has", FunctionDescriptor.of(JAVA_INT, JAVA_LONG))
 
     @JvmField
     val hClose: MethodHandle = downcall("qn_close", FunctionDescriptor.of(JAVA_INT, JAVA_INT))

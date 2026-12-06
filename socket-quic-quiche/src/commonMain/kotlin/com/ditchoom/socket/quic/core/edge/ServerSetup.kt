@@ -61,12 +61,15 @@ import com.ditchoom.socket.quic.core.time.QuicheTime
 import com.ditchoom.socket.quic.core.udp.Addressed
 import com.ditchoom.socket.quic.core.udp.BatchLimits
 import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
+import com.ditchoom.socket.quic.core.udp.NativeHostAddresses
 import com.ditchoom.socket.quic.core.udp.NativeIo
 import com.ditchoom.socket.quic.core.udp.PeerKeys
 import com.ditchoom.socket.quic.core.udp.ReceiveBatch
 import com.ditchoom.socket.quic.core.udp.ReceiveBuffer
 import com.ditchoom.socket.quic.core.udp.SendBatch
 import com.ditchoom.socket.quic.core.udp.SocketBuffers
+import com.ditchoom.socket.quic.core.udp.SocketPlanner
+import com.ditchoom.socket.quic.core.udp.UnknownHostAddresses
 import com.ditchoom.socket.quic.core.udp.plannerFor
 import com.ditchoom.socket.quic.encodeToNative
 import kotlinx.coroutines.CompletableDeferred
@@ -167,9 +170,18 @@ internal class ServerSetup(
         configureServer(api, quicheConfig, tls, options, factory, handshake)
         val socket = port.open(loopIo, memory, buffers, batching, limits.maxDatagrams, factory)
         val sends = listOf(send.storage) + lanes.storages()
-        val socketIo = socket.ioOf(sends, MAX_PEERS_CACHED, PeerKeys.SERVER_SETS, SocketRole.Server, poller::wake)
+        // The plan is made before the listener's table: its slots are the sockets the bounds and descriptors left allow.
+        val siblings = socket.siblings()
+        val bounds = config.socketBounds.within(siblings)
+        val socketIo = socket.ioOf(sends, MAX_PEERS_CACHED, PeerKeys.SERVER_SETS, SocketRole.Server(bounds.slots), poller::wake)
         moved(SetupOwner.Opened(memory, poller, quicheConfig, socketIo.io))
-        return serve(socket, socketIo, poller, quicheConfig, limits, send, lanes, receiveBuffers, backlog, scratch, moved)
+        val host =
+            when (socket) {
+                is StackSocket.Native -> NativeHostAddresses(socket.loop.shim, memory.native(ADDRESS_RECORD))
+                is StackSocket.Jdk, is StackSocket.Network, is StackSocket.Lent -> UnknownHostAddresses
+            }
+        val planner = plannerFor(siblings, socket.local(), config.sockets, bounds, host)
+        return serve(socket, socketIo, poller, quicheConfig, limits, send, lanes, receiveBuffers, backlog, scratch, planner, moved)
     }
 
     private fun serve(
@@ -183,6 +195,7 @@ internal class ServerSetup(
         receiveBuffers: List<ReceiveBuffer>,
         backlog: InitialBacklog,
         scratch: DemuxScratch,
+        planner: SocketPlanner,
         /** Told each time what the setup opened passes to a new owner. */
         moved: (SetupOwner) -> Unit,
     ): CoreServer {
@@ -260,8 +273,8 @@ internal class ServerSetup(
                 LoopDriver.Caller -> Readiness.EveryPass
             }
         val left = Runnable { loop.close(finished) }
-        val planner = plannerFor(config.sockets, config.socketBounds)
-        loop.place(Endpoint(socketIo.refs, io, sendPort, Route.Demux(demux, OwnBatch(send), planner), left, readiness, socket.ownership()))
+        val route = Route.Demux(demux, OwnBatch(send), planner, socket.listenerScope())
+        loop.place(Endpoint(socketIo.refs, io, sendPort, route, left, readiness, socket.ownership()))
         moved(SetupOwner.Placed(loop))
         when (driver) {
             LoopDriver.OwnThread -> {
@@ -292,6 +305,7 @@ internal class ServerSetup(
         const val CALLER_BATCH = 16
         const val SCID_BYTES = 16
         const val MAX_PEERS_CACHED = 1 shl 16
-        const val READY_EVENTS = 64 // The ready sockets one native wait reports.
+        const val READY_EVENTS = 64 // The ready sockets one native wait reports: the listener and its members (32 at most).
+        const val ADDRESS_RECORD = 24 // One `qnet` address record.
     }
 }

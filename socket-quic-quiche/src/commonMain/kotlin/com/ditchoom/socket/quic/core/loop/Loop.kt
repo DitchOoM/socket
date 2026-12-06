@@ -21,6 +21,7 @@ import com.ditchoom.socket.quic.core.sched.loopPort
 import com.ditchoom.socket.quic.core.time.LoopClock
 import com.ditchoom.socket.quic.core.time.QuicheTime
 import com.ditchoom.socket.quic.core.udp.ReceiveBatch
+import com.ditchoom.socket.quic.core.udp.Sibling
 import com.ditchoom.socket.quic.core.udp.Thrown
 import kotlinx.coroutines.Runnable
 
@@ -162,6 +163,7 @@ internal class Loop(
             when (val slot = slots[ready.tokenAt(i)]) {
                 is LoopSlot.Taken -> slot.endpoint.readable(Via.Carrying)
                 is LoopSlot.Second -> slot.endpoint.readable(Via.Probing)
+                is LoopSlot.Member -> slot.seat.readable()
                 is LoopSlot.Empty -> Unit
             }
         }
@@ -175,6 +177,7 @@ internal class Loop(
                     receiveOn(slot.endpoint, Via.Carrying)
                 }
                 is LoopSlot.Second -> receiveOn(slot.endpoint, Via.Probing)
+                is LoopSlot.Member -> slot.seat.read(readSibling(slot.endpoint, slot.seat.sibling, slot.seat.input))
                 is LoopSlot.Empty -> Unit
             }
         }
@@ -188,7 +191,7 @@ internal class Loop(
                         Stay.Stays -> if (slot.endpoint.hasBacklog()) backlog = true
                     }
                 }
-                is LoopSlot.Second, is LoopSlot.Empty -> Unit
+                is LoopSlot.Second, is LoopSlot.Member, is LoopSlot.Empty -> Unit
             }
         }
         handlers.end()
@@ -210,6 +213,36 @@ internal class Loop(
         slots[token] = LoopSlot.Second(endpoint)
         return token
     }
+
+    /** A token for a sibling of [endpoint]'s listener, empty until [member] seats it. */
+    internal fun seatSibling(endpoint: Endpoint): Int = free.popOr { slots.size.also { slots.add(LoopSlot.Empty) } }
+
+    /** The poller now watches [seat]'s sibling as [token]: its reports are read for [endpoint]. */
+    internal fun member(
+        token: Int,
+        endpoint: Endpoint,
+        seat: SiblingSeat,
+    ) {
+        slots[token] = LoopSlot.Member(endpoint, seat)
+    }
+
+    /**
+     * Reads what waits on [sibling], a socket [endpoint]'s listener opened beside itself, as [input] says it may: what
+     * its io throws is the sibling's alone, never the listener's. How the read left it.
+     */
+    internal fun readSibling(
+        endpoint: Endpoint,
+        sibling: Sibling,
+        input: ReceiveInput,
+    ): ReceiveInput =
+        try {
+            endpoint.receiveSibling(sibling, input, receive, counts, clock)
+        } catch (failure: Exception) {
+            // The sibling's alone: the listener reads on, and the kernel hands the address's datagrams to it once retired.
+            receive.release()
+            counts.receiveFailed()
+            ReceiveInput.Drained
+        }
 
     internal fun unseat(token: Int) {
         slots[token] = LoopSlot.Empty
@@ -283,7 +316,7 @@ internal class Loop(
             slots[i] = LoopSlot.Empty
             when (slot) {
                 is LoopSlot.Taken -> outcome = outcome.then { slot.endpoint.loopEnded(end, poller, this) }
-                is LoopSlot.Second, is LoopSlot.Empty -> Unit
+                is LoopSlot.Second, is LoopSlot.Member, is LoopSlot.Empty -> Unit
             }
         }
         slots.clear()
