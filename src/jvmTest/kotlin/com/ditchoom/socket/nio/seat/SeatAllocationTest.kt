@@ -16,8 +16,11 @@ import java.lang.management.ManagementFactory
 import java.net.InetSocketAddress
 import java.nio.ByteBuffer
 import java.nio.channels.Pipe
+import java.nio.channels.SelectionKey
+import java.nio.channels.Selector
 import java.nio.channels.ServerSocketChannel
 import java.nio.channels.SocketChannel
+import java.util.function.Consumer
 import kotlin.concurrent.thread
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -93,22 +96,28 @@ class SeatAllocationTest {
             .threadId()
 
     /**
-     * A read that waits for the loop costs the loop nothing: arming interest, the select, the read into a chunk,
-     * parking it read ahead, dropping interest and waking the reader allocate 0 B on the loop thread, round after
-     * round. The caller's side (its coroutine, its continuation, its Waiting) is reported, not gated.
+     * A read that waits for the loop costs the loop nothing beyond the JDK's selector: arming interest, the select, the
+     * read into a chunk, parking it read ahead, dropping interest and waking the reader allocate, on the loop thread,
+     * exactly what the same steps cost a bare [Selector] on the same socket, round after round: 0 B where its descriptor
+     * is in `Integer`'s cache. The caller's side (its coroutine, its continuation, its Waiting) is reported, not gated.
      */
     @Test
-    fun aReadThatWaitsForTheLoopAllocatesNothingOnTheLoop() = readWaitsOnTheLoop("read-alloc-loop")
+    fun aReadThatWaitsForTheLoopAllocatesNothingOnTheLoop() {
+        readWaitsOnTheLoop("read-alloc-loop")
+    }
 
     /**
      * The same on a socket whose descriptor is past `Integer`'s cache (above 127), as every Windows socket handle is
-     * and as a server's sockets are once it holds a hundred connections.
+     * and as a server's sockets are once it holds a hundred connections. There the JDK's selector pays 48 B a wait
+     * (see [jdkCostOfReadWaits]) and the loop must pay that and nothing more.
      */
     @Test
-    fun aReadThatWaitsForTheLoopOnAHighDescriptorAllocatesNothingOnTheLoop() {
+    fun aReadThatWaitsOnAHighDescriptorCostsTheLoopOnlyTheJdkSelectorsBoxes() {
         val held = List(HIGH_DESCRIPTOR_PIPES) { Pipe.open() }
         try {
-            readWaitsOnTheLoop("read-alloc-loop-high-fd")
+            val jdk = readWaitsOnTheLoop("read-alloc-loop-high-fd")
+            val boxes = JDK_BOXES_PER_READ_WAIT * INTEGER_BYTES * WAITS_PER_ROUND
+            assertEquals(boxes, jdk, "the JDK selector's own bytes per round on a descriptor past Integer's cache")
         } finally {
             held.forEach {
                 it.source().close()
@@ -117,12 +126,14 @@ class SeatAllocationTest {
         }
     }
 
-    private fun readWaitsOnTheLoop(loopName: String) {
+    /** Gates the loop's bytes per round of read waits at the JDK's own cost on the same socket, and returns that cost. */
+    private fun readWaitsOnTheLoop(loopName: String): Long {
         val listener = ServerSocketChannel.open().bind(InetSocketAddress("127.0.0.1", 0))
         val client = SocketChannel.open(listener.localAddress)
         val peer = listener.accept()
-        val loop = ChannelLoop(loopName).also { it.start() }
         client.configureBlocking(false)
+        val jdk = jdkCostOfReadWaits(client, peer)
+        val loop = ChannelLoop(loopName).also { it.start() }
         val seat = TcpSeat(client, loop, OneChunk())
         val loopThread = loopThreadOf(loop)
         val one = ByteBuffer.allocateDirect(1)
@@ -159,7 +170,54 @@ class SeatAllocationTest {
             listener.close()
         }
         println("caller bytes per read wait: ${callerBytes.min() / WAITS_PER_ROUND} (rounds: ${callerBytes.toList()})")
-        assertEquals(0L, loopBytes.min(), "loop bytes per round of $WAITS_PER_ROUND read waits: ${loopBytes.toList()}")
+        assertEquals(
+            jdk,
+            loopBytes.min(),
+            "loop bytes per round of $WAITS_PER_ROUND read waits: ${loopBytes.toList()}; the JDK's selector alone costs this socket $jdk",
+        )
+        return jdk
+    }
+
+    /**
+     * What one round of read waits costs a bare [Selector] on [client], done as the seat does each (arm `OP_READ`, select,
+     * read, drop `OP_READ`), on this thread. Every JDK selector (epoll, kqueue, wepoll; JDK 25) maps channels by
+     * `Map<Integer, SelectionKeyImpl> fdToKey` and boxes the descriptor for `putIfAbsent` on each interest change and
+     * for `get` on each ready event: three 16 B `Integer`s a wait once the descriptor is past the cache (above 127, as
+     * every Windows socket handle is), 0 B below it. Measured on Windows (wepoll) and macOS (kqueue, descriptor 160+):
+     * 48 B a wait, and 0 B with `-XX:AutoBoxCacheMax=1000000`.
+     */
+    private fun jdkCostOfReadWaits(
+        client: SocketChannel,
+        peer: SocketChannel,
+    ): Long {
+        val selector = Selector.open()
+        val key = client.register(selector, 0)
+        val one = ByteBuffer.allocateDirect(1)
+        val into = ByteBuffer.allocateDirect(CHUNK)
+        val ignored = Consumer<SelectionKey> {}
+        val id = Thread.currentThread().threadId()
+
+        fun round() =
+            repeat(WAITS_PER_ROUND) {
+                key.interestOps(SelectionKey.OP_READ)
+                peer.write(one.clear())
+                check(selector.select(ignored) == 1)
+                check(client.read(into.clear()) == 1)
+                key.interestOps(0)
+            }
+        try {
+            repeat(WARM_UP_WAITS) { round() }
+            val perRound = LongArray(ROUNDS)
+            for (i in 0 until ROUNDS) {
+                val before = threads.getThreadAllocatedBytes(id)
+                round()
+                perRound[i] = threads.getThreadAllocatedBytes(id) - before
+            }
+            return perRound.min()
+        } finally {
+            key.cancel()
+            selector.close()
+        }
     }
 
     /**
@@ -236,5 +294,7 @@ class SeatAllocationTest {
 
         /** Two descriptors each: enough to put the next socket's past 127 on Linux and macOS. */
         const val HIGH_DESCRIPTOR_PIPES = 64
+        const val JDK_BOXES_PER_READ_WAIT = 3
+        const val INTEGER_BYTES = 16L
     }
 }
