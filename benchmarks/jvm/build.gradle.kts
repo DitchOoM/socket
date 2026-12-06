@@ -71,6 +71,7 @@ dependencies {
     implementation(project(":socket-quic-quiche"))
     implementation(project(":socket-http3"))
     implementation(project(":sans-io"))
+    implementation(project(":sans-io-call"))
     implementation(libs.buffer)
     implementation(libs.buffer.codec)
     implementation(libs.buffer.flow)
