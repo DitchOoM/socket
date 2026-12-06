@@ -193,7 +193,7 @@ class TlsConformanceTests {
             ClientSocket.connect(
                 port = HarnessConfig.tlsWrongHostPort,
                 hostname = harnessHost(),
-                config = TransportConfig(tls = TlsConfig.INSECURE, io = IoTuning(tcpNoDelay = true), connectTimeout = 5.seconds),
+                config = TransportConfig(tls = TlsConfig.Insecure, io = IoTuning(tcpNoDelay = true), connectTimeout = 5.seconds),
             ) { socket ->
                 assertTrue(socket.isOpen, "tlsInsecure() should accept the wrong-host cert")
             }

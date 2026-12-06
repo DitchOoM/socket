@@ -496,6 +496,8 @@ kotlin {
                     // The Transport suite serves and dials TCP; the Node close suite drives a raw `net` server.
                     "sansio.SocketTransportTests",
                     "NodeServerCloseEndsReadsTests",
+                    // Serves TLS over a Node `tls` server and connects to it.
+                    "TlsAlpnTests",
                 ).forEach { filter.excludeTestsMatching("com.ditchoom.socket.$it") }
             }
         }
