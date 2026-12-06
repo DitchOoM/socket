@@ -1649,6 +1649,7 @@ final class com.ditchoom.socket/Server { // com.ditchoom.socket/Server|null[0]
     final fun listen(kotlin/Int = ..., kotlin/String = ..., kotlin/Int = ..., kotlin/Function0<kotlin/Unit> = ...): com.ditchoom.socket/Server // com.ditchoom.socket/Server.listen|listen(kotlin.Int;kotlin.String;kotlin.Int;kotlin.Function0<kotlin.Unit>){}[0]
     final fun on(kotlin/String, kotlin/Function0<kotlin/Unit>) // com.ditchoom.socket/Server.on|on(kotlin.String;kotlin.Function0<kotlin.Unit>){}[0]
     final fun removeAllListeners(): com.ditchoom.socket/Server // com.ditchoom.socket/Server.removeAllListeners|removeAllListeners(){}[0]
+    final fun removeAllListeners(kotlin/String): com.ditchoom.socket/Server // com.ditchoom.socket/Server.removeAllListeners|removeAllListeners(kotlin.String){}[0]
     final fun unref(): com.ditchoom.socket/Server // com.ditchoom.socket/Server.unref|unref(){}[0]
 }
 
