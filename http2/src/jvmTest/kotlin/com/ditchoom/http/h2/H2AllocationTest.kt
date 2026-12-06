@@ -25,7 +25,8 @@ import kotlin.test.assertEquals
 /**
  * One connection carrying stream after stream allocates nothing per exchange once warm: a GET's head HPACK-encoded from
  * a FieldList, its response decoded into the connection's arena and its content kept; a POST whose content is streamed
- * in two linked pieces then trailers, its response with trailers; window updates both ways. Each round is measured
+ * in two linked pieces then trailers, its response with trailers; window updates both ways; and the same with every
+ * piece held past its stream's end, credited when released after it. Each round is measured
  * alone; the smallest must be 0 B. Run it with `-PallocTestJvmArgs=-XX:TieredStopAtLevel=1` too, so the gate cannot pass
  * only through C2's escape analysis.
  */
@@ -81,13 +82,26 @@ class H2AllocationTest {
 
             override fun piece(content: Kept) {
                 sink += content.bytes.remaining()
-                content.release()
+                if (holdPieces) held[heldCount++] = content else content.release()
             }
 
             override fun ended(end: End<*>) {
                 sink += if (end is End.ByPeer.Finished<*>) end.trailers.size + 1 else -1000
             }
         }
+
+    // When set, pieces are held past their stream's end and released after the response: the credit-on-release path.
+    private var holdPieces = false
+    private val held = arrayOfNulls<Kept>(4)
+    private var heldCount = 0
+
+    private fun releaseHeld() {
+        for (i in 0 until heldCount) {
+            held[i]!!.release()
+            held[i] = null
+        }
+        heldCount = 0
+    }
 
     private val client = H2Client(H2Settings.Default, Scheme.Https, BufferFactory.managed())
     private val h = MachineHarness(client, VirtualClock(), 1 shl 20, 1 shl 20)
@@ -118,6 +132,7 @@ class H2AllocationTest {
         val g = responses[stream]
         g.position(0)
         h.feed(g)
+        releaseHeld()
         stream += 2
         pieceA.position(0)
         pieceB.position(0)
@@ -128,11 +143,20 @@ class H2AllocationTest {
         val p = responses[stream]
         p.position(0)
         h.feed(p)
+        releaseHeld()
         stream += 2
     }
 
     @Test
-    fun exchangesOnOneConnectionAllocateNothing() {
+    fun exchangesOnOneConnectionAllocateNothing() = measure()
+
+    @Test
+    fun piecesHeldPastTheirStreamsEndAndReleasedLaterAllocateNothing() {
+        holdPieces = true
+        measure()
+    }
+
+    private fun measure() {
         val total = 2 * (1 + WARM_UP + ROUNDS) * PER_ROUND + 4
         responses =
             Array(2 * total + 2) { id ->

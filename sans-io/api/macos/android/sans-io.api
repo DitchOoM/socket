@@ -31,6 +31,12 @@ public abstract interface class com/ditchoom/sansio/Clock {
 	public abstract fun sleepUntil-BCEHIn4 (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
+public final class com/ditchoom/sansio/Credit {
+	public fun <init> ()V
+	public final fun released (ILcom/ditchoom/sansio/LaneWake;)V
+	public final fun take ()J
+}
+
 public abstract class com/ditchoom/sansio/Driven : com/ditchoom/sansio/Machine {
 	public abstract fun attempt ()Lcom/ditchoom/sansio/Driven;
 	public abstract fun opened-Lu0fVzo (Lcom/ditchoom/sansio/LinkInfo;Lcom/ditchoom/sansio/LaneWake;J)V
@@ -286,6 +292,7 @@ public final class com/ditchoom/sansio/FrameKind {
 public abstract interface class com/ditchoom/sansio/Inlet {
 	public abstract fun getBytes ()Lcom/ditchoom/buffer/ReadBuffer;
 	public abstract fun keep (I)Lcom/ditchoom/sansio/Kept;
+	public abstract fun keep (ILcom/ditchoom/sansio/Credit;)Lcom/ditchoom/sansio/Kept;
 }
 
 public abstract interface class com/ditchoom/sansio/Kept {

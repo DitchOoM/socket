@@ -9,6 +9,7 @@ import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.sansio.End
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Inlet
+import com.ditchoom.sansio.LaneWake
 import com.ditchoom.sansio.LinkInfo
 import com.ditchoom.sansio.Machine
 import com.ditchoom.sansio.Mark
@@ -97,6 +98,7 @@ class PumpLaneSpinTests {
             bounds,
             BufferFactory.Default.allocate(bounds.stagingBytes),
             BufferFactory.Default.allocate(bounds.stagingBytes),
+            LaneWake { },
         )
     }
 

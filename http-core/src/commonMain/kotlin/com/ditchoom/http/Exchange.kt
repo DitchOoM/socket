@@ -35,7 +35,11 @@ public interface ResponseEvents<in H : ReceivedHead> {
     /** A response head, interim or final; valid only inside this call (`toHead` copies it). */
     public fun head(response: H)
 
-    /** Content of the final response, kept without a copy. Release it once done; held pieces count against the link's bound. */
+    /**
+     * Content of the final response, kept without a copy. Release it once done, on any thread: held pieces count against
+     * the link's bound, and where the version has flow control (HTTP/2) the piece's credit goes back when it is released,
+     * so holding pieces slows this exchange's sender and no other.
+     */
     public fun piece(content: Kept)
 
     /**

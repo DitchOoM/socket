@@ -77,8 +77,8 @@ private class Pump(
     private val pool = ReceiveChunkPool(bounds.chunkBytes, bounds.chunks, memory, starved::recycled)
     private val stagingA = BufferFactory.Default.allocate(bounds.stagingBytes)
     private val stagingB = BufferFactory.Default.allocate(bounds.stagingBytes)
-    private val lane = PumpLane(session, link, pool, memory, bounds, stagingA, stagingB)
     private val wake = LaneWake { signal.post(PumpLane.WAKE) }
+    private val lane = PumpLane(session, link, pool, memory, bounds, stagingA, stagingB, wake)
 
     /** The time the running timer posts [PumpLane.TIMER] at, or [PumpLane.NEVER]. */
     private var armedAt = PumpLane.NEVER

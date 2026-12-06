@@ -135,6 +135,7 @@ class PumpLaneAllocationTest {
                 bounds,
                 BufferFactory.Default.allocate(bounds.stagingBytes),
                 BufferFactory.Default.allocate(bounds.stagingBytes),
+                LaneWake { signal.post(PumpLane.WAKE) },
             )
         session.driven.opened(LinkInfo.ByteStream, LaneWake { signal.post(PumpLane.WAKE) }, Nanos(0))
         lane.start(Nanos(0))

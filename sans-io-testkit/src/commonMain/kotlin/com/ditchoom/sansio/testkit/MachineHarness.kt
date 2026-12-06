@@ -7,11 +7,13 @@ import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.sansio.ChainedBytes
+import com.ditchoom.sansio.Credit
 import com.ditchoom.sansio.End
 import com.ditchoom.sansio.EndDetail
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Inlet
 import com.ditchoom.sansio.Kept
+import com.ditchoom.sansio.LaneWake
 import com.ditchoom.sansio.Machine
 import com.ditchoom.sansio.Mark
 import com.ditchoom.sansio.Next
@@ -139,7 +141,12 @@ public class MachineHarness(
         object : Inlet {
             override val bytes: ReadBuffer get() = inView
 
-            override fun keep(length: Int): Kept = keepSlice(length)
+            override fun keep(length: Int): Kept = keepSlice(length, Uncounted)
+
+            override fun keep(
+                length: Int,
+                credit: Credit,
+            ): Kept = keepSlice(length, credit)
         }
 
     private val outlet =
@@ -496,14 +503,17 @@ public class MachineHarness(
 
     // ── kept slices ──────────────────────────────────────────────────────────────────────────────────────────────
 
-    private fun keepSlice(length: Int): Kept {
+    private fun keepSlice(
+        length: Int,
+        credit: Credit,
+    ): Kept {
         val at = inView.position()
         if (length < 0 || length > inView.remaining()) {
             violation(ContractRule.KeptPastOffered, "keep($length) with ${inView.remaining()} unread")
         }
         if (poolFree == 0) grow()
         val k = pool[--poolFree]
-        k.lend(at, at + length)
+        k.lend(at, at + length, credit)
         inView.position(at + length)
         keptCount++
         keptBytes += length
@@ -516,6 +526,9 @@ public class MachineHarness(
         pool = Array(old.size * 2) { i -> if (i < old.size) PooledKept(this, wholeView(inBuf)) else old[i - old.size] }
         poolFree = old.size
     }
+
+    /** How a release of a slice kept with a [Credit] wakes the lane: a turn now, or after the one running. */
+    internal val releaseWake: LaneWake = LaneWake { wakeTurn() }
 
     internal fun released(k: PooledKept) {
         keptCount--
@@ -562,6 +575,9 @@ public class MachineHarness(
     }
 }
 
+/** The credit of a slice kept without one: a release adds nothing to it and wakes nobody. */
+private val Uncounted = Credit()
+
 /** A kept slice from the harness's pool: a whole-buffer view narrowed to the kept bytes. */
 internal class PooledKept(
     private val harness: MachineHarness,
@@ -572,15 +588,18 @@ internal class PooledKept(
     var end = 0
         private set
     private var lent = 0
+    private var credit: Credit = Uncounted
 
     val isOut: Boolean get() = lent == 1
 
     fun lend(
         from: Int,
         to: Int,
+        credit: Credit,
     ) {
         start = from
         end = to
+        this.credit = credit
         lent = 1
         view.setLimit(to)
         view.position(from)
@@ -591,6 +610,10 @@ internal class PooledKept(
     override fun release() {
         if (lent == 0) harness.violation(ContractRule.ReleasedTwice, "a kept slice of ${end - start} bytes released twice")
         lent = 0
+        // Read before the slice goes back to the pool, where the next keep may lend it with another credit.
+        val to = credit
+        val length = end - start
         harness.released(this)
+        if (to !== Uncounted) to.released(length, harness.releaseWake)
     }
 }

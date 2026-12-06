@@ -25,6 +25,7 @@ import com.ditchoom.http.TargetForm
 import com.ditchoom.http.nameIs
 import com.ditchoom.http.valueBytes
 import com.ditchoom.sansio.ChainedBytes
+import com.ditchoom.sansio.Credit
 import com.ditchoom.sansio.End
 import com.ditchoom.sansio.EndDetail
 import com.ditchoom.sansio.Fields
@@ -50,6 +51,10 @@ import com.ditchoom.sansio.Want
  *   [RequestContent] as the server's flow-control windows and the link's room allow, as DATA, and its trailers as a
  *   last HEADERS. The response goes to [ResponseEvents]: interim heads, the final head, content as kept pieces (no
  *   copy), then the end, trailers in `End.ByPeer.Finished`.
+ * - Flow control (§5.2, §6.9) follows the caller: a piece's octets are credited back to its stream and the connection
+ *   when the caller releases it, on any thread, not when it is handed up. A caller holding one stream's pieces stops
+ *   that stream at its window; the others run on. A stream reset or refused with pieces still held gives their
+ *   connection credit back at once; a response read whole gives it back as its pieces are released.
  * - Streams run at once up to the server's SETTINGS_MAX_CONCURRENT_STREAMS and [H2Settings.maxConcurrentStreams];
  *   beyond that [send] answers [H2Open.Busy]. Server push is refused (SETTINGS_ENABLE_PUSH = 0).
  * - A GOAWAY ends every stream above its last-stream-id with `End.ByPeer.Reset(H2Code.RefusedStream)`: the server
@@ -109,6 +114,10 @@ public class H2Client(
     private var connReceive = settings.connectionWindow.toLong()
     private var connConsumed = 0L
     private var connSend = H2Settings.DEFAULT_WINDOW.toLong()
+
+    // Flows of ended streams whose pieces are still held, and flows free for a stream's next place.
+    private val heldFlows = ArrayList<Flow>()
+    private val spareFlows = ArrayList<Flow>()
 
     // PING: answers owed (a ring of payloads) and our own probe.
     private val pongs = LongArray(PONGS)
@@ -172,6 +181,7 @@ public class H2Client(
         slot.receiveWindow =
             if (ourAcked == Owed.Yes) settings.streamWindow.toLong() else maxOf(settings.streamWindow, H2Settings.DEFAULT_WINDOW).toLong()
         slot.consumed = 0
+        slot.flow.connection = ConnCredit.OnRelease
         slot.declared = declared
         slot.offered = 0
         slot.pending = ReadBuffer.EMPTY_BUFFER
@@ -558,9 +568,8 @@ public class H2Client(
                     streamError(slot, H2Code.ProtocolError, H2Rule.ContentLength)
                     return STEP_ON
                 }
-                slot.events.piece(input.keep(n))
-                connConsumed += n
-                slot.consumed += n
+                slot.flow.held += n
+                slot.events.piece(input.keep(n, slot.flow.credit))
             } else {
                 // Credited already: when the frame began, or when its stream was reset.
                 b.position(b.position() + n)
@@ -737,6 +746,7 @@ public class H2Client(
         out: Outlet,
         now: Nanos,
     ): Boolean {
+        collectCredit()
         while (acksOwed > 0) {
             val w = out.buffer()
             if (w.remaining() < FRAME_HEADER) return false
@@ -760,7 +770,9 @@ public class H2Client(
             ping = PingState.Sent
             probeAt = now.raw + settings.pingWait.inWholeNanoseconds
         }
-        if (connConsumed >= settings.connectionWindow / 2) {
+        // Half the window owed back, as usual; or, once held pieces pin part of the window, as much owed as the server has
+        // left, so the part they pin never stops the other streams.
+        if (connConsumed > 0 && connConsumed >= minOf(settings.connectionWindow / 2L, connReceive)) {
             val w = out.buffer()
             if (w.remaining() < FRAME_HEADER + 4) return false
             frameHeader(w, 4, WINDOW_UPDATE, 0, 0)
@@ -1068,7 +1080,8 @@ public class H2Client(
         end: End<*>,
     ) {
         slot.receive = Receive.Done
-        endExchange(slot, end)
+        // The response is whole: what the caller still holds of it is credited to the connection as it is released.
+        tellEnd(slot, end)
         if (slot.send == Send.Done) release(slot)
     }
 
@@ -1098,7 +1111,17 @@ public class H2Client(
         }
     }
 
+    // The response did not complete: what the caller still holds of it is the connection's again now (Netty's rule on
+    // a stream's close), so a reset stream's pieces never hold the connection's window; their releases credit nothing.
     private fun endExchange(
+        slot: Slot,
+        end: End<*>,
+    ) {
+        connConsumed += slot.flow.returnAll()
+        tellEnd(slot, end)
+    }
+
+    private fun tellEnd(
         slot: Slot,
         end: End<*>,
     ) {
@@ -1106,6 +1129,33 @@ public class H2Client(
         slot.receive = Receive.Done
         slot.events = NoEvents
         to.ended(end)
+    }
+
+    // Takes the octets callers released since the last flush: to the stream still reading them and to the connection.
+    private fun collectCredit() {
+        for (slot in slots) {
+            if (slot.id == 0) continue
+            val flow = slot.flow
+            val released = flow.credit.take()
+            if (released == 0L) continue
+            flow.held -= released
+            if (flow.connection == ConnCredit.OnRelease) connConsumed += released
+            if (slot.receive == Receive.Body && slot.reset == Owed.No) slot.consumed += released
+        }
+        var i = 0
+        while (i < heldFlows.size) {
+            val flow = heldFlows[i]
+            val released = flow.credit.take()
+            flow.held -= released
+            if (flow.connection == ConnCredit.OnRelease) connConsumed += released
+            if (flow.held == 0L) {
+                heldFlows[i] = heldFlows[heldFlows.size - 1]
+                heldFlows.removeAt(heldFlows.size - 1)
+                spareFlows.add(flow)
+            } else {
+                i++
+            }
+        }
     }
 
     private fun endAll(end: End<*>) {
@@ -1120,6 +1170,11 @@ public class H2Client(
 
     private fun release(slot: Slot) {
         if (slot.id == 0) return
+        if (slot.flow.held != 0L) {
+            // Pieces of this stream are still out: their flow waits for them, and the place takes a free one.
+            heldFlows.add(slot.flow)
+            slot.flow = if (spareFlows.isEmpty()) Flow() else spareFlows.removeAt(spareFlows.size - 1)
+        }
         slot.id = 0
         slot.content = RequestContent.None
         slot.events = NoEvents
@@ -1352,6 +1407,30 @@ private enum class Owed { No, Yes }
 
 private enum class PingState { None, Owed, Sent }
 
+/** Where a flow's released octets go for the connection: credited as released, or already given back. */
+private enum class ConnCredit { OnRelease, Returned }
+
+/**
+ * One stream's octets handed up and not yet seen released. The caller's releases add to [credit] on any thread; the
+ * lane takes them. Outlives its stream while pieces are held, so a late release never credits the stream after it.
+ */
+private class Flow {
+    val credit = Credit()
+    var held = 0L
+    var connection = ConnCredit.OnRelease
+
+    // Lane: gives back to the connection, once, every octet still held or released and not taken; later releases
+    // only count down [held].
+    fun returnAll(): Long {
+        if (connection == ConnCredit.Returned) return 0
+        connection = ConnCredit.Returned
+        // Handed up and not yet credited: released and untaken, or still held.
+        val owed = held
+        held -= credit.take()
+        return owed
+    }
+}
+
 /** One stream of the connection: free while [id] is 0. */
 private class Slot {
     var id = 0
@@ -1365,6 +1444,7 @@ private class Slot {
     var sendWindow = 0L
     var receiveWindow = 0L
     var consumed = 0L
+    var flow = Flow()
     var declared = -1L
     var offered = 0L
     var pending: ReadBuffer = ReadBuffer.EMPTY_BUFFER

@@ -3,8 +3,10 @@ package com.ditchoom.socket.io
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.managed
+import com.ditchoom.sansio.Credit
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Kept
+import com.ditchoom.sansio.LaneWake
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -164,5 +166,37 @@ class ReceiveChunkPoolTests {
         repeat(10) { assertEquals("exhausted", outcome()) }
         chunks.forEach { it.letGo() }
         assertTrue(memory.allocated.size <= pool.capacity)
+    }
+
+    @Test
+    fun aSliceKeptWithACreditAddsItsLengthOnReleaseAndWakesTheLaneOnce() {
+        val a = take()
+        val credit = Credit()
+        var wakes = 0
+        val wake = LaneWake { wakes++ }
+        val kept = a.keep(2, 5, credit, wake)
+        assertEquals(0, wakes, "nothing until the holder lets go")
+        kept.release()
+        assertEquals(1, wakes)
+        assertFailsWith<ReleasedTwice> { kept.release() }
+        assertEquals(1, wakes, "a second release is refused before it credits anything")
+        assertEquals(5L, credit.take())
+        a.letGo()
+    }
+
+    @Test
+    fun aReusedSliceCreditsItsNewFlowNeverTheOneBefore() {
+        val a = take()
+        val first = Credit()
+        val second = Credit()
+        val wake = LaneWake { }
+        val kept = a.keep(0, 4, first, wake)
+        kept.release()
+        val again = a.keep(4, 6, second, wake)
+        assertSame<Kept>(kept, again, "the released slice is the spare the next keep takes")
+        again.release()
+        assertEquals(4L, first.take())
+        assertEquals(6L, second.take())
+        a.letGo()
     }
 }
