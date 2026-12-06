@@ -6,6 +6,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.use
+import com.ditchoom.socket.NetworkMonitor
 import com.ditchoom.socket.networkId
 import com.ditchoom.socket.quic.LocalEndpointSupport
 import com.ditchoom.socket.quic.NativeSocketRefusal
@@ -95,6 +96,9 @@ internal suspend fun coreConnect(
     // The wait for the lane is the connect's too: a deadline that passes while the lane is busy ends the connect, and the
     // lane releases a setup that finishes after it. The lane never starts the connection, so such a connect sent nothing.
     val radioWait = RadioWait()
+    // Before the lane: the process's monitor is built off the caller's thread on first use, and a setup that waited for
+    // it on the lane would let the whole herd behind it pass, and rejoin the lane after all of them.
+    val monitor = resolveNetworkMonitor(sized.networkMonitor)
     val asked = TimeSource.Monotonic.markNow()
     val ready =
         when (
@@ -103,6 +107,7 @@ internal suspend fun coreConnect(
                     connectOnLane(
                         capture,
                         radioWait,
+                        monitor,
                         asked,
                         host,
                         peerHost,
@@ -148,6 +153,7 @@ internal suspend fun coreConnect(
 private suspend fun OnSetupLane.connectOnLane(
     capture: TraceCapture,
     radioWait: RadioWait,
+    monitor: NetworkMonitor,
     asked: TimeSource.Monotonic.ValueTimeMark,
     host: String,
     peerHost: String,
@@ -194,7 +200,6 @@ private suspend fun OnSetupLane.connectOnLane(
         val seated = ClientSetup.Seated(memory, running.loop)
         setup = seated
         val pin = firstPinOf(options.migration, radios, memory, radioWait)
-        val monitor = resolveNetworkMonitor(options.networkMonitor)
         val probe: suspend (UdpSocketChannelFactory) -> RouteSource = { to -> routes.routeFor(peerKey, to, asked, monitor, routeSource) }
         val ask = FirstSocketAsk(host, port, peer, peerKey, route, probe, deadline)
         val socket = openClientSocket(ride, ask, pin, running, memory, buffers, batching, access, factory)
