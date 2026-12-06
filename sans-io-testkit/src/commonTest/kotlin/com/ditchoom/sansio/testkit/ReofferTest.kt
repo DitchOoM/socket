@@ -98,8 +98,8 @@ internal class Gate : Machine {
         }
         if (phase != DECIDED) return Next.Idle
         phase = READING
-        // Nothing says "offer me what I left unread": the bytes wait for new ones.
-        return Next.Idle
+        // The wait ended with bytes left unread: offer them again now rather than with the next ones.
+        return Next.Reoffer
     }
 
     override fun onEnd(

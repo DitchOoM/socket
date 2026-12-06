@@ -299,4 +299,84 @@ class ContractSuiteCatchesFlawsTest {
             )
         assertBreaks(ContractRule.Spin) { h.feed("x") }
     }
+
+    /** Reads one frame per offer and answers `Want.More`: a second whole frame in the same delivery waits for new bytes. */
+    @Test
+    fun oneFramePerOfferIsAStall() {
+        val s =
+            suite { log ->
+                val inner = sample(log)
+                object : Machine by inner {
+                    override fun onBytes(
+                        input: Inlet,
+                        mark: Mark,
+                        now: Nanos,
+                    ): Want {
+                        val b = input.bytes
+                        val limit = b.limit()
+                        val at = b.position()
+                        if (limit - at < LengthPrefixed.HEADER_BYTES) return inner.onBytes(input, mark, now)
+                        val frameEnd = at + LengthPrefixed.HEADER_BYTES + (b.getShort(at).toInt() and 0xffff)
+                        if (frameEnd >= limit) return inner.onBytes(input, mark, now)
+                        b.setLimit(frameEnd)
+                        val want = inner.onBytes(input, Mark.None, now)
+                        b.setLimit(limit)
+                        return want.fold({ Want.More }, { Want.More }, { want }, { want })
+                    }
+                }
+            }
+        assertBreaks(ContractRule.Stalled) { s.nothingReadableWaitsForNewBytes() }
+    }
+
+    @Test
+    fun theSampleLeavesNothingReadableWaiting() {
+        suite { log -> sample(log) }.nothingReadableWaitsForNewBytes()
+        suite { log -> SpeaksFirst(sample(log)) }.nothingReadableWaitsForNewBytes()
+    }
+
+    /** Answers `Next.Reoffer` at every flush and reads nothing: the host would offer and flush forever. */
+    @Test
+    fun aReofferThatReadsNothingAskedAgainIsASpin() {
+        assertBreaks(ContractRule.Spin) { MachineHarness(Reoffers(reads = 0, from = 0, until = Int.MAX_VALUE)).room(1) }
+    }
+
+    /** Reads a byte per offer and answers `Next.Reoffer` until it has three: each re-offer is progress. */
+    @Test
+    fun aChainOfReoffersThatEachReadIsProgress() {
+        val m = Reoffers(reads = 1, from = 1, until = 3)
+        val h = MachineHarness(m)
+        h.feed("abcd")
+        assertEquals("abc", m.seen.toString())
+        h.feed("e")
+        assertEquals("abcd", m.seen.toString(), "after the chain, one byte per new delivery again")
+    }
+
+    /** Reads up to [reads] bytes per offer, answers `Want.More`, and `Next.Reoffer` while it has seen [from] until [until]. */
+    private class Reoffers(
+        private val reads: Int,
+        private val from: Int,
+        private val until: Int,
+    ) : Machine {
+        val seen = StringBuilder()
+
+        override fun onBytes(
+            input: Inlet,
+            mark: Mark,
+            now: Nanos,
+        ): Want {
+            val b = input.bytes
+            repeat(minOf(reads, b.remaining())) { seen.append(b.readByte().toInt().toChar()) }
+            return Want.More
+        }
+
+        override fun onFlush(
+            out: Outlet,
+            now: Nanos,
+        ): Next = if (seen.length in from until until) Next.Reoffer else Next.Idle
+
+        override fun onEnd(
+            end: End<*>,
+            now: Nanos,
+        ) {}
+    }
 }
