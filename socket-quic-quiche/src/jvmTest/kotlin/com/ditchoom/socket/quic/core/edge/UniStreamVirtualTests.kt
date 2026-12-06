@@ -7,6 +7,7 @@ import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.IncomingStreams
 import com.ditchoom.socket.quic.QuicCloseCircumstance
@@ -49,7 +50,7 @@ class UniStreamVirtualTests {
         uni: Long = 100,
         open: StreamOpenPolicy = StreamOpenPolicy.UntilClosed,
     ) = QuicOptions(
-        alpnProtocols = listOf("test"),
+        applicationProtocols = listOf(ApplicationProtocol("test")),
         verifyPeer = false,
         idleTimeout = IdleTimeout.After(30.seconds),
         enablePmtuDiscovery = false,

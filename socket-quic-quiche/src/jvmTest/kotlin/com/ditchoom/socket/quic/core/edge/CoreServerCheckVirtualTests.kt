@@ -5,6 +5,7 @@ import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicCloseException
@@ -46,7 +47,7 @@ import kotlin.time.Duration.Companion.seconds
 class CoreServerCheckVirtualTests {
     private fun options(verdict: ServerCertVerdict) =
         QuicOptions(
-            alpnProtocols = listOf("test"),
+            applicationProtocols = listOf(ApplicationProtocol("test")),
             verifyPeer = false,
             idleTimeout = IdleTimeout.After(30.seconds),
             enablePmtuDiscovery = false,
@@ -219,7 +220,7 @@ class CoreServerCheckVirtualTests {
     }
 
     /** Bytes that are not a ticket: quiche refuses them, so there is no 0-RTT. */
-    private fun unusableTicket(): QuicSessionTicket = QuicSessionTicket.restore(text("not a ticket"), "test")
+    private fun unusableTicket(): QuicSessionTicket = QuicSessionTicket.restore(text("not a ticket"), ApplicationProtocol("test"))
 
     /**
      * An early-data block that writes [REQUEST] on a stream of its own and finishes it, after [also]. A connection that

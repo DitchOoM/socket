@@ -3,6 +3,7 @@ package com.ditchoom.socket.quic.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.flow.writeFully
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.NettyQuicEchoServer
 import com.ditchoom.socket.quic.PathDelayRelay
@@ -265,7 +266,7 @@ class CoreNettyServerMoveTests {
         body: suspend kotlinx.coroutines.CoroutineScope.(NettyQuicEchoServer) -> Unit,
     ) = recordedBlocking {
         skipOnMissingNativeLib(CoreNettyServerMoveTests::class) {
-            NettyQuicEchoServer(certificate("cert.crt"), certificate("cert.key"), ALPN, idLimit).use { server -> body(server) }
+            NettyQuicEchoServer(certificate("cert.crt"), certificate("cert.key"), ALPN.name, idLimit).use { server -> body(server) }
         }
     }
 
@@ -281,7 +282,7 @@ class CoreNettyServerMoveTests {
         File(assertNotNull(this::class.java.classLoader.getResource("certs/$name"), "certs/$name is not on the test classpath").toURI())
 
     private companion object {
-        const val ALPN = "test"
+        val ALPN = ApplicationProtocol("test")
         const val NETTY_DEFAULT_ID_LIMIT = 2L
         const val CLIENT_ID_LIMIT = 4L
         const val ROOMY_ID_LIMIT = 8L
@@ -296,7 +297,7 @@ class CoreNettyServerMoveTests {
 
         val CLIENT_OPTIONS =
             QuicOptions(
-                alpnProtocols = listOf(ALPN),
+                applicationProtocols = listOf(ALPN),
                 verifyPeer = false,
                 idleTimeout = IdleTimeout.After(30.seconds),
                 activeConnectionIdLimit = CLIENT_ID_LIMIT,

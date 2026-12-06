@@ -12,6 +12,7 @@ import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.ServerSocket
 import com.ditchoom.socket.allocate
@@ -225,7 +226,7 @@ class MainActivity : Activity() {
         val TIMEOUT = 10.seconds
         val OPTIONS =
             QuicOptions(
-                alpnProtocols = listOf("bench"),
+                applicationProtocols = listOf(ApplicationProtocol("bench")),
                 verifyPeer = false,
                 idleTimeout = IdleTimeout.After(30.seconds),
                 migration = MigrationPolicy.Forbidden,

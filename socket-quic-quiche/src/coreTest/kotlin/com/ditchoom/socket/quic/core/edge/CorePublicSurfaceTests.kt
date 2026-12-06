@@ -3,6 +3,7 @@ package com.ditchoom.socket.quic.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.flow.ReadPolicy
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.Gone
 import com.ditchoom.socket.quic.IncomingStreams
 import com.ditchoom.socket.quic.QuicAbortCodes
@@ -62,7 +63,7 @@ class CorePublicSurfaceTests {
             val serverEnd = CompletableDeferred<QuicConnectionEnd>()
             withCoreServer(onConnection = { core -> serverEnd.complete(core.public().handleStreams(::echo)) }) { server ->
                 val client = connect(server.port)
-                assertEquals("test", client.handshake.negotiatedAlpn)
+                assertEquals(ApplicationProtocol("test"), client.handshake.applicationProtocol)
                 val reply =
                     client
                         .openStream { (send, receive) ->

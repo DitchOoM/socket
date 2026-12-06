@@ -3,6 +3,7 @@
 package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.ServerCertificateRejection
 import com.ditchoom.socket.quic.PeerCertificate
 import com.ditchoom.socket.quic.PlatformChainTrust
@@ -64,7 +65,7 @@ class CorePeerClosesAtOnceTests {
                     assertEquals<QuicConnectionEnd>(QuicConnectionEnd.ByASide.ByPeerApplication(QuicAppErrorCode(APP_CODE)), opened.end)
                     val accepted = assertFailsWith<QuicCloseException> { connection.acceptStream() }
                     assertEquals(opened.end, accepted.end)
-                    assertEquals("test", connection.negotiatedAlpn)
+                    assertEquals(ApplicationProtocol("test"), connection.applicationProtocol)
                     assertEquals(QuicResumptionOutcome.FullHandshake(QuicFullHandshakeReason.NoTicketOffered), connection.resumption)
                 }
             }
@@ -145,7 +146,11 @@ class CorePeerClosesAtOnceTests {
                 val streams = AtomicInt(0)
                 val refusing = ServerCertVerifier { ServerCertVerdict.Rejected("not ours") }
                 // Bytes that are not a ticket: quiche refuses them, so the block runs after the handshake, not as 0-RTT.
-                val unusable = QuicSessionTicket.restore(BufferFactory.network().allocate(8).also { it.resetForRead() }, "test")
+                val unusable =
+                    QuicSessionTicket.restore(
+                        BufferFactory.network().allocate(8).also { it.resetForRead() },
+                        ApplicationProtocol("test"),
+                    )
                 val options =
                     coreTestOptions.copy(
                         serverCertVerifiers = listOf(refusing),

@@ -6,6 +6,7 @@ import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.data.readBuffer
 import com.ditchoom.data.writeString
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.SSLSocketException
 import com.ditchoom.socket.SocketClosedException
@@ -209,8 +210,12 @@ abstract class NetworkHarnessTestSuite {
                         connectQuic(
                             ep.host,
                             ep.port,
-                            // ALPN must match QuicEchoTestServer.alpnProtocols ("test").
-                            QuicOptions(alpnProtocols = listOf("test"), verifyPeer = false, idleTimeout = IdleTimeout.After(10.seconds)),
+                            // ALPN must match QuicEchoTestServer.applicationProtocols ("test").
+                            QuicOptions(
+                                applicationProtocols = listOf(ApplicationProtocol("test")),
+                                verifyPeer = false,
+                                idleTimeout = IdleTimeout.After(10.seconds),
+                            ),
                             timeout = 10.seconds.scaled,
                         ) { connection ->
                             connection

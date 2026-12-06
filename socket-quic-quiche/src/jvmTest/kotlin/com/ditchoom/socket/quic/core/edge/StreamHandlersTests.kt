@@ -5,6 +5,7 @@ import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.flow.writeFully
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.QuicByteStream
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.ScopedReadResult
@@ -234,7 +235,7 @@ class StreamHandlersTests {
                             connectCore(
                                 server.port,
                                 loops = loops,
-                                options = coreTestOptions.copy(alpnProtocols = listOf("other")),
+                                options = coreTestOptions.copy(applicationProtocols = listOf(ApplicationProtocol("other"))),
                             )
                         }
                     assertTrue(refused.isFailure, "a client offering no protocol the server speaks does not connect")

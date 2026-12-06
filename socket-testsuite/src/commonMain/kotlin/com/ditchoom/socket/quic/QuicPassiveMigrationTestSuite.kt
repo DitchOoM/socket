@@ -1,6 +1,7 @@
 package com.ditchoom.socket.quic
 
 import com.ditchoom.buffer.flow.ReadPolicy
+import com.ditchoom.socket.ApplicationProtocol
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -34,7 +35,7 @@ abstract class QuicPassiveMigrationTestSuite {
 
     private val testQuicOptions =
         QuicOptions(
-            alpnProtocols = listOf("test"),
+            applicationProtocols = listOf(ApplicationProtocol("test")),
             verifyPeer = false,
             idleTimeout = IdleTimeout.After(10.seconds),
         ).withTraceRing("passive-migration")

@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic
 
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.IpFamily
 import com.ditchoom.socket.ResolvedAddress
 import com.ditchoom.socket.testkit.flight.recordedTest
@@ -9,7 +10,7 @@ import kotlin.test.assertIs
 
 /** JS has no QUIC: every entry point is refused with [QuicRefusal.Platform.NoQuic], typed, before anything opens. */
 class JsQuicRefusalTests {
-    private val options = QuicOptions(alpnProtocols = listOf("test"))
+    private val options = QuicOptions(applicationProtocols = listOf(ApplicationProtocol("test")))
     private val tls = QuicTlsConfig(certChainPath = "unused", privKeyPath = "unused")
     private val local = QuicPeer.Candidates(listOf(QuicEndpoint(ResolvedAddress("127.0.0.1", IpFamily.V4), 4433)), "localhost")
 

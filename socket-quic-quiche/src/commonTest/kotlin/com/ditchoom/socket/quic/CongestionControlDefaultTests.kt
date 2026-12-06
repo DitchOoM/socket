@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic
 
+import com.ditchoom.socket.ApplicationProtocol
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -7,12 +8,15 @@ import kotlin.test.assertEquals
 class CongestionControlDefaultTests {
     @Test
     fun aConnectionThatChoosesNoCongestionControlRunsBbr2() {
-        assertEquals(CongestionControl.Bbr2.quicheValue, algorithmHandedToQuiche(QuicOptions(alpnProtocols = listOf("test"))))
+        assertEquals(
+            CongestionControl.Bbr2.quicheValue,
+            algorithmHandedToQuiche(QuicOptions(applicationProtocols = listOf(ApplicationProtocol("test")))),
+        )
     }
 
     @Test
     fun aCallerChosenCongestionControlIsHandedThrough() {
-        val options = QuicOptions(alpnProtocols = listOf("test"), congestionControl = CongestionControl.Cubic())
+        val options = QuicOptions(applicationProtocols = listOf(ApplicationProtocol("test")), congestionControl = CongestionControl.Cubic())
         assertEquals(CongestionControl.Cubic().quicheValue, algorithmHandedToQuiche(options))
     }
 

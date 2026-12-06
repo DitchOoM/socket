@@ -2,6 +2,7 @@ package com.ditchoom.socket.quic
 
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.testkit.fault.FaultSchedule
 import com.ditchoom.socket.testkit.flight.recordedBlocking
@@ -63,7 +64,7 @@ class QuicImpairedHarnessTests {
      */
     private val quicOptions =
         QuicOptions(
-            alpnProtocols = listOf("test"),
+            applicationProtocols = listOf(ApplicationProtocol("test")),
             verifyPeer = false,
             idleTimeout = IdleTimeout.After(30.seconds),
         )

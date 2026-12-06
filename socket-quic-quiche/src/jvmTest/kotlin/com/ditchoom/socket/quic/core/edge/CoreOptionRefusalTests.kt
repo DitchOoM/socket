@@ -224,7 +224,7 @@ class CoreOptionRefusalTests {
         val decided = setOf("migration", "streamOpenPolicy", "standbyLink", "trace", "maxUdpPayloadSize")
         val honoured =
             setOf(
-                "alpnProtocols",
+                "applicationProtocols",
                 "flowControl",
                 "congestionControl",
                 "pacing",

@@ -1,6 +1,7 @@
 package com.ditchoom.socket.quic
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.udp.UdpSocket
 import kotlinx.coroutines.Dispatchers
@@ -24,7 +25,7 @@ import kotlin.time.Duration.Companion.seconds
 class AndroidQuicLoopbackTests {
     private val testQuicOptions =
         QuicOptions(
-            alpnProtocols = listOf("test"),
+            applicationProtocols = listOf(ApplicationProtocol("test")),
             verifyPeer = false,
             idleTimeout = IdleTimeout.After(10.seconds),
         )

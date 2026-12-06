@@ -2,6 +2,7 @@ package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.IpFamily
 import com.ditchoom.socket.ResolvedAddress
 import com.ditchoom.socket.TransportConfig
@@ -69,7 +70,7 @@ class CoreApplicationCodeTests {
 
     private fun tracing(probe: Probe) =
         QuicOptions(
-            alpnProtocols = listOf("app-code"),
+            applicationProtocols = listOf(ApplicationProtocol("app-code")),
             verifyPeer = false,
             idleTimeout = IdleTimeout.After(10.seconds),
             trace =

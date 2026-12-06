@@ -4,6 +4,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.FlowControl
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.IncomingStreams
@@ -82,7 +83,7 @@ internal class AndroidQuicLoopback : AutoCloseable {
     companion object {
         val OPTIONS =
             QuicOptions(
-                alpnProtocols = listOf("bench"),
+                applicationProtocols = listOf(ApplicationProtocol("bench")),
                 verifyPeer = false,
                 idleTimeout = IdleTimeout.After(10.minutes),
                 migration = MigrationPolicy.Forbidden,

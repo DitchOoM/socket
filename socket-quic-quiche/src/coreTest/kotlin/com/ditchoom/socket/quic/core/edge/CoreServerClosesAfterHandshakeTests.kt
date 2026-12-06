@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic.core.edge
 
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.IpFamily
 import com.ditchoom.socket.ResolvedAddress
 import com.ditchoom.socket.TransportConfig
@@ -54,7 +55,7 @@ class CoreServerClosesAfterHandshakeTests {
                     )
                     assertIs<QuicConnectionLife.Ended>(client.life())
                     assertEquals(QuicResumptionOutcome.FullHandshake(QuicFullHandshakeReason.NoTicketOffered), client.handshake.resumption)
-                    assertEquals("test", client.handshake.negotiatedAlpn)
+                    assertEquals(ApplicationProtocol("test"), client.handshake.applicationProtocol)
                     assertEquals(served.hash, assertIs<QuicPeerLeaf.Presented>(client.handshake.peerLeaf).sha256)
                 }
             }
@@ -124,6 +125,11 @@ class CoreServerClosesAfterHandshakeTests {
     private companion object {
         const val LOOPBACK = "127.0.0.1"
         val WAIT = 10.seconds
-        val options = QuicOptions(alpnProtocols = listOf("test"), verifyPeer = false, idleTimeout = IdleTimeout.After(10.seconds))
+        val options =
+            QuicOptions(
+                applicationProtocols = listOf(ApplicationProtocol("test")),
+                verifyPeer = false,
+                idleTimeout = IdleTimeout.After(10.seconds),
+            )
     }
 }

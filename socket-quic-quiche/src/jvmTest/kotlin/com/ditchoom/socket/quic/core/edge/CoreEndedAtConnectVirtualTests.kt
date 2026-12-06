@@ -3,6 +3,7 @@ package com.ditchoom.socket.quic.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.flow.writeFully
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicCloseException
@@ -42,7 +43,7 @@ import kotlin.time.Duration.Companion.seconds
 class CoreEndedAtConnectVirtualTests {
     private fun options(verifier: ServerCertVerifier) =
         QuicOptions(
-            alpnProtocols = listOf("test"),
+            applicationProtocols = listOf(ApplicationProtocol("test")),
             verifyPeer = false,
             idleTimeout = IdleTimeout.After(30.seconds),
             enablePmtuDiscovery = false,
@@ -57,7 +58,7 @@ class CoreEndedAtConnectVirtualTests {
         val connect: String,
         val open: QuicConnectionEnd,
         val accept: QuicConnectionEnd,
-        val alpn: String,
+        val alpn: ApplicationProtocol,
         val resumption: QuicResumptionOutcome,
         val verifierCalls: Int,
         val leafBytes: Int,
@@ -72,7 +73,7 @@ class CoreEndedAtConnectVirtualTests {
         assertEquals(connectFirst, closeFirst, "the order of the close and the connect's return changes nothing the caller sees")
         assertEquals(RETURNED, closeFirst.connect)
         assertEquals<QuicConnectionEnd>(QuicConnectionEnd.ByASide.ByPeerApplication(QuicAppErrorCode(APP_CODE)), closeFirst.open)
-        assertEquals("test", closeFirst.alpn)
+        assertEquals(ApplicationProtocol("test"), closeFirst.alpn)
         assertEquals(1, closeFirst.verifierCalls, "the server was checked once, before the connect returned")
         assertTrue(closeFirst.leafBytes > 0, "the verifier read the server's leaf, copied when the handshake completed")
         assertEquals<QuicStatsRead>(QuicStatsRead.Ended, closeFirst.stats, "statistics asked after the end report the end")
@@ -89,7 +90,7 @@ class CoreEndedAtConnectVirtualTests {
             assertEquals<CloseOutcome>(CloseOutcome.NotAsked, ended.outcome, "the caller never asked for a close")
             val reason = assertFailsWith<QuicCloseException> { client.openStream() }.end
             assertTrue(reason.byPeer(), "the server's close, reported by the first operation: $reason")
-            assertEquals("test", client.negotiatedAlpn)
+            assertEquals(ApplicationProtocol("test"), client.applicationProtocol)
         }
 
     @Test
@@ -242,7 +243,7 @@ class CoreEndedAtConnectVirtualTests {
                     connect = connect.outcome,
                     open = assertFailsWith<QuicCloseException> { client.openStream() }.end,
                     accept = assertFailsWith<QuicCloseException> { client.acceptStream() }.end,
-                    alpn = client.negotiatedAlpn,
+                    alpn = client.applicationProtocol,
                     resumption = client.resumption,
                     verifierCalls = verifier.calls,
                     leafBytes = verifier.leafBytes,

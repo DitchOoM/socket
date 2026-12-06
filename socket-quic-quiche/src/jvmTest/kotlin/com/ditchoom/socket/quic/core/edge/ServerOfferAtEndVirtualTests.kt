@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic.core.edge
 
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicOptions
@@ -22,7 +23,7 @@ import kotlin.time.Duration.Companion.seconds
 class ServerOfferAtEndVirtualTests {
     private val options =
         QuicOptions(
-            alpnProtocols = listOf("test"),
+            applicationProtocols = listOf(ApplicationProtocol("test")),
             verifyPeer = false,
             idleTimeout = IdleTimeout.After(30.seconds),
             enablePmtuDiscovery = false,
@@ -56,7 +57,7 @@ class ServerOfferAtEndVirtualTests {
             val ended = assertIs<EdgeEnd.Ended>(server.end(), "the client's close had landed before the accept")
             assertIs<ConnEnd.ByPeerApplication>(ended.end)
             assertIs<HandshakeFate.Completed>(ended.handshake)
-            assertEquals("test", server.negotiatedAlpn)
+            assertEquals(ApplicationProtocol("test"), server.applicationProtocol)
         }
     }
 

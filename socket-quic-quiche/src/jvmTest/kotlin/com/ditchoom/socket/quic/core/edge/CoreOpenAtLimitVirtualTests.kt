@@ -5,6 +5,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.IncomingStreams
 import com.ditchoom.socket.quic.QuicAppErrorCode
@@ -42,7 +43,7 @@ class CoreOpenAtLimitVirtualTests {
         policy: StreamOpenPolicy = StreamOpenPolicy.UntilClosed,
         uni: Long = LIMIT,
     ) = QuicOptions(
-        alpnProtocols = listOf("test"),
+        applicationProtocols = listOf(ApplicationProtocol("test")),
         verifyPeer = false,
         idleTimeout = IdleTimeout.After(30.seconds),
         enablePmtuDiscovery = false,

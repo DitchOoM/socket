@@ -3,6 +3,7 @@
 package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.flow.ExperimentalDatagramApi
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.ConnectPacing
 import com.ditchoom.socket.HostResolver
 import com.ditchoom.socket.IpFamily
@@ -100,7 +101,11 @@ class CoreCandidateRaceTests {
                 assertEquals(QuicEndpoint(v4(LOOPBACK), listener.port), race.winner, "lost: ${race.lost}")
                 assertEquals(listOf(QuicEndpoint(v4(BLACKHOLE), listener.port)), race.lost.map { it.endpoint })
                 assertTrue(elapsed < 15.seconds, "a candidate that never answers costs one attempt delay, not the 30s budget: $elapsed")
-                assertEquals("test", connected.value.handshake.negotiatedAlpn, "the winner is an established connection")
+                assertEquals(
+                    ApplicationProtocol("test"),
+                    connected.value.handshake.applicationProtocol,
+                    "the winner is an established connection",
+                )
                 connected.value.close(QuicCloseChoice.Immediate())
             }
         }
@@ -172,7 +177,11 @@ class CoreCandidateRaceTests {
                         "the loser was closed or abandoned, never left as a second connection nobody owns: $loss",
                     )
                     assertTrue(race.winner != loss.endpoint, "the winner cannot also be the loser")
-                    assertEquals("test", connected.value.handshake.negotiatedAlpn, "the surviving connection is usable")
+                    assertEquals(
+                        ApplicationProtocol("test"),
+                        connected.value.handshake.applicationProtocol,
+                        "the surviving connection is usable",
+                    )
                     connected.value.close(QuicCloseChoice.Immediate())
                     jobs.forEach { it.cancel() }
                 }
@@ -256,7 +265,7 @@ class CoreCandidateRaceTests {
 
         val options =
             QuicOptions(
-                alpnProtocols = listOf("test"),
+                applicationProtocols = listOf(ApplicationProtocol("test")),
                 verifyPeer = false,
                 idleTimeout = IdleTimeout.After(10.seconds),
                 migration = MigrationPolicy.Manual,

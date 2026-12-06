@@ -13,6 +13,7 @@ import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.http3.codec.Http3ErrorCode
 import com.ditchoom.socket.quic.DatagramReceive
@@ -462,7 +463,7 @@ internal class FakeQuicConnection(
     override val identity: QuicConnectionIdentity = QuicConnectionIdentity(QuicSessionId("fake"), QuicWireConnectionId.Known("fake"))
     override val handshake: QuicHandshakeFacts =
         QuicHandshakeFacts(
-            HTTP3_ALPN,
+            ApplicationProtocol.H3,
             QuicResumptionOutcome.FullHandshake(QuicFullHandshakeReason.NoTicketOffered),
             QuicPeerLeaf.NotPresented,
         )

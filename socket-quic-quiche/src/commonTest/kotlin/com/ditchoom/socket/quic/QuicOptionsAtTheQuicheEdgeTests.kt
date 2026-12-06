@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic
 
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.core.conn.DatagramRule
 import com.ditchoom.socket.quic.core.conn.KeepAliveRule
 import com.ditchoom.socket.quic.core.edge.PROBE_CAP_UNBOUNDED_IDLE
@@ -15,7 +16,7 @@ import kotlin.time.Duration.Companion.seconds
 
 /** Each case of the sealed [QuicOptions] choices, as the quiche config and the core's rules receive it. */
 class QuicOptionsAtTheQuicheEdgeTests {
-    private val base = QuicOptions(alpnProtocols = listOf("test"))
+    private val base = QuicOptions(applicationProtocols = listOf(ApplicationProtocol("test")))
 
     @Test
     fun aBoundedIdleTimeoutIsHandedToQuicheInMilliseconds() {

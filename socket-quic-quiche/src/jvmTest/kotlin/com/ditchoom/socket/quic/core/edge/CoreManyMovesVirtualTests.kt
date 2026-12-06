@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic.core.edge
 
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.QuicOptions
@@ -60,7 +61,7 @@ class CoreManyMovesVirtualTests {
         val ANY = PathKey(family = 4, port = 0, hi = 0L, lo = 0L)
         val OPTIONS =
             QuicOptions(
-                alpnProtocols = listOf("test"),
+                applicationProtocols = listOf(ApplicationProtocol("test")),
                 verifyPeer = false,
                 idleTimeout = IdleTimeout.After(30.seconds),
                 enablePmtuDiscovery = false,

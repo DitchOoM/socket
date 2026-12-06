@@ -2,6 +2,7 @@
 
 package com.ditchoom.socket.quic
 
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.core.testing.platformTlsConfig
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -64,6 +65,11 @@ class AppleDualStackWildcardBindTests {
         }
 
     private companion object {
-        val OPTIONS = QuicOptions(alpnProtocols = listOf("test"), verifyPeer = false, idleTimeout = IdleTimeout.After(10.seconds))
+        val OPTIONS =
+            QuicOptions(
+                applicationProtocols = listOf(ApplicationProtocol("test")),
+                verifyPeer = false,
+                idleTimeout = IdleTimeout.After(10.seconds),
+            )
     }
 }

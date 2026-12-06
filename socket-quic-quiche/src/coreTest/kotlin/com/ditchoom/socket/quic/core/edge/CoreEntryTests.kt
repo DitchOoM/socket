@@ -3,6 +3,7 @@ package com.ditchoom.socket.quic.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.CertificateHashPinningFailure
 import com.ditchoom.socket.IpFamily
 import com.ditchoom.socket.ResolvedAddress
@@ -76,7 +77,7 @@ class CoreEntryTests {
                 val connected = assertIs<QuicConnect.Connected<QuicConnection>>(connect(listener.port, clientOptions))
                 assertEquals(QuicCandidateRace.Unopposed(local(listener.port)), connected.race)
                 val client = connected.value
-                assertEquals("test", client.handshake.negotiatedAlpn)
+                assertEquals(ApplicationProtocol("test"), client.handshake.applicationProtocol)
                 val reply =
                     client
                         .openStream { (send, receive) ->
@@ -114,7 +115,7 @@ class CoreEntryTests {
                 val client = connect(listener.port, clientOptions).getOrElse { throw AssertionError("refused: $it") }
                 val accepted = assertIs<QuicAccept.Accepted>(withTimeout(WAIT) { listener.accept() })
                 val server = accepted.connection
-                assertEquals("test", server.handshake.negotiatedAlpn)
+                assertEquals(ApplicationProtocol("test"), server.handshake.applicationProtocol)
                 assertIs<QuicPeerLeaf.NotPresented>(server.handshake.peerLeaf, "a client presents no certificate")
                 val got = CompletableDeferred<ByteArray>()
                 launch { server.handleStreams { incoming -> got.complete(collect(receiveOf(incoming))) } }
@@ -351,7 +352,7 @@ class CoreEntryTests {
     @Test
     fun aHandshakeThePeerRefusesIsAFailedValueWithTheEnd() =
         recordedBlocking {
-            serving(serverOptions.copy(alpnProtocols = listOf("other"))) { listener ->
+            serving(serverOptions.copy(applicationProtocols = listOf(ApplicationProtocol("other")))) { listener ->
                 val failed = assertIs<QuicConnect.Failed>(connect(listener.port, clientOptions))
                 val end = assertIs<QuicConnectionEnd.ByASide.ByPeerTransport>(failed.end, "the server refused the protocol: ${failed.end}")
                 assertEquals<QuicError>(QuicError.CryptoError(ALERT_NO_APPLICATION_PROTOCOL), end.error)
@@ -473,7 +474,12 @@ class CoreEntryTests {
         const val ALERT_NO_APPLICATION_PROTOCOL = 120
         const val ALERT_BAD_CERTIFICATE = 42
         val WAIT = 10.seconds
-        val clientOptions = QuicOptions(alpnProtocols = listOf("test"), verifyPeer = false, idleTimeout = IdleTimeout.After(10.seconds))
+        val clientOptions =
+            QuicOptions(
+                applicationProtocols = listOf(ApplicationProtocol("test")),
+                verifyPeer = false,
+                idleTimeout = IdleTimeout.After(10.seconds),
+            )
         val serverOptions = clientOptions
     }
 }

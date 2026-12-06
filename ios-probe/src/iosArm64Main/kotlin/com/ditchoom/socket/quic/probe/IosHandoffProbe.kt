@@ -2,6 +2,7 @@
 
 package com.ditchoom.socket.quic.probe
 
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.Gone
 import com.ditchoom.socket.quic.NotNow
 import com.ditchoom.socket.quic.NeverThis
@@ -453,7 +454,7 @@ object IosHandoffProbe {
         val emit = probe.emit
         val options =
             QuicOptions(
-                alpnProtocols = listOf("test"),
+                applicationProtocols = listOf(ApplicationProtocol("test")),
                 verifyPeer = false,
                 trace =
                     Tracing.Captured(
@@ -507,7 +508,7 @@ object IosHandoffProbe {
                         connectQuic(target.host, target.port, options, TransportConfig(), IDLE_TIMEOUT) { connection ->
                             emit(
                                 "CONNECTED session=${connection.identity.session} wire=${connection.identity.wire} " +
-                                    "alpn=${connection.handshake.negotiatedAlpn}",
+                                    "alpn=${connection.handshake.applicationProtocol}",
                             )
                             // What is still owed when it ends is what failed on it, and how long it went
                             // without an answered echo is its own verdict.

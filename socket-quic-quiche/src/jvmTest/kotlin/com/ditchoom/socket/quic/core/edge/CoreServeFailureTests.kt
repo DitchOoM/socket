@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.NetShim
 import com.ditchoom.socket.quic.QuicOptions
@@ -166,7 +167,12 @@ class CoreServeFailureTests {
             assertEquals(emptyList(), notOnce, "server buffers not freed exactly once")
         }
 
-        private fun options() = QuicOptions(alpnProtocols = listOf("test"), verifyPeer = false, idleTimeout = IdleTimeout.After(30.seconds))
+        private fun options() =
+            QuicOptions(
+                applicationProtocols = listOf(ApplicationProtocol("test")),
+                verifyPeer = false,
+                idleTimeout = IdleTimeout.After(30.seconds),
+            )
     }
 
     private class InjectedFailure : RuntimeException("injected")

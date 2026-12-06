@@ -5,6 +5,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.flow.writeFully
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.IncomingStreams
 import com.ditchoom.socket.quic.QuicByteStream
@@ -55,7 +56,11 @@ internal val CORE_TEST_IDLE = 10.seconds
 
 /** The options every core test connects with. */
 internal val coreTestOptions =
-    QuicOptions(alpnProtocols = listOf("test"), verifyPeer = false, idleTimeout = IdleTimeout.After(CORE_TEST_IDLE))
+    QuicOptions(
+        applicationProtocols = listOf(ApplicationProtocol("test")),
+        verifyPeer = false,
+        idleTimeout = IdleTimeout.After(CORE_TEST_IDLE),
+    )
 
 /** [coreTestOptions] for a client whose server opens streams to it: a client refuses them by default. */
 internal val acceptingClientOptions = coreTestOptions.copy(incomingStreams = IncomingStreams.Accept())

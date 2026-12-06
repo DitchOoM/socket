@@ -2,6 +2,7 @@ package com.ditchoom.socket.quic.core.conn
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.QuicEarlyDataChange
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -14,8 +15,8 @@ class ReplayRuleTests {
 
     private fun facts(
         granted: TicketParams = remembered,
-        negotiated: String = "h3",
-    ) = EarlyFacts("h3", remembered, negotiated, granted, use)
+        negotiated: ApplicationProtocol = ApplicationProtocol.H3,
+    ) = EarlyFacts(ApplicationProtocol.H3, remembered, negotiated, granted, use)
 
     private fun only(condition: ReplayCondition) = listOf(condition)
 
@@ -33,8 +34,8 @@ class ReplayRuleTests {
 
     @Test
     fun anotherProtocolIsRefused() {
-        val refused = assertIs<ReplayVerdict.Refuse>(judge(only(ReplayCondition.Protocol), facts(negotiated = "h4")))
-        assertEquals(QuicEarlyDataChange.ApplicationProtocol("h3", "h4"), refused.change)
+        val refused = assertIs<ReplayVerdict.Refuse>(judge(only(ReplayCondition.Protocol), facts(negotiated = ApplicationProtocol("h4"))))
+        assertEquals(QuicEarlyDataChange.ApplicationProtocol(ApplicationProtocol.H3, ApplicationProtocol("h4")), refused.change)
     }
 
     @Test

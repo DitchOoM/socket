@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic.core.edge
 
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.HandshakePacing
 import com.ditchoom.socket.quic.HandshakePolicy
 import com.ditchoom.socket.quic.IdleTimeout
@@ -27,7 +28,7 @@ import kotlin.time.Duration.Companion.seconds
 /** Options and the network monitor's link become the handshake rule a connection is built with. */
 class RulesTests {
     private val ms = 1_000_000L
-    private val defaults = QuicOptions(alpnProtocols = listOf("test"))
+    private val defaults = QuicOptions(applicationProtocols = listOf(ApplicationProtocol("test")))
 
     private fun adaptive(rule: HandshakeRule) = assertIs<PtoRule.Adaptive>(rule.pto)
 

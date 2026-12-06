@@ -2,6 +2,7 @@ package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.CertificateHashPinningFailure
 import com.ditchoom.socket.quic.CertificateHash
 import com.ditchoom.socket.quic.CheckClose
@@ -30,7 +31,8 @@ import kotlin.time.TimeSource
  * chain's length, and each way the leaf cannot be read is refused as the pin's own reason.
  */
 class PinReadsTheLeafTests {
-    private val pinned = QuicOptions(alpnProtocols = listOf("test"), serverCertificateHashes = listOf(zeroHash()))
+    private val pinned =
+        QuicOptions(applicationProtocols = listOf(ApplicationProtocol("test")), serverCertificateHashes = listOf(zeroHash()))
 
     @Test
     fun aMatchingPinPassesAChainTooLongThatNoCheckReads() {
