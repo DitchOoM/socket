@@ -476,6 +476,7 @@ public abstract interface class com/ditchoom/sansio/NotNow : com/ditchoom/sansio
 public abstract class com/ditchoom/sansio/Op {
 	public fun <init> ()V
 	public abstract fun ended (Lcom/ditchoom/sansio/End;)V
+	public fun reached-xN6yaKs (J)V
 	public abstract fun run-H1eA7l0 (J)V
 	public abstract fun settled-xN6yaKs (J)V
 }
@@ -703,13 +704,16 @@ public final class com/ditchoom/sansio/Session {
 	public final fun getDriven ()Lcom/ditchoom/sansio/Driven;
 	public final fun getLaneWake ()Lcom/ditchoom/sansio/LaneWake;
 	public final fun getLimits ()Lcom/ditchoom/sansio/Limits;
+	public final fun getSlots ()I
 	public final fun isFull (J)Z
 	public final fun layer (I)Ljava/lang/Object;
 	public final fun layerCount ()I
+	public final fun reach-ZMrGEQM (JJ)I
 	public final fun reserve (Lcom/ditchoom/sansio/Op;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
 	public final fun reservePlace (Lcom/ditchoom/sansio/Op;)J
 	public final fun runOn (Lcom/ditchoom/sansio/Transport;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun settle-ZMrGEQM (JJ)I
+	public final fun slot-KmzA5Kg (J)I
 	public final fun submit-eaLv0VM (J)I
 }
 
