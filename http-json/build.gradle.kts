@@ -18,6 +18,7 @@ plugins {
     alias(libs.plugins.android.library)
     alias(libs.plugins.ktlint)
     alias(libs.plugins.maven.publish)
+    alias(libs.plugins.ksp)
     signing
 }
 
@@ -99,7 +100,16 @@ kotlin {
             implementation(libs.kotlinx.coroutines.test)
             implementation(project(":sans-io-testkit"))
         }
+        // The generated client end to end: KSP runs :http-ksp over the test APIs; a real TCP socket reaches a JDK
+        // HTTP/1.1 server. JVM only: the generator's output is plain common Kotlin, compiled here for one target.
+        jvmTest.dependencies {
+            implementation(project(":"))
+        }
     }
+}
+
+dependencies {
+    add("kspJvmTest", project(":http-ksp"))
 }
 
 android {
@@ -192,9 +202,9 @@ mavenPublishing {
     }
 }
 
-// The allocation gates again with C2 off: a 0 B pass only C2's escape analysis earns shows here as bytes. Part of `check`.
+// The allocation gate again with C2 off: bytes that only C2's escape analysis removes show here. Part of `check`.
 val jvmAllocationC1Test by tasks.registering(Test::class) {
-    description = "Runs the call path's allocation gates with -XX:TieredStopAtLevel=1 (no C2)"
+    description = "Runs the generated GET's allocation gate with -XX:TieredStopAtLevel=1 (no C2)"
     group = "verification"
     dependsOn("compileTestKotlinJvm")
     jvmArgs("-XX:TieredStopAtLevel=1")

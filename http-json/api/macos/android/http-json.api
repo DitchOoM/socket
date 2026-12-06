@@ -1,0 +1,7 @@
+public final class com/ditchoom/http/json/JsonBody {
+	public static final field CONTENT_TYPE Ljava/lang/String;
+	public static final field INSTANCE Lcom/ditchoom/http/json/JsonBody;
+	public final fun decoder (Lkotlinx/serialization/json/Json;Lkotlinx/serialization/DeserializationStrategy;)Lcom/ditchoom/http/client/BodyDecoder;
+	public final fun encoder (Lkotlinx/serialization/json/Json;Lkotlinx/serialization/SerializationStrategy;)Lcom/ditchoom/http/client/BodyEncoder;
+}
+
