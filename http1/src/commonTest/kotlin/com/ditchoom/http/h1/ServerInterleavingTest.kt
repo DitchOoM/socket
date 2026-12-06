@@ -2,6 +2,13 @@ package com.ditchoom.http.h1
 
 import com.ditchoom.http.Status
 import com.ditchoom.sansio.End
+import com.ditchoom.sansio.Inlet
+import com.ditchoom.sansio.Machine
+import com.ditchoom.sansio.Mark
+import com.ditchoom.sansio.Nanos
+import com.ditchoom.sansio.Next
+import com.ditchoom.sansio.Outlet
+import com.ditchoom.sansio.Want
 import com.ditchoom.sansio.testkit.EventLog
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -135,14 +142,36 @@ class ServerInterleavingTest {
 
     @Test
     fun bytesAndThePeersFinishBeforeTheSwitchReachTheMachineAboveInOrder() {
-        val log = EventLog()
+        // Each offer as it reached the machine above: its bytes, then its mark (which ends them).
+        val offers = mutableListOf<String>()
+        val above =
+            object : Machine {
+                override fun onBytes(
+                    input: Inlet,
+                    mark: Mark,
+                    now: Nanos,
+                ): Want {
+                    val b = input.bytes
+                    offers += buildString { while (b.hasRemaining()) append(b.readByte().toInt().toChar()) } + "|$mark"
+                    return Want.More
+                }
+
+                override fun onFlush(
+                    out: Outlet,
+                    now: Nanos,
+                ): Next = Next.Idle
+
+                override fun onEnd(
+                    end: End<*>,
+                    now: Nanos,
+                ) = Unit
+            }
         val rig = ServerRig()
         rig.h.feed("GET / HTTP/1.1\r\nHost: h\r\nUpgrade: websocket\r\n\r\nlast")
         rig.h.finish()
-        rig.server.switchTo(rig.requests.exchanges[0], responseHead(Status.SwitchingProtocols), RecordingMachine(log))
+        rig.server.switchTo(rig.requests.exchanges[0], responseHead(Status.SwitchingProtocols), above)
         rig.h.flush()
-        val t = log.transcript()
-        assertTrue(t.indexOf("6c617374") in 0 until t.indexOf("above Mark.Finished"), "bytes, then the finish: $t")
+        assertEquals(listOf("last|Mark.Finished"), offers, "bytes, then the finish")
     }
 
     @Test

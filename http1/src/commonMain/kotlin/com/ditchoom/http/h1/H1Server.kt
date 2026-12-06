@@ -92,6 +92,9 @@ public class H1Server(
     private var expectedTotal = 0L
     private var stopAfterContent = NO
     private var awaitFinished = NO
+
+    // YES when bytes were left unread while a switch was undecided: the flush that decides it answers Next.Reoffer.
+    private var heldUnread = NO
     private var inRequestCall = NO
 
     // ── the response being written: exchange [first] ─────────────────────────────────────────────────────────────
@@ -282,7 +285,11 @@ public class H1Server(
         mark: Mark,
         now: Nanos,
     ): Want {
-        if (conn == C_SWITCHED) return above.onBytes(input, mark, now)
+        // The peer's finish was read while the switch was undecided, ahead of bytes left unread: it follows them now.
+        val undecided = conn == C_OPEN && readPhase == R_AWAIT
+        val at = if (awaitFinished == YES && mark == Mark.None && !undecided) Mark.Finished else mark
+        if (at != mark) awaitFinished = NO
+        if (conn == C_SWITCHED) return above.onBytes(input, at, now)
         if (conn == C_FAILED) return Want.stop(ABORT)
         nowRaw = now.raw
         val b = input.bytes
@@ -330,7 +337,8 @@ public class H1Server(
                 else -> return Want.stop(ABORT)
             }
         }
-        if (mark == Mark.Finished) return peerFinished(b)
+        heldUnread = if (readPhase == R_AWAIT && b.hasRemaining()) YES else NO
+        if (at == Mark.Finished) return peerFinished(b)
         return Want.More
     }
 
@@ -348,6 +356,11 @@ public class H1Server(
         expire()
         val owed = writeOwed(out, now)
         if (conn != C_OPEN || owed != Next.Idle) return owed
+        if (heldUnread == YES && readPhase != R_AWAIT) {
+            // A declined switch: what was pipelined behind it is read now, not when another byte arrives.
+            heldUnread = NO
+            if (readPhase == R_HEAD) return Next.Reoffer
+        }
         return wake()
     }
 
@@ -699,7 +712,9 @@ public class H1Server(
             finishConnection(out)
             return STOPPED
         }
-        if (readPhase == R_AWAIT && first == next) readPhase = if (awaitFinished == YES || stopAfterContent == YES) R_DONE else R_HEAD
+        if (readPhase == R_AWAIT && first == next) {
+            readPhase = if (stopAfterContent == YES || (awaitFinished == YES && heldUnread == NO)) R_DONE else R_HEAD
+        }
         return GOING
     }
 
@@ -717,8 +732,16 @@ public class H1Server(
         conn = C_SWITCHED
         retire(slot, End.ByUs.Finished)
         val opened = then.onFlush(out, now)
-        // The peer's finish arrived while the switch was undecided; it was offered once, so it is passed on alone.
-        if (awaitFinished == YES) then.onBytes(NoBytes, Mark.Finished, now).fold({}, {}, {}, {})
+        if (heldUnread == YES) {
+            // Bytes that arrived before the switch are the new protocol's: re-offered to it (the finish, if read, after).
+            heldUnread = NO
+            return opened.fold({ Next.Reoffer }, { Next.Reoffer }, { Next.Reoffer }, { opened })
+        }
+        // The peer's finish arrived while the switch was undecided, with no byte after the request: passed on alone.
+        if (awaitFinished == YES) {
+            awaitFinished = NO
+            then.onBytes(NoBytes, Mark.Finished, now).fold({}, {}, {}, {})
+        }
         return opened
     }
 
