@@ -154,6 +154,24 @@ class PackingWriterTests {
         }
 
     @Test
+    fun aQueuedWriteWhoseCallerIsCancelledIsSkippedBeforeTheCallerRunsAgain() =
+        runTest {
+            async(start = CoroutineStart.UNDISPATCHED) { writer.write(bytes("a")) }
+            val gone = bytes("gone")
+            val cancelled = async(start = CoroutineStart.UNDISPATCHED) { writer.write(gone) }
+            val kept = async(start = CoroutineStart.UNDISPATCHED) { writer.write(bytes("k")) }
+            cancelled.cancel()
+            // No runCurrent: the gather in flight completes before the cancelled caller has run again.
+            sink.complete()
+            assertEquals(listOf("k"), sink.gathers[1])
+            assertEquals(0, gone.position())
+            runCurrent()
+            sink.complete()
+            assertEquals(1, kept.await())
+            assertEquals(0, sink.takenCancels)
+        }
+
+    @Test
     fun onlyCancelledWritesQueuedLeavesTheWriterIdle() =
         runTest {
             async(start = CoroutineStart.UNDISPATCHED) { writer.write(bytes("a")) }
