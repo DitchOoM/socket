@@ -9,8 +9,8 @@ import com.ditchoom.sansio.Mark
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Next
 import com.ditchoom.sansio.Outlet
-import com.ditchoom.sansio.Want
 import com.ditchoom.sansio.PeerReason
+import com.ditchoom.sansio.Want
 import com.ditchoom.sansio.testkit.EventLog
 import com.ditchoom.sansio.testkit.MachineHarness
 import kotlin.test.Test

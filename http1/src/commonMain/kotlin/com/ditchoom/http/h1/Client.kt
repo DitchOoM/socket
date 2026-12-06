@@ -76,6 +76,11 @@ public class H1Client(
     private var events: ResponseEvents = NoEvents
     private var above: Machine = NoMachine
     private var switching = SWITCH_NONE
+
+    // What the delivery that carried the switching head ended with, for the machine above: the mark, and the bytes
+    // after the head that it ends. The mark is offered once, so it is passed on with the held bytes, or alone.
+    private var switchMark: Mark = Mark.None
+    private var switchUnread = 0
     private var requestPhase = R_NONE
     private var responsePhase = S_NONE
     private var outFraming = OUT_NONE
@@ -150,7 +155,11 @@ public class H1Client(
         mark: Mark,
         now: Nanos,
     ): Want {
-        if (conn == C_SWITCHED) return above.onBytes(input, mark, now)
+        if (conn == C_SWITCHED) {
+            val carried = switchMark
+            switchMark = Mark.None
+            return above.onBytes(input, if (mark == Mark.None) carried else mark, now)
+        }
         if (conn == C_SWITCH_OWED) return Want.Hold
         if (conn == C_FAILED) return Want.stop(ABORT)
         val b = input.bytes
@@ -173,7 +182,11 @@ public class H1Client(
                         }, { failed -> return fail(failed) })
                     if (step == STEP_MORE) break
                     if (step == STEP_FAILED) return Want.stop(ABORT)
-                    if (step == STEP_SWITCH) return Want.Hold
+                    if (step == STEP_SWITCH) {
+                        switchMark = mark
+                        switchUnread = b.remaining()
+                        return Want.Hold
+                    }
                 }
                 S_LENGTH -> {
                     val n = if (bodyLeft < b.remaining()) bodyLeft.toInt() else b.remaining()
@@ -213,7 +226,14 @@ public class H1Client(
         when (conn) {
             C_SWITCH_OWED -> {
                 conn = C_SWITCHED
-                return above.onFlush(out, now)
+                val next = above.onFlush(out, now)
+                if (switchMark != Mark.None && switchUnread == 0) {
+                    // Nothing is held to offer the mark with: it goes alone, once the machine above has opened.
+                    val ended = switchMark
+                    switchMark = Mark.None
+                    above.onBytes(NoBytes, ended, now).fold({}, {}, {}, {})
+                }
+                return next
             }
             C_SWITCHED -> return above.onFlush(out, now)
             C_FAILED -> return Next.abort(ABORT)
@@ -575,6 +595,16 @@ private object NoEvents : ResponseEvents {
     override fun piece(content: Kept) = content.release()
 
     override fun ended(end: End<*>) = Unit
+}
+
+/** A machine asked to keep bytes from a delivery that is only a mark: there are none. */
+private class KeptFromNoBytes : IllegalArgumentException()
+
+/** The bytes of a delivery that is only a mark. */
+private object NoBytes : Inlet {
+    override val bytes: ReadBuffer = ReadBuffer.EMPTY_BUFFER
+
+    override fun keep(length: Int): Kept = throw KeptFromNoBytes()
 }
 
 private object NoMachine : Machine {
