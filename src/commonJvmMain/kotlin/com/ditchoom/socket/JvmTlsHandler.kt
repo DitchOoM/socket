@@ -11,6 +11,7 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.unwrapFully
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.lang.reflect.Method
 import java.nio.ByteBuffer
 import java.security.NoSuchAlgorithmException
 import java.security.SecureRandom
@@ -41,6 +42,9 @@ internal class JvmTlsHandler(
     private val bufferFactory: BufferFactory = BufferFactory.Default,
 ) {
     private lateinit var engine: SSLEngine
+
+    /** How [engine]'s offer went out; [EngineAlpn.Absent] when nothing was offered. */
+    private var alpnPath: EngineAlpn = EngineAlpn.Absent
     private var overflowEncryptedReadBuffer: BaseJvmBuffer? = null
     val closeTimeout = 1.seconds
 
@@ -87,16 +91,14 @@ internal class JvmTlsHandler(
     private fun negotiation(): ProtocolNegotiation =
         when {
             config.applicationProtocols.isEmpty() -> ProtocolNegotiation.NotOffered
-            !jsseHasAlpn -> ProtocolNegotiation.UnsupportedByPlatform
-            else -> {
-                // Empty when the server picked none (null only before the handshake).
-                val picked = engine.applicationProtocol
-                if (picked.isNullOrEmpty()) {
-                    ProtocolNegotiation.NotNegotiated
-                } else {
-                    config.agreedOn(picked, ::jsseName)
+            else ->
+                when (val picked = alpnPath.picked(engine)) {
+                    // The offer never reached the wire, so the server could not answer it.
+                    null -> ProtocolNegotiation.UnsupportedByPlatform
+                    // Conscrypt and JSSE both give "" or null for a server that picked none.
+                    "" -> ProtocolNegotiation.NotNegotiated
+                    else -> config.agreedOn(picked, ::jsseName)
                 }
-            }
         }
 
     /** A client-mode [SSLEngine] for [hostname], with SNI and hostname verification set from [config]. */
@@ -127,7 +129,8 @@ internal class JvmTlsHandler(
         // §3 forbids SNI values that look like IP literals, so guard on that
         // when populating serverNames.
         val offer = config.applicationProtocols
-        if (hostname != null || (offer.isNotEmpty() && jsseHasAlpn)) {
+        val standardOffer = offer.isNotEmpty() && engineAlpn === EngineAlpn.Standard
+        if (hostname != null || standardOffer) {
             val sslParams = engine.sslParameters
             if (hostname != null) {
                 if (config.verifyHostname) {
@@ -137,11 +140,17 @@ internal class JvmTlsHandler(
                     sslParams.serverNames = listOf(SNIHostName(hostname))
                 }
             }
-            if (offer.isNotEmpty() && jsseHasAlpn) {
+            if (standardOffer) {
                 sslParams.applicationProtocols = Array(offer.size) { jsseName(offer[it]) }
             }
             engine.sslParameters = sslParams
         }
+        alpnPath =
+            when {
+                offer.isEmpty() -> EngineAlpn.Absent
+                engineAlpn is EngineAlpn.Hidden -> engineAlpn.offer(engine, Array(offer.size) { jsseName(offer[it]) })
+                else -> engineAlpn
+            }
         return engine
     }
 
@@ -402,13 +411,78 @@ internal fun ByteBuffer.compactCompat() {
     limit(capacity())
 }
 
-/** Whether this platform's `SSLEngine` has ALPN: every JDK 9+, and Android from API 29. */
-private val jsseHasAlpn: Boolean =
+/**
+ * How this process's `SSLEngine` offers ALPN, looked up once. Every JDK 9+ and Android from API 29 have
+ * the public API. Android 28 has it only in the platform Conscrypt's hidden `Conscrypt` class, reached
+ * by reflection as OkHttp does; where that is missing or the hidden-API policy blocks it, nothing is
+ * offered and the handshake reports [ProtocolNegotiation.UnsupportedByPlatform].
+ */
+private sealed interface EngineAlpn {
+    /** What the server picked: "" or null for none; null too when no offer went out. */
+    fun picked(engine: SSLEngine): String?
+
+    data object Standard : EngineAlpn {
+        override fun picked(engine: SSLEngine): String? = engine.applicationProtocol
+    }
+
+    /** `com.android.org.conscrypt.Conscrypt`'s static `setApplicationProtocols` / `getApplicationProtocol`. */
+    class Hidden(
+        private val setProtocols: Method,
+        private val getProtocol: Method,
+    ) : EngineAlpn {
+        /**
+         * Offers [names] on [engine]: this path, or [Absent] when the engine is not the platform
+         * Conscrypt's (an app-installed provider) and nothing went out.
+         */
+        fun offer(
+            engine: SSLEngine,
+            names: Array<String>,
+        ): EngineAlpn =
+            try {
+                setProtocols.invoke(null, engine, names)
+                this
+            } catch (_: ReflectiveOperationException) {
+                Absent
+            } catch (_: IllegalArgumentException) {
+                Absent
+            }
+
+        override fun picked(engine: SSLEngine): String? =
+            try {
+                getProtocol.invoke(null, engine) as String? ?: ""
+            } catch (_: ReflectiveOperationException) {
+                null
+            } catch (_: IllegalArgumentException) {
+                null
+            }
+    }
+
+    data object Absent : EngineAlpn {
+        override fun picked(engine: SSLEngine): String? = null
+    }
+}
+
+private val engineAlpn: EngineAlpn =
     try {
         SSLEngine::class.java.getMethod("getApplicationProtocol")
-        true
-    } catch (e: NoSuchMethodException) {
-        false
+        EngineAlpn.Standard
+    } catch (_: NoSuchMethodException) {
+        hiddenConscryptAlpn() ?: EngineAlpn.Absent
+    }
+
+private fun hiddenConscryptAlpn(): EngineAlpn.Hidden? =
+    try {
+        val conscrypt = Class.forName("com.android.org.conscrypt.Conscrypt")
+        EngineAlpn.Hidden(
+            conscrypt.getMethod("setApplicationProtocols", SSLEngine::class.java, Array<String>::class.java),
+            conscrypt.getMethod("getApplicationProtocol", SSLEngine::class.java),
+        )
+    } catch (_: ReflectiveOperationException) {
+        null // Absent, or hidden by the hidden-API policy (which answers NoSuchMethodException).
+    } catch (_: LinkageError) {
+        null
+    } catch (_: SecurityException) {
+        null
     }
 
 /**
