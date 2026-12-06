@@ -1,6 +1,6 @@
 package com.ditchoom.socket.quic
 
-import com.ditchoom.buffer.Charset
+import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.freeIfNeeded
 import kotlinx.coroutines.coroutineScope
@@ -45,7 +45,7 @@ private suspend fun sendGreeting(
 ): StreamWrite {
     val greeting = connection.bufferFactory.allocate(GREETING.length)
     try {
-        greeting.writeString(GREETING, Charset.UTF8)
+        greeting.writeText(GREETING, Utf8.Strict)
         greeting.resetForRead()
         return send.write(greeting, SendEnd.Finish)
     } finally {

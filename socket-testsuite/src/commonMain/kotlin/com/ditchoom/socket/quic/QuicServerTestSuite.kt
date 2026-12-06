@@ -3,6 +3,7 @@ package com.ditchoom.socket.quic
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.flow.AddressedDatagramChannel
 import com.ditchoom.buffer.flow.Datagram
@@ -148,7 +149,7 @@ abstract class QuicServerTestSuite {
                                     val payload = "any-memory:$name"
                                     val buf = factory.allocate(payload.length)
                                     try {
-                                        buf.writeString(payload, Charset.UTF8)
+                                        buf.writeText(payload, Utf8.Strict)
                                         buf.resetForRead()
                                         if (buf.nativeMemoryAccess == null) heapBuffersSeen++
                                         assertIs<StreamWrite.Written>(send.write(buf), "$name is written")

@@ -1,8 +1,8 @@
 package com.ditchoom.socket.quic
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.buffer.use
 
@@ -99,7 +99,7 @@ internal fun writeNullTerminatedString(
     factory: BufferFactory,
 ): PlatformBuffer {
     val buf = factory.allocate(str.length + 1)
-    buf.writeString(str, Charset.UTF8)
+    buf.writeText(str, Utf8.Strict)
     buf.writeByte(0)
     buf.resetForRead()
     return buf

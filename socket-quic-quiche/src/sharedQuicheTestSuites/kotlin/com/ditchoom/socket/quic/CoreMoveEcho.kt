@@ -1,6 +1,7 @@
 package com.ditchoom.socket.quic
 
 import com.ditchoom.buffer.Charset
+import com.ditchoom.buffer.Utf8
 import com.ditchoom.socket.quic.core.edge.CoreClient
 import com.ditchoom.socket.quic.core.edge.public
 import kotlinx.coroutines.coroutineScope
@@ -64,7 +65,7 @@ private suspend fun echoOnce(
 ): String {
     val out = connection.bufferFactory.allocate(text.length)
     try {
-        out.writeString(text, Charset.UTF8)
+        out.writeText(text, Utf8.Strict)
         out.resetForRead()
         val written = send.write(out)
         if (written != StreamWrite.Written) throw AssertionError("'$text' was not written: $written")
