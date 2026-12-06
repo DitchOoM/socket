@@ -220,4 +220,15 @@ class LifecycleTest {
         val ids = parseFrames(rig.h.writtenBytes()).filter { it.type == HEADERS }.map { it.stream }
         assertEquals(listOf(3, 5), ids)
     }
+
+    @Test
+    fun aFailureAfterOurOrderlyFinishWritesNothingMore() {
+        // GOAWAY(last 0) with nothing open: we finish in order; then the peer's FIN cuts a frame short.
+        val rig = Rig()
+        rig.feed(frame(GOAWAY, 0, 0, int32(0) + int32(0)))
+        assertTrue(rig.h.writtenHex().endsWith("|Finished|"))
+        rig.h.feed(buffer(frame(PING, 0, 0, ByteArray(8)).copyOfRange(0, 5)), Mark.Finished)
+        assertTrue(rig.h.isEnded, "aborted, nothing written after Finished")
+        assertIs<End.Failed.Protocol.Truncated>(rig.client.verdict(End.Failed.Link.Lost(EndDetail.None)))
+    }
 }

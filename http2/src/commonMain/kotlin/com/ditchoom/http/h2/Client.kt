@@ -1028,6 +1028,11 @@ public class H2Client(
         out: Outlet,
         now: Nanos,
     ): Next {
+        // Our direction already finished in order (GOAWAY written, Finished cut): the outlet takes nothing more.
+        if (closedInOrder == Owed.Yes) {
+            conn = Conn.Failed
+            return Next.abort(ResetCode(failCode.raw))
+        }
         if (!writeGoAway(out, failCode)) return Next.Idle
         out.cut(Mark.Finished)
         conn = Conn.Failed

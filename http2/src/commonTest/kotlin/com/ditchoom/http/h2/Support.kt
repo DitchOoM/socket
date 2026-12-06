@@ -188,6 +188,12 @@ fun fieldsOf(vararg fields: Pair<String, String>): Fields {
     return list
 }
 
+/** Octets as Latin-1 text: field values and content may hold any octet (obs-text), not only UTF-8. */
+fun latin1(b: ReadBuffer): String {
+    val n = b.remaining()
+    return CharArray(n) { (b.readByte().toInt() and 0xFF).toChar() }.concatToString()
+}
+
 /** Records one exchange's events as text. */
 class Recorded(
     private val log: MutableList<String>,
@@ -199,13 +205,13 @@ class Recorded(
 
     override fun head(response: ReceivedHead) {
         val f = response.fields
-        val rendered = List(f.size) { i -> f.name(i).text + "=" + f.value(i).let { it.readString(it.remaining()) } }
+        val rendered = List(f.size) { i -> f.name(i).text + "=" + latin1(f.value(i)) }
         log.add("$name head ${response.status} $rendered")
     }
 
     override fun piece(content: Kept) {
         val b = content.bytes
-        val text = b.slice().let { it.readString(it.remaining()) }
+        val text = latin1(b.slice())
         body.append(text)
         log.add("$name piece $text")
         content.release()
@@ -217,7 +223,7 @@ class Recorded(
         val trailers =
             if (end is End.ByPeer.Finished<*> && end.trailers.size > 0) {
                 val t = end.trailers
-                " trailers=" + List(t.size) { i -> t.name(i).text + "=" + t.value(i).let { it.readString(it.remaining()) } }
+                " trailers=" + List(t.size) { i -> t.name(i).text + "=" + latin1(t.value(i)) }
             } else {
                 ""
             }
