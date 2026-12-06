@@ -23,22 +23,134 @@ internal object HpackStatic {
 
     val names: Array<String> =
         arrayOf(
-            "", ":authority", ":method", ":method", ":path", ":path", ":scheme", ":scheme", ":status", ":status",
-            ":status", ":status", ":status", ":status", ":status", "accept-charset", "accept-encoding", "accept-language",
-            "accept-ranges", "accept", "access-control-allow-origin", "age", "allow", "authorization", "cache-control",
-            "content-disposition", "content-encoding", "content-language", "content-length", "content-location",
-            "content-range", "content-type", "cookie", "date", "etag", "expect", "expires", "from", "host", "if-match",
-            "if-modified-since", "if-none-match", "if-range", "if-unmodified-since", "last-modified", "link", "location",
-            "max-forwards", "proxy-authenticate", "proxy-authorization", "range", "referer", "refresh", "retry-after",
-            "server", "set-cookie", "strict-transport-security", "transfer-encoding", "user-agent", "vary", "via",
+            "",
+            ":authority",
+            ":method",
+            ":method",
+            ":path",
+            ":path",
+            ":scheme",
+            ":scheme",
+            ":status",
+            ":status",
+            ":status",
+            ":status",
+            ":status",
+            ":status",
+            ":status",
+            "accept-charset",
+            "accept-encoding",
+            "accept-language",
+            "accept-ranges",
+            "accept",
+            "access-control-allow-origin",
+            "age",
+            "allow",
+            "authorization",
+            "cache-control",
+            "content-disposition",
+            "content-encoding",
+            "content-language",
+            "content-length",
+            "content-location",
+            "content-range",
+            "content-type",
+            "cookie",
+            "date",
+            "etag",
+            "expect",
+            "expires",
+            "from",
+            "host",
+            "if-match",
+            "if-modified-since",
+            "if-none-match",
+            "if-range",
+            "if-unmodified-since",
+            "last-modified",
+            "link",
+            "location",
+            "max-forwards",
+            "proxy-authenticate",
+            "proxy-authorization",
+            "range",
+            "referer",
+            "refresh",
+            "retry-after",
+            "server",
+            "set-cookie",
+            "strict-transport-security",
+            "transfer-encoding",
+            "user-agent",
+            "vary",
+            "via",
             "www-authenticate",
         )
 
     val values: Array<String> =
         arrayOf(
-            "", "", "GET", "POST", "/", "/index.html", "http", "https", "200", "204", "206", "304", "400", "404", "500",
-            "", "gzip, deflate", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
-            "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
+            "",
+            "",
+            "GET",
+            "POST",
+            "/",
+            "/index.html",
+            "http",
+            "https",
+            "200",
+            "204",
+            "206",
+            "304",
+            "400",
+            "404",
+            "500",
+            "",
+            "gzip, deflate",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
         )
 
     // The first static index of each well-known name, by FieldNames id; 0 when the name is not in the table.
@@ -53,7 +165,16 @@ internal object HpackStatic {
     fun indexOfName(id: Int): Int = if (id < 0) 0 else indexById[id]
 
     /** The well-known id of each static entry's name (-1 for pseudo-fields), so a decoder never hashes them. */
-    val nameIds: IntArray = IntArray(SIZE + 1) { if (it == 0 || names[it].startsWith(":")) -1 else FieldNames.idOf(FieldNames.of(names[it])) }
+    val nameIds: IntArray =
+        IntArray(SIZE + 1) {
+            if (it == 0 ||
+                names[it].startsWith(":")
+            ) {
+                -1
+            } else {
+                FieldNames.idOf(FieldNames.of(names[it]))
+            }
+        }
 
     const val AUTHORITY = 1
     const val METHOD_GET = 2
@@ -400,7 +521,14 @@ internal class HpackDecoder(
         return (start + length).toLong()
     }
 
-    private fun idOfIndex(index: Int): Int = if (index <= HpackStatic.SIZE) HpackStatic.nameIds[index] else table.id(index - HpackStatic.SIZE)
+    private fun idOfIndex(index: Int): Int =
+        if (index <=
+            HpackStatic.SIZE
+        ) {
+            HpackStatic.nameIds[index]
+        } else {
+            table.id(index - HpackStatic.SIZE)
+        }
 
     private fun copyName(index: Int): Boolean {
         if (index <= HpackStatic.SIZE) return copyText(HpackStatic.names[index])

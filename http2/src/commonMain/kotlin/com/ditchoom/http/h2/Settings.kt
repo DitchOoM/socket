@@ -40,52 +40,142 @@ public class H2Settings private constructor(
     /** @throws LimitOutOfRange when [streams] is less than one. */
     public fun withMaxConcurrentStreams(streams: Int): H2Settings {
         if (streams < 1) throw LimitOutOfRange(H2Limit.ConcurrentStreams, streams.toLong())
-        return H2Settings(streams, streamWindow, connectionWindow, maxFrameSize, headerTableSize, headLimits, settingsWait, pingWait, closeWait)
+        return H2Settings(
+            streams,
+            streamWindow,
+            connectionWindow,
+            maxFrameSize,
+            headerTableSize,
+            headLimits,
+            settingsWait,
+            pingWait,
+            closeWait,
+        )
     }
 
     /** @throws LimitOutOfRange when [bytes] is less than one (2^31−1 is the most an Int holds, and the RFC's bound). */
     public fun withStreamWindow(bytes: Int): H2Settings {
         if (bytes < 1) throw LimitOutOfRange(H2Limit.StreamWindow, bytes.toLong())
-        return H2Settings(maxConcurrentStreams, bytes, connectionWindow, maxFrameSize, headerTableSize, headLimits, settingsWait, pingWait, closeWait)
+        return H2Settings(
+            maxConcurrentStreams,
+            bytes,
+            connectionWindow,
+            maxFrameSize,
+            headerTableSize,
+            headLimits,
+            settingsWait,
+            pingWait,
+            closeWait,
+        )
     }
 
     /** @throws LimitOutOfRange when [bytes] is less than 65535, the window every connection starts with. */
     public fun withConnectionWindow(bytes: Int): H2Settings {
         if (bytes < DEFAULT_WINDOW) throw LimitOutOfRange(H2Limit.ConnectionWindow, bytes.toLong())
-        return H2Settings(maxConcurrentStreams, streamWindow, bytes, maxFrameSize, headerTableSize, headLimits, settingsWait, pingWait, closeWait)
+        return H2Settings(
+            maxConcurrentStreams,
+            streamWindow,
+            bytes,
+            maxFrameSize,
+            headerTableSize,
+            headLimits,
+            settingsWait,
+            pingWait,
+            closeWait,
+        )
     }
 
     /** @throws LimitOutOfRange when [bytes] is outside 2^14..2^24−1 (§6.5.2). */
     public fun withMaxFrameSize(bytes: Int): H2Settings {
         if (bytes !in MIN_FRAME..MAX_FRAME) throw LimitOutOfRange(H2Limit.FrameSize, bytes.toLong())
-        return H2Settings(maxConcurrentStreams, streamWindow, connectionWindow, bytes, headerTableSize, headLimits, settingsWait, pingWait, closeWait)
+        return H2Settings(
+            maxConcurrentStreams,
+            streamWindow,
+            connectionWindow,
+            bytes,
+            headerTableSize,
+            headLimits,
+            settingsWait,
+            pingWait,
+            closeWait,
+        )
     }
 
     /** @throws LimitOutOfRange when [bytes] is negative. */
     public fun withHeaderTableSize(bytes: Int): H2Settings {
         if (bytes < 0) throw LimitOutOfRange(H2Limit.HeaderTable, bytes.toLong())
-        return H2Settings(maxConcurrentStreams, streamWindow, connectionWindow, maxFrameSize, bytes, headLimits, settingsWait, pingWait, closeWait)
+        return H2Settings(
+            maxConcurrentStreams,
+            streamWindow,
+            connectionWindow,
+            maxFrameSize,
+            bytes,
+            headLimits,
+            settingsWait,
+            pingWait,
+            closeWait,
+        )
     }
 
     public fun withHeadLimits(limits: HeadLimits): H2Settings =
-        H2Settings(maxConcurrentStreams, streamWindow, connectionWindow, maxFrameSize, headerTableSize, limits, settingsWait, pingWait, closeWait)
+        H2Settings(
+            maxConcurrentStreams,
+            streamWindow,
+            connectionWindow,
+            maxFrameSize,
+            headerTableSize,
+            limits,
+            settingsWait,
+            pingWait,
+            closeWait,
+        )
 
     /** @throws WaitNotPositive when [wait] is not above zero. */
     public fun withSettingsWait(wait: Duration): H2Settings {
         if (!wait.isPositive()) throw WaitNotPositive(wait)
-        return H2Settings(maxConcurrentStreams, streamWindow, connectionWindow, maxFrameSize, headerTableSize, headLimits, wait, pingWait, closeWait)
+        return H2Settings(
+            maxConcurrentStreams,
+            streamWindow,
+            connectionWindow,
+            maxFrameSize,
+            headerTableSize,
+            headLimits,
+            wait,
+            pingWait,
+            closeWait,
+        )
     }
 
     /** @throws WaitNotPositive when [wait] is not above zero. */
     public fun withPingWait(wait: Duration): H2Settings {
         if (!wait.isPositive()) throw WaitNotPositive(wait)
-        return H2Settings(maxConcurrentStreams, streamWindow, connectionWindow, maxFrameSize, headerTableSize, headLimits, settingsWait, wait, closeWait)
+        return H2Settings(
+            maxConcurrentStreams,
+            streamWindow,
+            connectionWindow,
+            maxFrameSize,
+            headerTableSize,
+            headLimits,
+            settingsWait,
+            wait,
+            closeWait,
+        )
     }
 
     /** @throws WaitNotPositive when [wait] is not above zero. */
     public fun withCloseWait(wait: Duration): H2Settings {
         if (!wait.isPositive()) throw WaitNotPositive(wait)
-        return H2Settings(maxConcurrentStreams, streamWindow, connectionWindow, maxFrameSize, headerTableSize, headLimits, settingsWait, pingWait, wait)
+        return H2Settings(
+            maxConcurrentStreams,
+            streamWindow,
+            connectionWindow,
+            maxFrameSize,
+            headerTableSize,
+            headLimits,
+            settingsWait,
+            pingWait,
+            wait,
+        )
     }
 
     override fun toString(): String =

@@ -41,7 +41,10 @@ class HpackComparisonTest {
             }
         }
         val blocks = wires.sumOf { it.size }
-        repeat(3) { ours(); okhttp() }
+        repeat(3) {
+            ours()
+            okhttp()
+        }
         val ourRuns = LongArray(ROUNDS)
         val okRuns = LongArray(ROUNDS)
         val ourBytes = LongArray(ROUNDS)

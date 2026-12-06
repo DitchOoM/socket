@@ -32,6 +32,15 @@ class PeerReasonTests {
         assertEquals("���", text(0xED, 0xA0, 0x80))
         assertEquals("����", text(0xF4, 0x90, 0x80, 0x80))
         assertEquals("�", text(0xF0, 0x9F, 0x98))
-        assertEquals("PeerReason.Text(�)", PeerReason.Text(BufferFactory.managed().allocate(1).also { it.writeByte(0xFB.toByte()); it.resetForRead() }).toString())
+        assertEquals(
+            "PeerReason.Text(�)",
+            PeerReason
+                .Text(
+                    BufferFactory.managed().allocate(1).also {
+                        it.writeByte(0xFB.toByte())
+                        it.resetForRead()
+                    },
+                ).toString(),
+        )
     }
 }

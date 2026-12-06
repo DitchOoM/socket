@@ -8,7 +8,8 @@ class SplitInvarianceTest {
     private val streams =
         listOf(
             serverHello + headers(1, 0, status200, literal("a", "b")) + data(1, "hello") + headers(1, END_STREAM, literal("x", "y")),
-            serverHello + frame(HEADERS, 0, 1, status200) + frame(CONTINUATION, END_HEADERS, 1, literal("c", "d")) + data(1, "!", END_STREAM),
+            serverHello + frame(HEADERS, 0, 1, status200) + frame(CONTINUATION, END_HEADERS, 1, literal("c", "d")) +
+                data(1, "!", END_STREAM),
             serverHello + frame(GOAWAY, 0, 0, int32(0) + int32(0) + ascii("bye")),
             serverHello + frame(RST_STREAM, 0, 1, int32(8)),
             serverHello + frame(PING, 0, 0, ByteArray(3)),

@@ -1,8 +1,8 @@
 package com.ditchoom.http.h1
 
-import com.ditchoom.http.RequestContent
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.HeadLimits
+import com.ditchoom.http.RequestContent
 import kotlin.jvm.JvmInline
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
