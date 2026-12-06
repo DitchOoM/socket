@@ -1,11 +1,10 @@
 package com.ditchoom.http.client
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.managed
 import com.ditchoom.http.ExperimentalHttpApi
-import com.ditchoom.http.FieldList
 import com.ditchoom.http.FieldNames
 import com.ditchoom.http.Method
+import com.ditchoom.http.checkField
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.FieldsWriter
 import com.ditchoom.sansio.Transport
@@ -35,7 +34,7 @@ public annotation class HttpBindingApi
  * TLS are the transport's.
  *
  * ```
- * val http = Http(ClientSocket.transport(443, "users.example.com", TransportConfig(tls = true)), Authority("users.example.com"))
+ * val http = Http(ClientSocket.transport(443, "users.example.com", TransportConfig(tls = true)), Authority("users.example.com"), BufferFactory.Default)
  * val api = UserApi(http.around(retry(RetryPolicy.Default, http.clock)), json = Json)
  * ```
  *
@@ -51,6 +50,9 @@ public class Http internal constructor(
 ) {
     internal val arounds: Arounds = if (layers.isEmpty()) Arounds.None else Arounds.of(layers[0], *layers.drop(1).toTypedArray())
     private val spare = AtomicReference(emptyArray<Exchange>())
+
+    /** Where every buffer of this client comes from: what an error body's `body(decoder, buffers)` decodes into. */
+    public val buffers: BufferFactory get() = core.buffers
 
     /** The transport's clock, the one `retry` should wait on. */
     public val clock: com.ditchoom.sansio.Clock get() = core.pool.clock
@@ -99,6 +101,7 @@ public class Http internal constructor(
 internal class HttpCore(
     transport: Transport,
     val authority: Authority,
+    val buffers: BufferFactory,
     val settings: HttpSettings,
     pause: (Int) -> Unit,
 ) {
@@ -107,21 +110,26 @@ internal class HttpCore(
     val ids = AtomicLong(0)
 }
 
-/** The HTTP client of the origin [authority], reached through [transport]. */
+/**
+ * The HTTP client of the origin [authority], reached through [transport]. Every buffer it makes (request fields, a
+ * response assembled from pieces, a copied body, an encoded one) comes from [buffers].
+ */
 @ExperimentalHttpApi
 public fun Http(
     transport: Transport,
     authority: Authority,
+    buffers: BufferFactory,
     settings: HttpSettings = HttpSettings.Default,
-): Http = Http(HttpCore(transport, authority, settings, Pool.NoPause), emptyList(), emptyArray())
+): Http = Http(HttpCore(transport, authority, buffers, settings, Pool.NoPause), emptyList(), emptyArray())
 
 /** As [Http], with a hook at the pool's race points (tests). */
 internal fun httpForTest(
     transport: Transport,
     authority: Authority,
+    buffers: BufferFactory,
     settings: HttpSettings,
     pause: (Int) -> Unit,
-): Http = Http(HttpCore(transport, authority, settings, pause), emptyList(), emptyArray())
+): Http = Http(HttpCore(transport, authority, buffers, settings, pause), emptyList(), emptyArray())
 
 /**
  * One method of an API as generated code declares it, built once: its [method], whether it is replay-safe, and the
@@ -148,7 +156,7 @@ public class Route private constructor(
         value: String,
     ): Route {
         checkNotReserved(name)
-        FieldList(BufferFactory.managed()).add(name, value)
+        checkField(name, value)
         val safe = if (isIdempotencyKey(name)) ReplaySafety.Safe else replay
         return Route(method, safe, names + name, values + value)
     }

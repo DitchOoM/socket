@@ -1,6 +1,8 @@
 package com.ditchoom.http.json
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.http.Method
 import com.ditchoom.http.client.Authority
@@ -35,7 +37,8 @@ import kotlin.test.assertTrue
 class GeneratedGetAllocationTest {
     private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
     private val net = VirtualTransport(VirtualClock())
-    private val http = Http(net, Authority("api.example.test"), HttpSettings.Default.withDispatcher(Dispatchers.Unconfined))
+    private val http =
+        Http(net, Authority("api.example.test"), BufferFactory.managed(), HttpSettings.Default.withDispatcher(Dispatchers.Unconfined))
     private val api = ItemApi(http, Json)
     private lateinit var link: MachineHarness
 
@@ -66,7 +69,7 @@ class GeneratedGetAllocationTest {
     private val content = wire("{\"id\":7,\"name\":\"seven\"}")
     private val decodeOnly: suspend () -> Any? = {
         content.position(0)
-        decoder.decode(content)
+        decoder.decode(content, BufferFactory.managed())
     }
 
     private fun wire(text: String): ReadBuffer = text.toReadBuffer()
@@ -115,18 +118,20 @@ class GeneratedGetAllocationTest {
                 "hand-driven Exchange GET Unit=$hand B, generated GET Unit=$discard B, generated GET JSON Item=$item B, " +
                 "JSON decode alone=$codec B",
         )
-        // Pinned from JDK 25 (Zulu) on Apple silicon, about 10 % over the measured value: a regression fails here.
-        val (unitCeiling, itemCeiling) = if (c1) 592L to 1248L else 456L to 1120L
+        // Pinned from JDK 25 (Zulu) on Apple silicon, about 10 % over the measured value (184 B and 776 B, the same under
+        // C1 and C2): a regression fails here. Over the start: one frame (`receiveOrThrow`'s, 48 B) and the wait for the
+        // response (suspendCancellableCoroutine's continuation, its cancel handler and completed state, 96 B); JSON adds
+        // kotlinx-serialization's decode (616 B) and the Ok holding the value.
+        val (unitCeiling, itemCeiling) = 200L to 848L
         assertTrue(discard <= unitCeiling, "generated GET Unit: $discard B per call > $unitCeiling B")
         assertTrue(item <= itemCeiling, "generated GET JSON: $item B per call > $itemCeiling B")
-        // The generated method's own suspend frame (`receive(…).orThrow()` is not a tail call) and nothing else.
-        assertTrue(discard - hand <= GENERATED_FRAME, "the generated method costs ${discard - hand} B over the hand-driven Exchange")
+        // The generated method ends in `receiveOrThrow` as a tail call: no frame of its own over the hand-driven Exchange.
+        assertTrue(discard <= hand, "the generated method costs ${discard - hand} B over the hand-driven Exchange")
     }
 
     private companion object {
         const val WARM_UP = 20
         const val ROUNDS = 8
         const val PER_ROUND = 2_000
-        const val GENERATED_FRAME = 40L
     }
 }

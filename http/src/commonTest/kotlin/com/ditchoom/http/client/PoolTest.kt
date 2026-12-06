@@ -4,6 +4,9 @@ import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.http.ConnectionUse
 import com.ditchoom.http.HttpFailure
 import com.ditchoom.http.Phase
+import com.ditchoom.sansio.call.Around
+import com.ditchoom.sansio.call.Attempt
+import com.ditchoom.sansio.call.CallInfo
 import com.ditchoom.sansio.call.CallResult
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -12,6 +15,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
@@ -343,7 +347,7 @@ class PoolTest {
             link.feed("HTTP/1.1 404 Not Found\r\ncontent-length: 7\r\n\r\nmissing")
             val refused = assertIs<HttpFailure.Rejected.Refused>(a.await().failure())
             assertEquals(404, refused.status.code)
-            assertEquals("missing", refused.body(Bodies.Text))
+            assertEquals("missing", refused.body(Bodies.Text, o.http.buffers))
             val b = async { o.get("/b") }
             runCurrent()
             link.requestLine()
@@ -391,5 +395,70 @@ class PoolTest {
             val o = Origin()
             o.http.close()
             assertIs<HttpFailure.Closed.Ended>(o.get("/a").failure())
+        }
+
+    @Test
+    fun aRepeatedTargetGoesOutAgainAndAChangedMethodOrTargetAsChanged() =
+        runTest {
+            // The exchange keeps its last head for a call that asks for the same one.
+            val o = Origin()
+            var link: com.ditchoom.sansio.testkit.MachineHarness? = null
+            for (request in listOf("GET /a", "GET /a", "POST /a", "GET /a", "GET /ab", "GET /a")) {
+                val path = request.substringAfter(' ')
+                val next = async { if (request.startsWith("POST")) o.post(path, "x") else o.get(path) }
+                runCurrent()
+                val l = link ?: o.open().also { link = it }
+                assertEquals("$request HTTP/1.1", l.requestLine())
+                l.feed(Origin.ok("1"))
+                assertEquals("1", next.await().value())
+            }
+            assertEquals(1, o.net.dials)
+        }
+
+    @Test
+    fun anInterceptorThatRunsTheAttemptTwiceSendsTwiceAndAnswersTheSecond() =
+        runTest {
+            val o = Origin()
+            val twice =
+                object : Around {
+                    override suspend fun <R, F : Any> around(
+                        call: CallInfo,
+                        attempt: Attempt<R, F>,
+                    ): CallResult<R, F> {
+                        attempt.run().let { }
+                        return attempt.run()
+                    }
+                }
+            val http = o.http.around(twice)
+            val call =
+                async {
+                    val ex = http.begin(Origin.GET)
+                    ex.path("/a")
+                    ex.receiveOrThrow(Bodies.Text)
+                }
+            runCurrent()
+            val link = o.open()
+            assertEquals("GET /a HTTP/1.1", link.requestLine())
+            link.feed(Origin.ok("one"))
+            runCurrent()
+            assertEquals("GET /a HTTP/1.1", link.requestLine(), "the second run, on the connection the first gave back")
+            link.feed(Origin.ok("two"))
+            assertEquals("two", call.await())
+            link.assertNothingKept()
+        }
+
+    @Test
+    fun receiveOrThrowThrowsTheFailureTyped() =
+        runTest {
+            val o = Origin()
+            val call =
+                async {
+                    val ex = o.http.begin(Origin.GET)
+                    ex.path("/a")
+                    assertFailsWith<HttpException> { ex.receiveOrThrow(Bodies.Text) }
+                }
+            runCurrent()
+            o.open().feed("HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\n\r\n")
+            assertEquals(404, assertIs<HttpFailure.Rejected.Refused>(call.await().reason).status.code)
         }
 }

@@ -14,7 +14,6 @@ import com.ditchoom.http.client.Http
 import com.ditchoom.http.client.HttpBindingApi
 import com.ditchoom.http.client.HttpResult
 import com.ditchoom.http.client.Route
-import com.ditchoom.http.client.orThrow
 import com.ditchoom.http.json.JsonBody
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.FieldName
@@ -48,7 +47,7 @@ private class UserApiImpl(
     val call = http.begin(route0_user)
     call.path("/users/")
     call.segment(id)
-    return call.receive(decoder0).orThrow()
+    return call.receiveOrThrow(decoder0)
   }
 
   override suspend fun search(
@@ -80,14 +79,14 @@ private class UserApiImpl(
     call.path("/files/")
     call.rawPath(path)
     call.body(Bodies.OctetStream, content)
-    return call.receive(Bodies.Discard).orThrow()
+    return call.receiveOrThrow(Bodies.Discard)
   }
 
   override suspend fun props(name: String): String {
     val call = http.begin(route4_props)
     call.path("/dav/")
     call.segment(name)
-    return call.receive(Bodies.Text).orThrow()
+    return call.receiveOrThrow(Bodies.Text)
   }
 
   override suspend fun delete(id: Long, key: String): HttpResult<Unit> {

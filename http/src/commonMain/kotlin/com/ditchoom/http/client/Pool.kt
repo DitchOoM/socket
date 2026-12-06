@@ -15,7 +15,6 @@ import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.Transport
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicLong
@@ -74,9 +73,9 @@ internal class Conn(
 }
 
 /**
- * The connections of one origin. Lock-free: a FIFO semaphore of [PoolLimits.maxConnections] permits (one per lent
- * connection), an array of slots, and each connection's lease word. Acquire takes a permit (waiting first come, first
- * served under [PoolLimits.wait]), then the most recently idle connection, else dials one into a free slot.
+ * The connections of one origin. Lock-free: [PoolLimits.maxConnections] [Permits] (one per lent connection), an array
+ * of slots, and each connection's lease word. Acquire takes a permit (waiting first come, first served under
+ * [PoolLimits.wait]), then the most recently idle connection, else dials one into a free slot.
  */
 internal class Pool(
     private val transport: Transport,
@@ -87,7 +86,7 @@ internal class Pool(
 ) {
     private val limits = settings.pool
     val clock: Clock = transport.clock
-    private val permits = Semaphore(limits.maxConnections)
+    private val permits = Permits(limits.maxConnections)
     private val slots = Array(limits.maxConnections) { AtomicReference<Slot>(Slot.Vacant) }
     private val life = AtomicInt(OPEN)
     private val reaping = AtomicInt(0)
@@ -104,9 +103,26 @@ internal class Pool(
     val isClosed: Boolean get() = life.load() != OPEN
 
     /**
-     * Lends [into] a connection: [GOT] with [Exchange.conn], [Exchange.lease] and [Exchange.idleFor] set; [BUSY] past
-     * the wait; [CLOSED] once the pool closed. [fresh] skips idle connections (a retry after a reused one failed).
+     * Lends [into] a connection without waiting: [GOT] with [Exchange.conn], [Exchange.lease] and [Exchange.idleFor] set;
+     * [WAIT] when every permit is lent ([acquire] then waits); [CLOSED] once the pool closed. Not a suspend function, so
+     * a call that finds a permit allocates no frame for it. [fresh] skips idle connections (a retry after a reused one
+     * failed).
      */
+    fun tryAcquire(
+        into: Exchange,
+        fresh: Boolean,
+    ): Int {
+        while (true) {
+            if (isClosed) return CLOSED
+            if (!permits.tryAcquire()) return WAIT
+            when (val got = withPermit(into, fresh)) {
+                LOST_PERMIT -> continue
+                else -> return got
+            }
+        }
+    }
+
+    /** As [tryAcquire], waiting for a permit first come, first served: [BUSY] past [PoolLimits.wait]. */
     suspend fun acquire(
         into: Exchange,
         fresh: Boolean,
@@ -119,17 +135,24 @@ internal class Pool(
                     is WritePolicy.Bounded -> withTimeoutOrNull(w.deadline) { permits.acquire() } ?: return BUSY
                 }
             }
-            if (isClosed) {
-                permits.release()
-                return CLOSED
-            }
-            pause(AFTER_PERMIT)
-            // Holding a permit, a connection is idle or a slot is free: lent connections hold the other permits.
-            when (val got = lend(into, fresh)) {
+            when (val got = withPermit(into, fresh)) {
                 LOST_PERMIT -> continue
                 else -> return got
             }
         }
+    }
+
+    private fun withPermit(
+        into: Exchange,
+        fresh: Boolean,
+    ): Int {
+        if (isClosed) {
+            permits.release()
+            return CLOSED
+        }
+        pause(AFTER_PERMIT)
+        // Holding a permit, a connection is idle or a slot is free: lent connections hold the other permits.
+        return lend(into, fresh)
     }
 
     /** With a permit held: an idle connection, else a dial into a free slot. [LOST_PERMIT] when it must be taken again. */
@@ -137,12 +160,13 @@ internal class Pool(
         into: Exchange,
         fresh: Boolean,
     ): Int {
-        var dial: Conn? = null
+        // The connection this lend dialled, made once however often it looks again for a slot.
+        var dial: Slot = Slot.Vacant
         while (true) {
             val now = clock.now().raw
             if (!fresh) {
                 val idle = mostRecentIdle()
-                if (idle != null) {
+                if (idle is Conn) {
                     val word = idle.lease.load()
                     if (Conn.isIdle(word) && idle.lease.compareAndSet(word, word + 1)) {
                         pause(AFTER_LEASE)
@@ -165,7 +189,11 @@ internal class Pool(
                 val slot = slots[i]
                 val current = slot.load()
                 if (current is Conn && current.lease.load() != Conn.RETIRED) continue
-                val conn = dial ?: Conn(this, settings, now).also { dial = it }
+                val conn =
+                    when (val d = dial) {
+                        is Conn -> d
+                        Slot.Vacant -> Conn(this, settings, now).also { dial = it }
+                    }
                 if (slot.compareAndSet(current, conn)) {
                     dialled.incrementAndFetch()
                     scope.launch {
@@ -184,22 +212,28 @@ internal class Pool(
         }
     }
 
-    private fun mostRecentIdle(): Conn? {
-        var best: Conn? = null
+    /** The idle connection that went idle last, or [Slot.Vacant] when none is idle. */
+    private fun mostRecentIdle(): Slot {
+        var best: Slot = Slot.Vacant
         for (slot in slots) {
             val c = slot.load()
-            if (c is Conn && Conn.isIdle(c.lease.load()) && (best == null || c.idleSince > best.idleSince)) best = c
+            if (c !is Conn || !Conn.isIdle(c.lease.load())) continue
+            val b = best
+            if (b !is Conn || c.idleSince > b.idleSince) best = c
         }
         return best
     }
 
     private fun retireOldestIdle() {
-        var oldest: Conn? = null
+        var oldest: Slot = Slot.Vacant
         for (slot in slots) {
             val c = slot.load()
-            if (c is Conn && Conn.isIdle(c.lease.load()) && (oldest == null || c.idleSince < oldest.idleSince)) oldest = c
+            if (c !is Conn || !Conn.isIdle(c.lease.load())) continue
+            val o = oldest
+            if (o !is Conn || c.idleSince < o.idleSince) oldest = c
         }
-        val c = oldest ?: return
+        val c = oldest
+        if (c !is Conn) return
         val word = c.lease.load()
         if (Conn.isIdle(word) && c.lease.compareAndSet(word, Conn.RETIRED)) c.abort()
     }
@@ -304,7 +338,8 @@ internal class Pool(
         const val GOT = 0
         const val BUSY = 1
         const val CLOSED = 2
-        private const val LOST_PERMIT = 3
+        const val WAIT = 3
+        private const val LOST_PERMIT = 4
 
         const val NO_KEEP_ALIVE = -1L
         const val FRESH = -1L

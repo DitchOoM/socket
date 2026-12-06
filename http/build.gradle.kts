@@ -179,6 +179,28 @@ mavenPublishing {
     }
 }
 
+// Lincheck model checking runs in its own task on a clean JVM (it fails open under another agent), as for :sans-io.
+val lincheckTest by tasks.registering(Test::class) {
+    description = "Model checks the pool's permits with Lincheck (runs on a JVM with no other agents)"
+    group = "verification"
+    dependsOn("compileTestKotlinJvm")
+}
+afterEvaluate {
+    dependencies.add("jvmTestImplementation", libs.lincheck)
+    val jvmTestTask = tasks.named<Test>("jvmTest").get()
+    tasks.named<Test>("lincheckTest") {
+        testClassesDirs = jvmTestTask.testClassesDirs
+        classpath = jvmTestTask.classpath
+        filter { includeTestsMatching("*Lincheck*") }
+    }
+    tasks.named<Test>("jvmTest") {
+        filter {
+            excludeTestsMatching("*Lincheck*")
+            isFailOnNoMatchingTests = false
+        }
+    }
+}
+
 // The call path's allocation gate (a generated GET, C2 and -XX:TieredStopAtLevel=1) runs in :http-json, where the
 // processor and a JSON codec are on the test classpath.
 
