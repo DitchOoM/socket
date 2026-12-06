@@ -22,9 +22,11 @@ import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.HostResolver
 import com.ditchoom.socket.NetworkMonitor
 import com.ditchoom.socket.ServerSocket
+import com.ditchoom.socket.TlsConfig
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.allocate
 import com.ditchoom.socket.connect
+import com.ditchoom.socket.connectTls
 import com.ditchoom.socket.http3.codec.Http3Request
 import com.ditchoom.socket.http3.withHttp3Connection
 import com.ditchoom.socket.http3.withHttp3Server
@@ -117,14 +119,14 @@ class AndroidMainThreadSafetyTests {
         val server = LoopbackTlsEchoServer()
         try {
             onMainThread {
-                ClientSocket.connect(server.port, "localhost", TransportConfig.tlsInsecure()) { socket ->
+                ClientSocket.connectTls(server.port, "localhost", TlsConfig.Insecure, TransportConfig.LOW_LATENCY) { socket ->
                     socket.writeString("hello")
                     assertEquals("echo:hello", socket.readString())
                 }
                 // The default config verifies, so it must reject the self-signed peer — after loading the
                 // platform trust store, which is the part that must not happen on the main thread.
                 assertFails {
-                    ClientSocket.connect(server.port, "localhost", TransportConfig.tlsDefault()) { socket ->
+                    ClientSocket.connectTls(server.port, "localhost", TlsConfig.Default, TransportConfig.LOW_LATENCY) { socket ->
                         socket.writeString("hello")
                         socket.readString()
                     }

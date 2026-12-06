@@ -107,7 +107,7 @@ open class JvmTlsWriteTests {
          * server has not read yet.
          */
         suspend fun connectClient(writes: suspend (ClientSocket) -> Unit) =
-            ClientSocket.connect(port, LOOPBACK, TransportConfig.tlsInsecure()) { socket ->
+            ClientSocket.connectTls(port, LOOPBACK, TlsConfig.Insecure, TransportConfig.LOW_LATENCY) { socket ->
                 writes(socket)
                 val ack = socket.readBuffer(10.seconds)
                 assertEquals(ACK.toByte(), ack.readByte())
