@@ -296,6 +296,24 @@ class ClientTest {
         assertTrue(rig.log[1].startsWith("s ended End.ByPeer.Finished"), rig.log.toString())
     }
 
+    // A raw value after a Huffman one, in a block the client gathered across CONTINUATION frames: Content-Length is
+    // checked from where the decoder put the value. It goes red if values are read in place from the block while the
+    // check reads the arena (tried on a6/hpack-bulk-tried).
+    @Test
+    fun aContentLengthAfterAHuffmanValueAcrossContinuationsIsChecked() {
+        val rig = Rig()
+        val (_, events) = rig.open(request(Method.Get, "/", "host" to "h"))
+        // x-h: "www" Huffman-coded (0x40 = with indexing, new name), then content-length raw, never indexed.
+        val huffman = bytes(0x40, 3) + ascii("x-h") + bytes(0x80 or 3, 0xF1, 0xE3, 0xC7)
+        val block = status200 + huffman + bytes(0x10, 14) + ascii("content-length") + bytes(1) + ascii("5")
+        rig.feed(frame(HEADERS, 0, 1, block.copyOfRange(0, 4)))
+        rig.feed(frame(CONTINUATION, END_HEADERS, 1, block.copyOfRange(4, block.size)))
+        rig.feed(data(1, "hello", END_STREAM))
+        assertEquals("s head 200 [x-h=www, content-length=5]", rig.log[0], rig.log.toString())
+        assertEquals("hello", events.body.toString())
+        assertIs<End.ByPeer.Finished<*>>(events.end)
+    }
+
     @Test
     fun paddingAndPriorityAreReadPast() {
         val rig = Rig()
