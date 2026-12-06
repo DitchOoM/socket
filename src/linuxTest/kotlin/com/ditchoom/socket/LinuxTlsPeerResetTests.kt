@@ -12,8 +12,8 @@ import com.ditchoom.socket.linux.SSL_FILETYPE_PEM
 import com.ditchoom.socket.linux.SSL_accept
 import com.ditchoom.socket.linux.SSL_free
 import com.ditchoom.socket.linux.SSL_new
-import com.ditchoom.socket.linux.ssl_set_fd_nosignal
 import com.ditchoom.socket.linux.TLS_server_method
+import com.ditchoom.socket.linux.ssl_set_fd_nosignal
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.convert
 import kotlinx.cinterop.memScoped

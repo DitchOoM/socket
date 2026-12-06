@@ -20,10 +20,10 @@ import com.ditchoom.socket.linux.SSL_get_error
 import com.ditchoom.socket.linux.SSL_new
 import com.ditchoom.socket.linux.SSL_read
 import com.ditchoom.socket.linux.SSL_select_next_proto
-import com.ditchoom.socket.linux.ssl_set_fd_nosignal
 import com.ditchoom.socket.linux.SSL_shutdown
 import com.ditchoom.socket.linux.SSL_write
 import com.ditchoom.socket.linux.TLS_server_method
+import com.ditchoom.socket.linux.ssl_set_fd_nosignal
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.COpaquePointer
 import kotlinx.cinterop.CPointer
