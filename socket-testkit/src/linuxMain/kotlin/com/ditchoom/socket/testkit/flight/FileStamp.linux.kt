@@ -8,9 +8,9 @@ import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
 import platform.posix.stat
 
-internal actual fun modifiedMillis(path: String): Long =
+internal actual fun fileStamp(path: String): FileStamp =
     memScoped {
         val info = alloc<stat>()
-        if (stat(path, info.ptr) != 0) return -1L
-        info.st_mtim.tv_sec * 1000L + info.st_mtim.tv_nsec / 1_000_000L
+        if (stat(path, info.ptr) != 0) return FileStamp.Missing
+        FileStamp.Present(info.st_mtim.tv_sec * 1000L + info.st_mtim.tv_nsec / 1_000_000L, info.st_size)
     }

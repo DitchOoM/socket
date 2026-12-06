@@ -501,39 +501,42 @@ class TestFlightsTests {
 
     @Test
     fun aQlogWrittenInTheBlockIsCollectedWhateverClockStampedItsModifiedTime() {
-        val manifest = failedBlockLeaving(
-            before = {},
-            during = { qlog ->
-                File(qlog, "new.sqlog").apply {
-                    writeText("{}")
-                    setLastModified(1_000L)
-                }
-            },
-        )
+        val manifest =
+            failedBlockLeaving(
+                before = {},
+                during = { qlog ->
+                    File(qlog, "new.sqlog").apply {
+                        writeText("{}")
+                        setLastModified(1_000L)
+                    }
+                },
+            )
         assertTrue("qlog/new.sqlog" in manifest, manifest)
     }
 
     @Test
     fun aQlogPresentBeforeTheBlockAndUnchangedIsNotCollected() {
-        val manifest = failedBlockLeaving(
-            before = { qlog -> File(qlog, "old.sqlog").writeText("{}") },
-            during = { qlog -> File(qlog, "new.sqlog").writeText("{}") },
-        )
+        val manifest =
+            failedBlockLeaving(
+                before = { qlog -> File(qlog, "old.sqlog").writeText("{}") },
+                during = { qlog -> File(qlog, "new.sqlog").writeText("{}") },
+            )
         assertTrue("qlog/new.sqlog" in manifest, manifest)
         assertTrue("qlog/old.sqlog" !in manifest, manifest)
     }
 
     @Test
     fun aQlogPresentBeforeTheBlockAndGrownInItIsCollectedEvenWithAnOlderModifiedTime() {
-        val manifest = failedBlockLeaving(
-            before = { qlog -> File(qlog, "old.sqlog").writeText("{}") },
-            during = { qlog ->
-                File(qlog, "old.sqlog").apply {
-                    appendText("{}")
-                    setLastModified(1_000L)
-                }
-            },
-        )
+        val manifest =
+            failedBlockLeaving(
+                before = { qlog -> File(qlog, "old.sqlog").writeText("{}") },
+                during = { qlog ->
+                    File(qlog, "old.sqlog").apply {
+                        appendText("{}")
+                        setLastModified(1_000L)
+                    }
+                },
+            )
         assertTrue("qlog/old.sqlog" in manifest, manifest)
     }
 

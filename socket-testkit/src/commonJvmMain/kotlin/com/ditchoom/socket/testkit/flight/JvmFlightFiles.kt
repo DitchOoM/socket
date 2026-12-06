@@ -55,19 +55,19 @@ internal fun jvmRepoRelative(path: String): String {
 internal fun jvmFlightLane(): String =
     jvmSetting("core.flight.lane", "CORE_FLIGHT_LANE").ifEmpty { System.getenv("GITHUB_JOB").orEmpty() }.ifEmpty { "local" }
 
-internal fun jvmPlatformTracesSince(epochMillis: Long): List<String> {
-    val written = ArrayList<String>()
+internal fun jvmPlatformTraces(): PlatformTraces {
     val qlog = jvmSetting("quic.qlog.dir", "QUIC_QLOG_DIR")
-    if (qlog.isNotEmpty()) {
-        java.io
-            .File(qlog)
-            .listFiles()
-            .orEmpty()
-            .filter { it.isFile && it.lastModified() >= epochMillis }
-            .sortedBy { it.name }
-            .forEach { written += it.path }
-    }
+    val inQlog =
+        if (qlog.isEmpty()) {
+            emptyList()
+        } else {
+            java.io
+                .File(qlog)
+                .listFiles()
+                .orEmpty()
+                .filter { it.isFile }
+        }
     val keyLog = java.io.File(System.getenv("SSLKEYLOGFILE").orEmpty())
-    if (keyLog.isFile && keyLog.lastModified() >= epochMillis) written += keyLog.path
-    return written
+    val files = if (keyLog.isFile) inQlog + keyLog else inQlog
+    return PlatformTraces(files.associate { it.path to FileStamp.Present(it.lastModified(), it.length()) })
 }

@@ -26,4 +26,4 @@ internal actual fun repoRelative(path: String): String = jvmRepoRelative(path)
 
 internal actual fun flightLane(): String = jvmFlightLane()
 
-internal actual fun platformTracesSince(epochMillis: Long): List<String> = jvmPlatformTracesSince(epochMillis)
+internal actual fun platformTraces(): PlatformTraces = jvmPlatformTraces()
