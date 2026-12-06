@@ -892,7 +892,7 @@ project(":sans-io") {
     }
 }
 
-// :socket-udp gets the same isolated task, for the event loop's lifecycle (LoopLifecycle): plain Kotlin
+// :socket-udp gets the same isolated task, for the close that never waits for a socket call (SocketCalls): plain Kotlin
 // state, no sockets.
 project(":socket-udp") {
     tasks.register<Test>("lincheckTest") {
@@ -917,10 +917,34 @@ project(":socket-udp") {
     }
 }
 
-// :socket-udp's allocation gates again with C2 off, as the root module's (jvmAllocationC1Test above). Part of `check`.
-project(":socket-udp") {
+// :socket-loop gets the same isolated task, for the inbox, the deadlines and the readiness waits the transports share.
+project(":socket-loop") {
+    tasks.register<Test>("lincheckTest") {
+        description = "Model checks concurrent code with Lincheck (runs on a JVM with no other agents)"
+        group = "verification"
+        dependsOn("compileTestKotlinJvm")
+    }
+    afterEvaluate {
+        dependencies.add("jvmTestImplementation", libs.lincheck)
+        val jvmTestTask = tasks.named<Test>("jvmTest").get()
+        tasks.named<Test>("lincheckTest") {
+            testClassesDirs = jvmTestTask.testClassesDirs
+            classpath = jvmTestTask.classpath
+            filter { includeTestsMatching("*Lincheck*") }
+        }
+        tasks.named<Test>("jvmTest") {
+            filter {
+                excludeTestsMatching("*Lincheck*")
+                isFailOnNoMatchingTests = false
+            }
+        }
+    }
+}
+
+// :socket-loop's allocation gates again with C2 off, as the root module's (jvmAllocationC1Test above). Part of `check`.
+project(":socket-loop") {
     tasks.register<Test>("jvmAllocationC1Test") {
-        description = "Runs the datagram seat's allocation gates with -XX:TieredStopAtLevel=1 (no C2)"
+        description = "Runs the shared loop's allocation gates with -XX:TieredStopAtLevel=1 (no C2)"
         group = "verification"
         dependsOn("compileTestKotlinJvm")
         jvmArgs("-XX:TieredStopAtLevel=1")
@@ -930,7 +954,7 @@ project(":socket-udp") {
         tasks.named<Test>("jvmAllocationC1Test") {
             testClassesDirs = jvmTestTask.testClassesDirs
             classpath = jvmTestTask.classpath
-            filter { includeTestsMatching("com.ditchoom.socket.udp.*AllocationTest") }
+            filter { includeTestsMatching("com.ditchoom.socket.loop.*AllocationTest") }
         }
         tasks.named("check") { dependsOn("jvmAllocationC1Test") }
     }

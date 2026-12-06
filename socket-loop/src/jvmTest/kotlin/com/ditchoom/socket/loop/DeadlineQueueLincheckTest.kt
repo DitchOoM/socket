@@ -1,7 +1,5 @@
-package com.ditchoom.socket.quic
+package com.ditchoom.socket.loop
 
-import com.ditchoom.socket.loop.DeadlineNode
-import com.ditchoom.socket.loop.DeadlineQueue
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
 import org.jetbrains.lincheck.datastructures.Operation
 import java.util.concurrent.atomic.AtomicInteger

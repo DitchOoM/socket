@@ -1,9 +1,5 @@
-package com.ditchoom.socket.quic.core.sched
+package com.ditchoom.socket.loop
 
-import com.ditchoom.socket.loop.InboxItem
-import com.ditchoom.socket.loop.WorkInbox
-import com.ditchoom.socket.quic.core.life.ConnEnd
-import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -23,8 +19,8 @@ class WorkInboxThrowTests {
 
     @Test
     fun whatADrainTookAndDidNotRunStaysQueuedAheadOfWhatCameAfter() =
-        recordedBlocking {
-            val inbox = WorkInbox<Item, ConnEnd>()
+        run {
+            val inbox = WorkInbox<Item, TestEnd>()
             for (name in listOf("first", "throws", "third", "fourth")) inbox.push(Item(name))
             val planted = IllegalStateException("planted in a run")
             val ran = ArrayList<String>()
@@ -49,14 +45,14 @@ class WorkInboxThrowTests {
 
     @Test
     fun aShutTellsEveryItemThoughOneThrewAndTheThrowGoesOn() =
-        recordedBlocking {
-            val inbox = WorkInbox<Item, ConnEnd>()
+        run {
+            val inbox = WorkInbox<Item, TestEnd>()
             for (name in listOf("first", "throws", "last")) inbox.push(Item(name))
             val planted = IllegalStateException("planted in a gone")
             val told = ArrayList<String>()
             val thrown =
                 assertFailsWith<IllegalStateException> {
-                    inbox.shut(ConnEnd.Released) {
+                    inbox.shut(TestEnd.Released) {
                         told += it.name
                         if (it.name == "throws") throw planted
                     }

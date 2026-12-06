@@ -1,9 +1,5 @@
-package com.ditchoom.socket.quic.core.sched
+package com.ditchoom.socket.loop
 
-import com.ditchoom.socket.loop.InboxItem
-import com.ditchoom.socket.loop.WorkInbox
-import com.ditchoom.socket.quic.LincheckBudget
-import com.ditchoom.socket.quic.core.life.ConnEnd
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
 import org.jetbrains.lincheck.datastructures.Operation
 import org.jetbrains.lincheck.datastructures.Validate
@@ -22,7 +18,7 @@ class WorkInboxLincheckTest {
         override fun self() = this
     }
 
-    private val inbox = WorkInbox<Item, ConnEnd>()
+    private val inbox = WorkInbox<Item, TestEnd>()
     private val pushed = IntArray(PRODUCERS)
     private val lastRun = IntArray(PRODUCERS) { -1 }
     private val ran = AtomicInteger()
