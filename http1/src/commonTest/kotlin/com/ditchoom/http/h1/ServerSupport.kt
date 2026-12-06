@@ -118,7 +118,8 @@ fun answerWith(body: String): (H1Server, ReceivedRequest, H1Exchange) -> Unit =
 
 /**
  * Feeds [requestBytes] to a fresh server cut at [cuts] (piece ends, ascending; the last is the size), then the peer
- * finishing. Answers everything observable: the bytes written, every event, and the connection's verdict.
+ * finishing. Answers everything observable: the bytes written with our finish as `|Finished|`, every event, and the
+ * connection's verdict.
  */
 fun runServerCase(
     requestBytes: String,
@@ -138,10 +139,10 @@ fun runServerCase(
         h.feed(piece)
         from = to
     }
-    val written = StringBuilder(h.written())
+    val written = StringBuilder(hexToText(h.writtenHex()))
     if (!h.isEnded) h.flush()
     if (!h.isEnded && !h.hasRefused) h.finish()
-    written.append(h.written())
+    written.append(hexToText(h.writtenHex()))
     if (!h.isEnded) h.end(End.ByPeer.Finished(Unit, PeerReason.None, Fields.Empty))
     h.assertNothingKept()
     return "written: $written\nlog: ${rig.log.transcript()}\nexchanges: ${rig.requests.ended}"
@@ -162,3 +163,62 @@ fun assertServerSameAtEverySplit(
     kotlin.test.assertEquals(whole, runServerCase(requestBytes, IntArray(size) { it + 1 }, settings, answer), "$name: byte by byte")
     return whole
 }
+
+/**
+ * How a fuzzed server answers, by [mode]: 0 at once with a length, 1 at once chunked, 2 never (the connection's own
+ * answers only). A request that may switch (an Upgrade field in HTTP/1.1, or CONNECT) is always switched: declining it
+ * leaves the bytes after it waiting on `Next.reoffer` (a5/reoffer, see ServerInterleavingTest's ignored cases), so the
+ * decline joins the fuzzed answers once that lands. Every answer is one the request allows, so a finding is the
+ * machine's, never the answer's.
+ */
+fun fuzzAnswer(mode: Int): (H1Server, ReceivedRequest, H1Exchange) -> Unit =
+    { server, request, x ->
+        val method = request.method
+        val mayUpgrade = request.version.minor == 1 && (0 until request.fields.size).any { request.fields.name(it).text == "upgrade" }
+        when {
+            method == com.ditchoom.http.Method.Connect ->
+                server.switchTo(
+                    x,
+                    responseHead(Status.Ok),
+                    RecordingMachine(
+                        com.ditchoom.sansio.testkit
+                            .EventLog(),
+                    ),
+                )
+            mayUpgrade ->
+                server.switchTo(
+                    x,
+                    responseHead(Status.SwitchingProtocols),
+                    RecordingMachine(
+                        com.ditchoom.sansio.testkit
+                            .EventLog(),
+                    ),
+                )
+            mode == 2 -> Unit
+            method == com.ditchoom.http.Method.Head ->
+                server.respond(
+                    x,
+                    responseHead(Status.NotFound, "Content-Length" to "0"),
+                    ResponseContent.None,
+                )
+            mode == 1 -> server.respond(x, responseHead(Status.Ok), ScriptedContent(listOf("ab", "c")))
+            else -> server.respond(x, responseHead(Status.Ok, "Content-Length" to "2"), ScriptedContent(listOf("ok")))
+        }
+    }
+
+/**
+ * The settings fuzzing runs under: the in-flight bound counts answers not yet written, so whether it is reached depends
+ * on when the host flushes, not on the bytes; it is set past anything a fuzz input can pipeline (its own test pins it).
+ */
+val fuzzSettings: H1ServerSettings = H1ServerSettings.Default.withMaxInFlight(4096)
+
+/** The server modes [fuzzAnswer] knows. */
+const val FUZZ_ANSWERS: Int = 3
+
+/**
+ * [outcome] without what depends on when the host flushed rather than on the bytes: the interim `100 Continue` (RFC
+ * 9110 §10.1.1 lets a server omit it once content arrived) and an added `connection: close` (a head written before a
+ * later refusal cannot announce it; our finish, kept as `|Finished|`, is the close itself). Split-invariance compares
+ * everything else.
+ */
+fun withoutContinue(outcome: String): String = outcome.replace("HTTP/1.1 100 Continue\r\n\r\n", "").replace("connection: close\r\n", "")

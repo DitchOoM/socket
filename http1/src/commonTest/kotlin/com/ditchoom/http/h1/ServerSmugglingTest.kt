@@ -174,7 +174,7 @@ class ServerSmugglingTest {
         for (row in rows) {
             val out = assertServerSameAtEverySplit(row.name, row.bytes, row.settings, row.answer)
             val written = out.substringAfter("written: ").substringBefore("\nlog: ")
-            val refusal = "HTTP/1.1 ${row.status}\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"
+            val refusal = "HTTP/1.1 ${row.status}\r\ncontent-length: 0\r\nconnection: close\r\n\r\n|Finished|"
             assertTrue(written.endsWith(refusal), "${row.name}: refused with ${row.status} and closed\n$out")
             assertEquals(
                 row.seen,

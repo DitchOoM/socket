@@ -64,7 +64,9 @@ public class H1Server(
 
     // ── the exchanges read and not yet over, by sequence modulo the ring ─────────────────────────────────────────
     private val slotEvents = Array<RequestEvents>(ring) { NoRequestEvents }
-    private val slotMethod = Array(ring) { Method.Get }
+
+    // The method's token, not the Method: an array of a value class boxes every store.
+    private val slotMethod = Array(ring) { Method.Get.token }
     private val slotFlags = IntArray(ring)
     private val slotHead = Array(ring) { NoResponse }
     private val slotContent = Array(ring) { ResponseContent.None }
@@ -88,6 +90,7 @@ public class H1Server(
     private var expectedTotal = 0L
     private var stopAfterContent = NO
     private var awaitFinished = NO
+    private var inRequestCall = NO
 
     // ── the response being written: exchange [first] ─────────────────────────────────────────────────────────────
     private var writePhase = W_WAIT
@@ -145,7 +148,7 @@ public class H1Server(
         H1Writer.checkResponse(head)
         val code = head.status.code
         val method = slotMethod[slot]
-        if (code == 101 || (method == Method.Connect && code in 200..299)) throw UpgradeMismatch()
+        if (code == 101 || (method == Method.Connect.token && code in 200..299)) throw UpgradeMismatch()
         if (code < 200) throw NotAFinalStatus(head.status)
         val flags = slotFlags[slot]
         val fields = head.fields
@@ -177,7 +180,7 @@ public class H1Server(
         val framing =
             when {
                 code == 204 && (lengths > 0 || codings > 0) -> throw ContentFramingMismatch()
-                method == Method.Head || code == 204 || code == 304 -> {
+                method == Method.Head.token || code == 204 || code == 304 -> {
                     if (content !== ResponseContent.None) throw ContentFramingMismatch()
                     OUT_NONE
                 }
@@ -198,6 +201,19 @@ public class H1Server(
         slotFraming[slot] = framing
         slotDeclared[slot] = if (framing == OUT_LENGTH) length else 0
         slotFlags[slot] = flags or F_ANSWERED or connection or (if (closes == 1) F_RESP_CLOSES else 0)
+        if (flags and (F_EXPECT or F_CONTINUE_SENT or F_REQ_DONE) == F_EXPECT) {
+            // Answered before 100 Continue: the client may never send the content, so none of it is read, whenever its
+            // bytes came, and the connection closes after the answer (RFC 9110 §10.1.1).
+            slotFlags[slot] = slotFlags[slot] or F_DROP_CONTENT
+            if (inRequestCall == NO && reading == YES && readSeq == exchange.sequence) dropContent()
+        } else if (closes == 1 || framing == OUT_UNTIL_CLOSE) {
+            // The connection ends after this answer: no request after it is read from now on, whenever its bytes came.
+            if (reading == YES) {
+                stopAfterContent = YES
+            } else if (readPhase == R_HEAD || readPhase == R_AWAIT) {
+                readPhase = R_DONE
+            }
+        }
         return Answered.Taken
     }
 
@@ -226,7 +242,7 @@ public class H1Server(
         if (flags and F_MAY_SWITCH == 0) throw UpgradeMismatch()
         H1Writer.checkResponse(head)
         val code = head.status.code
-        if (slotMethod[slot] == Method.Connect) {
+        if (slotMethod[slot] == Method.Connect.token) {
             if (code !in 200..299) throw UpgradeMismatch()
             val fields = head.fields
             for (i in 0 until fields.size) {
@@ -374,7 +390,7 @@ public class H1Server(
                 val closes =
                     flags and (F_REQ_CLOSE or F_RESP_CLOSES) != 0 ||
                         framing == OUT_UNTIL_CLOSE ||
-                        flags and (F_EXPECT or F_CONTINUE_SENT or F_REQ_DONE) == F_EXPECT ||
+                        flags and F_DROP_CONTENT != 0 ||
                         (readPhase == R_DONE && first == next - 1 && rejectOwed == NO)
                 var added =
                     when (framing) {
@@ -470,7 +486,7 @@ public class H1Server(
         val method = head.method
         // RFC 9110 §7.8: an Upgrade field in an HTTP/1.0 request is ignored.
         if (method == Method.Connect || (upgrades > 0 && !http10)) flags = flags or F_MAY_SWITCH
-        slotMethod[slot] = method
+        slotMethod[slot] = method.token
         slotFlags[slot] = flags
         slotEvents[slot] = NoRequestEvents
         next = seq + 1
@@ -478,9 +494,15 @@ public class H1Server(
         reading = YES
         messageBytes = head.headBytes.toLong()
         headDeadline = NEVER
+        inRequestCall = YES
         val events = requests.request(head, H1Exchange(seq))
+        inRequestCall = NO
         slotEvents[slot] = events
         readEvents = events
+        if (slotFlags[slot] and F_DROP_CONTENT != 0) {
+            dropContent()
+            return STEP_ON
+        }
         head.framing.fold(
             none = { contentDone(endComplete) },
             length = { bytes ->
@@ -502,6 +524,18 @@ public class H1Server(
             switched = { contentDone(endComplete) },
         )
         return STEP_ON
+    }
+
+    /** The request being read was answered before 100 Continue: its content is not read, and nothing after it. */
+    private fun dropContent() {
+        reading = NO
+        contentDeadline = NEVER
+        val slot = slotOf(readSeq)
+        slotFlags[slot] = slotFlags[slot] or F_REQ_DONE
+        readPhase = R_DONE
+        val events = readEvents
+        readEvents = NoRequestEvents
+        events.contentEnded(End.ByUs.Finished)
     }
 
     /** The request being read has all its content: [end] goes to it, and the next request is read unless it may not be. */
@@ -803,6 +837,7 @@ public class H1Server(
         const val F_SERVER_ERROR = 1 shl 10
         const val F_RESP_CLOSES = 1 shl 11
         const val F_RESP_CONNECTION = 1 shl 12
+        const val F_DROP_CONTENT = 1 shl 13
 
         // Connection states.
         const val C_OPEN = 0

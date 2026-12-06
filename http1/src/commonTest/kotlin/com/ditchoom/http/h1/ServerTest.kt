@@ -377,6 +377,33 @@ class ServerTest {
         val blank = runServerCase(extraLine, intArrayOf(extraLine.length))
         assertTrue(blank.contains("end(End.ByPeer.Finished(kotlin.Unit, PeerReason.None, trailers=0));\n"), blank)
     }
+
+    @Test
+    fun anAnswerThatClosesStopsReadingAtOnceWhateverTheSplit() {
+        // Found by ServerFuzzTest: a close-delimited answer to HTTP/1.0, then bytes that are no request. Whether those
+        // bytes were read (and refused) depended on whether they came before the flush; now reading stops at the answer.
+        val out =
+            assertServerSameAtEverySplit(
+                "close-delimited",
+                "POST / HTTP/1.0\r\nConnection: keep-alive\r\nContent-Length: 2\r\n\r\nokHEADa/ HTTP/1.0\r\n\r\n",
+                answer = fuzzAnswer(1),
+            )
+        assertTrue(out.contains("end(End.ByPeer.Finished(kotlin.Unit"), out)
+    }
+
+    @Test
+    fun contentAnsweredBeforeItsContinueIsNotReadWhateverTheSplit() {
+        // Found by ServerFuzzTest: a final answer before 100 Continue, the content already sent anyway. It is dropped
+        // (the client may never send it), so no split decides whether it was read.
+        val out =
+            assertServerSameAtEverySplit(
+                "expect answered early",
+                "PUT / HTTP/1.1\r\nHost: h\r\nTransfer-Encoding: chunked\r\nExpect: 100-continue\r\n\r\nzz\r\n",
+                answer = fuzzAnswer(0),
+            )
+        assertTrue(out.contains("content 0 End.ByUs.Finished"), out)
+        assertTrue(out.contains("connection: close"), out)
+    }
 }
 
 /** Renders [hex] from `writtenHex` as text, cuts shown as `|Mark|` (a link's `|None|` dropped). */
