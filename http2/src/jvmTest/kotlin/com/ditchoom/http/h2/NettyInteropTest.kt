@@ -1,0 +1,385 @@
+package com.ditchoom.http.h2
+
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.http.ContentOutlet
+import com.ditchoom.http.Method
+import com.ditchoom.http.ReceivedHead
+import com.ditchoom.http.RequestContent
+import com.ditchoom.http.RequestHead
+import com.ditchoom.http.ResponseEvents
+import com.ditchoom.http.Scheme
+import com.ditchoom.sansio.End
+import com.ditchoom.sansio.Fields
+import com.ditchoom.sansio.Kept
+import com.ditchoom.sansio.Limits
+import com.ditchoom.sansio.LinkAttempt
+import com.ditchoom.sansio.Machine
+import com.ditchoom.sansio.MachineFactory
+import com.ditchoom.sansio.Nanos
+import com.ditchoom.sansio.Op
+import com.ditchoom.sansio.Outcome
+import com.ditchoom.sansio.Put
+import com.ditchoom.sansio.Reconnect
+import com.ditchoom.sansio.ResetCode
+import com.ditchoom.sansio.Seq
+import com.ditchoom.sansio.Session
+import com.ditchoom.sansio.Submit
+import com.ditchoom.socket.ClientSocket
+import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.sansio.transport
+import io.netty.bootstrap.ServerBootstrap
+import io.netty.buffer.Unpooled
+import io.netty.channel.Channel
+import io.netty.channel.ChannelHandlerContext
+import io.netty.channel.ChannelInboundHandlerAdapter
+import io.netty.channel.ChannelInitializer
+import io.netty.channel.MultiThreadIoEventLoopGroup
+import io.netty.channel.nio.NioIoHandler
+import io.netty.channel.socket.SocketChannel
+import io.netty.channel.socket.nio.NioServerSocketChannel
+import io.netty.handler.codec.http2.DefaultHttp2DataFrame
+import io.netty.handler.codec.http2.DefaultHttp2GoAwayFrame
+import io.netty.handler.codec.http2.DefaultHttp2Headers
+import io.netty.handler.codec.http2.DefaultHttp2HeadersFrame
+import io.netty.handler.codec.http2.DefaultHttp2ResetFrame
+import io.netty.handler.codec.http2.Http2DataFrame
+import io.netty.handler.codec.http2.Http2Error
+import io.netty.handler.codec.http2.Http2FrameCodecBuilder
+import io.netty.handler.codec.http2.Http2HeadersFrame
+import io.netty.handler.codec.http2.Http2MultiplexHandler
+import io.netty.handler.codec.http2.Http2Settings
+import io.netty.handler.codec.http2.Http2SettingsFrame
+import io.netty.handler.codec.http2.Http2StreamChannel
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import java.net.InetSocketAddress
+import java.util.concurrent.ConcurrentLinkedQueue
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * The client against a real HTTP/2 server: Netty's h2c with prior knowledge (RFC 9113 §3.3), over this library's own
+ * TCP transport (`ClientSocket.transport`) and a sans-io Session. GET, a POST echoed with trailers both ways, a body
+ * larger than every window (the client's credit), an upload larger than the server's windows (stall and resume),
+ * RST_STREAM, GOAWAY mid-flight, and the server's view of the client's SETTINGS (push disabled).
+ */
+class NettyInteropTest {
+    private val group = MultiThreadIoEventLoopGroup(1, NioIoHandler.newFactory())
+    private val clientSettings = ConcurrentLinkedQueue<Http2Settings>()
+    private val server: Channel =
+        ServerBootstrap()
+            .group(group)
+            .channel(NioServerSocketChannel::class.java)
+            .childHandler(
+                object : ChannelInitializer<SocketChannel>() {
+                    override fun initChannel(ch: SocketChannel) {
+                        ch.pipeline().addLast(
+                            Http2FrameCodecBuilder.forServer().initialSettings(Http2Settings().maxConcurrentStreams(100)).build(),
+                            Http2MultiplexHandler(
+                                object : ChannelInitializer<Http2StreamChannel>() {
+                                    override fun initChannel(stream: Http2StreamChannel) {
+                                        stream.pipeline().addLast(StreamHandler())
+                                    }
+                                },
+                            ),
+                            object : ChannelInboundHandlerAdapter() {
+                                override fun channelRead(
+                                    ctx: ChannelHandlerContext,
+                                    msg: Any,
+                                ) {
+                                    if (msg is Http2SettingsFrame) clientSettings.add(msg.settings())
+                                    io.netty.util.ReferenceCountUtil.release(msg)
+                                }
+                            },
+                        )
+                    }
+                },
+            ).bind(InetSocketAddress("127.0.0.1", 0))
+            .sync()
+            .channel()
+    private val port = (server.localAddress() as InetSocketAddress).port
+
+    @AfterTest
+    fun stop() {
+        server.close().sync()
+        group.shutdownGracefully(0, 1, java.util.concurrent.TimeUnit.SECONDS).sync()
+    }
+
+    /** One stream of the server: reads the request whole, then answers by path. */
+    private class StreamHandler : ChannelInboundHandlerAdapter() {
+        private var path = ""
+        private var received = 0L
+        private val body = StringBuilder()
+        private var trailer = ""
+
+        override fun channelRead(
+            ctx: ChannelHandlerContext,
+            msg: Any,
+        ) {
+            var end = false
+            when (msg) {
+                is Http2HeadersFrame -> {
+                    val h = msg.headers()
+                    if (h.path() != null) path = h.path().toString() else trailer = h.get("x-request-trailer")?.toString() ?: ""
+                    end = msg.isEndStream
+                }
+                is Http2DataFrame -> {
+                    received += msg.content().readableBytes()
+                    if (received <= 4096) body.append(msg.content().toString(Charsets.UTF_8))
+                    end = msg.isEndStream
+                    msg.release()
+                }
+                else -> io.netty.util.ReferenceCountUtil.release(msg)
+            }
+            if (end) answer(ctx)
+        }
+
+        private fun answer(ctx: ChannelHandlerContext) {
+            val ch = ctx.channel()
+            fun head(
+                vararg extra: Pair<String, String>,
+                endStream: Boolean = false,
+            ) {
+                val h = DefaultHttp2Headers().status("200")
+                for ((n, v) in extra) h.add(n, v)
+                ch.write(DefaultHttp2HeadersFrame(h, endStream))
+            }
+            fun data(
+                text: String,
+                endStream: Boolean,
+            ) = ch.write(DefaultHttp2DataFrame(Unpooled.copiedBuffer(text, Charsets.UTF_8), endStream))
+            when (path) {
+                "/hello" -> {
+                    head("content-length" to "5", "content-type" to "text/plain")
+                    data("hello", true)
+                }
+                "/echo" -> {
+                    head("content-type" to "text/plain")
+                    data(body.toString(), false)
+                    ch.write(DefaultHttp2HeadersFrame(DefaultHttp2Headers().add("x-sum", received.toString()).add("x-echo-trailer", trailer), true))
+                }
+                "/big" -> {
+                    head()
+                    val chunk = "b".repeat(16_384)
+                    repeat(BIG / chunk.length - 1) { data(chunk, false) }
+                    data(chunk, true)
+                }
+                "/upload" -> {
+                    head()
+                    data(received.toString(), true)
+                }
+                "/reset" -> ch.write(DefaultHttp2ResetFrame(Http2Error.REFUSED_STREAM))
+                "/goaway" -> {
+                    ch.parent().writeAndFlush(DefaultHttp2GoAwayFrame(Http2Error.NO_ERROR))
+                    head()
+                    data("after goaway", true)
+                }
+                else -> head(endStream = true)
+            }
+            ch.flush()
+        }
+    }
+
+    // ── the client side ──────────────────────────────────────────────────────────────────────────────────────────
+
+    private class Factory : MachineFactory<Any?> {
+        lateinit var client: H2Client
+
+        override fun machine(
+            session: Session<Any?>,
+            link: LinkAttempt<Any?>,
+        ): Machine = H2Client(H2Settings.Default, Scheme.Http).also { client = it }
+
+        override fun verdict(end: End<*>): End<Any?> = client.verdict(end)
+    }
+
+    private class Result(
+        val status: Int,
+        val body: String,
+        val bodyBytes: Long,
+        val end: End<*>,
+        val trailers: Map<String, String>,
+    )
+
+    /** One exchange as an operation: sent on the lane, settled when its events end. */
+    private class Exchange(
+        private val factory: Factory,
+        private val session: Session<Any?>,
+        private val head: RequestHead,
+        private val content: RequestContent,
+    ) : Op(),
+        ResponseEvents<ReceivedHead> {
+        var seq = Seq(-1)
+        val done = CompletableDeferred<Result>()
+        val opened = CompletableDeferred<H2Open>()
+        private var status = 0
+        private val body = StringBuilder()
+        private var bytes = 0L
+
+        override fun run(now: Nanos) {
+            opened.complete(factory.client.send(head, content, this))
+        }
+
+        override fun settled(outcome: Outcome) = Unit
+
+        override fun ended(end: End<*>) {
+            // ResponseEvents.ended (the exchange's end) and Op.ended (the session's) are one override: either finishes the call.
+            val trailers =
+                if (end is End.ByPeer.Finished<*>) {
+                    val t = end.trailers
+                    (0 until t.size).associate { t.name(it).text to t.value(it).let { v -> v.readString(v.remaining()) } }
+                } else {
+                    emptyMap()
+                }
+            if (done.complete(Result(status, body.toString(), bytes, end, trailers)) && seq.raw >= 0) {
+                session.settle(seq, Outcome(0)).let { }
+            }
+        }
+
+        override fun head(response: ReceivedHead) {
+            status = response.status.code
+        }
+
+        override fun piece(content: Kept) {
+            val b = content.bytes
+            bytes += b.remaining()
+            if (body.length < 4096) body.append(b.slice().let { it.readString(it.remaining()) })
+            content.release()
+        }
+    }
+
+    /** Pieces of [size] octets, [count] of them, offered as the connection takes them. */
+    private class Upload(
+        size: Int,
+        count: Int,
+        private val trailers: Fields = Fields.Empty,
+    ) : RequestContent {
+        private val pieces: List<ReadBuffer> = List(count) { buffer(ByteArray(size) { 'u'.code.toByte() }) }
+        private var next = 0
+        private var finished = false
+
+        override fun writeTo(out: ContentOutlet) {
+            while (next < pieces.size) {
+                if (out.piece(pieces[next]) == Put.Full) return
+                next++
+            }
+            if (!finished && out.finish(trailers) == Put.Taken) finished = true
+        }
+    }
+
+    private class Connection(
+        port: Int,
+    ) {
+        val factory = Factory()
+        val session = Session(factory, Limits.Default, Reconnect.Never)
+        val closed = kotlinx.coroutines.CoroutineScope(Dispatchers.Default).async { session.runOn(ClientSocket.transport(port, "127.0.0.1", TransportConfig())) }
+
+        fun exchange(
+            head: RequestHead,
+            content: RequestContent = RequestContent.None,
+        ): Exchange {
+            val op = Exchange(factory, session, head, content)
+            session.reserve(op, { error("full") }, { error("ended $it") }) { op.seq = it }
+            check(session.submit(op.seq) == Submit.Queued)
+            return op
+        }
+
+        suspend fun close(): End<*> {
+            val op =
+                object : Op() {
+                    override fun run(now: Nanos) = factory.client.close()
+
+                    override fun settled(outcome: Outcome) = Unit
+
+                    override fun ended(end: End<*>) = Unit
+                }
+            var seq = Seq(-1)
+            session.reserve(op, { error("full") }, { error("ended $it") }) { seq = it }
+            check(session.submit(seq) == Submit.Queued)
+            return kotlinx.coroutines.withTimeoutOrNull(10.seconds) { closed.await() }?.last
+                ?: error("the session did not end after close: ${factory.client}")
+        }
+    }
+
+    private fun get(path: String) = request(Method.Get, path, "host" to "127.0.0.1")
+
+    @Test
+    fun getPostWithTrailersAndManyStreamsAtOnce() =
+        runBlocking<Unit> {
+            val c = Connection(port)
+            val hello = c.exchange(get("/hello"))
+            val r = withTimeout(10.seconds) { hello.done.await() }
+            assertEquals(200, r.status, "ended ${r.end}")
+            assertEquals("hello", r.body, "ended ${r.end}, ${r.bodyBytes} octets")
+            assertIs<End.ByPeer.Finished<*>>(r.end)
+
+            val echo =
+                c.exchange(
+                    request(Method.Post, "/echo", "host" to "127.0.0.1", "content-type" to "text/plain"),
+                    Upload(5, 2, fieldsOf("x-request-trailer" to "t1")),
+                )
+            val e = withTimeout(10.seconds) { echo.done.await() }
+            assertEquals("uuuuuuuuuu", e.body)
+            assertEquals(mapOf("x-sum" to "10", "x-echo-trailer" to "t1"), e.trailers, "trailers both ways")
+
+            val many = List(50) { c.exchange(get("/hello")) }
+            for (m in many) {
+                val x = withTimeout(10.seconds) { m.done.await() }
+                assertEquals("hello", x.body, "status ${x.status}, ended ${x.end}, ${x.bodyBytes} octets, opened ${m.opened.await()}")
+            }
+            val last = c.close()
+            assertTrue(last !is End.Failed, "closed in order: $last")
+
+            val s = clientSettings.single()
+            assertEquals(false, s.pushEnabled(), "SETTINGS_ENABLE_PUSH = 0 as the server read it")
+            assertEquals((1 shl 20).toLong(), s.initialWindowSize()!!.toLong())
+        }
+
+    @Test
+    fun aBodyLargerThanEveryWindowArrivesWhole() =
+        runBlocking<Unit> {
+            val c = Connection(port)
+            val big = c.exchange(get("/big"))
+            val r = withTimeout(30.seconds) { big.done.await() }
+            assertEquals(BIG.toLong(), r.bodyBytes)
+            assertIs<End.ByPeer.Finished<*>>(r.end)
+            c.close()
+        }
+
+    @Test
+    fun anUploadLargerThanTheServersWindowsStallsAndResumes() =
+        runBlocking<Unit> {
+            val c = Connection(port)
+            // Netty's windows are 65535 octets: 1 MiB goes only as its WINDOW_UPDATEs arrive.
+            val up = c.exchange(request(Method.Post, "/upload", "host" to "127.0.0.1"), Upload(16_384, 64))
+            val r = withTimeout(30.seconds) { up.done.await() }
+            assertEquals((16_384 * 64).toString(), r.body)
+            c.close()
+        }
+
+    @Test
+    fun theServersResetAndGoAwayArriveTyped() =
+        runBlocking<Unit> {
+            val c = Connection(port)
+            val reset = withTimeout(10.seconds) { c.exchange(get("/reset")).done.await() }
+            assertEquals(H2Code.RefusedStream, assertIs<End.ByPeer.Reset<*>>(reset.end).code)
+            val g = withTimeout(10.seconds) { c.exchange(get("/goaway")).done.await() }
+            assertEquals("after goaway", g.body, "the stream at or below last-stream-id runs to its end")
+            val late = c.exchange(get("/hello"))
+            assertEquals(H2Open.Closed, withTimeout(10.seconds) { late.opened.await() }, "no new stream after GOAWAY")
+            late.ended(End.ByUs.Finished)
+            val last = c.close()
+            assertTrue(last is End.ByPeer.Finished<*> && last.code == H2Code.NoError, "the session's end is the server's GOAWAY: $last")
+        }
+
+    private companion object {
+        const val BIG = 4 shl 20
+    }
+}
