@@ -58,7 +58,12 @@ public sealed interface HttpFailure {
             public val phase: Phase,
             public val use: ConnectionUse,
         ) : Unavailable {
-            override val kind: FailureKind get() = (end as? End.Failed<*>)?.kind ?: FailureKind.Lost
+            override val kind: FailureKind
+                get() =
+                    when (end) {
+                        is End.Failed<*> -> end.kind
+                        else -> FailureKind.Lost
+                    }
 
             override fun toString(): String = "HttpFailure.Unavailable.Interrupted($end, $phase, $use)"
         }
