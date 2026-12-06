@@ -495,6 +495,8 @@ kotlin {
                     "RefusedPortTests.aConnectToTheRefusedPortFailsFast",
                     // The Transport suite serves and dials TCP; the Node close suite drives a raw `net` server.
                     "sansio.SocketTransportTests",
+                    // Serves HTTP/1.1 over accepted TCP connections and dials them.
+                    "sansio.H1ServerOverTcpTests",
                     "NodeServerCloseEndsReadsTests",
                 ).forEach { filter.excludeTestsMatching("com.ditchoom.socket.$it") }
             }
@@ -577,6 +579,8 @@ kotlin {
             implementation(project(":socket-testkit"))
             // The sans-io test kit: the pump is driven by sessions over real loopback sockets.
             implementation(project(":sans-io-testkit"))
+            // The HTTP/1.1 server machine runs on accepted connections through the pump (H1ServerOverTcpTests).
+            implementation(project(":http1"))
         }
         jsMain.dependencies {
             implementation(libs.kotlin.js)

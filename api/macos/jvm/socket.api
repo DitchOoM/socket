@@ -1262,6 +1262,15 @@ public final class com/ditchoom/socket/nio2/util/ChannelExtensionsKt {
 	public static final fun closeOnCancel (Ljava/nio/channels/NetworkChannel;Lkotlinx/coroutines/CancellableContinuation;)V
 }
 
+public final class com/ditchoom/socket/sansio/AcceptedOnce : com/ditchoom/sansio/EndDetail {
+	public static final field INSTANCE Lcom/ditchoom/socket/sansio/AcceptedOnce;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/sansio/AcceptedTransportKt {
+	public static final fun transport (Lcom/ditchoom/socket/ClientSocket;Lcom/ditchoom/socket/TransportConfig;)Lcom/ditchoom/sansio/Transport;
+}
+
 public abstract interface class com/ditchoom/socket/sansio/LinkReads {
 	public abstract fun bytes (I)V
 	public abstract fun ended (Lcom/ditchoom/sansio/End;)V

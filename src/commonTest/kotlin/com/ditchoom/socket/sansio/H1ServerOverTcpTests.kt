@@ -1,0 +1,246 @@
+@file:OptIn(ExperimentalSansIoApi::class, InternalSocketApi::class, ExperimentalHttpApi::class)
+
+package com.ditchoom.socket.sansio
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.flow.ReadResult
+import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.managed
+import com.ditchoom.http.ExperimentalHttpApi
+import com.ditchoom.http.FieldList
+import com.ditchoom.http.HttpVersion
+import com.ditchoom.http.ResponseHead
+import com.ditchoom.http.Status
+import com.ditchoom.http.h1.ContentOutlet
+import com.ditchoom.http.h1.H1Server
+import com.ditchoom.http.h1.H1ServerSettings
+import com.ditchoom.http.h1.RequestEvents
+import com.ditchoom.http.h1.ResponseContent
+import com.ditchoom.sansio.End
+import com.ditchoom.sansio.EndDetail
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.FieldName
+import com.ditchoom.sansio.Fields
+import com.ditchoom.sansio.Kept
+import com.ditchoom.sansio.Limits
+import com.ditchoom.sansio.LinkAttempt
+import com.ditchoom.sansio.Machine
+import com.ditchoom.sansio.MachineFactory
+import com.ditchoom.sansio.Put
+import com.ditchoom.sansio.Reconnect
+import com.ditchoom.sansio.Session
+import com.ditchoom.sansio.SessionClosed
+import com.ditchoom.socket.ClientSocket
+import com.ditchoom.socket.InternalSocketApi
+import com.ditchoom.socket.ServerSocket
+import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.allocate
+import com.ditchoom.socket.runTestNoTimeSkipping
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.test.Ignore
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertSame
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * The HTTP/1.1 server machine on real loopback TCP: each accepted connection runs an [H1Server] session through
+ * [transport], the same pump a dialled connection uses, and a plain socket client speaks HTTP/1.1 to it. Every
+ * platform with sockets (Node, not the browser).
+ */
+class H1ServerOverTcpTests {
+    /** Answers every request, once its content ended, with that content (or "empty") in one length-framed piece. */
+    private class Echo : MachineFactory<Unit> {
+        override fun machine(
+            session: Session<Unit>,
+            link: LinkAttempt<Unit>,
+        ): Machine {
+            lateinit var server: H1Server
+            server =
+                H1Server(H1ServerSettings.Default) { _, exchange ->
+                    val body = StringBuilder()
+                    object : RequestEvents {
+                        override fun piece(content: Kept) {
+                            val b = content.bytes
+                            while (b.hasRemaining()) body.append((b.readByte().toInt() and 0xFF).toChar())
+                            content.release()
+                        }
+
+                        override fun contentEnded(end: End<*>) {
+                            if (end !is End.ByPeer.Finished<*>) return
+                            val text = body.ifEmpty { "empty" }.toString()
+                            val fields = FieldList(BufferFactory.managed())
+                            fields.add(FieldName("content-length"), text.length.toString())
+                            server.respond(exchange, ResponseHead(Status.Ok, HttpVersion.Http11, fields), Once(ascii(text)))
+                        }
+
+                        override fun ended(end: End<*>) = Unit
+                    }
+                }
+            return server
+        }
+
+        override fun verdict(end: End<*>): End<Unit> = unitVerdict(end)
+    }
+
+    private class Once(
+        private val piece: ReadBuffer,
+    ) : ResponseContent {
+        private var step = 0
+
+        override fun writeTo(out: ContentOutlet) {
+            if (step == 0 && out.piece(piece) == Put.Taken) step = 1
+            if (step == 1 && out.finish(Fields.Empty) == Put.Taken) step = 2
+        }
+    }
+
+    @Test
+    fun pipelinedRequestsOnOneConnectionAreAnsweredInOrderAndTheConnectionEndsInOrder() =
+        runTestNoTimeSkipping(timeout = 60.seconds) {
+            val sessions = CompletableDeferred<SessionClosed<Unit>>()
+            val server = ServerSocket.allocate()
+            val accepted = server.bind()
+            val serving =
+                launch(Dispatchers.Default) {
+                    accepted.collect { socket ->
+                        launch {
+                            val session = Session(Echo(), Limits.Default, Reconnect.Never)
+                            sessions.complete(session.runOn(socket.transport(TransportConfig())))
+                        }
+                    }
+                }
+            val client = ClientSocket.allocate()
+            client.open(server.port(), "127.0.0.1")
+            client.writeFully(
+                ascii(
+                    "GET /a HTTP/1.1\r\nHost: h\r\n\r\n" +
+                        "POST /b HTTP/1.1\r\nHost: h\r\nTransfer-Encoding: chunked\r\n\r\n4\r\nWiki\r\n5\r\npedia\r\n0\r\n\r\n" +
+                        "PUT /c HTTP/1.1\r\nHost: h\r\nContent-Length: 3\r\nConnection: close\r\n\r\nabc",
+                ),
+            )
+            val expected =
+                "HTTP/1.1 200 OK\r\ncontent-length: 5\r\n\r\nempty" +
+                    "HTTP/1.1 200 OK\r\ncontent-length: 9\r\n\r\nWikipedia" +
+                    "HTTP/1.1 200 OK\r\ncontent-length: 3\r\nconnection: close\r\n\r\nabc"
+            val got = withTimeoutOrNull(8.seconds) { readAtLeast(client, expected.length) } ?: error("responses: $seen")
+            assertEquals(expected, got)
+            // As an HTTP client does on `connection: close`: the response read, it closes. The server had finished.
+            client.close()
+            val closed = withTimeoutOrNull(8.seconds) { sessions.await() } ?: error("session never ended: $seen")
+            assertIs<End.ByPeer.Finished<*>>(closed.last, "both directions finished, ours first")
+            server.close()
+            serving.cancel()
+        }
+
+    @Test
+    fun anAcceptedConnectionRunsOnceAndASecondRunEndsTyped() =
+        runTestNoTimeSkipping(timeout = 60.seconds) {
+            val second = CompletableDeferred<End<*>>()
+            val server = ServerSocket.allocate()
+            val accepted = server.bind()
+            val serving =
+                launch(Dispatchers.Default) {
+                    accepted.collect { socket ->
+                        launch {
+                            val transport = socket.transport(TransportConfig())
+                            val session = Session(Echo(), Limits.Default, Reconnect.Never)
+                            session.runOn(transport)
+                            second.complete(transport.run(Session(Echo(), Limits.Default, Reconnect.Never).driven))
+                        }
+                    }
+                }
+            val client = ClientSocket.allocate()
+            client.open(server.port(), "127.0.0.1")
+            client.writeFully(ascii("GET / HTTP/1.1\r\nHost: h\r\nConnection: close\r\n\r\n"))
+            withTimeout(20.seconds) { readAtLeast(client, ONE_EMPTY_CLOSE.length) }
+            client.close()
+            val end = withTimeout(10.seconds) { second.await() }
+            assertIs<End.Failed.Link.Unreachable>(end)
+            assertSame<EndDetail>(AcceptedOnce, end.detail)
+            server.close()
+            serving.cancel()
+        }
+
+    @Test
+    @Ignore // waits on a TCP half-close: ByteStreamLink.finish is a no-op, so the server's finish never reaches the client
+    fun aServerThatEndsTheConnectionIsSeenToEndItWithoutTheClientClosingFirst() =
+        runTestNoTimeSkipping(timeout = 60.seconds) {
+            // A close-delimited response (HTTP/1.0, no length) ends only where the connection does: the client cannot
+            // know the content is whole until it reads the server's end.
+            val server = ServerSocket.allocate()
+            val accepted = server.bind()
+            val serving =
+                launch(Dispatchers.Default) {
+                    accepted.collect { socket ->
+                        launch { Session(Echo(), Limits.Default, Reconnect.Never).runOn(socket.transport(TransportConfig())) }
+                    }
+                }
+            val client = ClientSocket.allocate()
+            client.open(server.port(), "127.0.0.1")
+            client.writeFully(ascii("GET / HTTP/1.1\r\nHost: h\r\nConnection: close\r\n\r\n"))
+            assertEquals(ONE_EMPTY_CLOSE, withTimeout(10.seconds) { readToEnd(client) })
+            client.close()
+            server.close()
+            serving.cancel()
+        }
+
+    private val seen = StringBuilder()
+
+    /** Reads until [count] characters arrived, or the server ended. */
+    private suspend fun readAtLeast(
+        client: ClientSocket,
+        count: Int,
+    ): String {
+        val text = StringBuilder()
+        while (text.length < count) {
+            when (val r = client.read(Duration.INFINITE)) {
+                is ReadResult.Data -> {
+                    val b = r.buffer
+                    while (b.hasRemaining()) text.append((b.readByte().toInt() and 0xFF).toChar())
+                    b.freeIfNeeded()
+                    seen.clear()
+                    seen.append(text)
+                }
+                else -> break
+            }
+        }
+        return text.toString()
+    }
+
+    private suspend fun readToEnd(client: ClientSocket): String {
+        val text = StringBuilder()
+        while (true) {
+            when (val r = client.read(Duration.INFINITE)) {
+                is ReadResult.Data -> {
+                    val b = r.buffer
+                    while (b.hasRemaining()) text.append((b.readByte().toInt() and 0xFF).toChar())
+                    b.freeIfNeeded()
+                }
+                else -> return text.toString()
+            }
+        }
+    }
+
+    private suspend fun ClientSocket.writeFully(buffer: ReadBuffer) {
+        while (buffer.hasRemaining()) write(buffer, Duration.INFINITE)
+    }
+
+    private companion object {
+        const val ONE_EMPTY_CLOSE = "HTTP/1.1 200 OK\r\ncontent-length: 5\r\nconnection: close\r\n\r\nempty"
+    }
+}
+
+/** [text]'s characters as bytes, one each. */
+private fun ascii(text: String): ReadBuffer {
+    val b = BufferFactory.managed().allocate(text.length)
+    for (c in text) b.writeByte(c.code.toByte())
+    b.resetForRead()
+    return b
+}
