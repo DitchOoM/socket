@@ -4,7 +4,6 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.http.ContentLength
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.FieldNames
-import com.ditchoom.http.HttpLimit
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Method
 import com.ditchoom.http.ResponseHead
@@ -55,6 +54,9 @@ public class H1Server(
     private val requests: Requests,
 ) : Machine {
     private val ring = settings.maxInFlight
+    private val headNanos = nanosOf(settings.headWait)
+    private val idleNanos = nanosOf(settings.idleWait)
+    private val contentNanos = nanosOf(settings.contentWait)
     private val parser = RequestParser(settings.headLimits)
     private val chunks = ChunkedDecoder(settings.headLimits)
     private val endComplete = End.ByPeer.Finished(H1Code.Complete, PeerReason.None, Fields.Empty)
@@ -98,6 +100,12 @@ public class H1Server(
     private var closesAfter = NO
     private var rejectOwed = NO
     private var rejectStatus = Status.BadRequest
+
+    // ── deadlines, as readings of the session's clock; NEVER when not running ────────────────────────────────────
+    private var nowRaw = 0L
+    private var headDeadline = NEVER
+    private var contentDeadline = NEVER
+    private var idleDeadline = NEVER
 
     // ── the connection ───────────────────────────────────────────────────────────────────────────────────────────
     private var conn = C_OPEN
@@ -258,7 +266,9 @@ public class H1Server(
     ): Want {
         if (conn == C_SWITCHED) return above.onBytes(input, mark, now)
         if (conn == C_FAILED) return Want.stop(ABORT)
+        nowRaw = now.raw
         val b = input.bytes
+        if (b.hasRemaining()) idleDeadline = NEVER
         while (true) {
             when (readPhase) {
                 R_HEAD -> {
@@ -270,13 +280,17 @@ public class H1Server(
                         return Want.stop(ABORT)
                     }
                     val step = parser.parse(b, { STEP_MORE }, { head -> onRequest(head) }, { failed -> reject(failed) })
-                    if (step == STEP_MORE) break
+                    if (step == STEP_MORE) {
+                        if (headDeadline == NEVER) headDeadline = after(headNanos)
+                        break
+                    }
                     if (step == STEP_STOP) return Want.stop(ABORT)
                 }
                 R_LENGTH -> {
                     val n = if (bodyLeft < b.remaining()) bodyLeft.toInt() else b.remaining()
                     if (n == 0) break
                     readEvents.piece(input.keep(n))
+                    contentDeadline = after(contentNanos)
                     messageBytes += n
                     bodyLeft -= n
                     if (bodyLeft == 0L) contentDone(endComplete)
@@ -288,6 +302,7 @@ public class H1Server(
                             readEvents.piece(input.keep(length))
                             STEP_ON
                         }, { STEP_MORE }, { _ -> STEP_DONE }, { failed -> reject(failed) })
+                    if (b.position() != at) contentDeadline = after(contentNanos)
                     messageBytes += b.position() - at
                     if (step == STEP_MORE) break
                     if (step == STEP_STOP) return Want.stop(ABORT)
@@ -311,6 +326,18 @@ public class H1Server(
             C_OPEN -> Unit
             else -> return Next.Idle
         }
+        nowRaw = now.raw
+        expire()
+        val owed = writeOwed(out, now)
+        if (conn != C_OPEN || owed != Next.Idle) return owed
+        return wake()
+    }
+
+    /** Writes what is owed, in the exchanges' order. */
+    private fun writeOwed(
+        out: Outlet,
+        now: Nanos,
+    ): Next {
         while (true) {
             if (first == next) {
                 if (readPhase != R_DONE) return Next.Idle
@@ -450,6 +477,7 @@ public class H1Server(
         readSeq = seq
         reading = YES
         messageBytes = head.headBytes.toLong()
+        headDeadline = NEVER
         val events = requests.request(head, H1Exchange(seq))
         slotEvents[slot] = events
         readEvents = events
@@ -461,10 +489,14 @@ public class H1Server(
                 } else {
                     bodyLeft = bytes
                     expectedTotal = messageBytes + bytes
+                    contentDeadline = after(contentNanos)
                     readPhase = R_LENGTH
                 }
             },
-            chunked = { readPhase = R_CHUNKED },
+            chunked = {
+                contentDeadline = after(contentNanos)
+                readPhase = R_CHUNKED
+            },
             // Neither is a request's framing (the parser decides only the three above): read as no content.
             untilClose = { contentDone(endComplete) },
             switched = { contentDone(endComplete) },
@@ -475,6 +507,7 @@ public class H1Server(
     /** The request being read has all its content: [end] goes to it, and the next request is read unless it may not be. */
     private fun contentDone(end: End<*>) {
         reading = NO
+        contentDeadline = NEVER
         val slot = slotOf(readSeq)
         val flags = slotFlags[slot] or F_REQ_DONE
         slotFlags[slot] = flags
@@ -497,12 +530,9 @@ public class H1Server(
     private fun reject(failed: End.Failed<H1Violation>): Int {
         failure = failed
         failedHow = F_REJECTED
-        rejectStatus =
-            if (failed is End.Failed.Bound.Overrun && failed.which == HttpLimit.HeadBytes && parser.scanner.inStartLine) {
-                Status.UriTooLong // RFC 9112 §3: a request line longer than this side reads
-            } else {
-                answerFor(failed)
-            }
+        rejectStatus = answerFor(failed)
+        headDeadline = NEVER
+        contentDeadline = NEVER
         if (reading == YES) {
             reading = NO
             val slot = slotOf(readSeq)
@@ -562,6 +592,36 @@ public class H1Server(
         }
         return Want.stop(ABORT)
     }
+
+    /** Ends what is late: a head (408), content (408 when unanswered), or an idle connection (finished in order). */
+    private fun expire() {
+        if (headDeadline <= nowRaw && readPhase == R_HEAD) {
+            reject(End.Failed.Bound.Deadline(H1Frame.Head)).discardStep()
+        } else if (contentDeadline <= nowRaw && reading == YES) {
+            reject(End.Failed.Bound.Deadline(if (readPhase == R_CHUNKED) H1Frame.Chunked else H1Frame.Content)).discardStep()
+        }
+        if (idleDeadline <= nowRaw) {
+            idleDeadline = NEVER
+            if (isIdle()) readPhase = R_DONE
+        }
+    }
+
+    /** The earliest deadline running, starting the idle one when the connection has just become idle. */
+    private fun wake(): Next {
+        if (isIdle()) {
+            if (idleDeadline == NEVER) idleDeadline = after(idleNanos)
+        } else {
+            idleDeadline = NEVER
+        }
+        val at = minOf(headDeadline, contentDeadline, idleDeadline)
+        return if (at == NEVER) Next.Idle else Next.wakeAt(Nanos(at))
+    }
+
+    /** No request is being read or answered, and none has begun to arrive. */
+    private fun isIdle(): Boolean = readPhase == R_HEAD && first == next && reading == NO && headDeadline == NEVER
+
+    /** A reading [nanos] after now, or [NEVER]. */
+    private fun after(nanos: Long): Long = if (nanos == NEVER || nanos > NEVER - nowRaw) NEVER else nowRaw + nanos
 
     // ── outbound ─────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -765,7 +825,14 @@ public class H1Server(
 
         val NoResponse: ResponseHead = ResponseHead(Status.Ok, HttpVersion.Http11, Fields.Empty)
 
+        /** No deadline: a reading the clock never reaches. */
+        const val NEVER = Long.MAX_VALUE
+
         fun Put.discard() = Unit
+
+        fun Int.discardStep() = Unit
+
+        fun nanosOf(wait: kotlin.time.Duration): Long = if (wait.isInfinite()) NEVER else wait.inWholeNanoseconds
     }
 }
 

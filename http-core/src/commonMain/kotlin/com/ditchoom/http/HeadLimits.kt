@@ -48,6 +48,12 @@ public object HttpLimit {
     /** [HeadLimits.maxFields]. */
     public val FieldCount: Limit = Limit(0x4854_0002)
 
+    /**
+     * The request line passed [HeadLimits.maxHeadBytes] before it ended: the head bound reached inside the request line
+     * (RFC 9112 §3: answered 414).
+     */
+    public val RequestLineBytes: Limit = Limit(0x4854_0005)
+
     /** The bytes of one chunk-size line, extensions included (HTTP/1.1 chunked). */
     public val ChunkLineBytes: Limit = Limit(0x4854_0003)
 

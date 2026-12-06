@@ -217,15 +217,21 @@ public sealed interface H1Violation {
 }
 
 /**
- * What a server answers to a request that failed as [failed] says: the violation's own status, 431 for a head over its
- * bounds, 413 for a chunk line over its bound.
+ * What a server answers to a request that failed as [failed] says: the violation's own status; 414 for a request line
+ * over the head bound, 431 for a head over its bounds, 413 for a chunk line over its bound; 408 for a request not
+ * received in time.
  */
 @ExperimentalHttpApi
 public fun answerFor(failed: End.Failed<H1Violation>): Status =
     when (failed) {
         is End.Failed.Protocol.Violation -> failed.code.status
         is End.Failed.Bound.Overrun ->
-            if (failed.which == HttpLimit.ChunkLineBytes) Status.ContentTooLarge else Status.RequestHeaderFieldsTooLarge
+            when (failed.which) {
+                HttpLimit.ChunkLineBytes -> Status.ContentTooLarge
+                HttpLimit.RequestLineBytes -> Status.UriTooLong
+                else -> Status.RequestHeaderFieldsTooLarge
+            }
+        is End.Failed.Bound.Deadline -> Status.RequestTimeout
         else -> Status.BadRequest
     }
 

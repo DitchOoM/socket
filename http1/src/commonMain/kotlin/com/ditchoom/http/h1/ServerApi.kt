@@ -8,6 +8,8 @@ import com.ditchoom.sansio.End
 import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.LimitOutOfRange
 import kotlin.jvm.JvmInline
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Where an HTTP/1.1 server connection hands each request it reads, on the lane: the machine side of the raw
@@ -94,7 +96,8 @@ public value class Answered private constructor(
 
 /**
  * The settings of one HTTP/1.1 server connection. Built from [Default] with one `with…` per field, each returning a new
- * value.
+ * value. A wait of [Duration.INFINITE] never ends (as `ReadPolicy.UntilClosed` reads: liveness is then the
+ * transport's); a wait that passes is `End.Failed.Bound.Deadline` naming what was late.
  */
 @ExperimentalHttpApi
 public class H1ServerSettings private constructor(
@@ -105,20 +108,54 @@ public class H1ServerSettings private constructor(
      * read: the connection closes after answering the ones before it, which the client retries.
      */
     public val maxInFlight: Int,
+    /**
+     * How long a request head may take from its first byte to its empty line (a slow head, the slowloris shape): past
+     * it the request is answered 408 and the connection closes, verdict `Deadline(H1Frame.Head)`.
+     */
+    public val headWait: Duration,
+    /**
+     * How long the connection may sit with no request and no response owed (keep-alive, RFC 9112 §9.5): past it the
+     * connection finishes in order. Not a failure: the verdict is the link's end.
+     */
+    public val idleWait: Duration,
+    /**
+     * How long request content may go without a byte arriving while it is owed: past it the request is answered 408
+     * (when it has no answer yet) and the connection closes, verdict `Deadline(H1Frame.Content)` (or `Chunked`).
+     * Content a handler holds back (by keeping its pieces) counts as not arriving.
+     */
+    public val contentWait: Duration,
 ) {
-    public fun withHeadLimits(limits: HeadLimits): H1ServerSettings = H1ServerSettings(limits, maxInFlight)
+    public fun withHeadLimits(limits: HeadLimits): H1ServerSettings = H1ServerSettings(limits, maxInFlight, headWait, idleWait, contentWait)
 
     /** @throws LimitOutOfRange when [requests] is less than one. */
     public fun withMaxInFlight(requests: Int): H1ServerSettings {
         if (requests < 1) throw LimitOutOfRange(HttpLimit.InFlightRequests, requests.toLong())
-        return H1ServerSettings(headLimits, requests)
+        return H1ServerSettings(headLimits, requests, headWait, idleWait, contentWait)
     }
 
-    override fun toString(): String = "H1ServerSettings($headLimits, maxInFlight=$maxInFlight)"
+    /** @throws WaitOutOfRange when [wait] is not above zero. */
+    public fun withHeadWait(wait: Duration): H1ServerSettings =
+        H1ServerSettings(headLimits, maxInFlight, positive(wait), idleWait, contentWait)
+
+    /** @throws WaitOutOfRange when [wait] is not above zero. */
+    public fun withIdleWait(wait: Duration): H1ServerSettings =
+        H1ServerSettings(headLimits, maxInFlight, headWait, positive(wait), contentWait)
+
+    /** @throws WaitOutOfRange when [wait] is not above zero. */
+    public fun withContentWait(wait: Duration): H1ServerSettings =
+        H1ServerSettings(headLimits, maxInFlight, headWait, idleWait, positive(wait))
+
+    override fun toString(): String =
+        "H1ServerSettings($headLimits, maxInFlight=$maxInFlight, headWait=$headWait, idleWait=$idleWait, contentWait=$contentWait)"
 
     public companion object {
-        /** [HeadLimits.Default]; 16 requests in flight. */
-        public val Default: H1ServerSettings = H1ServerSettings(HeadLimits.Default, 16)
+        /** [HeadLimits.Default]; 16 requests in flight; 30 s for a head, 60 s idle, 60 s between content bytes. */
+        public val Default: H1ServerSettings = H1ServerSettings(HeadLimits.Default, 16, 30.seconds, 60.seconds, 60.seconds)
+
+        private fun positive(wait: Duration): Duration {
+            if (!wait.isPositive()) throw WaitOutOfRange(wait)
+            return wait
+        }
     }
 }
 

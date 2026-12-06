@@ -154,7 +154,7 @@ class ServerSmugglingTest {
                 "request line too long",
                 "GET /" + "a".repeat(80) + " HTTP/1.1\r\nHost: h\r\n\r\n",
                 "414 URI Too Long",
-                "Overrun(${HttpLimit.HeadBytes}",
+                "Overrun(${HttpLimit.RequestLineBytes}",
                 settings = small,
             ),
             // ── a good request, then smuggled bytes: the good one is answered first, in order ───────────────────────

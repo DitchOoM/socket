@@ -153,9 +153,6 @@ internal class HeadScanner(
 
     val failed: Int get() = failCode
 
-    /** Whether no start line has been read yet: a bound passed now was passed by the request line. */
-    val inStartLine: Boolean get() = phase == START
-
     /** The bytes the head was read from; with [base], where it starts. */
     val buffer: ReadBuffer get() = fields.buffer
     val base: Int get() = fields.base
@@ -209,7 +206,11 @@ internal class HeadScanner(
     /** The failure recorded, as an end: a violation or a bound overrun. */
     fun failure(): End.Failed<H1Violation> =
         when (failCode) {
-            V.OVER_HEAD_BYTES -> End.Failed.Bound.Overrun(HttpLimit.HeadBytes, limits.maxHeadBytes.toLong())
+            V.OVER_HEAD_BYTES ->
+                End.Failed.Bound.Overrun(
+                    if (role == REQUEST && phase == START) HttpLimit.RequestLineBytes else HttpLimit.HeadBytes,
+                    limits.maxHeadBytes.toLong(),
+                )
             V.OVER_FIELDS -> End.Failed.Bound.Overrun(HttpLimit.FieldCount, limits.maxFields.toLong())
             else -> failureOf(failCode)
         }
