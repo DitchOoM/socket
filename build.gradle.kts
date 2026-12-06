@@ -495,6 +495,8 @@ kotlin {
                     "RefusedPortTests.aConnectToTheRefusedPortFailsFast",
                     // The Transport suite serves and dials TCP; the Node close suite drives a raw `net` server.
                     "sansio.SocketTransportTests",
+                    // Both serve TCP and dial it through the pump.
+                    "sansio.ReofferPumpTests",
                     // Serves HTTP/1.1 over accepted TCP connections and dials them.
                     "sansio.H1ServerOverTcpTests",
                     "NodeServerCloseEndsReadsTests",
