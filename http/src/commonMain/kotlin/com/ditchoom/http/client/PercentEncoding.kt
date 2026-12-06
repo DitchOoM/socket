@@ -48,7 +48,6 @@ internal inline fun percentEncode(
 
 private const val HEX = "0123456789ABCDEF"
 
-@PublishedApi
 internal fun escape(
     out: StringBuilder,
     octet: Int,

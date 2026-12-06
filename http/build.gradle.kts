@@ -179,22 +179,8 @@ mavenPublishing {
     }
 }
 
-// The allocation gates again with C2 off: a 0 B pass only C2's escape analysis earns shows here as bytes. Part of `check`.
-val jvmAllocationC1Test by tasks.registering(Test::class) {
-    description = "Runs the call path's allocation gates with -XX:TieredStopAtLevel=1 (no C2)"
-    group = "verification"
-    dependsOn("compileTestKotlinJvm")
-    jvmArgs("-XX:TieredStopAtLevel=1")
-}
-afterEvaluate {
-    val jvmTestTask = tasks.named<Test>("jvmTest").get()
-    tasks.named<Test>("jvmAllocationC1Test") {
-        testClassesDirs = jvmTestTask.testClassesDirs
-        classpath = jvmTestTask.classpath
-        filter { includeTestsMatching("*AllocationTest") }
-    }
-}
-tasks.named("check") { dependsOn(jvmAllocationC1Test) }
+// The call path's allocation gate (a generated GET, C2 and -XX:TieredStopAtLevel=1) runs in :http-json, where the
+// processor and a JSON codec are on the test classpath.
 
 ktlint {
     verbose.set(true)
