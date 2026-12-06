@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# bench-guard.sh: runs one benchmark round only while no GitHub Actions job runs on this machine.
+#
+# A self-hosted runner shares this machine's cores (the Studio's runner pools, alien's runner
+# containers), and a job that starts mid-round skews that round without failing it. A runner only has
+# a Runner.Worker process while it runs a job, so:
+#   1. before the round, wait until no Runner.Worker has been seen for QUIET seconds;
+#   2. during the round, sample every 2 s;
+#   3. if a worker appeared, the round is invalid: rerun it (up to --retries), else exit 75.
+# A round is never paused midway: a stopped benchmark distorts its own timings.
+#
+# Usage: bench-guard.sh [--retries N] [--quiet SECONDS] [--max-wait SECONDS] -- <command...>
+# Exit: the command's own status; 75 when every attempt overlapped a job or the wait ran out.
+# Log lines start with "[bench-guard]" on stderr, so a round's log records what happened.
+set -u
+
+retries=3 quiet=30 max_wait=3600
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --retries) retries=$2; shift 2 ;;
+    --quiet) quiet=$2; shift 2 ;;
+    --max-wait) max_wait=$2; shift 2 ;;
+    --) shift; break ;;
+    *) echo "usage: bench-guard.sh [--retries N] [--quiet S] [--max-wait S] -- <command...>" >&2; exit 2 ;;
+  esac
+done
+[ $# -gt 0 ] || { echo "bench-guard: no command given" >&2; exit 2; }
+
+say() { echo "[bench-guard] $(date '+%H:%M:%S') $*" >&2; }
+job_running() { pgrep -f 'Runner\.Worker' >/dev/null 2>&1; }
+
+wait_quiet() { # until no job for $quiet s in a row; false if $max_wait passes first
+  local waited=0 calm=0
+  while [ "$calm" -lt "$quiet" ]; do
+    if job_running; then calm=0; else calm=$((calm + 2)); fi
+    if [ "$waited" -ge "$max_wait" ]; then say "a CI job kept running for ${max_wait}s; giving up"; return 1; fi
+    sleep 2; waited=$((waited + 2))
+  done
+  [ "$waited" -le "$quiet" ] || say "waited $((waited - quiet))s for a CI job to finish"
+  return 0
+}
+
+attempt=0
+while [ "$attempt" -le "$retries" ]; do
+  attempt=$((attempt + 1))
+  wait_quiet || exit 75
+  flag=$(mktemp "${TMPDIR:-/tmp}/bench-guard.XXXXXX")
+  ( while :; do job_running && echo seen > "$flag"; sleep 2; done ) &
+  sampler=$!
+  "$@"
+  rc=$?
+  kill "$sampler" 2>/dev/null; wait "$sampler" 2>/dev/null
+  if [ -s "$flag" ]; then
+    rm -f "$flag"
+    say "INVALID round (attempt $attempt): a CI job ran during it; rerunning"
+    continue
+  fi
+  rm -f "$flag"
+  exit "$rc"
+done
+say "every attempt overlapped a CI job; no valid round"
+exit 75
