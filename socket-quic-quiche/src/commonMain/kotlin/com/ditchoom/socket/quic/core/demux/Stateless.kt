@@ -14,6 +14,7 @@ import com.ditchoom.socket.quic.core.udp.ArrivedOn
 import com.ditchoom.socket.quic.core.udp.NativeBytes
 import com.ditchoom.socket.quic.core.udp.Room
 import com.ditchoom.socket.quic.core.udp.SendBatch
+import com.ditchoom.socket.quic.core.udp.SocketTicket
 import com.ditchoom.socket.quic.core.udp.replyFrom
 
 /** Whether a server checks and issues address-validation tokens, and with what. */
@@ -67,7 +68,8 @@ internal sealed interface Screened {
  * Version Negotiation, Retry and stateless reset: the packets a server answers with when it has no connection, and the
  * NEW_TOKEN tokens it hands a connection it accepted. Each reply is written straight into the loop's send batch, which
  * the pass sends with the connections' output; a batch with no room drops the reply, and the client retransmits. Each
- * reply leaves from the address its datagram arrived on, else from the socket's [bound] address. Loop thread only.
+ * reply leaves by the socket its datagram arrived on, named by that socket's ticket, from the address it arrived on, else
+ * from the socket's [bound] address: so it has that socket's 4-tuple. Loop thread only.
  */
 internal class Stateless(
     private val api: QuicheApi,
@@ -83,6 +85,7 @@ internal class Stateless(
         datagram: NativeBytes,
         from: PathKey,
         to: ArrivedOn,
+        on: SocketTicket,
         out: SendBatch,
         now: Nanos,
     ) {
@@ -98,7 +101,7 @@ internal class Stateless(
                 out.limits.maxDatagramSize,
             )
         if (written <= 0) return counts.replyDropped()
-        out.commit(written, now.value, SendTarget.ServerReply(to = from, from = ReplySource.Recorded(to.replyFrom(bound))))
+        out.commit(written, now.value, SendTarget.ServerReply(to = from, from = ReplySource.Recorded(to.replyFrom(bound))), on)
         counts.negotiationSent()
     }
 
@@ -114,6 +117,7 @@ internal class Stateless(
         length: Int,
         from: PathKey,
         to: ArrivedOn,
+        on: SocketTicket,
         out: SendBatch,
         now: Nanos,
     ) {
@@ -131,7 +135,7 @@ internal class Stateless(
         }
         storage.putByte(at, ((storage.byteAt(at) and UNPREDICTABLE_FIRST) or SHORT_FIXED).toByte())
         resets.write(header.cid.c0, header.cid.c1, storage, at + unpredictable)
-        out.commit(size, now.value, SendTarget.ServerReply(to = from, from = ReplySource.Recorded(to.replyFrom(bound))))
+        out.commit(size, now.value, SendTarget.ServerReply(to = from, from = ReplySource.Recorded(to.replyFrom(bound))), on)
         counts.resetSent()
     }
 
@@ -146,19 +150,20 @@ internal class Stateless(
         length: Int,
         from: PathKey,
         to: ArrivedOn,
+        on: SocketTicket,
         scratch: DemuxScratch,
         now: Nanos,
         out: SendBatch,
     ): Screened {
         when (scratch.readToken(api, datagram, length)) {
             TokenRead.Refused -> counts.unknownDropped()
-            TokenRead.Absent -> return unproven(tokens, header, datagram, from, to, scratch, now, out)
+            TokenRead.Absent -> return unproven(tokens, header, datagram, from, to, on, scratch, now, out)
             TokenRead.Present -> {
                 val checked = tokens.tokens.check(scratch.token.owner, scratch.tokenLength, now.value, header.cid, from)
                 when (checked) {
                     is TokenCheck.Valid -> return Screened.Start(Admit.Redeemed(checked))
                     is TokenCheck.Proven -> return Screened.Start(Admit.Proven)
-                    is TokenCheck.Unproven -> return unproven(tokens, header, datagram, from, to, scratch, now, out)
+                    is TokenCheck.Unproven -> return unproven(tokens, header, datagram, from, to, on, scratch, now, out)
                     is TokenCheck.Malformed, is TokenCheck.Forged, is TokenCheck.Expired -> counts.tokenDropped()
                 }
             }
@@ -173,13 +178,14 @@ internal class Stateless(
         datagram: NativeBytes,
         from: PathKey,
         to: ArrivedOn,
+        on: SocketTicket,
         scratch: DemuxScratch,
         now: Nanos,
         out: SendBatch,
     ): Screened =
         when (tokens.validation) {
             is AddressValidation.Off -> Screened.Start(Admit.Fresh)
-            is AddressValidation.Retry -> Screened.Answered.also { retry(tokens.tokens, header, datagram, from, to, scratch, now, out) }
+            is AddressValidation.Retry -> Screened.Answered.also { retry(tokens.tokens, header, datagram, from, to, on, scratch, now, out) }
         }
 
     /** Answers the version 1 Initial at [datagram], which carries no token, with a Retry that carries one. */
@@ -189,6 +195,7 @@ internal class Stateless(
         datagram: NativeBytes,
         from: PathKey,
         to: ArrivedOn,
+        on: SocketTicket,
         scratch: DemuxScratch,
         now: Nanos,
         out: SendBatch,
@@ -213,7 +220,7 @@ internal class Stateless(
                 out.limits.maxDatagramSize,
             )
         if (written <= 0) return counts.replyDropped()
-        out.commit(written, now.value, SendTarget.ServerReply(to = from, from = ReplySource.Recorded(to.replyFrom(bound))))
+        out.commit(written, now.value, SendTarget.ServerReply(to = from, from = ReplySource.Recorded(to.replyFrom(bound))), on)
         counts.retrySent()
     }
 

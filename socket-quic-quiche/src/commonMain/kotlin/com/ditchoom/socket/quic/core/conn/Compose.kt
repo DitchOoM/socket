@@ -35,6 +35,7 @@ import com.ditchoom.socket.quic.core.time.QuicheTime
 import com.ditchoom.socket.quic.core.time.WakeSink
 import com.ditchoom.socket.quic.core.udp.NativeBytes
 import com.ditchoom.socket.quic.core.udp.SockAddr
+import com.ditchoom.socket.quic.core.udp.SocketTicket
 import com.ditchoom.socket.quic.trace.TraceCapture
 import com.ditchoom.socket.quic.trace.recordOr
 
@@ -72,13 +73,18 @@ internal sealed interface ConnSide {
     data object Server : ConnSide
 }
 
-/** Where a connection's datagrams go and come from, and how it is recorded. */
+/**
+ * Where a connection's datagrams go and come from, and how it is recorded; [on] names the socket its first datagram
+ * arrived on, which its first path's replies leave by: a client's own first socket, or the server socket the Initial
+ * that started it arrived on.
+ */
 internal class ConnAddress(
     val peer: SockAddr,
     val local: SockAddr,
     val peerKey: PathKey,
     val localKey: PathKey,
     val target: SendTarget,
+    val on: SocketTicket,
 )
 
 /** The only place a variant or a component of a connection is constructed. */
@@ -176,6 +182,7 @@ private fun composed(
                                 first,
                                 address.peerKey,
                                 address.localKey,
+                                address.on,
                                 memory.factory,
                                 IdIssuer(memory.factory, flight.actions),
                                 IdsWanted(),

@@ -77,6 +77,7 @@ import com.ditchoom.socket.quic.core.udp.ReceiveBatch
 import com.ditchoom.socket.quic.core.udp.ReceiveBuffer
 import com.ditchoom.socket.quic.core.udp.SendBatch
 import com.ditchoom.socket.quic.core.udp.SockAddr
+import com.ditchoom.socket.quic.core.udp.SocketTicket
 import com.ditchoom.socket.quic.trace.TraceCapture
 import com.ditchoom.socket.transport.NetworkId
 import com.ditchoom.socket.transport.NetworkKind
@@ -208,6 +209,7 @@ internal fun testConn(
                 peer,
                 PathKey(4, 50_000, 0L, 0x7F000001L),
                 target,
+                SocketTicket.FIRST,
             ),
         memory = memory,
         flight = FlightSize(records = 512),

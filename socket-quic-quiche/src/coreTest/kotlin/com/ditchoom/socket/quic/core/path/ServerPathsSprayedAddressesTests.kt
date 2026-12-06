@@ -11,6 +11,7 @@ import com.ditchoom.socket.quic.core.life.QuicheConnRef
 import com.ditchoom.socket.quic.core.observe.testDriverActions
 import com.ditchoom.socket.quic.core.testing.platformQuicheApi
 import com.ditchoom.socket.quic.core.udp.SockAddr
+import com.ditchoom.socket.quic.core.udp.SocketTicket
 import com.ditchoom.socket.quic.encodeToNative
 import com.ditchoom.socket.quic.network
 import kotlin.test.Test
@@ -57,7 +58,10 @@ class ServerPathsSprayedAddressesTests {
     private fun key(port: Int) = PathKey(4, port, 0L, LOOPBACK)
 
     /** A server connection whose first peer address is [FIRST_PORT], and what it frees. */
-    private inline fun withPaths(body: (ServerPaths, CountingApi) -> Unit) {
+    private inline fun withPaths(
+        arrival: SocketTicket = SocketTicket.FIRST,
+        body: (ServerPaths, CountingApi) -> Unit,
+    ) {
         val api = CountingApi(platformQuicheApi())
         val q = QuicheConnRef(api, QuicheConn(1L))
         val peer = key(FIRST_PORT).encodeToNative(factory)
@@ -70,6 +74,7 @@ class ServerPathsSprayedAddressesTests {
                 first,
                 key(FIRST_PORT),
                 server,
+                arrival,
                 factory,
                 IdIssuer(factory, testDriverActions()),
                 IdsWanted(),
@@ -90,7 +95,7 @@ class ServerPathsSprayedAddressesTests {
     @Test
     fun addressesSprayedAtOneConnectionAreBoundedAndTheRestRefused() =
         withPaths { paths, api ->
-            val answers = (1..SPRAYED).map { paths.recvInfo(key(FIRST_PORT + it)) }
+            val answers = (1..SPRAYED).map { paths.recvInfo(key(FIRST_PORT + it), SocketTicket.FIRST) }
             val followed = answers.count { it is RecvFrom.Info }
             val refused = answers.count { it === RecvFrom.TooManyAddresses }
 
@@ -104,13 +109,21 @@ class ServerPathsSprayedAddressesTests {
     fun anAddressWhoseValidationIsInFlightOutlivesTheBoundAndKeepsItsInfo() =
         withPaths { paths, api ->
             val sprayed = (1..SPRAYED).map { key(FIRST_PORT + it) }
-            val kept = sprayed.map { paths.recvInfo(it) }
+            val kept = sprayed.map { paths.recvInfo(it, SocketTicket.FIRST) }
             val firstAfter = kept.filterIsInstance<RecvFrom.Info>().first()
 
             // A datagram from an address still being validated is answered with the info it had, never a rebuilt one.
-            assertEquals(firstAfter.recvInfo, assertIs<RecvFrom.Info>(paths.recvInfo(sprayed.first())).recvInfo)
+            assertEquals(firstAfter.recvInfo, assertIs<RecvFrom.Info>(paths.recvInfo(sprayed.first(), SocketTicket.FIRST)).recvInfo)
             assertEquals(MOST, api.live(), "the repeat made no receive info")
         }
+
+    @Test
+    fun theFirstPathsRepliesLeaveByTheSocketItsInitialArrivedOn() {
+        val arrival = SocketTicket.of(index = 2, generation = 1)
+        withPaths(arrival) { paths, _ ->
+            assertEquals(arrival, assertIs<Sorting.Fixed>(paths.sorting()).to.socket)
+        }
+    }
 
     private companion object {
         const val FIRST_PORT = 50_000

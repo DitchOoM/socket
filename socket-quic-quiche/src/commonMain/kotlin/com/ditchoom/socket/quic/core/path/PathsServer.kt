@@ -87,7 +87,8 @@ internal class IdsRetired {
 /**
  * A server connection's paths: quiche follows a peer that moves (RFC 9000 §9), and this tells it where each datagram
  * came from and sends each reply where quiche addresses it, always from the server's own address. While quiche
- * validates a new peer address its datagrams are at most 1200 bytes. The loop routes the ids the peer may move with
+ * validates a new peer address its datagrams are at most 1200 bytes. Each peer address's replies leave by the socket its
+ * first datagram arrived on: the [arrival] one for the first. The loop routes the ids the peer may move with
  * ([IdsWanted]) before this connection hands them to quiche ([issue]). Inside the connection only.
  */
 @Confined
@@ -96,13 +97,14 @@ internal class ServerPaths(
     private val first: SinglePath,
     peerKey: PathKey,
     private val localKey: PathKey,
+    arrival: SocketTicket,
     private val factory: BufferFactory,
     private val ids: IdIssuer,
     val wanted: IdsWanted,
     val retired: IdsRetired,
     private val free: (QuicheRecvInfo, Made) -> Unit,
 ) {
-    private val firstTo = Outgoing.To(first.target, SocketTicket.FIRST)
+    private val firstTo = Outgoing.To(first.target, arrival)
     private val fixed = Sorting.Fixed(firstTo)
     private val peers = ArrayList<PeerAddr>(1)
     private var events: EventMemory = EventMemory.None
@@ -125,8 +127,14 @@ internal class ServerPaths(
 
     fun stats(): QuicStatsRead = first.stats()
 
-    /** What quiche is told about a datagram that came from [from]: a peer address not seen before is followed. */
-    fun recvInfo(from: PathKey): RecvFrom {
+    /**
+     * What quiche is told about a datagram that came from [from] on the socket [on] names: a peer address not seen before
+     * is followed, its replies leaving by that socket.
+     */
+    fun recvInfo(
+        from: PathKey,
+        on: SocketTicket,
+    ): RecvFrom {
         arrived++
         for (i in peers.indices) {
             if (peers[i].from == from) {
@@ -137,7 +145,7 @@ internal class ServerPaths(
         if (peers.size == MAX_PEERS && !evictOne()) return RecvFrom.TooManyAddresses
         val sockAddr = from.encodeToNative(factory)
         val recvInfo = q.api.recvInfoNew(sockAddr.address, sockAddr.length, first.local.address, first.local.length)
-        val target = Outgoing.To(SendTarget.ServerReply(to = from, from = ReplySource.Recorded(localKey)), SocketTicket.FIRST)
+        val target = Outgoing.To(SendTarget.ServerReply(to = from, from = ReplySource.Recorded(localKey)), on)
         val peer = PeerAddr(from, q.api.decodePathKey(sockAddr.address), recvInfo, target, Made.Here(sockAddr))
         peer.checking(PeerCheck.Validating)
         peers.add(peer)

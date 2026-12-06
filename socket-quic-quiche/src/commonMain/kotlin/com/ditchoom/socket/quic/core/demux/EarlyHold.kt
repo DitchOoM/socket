@@ -3,6 +3,7 @@ package com.ditchoom.socket.quic.core.demux
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.core.observe.LoopOnly
 import com.ditchoom.socket.quic.core.udp.NativeBytes
+import com.ditchoom.socket.quic.core.udp.SocketTicket
 
 /** Whether the hold took a datagram. */
 internal enum class EarlyHeld { Yes, No }
@@ -31,10 +32,11 @@ internal class EarlyHold(
     private val perInitial = IntArray(EXPECTED)
     private val copies = IntArray(EXPECTED)
 
-    // The held datagrams, in arrival order: each one's id, length and sender.
+    // The held datagrams, in arrival order: each one's id, length, sender and the socket it arrived on.
     private val held = CidRows(SLOTS)
     private val lengths = IntArray(SLOTS)
     private val froms = Array(SLOTS) { NONE }
+    private val ons = IntArray(SLOTS)
     private var taking = EarlyHeld.No
     private var takenAt = 0
 
@@ -51,12 +53,16 @@ internal class EarlyHold(
         expected.add(cid)
     }
 
-    /** Holds [datagram], whose destination id is [cid], if a held Initial named that id and has room for it. */
+    /**
+     * Holds [datagram], whose destination id is [cid], which arrived on the socket [on] names, if a held Initial named
+     * that id and has room for it.
+     */
     fun hold(
         cid: CidRead,
         datagram: NativeBytes,
         length: Int,
         from: PathKey,
+        on: SocketTicket,
     ): EarlyHeld {
         val initial = expected.rowOf(cid)
         if (initial == expected.size || length > InitialBacklog.SLOT_BYTES || perInitial[initial] == PER_INITIAL) return EarlyHeld.No
@@ -71,13 +77,14 @@ internal class EarlyHold(
         slots[held.size].copyFrom(datagram, 0, 0, length)
         lengths[held.size] = length
         froms[held.size] = from
+        ons[held.size] = on.value
         held.add(cid)
         perInitial[initial]++
         return EarlyHeld.Yes
     }
 
     /**
-     * Takes the oldest datagram held for the Initial whose id is [cid], which [taken], [takenLength] and [takenFrom] read
+     * Takes the oldest datagram held for the Initial whose id is [cid], which [taken], [takenLength], [takenFrom] and [takenOn] read
      * until the next call; [EarlyHeld.No] once none is left.
      */
     fun take(cid: CidRead): EarlyHeld {
@@ -96,6 +103,8 @@ internal class EarlyHold(
     fun takenLength(): Int = lengths[takenAt]
 
     fun takenFrom(): PathKey = froms[takenAt]
+
+    fun takenOn(): SocketTicket = SocketTicket(ons[takenAt])
 
     /**
      * A copy of the Initial whose id is [cid] left the backlog, admitted or refused: once no copy is left the Initial is
@@ -177,6 +186,7 @@ internal class EarlyHold(
             slots[i].copyFrom(slots[i + 1], 0, 0, lengths[i + 1])
             lengths[i] = lengths[i + 1]
             froms[i] = froms[i + 1]
+            ons[i] = ons[i + 1]
         }
         froms[held.size - 1] = NONE
         held.removeAt(at)
