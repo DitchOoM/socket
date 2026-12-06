@@ -12,6 +12,9 @@ import kotlin.time.Duration.Companion.nanoseconds
  * Tokio's `RuntimeMetrics`): [worst] and [latest] are how long after their due time deadlines ran, [lateFires] how many
  * ran after it, and [passRunningFor] how long the pass in progress has run (zero while the loop sleeps or between
  * passes), so a stall that has not ended yet is visible.
+ *
+ * A deadline is measured against the reading its pass began with, so one that fires later in a pass, after an early
+ * long action, is stamped with the pass's start and its lateness is understated; [passRunningFor] covers that.
  */
 @InternalSocketLoopApi
 class LoopLateness(
@@ -24,9 +27,10 @@ class LoopLateness(
 /**
  * The cell a loop publishes [LoopLateness] through. The loop thread is the only writer; any thread reads without a
  * lock. Writes go in the order worst, latest, count and a read goes the other way, so a reader never sees a [latest]
- * larger than the [worst] it sees. A pass is running while [passStarted] differs from [passEnded]: the loop writes
- * the start time once per pass, from the clock reading it already made, and the same value to [passEnded] when the
- * pass ends.
+ * larger than the [worst] it sees. A pass is running while [passes] is odd: the loop writes the start time once per
+ * pass, from the clock reading it already made, then makes the count odd; it makes it even when the pass ends. The
+ * count, not the times, says whether a pass runs, so two passes that read the same time (a virtual clock that has not
+ * moved) are told apart.
  */
 @InternalSocketLoopApi
 class LatenessCell {
@@ -34,7 +38,7 @@ class LatenessCell {
     private val latest = AtomicLong(0L)
     private val fires = AtomicLong(0L)
     private val passStarted = AtomicLong(0L)
-    private val passEnded = AtomicLong(0L)
+    private val passes = AtomicLong(0L)
 
     /** Loop thread: a deadline due at [dueNanos] runs at [nowNanos], the reading the fire path already has. */
     fun fired(
@@ -49,10 +53,17 @@ class LatenessCell {
     }
 
     /** Loop thread: a pass begins at [nowNanos]. */
-    fun passBegan(nowNanos: Long) = passStarted.store(nowNanos)
+    fun passBegan(nowNanos: Long) {
+        passStarted.store(nowNanos)
+        val count = passes.load()
+        if (count % 2 == 0L) passes.store(count + 1)
+    }
 
     /** Loop thread: the pass that began last has ended, or the loop goes to sleep. */
-    fun passEnded() = passEnded.store(passStarted.load())
+    fun passEnded() {
+        val count = passes.load()
+        if (count % 2 == 1L) passes.store(count + 1)
+    }
 
     /** Any thread: what the loop shows at [now]. */
     fun read(now: Nanos): LoopLateness = read(now, ReadOrder.AgainstTheWrites)
@@ -62,7 +73,7 @@ class LatenessCell {
         now: Nanos,
         order: ReadOrder,
     ): LoopLateness {
-        val ended = passEnded.load()
+        val running = passes.load() % 2 == 1L
         val started = passStarted.load()
         val count: Long
         val l: Long
@@ -79,8 +90,8 @@ class LatenessCell {
                 count = fires.load()
             }
         }
-        val running = if (started == ended) 0L else maxOf(0L, now.value - started)
-        return LoopLateness(w.nanoseconds, l.nanoseconds, count, running.nanoseconds)
+        val runningFor = if (running) maxOf(0L, now.value - started) else 0L
+        return LoopLateness(w.nanoseconds, l.nanoseconds, count, runningFor.nanoseconds)
     }
 }
 

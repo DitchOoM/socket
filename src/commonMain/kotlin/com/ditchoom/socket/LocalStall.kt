@@ -17,6 +17,11 @@ import kotlin.time.Duration.Companion.milliseconds
  * ```
  *
  * `s is LocalStall.Observed` answers "did we watch".
+ *
+ * What [Observed.Seen] covers differs by transport today. A QUIC idle timeout is a deadline of the loop, so it carries
+ * the lateness of the fire that ended the connection. A TCP read or write timeout on the owned loops is a coroutine
+ * timer, so it is [Observed.Seen] only for a stall still in progress when the timeout fires; one that ended before it
+ * is not seen.
  */
 sealed interface LocalStall {
     /** The transport watched its own loop. */
