@@ -1,0 +1,2 @@
+# Fuzz inputs are raw bytes: no end-of-line conversion, or a committed finding is no longer the input that found it.
+* -text
