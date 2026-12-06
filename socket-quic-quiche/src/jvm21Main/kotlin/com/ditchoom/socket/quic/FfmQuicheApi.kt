@@ -33,11 +33,12 @@ class FfmQuicheApi private constructor(
      *
      * Hand-rolled instead of the one-call `Arena` helper because that helper has two names and this
      * class has to satisfy both. It was `allocateUtf8String` in JDK 21's PREVIEW FFM API and was
-     * renamed to `allocateFrom` when JEP 454 finalised FFM in JDK 22. This tier is compiled by
-     * `jvmToolchain(21)` but selected at runtime by every JDK >= 21 through `META-INF/versions/21`,
-     * so either name is wrong for half the supported range: `allocateUtf8String` compiles here and
-     * throws `NoSuchMethodError` on JDK 22+, and `allocateFrom` does not exist on the
-     * JDK 21 that compiles it. `allocate` + `MemorySegment.copy` is spelled identically in both.
+     * renamed to `allocateFrom` when JEP 454 finalised FFM in JDK 22. This tier is compiled against
+     * the JDK 21 API (`-Xjdk-release=21`) but selected at runtime by every JDK >= 21 through
+     * `META-INF/versions/21`, so either name is wrong for half the supported range: `allocateUtf8String`
+     * compiles against JDK 21 and throws `NoSuchMethodError` on JDK 22+, and `allocateFrom` does not
+     * exist in the JDK 21 API it compiles against. `allocate` + `MemorySegment.copy` is spelled
+     * identically in both.
      *
      * Do not "simplify" this back to a single call without moving the whole `java21` compilation to a
      * JDK 22+ toolchain — the failure is invisible at build time and only reaches a consumer.

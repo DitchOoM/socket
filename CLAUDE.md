@@ -40,7 +40,7 @@ Tests (`*Test/`) may use `ByteArray` freely — the discipline only applies to p
 ./gradlew publishToMavenLocal
 ```
 
-Requires JDK 21 (configured via toolchain). Apple targets only build on macOS.
+Builds with JDK 25: the Gradle launcher, the Kotlin toolchain (`jvmToolchain(25)`) and the default `jvmTest` launcher. Published bytecode does not move: Java 17 for the base classes and Java 21 for the multi-release FFM tier (`META-INF/versions/21`), each compiled against that release's API (`-Xjdk-release`, root `build.gradle.kts`), so consumers run on JDK 17+ (FFM on 21+). `:socket-quic-quiche:jvmTest` defaults to the backend the jar selects on its launcher (FFM on 21+, JNI below); `-PjvmTestLauncher=21|17` and `-PquicheJvmBackend=jni|ffm` select the compatibility lanes CI runs. Apple targets only build on macOS.
 
 ## Architecture
 

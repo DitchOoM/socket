@@ -24,10 +24,10 @@ jobs:
       - uses: actions/checkout@v7
       # Toolchain and Gradle caches first: none of it needs this run's artifacts, so with
       # await-producers it overlaps the wait instead of following it.
-      - name: Set up JDK 21
+      - name: Set up JDK 25
         uses: ./.github/actions/setup-jdk
         with:
-          java-version: '21'
+          java-version: '25'
 
       # cache-disabled — see docs.yaml for the full reasoning. This job and docs.yaml are the only
       # NOTE:(merged.yaml now runs on `push` to main rather than pull_request_target; same ref scope, so the reasoning holds.)
@@ -501,7 +501,7 @@ jobs:
           echo "=== ALL VALIDATIONS PASSED ==="
 
   # The published JVM jar as a Windows user resolves it, from the merged repo `validate` just checked: the
-  # HTTP/3 loopback smoke on JDK 21 with the multi-release classes on (FFM, what every JDK 21+ consumer
+  # HTTP/3 loopback smoke on JDK 21 (a consumer's JDK, not the build's) with the multi-release classes on (FFM, what every JDK 21+ consumer
   # gets) and with them off (JNI, what a JDK < 21 consumer gets). On the release path this gates publish.
   windows-consumer:
     name: "Windows consumer (JVM ${{ matrix.backend }})"

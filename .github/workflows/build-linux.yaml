@@ -3,7 +3,7 @@ name: "Build & Test (Linux)"
 # FAN-OUT SHAPE (was one ~28-31 minute serial `build` job plus a 6-7 minute fuzz tail):
 #
 #   natives ──┬── checks-tests   (the big JVM/JS/Android/K-N suite + the netns + Docker-harness lanes)
-#             ├── quiche-jvm     (matrix: JNI | FFM | JDK 17 / JNI | JDK 25 / FFM)
+#             ├── quiche-jvm     (matrix: FFM | JDK 21 / JNI | JDK 21 / FFM | JDK 17 / JNI)
 #             ├── jvm-jdk21      (every other module's jvmTest on a JDK 21 launcher; checks-tests runs them on 25)
 #             ├── link ──┬── integration-linux-x64
 #             │          └── integration-linux-arm64
@@ -119,10 +119,10 @@ jobs:
       # NO `cache: gradle` here — see the Gradle cache steps below. setup-java's gradle cache
       # points at ~/.gradle/caches, byte-for-byte the same directory the explicit step already
       # saves, so enabling both stored that tree TWICE per run under two different keys.
-      - name: Set up JDK 21
+      - name: Set up JDK 25
         uses: ./.github/actions/setup-jdk
         with:
-          java-version: '21'
+          java-version: '25'
 
       # accept-android-sdk-licenses is DISABLED here on purpose. The action's
       # built-in license pass (`sdkmanager --licenses`, run when this input is
@@ -883,11 +883,9 @@ jobs:
       ORG_GRADLE_PROJECT_quicCrashDiag: "1"
     steps:
       - uses: actions/checkout@v7
-      # JDK 25 runs the jvmTest suites (the JDK a multi-release-jar consumer is most likely on); 21 runs
-      # Gradle. jvm-jdk21 keeps the 21 launcher covered and quiche-jvm's JDK 17 leg the JNI base.
+      # JDK 25 runs Gradle and the jvmTest suites (the build's default launcher). jvm-jdk21 keeps the 21
+      # launcher covered and quiche-jvm's JDK 17 leg the JNI base.
       - uses: ./.github/actions/linux-quiche-env
-        with:
-          test-launcher-jdk: "25"
 
       # This job is the single Linux writer of the PR-scoped build cache (.github/actions/pr-build-cache,
       # pull_request runs only). Main's gradle-linux entry has build-cache-1 pruned out
@@ -911,7 +909,7 @@ jobs:
 
       # Flight Recorder ring on every Gradle test worker of this job (JNI backend, JDK 25): dumped
       # only if a test fails or a worker hangs, uploaded only on failure. Traced lanes on Linux:
-      # this one and the quiche-jvm FFM leg; the quiche-jvm JNI, JDK 17 and JDK 25 legs stay UNTRACED.
+      # this one and the quiche-jvm FFM leg; the quiche-jvm JDK 21 and JDK 17 legs stay UNTRACED.
       - uses: ./.github/actions/jvm-flight-recorder
         with:
           mode: start
@@ -986,20 +984,17 @@ jobs:
           sudo cp test-harness/tls/certs/ca.crt /usr/local/share/ca-certificates/harness-root.crt
           sudo update-ca-certificates
 
-      # BOTH JDKs: $JAVA_HOME (21) runs Gradle, JAVA_HOME_25_X64 runs the tests, and JSSE reads the
-      # trust store of the JVM it runs in.
-      - name: Trust harness CA in JVM keystores (Linux)
+      # $JAVA_HOME (25) runs Gradle and the tests, and JSSE reads the trust store of the JVM it runs in.
+      - name: Trust harness CA in JVM keystore (Linux)
         run: |
-          for home in "$JAVA_HOME" "$JAVA_HOME_25_X64"; do
-            sudo keytool -delete -alias harness-root \
-                -keystore "$home/lib/security/cacerts" \
-                -storepass changeit >/dev/null 2>&1 || true  # absent on a fresh runner; keytool says so on stdout
-            sudo keytool -importcert -trustcacerts \
-                -file test-harness/tls/certs/ca.crt \
-                -alias harness-root \
-                -keystore "$home/lib/security/cacerts" \
-                -storepass changeit -noprompt
-          done
+          sudo keytool -delete -alias harness-root \
+              -keystore "$JAVA_HOME/lib/security/cacerts" \
+              -storepass changeit >/dev/null 2>&1 || true  # absent on a fresh runner; keytool says so on stdout
+          sudo keytool -importcert -trustcacerts \
+              -file test-harness/tls/certs/ca.crt \
+              -alias harness-root \
+              -keystore "$JAVA_HOME/lib/security/cacerts" \
+              -storepass changeit -noprompt
 
       # NOTE: :jsTest above is the ROOT project's JS suite. :socket-quic:jsNodeTest
       # is a SEPARATE task (the socket-quic module's common QUIC suite + JS gap
@@ -1220,7 +1215,6 @@ jobs:
             :http-core:jvmTest :http-core:testDebugUnitTest :http-core:jsNodeTest :http-core:wasmJsNodeTest :http-core:linuxX64Test :http-core:ktlintCheck :http-core:verifyNoCoroutines \
             :http1:jvmTest :http1:testDebugUnitTest :http1:jsNodeTest :http1:wasmJsNodeTest :http1:linuxX64Test :http1:ktlintCheck :http1:verifyNoCoroutines \
             -PquicEchoAllArches=true \
-            -PjvmTestLauncher=25 -Porg.gradle.java.installations.fromEnv=JAVA_HOME_25_X64 \
             --no-configuration-cache ${{ inputs.gradle-args }} 2>&1 | tee -a "$LOG"
           RC=${PIPESTATUS[0]}
           kill "$WD" 2>/dev/null || true
@@ -1517,8 +1511,8 @@ jobs:
       ORG_GRADLE_PROJECT_quicCrashDiag: "1"
       QUIC_MIGRATION_REQUIRE_RUN: "1"
       # Protocol ring (socket-testsuite TraceRing.kt): the last events of every connection the shared
-      # QUIC suites open, attached to a failing test's report. On for the JNI leg only; the FFM leg
-      # carries the JFR ring instead and the JDK 17 and JDK 25 legs stay uninstrumented, so no lane has both and
+      # QUIC suites open, attached to a failing test's report. On for the JDK 21 / JNI leg only; the FFM leg
+      # carries the JFR ring instead and the JDK 21 / FFM and JDK 17 legs stay uninstrumented, so no lane has both and
       # no recorder is the only configuration. Job-level on purpose: a daemon started by an earlier
       # step would not see a step-level variable.
       QUIC_TEST_TRACE_RING: ${{ matrix.leg.ring }}
@@ -1529,39 +1523,50 @@ jobs:
       fail-fast: false
       matrix:
         leg:
-          # The default jvmTest run exercises the JNI backend on JDK 21 (loadQuicheApi()
-          # resolves to the base commonJvmMain loader — the java21/FFM output is not on
-          # the Test classpath). QUIC_MIGRATION_REQUIRE_RUN=1 (job env) turns a clean skip of
-          # the loopback-alias migration tests (CoreActiveMoveEchoTests) into a hard failure here, where the native is
-          # built fresh and 127.0.0.2 is bindable, so a broken native can't pass as green.
-          #
-          # `core-dump: true` on this leg only: this is the lane where the intermittent JNI SIGSEGV
-          # (recv_info UAF) was first caught, so it arms core capture + --no-daemon.
-          - name: "JNI"
-            args: ""
-            test-launcher-jdk: ""
-            core-dump: "true"
-            audit: "false"
-            ring: "1"
-            jfr: "false"
-          # Same suite on the FFM backend. -PquicheJvmBackend=ffm prepends the java21
-          # (FFM) output so its loader shadows the base JNI one, then loads the
-          # self-contained shim via Panama. This is the only CI run that exercises
-          # FfmQuicheApi — including the FFM migration path (the in-repo FFM server +
-          # client), which had a SIGSEGV that the old silent JNI fallback hid.
+          # The default jvmTest run: JDK 25, the build's launcher, on the FFM backend, which the
+          # multi-release jar selects on every JDK >= 21 (the java21/FFM output is prepended to the Test
+          # classpath so its loader shadows the base JNI one). The CI run that exercises FfmQuicheApi on
+          # the newest LTS, including the FFM migration path (the in-repo FFM server + client), which had
+          # a SIGSEGV that the old silent JNI fallback hid. QUIC_MIGRATION_REQUIRE_RUN=1 (job env) turns a
+          # clean skip of the loopback-alias migration tests (CoreActiveMoveEchoTests) into a hard failure
+          # here, where the native is built fresh and 127.0.0.2 is bindable, so a broken native can't pass
+          # as green.
           - name: "FFM"
-            args: "-PquicheJvmBackend=ffm"
+            args: ""
             test-launcher-jdk: ""
             core-dump: "false"
             audit: "false"
             ring: "0"
             jfr: "true"
-          # JNI backend on a JDK 17 launcher (the runtime Android / legacy-JVM
-          # consumers actually use). The build/toolchain stays on 21; only this Test
-          # task runs on 17, found via the JAVA_HOME_17_X64 install from setup-java.
-          # The java21/FFM classes aren't on the JNI classpath, so there is no
-          # UnsupportedClassVersionError. Proves connNewScid + sockaddr decode +
-          # server routing on the JNI shim at runtime on JDK < 21.
+          # JNI backend on a JDK 21 launcher (-PquicheJvmBackend=jni keeps the java21/FFM output off the
+          # Test classpath, so loadQuicheApi() resolves to the base JNI loader). The Test task runs on 21,
+          # found via the JAVA_HOME_21_X64 install from setup-java; Gradle stays on 25.
+          #
+          # `core-dump: true` on this leg only: this is the lane where the intermittent JNI SIGSEGV
+          # (recv_info UAF) was first caught, so it arms core capture + --no-daemon.
+          - name: "JDK 21 / JNI"
+            args: "-PquicheJvmBackend=jni -PjvmTestLauncher=21 -Porg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64"
+            test-launcher-jdk: "21"
+            core-dump: "true"
+            audit: "false"
+            ring: "1"
+            jfr: "false"
+          # FFM backend on a JDK 21 launcher: the multi-release jar's META-INF/versions/21 tier is compiled
+          # against the JDK 21 API (-Xjdk-release=21) and selected by every JDK >= 21, so a consumer on 21
+          # runs it on a JDK the default leg does not. No ring, recorder or audit here, as on the JDK 17
+          # leg: this one answers a single question, whether the FFM suite passes on 21.
+          - name: "JDK 21 / FFM"
+            args: "-PquicheJvmBackend=ffm -PjvmTestLauncher=21 -Porg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64"
+            test-launcher-jdk: "21"
+            core-dump: "false"
+            audit: "false"
+            ring: "0"
+            jfr: "false"
+          # JNI backend on a JDK 17 launcher (the runtime Android / legacy-JVM consumers actually use),
+          # the backend a launcher below 21 defaults to. Only this Test task runs on 17, found via the
+          # JAVA_HOME_17_X64 install from setup-java. The java21/FFM classes aren't on the JNI classpath,
+          # so there is no UnsupportedClassVersionError. Proves connNewScid + sockaddr decode + server
+          # routing on the JNI shim at runtime on JDK < 21.
           #
           # `audit: true` on this leg only, keeping the monolith's semantics: the harness
           # audit "captures the JDK17 backend run (the last full jvmTest)". Auditing exactly
@@ -1574,22 +1579,6 @@ jobs:
             audit: "true"
             ring: "0"
             jfr: "false"
-          # FFM backend on a JDK 25 launcher, the newest LTS. The multi-release jar's
-          # META-INF/versions/21 tier (the FFM bindings) is compiled by jvmToolchain(21) but selected
-          # at runtime by every JDK >= 21, so a consumer on 25 runs code no other lane has run on that
-          # JDK: the link check in `publish` resolves every reference against JDK 25, and this leg is
-          # the one that executes them. The build/toolchain stays on 21; only this Test task runs on
-          # 25, found via the JAVA_HOME_25_X64 install from setup-java.
-          #
-          # No ring, recorder or audit here, as on the JDK 17 leg: those ride the
-          # JDK 21 legs, and this one answers a single question, whether the suite passes on 25.
-          - name: "JDK 25 / FFM"
-            args: "-PquicheJvmBackend=ffm -PjvmTestLauncher=25 -Porg.gradle.java.installations.fromEnv=JAVA_HOME_25_X64"
-            test-launcher-jdk: "25"
-            core-dump: "false"
-            audit: "false"
-            ring: "0"
-            jfr: "false"
     steps:
       - uses: actions/checkout@v7
       # Samples the runner's I/O and CPU stalls and records the job's start, so a job that spends half its
@@ -1598,7 +1587,7 @@ jobs:
         run: .github/scripts/runner-health.sh start
       # konan: false — this lane is JVM-only (see -PlinuxTargets=false on the test step), so restoring
       # the ~450MB Kotlin/Native toolchain would be download cost for nothing. A second JDK only on
-      # the legs whose Test task runs on a 17 or 25 launcher.
+      # the legs whose Test task runs on a 17 or 21 launcher.
       - uses: ./.github/actions/linux-quiche-env
         with:
           konan: "false"
@@ -1620,20 +1609,25 @@ jobs:
           sudo cp test-harness/tls/certs/ca.crt /usr/local/share/ca-certificates/harness-root.crt
           sudo update-ca-certificates
 
-      # Imports into $JAVA_HOME (21) only, exactly as the monolith did — including on the JDK-17
-      # and JDK-25 legs, whose Test launchers are JAVA_HOME_17_X64 / JAVA_HOME_25_X64 and therefore do
-      # NOT see this alias. Left
-      # as-is on purpose: changing it would change which harness TLS tests that leg exercises.
+      # Imports into the JDK 25 and JDK 21 test JVMs, as the monolith did into every JDK 21 leg; the JDK 17
+      # leg's launcher (JAVA_HOME_17_X64) does NOT see this alias. Left as-is on purpose: changing it would
+      # change which harness TLS tests that leg exercises.
       - name: Trust harness CA in JVM keystore (Linux)
+        env:
+          TEST_JDK: ${{ matrix.leg.test-launcher-jdk }}
         run: |
-          sudo keytool -delete -alias harness-root \
-              -keystore "$JAVA_HOME/lib/security/cacerts" \
-              -storepass changeit >/dev/null 2>&1 || true  # absent on a fresh runner; keytool says so on stdout
-          sudo keytool -importcert -trustcacerts \
-              -file test-harness/tls/certs/ca.crt \
-              -alias harness-root \
-              -keystore "$JAVA_HOME/lib/security/cacerts" \
-              -storepass changeit -noprompt
+          homes=("$JAVA_HOME")
+          if [ "$TEST_JDK" = "21" ]; then homes+=("$JAVA_HOME_21_X64"); fi
+          for home in "${homes[@]}"; do
+            sudo keytool -delete -alias harness-root \
+                -keystore "$home/lib/security/cacerts" \
+                -storepass changeit >/dev/null 2>&1 || true  # absent on a fresh runner; keytool says so on stdout
+            sudo keytool -importcert -trustcacerts \
+                -file test-harness/tls/certs/ca.crt \
+                -alias harness-root \
+                -keystore "$home/lib/security/cacerts" \
+                -storepass changeit -noprompt
+          done
 
       # The restored Gradle cache serves every plugin this build requests without a repository, judged
       # with the network closed and the cache's "not found" answers expired (plugins-from-cache.sh).
@@ -1653,8 +1647,8 @@ jobs:
           .github/scripts/gradle-retry.sh :socket-quic-quiche:jvmTestClasses :socket-quic-quiche:stageQuicheNativeResources \
             ${{ matrix.leg.args }} -PlinuxTargets=false $nodaemon --no-configuration-cache ${{ inputs.gradle-args }}
 
-      # Flight Recorder ring on the test worker (`jfr` matrix flag): the FFM leg is traced, the JNI,
-      # JDK 17 and JDK 25 legs are not, so the recorder is never the only configuration this lane has run. JNI is
+      # Flight Recorder ring on the test worker (`jfr` matrix flag): the FFM leg is traced, the JDK 21 and
+      # JDK 17 legs are not, so the recorder is never the only configuration this lane has run. JNI is
       # traced in checks-tests (above) and FFM here, which is what covers both backends.
       - uses: ./.github/actions/jvm-flight-recorder
         with:
@@ -1947,9 +1941,9 @@ jobs:
           skip-inventory: "false"
 
   # ── Stage 2b'': every other module's JVM suite, on a JDK 21 launcher ─────────────────────────────
-  # checks-tests runs these jvmTest tasks on JDK 25, the JDK a consumer of the multi-release jar is most
-  # likely on. This job keeps the JDK 21 launcher covered (quiche-jvm's JDK 17 leg covers the JNI base),
-  # so testing on 25 by default never hides a break for consumers on 21. `-PjvmTestLauncher=21` (root
+  # checks-tests runs these jvmTest tasks on JDK 25, the build's launcher. This job keeps the JDK 21
+  # launcher covered (quiche-jvm's JDK 17 leg covers the JNI base), so testing on 25 by default never
+  # hides a break for consumers on 21. `-PjvmTestLauncher=21` (root
   # build.gradle.kts) fails a task whose resolved launcher is not 21, and the assert step below proves it.
   #
   # It brings up the SAME peers as checks-tests and runs under the same SOCKET_REQUIRE_ALL_TESTS=1, so
@@ -1978,11 +1972,10 @@ jobs:
             args: "-PlincheckExclude=*SendChunksEncodeLincheckTest,*HandlerLaneLincheckTest"
     steps:
       - uses: actions/checkout@v7
-      # The JDK 25 launcher, as in checks-tests, where these checks ran before.
+      # The default JDK 25 launcher, as in checks-tests, where these checks ran before.
       - uses: ./.github/actions/linux-quiche-env
         with:
           konan: "false"
-          test-launcher-jdk: "25"
 
       - name: Runner facts (start)
         continue-on-error: true
@@ -2002,7 +1995,6 @@ jobs:
           trap 'kill "$HANG_DUMP" 2>/dev/null || true' EXIT
           .github/scripts/gradle-retry.sh :socket-quic-quiche:lincheckTest ${{ matrix.shard.args }} \
             -PlinuxTargets=false \
-            -PjvmTestLauncher=25 -Porg.gradle.java.installations.fromEnv=JAVA_HOME_25_X64 \
             --no-configuration-cache ${{ inputs.gradle-args }}
       - name: Runner facts (end)
         if: always()
@@ -2049,9 +2041,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       # konan: false — JVM-only (-PlinuxTargets=false on the test step, see quiche-jvm's note).
+      # JDK 21 beside the build's 25, exposed as JAVA_HOME_21_X64 for the test launcher.
       - uses: ./.github/actions/linux-quiche-env
         with:
           konan: "false"
+          test-launcher-jdk: "21"
 
       - name: Generate harness TLS certs
         run: bash test-harness/tls/gen-certs.sh
@@ -2061,16 +2055,17 @@ jobs:
           sudo cp test-harness/tls/certs/ca.crt /usr/local/share/ca-certificates/harness-root.crt
           sudo update-ca-certificates
 
-      # $JAVA_HOME (21) runs both Gradle and the tests here.
+      # JAVA_HOME_21_X64 runs the tests here (Gradle runs on $JAVA_HOME, 25), and JSSE reads the trust
+      # store of the JVM it runs in.
       - name: Trust harness CA in JVM keystore (Linux)
         run: |
           sudo keytool -delete -alias harness-root \
-              -keystore "$JAVA_HOME/lib/security/cacerts" \
+              -keystore "$JAVA_HOME_21_X64/lib/security/cacerts" \
               -storepass changeit >/dev/null 2>&1 || true  # absent on a fresh runner; keytool says so on stdout
           sudo keytool -importcert -trustcacerts \
               -file test-harness/tls/certs/ca.crt \
               -alias harness-root \
-              -keystore "$JAVA_HOME/lib/security/cacerts" \
+              -keystore "$JAVA_HOME_21_X64/lib/security/cacerts" \
               -storepass changeit -noprompt
 
       # See checks-tests: the foreign-stack peers that Http3DockerInteropTests
@@ -2108,7 +2103,7 @@ jobs:
             :jvmTest :network-monitor:jvmTest :socket-quic:jvmTest \
             :socket-trace:jvmTest :socket-testkit:jvmTest :socket-testsuite:jvmTest \
             :socket-http3:jvmTest :socket-webtransport:jvmTest :socket-udp:jvmTest \
-            -PjvmTestLauncher=21 \
+            -PjvmTestLauncher=21 -Porg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64 \
             -PquicEchoAllArches=true -PlinuxTargets=false \
             --continue --no-configuration-cache ${{ inputs.gradle-args }} 2>&1 | tee /tmp/gradle-jdk21.log
           exit "${PIPESTATUS[0]}"
@@ -2130,7 +2125,7 @@ jobs:
           grep -E 'TEST LAUNCHER ' /tmp/gradle-jdk21.log | sed -E 's/^[0-9TZ:.-]* *//' | sort -u
           for t in $expected; do
             if ! grep -qE "TEST LAUNCHER ${t}: JDK 21[.0-9+]*" /tmp/gradle-jdk21.log; then
-              echo "::error title=No JDK 21 proof::$t did not log a JDK 21 test launcher, so this job cannot claim it ran on 21 (it failed before the test task started, or the launcher was not 25)."
+              echo "::error title=No JDK 21 proof::$t did not log a JDK 21 test launcher, so this job cannot claim it ran on 21 (it failed before the test task started, or the launcher was not 21)."
               exit 1
             fi
           done
@@ -2434,8 +2429,9 @@ jobs:
       # --- Multi-release tier linkage gate (issue #293, from shipped bug #287) ---
       #
       # socket-quic-quiche and network-monitor both ship a META-INF/versions/21 tier holding their FFM
-      # bindings. Those tiers are compiled by jvmToolchain(21) but selected at runtime by EVERY JDK >= 21,
-      # and nothing else in CI ever loads them on a JDK newer than the one that built them.
+      # bindings. Those tiers are compiled against the JDK 21 API (-Xjdk-release=21, root build.gradle.kts)
+      # but selected at runtime by EVERY JDK >= 21. The compile flag now refuses a renamed preview name;
+      # this check proves it on the published bytes.
       #
       # That is precisely how #287 shipped: FfmQuicheApi called Arena.allocateUtf8String, a JDK-21-PREVIEW
       # name that JEP 454 renamed to allocateFrom when FFM finalised in 22. javac would have refused it
@@ -2455,21 +2451,11 @@ jobs:
       # which both exist — and since the fan-out took `publish` off the test tail, that point is now
       # earlier still: this gate no longer waits for the Linux test suites either.
       #
-      # setup-java is a SEPARATE step with an id rather than another entry in this job's multi-line
-      # java-version: that list's last entry becomes JAVA_HOME, so appending 25 would silently run Gradle
-      # on 25. Referencing steps.<id>.outputs.path also avoids $JAVA_HOME_25_<ARCH>, which is
-      # architecture-coupled and breaks under `set -u` if the runner arch ever changes. This step runs
-      # after every Gradle step in the job, so repointing JAVA_HOME here affects nothing.
-      - name: Set up JDK 25 for the linkage check
-        id: jdk25
-        uses: ./.github/actions/setup-jdk
-        with:
-          java-version: '25'
-
+      # The job's own JDK is 25 (the build's), so the check resolves against the JDK Gradle ran on.
       - name: Link-check multi-release tiers against JDK 25
         run: |
           set -euo pipefail
-          JAVA25="${{ steps.jdk25.outputs.path }}/bin/java"
+          JAVA25="$JAVA_HOME/bin/java"
           "$JAVA25" -version
 
           # Self-test first. It asserts the checker still flags the exact #287 signature as unresolvable
@@ -2939,7 +2925,7 @@ jobs:
         timeout-minutes: 12
         run: |
           .github/scripts/gradle-retry.sh :socket-quic-quiche:jvmTestClasses :socket-quic-quiche:stageQuicheNativeResources \
-            -PquicMallocCheck --no-daemon --no-configuration-cache ${{ inputs.gradle-args }}
+            -PquicMallocCheck -PquicheJvmBackend=jni --no-daemon --no-configuration-cache ${{ inputs.gradle-args }}
 
       # The runner's cores, memory, load and VM type at both ends of the test step, beside the JVM logs
       # (see .github/scripts/runner-facts.sh), so a stall in between can be weighed against the host.
@@ -2965,7 +2951,8 @@ jobs:
           ulimit -c unlimited
           sudo mkdir -p /tmp/cores && sudo chmod 1777 /tmp/cores
           echo '/tmp/cores/core.%e.%p' | sudo tee /proc/sys/kernel/core_pattern >/dev/null
-          .github/scripts/gradle-retry.sh :socket-quic-quiche:jvmTest -PquicMallocCheck --continue --no-daemon \
+          # The JNI backend: the heap-corruption class this lane guards (the 3.2.12 UAF) lived in the JNI shim.
+          .github/scripts/gradle-retry.sh :socket-quic-quiche:jvmTest -PquicMallocCheck -PquicheJvmBackend=jni --continue --no-daemon \
             --tests "com.ditchoom.socket.quic.QuicMalformedPacketTests" \
             --tests "com.ditchoom.socket.quic.QuicConcurrencySoakTests" \
             --no-configuration-cache ${{ inputs.gradle-args }}
@@ -3360,7 +3347,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-jdk
         with:
-          java-version: '21'
+          java-version: '25'
       - uses: dtolnay/rust-toolchain@stable
       - name: Install the native toolchain
         run: |

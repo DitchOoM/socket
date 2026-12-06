@@ -22,7 +22,7 @@ import java.net.NetworkInterface
  *    its own duplicated copy of the route-aware logic.
  *
  * Self-skips (exit 0) unless `NETMON_EXPECT_IFACE` is set, so it is a no-op outside the harness. The
- * runner must launch it under a **JDK 21** `java` so the FFM (`java.lang.foreign`) classes load.
+ * runner must launch it under a **JDK 21+** `java` so the FFM (`java.lang.foreign`) classes load.
  *
  * ## Deliberate native-vs-JVM difference
  * The native monitor classifies the link *kind* from `/sys/class/net` (Ethernet / Cellular / Vpn); a raw

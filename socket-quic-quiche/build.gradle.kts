@@ -7527,6 +7527,14 @@ tasks.register<Copy>("stageQuicheNativeResources") {
     }
 }
 
+/** The `libquiche` binding `:socket-quic-quiche:jvmTest` runs: `-PquicheJvmBackend`'s values. */
+enum class QuicheJvmBackend(
+    val id: String,
+) {
+    JNI("jni"),
+    FFM("ffm"),
+}
+
 afterEvaluate {
     tasks.named<Test>("jvmTest").configure {
         dependsOn("prepareQuicheNativeLib", "stageQuicheNativeResources")
@@ -7578,69 +7586,66 @@ afterEvaluate {
             environment("QUIC_RECVINFO_GUARD", "1")
         }
 
-        // --- Backend selector ---------------------------------------------------
-        // By default this task resolves `loadQuicheApi()` to the base commonJvmMain
-        // JNI loader: the java21/FFM compilation output is deliberately NOT on the
-        // Test runtime classpath, so the base `QuicheApiLoaderKt` (→ JniQuicheApi)
-        // is the only one present. That means `:socket-quic-quiche:jvmTest` exercises the
-        // *JNI* backend on every JDK — including the JDK 21 CI job — NOT FFM.
-        //
-        // Passing `-PquicheJvmBackend=ffm` prepends the java21 (FFM) compilation
-        // output ahead of the base output, so its `QuicheApiLoaderKt` shadows the
-        // base one — the same multi-release-JAR class shadowing that production
-        // JDK 21+ consumers get, reproduced here via classpath order. FFM then
-        // loads the pure `libquiche.{so,dylib}` via Panama (falling back to JNI
-        // only if that lib is absent). Requires a JDK 21+ launcher (FFM bindings
-        // are JVM-21 bytecode). This is what gives CI an FFM-backed test run.
-        // #399: declare the INTENDED backend to the test JVM so a test can assert intent against
-        // reality. `dependsOn("compileJava21KotlinJvm")` is not usable as evidence — that task runs
-        // in the default JNI build too, so its presence in the log proves nothing. Selection here is
-        // pure classpath ordering, which leaves no trace; without this the FFM lane could silently
-        // run JNI a second time and still report green.
-        systemProperty(
-            "quiche.expectedJvmBackend",
-            if (providers.gradleProperty("quicheJvmBackend").orNull == "ffm") "ffm" else "jni",
-        )
-
-        if (providers.gradleProperty("quicheJvmBackend").orNull == "ffm") {
-            dependsOn("compileJava21KotlinJvm")
-            val ffmOutput =
-                kotlin
-                    .jvm()
-                    .compilations["java21"]
-                    .output.allOutputs
-            classpath = files(ffmOutput) + classpath
-        }
-
         // --- Launcher selector --------------------------------------------------
-        // The build/toolchain is JDK 21 (required to compile the FFM bindings),
-        // but the JNI backend (base loader + tests are JVM-8 bytecode) runs on
-        // older JVMs too. `-PjvmTestLauncher=17` points *this Test task* at a
-        // JDK 17 launcher so CI can exercise JNI on the runtime that Android /
-        // legacy-JVM consumers actually use, while the rest of the build stays on
-        // 21. The java21/FFM classes aren't on the JNI classpath, so there is no
-        // UnsupportedClassVersionError. A launcher newer than 21 (`-PjvmTestLauncher=25`)
-        // runs either backend, and with `quicheJvmBackend=ffm` it is how CI runs the
-        // FFM tier on the JDK a consumer of the multi-release jar may be on. A launcher
-        // older than 21 cannot load the FFM classes, so that pair is refused below.
+        // The test JVM is the build's JDK 25 unless `-PjvmTestLauncher=<n>` names another: CI keeps
+        // 21 (both backends) and 17 (JNI, the runtime Android / legacy-JVM consumers use) as
+        // compatibility lanes. The java21/FFM classes are only on the FFM classpath, so a JNI lane on
+        // 17 sees no UnsupportedClassVersionError.
         providers.gradleProperty("jvmTestLauncher").orNull?.let { version ->
-            val launcherVersion = version.toInt()
-            require(launcherVersion >= 21 || providers.gradleProperty("quicheJvmBackend").orNull != "ffm") {
-                "-PjvmTestLauncher=$launcherVersion cannot run -PquicheJvmBackend=ffm: the FFM bindings need JDK 21 or newer"
-            }
-            val toolchains = project.extensions.getByType<JavaToolchainService>()
             javaLauncher.set(
-                toolchains.launcherFor {
-                    languageVersion.set(JavaLanguageVersion.of(launcherVersion))
+                project.extensions.getByType<JavaToolchainService>().launcherFor {
+                    languageVersion.set(JavaLanguageVersion.of(version.toInt()))
                 },
             )
-            if (launcherVersion < 21) {
-                // `--enable-native-access` (added globally above for FFM/Panama) is
-                // pointless for the JNI backend and some older JVMs reject the
-                // unknown flag outright, which would kill the test worker at startup.
-                // Strip it; --add-opens java.base/java.nio stays (valid + harmless).
-                jvmArgs = jvmArgs.orEmpty().filterNot { it.contains("enable-native-access") }
+        }
+        val launcherFeature =
+            javaLauncher
+                .get()
+                .metadata
+                .languageVersion
+                .asInt()
+
+        // --- Backend selector ---------------------------------------------------
+        // The backend defaults to the one the published multi-release jar selects on this launcher:
+        // FFM on JDK 21+, JNI below. `-PquicheJvmBackend=jni|ffm` overrides it; `jni` on 21+ is the JNI
+        // lane CI keeps on JDK 21, and `ffm` below 21 is refused (the FFM bindings are JDK 21 bytecode).
+        //
+        // FFM prepends the java21 compilation output ahead of the base output, so its
+        // `QuicheApiLoaderKt` shadows the base JNI one — the class shadowing a JDK 21+ consumer of the
+        // multi-release jar gets, reproduced by classpath order. JNI leaves the java21 output off the
+        // Test runtime classpath, so the base loader (→ JniQuicheApi) is the only one present.
+        val backend =
+            when (val requested = providers.gradleProperty("quicheJvmBackend").orNull) {
+                null -> if (launcherFeature >= 21) QuicheJvmBackend.FFM else QuicheJvmBackend.JNI
+                else ->
+                    QuicheJvmBackend.entries.singleOrNull { it.id == requested }
+                        ?: error("-PquicheJvmBackend must be one of ${QuicheJvmBackend.entries.map { it.id }}, got '$requested'")
             }
+        require(backend == QuicheJvmBackend.JNI || launcherFeature >= 21) {
+            "A JDK $launcherFeature test launcher cannot run -PquicheJvmBackend=ffm: the FFM bindings need JDK 21 or newer"
+        }
+        // #399: declare the INTENDED backend to the test JVM so a test can assert intent against
+        // reality. Selection is pure classpath ordering, which leaves no trace; without this a lane
+        // could silently run the other backend and still report green.
+        systemProperty("quiche.expectedJvmBackend", backend.id)
+        when (backend) {
+            QuicheJvmBackend.FFM -> {
+                dependsOn("compileJava21KotlinJvm")
+                val ffmOutput =
+                    kotlin
+                        .jvm()
+                        .compilations["java21"]
+                        .output.allOutputs
+                classpath = files(ffmOutput) + classpath
+            }
+            QuicheJvmBackend.JNI -> Unit
+        }
+        if (launcherFeature < 21) {
+            // `--enable-native-access` (added globally above for FFM/Panama) is
+            // pointless for the JNI backend and some older JVMs reject the
+            // unknown flag outright, which would kill the test worker at startup.
+            // Strip it; --add-opens java.base/java.nio stays (valid + harmless).
+            jvmArgs = jvmArgs.orEmpty().filterNot { it.contains("enable-native-access") }
         }
     }
 }
@@ -8946,7 +8951,7 @@ val generateQuicHarnessConfig =
     }
 
 kotlin {
-    jvmToolchain(21)
+    jvmToolchain(25)
 
     androidTarget {
         compilerOptions.jvmTarget.set(JvmTarget.JVM_17)

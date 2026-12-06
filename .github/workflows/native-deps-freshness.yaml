@@ -202,10 +202,10 @@ jobs:
       # 2026-08-12 09:39 run saved gradle-macos-* and gradle-wrapper-macos-* successfully with an
       # even narrower token than merged.yaml's). Keys stay byte-identical to build-linux.yaml's, or
       # the warmed entry stops hitting on PR runs.
-      - name: Set up JDK 21
+      - name: Set up JDK 25
         uses: ./.github/actions/setup-jdk
         with:
-          java-version: '21'
+          java-version: '25'
 
       - name: Cache Gradle build outputs
         uses: actions/cache@v6
@@ -519,10 +519,10 @@ jobs:
       # No `cache: gradle` — see build-apple.yaml. setup-java's gradle cache points at the same
       # ~/.gradle/caches the explicit step below saves, so enabling both stores it twice, and this
       # repo is at the 10GB Actions cache cap.
-      - name: Set up JDK 21
+      - name: Set up JDK 25
         uses: ./.github/actions/setup-jdk
         with:
-          java-version: '21'
+          java-version: '25'
 
       # The single writer of `konan-macos-*` and `gradle-macos-kn-*`, the two entries every Apple
       # Kotlin/Native job restores. Both used to be "written on main" by build-apple jobs that never

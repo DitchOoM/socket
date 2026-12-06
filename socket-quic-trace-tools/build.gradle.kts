@@ -37,8 +37,11 @@ repositories {
 }
 
 kotlin {
-    jvmToolchain(21)
+    jvmToolchain(25)
+    // The published bytecode stays Java 21, as before the build moved to JDK 25.
+    compilerOptions.jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21)
 }
+tasks.compileJava { options.release.set(21) }
 
 dependencies {
     // `api`: TraceDeobfuscator's surface exposes TraceEvent (now in the neutral :socket-trace),
