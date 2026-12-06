@@ -142,15 +142,19 @@ class ChannelLoop internal constructor(
         try {
             while (true) pass()
         } catch (failure: Throwable) {
-            stop(LoopStopped(failure))
-            if (failure is Error) reportOnThisThread(failure)
+            try {
+                stop(LoopStopped(failure))
+            } finally {
+                if (failure is Error) reportOnThisThread(failure)
+            }
         }
     }
 
     private fun pass() {
-        val now = Nanos(clock.nanos())
-        port.fireDue(now)
+        port.fireDue(Nanos(clock.nanos()))
         port.runWork()
+        // Read again after the work: a sleep measured from the pass's start would oversleep every deadline by it.
+        val now = Nanos(clock.nanos())
         when (port.beginSleep(port.nextDue(now))) {
             SleepPlan.Await -> poller.await(port.nextDue(now), ready, now)
             // Work arrived meanwhile: look at the channels without waiting, so a steady stream of work starves no reads.
@@ -166,17 +170,39 @@ class ChannelLoop internal constructor(
         }
     }
 
+    /** Every seat is told, every task still queued is handed back, and the selector closes, whatever throws on the way. */
     private fun stop(end: LoopStopped) {
         run.set(Run.Stopped(end))
-        for (slot in seats) {
-            when (slot) {
-                is Slot.Held -> slot.seat.loopStopped(end)
-                Slot.Vacant -> Unit
+        try {
+            for (slot in seats) {
+                when (slot) {
+                    is Slot.Held -> tellStopped(slot.seat, end)
+                    Slot.Vacant -> Unit
+                }
+            }
+        } finally {
+            try {
+                port.stop(end)
+            } finally {
+                poller.close()
             }
         }
-        port.stop(end)
-        poller.close()
     }
+
+    /** A seat must not throw here; one that does is reported, and the next seat is still told. */
+    private fun tellStopped(
+        seat: ChannelSeat,
+        end: LoopStopped,
+    ) {
+        try {
+            seat.loopStopped(end)
+        } catch (failure: Throwable) {
+            reportOnThisThread(failure)
+        }
+    }
+
+    /** A loop that was made and never started (it lost the race for its group's slot): its selector closes. */
+    internal fun discard() = poller.close()
 
     private class Tasks(
         private val loop: ChannelLoop,
@@ -232,6 +258,8 @@ class ChannelLoopGroup internal constructor(
                 fresh.start()
                 return fresh
             }
+            // Another caller filled the slot first: this loop never starts, and its selector must not outlive it.
+            fresh.discard()
         }
     }
 

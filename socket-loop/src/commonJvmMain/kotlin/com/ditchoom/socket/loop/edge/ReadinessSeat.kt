@@ -15,6 +15,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import java.nio.channels.SelectableChannel
 import java.nio.channels.SelectionKey
+import java.util.concurrent.atomic.AtomicReference
 
 /** A second wait began on a side while one already waited: each side has one waiter at a time. */
 @InternalSocketLoopApi
@@ -34,12 +35,14 @@ private sealed interface Key {
 /** What a seat task does on the loop. */
 private enum class Job { ArmIncoming, ArmWrite, Detach }
 
+/** Whether the seat's owner has heard that the loop stopped. */
+private enum class Told { Not, Stopped }
+
 /**
  * A channel's place on a [ChannelLoop] for callers that do their own I/O: the caller reads, accepts or writes on its
  * own thread, and only when the channel has nothing incoming or no room does it wait here, for the loop to see the
  * channel ready. The loop owns the key and its interest; each side asks for interest with a reused task, queued at most
- * once (see [ReadinessWait]). [onLoopStopped] is told when the loop dies under the channel (once per seat task still
- * queued, so it must be idempotent). The incoming side waits for `OP_ACCEPT` on a listener and `OP_READ` otherwise.
+ * once (see [ReadinessWait]). [onLoopStopped] is told once when the loop dies under the channel. The incoming side waits for `OP_ACCEPT` on a listener and `OP_READ` otherwise.
  */
 @InternalSocketLoopApi
 class ReadinessSeat(
@@ -51,6 +54,7 @@ class ReadinessSeat(
 
     private var key: Key = Key.Unregistered
     private var interest = 0
+    private val told = AtomicReference(Told.Not)
 
     private val reads = ReadinessWait(::wake)
     private val writes = ReadinessWait(::wake)
@@ -104,11 +108,12 @@ class ReadinessSeat(
         }
     }
 
+    /** Called once per seat task still queued, and once by the loop: the owner hears it once. */
     override fun loopStopped(end: LoopStopped) {
         reads.shut()
         writes.shut()
         key = Key.Detached
-        onLoopStopped(end)
+        if (told.compareAndSet(Told.Not, Told.Stopped)) onLoopStopped(end)
     }
 
     private fun want(op: Int) {
