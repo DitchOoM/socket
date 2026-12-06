@@ -1,9 +1,9 @@
 package com.ditchoom.socket.udp
 
 /**
- * Marks the datagram event loops ([DatagramEventLoop], [DatagramEventLoopGroup]): machinery the QUIC
- * transport in this library runs its connections on. It is public only because the QUIC module is a
- * separate module; its shape will change without notice, so nothing outside this library may use it.
+ * Marks the non-suspending send ([NonSuspendingConnectedSend], [NonSuspendingAddressedSend]) the QUIC transport in
+ * this library drives from its own loop. It is public only because the QUIC module is a separate module; its shape
+ * will change without notice, so nothing outside this library may use it.
  */
 @RequiresOptIn(
     level = RequiresOptIn.Level.ERROR,

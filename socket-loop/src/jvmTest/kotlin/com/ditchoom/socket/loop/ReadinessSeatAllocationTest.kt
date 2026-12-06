@@ -1,8 +1,6 @@
-@file:OptIn(com.ditchoom.socket.loop.InternalSocketLoopApi::class)
+package com.ditchoom.socket.loop
 
-package com.ditchoom.socket.udp
-
-import com.ditchoom.socket.loop.ChannelLoop
+import com.ditchoom.socket.loop.edge.ReadinessSeat
 import kotlinx.coroutines.runBlocking
 import java.lang.management.ManagementFactory
 import java.net.InetSocketAddress
@@ -14,10 +12,10 @@ import java.nio.channels.DatagramChannel as NioChannel
 /**
  * A readiness wait costs the loop nothing: arming interest, the select that finds the datagram, dropping interest and
  * resuming the caller allocate 0 B on the loop thread, round after round. The caller's own cost (its continuation, one
- * per wait) is reported, not gated. The C1 lane runs this again with C2 off (`jvmAllocationC1Test`), so a pass that
+ * per wait) is reported, not gated. The C1 lane runs this again with C2 off (`:socket-loop:jvmAllocationC1Test`), so a pass that
  * only escape analysis earns shows as bytes there.
  */
-class DatagramSeatAllocationTest {
+class ReadinessSeatAllocationTest {
     private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
 
     @Test
@@ -26,7 +24,7 @@ class DatagramSeatAllocationTest {
         val channel = NioChannel.open().bind(InetSocketAddress("127.0.0.1", 0)).also { it.configureBlocking(false) }
         val peer = NioChannel.open().bind(InetSocketAddress("127.0.0.1", 0))
         val to = channel.localAddress
-        val seat = DatagramSeat(channel, loop) { error("the loop stopped: ${it.cause}") }
+        val seat = ReadinessSeat(channel, loop) { error("the loop stopped: ${it.cause}") }
         val loopThread =
             Thread
                 .getAllStackTraces()
@@ -43,7 +41,7 @@ class DatagramSeatAllocationTest {
                 suspend fun round() {
                     repeat(WAITS_PER_ROUND) {
                         peer.send(out.clear(), to)
-                        check(seat.awaitReadable() == Readiness.Ready)
+                        check(seat.awaitIncoming() == Readiness.Ready)
                         check(channel.receive(into.clear()) != null)
                     }
                 }
@@ -66,7 +64,7 @@ class DatagramSeatAllocationTest {
     }
 
     private companion object {
-        const val LOOP_NAME = "udp-seat-alloc-loop"
+        const val LOOP_NAME = "seat-alloc-loop"
         const val WARM_UP = 100
         const val ROUNDS = 8
         const val WAITS_PER_ROUND = 512

@@ -177,7 +177,9 @@ public class CoreDefaultsCheck {
             }
         }
         for (Path file : loopFiles) {
-            findings.addAll(check(Path.of(root).relativize(file).toString().replace('\\', '/'), "", Files.readString(file)));
+            // loop/edge/ is the loop's caller side (a suspending wait for readiness), as core/edge/ is the QUIC core's.
+            String piece = file.getParent().getFileName().toString().equals("edge") ? "edge" : "";
+            findings.addAll(check(Path.of(root).relativize(file).toString().replace('\\', '/'), piece, Files.readString(file)));
         }
         List<Path> sansIo = sansIoScope(Path.of(root));
         if (sansIo.isEmpty()) {

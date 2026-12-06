@@ -1,4 +1,4 @@
-package com.ditchoom.socket.udp
+package com.ditchoom.socket.loop
 
 import org.jetbrains.lincheck.LincheckAssertionError
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
@@ -11,7 +11,7 @@ import kotlin.test.assertContains
 import kotlin.test.assertFailsWith
 
 /**
- * [ReadinessWait] model checked as [DatagramSeat] drives it: one caller waits (and sometimes gives up, as a timeout
+ * [ReadinessWait] model checked as [ReadinessSeat] drives it: one caller waits (and sometimes gives up, as a timeout
  * does), the loop runs the queued arm task or, with interest armed, finds the channel ready, and a close shuts the side
  * from a third thread. The channel is always ready once interest is armed, so every lost wakeup shows. [Validate]
  * checks, once the loop has run everything owed: the arm task was never queued twice, no waiter was woken twice, and
@@ -46,7 +46,7 @@ abstract class ReadinessWaitModel {
         when (side.begin(waiter)) {
             Began.MustArm -> queueArm()
             Began.Armed -> if (armsEveryWait()) queueArm()
-            Began.Shut -> Unit
+            Began.Shut, Began.Busy -> Unit
         }
         return waiter
     }

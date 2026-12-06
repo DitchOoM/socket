@@ -4,7 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.flow.ReadResult
-import com.ditchoom.socket.nio.NioClientSocket
+import com.ditchoom.socket.nio.seat.SeatClientToServerSocket
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -25,8 +25,8 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * The legacy selector client ([NioClientSocket] non-blocking: Android API 23-25 and anyone who set
- * `useAsyncChannels = false`) used from both directions at once. A read parked on the socket must be
+ * The non-blocking NIO client seated on the owned loops ([SeatClientToServerSocket]: anyone who set
+ * `useAsyncChannels = false`, or `-Dsocket.jvm.tcp=loop`) used from both directions at once. A read parked on the socket must be
  * woken by the peer's bytes however the writer waits for OP_WRITE in the meantime: reader and writer
  * share one channel, hence one `SelectionKey`, and neither may erase or steal the other's interest or
  * readiness.
@@ -53,7 +53,7 @@ class NioFullDuplexTests {
         }
     }
 
-    private suspend fun NioClientSocket.connectTo(port: Int) = open(port, "127.0.0.1")
+    private suspend fun SeatClientToServerSocket.connectTo(port: Int) = open(port, "127.0.0.1")
 
     private fun payload(
         size: Int,
@@ -81,7 +81,7 @@ class NioFullDuplexTests {
         }.use { peer ->
             val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
             try {
-                val socket = NioClientSocket(blocking = false)
+                val socket = SeatClientToServerSocket(TransportConfig())
                 runBlocking { socket.connectTo(peer.port) }
                 val read = scope.async { socket.read(30.seconds) }
                 Thread.sleep(200) // the read is parked on OP_READ before the write starts
@@ -116,7 +116,7 @@ class NioFullDuplexTests {
         }.use { peer ->
             val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
             try {
-                val socket = NioClientSocket(blocking = false)
+                val socket = SeatClientToServerSocket(TransportConfig())
                 runBlocking { socket.connectTo(peer.port) }
                 val total = messages.toLong() * size
                 val received =
@@ -158,7 +158,7 @@ class NioFullDuplexTests {
             }.use { peer ->
                 val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
                 try {
-                    val socket = NioClientSocket(blocking = false)
+                    val socket = SeatClientToServerSocket(TransportConfig())
                     runBlocking { socket.connectTo(peer.port) }
                     val read = scope.async { socket.read(30.seconds) }
                     Thread.sleep(20.milliseconds.inWholeMilliseconds)

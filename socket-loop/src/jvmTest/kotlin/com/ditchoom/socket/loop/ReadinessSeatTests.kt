@@ -1,10 +1,6 @@
-@file:OptIn(com.ditchoom.socket.loop.InternalSocketLoopApi::class)
+package com.ditchoom.socket.loop
 
-package com.ditchoom.socket.udp
-
-import com.ditchoom.socket.loop.ChannelLoop
-import com.ditchoom.socket.loop.LoopStopped
-import com.ditchoom.socket.loop.LoopTask
+import com.ditchoom.socket.loop.edge.ReadinessSeat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
@@ -12,11 +8,12 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import java.net.InetSocketAddress
 import java.nio.ByteBuffer
+import java.nio.channels.ServerSocketChannel
+import java.nio.channels.SocketChannel
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertSame
@@ -27,7 +24,7 @@ import java.nio.channels.DatagramChannel as NioChannel
  * The seat's interleavings, each forced in order rather than hoped for: [ReadinessWait] stepped call by call, then a
  * real channel on a real [ChannelLoop].
  */
-class DatagramSeatTests {
+class ReadinessSeatTests {
     private class Wakes {
         val seen = mutableListOf<Pair<Int, Readiness>>()
         val side = ReadinessWait<Int> { waiter, readiness -> seen += waiter to readiness }
@@ -86,26 +83,27 @@ class DatagramSeatTests {
     fun aSecondWaiterIsRefusedBeforeItWaits() {
         val w = Wakes()
         w.side.begin(1)
-        assertFailsWith<ConcurrentDatagramWait> { w.side.begin(2) }
+        assertEquals(Began.Busy, w.side.begin(2))
+        assertIs<WaitState.Waiting<Int>>(w.side.now)
     }
 
     @Test
     fun aReceiveWaitEndsWhenADatagramArrivesAndAgainAfterAGiveUp() =
         onASeat { seat, channel, peer ->
-            val waiting = async { seat.awaitReadable() }
+            val waiting = async { seat.awaitIncoming() }
             peer.send(ByteBuffer.wrap(byteArrayOf(1)), channel.localAddress)
             assertEquals(Readiness.Ready, withTimeout(5_000) { waiting.await() })
             channel.receive(ByteBuffer.allocate(8))
             // A wait that gives up leaves its interest armed; the next wait still sees the next datagram.
-            assertNull(withTimeoutOrNull(50) { seat.awaitReadable() })
+            assertNull(withTimeoutOrNull(50) { seat.awaitIncoming() })
             peer.send(ByteBuffer.wrap(byteArrayOf(2)), channel.localAddress)
-            assertEquals(Readiness.Ready, withTimeout(5_000) { seat.awaitReadable() })
+            assertEquals(Readiness.Ready, withTimeout(5_000) { seat.awaitIncoming() })
         }
 
     @Test
     fun aCloseEndsTheWaitAndTheLoopLetsGoOfTheChannel() =
         onASeat { seat, channel, _ ->
-            val waiting = async { seat.awaitReadable() }
+            val waiting = async { seat.awaitIncoming() }
             while (!channel.isRegistered) Thread.onSpinWait()
             seat.close()
             channel.close()
@@ -121,7 +119,7 @@ class DatagramSeatTests {
     fun aCloseBeforeTheArmRunsRegistersNothing() =
         onASeat { seat, channel, _ ->
             // The arm and the detach are queued in that order: the arm registers, the detach cancels.
-            val waiting = async { seat.awaitReadable() }
+            val waiting = async { seat.awaitIncoming() }
             seat.close()
             assertEquals(Readiness.Closed, withTimeout(5_000) { waiting.await() })
             channel.close()
@@ -131,13 +129,33 @@ class DatagramSeatTests {
         }
 
     @Test
+    fun aListenersIncomingWaitEndsWhenAConnectionIsQueued() {
+        val loop = ChannelLoop("seat-accept").also { it.start() }
+        val listener = ServerSocketChannel.open().bind(InetSocketAddress("127.0.0.1", 0)).also { it.configureBlocking(false) }
+        val seat = ReadinessSeat(listener, loop) { error("the loop stopped: ${it.cause}") }
+        try {
+            runBlocking(Dispatchers.Default) {
+                assertNull(listener.accept(), "nothing is queued yet")
+                val waiting = async { seat.awaitIncoming() }
+                SocketChannel.open(listener.localAddress).use { _ ->
+                    assertEquals(Readiness.Ready, withTimeout(5_000) { waiting.await() })
+                    listener.accept().use { accepted -> assertTrue(accepted != null) }
+                }
+            }
+        } finally {
+            seat.close()
+            listener.close()
+        }
+    }
+
+    @Test
     fun aLoopThatStopsEndsTheWaitAndSaysWhy() {
         val loop = ChannelLoop("seat-stop").also { it.start() }
         val channel = NioChannel.open().bind(InetSocketAddress("127.0.0.1", 0)).also { it.configureBlocking(false) }
-        val failed = CompletableFuture<LoopFailed>()
-        val seat = DatagramSeat(channel, loop) { failed.complete(it) }
+        val failed = CompletableFuture<LoopStopped>()
+        val seat = ReadinessSeat(channel, loop) { failed.complete(it) }
         runBlocking(Dispatchers.Default) {
-            val waiting = async { seat.awaitReadable() }
+            val waiting = async { seat.awaitIncoming() }
             while (!channel.isRegistered) Thread.onSpinWait()
             val boom = IllegalStateException("forced")
             loop.submit(
@@ -153,11 +171,11 @@ class DatagramSeatTests {
         channel.close()
     }
 
-    private fun onASeat(block: suspend kotlinx.coroutines.CoroutineScope.(DatagramSeat, NioChannel, NioChannel) -> Unit) {
+    private fun onASeat(block: suspend kotlinx.coroutines.CoroutineScope.(ReadinessSeat, NioChannel, NioChannel) -> Unit) {
         val loop = ChannelLoop("seat-test").also { it.start() }
         val channel = NioChannel.open().bind(InetSocketAddress("127.0.0.1", 0)).also { it.configureBlocking(false) }
         val peer = NioChannel.open().bind(InetSocketAddress("127.0.0.1", 0))
-        val seat = DatagramSeat(channel, loop) { error("the loop stopped: ${it.cause}") }
+        val seat = ReadinessSeat(channel, loop) { error("the loop stopped: ${it.cause}") }
         try {
             runBlocking(Dispatchers.Default) { block(seat, channel, peer) }
         } finally {

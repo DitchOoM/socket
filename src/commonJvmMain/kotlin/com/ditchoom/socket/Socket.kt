@@ -14,11 +14,12 @@ actual fun ClientSocket.Companion.allocate(config: TransportConfig): ClientToSer
         jvmTcpTransport == JvmTcpTransport.OwnedLoop -> SeatClientToServerSocket(config)
         // Chosen up front: without NIO2 constructing AsyncClientSocket succeeds and only open() fails.
         useAsyncChannels && nio2Available -> AsyncClientSocket(config)
-        else -> NioClientSocket(useNioBlocking, config)
+        useNioBlocking -> NioClientSocket(config)
+        else -> SeatClientToServerSocket(config)
     }
 
 // Per-JVM-process knobs for which client-socket implementation `allocate()`
-// returns: NIO2 async channel (the default) vs NIO blocking vs NIO selector.
+// returns: NIO2 async channel (the default) vs NIO blocking vs non-blocking NIO on the owned loops.
 //
 // ⚠ Process-wide mutable state. The Simple{Nio,NioNonBlocking,Async}SocketTests
 // classes flip these to verify all three paths against the same SimpleSocketTests
@@ -46,7 +47,7 @@ internal sealed interface ServerBacking {
     /** NIO2 asynchronous channels. */
     data object Nio2 : ServerBacking
 
-    /** Plain NIO whose accepts and reads wait on the shared selector loops. */
+    /** Plain NIO whose accepts and connections are seated on the shared owned loops. */
     data object NioSelector : ServerBacking
 
     /** Plain NIO that parks a `Dispatchers.IO` thread per listener and per connection read. */
@@ -55,7 +56,7 @@ internal sealed interface ServerBacking {
 
 /**
  * NIO2 wherever the runtime has it, whatever `useAsyncChannels` and `useNioBlocking` say (they choose the
- * client). Without NIO2 (Android below API 26) plain NIO: selector loops, unless `useNioBlocking` asks for blocking.
+ * client). Without NIO2 plain NIO: the owned loops, unless `useNioBlocking` asks for blocking.
  */
 internal fun serverBacking(): ServerBacking =
     when {

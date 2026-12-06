@@ -1,3 +1,13 @@
+public final class com/ditchoom/socket/loop/Began : java/lang/Enum {
+	public static final field Armed Lcom/ditchoom/socket/loop/Began;
+	public static final field Busy Lcom/ditchoom/socket/loop/Began;
+	public static final field MustArm Lcom/ditchoom/socket/loop/Began;
+	public static final field Shut Lcom/ditchoom/socket/loop/Began;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/socket/loop/Began;
+	public static fun values ()[Lcom/ditchoom/socket/loop/Began;
+}
+
 public final class com/ditchoom/socket/loop/ChannelLoop : java/lang/Runnable {
 	public fun <init> (Ljava/lang/String;)V
 	public final fun attach (Ljava/nio/channels/SelectableChannel;ILcom/ditchoom/socket/loop/ChannelSeat;)Ljava/nio/channels/SelectionKey;
@@ -256,6 +266,23 @@ public final class com/ditchoom/socket/loop/Pushed$Open : com/ditchoom/socket/lo
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/socket/loop/Readiness : java/lang/Enum {
+	public static final field Closed Lcom/ditchoom/socket/loop/Readiness;
+	public static final field Ready Lcom/ditchoom/socket/loop/Readiness;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/socket/loop/Readiness;
+	public static fun values ()[Lcom/ditchoom/socket/loop/Readiness;
+}
+
+public final class com/ditchoom/socket/loop/ReadinessWait {
+	public fun <init> (Lkotlin/jvm/functions/Function2;)V
+	public final fun abandon (Ljava/lang/Object;)V
+	public final fun begin (Ljava/lang/Object;)Lcom/ditchoom/socket/loop/Began;
+	public final fun getNow ()Lcom/ditchoom/socket/loop/WaitState;
+	public final fun ready ()V
+	public final fun shut ()V
+}
+
 public final class com/ditchoom/socket/loop/ReadyTokens {
 	public fun <init> (I)V
 	public final fun add (I)V
@@ -390,6 +417,35 @@ public abstract class com/ditchoom/socket/loop/StateCell : java/util/concurrent/
 	protected final fun swapState (Lcom/ditchoom/socket/loop/NodeState;Lcom/ditchoom/socket/loop/NodeState;)Z
 }
 
+public abstract interface class com/ditchoom/socket/loop/WaitState {
+}
+
+public final class com/ditchoom/socket/loop/WaitState$Abandoned : com/ditchoom/socket/loop/WaitState {
+	public static final field INSTANCE Lcom/ditchoom/socket/loop/WaitState$Abandoned;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/loop/WaitState$Idle : com/ditchoom/socket/loop/WaitState {
+	public static final field INSTANCE Lcom/ditchoom/socket/loop/WaitState$Idle;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/loop/WaitState$Shut : com/ditchoom/socket/loop/WaitState {
+	public static final field INSTANCE Lcom/ditchoom/socket/loop/WaitState$Shut;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/loop/WaitState$Waiting : com/ditchoom/socket/loop/WaitState {
+	public fun <init> (Ljava/lang/Object;)V
+	public final fun getWaiter ()Ljava/lang/Object;
+}
+
 public final class com/ditchoom/socket/loop/WakeCause : java/lang/Enum {
 	public static final field Deadline Lcom/ditchoom/socket/loop/WakeCause;
 	public static final field Readable Lcom/ditchoom/socket/loop/WakeCause;
@@ -440,5 +496,18 @@ public final class com/ditchoom/socket/loop/WriteInterest : java/lang/Enum {
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/socket/loop/WriteInterest;
 	public static fun values ()[Lcom/ditchoom/socket/loop/WriteInterest;
+}
+
+public final class com/ditchoom/socket/loop/edge/ConcurrentWait : java/lang/IllegalStateException {
+	public fun <init> ()V
+}
+
+public final class com/ditchoom/socket/loop/edge/ReadinessSeat : com/ditchoom/socket/loop/ChannelSeat {
+	public fun <init> (Ljava/nio/channels/SelectableChannel;Lcom/ditchoom/socket/loop/ChannelLoop;Lkotlin/jvm/functions/Function1;)V
+	public final fun awaitIncoming (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun awaitWritable (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun close ()V
+	public fun loopStopped (Lcom/ditchoom/socket/loop/LoopStopped;)V
+	public fun ready (I)V
 }
 

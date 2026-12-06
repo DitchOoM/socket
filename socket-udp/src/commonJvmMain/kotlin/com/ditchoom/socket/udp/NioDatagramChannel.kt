@@ -25,6 +25,8 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.socket.loop.ChannelLoopGroup
 import com.ditchoom.socket.loop.InternalSocketLoopApi
+import com.ditchoom.socket.loop.Readiness
+import com.ditchoom.socket.loop.edge.ReadinessSeat
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeoutOrNull
@@ -118,6 +120,14 @@ internal suspend fun writeAbsorbingBackpressure(
     }
 }
 
+/** The loop the channel was seated on stopped: [cause] is why. Reported as a receive's close reason. */
+@ExperimentalDatagramApi
+internal class LoopFailed(
+    val cause: Throwable,
+) : DatagramCloseReason {
+    override fun toString(): String = "LoopFailed($cause)"
+}
+
 /**
  * JVM/Android [DatagramChannel] machinery backed by a NIO [NioChannel] — the real-socket
  * lift of the quiche `NioUdpChannel`, cleaned to the public datagram shape (RFC §7):
@@ -138,7 +148,7 @@ internal suspend fun writeAbsorbingBackpressure(
  * deliberately implements neither send refinement.
  *
  * Cancellation-correct: the channel is non-blocking, and a receive or a full send that must wait does so
- * on the channel's [DatagramSeat], on one of the process's shared loops ([ChannelLoopGroup.shared], the
+ * on the channel's [ReadinessSeat], on one of the process's shared loops ([ChannelLoopGroup.shared], the
  * same threads TCP uses). The caller suspends; no thread is parked for this channel, the loop resumes
  * the caller through its own dispatcher, and cancelling the wait leaves the socket open (a blocking
  * `receive()` would `ClosedByInterruptException` it). A `Selector` is only ever selected by its loop's
@@ -162,7 +172,7 @@ internal abstract class NioDatagramChannelCore(
     private val socketCalls = SocketCalls { runCatching { channel.close() } }
 
     /** Where a receive or a send waits for readiness. */
-    private val seat = DatagramSeat(channel, ChannelLoopGroup.shared.next()) { failed -> end(failed) }
+    private val seat = ReadinessSeat(channel, ChannelLoopGroup.shared.next()) { stopped -> end(LoopFailed(stopped.cause)) }
 
     override val isOpen: Boolean get() = !closed && channel.isOpen
 
@@ -258,7 +268,7 @@ internal abstract class NioDatagramChannelCore(
                     // Give the staging buffer back while waiting: a wait can last the connection's life.
                     payload = null
                     buffer.freeNativeMemory()
-                    seat.awaitReadable()
+                    seat.awaitIncoming()
                     continue // re-check closed, then read what woke us
                 }
                 val length = byteBuffer.position()
