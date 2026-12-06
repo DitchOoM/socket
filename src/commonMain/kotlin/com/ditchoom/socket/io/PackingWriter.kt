@@ -2,6 +2,7 @@ package com.ditchoom.socket.io
 
 import com.ditchoom.buffer.ReadBuffer
 import kotlinx.coroutines.CancellableContinuation
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
@@ -47,7 +48,7 @@ internal interface GatherSink {
 internal class PackingWriter(
     private val sink: GatherSink,
     /** Resumes a suspended caller from the completing thread (on JVM, never running the caller's code there). */
-    private val resume: (CancellableContinuation<Int>, Result<Int>) -> Unit,
+    private val resume: WriterResume,
 ) {
     private val queue = PackingQueue()
 
@@ -65,11 +66,20 @@ internal class PackingWriter(
     suspend fun write(buffer: ReadBuffer): Int {
         val total = buffer.remaining()
         if (total == 0) return 0
-        return suspendCancellableCoroutine { cont ->
-            val write = SuspendedWrite(buffer, cont, resume)
-            cont.invokeOnCancellation { cancelled(write) }
-            submit(write)
+        val write = SuspendedWrite(buffer, resume)
+        // Resumed with Unit, not the count, and given up in a catch on the caller's thread, not in a cancellation
+        // handler: a boxed count, or the record kotlinx keeps of a handler, would be an allocation on the completing
+        // thread per write. A gather skips a write whose caller is already cancelled, as the handler did.
+        try {
+            suspendCancellableCoroutine<Unit> { cont ->
+                write.cont = cont
+                submit(write)
+            }
+        } catch (cancelled: CancellationException) {
+            cancelled(write)
+            throw cancelled
         }
+        return total
     }
 
     /** Queues [write] (armed, with bytes remaining), or starts a gather with it when the link is free. */
@@ -159,7 +169,10 @@ internal class PackingWriter(
             var count = 0
             while (w != null && count < MAX_BATCH) {
                 val next = w.nextInBatch
-                if (w.take()) {
+                // Its caller gave up while it was queued: skipped, its bytes never touched.
+                if (w.callerGaveUp) {
+                    w.cancel()
+                } else if (w.take()) {
                     if (tail == null) head = w else tail.nextInBatch = w
                     tail = w
                     count++
@@ -241,6 +254,9 @@ internal abstract class PendingWrite : QueueTop() {
 
     internal val isTaken: Boolean get() = state.load() == TAKEN
 
+    /** Whether the caller waiting on this write was cancelled: a queued write is then skipped, never taken. */
+    internal open val callerGaveUp: Boolean get() = false
+
     /** Ready to submit with [buffer]'s remaining bytes; again, for a reused write, once its last submission is done. */
     fun arm() {
         start = buffer.position()
@@ -268,19 +284,34 @@ internal abstract class PendingWrite : QueueTop() {
     }
 }
 
+/**
+ * How a [PackingWriter] resumes a suspended caller. An interface, not a lambda: a lambda's generic parameters would box
+ * the [Result] on the completing thread for every write.
+ */
+internal fun interface WriterResume {
+    fun resume(
+        cont: CancellableContinuation<Unit>,
+        result: Result<Unit>,
+    )
+}
+
 /** A [PackingWriter.write] caller's write: resumes the caller with the bytes written or the failure. */
 private class SuspendedWrite(
     override val buffer: ReadBuffer,
-    private val cont: CancellableContinuation<Int>,
-    private val resume: (CancellableContinuation<Int>, Result<Int>) -> Unit,
+    private val resume: WriterResume,
 ) : PendingWrite() {
+    /** Set before the write is submitted, in the suspension that waits for it. */
+    lateinit var cont: CancellableContinuation<Unit>
+
     init {
         arm()
     }
 
-    override fun written() = resume(cont, Result.success(total))
+    override val callerGaveUp: Boolean get() = cont.isCancelled
 
-    override fun failed(cause: Throwable) = resume(cont, Result.failure(cause))
+    override fun written() = resume.resume(cont, Result.success(Unit))
+
+    override fun failed(cause: Throwable) = resume.resume(cont, Result.failure(cause))
 }
 
 /** The queue's top: idle, busy with nothing queued, the newest queued write (each pointing below), or closed. */
