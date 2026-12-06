@@ -222,10 +222,34 @@ class SeatAllocationTest {
 
     /**
      * A write the send buffer cannot take parks on the loop, which finishes it when the socket drains and resumes the
-     * writer: 0 B on the loop thread, round after round.
+     * writer: on the loop thread, nothing beyond what the JDK's selector pays for each `OP_WRITE` the park arms, sees
+     * and drops ([jdkCostOfWriteReadies]). That is 0 B where the descriptor is in `Integer`'s cache; on Windows, whose
+     * socket handles never are, it is 48 B a ready (JFR allocation stacks: every one an `Integer.valueOf` in
+     * `WEPollSelectorImpl.processUpdateQueue` or `processEvents`), and how many readies a round sees is the kernel's
+     * choice, so a round must cost a whole number of them.
      */
     @Test
     fun aWriteParkedOnTheLoopAllocatesNothingOnTheLoop() {
+        writeParksOnTheLoop("write-alloc-loop")
+    }
+
+    /** The same on a descriptor past `Integer`'s cache, where every platform's selector pays what Windows always does. */
+    @Test
+    fun aWriteParkedOnAHighDescriptorCostsTheLoopOnlyTheJdkSelectorsBoxes() {
+        val held = List(HIGH_DESCRIPTOR_PIPES) { Pipe.open() }
+        try {
+            val perReady = writeParksOnTheLoop("write-alloc-loop-high-fd")
+            assertEquals(JDK_BOXES_PER_READ_WAIT * INTEGER_BYTES, perReady, "the JDK selector's own bytes per write ready")
+        } finally {
+            held.forEach {
+                it.source().close()
+                it.sink().close()
+            }
+        }
+    }
+
+    /** Gates the loop's bytes per round of parked writes at whole JDK readies, and returns the JDK's cost of one. */
+    private fun writeParksOnTheLoop(loopName: String): Long {
         val listener = ServerSocketChannel.open().bind(InetSocketAddress("127.0.0.1", 0))
         val client = SocketChannel.open(listener.localAddress)
         val peer = listener.accept()
@@ -234,8 +258,9 @@ class SeatAllocationTest {
                 val sink = ByteBuffer.allocateDirect(1 shl 16)
                 while (peer.read(sink.clear()) >= 0) Unit
             }
-        val loop = ChannelLoop("write-alloc-loop").also { it.start() }
+        val loop = ChannelLoop(loopName).also { it.start() }
         client.configureBlocking(false)
+        val perReady = jdkCostOfWriteReadies(client)
         val seat = TcpSeat(client, loop) { error("no reads here") }
         val loopThread = loopThreadOf(loop)
         val big = BufferFactory.Default.allocate(BIG_WRITE)
@@ -263,7 +288,47 @@ class SeatAllocationTest {
             listener.close()
             drain.join(10_000)
         }
-        assertEquals(0L, loopBytes.min(), "loop bytes per round of $PARKS_PER_ROUND parked writes: ${loopBytes.toList()}")
+        val beyondTheJdk = if (perReady == 0L) loopBytes.min() else loopBytes.minOf { it % perReady }
+        assertEquals(
+            0L,
+            beyondTheJdk,
+            "loop bytes per round of $PARKS_PER_ROUND parked writes: ${loopBytes.toList()}, the JDK's per ready: $perReady",
+        )
+        return perReady
+    }
+
+    /**
+     * What one `OP_WRITE` ready costs a bare [Selector] on [client], done as a park does it (arm `OP_WRITE`, select, drop
+     * it), on this thread: three boxed descriptors (see [jdkCostOfReadWaits]), 0 B below `Integer`'s cache. An empty
+     * send buffer is writable, so each select returns at once.
+     */
+    private fun jdkCostOfWriteReadies(client: SocketChannel): Long {
+        val selector = Selector.open()
+        val key = client.register(selector, 0)
+        val ignored = Consumer<SelectionKey> {}
+        val id = Thread.currentThread().threadId()
+
+        fun round() =
+            repeat(WAITS_PER_ROUND) {
+                key.interestOps(SelectionKey.OP_WRITE)
+                check(selector.select(ignored) == 1)
+                key.interestOps(0)
+            }
+        try {
+            repeat(WARM_UP_WAITS) { round() }
+            val perRound = LongArray(ROUNDS)
+            for (i in 0 until ROUNDS) {
+                val before = threads.getThreadAllocatedBytes(id)
+                round()
+                perRound[i] = threads.getThreadAllocatedBytes(id) - before
+            }
+            val least = perRound.min()
+            check(least % WAITS_PER_ROUND == 0L) { "the JDK's bytes per round of readies: ${perRound.toList()}" }
+            return least / WAITS_PER_ROUND
+        } finally {
+            key.cancel()
+            selector.close()
+        }
     }
 
     private fun round(
