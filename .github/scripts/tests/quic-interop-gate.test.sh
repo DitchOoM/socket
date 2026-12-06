@@ -1106,6 +1106,16 @@ check_kind "a probe later than its PTO is ours" "$reset" our-client "$(sed 's/"l
 check_kind "a packet of the peer's that reached us and was never read is ours" "$reset" our-client "$(sed 's/"peer_packets_unread": 0/"peer_packets_unread": 1/' "$mr")" NotMatched
 check_kind "a truncated qlog proves no end" "$reset" our-client "$(sed 's/"qlog_end": "whole"/"qlog_end": "truncated"/' "$mr")" NotMatched
 expect "msquic rebind-addr allows its reset after the lost challenge" "$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["our-client"]["msquic"]["rebind-addr"]["flaky"]["signature"]; print([x.get("ended_by") for x in s["signatures"] if x["kind"] == "peer-packets-lost-while-we-probed-on-time"])' "$here/../../../test-harness/quic-interop/expectations.json")" "['our-idle-timeout', 'peer-reset']"
+# Run 47585159990, our client against msquic, rebind-port: the same, on a rebound port. msquic's one challenge to port
+# 57607 is in the server-side capture and not the client-side one, its six retries went to the old port, it sent only
+# 99-byte datagrams (three times our acknowledgements) until 1.06 s, and answered our PING at 3.06 s with a stateless
+# reset bearing the token of its id 8, the id the PING was sent on. Our client did not move.
+mp="$lost/msquic-rebind-port-reset.evidence.json"
+check_kind "msquic's stateless reset after its challenge to the rebound port was lost" "$reset" our-client "$(cat "$mp")" Matched
+check_kind "a rebind-port packet of the peer's that reached us and was never read is ours" "$reset" our-client "$(sed 's/"peer_packets_unread": 0/"peer_packets_unread": 1/' "$mp")" NotMatched
+check_kind "a rebind-port end with no reset of the peer's is not the reset ending" "$reset" our-client "$(sed 's/"datagrams": 1,/"datagrams": 0,/' "$mp")" NotMatched
+check_kind "a rebind-port probe later than its PTO is ours" "$reset" our-client "$(sed 's/"late_probes": 0/"late_probes": 1/' "$mp")" NotMatched
+expect "msquic rebind-port allows its reset after the lost challenge" "$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["our-client"]["msquic"]["rebind-port"]["flaky"]["signature"]; print([x.get("ended_by") for x in s["signatures"] if x["kind"] == "peer-packets-lost-while-we-probed-on-time"])' "$here/../../../test-harness/quic-interop/expectations.json")" "['our-idle-timeout', 'peer-reset']"
 # Run 47509845532, our client's active migration against msquic: move 3 was answered at 5.66 s, but msquic's first
 # datagram to our new port (its PATH_CHALLENGE) is in the server-side capture and not the client-side one; it sent us
 # nothing after 5.81 s and ended the connection with a stateless reset bearing the token of its id 19. Each negative
