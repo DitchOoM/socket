@@ -57,6 +57,8 @@ class DatagramEventLoop internal constructor(
     private val name: String,
     private val lingerNanos: Long,
     private val threadFactory: ThreadFactory,
+    /** What the timers and the linger are measured on. */
+    private val nanos: MonotonicNanos = SystemNanos,
 ) : CoroutineDispatcher(),
     Delay {
     private val lifecycle = LoopLifecycle()
@@ -364,7 +366,7 @@ class DatagramEventLoop internal constructor(
         // A wait this long is a wait for cancellation: nothing is armed (Duration.INFINITE arrives as
         // Long.MAX_VALUE), as in kotlinx's own timers.
         if (timeMillis >= NEVER_MILLIS) return NothingArmed
-        val deadline = System.nanoTime() + timeMillis.coerceAtLeast(0) * NANOS_PER_MILLI
+        val deadline = nanos.now() + timeMillis.coerceAtLeast(0) * NANOS_PER_MILLI
         val timer = LoopTimer(deadline, action, this)
         onLoop {
             if (!timer.disposed) {
@@ -382,7 +384,7 @@ class DatagramEventLoop internal constructor(
 
     private fun runDueTimers() {
         if (timers.size == 0) return
-        val now = System.nanoTime()
+        val now = nanos.now()
         while (true) {
             val next = timers.peek() ?: return
             if (next.deadlineNanos - now > 0) return
@@ -429,7 +431,7 @@ class DatagramEventLoop internal constructor(
                     if (sel.selectNow() > 0) processSelected(sel)
                     continue
                 }
-                val now = System.nanoTime()
+                val now = nanos.now()
                 val next = timers.peek()
                 if (next != null) {
                     idleSince = 0L

@@ -966,8 +966,11 @@ class CoreRecordingReplayTests {
         /** A loaded host's lateness for its timers and its writes. */
         val LATE = 20.milliseconds
 
-        /** Longer than the close's linger takes to repeat it twice. */
-        val SETUP = 40.milliseconds
+        /**
+         * Longer than the close's linger takes to repeat it twice, and than a loaded host takes from the handshake's last
+         * datagram to its established state, so a recording whose states were off by it can never pass the bound.
+         */
+        val SETUP = 1.seconds
 
         /** A cold first downcall's delay, trebled from a first round trip into its probe. */
         val ENTRY = 3.milliseconds

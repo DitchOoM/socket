@@ -608,6 +608,9 @@ val http3AllocationTest by tasks.registering(org.gradle.api.tasks.testing.Test::
     doFirst { environment(jvmTestTask.get().environment) }
     // Assertions turn on coroutine debug mode, which names each coroutine's thread per step: not the production path.
     systemProperty("kotlinx.coroutines.debug", "off")
+    // Compiled on the calling thread (settledRounds requires it): the code a gate measures is set by its calls, not by
+    // how busy the host's compiler threads are. A loaded runner's C2 queue once held a gate's caller in C1 for every round.
+    jvmArgs("-Xbatch")
     filter { includeTestsMatching(http3AllocationGates) }
     testLogging {
         events("passed", "skipped", "failed")

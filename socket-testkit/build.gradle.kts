@@ -139,6 +139,8 @@ afterEvaluate {
             excludeTestsMatching("*Lincheck*")
             isFailOnNoMatchingTests = false
         }
+        // settledRounds needs the JIT to compile on the calling thread, as the allocation gates' JVMs do.
+        jvmArgs("-Xbatch")
     }
 }
 

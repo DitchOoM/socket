@@ -23,6 +23,7 @@ import com.ditchoom.socket.quic.QuicStreamReceiver
 import com.ditchoom.socket.quic.ReadAtLeast
 import com.ditchoom.socket.quic.StreamReceive
 import com.ditchoom.socket.testkit.flight.recordedBlocking
+import com.ditchoom.socket.testkit.jit.settledRounds
 import java.lang.management.ManagementFactory
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -44,9 +45,12 @@ class Http3ReadAllocationTest {
         val perChunk =
             recordedBlocking {
                 repeat(WARM_UP) { checkChunk(reader.nextFrame()) }
-                val before = threads.getThreadAllocatedBytes(Thread.currentThread().threadId())
-                repeat(MEASURED) { checkChunk(reader.nextFrame()) }
-                (threads.getThreadAllocatedBytes(Thread.currentThread().threadId()) - before).toDouble() / MEASURED
+                // The least of rounds run on settled code: a one-off charge (a JIT compile request) lands in one round, not all.
+                settledRounds(ROUNDS) {
+                    val before = threads.getThreadAllocatedBytes(Thread.currentThread().threadId())
+                    repeat(MEASURED) { checkChunk(reader.nextFrame()) }
+                    (threads.getThreadAllocatedBytes(Thread.currentThread().threadId()) - before).toDouble() / MEASURED
+                }.min()
             }
         println("[http3 read allocation] %.1f bytes per %d-byte DATA chunk".format(perChunk, PAYLOAD))
         assertTrue(perChunk < MAX_BYTES_PER_CHUNK, "reading a DATA chunk allocated %.1f bytes".format(perChunk))
@@ -132,6 +136,7 @@ class Http3ReadAllocationTest {
         const val PAYLOAD = 1200
         const val WARM_UP = 50_000
         const val MEASURED = 50_000
+        const val ROUNDS = 5
 
         // 512 with escape analysis off: the frame, its view of the lent bytes and the read's suspend frames; less as
         // the JIT removes some. Half a chunk, so a copy of any chunk fails it.

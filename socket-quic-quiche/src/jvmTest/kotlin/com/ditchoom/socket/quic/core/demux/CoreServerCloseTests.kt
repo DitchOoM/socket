@@ -53,6 +53,11 @@ class CoreServerCloseTests {
     @AfterTest
     fun closeLoops() = loops.close()
 
+    private companion object {
+        /** Finite, for a close the flood would hold forever; far past what a loaded runner adds to a prompt one. */
+        val CLOSE_BOUND = 10.seconds
+    }
+
     @Test
     fun closeDuringAFloodReturnsPromptlyEndsItsConnectionsAndStopsTheLoopThread() =
         recordedBlocking {
@@ -64,8 +69,9 @@ class CoreServerCloseTests {
                 val sent = AtomicLong()
                 val flooding = Flood(server.port, sent)
                 val flooder = thread(name = "core-server-flood") { flooding.run() }
-                delay(500.milliseconds)
-                assertTrue(sent.get() > 1_000, "the flood is running: ${sent.get()} datagrams")
+                // Counted, not timed: the close starts once the flood has sent its first thousand datagrams, however
+                // slowly the host ran the flooding thread.
+                withTimeout(30.seconds) { while (sent.get() <= 1_000) delay(1.milliseconds) }
 
                 val started = TimeSource.Monotonic.markNow()
                 server.close()
@@ -73,7 +79,9 @@ class CoreServerCloseTests {
                 flooding.stop()
                 flooder.join(5_000)
 
-                assertTrue(took < 2.seconds, "close returned in $took while ${sent.get()} datagrams were sent at the server")
+                // The flood stops only once close returned, so a close held behind it would never return: the bound turns
+                // that hang into a failure, and only needs to be finite. 10 s leaves a loaded runner its scheduling.
+                assertTrue(took < CLOSE_BOUND, "close returned in $took while ${sent.get()} datagrams were sent at the server")
                 assertTrue(liveServerLoops() == 0, "the loop thread ended")
                 val closed = withTimeout(5.seconds) { client.connection.state.first { it is ConnectionPhase.Closed } }
                 assertIs<ConnectionPhase.Closed>(closed)

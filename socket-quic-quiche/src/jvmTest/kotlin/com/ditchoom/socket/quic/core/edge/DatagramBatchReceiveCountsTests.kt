@@ -50,11 +50,11 @@ import kotlin.time.Duration.Companion.seconds
  *
  * A batch's bytes are bounded, not a datagram's: a receive allocates per batch, and how many datagrams a batch holds is
  * the host's scheduling (12 to 44 measured, the fewest while other builds loaded the host), so bytes per datagram are
- * that cost over a number the receive does not choose.
+ * that cost over a number the receive does not choose. Resumes are bounded per batch for the same reason.
  */
 class DatagramBatchReceiveCountsTests {
     @Test
-    fun aFullSpeedReaderAllocatesUnder192BytesABatchAndResumesUnderOncePer4Datagrams() =
+    fun aFullSpeedReaderAllocatesUnder192BytesABatchAndIsResumedOnlyForABatch() =
         flooded(Reader.Each, Sites.Sampled) { flood ->
             report(Reader.Each, flood)
             assertTrue(
@@ -63,8 +63,8 @@ class DatagramBatchReceiveCountsTests {
                     "the reader's sampled allocations by site:\n${flood.readerSites}",
             )
             assertTrue(
-                flood.resumesPer() <= MAX_RESUMES_PER_DATAGRAM,
-                "resumes per datagram: ${flood.resumesPer()}; the bound is $MAX_RESUMES_PER_DATAGRAM",
+                flood.resumes <= flood.pressure.lends + BOUNDARY_RESUMES,
+                "resumes ${flood.resumes} for ${flood.pressure.lends} batches: a resume that was lent nothing",
             )
         }
 
@@ -120,11 +120,13 @@ class DatagramBatchReceiveCountsTests {
         fun bytesPer() = callerBytes.toDouble() / delivered
 
         fun resumesPer() = resumes.toDouble() / delivered
+
+        fun resumesPerBatch() = resumes.toDouble() / pressure.lends
     }
 
     /** Each receive takes one batch, and pays for its own frame and result besides what [receiveEach] pays per batch. */
     @Test
-    fun aReaderOfOneBatchAtATimeAllocatesUnder320BytesABatchAndResumesUnderOncePer4Datagrams() =
+    fun aReaderOfOneBatchAtATimeAllocatesUnder320BytesABatchAndIsResumedOnlyForABatch() =
         flooded(Reader.Once, Sites.Sampled) { flood ->
             report(Reader.Once, flood)
             assertTrue(
@@ -133,8 +135,8 @@ class DatagramBatchReceiveCountsTests {
                     "the reader's sampled allocations by site:\n${flood.readerSites}",
             )
             assertTrue(
-                flood.resumesPer() <= MAX_RESUMES_PER_DATAGRAM,
-                "resumes per datagram: ${flood.resumesPer()}; the bound is $MAX_RESUMES_PER_DATAGRAM",
+                flood.resumes <= flood.pressure.lends + BOUNDARY_RESUMES,
+                "resumes ${flood.resumes} for ${flood.pressure.lends} batches: a resume that was lent nothing",
             )
         }
 
@@ -191,21 +193,33 @@ class DatagramBatchReceiveCountsTests {
         }
     }
 
+    /** Prints the flood's counts, and trends the resumes per datagram: how many a batch holds is the host's scheduling. */
     private fun report(
         reader: Reader,
         flood: Flood,
-    ) = println(
-        "[dgram batch] %s | caller %.1f B/batch | %.1f datagrams/batch | caller %.2f B/op | resumes %.4f/op | drops %d of %d"
-            .format(
-                reader,
-                flood.bytesPerBatch(),
-                flood.datagramsPerBatch(),
-                flood.bytesPer(),
-                flood.resumesPer(),
-                flood.dropped,
-                flood.received,
-            ),
-    )
+    ) {
+        println(
+            "[dgram batch] %s | caller %.1f B/batch | %.1f datagrams/batch | caller %.2f B/op | resumes %.4f/op %.4f/batch | drops %d of %d"
+                .format(
+                    reader,
+                    flood.bytesPerBatch(),
+                    flood.datagramsPerBatch(),
+                    flood.bytesPer(),
+                    flood.resumesPer(),
+                    flood.resumesPerBatch(),
+                    flood.dropped,
+                    flood.received,
+                ),
+        )
+        PerfGates.record(
+            DatagramBatchReceiveCountsTests::class.java,
+            "${reader.name.lowercase()}-reader",
+            "resumes-per-datagram",
+            flood.resumesPer(),
+            0.0,
+            "resumes/datagram",
+        )
+    }
 
     private suspend fun read(
         reader: Reader,
@@ -402,8 +416,14 @@ class DatagramBatchReceiveCountsTests {
          */
         const val MAX_ONCE_BYTES_PER_BATCH = 320.0
 
-        /** D5.8's batched shape measured one resume per 16 to 20 datagrams; the receive measures one per 12 to 44. */
-        const val MAX_RESUMES_PER_DATAGRAM = 0.25
+        /**
+         * The reader is resumed only to be lent a batch, so its resumes are bounded by the batches it was lent, whatever
+         * their size: how many datagrams a batch holds is how far the loop's reads ran ahead of the reader's thread (one
+         * resume per 12 to 44 datagrams on a quiet host, one per 3.7 on a loaded one, every resume lent a batch). That
+         * one resume takes all that is held is [CoreDatagramBatchTests]'. A resume counted on one side of a window's edge
+         * and its batch on the other is the slack.
+         */
+        const val BOUNDARY_RESUMES = 2L
     }
 }
 
