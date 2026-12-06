@@ -180,9 +180,9 @@ abstract class QuicIdleTimeoutTestSuite {
 
     /**
      * A stream's read deadline ([QuicReceiveStream.readPolicy]) is independent of the connection's idle timer. The
-     * connection stays healthy throughout — keepalive resets its idle timer — but a stream whose peer writes once and
-     * then goes silent starves a read with the default policy at its deadline (15 s) regardless of
-     * [QuicOptions.idleTimeout] / [QuicOptions.keepAlive], because a PING carries no stream data.
+     * connection stays healthy throughout — its PINGs flow, and its idle timeout is past the silence — but a stream
+     * whose peer writes once and then goes silent starves a read with the default policy at its deadline (15 s)
+     * regardless of [QuicOptions.idleTimeout] / [QuicOptions.keepAlive], because a PING carries no stream data.
      * [QuicOptions.persistentStreams] defaults to `false`, so this is the default for every caller.
      */
     @Test
@@ -221,7 +221,7 @@ abstract class QuicIdleTimeoutTestSuite {
                                 ScopedRead.DeadlinePassed,
                                 starved,
                                 "the default Bounded(15s) stream readPolicy must starve this read while the connection itself " +
-                                    "stayed healthy (keepalive kept its idle timer reset)",
+                                    "stayed healthy (its keepalive PINGs flowed all along)",
                             )
                             assertIs<QuicConnectionLife.Open>(connection.life(), "the connection under the starved stream is healthy")
                         }
@@ -242,8 +242,8 @@ abstract class QuicIdleTimeoutTestSuite {
     fun persistentStreamsSurviveOneSidedSilenceBeyondTheDefaultReadDeadline() =
         runQuicTest(timeout = 45.seconds) {
             wrapTestBody {
-                // No keepalive: the CI miss of run 47709946702 was a test process held for 9.8 s, so neither side's
-                // keepalive ran and the 2 s idle timeout ended the connection. Without it, the same end every time.
+                // No keepalive, and an idle timeout longer than the silence: the read is held open by persistentStreams
+                // alone, and no timer has to run on time (a test process once held for 9.8 s let a 2 s idle timeout fire).
                 val opts = options(STREAM_SILENCE_IDLE_TIMEOUT).copy(persistentStreams = true)
                 withListener(testTlsConfig(), opts) { listener ->
                     val serving = launch { listener.handleConnections { it.handleStreams(::writeTwiceWithLongGap) } }
@@ -403,9 +403,9 @@ abstract class QuicIdleTimeoutTestSuite {
         private val MANY_WINDOWS_KEEPALIVE_INTERVAL = 500.milliseconds.scaled
         private val MANY_WINDOWS_IDLE_WAIT = 9.seconds.scaled // 4.5x MANY_WINDOWS_IDLE_TIMEOUT
 
-        // One-sided stream silence: the connection's own idle timeout/keepalive, short so the "connection
-        // stays healthy" half of the story is cheap to hold.
-        private val STREAM_SILENCE_IDLE_TIMEOUT = 2.seconds.scaled
+        // One-sided stream silence: an idle timeout well past STREAM_SILENCE_WAIT, so the connection outlives the
+        // silence even if the test process is held and no keepalive runs; a short one ended it on CI (run 47709946702).
+        private val STREAM_SILENCE_IDLE_TIMEOUT = 60.seconds.scaled
         private val STREAM_SILENCE_KEEPALIVE_INTERVAL = 500.milliseconds.scaled
 
         // Deliberately NOT .scaled: a stream's default read deadline (15s) is a fixed production constant, not itself
