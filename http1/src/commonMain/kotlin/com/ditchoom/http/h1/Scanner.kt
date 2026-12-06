@@ -206,7 +206,11 @@ internal class HeadScanner(
     /** The failure recorded, as an end: a violation or a bound overrun. */
     fun failure(): End.Failed<H1Violation> =
         when (failCode) {
-            V.OVER_HEAD_BYTES -> End.Failed.Bound.Overrun(HttpLimit.HeadBytes, limits.maxHeadBytes.toLong())
+            V.OVER_HEAD_BYTES ->
+                End.Failed.Bound.Overrun(
+                    if (role == REQUEST && phase == START) HttpLimit.RequestLineBytes else HttpLimit.HeadBytes,
+                    limits.maxHeadBytes.toLong(),
+                )
             V.OVER_FIELDS -> End.Failed.Bound.Overrun(HttpLimit.FieldCount, limits.maxFields.toLong())
             else -> failureOf(failCode)
         }

@@ -60,7 +60,8 @@ class NodeServerSocket(
                 }
                 awaitClose {
                     destroyAllConnections()
-                    server.removeAllListeners()
+                    // Only what this flow added: a `close` racing this end waits on the server's `close` event.
+                    server.removeAllListeners("connection")
                     server.unref()
                     server.close { }
                 }

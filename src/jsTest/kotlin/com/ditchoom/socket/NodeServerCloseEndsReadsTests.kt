@@ -5,7 +5,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.Test
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -37,6 +39,30 @@ class NodeServerCloseEndsReadsTests {
             server.close()
             val ended = withTimeout(5.seconds) { readEnded.await() }
             assertTrue(ended.isFailure || ended.getOrNull() !is ReadResult.Data, "the read ended without data, was $ended")
+            client.close()
+        }
+
+    @Test
+    fun closeEndsWhenTheAcceptCollectorWasCancelledJustBefore() =
+        runTestNoTimeSkipping {
+            // The order is forced: on Node's one thread, `cancel` only schedules the collector's end, and `close` runs
+            // to its wait for the server's `close` event before that end (the flow's `awaitClose`) runs. That end used to
+            // remove every listener of the server, the one `close` waits on included, so `close` waited forever.
+            val server = ServerSocket.allocate()
+            val accepted = server.bind()
+            val collecting = CompletableDeferred<Unit>()
+            val serving =
+                launch(Dispatchers.Default) {
+                    accepted.collect { client ->
+                        collecting.complete(Unit)
+                        client.close()
+                    }
+                }
+            val client = ClientSocket.allocate(TransportConfig())
+            client.open(server.port(), "127.0.0.1")
+            withTimeout(5.seconds) { collecting.await() }
+            serving.cancel()
+            assertNotNull(withTimeoutOrNull(5.seconds) { server.close() }, "close never ended")
             client.close()
         }
 }

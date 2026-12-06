@@ -1,0 +1,116 @@
+package com.ditchoom.http.h1
+
+import com.ditchoom.http.Status
+import com.ditchoom.sansio.End
+import com.ditchoom.sansio.Next
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+
+/** The server's three waits, on the harness's virtual clock: a slow head, an idle connection, slow request content. */
+class ServerTimeoutTest {
+    private val settings =
+        H1ServerSettings.Default
+            .withHeadWait(10.seconds)
+            .withIdleWait(30.seconds)
+            .withContentWait(5.seconds)
+    private val second = 1_000_000_000L
+
+    @Test
+    fun aHeadThatDoesNotEndInTimeIsAnswered408AndClosed() {
+        val rig = ServerRig(settings)
+        rig.h.feed("GET / HTTP/1.1\r\nHo")
+        assertEquals(Next.wakeAt(com.ditchoom.sansio.Nanos(10 * second)), rig.h.lastNext)
+        rig.h.advance(9 * second)
+        rig.h.feed("s") // a byte now and then does not move a head's deadline: slowloris is bounded
+        rig.h.advance(1 * second)
+        assertEquals(
+            "HTTP/1.1 408 Request Timeout\r\ncontent-length: 0\r\nconnection: close\r\n\r\n|Finished|",
+            hexToText(rig.h.writtenHex()),
+        )
+        rig.h.finish()
+        assertTrue(rig.log.transcript().endsWith("end(End.Failed.Bound.Deadline(frame=${H1Frame.Head.id}));"), rig.log.transcript())
+        assertEquals(0, rig.requests.exchanges.size)
+    }
+
+    @Test
+    fun anIdleConnectionFinishesInOrderOnceItsWaitPasses() {
+        val rig = ServerRig(settings, answerWith("ok"))
+        assertEquals(Next.wakeAt(com.ditchoom.sansio.Nanos(30 * second)), rig.h.lastNext, "idle from the opening")
+        rig.h.advance(20 * second)
+        rig.h.feed("GET / HTTP/1.1\r\nHost: h\r\n\r\n")
+        rig.h.discardOutput()
+        assertEquals(Next.wakeAt(com.ditchoom.sansio.Nanos(50 * second)), rig.h.lastNext, "idle again from the answer")
+        rig.h.advance(29 * second)
+        assertEquals("", rig.h.writtenHex())
+        rig.h.advance(1 * second)
+        assertEquals("|Finished|", rig.h.writtenHex())
+        rig.h.finish()
+        assertTrue(
+            rig.log.transcript().endsWith("end(End.ByPeer.Finished(kotlin.Unit, PeerReason.None, trailers=0));"),
+            rig.log.transcript(),
+        )
+    }
+
+    @Test
+    fun noIdleDeadlineRunsWhileARequestAwaitsItsAnswer() {
+        val rig = ServerRig(settings)
+        rig.h.feed("GET / HTTP/1.1\r\nHost: h\r\n\r\n")
+        assertEquals(Next.Idle, rig.h.lastNext, "the handler's time is not the client's idleness")
+        rig.h.advance(600 * second)
+        assertEquals("", rig.h.writtenHex())
+    }
+
+    @Test
+    fun contentThatStopsArrivingIsAnswered408WhenUnansweredAndClosed() {
+        val rig = ServerRig(settings)
+        rig.h.feed("POST / HTTP/1.1\r\nHost: h\r\nContent-Length: 10\r\n\r\nab")
+        rig.h.advance(4 * second)
+        rig.h.feed("cd") // progress moves the deadline
+        rig.h.advance(4 * second)
+        assertEquals("", rig.h.writtenHex())
+        rig.h.advance(1 * second)
+        assertEquals(
+            "HTTP/1.1 408 Request Timeout\r\ncontent-length: 0\r\nconnection: close\r\n\r\n|Finished|",
+            hexToText(rig.h.writtenHex()),
+        )
+        val deadline = "End.Failed.Bound.Deadline(frame=${H1Frame.Content.id})"
+        assertTrue(rig.log.transcript().contains("content 0 $deadline"), rig.log.transcript())
+        rig.h.finish()
+        assertTrue(rig.log.transcript().endsWith("end($deadline);"), rig.log.transcript())
+        assertEquals("exchange 0 $deadline;", rig.requests.ended.toString())
+    }
+
+    @Test
+    fun chunkedContentThatStopsArrivingAfterItsAnswerClosesWithoutA408() {
+        val rig =
+            ServerRig(settings, { server, _, x ->
+                server.respond(x, responseHead(Status.Accepted, "Content-Length" to "0"), ResponseContent.None)
+            })
+        rig.h.feed("POST / HTTP/1.1\r\nHost: h\r\nTransfer-Encoding: chunked\r\n\r\n4\r\nWi")
+        assertEquals("HTTP/1.1 202 Accepted\r\ncontent-length: 0\r\n\r\n", rig.h.written())
+        rig.h.advance(5 * second)
+        assertEquals("|Finished|", rig.h.writtenHex(), "answered already: only the close")
+        rig.h.finish()
+        assertTrue(rig.log.transcript().endsWith("end(End.Failed.Bound.Deadline(frame=${H1Frame.Chunked.id}));"), rig.log.transcript())
+    }
+
+    @Test
+    fun anInfiniteWaitNeverEnds() {
+        val rig = ServerRig(settings.withIdleWait(Duration.INFINITE).withHeadWait(Duration.INFINITE))
+        assertEquals(Next.Idle, rig.h.lastNext)
+        rig.h.feed("GET / HTTP/1.1\r\nHo")
+        assertEquals(Next.Idle, rig.h.lastNext)
+        assertFailsWith<WaitOutOfRange> { settings.withHeadWait(Duration.ZERO) }
+        assertFailsWith<WaitOutOfRange> { settings.withContentWait((-1).seconds) }
+    }
+
+    @Test
+    fun answerForAndTheServerAgree() {
+        assertEquals(Status.RequestTimeout, answerFor(End.Failed.Bound.Deadline(H1Frame.Head)))
+        assertEquals(Status.UriTooLong, answerFor(End.Failed.Bound.Overrun(com.ditchoom.http.HttpLimit.RequestLineBytes, 64)))
+    }
+}

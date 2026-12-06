@@ -43,6 +43,8 @@ external class Server {
 
     fun removeAllListeners(): Server
 
+    fun removeAllListeners(event: String): Server
+
     fun unref(): Server
 
     fun getConnections(callback: (err: Any, count: Int) -> Unit): Server

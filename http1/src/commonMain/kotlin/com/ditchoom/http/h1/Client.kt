@@ -32,7 +32,10 @@ import com.ditchoom.sansio.Want
 /** The parts of an HTTP/1.1 message a truncation names (`End.Failed.Protocol.Truncated.frame`). */
 @ExperimentalHttpApi
 public object H1Frame {
-    /** A response head, interim heads before it included. Its `expectedBytes` is the least it still needed: one more. */
+    /**
+     * A head: a request's, or a response's with the interim heads before it. Its `expectedBytes` is the least it still
+     * needed: one more.
+     */
     public val Head: FrameKind = FrameKind(0x4831_0001)
 
     /** Content framed by Content-Length: `expectedBytes` is the head plus that length. */
@@ -573,7 +576,7 @@ public class H1Client(
  * RFC 9112 §9.3 for a request this side sends, one Connection line at a time: `close` closes after it, `keep-alive`
  * keeps an HTTP/1.0 one open; a value that is not a list closes.
  */
-private fun connectionAsks(
+internal fun connectionAsks(
     fields: Fields,
     index: Int,
     current: Int,
@@ -612,16 +615,16 @@ private object NoEvents : ResponseEvents {
 }
 
 /** A machine asked to keep bytes from a delivery that is only a mark: there are none. */
-private class KeptFromNoBytes : IllegalArgumentException()
+internal class KeptFromNoBytes : IllegalArgumentException()
 
 /** The bytes of a delivery that is only a mark. */
-private object NoBytes : Inlet {
+internal object NoBytes : Inlet {
     override val bytes: ReadBuffer = ReadBuffer.EMPTY_BUFFER
 
     override fun keep(length: Int): Kept = throw KeptFromNoBytes()
 }
 
-private object NoMachine : Machine {
+internal object NoMachine : Machine {
     override fun onBytes(
         input: Inlet,
         mark: Mark,
@@ -639,7 +642,7 @@ private object NoMachine : Machine {
     ) = Unit
 }
 
-private object NoOutlet : Outlet {
+internal object NoOutlet : Outlet {
     override fun buffer(): com.ditchoom.buffer.WriteBuffer = throw NoExchangeOutlet()
 
     override fun cut(mark: Mark): Unit = throw NoExchangeOutlet()

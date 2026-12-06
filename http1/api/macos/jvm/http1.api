@@ -1,3 +1,28 @@
+public final class com/ditchoom/http/h1/AlreadyAnswered : java/lang/IllegalStateException {
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getExchange-drcLdgM ()J
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h1/Answered {
+	public static final field Companion Lcom/ditchoom/http/h1/Answered$Companion;
+	public static final synthetic fun box-impl (I)Lcom/ditchoom/http/h1/Answered;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (ILjava/lang/Object;)Z
+	public static final fun equals-impl0 (II)Z
+	public final fun getRaw ()I
+	public fun hashCode ()I
+	public static fun hashCode-impl (I)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (I)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()I
+}
+
+public final class com/ditchoom/http/h1/Answered$Companion {
+	public final fun getClosed-YZWI0q8 ()I
+	public final fun getTaken-YZWI0q8 ()I
+}
+
 public final class com/ditchoom/http/h1/Begun {
 	public static final field Companion Lcom/ditchoom/http/h1/Begun$Companion;
 	public static final synthetic fun box-impl (I)Lcom/ditchoom/http/h1/Begun;
@@ -117,11 +142,55 @@ public final class com/ditchoom/http/h1/H1Code : java/lang/Enum {
 	public static fun values ()[Lcom/ditchoom/http/h1/H1Code;
 }
 
+public final class com/ditchoom/http/h1/H1Exchange {
+	public static final synthetic fun box-impl (J)Lcom/ditchoom/http/h1/H1Exchange;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (JLjava/lang/Object;)Z
+	public static final fun equals-impl0 (JJ)Z
+	public final fun getSequence ()J
+	public fun hashCode ()I
+	public static fun hashCode-impl (J)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (J)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()J
+}
+
 public final class com/ditchoom/http/h1/H1Frame {
 	public static final field INSTANCE Lcom/ditchoom/http/h1/H1Frame;
 	public final fun getChunked-svoQV4E ()I
 	public final fun getContent-svoQV4E ()I
 	public final fun getHead-svoQV4E ()I
+}
+
+public final class com/ditchoom/http/h1/H1Server : com/ditchoom/sansio/Machine {
+	public fun <init> (Lcom/ditchoom/http/h1/H1ServerSettings;Lcom/ditchoom/http/h1/Requests;)V
+	public final fun close ()V
+	public fun onBytes-130YBSw (Lcom/ditchoom/sansio/Inlet;IJ)J
+	public fun onEnd-K7UplKY (Lcom/ditchoom/sansio/End;J)V
+	public fun onFlush-Qtm7MI8 (Lcom/ditchoom/sansio/Outlet;J)J
+	public final fun respond-AYXTTyA (JLcom/ditchoom/http/ResponseHead;Lcom/ditchoom/http/h1/ResponseContent;)I
+	public final fun switchTo-AYXTTyA (JLcom/ditchoom/http/ResponseHead;Lcom/ditchoom/sansio/Machine;)I
+	public fun toString ()Ljava/lang/String;
+	public final fun verdict (Lcom/ditchoom/sansio/End;)Lcom/ditchoom/sansio/End;
+}
+
+public final class com/ditchoom/http/h1/H1ServerSettings {
+	public static final field Companion Lcom/ditchoom/http/h1/H1ServerSettings$Companion;
+	public final fun getContentWait-UwyO8pc ()J
+	public final fun getHeadLimits ()Lcom/ditchoom/http/HeadLimits;
+	public final fun getHeadWait-UwyO8pc ()J
+	public final fun getIdleWait-UwyO8pc ()J
+	public final fun getMaxInFlight ()I
+	public fun toString ()Ljava/lang/String;
+	public final fun withContentWait-LRDsOJo (J)Lcom/ditchoom/http/h1/H1ServerSettings;
+	public final fun withHeadLimits (Lcom/ditchoom/http/HeadLimits;)Lcom/ditchoom/http/h1/H1ServerSettings;
+	public final fun withHeadWait-LRDsOJo (J)Lcom/ditchoom/http/h1/H1ServerSettings;
+	public final fun withIdleWait-LRDsOJo (J)Lcom/ditchoom/http/h1/H1ServerSettings;
+	public final fun withMaxInFlight (I)Lcom/ditchoom/http/h1/H1ServerSettings;
+}
+
+public final class com/ditchoom/http/h1/H1ServerSettings$Companion {
+	public final fun getDefault ()Lcom/ditchoom/http/h1/H1ServerSettings;
 }
 
 public final class com/ditchoom/http/h1/H1Settings {
@@ -391,6 +460,12 @@ public final class com/ditchoom/http/h1/NoExchangeOutlet : java/lang/IllegalStat
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/http/h1/NotAFinalStatus : java/lang/IllegalArgumentException {
+	public synthetic fun <init> (ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getStatus-kktcdmY ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/http/h1/NotHttp1 : java/lang/IllegalArgumentException {
 	public synthetic fun <init> (ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getVersion-oZG0mM8 ()I
@@ -442,11 +517,30 @@ public final class com/ditchoom/http/h1/RequestContent$Companion {
 	public final fun getNone ()Lcom/ditchoom/http/h1/RequestContent;
 }
 
+public abstract interface class com/ditchoom/http/h1/RequestEvents {
+	public abstract fun contentEnded (Lcom/ditchoom/sansio/End;)V
+	public abstract fun ended (Lcom/ditchoom/sansio/End;)V
+	public abstract fun piece (Lcom/ditchoom/sansio/Kept;)V
+}
+
 public final class com/ditchoom/http/h1/RequestParser {
 	public fun <init> (Lcom/ditchoom/http/HeadLimits;)V
 	public final fun getScanner ()Lcom/ditchoom/http/h1/HeadScanner;
 	public final fun getView ()Lcom/ditchoom/http/h1/ReceivedRequest;
 	public final fun parse (Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
+}
+
+public abstract interface class com/ditchoom/http/h1/Requests {
+	public abstract fun request-xsYt2fY (Lcom/ditchoom/http/h1/ReceivedRequest;J)Lcom/ditchoom/http/h1/RequestEvents;
+}
+
+public abstract interface class com/ditchoom/http/h1/ResponseContent {
+	public static final field Companion Lcom/ditchoom/http/h1/ResponseContent$Companion;
+	public abstract fun writeTo (Lcom/ditchoom/http/h1/ContentOutlet;)V
+}
+
+public final class com/ditchoom/http/h1/ResponseContent$Companion {
+	public final fun getNone ()Lcom/ditchoom/http/h1/ResponseContent;
 }
 
 public abstract interface class com/ditchoom/http/h1/ResponseEvents {
@@ -464,6 +558,12 @@ public final class com/ditchoom/http/h1/ResponseParser {
 
 public final class com/ditchoom/http/h1/TrailersNeedChunked : java/lang/IllegalArgumentException {
 	public fun <init> ()V
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h1/UnknownExchange : java/lang/IllegalArgumentException {
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getExchange-drcLdgM ()J
 	public fun toString ()Ljava/lang/String;
 }
 
