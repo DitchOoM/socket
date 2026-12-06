@@ -233,9 +233,11 @@ jobs:
           [ "$missing" = 0 ] || { echo "::error::quiche Apple static libs missing — the build step failed."; exit 1; }
 
       # The Apple natives sit on the iOS shard's critical path (8-9 min to build), so a pull request that
-      # changes the quiche build keeps them for its next push instead of rebuilding them every run.
+      # changes the quiche build keeps them for its next push instead of rebuilding them every run. An
+      # integrate/* branch's dispatch runs do the same: its quiche inputs differ from main's, so main's
+      # entry never matched and every dispatch rebuilt them (run 47650379094: 7.6 min, every Apple job waiting).
       - name: Save quiche Apple native libs for this pull request
-        if: ${{ github.event_name == 'pull_request' && steps.restore_apple_natives.outputs.cache-hit != 'true' }}
+        if: ${{ (github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/integrate/')) && steps.restore_apple_natives.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v6
         with:
           path: |
@@ -286,7 +288,7 @@ jobs:
           done
 
       - name: Save quiche simulation natives for this pull request
-        if: ${{ github.event_name == 'pull_request' && steps.restore_sim_natives.outputs.cache-hit != 'true' }}
+        if: ${{ (github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/integrate/')) && steps.restore_sim_natives.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v6
         with:
           path: socket-quic-sim/libs/quiche-sim/macos-arm64
