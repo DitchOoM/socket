@@ -1,6 +1,7 @@
 package com.ditchoom.http
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.sansio.Fields
 
 /**
  * A view of [buffer] at `[from, to)`, sharing its bytes; [buffer]'s own position and limit are left as they were. One
@@ -34,4 +35,22 @@ public fun latin1Of(
     val text = StringBuilder(to - from)
     for (i in from until to) text.append((buffer[i].toInt() and 0xFF).toChar())
     return text.toString()
+}
+
+/**
+ * Reads the value at [index] of these fields as `[from, to)` of [read]'s buffer, with no slice when the fields are a
+ * [FieldList] (its own bytes) and one slice otherwise. The buffer's position and limit must be left as they are.
+ */
+@InternalHttpApi
+@ExperimentalHttpApi
+public inline fun <R> Fields.valueBytes(
+    index: Int,
+    read: (buffer: ReadBuffer, from: Int, to: Int) -> R,
+): R {
+    if (this is FieldList) {
+        val from = valueStart(index)
+        return read(arena, from, valueEnd(index))
+    }
+    val value = value(index)
+    return read(value, value.position(), value.limit())
 }

@@ -83,6 +83,7 @@ kotlin {
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
+            implementation(project(":sans-io-testkit"))
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.kotlinx.coroutines.test)
         }
@@ -267,4 +268,63 @@ val h1BenchClasspath by tasks.registering {
     val out = layout.buildDirectory.file("h1-bench.classpath")
     outputs.file(out)
     doLast { out.get().asFile.writeText(files.files.joinToString(File.pathSeparator)) }
+}
+
+// --- Coverage-guided fuzzing (Jazzer) ----------------------------------------
+// `http1ClientFuzz` drives H1ClientFuzzer (src/jvmTest): the client connection machine over the response parser, the
+// framing decision and the chunked decoder, with the split-invariance and no-leak invariants checked on every input.
+// Same convention as socket-http3's `http3CodecFuzz`: Jazzer is runtime-only (a dedicated configuration), the target
+// takes `byte[]`, the committed seed corpus (fuzz/corpus/h1-client) starts every run warm, and new inputs and crash
+// repros go under build/. Run it with -Phttp1FuzzSeconds=<n> (default 60).
+val http1JazzerConfig =
+    configurations.create("jazzer") {
+        isCanBeConsumed = false
+        isCanBeResolved = true
+    }
+dependencies { add("jazzer", libs.jazzer) }
+
+val http1FuzzCorpusDir = projectDir.resolve("fuzz/corpus/h1-client")
+val http1FuzzWorkDir = layout.buildDirectory.dir("fuzz/h1-client")
+
+tasks.register<JavaExec>("http1ClientFuzz") {
+    group = "verification"
+    description = "Coverage-guided Jazzer fuzzing of the HTTP/1.1 client connection (H1ClientFuzzer). " +
+        "Configure runtime with -Phttp1FuzzSeconds=<n> (default 60)."
+    dependsOn("jvmTestClasses")
+
+    val jvmTestCompilation = kotlin.jvm().compilations["test"]
+    classpath =
+        files(
+            jvmTestCompilation.output.allOutputs,
+            jvmTestCompilation.runtimeDependencyFiles,
+        ) + http1JazzerConfig
+
+    mainClass.set("com.code_intelligence.jazzer.Jazzer")
+
+    val maxSeconds = providers.gradleProperty("http1FuzzSeconds").orElse("60")
+    val corpusDir = http1FuzzCorpusDir
+    val workDir = http1FuzzWorkDir
+    // Jazzer writes its Java reproducer into the working directory: keep it under build/ with the crash files.
+    workingDir = workDir.get().asFile
+
+    doFirst {
+        workDir
+            .get()
+            .asFile
+            .resolve("corpus")
+            .mkdirs()
+    }
+
+    argumentProviders.add {
+        val work = workDir.get().asFile
+        listOf(
+            "--target_class=com.ditchoom.http.h1.fuzz.H1ClientFuzzer",
+            "--instrumentation_includes=com.ditchoom.http.**",
+            "-print_final_stats=1",
+            "-artifact_prefix=${work.absolutePath}/",
+            "-max_total_time=${maxSeconds.get()}",
+            work.resolve("corpus").absolutePath,
+            corpusDir.absolutePath,
+        )
+    }
 }
