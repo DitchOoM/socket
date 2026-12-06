@@ -11,7 +11,7 @@ import com.ditchoom.socket.wrapJvmException
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.suspendCancellableCoroutine
 import java.io.IOException
-import java.nio.channels.SocketChannel
+import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicReference
 
 /**
@@ -52,7 +52,7 @@ private sealed interface ReadState {
  * (the socket's read mutex); the loop's side runs only on the loop.
  */
 internal class SeatReader(
-    private val channel: SocketChannel,
+    private val channel: ChannelRead,
     private val buffers: ChunkSource,
     private val loopSide: ReadInterest,
 ) {
@@ -209,6 +209,12 @@ internal class SeatReader(
         }
 
     private fun byteBufferOf(buffer: PlatformBuffer) = (buffer.unwrapFully() as BaseJvmBuffer).byteBuffer
+}
+
+/** A non-blocking read of the seat's channel: bytes read, 0 when none are there, -1 at the end of the stream. */
+internal fun interface ChannelRead {
+    @Throws(IOException::class)
+    fun read(into: ByteBuffer): Int
 }
 
 /** Where a seat's reads get their buffers: pooled, sized once for the connection. */
