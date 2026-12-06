@@ -123,7 +123,7 @@ runs:
     # never redden the job.
     - name: Save the PR's Gradle build cache
       id: save
-      if: ${{ !cancelled() && inputs.mode == 'save' && steps.scope.outputs.enabled == 'true' && inputs.restored-exact != 'true' && steps.prune.outputs.mb != '0' && steps.prune.outputs.mb != '' && fromJSON(steps.prune.outputs.mb) <= fromJSON(inputs.max-save-mb) }}
+      if: ${{ !cancelled() && inputs.mode == 'save' && steps.scope.outputs.enabled == 'true' && !startsWith(github.ref, 'refs/heads/ci/') && inputs.restored-exact != 'true' && steps.prune.outputs.mb != '0' && steps.prune.outputs.mb != '' && fromJSON(steps.prune.outputs.mb) <= fromJSON(inputs.max-save-mb) }}
       continue-on-error: true
       uses: actions/cache/save@v6
       with:
