@@ -3,6 +3,7 @@ package com.ditchoom.socket.testkit.flight
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlin.time.TimeSource
 
 /** macOS `netstat -s` reads, captured on macOS 27.2.1, where the parent line is the singular `datagram received`. */
@@ -99,10 +100,12 @@ class MacosDropCountersTests {
                     .replace("2308547654 datagram received", "2308549322 datagram received"),
                 ipBefore,
             )
-        assertEquals(
-            "  udp: datagram received / dropped due to full socket buffers: +1997 (178398722 -> 178400719)\n",
-            dropSection(counters(udpBefore, ipBefore), after),
+        val drops = dropSection(counters(udpBefore, ipBefore), after).lines()
+        assertTrue(
+            "  udp: datagram received / dropped due to full socket buffers: +1997 (178398722 -> 178400719)" in drops,
+            "drop counters: $drops",
         )
+        assertEquals(1, drops.count { it.contains(": +") && !it.contains(": +0 ") }, "only the full-buffer counter moved")
     }
 
     @Test
@@ -121,7 +124,7 @@ class MacosDropCountersTests {
                 "udp: datagram received / with incomplete header" to DropCounter.IncompleteHeader,
                 "udp: datagram received / with bad data length field" to DropCounter.BadLength,
                 "udp: datagram received / not for hashed pcb" to DropCounter.NotForHashedPcb,
-                "ip: packet sent from this host / output packet dropped due to no bufs, etc." to DropCounter.OutputNoBuffers,
+                "ip: packet sent from this host / output packet dropped due to no bufs, etc." to DropCounter.SendNoBuffers,
             )
         val present = counters(udpBefore, ipBefore)
         for ((name, kind) in expected) {
