@@ -55,6 +55,8 @@ internal class ReceiveChunkPool(
     val chunkSize: Int,
     val capacity: Int,
     private val memory: ChunkMemory,
+    /** Runs on the releasing thread each time a chunk comes back to the stack: how a link starved of chunks wakes. */
+    private val recycled: () -> Unit = {},
 ) {
     init {
         require(chunkSize > 0) { "chunkSize must be positive, was $chunkSize" }
@@ -140,7 +142,10 @@ internal class ReceiveChunkPool(
                 return
             }
             below.storeAt(index, (h and LOW).toInt())
-            if (head.compareAndSet(h, (h and TAG) + TAG_ONE or (index + 1).toLong())) return
+            if (head.compareAndSet(h, (h and TAG) + TAG_ONE or (index + 1).toLong())) {
+                recycled()
+                return
+            }
         }
     }
 

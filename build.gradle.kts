@@ -554,8 +554,9 @@ kotlin {
             // shared(), InterfaceIndex), re-exported from the same packages as before.
             api(project(":network-monitor"))
             implementation(libs.buffer)
-            // The sans-io contract the transports implement: the receive-chunk pool lends its chunks as `Kept`.
-            implementation(project(":sans-io"))
+            // The sans-io contract the transports implement: `ClientSocket.transport(…)` is a sans-io `Transport`, and
+            // the receive-chunk pool lends its chunks as `Kept`.
+            api(project(":sans-io"))
             api(libs.buffer.flow)
             api(libs.buffer.codec)
             implementation(libs.kotlinx.coroutines.core)
@@ -571,6 +572,8 @@ kotlin {
             // api(project(":")), so this is a test→testkit→main chain, not a cycle (main has no
             // back-edge to test). RFC_UNIFIED_NETWORK_TEST_HARNESS.md §3: TCP Tier-A builds on testkit.
             implementation(project(":socket-testkit"))
+            // The sans-io test kit: the pump is driven by sessions over real loopback sockets.
+            implementation(project(":sans-io-testkit"))
         }
         jsMain.dependencies {
             implementation(libs.kotlin.js)
@@ -843,7 +846,7 @@ afterEvaluate {
     }
 }
 
-// The transport pool's allocation gates again with C2 off: a 0 B pass that only C2's escape analysis earns (a value
+// The transport pool's and the pump lane's allocation gates again with C2 off: a 0 B pass that only C2's escape analysis earns (a value
 // class returned through a suspend call, a short-lived holder) shows here as bytes, as it would on a cold JVM, on
 // Android's interpreter, or under a profiler. Part of `check`.
 tasks.register<Test>("jvmAllocationC1Test") {
@@ -858,7 +861,10 @@ afterEvaluate {
     tasks.named<Test>("jvmAllocationC1Test") {
         testClassesDirs = jvmTestTask.testClassesDirs
         classpath = jvmTestTask.classpath
-        filter { includeTestsMatching("com.ditchoom.socket.io.*AllocationTest") }
+        filter {
+            includeTestsMatching("com.ditchoom.socket.io.*AllocationTest")
+            includeTestsMatching("com.ditchoom.socket.sansio.*AllocationTest")
+        }
     }
 }
 tasks.named("check") { dependsOn("jvmAllocationC1Test") }
