@@ -7,6 +7,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.sansio.ChainedBytes
 import com.ditchoom.sansio.End
+import com.ditchoom.sansio.EndDetail
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Inlet
@@ -60,6 +61,29 @@ internal class WrotePastRoom(
 
 /** A machine wrote after cutting [Mark.Finished]. */
 internal class WroteAfterFinished : IllegalStateException()
+
+/**
+ * The sans-io contract's Spin rule, broken by `Next.Reoffer`: asked again after a re-offer that read no byte and was
+ * handed no mark, with [unread] bytes unread. The detail of the violation the lane ends with. A bug in the machine.
+ */
+internal class ReofferSpin(
+    val unread: Int,
+) : IllegalStateException(),
+    EndDetail {
+    override fun toString(): String = "ReofferSpin(unread=$unread)"
+}
+
+/**
+ * The sans-io contract's Spin rule, broken by `Want.Hold`: held and released [rounds] times in one turn with [unread]
+ * bytes unread and none read. The detail of the violation the lane ends with. A bug in the machine.
+ */
+internal class HoldSpin(
+    val rounds: Int,
+    val unread: Int,
+) : IllegalStateException(),
+    EndDetail {
+    override fun toString(): String = "HoldSpin(rounds=$rounds, unread=$unread)"
+}
 
 /**
  * The pump's lane: everything that touches the session's machine, on one thread at a time and never suspending. It
