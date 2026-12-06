@@ -42,7 +42,7 @@ class NWClientSocketWrapper(
                 // Network.framework resolves the name and races the families itself (RFC 8305).
                 NameResolution.Platform -> connectTo(host, port, host)
                 is NameResolution.Via -> {
-                    if (config.tls != null) {
+                    if (config.handshakeTls != null) {
                         throw UnsupportedOperationException(
                             "NameResolution.Via with TLS is not supported on Apple: Network.framework verifies the " +
                                 "certificate against the endpoint it is given, and a resolved literal is not the name",
@@ -56,7 +56,7 @@ class NWClientSocketWrapper(
                     ) { candidate -> connectTo(candidate.ip, port, host) }
                 }
             }
-        config.tls?.let { tls ->
+        config.handshakeTls?.let { tls ->
             handshake =
                 try {
                     nwHandshake(ready, tls)
@@ -78,7 +78,7 @@ class NWClientSocketWrapper(
         errorDomain: Int,
         errorCode: Int,
     ): NoApplicationProtocolException? {
-        val offered = config.tls?.applicationProtocols.orEmpty()
+        val offered = config.handshakeTls?.applicationProtocols.orEmpty()
         return if (errorDomain == SocketErrorTypeTls && errorCode == ERR_SSL_FATAL_ALERT && offered.isNotEmpty()) {
             NoApplicationProtocolException(offered)
         } else {
@@ -105,7 +105,7 @@ class NWClientSocketWrapper(
         port: Int,
         hostname: String,
     ): nw_connection_t {
-        val tlsConfig = config.tls
+        val tlsConfig = config.handshakeTls
         val useTls = tlsConfig != null
         val verifyCertificates = tlsConfig?.let { it.verifyCertificates && !it.allowSelfSigned } ?: true
         val trace = NwStateTrace("NW TCP connect to $endpoint:$port (tls=$useTls)")

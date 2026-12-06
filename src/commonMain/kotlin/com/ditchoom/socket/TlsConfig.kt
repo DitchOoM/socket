@@ -24,6 +24,10 @@ class TlsConfig private constructor(
      */
     val applicationProtocols: List<ApplicationProtocol>,
 ) {
+    @Deprecated(
+        "Start from TlsConfig.Default or TlsConfig.Insecure and use with…; a sealed trust policy replaces these flags",
+        ReplaceWith("TlsConfig.Default"),
+    )
     constructor(
         verifyCertificates: Boolean = true,
         verifyHostname: Boolean = true,
@@ -70,7 +74,14 @@ class TlsConfig private constructor(
 
     companion object {
         /** All security validation enabled; no application protocol offered. */
-        val Default: TlsConfig = TlsConfig()
+        val Default: TlsConfig =
+            TlsConfig(
+                verifyCertificates = true,
+                verifyHostname = true,
+                allowExpiredCertificates = false,
+                allowSelfSigned = false,
+                applicationProtocols = emptyList(),
+            )
 
         /** All validation disabled; no application protocol offered. For development/testing only. */
         val Insecure: TlsConfig =
@@ -79,6 +90,7 @@ class TlsConfig private constructor(
                 verifyHostname = false,
                 allowExpiredCertificates = true,
                 allowSelfSigned = true,
+                applicationProtocols = emptyList(),
             )
 
         @Deprecated("Renamed", ReplaceWith("TlsConfig.Default"))

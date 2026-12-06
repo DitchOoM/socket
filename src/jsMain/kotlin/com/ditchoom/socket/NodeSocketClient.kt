@@ -248,7 +248,7 @@ class NodeClientSocket(
         port: Int,
         hostname: String?,
     ) {
-        val tls = config.tls
+        val tls = config.handshakeTls
         val useTls = tls != null
         val rejectUnauthorized = tls?.let { it.verifyCertificates && !it.allowSelfSigned } ?: true
         // Load system CAs when connecting with TLS and certificate verification is enabled
