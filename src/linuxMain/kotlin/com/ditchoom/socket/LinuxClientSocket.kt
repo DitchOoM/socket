@@ -35,7 +35,12 @@ import kotlin.time.TimeSource
 class LinuxClientSocket(
     /** The injected transport configuration, supplied at `allocate(config)` time. */
     private val config: TransportConfig = TransportConfig(),
-) : ClientToServerSocket {
+) : ClientToServerSocket,
+    TlsHandshakeSource {
+    private var handshake: TlsHandshake? = null
+
+    override fun tlsHandshake(): TlsHandshake = checkNotNull(handshake) { "No TLS handshake on this socket" }
+
     /** Bytes of a recv that completed for a reader cancelled before it resumed; the next read returns them. */
     private val salvage = RecvSalvage()
 
@@ -240,12 +245,51 @@ class LinuxClientSocket(
             }
         }
 
+        val offer = currentTlsConfig.applicationProtocols
+        if (offer.isNotEmpty() && setAlpnOffer(offer) != 0) {
+            throw SSLProtocolException("Failed to configure the ALPN offer $offer")
+        }
+
         // Attach socket to SSL
         SSL_set_fd(ssl, fd)
 
         // Perform non-blocking handshake using io_uring for polling
         performTlsHandshake(fd, timeout)
+        handshake = TlsHandshake(alpnSettled(), TlsVersion.ofWire(SSL_version(ssl)))
     }
+
+    /** Offers [offer] in ALPN's wire form: each name's UTF-8 octets after one length octet. 0 on success. */
+    private fun setAlpnOffer(offer: List<ApplicationProtocol>): Int =
+        memScoped {
+            var total = 0
+            for (protocol in offer) total += 1 + protocol.octets
+            val wire = allocArray<UByteVar>(total)
+            var at = 0
+            for (protocol in offer) {
+                wire[at++] = protocol.octets.toUByte()
+                memcpy(wire + at, protocol.name.cstr.getPointer(this), protocol.octets.convert())
+                at += protocol.octets
+            }
+            SSL_set_alpn_protos(ssl, wire, total.convert())
+        }
+
+    /** The answer to the offer: the protocol the server picked, which OpenSSL has checked was offered. */
+    private fun alpnSettled(): ProtocolNegotiation =
+        memScoped {
+            val picked = alloc<CPointerVar<UByteVar>>()
+            val length = alloc<UIntVar>()
+            SSL_get0_alpn_selected(ssl, picked.ptr, length.ptr)
+            val octets = length.value.toInt()
+            val name = picked.value
+            if (octets == 0 || name == null) {
+                currentTlsConfig.noneAgreed()
+            } else {
+                val terminated = allocArray<ByteVar>(octets + 1)
+                memcpy(terminated, name, octets.convert())
+                terminated[octets] = 0
+                currentTlsConfig.agreedOn(terminated.toKString())
+            }
+        }
 
     /**
      * Non-blocking TLS handshake using io_uring poll.
@@ -283,6 +327,10 @@ class LinuxClientSocket(
                     waitForPoll(fd, SocketDescriptor.Lane.Read, POLLOUT.toShort(), remaining)
                 }
                 else -> {
+                    if (ssl_peer_refused_alpn() != 0) {
+                        val detail = getOpenSSLError()
+                        throw NoApplicationProtocolException(currentTlsConfig.applicationProtocols, Exception(detail))
+                    }
                     val errorStr = getOpenSSLError()
                     throw SSLHandshakeFailedException(Exception("SSL handshake failed: $errorStr (error=$error)"))
                 }
