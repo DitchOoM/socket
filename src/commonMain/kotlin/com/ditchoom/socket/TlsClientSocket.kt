@@ -2,7 +2,6 @@ package com.ditchoom.socket
 
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
-import kotlin.jvm.JvmInline
 
 /**
  * A client socket whose TLS handshake has completed, carrying what that handshake settled.
@@ -38,8 +37,7 @@ class TlsHandshake(
 /** How the client's ALPN offer ([TlsConfig.applicationProtocols]) was answered (RFC 7301). */
 sealed interface ProtocolNegotiation {
     /** The server picked [protocol], one of those offered. */
-    @JvmInline
-    value class Agreed(
+    data class Agreed(
         val protocol: ApplicationProtocol,
     ) : ProtocolNegotiation
 

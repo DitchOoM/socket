@@ -637,12 +637,14 @@ sealed interface com.ditchoom.socket/NameResolution { // com.ditchoom.socket/Nam
 }
 
 sealed interface com.ditchoom.socket/ProtocolNegotiation { // com.ditchoom.socket/ProtocolNegotiation|null[0]
-    final value class Agreed : com.ditchoom.socket/ProtocolNegotiation { // com.ditchoom.socket/ProtocolNegotiation.Agreed|null[0]
+    final class Agreed : com.ditchoom.socket/ProtocolNegotiation { // com.ditchoom.socket/ProtocolNegotiation.Agreed|null[0]
         constructor <init>(com.ditchoom.socket/ApplicationProtocol) // com.ditchoom.socket/ProtocolNegotiation.Agreed.<init>|<init>(com.ditchoom.socket.ApplicationProtocol){}[0]
 
         final val protocol // com.ditchoom.socket/ProtocolNegotiation.Agreed.protocol|{}protocol[0]
             final fun <get-protocol>(): com.ditchoom.socket/ApplicationProtocol // com.ditchoom.socket/ProtocolNegotiation.Agreed.protocol.<get-protocol>|<get-protocol>(){}[0]
 
+        final fun component1(): com.ditchoom.socket/ApplicationProtocol // com.ditchoom.socket/ProtocolNegotiation.Agreed.component1|component1(){}[0]
+        final fun copy(com.ditchoom.socket/ApplicationProtocol = ...): com.ditchoom.socket/ProtocolNegotiation.Agreed // com.ditchoom.socket/ProtocolNegotiation.Agreed.copy|copy(com.ditchoom.socket.ApplicationProtocol){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket/ProtocolNegotiation.Agreed.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.socket/ProtocolNegotiation.Agreed.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.socket/ProtocolNegotiation.Agreed.toString|toString(){}[0]
