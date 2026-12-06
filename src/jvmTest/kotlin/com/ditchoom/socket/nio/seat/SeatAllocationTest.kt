@@ -15,6 +15,7 @@ import kotlinx.coroutines.yield
 import java.lang.management.ManagementFactory
 import java.net.InetSocketAddress
 import java.nio.ByteBuffer
+import java.nio.channels.Pipe
 import java.nio.channels.ServerSocketChannel
 import java.nio.channels.SocketChannel
 import kotlin.concurrent.thread
@@ -97,11 +98,30 @@ class SeatAllocationTest {
      * round. The caller's side (its coroutine, its continuation, its Waiting) is reported, not gated.
      */
     @Test
-    fun aReadThatWaitsForTheLoopAllocatesNothingOnTheLoop() {
+    fun aReadThatWaitsForTheLoopAllocatesNothingOnTheLoop() = readWaitsOnTheLoop("read-alloc-loop")
+
+    /**
+     * The same on a socket whose descriptor is past `Integer`'s cache (above 127), as every Windows socket handle is
+     * and as a server's sockets are once it holds a hundred connections.
+     */
+    @Test
+    fun aReadThatWaitsForTheLoopOnAHighDescriptorAllocatesNothingOnTheLoop() {
+        val held = List(HIGH_DESCRIPTOR_PIPES) { Pipe.open() }
+        try {
+            readWaitsOnTheLoop("read-alloc-loop-high-fd")
+        } finally {
+            held.forEach {
+                it.source().close()
+                it.sink().close()
+            }
+        }
+    }
+
+    private fun readWaitsOnTheLoop(loopName: String) {
         val listener = ServerSocketChannel.open().bind(InetSocketAddress("127.0.0.1", 0))
         val client = SocketChannel.open(listener.localAddress)
         val peer = listener.accept()
-        val loop = ChannelLoop("read-alloc-loop").also { it.start() }
+        val loop = ChannelLoop(loopName).also { it.start() }
         client.configureBlocking(false)
         val seat = TcpSeat(client, loop, OneChunk())
         val loopThread = loopThreadOf(loop)
@@ -213,5 +233,8 @@ class SeatAllocationTest {
         const val WARM_UP = 200
         const val ROUNDS = 8
         const val WRITES_PER_ROUND = 1_024
+
+        /** Two descriptors each: enough to put the next socket's past 127 on Linux and macOS. */
+        const val HIGH_DESCRIPTOR_PIPES = 64
     }
 }
