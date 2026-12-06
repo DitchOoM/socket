@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic
 
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.core.testing.platformTlsConfig
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.testkit.skip.SkipGate
@@ -23,7 +24,12 @@ import kotlin.time.Duration.Companion.seconds
  * `AndroidQuicLoopbackTests.streamSurvivesActiveMigrationToLoopbackAlias`, which run the same [echoAcrossAMove].
  */
 class CoreActiveMoveEchoTests {
-    private val options = QuicOptions(alpnProtocols = listOf("test"), verifyPeer = false, idleTimeout = IdleTimeout.After(10.seconds))
+    private val options =
+        QuicOptions(
+            applicationProtocols = listOf(ApplicationProtocol("test")),
+            verifyPeer = false,
+            idleTimeout = IdleTimeout.After(10.seconds),
+        )
 
     @Test
     fun aStreamEchoesAcrossAMoveToAFreshPort() =

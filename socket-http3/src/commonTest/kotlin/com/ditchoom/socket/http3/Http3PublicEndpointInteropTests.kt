@@ -3,6 +3,7 @@ package com.ditchoom.socket.http3
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.http3.codec.Http3Request
 import com.ditchoom.socket.quic.QuicOptions
@@ -59,7 +60,7 @@ class Http3PublicEndpointInteropTests {
                             withHttp3Connection(
                                 host,
                                 port,
-                                observing(QuicOptions(alpnProtocols = listOf(HTTP3_ALPN))),
+                                observing(QuicOptions(applicationProtocols = listOf(ApplicationProtocol.H3))),
                                 connectionOptions = connectionOptions,
                                 timeout = 8.seconds,
                             ) {

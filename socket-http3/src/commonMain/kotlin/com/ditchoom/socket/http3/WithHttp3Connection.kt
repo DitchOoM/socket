@@ -1,5 +1,6 @@
 package com.ditchoom.socket.http3
 
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.http3.codec.Http3ErrorCode
 import com.ditchoom.socket.quic.IncomingStreams
@@ -14,9 +15,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
-
-/** ALPN protocol identifier for HTTP/3 (RFC 9114 §3.1). */
-const val HTTP3_ALPN: String = "h3"
 
 /**
  * A client's options for HTTP/3: the server may open its control, QPACK and push streams, which are
@@ -72,7 +70,7 @@ private val HTTP3_ABORT_CODES =
  * client SETTINGS. The QUIC connection closes when [block] ends: gracefully after a return, at once
  * after a throw.
  *
- * [quicOptions] defaults to the `h3` ALPN; keep `"h3"` in [QuicOptions.alpnProtocols] or the server
+ * [quicOptions] defaults to the `h3` ALPN; keep [ApplicationProtocol.H3] in [QuicOptions.applicationProtocols] or the server
  * won't negotiate HTTP/3. The server may open unidirectional streams whatever
  * [QuicOptions.incomingStreams] says, unless it says [IncomingStreams.Accept]: HTTP/3 needs them.
  *
@@ -82,7 +80,7 @@ private val HTTP3_ABORT_CODES =
 suspend fun <R> withHttp3Connection(
     hostname: String,
     port: Int = 443,
-    quicOptions: QuicOptions = QuicOptions(alpnProtocols = listOf(HTTP3_ALPN)),
+    quicOptions: QuicOptions = QuicOptions(applicationProtocols = listOf(ApplicationProtocol.H3)),
     connectionOptions: TransportConfig = TransportConfig(),
     timeout: Duration = 15.seconds,
     maxPushId: Long = -1,

@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.flow.writeFully
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicByteStream
@@ -42,7 +43,7 @@ import kotlin.time.Duration.Companion.seconds
 class ClosePointVirtualTests {
     private val options =
         QuicOptions(
-            alpnProtocols = listOf("test"),
+            applicationProtocols = listOf(ApplicationProtocol("test")),
             verifyPeer = false,
             idleTimeout = IdleTimeout.After(30.seconds),
             enablePmtuDiscovery = false,
@@ -292,7 +293,7 @@ class ClosePointVirtualTests {
             pair.release(End.Server)
             pair.runUntil { pair.client.connection.end() is EdgeEnd.Ended }
             assertIs<ConnEnd.ByPeerTransport>(assertIs<EdgeEnd.Ended>(pair.client.connection.end()).end)
-            assertEquals("test", pair.client.connection.negotiatedAlpn, "the completed handshake was reported")
+            assertEquals(ApplicationProtocol("test"), pair.client.connection.applicationProtocol, "the completed handshake was reported")
         }
 
     /** Writes one stream in a loop until a write is refused, then writes once more. */

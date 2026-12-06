@@ -5,3 +5,6 @@ actual fun ClientSocket.Companion.allocate(config: TransportConfig): ClientToSer
 
 actual fun ServerSocket.Companion.allocate(config: TransportConfig): ServerSocket =
     throw UnsupportedOperationException("Sockets are not supported in WASM")
+
+internal actual fun ClientToServerSocket.completedTlsHandshake(): TlsHandshake =
+    throw UnsupportedOperationException("Sockets are not supported in WASM")

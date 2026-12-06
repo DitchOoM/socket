@@ -2,6 +2,7 @@
 
 package com.ditchoom.socket.quic
 
+import com.ditchoom.socket.ApplicationProtocol
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.time.Duration.Companion.days
 import kotlin.time.TimeMark
@@ -19,11 +20,11 @@ import kotlin.time.TimeSource
  *
  * ```kotlin
  * // The default: tickets live in this process's memory.
- * QuicOptions(alpnProtocols = listOf("h3"))
+ * QuicOptions(applicationProtocols = listOf(ApplicationProtocol.H3))
  * // Never resume on its own.
- * QuicOptions(alpnProtocols = listOf("h3"), sessionStore = QuicSessionStore.NotKept)
+ * QuicOptions(applicationProtocols = listOf(ApplicationProtocol.H3), sessionStore = QuicSessionStore.NotKept)
  * // A store per signed-in account, so the accounts' connections cannot be linked through a ticket.
- * QuicOptions(alpnProtocols = listOf("h3"), sessionStore = QuicSessionStore.InMemory(QuicSessionMemory()))
+ * QuicOptions(applicationProtocols = listOf(ApplicationProtocol.H3), sessionStore = QuicSessionStore.InMemory(QuicSessionMemory()))
  * ```
  */
 sealed interface QuicSessionStore {
@@ -84,7 +85,7 @@ interface QuicSessionCache {
 class QuicSessionKey private constructor(
     val serverName: String,
     val port: Int,
-    val alpnProtocols: List<String>,
+    val applicationProtocols: List<ApplicationProtocol>,
     private val trust: Trust,
 ) {
     private data class Trust(
@@ -100,12 +101,12 @@ class QuicSessionKey private constructor(
         other is QuicSessionKey &&
             serverName == other.serverName &&
             port == other.port &&
-            alpnProtocols == other.alpnProtocols &&
+            applicationProtocols == other.applicationProtocols &&
             trust == other.trust
 
-    override fun hashCode(): Int = ((serverName.hashCode() * 31 + port) * 31 + alpnProtocols.hashCode()) * 31 + trust.hashCode()
+    override fun hashCode(): Int = ((serverName.hashCode() * 31 + port) * 31 + applicationProtocols.hashCode()) * 31 + trust.hashCode()
 
-    override fun toString(): String = "QuicSessionKey($serverName:$port, $alpnProtocols)"
+    override fun toString(): String = "QuicSessionKey($serverName:$port, $applicationProtocols)"
 
     companion object {
         /** The key of a client connection to [serverName] on [port] made with [options]. */
@@ -117,7 +118,7 @@ class QuicSessionKey private constructor(
             QuicSessionKey(
                 serverName,
                 port,
-                options.alpnProtocols,
+                options.applicationProtocols,
                 Trust(
                     options.verifyPeer,
                     options.trustedCaCertificatesPem,

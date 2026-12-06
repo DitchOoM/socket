@@ -11,6 +11,7 @@ import com.ditchoom.buffer.flow.ExperimentalDatagramApi
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.nativeMemoryAccess
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.IpFamily
 import com.ditchoom.socket.ResolvedAddress
 import com.ditchoom.socket.testkit.skip.SkipGate
@@ -70,7 +71,7 @@ abstract class QuicServerTestSuite {
 
     val testQuicOptions =
         QuicOptions(
-            alpnProtocols = listOf("test"),
+            applicationProtocols = listOf(ApplicationProtocol("test")),
             verifyPeer = false,
             idleTimeout = IdleTimeout.After(10.seconds),
         ).withTraceRing("server-suite")
@@ -170,7 +171,7 @@ abstract class QuicServerTestSuite {
 
     /**
      * ALPN demultiplexing: ONE listener on ONE UDP port offers two application protocols, and each accepted connection
-     * is routed to the handler for the protocol its client negotiated ([QuicHandshakeFacts.negotiatedAlpn]). Two
+     * is routed to the handler for the protocol its client negotiated ([QuicHandshakeFacts.applicationProtocol]). Two
      * clients — each offering a single, different ALPN — must land in different handlers, prove it by receiving a
      * handler-specific reply, and observe their own negotiated protocol client-side.
      */
@@ -180,7 +181,7 @@ abstract class QuicServerTestSuite {
             wrapTestBody {
                 val serverOptions =
                     QuicOptions(
-                        alpnProtocols = listOf("proto-a", "proto-b"),
+                        applicationProtocols = listOf(PROTO_A, PROTO_B),
                         verifyPeer = false,
                         idleTimeout = IdleTimeout.After(10.seconds),
                     )
@@ -188,16 +189,16 @@ abstract class QuicServerTestSuite {
                     val serving =
                         launch {
                             listener.handleConnections { connection ->
-                                when (val alpn = connection.handshake.negotiatedAlpn) {
-                                    "proto-a" -> connection.handleStreams { replyTagged(it, "a") }
-                                    "proto-b" -> connection.handleStreams { replyTagged(it, "b") }
+                                when (val alpn = connection.handshake.applicationProtocol) {
+                                    PROTO_A -> connection.handleStreams { replyTagged(it, "a") }
+                                    PROTO_B -> connection.handleStreams { replyTagged(it, "b") }
                                     else -> throw AssertionError("a protocol the listener does not offer was negotiated: $alpn")
                                 }
                             }
                         }
                     try {
-                        assertEquals("a:ping" to "proto-a", roundTrip(listener.port, alpn = "proto-a"))
-                        assertEquals("b:ping" to "proto-b", roundTrip(listener.port, alpn = "proto-b"))
+                        assertEquals("a:ping" to PROTO_A, roundTrip(listener.port, alpn = PROTO_A))
+                        assertEquals("b:ping" to PROTO_B, roundTrip(listener.port, alpn = PROTO_B))
                     } finally {
                         serving.cancel()
                     }
@@ -218,12 +219,13 @@ abstract class QuicServerTestSuite {
     /** Connects offering only [alpn], sends "ping", and returns (reply, client-observed negotiated ALPN). */
     private suspend fun roundTrip(
         port: Int,
-        alpn: String,
+        alpn: ApplicationProtocol,
         host: String = "localhost",
-    ): Pair<String, String> {
-        val clientOptions = QuicOptions(alpnProtocols = listOf(alpn), verifyPeer = false, idleTimeout = IdleTimeout.After(10.seconds))
+    ): Pair<String, ApplicationProtocol> {
+        val clientOptions =
+            QuicOptions(applicationProtocols = listOf(alpn), verifyPeer = false, idleTimeout = IdleTimeout.After(10.seconds))
         return withConnection(host, port, clientOptions, timeout = 10.seconds) { connection ->
-            pingOn(connection) to connection.handshake.negotiatedAlpn
+            pingOn(connection) to connection.handshake.applicationProtocol
         }
     }
 
@@ -264,7 +266,11 @@ abstract class QuicServerTestSuite {
                     }
 
                 val serverOptions =
-                    QuicOptions(alpnProtocols = listOf("shared-port"), verifyPeer = false, idleTimeout = IdleTimeout.After(10.seconds))
+                    QuicOptions(
+                        applicationProtocols = listOf(ApplicationProtocol("shared-port")),
+                        verifyPeer = false,
+                        idleTimeout = IdleTimeout.After(10.seconds),
+                    )
                 val listener = serveQuic(mux.quic, testTlsConfig(), serverOptions).getOrElse { throw AssertionError("not served: $it") }
                 val serving = launch { listener.handleConnections { it.handleStreams { s -> replyTagged(s, "quic") } } }
                 try {
@@ -289,7 +295,10 @@ abstract class QuicServerTestSuite {
                     }
 
                     // …and QUIC still works on that same port, handshake and all.
-                    assertEquals("quic:ping" to "shared-port", roundTrip(port, alpn = "shared-port", host = "127.0.0.1"))
+                    assertEquals(
+                        "quic:ping" to ApplicationProtocol("shared-port"),
+                        roundTrip(port, alpn = ApplicationProtocol("shared-port"), host = "127.0.0.1"),
+                    )
                 } finally {
                     serving.cancel()
                     listener.close()
@@ -313,7 +322,11 @@ abstract class QuicServerTestSuite {
         runQuicTest {
             wrapTestBody {
                 val options =
-                    QuicOptions(alpnProtocols = listOf("client-shared"), verifyPeer = false, idleTimeout = IdleTimeout.After(10.seconds))
+                    QuicOptions(
+                        applicationProtocols = listOf(ApplicationProtocol("client-shared")),
+                        verifyPeer = false,
+                        idleTimeout = IdleTimeout.After(10.seconds),
+                    )
                 withListener(testTlsConfig(), options, host = "127.0.0.1") { listener ->
                     val serving = launch { listener.handleConnections { it.handleStreams { s -> replyTagged(s, "quic") } } }
 
@@ -726,7 +739,7 @@ abstract class QuicServerTestSuite {
                     // localhost chain validated against it.
                     val clientOptions =
                         QuicOptions(
-                            alpnProtocols = listOf("test"),
+                            applicationProtocols = listOf(ApplicationProtocol("test")),
                             idleTimeout = IdleTimeout.After(10.seconds),
                             trustedCaCertificatesPem = listOf(localhostCertPem()),
                         )
@@ -753,7 +766,7 @@ abstract class QuicServerTestSuite {
                     // chain validation must reject the peer: the connect answers no connection, and its block never runs.
                     val clientOptions =
                         QuicOptions(
-                            alpnProtocols = listOf("test"),
+                            applicationProtocols = listOf(ApplicationProtocol("test")),
                             idleTimeout = IdleTimeout.After(10.seconds),
                             trustedCaCertificatesPem = listOf(unrelatedCaPem()),
                         )
@@ -944,4 +957,7 @@ abstract class QuicServerTestSuite {
 }
 
 /** Any four bytes: the probe checks only that a datagram arrives, and from where. */
+private val PROTO_A = ApplicationProtocol("proto-a")
+private val PROTO_B = ApplicationProtocol("proto-b")
+
 private const val PROBE_WORD = 0x50524f42

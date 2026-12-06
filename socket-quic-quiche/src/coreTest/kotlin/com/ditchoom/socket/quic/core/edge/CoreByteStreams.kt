@@ -8,6 +8,7 @@ import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.flow.Resettable
 import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.HandshakeRecord
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicByteStream
@@ -39,10 +40,10 @@ internal suspend fun CoreConnection.acceptStream(): QuicByteStream = byteStream(
 internal fun CoreConnection.streams(): Flow<QuicByteStream> = edge.incoming.all().map { byteStream(halves.incomingOf(it)) }
 
 /** The ALPN the handshake settled on, which an established connection has. */
-internal val CoreConnection.negotiatedAlpn: String
+internal val CoreConnection.applicationProtocol: ApplicationProtocol
     get() =
         when (val settled = edge.handshake.value) {
-            is HandshakeRecord.Settled -> settled.negotiatedAlpn
+            is HandshakeRecord.Settled -> settled.applicationProtocol
             HandshakeRecord.Pending -> error("the handshake has not completed")
         }
 

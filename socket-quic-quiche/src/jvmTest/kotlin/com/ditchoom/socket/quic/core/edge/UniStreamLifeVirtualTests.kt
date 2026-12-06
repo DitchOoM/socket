@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.IncomingStreams
 import com.ditchoom.socket.quic.QuicAppErrorCode
@@ -39,7 +40,7 @@ import kotlin.time.Duration.Companion.seconds
 class UniStreamLifeVirtualTests {
     private fun options(uni: Long = 1) =
         QuicOptions(
-            alpnProtocols = listOf("test"),
+            applicationProtocols = listOf(ApplicationProtocol("test")),
             verifyPeer = false,
             idleTimeout = IdleTimeout.After(30.seconds),
             enablePmtuDiscovery = false,

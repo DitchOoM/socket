@@ -64,7 +64,7 @@ val capture = QuicTraceCapture(
 connectQuic(
     host = "example.com",
     port = 443,
-    options = QuicOptions(alpnProtocols = listOf("h3"), trace = Tracing.Captured(capture)),
+    options = QuicOptions(applicationProtocols = listOf(ApplicationProtocol.H3), trace = Tracing.Captured(capture)),
     timeout = 15.seconds,
 ) { connection ->
     connection.openStream { stream ->

@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic.core.edge
 
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.KeepAlivePolicy
 import com.ditchoom.socket.quic.QuicOptions
@@ -18,7 +19,12 @@ import kotlin.time.Duration.Companion.seconds
 class CoreKeepAliveVirtualTests {
     private val idle = 2.seconds
     private val options =
-        QuicOptions(alpnProtocols = listOf("test"), verifyPeer = false, idleTimeout = IdleTimeout.After(idle), enablePmtuDiscovery = false)
+        QuicOptions(
+            applicationProtocols = listOf(ApplicationProtocol("test")),
+            verifyPeer = false,
+            idleTimeout = IdleTimeout.After(idle),
+            enablePmtuDiscovery = false,
+        )
 
     @Test
     fun anIdleConnectionWithKeepaliveOutlivesItsIdleTimeoutManyTimesOver() =

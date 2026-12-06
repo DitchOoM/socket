@@ -53,6 +53,13 @@ static inline int ssl_set_hostname(SSL *ssl, const char *hostname) {
     return SSL_set_tlsext_host_name(ssl, hostname);
 }
 
+// Whether the TLS failure on top of this thread's OpenSSL error queue is the server's
+// no_application_protocol alert (RFC 7301 §3.2): it accepts none of the offered ALPN protocols.
+static inline int ssl_peer_refused_alpn(void) {
+    unsigned long e = ERR_peek_last_error();
+    return ERR_GET_LIB(e) == ERR_LIB_SSL && ERR_GET_REASON(e) == SSL_R_TLSV1_ALERT_NO_APPLICATION_PROTOCOL;
+}
+
 // OpenSSL wrapper for SSL_CTX_set_verify (to avoid callback parameter issues)
 // SSL_VERIFY_NONE = 0, SSL_VERIFY_PEER = 1
 static inline void ssl_ctx_set_verify_peer(SSL_CTX *ctx, int verify) {

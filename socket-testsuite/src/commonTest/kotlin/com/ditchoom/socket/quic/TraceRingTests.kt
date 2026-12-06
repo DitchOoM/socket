@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic
 
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.trace.QlogDeclaration
 import com.ditchoom.socket.quic.trace.QlogTarget
 import com.ditchoom.socket.quic.trace.QuicConnectionCapture
@@ -21,7 +22,7 @@ import kotlin.time.Duration.Companion.milliseconds
 class TraceRingTests {
     private fun state(n: Int) = TraceEvent.State(n.milliseconds, "S$n", null)
 
-    private fun options() = QuicOptions(alpnProtocols = listOf("test"))
+    private fun options() = QuicOptions(applicationProtocols = listOf(ApplicationProtocol("test")))
 
     @Test
     fun aRingKeepsTheNewestEventsInOrder() {

@@ -29,7 +29,7 @@ import kotlin.time.Duration
 
 /**
  * A sans-io [Transport] over this platform's client socket: every [Transport.run] dials [hostname]:[port] with
- * [config] (TLS when `config.tls` is set) and pumps the session over the connection until it ends. TCP and TLS on
+ * [config] (TLS when the deprecated `config.tls` is set) and pumps the session over the connection until it ends. TCP and TLS on
  * every platform (JVM and Android NIO, Apple Network.framework, Node `net`, Linux io_uring).
  *
  * ```

@@ -7,6 +7,7 @@ import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.PeekResult
 import com.ditchoom.buffer.stream.StreamProcessor
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.QuicConnection
@@ -118,7 +119,11 @@ class WebTransportStreamAllocationTest {
         recordedBlocking {
             withTimeout(60.seconds) {
                 val options =
-                    QuicOptions(alpnProtocols = listOf("w2"), verifyPeer = false, idleTimeout = IdleTimeout.After(30.seconds))
+                    QuicOptions(
+                        applicationProtocols = listOf(ApplicationProtocol("w2")),
+                        verifyPeer = false,
+                        idleTimeout = IdleTimeout.After(30.seconds),
+                    )
                 val listener = serveQuic(tlsConfig(), options, host = "127.0.0.1").getOrElse { fail("not serving: $it") }
                 val done = CompletableDeferred<Unit>()
                 val serving =

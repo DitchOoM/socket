@@ -120,4 +120,7 @@ class Options(
     val servername: String? = null,
     @JsName("ca")
     val ca: Array<String>? = null,
+    /** The ALPN offer, most preferred first; Node puts each name on the wire as its UTF-8 octets. */
+    @JsName("ALPNProtocols")
+    val alpnProtocols: Array<String>? = null,
 )

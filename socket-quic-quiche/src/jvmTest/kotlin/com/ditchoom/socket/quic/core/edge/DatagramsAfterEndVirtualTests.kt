@@ -8,6 +8,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.flow.ExperimentalDatagramApi
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.DatagramOptions
 import com.ditchoom.socket.quic.DatagramReceive
 import com.ditchoom.socket.quic.DatagramSend
@@ -44,7 +45,7 @@ import kotlin.time.Duration.Companion.seconds
 class DatagramsAfterEndVirtualTests {
     private fun options(idle: IdleTimeout = IdleTimeout.After(30.seconds)) =
         QuicOptions(
-            alpnProtocols = listOf("test"),
+            applicationProtocols = listOf(ApplicationProtocol("test")),
             verifyPeer = false,
             idleTimeout = idle,
             enablePmtuDiscovery = false,

@@ -3,8 +3,9 @@ package com.ditchoom.socket.mainthread
 import com.ditchoom.data.readString
 import com.ditchoom.data.writeString
 import com.ditchoom.socket.ClientSocket
+import com.ditchoom.socket.TlsConfig
 import com.ditchoom.socket.TransportConfig
-import com.ditchoom.socket.connect
+import com.ditchoom.socket.connectTls
 import java.io.File
 import java.nio.file.Files
 import java.security.KeyStore
@@ -34,14 +35,14 @@ abstract class TlsMainThreadSafetyScenarios(
                 runOnMainLike {
                     if (verifying) {
                         assertFails {
-                            ClientSocket.connect(server.port, "localhost", TransportConfig.tlsDefault()) { socket ->
+                            ClientSocket.connectTls(server.port, "localhost", TlsConfig.Default, TransportConfig.LOW_LATENCY) { socket ->
                                 socket.writeString("hello")
                                 socket.readString()
                             }
                         }
                         assertOnMainLike("a failed TLS connect")
                     } else {
-                        ClientSocket.connect(server.port, "localhost", TransportConfig.tlsInsecure()) { socket ->
+                        ClientSocket.connectTls(server.port, "localhost", TlsConfig.Insecure, TransportConfig.LOW_LATENCY) { socket ->
                             assertOnMainLike("TLS connect")
                             socket.writeString("hello")
                             assertEquals("echo:hello", socket.readString())

@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic.core.edge
 
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.quic.MigrationPolicy
 import com.ditchoom.socket.quic.PathKey
@@ -187,7 +188,9 @@ class CorePinnedRadioTests {
             assertSame(RadioSource.None, radioSourceOfThisRuntime)
             for (radio in listOf(NetworkKind.Wifi, NetworkKind.Cellular)) {
                 val connect =
-                    connectQuicOnCoreForTest(QuicOptions(alpnProtocols = listOf("test"), migration = MigrationPolicy.Pinned(radio)))
+                    connectQuicOnCoreForTest(
+                        QuicOptions(applicationProtocols = listOf(ApplicationProtocol("test")), migration = MigrationPolicy.Pinned(radio)),
+                    )
                 assertEquals<QuicRefusal>(
                     QuicRefusal.Platform.RadioNotPinnable(radio, PinnedRadioRefusal.EngineCannotPin),
                     assertIs<QuicConnect.Refused>(connect).refusal,
@@ -199,7 +202,9 @@ class CorePinnedRadioTests {
     @Test
     fun theVerdictRefusesARadioTheRuntimeCannotPinAndALentChannel() {
         val wifiOnly = RadioSource.Pinnable(setOf(NetworkKind.Wifi)) { throw AssertionError("a verdict asks no radio") }
-        val pinned = { radio: NetworkKind.Radio -> QuicOptions(alpnProtocols = listOf("test"), migration = MigrationPolicy.Pinned(radio)) }
+        val pinned = { radio: NetworkKind.Radio ->
+            QuicOptions(applicationProtocols = listOf(ApplicationProtocol("test")), migration = MigrationPolicy.Pinned(radio))
+        }
         assertSame(OptionVerdict.Honoured, verdictOn(pinned(NetworkKind.Wifi), radios = wifiOnly))
         assertEquals(
             QuicRefusal.Platform.RadioNotPinnable(NetworkKind.Cellular, PinnedRadioRefusal.EngineCannotPin),
@@ -224,7 +229,11 @@ class CorePinnedRadioTests {
                     written += v
                 }
             }
-        applyQuicOptions(QuicOptions(alpnProtocols = listOf("test"), migration = policy), calls, QuicRole.Client)
+        applyQuicOptions(
+            QuicOptions(applicationProtocols = listOf(ApplicationProtocol("test")), migration = policy),
+            calls,
+            QuicRole.Client,
+        )
         return written.single()
     }
 

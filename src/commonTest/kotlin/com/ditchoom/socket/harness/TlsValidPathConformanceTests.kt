@@ -11,8 +11,9 @@ import com.ditchoom.data.readString
 import com.ditchoom.data.writeString
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.SocketClosedException
+import com.ditchoom.socket.TlsConfig
 import com.ditchoom.socket.TransportConfig
-import com.ditchoom.socket.connect
+import com.ditchoom.socket.connectTls
 import com.ditchoom.socket.harnessHost
 import com.ditchoom.socket.isHarnessAvailable
 import com.ditchoom.socket.runTestNoTimeSkipping
@@ -36,7 +37,7 @@ import kotlin.time.Duration.Companion.seconds
  * wires the injection automatically; see `.github/workflows/review.yaml`'s
  * "Trust harness CA" steps. These tests are about read-shape / concurrency /
  * partial-read correctness rather than cert validation per se; using
- * `tlsDefault()` keeps the validation mode consistent with
+ * `TlsConfig.Default` keeps the validation mode consistent with
  * [TlsConformanceTests] so the suite has a single CA-injection precondition.
  *
  * Skipped silently when the harness isn't running (see [isHarnessAvailable]).
@@ -61,10 +62,11 @@ class TlsValidPathConformanceTests {
         runTestNoTimeSkipping {
             if (!isHarnessAvailable()) return@runTestNoTimeSkipping
             val response =
-                ClientSocket.connect(
+                ClientSocket.connectTls(
                     port = HarnessConfig.tlsValidPort,
                     hostname = harnessHost(),
-                    config = TransportConfig.tlsDefault().copy(connectTimeout = 5.seconds),
+                    tls = TlsConfig.Default,
+                    config = TransportConfig.LOW_LATENCY.copy(connectTimeout = 5.seconds),
                 ) { socket ->
                     socket.writeString(
                         "GET /json HTTP/1.1\r\nHost: ${harnessHost()}\r\n" +
@@ -98,10 +100,11 @@ class TlsValidPathConformanceTests {
     fun tlsHarnessReadIntoWriteBuffer() =
         runTestNoTimeSkipping {
             if (!isHarnessAvailable()) return@runTestNoTimeSkipping
-            ClientSocket.connect(
+            ClientSocket.connectTls(
                 port = HarnessConfig.tlsValidPort,
                 hostname = harnessHost(),
-                config = TransportConfig.tlsDefault().copy(connectTimeout = 5.seconds),
+                tls = TlsConfig.Default,
+                config = TransportConfig.LOW_LATENCY.copy(connectTimeout = 5.seconds),
             ) { socket ->
                 socket.writeString(
                     "GET /get HTTP/1.1\r\nHost: ${harnessHost()}\r\nConnection: close\r\n\r\n",
@@ -135,10 +138,11 @@ class TlsValidPathConformanceTests {
 
             // read(timeout) path
             val response1 =
-                ClientSocket.connect(
+                ClientSocket.connectTls(
                     port = HarnessConfig.tlsValidPort,
                     hostname = harnessHost(),
-                    config = TransportConfig.tlsDefault().copy(connectTimeout = 5.seconds),
+                    tls = TlsConfig.Default,
+                    config = TransportConfig.LOW_LATENCY.copy(connectTimeout = 5.seconds),
                 ) { socket ->
                     socket.writeString(request)
                     socket.readString(deadline = 5.seconds)
@@ -146,10 +150,11 @@ class TlsValidPathConformanceTests {
 
             // read(WriteBuffer, timeout) path
             val response2 =
-                ClientSocket.connect(
+                ClientSocket.connectTls(
                     port = HarnessConfig.tlsValidPort,
                     hostname = harnessHost(),
-                    config = TransportConfig.tlsDefault().copy(connectTimeout = 5.seconds),
+                    tls = TlsConfig.Default,
+                    config = TransportConfig.LOW_LATENCY.copy(connectTimeout = 5.seconds),
                 ) { socket ->
                     socket.writeString(request)
                     val writeBuffer = BufferFactory.Default.allocate(65536) as WriteBuffer
@@ -185,10 +190,11 @@ class TlsValidPathConformanceTests {
     fun tlsHarnessMultipleSequentialReads() =
         runTestNoTimeSkipping {
             if (!isHarnessAvailable()) return@runTestNoTimeSkipping
-            ClientSocket.connect(
+            ClientSocket.connectTls(
                 port = HarnessConfig.tlsValidPort,
                 hostname = harnessHost(),
-                config = TransportConfig.tlsDefault().copy(connectTimeout = 5.seconds),
+                tls = TlsConfig.Default,
+                config = TransportConfig.LOW_LATENCY.copy(connectTimeout = 5.seconds),
             ) { socket ->
                 socket.writeString(
                     "GET /large HTTP/1.1\r\nHost: ${harnessHost()}\r\nConnection: close\r\n\r\n",
@@ -232,10 +238,11 @@ class TlsValidPathConformanceTests {
     fun tlsHarnessFirstReadReturnsData() =
         runTestNoTimeSkipping {
             if (!isHarnessAvailable()) return@runTestNoTimeSkipping
-            ClientSocket.connect(
+            ClientSocket.connectTls(
                 port = HarnessConfig.tlsTls13Port,
                 hostname = harnessHost(),
-                config = TransportConfig.tlsDefault().copy(connectTimeout = 5.seconds),
+                tls = TlsConfig.Default,
+                config = TransportConfig.LOW_LATENCY.copy(connectTimeout = 5.seconds),
             ) { socket ->
                 socket.writeString(
                     "GET /get HTTP/1.1\r\nHost: ${harnessHost()}\r\nConnection: close\r\n\r\n",
@@ -262,10 +269,11 @@ class TlsValidPathConformanceTests {
                 val results =
                     (1..5).map {
                         async {
-                            ClientSocket.connect(
+                            ClientSocket.connectTls(
                                 port = HarnessConfig.tlsValidPort,
                                 hostname = harnessHost(),
-                                config = TransportConfig.tlsDefault().copy(connectTimeout = 5.seconds),
+                                tls = TlsConfig.Default,
+                                config = TransportConfig.LOW_LATENCY.copy(connectTimeout = 5.seconds),
                             ) { socket ->
                                 socket.writeString(
                                     "GET /get HTTP/1.1\r\nHost: ${harnessHost()}\r\n" +
@@ -302,10 +310,11 @@ class TlsValidPathConformanceTests {
     fun tlsHarnessLargerResponse() =
         runTestNoTimeSkipping {
             if (!isHarnessAvailable()) return@runTestNoTimeSkipping
-            ClientSocket.connect(
+            ClientSocket.connectTls(
                 port = HarnessConfig.tlsValidPort,
                 hostname = harnessHost(),
-                config = TransportConfig.tlsDefault().copy(connectTimeout = 5.seconds),
+                tls = TlsConfig.Default,
+                config = TransportConfig.LOW_LATENCY.copy(connectTimeout = 5.seconds),
             ) { socket ->
                 socket.writeString(
                     "GET /large HTTP/1.1\r\nHost: ${harnessHost()}\r\nConnection: close\r\n\r\n",
@@ -369,10 +378,11 @@ class TlsValidPathConformanceTests {
             val requestText =
                 "GET /get HTTP/1.1\r\nHost: ${harnessHost()}\r\nConnection: close\r\n\r\n"
 
-            ClientSocket.connect(
+            ClientSocket.connectTls(
                 port = HarnessConfig.tlsValidPort,
                 hostname = harnessHost(),
-                config = TransportConfig.tlsDefault().copy(connectTimeout = 5.seconds),
+                tls = TlsConfig.Default,
+                config = TransportConfig.LOW_LATENCY.copy(connectTimeout = 5.seconds),
             ) { socket ->
                 assertTrue(socket.isOpen, "first connection should be open")
                 socket.writeString(requestText)
@@ -380,10 +390,11 @@ class TlsValidPathConformanceTests {
                 assertTrue(response.startsWith("HTTP/"), "first connection should receive HTTP response")
             }
 
-            ClientSocket.connect(
+            ClientSocket.connectTls(
                 port = HarnessConfig.tlsValidPort,
                 hostname = harnessHost(),
-                config = TransportConfig.tlsDefault().copy(connectTimeout = 5.seconds),
+                tls = TlsConfig.Default,
+                config = TransportConfig.LOW_LATENCY.copy(connectTimeout = 5.seconds),
             ) { socket ->
                 assertTrue(socket.isOpen, "reconnection should be open")
                 socket.writeString(requestText)

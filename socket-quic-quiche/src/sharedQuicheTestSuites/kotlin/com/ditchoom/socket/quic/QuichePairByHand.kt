@@ -130,7 +130,7 @@ internal class QuichePairByHand private constructor(
     init {
         listOf(serverCfg to QuicRole.Server, clientCfg to QuicRole.Client).forEach { (cfg, role) ->
             val sideOptions = if (role == QuicRole.Server) serverOptions else options
-            val alpn = encodeAlpnList(sideOptions.alpnProtocols, bufferFactory)
+            val alpn = encodeAlpnList(sideOptions.applicationProtocols, bufferFactory)
             api.configSetApplicationProtos(cfg, alpn.nativeMemoryAccess!!.nativeAddress.toLong(), alpn.remaining())
             alpn.freeNativeMemory()
             applyQuicOptions(sideOptions, SimQuicConfigCalls(api, cfg), role)

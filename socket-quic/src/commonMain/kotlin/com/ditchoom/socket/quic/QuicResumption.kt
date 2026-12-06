@@ -3,6 +3,7 @@ package com.ditchoom.socket.quic
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.managed
+import com.ditchoom.socket.ApplicationProtocol
 
 /**
  * A session a server issued to this client in a TLS 1.3 NewSessionTicket (RFC 8446 §4.6.1), together
@@ -21,7 +22,7 @@ import com.ditchoom.buffer.managed
  */
 class QuicSessionTicket private constructor(
     /** The application protocol (RFC 7301 ALPN) this session speaks. */
-    val protocol: String,
+    val protocol: ApplicationProtocol,
     private val bytes: ReadBuffer,
 ) {
     /** The serialized form, for storage: a read-only view positioned at its first byte. */
@@ -48,7 +49,7 @@ class QuicSessionTicket private constructor(
          */
         fun restore(
             serialized: ReadBuffer,
-            protocol: String,
+            protocol: ApplicationProtocol,
         ): QuicSessionTicket {
             val source = serialized.slice()
             val copy = BufferFactory.managed().allocate(source.remaining())
@@ -94,7 +95,7 @@ sealed interface QuicResumption {
 
     /**
      * Offer [ticket] for resumption (RFC 8446 §2.2) and send nothing before the handshake completes.
-     * Resuming still skips the certificate exchange. The connection offers [QuicOptions.alpnProtocols],
+     * Resuming still skips the certificate exchange. The connection offers [QuicOptions.applicationProtocols],
      * as any other connection does — nothing is written before the protocol is negotiated.
      */
     data class Resume(
@@ -113,10 +114,10 @@ sealed interface QuicResumption {
      * ## One protocol, by construction
      * A connection built from this offers exactly one application protocol —
      * [QuicSessionTicket.protocol], the one the session speaks — instead of
-     * [QuicOptions.alpnProtocols]. There is no protocol to pass and no list to widen, so early bytes
+     * [QuicOptions.applicationProtocols]. There is no protocol to pass and no list to widen, so early bytes
      * cannot be read under a protocol other than the one they were written for: not when the server
      * accepts 0-RTT, and not when it declines and they are replayed after the handshake.
-     * [QuicOptions.alpnProtocols] must still list that protocol — it is what the caller says this
+     * [QuicOptions.applicationProtocols] must still list that protocol — it is what the caller says this
      * connection may speak — or the connect answers [QuicConnect.Refused] with
      * [QuicRefusal.Option.EarlyData.ProtocolNotOffered] before anything is opened.
      *
@@ -267,8 +268,8 @@ sealed interface QuicEarlyDataRejection {
 sealed interface QuicEarlyDataChange {
     /** The server negotiated [negotiated], not the [remembered] protocol the bytes were written for. */
     data class ApplicationProtocol(
-        val remembered: String,
-        val negotiated: String,
+        val remembered: com.ditchoom.socket.ApplicationProtocol,
+        val negotiated: com.ditchoom.socket.ApplicationProtocol,
     ) : QuicEarlyDataChange
 
     /** The server grants [granted] bidirectional streams; the early bytes were written on [opened]. */

@@ -6,6 +6,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.FlowControl
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.IncomingStreams
@@ -736,7 +737,7 @@ class LeverMeasurement {
 
         val options =
             QuicOptions(
-                alpnProtocols = listOf("bench"),
+                applicationProtocols = listOf(ApplicationProtocol("bench")),
                 verifyPeer = false,
                 idleTimeout = IdleTimeout.After(10.minutes),
                 enableEarlyData = true,

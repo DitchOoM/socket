@@ -2,6 +2,7 @@ package com.ditchoom.socket.benchmark
 
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.FlowControl
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.IncomingStreams
@@ -110,7 +111,7 @@ internal class QuicLoopback : AutoCloseable {
     companion object {
         val OPTIONS =
             QuicOptions(
-                alpnProtocols = listOf("bench"),
+                applicationProtocols = listOf(ApplicationProtocol("bench")),
                 verifyPeer = false,
                 // Longer than any pause JMH takes between iterations of one trial.
                 idleTimeout = IdleTimeout.After(10.minutes),

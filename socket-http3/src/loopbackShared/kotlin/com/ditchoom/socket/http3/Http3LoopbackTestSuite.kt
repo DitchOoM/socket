@@ -5,6 +5,7 @@ import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.http3.codec.Http3ErrorCode
 import com.ditchoom.socket.http3.codec.Http3Request
@@ -125,7 +126,7 @@ abstract class Http3LoopbackTestSuite {
     // end stopped first.
     private val serverQuicOptions =
         QuicOptions(
-            alpnProtocols = listOf(HTTP3_ALPN),
+            applicationProtocols = listOf(ApplicationProtocol.H3),
             verifyPeer = false,
             idleTimeout = IdleTimeout.After(10.seconds.scaled),
             trace = Tracing.Captured(QuicTraceCapture(diagnostics.serverSink)),
@@ -133,7 +134,7 @@ abstract class Http3LoopbackTestSuite {
 
     private val clientQuicOptions =
         QuicOptions(
-            alpnProtocols = listOf(HTTP3_ALPN),
+            applicationProtocols = listOf(ApplicationProtocol.H3),
             verifyPeer = false,
             idleTimeout = IdleTimeout.After(10.seconds.scaled),
             trace = Tracing.Captured(QuicTraceCapture(diagnostics.clientSink)),
@@ -1260,7 +1261,7 @@ abstract class Http3LoopbackTestSuite {
             wrapTestBody {
                 val serverOptions =
                     QuicOptions(
-                        alpnProtocols = listOf(HTTP3_ALPN, "raw-echo"),
+                        applicationProtocols = listOf(ApplicationProtocol.H3, ApplicationProtocol("raw-echo")),
                         verifyPeer = false,
                         idleTimeout = IdleTimeout.After(10.seconds.scaled),
                         // serveHttp3 documents the transport prerequisites as the listener owner's job;
@@ -1271,8 +1272,8 @@ abstract class Http3LoopbackTestSuite {
                     val serverJob =
                         launch {
                             connections {
-                                when (handshake.negotiatedAlpn) {
-                                    HTTP3_ALPN ->
+                                when (handshake.applicationProtocol) {
+                                    ApplicationProtocol.H3 ->
                                         serveHttp3(connectionOptions = connectionOptions) {
                                             val body = textBuffer("h3:${request.path}")
                                             try {
@@ -1316,7 +1317,7 @@ abstract class Http3LoopbackTestSuite {
                         // Raw QUIC client → the raw-echo route on the SAME port.
                         val rawOptions =
                             QuicOptions(
-                                alpnProtocols = listOf("raw-echo"),
+                                applicationProtocols = listOf(ApplicationProtocol("raw-echo")),
                                 verifyPeer = false,
                                 idleTimeout = IdleTimeout.After(10.seconds.scaled),
                             )
@@ -1335,9 +1336,9 @@ abstract class Http3LoopbackTestSuite {
                                             receive.readEach { text.append(it.readString(it.remaining(), Charset.UTF8)) }
                                             text.toString()
                                         }.getOrElse { fail("no raw stream: $it") }
-                                echoed to connection.handshake.negotiatedAlpn
+                                echoed to connection.handshake.applicationProtocol
                             }.getOrElse { fail("raw QUIC client not connected: $it") }
-                        assertEquals("raw:ping" to "raw-echo", rawResult)
+                        assertEquals("raw:ping" to ApplicationProtocol("raw-echo"), rawResult)
                     } finally {
                         serverJob.cancel()
                     }

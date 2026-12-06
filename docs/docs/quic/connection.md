@@ -21,7 +21,7 @@ import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.use
 import com.ditchoom.socket.quic.*
 
-val connected = connectQuic("example.com", 443, QuicOptions(alpnProtocols = listOf("h3"))) { connection ->
+val connected = connectQuic("example.com", 443, QuicOptions(applicationProtocols = listOf(ApplicationProtocol.H3))) { connection ->
     connection.openStream { stream ->
         // Write: the queue holds a copy, so you keep `out` and free it. Allocate from the connection's
         // `bufferFactory` and let `use { }` free it on every exit path.
@@ -56,7 +56,7 @@ Without a block, `connectQuic(host, port, options)` answers the `QuicConnection`
 ```kotlin
 serveQuic(
     tls = QuicTlsConfig(certChainPath = "cert.pem", privKeyPath = "key.pem"),
-    options = QuicOptions(alpnProtocols = listOf("h3")),
+    options = QuicOptions(applicationProtocols = listOf(ApplicationProtocol.H3)),
     port = 4433,
 ) { listener ->
     // One handler per connection, placed by the library; returns once the listener is closed.
@@ -135,7 +135,7 @@ buffer is one datagram; there is no retransmission, and a datagram larger than t
 refused.
 
 ```kotlin
-val opts = QuicOptions(alpnProtocols = listOf("h3"), datagrams = DatagramSupport.Enabled())
+val opts = QuicOptions(applicationProtocols = listOf(ApplicationProtocol.H3), datagrams = DatagramSupport.Enabled())
 
 connectQuic("example.com", 443, opts) { connection ->
     // Send: never suspends and never throws; the answer says whether it was queued.
@@ -201,7 +201,7 @@ handshake completes and before your block runs, and answers with a typed verdict
 
 ```kotlin
 val options = QuicOptions(
-    alpnProtocols = listOf("h3"),
+    applicationProtocols = listOf(ApplicationProtocol.H3),
     serverCertVerifiers = listOf(
         ServerCertVerifier { chain ->
             if (spkiOf(chain.leaf) in myPins) ServerCertVerdict.Trusted

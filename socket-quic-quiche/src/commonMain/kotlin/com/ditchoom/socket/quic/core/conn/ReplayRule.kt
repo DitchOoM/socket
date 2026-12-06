@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic.core.conn
 
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.QuicEarlyDataChange
 
 /**
@@ -38,9 +39,9 @@ internal class EarlyUse(
 
 /** Everything a replay is judged on. */
 internal class EarlyFacts(
-    val protocol: String,
+    val protocol: ApplicationProtocol,
     val remembered: TicketParams,
-    val negotiated: String,
+    val negotiated: ApplicationProtocol,
     val granted: TicketParams,
     val use: EarlyUse,
 )

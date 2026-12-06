@@ -5,6 +5,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Encoder
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.quic.DatagramReceive
 import com.ditchoom.socket.quic.DatagramSend
@@ -149,7 +150,7 @@ class WebTransportDatagramAllocationTest {
             withTimeout(60.seconds) {
                 val options =
                     QuicOptions(
-                        alpnProtocols = listOf("w1"),
+                        applicationProtocols = listOf(ApplicationProtocol("w1")),
                         verifyPeer = false,
                         idleTimeout = IdleTimeout.After(30.seconds),
                         datagrams = DatagramSupport.Enabled(),

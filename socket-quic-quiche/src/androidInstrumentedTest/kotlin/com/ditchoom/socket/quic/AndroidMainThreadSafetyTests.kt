@@ -16,15 +16,17 @@ import com.ditchoom.buffer.flow.ExperimentalDatagramApi
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.data.readString
 import com.ditchoom.data.writeString
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.CellularStandby
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.HostResolver
 import com.ditchoom.socket.NetworkMonitor
 import com.ditchoom.socket.ServerSocket
+import com.ditchoom.socket.TlsConfig
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.allocate
 import com.ditchoom.socket.connect
-import com.ditchoom.socket.http3.HTTP3_ALPN
+import com.ditchoom.socket.connectTls
 import com.ditchoom.socket.http3.codec.Http3Request
 import com.ditchoom.socket.http3.withHttp3Connection
 import com.ditchoom.socket.http3.withHttp3Server
@@ -77,7 +79,8 @@ import kotlin.time.Duration.Companion.seconds
  */
 @RunWith(AndroidJUnit4::class)
 class AndroidMainThreadSafetyTests {
-    private val h3Options = QuicOptions(alpnProtocols = listOf(HTTP3_ALPN), verifyPeer = false, idleTimeout = IdleTimeout.After(10.seconds))
+    private val h3Options =
+        QuicOptions(applicationProtocols = listOf(ApplicationProtocol.H3), verifyPeer = false, idleTimeout = IdleTimeout.After(10.seconds))
     private val transport = TransportConfig(bufferFactory = BufferFactory.deterministic())
     private lateinit var tls: QuicTlsConfig
 
@@ -116,14 +119,14 @@ class AndroidMainThreadSafetyTests {
         val server = LoopbackTlsEchoServer()
         try {
             onMainThread {
-                ClientSocket.connect(server.port, "localhost", TransportConfig.tlsInsecure()) { socket ->
+                ClientSocket.connectTls(server.port, "localhost", TlsConfig.Insecure, TransportConfig.LOW_LATENCY) { socket ->
                     socket.writeString("hello")
                     assertEquals("echo:hello", socket.readString())
                 }
                 // The default config verifies, so it must reject the self-signed peer — after loading the
                 // platform trust store, which is the part that must not happen on the main thread.
                 assertFails {
-                    ClientSocket.connect(server.port, "localhost", TransportConfig.tlsDefault()) { socket ->
+                    ClientSocket.connectTls(server.port, "localhost", TlsConfig.Default, TransportConfig.LOW_LATENCY) { socket ->
                         socket.writeString("hello")
                         socket.readString()
                     }

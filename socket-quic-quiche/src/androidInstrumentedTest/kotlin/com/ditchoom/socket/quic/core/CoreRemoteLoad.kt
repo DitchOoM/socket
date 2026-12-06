@@ -9,6 +9,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.quic.FlowControl
 import com.ditchoom.socket.quic.IdleTimeout
@@ -190,7 +191,7 @@ class CoreRemoteLoad {
         const val NANOS = 1_000_000_000L
         val OPTIONS =
             QuicOptions(
-                alpnProtocols = listOf("bench"),
+                applicationProtocols = listOf(ApplicationProtocol("bench")),
                 verifyPeer = false,
                 idleTimeout = IdleTimeout.After(10.minutes),
                 migration = MigrationPolicy.Forbidden,

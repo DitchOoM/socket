@@ -5,6 +5,7 @@ package com.ditchoom.socket.quic
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.deterministic
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.IpFamily
 import com.ditchoom.socket.ResolvedAddress
 import com.ditchoom.socket.ServerCertificateRejection
@@ -67,7 +68,12 @@ abstract class ServerCertVerifierTestSuite {
 
     protected open suspend fun wrapTestBody(block: suspend () -> Unit): Unit = block()
 
-    private fun options() = QuicOptions(alpnProtocols = listOf("test"), verifyPeer = false, idleTimeout = IdleTimeout.After(10.seconds))
+    private fun options() =
+        QuicOptions(
+            applicationProtocols = listOf(ApplicationProtocol("test")),
+            verifyPeer = false,
+            idleTimeout = IdleTimeout.After(10.seconds),
+        )
 
     @Test
     fun theVerifierSeesTheWholeChainLeafFirst() =

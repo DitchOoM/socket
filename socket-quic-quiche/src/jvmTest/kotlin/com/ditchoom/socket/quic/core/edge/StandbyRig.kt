@@ -6,6 +6,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.flow.HalfCloseable
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.InternetAccess
 import com.ditchoom.socket.LinkAddresses
 import com.ditchoom.socket.NetworkMonitor
@@ -252,7 +253,7 @@ internal const val LOCALHOST_ADDRESS = "127.0.0.1"
 
 internal val STANDBY_OPTIONS =
     QuicOptions(
-        alpnProtocols = listOf("test"),
+        applicationProtocols = listOf(ApplicationProtocol("test")),
         verifyPeer = false,
         idleTimeout = IdleTimeout.After(30.seconds),
         enablePmtuDiscovery = false,

@@ -8,6 +8,7 @@ package com.ditchoom.socket.quic
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.nativeMemoryAccess
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.quiche.QUICHE_PROTOCOL_VERSION
 import com.ditchoom.socket.quic.quiche.quiche_config_free
 import com.ditchoom.socket.quic.quiche.quiche_config_new
@@ -62,7 +63,7 @@ class LinuxCallerClockTests {
             val localSA = codec.encodeToNative(local, bufferFactory)
             val scid = testScid(bufferFactory, Random(42))
             val scidPtr = scid.nativeMemoryAccess!!.nativeAddress.toCPointer<UByteVar>()!!
-            val alpn = encodeAlpnList(listOf("test"), bufferFactory)
+            val alpn = encodeAlpnList(listOf(ApplicationProtocol("test")), bufferFactory)
             val alpnPtr = alpn.nativeMemoryAccess!!.nativeAddress.toCPointer<UByteVar>()!!
 
             val config = quiche_config_new(QUICHE_PROTOCOL_VERSION.convert()) ?: error("quiche_config_new failed")

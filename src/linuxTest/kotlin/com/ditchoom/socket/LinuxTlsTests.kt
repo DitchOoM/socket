@@ -15,10 +15,11 @@ class LinuxTlsTests {
         runTestNoTimeSkipping {
             // Verify that TLS connections work (implicitly tests CA loading succeeds)
             // If CA loading threw an exception, this test would fail
-            ClientSocket.connect(
+            ClientSocket.connectTls(
                 port = 443,
                 hostname = "www.google.com",
-                config = TransportConfig.tlsDefault().copy(connectTimeout = 10.seconds),
+                tls = TlsConfig.Default,
+                config = TransportConfig.LOW_LATENCY.copy(connectTimeout = 10.seconds),
             ) { socket ->
                 assertTrue(socket.isOpen, "TLS socket should be open")
                 socket.writeString("GET / HTTP/1.1\r\nHost: www.google.com\r\nConnection: close\r\n\r\n")

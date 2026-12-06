@@ -442,7 +442,7 @@ class CoreRecordingReplayTests {
         server: List<TraceEvent>,
     ) = RecordingToRun.convert(
         name = "core client and core server over a lossy link",
-        alpn = coreTestOptions.alpnProtocols.single(),
+        alpn = coreTestOptions.applicationProtocols.single().name,
         client = client,
         server = server,
         clientTransport = TransportSetup(idleTimeout = CORE_TEST_IDLE),

@@ -4,6 +4,7 @@ package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.EarlyDataAcceptance
 import com.ditchoom.socket.quic.HandlerStart
 import com.ditchoom.socket.quic.HandshakeRecord
@@ -159,10 +160,9 @@ internal class EdgeState(
     ) {
         val protocol =
             when (val now = state.value) {
-                is ConnectionPhase.Established -> now.negotiatedAlpn
+                is ConnectionPhase.Established -> now.applicationProtocol
                 is ConnectionPhase.Handshaking, is ConnectionPhase.Closed -> return
             }
-        if (protocol.isEmpty()) return
         val serialized = bytes.owner
         serialized.position(0)
         serialized.setLimit(length)
@@ -180,10 +180,10 @@ internal class EdgeState(
         ticket.value = QuicSessionTicketState.Issued(issued)
     }
 
-    private fun alpnOf(length: Int): String {
+    private fun alpnOf(length: Int): ApplicationProtocol {
         alpn.position(0)
         alpn.setLimit(length)
-        return alpn.readString(length, Charset.UTF8)
+        return ApplicationProtocol(alpn.readString(length, Charset.UTF8))
     }
 
     /**

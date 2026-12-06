@@ -2,6 +2,7 @@ package com.ditchoom.socket.quic
 
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.socket.ApplicationProtocol
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
@@ -47,7 +48,7 @@ abstract class QuicImpairmentTestSuite {
 
     private val impairOptions =
         QuicOptions(
-            alpnProtocols = listOf("test"),
+            applicationProtocols = listOf(ApplicationProtocol("test")),
             verifyPeer = false,
             // Generous so idle-timeout never races loss/PTO recovery — the impairment is data-phase only.
             // Scaled so it stays above the (also-scaled) runQuicTest cap on a loaded runner.

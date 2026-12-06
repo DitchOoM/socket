@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic
 
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.trace.QuicTraceCapture
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -244,7 +245,7 @@ sealed interface Tracing {
  * Uses sealed interfaces for [congestionControl] and [pacing] so `when` expressions
  * are exhaustive — the compiler enforces handling every case.
  *
- * All fields have safe defaults per RFC 9000, but [alpnProtocols] must be specified
+ * All fields have safe defaults per RFC 9000, but [applicationProtocols] must be specified
  * since QUIC mandates ALPN negotiation.
  */
 data class QuicOptions(
@@ -256,7 +257,7 @@ data class QuicOptions(
      * speaks ([QuicResumption.ResumeWithEarlyData]), which this list must contain. So early bytes are
      * read under the protocol they were written for, whatever else is listed here.
      */
-    val alpnProtocols: List<String>,
+    val applicationProtocols: List<ApplicationProtocol>,
     /** Flow control limits. */
     val flowControl: FlowControl = FlowControl(),
     /**
@@ -523,7 +524,7 @@ data class QuicOptions(
     val abortCodes: QuicAbortCodes = QuicAbortCodes(),
 ) {
     init {
-        require(alpnProtocols.isNotEmpty()) { "QUIC requires at least one ALPN protocol" }
+        if (applicationProtocols.isEmpty()) throw InvalidQuicOptionException(InvalidQuicOption.NoApplicationProtocol)
         keepAliveWithin(keepAlive, idleTimeout)
     }
 }

@@ -2,6 +2,7 @@ package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.MigrationPolicy
 import com.ditchoom.socket.quic.PinnedRadioRefusal
 import com.ditchoom.socket.quic.QuicOptions
@@ -23,7 +24,7 @@ import kotlin.time.Duration.Companion.seconds
  * so a value added to one fails to compile here until its test names the verdict.
  */
 class OptionVerdictTests {
-    private val base = QuicOptions(alpnProtocols = listOf("test"))
+    private val base = QuicOptions(applicationProtocols = listOf(ApplicationProtocol("test")))
 
     private fun refusalOf(verdict: OptionVerdict): QuicRefusal =
         when (verdict) {
@@ -82,10 +83,25 @@ class OptionVerdictTests {
 
     @Test
     fun everyResumptionIsDecidedAndEarlyDataIsRefusedForASessionProtocolTheOptionsDoNotList() {
-        val ticket = QuicSessionTicket.restore(BufferFactory.managed().allocate(1).also { it.resetForRead() }, "session")
+        val ticket =
+            QuicSessionTicket.restore(
+                BufferFactory.managed().allocate(1).also { it.resetForRead() },
+                ApplicationProtocol("session"),
+            )
         for (resumption in listOf(QuicResumption.None, QuicResumption.Resume(ticket), QuicResumption.ResumeWithEarlyData(ticket) { })) {
-            val listed = verdictOn(base.copy(alpnProtocols = listOf("other", "session"), resumption = resumption), StandbySource.None)
-            val unlisted = verdictOn(base.copy(alpnProtocols = listOf("other"), resumption = resumption), StandbySource.None)
+            val listed =
+                verdictOn(
+                    base.copy(
+                        applicationProtocols = listOf(ApplicationProtocol("other"), ApplicationProtocol("session")),
+                        resumption = resumption,
+                    ),
+                    StandbySource.None,
+                )
+            val unlisted =
+                verdictOn(
+                    base.copy(applicationProtocols = listOf(ApplicationProtocol("other")), resumption = resumption),
+                    StandbySource.None,
+                )
             when (resumption) {
                 is QuicResumption.None, is QuicResumption.Resume -> {
                     assertHonoured(listed)
@@ -93,7 +109,13 @@ class OptionVerdictTests {
                 }
                 is QuicResumption.ResumeWithEarlyData -> {
                     assertHonoured(listed)
-                    assertEquals(QuicRefusal.Option.EarlyData.ProtocolNotOffered("session", listOf("other")), refusalOf(unlisted))
+                    assertEquals(
+                        QuicRefusal.Option.EarlyData.ProtocolNotOffered(
+                            ApplicationProtocol("session"),
+                            listOf(ApplicationProtocol("other")),
+                        ),
+                        refusalOf(unlisted),
+                    )
                 }
             }
         }

@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic
 
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.ConnectPacing
 import com.ditchoom.socket.IpFamily
 import com.ditchoom.socket.ResolvedAddress
@@ -136,7 +137,12 @@ class QuicConnectRaceTests {
                 is Answer.Completes -> delay(answer.after)
                 is Answer.CompletesRegardless -> withContext(NonCancellable) { delay(answer.after) }
                 Answer.RefusesTheArguments ->
-                    throw QuicRefusedException(QuicRefusal.Option.EarlyData.ProtocolNotOffered("resume-proto", quicOptions.alpnProtocols))
+                    throw QuicRefusedException(
+                        QuicRefusal.Option.EarlyData.ProtocolNotOffered(
+                            ApplicationProtocol("resume-proto"),
+                            quicOptions.applicationProtocols,
+                        ),
+                    )
                 is Answer.RejectsTheCertificate -> {
                     delay(answer.after)
                     // unknown_ca (48), exactly as quiche reports a TLS alert through a CRYPTO_ERROR.
@@ -150,7 +156,7 @@ class QuicConnectRaceTests {
         }
     }
 
-    private val options = QuicOptions(alpnProtocols = listOf("race"))
+    private val options = QuicOptions(applicationProtocols = listOf(ApplicationProtocol("race")))
 
     private suspend fun TestScope.race(
         vararg script: Pair<QuicEndpoint, Answer>,

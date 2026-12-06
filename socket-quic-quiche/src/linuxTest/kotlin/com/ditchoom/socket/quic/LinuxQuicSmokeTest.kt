@@ -5,6 +5,7 @@ package com.ditchoom.socket.quic
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.nativeMemoryAccess
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.quiche.QUICHE_PROTOCOL_VERSION
 import com.ditchoom.socket.quic.quiche.quiche_config_free
 import com.ditchoom.socket.quic.quiche.quiche_config_new
@@ -67,7 +68,7 @@ class LinuxQuicSmokeTest {
         val factory = BufferFactory.deterministic()
         val config = quiche_config_new(QUICHE_PROTOCOL_VERSION.convert())!!
 
-        val alpnBuf = encodeAlpnList(listOf("h3"), factory)
+        val alpnBuf = encodeAlpnList(listOf(ApplicationProtocol.H3), factory)
         val alpnPtr = alpnBuf.nativeMemoryAccess!!.nativeAddress.toCPointer<UByteVar>()!!
         val result = quiche_config_set_application_protos(config, alpnPtr, alpnBuf.remaining().convert())
         assertTrue(result == 0, "quiche_config_set_application_protos returned $result")
@@ -112,7 +113,7 @@ class LinuxQuicSmokeTest {
     fun quiche_connect_creates_connection() {
         val factory = BufferFactory.deterministic()
         val config = quiche_config_new(QUICHE_PROTOCOL_VERSION.convert())!!
-        val alpnBuf = encodeAlpnList(listOf("h3"), factory)
+        val alpnBuf = encodeAlpnList(listOf(ApplicationProtocol.H3), factory)
         val alpnPtr = alpnBuf.nativeMemoryAccess!!.nativeAddress.toCPointer<UByteVar>()!!
         quiche_config_set_application_protos(config, alpnPtr, alpnBuf.remaining().convert())
         alpnBuf.freeNativeMemory()

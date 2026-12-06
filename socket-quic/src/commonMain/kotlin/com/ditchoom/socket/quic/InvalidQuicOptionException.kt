@@ -24,6 +24,9 @@ sealed interface InvalidQuicOption {
     data class InitialCongestionWindowNotPositive(
         val packets: Long,
     ) : InvalidQuicOption
+
+    /** No application protocol offered; QUIC requires ALPN (RFC 9001 §8.1). */
+    data object NoApplicationProtocol : InvalidQuicOption
 }
 
 /** A [QuicOptions] value refused at construction for [reason]. */

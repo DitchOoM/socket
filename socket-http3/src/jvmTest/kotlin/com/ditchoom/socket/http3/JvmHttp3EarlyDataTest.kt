@@ -12,6 +12,7 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.flow.AddressedDatagramChannel
 import com.ditchoom.buffer.flow.DatagramReadResult
 import com.ditchoom.buffer.flow.ExperimentalDatagramApi
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.http3.codec.QpackFieldSectionCodec
 import com.ditchoom.socket.http3.codec.QpackHeaderField
 import com.ditchoom.socket.quic.IdleTimeout
@@ -176,7 +177,7 @@ class JvmHttp3EarlyDataTest {
 
     private val clientOptions =
         QuicOptions(
-            alpnProtocols = listOf(HTTP3_ALPN),
+            applicationProtocols = listOf(ApplicationProtocol.H3),
             verifyPeer = false,
             idleTimeout = IdleTimeout.After(10.seconds),
             migration = MigrationPolicy.Manual,

@@ -13,3 +13,6 @@ actual fun ClientSocket.Companion.allocate(config: TransportConfig): ClientToSer
  * Returns zero-copy socket wrappers for accepted connections.
  */
 actual fun ServerSocket.Companion.allocate(config: TransportConfig): ServerSocket = NWServerWrapper(config)
+
+internal actual fun ClientToServerSocket.completedTlsHandshake(): TlsHandshake =
+    checkNotNull((this as NWClientSocketWrapper).handshake) { "No TLS handshake on $this" }

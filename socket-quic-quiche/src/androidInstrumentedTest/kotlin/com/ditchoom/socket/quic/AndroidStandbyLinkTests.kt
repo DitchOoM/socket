@@ -9,6 +9,7 @@ import android.net.NetworkRequest
 import android.os.SystemClock
 import androidx.test.platform.app.InstrumentationRegistry
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.core.edge.OptionVerdict
 import com.ditchoom.socket.quic.core.edge.StandbySource
 import com.ditchoom.socket.quic.core.edge.standbySourceOfThisRuntime
@@ -69,7 +70,8 @@ class AndroidStandbyLinkTests {
     @Test
     fun theStandbyLinkIsHeldOnEitherStack(): Unit =
         recordedBlocking {
-            val options = QuicOptions(alpnProtocols = listOf("test"), standbyLink = StandbyLink.KeepCellularReady)
+            val options =
+                QuicOptions(applicationProtocols = listOf(ApplicationProtocol("test")), standbyLink = StandbyLink.KeepCellularReady)
             assertIs<StandbySource.Holdable>(standbySourceOfThisRuntime)
             assertIs<OptionVerdict.Honoured>(verdictOn(options))
         }

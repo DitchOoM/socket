@@ -49,13 +49,22 @@ void nw_helper_send(
 // the platform default. Without it, sequential request/response messaging stalls on
 // Nagle + delayed-ACK (observed as ~12-35ms per WebSocket echo round-trip vs 1-8ms
 // on the Linux/JVM paths, which honor TransportConfig.io.tcpNoDelay).
+// alpn: the TLS ALPN offer (NSString names, most preferred first); nil or empty offers none.
 nw_connection_t _Nullable nw_helper_create_tcp_connection(
     const char * _Nonnull host,
     uint16_t port,
     NSNumber * _Nonnull use_tls,
     NSNumber * _Nonnull verify_certs,
     int32_t timeout_seconds,
-    NSNumber * _Nonnull no_delay);
+    NSNumber * _Nonnull no_delay,
+    NSArray<NSString *> * _Nullable alpn);
+
+// The application protocol a ready TLS connection's handshake settled on (ALPN), or nil for none.
+NSString * _Nullable nw_helper_tls_negotiated_protocol(nw_connection_t _Nonnull conn);
+
+// The TLS version a ready TLS connection's handshake settled on, as its wire code (0x0304 = TLS 1.3),
+// or 0 when the connection has no TLS metadata.
+int32_t nw_helper_tls_negotiated_version(nw_connection_t _Nonnull conn);
 
 // Create a WebSocket connection using nw_endpoint_create_url
 nw_connection_t _Nullable nw_helper_create_ws_connection(

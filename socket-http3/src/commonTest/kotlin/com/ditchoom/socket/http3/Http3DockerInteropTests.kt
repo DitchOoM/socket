@@ -3,6 +3,7 @@ package com.ditchoom.socket.http3
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.http3.codec.Http3Request
 import com.ditchoom.socket.http3.codec.QpackHeaderField
@@ -46,7 +47,7 @@ class Http3DockerInteropTests {
 
     private val quicOptions =
         QuicOptions(
-            alpnProtocols = listOf(HTTP3_ALPN),
+            applicationProtocols = listOf(ApplicationProtocol.H3),
             verifyPeer = false, // the local server uses a self-signed cert; we are testing QPACK, not PKI
             idleTimeout = IdleTimeout.After(20.seconds),
         )

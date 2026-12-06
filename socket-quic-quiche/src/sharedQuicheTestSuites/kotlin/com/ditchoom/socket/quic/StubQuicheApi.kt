@@ -471,6 +471,17 @@ internal class StubQuicheApi(
 
     override fun connIsEstablished(conn: QuicheConn) = established
 
+    /** The one protocol the stub's handshake settles on, once it has completed; nothing before. */
+    override fun connApplicationProto(
+        conn: QuicheConn,
+        buf: Long,
+        bufLen: Int,
+    ): Int {
+        if (!established) return 0
+        STUB_PROTOCOL.forEachIndexed { i, c -> UnsafeMemory.putByte(buf + i, c.code.toByte()) }
+        return STUB_PROTOCOL.length
+    }
+
     // A stub's handshake confirms the moment it completes, as a server's does.
     override fun connIsHandshakeConfirmed(conn: QuicheConn) = established && !withholdConfirmation
 
@@ -1272,6 +1283,7 @@ internal class StubQuicheApi(
 private val STUB_HANDSHAKE_SCID = ByteArray(QUIC_ISSUED_CONN_ID_LEN) { 0x5A }
 
 /** First handle of the recv_infos [StubQuicheApi.recvInfoNew] makes. */
+private const val STUB_PROTOCOL = "stub"
 private const val STUB_RECV_INFO_BASE = 1_000L
 
 /** The v4 address (127.0.0.1) a registered synthetic sockaddr claims unless it is registered with another. */

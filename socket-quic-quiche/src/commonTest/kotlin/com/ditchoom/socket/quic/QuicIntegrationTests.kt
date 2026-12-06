@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic
 
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlinx.coroutines.Dispatchers
@@ -15,7 +16,7 @@ import kotlin.time.Duration.Companion.seconds
  * A connect answers its outcome as a value: the block runs only once the connection is established.
  */
 class QuicIntegrationTests {
-    private val quicOptions = QuicOptions(alpnProtocols = listOf("h3"))
+    private val quicOptions = QuicOptions(applicationProtocols = listOf(ApplicationProtocol.H3))
 
     @Test
     fun connectionTimeout_onUnreachableHost() =

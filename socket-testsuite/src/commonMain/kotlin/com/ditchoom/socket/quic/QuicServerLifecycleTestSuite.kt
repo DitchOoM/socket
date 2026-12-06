@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic
 
+import com.ditchoom.socket.ApplicationProtocol
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
@@ -25,7 +26,7 @@ abstract class QuicServerLifecycleTestSuite {
 
     protected val testQuicOptions =
         QuicOptions(
-            alpnProtocols = listOf("test"),
+            applicationProtocols = listOf(ApplicationProtocol("test")),
             verifyPeer = false,
             idleTimeout = IdleTimeout.After(10.seconds),
         )
@@ -78,7 +79,7 @@ abstract class QuicServerLifecycleTestSuite {
             wrapTestBody {
                 val opts =
                     QuicOptions(
-                        alpnProtocols = listOf("test"),
+                        applicationProtocols = listOf(ApplicationProtocol("test")),
                         verifyPeer = false,
                         idleTimeout = IdleTimeout.After(3.seconds),
                         incomingStreams = IncomingStreams.Accept(),

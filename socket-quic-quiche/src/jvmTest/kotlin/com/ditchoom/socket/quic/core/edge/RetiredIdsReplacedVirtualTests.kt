@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic.core.edge
 
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicheApi
@@ -110,7 +111,7 @@ class RetiredIdsReplacedVirtualTests {
         val MOVE_GIVEN_UP = 30.seconds
         val OPTIONS =
             QuicOptions(
-                alpnProtocols = listOf("test"),
+                applicationProtocols = listOf(ApplicationProtocol("test")),
                 verifyPeer = false,
                 idleTimeout = IdleTimeout.After(60.seconds),
                 enablePmtuDiscovery = false,

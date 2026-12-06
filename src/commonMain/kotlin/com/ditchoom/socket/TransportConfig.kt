@@ -37,7 +37,7 @@ import kotlin.time.Duration.Companion.seconds
  *   [NameResolution.Platform] TCP paths ignore it, each handing one endpoint to the platform's own
  *   family race; an injected resolver is paced on every platform, and a QUIC connect is paced on every
  *   platform because it races the handshake itself.
- * - [tls] — the unified [TlsConfig]; `null` = plaintext.
+ * - [tls] — deprecated: open TLS with `ClientSocket.connectTls`, which takes the [TlsConfig].
  * - [io] — platform I/O + TCP knobs ([IoTuning]), injected rather than read from a process-global.
  * - [networkId] — typed identity of the network path this connect happens over
  *   ([com.ditchoom.socket.transport.NetworkId], sealed/exhaustive — never a bare string or null).
@@ -60,6 +60,7 @@ data class TransportConfig(
     // asymmetry with the non-destructive read-timeout contract. See RFC_WRITE_TIMEOUT_CONTRACT.md.
     val writePolicy: WritePolicy = WritePolicy.UntilClosed,
     val connectTimeout: Duration = 15.seconds,
+    @Deprecated("Open TLS with ClientSocket.connectTls, which takes the TlsConfig and returns a TlsClientSocket")
     val tls: TlsConfig? = null,
     val io: IoTuning = IoTuning(),
     val networkId: NetworkId = NetworkId.Unidentified,
@@ -70,13 +71,26 @@ data class TransportConfig(
         /** Good defaults for interactive protocols (WebSocket, MQTT, HTTP): TCP_NODELAY on. */
         val LOW_LATENCY = TransportConfig(io = IoTuning(tcpNoDelay = true))
 
-        /** TLS with low latency and default certificate validation. */
-        fun tlsDefault() = TransportConfig(tls = TlsConfig.DEFAULT, io = IoTuning(tcpNoDelay = true))
+        @Deprecated(
+            "Open TLS with ClientSocket.connectTls(port, host, TlsConfig.Default, TransportConfig.LOW_LATENCY)",
+            ReplaceWith("TransportConfig.LOW_LATENCY"),
+        )
+        fun tlsDefault() = TransportConfig(tls = TlsConfig.Default, io = IoTuning(tcpNoDelay = true))
 
-        /** TLS with all validation disabled. For development only. */
-        fun tlsInsecure() = TransportConfig(tls = TlsConfig.INSECURE, io = IoTuning(tcpNoDelay = true))
+        @Deprecated(
+            "Open TLS with ClientSocket.connectTls(port, host, TlsConfig.Insecure, TransportConfig.LOW_LATENCY)",
+            ReplaceWith("TransportConfig.LOW_LATENCY"),
+        )
+        fun tlsInsecure() = TransportConfig(tls = TlsConfig.Insecure, io = IoTuning(tcpNoDelay = true))
     }
 }
+
+/**
+ * The TLS the platform socket's `open` performs, or null for plaintext: set only by `ClientSocket.connectTls`
+ * and by callers still on the deprecated [TransportConfig.tls].
+ */
+@Suppress("DEPRECATION") // The one read of the deprecated property; platform sockets read this.
+internal val TransportConfig.handshakeTls: TlsConfig? get() = tls
 
 /**
  * Platform I/O tuning + TCP socket options, injected rather than read from a process-global object.

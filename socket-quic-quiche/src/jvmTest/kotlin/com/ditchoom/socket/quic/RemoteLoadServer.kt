@@ -2,6 +2,7 @@ package com.ditchoom.socket.quic
 
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.trace.QlogDeclaration
 import com.ditchoom.socket.quic.trace.QlogTarget
 import com.ditchoom.socket.quic.trace.QuicConnectionCapture
@@ -28,7 +29,7 @@ fun main(args: Array<String>) {
     val tls = QuicTlsConfig(certChainPath = args[0], privKeyPath = args[1])
     val base =
         QuicOptions(
-            alpnProtocols = listOf("bench"),
+            applicationProtocols = listOf(ApplicationProtocol("bench")),
             verifyPeer = false,
             idleTimeout = IdleTimeout.After(10.minutes),
             flowControl =

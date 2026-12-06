@@ -7,6 +7,7 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.flow.writeFully
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.HandshakeHoldApi
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.MigrationPolicy
@@ -58,7 +59,7 @@ class CoreListenerEarlyOfferTests {
 
     private val clientOptions =
         QuicOptions(
-            alpnProtocols = listOf(PROTOCOL),
+            applicationProtocols = listOf(PROTOCOL),
             verifyPeer = false,
             idleTimeout = IdleTimeout.After(10.seconds),
             migration = MigrationPolicy.Manual,
@@ -181,7 +182,7 @@ class CoreListenerEarlyOfferTests {
     }
 
     private companion object {
-        const val PROTOCOL = "early-offer-test"
+        val PROTOCOL = ApplicationProtocol("early-offer-test")
         const val FIRST_PAYLOAD = "first"
         const val EARLY_PAYLOAD = "early-hello"
         val STEP: Duration = 20.seconds

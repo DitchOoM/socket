@@ -1,9 +1,12 @@
 package com.ditchoom.socket
 
+import com.ditchoom.socket.nwhelpers.SocketErrorTypeTls
 import com.ditchoom.socket.nwhelpers.nw_helper_create_tcp_connection
 import com.ditchoom.socket.nwhelpers.nw_helper_force_cancel
 import com.ditchoom.socket.nwhelpers.nw_helper_set_state_handler
 import com.ditchoom.socket.nwhelpers.nw_helper_start
+import com.ditchoom.socket.nwhelpers.nw_helper_tls_negotiated_protocol
+import com.ditchoom.socket.nwhelpers.nw_helper_tls_negotiated_version
 import com.ditchoom.socket.nwhelpers.nw_helper_unsatisfied_reason
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -23,6 +26,10 @@ class NWClientSocketWrapper(
     config: TransportConfig = TransportConfig(),
 ) : NWSocketWrapper(config),
     ClientToServerSocket {
+    /** What the TLS handshake settled; set by [open] when the config asks for TLS. */
+    internal var handshake: TlsHandshake? = null
+        private set
+
     // C API nw_connection_state_t values:
     // 0=invalid/setup, 1=waiting, 2=preparing, 3=ready, 4=failed, 5=cancelled
     override suspend fun open(
@@ -35,7 +42,7 @@ class NWClientSocketWrapper(
                 // Network.framework resolves the name and races the families itself (RFC 8305).
                 NameResolution.Platform -> connectTo(host, port, host)
                 is NameResolution.Via -> {
-                    if (config.tls != null) {
+                    if (config.handshakeTls != null) {
                         throw UnsupportedOperationException(
                             "NameResolution.Via with TLS is not supported on Apple: Network.framework verifies the " +
                                 "certificate against the endpoint it is given, and a resolved literal is not the name",
@@ -49,9 +56,44 @@ class NWClientSocketWrapper(
                     ) { candidate -> connectTo(candidate.ip, port, host) }
                 }
             }
+        config.handshakeTls?.let { tls ->
+            handshake =
+                try {
+                    nwHandshake(ready, tls)
+                } catch (e: Throwable) {
+                    nw_helper_force_cancel(ready)
+                    throw e
+                }
+        }
         this.connection = ready
         this.closedLocally = false
         this.connectionReady = true
+    }
+
+    /**
+     * The server's `no_application_protocol` alert (RFC 7301 §3.2), or null for another failure. Security reports
+     * that alert only as the generic errSSLFatalAlert: every other alert TLS 1.3 defines has a code of its own.
+     */
+    private fun alpnRefusal(
+        errorDomain: Int,
+        errorCode: Int,
+    ): NoApplicationProtocolException? {
+        val offered = config.handshakeTls?.applicationProtocols.orEmpty()
+        return if (errorDomain == SocketErrorTypeTls && errorCode == ERR_SSL_FATAL_ALERT && offered.isNotEmpty()) {
+            NoApplicationProtocolException(offered)
+        } else {
+            null
+        }
+    }
+
+    /** What [conn]'s completed TLS handshake settled, read from its Security metadata. */
+    private fun nwHandshake(
+        conn: nw_connection_t,
+        tls: TlsConfig,
+    ): TlsHandshake {
+        val picked = nw_helper_tls_negotiated_protocol(conn)
+        val negotiation = if (picked.isNullOrEmpty()) tls.noneAgreed() else tls.agreedOn(picked)
+        return TlsHandshake(negotiation, TlsVersion.ofWire(nw_helper_tls_negotiated_version(conn)))
     }
 
     /**
@@ -63,7 +105,7 @@ class NWClientSocketWrapper(
         port: Int,
         hostname: String,
     ): nw_connection_t {
-        val tlsConfig = config.tls
+        val tlsConfig = config.handshakeTls
         val useTls = tlsConfig != null
         val verifyCertificates = tlsConfig?.let { it.verifyCertificates && !it.allowSelfSigned } ?: true
         val trace = NwStateTrace("NW TCP connect to $endpoint:$port (tls=$useTls)")
@@ -78,6 +120,7 @@ class NWClientSocketWrapper(
                 // Honor TransportConfig.io.tcpNoDelay like the JVM/Node/Linux paths do.
                 // null (unset) keeps the platform default (Nagle on).
                 no_delay = NSNumber(bool = config.io.tcpNoDelay == true),
+                alpn = tlsConfig?.applicationProtocols?.map { it.name },
             ) ?: throw SocketIOException("Failed to create NW connection")
         trace.mark("created")
 
@@ -126,7 +169,9 @@ class NWClientSocketWrapper(
                     1, 4 ->
                         Result.failure(
                             when (val withheld = withheldAccess(nw_helper_unsatisfied_reason(conn))) {
-                                WithheldAccess.None -> mapSocketException(errorDomain, errorDesc, hostname = hostname)
+                                WithheldAccess.None ->
+                                    alpnRefusal(errorDomain, errorCode)
+                                        ?: mapSocketException(errorDomain, errorDesc, hostname = hostname)
                                 is WithheldAccess.Known -> withheld.connectFailure(hostname)
                             },
                         )
@@ -140,3 +185,6 @@ class NWClientSocketWrapper(
         trace.mark("started")
     }
 }
+
+/** Security's errSSLFatalAlert (SecBase.h): the peer sent a fatal alert Security has no code of its own for. */
+private const val ERR_SSL_FATAL_ALERT = -9802

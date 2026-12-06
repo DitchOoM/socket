@@ -240,11 +240,15 @@ class NodeClientSocket(
     config: TransportConfig = TransportConfig(),
 ) : NodeSocket(config),
     ClientToServerSocket {
+    /** What the TLS handshake settled; set by [open] when the config asks for TLS. */
+    internal var handshake: TlsHandshake? = null
+        private set
+
     override suspend fun open(
         port: Int,
         hostname: String?,
     ) {
-        val tls = config.tls
+        val tls = config.handshakeTls
         val useTls = tls != null
         val rejectUnauthorized = tls?.let { it.verifyCertificates && !it.allowSelfSigned } ?: true
         // Load system CAs when connecting with TLS and certificate verification is enabled
@@ -271,9 +275,22 @@ class NodeClientSocket(
                         rejectUnauthorized = rejectUnauthorized,
                         servername = hostname,
                         ca = caCerts,
+                        alpnProtocols =
+                            tls?.applicationProtocols?.takeIf { it.isNotEmpty() }?.let { offer ->
+                                Array(offer.size) { offer[it].name }
+                            },
                     )
-                connect(useTls, options, config.connectTimeout)
+                connect(useTls, options, config.connectTimeout, tls?.applicationProtocols.orEmpty())
             }
+        if (tls != null) {
+            handshake =
+                try {
+                    nodeHandshake(netSocket, tls)
+                } catch (e: Throwable) {
+                    netSocket.destroy()
+                    throw e
+                }
+        }
         isClosed = false
         this@NodeClientSocket.netSocket = netSocket
         if (config.io.tcpNoDelay == true) {
@@ -320,4 +337,25 @@ class NodeClientSocket(
             }
         """,
         ) as Int8Array
+}
+
+/**
+ * What [socket]'s completed TLS handshake settled: `alpnProtocol` is the picked name's octets, each as one char,
+ * or `false` for none.
+ */
+private fun nodeHandshake(
+    socket: Socket,
+    tls: TlsConfig,
+): TlsHandshake {
+    val picked = socket.asDynamic().alpnProtocol as? String
+    val negotiation = if (picked.isNullOrEmpty()) tls.noneAgreed() else tls.agreedOn(picked, ApplicationProtocol::octetString)
+    val version =
+        when (val protocol = socket.asDynamic().getProtocol() as? String) {
+            "TLSv1" -> TlsVersion.Tls10
+            "TLSv1.1" -> TlsVersion.Tls11
+            "TLSv1.2" -> TlsVersion.Tls12
+            "TLSv1.3" -> TlsVersion.Tls13
+            else -> throw SSLProtocolException("The handshake settled on $protocol, which is not a TLS version")
+        }
+    return TlsHandshake(negotiation, version)
 }

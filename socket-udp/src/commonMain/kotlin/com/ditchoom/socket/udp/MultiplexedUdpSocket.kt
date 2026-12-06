@@ -123,8 +123,8 @@ interface MultiplexedUdpSocket {
  *
  * launch { mux.datagrams.collect { iceAgent.onDatagram(it.protocol, it.datagram) } }
  * serveQuic(mux.quic, tls, options).getOrElse { error("not serving: $it") }.handleConnections { connection ->
- *     when (connection.handshake.negotiatedAlpn) {
- *         "h3" -> serveHttp3(connection)
+ *     when (connection.handshake.applicationProtocol) {
+ *         ApplicationProtocol.H3 -> serveHttp3(connection)
  *         else -> serveMyProtocol(connection)
  *     }
  * }

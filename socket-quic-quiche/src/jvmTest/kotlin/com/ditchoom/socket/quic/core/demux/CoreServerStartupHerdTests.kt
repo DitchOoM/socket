@@ -137,7 +137,7 @@ class CoreServerStartupHerdTests {
         val peer = serverAddress.toNativeSockAddr(factory)
         val config = api.configNew(1)
         encodeAlpnList(
-            coreTestOptions.alpnProtocols,
+            coreTestOptions.applicationProtocols,
             factory,
         ).let { api.configSetApplicationProtos(config, addressOf(it), it.remaining()) }
         applyQuicOptions(coreTestOptions, ApiQuicConfigCalls(api, config), QuicRole.Client)

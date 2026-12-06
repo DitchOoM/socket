@@ -7,6 +7,7 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.use
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.DatagramReceive
 import com.ditchoom.socket.quic.DatagramSupport
 import com.ditchoom.socket.quic.HandshakeHold
@@ -78,7 +79,7 @@ class CoreEarlyEdgeTests {
 
     private val clientOptions =
         QuicOptions(
-            alpnProtocols = listOf(PROTOCOL),
+            applicationProtocols = listOf(PROTOCOL),
             verifyPeer = false,
             idleTimeout = IdleTimeout.After(10.seconds),
             migration = MigrationPolicy.Manual,
@@ -210,7 +211,7 @@ class CoreEarlyEdgeTests {
     fun aServerWithDefaultOptionsHandsAConnectionOverAt0RttWhenItsClientPresentsNoCertificate() =
         recordedBlocking {
             withTimeout(60.seconds) {
-                val defaults = QuicOptions(alpnProtocols = listOf(PROTOCOL), enableEarlyData = true)
+                val defaults = QuicOptions(applicationProtocols = listOf(PROTOCOL), enableEarlyData = true)
                 withHeldServer(defaults) { server, hold ->
                     val started = Channel<Pair<ConnectionPhase, QuicPeerLeaf>>(Channel.UNLIMITED)
                     val serving =
@@ -398,7 +399,7 @@ class CoreEarlyEdgeTests {
     }
 
     private companion object {
-        const val PROTOCOL = "early-edge-test"
+        val PROTOCOL = ApplicationProtocol("early-edge-test")
         const val EARLY_PAYLOAD = "early-hello"
         val STEP: Duration = 20.seconds
 

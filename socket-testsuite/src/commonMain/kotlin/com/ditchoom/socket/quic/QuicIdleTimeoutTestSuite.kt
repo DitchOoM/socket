@@ -2,6 +2,7 @@ package com.ditchoom.socket.quic
 
 import com.ditchoom.buffer.flow.ExperimentalDatagramApi
 import com.ditchoom.buffer.flow.ReadPolicy
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.udp.UdpSocket
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
@@ -37,7 +38,7 @@ abstract class QuicIdleTimeoutTestSuite {
 
     private fun options(idleTimeout: Duration) =
         QuicOptions(
-            alpnProtocols = listOf("test"),
+            applicationProtocols = listOf(ApplicationProtocol("test")),
             verifyPeer = false,
             idleTimeout = IdleTimeout.After(idleTimeout),
         ).withTraceRing("idle-timeout")
