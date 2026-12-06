@@ -233,9 +233,14 @@ open class NWSocketWrapper(
     }
 
     /**
-     * Ends our direction with the final send (a FIN) after every earlier one; reads go on. Not under TLS: there the
-     * final send does carry close_notify, but Network.framework then delivers nothing more, not even the peer's end
-     * (measured against a Node TLS server), so a TLS connection's direction ends only when it closes.
+     * Ends our direction with the final send (a FIN) after every earlier one; reads go on.
+     *
+     * Not under TLS, where it answers [WriteShutdown.Unsupported]: Network.framework completes the final send
+     * without error but puts nothing on the wire, neither close_notify nor a FIN; the FIN goes only when the socket
+     * closes. Reads go on and deliver whatever the peer sends, but a peer that waits for our end never gets it.
+     * Measured on macOS 27.2.1 (26B131, Xcode 27.2) with a standalone C client and a byte-logging proxy, TLS 1.2 and
+     * 1.3, for the shared final context, a custom `is_final` context, the final context carrying data, and the default
+     * stream context; plain TCP sends its FIN in every case. The header documents a "write close" for all of them.
      */
     internal suspend fun shutdownWrite(): WriteShutdown {
         if (config.handshakeTls != null) return WriteShutdown.Unsupported
