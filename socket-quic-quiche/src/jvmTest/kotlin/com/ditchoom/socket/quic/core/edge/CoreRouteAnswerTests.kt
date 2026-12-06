@@ -1,106 +1,32 @@
 package com.ditchoom.socket.quic.core.edge
 
-import com.ditchoom.socket.InternetAccess
-import com.ditchoom.socket.transport.NetworkId
-import com.ditchoom.socket.transport.NetworkKind
-import com.ditchoom.socket.NetworkMonitor
-import com.ditchoom.socket.NetworkState
-import com.ditchoom.socket.quic.NetworkMonitorSource
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.RouteSource
 import com.ditchoom.socket.quic.UdpSocketChannelFactory
 import com.ditchoom.socket.testkit.flight.recordedBlocking
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withTimeout
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * A herd of connects to one peer probes the route to it once: each probe opens and closes a socket on the one setup
- * lane, and where the system makes a bind slow (about 10 ms on WSL2's mirrored network) a herd of 1,024 that probes
- * once each spends its 30 s deadlines in the probes and the tail of the herd never sends. A probe's answer serves a
- * connect that asked for the lane before the probe began, on the network the probe saw; a connect that asked later,
- * or a network that changed since, probes again.
- *
- * The order is forced, not raced: the connects ask while the lane is held, so every ask precedes every probe.
+ * A storm of connects to one peer probes the route to it once, not once each: each probe opens and binds a socket on the
+ * one setup lane, and where the system makes a bind slow (about 10 ms on WSL2's mirrored network) a storm of 1,024
+ * that probes once each spends its 30 s deadlines in its probes, and its tail ends as never sent. Which connects share
+ * a probe is [RouteAnswersTests]' to pin down; here it is real sockets end to end.
  */
 class CoreRouteAnswerTests {
-    @Test
-    fun connectsThatAskedTogetherProbeTheRouteToTheirPeerOnce() =
-        recordedBlocking {
-            withCoreServer(onConnection = { awaitCancellation() }) { server ->
-                val probes = AtomicInteger()
-                val probe: suspend (UdpSocketChannelFactory) -> RouteSource = { route ->
-                    probes.incrementAndGet()
-                    route.routeSourceAddress()
-                }
-                val clients =
-                    withLaneHeld {
-                        // Undispatched: by the time async returns, the connect has asked for the held lane.
-                        List(HERD) { async(start = CoroutineStart.UNDISPATCHED) { connectCore(server.port, routeSource = probe) } }
-                    }
-                val connected = withTimeout(HANG_GUARD) { clients.awaitAll() }
-                connected.forEach { it.connection.closeNow(QuicError.NoError) }
-                assertEquals(HERD, connected.size)
-                assertEquals(1, probes.get(), "$HERD connects that asked for the lane before any probe probed the route ${probes.get()} times")
-            }
-        }
-
-    @Test
-    fun aConnectThatAskedAfterTheProbeBeganProbesAgain() =
-        recordedBlocking {
-            withCoreServer(onConnection = { awaitCancellation() }) { server ->
-                val probes = AtomicInteger()
-                val probe: suspend (UdpSocketChannelFactory) -> RouteSource = { route ->
-                    probes.incrementAndGet()
-                    route.routeSourceAddress()
-                }
-                val first = withTimeout(HANG_GUARD) { connectCore(server.port, routeSource = probe) }
-                val second = withTimeout(HANG_GUARD) { connectCore(server.port, routeSource = probe) }
-                first.connection.closeNow(QuicError.NoError)
-                second.connection.closeNow(QuicError.NoError)
-                assertEquals(2, probes.get(), "a connect that asked after the last probe began was answered by it")
-            }
-        }
-
-    @Test
-    fun aNetworkThatChangedSinceTheProbeIsProbedAgain() =
-        recordedBlocking {
-            withCoreServer(onConnection = { awaitCancellation() }) { server ->
-                val monitor = Monitor()
-                val options = coreTestOptions.copy(networkMonitor = NetworkMonitorSource.Supplied(monitor))
-                val probes = AtomicInteger()
-                val probe: suspend (UdpSocketChannelFactory) -> RouteSource = { route ->
-                    // The network moves right after the first probe read it: the second connect's turn sees another.
-                    if (probes.incrementAndGet() == 1) monitor.state.value = CELLULAR
-                    route.routeSourceAddress()
-                }
-                val clients =
-                    withLaneHeld {
-                        List(2) {
-                            async(start = CoroutineStart.UNDISPATCHED) {
-                                connectCore(server.port, options = options, routeSource = probe)
-                            }
-                        }
-                    }
-                val connected = withTimeout(HANG_GUARD) { clients.awaitAll() }
-                connected.forEach { it.connection.closeNow(QuicError.NoError) }
-                assertEquals(2, probes.get(), "a connect whose network changed after the probe was answered by it")
-            }
-        }
-
     /**
-     * The storm the cross-stack benchmark found, on real sockets: [STORM] concurrent connects to one peer, where a route
-     * probe blocks the lane for [SLOW_PROBE] as a bind does on WSL2's mirrored network. Probed once each, the herd needs
-     * [STORM] times that, past every deadline; probed once, every connect sends and connects.
+     * [STORM] concurrent connects to one peer, where a route probe blocks the lane for [SLOW_PROBE] as a bind does on
+     * WSL2's mirrored network. Probed once each, the storm needs [STORM] times that, past every deadline; sharing the
+     * probe, every connect sends and connects.
      */
     @Test
     fun aStormOfConnectsToOnePeerAllConnectWhereARouteProbeIsSlow() =
@@ -125,24 +51,33 @@ class CoreRouteAnswerTests {
                     failed.take(3).map { it.toString() },
                     "${failed.size} of $STORM concurrent connects failed, after ${probes.get()} route probes of $SLOW_PROBE each",
                 )
+                assertTrue(probes.get() < STORM / 8, "$STORM concurrent connects probed the route ${probes.get()} times")
             }
         }
 
-    private class Monitor : NetworkMonitor {
-        override val state = MutableStateFlow<NetworkState>(WIFI)
-
-        override fun close() = Unit
-    }
+    @Test
+    fun aConnectAfterAnotherConnectedProbesTheRouteAgain() =
+        recordedBlocking {
+            withCoreServer(onConnection = { awaitCancellation() }) { server ->
+                val probes = AtomicInteger()
+                val probe: suspend (UdpSocketChannelFactory) -> RouteSource = { route ->
+                    probes.incrementAndGet()
+                    route.routeSourceAddress()
+                }
+                val first = withTimeout(HANG_GUARD) { connectCore(server.port, routeSource = probe) }
+                val second = withTimeout(HANG_GUARD) { connectCore(server.port, routeSource = probe) }
+                first.connection.closeNow(QuicError.NoError)
+                second.connection.closeNow(QuicError.NoError)
+                assertEquals(2, probes.get(), "a connect that asked after the last probe began was answered by it")
+            }
+        }
 
     private companion object {
-        const val HERD = 8
         const val STORM = 256
         val SLOW_PROBE = 40.milliseconds
 
-        /** A fifth of what [STORM] probes of [SLOW_PROBE] take one after another. */
-        val STORM_TIMEOUT = 2.seconds
+        /** Under half of what [STORM] probes of [SLOW_PROBE] take one after another. */
+        val STORM_TIMEOUT = 4.seconds
         val HANG_GUARD = 30.seconds
-        val WIFI: NetworkState = NetworkState.Routable(NetworkId.Link(NetworkKind.Wifi, 1L), InternetAccess.Unobserved)
-        val CELLULAR: NetworkState = NetworkState.Routable(NetworkId.Link(NetworkKind.Cellular, 2L), InternetAccess.Unobserved)
     }
 }

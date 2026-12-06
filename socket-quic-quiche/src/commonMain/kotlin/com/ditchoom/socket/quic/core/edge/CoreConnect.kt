@@ -48,6 +48,7 @@ import com.ditchoom.socket.udp.SocketAddressCodec
 import com.ditchoom.socket.udp.UdpSocket
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
+import kotlin.time.TimeSource
 
 /**
  * Connects to [host]:[port] (an address literal) on the run-to-completion core and returns once the handshake
@@ -72,7 +73,7 @@ internal suspend fun coreConnect(
     loops: Loops = Loops.Shared,
     buffers: SocketBuffers = SocketBuffers.Default,
     flight: FlightSize = CLIENT_FLIGHT,
-    routeSource: suspend (UdpSocketChannelFactory) -> RouteSource = { it.routeSourceAddress() },
+    routeSource: suspend (UdpSocketChannelFactory) -> RouteSource = probeTheRoute,
     batching: UdpBatching = options.udpBatching,
     ride: ClientRide = clientRideOfThisPlatform,
     datagramSize: DatagramSize = DatagramSize.Probed,
@@ -94,6 +95,7 @@ internal suspend fun coreConnect(
     // The wait for the lane is the connect's too: a deadline that passes while the lane is busy ends the connect, and the
     // lane releases a setup that finishes after it. The lane never starts the connection, so such a connect sent nothing.
     val radioWait = RadioWait()
+    val asked = TimeSource.Monotonic.markNow()
     val ready =
         when (
             val answer =
@@ -101,6 +103,7 @@ internal suspend fun coreConnect(
                     connectOnLane(
                         capture,
                         radioWait,
+                        asked,
                         host,
                         peerHost,
                         port,
@@ -145,6 +148,7 @@ internal suspend fun coreConnect(
 private suspend fun OnSetupLane.connectOnLane(
     capture: TraceCapture,
     radioWait: RadioWait,
+    asked: TimeSource.Monotonic.ValueTimeMark,
     host: String,
     peerHost: String,
     port: Int,
@@ -190,12 +194,13 @@ private suspend fun OnSetupLane.connectOnLane(
         val seated = ClientSetup.Seated(memory, running.loop)
         setup = seated
         val pin = firstPinOf(options.migration, radios, memory, radioWait)
-        val ask = FirstSocketAsk(host, port, peer, peerKey, route, routeSource, deadline)
+        val monitor = resolveNetworkMonitor(options.networkMonitor)
+        val probe: suspend (UdpSocketChannelFactory) -> RouteSource = { to -> routes.routeFor(peerKey, to, asked, monitor, routeSource) }
+        val ask = FirstSocketAsk(host, port, peer, peerKey, route, probe, deadline)
         val socket = openClientSocket(ride, ask, pin, running, memory, buffers, batching, access, factory)
         val opened = ClientSetup.Opened(seated, socket)
         setup = opened
         val local = socket.local()
-        val monitor = resolveNetworkMonitor(options.networkMonitor)
         val sight = sightOf(pin, monitor, running.loop.clock)
         val openedOn = pin.networkOr(monitor.state.value.networkId)
         val handshake = clientHandshakeRule(options, linkClassOf(openedOn), deadline.remaining())
@@ -298,3 +303,6 @@ private suspend fun OnSetupLane.connectOnLane(
         setup.endFailed()
     }
 }
+
+/** The route probe a connect makes unless a test names another: one instance, so the lane can tell two connects share it. */
+private val probeTheRoute: suspend (UdpSocketChannelFactory) -> RouteSource = { it.routeSourceAddress() }

@@ -99,6 +99,9 @@ internal class OnSetupLane private constructor() : SetupLaneProof() {
     /** The configs kept, least recently used first. */
     private val configs = LinkedHashMap<ConfigKey, SharedConfig>()
 
+    /** The routes probed on the lane, which a herd of connects to one peer shares. */
+    val routes = RouteAnswers()
+
     /** What the lane has loaded of the process's runtime, read and written only on the lane. */
     private var loaded: Loaded = Loaded.NotYet
 
