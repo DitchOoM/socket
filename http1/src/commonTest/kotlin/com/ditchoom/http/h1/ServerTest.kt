@@ -4,7 +4,6 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.HttpVersion
-import com.ditchoom.http.Method
 import com.ditchoom.http.Status
 import com.ditchoom.sansio.End
 import com.ditchoom.sansio.FieldName
@@ -109,11 +108,18 @@ class ServerTest {
     fun connectionCloseOnTheResponseClosesAfterIt() {
         val rig = ServerRig()
         rig.h.feed("GET / HTTP/1.1\r\nHost: h\r\n\r\n")
-        rig.server.respond(rig.requests.exchanges[0], responseHead(Status.Ok, "Connection" to "close", "Content-Length" to "0"), ResponseContent.None)
+        rig.server.respond(
+            rig.requests.exchanges[0],
+            responseHead(Status.Ok, "Connection" to "close", "Content-Length" to "0"),
+            ResponseContent.None,
+        )
         rig.h.flush()
         assertEquals("HTTP/1.1 200 OK\r\nconnection: close\r\ncontent-length: 0\r\n\r\n|Finished|", hexToText(rig.h.writtenHex()))
         rig.h.finish()
-        assertTrue(rig.log.transcript().endsWith(";end(End.ByPeer.Finished(kotlin.Unit, PeerReason.None, trailers=0));"), rig.log.transcript())
+        assertTrue(
+            rig.log.transcript().endsWith(";end(End.ByPeer.Finished(kotlin.Unit, PeerReason.None, trailers=0));"),
+            rig.log.transcript(),
+        )
     }
 
     @Test
@@ -123,7 +129,9 @@ class ServerTest {
         val (a, b, c) = rig.requests.exchanges
         assertFailsWith<ContentFramingMismatch> { rig.server.respond(a, ok, ScriptedContent(listOf("hi"))) }
         rig.server.respond(a, responseHead(Status.Ok, "Content-Length" to "50"), ResponseContent.None)
-        assertFailsWith<ContentFramingMismatch> { rig.server.respond(b, responseHead(Status.NoContent, "Content-Length" to "0"), ResponseContent.None) }
+        assertFailsWith<ContentFramingMismatch> {
+            rig.server.respond(b, responseHead(Status.NoContent, "Content-Length" to "0"), ResponseContent.None)
+        }
         rig.server.respond(b, responseHead(Status.NoContent), ResponseContent.None)
         rig.server.respond(c, responseHead(Status.NotModified, "ETag" to "\"x\""), ResponseContent.None)
         rig.h.flush()
@@ -142,8 +150,18 @@ class ServerTest {
                     "POST /b HTTP/1.1\r\nHost: h\r\nTransfer-Encoding: chunked\r\n\r\n4\r\nWiki\r\n5;x=1\r\npedia\r\n0\r\nX-Sum: 9\r\n\r\n",
             )
         assertTrue(out.contains("message(68656c6c6f);content 0 End.ByPeer.Finished(Complete"), out)
-        assertTrue(out.contains("message(57696b697065646961);content 1 End.ByPeer.Finished(Complete, PeerReason.None, trailers=1) trailers=[x-sum=9]"), out)
-        assertTrue(out.contains("end(End.ByPeer.Finished(kotlin.Unit, PeerReason.None, trailers=0));\nexchanges: exchange 0 End.ByUs.Finished;exchange 1 End.ByUs.Finished;"), out)
+        assertTrue(
+            out.contains(
+                "message(57696b697065646961);content 1 End.ByPeer.Finished(Complete, PeerReason.None, trailers=1) trailers=[x-sum=9]",
+            ),
+            out,
+        )
+        assertTrue(
+            out.contains(
+                "end(End.ByPeer.Finished(kotlin.Unit, PeerReason.None, trailers=0));\nexchanges: exchange 0 End.ByUs.Finished;exchange 1 End.ByUs.Finished;",
+            ),
+            out,
+        )
     }
 
     @Test
@@ -189,7 +207,15 @@ class ServerTest {
         }
         assertEquals(
             Answered.Taken,
-            rig.server.switchTo(rig.requests.exchanges[0], responseHead(Status.SwitchingProtocols, "Upgrade" to "websocket", "Connection" to "upgrade"), above),
+            rig.server.switchTo(
+                rig.requests.exchanges[0],
+                responseHead(
+                    Status.SwitchingProtocols,
+                    "Upgrade" to "websocket",
+                    "Connection" to "upgrade",
+                ),
+                above,
+            ),
         )
         rig.h.flush()
         assertEquals("HTTP/1.1 101 Switching Protocols\r\nupgrade: websocket\r\nconnection: upgrade\r\n\r\n", rig.h.written())
@@ -217,7 +243,13 @@ class ServerTest {
         rig.h.feed("CONNECT example.com:443 HTTP/1.1\r\nHost: example.com:443\r\n\r\n")
         val x = rig.requests.exchanges[0]
         assertFailsWith<UpgradeMismatch> { rig.server.respond(x, responseHead(Status.Ok), ResponseContent.None) }
-        assertFailsWith<ContentFramingMismatch> { rig.server.switchTo(x, responseHead(Status.Ok, "Content-Length" to "0"), RecordingMachine(log)) }
+        assertFailsWith<ContentFramingMismatch> {
+            rig.server.switchTo(
+                x,
+                responseHead(Status.Ok, "Content-Length" to "0"),
+                RecordingMachine(log),
+            )
+        }
         rig.server.switchTo(x, responseHead(Status.Ok), RecordingMachine(log))
         rig.h.flush()
         assertEquals("HTTP/1.1 200 OK\r\n\r\n", rig.h.written())

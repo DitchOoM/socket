@@ -594,6 +594,12 @@ public class H1Server(
         if (flags and F_REQ_DONE != 0) retire(slot, if (flags and F_REQ_FAILED != 0) failure else End.ByUs.Finished)
         if (closesAfter == YES) {
             closesAfter = NO
+            if (reading == YES && readSeq == first - 1 && flags and (F_EXPECT or F_CONTINUE_SENT) != F_EXPECT) {
+                // Its own content is still arriving and will come: read it to its end, then finish, so the content is
+                // whole and no unread byte turns the close into a reset (RFC 9112 §9.6).
+                stopAfterContent = YES
+                return GOING
+            }
             finishConnection(out)
             return STOPPED
         }

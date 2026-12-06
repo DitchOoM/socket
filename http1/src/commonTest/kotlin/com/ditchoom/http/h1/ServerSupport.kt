@@ -53,7 +53,11 @@ class LoggedRequests(
         exchange: H1Exchange,
     ): RequestEvents {
         exchanges.add(exchange)
-        log.event("request ${exchange.sequence} ${request.method} ${request.target} ${request.version} ${render(request.fields)} ${request.framing}")
+        log.event(
+            "request ${exchange.sequence} ${request.method} ${request.target} ${request.version} ${render(
+                request.fields,
+            )} ${request.framing}",
+        )
         answer(server, request, exchange)
         return Events(exchange.sequence)
     }
@@ -140,7 +144,7 @@ fun runServerCase(
     written.append(h.written())
     if (!h.isEnded) h.end(End.ByPeer.Finished(Unit, PeerReason.None, Fields.Empty))
     h.assertNothingKept()
-    return "written: $written\n${rig.log.transcript()}\nexchanges: ${rig.requests.ended}"
+    return "written: $written\nlog: ${rig.log.transcript()}\nexchanges: ${rig.requests.ended}"
 }
 
 /** [requestBytes] fed whole, cut at every offset, and one byte at a time must give one and the same outcome. */
