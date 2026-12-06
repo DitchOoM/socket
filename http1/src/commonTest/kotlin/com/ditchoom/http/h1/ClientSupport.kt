@@ -1,5 +1,8 @@
 package com.ditchoom.http.h1
 
+import com.ditchoom.http.ContentOutlet
+import com.ditchoom.http.RequestContent
+import com.ditchoom.http.ResponseEvents
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.managed
@@ -45,7 +48,7 @@ fun requestHead(
 /** Renders every exchange event into [log]: heads and ends as events, content as one message per exchange. */
 class LoggedResponse(
     private val log: EventLog,
-) : ResponseEvents {
+) : ResponseEvents<ReceivedResponse> {
     var ends = 0
     val endList = ArrayList<End<*>>()
 

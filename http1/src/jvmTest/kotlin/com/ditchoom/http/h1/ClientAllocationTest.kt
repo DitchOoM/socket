@@ -1,5 +1,8 @@
 package com.ditchoom.http.h1
 
+import com.ditchoom.http.ContentOutlet
+import com.ditchoom.http.RequestContent
+import com.ditchoom.http.ResponseEvents
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
 import com.ditchoom.http.FieldList
@@ -76,7 +79,7 @@ class ClientAllocationTest {
         }
 
     private val events =
-        object : ResponseEvents {
+        object : ResponseEvents<ReceivedResponse> {
             override fun head(response: ReceivedResponse) {
                 sink += response.status.code + response.fields.size
             }

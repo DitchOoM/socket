@@ -1,5 +1,6 @@
 package com.ditchoom.http.h1
 
+import com.ditchoom.http.RequestContent
 import com.ditchoom.http.Method
 import com.ditchoom.sansio.End
 import com.ditchoom.sansio.Fields

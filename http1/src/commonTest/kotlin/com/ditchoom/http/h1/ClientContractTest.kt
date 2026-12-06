@@ -1,5 +1,6 @@
 package com.ditchoom.http.h1
 
+import com.ditchoom.http.RequestContent
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.http.HeadLimits
 import com.ditchoom.http.HttpFailure

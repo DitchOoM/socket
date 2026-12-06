@@ -1,5 +1,7 @@
 package com.ditchoom.http.h1
 
+import com.ditchoom.http.RequestContent
+import com.ditchoom.http.ContentLengthMismatch
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
 import com.ditchoom.http.FieldList
