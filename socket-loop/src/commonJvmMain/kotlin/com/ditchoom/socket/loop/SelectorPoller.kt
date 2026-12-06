@@ -1,5 +1,6 @@
 package com.ditchoom.socket.loop
 
+import java.nio.channels.CancelledKeyException
 import java.nio.channels.SelectableChannel
 import java.nio.channels.SelectionKey
 import java.nio.channels.Selector
@@ -130,7 +131,14 @@ class SelectorPoller internal constructor(
     }
 
     private fun found(key: SelectionKey) {
-        val ready = readyOps.of(key)
+        // A caller's thread may close the channel (cancelling its key) after the selector chose the key and before this
+        // reads it: that key is skipped, never thrown out of the pass, which would stop the loop for every channel on it.
+        val ready =
+            try {
+                readyOps.of(key)
+            } catch (_: CancelledKeyException) {
+                return
+            }
         readySeen = readySeen or ready
         current.add((key.attachment() as Token).value, ready)
     }
