@@ -101,6 +101,7 @@ public final class com/ditchoom/http/h1/H1Client : com/ditchoom/sansio/Machine {
 	public fun onBytes-130YBSw (Lcom/ditchoom/sansio/Inlet;IJ)J
 	public fun onEnd-K7UplKY (Lcom/ditchoom/sansio/End;J)V
 	public fun onFlush-Qtm7MI8 (Lcom/ditchoom/sansio/Outlet;J)J
+	public final fun readiness-qCaBI1g ()I
 	public final fun send-emRLoKk (Lcom/ditchoom/http/RequestHead;Lcom/ditchoom/http/h1/RequestContent;Lcom/ditchoom/http/h1/ResponseEvents;)I
 	public fun toString ()Ljava/lang/String;
 	public final fun upgrade-zPo1xTo (Lcom/ditchoom/http/RequestHead;Lcom/ditchoom/http/h1/RequestContent;Lcom/ditchoom/http/h1/ResponseEvents;Lcom/ditchoom/sansio/Machine;)I

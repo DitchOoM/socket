@@ -152,6 +152,8 @@ final class com.ditchoom.sansio.testkit/VirtualTransport : com.ditchoom.sansio/T
         final fun <get-clock>(): com.ditchoom.sansio.testkit/VirtualClock // com.ditchoom.sansio.testkit/VirtualTransport.clock.<get-clock>|<get-clock>(){}[0]
     final val link // com.ditchoom.sansio.testkit/VirtualTransport.link|{}link[0]
         final fun <get-link>(): com.ditchoom.sansio.testkit/MachineHarness // com.ditchoom.sansio.testkit/VirtualTransport.link.<get-link>|<get-link>(){}[0]
+    final val waiting // com.ditchoom.sansio.testkit/VirtualTransport.waiting|{}waiting[0]
+        final fun <get-waiting>(): kotlin/Int // com.ditchoom.sansio.testkit/VirtualTransport.waiting.<get-waiting>|<get-waiting>(){}[0]
 
     final var dials // com.ditchoom.sansio.testkit/VirtualTransport.dials|{}dials[0]
         final fun <get-dials>(): kotlin/Int // com.ditchoom.sansio.testkit/VirtualTransport.dials.<get-dials>|<get-dials>(){}[0]
