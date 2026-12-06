@@ -2,10 +2,14 @@ package com.ditchoom.http.h1
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.http.ContentLength
+import com.ditchoom.http.ContentLengthMismatch
+import com.ditchoom.http.ContentOutlet
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.FieldNames
 import com.ditchoom.http.Method
+import com.ditchoom.http.RequestContent
 import com.ditchoom.http.RequestHead
+import com.ditchoom.http.ResponseEvents
 import com.ditchoom.http.Scan
 import com.ditchoom.http.Syntax
 import com.ditchoom.http.count
@@ -78,7 +82,7 @@ public class H1Client(
     private var request: RequestHead = NoRequest.head
     private var method: Method = Method.Get
     private var content: RequestContent = RequestContent.None
-    private var events: ResponseEvents = NoEvents
+    private var events: ResponseEvents<ReceivedResponse> = NoEvents
     private var above: Machine = NoMachine
     private var switching = SWITCH_NONE
 
@@ -125,7 +129,7 @@ public class H1Client(
     public fun send(
         request: RequestHead,
         content: RequestContent,
-        events: ResponseEvents,
+        events: ResponseEvents<ReceivedResponse>,
     ): Begun = begin(request, content, events, NoMachine, SWITCH_NONE)
 
     /**
@@ -139,7 +143,7 @@ public class H1Client(
     public fun upgrade(
         request: RequestHead,
         content: RequestContent,
-        events: ResponseEvents,
+        events: ResponseEvents<ReceivedResponse>,
         then: Machine,
     ): Begun = begin(request, content, events, then, SWITCH_ASKED)
 
@@ -410,7 +414,7 @@ public class H1Client(
     private fun begin(
         head: RequestHead,
         body: RequestContent,
-        to: ResponseEvents,
+        to: ResponseEvents<ReceivedResponse>,
         then: Machine,
         asked: Int,
     ): Begun {
@@ -606,7 +610,7 @@ internal fun tokenIs(
     return true
 }
 
-private object NoEvents : ResponseEvents {
+private object NoEvents : ResponseEvents<ReceivedResponse> {
     override fun head(response: ReceivedResponse) = Unit
 
     override fun piece(content: Kept) = content.release()

@@ -2,11 +2,14 @@ package com.ditchoom.http.h1
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
+import com.ditchoom.http.ContentOutlet
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Method
+import com.ditchoom.http.RequestContent
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.RequestTarget
+import com.ditchoom.http.ResponseEvents
 import com.ditchoom.sansio.End
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
@@ -76,7 +79,7 @@ class ClientAllocationTest {
         }
 
     private val events =
-        object : ResponseEvents {
+        object : ResponseEvents<ReceivedResponse> {
             override fun head(response: ReceivedResponse) {
                 sink += response.status.code + response.fields.size
             }

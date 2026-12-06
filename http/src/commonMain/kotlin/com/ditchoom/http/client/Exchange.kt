@@ -3,22 +3,22 @@ package com.ditchoom.http.client
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.http.ConnectionUse
+import com.ditchoom.http.ContentOutlet
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.FieldNames
 import com.ditchoom.http.HttpFailure
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Phase
+import com.ditchoom.http.RequestContent
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.RequestTarget
+import com.ditchoom.http.ResponseEvents
 import com.ditchoom.http.Status
 import com.ditchoom.http.StatusClass
 import com.ditchoom.http.h1.Begun
-import com.ditchoom.http.h1.ContentOutlet
 import com.ditchoom.http.h1.H1Code
 import com.ditchoom.http.h1.ReceivedResponse
-import com.ditchoom.http.h1.RequestContent
-import com.ditchoom.http.h1.ResponseEvents
 import com.ditchoom.http.valueBytes
 import com.ditchoom.sansio.End
 import com.ditchoom.sansio.FailureKind
@@ -118,7 +118,7 @@ public class Exchange internal constructor(
 
     /** The exchange's side of the connection machine: its response, and its request content. */
     private val wire =
-        object : ResponseEvents, RequestContent {
+        object : ResponseEvents<ReceivedResponse>, RequestContent {
             override fun head(response: ReceivedResponse) = onHead(response)
 
             override fun piece(content: Kept) = onPiece(content)

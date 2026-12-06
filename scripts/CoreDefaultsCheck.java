@@ -1718,10 +1718,10 @@ public class CoreDefaultsCheck {
      * The sans-io contract modules and the pure HTTP modules on it: scanned by [checkSansIo], not by rule K (their R2
      * forbids public data classes). The HTTP modules may declare enums for spec-closed sets (StatusClass, TargetForm).
      */
-    static final Set<String> SANS_IO_MODULES = Set.of("sans-io", "sans-io-testkit", "sans-io-call", "http-core", "http1", "http", "http-json");
+    static final Set<String> SANS_IO_MODULES = Set.of("sans-io", "sans-io-testkit", "sans-io-call", "http-core", "http1", "http", "http-json", "http2");
     /** The sans-io modules built on kotlinx-coroutines by design (versioned with sans-io; the pure core stays free of it). */
     static final Set<String> COROUTINE_MODULES = Set.of("sans-io-call", "http", "http-json");
-    static final Set<String> SPEC_CLOSED_ENUM_MODULES = Set.of("http-core", "http1");
+    static final Set<String> SPEC_CLOSED_ENUM_MODULES = Set.of("http-core", "http1", "http2");
 
     static final Pattern DATA_DECL = Pattern.compile("\\bdata\\s+(class|object)\\b");
     static final Pattern ENUM_DECL = Pattern.compile("\\benum\\s+class\\b");

@@ -85,4 +85,7 @@ public enum class SyntaxKind {
 
     /** A content coding: a token (RFC 9110 §8.4.1). */
     ContentCoding,
+
+    /** A URI scheme: a letter, then letters, digits, `+`, `-` or `.` (RFC 3986 §3.1). */
+    Scheme,
 }

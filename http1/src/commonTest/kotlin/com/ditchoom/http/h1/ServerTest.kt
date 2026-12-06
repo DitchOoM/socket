@@ -2,6 +2,7 @@ package com.ditchoom.http.h1
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
+import com.ditchoom.http.ContentLengthMismatch
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Status

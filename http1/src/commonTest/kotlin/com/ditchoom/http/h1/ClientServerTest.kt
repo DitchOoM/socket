@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.Method
+import com.ditchoom.http.RequestContent
 import com.ditchoom.http.Status
 import com.ditchoom.sansio.End
 import com.ditchoom.sansio.FieldName

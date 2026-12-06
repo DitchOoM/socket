@@ -2,36 +2,10 @@ package com.ditchoom.http.h1
 
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.HeadLimits
-import com.ditchoom.sansio.ChainedBytes
-import com.ditchoom.sansio.End
-import com.ditchoom.sansio.Fields
-import com.ditchoom.sansio.Kept
-import com.ditchoom.sansio.Put
+import com.ditchoom.http.RequestContent
 import kotlin.jvm.JvmInline
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
-
-/**
- * What an HTTP/1.1 client connection hands up for the exchange in flight, on the lane. Implemented by the call layer.
- * Calls arrive in order: [head] for each interim (1xx) response and then the final one, [piece] for each run of the
- * final response's content, [ended] once, last.
- */
-@ExperimentalHttpApi
-public interface ResponseEvents {
-    /** A response head, interim or final; valid only inside this call (`toHead` copies it). */
-    public fun head(response: ReceivedResponse)
-
-    /** Content of the final response, kept without a copy. Release it once done; held pieces count against the link's bound. */
-    public fun piece(content: Kept)
-
-    /**
-     * The exchange is over. `End.ByPeer.Finished` with an [H1Code] when the response was read whole, its trailers valid
-     * only inside this call; `End.Failed.Protocol.Truncated` when the connection finished inside it (`receivedBytes == 0`
-     * with nothing read: the server never answered); `End.Failed.Protocol.Violation` with an [H1Violation] code;
-     * otherwise the link's own end.
-     */
-    public fun ended(end: End<*>)
-}
 
 /**
  * Why an HTTP/1.1 exchange finished in order: the code of its `End.ByPeer.Finished`. HTTP/1.1 sends no such code, so
@@ -50,41 +24,6 @@ public enum class H1Code {
 
     /** The server switched protocols (101 to an Upgrade, 2xx to CONNECT): later bytes are the next protocol's. */
     Switched,
-}
-
-/**
- * The request content, pulled when the connection can write it. Implemented by the call layer, whose operations record
- * the sealed pieces a caller encoded; the machine asks for them only on its lane, in its own `onFlush`.
- */
-@ExperimentalHttpApi
-public fun interface RequestContent {
-    /** Offer what is ready to [out]: pieces in order, then `finish` once. Offer nothing when nothing is ready. */
-    public fun writeTo(out: ContentOutlet)
-
-    public companion object {
-        /** No content: the request's own fields say so (no Transfer-Encoding, no Content-Length above zero). */
-        public val None: RequestContent = RequestContent { }
-    }
-}
-
-/** Where [RequestContent.writeTo] offers the content. The connection frames it (Content-Length or chunked). */
-@ExperimentalHttpApi
-public interface ContentOutlet {
-    /**
-     * Takes the sealed bytes [piece], position to limit. [Put.Taken] passes them to the connection; [Put.Full] changes
-     * nothing: offer the same piece again on the next call.
-     *
-     * @throws ContentLengthMismatch when the pieces pass the request's Content-Length.
-     */
-    public fun piece(piece: ChainedBytes): Put
-
-    /**
-     * Ends the content, with [trailers] after it ([Fields.Empty] for none). [Put.Full]: call again on the next call.
-     *
-     * @throws ContentLengthMismatch when fewer bytes than the request's Content-Length were offered.
-     * @throws TrailersNeedChunked when [trailers] are given for content framed by Content-Length.
-     */
-    public fun finish(trailers: Fields): Put
 }
 
 /** Whether an HTTP/1.1 client connection started an exchange. An open set. */
@@ -147,15 +86,6 @@ public class WaitOutOfRange(
     public val wait: Duration,
 ) : IllegalArgumentException() {
     override fun toString(): String = "WaitOutOfRange($wait)"
-}
-
-/** The content offered passes, or falls short of, the request's Content-Length: [declared] bytes, [offered] offered. */
-@ExperimentalHttpApi
-public class ContentLengthMismatch(
-    public val declared: Long,
-    public val offered: Long,
-) : IllegalStateException() {
-    override fun toString(): String = "ContentLengthMismatch(declared=$declared, offered=$offered)"
 }
 
 /** Trailers for content framed by Content-Length: only the chunked coding carries them (RFC 9112 §7.1.2). */
