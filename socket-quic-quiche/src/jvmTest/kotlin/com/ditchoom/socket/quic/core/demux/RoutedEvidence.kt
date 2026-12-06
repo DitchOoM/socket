@@ -4,9 +4,19 @@ import com.ditchoom.socket.quic.core.conn.ArmedDeadline
 import com.ditchoom.socket.quic.core.conn.LingerView
 import com.ditchoom.socket.quic.core.life.Life
 import com.ditchoom.socket.quic.core.life.Wire
+import kotlinx.coroutines.delay
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 /** Each connection [demux] still routes: its life, its linger's wire and end against now, and the deadline it holds. */
 internal fun routedEvidence(demux: Demux): String = demux.routedViews().joinToString("; ", "[", "]") { describe(it) }
+
+/** Waits until [demux] routes no connection, 15 s at most; the caller asserts. */
+internal suspend fun awaitRoutesLeft(demux: Demux) {
+    val started = TimeSource.Monotonic.markNow()
+    while (demux.connections > 0 && started.elapsedNow() < 15.seconds) delay(100.milliseconds)
+}
 
 internal fun describe(view: LingerView): String {
     val life =
