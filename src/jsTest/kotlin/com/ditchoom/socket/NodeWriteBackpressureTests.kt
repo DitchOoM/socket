@@ -12,16 +12,9 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * The Node-specific write-timeout contract check (RFC_WRITE_TIMEOUT_CONTRACT.md), standing in for the
- * common [com.ditchoom.socket.harness.WriteTimeoutContractTests], which skip Node
- * ([nonDrainingPeerIsReliable] = false): our own `ServerSocket` attaches a `'data'` listener on accept,
- * putting the accepted Node socket into flowing mode, so it always drains — the client never
- * back-pressures.
- *
- * A **raw** `net` server whose accepted sockets get *no* `'data'` listener stays in Node's default
- * paused mode (a socket reads nothing until a `'data'` listener is added or `resume()` is called), so
- * the OS receive buffer fills and the client's writes genuinely back-pressure. That lets us prove the
- * two Node behaviors that matter:
+ * Node's write-timeout contract (RFC_WRITE_TIMEOUT_CONTRACT.md) against a **raw** `net` server whose accepted sockets
+ * get no `'data'` listener and so never read; the common [com.ditchoom.socket.harness.WriteTimeoutContractTests] run the
+ * same contract against our own `ServerSocket`, whose connections pause until a read wants more. Proves:
  *  - the `UntilClosed`/infinite default **suspends** on back-pressure (RFC §1);
  *  - an opt-in `Bounded(d)` write **throws [SocketTimeoutException] and auto-closes** (RFC §2–§4).
  */

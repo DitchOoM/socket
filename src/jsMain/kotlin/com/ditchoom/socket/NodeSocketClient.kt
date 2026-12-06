@@ -93,6 +93,21 @@ open class NodeSocket(
     internal var isClosed = true
     internal var netSocket: Socket? = null
     internal val incomingMessageChannel = Channel<SocketDataRead<ReadBuffer>>(Channel.UNLIMITED)
+
+    /**
+     * One data event's bytes, queued for the next read; the socket then pauses until a read wants more. Without the
+     * pause Node reads on as fast as the peer sends and the queue grows without bound while nobody reads, and the
+     * peer never sees TCP back-pressure: a caller that stops reading must stop the bytes, not only stop looking.
+     */
+    internal fun received(
+        socket: Socket,
+        buffer: ReadBuffer,
+        length: Int,
+    ) {
+        incomingMessageChannel.trySend(SocketDataRead(buffer, length))
+        socket.pause()
+    }
+
     internal var hadTransmissionError = false
 
     override val readPolicy: ReadPolicy get() = config.readPolicy
@@ -115,7 +130,8 @@ open class NodeSocket(
         // "data" events that fired before a "close" event set isClosed=true.
         // Draining the channel first prevents a race where fast-closing servers
         // (like Autobahn) send a response and close before read() is called.
-        socket.resume()
+        // Each data event pauses the socket (see [received]): reading takes what is buffered, else lets one more in.
+        if (incomingMessageChannel.isEmpty) socket.resume()
         // This read's own deadline surfaces as the uniform timeout type (RFC_READ_TIMEOUT_CONTRACT §4.1,
         // Axis 3); a caller's enclosing timeout stays the caller's cancellation. Node reads are
         // non-destructive, so the connection stays usable either way.
@@ -268,7 +284,7 @@ class NodeClientSocket(
             val buffer = JsBuffer(result)
             buffer.position(result.length)
             buffer.resetForRead()
-            incomingMessageChannel.trySend(SocketDataRead(buffer, result.length))
+            received(netSocket, buffer, result.length)
         }
         netSocket.on("error") { e ->
             hadTransmissionError = true
