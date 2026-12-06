@@ -97,7 +97,10 @@ public value class Want private constructor(
         private const val TAG_STOP: Long = 2
         private const val PAYLOAD: Long = (1L shl TAG_SHIFT) - 1
 
-        /** Offer me whatever arrives next, with what I left unread in front of it. */
+        /**
+         * Offer me whatever arrives next, with what I left unread in front of it; or what I left unread at once, after a
+         * flush that answers [Next.Reoffer].
+         */
         public val More: Want = Want(0)
 
         /** Offer me nothing until my next [Machine.onFlush] has run. Only for waits that library code ends. */
@@ -128,6 +131,24 @@ public value class Next private constructor(
     public inline fun <R> fold(
         idle: () -> R,
         wakeAt: (time: Nanos) -> R,
+        reoffer: () -> R,
+        abort: (code: ResetCode) -> R,
+    ): R =
+        when (kind()) {
+            CASE_IDLE -> idle()
+            CASE_WAKE -> wakeAt(time())
+            CASE_REOFFER -> reoffer()
+            else -> abort(code())
+        }
+
+    /** As the four-way fold, with [Reoffer] read as [Idle]: what a host built before [Reoffer] existed does. */
+    @Deprecated(
+        "Reads Next.Reoffer as Next.Idle, which leaves the machine's unread bytes waiting: fold with a reoffer branch.",
+        level = DeprecationLevel.WARNING,
+    )
+    public inline fun <R> fold(
+        idle: () -> R,
+        wakeAt: (time: Nanos) -> R,
         abort: (code: ResetCode) -> R,
     ): R =
         when (case()) {
@@ -136,12 +157,25 @@ public value class Next private constructor(
             else -> abort(code())
         }
 
-    /** Which answer this is: one of the `CASE_` constants, frozen ABI. */
+    /**
+     * Which answer this is, for the three-way fold inlined into hosts built before [Reoffer]: [Reoffer] is
+     * [CASE_IDLE] there, so such a host waits for bytes as it always did instead of aborting. Frozen ABI.
+     */
     @PublishedApi
     internal fun case(): Int =
         when (raw ushr TAG_SHIFT) {
+            TAG_IDLE, TAG_REOFFER -> CASE_IDLE
+            TAG_WAKE -> CASE_WAKE
+            else -> CASE_ABORT
+        }
+
+    /** Which answer this is: one of the `CASE_` constants, frozen ABI. */
+    @PublishedApi
+    internal fun kind(): Int =
+        when (raw ushr TAG_SHIFT) {
             TAG_IDLE -> CASE_IDLE
             TAG_WAKE -> CASE_WAKE
+            TAG_REOFFER -> CASE_REOFFER
             else -> CASE_ABORT
         }
 
@@ -151,7 +185,7 @@ public value class Next private constructor(
     @PublishedApi
     internal fun code(): ResetCode = ResetCode(raw and PAYLOAD)
 
-    override fun toString(): String = fold({ "Next.Idle" }, { "Next.wakeAt(${it.raw})" }, { "Next.abort(${it.raw})" })
+    override fun toString(): String = fold({ "Next.Idle" }, { "Next.wakeAt(${it.raw})" }, { "Next.Reoffer" }, { "Next.abort(${it.raw})" })
 
     public companion object {
         @PublishedApi internal const val CASE_IDLE: Int = 0
@@ -160,10 +194,13 @@ public value class Next private constructor(
 
         @PublishedApi internal const val CASE_ABORT: Int = 2
 
+        @PublishedApi internal const val CASE_REOFFER: Int = 3
+
         private const val TAG_SHIFT: Int = 62
         private const val TAG_IDLE: Long = 0
         private const val TAG_WAKE: Long = 1
         private const val TAG_ABORT: Long = 2
+        private const val TAG_REOFFER: Long = 3
         private const val PAYLOAD: Long = (1L shl TAG_SHIFT) - 1
 
         /** Call me when bytes, room, an op or a settle arrives. */
@@ -181,6 +218,17 @@ public value class Next private constructor(
 
         /** Tear this stream down now with [code]. */
         public fun abort(code: ResetCode): Next = Next(TAG_ABORT shl TAG_SHIFT or code.raw)
+
+        /**
+         * Offer me again, now, what I left unread, as though it had just arrived (honouring my last [Want]); then call
+         * this again. For a wait on user code that ended in this flush (an answer to an Upgrade, a decision on a request):
+         * such a wait answers [Want.More], so without this its unread bytes would wait for new ones that may never come.
+         *
+         * The flush that follows always runs, offered bytes or not, and sets the wake time. Answering [Reoffer] to it
+         * when the re-offer read no byte and was handed no mark is a spin: the test kit fails it, a pump stops
+         * re-offering until the next event.
+         */
+        public val Reoffer: Next = Next(TAG_REOFFER shl TAG_SHIFT)
     }
 }
 

@@ -67,7 +67,7 @@ internal class WroteAfterFinished : IllegalStateException()
  * runs a turn for each batch of events and does the I/O the lane asks for.
  *
  * Inbound: bytes are read into pooled receive chunks. What the machine leaves unread stays where it is and is offered
- * again with the next bytes; when a chunk has no room left, the unread bytes move to the front of a fresh one (one
+ * again with the next bytes (or at once, after a flush that answers `Next.Reoffer`); when a chunk has no room left, the unread bytes move to the front of a fresh one (one
  * copy, and only of a partial unit). A unit the machine wants whole that is larger than a chunk gets a one-off chunk of
  * its size, up to [PumpBounds.maxMessageBytes]. No read is asked for while the machine holds its input, after it
  * stopped, or while every chunk is held: the peer is then held back by the link's own flow control.
@@ -117,6 +117,12 @@ internal class PumpLane(
     private var want: Want = Want.More
     private var holding = Holding.Offering
     private var input = Input.Open
+
+    // Bytes read or kept plus marks handed over, ever: what a re-offer must move to be progress.
+    private var progress = 0L
+
+    // [progress] when the last flush answered `Next.Reoffer`, until the flush after it; else [NO_REOFFER].
+    private var reofferedAt = NO_REOFFER
     private var reading = Io.Idle
 
     /** Where the read now granted writes. Valid while a read is granted. */
@@ -295,9 +301,11 @@ internal class PumpLane(
             offer(now)
             if (phase != LanePhase.Open) return
             flushOnce(now)
-            if (holding != Holding.Released) return
-            holding = Holding.Offering
-            if (!(tail > head || input == Input.PeerFinished)) return
+            val released = holding == Holding.Released
+            if (released) holding = Holding.Offering
+            // A re-offer always gets its offer and the flush after it; the progress rule bounds a chain of them.
+            if (reofferedAt != NO_REOFFER) continue
+            if (!released || !(tail > head || input == Input.PeerFinished)) return
             // A machine that holds and releases forever with bytes unread: wait for the next event instead of spinning.
             if (++rounds > MAX_ROUNDS) return
         }
@@ -309,7 +317,7 @@ internal class PumpLane(
             val markPending = input == Input.PeerFinished
             if (unread == 0 && !markPending) return
             if (input == Input.Stopped || input == Input.StoppedPeerDone) return
-            val wanted = want.fold({ fresh > 0 }, { unread >= it }, { true }, { false })
+            val wanted = want.fold({ fresh > 0 || reofferedAt != NO_REOFFER }, { unread >= it }, { true }, { false })
             if (!wanted && !markPending) return
             if (rx == null) {
                 // Nothing was ever read: the peer finished at once. Offer the mark on an empty view.
@@ -324,6 +332,7 @@ internal class PumpLane(
             if (at < head || at > tail) throw ReadPastOffered(at, head, tail)
             val consumed = at - head
             head = at
+            if (consumed > 0 || markPending) progress++
             if (markPending) input = Input.FinishOffered
             want = answer
             answer.fold({ }, { }, { holding = Holding.Held }, { code -> stopReading(code) })
@@ -342,12 +351,19 @@ internal class PumpLane(
 
     private fun flushOnce(now: Nanos) {
         val start = fill.buffer.position()
+        val follows = reofferedAt
+        reofferedAt = NO_REOFFER
         val next = machine.onFlush(outlet, now)
         if (fill.buffer.position() < start) throw WrotePastRoom(fill.buffer.position(), start)
         if (holding == Holding.Held) holding = Holding.Released
         next.fold(
             { wakeAt = NEVER },
             { wakeAt = it.raw },
+            {
+                wakeAt = NEVER
+                // Asked again after a re-offer that moved nothing: a spin; wait for the next event instead.
+                if (follows != progress) reofferedAt = progress
+            },
             { code ->
                 abortCode = code
                 endWith(End.ByUs.Reset(code), now, LanePhase.Aborted)
@@ -570,6 +586,8 @@ internal class PumpLane(
 internal enum class LanePhase { Open, Ended, Aborted }
 
 private const val MAX_ROUNDS = 10_000
+
+private const val NO_REOFFER = -1L
 
 /** A view over all of [buffer], sharing its memory. */
 internal fun wholeView(buffer: PlatformBuffer): PlatformBuffer {

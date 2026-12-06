@@ -23,6 +23,7 @@ public final class com/ditchoom/sansio/testkit/ContractRule$Companion {
 	public final fun getReleasedTwice-Ef7lv5M ()I
 	public final fun getSpin-Ef7lv5M ()I
 	public final fun getSplitChangedResult-Ef7lv5M ()I
+	public final fun getStalled-Ef7lv5M ()I
 	public final fun getUntypedEnd-Ef7lv5M ()I
 	public final fun getWroteAfterFinished-Ef7lv5M ()I
 	public final fun getWrotePastRoom-Ef7lv5M ()I
@@ -43,6 +44,7 @@ public abstract class com/ditchoom/sansio/testkit/ContractSuite {
 	public final fun inboundIsReadForwardByteByByte ()V
 	public abstract fun machine (Lcom/ditchoom/sansio/testkit/EventLog;)Lcom/ditchoom/sansio/Machine;
 	public final fun noRoomWritesNothingAndLosesNothing ()V
+	public final fun nothingReadableWaitsForNewBytes ()V
 	public final fun outputIsTheSameWhateverTheRoom ()V
 	public final fun theLinkLostAtEveryOffsetEndsOnceAsLost ()V
 	public final fun theOpeningSurvivesNoRoom ()V

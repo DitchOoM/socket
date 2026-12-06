@@ -16,6 +16,8 @@ import kotlin.test.Test
  * - Inbound is read-forward: the [transcript] fed whole, split at every byte offset, and one byte at a time gives the
  *   same events and the same output ([ContractRule.SplitChangedResult]). The harness meanwhile checks that unread bytes
  *   are offered again, that `Want.atLeast` is honoured and never spins, and that nothing is read past what was offered.
+ * - Nothing readable waits for new bytes: after every piece of the transcript, at every split, offering what is unread
+ *   again reads none of it ([ContractRule.Stalled]); a wait that ends with bytes unread answers `Next.Reoffer`.
  * - Output has one path: with no room nothing is written and nothing is lost; room granted a byte more at a time gives
  *   the same output as ample room ([ContractRule.ZeroRoomChangedResult]).
  * - The stream finishing at every offset gives a typed end: `End.ByPeer.Finished` at a frame boundary,
@@ -73,6 +75,29 @@ public abstract class ContractSuite {
     public fun inboundIsReadForwardByteByByte() {
         val size = transcript.remaining()
         same(ContractRule.SplitChangedResult, "fed one byte at a time", run(intArrayOf(size)), run(IntArray(size) { it + 1 }))
+    }
+
+    @Test
+    @JupiterTest
+    public fun nothingReadableWaitsForNewBytes() {
+        val size = transcript.remaining()
+        for (k in 1..size) {
+            val log = EventLog()
+            val h = harness(machine(log))
+            h.room(Int.MAX_VALUE)
+            for ((from, to) in arrayOf(0 to k, k to size)) {
+                feedRange(h, from, to)
+                if (h.readsWhenOfferedAgain()) {
+                    violation(
+                        ContractRule.Stalled,
+                        "split at offset $k of $size: after bytes [$from, $to) the machine read unread bytes when they " +
+                            "were offered again, so it waited on bytes it had (answer Next.Reoffer once it can read them)",
+                    )
+                }
+            }
+            if (!h.isEnded) h.lose()
+            h.assertNothingKept()
+        }
     }
 
     @Test
