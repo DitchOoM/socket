@@ -12,6 +12,8 @@ import com.ditchoom.socket.JvmTlsHandler
 import com.ditchoom.socket.ReadBufferSource
 import com.ditchoom.socket.SocketClosedException
 import com.ditchoom.socket.TlsConfig
+import com.ditchoom.socket.TlsHandshake
+import com.ditchoom.socket.TlsHandshakeSource
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.nio.util.aClose
 import com.ditchoom.socket.nio.util.localAddressOrNull
@@ -24,7 +26,8 @@ import kotlin.time.Duration
 abstract class ByteBufferClientSocket<T : NetworkChannel>(
     /** The injected-once configuration tree, supplied at `allocate(config)` / accept time. */
     protected val config: TransportConfig = TransportConfig(),
-) : ClientSocket {
+) : ClientSocket,
+    TlsHandshakeSource {
     protected lateinit var socket: T
     internal var tlsHandler: JvmTlsHandler? = null
 
@@ -103,6 +106,8 @@ abstract class ByteBufferClientSocket<T : NetworkChannel>(
         }
         return BytesWritten(total)
     }
+
+    override fun tlsHandshake(): TlsHandshake = checkNotNull(tlsHandler) { "No TLS handshake on $this" }.settled
 
     protected suspend fun initTls(
         hostname: String?,

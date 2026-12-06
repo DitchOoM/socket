@@ -48,7 +48,7 @@ class LinuxClientSocket(
     private val closeRequested = CompletableDeferred<Unit>()
     private var sslCtx: CPointer<SSL_CTX>? = null
     private var ssl: CPointer<SSL>? = null
-    private var currentTlsConfig: TlsConfig = TlsConfig.DEFAULT
+    private var currentTlsConfig: TlsConfig = TlsConfig.Default
 
     /**
      * Cached socket receive buffer size from SO_RCVBUF.
@@ -74,7 +74,7 @@ class LinuxClientSocket(
         val timeout = config.connectTimeout
         val host = hostname ?: "localhost"
         val tlsConfig = config.tls
-        this.currentTlsConfig = tlsConfig ?: TlsConfig.DEFAULT
+        this.currentTlsConfig = tlsConfig ?: TlsConfig.Default
 
         try {
             descriptor.adopt(connectUnlessClosed(host, port, timeout))

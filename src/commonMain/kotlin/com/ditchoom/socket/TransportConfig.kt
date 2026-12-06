@@ -71,10 +71,10 @@ data class TransportConfig(
         val LOW_LATENCY = TransportConfig(io = IoTuning(tcpNoDelay = true))
 
         /** TLS with low latency and default certificate validation. */
-        fun tlsDefault() = TransportConfig(tls = TlsConfig.DEFAULT, io = IoTuning(tcpNoDelay = true))
+        fun tlsDefault() = TransportConfig(tls = TlsConfig.Default, io = IoTuning(tcpNoDelay = true))
 
         /** TLS with all validation disabled. For development only. */
-        fun tlsInsecure() = TransportConfig(tls = TlsConfig.INSECURE, io = IoTuning(tcpNoDelay = true))
+        fun tlsInsecure() = TransportConfig(tls = TlsConfig.Insecure, io = IoTuning(tcpNoDelay = true))
     }
 }
 

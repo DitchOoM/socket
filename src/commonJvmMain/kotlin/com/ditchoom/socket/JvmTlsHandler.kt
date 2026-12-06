@@ -44,6 +44,10 @@ internal class JvmTlsHandler(
     private var overflowEncryptedReadBuffer: BaseJvmBuffer? = null
     val closeTimeout = 1.seconds
 
+    /** What [handshake] settled; read only after it returned. */
+    lateinit var settled: TlsHandshake
+        private set
+
     suspend fun handshake(timeout: Duration) {
         // On Dispatchers.IO, never the caller's thread (which may be a UI thread): the first
         // SSLContext.init in a process reads the platform trust store from disk (default trust
@@ -56,11 +60,44 @@ internal class JvmTlsHandler(
         try {
             doHandshake(timeout)
         } catch (e: javax.net.ssl.SSLHandshakeException) {
-            throw SSLHandshakeFailedException(e.message ?: "TLS handshake failed", e)
+            throw alpnRefusal(e) ?: SSLHandshakeFailedException(e.message ?: "TLS handshake failed", e)
         } catch (e: javax.net.ssl.SSLException) {
-            throw SSLProtocolException(e.message ?: "TLS error during handshake", e)
+            throw alpnRefusal(e) ?: SSLProtocolException(e.message ?: "TLS error during handshake", e)
+        } catch (e: SSLHandshakeFailedException) {
+            throw alpnRefusal(e) ?: e
         }
+        settled = TlsHandshake(negotiation(), jsseVersion(engine.session.protocol))
     }
+
+    /**
+     * [failure] as the server's `no_application_protocol` alert (RFC 7301 §3.2), or null when it is another
+     * failure. JSSE and Conscrypt type no alert, so the alert's name in their message is what tells it apart.
+     */
+    private fun alpnRefusal(failure: Throwable): NoApplicationProtocolException? {
+        var cause: Throwable? = failure
+        while (cause != null) {
+            if (cause.message?.contains("no_application_protocol", ignoreCase = true) == true) {
+                return NoApplicationProtocolException(config.applicationProtocols, failure)
+            }
+            cause = cause.cause
+        }
+        return null
+    }
+
+    private fun negotiation(): ProtocolNegotiation =
+        when {
+            config.applicationProtocols.isEmpty() -> ProtocolNegotiation.NotOffered
+            !jsseHasAlpn -> ProtocolNegotiation.UnsupportedByPlatform
+            else -> {
+                // Empty when the server picked none (null only before the handshake).
+                val picked = engine.applicationProtocol
+                if (picked.isNullOrEmpty()) {
+                    ProtocolNegotiation.NotNegotiated
+                } else {
+                    config.agreedOn(picked, ::jsseName)
+                }
+            }
+        }
 
     /** A client-mode [SSLEngine] for [hostname], with SNI and hostname verification set from [config]. */
     private fun newClientEngine(): SSLEngine {
@@ -89,13 +126,19 @@ internal class JvmTlsHandler(
         // SNI-strict hosts (example.com, cloudflare.com) to fail. RFC 6066
         // §3 forbids SNI values that look like IP literals, so guard on that
         // when populating serverNames.
-        if (hostname != null) {
+        val offer = config.applicationProtocols
+        if (hostname != null || (offer.isNotEmpty() && jsseHasAlpn)) {
             val sslParams = engine.sslParameters
-            if (config.verifyHostname) {
-                sslParams.endpointIdentificationAlgorithm = "HTTPS"
+            if (hostname != null) {
+                if (config.verifyHostname) {
+                    sslParams.endpointIdentificationAlgorithm = "HTTPS"
+                }
+                if (!hostname.isIpLiteral()) {
+                    sslParams.serverNames = listOf(SNIHostName(hostname))
+                }
             }
-            if (!hostname.isIpLiteral()) {
-                sslParams.serverNames = listOf(SNIHostName(hostname))
+            if (offer.isNotEmpty() && jsseHasAlpn) {
+                sslParams.applicationProtocols = Array(offer.size) { jsseName(offer[it]) }
             }
             engine.sslParameters = sslParams
         }
@@ -358,3 +401,32 @@ internal fun ByteBuffer.compactCompat() {
     }
     limit(capacity())
 }
+
+/** Whether this platform's `SSLEngine` has ALPN: every JDK 9+, and Android from API 29. */
+private val jsseHasAlpn: Boolean =
+    try {
+        SSLEngine::class.java.getMethod("getApplicationProtocol")
+        true
+    } catch (e: NoSuchMethodException) {
+        false
+    }
+
+/**
+ * Whether JSSE turns ALPN names into octets with UTF-8. It uses `jdk.tls.alpnCharset`, ISO-8859-1 unless set
+ * (JDK-8254631); Conscrypt takes each char as one octet, the same as ISO-8859-1.
+ */
+private val jsseAlpnIsUtf8: Boolean =
+    System.getProperty("jdk.tls.alpnCharset")?.let { it.equals("UTF-8", ignoreCase = true) || it.equals("UTF8", ignoreCase = true) } == true
+
+/** The string JSSE puts on the wire as [protocol]'s UTF-8 octets. */
+internal fun jsseName(protocol: ApplicationProtocol): String = if (jsseAlpnIsUtf8) protocol.name else protocol.octetString()
+
+/** The version JSSE names [protocol] ("TLSv1.3", …). */
+private fun jsseVersion(protocol: String): TlsVersion =
+    when (protocol) {
+        "TLSv1" -> TlsVersion.Tls10
+        "TLSv1.1" -> TlsVersion.Tls11
+        "TLSv1.2" -> TlsVersion.Tls12
+        "TLSv1.3" -> TlsVersion.Tls13
+        else -> throw SSLProtocolException("The handshake settled on $protocol, which is not a TLS version")
+    }

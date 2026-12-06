@@ -239,7 +239,12 @@ open class NodeSocket(
 class NodeClientSocket(
     config: TransportConfig = TransportConfig(),
 ) : NodeSocket(config),
-    ClientToServerSocket {
+    ClientToServerSocket,
+    TlsHandshakeSource {
+    private var handshake: TlsHandshake? = null
+
+    override fun tlsHandshake(): TlsHandshake = checkNotNull(handshake) { "No TLS handshake on this socket" }
+
     override suspend fun open(
         port: Int,
         hostname: String?,
@@ -271,9 +276,19 @@ class NodeClientSocket(
                         rejectUnauthorized = rejectUnauthorized,
                         servername = hostname,
                         ca = caCerts,
+                        alpnProtocols = tls?.applicationProtocols?.takeIf { it.isNotEmpty() }?.let { offer -> Array(offer.size) { offer[it].name } },
                     )
-                connect(useTls, options, config.connectTimeout)
+                connect(useTls, options, config.connectTimeout, tls?.applicationProtocols.orEmpty())
             }
+        if (tls != null) {
+            handshake =
+                try {
+                    nodeHandshake(netSocket, tls)
+                } catch (e: Throwable) {
+                    netSocket.destroy()
+                    throw e
+                }
+        }
         isClosed = false
         this@NodeClientSocket.netSocket = netSocket
         if (config.io.tcpNoDelay == true) {
@@ -320,4 +335,25 @@ class NodeClientSocket(
             }
         """,
         ) as Int8Array
+}
+
+/**
+ * What [socket]'s completed TLS handshake settled: `alpnProtocol` is the picked name's octets, each as one char,
+ * or `false` for none.
+ */
+private fun nodeHandshake(
+    socket: Socket,
+    tls: TlsConfig,
+): TlsHandshake {
+    val picked = socket.asDynamic().alpnProtocol as? String
+    val negotiation = if (picked.isNullOrEmpty()) tls.noneAgreed() else tls.agreedOn(picked, ApplicationProtocol::octetString)
+    val version =
+        when (val protocol = socket.asDynamic().getProtocol() as? String) {
+            "TLSv1" -> TlsVersion.Tls10
+            "TLSv1.1" -> TlsVersion.Tls11
+            "TLSv1.2" -> TlsVersion.Tls12
+            "TLSv1.3" -> TlsVersion.Tls13
+            else -> throw SSLProtocolException("The handshake settled on $protocol, which is not a TLS version")
+        }
+    return TlsHandshake(negotiation, version)
 }
