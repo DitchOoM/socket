@@ -66,10 +66,13 @@ private sealed interface Run {
  */
 @LoopOnly
 @InternalSocketLoopApi
-class ChannelLoop(
+class ChannelLoop internal constructor(
     val name: String,
+    readyOps: ReadyOps,
 ) : Runnable {
-    private val poller = SelectorPoller(selectedKeysOfThisRuntime())
+    constructor(name: String) : this(name, ReadyOps.OfKey)
+
+    private val poller = SelectorPoller(selectedKeysOfThisRuntime(), readyOps)
     private val wakeCount = AtomicLong()
 
     /** Any thread: work, deadlines, pokes. */

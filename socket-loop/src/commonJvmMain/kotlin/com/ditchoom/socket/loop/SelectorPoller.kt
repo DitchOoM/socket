@@ -21,13 +21,16 @@ private sealed interface Scanner {
  */
 @LoopOnly
 @InternalSocketLoopApi
-class SelectorPoller(
+class SelectorPoller internal constructor(
     scan: SelectedKeys,
+    private val readyOps: ReadyOps,
 ) : Poller {
+    constructor(scan: SelectedKeys) : this(scan, ReadyOps.OfKey)
+
     private val selector: Selector = Selector.open()
     private val keys = ArrayList<SelectionKey>()
     private var tokens = IntArray(INITIAL_SOCKETS)
-    private var readyOps = 0
+    private var readySeen = 0
     private var current = ReadyTokens(0)
     private val onReady = Consumer<SelectionKey> { key -> found(key) }
     private val scanner: Scanner =
@@ -97,7 +100,7 @@ class SelectorPoller(
     ): WakeCause {
         ready.clear()
         current = ready
-        readyOps = 0
+        readySeen = 0
         until.fold(
             none = { select(Wait.Forever, 0L) },
             due = { due ->
@@ -111,8 +114,8 @@ class SelectorPoller(
             },
         )
         return when {
-            readyOps and SelectionKey.OP_READ != 0 -> WakeCause.Readable
-            readyOps and SelectionKey.OP_WRITE != 0 -> WakeCause.Writable
+            readySeen and SelectionKey.OP_READ != 0 -> WakeCause.Readable
+            readySeen and SelectionKey.OP_WRITE != 0 -> WakeCause.Writable
             until != NextDue.None -> WakeCause.Deadline
             else -> WakeCause.Woken
         }
@@ -127,8 +130,8 @@ class SelectorPoller(
     }
 
     private fun found(key: SelectionKey) {
-        val ready = key.readyOps()
-        readyOps = readyOps or ready
+        val ready = readyOps.of(key)
+        readySeen = readySeen or ready
         current.add((key.attachment() as Token).value, ready)
     }
 
@@ -153,6 +156,15 @@ class SelectorPoller(
 }
 
 private enum class Wait { Forever, Timed, Now }
+
+/** How a ready key's ops are read: [OfKey] everywhere but in a test that closes a channel inside that read. */
+internal fun interface ReadyOps {
+    fun of(key: SelectionKey): Int
+
+    object OfKey : ReadyOps {
+        override fun of(key: SelectionKey): Int = key.readyOps()
+    }
+}
 
 /** A registered socket's token, as its key's attachment. */
 private class Token(
