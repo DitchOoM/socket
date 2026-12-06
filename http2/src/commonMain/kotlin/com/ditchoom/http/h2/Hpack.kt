@@ -215,7 +215,11 @@ internal class DynamicTable(
     private var end = 0
 
     /** Ring position of the entry with dynamic index [index] (1 = newest). */
-    private fun slotOf(index: Int): Int = (oldest + count - index + slots) % slots
+    private fun slotOf(index: Int): Int = wrap(oldest + count - index)
+
+    // A ring position from one in [0, 2 * slots): a compare, not a division (an integer divide on every lookup cost the
+    // decoder 5% of its time).
+    private fun wrap(position: Int): Int = if (position >= slots) position - slots else position
 
     fun nameStart(index: Int): Int = starts[slotOf(index)]
 
@@ -260,7 +264,7 @@ internal class DynamicTable(
         if (end + bytes > store.capacity) compact()
         for (i in 0 until nameLength) store[end + i] = source[ns + i]
         for (i in 0 until valueLength) store[end + nameLength + i] = source[vs + i]
-        val slot = (oldest + count) % slots
+        val slot = wrap(oldest + count)
         starts[slot] = end
         nameLengths[slot] = nameLength
         valueLengths[slot] = valueLength
@@ -272,7 +276,7 @@ internal class DynamicTable(
 
     private fun evict() {
         size -= nameLengths[oldest] + valueLengths[oldest] + ENTRY_OVERHEAD
-        oldest = (oldest + 1) % slots
+        oldest = wrap(oldest + 1)
         count--
         if (count == 0) end = 0
     }
@@ -281,7 +285,7 @@ internal class DynamicTable(
     private fun compact() {
         var to = 0
         for (k in 0 until count) {
-            val slot = (oldest + k) % slots
+            val slot = wrap(oldest + k)
             val from = starts[slot]
             val length = nameLengths[slot] + valueLengths[slot]
             if (from != to) for (i in 0 until length) store[to + i] = store[from + i]
