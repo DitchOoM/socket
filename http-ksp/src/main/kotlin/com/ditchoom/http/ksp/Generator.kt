@@ -29,7 +29,6 @@ private val ReplaySafety = ClassName("com.ditchoom.sansio.call", "ReplaySafety")
 private val Json = ClassName("kotlinx.serialization.json", "Json")
 private val JsonBody = ClassName("com.ditchoom.http.json", "JsonBody")
 private val serializer = MemberName("kotlinx.serialization", "serializer")
-private val orThrow = MemberName("com.ditchoom.http.client", "orThrow")
 
 private val registered = setOf("GET", "HEAD", "POST", "PUT", "DELETE", "CONNECT", "OPTIONS", "TRACE", "PATCH")
 
@@ -222,7 +221,7 @@ internal object Generator {
         }
         m.body?.let { body -> f.addStatement("call.body(%L, %N)", codec(body.codec, true), body.parameter.name!!.asString()) }
         if (m.returns.throws) {
-            f.addStatement("return call.receive(%L).%M()", codec(m.returns.codec, false), orThrow)
+            f.addStatement("return call.receiveOrThrow(%L)", codec(m.returns.codec, false))
         } else {
             f.addStatement("return call.receive(%L)", codec(m.returns.codec, false))
         }
