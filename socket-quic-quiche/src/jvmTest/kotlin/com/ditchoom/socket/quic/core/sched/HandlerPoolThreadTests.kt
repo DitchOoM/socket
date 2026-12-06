@@ -175,18 +175,20 @@ class HandlerPoolThreadTests {
         recordedBlocking {
             val pool = HandlerPool(HandlerThreads.Own(1), "pool-one-thread", ::testContained)
             val reference = HandlerPool(HandlerThreads.Own(HandlerPool.SERVER_THREADS), "pool-one-reference", ::testContained)
-            val failure = assertFailsWith<AssertionError> { assertOnlyItsOwnHeldUp(ticksSideBySide(pool, reference, stallTheTimer = false)) }
+            val side = ticksSideBySide(pool, reference, stallTheTimer = false)
+            val failure = assertFailsWith<AssertionError> { assertOnlyItsOwnHeldUp(side) }
             assertContains(failure.message.orEmpty(), "a connection behind no blocked handler slowed")
             pool.stop()
             reference.stop()
         }
 
     private fun assertOnlyItsOwnHeldUp(side: SideBySide) {
-        val floor = side.reference.average() / 2
+        val mean = side.reference.average()
+        val floor = mean / 2
         val slowest = side.withOne.drop(1).min()
-        println("[handler pool] ticks per connection: reference mean %.0f, one blocked: slowest %d".format(side.reference.average(), slowest))
+        println("[handler pool] ticks per connection: reference mean %.0f, one blocked: slowest %d".format(mean, slowest))
         assertEquals(0L, side.withOne[0], "the blocked connection ran no step")
-        assertTrue(slowest >= floor, "a connection behind no blocked handler slowed to $slowest ticks (reference ${side.reference.average()})")
+        assertTrue(slowest >= floor, "a connection behind no blocked handler slowed to $slowest ticks (reference $mean)")
     }
 
     /** Holds the thread `delay` resumes from for [TIMER_STALL_MS], starting about now. */
