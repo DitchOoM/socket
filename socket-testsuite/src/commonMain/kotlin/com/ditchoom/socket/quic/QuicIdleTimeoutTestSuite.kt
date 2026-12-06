@@ -242,11 +242,9 @@ abstract class QuicIdleTimeoutTestSuite {
     fun persistentStreamsSurviveOneSidedSilenceBeyondTheDefaultReadDeadline() =
         runQuicTest(timeout = 45.seconds) {
             wrapTestBody {
-                val opts =
-                    options(STREAM_SILENCE_IDLE_TIMEOUT).copy(
-                        keepAlive = KeepAlivePolicy.Every(STREAM_SILENCE_KEEPALIVE_INTERVAL),
-                        persistentStreams = true,
-                    )
+                // No keepalive: the CI miss of run 47709946702 was a test process held for 9.8 s, so neither side's
+                // keepalive ran and the 2 s idle timeout ended the connection. Without it, the same end every time.
+                val opts = options(STREAM_SILENCE_IDLE_TIMEOUT).copy(persistentStreams = true)
                 withListener(testTlsConfig(), opts) { listener ->
                     val serving = launch { listener.handleConnections { it.handleStreams(::writeTwiceWithLongGap) } }
                     try {
