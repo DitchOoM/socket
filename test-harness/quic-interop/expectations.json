@@ -376,7 +376,7 @@
       },
       "rebind-port": {
         "flaky": {
-          "why": "peer and simulator: as rebind-addr; msquic's one PATH_CHALLENGE to the rebound port is not delivered and its retries go to the old port, which the simulator drops as an unknown binding (run 43556869462, both attempts; no challenge frame reaches the client); on the core our client's awaiting-peer probe keeps a PING in flight through that silence, so the same failure reads as probes on time until our idle timeout (run 46684214820: no PATH_CHALLENGE in our client's qlog)",
+          "why": "peer and simulator: as rebind-addr; msquic's one PATH_CHALLENGE to the rebound port is not delivered and its retries go to the old port, which the simulator drops as an unknown binding (run 43556869462, both attempts; no challenge frame reaches the client); on the core our client's awaiting-peer probe keeps a PING in flight through that silence, so the same failure reads as probes on time until our idle timeout (run 46684214820: no PATH_CHALLENGE in our client's qlog); as rebind-addr, the same silence can end in msquic's stateless reset: in run 47585159990 its one challenge to the rebound port (on our id 2) is in the server-side capture and not the client-side one, its six retries went to the old port, it sent only 99-byte datagrams (three times our 33-byte acknowledgements) until 1.06 s, logged a failed send, and answered our probe at 3.06 s with a stateless reset bearing the token of its id 8, the id that probe was sent on",
           "signature": {
             "kind": "any-of",
             "signatures": [
@@ -389,6 +389,10 @@
                 "kind": "peer-packets-lost-while-we-probed-on-time",
                 "ended_by": "our-idle-timeout",
                 "idle_s": 30
+              },
+              {
+                "kind": "peer-packets-lost-while-we-probed-on-time",
+                "ended_by": "peer-reset"
               }
             ]
           }
