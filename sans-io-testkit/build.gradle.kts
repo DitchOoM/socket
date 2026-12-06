@@ -96,6 +96,10 @@ kotlin {
         }
         // The compiler itself, to prove from outside sans-io that Failure and End cannot be implemented there; and both
         // JUnit launchers, to prove ContractSuite is discovered and run under JUnit 4 and under JUnit 5 alone.
+        // The kit's own tests run on JUnit 4 on Android: its main source set only compiles against the framework.
+        getByName("androidUnitTest").dependencies {
+            implementation(kotlin("test-junit"))
+        }
         jvmTest.dependencies {
             implementation(kotlin("compiler-embeddable"))
             implementation(libs.junit.jupiter.engine)
