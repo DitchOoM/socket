@@ -18,7 +18,8 @@ public class FieldList(
     private val factory: BufferFactory,
 ) : Fields,
     FieldsWriter {
-    private val names = ArrayList<FieldName>()
+    // The names' text: a FieldName stored in a list would be boxed, one object per field added.
+    private val names = ArrayList<String>()
     private var starts = IntArray(8)
     private var ends = IntArray(8)
 
@@ -28,7 +29,7 @@ public class FieldList(
 
     override fun name(index: Int): FieldName {
         if (index !in 0 until names.size) throw FieldIndexOutOfRange(index, names.size)
-        return names[index]
+        return FieldName(names[index])
     }
 
     /** The value at [index], a view of this list's own bytes. */
@@ -133,6 +134,6 @@ public class FieldList(
         }
         starts[index] = start
         ends[index] = arena.position()
-        names.add(name)
+        names.add(name.text)
     }
 }
