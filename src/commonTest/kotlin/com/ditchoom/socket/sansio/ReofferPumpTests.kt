@@ -6,8 +6,8 @@ import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.sansio.End
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Inlet
-import com.ditchoom.sansio.LinkAttempt
 import com.ditchoom.sansio.Limits
+import com.ditchoom.sansio.LinkAttempt
 import com.ditchoom.sansio.Machine
 import com.ditchoom.sansio.MachineFactory
 import com.ditchoom.sansio.Mark
@@ -80,6 +80,68 @@ class ReofferPumpTests {
             serverDone.complete(Unit)
             server.close()
         }
+
+    @Test
+    fun aMachineThatAsksForAReofferAtEveryFlushAndReadsNothingDoesNotSpinTheLane() =
+        runTestNoTimeSkipping(timeout = 30.seconds) {
+            val serverDone = CompletableDeferred<Unit>()
+            val server = ServerSocket.allocate()
+            val accepted = server.bind()
+            launch(Dispatchers.Default) {
+                accepted.collect { client ->
+                    launch {
+                        try {
+                            client.write("xyz".toReadBuffer(), Duration.INFINITE)
+                            serverDone.await()
+                        } finally {
+                            client.close()
+                        }
+                    }
+                }
+            }
+            val flushes = Channel<Unit>(Channel.UNLIMITED)
+            val factory =
+                object : MachineFactory<Unit> {
+                    override fun machine(
+                        session: Session<Unit>,
+                        link: LinkAttempt<Unit>,
+                    ): Machine =
+                        object : Machine {
+                            override fun onBytes(
+                                input: Inlet,
+                                mark: Mark,
+                                now: Nanos,
+                            ): Want = Want.More
+
+                            override fun onFlush(
+                                out: Outlet,
+                                now: Nanos,
+                            ): Next {
+                                flushes.trySend(Unit)
+                                return Next.Reoffer
+                            }
+
+                            override fun onEnd(
+                                end: End<*>,
+                                now: Nanos,
+                            ) = Unit
+                        }
+
+                    override fun verdict(end: End<*>): End<Unit> = unitVerdict(end)
+                }
+            val session = Session(factory, Limits.Default, Reconnect.Never)
+            val closed =
+                async(Dispatchers.Default) { session.runOn(ClientSocket.transport(server.port(), "127.0.0.1", TransportConfig())) }
+            withTimeout(10.seconds) { flushes.receive() }
+            // The lane is free between events: a close is seen, and its abort ends the link.
+            session.close(Duration.ZERO, ResetCode(1))
+            withTimeout(10.seconds) { closed.await() }
+            var count = 0
+            while (flushes.tryReceive().isSuccess) count++
+            check(count < 100) { "$count flushes: the lane re-offered without progress" }
+            serverDone.complete(Unit)
+            server.close()
+        }
 }
 
 /** Builds a [PumpGate] per link; it reports "asked" and "read …" to [events]. */
@@ -135,8 +197,8 @@ private class PumpGate(
         if (phase != DECIDED) return Next.Idle
         phase = READING
         check(session.settle(decided, Outcome(0)) == Settle.Settled)
-        // Nothing says "offer me what I left unread": the bytes wait for new ones.
-        return Next.Idle
+        // The wait ended with bytes left unread: offer them again now rather than with the next ones.
+        return Next.Reoffer
     }
 
     override fun onEnd(
