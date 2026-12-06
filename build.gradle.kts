@@ -493,6 +493,9 @@ kotlin {
                     // These two bind TCP listeners / dial TCP; the range check beside them runs everywhere.
                     "RefusedPortTests.noEphemeralListenerIsHandedTheRefusedPort",
                     "RefusedPortTests.aConnectToTheRefusedPortFailsFast",
+                    // The Transport suite serves and dials TCP; the Node close suite drives a raw `net` server.
+                    "sansio.SocketTransportTests",
+                    "NodeServerCloseEndsReadsTests",
                 ).forEach { filter.excludeTestsMatching("com.ditchoom.socket.$it") }
             }
         }
