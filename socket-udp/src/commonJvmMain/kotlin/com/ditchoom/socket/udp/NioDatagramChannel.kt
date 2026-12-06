@@ -399,6 +399,12 @@ internal abstract class NioDatagramChannelCore(
         }
     }
 
+    /**
+     * Ends the channel at once, without waiting. Its port is free a moment later, not on return: once the channel has
+     * waited on its loop it is registered with the loop's selector, and the JDK closes a registered channel's
+     * descriptor only when that selector next selects (on the loop, the turn this close wakes). A caller that binds the
+     * same port again at once can see `BindException`; `RegisteredChannelCloseTests` pins that JDK behaviour.
+     */
     override fun close() = end(DatagramCloseReason.Normal)
 
     /** Any thread, first call only: waits end, the loop lets go of the key, and the channel closes. */
