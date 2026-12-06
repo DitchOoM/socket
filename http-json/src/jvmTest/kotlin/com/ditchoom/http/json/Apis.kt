@@ -1,5 +1,6 @@
 package com.ditchoom.http.json
 
+import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.http.api.Body
 import com.ditchoom.http.api.GET
 import com.ditchoom.http.api.Header
@@ -8,6 +9,7 @@ import com.ditchoom.http.api.Path
 import com.ditchoom.http.api.Query
 import com.ditchoom.http.api.StaticHeader
 import com.ditchoom.http.client.HttpResult
+import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -48,4 +50,11 @@ interface ItemApi {
 
     @GET("ping")
     suspend fun ping()
+
+    /** The content streamed to [each], piece by piece. */
+    @GET("export")
+    suspend fun export(
+        @Query("size") size: Int,
+        each: FlowCollector<ReadBuffer>,
+    ): HttpResult<Unit>
 }
