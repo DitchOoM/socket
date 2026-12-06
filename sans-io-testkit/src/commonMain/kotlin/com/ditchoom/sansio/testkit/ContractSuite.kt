@@ -5,10 +5,7 @@ import com.ditchoom.sansio.End
 import com.ditchoom.sansio.Failure
 import com.ditchoom.sansio.FailureKind
 import com.ditchoom.sansio.Fields
-import com.ditchoom.sansio.Gone
 import com.ditchoom.sansio.Machine
-import com.ditchoom.sansio.NeverThis
-import com.ditchoom.sansio.NotNow
 import com.ditchoom.sansio.PeerReason
 import kotlin.test.Test
 
@@ -27,7 +24,7 @@ import kotlin.test.Test
  * - A frame larger than the limit is refused from its header, before any of its body is held
  *   ([ContractRule.NotRefusedFromHeader]).
  * - The leak gate: every kept slice is released by the end of every run ([ContractRule.Leaked]).
- * - Every failure the protocol can produce is in exactly one of `NotNow`, `Gone`, `NeverThis`
+ * - Every failure the protocol can produce is in exactly one of `Failure.Unavailable`, `Failure.Closed`, `Failure.Rejected`
  *   ([ContractRule.FailureNotInOneGroup]); the compiler cannot stop a class implementing two. Its kind is one of
  *   sans-io's, or carries the protocol's prefix above 0xFFFF ([ContractRule.FailureKindUnowned]).
  *
@@ -234,9 +231,10 @@ public abstract class ContractSuite {
     @JupiterTest
     public fun everyFailureIsInExactlyOneGroup() {
         for (f in failures.all) {
-            val groups = (if (f is NotNow) 1 else 0) + (if (f is Gone) 1 else 0) + (if (f is NeverThis) 1 else 0)
+            val groups =
+                (if (f is Failure.Unavailable) 1 else 0) + (if (f is Failure.Closed) 1 else 0) + (if (f is Failure.Rejected) 1 else 0)
             if (groups != 1) {
-                violation(ContractRule.FailureNotInOneGroup, "$f (${f::class.simpleName}) is in $groups of NotNow, Gone, NeverThis")
+                violation(ContractRule.FailureNotInOneGroup, "$f (${f::class.simpleName}) is in $groups of Unavailable, Closed, Rejected")
             }
         }
     }

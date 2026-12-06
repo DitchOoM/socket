@@ -76,7 +76,7 @@ public abstract interface class com/ditchoom/sansio/call/Handler {
 	public abstract fun handle (Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
-public final class com/ditchoom/sansio/call/HandlerFailed : com/ditchoom/sansio/NeverThis {
+public final class com/ditchoom/sansio/call/HandlerFailed : com/ditchoom/sansio/Failure$Rejected {
 	public fun <init> (Ljava/lang/Throwable;)V
 	public final fun getCause ()Ljava/lang/Throwable;
 	public fun getKind-pDjNLQc ()I
@@ -228,14 +228,14 @@ public final class com/ditchoom/sansio/call/Sent$NotSent$Ended : com/ditchoom/sa
 }
 
 public final class com/ditchoom/sansio/call/Sent$NotSent$Later : com/ditchoom/sansio/call/Sent$NotSent {
-	public fun <init> (Lcom/ditchoom/sansio/NotNow;)V
-	public final fun getFailure ()Lcom/ditchoom/sansio/NotNow;
+	public fun <init> (Lcom/ditchoom/sansio/Failure$Unavailable;)V
+	public final fun getFailure ()Lcom/ditchoom/sansio/Failure$Unavailable;
 	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/sansio/call/Sent$NotSent$Never : com/ditchoom/sansio/call/Sent$NotSent {
-	public fun <init> (Lcom/ditchoom/sansio/NeverThis;)V
-	public final fun getFailure ()Lcom/ditchoom/sansio/NeverThis;
+	public fun <init> (Lcom/ditchoom/sansio/Failure$Rejected;)V
+	public final fun getFailure ()Lcom/ditchoom/sansio/Failure$Rejected;
 	public fun toString ()Ljava/lang/String;
 }
 

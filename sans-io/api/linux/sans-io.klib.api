@@ -65,11 +65,6 @@ abstract interface com.ditchoom.sansio/FieldsWriter { // com.ditchoom.sansio/Fie
     abstract fun addBinary(com.ditchoom.sansio/FieldName, com.ditchoom.buffer/ReadBuffer) // com.ditchoom.sansio/FieldsWriter.addBinary|addBinary(com.ditchoom.sansio.FieldName;com.ditchoom.buffer.ReadBuffer){}[0]
 }
 
-abstract interface com.ditchoom.sansio/Gone : com.ditchoom.sansio/Failure { // com.ditchoom.sansio/Gone|null[0]
-    abstract val end // com.ditchoom.sansio/Gone.end|{}end[0]
-        abstract fun <get-end>(): com.ditchoom.sansio/End<*> // com.ditchoom.sansio/Gone.end.<get-end>|<get-end>(){}[0]
-}
-
 abstract interface com.ditchoom.sansio/Inlet { // com.ditchoom.sansio/Inlet|null[0]
     abstract val bytes // com.ditchoom.sansio/Inlet.bytes|{}bytes[0]
         abstract fun <get-bytes>(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.sansio/Inlet.bytes.<get-bytes>|<get-bytes>(){}[0]
@@ -89,10 +84,6 @@ abstract interface com.ditchoom.sansio/Machine { // com.ditchoom.sansio/Machine|
     abstract fun onEnd(com.ditchoom.sansio/End<*>, com.ditchoom.sansio/Nanos) // com.ditchoom.sansio/Machine.onEnd|onEnd(com.ditchoom.sansio.End<*>;com.ditchoom.sansio.Nanos){}[0]
     abstract fun onFlush(com.ditchoom.sansio/Outlet, com.ditchoom.sansio/Nanos): com.ditchoom.sansio/Next // com.ditchoom.sansio/Machine.onFlush|onFlush(com.ditchoom.sansio.Outlet;com.ditchoom.sansio.Nanos){}[0]
 }
-
-abstract interface com.ditchoom.sansio/NeverThis : com.ditchoom.sansio/Failure // com.ditchoom.sansio/NeverThis|null[0]
-
-abstract interface com.ditchoom.sansio/NotNow : com.ditchoom.sansio/Failure // com.ditchoom.sansio/NotNow|null[0]
 
 abstract interface com.ditchoom.sansio/Outlet { // com.ditchoom.sansio/Outlet|null[0]
     abstract fun buffer(): com.ditchoom.buffer/WriteBuffer // com.ditchoom.sansio/Outlet.buffer|buffer(){}[0]
@@ -316,6 +307,15 @@ sealed interface <#A: out kotlin/Any?> com.ditchoom.sansio/LinkAttempt { // com.
 sealed interface com.ditchoom.sansio/Failure { // com.ditchoom.sansio/Failure|null[0]
     abstract val kind // com.ditchoom.sansio/Failure.kind|{}kind[0]
         abstract fun <get-kind>(): com.ditchoom.sansio/FailureKind // com.ditchoom.sansio/Failure.kind.<get-kind>|<get-kind>(){}[0]
+
+    abstract interface Closed : com.ditchoom.sansio/Failure { // com.ditchoom.sansio/Failure.Closed|null[0]
+        abstract val end // com.ditchoom.sansio/Failure.Closed.end|{}end[0]
+            abstract fun <get-end>(): com.ditchoom.sansio/End<*> // com.ditchoom.sansio/Failure.Closed.end.<get-end>|<get-end>(){}[0]
+    }
+
+    abstract interface Rejected : com.ditchoom.sansio/Failure // com.ditchoom.sansio/Failure.Rejected|null[0]
+
+    abstract interface Unavailable : com.ditchoom.sansio/Failure // com.ditchoom.sansio/Failure.Unavailable|null[0]
 }
 
 sealed interface com.ditchoom.sansio/PeerReason { // com.ditchoom.sansio/PeerReason|null[0]
@@ -528,7 +528,7 @@ final class com.ditchoom.sansio/KindHasItsOwnLeaf : kotlin/IllegalArgumentExcept
         final fun <get-kind>(): com.ditchoom.sansio/FailureKind // com.ditchoom.sansio/KindHasItsOwnLeaf.kind.<get-kind>|<get-kind>(){}[0]
 }
 
-final class com.ditchoom.sansio/LimitExceeded : com.ditchoom.sansio/NeverThis { // com.ditchoom.sansio/LimitExceeded|null[0]
+final class com.ditchoom.sansio/LimitExceeded : com.ditchoom.sansio/Failure.Rejected { // com.ditchoom.sansio/LimitExceeded|null[0]
     constructor <init>(com.ditchoom.sansio/Limit, kotlin/Long, kotlin/Long) // com.ditchoom.sansio/LimitExceeded.<init>|<init>(com.ditchoom.sansio.Limit;kotlin.Long;kotlin.Long){}[0]
 
     final val allowed // com.ditchoom.sansio/LimitExceeded.allowed|{}allowed[0]

@@ -2,9 +2,9 @@ package com.ditchoom.sansio.call
 
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.Failure
 import com.ditchoom.sansio.FailureKind
 import com.ditchoom.sansio.Nanos
-import com.ditchoom.sansio.NotNow
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -157,7 +157,7 @@ public class RetryPolicyOutOfRange(
 
 /**
  * An [Around] that repeats a call by [policy], waiting on [clock] (the session's transport clock, so a virtual clock
- * moves the backoff with everything else). It repeats only a [NotNow] failure, and only when the peer said it did not
+ * moves the backoff with everything else). It repeats only a [Failure.Unavailable] failure, and only when the peer said it did not
  * act on the call ([FailureKind.NotProcessed]) or the call is [ReplaySafety.Safe]. Every call counts toward the budget;
  * a retry the budget does not allow fails the call with the protocol's own failure of kind
  * [FailureKind.RetryBudgetExhausted]. Past [RetryPolicy.attempts] the last failure is the answer. Build one per client:
@@ -197,7 +197,7 @@ private class Retrying(
     private fun repeatable(
         failure: Any,
         call: CallInfo,
-    ): Boolean = failure is NotNow && (failure.kind == FailureKind.NotProcessed || call.replay == ReplaySafety.Safe)
+    ): Boolean = failure is Failure.Unavailable && (failure.kind == FailureKind.NotProcessed || call.replay == ReplaySafety.Safe)
 
     /** The wait before try [tries] + 1: doubled per try up to the cap, then shortened by the jitter share. */
     private fun wait(

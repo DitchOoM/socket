@@ -1,10 +1,8 @@
 package com.ditchoom.sansio.call
 
 import com.ditchoom.sansio.End
+import com.ditchoom.sansio.Failure
 import com.ditchoom.sansio.FailureKind
-import com.ditchoom.sansio.Gone
-import com.ditchoom.sansio.NeverThis
-import com.ditchoom.sansio.NotNow
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.startCoroutine
@@ -15,26 +13,26 @@ sealed interface EchoFailure {
 
     class Busy :
         EchoFailure,
-        NotNow {
+        Failure.Unavailable {
         override val kind: FailureKind get() = FailureKind.Busy
     }
 
     class NotProcessed :
         EchoFailure,
-        NotNow {
+        Failure.Unavailable {
         override val kind: FailureKind get() = FailureKind.NotProcessed
     }
 
     class Closed(
         override val end: End<*>,
     ) : EchoFailure,
-        Gone {
+        Failure.Closed {
         override val kind: FailureKind get() = FailureKind.Ended
     }
 
     class TooLarge :
         EchoFailure,
-        NeverThis {
+        Failure.Rejected {
         override val kind: FailureKind get() = FailureKind.LimitExceeded
     }
 
@@ -42,7 +40,7 @@ sealed interface EchoFailure {
     class Refused(
         override val kind: FailureKind,
     ) : EchoFailure,
-        NotNow
+        Failure.Unavailable
 }
 
 /** A pooled exchange as a binding keeps one: the call's info and its terminal attempt. */

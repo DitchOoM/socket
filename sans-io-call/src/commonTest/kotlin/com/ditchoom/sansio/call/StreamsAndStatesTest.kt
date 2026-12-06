@@ -3,9 +3,9 @@ package com.ditchoom.sansio.call
 import com.ditchoom.buffer.managed
 import com.ditchoom.sansio.End
 import com.ditchoom.sansio.EndDetail
+import com.ditchoom.sansio.Failure
 import com.ditchoom.sansio.FailureKind
 import com.ditchoom.sansio.Limits
-import com.ditchoom.sansio.NotNow
 import com.ditchoom.sansio.Reconnect
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.SessionState
@@ -103,7 +103,7 @@ class StreamsAndStatesTest {
         assertEquals("later Busy", describe(Sent.NotSent.Later(EchoFailure.Busy())))
         assertEquals("never LimitExceeded", describe(Sent.NotSent.Never(EchoFailure.TooLarge())))
         assertEquals("ended End.ByUs.Finished", describe(Sent.NotSent.Ended(End.ByUs.Finished)))
-        val later: NotNow = EchoFailure.NotProcessed()
+        val later: Failure.Unavailable = EchoFailure.NotProcessed()
         assertEquals(FailureKind.NotProcessed, later.kind)
     }
 

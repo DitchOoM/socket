@@ -2,9 +2,8 @@ package com.ditchoom.sansio.call
 
 import com.ditchoom.sansio.End
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.Failure
 import com.ditchoom.sansio.Fields
-import com.ditchoom.sansio.NeverThis
-import com.ditchoom.sansio.NotNow
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -88,14 +87,14 @@ public sealed interface Sent<out C> {
     public sealed interface NotSent<out C> : Sent<C> {
         /** Still open: a bound of the write policy passed first. */
         public class Later(
-            public val failure: NotNow,
+            public val failure: Failure.Unavailable,
         ) : NotSent<Nothing> {
             override fun toString(): String = "Sent.NotSent.Later($failure)"
         }
 
         /** Still open: this value can never go as it is (too large, say). */
         public class Never(
-            public val failure: NeverThis,
+            public val failure: Failure.Rejected,
         ) : NotSent<Nothing> {
             override fun toString(): String = "Sent.NotSent.Never($failure)"
         }

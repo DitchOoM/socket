@@ -6,15 +6,14 @@ import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.managed
 import com.ditchoom.sansio.ChainedBytes
 import com.ditchoom.sansio.End
+import com.ditchoom.sansio.Failure
 import com.ditchoom.sansio.FailureKind
 import com.ditchoom.sansio.Inlet
 import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.Machine
 import com.ditchoom.sansio.Mark
 import com.ditchoom.sansio.Nanos
-import com.ditchoom.sansio.NeverThis
 import com.ditchoom.sansio.Next
-import com.ditchoom.sansio.NotNow
 import com.ditchoom.sansio.Outlet
 import com.ditchoom.sansio.Put
 import com.ditchoom.sansio.Want
@@ -153,8 +152,8 @@ class ContractSuiteCatchesFlawsTest {
 
     /** A failure leaf that says both "try later" and "never": generic retry code would act on either. */
     private class BusyAndRefused :
-        NotNow,
-        NeverThis {
+        Failure.Unavailable,
+        Failure.Rejected {
         override val kind: FailureKind get() = FailureKind.Busy
     }
 
@@ -165,12 +164,12 @@ class ContractSuiteCatchesFlawsTest {
     }
 
     /** A protocol's own failure whose kind id sits in sans-io's range without being one of sans-io's kinds. */
-    private class SquattingKind : NeverThis {
+    private class SquattingKind : Failure.Rejected {
         override val kind: FailureKind get() = FailureKind(0x123)
     }
 
     /** The same leaf with the protocol's prefix in the upper half, as the id rule asks. */
-    private class PrefixedKind : NeverThis {
+    private class PrefixedKind : Failure.Rejected {
         override val kind: FailureKind get() = FailureKind(0x7_0001)
     }
 
@@ -182,7 +181,7 @@ class ContractSuiteCatchesFlawsTest {
             .everyFailureKindIsSansIosOrCarriesTheProtocolsPrefix()
     }
 
-    private class BusyNow : NotNow {
+    private class BusyNow : Failure.Unavailable {
         override val kind: FailureKind get() = FailureKind.Busy
     }
 

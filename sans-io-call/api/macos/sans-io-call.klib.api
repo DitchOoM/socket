@@ -84,19 +84,19 @@ sealed interface <#A: out kotlin/Any?> com.ditchoom.sansio.call/Sent { // com.di
         }
 
         final class Later : com.ditchoom.sansio.call/Sent.NotSent<kotlin/Nothing> { // com.ditchoom.sansio.call/Sent.NotSent.Later|null[0]
-            constructor <init>(com.ditchoom.sansio/NotNow) // com.ditchoom.sansio.call/Sent.NotSent.Later.<init>|<init>(com.ditchoom.sansio.NotNow){}[0]
+            constructor <init>(com.ditchoom.sansio/Failure.Unavailable) // com.ditchoom.sansio.call/Sent.NotSent.Later.<init>|<init>(com.ditchoom.sansio.Failure.Unavailable){}[0]
 
             final val failure // com.ditchoom.sansio.call/Sent.NotSent.Later.failure|{}failure[0]
-                final fun <get-failure>(): com.ditchoom.sansio/NotNow // com.ditchoom.sansio.call/Sent.NotSent.Later.failure.<get-failure>|<get-failure>(){}[0]
+                final fun <get-failure>(): com.ditchoom.sansio/Failure.Unavailable // com.ditchoom.sansio.call/Sent.NotSent.Later.failure.<get-failure>|<get-failure>(){}[0]
 
             final fun toString(): kotlin/String // com.ditchoom.sansio.call/Sent.NotSent.Later.toString|toString(){}[0]
         }
 
         final class Never : com.ditchoom.sansio.call/Sent.NotSent<kotlin/Nothing> { // com.ditchoom.sansio.call/Sent.NotSent.Never|null[0]
-            constructor <init>(com.ditchoom.sansio/NeverThis) // com.ditchoom.sansio.call/Sent.NotSent.Never.<init>|<init>(com.ditchoom.sansio.NeverThis){}[0]
+            constructor <init>(com.ditchoom.sansio/Failure.Rejected) // com.ditchoom.sansio.call/Sent.NotSent.Never.<init>|<init>(com.ditchoom.sansio.Failure.Rejected){}[0]
 
             final val failure // com.ditchoom.sansio.call/Sent.NotSent.Never.failure|{}failure[0]
-                final fun <get-failure>(): com.ditchoom.sansio/NeverThis // com.ditchoom.sansio.call/Sent.NotSent.Never.failure.<get-failure>|<get-failure>(){}[0]
+                final fun <get-failure>(): com.ditchoom.sansio/Failure.Rejected // com.ditchoom.sansio.call/Sent.NotSent.Never.failure.<get-failure>|<get-failure>(){}[0]
 
             final fun toString(): kotlin/String // com.ditchoom.sansio.call/Sent.NotSent.Never.toString|toString(){}[0]
         }
@@ -169,7 +169,7 @@ final class com.ditchoom.sansio.call/CancellationIsNotAFailure : kotlin/IllegalA
         final fun <get-cancellation>(): kotlin.coroutines.cancellation/CancellationException // com.ditchoom.sansio.call/CancellationIsNotAFailure.cancellation.<get-cancellation>|<get-cancellation>(){}[0]
 }
 
-final class com.ditchoom.sansio.call/HandlerFailed : com.ditchoom.sansio/NeverThis { // com.ditchoom.sansio.call/HandlerFailed|null[0]
+final class com.ditchoom.sansio.call/HandlerFailed : com.ditchoom.sansio/Failure.Rejected { // com.ditchoom.sansio.call/HandlerFailed|null[0]
     constructor <init>(kotlin/Throwable) // com.ditchoom.sansio.call/HandlerFailed.<init>|<init>(kotlin.Throwable){}[0]
 
     final val cause // com.ditchoom.sansio.call/HandlerFailed.cause|{}cause[0]

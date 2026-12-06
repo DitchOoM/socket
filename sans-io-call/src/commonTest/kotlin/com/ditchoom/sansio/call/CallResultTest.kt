@@ -1,10 +1,8 @@
 package com.ditchoom.sansio.call
 
 import com.ditchoom.sansio.End
+import com.ditchoom.sansio.Failure
 import com.ditchoom.sansio.FailureKind
-import com.ditchoom.sansio.Gone
-import com.ditchoom.sansio.NeverThis
-import com.ditchoom.sansio.NotNow
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -25,9 +23,9 @@ class CallResultTest {
                 // Coarse: the three groups, exhaustive for any failure.
                 val group =
                     when (failure) {
-                        is NotNow -> "later"
-                        is Gone -> "gone"
-                        is NeverThis -> "never"
+                        is Failure.Unavailable -> "later"
+                        is Failure.Closed -> "gone"
+                        is Failure.Rejected -> "never"
                     }
                 // Detailed: the protocol's own sealed leaves, exhaustive too.
                 val leaf =

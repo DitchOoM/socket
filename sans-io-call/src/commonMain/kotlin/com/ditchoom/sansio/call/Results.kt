@@ -3,17 +3,16 @@ package com.ditchoom.sansio.call
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Failure
 import com.ditchoom.sansio.FailureKind
-import com.ditchoom.sansio.NeverThis
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.jvm.JvmInline
 
 /**
  * One call's answer: a value of type [T], or why the call did not happen, a failure of the operation's own type [F]
  * (a publish answers a `PublishFailure`, never a `SubscribeFailure`). [F] is the protocol's sealed type, and each of its
- * leaves implements exactly one of [com.ditchoom.sansio.NotNow], [com.ditchoom.sansio.Gone] and [NeverThis]; it does
- * not extend [Failure] itself, which is sealed to sans-io (Kotlin lets no other module extend a sealed interface). A success allocates nothing beyond [T]; a
- * failure carries one small holder. Branch with [fold]; a `when` over the failure's three groups (`NotNow`, `Gone`,
- * `NeverThis`) is exhaustive, and a `when` over its own sealed leaves is too.
+ * leaves implements exactly one of [Failure.Unavailable], [Failure.Closed] and [Failure.Rejected]; it does not extend
+ * [Failure] itself, which is sealed to sans-io (Kotlin lets no other module extend a sealed interface). A success
+ * allocates nothing beyond [T]; a failure carries one small holder. Branch with [fold]; a `when` over the three groups
+ * is exhaustive, and a `when` over the protocol's own sealed leaves is too.
  *
  * Generated methods return either this or `T`, chosen by the declared return type: the `T` form throws the protocol's
  * [CallException] built from the same failure.
@@ -78,7 +77,7 @@ public abstract class CallException : Exception() {
 @ExperimentalSansIoApi
 public class HandlerFailed(
     public val cause: Throwable,
-) : NeverThis {
+) : Failure.Rejected {
     init {
         if (cause is CancellationException) throw CancellationIsNotAFailure(cause)
     }
