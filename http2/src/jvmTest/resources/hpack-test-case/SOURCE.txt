@@ -1,0 +1,2 @@
+Vendored from https://github.com/http2jp/hpack-test-case at commit 8a1406e7d14bfcb6c046021f13cc15cfb162726d (MIT, see LICENSE).
+stories.zip holds eight encoders' stories (32 each), read by HpackVectorTest.
