@@ -35,11 +35,10 @@ import kotlin.time.TimeSource
 class LinuxClientSocket(
     /** The injected transport configuration, supplied at `allocate(config)` time. */
     private val config: TransportConfig = TransportConfig(),
-) : ClientToServerSocket,
-    TlsHandshakeSource {
-    private var handshake: TlsHandshake? = null
-
-    override fun tlsHandshake(): TlsHandshake = checkNotNull(handshake) { "No TLS handshake on this socket" }
+) : ClientToServerSocket {
+    /** What the TLS handshake settled; set by [open] when the config asks for TLS. */
+    internal var handshake: TlsHandshake? = null
+        private set
 
     /** Bytes of a recv that completed for a reader cancelled before it resumed; the next read returns them. */
     private val salvage = RecvSalvage()

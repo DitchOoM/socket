@@ -43,7 +43,12 @@ class ApplicationProtocolTests {
             InvalidApplicationProtocol.OfferTooLong(65536),
             refusal { TlsConfig.Default.withApplicationProtocols(offer) },
         )
-        assertEquals(255, TlsConfig.Default.withApplicationProtocols(offer.drop(1)).applicationProtocols.size)
+        assertEquals(
+            255,
+            TlsConfig.Default
+                .withApplicationProtocols(offer.drop(1))
+                .applicationProtocols.size,
+        )
     }
 
     @Test
@@ -54,5 +59,6 @@ class ApplicationProtocolTests {
         assertEquals(emptyList(), TlsConfig.Default.applicationProtocols)
     }
 
-    private fun refusal(block: () -> Unit): InvalidApplicationProtocol = assertFailsWith<InvalidApplicationProtocolException> { block() }.reason
+    private fun refusal(block: () -> Unit): InvalidApplicationProtocol =
+        assertFailsWith<InvalidApplicationProtocolException> { block() }.reason
 }

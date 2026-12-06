@@ -239,11 +239,10 @@ open class NodeSocket(
 class NodeClientSocket(
     config: TransportConfig = TransportConfig(),
 ) : NodeSocket(config),
-    ClientToServerSocket,
-    TlsHandshakeSource {
-    private var handshake: TlsHandshake? = null
-
-    override fun tlsHandshake(): TlsHandshake = checkNotNull(handshake) { "No TLS handshake on this socket" }
+    ClientToServerSocket {
+    /** What the TLS handshake settled; set by [open] when the config asks for TLS. */
+    internal var handshake: TlsHandshake? = null
+        private set
 
     override suspend fun open(
         port: Int,
@@ -276,7 +275,10 @@ class NodeClientSocket(
                         rejectUnauthorized = rejectUnauthorized,
                         servername = hostname,
                         ca = caCerts,
-                        alpnProtocols = tls?.applicationProtocols?.takeIf { it.isNotEmpty() }?.let { offer -> Array(offer.size) { offer[it].name } },
+                        alpnProtocols =
+                            tls?.applicationProtocols?.takeIf { it.isNotEmpty() }?.let { offer ->
+                                Array(offer.size) { offer[it].name }
+                            },
                     )
                 connect(useTls, options, config.connectTimeout, tls?.applicationProtocols.orEmpty())
             }

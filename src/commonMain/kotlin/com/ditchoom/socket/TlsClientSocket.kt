@@ -88,7 +88,7 @@ suspend fun ClientSocket.Companion.connectTls(
     val socket = ClientSocket.allocate(config.copy(tls = tls))
     try {
         socket.open(port, hostname)
-        return HandshakenSocket(socket, (socket as TlsHandshakeSource).tlsHandshake())
+        return HandshakenSocket(socket, socket.completedTlsHandshake())
     } catch (e: Throwable) {
         withContext(NonCancellable) { socket.close() }
         throw e
@@ -111,11 +111,8 @@ suspend fun <T> ClientSocket.Companion.connectTls(
     }
 }
 
-/** A platform client socket that has completed the TLS handshake its config asked for. */
-internal interface TlsHandshakeSource {
-    /** What the handshake settled; only called after `open` completed a TLS handshake. */
-    fun tlsHandshake(): TlsHandshake
-}
+/** What the TLS handshake of this platform socket settled; only called after `open` completed one. */
+internal expect fun ClientToServerSocket.completedTlsHandshake(): TlsHandshake
 
 /** The answer to this config's offer when the server picked none. */
 internal fun TlsConfig.noneAgreed(): ProtocolNegotiation =

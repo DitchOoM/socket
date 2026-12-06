@@ -25,11 +25,10 @@ import kotlin.concurrent.AtomicInt
 class NWClientSocketWrapper(
     config: TransportConfig = TransportConfig(),
 ) : NWSocketWrapper(config),
-    ClientToServerSocket,
-    TlsHandshakeSource {
-    private var handshake: TlsHandshake? = null
-
-    override fun tlsHandshake(): TlsHandshake = checkNotNull(handshake) { "No TLS handshake on this socket" }
+    ClientToServerSocket {
+    /** What the TLS handshake settled; set by [open] when the config asks for TLS. */
+    internal var handshake: TlsHandshake? = null
+        private set
 
     // C API nw_connection_state_t values:
     // 0=invalid/setup, 1=waiting, 2=preparing, 3=ready, 4=failed, 5=cancelled

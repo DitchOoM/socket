@@ -70,7 +70,13 @@ private class JvmAlpnTlsServer(
         val password = "alpn".toCharArray()
 
         fun serverContext(): SSLContext {
-            val der = Base64.getMimeDecoder().decode(AlpnTestCertificate.KEY_PEM.lines().filterNot { it.startsWith("-----") }.joinToString(""))
+            val der =
+                Base64.getMimeDecoder().decode(
+                    AlpnTestCertificate.KEY_PEM
+                        .lines()
+                        .filterNot { it.startsWith("-----") }
+                        .joinToString(""),
+                )
             val key = KeyFactory.getInstance("EC").generatePrivate(PKCS8EncodedKeySpec(der))
             val certificate = CertificateFactory.getInstance("X.509").generateCertificate(AlpnTestCertificate.CERT_PEM.byteInputStream())
             val keyStore = KeyStore.getInstance("PKCS12").apply { load(null, null) }

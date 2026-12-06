@@ -9,3 +9,6 @@ actual fun ClientSocket.Companion.allocate(config: TransportConfig): ClientToSer
  * Linux server socket implementation using io_uring for async accept.
  */
 actual fun ServerSocket.Companion.allocate(config: TransportConfig): ServerSocket = LinuxServerSocket(config)
+
+internal actual fun ClientToServerSocket.completedTlsHandshake(): TlsHandshake =
+    checkNotNull((this as LinuxClientSocket).handshake) { "No TLS handshake on $this" }
