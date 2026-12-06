@@ -500,6 +500,8 @@ kotlin {
                     "NodeServerCloseEndsReadsTests",
                     // Serves TLS over a Node `tls` server and connects to it.
                     "TlsAlpnTests",
+                    // Ends one direction of loopback TCP and TLS connections and reads on.
+                    "HalfCloseTests",
                 ).forEach { filter.excludeTestsMatching("com.ditchoom.socket.$it") }
             }
         }

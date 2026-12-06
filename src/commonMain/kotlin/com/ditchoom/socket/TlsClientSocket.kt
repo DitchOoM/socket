@@ -129,8 +129,8 @@ internal fun TlsConfig.agreedOn(
     applicationProtocols.firstOrNull { naming(it) == picked }?.let { ProtocolNegotiation.Agreed(it) }
         ?: throw SSLProtocolException("The server picked an application protocol that was not offered: $applicationProtocols")
 
-private class HandshakenSocket(
-    private val socket: ClientToServerSocket,
+internal class HandshakenSocket(
+    val socket: ClientToServerSocket,
     override val handshake: TlsHandshake,
 ) : TlsClientSocket,
     ClientSocket by socket {

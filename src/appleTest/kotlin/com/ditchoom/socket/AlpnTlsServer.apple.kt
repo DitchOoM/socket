@@ -65,8 +65,12 @@ private fun nodeServer(alpn: ServerAlpn): String {
     return """
         const tls = require('tls');
         const server = tls.createServer(
-            { key: `${AlpnTestCertificate.KEY_PEM}`, cert: `${AlpnTestCertificate.CERT_PEM}`$protocols },
-            (peer) => { peer.on('error', () => {}); peer.pipe(peer); });
+            { key: `${AlpnTestCertificate.KEY_PEM}`, cert: `${AlpnTestCertificate.CERT_PEM}`, allowHalfOpen: true$protocols },
+            (peer) => {
+                peer.on('error', () => {});
+                peer.on('data', (chunk) => peer.write(chunk));
+                peer.on('end', () => peer.end('$TLS_SERVER_TRAILER'));
+            });
         server.on('tlsClientError', () => {});
         server.once('connection', () => server.close());
         server.listen(0, '127.0.0.1', () => console.log(server.address().port));

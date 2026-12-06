@@ -10,7 +10,13 @@ internal actual suspend fun startAlpnTlsServer(alpn: ServerAlpn): AlpnTlsServer 
     options.key = AlpnTestCertificate.KEY_PEM
     options.cert = AlpnTestCertificate.CERT_PEM
     if (alpn is ServerAlpn.Supports) options.ALPNProtocols = alpn.protocols.toTypedArray()
-    val server: dynamic = tls.createServer(options) { peer: dynamic -> peer.pipe(peer) }
+    options.allowHalfOpen = true
+    val server: dynamic =
+        tls.createServer(options) { peer: dynamic ->
+            peer.on("error") { _: dynamic -> }
+            peer.on("data") { chunk: dynamic -> peer.write(chunk) }
+            peer.on("end") { peer.end(TLS_SERVER_TRAILER) }
+        }
     // A refused or failed handshake is the client's to assert on.
     server.on("tlsClientError") { _: dynamic -> }
     val listening = CompletableDeferred<Unit>()

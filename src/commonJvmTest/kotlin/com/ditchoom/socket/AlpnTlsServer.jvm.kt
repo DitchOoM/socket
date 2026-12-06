@@ -56,6 +56,8 @@ private class JvmAlpnTlsServer(
                     output.write(chunk, 0, read)
                     output.flush()
                 }
+                output.write(TLS_SERVER_TRAILER.encodeToByteArray())
+                output.flush()
             }
         } catch (_: Exception) {
             // The client refused, failed or closed; the test asserts on its side.
