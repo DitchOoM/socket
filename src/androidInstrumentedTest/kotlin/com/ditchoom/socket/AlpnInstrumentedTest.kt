@@ -3,9 +3,12 @@ package com.ditchoom.socket
 import android.os.Build
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.ditchoom.socket.testkit.skip.SkipReason
+import com.ditchoom.socket.testkit.skip.recordSkip
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
-import org.junit.Assume.assumeTrue
+import org.junit.Assert.fail
+import org.junit.AssumptionViolatedException
 import org.junit.Test
 import org.junit.runner.RunWith
 import kotlin.time.Duration.Companion.seconds
@@ -23,12 +26,15 @@ class AlpnInstrumentedTest {
             val args = InstrumentationRegistry.getArguments()
             val host = args.getString("alpnHost")
             val port = args.getString("alpnPort")?.toIntOrNull()
-            assumeTrue(
-                "SKIPPED: no alpnHost/alpnPort instrumentation arguments (an off-device h2 TLS server)",
-                host != null && port != null,
-            )
+            if (host == null || port == null) {
+                val detail = "no alpnHost/alpnPort instrumentation arguments (an off-device h2 TLS server)"
+                // CI passes alpnRequired=1: a lane that stopped hosting the server must go red, not skip.
+                if (args.getString("alpnRequired") == "1") fail("alpnRequired=1 but $detail")
+                recordSkip(AlpnInstrumentedTest::class, SkipReason.HarnessUnreachableFromDevice(detail))
+                throw AssumptionViolatedException("SKIPPED: $detail")
+            }
             val tls = TlsConfig.Insecure.withApplicationProtocols(listOf(ApplicationProtocol.H2))
-            val socket = ClientSocket.connectTls(port!!, host, tls, TransportConfig(connectTimeout = 10.seconds))
+            val socket = ClientSocket.connectTls(port, host, tls, TransportConfig(connectTimeout = 10.seconds))
             try {
                 assertEquals(
                     "API ${Build.VERSION.SDK_INT}",
