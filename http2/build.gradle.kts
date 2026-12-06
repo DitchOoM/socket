@@ -5,6 +5,7 @@ plugins {
     alias(libs.plugins.android.library)
     alias(libs.plugins.ktlint)
     alias(libs.plugins.maven.publish)
+    id("org.jetbrains.kotlinx.benchmark")
     signing
 }
 
@@ -36,6 +37,25 @@ kotlin {
     }
     jvm {
         compilerOptions.jvmTarget.set(JvmTarget.JVM_17)
+        // JMH benchmarks (src/jvmBenchmark): HPACK against OkHttp's on the hpack-test-case vectors. Its own compilation,
+        // never published; it reads the decoder's internals and the vectors' loader from the test compilation.
+        val main = compilations.getByName("main")
+        val test = compilations.getByName("test")
+        compilations.create("benchmark") {
+            associateWith(main)
+            associateWith(test)
+            defaultSourceSet {
+                kotlin.srcDir("src/jvmBenchmark/kotlin")
+                resources.srcDir("src/jvmTest/resources")
+                dependencies {
+                    implementation(
+                        "org.jetbrains.kotlinx:kotlinx-benchmark-runtime:${providers.gradleProperty("kotlinxBenchmarkVersion").get()}",
+                    )
+                    implementation("com.squareup.okhttp3:okhttp-jvm:5.3.2")
+                    implementation(kotlin("test"))
+                }
+            }
+        }
     }
     js {
         browser()
@@ -96,7 +116,7 @@ kotlin {
 // The promise of the pure HTTP modules: no kotlinx-coroutines (the check sans-io has). Every main compile classpath
 // must be free of it, and on every main runtime classpath it may appear only through com.ditchoom:buffer, which brings
 // it at runtime on Android (buffer-android) and JS/Wasm (kotlin-wrappers) as of 6.30.9; those paths are printed so the
-// exception stays visible. Test classpaths may use it. A violation names the configuration and the path.
+// exception stays visible. Test and benchmark classpaths may use it. A violation names the configuration and the path.
 val verifyNoCoroutines by tasks.registering {
     description = "Fails when kotlinx-coroutines reaches a main classpath of http2 other than through buffer at runtime"
     group = "verification"
@@ -104,7 +124,7 @@ val verifyNoCoroutines by tasks.registering {
         provider {
             kotlin.targets
                 .flatMap { it.compilations }
-                .filter { !it.name.contains("test", ignoreCase = true) }
+                .filter { c -> listOf("test", "benchmark").none { c.name.contains(it, ignoreCase = true) } }
                 .flatMap { c ->
                     listOf(c.compileDependencyConfigurationName to true) +
                         listOfNotNull(c.runtimeDependencyConfigurationName).map { it to false }
@@ -154,6 +174,36 @@ val verifyNoCoroutines by tasks.registering {
     }
 }
 tasks.named("check") { dependsOn(verifyNoCoroutines) }
+
+// `./gradlew :http2:jvmBenchmarkHpackBenchmark` runs the HPACK A/B in place; for -prof gc, a profiler or a pinned machine,
+// build `:http2:jvmBenchmarkBenchmarkJar` and run `java -jar http2/build/benchmarks/jvmBenchmark/jars/*-JMH.jar`.
+benchmark {
+    targets {
+        register("jvmBenchmark") {
+            this as kotlinx.benchmark.gradle.JvmBenchmarkTarget
+            jmhVersion = providers.gradleProperty("jmhVersion").get()
+        }
+    }
+    configurations {
+        register("hpack") {
+            include(".*Hpack.*")
+            warmups = 5
+            iterations = 10
+            iterationTime = 1
+            iterationTimeUnit = "s"
+            reportFormat = "json"
+            advanced("jvmForks", 2)
+        }
+    }
+}
+
+// buffer is a multi-release jar (its JDK 21 layer); the fat JMH jar must say so or a JVM loads only the JDK 8 classes.
+afterEvaluate {
+    tasks.named<org.gradle.jvm.tasks.Jar>("jvmBenchmarkBenchmarkJar") {
+        manifest { attributes("Multi-Release" to "true") }
+        exclude("META-INF/*.SF", "META-INF/*.DSA", "META-INF/*.RSA", "META-INF/*.EC")
+    }
+}
 
 android {
     compileSdk = 37
