@@ -678,14 +678,14 @@ def probe_facts(records, side):
         # timer from now (RFC 9002 §6.2.2.1, A.8): from its last receipt.
         ref, expiries = (max(last_eliciting, last_rx) if not validated and not flight_at_first_burst else last_eliciting), backoff
         for at, carried, owed, before, arms, probe in bursts:
-            due = pto_ms(before) * 2 ** expiries
+            due = backed_off(pto_ms(before), expiries)
             if probe:
                 missing += bool(owed - carried)
                 late += at - ref > due * PTO_TOLERANCE + PTO_SLACK_MS
                 expiries += 1
             if arms:
                 ref = at
-        if in_flight > 0 and not closed and end - ref > pto_ms(rtt) * 2 ** expiries * PTO_TOLERANCE + PTO_SLACK_MS:
+        if in_flight > 0 and not closed and end - ref > backed_off(pto_ms(rtt), expiries) * PTO_TOLERANCE + PTO_SLACK_MS:
             late += 1
     return missing, late
 
@@ -701,6 +701,12 @@ def data_units(frames):
         key = "crypto" if f["frame_type"] == "crypto" else ("stream", int(f.get("stream_id", 0)))
         units.append((key, off, off + max(size, 1 if f.get("fin") else 0)))
     return units
+
+
+def backed_off(pto, expiries):
+    """PTO x 2^expiries (RFC 9002 §6.2.1). A backoff never reset (a client not sure its address was validated keeps
+    it) can pass a double's range: that wait is unbounded, not an error."""
+    return pto * 2.0**expiries if expiries < 1024 else float("inf")
 
 
 def pto_ms(rtt):
