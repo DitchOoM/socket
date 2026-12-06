@@ -69,8 +69,13 @@ private sealed interface Run {
 class ChannelLoop internal constructor(
     val name: String,
     readyOps: ReadyOps,
+    private val clock: LoopClock,
 ) : Runnable {
-    constructor(name: String) : this(name, ReadyOps.OfKey)
+    constructor(name: String) : this(name, ReadyOps.OfKey, LoopClock.System)
+
+    internal constructor(name: String, readyOps: ReadyOps) : this(name, readyOps, LoopClock.System)
+
+    internal constructor(name: String, clock: LoopClock) : this(name, ReadyOps.OfKey, clock)
 
     private val poller = SelectorPoller(selectedKeysOfThisRuntime(), readyOps)
     private val wakeCount = AtomicLong()
@@ -143,7 +148,7 @@ class ChannelLoop internal constructor(
     }
 
     private fun pass() {
-        val now = Nanos(System.nanoTime())
+        val now = Nanos(clock.nanos())
         port.fireDue(now)
         port.runWork()
         when (port.beginSleep(port.nextDue(now))) {
@@ -198,10 +203,13 @@ class ChannelLoop internal constructor(
  * replaced the next time its place comes round. Threads are daemons, so a loop never keeps a process alive.
  */
 @InternalSocketLoopApi
-class ChannelLoopGroup(
+class ChannelLoopGroup internal constructor(
     size: Int,
     private val prefix: String,
+    private val make: (String) -> ChannelLoop,
 ) {
+    constructor(size: Int, prefix: String) : this(size, prefix, { ChannelLoop(it) })
+
     private val loops = AtomicReferenceArray<Slot2>(size.coerceIn(1, MAX_LOOPS))
     private val next = AtomicInteger()
     private val made = AtomicInteger()
@@ -219,7 +227,7 @@ class ChannelLoopGroup(
         while (true) {
             val seen = loops.get(index)
             if (seen is Slot2.Started && seen.loop.isRunning) return seen.loop
-            val fresh = ChannelLoop("$prefix-${made.incrementAndGet()}")
+            val fresh = make("$prefix-${made.incrementAndGet()}")
             if (loops.compareAndSet(index, seen, Slot2.Started(fresh))) {
                 fresh.start()
                 return fresh
@@ -246,6 +254,15 @@ class ChannelLoopGroup(
         fun defaultSize(): Int =
             System.getProperty("socket.loop.threads")?.toIntOrNull()
                 ?: (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, DEFAULT_MAX_LOOPS)
+    }
+}
+
+/** The loop's clock: [System] everywhere but in a test that moves time on while a pass works. */
+internal fun interface LoopClock {
+    fun nanos(): Long
+
+    object System : LoopClock {
+        override fun nanos(): Long = java.lang.System.nanoTime()
     }
 }
 
