@@ -249,21 +249,6 @@ final class com.ditchoom.sansio.call/SessionStates : com.ditchoom.sansio/Session
     final fun toString(): kotlin/String // com.ditchoom.sansio.call/SessionStates.toString|toString(){}[0]
 }
 
-final value class <#A: out kotlin/Any?, #B: out kotlin/Any> com.ditchoom.sansio.call/CallResult { // com.ditchoom.sansio.call/CallResult|null[0]
-    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.sansio.call/CallResult.equals|equals(kotlin.Any?){}[0]
-    final fun failure(): #B // com.ditchoom.sansio.call/CallResult.failure|failure(){}[0]
-    final fun hashCode(): kotlin/Int // com.ditchoom.sansio.call/CallResult.hashCode|hashCode(){}[0]
-    final fun isFailed(): kotlin/Boolean // com.ditchoom.sansio.call/CallResult.isFailed|isFailed(){}[0]
-    final fun toString(): kotlin/String // com.ditchoom.sansio.call/CallResult.toString|toString(){}[0]
-    final fun value(): #A // com.ditchoom.sansio.call/CallResult.value|value(){}[0]
-    final inline fun <#A1: kotlin/Any?> fold(kotlin/Function1<#A, #A1>, kotlin/Function1<#B, #A1>): #A1 // com.ditchoom.sansio.call/CallResult.fold|fold(kotlin.Function1<1:0,0:0>;kotlin.Function1<1:1,0:0>){0§<kotlin.Any?>}[0]
-
-    final object Companion { // com.ditchoom.sansio.call/CallResult.Companion|null[0]
-        final fun <#A2: kotlin/Any> failed(#A2): com.ditchoom.sansio.call/CallResult<kotlin/Nothing, #A2> // com.ditchoom.sansio.call/CallResult.Companion.failed|failed(0:0){0§<kotlin.Any>}[0]
-        final fun <#A2: kotlin/Any?> ok(#A2): com.ditchoom.sansio.call/CallResult<#A2, kotlin/Nothing> // com.ditchoom.sansio.call/CallResult.Companion.ok|ok(0:0){0§<kotlin.Any?>}[0]
-    }
-}
-
 final value class com.ditchoom.sansio.call/CallId { // com.ditchoom.sansio.call/CallId|null[0]
     constructor <init>(kotlin/Long) // com.ditchoom.sansio.call/CallId.<init>|<init>(kotlin.Long){}[0]
 
@@ -312,6 +297,37 @@ final value class com.ditchoom.sansio.call/RetrySetting { // com.ditchoom.sansio
             final fun <get-BudgetWindow>(): com.ditchoom.sansio.call/RetrySetting // com.ditchoom.sansio.call/RetrySetting.Companion.BudgetWindow.<get-BudgetWindow>|<get-BudgetWindow>(){}[0]
         final val Jitter // com.ditchoom.sansio.call/RetrySetting.Companion.Jitter|{}Jitter[0]
             final fun <get-Jitter>(): com.ditchoom.sansio.call/RetrySetting // com.ditchoom.sansio.call/RetrySetting.Companion.Jitter.<get-Jitter>|<get-Jitter>(){}[0]
+    }
+}
+
+sealed class <#A: out kotlin/Any?, #B: out kotlin/Any> com.ditchoom.sansio.call/CallResult { // com.ditchoom.sansio.call/CallResult|null[0]
+    final inline fun <#A1: kotlin/Any?> fold(kotlin/Function1<#A, #A1>, kotlin/Function1<#B, #A1>): #A1 // com.ditchoom.sansio.call/CallResult.fold|fold(kotlin.Function1<1:0,0:0>;kotlin.Function1<1:1,0:0>){0§<kotlin.Any?>}[0]
+
+    final class <#A1: out kotlin/Any> Failed : com.ditchoom.sansio.call/CallResult<kotlin/Nothing, #A1> { // com.ditchoom.sansio.call/CallResult.Failed|null[0]
+        constructor <init>(#A1) // com.ditchoom.sansio.call/CallResult.Failed.<init>|<init>(1:0){}[0]
+
+        final val failure // com.ditchoom.sansio.call/CallResult.Failed.failure|{}failure[0]
+            final fun <get-failure>(): #A1 // com.ditchoom.sansio.call/CallResult.Failed.failure.<get-failure>|<get-failure>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.sansio.call/CallResult.Failed.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.sansio.call/CallResult.Failed.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.sansio.call/CallResult.Failed.toString|toString(){}[0]
+    }
+
+    final class <#A1: out kotlin/Any?> Ok : com.ditchoom.sansio.call/CallResult<#A1, kotlin/Nothing> { // com.ditchoom.sansio.call/CallResult.Ok|null[0]
+        constructor <init>(#A1) // com.ditchoom.sansio.call/CallResult.Ok.<init>|<init>(1:0){}[0]
+
+        final val value // com.ditchoom.sansio.call/CallResult.Ok.value|{}value[0]
+            final fun <get-value>(): #A1 // com.ditchoom.sansio.call/CallResult.Ok.value.<get-value>|<get-value>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.sansio.call/CallResult.Ok.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.sansio.call/CallResult.Ok.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.sansio.call/CallResult.Ok.toString|toString(){}[0]
+    }
+
+    final object Companion { // com.ditchoom.sansio.call/CallResult.Companion|null[0]
+        final fun <#A2: kotlin/Any> failed(#A2): com.ditchoom.sansio.call/CallResult<kotlin/Nothing, #A2> // com.ditchoom.sansio.call/CallResult.Companion.failed|failed(0:0){0§<kotlin.Any>}[0]
+        final fun <#A2: kotlin/Any?> ok(#A2): com.ditchoom.sansio.call/CallResult<#A2, kotlin/Nothing> // com.ditchoom.sansio.call/CallResult.Companion.ok|ok(0:0){0§<kotlin.Any?>}[0]
     }
 }
 

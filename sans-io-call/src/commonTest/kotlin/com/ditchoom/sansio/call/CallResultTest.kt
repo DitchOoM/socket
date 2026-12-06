@@ -7,6 +7,7 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNotEquals
 import kotlin.test.assertSame
 
 class CallResultTest {
@@ -60,9 +61,14 @@ class CallResultTest {
         assertSame(busy, r.fold({ it }, { error("not a failure") }))
     }
 
+    private val named = Named("F")
+
     @Test
-    fun successesCompareByValueAndBothPrintWhatTheyHold() {
+    fun bothCompareByWhatTheyHoldAndPrintIt() {
         assertEquals(CallResult.ok("a"), CallResult.ok("a"))
+        assertEquals<CallResult<Nothing, Named>>(CallResult.failed(named), CallResult.failed(named))
+        assertNotEquals<CallResult<Any, Any>>(CallResult.ok(named), CallResult.failed(named), "a value is never a failure")
+        assertSame(CallResult.ok(Unit), CallResult.ok(Unit), "a success of Unit is shared")
         assertEquals("CallResult.ok(a)", CallResult.ok("a").toString())
         assertEquals("CallResult.failed(F)", CallResult.failed(Named("F")).toString())
     }
