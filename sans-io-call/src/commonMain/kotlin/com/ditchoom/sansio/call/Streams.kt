@@ -4,20 +4,23 @@ import com.ditchoom.sansio.End
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Failure
 import com.ditchoom.sansio.Fields
+import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.StateFlow
 
 /**
  * The receive half of a typed stream: messages of type [T], ends in the protocol's codes [C]. No `Flow` here: a
- * generated surface wraps it (`flow { receiveEach { emit(it) } }`); this is the zero-copy pull loop underneath. No
- * outcome of the link is thrown: every way the stream can end is the [End] it returns.
+ * generated surface wraps it (`flow { receiveEach(this) }`); this is the zero-copy pull loop underneath. No outcome
+ * of the link is thrown: every way the stream can end is the [End] it returns.
  */
 @ExperimentalSansIoApi
 public interface ReceiveStream<out T, out C> {
     /**
      * Runs [each] for every message until the stream ends, and answers how it ended. A message is valid only inside
-     * [each]; a slow [each] is the backpressure. No allocation per message.
+     * [each]; a slow [each] is the backpressure. No allocation per message, with a lambda too
+     * (`receiveEach { show(it) }`): a [FlowCollector] lambda is not allocated per call as a suspend lambda's frame is
+     * without C2. A handler that suspends allocates its own frame when it does.
      */
-    public suspend fun receiveEach(each: suspend (T) -> Unit): End<C>
+    public suspend fun receiveEach(each: FlowCollector<T>): End<C>
 
     /** Runs [block] on the next message and answers its result, or how the stream ended. */
     public suspend fun <R> receive(block: suspend (T) -> R): Received<R, C>

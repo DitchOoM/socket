@@ -12,6 +12,7 @@ import com.ditchoom.sansio.SessionState
 import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.sansio.testkit.VirtualTransport
 import com.ditchoom.sansio.testkit.startOn
+import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.test.Test
@@ -55,8 +56,8 @@ class StreamsAndStatesTest {
         private val flow = MutableStateFlow<StreamState<Int>>(StreamState.Open)
         override val state: StateFlow<StreamState<Int>> get() = flow
 
-        override suspend fun receiveEach(each: suspend (String) -> Unit): End<Int> {
-            while (items.isNotEmpty()) each(items.removeFirst())
+        override suspend fun receiveEach(each: FlowCollector<String>): End<Int> {
+            while (items.isNotEmpty()) each.emit(items.removeFirst())
             flow.value = StreamState.Ended(end)
             return end
         }

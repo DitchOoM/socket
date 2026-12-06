@@ -2,6 +2,7 @@ package com.ditchoom.sansio.call
 
 import com.ditchoom.sansio.End
 import com.ditchoom.sansio.FailureKind
+import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.lang.management.ManagementFactory
@@ -188,8 +189,8 @@ class CallAllocationTest {
     private class Repeating : ReceiveStream<String, Nothing> {
         override val state: StateFlow<StreamState<Nothing>> = MutableStateFlow(StreamState.Open)
 
-        override suspend fun receiveEach(each: suspend (String) -> Unit): End<Nothing> {
-            for (i in 0 until CALLS) each(ANSWER)
+        override suspend fun receiveEach(each: FlowCollector<String>): End<Nothing> {
+            for (i in 0 until CALLS) each.emit(ANSWER)
             return End.ByUs.Finished
         }
 
@@ -198,7 +199,7 @@ class CallAllocationTest {
 
     /**
      * The common style, a lambda passed to [ReceiveStream.receiveEach], allocates nothing per message with C1 as with
-     * C2: a suspend lambda would allocate its frame on every call under C1 (40 B), a `fun interface` handler does not.
+     * C2: a suspend lambda allocated its frame on every call under C1 (40 B); a [FlowCollector] lambda does not.
      */
     @Test
     fun receiveEachWithALambdaAllocatesNothingPerMessage() {
