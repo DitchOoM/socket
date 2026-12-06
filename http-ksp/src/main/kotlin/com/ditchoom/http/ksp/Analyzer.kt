@@ -123,7 +123,13 @@ internal class Analyzer(
             )
         }
         fn.annotations.forEach { a ->
-            if (a.packageName() in foreignPackages && a.shortName.asString() in unsupported) {
+            if (a.packageName() in foreignPackages && a.shortName.asString() == "Streaming") {
+                error(
+                    "@Streaming: take the content as a FlowCollector<ReadBuffer> parameter instead (each piece is valid in " +
+                        "the handler and released when it returns) and return Unit or HttpResult<Unit>",
+                    fn,
+                )
+            } else if (a.packageName() in foreignPackages && a.shortName.asString() in unsupported) {
                 error("@${a.shortName.asString()} has no equivalent in the generated HTTP client yet", fn)
             }
         }
@@ -151,26 +157,42 @@ internal class Analyzer(
         val template = template(path, fn) ?: return null
         val parameters = mutableListOf<ParameterModel>()
         var body: BodyModel? = null
+        var stream: KSValueParameter? = null
         for (p in fn.parameters) {
             val placed = parameter(p, front)
             when {
+                placed == null && isStreamHandler(p) -> {
+                    if (stream != null) error("only one FlowCollector<ReadBuffer> per method: the content streams to one handler", p)
+                    stream = p
+                }
                 placed == null && isBody(p) -> {
                     if (body != null) error("only one @Body per method", p)
                     val codec = codec(p.type.resolve(), p, encoding = true) ?: continue
                     body = BodyModel(p, codec)
                 }
                 placed != null -> parameters.add(placed)
-                else -> error("${p.name?.asString()} has no @Path, @Query, @Header or @Body", p)
+                else ->
+                    error(
+                        "${p.name?.asString()} has no @Path, @Query, @Header or @Body (and is not a FlowCollector<ReadBuffer> content handler)",
+                        p,
+                    )
             }
         }
         if (body != null && (token == "GET" || token == "HEAD")) error("a $token request has no body", fn)
         checkHoles(template, parameters, fn)
         val returns = returnOf(fn) ?: return null
         if (token == "HEAD" && returns.codec !is Codec.Discard) error("a HEAD response has no content: return Unit or HttpResult<Unit>", fn)
+        if (stream != null && token == "HEAD") error("a HEAD response has no content to stream", stream)
+        if (stream != null && returns.codec !is Codec.Discard) {
+            error(
+                "${fn.simpleName.asString()} streams its content to ${stream.name?.asString()}: it returns Unit or HttpResult<Unit>",
+                fn,
+            )
+        }
         val safe =
             replayOf(fn) ?: (body == null && (token == "GET" || token == "HEAD" || token == "OPTIONS"))
         val fields = staticFields(fn)
-        return MethodModel(fn, token, template, parameters, body, returns, safe, fields)
+        return MethodModel(fn, token, template, parameters, body, stream, returns, safe, fields)
     }
 
     private fun methodOf(a: KSAnnotation): FrontEnd? {
@@ -242,6 +264,22 @@ internal class Analyzer(
             if (n == 0) error("{$h} in the path has no @Path parameter", at)
             if (n > 1) error("{$h} has $n @Path parameters", at)
         }
+    }
+
+    /** `FlowCollector<ReadBuffer>`, unannotated: the handler the response's content streams to. */
+    private fun isStreamHandler(p: KSValueParameter): Boolean {
+        if (p.annotations.any { a -> a.packageName() in allPackages }) return false
+        val type = p.type.resolve()
+        if (type.declaration.qualifiedName?.asString() != "kotlinx.coroutines.flow.FlowCollector") return false
+        val element =
+            type.arguments
+                .firstOrNull()
+                ?.type
+                ?.resolve()
+        if (element?.declaration?.qualifiedName?.asString() != "com.ditchoom.buffer.ReadBuffer" || type.isMarkedNullable) {
+            error("a content handler is a FlowCollector<ReadBuffer>: each piece is a borrowed ReadBuffer", p)
+        }
+        return true
     }
 
     private fun isBody(p: KSValueParameter): Boolean =
