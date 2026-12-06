@@ -701,6 +701,28 @@ PY
 }
 expect "a probe paced 3 ms apart carries every space" "$(paced_probe 3)" "0"
 expect "two sends 20 ms apart are two bursts, the first without the 1-RTT data" "$(paced_probe 20)" "1"
+# Run 47686142295, our client against kwik, handshakeloss: kwik's five ServerHellos were all lost and it never re-sent one,
+# while its ACKs of our Initial probes kept our idle timer from firing for 265 s. Our client, never sure kwik validated
+# its address, keeps its backoff (RFC 9002 §6.2.1): 3599 expiries, a wait past a double's range, and the extractor
+# raised OverflowError, which left every cell of that peer without evidence.
+unbounded_backoff() {
+  python3 - "$extract" <<'PY'
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("evidence", sys.argv[1])
+ev = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(ev)
+records = [{"time": 0.9, "name": "quic:packet_sent", "data": {"header": {"packet_type": "initial", "packet_number": 0}, "frames": [{"frame_type": "crypto", "offset": 0, "length": 250}]}}]
+for i in range(1100):
+    t = 1000.0 + 50.0 * i
+    records.append({"time": t, "name": "quic:recovery_metrics_updated", "data": {"pto_count": 1, "bytes_in_flight": 1200}})
+    records.append({"time": t + 1, "name": "quic:packet_sent", "data": {"header": {"packet_type": "initial", "packet_number": i + 1}, "frames": [{"frame_type": "ping"}, {"frame_type": "padding"}]}})
+    records.append({"time": t + 30, "name": "quic:packet_received", "data": {"header": {"packet_type": "initial", "packet_number": i}, "frames": [{"frame_type": "ack", "acked_ranges": [[i + 1, i + 1]]}, {"frame_type": "padding"}]}})
+    records.append({"time": t + 30, "name": "quic:recovery_metrics_updated", "data": {"pto_count": 0, "bytes_in_flight": 1200}})
+records.append({"time": 1000.0 + 50.0 * 1100, "name": "quic:recovery_metrics_updated", "data": {"pto_count": 1, "bytes_in_flight": 1200}})
+print(ev.probe_facts(records, "client"))
+PY
+}
+expect "a backoff of 1100 expiries is a wait no probe of ours is late for, not an OverflowError" "$(unbounded_backoff 2>&1)" "(0, 0)"
 # Run 44695470583's nginx connection ran 61 s (4 MB of captures); its extracted evidence is the fixture.
 check_conn "nginx's ServerHello in 6 of 400 probes, all corrupted, then its NO_ERROR close (run 44695470583)" "$fx/our-client-nginx.evidence.json" '{"kind":"peer-packets-lost-while-we-probed-on-time","ended_by":"peer-closed"}' 'assert c["late_probes"] == 0 and c["wire"]["peer_packets_unread"] == 0' Matched Matched
 check_conn "kwik never sending HANDSHAKE_DONE nor its lost answer while we re-sent our Finished on time (run 44690803861)" "$tmp/fx-our-client-kwik.json" "$probed" 'assert c["late_probes"] == 0, c["late_probes"]' Matched Matched
