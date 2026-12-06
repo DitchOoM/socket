@@ -52,6 +52,9 @@ internal object HpackStatic {
 
     fun indexOfName(id: Int): Int = if (id < 0) 0 else indexById[id]
 
+    /** The well-known id of each static entry's name (-1 for pseudo-fields), so a decoder never hashes them. */
+    val nameIds: IntArray = IntArray(SIZE + 1) { if (it == 0 || names[it].startsWith(":")) -1 else FieldNames.idOf(FieldNames.of(names[it])) }
+
     const val AUTHORITY = 1
     const val METHOD_GET = 2
     const val METHOD_POST = 3
@@ -86,6 +89,7 @@ internal class DynamicTable(
     private val starts = IntArray(slots)
     private val nameLengths = IntArray(slots)
     private val valueLengths = IntArray(slots)
+    private val ids = IntArray(slots)
     private var oldest = 0
     private var end = 0
 
@@ -100,6 +104,9 @@ internal class DynamicTable(
     }
 
     fun valueStart(index: Int): Int = nameEnd(index)
+
+    /** The well-known id of the entry's name, or -1. */
+    fun id(index: Int): Int = ids[slotOf(index)]
 
     fun valueEnd(index: Int): Int {
         val s = slotOf(index)
@@ -118,6 +125,7 @@ internal class DynamicTable(
         ne: Int,
         vs: Int,
         ve: Int,
+        id: Int,
     ) {
         val nameLength = ne - ns
         val valueLength = ve - vs
@@ -135,6 +143,7 @@ internal class DynamicTable(
         starts[slot] = end
         nameLengths[slot] = nameLength
         valueLengths[slot] = valueLength
+        ids[slot] = id
         end += bytes
         count++
         size += entrySize
@@ -314,7 +323,7 @@ internal class HpackDecoder(
                     if (!copyName(index)) return if (index > HpackStatic.SIZE + table.count) H2Rule.HpackIndex.ordinal else OVERRUN
                     val ne = arena.position()
                     if (!copyValue(index)) return OVERRUN
-                    val step = emit(ns, ne, ne, arena.position(), kind, regular)
+                    val step = emit(ns, ne, ne, arena.position(), kind, regular, idOfIndex(index))
                     if (step == STEP_OVERRUN) return OVERRUN
                     if (step == STEP_REGULAR) regular = true
                 }
@@ -347,12 +356,13 @@ internal class HpackDecoder(
                         if (!copyName(nameIndex)) return OVERRUN
                     }
                     val ne = arena.position()
+                    val id = if (nameIndex == 0) FieldNames.idOf(arena, ns, ne) else idOfIndex(nameIndex)
                     val read = readString(block, at, to)
                     if (read < 0) return read.toInt().let { if (it == STRING_NO_ROOM) OVERRUN else -it - 1 }
                     at = read.toInt()
                     val ve = arena.position()
-                    if (indexing) table.add(arena, ns, ne, ne, ve)
-                    val step = emit(ns, ne, ne, ve, kind, regular)
+                    if (indexing) table.add(arena, ns, ne, ne, ve, id)
+                    val step = emit(ns, ne, ne, ve, kind, regular, id)
                     if (step == STEP_OVERRUN) return OVERRUN
                     if (step == STEP_REGULAR) regular = true
                 }
@@ -389,6 +399,8 @@ internal class HpackDecoder(
         }
         return (start + length).toLong()
     }
+
+    private fun idOfIndex(index: Int): Int = if (index <= HpackStatic.SIZE) HpackStatic.nameIds[index] else table.id(index - HpackStatic.SIZE)
 
     private fun copyName(index: Int): Boolean {
         if (index <= HpackStatic.SIZE) return copyText(HpackStatic.names[index])
@@ -431,12 +443,13 @@ internal class HpackDecoder(
         ve: Int,
         kind: Int,
         regularSeen: Boolean,
+        id: Int,
     ): Int {
         listSize += (ne - ns) + (ve - vs) + DynamicTable.ENTRY_OVERHEAD
         if (listSize > listLimit) return STEP_OVERRUN
         if (kind == RAW) {
             if (!fields.hasRoom()) return STEP_OVERRUN
-            fields.add(FieldNames.idOf(arena, ns, ne), ns, ne, vs, ve)
+            fields.add(id, ns, ne, vs, ve)
             return STEP_PSEUDO
         }
         if (ne > ns && arena[ns].toInt() == ':'.code) {
@@ -450,7 +463,6 @@ internal class HpackDecoder(
             return STEP_PSEUDO
         }
         if (!validName(ns, ne) || !validValue(vs, ve)) markMalformed(H2Rule.MalformedFields)
-        val id = FieldNames.idOf(arena, ns, ne)
         if (id == CONNECTION || id == KEEP_ALIVE || id == PROXY_CONNECTION || id == TRANSFER_ENCODING || id == UPGRADE) {
             markMalformed(H2Rule.MalformedFields)
         }
@@ -747,7 +759,7 @@ internal class HpackEncoder(
         val at = block.position()
         for (i in name.indices) block[at + i] = name[i].code.toByte()
         for (i in value.indices) block[at + name.length + i] = value[i].code.toByte()
-        table.add(block, at, at + name.length, at + name.length, at + name.length + value.length)
+        table.add(block, at, at + name.length, at + name.length, at + name.length + value.length, -1)
     }
 
     private fun addField(
@@ -761,7 +773,7 @@ internal class HpackEncoder(
         val at = block.position()
         for (i in name.indices) block[at + i] = Syntax.lower(name[i].code).toByte()
         for (i in 0 until length) block[at + name.length + i] = value[from + i]
-        table.add(block, at, at + name.length, at + name.length, at + name.length + length)
+        table.add(block, at, at + name.length, at + name.length, at + name.length + length, -1)
     }
 
     // ── writing ──────────────────────────────────────────────────────────────────────────────────────────────────────

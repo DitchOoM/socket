@@ -80,6 +80,8 @@ kotlin {
         // over, never on a main classpath.
         jvmTest.dependencies {
             implementation("io.netty:netty-codec-http2:${providers.gradleProperty("nettyVersion").get()}")
+            // OkHttp's HPACK, the baseline HpackComparisonTest measures this module's against.
+            implementation("com.squareup.okhttp3:okhttp-jvm:5.3.2")
             implementation(project(":"))
         }
         commonTest.dependencies {

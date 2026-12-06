@@ -145,7 +145,7 @@ public object Huffman {
     /**
      * Decodes the Huffman string at `[from, to)` of [source] (read by index; its position is not moved) and writes its
      * octets to [out]. Answers the octets written; [INVALID] when the string holds EOS, its padding is longer than 7 bits,
-     * or the padding is not all ones (RFC 7541 §5.2); [NO_ROOM] when [out] filled first (what was written stays).
+     * or the padding is not all ones (RFC 7541 §5.2); [NO_ROOM] when [out] filled first ([out]'s position is then not moved).
      */
     public fun decode(
         source: ReadBuffer,
@@ -154,26 +154,28 @@ public object Huffman {
         out: WriteBuffer,
     ): Int {
         var state = 0
-        var written = 0
+        var p = out.position()
+        val start = p
+        val limit = out.limit()
         for (i in from until to) {
             val octet = source[i].toInt() and 0xFF
-            var step = STEPS[state * 16 + (octet ushr 4)]
-            if (step and FAILS != 0) return INVALID
-            if (step and EMITS != 0) {
-                if (out.remaining() == 0) return NO_ROOM
-                out.writeByte((step ushr 16).toByte())
-                written++
+            var step = STEPS[(state shl 4) or (octet ushr 4)]
+            if (step and (FAILS or EMITS) != 0) {
+                if (step and FAILS != 0) return INVALID
+                if (p == limit) return NO_ROOM
+                out[p++] = (step ushr 16).toByte()
             }
             state = step and 0x1FF
-            step = STEPS[state * 16 + (octet and 0xF)]
-            if (step and FAILS != 0) return INVALID
-            if (step and EMITS != 0) {
-                if (out.remaining() == 0) return NO_ROOM
-                out.writeByte((step ushr 16).toByte())
-                written++
+            step = STEPS[(state shl 4) or (octet and 0xF)]
+            if (step and (FAILS or EMITS) != 0) {
+                if (step and FAILS != 0) return INVALID
+                if (p == limit) return NO_ROOM
+                out[p++] = (step ushr 16).toByte()
             }
             state = step and 0x1FF
         }
+        out.position(p)
+        val written = p - start
         return if (ACCEPTS[state] == 1) written else INVALID
     }
 
