@@ -242,6 +242,8 @@ public final class com/ditchoom/http/HttpLimit {
 	public final fun getChunkLineBytes-lqRNqZ4 ()I
 	public final fun getFieldCount-lqRNqZ4 ()I
 	public final fun getHeadBytes-lqRNqZ4 ()I
+	public final fun getInFlightRequests-lqRNqZ4 ()I
+	public final fun getRequestLineBytes-lqRNqZ4 ()I
 }
 
 public final class com/ditchoom/http/HttpVersion {

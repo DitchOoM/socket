@@ -677,6 +677,10 @@ final object com.ditchoom.http/HttpLimit { // com.ditchoom.http/HttpLimit|null[0
         final fun <get-FieldCount>(): com.ditchoom.sansio/Limit // com.ditchoom.http/HttpLimit.FieldCount.<get-FieldCount>|<get-FieldCount>(){}[0]
     final val HeadBytes // com.ditchoom.http/HttpLimit.HeadBytes|{}HeadBytes[0]
         final fun <get-HeadBytes>(): com.ditchoom.sansio/Limit // com.ditchoom.http/HttpLimit.HeadBytes.<get-HeadBytes>|<get-HeadBytes>(){}[0]
+    final val InFlightRequests // com.ditchoom.http/HttpLimit.InFlightRequests|{}InFlightRequests[0]
+        final fun <get-InFlightRequests>(): com.ditchoom.sansio/Limit // com.ditchoom.http/HttpLimit.InFlightRequests.<get-InFlightRequests>|<get-InFlightRequests>(){}[0]
+    final val RequestLineBytes // com.ditchoom.http/HttpLimit.RequestLineBytes|{}RequestLineBytes[0]
+        final fun <get-RequestLineBytes>(): com.ditchoom.sansio/Limit // com.ditchoom.http/HttpLimit.RequestLineBytes.<get-RequestLineBytes>|<get-RequestLineBytes>(){}[0]
 }
 
 final object com.ditchoom.http/Syntax { // com.ditchoom.http/Syntax|null[0]
