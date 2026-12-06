@@ -135,7 +135,6 @@ internal class SeatReader(
      */
     internal suspend fun awaitLoop(timeout: Duration = Duration.INFINITE) {
         val finite = timeout.isFinite()
-        // Named before the wait, not by it: the deadline of this wait is the only one that may end it.
         val due = if (finite) deadlines.dueIn(timeout) else 0L
         try {
             suspendCancellableCoroutine<Unit> { cont -> park(cont, due, finite) }
