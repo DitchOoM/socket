@@ -34,8 +34,8 @@ public class VirtualTransport(
     /** A transport of [LinkInfo.ByteStream] links with a 64 KiB bound. */
     public constructor(clock: VirtualClock) : this(clock, LinkInfo.ByteStream, DEFAULT_BOUND)
 
-    private var waiting: Dial? = null
-    private var current: MachineHarness? = null
+    private var dialling: Dialling = Dialling.No
+    private var opened: Opened = Opened.Never
 
     /** How many times the session has dialled. */
     public var dials: Int = 0
@@ -46,12 +46,17 @@ public class VirtualTransport(
      *
      * @throws NoLinkOpened when no dial was opened yet.
      */
-    public val link: MachineHarness get() = current ?: throw NoLinkOpened()
+    public val link: MachineHarness
+        get() =
+            when (val o = opened) {
+                Opened.Never -> throw NoLinkOpened()
+                is Opened.Link -> o.harness
+            }
 
     override suspend fun run(session: Driven): End<*> =
         suspendCoroutine { continuation ->
             dials++
-            waiting = Dial(session, continuation)
+            dialling = Dial(session, continuation)
         }
 
     /**
@@ -64,10 +69,9 @@ public class VirtualTransport(
 
     /** As [open], with [room] bytes of room at first. */
     public fun open(room: Int): MachineHarness {
-        val dial = waiting ?: throw NoDialWaiting()
-        waiting = null
+        val dial = take()
         val h = MachineHarness(dial.driven, clock, bound, bound)
-        current = h
+        opened = Opened.Link(h)
         h.onEnded = { end -> dial.done.resume(end) }
         dial.driven.opened(info, LaneWake { h.wakeTurn() }, clock.now())
         h.room(room)
@@ -80,9 +84,7 @@ public class VirtualTransport(
      * @throws NoDialWaiting when the session is not dialling.
      */
     public fun refuse(end: End<*>) {
-        val dial = waiting ?: throw NoDialWaiting()
-        waiting = null
-        dial.done.resume(end)
+        take().done.resume(end)
     }
 
     /**
@@ -90,16 +92,36 @@ public class VirtualTransport(
      * woken by then has its turn.
      */
     public fun advance(nanos: Long) {
-        val h = current
-        if (h != null && !h.isEnded) h.advance(nanos) else clock.advance(nanos)
+        val o = opened
+        if (o is Opened.Link && !o.harness.isEnded) o.harness.advance(nanos) else clock.advance(nanos)
     }
 
+    private fun take(): Dial =
+        when (val d = dialling) {
+            Dialling.No -> throw NoDialWaiting()
+            is Dial -> d.also { dialling = Dialling.No }
+        }
+
     override fun toString(): String = "VirtualTransport($info, $dials dials)"
+
+    /** Whether the session waits on a dial. */
+    private sealed interface Dialling {
+        object No : Dialling
+    }
 
     private class Dial(
         val driven: Driven,
         val done: Continuation<End<*>>,
-    )
+    ) : Dialling
+
+    /** The last link opened, if any. */
+    private sealed interface Opened {
+        object Never : Opened
+
+        class Link(
+            val harness: MachineHarness,
+        ) : Opened
+    }
 
     private companion object {
         const val DEFAULT_BOUND = 64 * 1024
@@ -121,23 +143,41 @@ public class SessionStillRunning : IllegalStateException()
  */
 public fun <C> Session<C>.startOn(transport: VirtualTransport): VirtualRun<C> {
     val run = VirtualRun<C>()
-    suspend { runOn(transport) }.startCoroutine(Continuation(EmptyCoroutineContext) { run.result = it })
+    suspend { runOn(transport) }.startCoroutine(Continuation(EmptyCoroutineContext) { run.state = RunState.Over(it) })
     return run
 }
 
 /** A session started by [startOn]. */
 public class VirtualRun<C> internal constructor() {
-    internal var result: Result<SessionClosed<C>>? = null
+    internal var state: RunState<C> = RunState.Running
 
     /** Whether `runOn` has returned (or thrown). */
-    public val isOver: Boolean get() = result != null
+    public val isOver: Boolean get() = state is RunState.Over
 
     /**
      * How the session ended; rethrows what `runOn` threw.
      *
      * @throws SessionStillRunning while it runs.
      */
-    public val closed: SessionClosed<C> get() = (result ?: throw SessionStillRunning()).getOrThrow()
+    public val closed: SessionClosed<C>
+        get() =
+            when (val s = state) {
+                RunState.Running -> throw SessionStillRunning()
+                is RunState.Over -> s.result.getOrThrow()
+            }
 
-    override fun toString(): String = "VirtualRun(${result ?: "running"})"
+    override fun toString(): String =
+        when (val s = state) {
+            RunState.Running -> "VirtualRun(running)"
+            is RunState.Over -> "VirtualRun(${s.result})"
+        }
+}
+
+/** A started session runs, then is over with what `runOn` answered or threw. */
+internal sealed interface RunState<out C> {
+    object Running : RunState<Nothing>
+
+    class Over<C>(
+        val result: Result<SessionClosed<C>>,
+    ) : RunState<C>
 }
