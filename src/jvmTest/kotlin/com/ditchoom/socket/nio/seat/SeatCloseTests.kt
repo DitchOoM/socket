@@ -66,7 +66,7 @@ class SeatCloseTests {
     fun aWriteCancelledWithItsBytesInFlightFailsTheWaitingReader(): Unit =
         runBlocking(Dispatchers.Default) {
             val socket = Probe(client, CountingChunks())
-            val reader = async(start = CoroutineStart.UNDISPATCHED) { runCatching { socket.tcp.read { EndOfStream() } } }
+            val reader = async(start = CoroutineStart.UNDISPATCHED) { runCatching { socket.tcp.read(Duration.INFINITE) { EndOfStream() } } }
             // More than the send and receive buffers hold, with the peer not reading: the write parks on the loop.
             val big =
                 BufferFactory.Default
@@ -89,7 +89,7 @@ class SeatCloseTests {
     fun aCloseFromACancelledCallerStillFailsTheReaderAndClosesTheChannel(): Unit =
         runBlocking(Dispatchers.Default) {
             val socket = Probe(client, CountingChunks())
-            val reader = async(start = CoroutineStart.UNDISPATCHED) { runCatching { socket.tcp.read { EndOfStream() } } }
+            val reader = async(start = CoroutineStart.UNDISPATCHED) { runCatching { socket.tcp.read(Duration.INFINITE) { EndOfStream() } } }
             // A close in a finally block of a coroutine that was cancelled.
             launch(start = CoroutineStart.UNDISPATCHED) {
                 cancel()

@@ -20,6 +20,7 @@ import java.nio.channels.SocketChannel
 import kotlin.concurrent.thread
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.time.Duration
 
 /**
  * The seat's steady state allocates nothing on the loop's thread (a read that waits, a write that parks) and nothing
@@ -114,7 +115,7 @@ class SeatAllocationTest {
                 suspend fun round() {
                     repeat(WAITS_PER_ROUND) {
                         // Started undispatched: it returns here once the read found nothing and waits on the loop.
-                        val read = async(start = CoroutineStart.UNDISPATCHED) { seat.read { EndOfStream() } }
+                        val read = async(start = CoroutineStart.UNDISPATCHED) { seat.read(Duration.INFINITE) { EndOfStream() } }
                         check(!read.isCompleted) { "the read did not wait" }
                         peer.write(one.clear())
                         // Not await(): its completion handler on the read's job would make the loop's resume

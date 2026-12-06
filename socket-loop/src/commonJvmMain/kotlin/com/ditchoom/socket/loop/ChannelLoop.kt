@@ -88,6 +88,9 @@ class ChannelLoop internal constructor(
     private val run = AtomicReference<Run>(Run.Running)
     private val thread = Thread(this, name).apply { isDaemon = true }
 
+    /** Any thread: the loop's clock now. */
+    fun now(): Nanos = Nanos(clock.nanos())
+
     /** Any thread: how late this loop runs its deadlines and how long its pass in progress has run. */
     fun lateness(): LoopLateness = port.lateness(Nanos(clock.nanos()))
 

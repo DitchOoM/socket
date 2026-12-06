@@ -10,7 +10,10 @@ import com.ditchoom.socket.loop.LoopTask
 import com.ditchoom.socket.nio.seat.JvmTcpTransport
 import com.ditchoom.socket.nio.seat.jvmTcpTransport
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -104,6 +107,40 @@ class LocalStallTests {
             }
         val seen = assertIs<LocalStall.Observed.Seen>(stall)
         assertTrue(seen.worst >= READ - SLACK, "the loop had been blocked for about the read's $READ: ${seen.worst}")
+    }
+
+    /**
+     * The stall began after the read was waiting and had ended by the time the caller learned of the timeout: the
+     * deadline fired late, on the loop, as soon as the stall let it, and the stall is Seen from that fire alone.
+     */
+    @Test
+    fun aStallThatEndedBeforeTheTimeoutWasReportedIsSeen() {
+        jvmTcpTransport = JvmTcpTransport.OwnedLoop
+        val stall =
+            withPair { client ->
+                val read = CoroutineScope(Dispatchers.IO).async { runCatching { client.read(READ) } }
+                // The read is waiting on its loop (a free loop answers in microseconds); then the loop stalls past its deadline.
+                delay(100.milliseconds)
+                val blocked = CountDownLatch(ChannelLoopGroup.shared.size)
+                repeat(ChannelLoopGroup.shared.size) {
+                    ChannelLoopGroup.shared.next().submit(
+                        object : LoopTask() {
+                            override fun run(loop: ChannelLoop) {
+                                blocked.countDown()
+                                Thread.sleep(BLOCK.inWholeMilliseconds)
+                            }
+
+                            override fun gone(end: LoopStopped) = blocked.countDown()
+                        },
+                    )
+                }
+                blocked.await()
+                delay(BLOCK + SLACK)
+                // Reported after the stall ended: nothing is running late now.
+                assertIs<SocketTimeoutException>(read.await().exceptionOrNull()).localStall
+            }
+        val seen = assertIs<LocalStall.Observed.Seen>(stall)
+        assertTrue(seen.worst >= SLACK, "the deadline fired late by the rest of the stall: ${seen.worst}")
     }
 
     @Test
