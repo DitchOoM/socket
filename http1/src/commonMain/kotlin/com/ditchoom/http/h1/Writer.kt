@@ -82,9 +82,23 @@ public object H1Writer {
         head: ResponseHead,
         out: WriteBuffer,
     ): Put {
+        checkResponse(head)
+        return writeResponse(head, NO_LINE, out)
+    }
+
+    /** What [write] refuses [head] for, thrown before a byte is written. */
+    internal fun checkResponse(head: ResponseHead) {
         checkVersion(head.version)
         checkFields(head.fields)
-        if (out.remaining() < size(head)) return Put.Full
+    }
+
+    /** As [write] for a [head] already checked, with the field lines [added] (a mask of the `ADD_` lines) after its own. */
+    internal fun writeResponse(
+        head: ResponseHead,
+        added: Int,
+        out: WriteBuffer,
+    ): Put {
+        if (out.remaining() < size(head) + responseAddedSize(added)) return Put.Full
         version(out, head.version)
         out.writeByte(SP)
         val code = head.status.code
@@ -95,8 +109,63 @@ public object H1Writer {
         ascii(out, head.status.reasonPhrase)
         crlf(out)
         fieldLines(out, head.fields)
+        if (added and ADD_LENGTH_ZERO != 0) line(out, LENGTH_ZERO_FIELD)
+        if (added and ADD_CHUNKED != 0) line(out, CHUNKED_FIELD)
+        if (added and ADD_CLOSE != 0) line(out, CLOSE_FIELD)
+        if (added and ADD_KEEP_ALIVE != 0) line(out, KEEP_ALIVE_FIELD)
         crlf(out)
         return Put.Taken
+    }
+
+    /** The bytes the lines of [added] take. */
+    private fun responseAddedSize(added: Int): Int {
+        var n = 0
+        if (added and ADD_LENGTH_ZERO != 0) n += LENGTH_ZERO_FIELD.length + 2
+        if (added and ADD_CHUNKED != 0) n += CHUNKED_FIELD.length + 2
+        if (added and ADD_CLOSE != 0) n += CLOSE_FIELD.length + 2
+        if (added and ADD_KEEP_ALIVE != 0) n += KEEP_ALIVE_FIELD.length + 2
+        return n
+    }
+
+    /** The interim answer to `Expect: 100-continue` (RFC 9110 §10.1.1). */
+    internal fun writeContinue(out: WriteBuffer): Put {
+        if (out.remaining() < CONTINUE_LINE.length + 4) return Put.Full
+        line(out, CONTINUE_LINE)
+        crlf(out)
+        return Put.Taken
+    }
+
+    /**
+     * A server's answer to a request it cannot read: [status], no content, and `connection: close` (RFC 9112 §2.2: the
+     * connection closes after it).
+     */
+    internal fun writeRejection(
+        status: com.ditchoom.http.Status,
+        out: WriteBuffer,
+    ): Put {
+        val reason = status.reasonPhrase
+        val size = VERSION_BYTES + 5 + reason.length + 2 + LENGTH_ZERO_FIELD.length + 2 + CLOSE_FIELD.length + 2 + 2
+        if (out.remaining() < size) return Put.Full
+        ascii(out, "HTTP/1.1 ")
+        val code = status.code
+        out.writeByte(('0'.code + code / 100).toByte())
+        out.writeByte(('0'.code + code / 10 % 10).toByte())
+        out.writeByte(('0'.code + code % 10).toByte())
+        out.writeByte(SP)
+        ascii(out, reason)
+        crlf(out)
+        line(out, LENGTH_ZERO_FIELD)
+        line(out, CLOSE_FIELD)
+        crlf(out)
+        return Put.Taken
+    }
+
+    private fun line(
+        out: WriteBuffer,
+        text: String,
+    ) {
+        ascii(out, text)
+        crlf(out)
     }
 
     /** The bytes the line before a chunk of [size] bytes takes. */
@@ -149,7 +218,15 @@ public object H1Writer {
 
     internal const val NO_LINE = 0
     internal const val CHUNKED_LINE = 1
+    internal const val ADD_LENGTH_ZERO = 1
+    internal const val ADD_CHUNKED = 2
+    internal const val ADD_CLOSE = 4
+    internal const val ADD_KEEP_ALIVE = 8
     private const val CHUNKED_FIELD = "transfer-encoding: chunked"
+    private const val LENGTH_ZERO_FIELD = "content-length: 0"
+    private const val CLOSE_FIELD = "connection: close"
+    private const val KEEP_ALIVE_FIELD = "connection: keep-alive"
+    private const val CONTINUE_LINE = "HTTP/1.1 100 Continue"
     private const val SP: Byte = 0x20
     private const val VERSION_BYTES = 8
     private const val HEX = "0123456789abcdef"

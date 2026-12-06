@@ -153,6 +153,9 @@ internal class HeadScanner(
 
     val failed: Int get() = failCode
 
+    /** Whether no start line has been read yet: a bound passed now was passed by the request line. */
+    val inStartLine: Boolean get() = phase == START
+
     /** The bytes the head was read from; with [base], where it starts. */
     val buffer: ReadBuffer get() = fields.buffer
     val base: Int get() = fields.base

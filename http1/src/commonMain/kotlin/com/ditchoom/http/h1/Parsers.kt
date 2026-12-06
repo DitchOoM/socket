@@ -295,6 +295,8 @@ internal object Ids {
     val CONTENT_LENGTH = FieldNames.idOf(FieldNames.ContentLength)
     val TRANSFER_ENCODING = FieldNames.idOf(FieldNames.TransferEncoding)
     val CONNECTION = FieldNames.idOf(FieldNames.Connection)
+    val EXPECT = FieldNames.idOf(FieldNames.Expect)
+    val UPGRADE = FieldNames.idOf(FieldNames.Upgrade)
 }
 
 // What transferCoding answers besides a violation code: chunked alone, or a list whose last coding is not chunked.

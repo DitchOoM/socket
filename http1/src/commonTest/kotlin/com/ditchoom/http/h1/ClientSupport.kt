@@ -76,11 +76,12 @@ class LoggedClient(
     }
 }
 
-/** Content from a list of pieces then trailers, offered as room allows; records what was taken. */
+/** Content (of a request or a response) from a list of pieces then trailers, offered as room allows; records what was taken. */
 class ScriptedContent(
     private val pieces: List<String>,
     private val trailers: Fields = Fields.Empty,
-) : RequestContent {
+) : RequestContent,
+    ResponseContent {
     private var next = 0
     var finished = false
     private val buffers = pieces.map { wire(it) }

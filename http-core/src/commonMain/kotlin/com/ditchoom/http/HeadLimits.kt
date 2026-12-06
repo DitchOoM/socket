@@ -50,4 +50,7 @@ public object HttpLimit {
 
     /** The bytes of one chunk-size line, extensions included (HTTP/1.1 chunked). */
     public val ChunkLineBytes: Limit = Limit(0x4854_0003)
+
+    /** Requests read and not yet answered whole on one connection (HTTP/1.1 pipelining). */
+    public val InFlightRequests: Limit = Limit(0x4854_0004)
 }
