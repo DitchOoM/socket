@@ -249,8 +249,8 @@ class LinuxClientSocket(
             throw SSLProtocolException("Failed to configure the ALPN offer $offer")
         }
 
-        // Attach socket to SSL
-        SSL_set_fd(ssl, fd)
+        // Attach socket to SSL: its writes send with MSG_NOSIGNAL, so a reset peer is an error, not SIGPIPE.
+        if (ssl_set_fd_nosignal(ssl, fd) != 1) throw SSLProtocolException("Failed to attach the socket to TLS")
 
         // Perform non-blocking handshake using io_uring for polling
         performTlsHandshake(fd, timeout)

@@ -20,7 +20,7 @@ import com.ditchoom.socket.linux.SSL_get_error
 import com.ditchoom.socket.linux.SSL_new
 import com.ditchoom.socket.linux.SSL_read
 import com.ditchoom.socket.linux.SSL_select_next_proto
-import com.ditchoom.socket.linux.SSL_set_fd
+import com.ditchoom.socket.linux.ssl_set_fd_nosignal
 import com.ditchoom.socket.linux.SSL_shutdown
 import com.ditchoom.socket.linux.SSL_write
 import com.ditchoom.socket.linux.TLS_server_method
@@ -120,7 +120,7 @@ private class OpenSslAlpnServer(
             return
         }
         try {
-            SSL_set_fd(ssl, peer)
+            check(ssl_set_fd_nosignal(ssl, peer) == 1) { "the socket was not attached to TLS" }
             if (SSL_accept(ssl) != 1) return
             memScoped {
                 val chunk = allocArray<ByteVar>(1024)

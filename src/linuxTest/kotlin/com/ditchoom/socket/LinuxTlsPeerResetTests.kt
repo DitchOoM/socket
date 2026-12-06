@@ -12,7 +12,7 @@ import com.ditchoom.socket.linux.SSL_FILETYPE_PEM
 import com.ditchoom.socket.linux.SSL_accept
 import com.ditchoom.socket.linux.SSL_free
 import com.ditchoom.socket.linux.SSL_new
-import com.ditchoom.socket.linux.SSL_set_fd
+import com.ditchoom.socket.linux.ssl_set_fd_nosignal
 import com.ditchoom.socket.linux.TLS_server_method
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.convert
@@ -118,7 +118,7 @@ private class ResettingTlsServer {
         check(peer >= 0) { "accept() failed" }
         val ssl = SSL_new(context) ?: error("SSL_new failed")
         try {
-            SSL_set_fd(ssl, peer)
+            check(ssl_set_fd_nosignal(ssl, peer) == 1) { "the socket was not attached to TLS" }
             check(SSL_accept(ssl) == 1) { "the handshake failed" }
         } finally {
             SSL_free(ssl)
