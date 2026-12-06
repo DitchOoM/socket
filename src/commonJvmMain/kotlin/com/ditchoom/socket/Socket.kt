@@ -87,6 +87,7 @@ internal actual fun ClientToServerSocket.completedTlsHandshake(): TlsHandshake =
 
 internal actual suspend fun ClientSocket.platformShutdownWrite(): WriteShutdown =
     when (this) {
+        // Every JVM socket this library makes, the loop-seated ones (SeatClientSocket) included.
         is ByteBufferClientSocket<*> -> shutdownWrite()
         else -> WriteShutdown.Unsupported
     }
