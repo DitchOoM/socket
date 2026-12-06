@@ -1,6 +1,7 @@
 package com.ditchoom.socket.testsuite.harness
 
 import com.ditchoom.buffer.Charset
+import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.freeIfNeeded
@@ -226,7 +227,7 @@ abstract class NetworkHarnessTestSuite {
                                 .openStream { (send, receive) ->
                                     val sendBuf = connection.bufferFactory.allocate(payload.length)
                                     try {
-                                        sendBuf.writeString(payload, Charset.UTF8)
+                                        sendBuf.writeText(payload, Utf8.Strict)
                                         sendBuf.resetForRead()
                                         assertIs<StreamWrite.Written>(send.write(sendBuf, policy = WritePolicy.Bounded(5.seconds.scaled)))
                                     } finally {

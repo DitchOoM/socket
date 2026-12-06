@@ -3,6 +3,7 @@ package com.ditchoom.socket.quic
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
@@ -128,7 +129,7 @@ abstract class QuicDatagramTestSuite {
                         withConnection("localhost", listener.port, dgramOptions, timeout = 10.seconds) { connection ->
                             val heap = BufferFactory.managed().allocate(4)
                             try {
-                                heap.writeString("heap", Charset.UTF8)
+                                heap.writeText("heap", Utf8.Strict)
                                 heap.resetForRead()
                                 assertTrue(
                                     heap.nativeMemoryAccess == null,

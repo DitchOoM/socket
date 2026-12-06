@@ -3,6 +3,7 @@ package com.ditchoom.socket.quic
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
@@ -79,7 +80,7 @@ internal suspend fun echoStream(incoming: QuicIncomingStream) {
 /** [text] as UTF-8 in native memory a stream or a datagram can send from; the caller frees it. */
 internal fun nativeText(text: String): PlatformBuffer =
     BufferFactory.deterministic().allocate(text.length.coerceAtLeast(1)).apply {
-        writeString(text, Charset.UTF8)
+        writeText(text, Utf8.Strict)
         resetForRead()
     }
 

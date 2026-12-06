@@ -3,6 +3,7 @@ package com.ditchoom.socket.http3
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.ApplicationProtocol
@@ -150,7 +151,7 @@ abstract class Http3LoopbackTestSuite {
     /** A native-memory (zero-copy-safe) buffer holding [s] as UTF-8, positioned for reading. */
     private fun textBuffer(s: String): PlatformBuffer =
         BufferFactory.deterministic().allocate(s.length.coerceAtLeast(1)).apply {
-            writeString(s, Charset.UTF8)
+            writeText(s, Utf8.Strict)
             resetForRead()
         }
 
@@ -354,7 +355,7 @@ abstract class Http3LoopbackTestSuite {
                             ) {
                                 val payload = "ping-body"
                                 val bodyBuf = BufferFactory.deterministic().allocate(payload.length)
-                                bodyBuf.writeString(payload, Charset.UTF8)
+                                bodyBuf.writeText(payload, Utf8.Strict)
                                 bodyBuf.resetForRead()
                                 try {
                                     val response =
