@@ -4,6 +4,7 @@ import java.nio.ByteBuffer
 import java.nio.channels.Pipe
 import java.nio.channels.SelectionKey
 import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -58,10 +59,37 @@ class ChannelLoopTests {
 
     @Test
     fun aTaskSubmittedFromAnotherThreadRunsOnTheLoop() {
+        // Seen asleep first: a task submitted before the loop's first sleep runs without a wake (the test below).
+        while (!loop.port.asleep) Thread.onSpinWait()
+        val wakesBefore = loop.wakes
         var ranOn = ""
         onLoop { ranOn = Thread.currentThread().name }
         assertEquals("test-loop", ranOn)
-        assertTrue(loop.wakes >= 1, "the sleeping loop was woken for the task")
+        assertEquals(1, loop.wakes - wakesBefore, "the sleeping loop was woken once for the task")
+    }
+
+    @Test
+    fun aTaskSubmittedWhileTheLoopIsAwakeRunsWithoutAWake() {
+        // The loop is held in a pass while the task is submitted: the state a just-started loop is in on a slow runner.
+        val hold = CountDownLatch(1)
+        loop.submit(
+            object : LoopTask() {
+                override fun run(loop: ChannelLoop) {
+                    hold.await(10, TimeUnit.SECONDS)
+                }
+
+                override fun gone(end: LoopStopped) = Unit
+            },
+        )
+        // Counted after the holder's submit returned: its own wake, if any, is counted by then.
+        val wakesBefore = loop.wakes
+        var ranOn = ""
+        val ran = Thread { onLoop { ranOn = Thread.currentThread().name } }.apply { start() }
+        while (ran.state != Thread.State.TIMED_WAITING) Thread.onSpinWait()
+        hold.countDown()
+        ran.join()
+        assertEquals("test-loop", ranOn)
+        assertEquals(0, loop.wakes - wakesBefore, "a loop that was awake is not woken: it sees the task before it sleeps")
     }
 
     @Test

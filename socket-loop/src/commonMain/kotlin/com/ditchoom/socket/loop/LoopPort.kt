@@ -153,6 +153,9 @@ class LoopPort<W : InboxItem<W>, E>(
         return if (inbox.looksEmpty() && !deadlines.hasInbox() && !rearmables.hasInbox() && !news) SleepPlan.Await else SleepPlan.Skip
     }
 
+    /** Any thread. The loop has published a sleep that nothing has ended yet: news handed over now wakes it. */
+    internal val asleep: Boolean get() = sleep.load().let { it == ASLEEP_FOR_EVER || it == ASLEEP_UNTIL }
+
     /** Loop thread, after the poller returned or the sleep was skipped. */
     fun endSleep() = sleep.store(AWAKE)
 
