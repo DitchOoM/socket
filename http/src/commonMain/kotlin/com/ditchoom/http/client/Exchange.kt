@@ -458,7 +458,10 @@ public class Exchange internal constructor(
         }
         received += n
         when (pieces) {
-            0 -> held = content
+            0 -> {
+                pool.pause(Pool.BEFORE_HOLD)
+                held = content
+            }
             1 -> {
                 ensureAssembled(received.toInt())
                 assembled.write(held.bytes)
