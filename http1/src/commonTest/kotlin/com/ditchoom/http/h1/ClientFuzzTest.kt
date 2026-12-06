@@ -39,7 +39,7 @@ class ClientFuzzTest {
         repeat(1 + random.nextInt(4)) {
             val at = random.nextInt(data.length + 1)
             when (random.nextInt(4)) {
-                0 -> if (data.isNotEmpty()) data.setCharAt(minOf(at, data.length - 1), specials[random.nextInt(specials.length)])
+                0 -> if (data.isNotEmpty()) data[minOf(at, data.length - 1)] = specials[random.nextInt(specials.length)]
                 1 -> data.insert(at, specials[random.nextInt(specials.length)])
                 2 -> if (at < data.length) data.deleteAt(at)
                 else -> {
