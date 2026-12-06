@@ -6,6 +6,7 @@ import org.jetbrains.lincheck.datastructures.Operation
 import org.jetbrains.lincheck.datastructures.Validate
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicIntegerArray
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertFailsWith
@@ -17,8 +18,10 @@ import kotlin.test.assertFailsWith
  * checks, once the loop has run everything owed: the arm task was never queued twice, no waiter was woken twice, and
  * no waiter is left waiting with neither interest armed nor an arm queued (stranded).
  *
- * [ArmsEveryWait] is the control: a seat that asks for interest on every wait, also after an abandoned one. It MUST
- * fail (the arm task queued twice); if it passes, this check no longer reaches the abandon-and-wait-again path.
+ * Three controls MUST fail, one per check; if one passes, that check no longer reaches what it guards: [ArmsEveryWait]
+ * (a seat that asks for interest on every wait, also after an abandoned one: queued twice), [ReadyLeavesAbandoned] (a
+ * ready that leaves an abandoned side as it was while the loop drops interest: stranded) and [ShutReadsThenSets] (a
+ * shut that reads, then sets, racing the loop's wake: woken twice).
  */
 abstract class ReadinessWaitModel {
     private val woken = AtomicIntegerArray(WAITERS)
@@ -30,12 +33,15 @@ abstract class ReadinessWaitModel {
     /** Loop thread only: whether this side's interest is armed. */
     private var interest = false
 
-    private val side =
-        ReadinessWait<Int> { waiter, _ ->
+    private val side: Side =
+        side { waiter, _ ->
             if (woken.incrementAndGet(waiter) != 1) wokenTwice.incrementAndGet()
         }
 
     protected abstract fun armsEveryWait(): Boolean
+
+    /** The cell under check: [ReadinessWait], or a control's broken copy. */
+    internal open fun side(wake: (Int, Readiness) -> Unit): Side = Real(ReadinessWait(wake))
 
     private fun queueArm() {
         if (queued.incrementAndGet() != 1) doubleQueued.incrementAndGet()
@@ -115,6 +121,101 @@ class ArmsEveryWait : ReadinessWaitModel() {
     override fun armsEveryWait() = true
 }
 
+class ReadyLeavesAbandoned : ReadinessWaitModel() {
+    override fun armsEveryWait() = false
+
+    override fun side(wake: (Int, Readiness) -> Unit): Side = Broken(wake, Mutation.ReadyLeavesAbandoned)
+}
+
+class ShutReadsThenSets : ReadinessWaitModel() {
+    override fun armsEveryWait() = false
+
+    override fun side(wake: (Int, Readiness) -> Unit): Side = Broken(wake, Mutation.ShutReadsThenSets)
+}
+
+/** One side of a seat, as the model drives it. */
+internal interface Side {
+    val now: WaitState<Int>
+
+    fun begin(waiter: Int): Began
+
+    fun abandon(waiter: Int)
+
+    fun ready()
+
+    fun shut()
+}
+
+private class Real(
+    private val wait: ReadinessWait<Int>,
+) : Side {
+    override val now get() = wait.now
+
+    override fun begin(waiter: Int) = wait.begin(waiter)
+
+    override fun abandon(waiter: Int) = wait.abandon(waiter)
+
+    override fun ready() = wait.ready()
+
+    override fun shut() = wait.shut()
+}
+
+private enum class Mutation { ReadyLeavesAbandoned, ShutReadsThenSets }
+
+/** [ReadinessWait] with one [Mutation]: a control's cell, which MUST fail its check. */
+private class Broken(
+    private val wake: (Int, Readiness) -> Unit,
+    private val mutation: Mutation,
+) : Side {
+    private val state = AtomicReference<WaitState<Int>>(WaitState.Idle)
+
+    override val now: WaitState<Int> get() = state.get()
+
+    override fun begin(waiter: Int): Began {
+        val waiting = WaitState.Waiting(waiter)
+        while (true) {
+            when (val seen = state.get()) {
+                WaitState.Idle -> if (state.compareAndSet(seen, waiting)) return Began.MustArm
+                WaitState.Abandoned -> if (state.compareAndSet(seen, waiting)) return Began.Armed
+                WaitState.Shut -> return Began.Shut
+                is WaitState.Waiting -> return Began.Busy
+            }
+        }
+    }
+
+    override fun abandon(waiter: Int) {
+        val seen = state.get()
+        if (seen is WaitState.Waiting && seen.waiter == waiter) state.compareAndSet(seen, WaitState.Abandoned)
+    }
+
+    override fun ready() {
+        while (true) {
+            when (val seen = state.get()) {
+                is WaitState.Waiting ->
+                    if (state.compareAndSet(seen, WaitState.Idle)) {
+                        wake(seen.waiter, Readiness.Ready)
+                        return
+                    }
+                WaitState.Abandoned ->
+                    when (mutation) {
+                        Mutation.ReadyLeavesAbandoned -> return
+                        Mutation.ShutReadsThenSets -> if (state.compareAndSet(seen, WaitState.Idle)) return
+                    }
+                WaitState.Idle, WaitState.Shut -> return
+            }
+        }
+    }
+
+    override fun shut() {
+        val seen =
+            when (mutation) {
+                Mutation.ShutReadsThenSets -> state.get().also { state.set(WaitState.Shut) }
+                Mutation.ReadyLeavesAbandoned -> state.getAndSet(WaitState.Shut)
+            }
+        if (seen is WaitState.Waiting) wake(seen.waiter, Readiness.Closed)
+    }
+}
+
 private fun options(): ModelCheckingOptions =
     ModelCheckingOptions()
         .iterations(0)
@@ -165,6 +266,18 @@ class ReadinessWaitLincheckTest {
     @Test
     fun waitsGiveUpsReadinessAndCloseQueueNothingTwiceAndStrandNoWaiter() {
         options().check(ReadinessWaitHonestModel::class.java)
+    }
+
+    @Test
+    fun aReadyThatLeavesAnAbandonedSideAsItWasStrandsTheNextWaiter() {
+        val failure = assertFailsWith<LincheckAssertionError> { options().check(ReadyLeavesAbandoned::class.java) }
+        assertContains(failure.message.orEmpty(), "stranded")
+    }
+
+    @Test
+    fun aShutThatReadsThenSetsWakesAWaiterTheLoopWokeToo() {
+        val failure = assertFailsWith<LincheckAssertionError> { options().check(ShutReadsThenSets::class.java) }
+        assertContains(failure.message.orEmpty(), "woken twice")
     }
 
     @Test
