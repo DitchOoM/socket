@@ -7,7 +7,7 @@ import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.codec.annotations.LengthPrefix
 import com.ditchoom.buffer.codec.annotations.LengthPrefixed
 import com.ditchoom.buffer.codec.annotations.ProtocolMessage
-import com.ditchoom.buffer.utf8Size
+import com.ditchoom.socket.ApplicationProtocol
 
 /**
  * ALPN protocol in wire format (RFC 7301).
@@ -34,21 +34,20 @@ data class AlpnProtocol(
  * Caller must free the returned buffer.
  */
 fun encodeAlpnList(
-    protocols: List<String>,
+    protocols: List<ApplicationProtocol>,
     factory: BufferFactory,
 ): PlatformBuffer {
-    // 1 byte length prefix + the protocol's UTF-8 octets. The prefix must count OCTETS, not UTF-16
-    // code units: `proto.length` is only the same number for ASCII, and RFC 7301 IDs are ASCII by
-    // convention rather than by anything enforced here. utf8Size() is Utf8.Lenient's size, so the
-    // prefix, the allocation, and the bytes writeText emits are all the same count on every platform.
+    // 1 byte length prefix + the protocol's UTF-8 octets. The prefix counts OCTETS, not UTF-16 code
+    // units; ApplicationProtocol.octets is that count, so the prefix, the allocation, and the bytes
+    // writeText emits are the same number on every platform.
     var totalSize = 0
     for (proto in protocols) {
-        totalSize += 1 + proto.utf8Size()
+        totalSize += 1 + proto.octets
     }
     val buffer = factory.allocate(totalSize)
     for (proto in protocols) {
-        buffer.writeByte(proto.utf8Size().toByte())
-        buffer.writeText(proto, Utf8.Lenient)
+        buffer.writeByte(proto.octets.toByte())
+        buffer.writeText(proto.name, Utf8.Lenient)
     }
     buffer.resetForRead()
     return buffer

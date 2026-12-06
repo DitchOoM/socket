@@ -49,7 +49,7 @@ internal suspend fun CoreConnection.public(): CoreQuicConnection {
  */
 internal suspend fun CoreConnection.settledPublic(): CoreQuicConnection {
     val settled = edge.handshake.filterIsInstance<HandshakeRecord.Settled>().first()
-    return CoreQuicConnection(this, QuicHandshakeFacts(settled.negotiatedAlpn, settled.resumption, settled.leaf.toPublic()), codes)
+    return CoreQuicConnection(this, QuicHandshakeFacts(settled.applicationProtocol, settled.resumption, settled.leaf.toPublic()), codes)
 }
 
 /** A connection's streams in their public shapes. */

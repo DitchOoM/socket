@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic.core.edge
 
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.AppleTrustSource
 import com.ditchoom.socket.quic.CongestionControl
 import com.ditchoom.socket.quic.DatagramMaxAge
@@ -49,7 +50,7 @@ internal fun verdictOn(
         migrationVerdict(options.migration, radios),
         streamOpenVerdict(options.streamOpenPolicy),
         standbyVerdict(options.standbyLink, options.migration, standby),
-        earlyDataVerdict(options.resumption, options.alpnProtocols),
+        earlyDataVerdict(options.resumption, options.applicationProtocols),
         transportVerdict(options),
     )
 
@@ -94,20 +95,20 @@ private fun standbyVerdict(
     }
 
 /**
- * A connect sending 0-RTT offers only its ticket's protocol, so [alpnProtocols] must list it: otherwise the connection
- * would speak a protocol the caller did not ask for. Every other resumption offers [alpnProtocols] as they are.
+ * A connect sending 0-RTT offers only its ticket's protocol, so [applicationProtocols] must list it: otherwise the connection
+ * would speak a protocol the caller did not ask for. Every other resumption offers [applicationProtocols] as they are.
  */
 private fun earlyDataVerdict(
     resumption: QuicResumption,
-    alpnProtocols: List<String>,
+    applicationProtocols: List<ApplicationProtocol>,
 ): OptionVerdict =
     when (resumption) {
         is QuicResumption.None, is QuicResumption.Resume -> OptionVerdict.Honoured
         is QuicResumption.ResumeWithEarlyData ->
-            if (resumption.ticket.protocol in alpnProtocols) {
+            if (resumption.ticket.protocol in applicationProtocols) {
                 OptionVerdict.Honoured
             } else {
-                refused(QuicRefusal.Option.EarlyData.ProtocolNotOffered(resumption.ticket.protocol, alpnProtocols))
+                refused(QuicRefusal.Option.EarlyData.ProtocolNotOffered(resumption.ticket.protocol, applicationProtocols))
             }
     }
 

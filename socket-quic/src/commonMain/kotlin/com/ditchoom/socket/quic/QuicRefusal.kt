@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic
 
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.transport.NetworkKind
 import kotlin.time.Duration
 
@@ -56,12 +57,12 @@ sealed interface QuicRefusal {
         sealed interface EarlyData : Option {
             /**
              * The connect offers exactly [sessionProtocol], the protocol its ticket's session speaks, and [offered] — its
-             * [QuicOptions.alpnProtocols] — does not list it: the connection would speak a protocol the caller did not
+             * [QuicOptions.applicationProtocols] — does not list it: the connection would speak a protocol the caller did not
              * ask for.
              */
             data class ProtocolNotOffered(
-                val sessionProtocol: String,
-                val offered: List<String>,
+                val sessionProtocol: ApplicationProtocol,
+                val offered: List<ApplicationProtocol>,
             ) : EarlyData
         }
     }

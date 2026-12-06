@@ -561,8 +561,8 @@ interface QuicheApi {
     /**
      * Copy the negotiated ALPN protocol (`quiche_conn_application_proto`) into the native buffer at
      * [buf] (capacity [bufLen] bytes). Same snprintf-style contract as [connPeerCert]:
-     * - `0` — no protocol negotiated yet (handshake not far enough along), or the backend does not
-     *   expose it (the interface default — test doubles that don't model ALPN are automatically fine);
+     * - `0` — no protocol negotiated yet (handshake not far enough along). A completed handshake always
+     *   has one, so a double whose handshake completes must report it;
      * - `N in 1..bufLen` — the protocol name length; the first `N` bytes of [buf] hold it (ASCII);
      * - `N > bufLen` — the length, but **nothing was copied**; re-allocate and call again. (ALPN
      *   identifiers are at most 255 bytes per RFC 7301, so a 255-byte buffer never needs the retry.)
