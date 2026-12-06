@@ -7,6 +7,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.sansio.ChainedBytes
 import com.ditchoom.sansio.End
+import com.ditchoom.sansio.EndDetail
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Inlet
@@ -60,6 +61,29 @@ internal class WrotePastRoom(
 
 /** A machine wrote after cutting [Mark.Finished]. */
 internal class WroteAfterFinished : IllegalStateException()
+
+/**
+ * The sans-io contract's Spin rule, broken by `Next.Reoffer`: asked again after a re-offer that read no byte and was
+ * handed no mark, with [unread] bytes unread. The detail of the violation the lane ends with. A bug in the machine.
+ */
+internal class ReofferSpin(
+    val unread: Int,
+) : IllegalStateException(),
+    EndDetail {
+    override fun toString(): String = "ReofferSpin(unread=$unread)"
+}
+
+/**
+ * The sans-io contract's Spin rule, broken by `Want.Hold`: held and released [rounds] times in one turn, [unread]
+ * bytes still unread. The detail of the violation the lane ends with. A bug in the machine.
+ */
+internal class HoldSpin(
+    val rounds: Int,
+    val unread: Int,
+) : IllegalStateException(),
+    EndDetail {
+    override fun toString(): String = "HoldSpin(rounds=$rounds, unread=$unread)"
+}
 
 /**
  * The pump's lane: everything that touches the session's machine, on one thread at a time and never suspending. It
@@ -306,8 +330,8 @@ internal class PumpLane(
             // A re-offer always gets its offer and the flush after it; the progress rule bounds a chain of them.
             if (reofferedAt != NO_REOFFER) continue
             if (!released || !(tail > head || input == Input.PeerFinished)) return
-            // A machine that holds and releases forever with bytes unread: wait for the next event instead of spinning.
-            if (++rounds > MAX_ROUNDS) return
+            // A machine that holds and releases forever with bytes unread breaks the Spin rule, as the kit's harness says.
+            if (++rounds > MAX_ROUNDS) return spun(HoldSpin(MAX_ROUNDS, tail - head), now)
         }
     }
 
@@ -361,8 +385,8 @@ internal class PumpLane(
             { wakeAt = it.raw },
             {
                 wakeAt = NEVER
-                // Asked again after a re-offer that moved nothing: a spin; wait for the next event instead.
-                if (follows != progress) reofferedAt = progress
+                // Asked again after a re-offer that moved nothing: the Spin rule, as the kit's harness says.
+                if (follows == progress) spun(ReofferSpin(tail - head), now) else reofferedAt = progress
             },
             { code ->
                 abortCode = code
@@ -371,6 +395,12 @@ internal class PumpLane(
         )
         if (phase == LanePhase.Open) bothFinished(now)
     }
+
+    /** The machine broke the Spin rule: end the lane with a violation naming it, and reset the link. */
+    private fun spun(
+        rule: EndDetail,
+        now: Nanos,
+    ) = endWith(End.Failed.Protocol.Violation(Unit, rule), now, LanePhase.Aborted)
 
     private fun bothFinished(now: Nanos) {
         if ((input == Input.FinishOffered || input == Input.StoppedPeerDone) && ours == Ours.Finished) {
