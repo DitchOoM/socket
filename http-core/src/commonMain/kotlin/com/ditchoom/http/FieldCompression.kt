@@ -540,7 +540,8 @@ public object Huffman {
     // Decode table: for each of the 256 internal nodes of the code's tree and each octet, one Int: bits 0-7 the node
     // reached, bits 8-9 how many symbols the octet completed (bits 16-23 the first, 24-31 the second), bit 10 the walk hit
     // EOS. A completed symbol restarts the walk at the root; with codes of 5 bits or more one octet completes at most two.
-    // One lookup per octet: twice as fast as a nibble table over the hpack-test-case corpus, for 256 KiB instead of 16.
+    // One lookup per octet: 1.4x (x86) to 1.7x (Apple M) as fast as a nibble table on the hpack-test-case strings, for
+    // 256 KiB of table instead of 16.
     private val STEPS: IntArray
 
     // Whether ending the string at a node is valid padding: the node lies on the all-ones path, at most 7 bits deep.
